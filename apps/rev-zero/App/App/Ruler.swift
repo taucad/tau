@@ -95,7 +95,11 @@ enum Ruler {
             try? await Task.sleep(for: .milliseconds(250))
             (seen, still) = (moves, moves == seen ? still + 1 : 0)
         }
+        #if os(iOS)
+        var (count, faults) = (0, DemoHold.faults)
+        #else
         var (count, faults) = (0, [String]())
+        #endif
         for (id, column) in columns where !covered.contains(id) {
             // A part that is out of sight, above or below, may keep the place it had before the list moved.
             let height = heights[id] ?? .infinity

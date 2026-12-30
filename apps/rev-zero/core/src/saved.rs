@@ -25,7 +25,7 @@ pub(crate) fn build_key(
     files: &dyn Files,
     overrides: &[ParameterOverride],
 ) -> ShapeKey {
-    let mut hasher = KeyHasher::new(Identity { id: "saved build", version: "2" });
+    let mut hasher = KeyHasher::new(Identity { id: "saved build", version: "3" });
     for kernel in kernels {
         (kernel.id, kernel.version).hash(&mut hasher);
     }
@@ -149,6 +149,7 @@ impl Saved {
             w.option(&instance.color, |w, color| w.list(color, |w, value| w.f32(*value)));
             finish_out(w, &instance.finish);
             mode_out(w, instance.mode);
+            w.option(&instance.material, |w, id| w.bytes(id.as_bytes()));
             w.option(&instance.source_start, |w, value| w.u32(*value));
             w.option(&instance.source_end, |w, value| w.u32(*value));
         });
@@ -181,8 +182,9 @@ impl Saved {
                 color: r.option(|r| r.list(4, Reader::f32))?,
                 finish: finish_in(r)?,
                 mode: mode_in(r)?,
+                material: r.option(Reader::text)?,
                 // Only the project's own model is saved so.
-                is_beside: false,
+                beside: None,
                 source_start: r.option(Reader::u32)?,
                 source_end: r.option(Reader::u32)?,
             })

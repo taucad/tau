@@ -30,6 +30,23 @@ pub struct SceneLandmark {
     pub wrong: Vec<String>,
 }
 
+/// One part of a version, for whoever moves it about without changing anything, such as a trial of how it falls.
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct TrialPart {
+    /// The thing it is of.
+    pub item: String,
+    pub name: Option<String>,
+    /// Which of the drawing's instances it is.
+    pub index: u32,
+    /// Its shape, as [`SceneHost::take_mesh`] gives it: in millimetres and in the part's own space.
+    pub mesh_key: u64,
+    /// Where it stands in the scene, in millimetres with Z up: three rows of four numbers.
+    pub place: Vec<f64>,
+    /// Its prim in the stage that [`SceneHost::live_layer`] writes of the same version, or in the project's own file when
+    /// that writes none. Several parts have the same one when its model makes several shapes. `None` when it has none.
+    pub prim: Option<String>,
+}
+
 /// The sides are the scene's, however an item was turned: +X runs right and +Y runs away.
 #[derive(uniffi::Enum, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SceneSide {
@@ -97,6 +114,23 @@ impl Placed {
 }
 
 impl Owner {
+    /// A version as it is recorded, with something laid over it that is recorded nowhere. `None` when there is no such
+    /// version, or when that could not be proposed.
+    pub(super) fn laid_over(&self, version: &str, laid: SceneChange) -> Option<Page> {
+        let base = unhex(version).filter(|base| self.log.event(*base).is_some())?;
+        let (writes, contents) = writes(laid)?;
+        if !writes.iter().all(|(register, value)| register.takes(value.as_ref())) {
+            return None;
+        }
+        let registers = self.log.set_in(Some(base)).into_iter();
+        let recorded = registers.filter_map(|register| {
+            let value = self.log.read_at(Some(base), &register)?;
+            Some((register, value))
+        });
+        let recorded = Arc::new(recorded.collect());
+        Some(Page { recorded, hand: writes, contents: self.log.contents().with(contents) })
+    }
+
     fn placed(&self, name: SurfaceName) -> Vec<Placed> {
         let place = |drawing: Drawing| {
             let model = drawing.draws.as_ref().and_then(|looked| looked.look.model.as_ref().ok());
@@ -132,22 +166,38 @@ impl Owner {
     }
 }
 
+/// In the order in which [`crate::scene_draw::compose`] draws them. `None` when a shape is not there.
+fn pieces(drawings: &[Drawing], card: &HashMap<ShapeKey, Arc<CardShape>>) -> Option<Vec<(Item, TrialPart)>> {
+    let mut pieces = Vec::new();
+    for drawing in drawings {
+        let model = drawing.draws.as_ref().and_then(|looked| looked.look.model.as_ref().ok())?;
+        let at = stands(drawing, model);
+        for part in &model.parts {
+            let place = at.then_inside(&part.place).0[..3].concat();
+            for region in 0..card.get(&part.shape)?.regions() {
+                let piece = TrialPart {
+                    item: item_text(drawing.item),
+                    name: part.name.as_deref().map(str::to_owned),
+                    index: pieces.len() as u32,
+                    mesh_key: part.shape.mesh_key(region),
+                    place: place.clone(),
+                    prim: None,
+                };
+                pieces.push((drawing.item, piece));
+            }
+        }
+    }
+    Some(pieces)
+}
+
 impl SceneHost {
     fn camera(&self, name: u32, version: &str, laid: SceneChange, kind: Kind) -> bool {
         let mut owner = self.owner();
-        let Some(base) = unhex(version).filter(|base| owner.log.event(*base).is_some()) else { return false };
-        let Some((writes, contents)) = writes(laid) else { return false };
-        if owner.is_taken(name) || !writes.iter().all(|(register, value)| register.takes(value.as_ref())) {
+        if owner.is_taken(name) {
             return false;
         }
-        let registers = owner.log.set_in(Some(base)).into_iter();
-        let recorded = registers.filter_map(|register| {
-            let value = owner.log.read_at(Some(base), &register)?;
-            Some((register, value))
-        });
-        let recorded = Arc::new(recorded.collect());
-        let laid = writes.iter().map(|(register, _)| register.clone()).collect();
-        let page = Arc::new(Page { recorded, hand: writes, contents: owner.log.contents().with(contents) });
+        let Some(page) = owner.laid_over(version, laid).map(Arc::new) else { return false };
+        let laid = page.hand.iter().map(|(register, _)| register.clone()).collect();
         owner.cameras.insert(name, Camera { page: Arc::clone(&page), laid });
         let items = items(&page.registers());
         let work = owner.view.make(name, kind, page, items);
@@ -197,6 +247,26 @@ impl SceneHost {
             trouble: placed.drawing.trouble.map(|trouble| self.trouble(&owner, &camera.page, placed.drawing.item, trouble).unwrap_or_else(|| UNSAID.to_owned())),
         };
         Some(owner.placed(name).into_iter().map(landmark).collect())
+    }
+
+    /// Every part that [`SceneHost::open_picture`] draws under this name, in the order of its drawing. `None` while something
+    /// is still being built, and also when a thing has no shape of its own: to try a scene without it would say nothing.
+    pub fn trial_parts(&self, name: u32) -> Option<Vec<TrialPart>> {
+        let (page, items, mut parts) = {
+            let owner = self.owner();
+            let camera = owner.cameras.get(&name).filter(|_| owner.view.is_settled(name))?;
+            let drawings = owner.view.drawings(name);
+            if drawings.iter().any(|drawing| drawing.trouble.is_some()) {
+                return None;
+            }
+            (Arc::clone(&camera.page), drawings.iter().map(|drawing| drawing.item).collect::<Vec<_>>(), pieces(&drawings, &owner.card)?)
+        };
+        // To read a stage takes a while, so nobody waits for it at the scene's door.
+        let prims = self.engine.prims(&(Arc::clone(&page) as Arc<dyn Reading>), &items, is_as_its_file(&page, &items));
+        for (item, part) in &mut parts {
+            part.prim = prims.get(item).and_then(|prims| prims.of(part.name.as_deref()));
+        }
+        Some(parts.into_iter().map(|(_, part)| part).collect())
     }
 
     /// Where `item` can stand at a side of `beside`, with a gap in millimetres between their boxes. It keeps the way it is

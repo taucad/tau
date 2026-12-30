@@ -145,11 +145,9 @@ struct SessionPage: View {
             .background(Theme.canvas)
             .safeAreaBar(edge: .bottom) { // NATIVE: blurs the messages that scroll beneath
                 VStack(spacing: 0) {
-                    // Beside the model the assistant's own bar says it. That it stands still leaves the card free to write in.
-                    if !isPanelBeside, let problem = app.agent.problem, app.agent.wasLeftOpen || !hasComposer {
-                        AgentNote(content: app.agent.wasLeftOpen ? .init(text: "Paused", isProblem: false, whole: problem) : .init(text: problem, isProblem: true), dismiss: app.agent.dismiss)
-                            .background(Theme.card, in: .rect(cornerRadius: Theme.cardRadius))
-                            .padding(.horizontal, Theme.pad).padding(.top, Theme.gap)
+                    // Beside the model the assistant's own bar says it, and the card to write in brings its own.
+                    if !isPanelBeside, !hasComposer, let matter = Matter.agent(of: app) {
+                        RemedyCard(matter: matter, dismiss: app.agent.dismiss).padding(.horizontal, Theme.pad).padding(.top, Theme.gap)
                     }
                     if session.role == .thread, !app.agent.isPaused, team.state(of: session) == .resolved { closed.padding(.horizontal, Theme.pad).padding(.top, Theme.gap) }
                     // The same card as everywhere. While the project is paused it says so, also to a worker.
@@ -361,7 +359,7 @@ struct SessionsColumn: View {
                             .labelStyle(.iconOnly)
                             .foregroundStyle(.primary)
                             .frame(width: Theme.target, height: Theme.target)
-                            .glassEffect(.regular.interactive(), in: .circle) // NATIVE: Liquid Glass
+                            .glass(.regular.interactive(), in: .circle)
                     }
                 }
                 .padding(.top, 8).padding(.bottom, Theme.gap)

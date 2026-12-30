@@ -1,0 +1,33 @@
+{
+  "study": 1,
+  "name": "Tea after twenty minutes",
+  "kind": "heat",
+  "seconds": 1200,
+  "held": [
+    {
+      "how": "starts",
+      "on": "Tea",
+      "amount": 90
+    },
+    {
+      "how": "starts",
+      "on": "Mug",
+      "amount": 22
+    },
+    {
+      "how": "film",
+      "on": "Mug",
+      "amount": [22, 10]
+    },
+    {
+      "how": "film",
+      "on": "Tea",
+      "amount": [22, 60]
+    }
+  ],
+  "expect": {
+    "hottest": {
+      "below": 65
+    }
+  }
+}

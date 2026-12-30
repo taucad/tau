@@ -1,12 +1,14 @@
 //! Builds a folder the way the app builds a project, and says what was reused.
 //!
-//! `cargo run --release --example project -- <folder> [entry] [--watch] [--inspect] [--weigh] [--trials] [<name>=<value>...] [--export <file>]`
+//! `cargo run --release --example project -- <folder> [entry] [--watch] [--inspect] [--weigh] [--trials] [--for <design>] [<name>=<value>...] [--export <file>]`
 
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::Duration;
 
-use rev_zero_core::{Engine, ExportFormat, ParameterOverride, ProjectFile, control_trials, trial_finding, weight_claim};
+use rev_zero_core::{
+    Design, Engine, ExportFormat, ParameterOverride, ProjectFile, control_trials, trial_finding, weight_claim,
+};
 
 type Error = Box<dyn std::error::Error>;
 
@@ -25,6 +27,14 @@ fn read(root: &Path, folder: &Path, out: &mut BTreeMap<String, Vec<u8>>) -> Resu
 fn main() -> Result<(), Error> {
     let mut arguments: Vec<String> = std::env::args().skip(1).collect();
     let export = arguments.iter().position(|a| a == "--export").map(|at| arguments.drain(at..).nth(1));
+    let design = arguments.iter().position(|a| a == "--for").and_then(|at| arguments.drain(at..(at + 2).min(arguments.len())).nth(1));
+    let design = design.map(|name| match name.as_str() {
+        "3d-printing" => Design::Printing,
+        "resin-printing" => Design::Resin,
+        "sheet-metal" => Design::SheetMetal,
+        "cnc-machining" => Design::Machining,
+        _ => Design::Realistic,
+    });
     let export = export.map(|file| file.ok_or("name a file to export to")).transpose()?;
     let set: Vec<ParameterOverride> = arguments
         .extract_if(.., |a| !a.starts_with("--") && a.contains('='))
@@ -64,6 +74,7 @@ fn main() -> Result<(), Error> {
             if let Some(file) = &export {
                 let format = match file.rsplit_once('.').map(|(_, ending)| ending) {
                     Some("usdz") => ExportFormat::Usdz,
+                    Some("xml") => ExportFormat::Mjcf,
                     Some("3mf") => ExportFormat::ThreeMf,
                     Some("obj") => ExportFormat::Obj,
                     Some("step" | "stp") => ExportFormat::Step,
@@ -73,10 +84,10 @@ fn main() -> Result<(), Error> {
                 std::fs::write(file, engine.export(text.clone(), set.clone(), format)?)?;
             }
             if inspect {
-                let found = engine.inspect(text.clone(), set.clone(), None)?;
+                let found = engine.inspect(text.clone(), set.clone(), None, design)?;
                 println!("{}", found.summary);
                 found.findings.iter().for_each(|f| println!("  {:?}: {}", f.weight, f.text));
-                found.printing.iter().for_each(|text| println!("  Printing: {text}"));
+                found.making.iter().for_each(|text| println!("  To make it: {text}"));
             }
             if arguments.iter().any(|a| a == "--weigh") {
                 let started = std::time::Instant::now();
@@ -90,12 +101,12 @@ fn main() -> Result<(), Error> {
             }
             if trials {
                 let controls = engine.controls(text.clone(), Vec::new()).unwrap_or_default();
-                let before = engine.inspect(text.clone(), set.clone(), None)?;
+                let before = engine.inspect(text.clone(), set.clone(), None, None)?;
                 for trial in control_trials(controls.clone(), set.clone()) {
                     let mut values: Vec<_> = set.iter().filter(|value| value.name != trial.name).cloned().collect();
                     values.push(trial.clone());
                     let started = std::time::Instant::now();
-                    match engine.inspect(text.clone(), values, None) {
+                    match engine.inspect(text.clone(), values, None, None) {
                         Ok(after) => {
                             let found = trial_finding(controls.clone(), trial.clone(), before.clone(), after);
                             println!("  tried {} = {} in {:.0?}", trial.name, trial.literal, started.elapsed());

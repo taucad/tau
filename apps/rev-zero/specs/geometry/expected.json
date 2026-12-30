@@ -16,9 +16,16 @@
       "Mesh",
       "Assembly",
       "ShapeCases",
-      "Air"
+      "Air",
+      "Moves",
+      "Moved",
+      "Faces",
+      "FaceCases",
+      "Edges",
+      "Around",
+      "FacesAsked"
     ],
     "axioms": ["propext", "Quot.sound", "Classical.choice"],
-    "oracle": ""
+    "oracle": "FacesOracle.lean"
   }
 }

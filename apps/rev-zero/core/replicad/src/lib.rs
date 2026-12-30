@@ -5,11 +5,14 @@
 //! went in, so a call that was made before gives its earlier answer (`cpp/bind.hpp`).
 
 mod ffi;
+mod moves;
+mod moves_rules;
 mod prepare;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-pub use ffi::{Mesh, Shape};
+pub use ffi::{ExactSurface, Mesh, Shape, Side};
+pub use moves::{Moves, Slider, Speeds, Surface, Why};
 use prepare::Script;
 pub use prepare::{Fault, Value, defaults};
 
@@ -46,6 +49,10 @@ pub struct Part {
     pub finish: Option<[f64; 2]>,
     /// What the model calls it. Empty when it does not.
     pub title: String,
+    /// What it is made of, as the model names it. Empty when it does not.
+    pub material: String,
+    /// kg/m³, if the model gives one.
+    pub density: Option<f64>,
     /// The shape it is a copy of.
     pub whole: Piece,
     /// If it is a compound, each shape that the script put into it. Otherwise empty.
@@ -211,10 +218,21 @@ impl Engine {
         self.0.size(shapes)
     }
 
-    /// The outer surface of some shapes, fused when there are several. No triangle strays from the
-    /// true surface by more than `tolerance` mm, or turns by more than `angle` radians.
+    /// The outer surface of some shapes, fused when there are several. OpenCascade aims to keep
+    /// triangles within `tolerance` mm of the true surface and to turn by no more than `angle` radians from one to the next. It
+    /// does not always: some were four times as far off. `faces` in the core shows how far they are.
     pub fn mesh(&self, shapes: &[&Shape], tolerance: f64, angle: f64, stop: Asked<'_>) -> Result<Mesh, Error> {
-        self.0.mesh(shapes, tolerance, angle, stop)
+        self.0.mesh(shapes, tolerance, angle, false, stop)
+    }
+
+    /// The same with the exact edges that the sides of the triangles follow.
+    pub fn mesh_with_edges(&self, shapes: &[&Shape], tolerance: f64, angle: f64, stop: Asked<'_>) -> Result<Mesh, Error> {
+        self.0.mesh(shapes, tolerance, angle, true, stop)
+    }
+
+    /// The volume of a shape in mm³ and its centre, from the exact surfaces, to a share of `accuracy`.
+    pub fn volume(&self, shape: &Shape, accuracy: f64) -> Result<(f64, [f64; 3]), Error> {
+        self.0.volume(shape, accuracy)
     }
 
     /// The parts as a STEP file: exact surfaces, in millimetres, each under its title.

@@ -12,7 +12,7 @@ struct AssemblyPanel: View {
                 ThingRows(document: document)
                 WeightRow(document: document)
                 PartRows(document: document, shown: $shown)
-                ThingsRow(document: document)
+                AddThingRow(document: document)
             }
                 .listStyle(.plain)
                 .finds(partsOf: document, shown: $shown, in: reader)
@@ -88,6 +88,7 @@ struct PartRows: View {
             Spacer(minLength: 0)
             if row.names.count > 1 { count(row) }
         }
+        .systemWords(on: .page)
         .contentShape(.rect)
         .onTapGesture { select(names) }
         .listRowBackground(isSelected ? Theme.accent.opacity(0.08) : Color.clear)
@@ -124,6 +125,7 @@ struct PartRows: View {
             Text(named.title ?? document.about.name)
             if !named.place.isEmpty { Text(named.place).styled(.detail) }
         }
+        .systemWords(on: .page)
         .padding(.leading, Theme.picture + Theme.gap)
         .frame(maxWidth: .infinity, minHeight: Theme.target, alignment: .leading)
         .contentShape(.rect)

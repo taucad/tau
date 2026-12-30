@@ -177,7 +177,7 @@ The owner saw "Sent 4 messages to 4 threads" under an answer that had just said 
 - The line of messages has the name of the session, or how many there are. One that did not arrive keeps its sign of warning, and when it went to nobody the messages are counted, "2 messages", so that the sign does not stand at the name of a session that got its own. Which way each message went is in the drawer, and VoiceOver still hears the whole sentence.
 - That line hangs on an arc under the answer (29 Dec 2026), because the owner wants it to be the other way round of the arc over an answer: what it rests on comes in from above, what it sent goes out below. This takes back a part of D239. Threads that were started cannot be mistaken for it, because they stand over the answer. Where something came in, or no message stands right above, it stays a line.
 - The line of what goes on is the wheel and the time.
-- "The assistant was still at work here when you left…" did not fit into the bar and was cut off. It is "Paused", with Go on beside it, and a tap shows the sentence.
+- "The assistant was still at work here when you left…" did not fit into the bar and was cut off. It is "Paused", with a button beside it, and a tap shows the sentence (D545).
 
 **In a session the sender is named by what it is.** "From Land Rover" read as if the project had written. The owner asked for "From coordinator (Land Rover)" when the parent sends the message. That is the project's own assistant. A thread that started a worker is still named by its title, which already says who it is, and so is what a session sends back: "Sent to Land Rover".
 
@@ -201,3 +201,20 @@ A thread is now a recipient of the one view, `AgentBar`. The draft, Stop, the hi
 - **No spoken conversation in a thread.** It is with the project's assistant, and in a thread the button would talk to somebody else than the page shows. Send has its place.
 
 The owner also asked for the height that the thread's card had, 52 points, for the bar at rest, and for the buttons at its left to match. The box to write in gets narrower by that, which is meant. The corners are the same at rest and open now, because half of 52 is the radius of the card.
+
+## D545: An error opens the chat, where one card says what to do, and work that stands still can always be resumed
+
+The owner sent a project whose threads had run out of credit. The conversation said "Not enough Tau credit." and there was nothing to press. They asked for a button that resumes, for a tap on an error in the composer to open the chat and never a modal, and for the remedy to be in a prominent place there.
+
+**Why there was nothing to press.** The buttons lived in the note over the bar. Dismissing that note, or beginning to dictate or to talk, forgot the request as well, while the threads stood still for good. A request that failed was also forgotten when the app was closed.
+
+**What there is now**
+
+- **One card over the bar of the conversation** (`RemedyCard`), and of a thread on a phone, with the whole sentence and up to two buttons. The filled one clears the way: Add credit, Sign in, another model, or Fix it for a model that does not build. Resume stands beside it, because only the person knows what they have done elsewhere. How the card sees that credit has come in is D581. Once the way is clear Resume is the filled one. It stays in reach while the keyboard is up.
+- **A tap on an error opens the conversation.** Over the model the note has Resume when that is all it takes, and otherwise an arrow to the chat. A page without a conversation shows the card at once. The alert "What went wrong" is gone. The page to buy credit opens only from the button Add credit.
+- **The cross over the model puts the note away and nothing else.** The card stays in the conversation. While threads stand still it has no cross there, because nothing else would say so.
+- **A failure outlives the app.** If the last thing in the conversation is that a request failed, it can still be resumed when the project is opened again, with its pictures. It is then only in the conversation, because it is no news.
+
+`remedy` in `core/src/protocol/remedy.rs` picks the buttons. The proofs say that work that can go on always has Resume, that what is in the way comes first until it is cleared, that whatever has no Resume can be put away, and that the buttons are in sight or one tap away.
+
+**What stays.** Resuming costs credit, so only a tap does it, also after credit was added (D172). The question whether requests may go to an outside company still covers the screen, because all of it has to be read. A request that the assistant declined is not offered again. On a phone on its side the card gives way to the keyboard.

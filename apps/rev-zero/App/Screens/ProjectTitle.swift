@@ -17,13 +17,21 @@ struct ProjectTitle: View {
     let rename: () -> Void
     let showSettings: () -> Void
     let export: (ExportFormat) -> Void
+    /// Nothing while the model on the screen cannot be tried.
+    var turnOnGravity: (() -> Void)?
+    /// Works out how the model does. None while there is nothing to check.
+    var check: (() -> Void)?
     @Environment(AppModel.self) private var app
 
     var body: some View {
         // CUSTOM: the system's own title menu can show neither the size nor that a build failed.
-        Menu {
+        MenuButton {
             if let failure = document.failure { Section("Not built") { Text(failure) } }
             if let visit { roomItems(visit.room) } else { viewerItems }
+            Section {
+                Button(Act.gravity.title, systemImage: "arrow.down.to.line") { turnOnGravity?() }.disabled(turnOnGravity == nil)
+                if let check { Button(CheckRow.title(for: document.check), systemImage: CheckRow.symbol, action: check) }
+            }
             projectItems
         } label: {
             HStack(spacing: 6) {
@@ -41,16 +49,20 @@ struct ProjectTitle: View {
                     .contentTransition(.numericText())
                 Image(systemName: "chevron.down").mark(beside: .detail).accessibilityHidden(true)
             }
-            // The menu that comes out of it is the system's and moves by itself, so this does not answer to the finger as well.
-            .titlePill()
-            .frame(maxWidth: width)
-            .contentShape(.rect)
+            .titleRoom()
         }
         .buttonStyle(.plain)
+        // The menu that comes out of it is the system's and moves by itself, so this does not answer to the finger as well.
+        .titleGlass()
+        .frame(maxWidth: width)
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .animation(Theme.quick, value: title)
         .accessibilityHint(visit == nil ? "Project and viewer settings" : "Size and project settings")
         .accessibilityShowsLargeContentViewer { Text(title) }
+        #if DEBUG
+        // It is empty for a moment while the system makes the bar.
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { if !$0.isEmpty { DemoHold.places["title"] = $0 } }
+        #endif
     }
 
     private var title: String {
@@ -104,6 +116,7 @@ struct ProjectTitle: View {
                 if document.hasFlatPattern { Button("For a sheet metal workshop (DXF)") { export(.dxf) } }
                 Button("For Apple’s viewers and AR (USDZ)") { export(.usdz) }
                 Button("For drawing and animation (OBJ)") { export(.obj) }
+                Button("For robot simulators (MuJoCo)") { export(.mjcf) }
             }
             .disabled(!document.hasModel || document.isBuilding || isBusy)
         }

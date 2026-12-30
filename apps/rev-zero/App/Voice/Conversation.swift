@@ -52,7 +52,8 @@ final class Conversation {
 
     /// Start, or hang up.
     func press() {
-        guard isOn || app.models.allowed.contains(Sending.voiceRecipient) else { return app.agent.askPermission(for: Sending.voiceRecipient) }
+        let company = voiceRecipient()
+        guard isOn || requestGoes(isNamed: true, isAllowed: app.models.allowed.contains(company)) == .goes else { return app.agent.askPermission(for: company) }
         step(.pressed)
     }
 
@@ -114,7 +115,7 @@ final class Conversation {
     }
 
     private func open(_ epoch: UInt64) {
-        app.agent.dismiss()
+        app.agent.putAway()
         problem = nil
         caption = ""
         talked.begin()
@@ -130,6 +131,7 @@ final class Conversation {
                 if !Task.isCancelled {
                     log.error("Conversation stopped: \(error, privacy: .public)")
                     problem = message(for: error)
+                    if needsCredit { app.credit.refused(needs: nil) }
                 }
             }
             listening?.cancel()
@@ -356,7 +358,7 @@ final class Conversation {
         send(["type": "say", "task": errandName, "text": .string(String(words.prefix(1_500)))])
         errand = nil
         // It is being said, so the card over the bar need not.
-        if app.agent.problem == nil { app.agent.dismiss() }
+        if app.agent.problem == nil { app.agent.putAway() }
     }
 
     private var errandName: JSONValue { if let errand { .string(errand) } else { .null } }

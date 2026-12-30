@@ -254,8 +254,9 @@ struct Talk<Now: View>: View {
         case .person:
             FoldedWords(lines: Int(Theme.talk.foldPerson)) { Text(entry.text) }
                 .filled(Theme.personBubble)
-                .contextMenu { // NATIVE
+                .holdMenu(in: .rect(cornerRadius: Theme.talk.bubbleRadius)) {
                     Button("Copy", systemImage: "doc.on.doc") { Host.copy(entry.text) }
+                    LookBack(entry: entry)
                     if let work = entry.work, !work.steps.isEmpty { Button("Show steps", systemImage: "list.bullet") { app.drawer = .work(work) } }
                 }
                 .placed(isPersons: true)
@@ -312,7 +313,7 @@ private struct PreviousButton: View {
                 .contentShape(.capsule)
         }
         .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: .capsule) // NATIVE: Liquid Glass
+        .glass(.regular.interactive(), in: .capsule)
         .surface(.bar)
     }
 }
@@ -359,7 +360,7 @@ extension View {
             .background(colour)
             // A wide table goes to the very edge.
             .clipShape(.rect(cornerRadius: Theme.talk.bubbleRadius))
-            .contentShape([.interaction, Host.menuShape], .rect(cornerRadius: Theme.talk.bubbleRadius))
+            .contentShape(.rect(cornerRadius: Theme.talk.bubbleRadius))
     }
 
     func placed(isPersons: Bool = false) -> some View {
@@ -455,6 +456,18 @@ private nonisolated struct CutLayout: Layout {
     }
 }
 
+/// Shows the model as it was when something was said, where the scene still has that version.
+private struct LookBack: View {
+    let entry: ChatEntry
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        if app.document?.canLook(like: entry) == true {
+            Button("Show the model as it was", systemImage: Panel.history.symbol) { app.look(like: entry) }
+        }
+    }
+}
+
 /// A finished answer, with a bubble for each group of it. A long hold says what wrote it, and copies or reports all of it.
 private struct Answer: View {
     let entry: ChatEntry
@@ -467,12 +480,10 @@ private struct Answer: View {
             ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
                 SaidWords(group: group, isOneOfSeveral: groups.count > 1)
                     .filled(Theme.assistantBubble)
-                    .contextMenu { // NATIVE
+                    .holdMenu(in: .rect(cornerRadius: Theme.talk.bubbleRadius)) {
                         Section(author) {
                             Button("Copy", systemImage: "doc.on.doc") { Host.copy(entry.text.withoutSessionLinks) }
-                            if let version = entry.version, app.agent.document?.about.chat.contains(where: { $0.id == entry.id }) == true {
-                                Button("Show the model as it was", systemImage: Panel.history.symbol) { app.look(at: version) }.disabled(app.agent.isAtWork)
-                            }
+                            LookBack(entry: entry)
                             if let work = entry.work, !work.steps.isEmpty { Button("Show steps", systemImage: "list.bullet") { app.drawer = .work(work) } }
                             Button("Report", systemImage: "flag", action: report)
                         }
@@ -497,7 +508,7 @@ private struct Answer: View {
         switch entry.author {
         case nil: "Model not recorded"
         case ChatEntry.app: "Answered by Rev0 itself"
-        case ChatEntry.voice: "Spoken by \(Sending.voiceRecipient)’s voice model"
+        case ChatEntry.voice: "Spoken by \(voiceRecipient())’s voice model"
         case let model?: "Answered by \(app.models.name(of: model))"
         }
     }

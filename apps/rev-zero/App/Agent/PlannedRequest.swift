@@ -24,7 +24,7 @@ extension AppModel {
     ) async throws -> Reply {
         guard let profile = pack.profile(for: pick.model) else { throw DeviceModelError.cannotAnswer("Rev0 does not offer this model now.") }
         let provider = providers.provider(for: pick.model)
-        let request = PlannedRequest(ask, for: pick.model, profile, pack, of: session.document, in: self)
+        let request = PlannedRequest(ask, for: pick.model, profile, pack, of: session.document, on: session.page?.now, in: self)
         var cut = await request.plan(for: provider.capacity(of: pick.model))
         // Each level is shorter than the one before; that this ends is proved.
         while cut != .tooLong {
@@ -39,12 +39,12 @@ extension AppModel {
     }
 
     /// The project that is worked on, in as few words as a small model needs.
-    fileprivate func screen(_ detail: ModelDetail, of document: ModelDocument?) -> String {
+    fileprivate func screen(_ detail: ModelDetail, of document: ModelDocument?, on now: ModelPage.Reading?) -> String {
         var lines: [String] = []
         if let document {
             lines.append("The project “\(document.project.name)” is open.")
-            lines.append(document.summary(detail))
-            if let title = document.selectedTitle { lines.append("They have selected the part “\(title)”. “This” or “it” most likely means it.") }
+            lines.append(now?.summary(detail) ?? document.summary(detail))
+            if now?.view ?? document.view == document.view, let title = document.selectedTitle { lines.append("They have selected the part “\(title)”. “This” or “it” most likely means it.") }
         } else {
             lines.append("No project is open. A new model starts a new project.")
         }
@@ -64,7 +64,7 @@ struct PlannedRequest {
     private var whole, values: String
     private var earlier, steps: [JSONValue]
 
-    init(_ ask: DeviceAsk, for model: String, _ profile: ContentPack.Profile, _ pack: ContentPack, of document: ModelDocument?, in app: AppModel) {
+    init(_ ask: DeviceAsk, for model: String, _ profile: ContentPack.Profile, _ pack: ContentPack, of document: ModelDocument?, on now: ModelPage.Reading?, in app: AppModel) {
         self.model = model
         limit = profile.reply ?? pack.maximumTokens
         temperature = profile.temperature ?? 0
@@ -73,11 +73,11 @@ struct PlannedRequest {
         let own = [app.standingInstructions(in: document)].filter { !$0.isEmpty }
         system = [["type": "text", "text": .string((instructions + own).joined(separator: "\n\n"))]]
             + (profile.examples ?? []).map { ["type": "example", "ask": .string($0.ask), "step": .string($0.step)] }
-        tools = AgentTool.definitions(for: profile, document: document)
+        tools = AgentTool.definitions(for: profile, document: now ?? document, variants: app.makesVariants(in: document))
         words = ask.words + (ask.pictures > 0 ? "\n(They added pictures here: \(ask.pictures). You cannot see them.)" : "")
         added = ask.added.map { $0["text"]?.string ?? "(You cannot see it.)" }.joined(separator: "\n")
-        whole = app.screen(profile.screen.flatMap(ModelDetail.init(rawValue:)) ?? .source, of: document)
-        values = app.screen(.values, of: document)
+        whole = app.screen(profile.screen.flatMap(ModelDetail.init(rawValue:)) ?? .source, of: document, on: now)
+        values = app.screen(.values, of: document, on: now)
         earlier = profile.history == false ? [] : ask.earlier
         // The newest step and what came of it. The screen shows what the ones before did.
         steps = profile.keeps == "step" ? ask.steps.suffix(2) : ask.steps
@@ -132,32 +132,23 @@ extension AppModel {
         if session.document == nil {
             let name = input["name"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             do { try await create(named: name.isEmpty ? "Untitled" : name, in: session) } catch { return .failure(message(for: error)) }
-            work.saw(session.document)
+            await begin(&work, in: session)
         }
-        guard let document = session.document else { return .failure("The project did not open.") }
-        guard document.isEmpty || document.project.hasOutline else {
+        guard let document = session.document, let page = await page(for: &work, of: document) else { return .failure("The project did not open.") }
+        let now = await page.read()
+        guard now.isEmpty || now.project.hasOutline else {
             return .failure("This project is not made of solids and cuts, so write_features cannot remake it.")
         }
-        await document.caughtUp()
         guard !work.isStopped else { return .failure(AgentTool.stopped) }
-        guard editIsCurrent(base: work.base, current: document.revision) else {
-            var result = await report(on: document, work: &work, withSource: true)
-            result.text = "Not applied: the person changed the model while you were working. This is the model now.\n" + result.text
-            result.failed = true
-            return result
+        guard editIsCurrent(base: work.base, current: now.revision) else {
+            return await refused("the person changed the model while you were working", on: page, work: &work)
         }
-        let (before, shown, revision) = (document.scene?.build.instances, document.version, document.revision)
-        let next = document.replaced(by: model.source, startingIn: Project.defaultEntry)
-        let answer = document.write(next.files, start: next.start, by: work.author)
-        work.wrote(document, after: revision)
-        let (expectedAt, landed) = (document.revision, await answer?.value)
-        if answer != nil, let refusal = landed.refusal { return .failure(refusal) }
-        work.landed(landed, on: shown, of: document)
+        let next = now.replaced(by: model.source, startingIn: Project.defaultEntry)
+        if let change = now.change(files: next.files, start: next.start), let refusal = await write(change, after: now, on: page, work: &work) { return refusal }
         work.expectation = Expectation(size: input["size"]?.array?.compactMap(\.number) ?? [], bodies: model.bodies)
-        work.expectedAt = expectedAt
         work.look = ""
-        var result = await report(on: document, work: &work, withSource: false)
-        if !result.failed, before == document.scene?.build.instances { result.text += "\nNothing visible changed." }
+        var result = await report(on: page, work: &work, withSource: false)
+        if !result.failed, let before = now.build?.instances, before == page.now.build?.instances { result.text += "\nNothing visible changed." }
         return result
     }
 }

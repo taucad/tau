@@ -1,0 +1,114 @@
+//! What is chosen on the way from a study to the engine, proved for every case (`core/proofs/src/study_places.rs`).
+
+/// What is nearer than this touches, in metres: a pad, a gap that paint fills.
+pub const TOUCHES: f64 = 0.2e-3;
+/// How far beside the other part a place may be and still touch it, for what a round part drawn with flat faces leaves
+/// out. If this were as much as the gap, a peg of 3 mm would stand on a third more than it does.
+pub const BESIDE: f64 = 0.01e-3;
+
+/// Whether there is one answer: at rest only when something is kept somewhere, or it would go on for ever.
+pub fn has_answer(is_over_time: bool, is_kept: bool) -> bool {
+    is_over_time || is_kept
+}
+
+/// Whether a stream enters through a place, and does not just run along it. `most` is what would if it came straight in.
+pub fn comes_in(comes: f64, most: f64) -> bool {
+    comes.abs() > 1e-6 * most
+}
+
+/// How a place of a study takes heat from the surface.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Takes {
+    Film,
+    Radiates,
+    /// Only how warm it is at the start, which is no place on the surface.
+    Starts,
+    Other,
+}
+
+/// Places are found twice, because what radiates and what air passes are the same surface: once without what `leaves`,
+/// and once without the other.
+pub fn is_looked_for(how: Takes, leaves: Takes) -> bool {
+    how != leaves && how != Takes::Starts
+}
+
+/// The number of one more kind of cube, when there are `many`. `None` when it has no number left.
+pub fn next_kind(many: usize) -> Option<u8> {
+    u8::try_from(many).ok()
+}
+
+/// Steps from a cube of one part to a cube that two parts share evenly, times two.
+pub const BLENDS: usize = 16;
+
+/// How many sixteenths of a cube go to the part that it has less of. 0 when that does not count.
+pub fn blend(much: f64, less: f64) -> usize {
+    ((BLENDS as f64 * less / (much + less)).round() as usize).min(BLENDS / 2)
+}
+
+/// How much of a triangle a place takes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Has {
+    Whole,
+    Nothing,
+    /// To be halved.
+    Part,
+}
+
+/// A piece that is small enough counts as what its middle is. A larger one is wholly in, wholly out, or halved.
+pub fn has(is_all: bool, is_none: bool, is_small: bool, middle: impl FnOnce() -> bool) -> Has {
+    match () {
+        () if is_all => Has::Whole,
+        () if is_none => Has::Nothing,
+        () if !is_small => Has::Part,
+        () if middle() => Has::Whole,
+        () => Has::Nothing,
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Whose {
+    /// It is no surface at all.
+    Nobodys,
+    Places,
+    /// It belongs to “all”, which is what nothing else takes.
+    Rest,
+}
+
+pub fn whose(is_hidden: bool, is_taken: bool) -> Whose {
+    match (is_hidden, is_taken) {
+        (true, _) => Whose::Nobodys,
+        (_, true) => Whose::Places,
+        _ => Whose::Rest,
+    }
+}
+
+/// Whether a piece of one part is hidden by another part that is looked at. Of two faces in one place that look the same
+/// way, `is_first` says which part leaves it to the other.
+pub fn is_hidden(is_touched: bool, is_inside: bool, is_flush: bool, is_first: bool) -> bool {
+    is_touched || is_inside || (is_first && is_flush)
+}
+
+/// Whether two faces touch. `along` is 1 when they look the same way and -1 when they face each other, `gap` is the way
+/// from one to the other, `beside` how much of it leads sideways, and `leans` how much of that is because they slant.
+pub fn faces_touch(along: f64, gap: f64, beside: f64, leans: f64) -> bool {
+    along < -0.5 && gap <= TOUCHES && beside <= BESIDE + 2.0 * leans
+}
+
+pub fn faces_are_flush(along: f64, gap: f64) -> bool {
+    along > 0.99 && gap <= BESIDE
+}
+
+/// The ends of an edge in an order that does not depend on which triangle has it.
+pub fn in_order(a: [f64; 2], b: [f64; 2]) -> ([f64; 2], [f64; 2]) {
+    if (a[1], a[0]) <= (b[1], b[0]) { (a, b) } else { (b, a) }
+}
+
+/// Whether an edge goes from below a line to above it, or back.
+pub fn spans(from: f64, to: f64, line: f64) -> bool {
+    (from > line) != (to > line)
+}
+
+/// Whether a point is inside a triangle, by how many of its edges are crossed on the way out.
+pub fn is_odd(crossed: usize) -> bool {
+    crossed % 2 == 1
+}

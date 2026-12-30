@@ -24,6 +24,10 @@ mod flow {
 }
 #[path = "../../src/cubes.rs"]
 mod cubes;
+#[path = "../../src/heat/rules.rs"]
+mod heat_rules;
+#[path = "../../src/study/rules.rs"]
+mod study_rules;
 #[path = "../../src/electric/rules.rs"]
 mod electric;
 #[path = "../../src/field_passes.rs"]
@@ -38,10 +42,20 @@ mod look;
 mod materials;
 #[path = "../../src/measure.rs"]
 mod measure;
+#[path = "../../replicad/src/moves_rules.rs"]
+mod moves;
+#[path = "../../src/faces/around.rs"]
+mod around;
+#[path = "../../src/faces/edge.rs"]
+mod edge;
+#[path = "../../src/faces/near.rs"]
+mod near;
 #[path = "../../physics/src/rules.rs"]
 mod physics_rules;
 #[path = "../../src/protocol/mod.rs"]
 mod protocol;
+#[path = "../../src/usd/skin.rs"]
+mod skin;
 #[path = "../../examples/physics/verdict.rs"]
 mod verdict;
 #[path = "../../src/reuse.rs"]
@@ -53,9 +67,12 @@ mod action;
 mod adjust;
 #[cfg(feature = "agents")]
 mod agents;
+mod aim;
+mod arrive;
 mod analysis_proofs;
 mod flow_proofs;
 mod away;
+mod attempt;
 mod beat;
 mod behind;
 mod books;
@@ -64,16 +81,20 @@ mod builds;
 mod check;
 mod check_look;
 mod check_row;
+mod checks_file;
 mod choice;
 mod closing;
 mod columns;
 mod command;
+mod compare;
+mod consent;
 mod context;
 mod credit;
 mod cubes_proofs;
 mod design;
 mod dictate;
 mod electric_proofs;
+mod faces;
 mod field_passes_proofs;
 mod field_run;
 mod flow_places_proofs;
@@ -82,10 +103,13 @@ mod gather;
 mod github;
 mod glide;
 mod glow;
+mod heat;
 mod install;
 mod kernel;
+mod landings;
 mod fine;
 mod legend;
+mod lift;
 mod limits;
 mod link;
 mod linkage;
@@ -106,10 +130,12 @@ mod partners;
 mod physics;
 mod question;
 mod model_memory;
+mod moves_proofs;
 mod placing;
 mod pointer;
 mod recall;
 mod refusal;
+mod remedy;
 mod report;
 mod remember;
 mod replay;
@@ -124,12 +150,15 @@ mod sessions;
 mod shade;
 mod sharpness;
 mod sign_in;
+mod skin_proofs;
+mod softs;
 mod solids_proofs;
 mod spacing;
 mod spin;
 mod storage;
 mod strength;
 mod study;
+mod study_places;
 mod style;
 mod table;
 mod talk;
@@ -139,6 +168,7 @@ mod trial;
 mod turns;
 mod usage;
 mod verdict_proofs;
+mod verify;
 mod visit;
 mod weight;
 mod wire;
@@ -150,6 +180,9 @@ mod lighter_proofs;
 #[path = "../../analysis/src/printed_rules.rs"]
 mod printed;
 mod printed_proofs;
+#[path = "../../analysis/src/size_rules.rs"]
+mod size;
+mod size_proofs;
 
 fn any_below(limit: usize) -> usize {
     let value = kani::any();

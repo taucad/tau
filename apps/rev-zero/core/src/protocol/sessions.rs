@@ -284,3 +284,78 @@ pub fn finished_form(started: usize, finished: usize) -> FinishedForm {
         _ => FinishedForm::All,
     }
 }
+
+/// Which of `count` sessions a number means, by its place: the one that has it now, and otherwise one that had it before.
+/// `0` is the project's own conversation, and no session.
+pub fn session_meant(number: u32, count: usize, now: impl Fn(usize) -> u32, had: impl Fn(usize) -> bool) -> Option<usize> {
+    if number == 0 {
+        return None;
+    }
+    (0..count).find(|&place| now(place) == number).or_else(|| (0..count).find(|&place| had(place)))
+}
+
+/// In which sentence the app tells of something that passed, when it says itself what was done.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WorkTold {
+    /// "I started"
+    Started,
+    /// "has finished", of one that was started for the same request.
+    Finished,
+    /// "reported back"
+    Reported,
+    /// "I wrote to"
+    Wrote,
+    Untold,
+}
+
+/// `is_main`: the other one is the project's own conversation. `was_started`: the session was started for this request.
+pub fn work_told(kind: PassedKind, is_sent: bool, is_main: bool, was_started: bool) -> WorkTold {
+    match kind {
+        PassedKind::Task if is_sent => WorkTold::Started,
+        PassedKind::Report if !is_sent && was_started => WorkTold::Finished,
+        PassedKind::Report if !is_sent => WorkTold::Reported,
+        PassedKind::Words if is_sent && !is_main && !was_started => WorkTold::Wrote,
+        _ => WorkTold::Untold,
+    }
+}
+
+/// Whether a title that was found in a text stands there as words of its own. `before` and `after` are whether the letter
+/// beside it belongs to a word, and `None` where the text ends.
+pub fn stands_alone(before: Option<bool>, after: Option<bool>) -> bool {
+    before != Some(true) && after != Some(true)
+}
+
+/// Whether a project calls the agents beside the assistant threads, and not sessions. `chosen`: whether the team that the
+/// person chose is made of threads. `None` is Auto, which takes another team for each request, so the word stays the same
+/// once a project has a thread.
+pub fn says_threads(chosen: Option<bool>, has_threads: bool) -> bool {
+    chosen.unwrap_or(has_threads)
+}
+
+/// What a project is doing now, for every place that shows it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+pub enum Doing {
+    Nothing,
+    /// The assistant itself is done, and those it started go on.
+    OthersWork,
+    /// The model on the device is being read in.
+    GetsReady,
+    /// What the assistant says that it does.
+    AsTold,
+}
+
+/// `is_at_work`: somebody of the project is. `is_answering`: the assistant itself is. `is_open`: the project is, so those
+/// that go on are in sight. `is_loading`: the model on the device is not ready. `is_told`: the assistant has said what it
+/// does.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn doing(is_at_work: bool, is_answering: bool, is_open: bool, is_loading: bool, is_told: bool) -> Doing {
+    match (is_at_work, is_answering) {
+        (false, _) => Doing::Nothing,
+        (true, false) if is_open => Doing::Nothing,
+        (true, false) => Doing::OthersWork,
+        (true, true) if is_loading => Doing::GetsReady,
+        (true, true) if is_told => Doing::AsTold,
+        (true, true) => Doing::Nothing,
+    }
+}

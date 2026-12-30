@@ -15,7 +15,11 @@ struct MacHome: View {
                 .navigationSplitViewColumnWidth(min: 200, ideal: 250, max: 360)
         } detail: {
             NavigationStack { screen.fadesAtHead().toolbarBackgroundVisibility(.hidden, for: .windowToolbar) } // NATIVE
+                .systemWordsInside(on: .page)
         }
+        // The field to search in belongs to the window, and stands over the rows of the sidebar.
+        .systemWordsInside(on: .rows)
+        .textFits(room.width)
         .environment(\.window, room)
         .environment(\.isPanelBeside, true)
         .overlay { if app.links.isReading { ReadingLink().transition(.opacity) } }
@@ -27,7 +31,7 @@ struct MacHome: View {
         .modifier(OpensSettings())
         .sheet(item: $app.projectInSettings) { ProjectSettings(id: $0.id).environment(app).frame(minWidth: 520, minHeight: 560) }
         .sheet(item: $app.reportsInSight) { ReportsSheet(place: $0).environment(app).frame(minWidth: 520, minHeight: 560) }
-        .problemAlert(isOn: app.projectInSettings == nil && app.reportsInSight == nil)
+        .problemAlert(isOn: app.projectInSettings == nil && app.reportsInSight == nil && !app.isComparing)
     }
 
     @ViewBuilder private var screen: some View {
@@ -67,20 +71,21 @@ struct MacSettings: View {
         @Bindable var app = app
         NavigationSplitView { // NATIVE
             List(selection: Binding(get: { app.settingsPage ?? .account }, set: { app.settingsPage = $0 })) {
-                Label("Account", systemImage: SettingsPage.account.symbol).tag(SettingsPage.account)
+                Label("Account", systemImage: SettingsPage.account.symbol).systemWords(on: .rows).tag(SettingsPage.account)
                 ForEach(SettingsPage.groups(in: app), id: \.self) { group in
-                    Section { ForEach(group) { Label($0.title, systemImage: $0.symbol).tag($0) } }
+                    Section { ForEach(group) { Label($0.title, systemImage: $0.symbol).systemWords(on: .rows).tag($0) } }
                 }
             }
             // The window of the settings does not ask for the width of a column.
-            .frame(minWidth: 210)
-            .navigationSplitViewColumnWidth(min: 210, ideal: 220, max: 280)
+            .frame(minWidth: 240)
+            .navigationSplitViewColumnWidth(min: 240, ideal: 250, max: 320)
             .toolbar(removing: .sidebarToggle)
         } detail: {
             let open = app.settingsPage ?? .account
             NavigationStack { open.content.page(open.title).fadesAtHead() }.id(open)
         }
-        .frame(minWidth: 720, idealWidth: 820, minHeight: 480, idealHeight: 600)
+        .systemWordsInside(on: .page)
+        .frame(minWidth: 750, idealWidth: 850, minHeight: 480, idealHeight: 600)
         .problemAlert()
     }
 }

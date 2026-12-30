@@ -53,3 +53,17 @@ Getting it took two requests: what the newest version is, and then that version.
 Everywhere else it still asks for the newest version first. Most of the time there is nothing new, and `tau-api` answers that question by itself, without waking the Git server.
 
 A server that does not know the request, or any other failure, leads back to the two requests. Nothing is kept of an answer that is not whole, as before.
+
+## D490: A project of another device is here only once its files are, and the core says so
+
+Opening a project for the first time on a device always failed with "of a kind that Rev0 cannot open". A new repository had no newest version yet, "is the cloud ahead" answered no when there was nothing to compare with, and so no file was written. The app then looked for `tau.json`, found none, and took that for a foreign kind of project. The second try worked, because the first had left a start behind. `core/examples/devices.rs` did not see it: it records before it fetches, which makes the start.
+
+Three things make that state impossible to express:
+
+- **A repository always has a newest version.** Opening one makes the empty start, and `head` returns a version instead of perhaps one.
+- **`Versions.arrive` is the only way in.** It notes, writes and only then describes, and what describes takes a value that only a finished arrival makes. The app no longer puts the steps together.
+- **A refusal names a file and what is wrong with it.** There is no answer for "some other kind".
+
+What a model can start in is one rule now (`start_kind`), for links, GitHub and other devices. The app had a list of its own without lattices and circuit boards, so those never opened on a second device.
+
+Kani proves on `protocol/arrive.rs`, by induction over a stop at any point and a newer version in between, that a project is described only when its files are the cloud's newest version, that every arrival ends, and that a project can start in whatever file the assistant may write a model in. `core/examples/arrive.rs` ties it to the disk and to stock Git.

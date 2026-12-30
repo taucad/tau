@@ -1,0 +1,46 @@
+#usda 1.0
+(
+    defaultPrim = "HeatSink"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# A chip with a lid of copper, and the fins that keep it cool. studies/ asks how hot it gets.
+
+def Xform "HeatSink" (
+    kind = "assembly"
+)
+{
+    def Scope "Looks"
+    {
+        def Material "Copper" (
+            prepend references = @./surfaces/materials.usda@</Materials/Copper>
+        )
+        {
+        }
+
+        def Material "Aluminium" (
+            prepend references = @./surfaces/materials.usda@</Materials/Aluminium>
+        )
+        {
+        }
+    }
+
+    def Xform "Chip" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./chip.scad@
+    )
+    {
+        rel material:binding = </HeatSink/Looks/Copper>
+    }
+
+    def Xform "Sink" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./sink.scad@
+    )
+    {
+        rel material:binding = </HeatSink/Looks/Aluminium>
+        double3 xformOp:translate = (0, 0, 2)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}

@@ -137,18 +137,16 @@ final class ModelCatalog {
     /// so. Before the first list arrives, the id begins with it.
     func recipient(of id: String) -> String? {
         if let model = models.first(where: { $0.id == id }) { return model.provider.name }
-        return Self.companies[String(id.prefix { $0 != "-" })]
+        return companyById(model: id)
     }
-    private static let companies = ["anthropic": "Anthropic", "openai": "OpenAI", "google": "Google", "together": "Together AI", "xai": "xAI"]
 
     /// Every company that a request can go to now.
     var recipients: [String] { Set(models.map(\.provider.name)).sorted() }
 
     /// Auto passes over a company that was not allowed. While none is, the first request asks.
     func mayReceive(_ id: String) -> Bool {
-        if Self.isOnDevice(id) { return true }
-        guard let company = recipient(of: id) else { return false }
-        return allowed.isEmpty || allowed.contains(company)
+        let company = recipient(of: id)
+        return autoTakes(isOnDevice: Self.isOnDevice(id), isNamed: company != nil, isAllowed: company.map(allowed.contains) == true, allowsAny: !allowed.isEmpty)
     }
 
     /// The person's own choice, while it can answer. `nil` is Auto. A choice that is gone or paused gives way to Auto, so
@@ -229,7 +227,9 @@ final class ModelCatalog {
     /// the first of the pack's quick ones may not get a request: this never asks for permission.
     func pickForAside(_ pack: ContentPack, in project: Project?) -> ModelPick? {
         var pick = substitute(for: .quick, pack, in: project)
-        guard !Self.isOnDevice(pick.model), let company = recipient(of: pick.model), allowed.contains(company), trouble(with: pick.model, pack) == nil
+        let company = recipient(of: pick.model)
+        guard !Self.isOnDevice(pick.model), requestGoes(isNamed: company != nil, isAllowed: company.map(allowed.contains) == true) == .goes,
+              trouble(with: pick.model, pack) == nil
         else { return nil }
         pick.effort = levels(of: pick.model).first ?? .low
         return pick
@@ -305,7 +305,9 @@ private extension Demand {
 nonisolated enum DesignGoal: String, CaseIterable, Codable, Identifiable, Sendable {
     case realistic
     case printing = "3d-printing"
+    case resin = "resin-printing"
     case sheetMetal = "sheet-metal"
+    case machining = "cnc-machining"
 
     /// A project may come from a newer app that knows more of them.
     init(from decoder: any Decoder) throws {
@@ -319,7 +321,9 @@ nonisolated enum DesignGoal: String, CaseIterable, Codable, Identifiable, Sendab
         switch self {
         case .realistic: .realistic
         case .printing: .printing
+        case .resin: .resin
         case .sheetMetal: .sheetMetal
+        case .machining: .machining
         }
     }
 
@@ -327,15 +331,19 @@ nonisolated enum DesignGoal: String, CaseIterable, Codable, Identifiable, Sendab
         switch self {
         case .realistic: "Realistic"
         case .printing: "3D printing"
+        case .resin: "Resin printing"
         case .sheetMetal: "Sheet metal"
+        case .machining: "CNC machining"
         }
     }
 
     var detail: String {
         switch self {
         case .realistic: "Like the real product, in its real materials"
-        case .printing: "Prints well at home: walls, overhangs and fits"
+        case .printing: "Prints in layers of plastic: walls, overhangs and fits"
+        case .resin: "Fine detail, with drains and room for supports"
         case .sheetMetal: "Cut from one sheet and bent, with its flat pattern"
+        case .machining: "Cut from a block, where a cutter can reach"
         }
     }
 
@@ -343,7 +351,9 @@ nonisolated enum DesignGoal: String, CaseIterable, Codable, Identifiable, Sendab
         switch self {
         case .realistic: "camera.aperture"
         case .printing: "square.3.layers.3d"
+        case .resin: "drop"
         case .sheetMetal: "angle"
+        case .machining: "cube"
         }
     }
 
@@ -351,8 +361,10 @@ nonisolated enum DesignGoal: String, CaseIterable, Codable, Identifiable, Sendab
     var brief: String {
         switch self {
         case .realistic: "Models here are designed to be realistic: like the real product, made as that is made."
-        case .printing: "Models here are designed for 3D printing."
+        case .printing: "Models here are designed for 3D printing, in layers of melted plastic."
+        case .resin: "Models here are designed for resin printing: liquid resin hardened by light."
         case .sheetMetal: "Models here are designed for sheet metal: cut from flat sheet and bent."
+        case .machining: "Models here are designed for CNC machining: cut from a block or a bar."
         }
     }
 }

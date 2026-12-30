@@ -171,3 +171,32 @@ fn the_advised_choice_comes_first() {
     assert!(advised != Some(other) || second == 0);
     assert!(advised == Some(other) || first < second);
 }
+
+/// A question whose kind cannot be read is before the person, whoever started the one that asks. One that can be read
+/// keeps its kind.
+#[kani::proof]
+fn an_unknown_kind_goes_to_the_person() {
+    assert!(question_asked(kani::any(), kind_meant(None), kani::any()).holder == QuestionHolder::Person);
+    let kind = any_kind();
+    assert!(kind_meant(Some(kind)) == kind);
+}
+
+/// An agent never answers for the person with words that they did not write, nor with a single letter.
+#[kani::proof]
+fn no_quote_without_their_words() {
+    let (letters, is_there): (usize, bool) = kani::any();
+    let mut state = any_question();
+    kani::assume(question_holds(&state));
+    (state.phase, state.handed) = (QuestionPhase::Open, false);
+    kani::assume(is_for_person(state.kind) && question_holds(&state));
+    let answer = QuestionEvent::AgentAnswered { id: kani::any(), quotes: is_quote(letters, is_there) };
+    let is_settled = question_step(state, answer).next.phase != QuestionPhase::Open;
+    assert!(!is_settled || (is_there && letters > 1));
+}
+
+/// A choice without a title is never shown, and neither is one that does not fit.
+#[kani::proof]
+fn every_choice_has_a_title() {
+    let characters: usize = kani::any();
+    assert!(title_fits(characters) == (1..=60).contains(&characters));
+}

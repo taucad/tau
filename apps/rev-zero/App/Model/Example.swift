@@ -50,6 +50,8 @@ nonisolated struct Example: Identifiable, Hashable, Sendable {
         Group(name: "Exact shapes", detail: "True curves, fillets and bevels. They can be shared as STEP.", examples: [
             Example("dive-light", "Dive light", "flashlight.on.fill", "Machined, sealed and screwed, like a real one", is: "a torch to use under water", entry: "main.ts"),
             Example("control-box", "Control box", "powerplug", "Bent sheet metal, with its flat pattern", is: "a metal case for electronics", entry: "main.ts"),
+            Example("bike-stem", "Bike stem", "bicycle", "Milled from two blocks of aluminium", is: "the part that holds a bicycle's handlebar", entry: "main.ts"),
+            Example("keycaps", "Moon keycap", "moon", "Fine detail for a resin printer", is: "a key for a mechanical keyboard", entry: "main.ts"),
             Example("bearing-block", "Bearing block", "circle.circle", "Fillets, bevels and sunk holes", is: "a pillow block that holds a bearing", entry: "main.ts"),
             Example("duct", "Duct", "wind", "A loft from a rectangle to a circle, with an even wall", is: "an adapter from a square duct to a round pipe", entry: "main.ts"),
             Example("grab-handle", "Grab handle", "hand.raised", "A bar swept along a bent path", is: "a handle to hold on to", entry: "main.ts"),
@@ -77,6 +79,13 @@ nonisolated struct Example: Identifiable, Hashable, Sendable {
             Example("led-board", "LED board", "cpu", "Parts on one side", is: "a circuit board with lights", entry: "main.circuit.json"),
             Example("two-sided-board", "Two-sided board", "memorychip", "Parts on both sides", is: "a circuit board with parts on both sides", entry: "main.circuit.json"),
         ]),
+        Group(name: "Put to the test", detail: "Each brings a question with it, in its folder of studies.", examples: [
+            Example("heat-sink", "Heat sink", "fan", "Fins that keep a chip cool", is: "cooling fins for a computer chip", entry: "heat-sink.usda"),
+            Example("tea-mug", "Glass of tea", "cup.and.saucer", "When it has cooled enough to drink", is: "a glass mug with hot tea", entry: "tea-mug.usda"),
+            Example("stove-shield", "Stove shield", "flame", "A sheet that keeps heat from a wooden wall", is: "a heat shield behind a stove", entry: "stove-shield.usda"),
+            Example("ice-tray", "Ice tray", "snowflake", "Whether the water has frozen through", is: "a tray for ice cubes", entry: "ice-tray.usda"),
+            Example("plant-pot", "Plant pot", "drop", "Whether water seeps through as fast as it is poured", is: "a pot for a cactus", entry: "plant-pot.usda"),
+        ]),
         Group(name: "Moving parts", detail: "Take hold of a part and move it.", examples: [
             Example("robot-arm", "Robot arm", "gearshape.arrow.triangle.2.circlepath", "Four joints and a gripper", is: "a robotic arm with a gripper", entry: "robot-arm.usda"),
             Example("keepsake-box", "Keepsake box", "shippingbox", "Wood, stone and brass, with a hinged lid", is: "a small jewellery box with a hinged lid", entry: "keepsake-box.usda"),
@@ -100,7 +109,7 @@ nonisolated struct Example: Identifiable, Hashable, Sendable {
             Example("screw-jack", "Screw jack", "arrow.up.to.line", "One turn of the nut lifts it by 4 mm", is: "a jack that lifts with a screw", entry: "screw-jack.usda"),
             Example("breakaway-clip", "Breakaway clip", "link", "It lets go at 25 newtons", is: "a safety clip of a neck strap that lets go", entry: "breakaway-clip.usda"),
         ]),
-        Group(name: "Try it", detail: "They have weight, and rest, slide, roll and bounce as the real ones do.", examples: [
+        Group(name: "With gravity", detail: "They have weight, and rest, slide, roll and bounce as the real ones do.", examples: [
             Example("phone-stand", "Phone on a stand", "iphone", "Held by nothing but its weight", entry: "phone-stand.usda"),
             Example("roly-poly", "Roly-poly", "figure.roll", "Stands up again when it is pushed over", entry: "roly-poly.usda"),
             Example("stone-arch", "Stone arch", "building.columns", "Eleven loose stones, without mortar", entry: "stone-arch.usda"),
@@ -109,6 +118,16 @@ nonisolated struct Example: Identifiable, Hashable, Sendable {
             Example("bouncing-balls", "Bouncing balls", "basketball", "Rubber, oak and steel from the same height", entry: "bouncing-balls.usda"),
             Example("ball-and-glass", "Ball at a pane", "square.split.2x1", "A spring shoots it at 12 metres a second", entry: "ball-and-glass.usda"),
             Example("note-magnet", "Magnet and a note", "note.text", "It holds almost six kilograms", entry: "note-magnet.usda"),
+        ]),
+        Group(name: "Things that bend", detail: "Real materials that give way, spring back or stay bent.", examples: [
+            Example("phone-case", "Phone case", "iphone", "Two clips hold a phone", entry: "phone-case.usda"),
+            Example("sagging-shelf", "Sagging shelf", "books.vertical", "An oak board under 6 kg", entry: "sagging-shelf.usda"),
+            Example("pressed-sponge", "Pressed sponge", "square.stack.3d.down.right", "Soft foam under a steel plate", entry: "pressed-sponge.usda"),
+            Example("table-cloth", "Tablecloth", "table.furniture", "Cotton that falls over a table", entry: "table-cloth.usda"),
+            Example("cable-clip", "Cable in a clip", "cable.connector", "It bends under its own weight", entry: "cable-clip.usda"),
+            Example("thumb-in-clay", "Thumb in clay", "hand.point.down", "The dent stays", entry: "thumb-in-clay.usda"),
+            Example("crushed-can", "Crushed can", "arrow.down.to.line", "Thin metal that folds and stays folded", entry: "crushed-can.usda"),
+            Example("bent-metal", "Bent metal", "angle", "It springs back a little, and stays bent", entry: "bent-metal.usda"),
         ]),
     ]
 

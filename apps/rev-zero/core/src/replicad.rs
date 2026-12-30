@@ -12,13 +12,16 @@ use openrscad_geom::Mesh;
 use rev_zero_replicad::{self as replicad, Error, Program};
 
 use crate::engine::{EngineError, ExportFormat, Finish};
+use crate::faces;
 use crate::inspect::{self, CONTACT, Measured, MeasuredPart, Place, Surface};
 use crate::kernel::{
     Identity, Input, Kernel, KeyHasher, Part, Plan, Recipe, Region, Shape, ShapeKey, Stop, no_exact_surfaces,
     no_flat_pattern,
 };
+use crate::materials::{self, MadeOf};
 use crate::matrix::Matrix;
 use crate::parts::DisplayMode;
+use crate::protocol::FaceStray;
 use crate::reads::Files as _;
 use crate::source::{self, Parameter};
 
@@ -97,6 +100,40 @@ fn mesh(
     Ok(Mesh { verts: mesh.points, tris: mesh.triangles })
 }
 
+/// How far the triangles are from the exact faces they were made for, as a number that is proved.
+pub fn face_stray(mesh: &replicad::Mesh) -> FaceStray {
+    let surfaces: Vec<_> = mesh.surfaces.iter().map(exact_surface).collect();
+    faces::stray(&mesh.points, &mesh.triangles, &mesh.faces, &surfaces)
+}
+
+/// For each exact face, how far the exact skin is at most from the triangles made for it, up to its edges and with them. The mesh has
+/// to come with its edges.
+pub fn skin_stray(mesh: &replicad::Mesh) -> Vec<FaceStray> {
+    let surfaces: Vec<_> = mesh.surfaces.iter().map(exact_surface).collect();
+    let sides = mesh.sides.iter().map(|side| faces::Side { face: side.face, ends: [side.a, side.b], controls: &side.controls, tolerance: side.tolerance });
+    let (points, triangles, faces) = (&mesh.points[..], &mesh.triangles[..], &mesh.faces[..]);
+    faces::skin(&faces::Skin { points, triangles, faces, surfaces: &surfaces, sides: sides.collect() })
+}
+
+
+/// Between which two numbers the volume of the exact part lies, in cubic millimetres, or None when that is not known. The part has to
+/// be one closed solid, meshed with its edges (D521).
+pub fn exact_volume(mesh: &replicad::Mesh) -> Option<[f64; 2]> {
+    faces::volume(&mesh.points, &mesh.triangles, &mesh.faces, &skin_stray(mesh))
+}
+
+fn exact_surface(surface: &replicad::ExactSurface) -> Option<faces::find::Surface> {
+    use faces::find::Surface;
+    Some(match *surface {
+        replicad::ExactSurface::Plane { at, along } => Surface::Plane { at, along },
+        replicad::ExactSurface::Cylinder { at, along, radius } => Surface::Cylinder { at, along, radius },
+        replicad::ExactSurface::Cone { at, along, radius, growth } => Surface::Cone { at, along, radius, growth },
+        replicad::ExactSurface::Ball { at, radius } => Surface::Ball { at, radius },
+        replicad::ExactSurface::Torus { at, along, ring, tube } => Surface::Torus { at, along, ring, tube },
+        replicad::ExactSurface::Free => return None,
+    })
+}
+
 /// Names for the parts of a script that makes several, as an assembly has them. Each is told from the others, because a
 /// name is how the app finds a part again.
 fn names(parts: &[replicad::Part]) -> Vec<Option<Arc<str>>> {
@@ -120,7 +157,7 @@ const MOST_PIECES: usize = 2_000;
 
 /// What to make triangles for. A compound is taken apart if any of its pieces is in the model again, so that eight springs
 /// in one part need the triangles of one.
-fn pieces(parts: Vec<replicad::Part>) -> Vec<(Vec<replicad::Piece>, Option<[f64; 4]>, Finish)> {
+fn pieces(parts: Vec<replicad::Part>) -> Vec<(Vec<replicad::Piece>, Stuff)> {
     let mut uses: HashMap<[u8; 16], usize> = HashMap::new();
     let mut total = 0;
     for piece in parts.iter().flat_map(|part| &part.pieces) {
@@ -131,18 +168,48 @@ fn pieces(parts: Vec<replicad::Part>) -> Vec<(Vec<replicad::Piece>, Option<[f64;
     parts
         .into_iter()
         .map(|part| {
+            let stuff = Stuff::of(&part);
             let pieces = if part.pieces.iter().any(repeats) { part.pieces } else { vec![part.whole] };
-            (pieces, part.color, finish(part.finish))
+            (pieces, stuff)
         })
         .collect()
 }
 
-fn finish(given: Option<[f64; 2]>) -> Finish {
-    given.map_or(Finish::PLAIN, |[metalness, roughness]| Finish {
-        metalness: metalness as f32,
-        roughness: roughness as f32,
-        texture: None,
-    })
+/// How a part looks and what it is made of.
+struct Stuff {
+    color: Option<[f32; 4]>,
+    finish: Finish,
+    made_of: Option<MadeOf>,
+}
+
+impl Stuff {
+    /// A part that says what it is made of and gives no colour looks like that material.
+    fn of(part: &replicad::Part) -> Self {
+        let row = materials::material(&part.material);
+        let bare = row.filter(|_| part.color.is_none());
+        let name = Some(part.material.as_str()).filter(|name| !name.is_empty());
+        Self {
+            color: part.color.map(|color| color.map(|channel| channel as f32)).or(bare.map(|row| row.look.shown())),
+            finish: part.finish.map_or_else(
+                || Finish::of(bare),
+                |[metalness, roughness]| Finish { metalness: metalness as f32, roughness: roughness as f32, texture: None },
+            ),
+            made_of: MadeOf::new(row, name, part.density),
+        }
+    }
+}
+
+/// A name that the table does not have, unless the part gives a density itself.
+fn unknown_materials(parts: &[replicad::Part]) -> Vec<String> {
+    let mut names: Vec<_> = parts
+        .iter()
+        .filter(|part| !part.material.is_empty() && part.density.is_none() && materials::material(&part.material).is_none())
+        .map(|part| part.material.as_str())
+        .collect();
+    names.sort_unstable();
+    names.dedup();
+    let about = |name| format!("There is no material \"{name}\". workshop/materials.ts has their names");
+    names.into_iter().map(about).collect()
 }
 
 /// What a script says with `console.warn` is for whoever wrote it, and the rest it writes is not.
@@ -211,10 +278,11 @@ impl Kernel for Replicad {
         let (mut model, mut warnings) = self.run(input, stop)?;
         let (said, echoes) = told(std::mem::take(&mut model.echoes));
         warnings.extend(said);
+        warnings.extend(unknown_materials(&model.parts));
         let fineness = self.fineness(&model)?;
         let names = names(&model.parts);
         let mut parts = Vec::new();
-        for ((pieces, color, finish), name) in pieces(model.parts).into_iter().zip(names) {
+        for ((pieces, Stuff { color, finish, made_of }), name) in pieces(model.parts).into_iter().zip(names) {
             parts.extend(pieces.into_iter().map(|piece| {
                 let mut hasher = KeyHasher::new(IDENTITY);
                 hasher.write(&piece.name);
@@ -228,10 +296,10 @@ impl Kernel for Replicad {
                         fineness,
                         engine: Arc::clone(&self.engine),
                     }),
-                    color: color.map(|color| color.map(|channel| channel as f32)),
+                    color,
                     finish,
                     mode: DisplayMode::Solid,
-                    made_of: None,
+                    made_of: made_of.clone(),
                     span: None,
                 }
             }));
@@ -262,7 +330,9 @@ impl Kernel for Replicad {
             ExportFormat::Obj => mesh.to_obj().into_bytes(),
             ExportFormat::Step => return Err(no_exact_surfaces()),
             ExportFormat::Dxf => return Err(no_flat_pattern()),
-            ExportFormat::Usdz => return Err(EngineError::Internal { reason: "USDZ is packaged from the plan".to_owned() }),
+            ExportFormat::Usdz | ExportFormat::Mjcf => {
+                return Err(EngineError::Internal { reason: "It is written from the plan".to_owned() });
+            }
         })
     }
 
@@ -278,7 +348,7 @@ impl Kernel for Replicad {
             let origin = &part.whole;
             let mesh = match meshes.entry(origin.name) {
                 Entry::Occupied(known) => known.into_mut(),
-                Entry::Vacant(new) => new.insert(mesh(&self.engine, &[&origin.shape], CHECKED, stop)?),
+                Entry::Vacant(new) => new.insert(mesh(&self.engine, &[&origin.shape], CHECKED, stop)?.welded(CONTACT)),
             };
             if mesh.is_empty() {
                 measured.empty.push(place);
@@ -287,7 +357,7 @@ impl Kernel for Replicad {
             triangles += mesh.tris.len();
             let to = placed_at(origin);
             let points = mesh.verts.iter().map(|point| to.apply(*point)).collect();
-            measured.parts.push(MeasuredPart { place, points, own: None });
+            measured.parts.push(MeasuredPart { place, points, own: None, tris: Some(mesh.tris.clone()) });
         }
         if triangles <= most {
             let shapes: Vec<_> = model.parts.iter().map(|part| &part.shape).collect();

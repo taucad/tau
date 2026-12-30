@@ -30,6 +30,8 @@ final class RoomLight {
 
     /// There is a shade to show, and a shadow.
     var isReady: Bool { made != nil }
+    /// The shade for the last shape is still being worked out.
+    var isBusy: Bool { work.stage != .rest }
 
     /// How large the model is now, across and deep, and where the middle of its foot is, in millimetres. While it glides,
     /// or until a new shadow is ready, the one there is is moved and stretched with it.
@@ -104,6 +106,7 @@ final class RoomLight {
         var extent = SIMD2<Float>(repeating: 1)
         var foot = SIMD3<Float>.zero
         var shadow = SIMD2<Float>(repeating: 1)
+        var bringsFoot = false
     }
 
     /// Laid out like `Sky` in Sky.h.
@@ -320,7 +323,9 @@ final class RoomLight {
     // MARK: - Light
 
     /// The model has changed. Its new shade is worked out with the next pictures.
-    func light(_ shown: [(instance: Instance, mesh: GPUMesh)], low: SIMD3<Float>, high: SIMD3<Float>) {
+    /// `bringsFoot`: nobody calls `follow` for this shape, so the shadow goes to its place once it is ready.
+    func light(_ shown: [(instance: Instance, mesh: GPUMesh)], low: SIMD3<Float>, high: SIMD3<Float>, bringsFoot: Bool = false) {
+        shape.bringsFoot = bringsFoot
         parts = shown.map { Part(instance: $0.instance, mesh: $0.mesh) }
         solid.parts = parts.filter { $0.instance.mode == .solid && ($0.instance.color?.last ?? 1) >= 1 }
         solid.triangles = solid.parts.reduce(0) { $0 + $1.mesh.indexCount / 3 }
@@ -444,6 +449,7 @@ final class RoomLight {
     /// Hand all that was made to the materials at once.
     private func show(_ commands: any MTLCommandBuffer) {
         made = (shape, taken)
+        if shape.bringsFoot { (extent, foot) = (shape.extent, shape.foot) }
         let targets = [(filled, grid.replace(using: commands)), (shaded, shadow.replace(using: commands))]
         if let blit = commands.makeBlitCommandEncoder() {
             for (from, to) in targets { blit.copy(from: from, to: to) }

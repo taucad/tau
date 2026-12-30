@@ -39,6 +39,11 @@ final class TeamMember: Identifiable {
     var request: ChatEntry.ID?
     /// The message its work goes on for, when that is a later one. The history of the scene says so.
     var cause: ChatEntry.ID?
+    /// The view of the scene that it works in. The coordinator's is `AgentSession.view`, and an older app did not write it
+    /// down: then it is the main one.
+    var view: String?
+    /// Set for a thread that makes its own version of the model, which nobody else changes.
+    var variant: TeamRecord.Variant?
     /// What it changed and measured in its turns so far.
     @ObservationIgnored var recollection = Recollection()
     /// What the person has written to it and not sent. It waits here while they look at another session.
@@ -108,7 +113,15 @@ nonisolated struct TeamRecord: Codable, Sendable {
         var former: [UInt32]?
         var asked: Asked?
         var halt: Halt?
+        var view: String?
+        var variant: Variant?
         var recollection: Recollection?
+    }
+
+    /// The idea that a thread has to itself. It is started with its first change, and again with the next one after it was
+    /// used or put away.
+    struct Variant: Codable, Sendable {
+        var view: String?
     }
 
     /// The person stopped a session. Other agents leave it alone.
@@ -164,7 +177,7 @@ extension TeamMember {
         TeamRecord.Member(
             id: id, role: role, starter: starter, title: title, model: pick.model, effort: pick.effort.rawValue, chat: chat, tasksPlace: tasksPlace,
             messages: messages, arrived: arrived, calls: answer?.calls ?? [], results: results.mapValues(\.kept), aside: aside,
-            request: request, changedAt: changedAt, seenAt: seenAt, log: log, tasks: tasks, former: former, asked: asked, halt: halt,
+            request: request, changedAt: changedAt, seenAt: seenAt, log: log, tasks: tasks, former: former, asked: asked, halt: halt, view: view, variant: variant,
             recollection: recollection
         )
     }
@@ -187,7 +200,7 @@ extension TeamMember {
         tasksPlace = record.tasksPlace ?? (record.log == nil ? record.chat.last?.id : nil)
         former = record.former ?? []
         asked = record.asked ?? .init()
-        halt = record.halt
+        (halt, view, variant) = (record.halt, record.view, record.variant)
         recollection = record.recollection ?? .init()
         guard !record.calls.isEmpty else { return }
         answer = Reply(calls: record.calls)

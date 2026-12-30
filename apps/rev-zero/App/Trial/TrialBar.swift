@@ -1,7 +1,7 @@
 import RevZeroCore
 import SwiftUI
 
-/// The row over the bar that turns gravity on, and what there is to do while it is.
+/// The row over the bar while gravity is on. What turns it on is in the menu under the name, and in the menu bar (D335).
 struct TrialBar: View {
     let desk: TrialDesk
     /// On a phone on its side the keyboard leaves no height for it.
@@ -10,37 +10,56 @@ struct TrialBar: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            if desk.isSlowed {
-                Text("Slowed down")
-                    .styled(.detail)
-                    .padding(.horizontal, 12)
-                    .frame(minHeight: Theme.chip)
-                    .glassEffect(.regular, in: .capsule) // NATIVE: Liquid Glass
-                    .transition(.opacity)
-            }
-            if !(isLow && isTyping) {
-                HStack(spacing: 0) {
-                    if desk.isOn {
-                        button("Again", desk.again).disabled(desk.isPreparing)
-                        button("Stop", desk.stop)
-                        button("Keep", desk.keep).disabled(!desk.canKeep)
-                    } else {
-                        button("Try it", desk.start).accessibilityHint("Turns gravity on")
-                    }
+            if desk.isOn, !(isLow && isTyping), let words { note(words) }
+            if desk.isOn, desk.isSlowed { note("Slowed down") }
+            if desk.isOn, !(isLow && isTyping) {
+                // The largest letters have no room beside each other.
+                ViewThatFits(in: .horizontal) { // NATIVE
+                    HStack(spacing: 0) { buttons }
+                    VStack(spacing: 0) { buttons }
                 }
                 .padding(.horizontal, 6)
-                .glassEffect(.regular.interactive(), in: .capsule) // NATIVE: Liquid Glass
+                .glass(.regular.interactive(), in: .rect(cornerRadius: Theme.target / 2))
                 .transition(.scale(scale: 0.8).combined(with: .opacity))
             }
         }
         .surface(.bar)
-        .padding(.top, Theme.gap)
+        .padding(.top, desk.isOn ? Theme.gap : 0)
         .animation(Theme.quick, value: desk.isOn)
         .animation(Theme.quick, value: desk.isSlowed)
+        .animation(Theme.quick, value: desk.hint)
         #if os(iOS)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in isTyping = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in isTyping = false }
         #endif
+    }
+
+    @ViewBuilder private var buttons: some View {
+        button("Start over", desk.again).disabled(desk.isPreparing).accessibilityHint("Lets it fall again from where it stood")
+        button("Put back", desk.stop).accessibilityHint("Turns gravity off, and everything is where it was")
+        button("Keep", desk.keep).disabled(!desk.canKeep).accessibilityHint("Turns gravity off and leaves everything where it is now")
+    }
+
+    /// What is going on, until somebody has pulled at something.
+    private var words: String? {
+        switch desk.hint {
+        case .none: nil
+        case .reading: "Getting ready"
+        case .pull: "Gravity is on. Pull a part with \(Host.hand)."
+        case .nothingFalls: "Nothing falls. Pull a part with \(Host.hand)."
+        }
+    }
+
+    private func note(_ words: String) -> some View {
+        Text(words)
+            // As dark as the buttons: over the camera's picture a quiet grey is hard to read.
+            .styled(.choice)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 4)
+            .frame(minHeight: Theme.chip)
+            .glass(in: .rect(cornerRadius: Theme.chip / 2))
+            .transition(.opacity)
     }
 
     private func button(_ title: String, _ action: @escaping () -> Void) -> some View { TrialButton(title: title, action: action) }
@@ -75,7 +94,7 @@ struct TrialForce: View {
                 .styled(.count)
                 .padding(.horizontal, 10)
                 .frame(minHeight: Theme.chip)
-                .glassEffect(.regular, in: .capsule) // NATIVE: Liquid Glass
+                .glass(in: .capsule)
                 .fixedSize()
                 // Above the finger, which would hide it.
                 .position(x: pull.finger.x, y: max(pull.finger.y - 56, 24))

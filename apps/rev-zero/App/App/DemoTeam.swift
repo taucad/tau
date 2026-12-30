@@ -247,7 +247,7 @@ enum DemoTeam {
         }
         _ = await app.go(to: .compare)
         try await Task.sleep(for: .seconds(3))
-        Ruler.report()
+        await Ruler.report()
         print("demo ready: \(view)") // lint: allow read by CI
     }
 

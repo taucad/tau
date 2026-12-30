@@ -20,12 +20,13 @@ import {
   preferInstanceHeader,
   storagePath,
 } from '#forwarding/contract/grant.js';
-import type { ArtifactFileOperation, ArtifactOperation, StorageOperation } from '#forwarding/contract/grant.js';
+import type { ArtifactFileOperation, StorageOperation } from '#forwarding/contract/grant.js';
 import type { SigningKey } from '#forwarding/contract/keys.js';
 import type { AdvertisementDialect } from '#advertisement.js';
 import type {
   ArtifactFile,
   ArtifactQuestion,
+  ArtifactRequest,
   GitExecutor,
   GitReadRequest,
   GitVersionQuestion,
@@ -287,10 +288,11 @@ export class StorageForwarder implements GitExecutor {
     throw restarting();
   }
 
-  public async artifact(facts: GrantFacts, operation: ArtifactOperation, question: ArtifactQuestion): Promise<unknown> {
+  public async artifact(facts: GrantFacts, { operation, question, abort }: ArtifactRequest): Promise<unknown> {
     const response = await this.#forward(operation, facts, {
       bytes: new TextEncoder().encode(JSON.stringify(question)),
       contentType: 'application/json',
+      ...(abort === undefined ? {} : { abort }),
     });
     try {
       return await readJson(response);

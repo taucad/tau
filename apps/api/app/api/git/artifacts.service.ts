@@ -2,7 +2,7 @@
 import { ForbiddenException, HttpException, HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { z } from 'zod';
-import type { ArtifactFile, ArtifactQuestion } from '@taucad/api-git-core/forwarding/git-executor';
+import type { ArtifactFile, ArtifactQuestion, ArtifactRequest } from '@taucad/api-git-core/forwarding/git-executor';
 import type { ArtifactOperation } from '@taucad/api-git-core/forwarding/contract/grant';
 import type { ArtifactId } from '@taucad/api-git-core/git-ids';
 import { PublicationRateLimiterService } from '@taucad/api-redis';
@@ -37,6 +37,8 @@ const accountAsksPerMinute = 30;
 const mostProjects = 500;
 /** How many projects are asked at once for one answer. */
 const projectsAtOnce = 8;
+/** How long one answer may take. What has not come by then is named as not read, so one project cannot hold up all. */
+const accountAnswerMilliseconds = 20_000;
 
 /** Who asks, without what they want to do. */
 export type ArtifactCaller = Omit<GitAccessRequest, 'mode'>;
@@ -97,18 +99,37 @@ export class ArtifactsService {
     const waiting = projects.slice(0, mostProjects).entries();
     const found = new Map<number, readonly AccountArtifact[]>();
     const unread = new Map<number, AccountArtifacts['unread'][number]>();
+    const abort = AbortSignal.timeout(accountAnswerMilliseconds);
+    /* Raced as well, because not every step on the way to tau-git listens to the signal. */
+    const late = new Promise<undefined>((resolve) => {
+      abort.addEventListener(
+        'abort',
+        () => {
+          resolve(undefined);
+        },
+        { once: true },
+      );
+    });
     const work = async (): Promise<void> => {
       for (const [place, { access, name }] of waiting) {
+        if (abort.aborted) {
+          unread.set(place, { id: access.projectId, name });
+          continue;
+        }
         const project = { id: access.projectId, name, role: access.role };
         try {
           // oxlint-disable-next-line no-await-in-loop -- each worker asks one project after the other
-          const { artifacts } = await this.#ask(
-            { access, operation: 'artifact-list', question: {} },
-            heldArtifactsSchema,
-          );
+          const answer = await Promise.race([
+            this.#ask({ access, operation: 'artifact-list', question: {}, abort }, heldArtifactsSchema),
+            late,
+          ]);
+          if (answer === undefined) {
+            unread.set(place, { id: access.projectId, name });
+            continue;
+          }
           found.set(
             place,
-            artifacts.map((held) => ({ ...this.#view(access.projectId, held), project })),
+            answer.artifacts.map((held) => ({ ...this.#view(access.projectId, held), project })),
           );
         } catch (error) {
           const status = error instanceof HttpException ? error.getStatus() : undefined;
@@ -202,7 +223,7 @@ export class ArtifactsService {
   public async remove(caller: ArtifactCaller, id: ArtifactId): Promise<void> {
     const access = await this.#closer(caller);
     await this.repositories.askArtifacts(access, true, async (executor, facts) =>
-      executor.artifact(facts, 'artifact-remove', { id }),
+      executor.artifact(facts, { operation: 'artifact-remove', question: { id } }),
     );
   }
 
@@ -281,18 +302,18 @@ export class ArtifactsService {
   }
 
   async #ask<T>(
-    asked: { access: GitAccess; operation: ArtifactOperation; question: ArtifactQuestion },
+    { access, ...request }: ArtifactRequest & { readonly access: GitAccess },
     schema: z.ZodType<T>,
   ): Promise<T> {
-    const answer = await this.repositories.askArtifacts(asked.access, false, async (executor, facts) =>
-      executor.artifact(facts, asked.operation, asked.question),
+    const answer = await this.repositories.askArtifacts(access, false, async (executor, facts) =>
+      executor.artifact(facts, request),
     );
     return schema.parse(answer);
   }
 
   async #change(access: GitAccess, operation: ArtifactOperation, question: ArtifactQuestion): Promise<ArtifactView> {
     const answer = await this.repositories.askArtifacts(access, true, async (executor, facts) =>
-      executor.artifact(facts, operation, question),
+      executor.artifact(facts, { operation, question }),
     );
     return this.#view(access.projectId, heldArtifactSchema.parse(answer));
   }

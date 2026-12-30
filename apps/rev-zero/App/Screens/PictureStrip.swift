@@ -102,11 +102,13 @@ private struct PictureTile: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: radius)
+        let image = UIImage(data: picture.preview)
         Group {
-            if let image = UIImage(data: picture.preview) { Image(uiImage: image).resizable().scaledToFill() } else { Theme.fill }
+            if let image { Image(uiImage: image).resizable().scaledToFill() } else { Theme.fill }
         }
         .frame(width: side, height: side)
         .clipShape(shape)
+        .opens(picture.id, as: image, cornerRadius: radius)
         .overlay { shape.strokeBorder(Theme.line) }
         // What is cut off would still take a finger, and lies on the pictures beside it.
         .contentShape(shape)

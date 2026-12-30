@@ -6,14 +6,21 @@ import SwiftUI
 // row it was opened from, which the assistant's next step can take away.
 final class Slideshow: QLPreviewController, QLPreviewControllerDataSource, QLPreviewControllerDelegate {
     private let files: [URL]
+    /// What the small pictures are called that these grow out of (`PictureSource`).
+    private let names: [UUID?]
+    private let start: Int
+    /// The screen under it.
+    private weak var opener: UIViewController?
+    /// Where a picture goes that has no small one in sight any more.
+    private var spare: UIView?
     private let onClose: ([URL]) -> Void
     /// Those that the person drew on.
     private(set) var marked: Set<Int> = []
     private var isClosed = false
 
     /// `files` are copies, because what is drawn on them is written into them.
-    init(files: [URL], start: Int, onClose: @escaping ([URL]) -> Void) {
-        (self.files, self.onClose) = (files, onClose)
+    init(files: [URL], names: [UUID?], start: Int, over opener: UIViewController, onClose: @escaping ([URL]) -> Void) {
+        (self.files, self.names, self.start, self.opener, self.onClose) = (files, names, start, opener, onClose)
         super.init(nibName: nil, bundle: nil)
         (dataSource, delegate) = (self, self)
         currentPreviewItemIndex = start
@@ -25,6 +32,31 @@ final class Slideshow: QLPreviewController, QLPreviewControllerDataSource, QLPre
     func numberOfPreviewItems(in controller: QLPreviewController) -> Int { files.count }
 
     func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> any QLPreviewItem { files[index] as NSURL }
+
+    /// A swipe down closes the viewer, and the system only has that when it knows what a picture shrinks back into. It keeps
+    /// the swipe from getting in the way of a picture that is zoomed in or drawn on.
+    func previewController(_ controller: QLPreviewController, transitionViewFor item: any QLPreviewItem) -> UIView? {
+        let shown = files.firstIndex { $0.lastPathComponent == (item as? NSURL)?.lastPathComponent } ?? start
+        if let screen = opener?.viewIfLoaded {
+            // One that was swiped to can be out of sight, and then goes where the first one came from.
+            for place in [shown, start] {
+                if let name = names[place], let view = PictureSource.place(of: name, in: screen) { return view }
+            }
+        }
+        return spareView()
+    }
+
+    /// The row a picture was opened from can go away under the viewer. Without any view there would be no swipe.
+    private func spareView() -> UIView? {
+        if let spare { return spare }
+        guard let window = opener?.viewIfLoaded?.window ?? view.window else { return nil }
+        let new = UIView(frame: CGRect(x: window.bounds.midX - 60, y: window.bounds.midY - 60, width: 120, height: 120))
+        new.backgroundColor = UIColor(Theme.fill)
+        // Behind everything, so that nobody sees it before.
+        window.insertSubview(new, at: 0)
+        spare = new
+        return new
+    }
 
     /// The slide itself changes, so that what is shared from it has the marks.
     func previewController(_ controller: QLPreviewController, editingModeFor previewItem: any QLPreviewItem) -> QLPreviewItemEditingMode { .updateContents }
@@ -44,6 +76,7 @@ final class Slideshow: QLPreviewController, QLPreviewControllerDataSource, QLPre
     func previewControllerDidDismiss(_ controller: QLPreviewController) {
         // Handed over once, however often the system says so.
         defer { (marked, isClosed) = ([], true) }
+        spare?.removeFromSuperview()
         onClose(marked.sorted().map { files[$0] })
     }
 
@@ -81,7 +114,9 @@ extension AppModel {
     func show(_ pictures: [URL], from first: URL) async {
         let there = await store.there(pictures)
         guard let start = there.firstIndex(of: first), let name = document?.about.name else { return }
-        await present(from: start) { try await Slideshow.copies(of: there, named: ExportedFile.safe(name)) } onClose: { [weak self] marked, _ in
+        // They are called what the store called them.
+        let names = there.map { UUID(uuidString: $0.deletingPathExtension().lastPathComponent) }
+        await present(names, from: start) { try await Slideshow.copies(of: there, named: ExportedFile.safe(name)) } onClose: { [weak self] marked, _ in
             await self?.attach(marked)
         }
     }
@@ -92,7 +127,7 @@ extension AppModel {
         var shown = pictures.wrappedValue
         guard let start = shown.firstIndex(of: first) else { return }
         let name = document.map { ExportedFile.safe($0.about.name) } ?? "Picture"
-        await present(from: start) { [shown] in try await Slideshow.copies(of: shown, named: name) } onClose: { [weak self] marked, copies in
+        await present(shown.map(\.id), from: start) { [shown] in try await Slideshow.copies(of: shown, named: name) } onClose: { [weak self] marked, copies in
             for file in marked {
                 guard let place = copies.firstIndex(of: file) else { continue }
                 guard let changed = await Slideshow.attachment(of: file) else {
@@ -106,13 +141,13 @@ extension AppModel {
     }
 
     /// `onClose` gets those that were drawn on, and all.
-    private func present(from start: Int, making: () async throws -> [URL], onClose: @escaping ([URL], [URL]) async -> Void) async {
+    private func present(_ names: [UUID?], from start: Int, making: () async throws -> [URL], onClose: @escaping ([URL], [URL]) async -> Void) async {
         guard let screen = Self.front, !(screen is Slideshow) else { return }
         do {
             let copies = try await making()
             // A second tap may have been faster.
             guard let screen = Self.front, !(screen is Slideshow) else { return }
-            screen.present(Slideshow(files: copies, start: start) { marked in
+            screen.present(Slideshow(files: copies, names: names, start: start, over: screen) { marked in
                 guard !marked.isEmpty else { return }
                 Task { await onClose(marked, copies) }
             }, animated: !UIAccessibility.isReduceMotionEnabled)

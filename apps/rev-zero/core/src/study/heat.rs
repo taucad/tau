@@ -15,7 +15,7 @@ use super::{
     study_bytes, study_flux_law, study_inside, study_plan, study_plan_whole, study_refused, study_shares, study_spot,
     rules::{self, Takes},
 };
-use crate::analysis::{Answer, Fill, Film, Grid, Load, Mesh, Physics, Problem, Refusal, Runner, Stop, Values};
+use crate::analysis::{Answer, Cpu, Fill, Film, Grid, Load, Mesh, Physics, Problem, Refusal, Runner, Stop, Values};
 use crate::heat::rules::{asks_next, can_freeze, is_fine_enough, still_moves, worse};
 use crate::heat::{self, Bound, Keeps, Melts, Radiating, Work};
 use crate::materials::{Family, material};
@@ -424,7 +424,9 @@ fn part(study: &Study, model: &StudyModel, stuff: &[Stuff]) -> StudyPart {
 
 impl OnGrid<'_> {
     fn work(&self, good: f64) -> Work<'_> {
-        Work { runner: self.runner, stop: self.stop, good }
+        // Ice that melts and surfaces that radiate make a new problem of every round, which is more to hand over than to solve.
+        let is_new = self.stuff.iter().any(|stuff| stuff.melts.is_some()) || self.study.held.iter().any(|held| held.how == StudyHold::Radiates);
+        Work { runner: if is_new { &Cpu } else { self.runner }, stop: self.stop, good }
     }
 
     /// The place of each hold and of each load on the surface. What radiates and what air passes are the same surface, so

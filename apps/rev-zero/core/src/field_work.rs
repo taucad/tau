@@ -1,12 +1,13 @@
-//! An analysis for a runner that nobody waits for: the app asks for a round, has it corrected on the graphics processor and
-//! hands the correction back (`App/Analysis/Metal`). What is still missing is worked out here, in double precision.
+//! An analysis for the graphics processor: its grids as the lists of bytes that `App/Analysis/Metal/Field.metal` reads, each
+//! checked first, and the bracket that is timed in Settings. Who asks for it is `field_help.rs`.
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use rev_zero_analysis::{
-    Answer, Cpu, Grid, Held, Level, Load, Lumps, Mesh, NONE, Physics, Plan, Prepared, Problem, Refusal, Runner, Solve, Step, Stop, Values, fill, spread,
+    Answer, Cpu, Grid, Held, Level, Load, Lumps, Mesh, NONE, Physics, Plan, Prepared, Problem, Ready, Refusal, Runner, Step, Values, fill, spread,
 };
 
+use crate::field_help::{FieldHelp, FieldStop, Helped};
 use crate::field_passes::{Kernel, all_within, by_lump, is_proved, passes};
 
 /// One grid, each list as the bytes that Field.metal reads.
@@ -63,16 +64,6 @@ pub struct FieldLumps {
     pub starts: Vec<u8>,
 }
 
-/// What a correction is wanted for.
-#[derive(uniffi::Record)]
-pub struct FieldRound {
-    pub right: Vec<u8>,
-    /// What part of it may be left.
-    pub share: f64,
-    /// A new solve begins. Otherwise the search goes on from the way it was on.
-    pub is_fresh: bool,
-}
-
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 pub enum FieldProblem {
     #[error("{reason}")]
@@ -91,66 +82,37 @@ pub struct FieldWork {
     prepared: Arc<Prepared>,
     plan: Plan,
     load: Vec<f64>,
-    solve: Mutex<Option<Solve>>,
+    runner: Mutex<Option<Box<dyn Ready>>>,
     answer: Mutex<Option<Answer>>,
 }
 
 #[uniffi::export]
 impl FieldWork {
-    /// The lists for the graphics processor. They are checked, because it reads whatever place it is told.
-    pub fn lists(&self) -> Result<FieldLists, FieldProblem> {
-        lists(&self.plan)
-    }
-
     pub fn unknowns(&self) -> u64 {
         self.load.len() as u64
     }
 
+    /// Everything after this is done with `help`, or without any on the processor alone.
+    pub fn use_help(&self, help: Option<Arc<dyn FieldHelp>>) -> Result<(), FieldProblem> {
+        let ready = match help {
+            Some(help) => Helped::always(help).ready(self.plan.clone())?,
+            None => Cpu.ready(self.plan.clone())?,
+        };
+        *held(&self.runner) = Some(ready);
+        Ok(())
+    }
+
     /// `good` is the part of the load that may stay unanswered.
-    pub fn begin(&self, good: f64) -> Result<(), FieldProblem> {
-        let solve = self.prepared.begin(self.load.clone(), None, good, &Stop::default())?;
-        *held(&self.answer) = None;
-        *held(&self.solve) = Some(solve);
-        Ok(())
-    }
-
-    /// What to correct next. Nothing when the answer is good enough, and then it is kept.
-    pub fn round(&self) -> Result<Option<FieldRound>, FieldProblem> {
-        let mut place = held(&self.solve);
-        let Some(solve) = place.as_ref() else { return Ok(None) };
-        if let Some(right) = solve.right() {
-            return Ok(Some(FieldRound { right: bytes(right), share: solve.bring(), is_fresh: solve.is_fresh() }));
-        }
-        if let Some(solve) = place.take() {
-            *held(&self.answer) = Some(solve.answer()?);
-        }
-        Ok(None)
-    }
-
-    /// How each lump moves and turns, for what is missing on it. Asked in every step, between `Collect` and `Shift`.
-    pub fn moves(&self, missing: Vec<u8>) -> Result<Vec<u8>, FieldProblem> {
-        let Some(lumps) = &self.plan.lumps else { return Ok(vec![]) };
-        let missing: Vec<f64> = missing.as_chunks::<4>().0.iter().map(|b| f64::from(f32::from_le_bytes(*b))).collect();
-        let best = lumps.best(missing.as_chunks::<6>().0)?;
-        Ok(best.as_flattened().iter().flat_map(|v| (*v as f32).to_le_bytes()).collect())
-    }
-
-    pub fn take(&self, correction: Vec<u8>, steps: u32) -> Result<(), FieldProblem> {
-        let found: Vec<f32> = correction.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)).collect();
-        if let Some(solve) = held(&self.solve).as_mut() {
-            solve.take(&found, steps)?;
-        }
-        Ok(())
-    }
-
-    /// The same on the processor alone. Kept like the other.
-    pub fn solve_here(&self, good: f64) -> Result<(), FieldProblem> {
-        let answer = self.prepared.solve(self.load.clone(), None, good, Cpu.ready(self.plan.clone())?.as_mut(), &Stop::default())?;
+    pub fn solve(&self, good: f64, stop: Arc<FieldStop>) -> Result<(), FieldProblem> {
+        let mut runner = held(&self.runner);
+        let runner = runner.as_mut().ok_or_else(|| FieldProblem::Refused { reason: "nobody is there to solve it".into() })?;
+        let answer = self.prepared.solve(self.load.clone(), None, good, runner.as_mut(), &stop.0)?;
         *held(&self.answer) = Some(answer);
         Ok(())
     }
 
-    /// How far the load moves what it acts on, in millimetres: the work it does, over the load. Nothing without an answer.
+    /// The work that the load does over the load, in thousandths: how far it moves what it acts on in millimetres, or how
+    /// warm it makes it in thousandths of a degree. Nothing without an answer.
     pub fn gives(&self) -> Option<f64> {
         let answer = held(&self.answer);
         let work: f64 = answer.as_ref()?.field.iter().zip(&self.load).map(|(u, f)| u * f).sum();
@@ -162,15 +124,20 @@ fn held<T>(place: &Mutex<T>) -> MutexGuard<'_, T> {
     place.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn bytes(list: &[f32]) -> Vec<u8> {
+pub(crate) fn bytes(list: &[f32]) -> Vec<u8> {
     list.iter().flat_map(|v| v.to_le_bytes()).collect()
+}
+
+pub(crate) fn numbers(bytes: &[u8]) -> Vec<f32> {
+    bytes.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)).collect()
 }
 
 fn places(list: impl Iterator<Item = u32>) -> Vec<u8> {
     list.flat_map(u32::to_le_bytes).collect()
 }
 
-fn lists(plan: &Plan) -> Result<FieldLists, FieldProblem> {
+/// They are checked, because the graphics processor reads whatever place it is told.
+pub(crate) fn lists(plan: &Plan) -> Result<FieldLists, FieldProblem> {
     let refused = |reason: &str| FieldProblem::Refused { reason: reason.into() };
     let values = plan.levels.first().map_or(0, |l| l.values);
     let mut levels = Vec::with_capacity(plan.levels.len());
@@ -281,19 +248,17 @@ fn matrices(level: &Level) -> Vec<u8> {
     bytes(&out)
 }
 
-/// A wall bracket of aluminium with 300 N on its shelf, for the timing in Settings: 60 x 40 x 60 mm, 6 mm thick.
+/// A wall bracket of aluminium with 300 N on its shelf, for the timing in Settings: 60 x 40 x 60 mm, 6 mm thick. Or with
+/// 10 W on its shelf, and its back kept cool.
 #[uniffi::export]
-pub fn field_bench(millimetres: f64) -> Result<Arc<FieldWork>, FieldProblem> {
-    Ok(Arc::new(work(&bracket(millimetres / 1_000.0)?)?))
-}
-
-fn work(problem: &Problem) -> Result<FieldWork, Refusal> {
-    let (prepared, plan) = Prepared::new(problem)?;
+pub fn field_bench(millimetres: f64, is_heat: bool) -> Result<Arc<FieldWork>, FieldProblem> {
+    let problem = bracket(millimetres / 1_000.0, is_heat)?;
+    let (prepared, plan) = Prepared::new(&problem)?;
     let load = problem.loads_on(prepared.nodes())?;
-    Ok(FieldWork { prepared, plan, load, solve: Mutex::new(None), answer: Mutex::new(None) })
+    Ok(Arc::new(FieldWork { prepared, plan, load, runner: Mutex::new(None), answer: Mutex::new(None) }))
 }
 
-fn bracket(side: f64) -> Result<Problem, Refusal> {
+fn bracket(side: f64, is_heat: bool) -> Result<Problem, Refusal> {
     const OUTLINE: [[f64; 2]; 6] = [[0.0, 0.0], [0.06, 0.0], [0.06, 0.006], [0.006, 0.006], [0.006, 0.06], [0.0, 0.06]];
     let points = [0.0, 0.04].iter().flat_map(|z| OUTLINE.map(|[x, y]| [x, y, *z])).collect();
     let sides = (0..6).flat_map(|a| {
@@ -307,18 +272,19 @@ fn bracket(side: f64) -> Result<Problem, Refusal> {
     // The top of the shelf is its two triangles from corner 2 to 3.
     let top = spread(&mesh, &[4, 5], &grid, &filled)?;
     let area: f64 = top.iter().map(|s| s.area).sum();
+    let (physics, axis, amount) = if is_heat { (Physics::Flux, 0, 10.0) } else { (Physics::Solid, 1, -300.0) };
     let mut problem = Problem {
         grid,
         region: vec![],
         fill: filled,
-        physics: Physics::Solid,
-        material: vec![Values::stiff(68.9e9, 0.33)],
+        physics,
+        material: vec![if is_heat { Values::Flux(std::array::from_fn(|i| std::array::from_fn(|j| if i == j { 167.0 } else { 0.0 }))) } else { Values::stiff(68.9e9, 0.33) }],
         held: vec![],
-        loads: top.iter().map(|s| Load { node: s.node, axis: 1, amount: -300.0 * s.area / area }).collect(),
+        loads: top.iter().map(|s| Load { node: s.node, axis, amount: amount * s.area / area }).collect(),
         film: vec![],
     };
     // Its back is on the wall.
     let on_wall = |node: &u32| grid.at(*node)[0] < 1e-9;
-    problem.held = problem.nodes().into_iter().filter(on_wall).flat_map(|node| (0..3).map(move |axis| Held { node, axis, value: 0.0 })).collect();
+    problem.held = problem.nodes().into_iter().filter(on_wall).flat_map(|node| (0..physics.values() as u8).map(move |axis| Held { node, axis, value: 0.0 })).collect();
     Ok(problem)
 }

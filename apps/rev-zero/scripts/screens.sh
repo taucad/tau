@@ -615,6 +615,8 @@ if wants speed; then
   shoot speed light 1200 || failed=1
   cat "$out/speed-light.log"
   grep -Eq '^speed: ([0-9]+) of \1 timed, 0 failed' "$out/speed-light.log" || failed=1
+  # An analysis on the graphics processor, against the same on the processor.
+  grep -q '^Heat: .* at the end$' "$out/speed-light.log" || failed=1
 fi
 # A link to a project that Tau Cloud keeps, in its settings.
 if wants phone; then views light project-linked; fi

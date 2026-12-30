@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.24.0 (2026-12-30)
+
+### Features
+
+- feat(api): list the artifacts of all projects of an account (#4385) (568a74b1e)
+- feat(params): read units from Python, show them in the pane and find lengths that say none (#4366) (1ed9372a5)
+- feat(params): say what the numbers of a model are, in every language (#4359) (91114c953)
+- feat(git-server): prove that a fetch answered from memory is whole (#4333) (7816f2010)
+- feat(git-server): deploy to production with each API release (#4311) (d98aae218)
+- feat(api): artifacts, files of one version that a link can show (#4310) (86b2299a6)
+- feat(git-server): answer a fetch from memory when nothing newer matters (#4283) (c8fd8213c)
+
+### Fixes
+
+- fix(api): answer with the other artifacts when one project does not (#4394) (482d6ee51)
+- fix(git-server): extend only the asked-for branches of a shallow copy (#4320) (0649dd4ef)
+
+### Other changes
+
+- docs(root): make formal verification the rule for new logic (#4332) (d71129839)
+
 ## 0.23.0 (2026-12-29)
 
 ### Features

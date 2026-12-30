@@ -110,3 +110,10 @@ fn quaternion([x, y, z]: [Vector; 3]) -> [f64; 4] {
     let own = twice * twice;
     [[own, a, b, c], [a, own, d, e], [b, d, own, f], [c, e, f, own]][largest].map(|part| part / (2.0 * twice))
 }
+
+/// The corners of the box around some points.
+pub(crate) fn bounds(points: &[Vector]) -> (Vector, Vector) {
+    points.iter().fold(([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]), |(low, high), point| {
+        (std::array::from_fn(|i| low[i].min(point[i])), std::array::from_fn(|i| high[i].max(point[i])))
+    })
+}

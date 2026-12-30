@@ -30,8 +30,7 @@ struct PictureCarousel: View {
                                 .buttonStyle(.plain)
                                 .lifted(in: .rect(cornerRadius: Theme.pictureRadius))
                                 .contextMenu { // NATIVE
-                                    // While the assistant works the screen stays with what it works on.
-                                    if let sight = look.sight, !app.agent.isAtWork {
+                                    if let sight = look.sight {
                                         Button("Show the model as it was", systemImage: Panel.history.symbol) { app.look(like: sight) }
                                     }
                                 }

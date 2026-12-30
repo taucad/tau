@@ -64,7 +64,7 @@ fn main() -> Result<(), Error> {
         let mut others = build.instances.clone();
         for other in &mut others {
             [x, y, z].into_iter().zip(&mut other.transform[12..15]).for_each(|(by, at)| *at += *by as f32);
-            other.is_beside = true;
+            other.beside = Some("2".into());
         }
         build.instances.extend(others);
         // The other way round than they are drawn, which must not matter.

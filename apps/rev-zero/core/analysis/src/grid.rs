@@ -134,7 +134,7 @@ impl Fill {
 
 /// A flat piece of a triangle inside one cube, counted in cubes from the grid's origin.
 #[derive(Clone, Copy)]
-struct Piece {
+pub(crate) struct Piece {
     points: [[f64; 3]; 10],
     len: usize,
 }
@@ -192,24 +192,27 @@ impl Piece {
         each(layer, rest);
     }
 
+    pub fn triangles(&self) -> impl Iterator<Item = [[f64; 3]; 3]> + '_ {
+        (2..self.len).map(|i| [self.points[0], self.points[i - 1], self.points[i]])
+    }
+
     /// The triangles of it: the middle of each one, and its area with its direction.
-    fn fan(&self) -> impl Iterator<Item = ([f64; 3], [f64; 3])> + '_ {
-        (2..self.len).map(|i| {
-            let (a, b, c) = (self.points[0], self.points[i - 1], self.points[i]);
+    pub fn fan(&self) -> impl Iterator<Item = ([f64; 3], [f64; 3])> + '_ {
+        self.triangles().map(|[a, b, c]| {
             (std::array::from_fn(|x| (a[x] + b[x] + c[x]) / 3.0), facing([a, b, c]))
         })
     }
 }
 
 /// Half the cross product: as long as the triangle's area, and pointing outwards.
-fn facing([a, b, c]: [[f64; 3]; 3]) -> [f64; 3] {
+pub(crate) fn facing([a, b, c]: [[f64; 3]; 3]) -> [f64; 3] {
     let u: [f64; 3] = std::array::from_fn(|x| b[x] - a[x]);
     let v: [f64; 3] = std::array::from_fn(|x| c[x] - a[x]);
     std::array::from_fn(|x| 0.5 * (u[(x + 1) % 3] * v[(x + 2) % 3] - u[(x + 2) % 3] * v[(x + 1) % 3]))
 }
 
 /// Cuts a triangle at the grid and hands on each piece with the place of its cube.
-fn cut(mesh: &Mesh, triangle: usize, grid: &Grid, each: &mut dyn FnMut([u32; 3], Piece)) -> Result<(), Refusal> {
+pub(crate) fn cut(mesh: &Mesh, triangle: usize, grid: &Grid, each: &mut dyn FnMut([u32; 3], Piece)) -> Result<(), Refusal> {
     let corners = mesh.triangles.get(triangle).ok_or(Refusal::Unusable("a triangle's number"))?;
     let mut points = [[0.0; 3]; 3];
     for (point, corner) in points.iter_mut().zip(corners) {
@@ -359,7 +362,7 @@ pub fn spread(mesh: &Mesh, triangles: &[u32], grid: &Grid, fill: &Fill) -> Resul
 }
 
 /// The cube at a place, or the nearest one round it that counts.
-fn nearest(grid: &Grid, fill: &Fill, at: [f64; 3]) -> Option<[u32; 3]> {
+pub(crate) fn nearest(grid: &Grid, fill: &Fill, at: [f64; 3]) -> Option<[u32; 3]> {
     let here = at.map(|v| v.floor() as i64);
     (0..27)
         .filter_map(|slot| {

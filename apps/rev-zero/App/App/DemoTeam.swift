@@ -743,7 +743,7 @@ enum DemoPassing {
         try await play("only asked", [says("It is 6 mm thick.")])
         // It takes a test away and stands by it. It is told once, and the person reads of it.
         try await play("eased", [
-            Demo.call("edit_model", ["edits": [["find": "thick = 6", "replace": "thick = 9; // light use"]]]), says("Done."), says("It is for light use now."),
+            Demo.call("edit_model", ["edits": [["find": "thick = 6", "replace": "thick = 10; // light use"]]]), says("Done."), says("It is for light use now."),
         ])
         document.write("thick = 6;\ncube([200, 80, thick]);")
         await document.settled()

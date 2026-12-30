@@ -11,6 +11,7 @@ use rayon::prelude::*;
 use crate::{
     Case, Physics, Problem, Refusal, Values, Warmth, cube,
     levels::{self, Mapped},
+    lumps::Lumps,
     rules::{self, Next, Standing},
     runner::{Cubes, Plan, Ready, Runner, Step},
 };
@@ -100,15 +101,17 @@ impl Prepared {
             .collect();
         let (levels, unit) = levels::levels(&map, &matrices, values)?;
         let most = levels[0].most;
+        let matrices: Vec<f64> = matrices.iter().flatten().map(|v| v * map.grid.side).collect();
+        let lumps = Lumps::new(&map, &matrices, values, unit);
         let prepared = Self {
             values,
-            matrices: matrices.iter().flatten().map(|v| v * map.grid.side).collect(),
+            matrices,
             map,
             unit,
             given: held.iter().map(|h| h.unwrap_or(0.0)).collect(),
             push,
         };
-        Ok((Arc::new(prepared), Plan { levels, smooth: chebyshev(most, 0.1, SMOOTH), coarsest: chebyshev(most, 0.002, COARSEST) }))
+        Ok((Arc::new(prepared), Plan { levels, smooth: chebyshev(most, 0.1, SMOOTH), coarsest: chebyshev(most, 0.002, COARSEST), lumps }))
     }
 
     /// The nodes that the part touches. Loads and answers follow this list.

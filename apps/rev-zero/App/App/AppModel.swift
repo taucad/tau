@@ -319,6 +319,7 @@ final class AppModel {
         conversation.leave()
         // A few seconds are enough to write the project and its geometry.
         await Host.finishing {
+            await store.tryAgain()
             await measurements.pause()
             if let document { await keep(document) }
             for session in behind { await session.document?.saveNow() }

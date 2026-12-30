@@ -497,9 +497,16 @@ nonisolated extension Versions {
 extension ProjectStore {
     func versions(of id: UUID) throws -> Versions { try Versions(folder: folder(id).path(percentEncoded: false)) }
 
+    /// Whether the disk has not taken the newest save of these files yet. Nothing is landed then: that save would write over it.
+    private func lags(_ versions: Versions) -> Bool {
+        let folder = URL(filePath: versions.folder(), directoryHint: .isDirectory)
+        return UUID(uuidString: folder.lastPathComponent).map { isUnwritten(.project($0)) } ?? false
+    }
+
     /// Make a version of a project's files, unless the newest is the same. Returns whether there was one to make.
     func record(in versions: Versions, by author: VersionAuthor, signing signer: VersionSigner, answering question: String? = nil) throws -> Bool {
-        guard let prepared = try versions.prepare(author: author, now: Self.now, answers: question) else { return false }
+        // A version has what the person sees, and not what the disk still has of before.
+        guard !lags(versions), let prepared = try versions.prepare(author: author, now: Self.now, answers: question) else { return false }
         _ = try versions.finish(commit: signer.sign(prepared.content))
         return true
     }
@@ -507,6 +514,7 @@ extension ProjectStore {
     /// Whether the files are not as the newest version has them. In the middle of a landing they are, as far as anybody made
     /// them.
     func hasChanges(_ versions: Versions) throws -> Bool {
+        if lags(versions) { return true }
         if try versions.isLanding() { return false }
         return try versions.prepare(author: VersionAuthor(name: "", mail: "", zone: 0), now: Self.now, answers: nil) != nil
     }
@@ -514,6 +522,7 @@ extension ProjectStore {
     /// Bring together what this device and the others made, note it, and write its files. `nil` when some file is not in a
     /// version yet, which would be lost. `whole` takes the others' as it is and asks about everything of this device.
     func bring(in versions: Versions, by author: VersionAuthor, signing signer: VersionSigner, whole: Bool) throws -> Landed? {
+        guard !lags(versions) else { return nil }
         if try !versions.isLanding() {
             guard try versions.prepare(author: author, now: Self.now, answers: nil) == nil else { return nil }
             switch try versions.meet(whole: whole, author: author, now: Self.now) {
@@ -526,7 +535,7 @@ extension ProjectStore {
 
     /// The same with what others changed in a repository elsewhere. Returns how many changes of this device are asked about.
     func bring(_ news: Elsewhere, in versions: Versions, by author: VersionAuthor, signing signer: VersionSigner, whole: Bool) throws -> Int {
-        guard try !versions.isLanding(), try versions.prepare(author: author, now: Self.now, answers: nil) == nil else { throw GitHubProjectError.busy }
+        guard !lags(versions), try !versions.isLanding(), try versions.prepare(author: author, now: Self.now, answers: nil) == nil else { throw GitHubProjectError.busy }
         guard case .merge(let content, let clashes) = try versions.meetElsewhere(news: news, whole: whole, author: author, now: Self.now) else { return 0 }
         try versions.note(merge: signer.sign(content))
         _ = try versions.land()
@@ -565,7 +574,11 @@ extension ProjectStore {
     }
 
     /// Write files of the other version that no text field can hold, such as a finished part.
-    func put(_ others: [OtherFile], in id: UUID) throws { try put(others, in: folder(id)) }
+    func put(_ others: [OtherFile], in id: UUID) throws {
+        // What is still to be written would write over them later.
+        if isUnwritten(.project(id)) { throw CocoaError(.fileWriteUnknown) }
+        try put(others, in: folder(id))
+    }
 
     /// The app ended while it wrote the files of another version. They are written now, before anything reads them.
     func finishLanding(_ folder: URL) {
@@ -584,7 +597,7 @@ extension ProjectStore {
 
     /// The project and its files as they are on the disk.
     func again(_ id: UUID) throws -> (Project, [ProjectFile]) {
-        let project = try ProjectParts.read(folder(id))
+        let project = try unwrittenProject(id)?.project ?? ProjectParts.read(folder(id))
         return (project, try files(of: project))
     }
 

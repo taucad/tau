@@ -144,7 +144,7 @@ struct SessionsList: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(entry.title).styled(.words)
-                    if entry.isKept == true { Image(systemName: "pin.fill").mark(beside: .detail).accessibilityLabel("Always kept") }
+                    if entry.isKept == true { Image(systemName: "pin.fill").mark(beside: .detail).accessibilityLabel("Pinned") }
                 }
                 Text(entry.text).styled(.detail)
             }
@@ -155,7 +155,7 @@ struct SessionsList: View {
                 Button(entry.isKept == true ? "Unpin" : "Pin", systemImage: entry.isKept == true ? "pin.slash" : "pin") { team.keep(entry, entry.isKept != true) }.tint(.gray)
             }
         }
-        Text("What the \(team.word.many) of this project remember, up to \(mostRemembered()) entries. Then the oldest without a pin makes room. Swipe to pin or delete one.").styled(.detail).padding(.leading, 8).padding(.vertical, Theme.gap)
+        Text("What the \(team.word.many) of this project remember. They are always told of what is pinned and of the newest, and can read the rest. Swipe to pin or delete one.").styled(.detail).padding(.leading, 8).padding(.vertical, Theme.gap)
     }
 
     // MARK: - Searching

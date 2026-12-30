@@ -81,6 +81,7 @@ mod github;
 mod glide;
 mod glow;
 mod install;
+mod keep;
 mod kernel;
 mod fine;
 mod legend;

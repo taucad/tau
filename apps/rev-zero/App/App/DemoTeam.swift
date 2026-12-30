@@ -232,7 +232,7 @@ enum DemoTeam {
         let alone = app.document?.openQuestion
         try await play("Something like moss", in: app)
         let settled = app.document?.project.chat.first { $0.id == alone?.id }?.question
-        if let team = app.agent.team { fill(team) }
+        if let team = app.agent.team { await fill(team, in: app) }
         print("team: the assistant alone remembers: \(app.agent.team?.memory.last?.text ?? "nothing")") // lint: allow read by CI
         print("question: alone: \(alone?.text ?? "nothing"), answered: \(settled?.answer ?? "open"), then: \(last(in: app))") // lint: allow read by CI
         if let stand { try await app.open(stand, in: app.agent) }
@@ -253,14 +253,40 @@ enum DemoTeam {
         print("team: after a week: unseen stays: \(isUnseen), seen is resolved: \(isResolved), reopened stays: \(team.state(of: lid) == .idle)") // lint: allow read by CI
     }
 
-    /// One entry more than the memory holds. What is pinned stays, though it is the oldest.
-    private static func fill(_ team: Team) {
+    /// Nothing written to the memory is refused or lost: not a long text, not one entry more than a request names, and not
+    /// what the disk refuses.
+    private static func fill(_ team: Team, in app: AppModel) async {
         guard let color = team.memory.first else { return }
+        func write(_ title: String, _ text: JSONValue?) async -> ToolResult {
+            await team.useMemory(.writeMemory, .object(["title": .string(title)].merging(text.map { ["text": $0] } ?? [:]) { $1 }))
+        }
+        func read(_ title: String) async -> String { await team.useMemory(.readMemory, ["title": .string(title)]).text }
         team.keep(color, true)
-        var last = ""
-        for number in 1...Int(mostRemembered()) { last = team.useMemory(.writeMemory, ["title": .string("Size \(number)"), "text": "3 mm"]).text }
-        let isTold = last.contains("“Size 1”") && !team.memory.contains { $0.title == "Size 1" }
-        print("team: full memory: says what went: \(isTold), pinned stays: \(team.memory.contains { $0.title == color.title }), entries: \(team.memory.count)") // lint: allow read by CI
+        let long = String(repeating: "Side wall 65 mm thick. ", count: 2_000) + "End"
+        let isLongKept = await !write("Body shell", .string(long)).failed
+        for number in 1...40 { _ = await write("Size \(number)", "3 mm") }
+        let names = team.memoryTitles?["text"]?.string ?? ""
+        let isLongRead = await read("Body shell").hasSuffix("End")
+        let isOldRead = await read("Size 1").contains("Size 1 (from the assistant): 3 mm")
+        let isUntouched = await write("Size 1", nil).failed && team.memory.contains { $0.title == "Size 1" }
+        print("team: memory: long text kept: \(isLongKept), read: \(isLongRead), old one read: \(isOldRead), pinned named: \(names.contains(color.title)), not named: \(names.contains("and 10 older entries")), cut short takes nothing away: \(isUntouched), entries: \(team.memory.count)") // lint: allow read by CI
+
+        // A folder that nothing can be written in stands for a full disk.
+        let folder = app.store.folder(team.project).appending(path: ProjectStore.agents).path(percentEncoded: false), files = FileManager.default
+        let onDisk = { (try? JSONDecoder().decode(TeamRecord.self, from: Data(contentsOf: URL(filePath: "\(folder)/team.json"))))?.notes?.contains { $0.title == "Full" } == true }
+        func open(_ isOpen: Bool) {
+            let paths = isOpen ? [folder, "\(folder)/team.json"] : ["\(folder)/team.json", folder]
+            for path in paths { try? files.setAttributes([.posixPermissions: isOpen ? 0o700 : 0o500], ofItemAtPath: path) }
+        }
+        open(false)
+        let answer = await write("Full", "Kept all the same.")
+        let given = await app.store.team(of: team.project)?.notes?.last?.title
+        let isHeld = !answer.failed && answer.text.contains("tries again") && !onDisk() && given == "Full"
+        open(true)
+        // Nobody asks for it: the store does it by itself.
+        await app.store.written(.agents(team.project))
+        print("team: full disk: held: \(isHeld), written later: \(onDisk())") // lint: allow read by CI
+        app.problem = nil
         for entry in team.memory where entry.title != color.title { team.forget(entry) }
     }
 

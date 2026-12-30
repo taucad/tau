@@ -750,7 +750,8 @@ impl Engine {
 
     /// For each claim a name, 16 bytes, for all that [`Engine::check_claims`] would read of the model for it. An answer that was
     /// found under a name is true of every model that gives the claim this name, so it need not be checked again. A claim
-    /// about a region reads only what reaches the region.
+    /// about a region reads only what reaches the region. The name is for the answer, and not for what is said of the exact shape
+    /// beside it, which reads the whole model.
     pub fn name_claims(
         &self,
         source: String,

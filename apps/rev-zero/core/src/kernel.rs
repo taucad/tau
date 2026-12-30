@@ -19,10 +19,11 @@ use openrscad_geom::Mesh;
 use sha2::{Digest, Sha256};
 
 use crate::bulk::Bulk;
+use crate::claims::exactly::{self, Skin};
 use crate::claims::{CheckedClaim, Claim, ClaimAnswer, Slider};
 use crate::engine::{EngineError, ExportFormat, Finish, Handle, Picture};
 use crate::contact::Looked;
-use crate::inspect::{Depth, Measured};
+use crate::inspect::{Depth, MAXIMUM_TRIANGLES, Measured};
 use crate::materials::MadeOf;
 use crate::matrix::Matrix;
 use crate::mesh::{CREASE_COSINE, PartMesh};
@@ -199,6 +200,12 @@ pub(crate) trait Kernel: Send + Sync {
         Err(EngineError::Geometry { reason: "A model in this language cannot be asked. Ask about one of its parts".to_owned() })
     }
 
+    /// Hands over the triangles of the exact shape, each with how far that shape is from it, finer each time until `look` has seen
+    /// enough. Answers why nothing is known when there is no such shape or no such number.
+    fn exact(&self, _input: &Input<'_>, _look: &mut dyn FnMut(&Skin) -> bool, _stop: &Stop) -> Result<ExactShape, EngineError> {
+        Ok(ExactShape::None)
+    }
+
     /// Prove or refuse claims about the model. One that is a formula is checked for every position of `sliders`, looking at no
     /// more than `most` pieces of space for each claim.
     fn check(
@@ -212,7 +219,19 @@ pub(crate) trait Kernel: Send + Sync {
         // A model that is triangles is checked as it stands.
         let measured = self.measure(input, Depth::Claims, stop)?;
         let numbers = numbers_of(claims, input, &self.controls(input)?);
-        let mut checked = crate::claims::check_solid(&measured, claims, |text| numbers.get(text).copied().flatten(), stop);
+        let number = |text: &str| numbers.get(text).copied().flatten();
+        let mut checked = crate::claims::check_solid(&measured, claims, number, stop);
+        if sliders.is_empty() && exactly::is_wanted(&checked) {
+            // Its parts are joined once more, which takes minutes for the largest.
+            let is_small = measured.claimed.as_ref().is_some_and(|whole| whole.mesh.tris.len() <= MAXIMUM_TRIANGLES / 2);
+            let seen = if is_small { self.exact(input, &mut |skin| exactly::look(&mut checked, skin, number, stop), stop) } else { Ok(ExactShape::Unknown("it has too much detail")) };
+            match seen {
+                Ok(ExactShape::None) => {}
+                Ok(ExactShape::Seen) => exactly::unknown(&mut checked, "its triangles are too coarse to tell"),
+                Ok(ExactShape::Unknown(reason)) => exactly::unknown(&mut checked, reason),
+                Err(_) => exactly::unknown(&mut checked, "it could not be looked at"),
+            }
+        }
         // One position was looked at. A fault in it is a fault, but it says nothing good about the others.
         for one in checked.iter_mut().filter(|one| !sliders.is_empty() && one.answer == ClaimAnswer::Kept) {
             let reason = "It holds as the sliders stand, and the other positions cannot be looked at in a model of this kind";
@@ -246,6 +265,14 @@ fn numbers_of(claims: &[Claim], input: &Input<'_>, controls: &[Parameter]) -> Ha
     let texts: Vec<String> = claims.iter().flat_map(|claim| claim.region.numbers()).collect();
     let numbers = crate::field::numbers(input, controls, &texts);
     texts.into_iter().zip(numbers).collect()
+}
+
+/// What came of looking at the exact shape of a model.
+pub(crate) enum ExactShape {
+    /// The model has no other shape than its triangles.
+    None,
+    Seen,
+    Unknown(&'static str),
 }
 
 /// What a model is made of, before any geometry.

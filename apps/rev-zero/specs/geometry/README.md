@@ -131,6 +131,9 @@ Any model of the app is triangles in the end. These files say what may be claime
 | `parts_apart`                                                      | Two closed parts keep their distance when their skins do, and the skin of neither is in the other          |
 | `gap_sound`                                                        | Two parts that pass keep that gap everywhere, so neither is in the other                                   |
 | `gap_refused`, `shared_refused`                                    | A gap that is refused is too small: here are two points that are closer, or one that is in both            |
+| `fills_sound`, `wall_fills_sound`                                  | What passes with each triangle's own number to spare is full, or free, in the exact solid too              |
+| `all_within`                                                       | The exact solid reaches no further out of a region than its largest number, when all corners are within it |
+| `higher_is_false`                                                  | With less to spare it would be false: here is another solid by the same mesh that has nothing there        |
 | `weighs_sound`, `weighs_refused`                                   | A volume that passes is in the range, and one that is refused is not, from wherever it is added up         |
 | `det_fits`, `beyond_fits`, `ring_fits`, `apart_fits`, `tight_fits` | The numbers of the check fit in 128 bits                                                                   |
 
@@ -162,7 +165,7 @@ Any model of the app is triangles in the end. These files say what may be claime
 
 `core/examples/follows.rs` cuts space round small made-up models, spoils some of what it finds, and compares the shipped checker with these definitions.
 
-`Cases.lean`, `SettingCases.lean`, `ShapeCases.lean`, `FaceCases.lean` and the ends of `Edges.lean` and `Around.lean` hold a true case for each check that is accepted, beside a false one that is refused. Most of the false ones are proved false; the others are refused outright, such as a length added to an angle or a mesh with a hole in it.
+`Cases.lean`, `SettingCases.lean`, `ShapeCases.lean`, `FaceCases.lean` and the ends of `Edges.lean`, `Around.lean` and `Walled.lean` hold a true case for each check that is accepted, beside a false one that is refused. Most of the false ones are proved false; the others are refused outright, such as a length added to an angle or a mesh with a hole in it.
 
 ## What a claim reads
 
@@ -206,8 +209,8 @@ What moves, and how it is made, for the same closed meshes. The files behind `co
 ## What is assumed or not proved
 
 - **A proof about a formula is about the formula.** For the mesh that is shown and printed, a claim that it represents the formula has to pass as well.
-- **The check that ships is Rust, and it is compared, not proved.** It follows `Kind.check` and, for triangles, `Mesh.freeAt`, `fullAt`, `wallAt`, `withinAt`, `gapAt`, `hingeAt`, `slideAt`, `goneAt`, `thickAt`, `printsAt`, `reads`, `ring`, `outside`, `matches` and `matchesIn`, and both answer the same made-up questions alike. Kani proves that its numbers are wide enough.
-- **A claim about triangles is about the triangles**, taken to 2⁻¹⁸ mm. Whether they are the shape that was meant is a claim of its own, and only a `.field` model can make it.
+- **The check that ships is Rust, and it is compared, not proved.** It follows `Kind.check` and, for triangles, `Mesh.freeAt`, `fullAt`, `wallAt`, `fillsAt`, `wallFillsAt`, `withinAt`, `gapAt`, `hingeAt`, `slideAt`, `goneAt`, `thickAt`, `printsAt`, `reads`, `ring`, `outside`, `matches` and `matchesIn`, and both answer the same made-up questions alike. Kani proves that its numbers are wide enough.
+- **A claim about triangles is about the triangles**, taken to 2⁻¹⁸ mm. `Walled.lean` carries it over to a solid made of exact faces. Whether they are the shape that a formula meant is a claim of its own, and only a `.field` model can make it.
 - **A slanted axis is turned upright first**, with ordinary numbers that are rounded to ticks. That a mesh turned in this way is the model is trusted.
 - **What rests on something may not be told as resting.** A part starts its way out 0.01 mm off its seat, an underside that touches the top of something else hangs, and an edge sharper than 60° is a thin wall.
 - **`check` for `E` has no counterpart in the app.** The app checks claims with `Kind.check`.

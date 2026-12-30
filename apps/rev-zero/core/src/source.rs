@@ -1,11 +1,13 @@
 //! Reading and editing OpenSCAD source: parameters, literals and line numbers.
 
 use openrscad_syntax::{
-    Expr, Program, Stmt,
+    Expr, ListElem, Program, Stmt,
     customizer::{self, Control, ParamValue},
     lexer,
     parser::Parser,
 };
+
+use crate::materials::{self, Material};
 
 /// What a parameter's control should be. Values are OpenSCAD literals.
 #[derive(uniffi::Enum, Clone, Debug, PartialEq)]
@@ -143,6 +145,50 @@ pub(crate) fn apply_overrides(program: &mut Program, overrides: &[ParameterOverr
         }
     }
     warnings
+}
+
+/// What an OpenSCAD file says its parts are made of: `material = "pla";` for all of it, and for single modules
+/// `materials = [["shaft", "steel-s235"], ["wheel", "acetal"]];`.
+#[derive(Default)]
+pub(crate) struct Stated {
+    whole: Option<&'static Material>,
+    modules: Vec<(String, Option<&'static Material>)>,
+}
+
+impl Stated {
+    /// The last assignment counts, as OpenSCAD has it. A name that the table does not have says nothing, because a model
+    /// may use the word for something of its own.
+    pub fn by(program: &Program) -> Self {
+        let last = |wanted: &str| {
+            program.iter().rev().find_map(|statement| match &statement.node {
+                Stmt::Assign { name, value } if name == wanted => Some(value),
+                _ => None,
+            })
+        };
+        let row = |value: &Expr| if let Expr::Str(id) = value { materials::material(id) } else { None };
+        let pairs = if let Some(Expr::Vector(pairs)) = last("materials") { pairs.as_slice() } else { &[] };
+        let pair = |item: &ListElem| match item {
+            ListElem::Item(Expr::Vector(pair)) => match pair.as_slice() {
+                [ListElem::Item(Expr::Str(module)), ListElem::Item(id)] => Some((module.clone(), row(id))),
+                _ => None,
+            },
+            _ => None,
+        };
+        Self { whole: last("material").and_then(row), modules: pairs.iter().filter_map(pair).collect() }
+    }
+
+    /// For a part by its name, which is the modules it is in with its own last. The nearest one that is listed counts.
+    pub fn of(&self, part: Option<&str>) -> Option<&'static Material> {
+        let listed = |called: &str| self.modules.iter().find(|(module, _)| is_copy(called, module)).map(|(_, row)| *row);
+        part.and_then(|part| part.rsplit('/').find_map(listed)).unwrap_or(self.whole)
+    }
+}
+
+/// Whether a part's name is a module's, with or without the number that tells copies apart.
+fn is_copy(called: &str, module: &str) -> bool {
+    called.strip_prefix(module).is_some_and(|rest| {
+        rest.is_empty() || rest.strip_prefix('_').is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+    })
 }
 
 /// Replace the literal at `start..end`, but only while it still reads

@@ -27,3 +27,16 @@ The owner asked for the pill of a thread's page on the project's page too, and f
 There is one pill now, `titlePill` in `App/DesignSystem/Rows.swift`. The page of all sessions has it on a phone and beside the model. It is not a button there, so it does not give under a finger. The titles of sheets, and of the panels that are sheets on a phone, stay plain words, because the system writes them.
 
 CI photographs the project and the threads with Button Shapes on, because the line is only seen then.
+
+## D579: Glass is never in what a menu lifts
+
+When the menu of a project's name closed, the pill had no upper and no lower edge for a moment. The owner asked for the cause, and for a design in which this cannot happen anywhere.
+
+The system shows a picture of a menu's button while the menu opens and closes, and cuts it to what it takes for the button. In the top row that is 36 points high. The pill is 44, as high as the buttons beside it, and its glass was drawn in the button's label. So 4 points of it were lost above and below, with the edge and the shadow. `UIContextMenuInteraction` says the 36 itself, and a film of the simulator showed the same pill as the owner's phone.
+
+- **Glass stands under the button and not in it.** What is lifted has only words and symbols. The system still lets the glass move along on the way back, and on film it is whole in every picture.
+- **There is one way to draw glass, `.glass(in:)`, and one for each kind of menu, `MenuButton` and `.holdMenu`** (`App/DesignSystem/Lifted.swift`). A menu marks its face as lifted, and glass in there is not drawn at all: `draws_glass` in `core/src/protocol/lift.rs`. A mistake is then missing in every photograph, and not only for a moment on a phone. `scripts/lint.sh` refuses the system's own ways.
+- **Proved** (`core/proofs/src/lift.rs`): nothing of a thing is cut, however large it is and wherever the system cuts, as long as its words are kept. With the glass inside, every cut that ends before the glass does would spoil it. The title's words fit into the 36 points at every size of text the top row allows.
+- **Not proved, but measured:** that the system keeps those 36 points, and that SwiftUI draws in the order it is told. `--demo title-menu` opens and closes the real menu and fails when less is kept or glass is in the button. Every other photographed screen is searched for a menu's button with glass in it.
+
+A button style that draws the glass was tried too. In the top row the system leaves its glass out.

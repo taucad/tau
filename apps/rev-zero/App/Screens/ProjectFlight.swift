@@ -133,7 +133,7 @@ private struct Flight: View {
             .frame(height: rowHeight)
         }
         .padding(.vertical, 6)
-        .glassEffect(.regular, in: .rect(cornerRadius: Theme.rowRadius)) // NATIVE: Liquid Glass
+        .glass(in: .rect(cornerRadius: Theme.rowRadius))
     }
 
     // MARK: - Where it is

@@ -9,7 +9,7 @@ fn any_trouble() -> Trouble {
         4 => TroubleCause::NoAnswer,
         _ => TroubleCause::NotBuilt,
     };
-    Trouble { cause, waits: kani::any(), is_shared: kani::any(), is_cleared: kani::any(), has_other: kani::any() }
+    Trouble { cause, waits: kani::any(), is_shared: kani::any(), is_cleared: kani::any(), is_coming: kani::any(), has_other: kani::any() }
 }
 
 fn offers(remedy: Remedy, step: RemedyStep) -> bool {
@@ -30,11 +30,21 @@ fn the_cause_comes_first() {
     let offer = remedy(trouble);
     let way = match trouble.cause {
         TroubleCause::SignedOut => RemedyStep::SignIn,
+        TroubleCause::NoCredit if trouble.is_coming => RemedyStep::CheckCredit,
         TroubleCause::NoCredit => RemedyStep::AddCredit,
         _ => return,
     };
     assert!(offers(offer, way) != trouble.is_cleared);
     assert!(trouble.is_cleared || offer.first == Some(way));
+}
+
+/// Nobody is asked to pay while a payment is on its way, or once there is enough.
+#[kani::proof]
+fn nobody_pays_twice() {
+    let trouble = any_trouble();
+    if offers(remedy(trouble), RemedyStep::AddCredit) {
+        assert!(trouble.cause == TroubleCause::NoCredit && !trouble.is_coming && !trouble.is_cleared);
+    }
 }
 
 /// A second button never stands alone or says the same as the first.

@@ -132,7 +132,17 @@ const part = (entry) => {
     throw new Error('The model gave something that is not a shape');
   }
   const color = shape === entry ? undefined : paint(entry);
-  return { shape: shape.wrapped, color, opacity, finish: shape === entry ? undefined : finish(entry), name };
+  // Replicad gives a density in g/cm³.
+  const { material, density } = shape === entry ? {} : entry;
+  return {
+    shape: shape.wrapped,
+    color,
+    opacity,
+    finish: shape === entry ? undefined : finish(entry),
+    name,
+    material: [material, material?.id].find((name) => typeof name === 'string') ?? '',
+    density: Number.isFinite(density) ? density * 1000 : 0,
+  };
 };
 Object.assign(globalThis, {
   __module(path, code) {

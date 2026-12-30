@@ -1089,6 +1089,12 @@ final class ModelDocument: Identifiable, ModelInWords {
         await withCheckedContinuation { waiting.append($0) }
     }
 
+    /// Any version there is, as it is recorded, to draw it by itself.
+    func still(of version: String) async -> SceneStill? {
+        await caughtUp()
+        return await stage.still(of: version)
+    }
+
     /// The values that the model has a parameter for.
     var overrideList: [ParameterOverride] {
         let names = Set(parameters.map(\.name))

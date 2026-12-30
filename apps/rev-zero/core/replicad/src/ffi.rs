@@ -115,6 +115,7 @@ unsafe extern "C" {
         finished: *mut bool,
         title: *mut Text,
     ) -> *const RawShape;
+    fn rz_plan_made_of(plan: *const RawPlan, part: usize, material: *mut Text) -> f64;
     fn rz_plan_whole(plan: *const RawPlan, part: usize) -> RawPiece;
     fn rz_plan_pieces(plan: *const RawPlan, part: usize) -> usize;
     fn rz_plan_piece(plan: *const RawPlan, part: usize, index: usize) -> RawPiece;
@@ -277,8 +278,10 @@ impl Engine {
                 let whole = rz_plan_whole(raw, index).share()?;
                 let pieces = (0..rz_plan_pieces(raw, index)).map(|piece| rz_plan_piece(raw, index, piece).share());
                 let pieces = pieces.collect::<Result<_, Error>>()?;
+                let mut material = Text::EMPTY;
+                let density = rz_plan_made_of(raw, index, &raw mut material);
                 let (color, finish) = (painted.then_some(color), finished.then_some(finish));
-                Ok(Part { shape, name, color, finish, title: title.read(), whole, pieces })
+                Ok(Part { shape, name, color, finish, title: title.read(), material: material.read(), density: (density > 0.0).then_some(density), whole, pieces })
             });
             Ok(Model {
                 parts: parts.collect::<Result<_, Error>>()?,

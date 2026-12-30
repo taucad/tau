@@ -219,7 +219,7 @@ function buildTopShape({
     );
 }
 
-export default function main(p = defaultParams): Shape3D {
+export default function main(p = defaultParams) {
   const stdHeight = p.height * SIZE;
 
   let box = drawRoundedRectangle(p.xSize * SIZE - CLEARANCE, p.ySize * SIZE - CLEARANCE, CORNER_RADIUS)
@@ -262,11 +262,13 @@ export default function main(p = defaultParams): Shape3D {
     throw new Error('No sockets generated');
   }
 
-  return base
+  const shape = base
     .fuse(box, {
       optimisation: 'commonFace',
     })
     .fuse(top, {
       optimisation: 'commonFace',
     });
+
+  return { shape, name: 'Box', material: 'pla' };
 }

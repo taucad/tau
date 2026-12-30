@@ -15,8 +15,9 @@ static Value pushed(device const Kept* p, device const uint* around, device cons
         if (which == NONE) continue;
         device const Cube& cube = cubes[which];
         constant Matrix* row = matrices + (cube.region * 8 + c) * 8;
-        Value part = Value(0);
-        for (uint b = 0; b < 8; b++) part += row[b] * Value(p[cube.corners[b]]);
+        // A cube that moves as a whole pushes back with nothing. Taken from its first corner that is so in single precision too.
+        Value from = Value(p[cube.corners[0]]), part = Value(0);
+        for (uint b = 1; b < 8; b++) part += row[b] * (Value(p[cube.corners[b]]) - from);
         sum += cube.full * part;
     }
     return sum;

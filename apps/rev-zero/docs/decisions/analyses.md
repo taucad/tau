@@ -56,6 +56,8 @@ If the graphics processor fails or gets nowhere, `Cpu` can do the same work.
 
 Measured on 2026-12-29 on a Mac of GitHub's (a virtual M1 with three cores), to a millionth of the load: a bracket with 99,015 unknowns took 0.17 s and with 723,411 unknowns 0.69 s, where `Cpu` took 0.93 s and 3.9 s. No phone has been measured yet.
 
+**Flow runs there too** (`Flow.metal`, `FlowRunner.swift`). `core/src/flow_work.rs` lists what a step needs from the engine's own `Record`, and the engine judges when the drag has settled. Until the steps that count, a number is kept in two bytes and not four, because the speed of the memory sets the pace. The step after the last is done in the core, which checks that the push on the part is what the air lost. A flow with rising warm air stays on the processor.
+
 ## D371: Work on the graphics processor comes in short batches, and stops when the app goes away or the phone gets too hot
 
 The pictures on screen wait while a batch runs, so a batch aims at 8 ms at most. One step of a very large part takes longer than that (75 ms with 5.5 million unknowns on a virtual M1), so its passes are handed over in pieces, and pictures can come in between. The system ends an app that uses the graphics processor from the background, so nothing begins there. At the heat that iOS calls critical it waits. A correction ends after 400 steps, or when 64 in a row bring nothing. That is counted in steps and not in batches, because what is missing grows at first, and a slow phone gets one step into a batch. Between two solves nothing runs, and the memory goes with the runner.

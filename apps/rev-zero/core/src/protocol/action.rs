@@ -32,6 +32,8 @@ pub enum Act {
     Grid,
     /// Things fall, and a part is pulled by hand.
     Gravity,
+    /// Works out what the project asks of its model, such as how hot it gets.
+    Check,
     Rename,
     ProjectSettings,
     Share,
@@ -49,7 +51,7 @@ pub enum Act {
 }
 
 /// In the order of the menus.
-pub const ACTS: [Act; 31] = [
+pub const ACTS: [Act; 32] = [
     Act::NewProject,
     Act::Projects,
     Act::Examples,
@@ -71,6 +73,7 @@ pub const ACTS: [Act; 31] = [
     Act::Lines,
     Act::Grid,
     Act::Gravity,
+    Act::Check,
     Act::ResetParameters,
     Act::Write,
     Act::Photos,
@@ -131,6 +134,10 @@ pub struct ActFacts {
     pub is_fixed: bool,
     /// Gravity is on.
     pub is_falling: bool,
+    /// The project has a study of its model.
+    pub has_studies: bool,
+    /// One of them is being worked out, or its result is on the model.
+    pub is_checking: bool,
     /// The list has the room to stand beside what is open.
     pub fits_list: bool,
     /// How many more pictures the next request takes.
@@ -172,6 +179,8 @@ pub enum WhyOff {
     Apart,
     Fixed,
     Falling,
+    NoStudies,
+    Checking,
     NoRoomForList,
     EnoughPictures,
     NothingRuns,
@@ -231,6 +240,16 @@ pub fn act_stands(act: Act, facts: ActFacts) -> ActStands {
             (!f.is_fixed, Fixed),
             (!f.is_falling, Falling),
         ]),
+        Act::Check => lacks(&[
+            (f.has_project, NoProject),
+            (f.has_model, NoModel),
+            (f.has_studies, NoStudies),
+            (!f.is_in_room, InRoom),
+            (!f.is_apart, Apart),
+            (!f.is_fixed, Fixed),
+            (!f.is_falling, Falling),
+            (!f.is_checking, Checking),
+        ]),
         Act::Share => {
             lacks(&[(f.has_project, NoProject), (f.has_model, NoModel), (!f.is_building, Building), (!f.is_sharing, Sharing)])
         }
@@ -250,7 +269,7 @@ pub fn act_menu(act: Act) -> ActMenu {
         Settings => ActMenu::App,
         NewProject | Projects | Examples | Rename | ProjectSettings | Share => ActMenu::File,
         Undo | Redo | FindProject => ActMenu::Edit,
-        List | Parameters | Parts | Conversation | History | Room | Fit | Whole | Lines | Grid | Gravity | ResetParameters => ActMenu::View,
+        List | Parameters | Parts | Conversation | History | Room | Fit | Whole | Lines | Grid | Gravity | Check | ResetParameters => ActMenu::View,
         Write | Photos | Files | Dictate | Talk | Stop | Model | Kernel | Team => ActMenu::Assistant,
     }
 }
@@ -288,7 +307,7 @@ pub fn act_shortcut(act: Act) -> Option<Shortcut> {
         Act::Stop => plain(b'.'),
         Act::Model => shift(b'm'),
         Act::Kernel => shift(b'k'),
-        Act::Examples | Act::Rename | Act::Gravity | Act::ResetParameters | Act::Team => None,
+        Act::Examples | Act::Rename | Act::Gravity | Act::Check | Act::ResetParameters | Act::Team => None,
     }
 }
 
@@ -353,6 +372,7 @@ pub fn act_title(act: Act) -> String {
         Act::Lines => "Lines on edges",
         Act::Grid => "Grid",
         Act::Gravity => "Turn on gravity",
+        Act::Check => "Check the model",
         Act::Rename => "Rename",
         Act::ProjectSettings => "Project settings",
         Act::Share => "Share",
@@ -389,6 +409,8 @@ pub fn why_off(why: WhyOff) -> String {
         WhyOff::Apart => "Only some parts are shown.",
         WhyOff::Fixed => "This version cannot be changed now.",
         WhyOff::Falling => "Gravity is on.",
+        WhyOff::NoStudies => "The project asks nothing of its model yet.",
+        WhyOff::Checking => "A check is on.",
         WhyOff::NoRoomForList => "The window is too small for the list.",
         WhyOff::EnoughPictures => "A request takes no more pictures.",
         WhyOff::NothingRuns => "The assistant is not at work.",

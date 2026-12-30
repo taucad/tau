@@ -19,8 +19,8 @@ struct ProjectTitle: View {
     let export: (ExportFormat) -> Void
     /// Nothing while the model on the screen cannot be tried.
     var turnOnGravity: (() -> Void)?
-    /// Works out how the model does. None while there is nothing to check.
-    var check: (() -> Void)?
+    /// Works out how the model does: the study with this name, or the only one. None while there is nothing to check.
+    var check: ((ProjectStudy.ID?) -> Void)?
     @Environment(AppModel.self) private var app
 
     var body: some View {
@@ -30,7 +30,15 @@ struct ProjectTitle: View {
             if let visit { roomItems(visit.room) } else { viewerItems }
             Section {
                 Button(Act.gravity.title, systemImage: "arrow.down.to.line") { turnOnGravity?() }.disabled(turnOnGravity == nil)
-                if let check { Button(CheckRow.title(for: document.check), systemImage: CheckRow.symbol, action: check) }
+                if let check {
+                    if document.check.studies.count > 1 {
+                        Menu(CheckRow.title(for: document.check), systemImage: CheckRow.symbol) { // NATIVE
+                            ForEach(document.check.studies) { study in Button(study.name) { check(study.id) } }
+                        }
+                    } else {
+                        Button(CheckRow.title(for: document.check), systemImage: CheckRow.symbol) { check(nil) }
+                    }
+                }
             }
             projectItems
         } label: {

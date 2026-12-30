@@ -439,6 +439,11 @@ said() {
       grep -Fxq 'analysis: the report “300 N on the front of the shelf” has 3 pictures, and there is one of it: true' "$log" \
         && grep -Fxq 'report: the PDF has its words true, and none of their signs true' "$log"
       ;;
+    # The core's own engine, on the question that the example brings. The answer is about 49.5 °C, and has to stay under 105.
+    analysis-real)
+      grep '^study: ' "$log" || true
+      grep -Eq '^study: offered: \[".*"\], Check heat$' "$log" && grep -Eq '^study: 2: Hottest (49|50)(\.[0-9]+)? °C, yes$' "$log"
+      ;;
     analysis-slideshow) grep -Fxq 'analysis: shown 3 of 3' "$log" ;;
     # Each picture is in the step as soon as it was taken, and is not kept a second time.
     analysis-live | analysis-steps)
@@ -560,7 +565,7 @@ if wants phone; then
   views light title-menu
 fi
 if wants work; then
-  views light assembly assembly-parameters assembly-parts assembly-copies assembly-shared alone alone-parts alone-copy alone-script engine-parts chess-parts chess-copies chess-steps quadcopter-parts arm arm-moved arm-parameters arm-broken arm-hand trial trial-pulled trial-stopped trial-asked analysis analysis-offered analysis-bending analysis-cut analysis-heat analysis-flow analysis-results analysis-slideshow analysis-report analysis-live analysis-steps analysis-again box box-shared vase-shared link link-refused link-private repository
+  views light assembly assembly-parameters assembly-parts assembly-copies assembly-shared alone alone-parts alone-copy alone-script engine-parts chess-parts chess-copies chess-steps quadcopter-parts arm arm-moved arm-parameters arm-broken arm-hand trial trial-pulled trial-stopped trial-asked analysis analysis-offered analysis-bending analysis-cut analysis-heat analysis-flow analysis-results analysis-slideshow analysis-report analysis-live analysis-steps analysis-again analysis-real box box-shared vase-shared link link-refused link-private repository
   # Copies of a part are one row with their number, from an assembly and from a script.
   grep -Fq 'Parts: Cap × 2, Bolt × 8, Housing, Core.' "$out/assembly-parts-light.log" || failed=1
   # Every part of it says what it is made of, so its weight has no reservation (D338).

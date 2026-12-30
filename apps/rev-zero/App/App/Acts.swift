@@ -21,6 +21,8 @@ extension AppModel {
             isInRoom: isInRoom,
             isFixed: document?.isFixed == true || document?.keeper.question != nil,
             isFalling: document?.trial.isOn == true,
+            hasStudies: document?.check.isOffered == true,
+            isChecking: document?.check.isOn == true,
             fitsList: true,
             picturesLeft: UInt32(max(0, Attachment.limit - agent.draft.pictures.count)),
             isWorking: agent.isWorking,
@@ -56,6 +58,7 @@ extension AppModel {
             // The conversation covers the model.
             if panel == .conversation { panel = nil }
             document?.turnOnGravity()
+        case .check: check(nil)
         case .projectSettings: projectInSettings = document?.about
         case .talk: conversation.press()
         case .stop: agent.stop()
@@ -69,6 +72,14 @@ extension AppModel {
         // The screen that has the words, the pictures or the view takes these.
         case .fit, .rename, .share, .resetParameters, .write, .photos, .files, .dictate, .model, .kernel, .team: asked = act
         }
+    }
+
+    /// Answers one of the questions that the project has about its model. Without one it is the last that was asked, or the first.
+    func check(_ study: ProjectStudy.ID?) {
+        guard case .offered = actStands(act: .check, facts: actFacts) else { return }
+        // The conversation covers the model.
+        if panel == .conversation { panel = nil }
+        document?.check.ask(study)
     }
 
     /// What is on or off, for a tick in a menu.

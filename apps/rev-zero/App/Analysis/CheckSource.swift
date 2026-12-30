@@ -85,12 +85,14 @@ nonisolated struct CheckField: Sendable {
 }
 
 nonisolated extension GPUMesh {
-    /// The same surface with a point at least every so many millimetres.
-    func finer(longest: Double) -> GPUMesh? {
+    /// The mesh as the core gave it.
+    func read() -> PartMesh {
         func bytes(_ buffer: (any MTLBuffer)?) -> Data { buffer.map { Data(bytes: $0.contents(), count: $0.length) } ?? Data() }
-        let mesh = PartMesh(vertices: bytes(vertices), indices: bytes(indices), edges: bytes(edges), triangleCount: UInt32(indexCount / 3))
-        return GPUMesh(fineMesh(mesh: mesh, longest: longest), device: vertices.device)
+        return PartMesh(vertices: bytes(vertices), indices: bytes(indices), edges: bytes(edges), triangleCount: UInt32(indexCount / 3))
     }
+
+    /// The same surface with a point at least every so many millimetres.
+    func finer(longest: Double) -> GPUMesh? { GPUMesh(fineMesh(mesh: read(), longest: longest), device: vertices.device) }
 }
 
 /// What works a check out, off the main thread. Each check has its own, which goes when the result does.
@@ -102,14 +104,15 @@ nonisolated protocol CheckSource: Sendable {
 // MARK: - The core's answer to a study, as the view shows it
 
 nonisolated extension CheckOutcome {
-    /// `scene` is the model that was looked at. Takes a moment for a large one, so not on the main thread.
-    init(_ outcome: StudyOutcome, name: String, of scene: ModelScene) {
+    /// `looked` are the parts of the scene that the study was given, in the order of its fields. The others stay plain.
+    /// Takes a moment for a large model, so not on the main thread.
+    init(_ outcome: StudyOutcome, name: String, of scene: ModelScene, looked: [Int]) {
         let instances = scene.build.instances
         self.name = name
         assumed = outcome.assumed
         findings = outcome.findings.map(CheckFinding.init)
-        fields = outcome.fields.map { CheckField($0, instances: instances) }
-        for key in Set(instances.map(\.meshKey)) { meshes[key] = scene.meshes[key]?.finer(longest: outcome.longest) }
+        fields = outcome.fields.map { CheckField($0, instances: instances, looked: looked) }
+        for key in Set(looked.map { instances[$0].meshKey }) { meshes[key] = scene.meshes[key]?.finer(longest: outcome.longest) }
     }
 }
 
@@ -126,13 +129,14 @@ nonisolated private extension CheckFinding {
 }
 
 nonisolated private extension CheckField {
-    init(_ field: StudyField, instances: [Instance]) {
+    init(_ field: StudyField, instances: [Instance], looked: [Int]) {
         name = studyTitle(word: field.name, mix: field.mix)
         unit = studyUnitSign(unit: field.unit)
         top = field.top
         func last(_ data: Data) -> Data { Data(data.suffix(Int(lastMoment(bytes: UInt32(clamping: data.count), moments: field.frames)))) }
-        parts = zip(field.parts, instances).map { part, instance in
-            Part(onSurface: last(part.onSurface), moves: part.moves.map { movesInPart(moves: last($0), place: instance.transform) })
+        parts = instances.map { _ in Part(onSurface: Data()) }
+        for (part, index) in zip(field.parts, looked) {
+            parts[index] = Part(onSurface: last(part.onSurface), moves: part.moves.map { movesInPart(moves: last($0), place: instances[index].transform) })
         }
         inside = field.inside.map { inside in
             let turn = inside.turn.map { simd_quatf(ix: Float($0.x), iy: Float($0.y), iz: Float($0.z), r: Float($0.w)) }
@@ -146,4 +150,64 @@ nonisolated private extension CheckField {
 
 nonisolated private extension SIMD3<Float> {
     init(_ spot: StudySpot) { self.init(Float(spot.x), Float(spot.y), Float(spot.z)) }
+}
+
+/// A question about the model that the project keeps in its `studies` folder.
+nonisolated struct ProjectStudy: Identifiable, Sendable {
+    static let folder = "studies/"
+
+    var path: String
+    var name: String
+    /// None for a file that is no study. Asking it says why.
+    var study: Result<Study, any Error>
+
+    var id: String { path }
+    var kind: StudyKind? { try? study.get().kind }
+
+    init(path: String, text: Data?) {
+        self.path = path
+        study = Result { try studyFromJson(text: String(decoding: text ?? Data(), as: UTF8.self)) }
+        name = (try? study.get().name) ?? String(path.dropFirst(Self.folder.count))
+    }
+
+    /// Whether a file of the project is one.
+    static func isStudy(_ path: String) -> Bool { path.hasPrefix(folder) && path.hasSuffix(".json") }
+}
+
+/// Answers from the core (`core/src/study/desk.rs`).
+actor StudySource: CheckSource {
+    /// An answer takes seconds. On a thread of its own it holds up nobody else.
+    private let queue = DispatchSerialQueue(label: "com.taucad.revzero.study", qos: .userInitiated)
+    nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
+
+    private let desk: StudyDesk
+    private let asked: ProjectStudy
+
+    init(_ asked: ProjectStudy, at desk: StudyDesk) { (self.asked, self.desk) = (asked, desk) }
+
+    func check(_ scene: ModelScene) async throws -> CheckOutcome {
+        let study = try asked.study.get(), (looked, parts) = try StudyPlacedPart.looked(at: scene)
+        try Task.checkCancellation()
+        let outcome = try await withTaskCancellationHandler { try desk.answer(study: study, parts: parts) } onCancel: { [desk] in desk.stop() }
+        try Task.checkCancellation()
+        return CheckOutcome(outcome, name: study.name, of: scene, looked: looked)
+    }
+}
+
+nonisolated extension StudyPlacedPart {
+    /// What a study is asked about, and the places of those parts among the scene's instances. Copies what is drawn, so not on the
+    /// main thread.
+    static func looked(at scene: ModelScene) throws -> (places: [Int], parts: [StudyPlacedPart]) {
+        // Real things beside the model and parts that are only hinted at are not what is asked about.
+        let looked = scene.build.instances.indices.filter { scene.build.instances[$0].beside == nil && scene.build.instances[$0].mode != .background }
+        // Alike parts share one mesh.
+        var meshes: [UInt64: PartMesh] = [:]
+        let parts = try looked.map { index in
+            let instance = scene.build.instances[index]
+            guard let mesh = meshes[instance.meshKey] ?? scene.meshes[instance.meshKey]?.read() else { throw StudyFault.Problems(problems: ["A part of the model could not be read."]) }
+            meshes[instance.meshKey] = mesh
+            return StudyPlacedPart(mesh: mesh, transform: instance.transform, name: instance.name, material: instance.material)
+        }
+        return (looked, parts)
+    }
 }

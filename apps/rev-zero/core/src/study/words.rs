@@ -252,6 +252,21 @@ pub fn study_title(word: &str, mix: Option<String>) -> String {
     mix.map_or(title.clone(), |mix| format!("{title}, {mix}"))
 }
 
+/// What the button says that asks what a project wants to know of its model. `kinds` has one for each question, and `None` for
+/// a file that is no study.
+#[uniffi::export]
+pub fn study_ask_title(kinds: &[Option<StudyKind>], is_again: bool) -> String {
+    let words = match kinds {
+        // Its name says what each of them asks.
+        [_, _, ..] => return "Checks".into(),
+        [Some(StudyKind::Lightest)] => "Check the weight".to_owned(),
+        [Some(StudyKind::Printing)] => "Check the printing".to_owned(),
+        [Some(StudyKind::Equation) | None] | [] => "Check it".to_owned(),
+        [Some(kind)] => format!("Check {}", kind_row(*kind).word),
+    };
+    if is_again { format!("{words} again") } else { words }
+}
+
 const fn measure(word: &'static str, unit: StudyUnit, about: &'static str) -> Measure {
     Measure { word, unit, about }
 }

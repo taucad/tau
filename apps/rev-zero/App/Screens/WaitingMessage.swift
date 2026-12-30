@@ -28,7 +28,7 @@ struct WaitingMessage: View {
                     if !message.isHanded {
                         Button("Edit", systemImage: "pencil") { app.agent.takeBack(message.id) }
                     }
-                    Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = message.words }
+                    Button("Copy", systemImage: "doc.on.doc") { Host.copy(message.words) }
                 }
         }
         .frame(maxWidth: .infinity, alignment: .trailing)

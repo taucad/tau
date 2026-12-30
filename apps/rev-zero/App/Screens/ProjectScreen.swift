@@ -55,6 +55,7 @@ struct ProjectScreen: View {
         .animation(Theme.quick, value: document.keeper.question)
         // Only the history shows how to come back from a look.
         .onChange(of: app.panel) { old, _ in if old == .history { Task { await document.look(at: nil) } } }
+        .onChange(of: app.asked, initial: true) { if let act = app.asked, answer(act) { app.asked = nil } }
         .navigationTitle(document.about.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
@@ -127,6 +128,7 @@ struct ProjectScreen: View {
     }
 
     private func leaveRoom() {
+        document.trial.stop()
         document.measurements.began("coming back from the room")
         visit?.leave { visit = nil }
     }
@@ -194,8 +196,11 @@ struct ProjectScreen: View {
 
     private var canTry: Bool {
         document.hasModel && document.isolated.isEmpty && document.keeper.question == nil
-            && !isTalking && !app.isInRoom && (document.trial.isOn || !document.isFixed)
+            && !isTalking && (!app.isInRoom || isRoomReady) && (document.trial.isOn || !document.isFixed)
     }
+
+    /// The model stands in the room, and the viewer has come to rest behind it: a trial goes by in one of the two.
+    private var isRoomReady: Bool { visit.map { !$0.needsViewer && $0.room.isPlaced } ?? false }
 
     /// Controls float over a camera picture in the room, whatever the phone's own appearance.
     private var scheme: ColorScheme { isRoomOpen ? .dark : colorScheme }
@@ -231,10 +236,7 @@ struct ProjectScreen: View {
         ToolbarItem(placement: .principal) {
             ProjectTitle(
                 document: document, visit: isRoomOpen && !isTalking ? visit : nil, isBusy: isExporting, width: titleWidth,
-                rename: {
-                    name = document.about.name
-                    isRenaming = true
-                },
+                rename: rename,
                 showSettings: {
                     // On a phone the panel is a sheet too, and there is room for one.
                     if isCovered { app.panel = nil }
@@ -277,6 +279,24 @@ struct ProjectScreen: View {
 
     private var team: Team? { app.agent.team.flatMap { $0.project == document.id && !document.about.chat.isEmpty ? $0 : nil } }
 
+    private func rename() {
+        name = document.about.name
+        isRenaming = true
+    }
+
+    /// What a menu or a key asks of this screen. False when it is for something else on it.
+    private func answer(_ act: Act) -> Bool {
+        switch act {
+        case .fit: viewpoint.fit()
+        case .rename: rename()
+        case .share: export(.threeMf)
+        // As everything about the parameters it is taken back by one step of undo.
+        case .resetParameters: document.resetParameters()
+        default: return false
+        }
+        return true
+    }
+
     private func export(_ format: ExportFormat) {
         isExporting = true
         Task {
@@ -304,32 +324,6 @@ private struct SideColumn: ViewModifier {
             .accessibilityElement(children: .contain)
             .accessibilityAction(.escape, close)
             .transition(.move(edge: .trailing))
-    }
-}
-
-nonisolated struct ExportedFile: Identifiable, Sendable {
-    let url: URL
-    var id: URL { url }
-
-    /// Some models are many megabytes, and the screen goes on meanwhile.
-    @concurrent static func write(data: Data, name: String, format: ExportFormat) async throws -> ExportedFile {
-        let kind = switch format {
-        case .stl: "stl"
-        case .threeMf: "3mf"
-        case .obj: "obj"
-        case .step: "step"
-        case .dxf: "dxf"
-        case .usdz: "usdz"
-        }
-        let url = URL.temporaryDirectory.appending(path: "\(safe(name)).\(kind)")
-        try data.write(to: url, options: .atomic)
-        return ExportedFile(url: url)
-    }
-
-    /// A project's name as that of a file.
-    static func safe(_ name: String) -> String {
-        let safe = name.replacing(/[^\p{L}\p{N} _-]/, with: "").trimmingCharacters(in: .whitespaces)
-        return safe.isEmpty ? "Model" : safe
     }
 }
 
@@ -389,45 +383,5 @@ struct PanelSheet: View {
         .presentationDetents([.medium, .large], selection: $height)
         .presentationBackgroundInteraction(.enabled(upThrough: .medium))
         .presentationContentInteraction(.scrolls)
-    }
-}
-
-/// Puts every parameter back, once the person has said so. The button is the bar's own or a round one.
-private struct ResetAll<Face: View>: View {
-    let document: ModelDocument
-    @ViewBuilder let face: (_ ask: @escaping () -> Void) -> Face
-    @State private var isAsking = false
-
-    var body: some View {
-        face { isAsking = true }
-            .disabled(!document.hasChangedParameters)
-            .confirmationDialog("Reset all parameters?", isPresented: $isAsking, titleVisibility: .visible) { // NATIVE
-                Button("Reset all", role: .destructive, action: document.resetParameters)
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("Every value goes back to what the model was made with.")
-            }
-    }
-}
-
-/// Parameters, parts, the conversation or the history.
-struct PanelContent: View {
-    let panel: Panel
-    let document: ModelDocument
-    @Environment(AppModel.self) private var app
-
-    var body: some View {
-        Group {
-            switch panel {
-            case .parameters: ParametersPanel(document: document).disabled(document.isFixed)
-            case .parts where document.about.isAssembly || !document.about.hasOutline && document.scene?.build.parts.isEmpty == false: AssemblyPanel(document: document).disabled(document.isFixed)
-            case .parts: PartsPanel(document: document).disabled(document.isFixed)
-            case .conversation: ConversationPanel(document: document)
-            case .history: HistoryPanel(document: document)
-            }
-        }
-        .scrollDismissesKeyboard(.interactively)
-        .sheet(isPresented: Bindable(app).showsThings) { ThingsPage(document: document).environment(app) }
-        .onDisappear { app.showsThings = false }
     }
 }

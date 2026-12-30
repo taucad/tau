@@ -28,10 +28,9 @@ struct PictureCarousel: View {
                         ForEach(Array(shown.enumerated()), id: \.element.id) { place, look in
                             Button { open(look) } label: { SeenPicture(name: look.picture, side: Self.side) }
                                 .buttonStyle(.plain)
-                                .contentShape(.contextMenuPreview, .rect(cornerRadius: Theme.pictureRadius))
+                                .contentShape(Host.menuShape, .rect(cornerRadius: Theme.pictureRadius))
                                 .contextMenu { // NATIVE
-                                    // While the assistant works the screen stays with what it works on.
-                                    if let sight = look.sight, !app.agent.isAtWork {
+                                    if let sight = look.sight {
                                         Button("Show the model as it was", systemImage: Panel.history.symbol) { app.look(like: sight) }
                                     }
                                 }

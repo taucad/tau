@@ -28,8 +28,12 @@ mod cubes;
 mod electric;
 #[path = "../../src/field_passes.rs"]
 mod field_passes;
+#[path = "../../src/flow_places.rs"]
+mod flow_places;
 #[path = "../../src/lines.rs"]
 mod lines;
+#[path = "../../analysis/src/look.rs"]
+mod look;
 #[path = "../../src/materials/mod.rs"]
 mod materials;
 #[path = "../../src/measure.rs"]
@@ -49,12 +53,15 @@ mod action;
 mod adjust;
 #[cfg(feature = "agents")]
 mod agents;
+mod aim;
 mod analysis_proofs;
 mod flow_proofs;
 mod away;
+mod attempt;
 mod beat;
 mod behind;
 mod books;
+mod briefs;
 mod builds;
 mod check;
 mod check_look;
@@ -71,6 +78,7 @@ mod dictate;
 mod electric_proofs;
 mod field_passes_proofs;
 mod field_run;
+mod flow_places_proofs;
 mod follow;
 mod gather;
 mod github;
@@ -78,6 +86,7 @@ mod glide;
 mod glow;
 mod install;
 mod kernel;
+mod landings;
 mod fine;
 mod legend;
 mod limits;
@@ -89,6 +98,7 @@ mod send;
 mod lines_proofs;
 mod materials_proofs;
 mod measure_proofs;
+mod look_proofs;
 mod memory;
 mod merging;
 mod notice;
@@ -100,6 +110,7 @@ mod physics;
 mod question;
 mod model_memory;
 mod placing;
+mod pointer;
 mod recall;
 mod refusal;
 mod report;
@@ -107,6 +118,7 @@ mod remember;
 mod replay;
 mod reuse_proofs;
 mod room;
+mod roster;
 mod said;
 mod saving;
 #[cfg(feature = "scene")]
@@ -120,6 +132,7 @@ mod solids_proofs;
 mod spacing;
 mod spin;
 mod storage;
+mod strength;
 mod study;
 mod style;
 mod table;
@@ -133,6 +146,14 @@ mod verdict_proofs;
 mod visit;
 mod weight;
 mod wire;
+
+// How a part is best made.
+#[path = "../../analysis/src/lighter_rules.rs"]
+mod lighter;
+mod lighter_proofs;
+#[path = "../../analysis/src/printed_rules.rs"]
+mod printed;
+mod printed_proofs;
 
 fn any_below(limit: usize) -> usize {
     let value = kani::any();

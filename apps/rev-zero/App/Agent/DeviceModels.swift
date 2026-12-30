@@ -4,7 +4,9 @@ import Network
 import Observation
 import os
 import RevZeroCore
+#if os(iOS)
 import UIKit
+#endif
 
 /// A model Tau offers for download, as `GET /v1/device-models` describes it.
 nonisolated struct DeviceModelEntry: Codable, Identifiable, Sendable {
@@ -121,7 +123,17 @@ nonisolated struct ModelRecord: Codable, Sendable {
 
 /// What a sentence calls the thing the person uses. A Mac runs the iPad app, and says that it is an iPad.
 enum ThisDevice {
-    static let name = ProcessInfo.processInfo.isiOSAppOnMac ? "Mac" : UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
+    #if os(macOS)
+    nonisolated static let isMac = true
+    static let name = "Mac"
+    #else
+    nonisolated static let isMac = ProcessInfo.processInfo.isiOSAppOnMac
+    static let name = isMac ? "Mac" : UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
+    #endif
+    /// How a button is pressed there, at the start of a sentence.
+    nonisolated static let tap = isMac ? "Click" : "Tap"
+    /// How the menu of a thing opens there.
+    nonisolated static let hold = isMac ? "Right-click" : "Hold"
 }
 
 /// How this device reaches the network.

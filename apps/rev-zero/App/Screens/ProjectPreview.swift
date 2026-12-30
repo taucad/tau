@@ -144,6 +144,7 @@ extension View {
     func deletesProject(_ doomed: Binding<Project?>) -> some View { modifier(DeleteQuestion(doomed: doomed)) }
 }
 
+#if os(iOS)
 private struct PicksUp: ViewModifier {
     let piece: Piece.ID
     let place: ProjectPlace
@@ -175,7 +176,7 @@ private struct Hold: UIGestureRecognizerRepresentable {
 
     func handleUIGestureRecognizerAction(_ recognizer: UILongPressGestureRecognizer, context: Context) {
         guard recognizer.state == .began else { return }
-        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        Host.feel(.held)
         action()
     }
 
@@ -186,3 +187,29 @@ private struct Hold: UIGestureRecognizerRepresentable {
         }
     }
 }
+#else
+/// With a pointer a right click asks what can be done, and nothing is picked up.
+private struct PicksUp: ViewModifier {
+    let piece: Piece.ID
+    let place: ProjectPlace
+    let isEnabled: Bool
+    @Environment(AppModel.self) private var app
+    @State private var doomed: Project?
+
+    func body(content: Content) -> some View {
+        content
+            .contextMenu {
+                if isEnabled, let shown = app.piece(piece) {
+                    Button("Open", systemImage: "arrow.up.forward.square") { app.choose(shown) }
+                    if case .project(let project) = shown {
+                        PinButton(project: project)
+                        Button("Project settings", systemImage: "gearshape") { app.projectInSettings = project }
+                        Divider()
+                        Button("Delete", systemImage: "trash", role: .destructive) { doomed = project }
+                    }
+                }
+            }
+            .deletesProject($doomed)
+    }
+}
+#endif

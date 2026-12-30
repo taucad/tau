@@ -184,7 +184,8 @@ theorem flat_same (bs : List Lin) (u : Nat) (l : Lin) (h : flat bs u l = true) (
   · have e : ∀ r : Nat → K, l.eval r = b.eval r - r u := by
       intro r; have := lin_zero r _ c; simp only [lin_add, lin_neg, ax, cast_one] at this; grind
     rw [e, e, hq]; exact s.2
-/-- **If the boundaries keep their order, the features stay.** -/
+/-- **If the boundaries keep their order, the features stay.** This is for boxes. For every formula whose slope does not vanish on its skin:
+`formula_structure` in `mathlib/RealShapes.lean`. -/
 theorem features_sound (e : E) (bx bO bz : List Lin) (b : Box) (o : ∀ i, i < 3 → (b.at i).lo ≤ (b.at i).hi)
     (h : checkFeatures e bx bO bz b = true) : SameFeatures K e b := by
   simp only [checkFeatures, Bool.and_eq_true] at h

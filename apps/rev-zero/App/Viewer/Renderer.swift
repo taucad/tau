@@ -3,7 +3,9 @@ import Foundation
 import Metal
 import RevZeroCore
 import simd
+#if os(iOS)
 import UIKit
+#endif
 
 /// Laid out like `Frame` in Shaders.metal.
 nonisolated struct FrameUniforms {
@@ -50,6 +52,21 @@ nonisolated struct EarlierUniforms {
     var count: UInt32 = 0
     var hasOrigins: UInt32 = 0
     var wasBent: UInt32 = 0
+}
+
+/// What a picture keeps solid while the rest is faded.
+nonisolated enum Focus: Sendable {
+    /// A part of the project's own model, as it was measured.
+    case part(InspectedPart)
+    /// A whole thing in the scene. `nil` is the project's own model.
+    case thing(String?)
+
+    func includes(_ instance: Instance) -> Bool {
+        switch self {
+        case .part(let part): instance.belongs(to: part)
+        case .thing(let item): instance.beside == item
+        }
+    }
 }
 
 /// Laid out like `Scale` in Shaders.metal.
@@ -219,7 +236,7 @@ final class Renderer {
     /// parts are on their way, and `only` leaves out the rest. `paint` colours the solid parts by a field, bent `bending`
     /// times as far as they are.
     func drawing(
-        of scene: ModelScene?, selection: Range<UInt32>?, parts: Set<String> = [], held: Set<String> = [], palette: Palette, focus: InspectedPart? = nil,
+        of scene: ModelScene?, selection: Range<UInt32>?, parts: Set<String> = [], held: Set<String> = [], palette: Palette, focus: Focus? = nil,
         motion: Motion? = nil, only: Set<Int>? = nil, paint: FieldPaint? = nil, bending: Float = 0
     ) -> Drawing {
         guard let scene else { return Drawing() }
@@ -236,7 +253,7 @@ final class Renderer {
                 look: [isMarked ? 1 : 0, instance.finish.metalness, instance.finish.roughness, texture == nil ? 0 : 1],
                 laid: texture.map { SIMD4($0.acrossS, $0.acrossT, $0.upS, $0.upT) } ?? .zero
             )
-            if let focus, !instance.belongs(to: focus) { uniforms.color.w = min(uniforms.color.w, 0.1) }
+            if let focus, !focus.includes(instance) { uniforms.color.w = min(uniforms.color.w, 0.1) }
             // Only what is solid and at rest has values: they belong to its own points.
             let part = motion == nil && uniforms.color.w >= 1 && instance.mode != .background ? paint?.part(index, of: scene) : nil
             let bend = motion?.bends[index] ?? (bending > 0 ? part?.moves.map { Bend(offsets: $0, passage: nil, edges: part?.edges) } : nil)
@@ -543,16 +560,10 @@ final class Renderer {
         image(of: pixels, size: size, isOpaque: false).flatMap { UIImage(cgImage: $0).pngData() }
     }
 
-    /// What the assistant sees: a square JPEG, which uploads several times faster than a PNG, and the width it covers.
-    func closeUp(of scene: ModelScene, from direction: ViewDirection, part: InspectedPart?, size: Int) async -> (data: Data, width: Float, low: SIMD3<Float>, high: SIMD3<Float>)? {
-        let drawing = drawing(of: scene, selection: nil, palette: .light, focus: part)
-        // Where it is in the picture, because the whole model can stand somewhere else than where it was made.
-        let box = part.flatMap { part in box(of: scene) { $0.belongs(to: part) } }
-        let (low, high) = box ?? (drawing.low, drawing.high)
-        let camera = Camera().facing(direction).framing(low: low, high: high, aspect: 1)
-        let cut = direction.cut.map { SIMD4($0, dot($0, (low + high) / 2)) }
-        guard let pixels = await drawn(drawing, camera: camera, size: size, isOpaque: true, cut: cut), let data = await Self.jpeg(pixels, size: size) else { return nil }
-        return (data, 2 * camera.distance * tan(Camera.fieldOfView / 2), low, high)
+    /// The model from one of its sides, whole.
+    func closeUp(of scene: ModelScene, from direction: ViewDirection, size: Int) async -> Data? {
+        guard let box = box(of: scene, in: nil) else { return nil }
+        return await closeUp(of: scene, like: Vantage(version: "", direction: direction, low: box.low, high: box.high), focus: nil, size: size)
     }
 
     /// A result as it is on the screen, without the marks and the scale, and seen from `camera`.
@@ -562,9 +573,23 @@ final class Renderer {
         return Self.image(of: pixels, size: size, isOpaque: true)
     }
 
-    private func box(of scene: ModelScene, where isMeant: (Instance) -> Bool) -> (low: SIMD3<Float>, high: SIMD3<Float>)? {
+    /// What the assistant sees: a square JPEG, which uploads several times faster than a PNG.
+    func closeUp(of scene: ModelScene, like sight: Vantage, focus: Focus?, size: Int) async -> Data? {
+        let drawing = drawing(of: scene, selection: nil, palette: .light, focus: focus)
+        let camera = Camera().facing(sight.aim).framing(target: sight.target, radius: sight.radius, aspect: 1)
+        guard let pixels = await drawn(drawing, camera: camera, size: size, isOpaque: true, cut: sight.cut) else { return nil }
+        return await Self.jpeg(pixels, size: size)
+    }
+
+    /// Where something is in a picture, because the whole model can stand somewhere else than where it was made. `nil` when
+    /// nothing of it is drawn, and of everything without a `focus`.
+    func box(of scene: ModelScene, in focus: Focus?) -> (low: SIMD3<Float>, high: SIMD3<Float>)? {
+        guard let focus else {
+            let drawing = drawing(of: scene, selection: nil, palette: .light)
+            return drawing.isEmpty ? nil : (drawing.low, drawing.high)
+        }
         var corners: [SIMD3<Float>] = []
-        for instance in scene.build.instances where isMeant(instance) {
+        for instance in scene.build.instances where focus.includes(instance) {
             guard let mesh = scene.meshes[instance.meshKey] else { continue }
             let transform = simd_float4x4(columnMajor: instance.transform)
             for corner in 0..<8 {
@@ -646,7 +671,7 @@ nonisolated extension Instance {
     /// Made by the same statement. One in a loop makes several parts, which then stay solid together.
     func belongs(to part: InspectedPart) -> Bool {
         // The parts that were measured are those of the project's own model.
-        guard !isBeside else { return false }
+        guard beside == nil else { return false }
         // A part of an assembly has a name in place of a statement, without the assembly's own.
         if let name, sourceStart == nil { return name.split(separator: "/").dropFirst().joined(separator: "/") == part.name }
         return sourceStart == part.sourceStart && sourceEnd == part.sourceEnd
@@ -687,6 +712,9 @@ nonisolated extension simd_float4x4 {
             SIMD4(v[8], v[9], v[10], v[11]), SIMD4(v[12], v[13], v[14], v[15])
         ))
     }
+
+    /// Column after column, as an instance has them.
+    var numbers: [Float] { [columns.0, columns.1, columns.2, columns.3].flatMap { [$0.x, $0.y, $0.z, $0.w] } }
 }
 
 nonisolated extension SIMD4<Float> {

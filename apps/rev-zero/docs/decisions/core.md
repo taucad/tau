@@ -79,3 +79,20 @@ Reading and writing words with marks is the fourth (`literals.rs`). Proved: word
 What an agent may ask is the fifth (`asked_flaw` and `choice_place` in `question.rs`). Proved: a question that is put to somebody has words, and no choices or two to four that differ, one of them advised at most. The advised one comes first, none is lost, and the others keep their order.
 
 Replies are the sixth (`piece_place` and `block_keeps` in `wire.rs`). Proved: a piece of a call goes on only with the newest call of its own index, two calls with an id each are never put together (four calls, each more repeats the step), a call always goes back with the conversation, and an empty text never does.
+
+What a sealed answer keeps is the seventh (`replay_ends` and `replay_needs_mark` in `replay.rs`). Proved: an answer never ends in a thought and loses nothing else (six blocks, each more repeats the step), and in the turn that goes on, exactly the first call of an answer needs Google's mark.
+
+The words of a name are the eighth (`name_letters` in `literals.rs`). Proved: every letter is said once and in its order, and a space stands exactly where a mark was or a capital follows a letter with a case (six letters, each more repeats the step). Which letters are capitals is left to Rust's own tables.
+
+Whom an agent is told of is the ninth (`briefs.rs`). Proved: the coordinator, itself and all that they can start, directly or through others, and nobody else, for four roles that start each other in any way.
+
+## D429: What sessions know and say of each other is decided in the core
+
+`protocol/roster.rs` has four rules that were spread over the views' own files, and each is proved for every input it can have.
+
+- **Where a session is listed**: in exactly one place, under the one that started it, or in the main conversation when that one is gone.
+- **Who may write to whom**: never to itself, a worker only to those it started, and to one that has finished only when it may start it again.
+- **What goes on in the person's name**: only what they wrote themselves, never what was said to a model on this device, and one to five messages at once.
+- **The line about a session**: it agrees with the mark beside it. One that failed, stopped or waits for the person never reads as done.
+
+The app keeps the words for each case. The path to a session and the texts that agents read are still in Swift.

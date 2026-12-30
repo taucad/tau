@@ -3,7 +3,7 @@ description: Puts the compiled core of apps/rev-zero in place, from an earlier r
 
 inputs:
   target:
-    description: device or simulator
+    description: device, simulator or mac
     required: true
   token:
     description: A token that may read this repository's actions

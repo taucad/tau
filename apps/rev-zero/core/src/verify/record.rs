@@ -10,6 +10,7 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
 
+use super::TestAsks;
 use crate::codec::{Reader, Writer};
 use crate::engine::EngineError;
 use crate::kernel::{Identity, KeyHasher, ShapeKey};
@@ -28,6 +29,7 @@ pub struct NeededTest {
     pub title: String,
     /// The part it is about. `None` for the whole model.
     pub part: Option<String>,
+    pub asks: TestAsks,
     /// Stands for all that it reads of the model now, with the version of the code that works it out. `None` when the app has
     /// no way to test this yet.
     pub now: Option<Vec<u8>>,
@@ -70,6 +72,8 @@ pub struct ListedTest {
     pub state: TestState,
     /// Of the model as it is when the test passed, failed or is not clear, and of an older one when it is out of date.
     pub result: Option<TestResult>,
+    /// The name that the result was worked out from.
+    pub read: Option<Vec<u8>>,
     /// It would run now, asked or not.
     pub is_due: bool,
     /// It would run if somebody asked.
@@ -180,10 +184,11 @@ impl TestRecord {
         let state = test_state(&known, &named);
         // The result that the state speaks of: the one of the model as it is, or else the newest.
         let at = named.iter().position(|(name, _)| Some(*name) == known.now).unwrap_or(0);
-        let result = (at < kept.results.len()).then(|| kept.results.swap_remove(at).1);
+        let (read, result) = (at < kept.results.len()).then(|| kept.results.swap_remove(at)).unzip();
         ListedTest {
             state,
             result,
+            read,
             is_due: is_due(state, test.cost, false),
             is_due_when_asked: is_due(state, test.cost, true),
             test,

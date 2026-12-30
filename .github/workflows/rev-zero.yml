@@ -206,6 +206,10 @@ jobs:
       - name: Test nothing twice
         working-directory: apps/rev-zero/core
         run: cargo run --release --example checklist
+      # The checks of a model as USD and as JSON: neither may lose anything, and a file that says "passed" may pass nothing.
+      - name: Write checks into USD and back
+        working-directory: apps/rev-zero/core
+        run: cargo run --release --example checks -- ../content/examples/kitchen-scale kitchen-scale.usda
       # Air and water: pipes, posts, a box in the wind, warm air, a breaking dam and propellers, against formulas and published measurements.
       - name: Compare flows with known answers
         working-directory: apps/rev-zero/core

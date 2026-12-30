@@ -510,7 +510,6 @@ enum Demo {
                 app.showReply()
                 try await Task.sleep(for: .seconds(2))
             case "pictures", "pictures-shown", "pictures-marked": try await lookThrough(in: app)
-            case "steps-refused": try await refuse(in: app)
             case "talk", "talk-working": try await talk(in: app)
             case "working", "working-conversation", "working-list", "working-parameters":
                 app.agent.send("Round every edge that a hand touches")
@@ -539,6 +538,7 @@ enum Demo {
                 present(UIHostingController(rootView: Specimen(surfaces: view == "styles" ? [.bar, .rows] : [.talk, .page])))
                 Specimen.measure()
             case "follow": try await followUp(in: app)
+            case "steps-refused": try await refuse(in: app)
             case "quick": try await change(in: app)
             case "away": try await goAway(in: app)
             case "paused": try await pause(in: app)

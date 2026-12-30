@@ -181,6 +181,10 @@ jobs:
       - name: Compare analyses with known answers
         working-directory: apps/rev-zero/core
         run: cargo run --locked --release -p rev-zero-analysis --example known
+      # Lean answered these questions with what it proved, so the check that ships has to answer them the same.
+      - name: Compare the check of exact faces with Lean
+        working-directory: apps/rev-zero/core
+        run: cargo run --release --example faces
       # Tones, buckling, shaking and knocks, in the same way.
       - name: Compare tones and buckling with known answers
         working-directory: apps/rev-zero/core

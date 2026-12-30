@@ -15,7 +15,7 @@ use crate::matrix::Matrix;
 use crate::memo::Memo;
 use crate::parts::DisplayMode;
 use crate::protocol::Design;
-use crate::usd::drawn;
+use crate::usd::export::drawn;
 
 /// A shape whose drawn triangles are what it is.
 struct Drawn(Arc<dyn Recipe>);

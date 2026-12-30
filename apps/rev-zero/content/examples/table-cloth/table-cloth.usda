@@ -1,0 +1,77 @@
+#usda 1.0
+(
+    defaultPrim = "TableCloth"
+    metersPerUnit = 0.001
+    kilogramsPerUnit = 1
+    upAxis = "Z"
+)
+
+# A cotton cloth of 900 mm on a table of 600 mm. It hangs about 150 mm over each side.
+# Lengths are millimetres and masses kilograms, so a density is in kg/mm³, and a modulus or a strength in kilopascals.
+
+def Xform "TableCloth" (
+    kind = "assembly"
+)
+{
+    def Scope "Materials"
+    {
+        def Material "Cotton" (
+            prepend apiSchemas = ["PhysicsMaterialAPI"]
+        )
+        {
+            # Woven cloth is far softer along its bias and when it folds than its fibres are. This stiffness is an estimate for the cloth as a whole.
+            float physics:density = 3.75e-07
+            float physics:youngsModulus = 2000
+            float physics:poissonsRatio = 0.3
+            float physics:dynamicFriction = 0.4
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.86, 0.88, 0.9)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.95
+                token outputs:surface
+            }
+        }
+
+        def Material "Oak" (
+            prepend apiSchemas = ["PhysicsMaterialAPI"]
+        )
+        {
+            string tau:material:id = "oak"
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.62, 0.44, 0.26)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.6
+                token outputs:surface
+            }
+        }
+    }
+
+    def Xform "Table" (
+        prepend apiSchemas = ["MaterialBindingAPI", "PhysicsRigidBodyAPI"]
+        prepend payload = @./table.scad@
+    )
+    {
+        rel material:binding = </TableCloth/Materials/Oak>
+        bool physics:kinematicEnabled = true
+    }
+
+    def Xform "Cloth" (
+        prepend apiSchemas = ["MaterialBindingAPI", "PhysicsDeformableBodyAPI"]
+        prepend payload = @./cloth.scad@
+    )
+    {
+        rel material:binding = </TableCloth/Materials/Cotton>
+        token tau:soft:form = "sheet"
+        float[] physics:thicknesses = [0.4]
+        double3 xformOp:translate = (0, 0, 705)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}

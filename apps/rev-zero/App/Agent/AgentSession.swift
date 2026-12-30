@@ -35,8 +35,10 @@ final class AgentSession {
     var page: ModelPage? { self.document?.openPage(in: view) }
 
     private(set) var isWorking = false
-    /// When the request under way began.
-    private(set) var began: Date?
+    /// When the request under way was asked for.
+    private var askedAt: Date?
+    /// When what is done now began. How long the whole request took is said when it is over.
+    var began: Date? { log?.since ?? askedAt }
     /// What it is doing, in a few words. Screens show it through `activity`.
     private(set) var progress = "" {
         didSet { if progress != oldValue { away.say(progress) } }
@@ -668,7 +670,7 @@ final class AgentSession {
             return
         }
         isWorking = true
-        began = .now
+        askedAt = .now
         // An agent that was woken by a report may have begun already.
         if log == nil || request.team == .new { log = WorkLog() }
         needsSignIn = false

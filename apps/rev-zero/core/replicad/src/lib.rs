@@ -11,7 +11,7 @@ mod prepare;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-pub use ffi::{Mesh, Shape};
+pub use ffi::{ExactSurface, Mesh, Shape, Side};
 pub use moves::{Moves, Slider, Speeds, Surface, Why};
 use prepare::Script;
 pub use prepare::{Fault, Value, defaults};
@@ -229,10 +229,16 @@ impl Engine {
         self.0.size(shapes)
     }
 
-    /// The outer surface of some shapes, fused when there are several. No triangle strays from the
-    /// true surface by more than `tolerance` mm, or turns by more than `angle` radians.
+    /// The outer surface of some shapes, fused when there are several. OpenCascade aims to keep
+    /// triangles within `tolerance` mm of the true surface and to turn by no more than `angle` radians from one to the next. It
+    /// does not always: some were four times as far off. `faces` in the core shows how far they are.
     pub fn mesh(&self, shapes: &[&Shape], tolerance: f64, angle: f64, stop: Asked<'_>) -> Result<Mesh, Error> {
-        self.0.mesh(shapes, tolerance, angle, stop)
+        self.0.mesh(shapes, tolerance, angle, false, stop)
+    }
+
+    /// The same with the exact edges that the sides of the triangles follow.
+    pub fn mesh_with_edges(&self, shapes: &[&Shape], tolerance: f64, angle: f64, stop: Asked<'_>) -> Result<Mesh, Error> {
+        self.0.mesh(shapes, tolerance, angle, true, stop)
     }
 
     /// The volume of a shape in mm³ and its centre, from the exact surfaces, to a share of `accuracy`.

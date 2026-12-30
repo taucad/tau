@@ -15,6 +15,7 @@ use crate::engine::{EngineError, ExportFormat, Finish};
 use crate::contact::{self, Closeness, Faces, Looked, Together};
 use crate::inspect::{self, CONTACT, Depth, LoosePart, MAXIMUM_TRIANGLES, Measured, Place, Surface};
 use crate::protocol::SURE;
+use crate::faces;
 use crate::kernel::{
     Identity, Input, Kernel, KeyHasher, Part, Plan, Recipe, Region, Shape, ShapeKey, Stop, no_exact_surfaces,
     no_flat_pattern,
@@ -22,6 +23,7 @@ use crate::kernel::{
 use crate::materials::{self, MadeOf};
 use crate::matrix::Matrix;
 use crate::parts::DisplayMode;
+use crate::protocol::FaceStray;
 use crate::reads::Files as _;
 use crate::common::{Common, Shared};
 use crate::source::{self, Parameter};
@@ -38,6 +40,10 @@ struct Fineness {
     turn: f64,
 }
 
+/// The steps that scripts made are kept once for the whole app. A step is named by all that it was made from, so the
+/// scene on screen and the check beside it use the same ones, whatever project they are of.
+static ENGINE: Common<Arc<replicad::Engine>> = Common::new();
+
 /// For the checks, which measure sizes and contacts and have a budget of triangles.
 const CHECKED: Fineness = Fineness { stray: 0.1, turn: 0.3 };
 /// For parts whose rough triangles are too near to say whether they touch.
@@ -52,10 +58,6 @@ fn high(size: f64) -> Fineness {
     let stray = (size / 8_000.0).clamp(0.001, 50.0);
     Fineness { stray: ((stray.log2() * 4.0).floor() / 4.0).exp2(), turn: 12_f64.to_radians() }
 }
-
-/// The steps that scripts made are kept once for the whole app. A step is named by all that it was made from, so the
-/// scene on screen and the check beside it use the same ones, whatever project they are of.
-static ENGINE: Common<Arc<replicad::Engine>> = Common::new();
 
 pub(crate) struct Replicad {
     engine: Shared<Arc<replicad::Engine>>,
@@ -110,6 +112,40 @@ fn mesh(
 ) -> Result<Mesh, EngineError> {
     let mesh = engine.mesh(shapes, fineness.stray, fineness.turn, &|| stop.check().is_err()).map_err(failed)?;
     Ok(Mesh { verts: mesh.points, tris: mesh.triangles })
+}
+
+/// How far the triangles are from the exact faces they were made for, as a number that is proved.
+pub fn face_stray(mesh: &replicad::Mesh) -> FaceStray {
+    let surfaces: Vec<_> = mesh.surfaces.iter().map(exact_surface).collect();
+    faces::stray(&mesh.points, &mesh.triangles, &mesh.faces, &surfaces)
+}
+
+/// For each exact face, how far the exact skin is at most from the triangles made for it, up to its edges and with them. The mesh has
+/// to come with its edges.
+pub fn skin_stray(mesh: &replicad::Mesh) -> Vec<FaceStray> {
+    let surfaces: Vec<_> = mesh.surfaces.iter().map(exact_surface).collect();
+    let sides = mesh.sides.iter().map(|side| faces::Side { face: side.face, ends: [side.a, side.b], controls: &side.controls, tolerance: side.tolerance });
+    let (points, triangles, faces) = (&mesh.points[..], &mesh.triangles[..], &mesh.faces[..]);
+    faces::skin(&faces::Skin { points, triangles, faces, surfaces: &surfaces, sides: sides.collect() })
+}
+
+
+/// Between which two numbers the volume of the exact part lies, in cubic millimetres, or None when that is not known. The part has to
+/// be one closed solid, meshed with its edges (D521).
+pub fn exact_volume(mesh: &replicad::Mesh) -> Option<[f64; 2]> {
+    faces::volume(&mesh.points, &mesh.triangles, &mesh.faces, &skin_stray(mesh))
+}
+
+fn exact_surface(surface: &replicad::ExactSurface) -> Option<faces::find::Surface> {
+    use faces::find::Surface;
+    Some(match *surface {
+        replicad::ExactSurface::Plane { at, along } => Surface::Plane { at, along },
+        replicad::ExactSurface::Cylinder { at, along, radius } => Surface::Cylinder { at, along, radius },
+        replicad::ExactSurface::Cone { at, along, radius, growth } => Surface::Cone { at, along, radius, growth },
+        replicad::ExactSurface::Ball { at, radius } => Surface::Ball { at, radius },
+        replicad::ExactSurface::Torus { at, along, ring, tube } => Surface::Torus { at, along, ring, tube },
+        replicad::ExactSurface::Free => return None,
+    })
 }
 
 /// Names for the parts of a script that makes several, as an assembly has them. Each is told from the others, because a
@@ -433,7 +469,8 @@ impl Looked for Exact {
         let made = self.engine.mesh(&[&self.shape], fineness.stray, fineness.turn, &asked).map_err(failed)?;
         // A nanometre is for rounding.
         let stray = (fineness.stray * 1e6) as u64 + 1;
-        let strays = made.flat.iter().map(|flat| if *flat { 1 } else { stray }).collect();
+        let is_flat = |face: &u32| matches!(made.surfaces.get(*face as usize), Some(replicad::ExactSurface::Plane { .. }));
+        let strays = made.faces.iter().map(|face| if is_flat(face) { 1 } else { stray }).collect();
         Ok(Faces { mesh: Mesh { verts: made.points, tris: made.triangles }, strays, errors: Vec::new() })
     }
 }

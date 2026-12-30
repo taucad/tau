@@ -131,6 +131,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         earlier.push(machine.clone());
     }
 
+    // Two copies of a part share a test, which is counted once and makes neither bare.
+    let wheel = |part: &str| NeededTest { id: "wheel".into(), title: "Holds".into(), part: Some(part.into()), now: Some(vec![1]), cost: TestCost::Quick };
+    let twice = record.checklist(vec!["/A".into(), "/B".into()], vec![wheel("/A"), wheel("/B")]);
+    assert!(twice.count.not_run == 1 && twice.count.bare == 0 && twice.parts.iter().all(|part| part.tests.len() == 1));
+
     // A part that nothing is asked of shows, and only a person leaves a test out.
     let alone = record.checklist(vec!["/New".into()], vec![]);
     assert_eq!(alone.standing, PartStanding::Open);

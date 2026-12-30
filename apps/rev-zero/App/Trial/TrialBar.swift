@@ -1,7 +1,7 @@
 import RevZeroCore
 import SwiftUI
 
-/// The row over the bar that turns gravity on, and what there is to do while it is.
+/// The row over the bar while gravity is on. What turns it on is in the menu under the name, and in the menu bar (D335).
 struct TrialBar: View {
     let desk: TrialDesk
     /// On a phone on its side the keyboard leaves no height for it.
@@ -10,7 +10,7 @@ struct TrialBar: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            if desk.isSlowed {
+            if desk.isOn, desk.isSlowed {
                 Text("Slowed down")
                     .styled(.detail)
                     .padding(.horizontal, 12)
@@ -18,15 +18,11 @@ struct TrialBar: View {
                     .glassEffect(.regular, in: .capsule) // NATIVE: Liquid Glass
                     .transition(.opacity)
             }
-            if !(isLow && isTyping) {
+            if desk.isOn, !(isLow && isTyping) {
                 HStack(spacing: 0) {
-                    if desk.isOn {
-                        button("Again", desk.again).disabled(desk.isPreparing)
-                        button("Stop", desk.stop)
-                        button("Keep", desk.keep).disabled(!desk.canKeep)
-                    } else {
-                        button("Try it", desk.start).accessibilityHint("Turns gravity on")
-                    }
+                    button("Start over", desk.again).disabled(desk.isPreparing).accessibilityHint("Lets it fall again from where it stood")
+                    button("Put back", desk.stop).accessibilityHint("Turns gravity off, and everything is where it was")
+                    button("Keep", desk.keep).disabled(!desk.canKeep).accessibilityHint("Turns gravity off and leaves everything where it is now")
                 }
                 .padding(.horizontal, 6)
                 .glassEffect(.regular.interactive(), in: .capsule) // NATIVE: Liquid Glass
@@ -34,7 +30,7 @@ struct TrialBar: View {
             }
         }
         .surface(.bar)
-        .padding(.top, Theme.gap)
+        .padding(.top, desk.isOn ? Theme.gap : 0)
         .animation(Theme.quick, value: desk.isOn)
         .animation(Theme.quick, value: desk.isSlowed)
         #if os(iOS)

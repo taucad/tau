@@ -17,6 +17,8 @@ struct ProjectTitle: View {
     let rename: () -> Void
     let showSettings: () -> Void
     let export: (ExportFormat) -> Void
+    /// Nothing while the model on the screen cannot be tried.
+    var turnOnGravity: (() -> Void)?
     @Environment(AppModel.self) private var app
 
     var body: some View {
@@ -24,6 +26,9 @@ struct ProjectTitle: View {
         Menu {
             if let failure = document.failure { Section("Not built") { Text(failure) } }
             if let visit { roomItems(visit.room) } else { viewerItems }
+            Section {
+                Button(Act.gravity.title, systemImage: "arrow.down.to.line") { turnOnGravity?() }.disabled(turnOnGravity == nil)
+            }
             projectItems
         } label: {
             HStack(spacing: 6) {
@@ -45,6 +50,9 @@ struct ProjectTitle: View {
             .titlePill()
             .frame(maxWidth: width)
             .contentShape(.rect)
+            #if DEBUG
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { DemoHold.places["title"] = $0 }
+            #endif
         }
         .buttonStyle(.plain)
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)

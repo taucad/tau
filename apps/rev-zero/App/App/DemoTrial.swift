@@ -16,6 +16,9 @@ enum DemoTrial {
         guard let document = app.document, let canvas = canvas() else { throw AppError.noExample }
         let desk = document.trial
         switch view {
+        // Where gravity is turned on.
+        case "trial-menu":
+            try await DemoHold.run(on: "title")
         case "trial-pulled":
             desk.start()
             try await reaches(.running, desk)
@@ -51,7 +54,10 @@ enum DemoTrial {
             await document.settled()
             print("trial: kept as one step: \(isKept), one undo: \(document.project.overrides == before)") // lint: allow read by CI
             try await repeats(desk)
-        default: break
+        default:
+            app.perform(.gravity)
+            try await reaches(.running, desk)
+            print("trial: turned on from a menu") // lint: allow read by CI
         }
         print("demo ready: \(view)") // lint: allow read by CI
     }

@@ -43,6 +43,11 @@ enum Tour {
             await rest(2)
             await show(act.title.lowercased())
         }
+        app.perform(.gravity)
+        await rest(3)
+        await show("gravity")
+        app.document?.trial.stop()
+        await rest(1)
         app.perform(.projectSettings)
         await rest(2)
         await show("project-settings")

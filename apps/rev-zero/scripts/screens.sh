@@ -364,6 +364,8 @@ said() {
       grep -Eq '^analysis: 12 checks, memory flat: true' "$log" \
         && grep -Fxq 'analysis: after a change the colours are gone: true, and it is offered again: true' "$log"
       ;;
+    trial-menu) grep '^hold: ' "$log" || true; grep -Fxq 'hold: title, menu shown: true' "$log" ;;
+    trial) grep -Fxq 'trial: turned on from a menu' "$log" ;;
     trial-pulled) grep -Fxq 'trial: a finger holds a part' "$log" ;;
     # Half a file takes neither the parameters nor their values away.
     arm-broken)
@@ -477,6 +479,7 @@ if wants work; then
   for line in 'a row: 2, Cap × 2 alone' 'one copy: 1, Cap alone' 'the same again: everything, nothing alone' 'the button: everything, nothing alone'; do
     grep -Fxq "alone: $line" "$out/alone-light.log" || { echo "alone: not said: $line"; grep '^alone' "$out/alone-light.log" || true; failed=1; }
   done
+  views light trial-menu
   views light alone-parameters alone-moving
   # That button goes from the panel to the bar when the panel closes, and back when it opens.
   cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/way-back-*.jpg "$out/" || failed=1

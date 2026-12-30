@@ -238,7 +238,8 @@ struct ProjectScreen: View {
                     if isCovered { app.panel = nil }
                     app.projectInSettings = document.about
                 },
-                export: export
+                export: export,
+                turnOnGravity: canTry && !document.trial.isOn ? document.turnOnGravity : nil
             )
             .environment(app)
             .environment(\.colorScheme, scheme)

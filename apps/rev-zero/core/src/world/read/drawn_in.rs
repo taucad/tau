@@ -89,9 +89,3 @@ fn whole(body: &Body) -> Option<Mesh> {
         .collect();
     if meshes.is_empty() { None } else { openrscad_geom::RustManifoldKernel::new().union(meshes).ok() }
 }
-
-fn bounds(points: &[Vector]) -> (Vector, Vector) {
-    points.iter().fold(([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]), |(low, high), point| {
-        (std::array::from_fn(|i| low[i].min(point[i])), std::array::from_fn(|i| high[i].max(point[i])))
-    })
-}

@@ -78,11 +78,11 @@ export const providerPermissionPayload = (
   } = {},
 ): JsonValue => {
   const { grant } = readback;
-  // Codex ACP v1.7.0 permissions/mcp.ts: both session and always use ACP allow_always.
+  // Codex ACP v2.13.0 buildMcpPermissionOptions: both session and always use ACP allow_always.
   const codexMcp =
     adapter.id === 'codex' &&
     adapter.package === '@agentclientprotocol/codex-acp' &&
-    adapter.version === '1.7.0' &&
+    adapter.version === '2.13.0' &&
     request._meta?.['is_mcp_tool_approval'] === true;
   const unsupported =
     codexMcp &&
@@ -164,7 +164,7 @@ export const supportsPermissionReadback = (
 ): boolean =>
   adapter.id === 'codex' &&
   adapter.package === '@agentclientprotocol/codex-acp' &&
-  adapter.version === '1.7.0' &&
+  adapter.version === '2.13.0' &&
   z
     .object({
       version: z.literal(1),

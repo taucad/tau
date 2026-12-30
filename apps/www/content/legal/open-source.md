@@ -62,18 +62,18 @@ Their copyright notices and full license texts ship inside each package and are 
 
 | Package | Version | License |
 |---------|---------|---------|
-| [@agentclientprotocol/claude-agent-acp](https://github.com/agentclientprotocol/claude-agent-acp) | 0.70.0 | Apache-2.0 |
-| [@agentclientprotocol/codex-acp](https://github.com/agentclientprotocol/codex-acp) | 1.7.0 | Apache-2.0 |
-| [@agentclientprotocol/sdk](https://github.com/agentclientprotocol/typescript-sdk) | 1.3.0 | Apache-2.0 |
+| [@agentclientprotocol/claude-agent-acp](https://github.com/agentclientprotocol/claude-agent-acp) | 0.114.0 | Apache-2.0 |
+| [@agentclientprotocol/codex-acp](https://github.com/agentclientprotocol/codex-acp) | 2.13.0 | Apache-2.0 |
 | [@agentclientprotocol/sdk](https://github.com/agentclientprotocol/typescript-sdk) | 1.4.0 | Apache-2.0 |
-| [@agentclientprotocol/sdk](https://github.com/agentclientprotocol/typescript-sdk) | 1.8.0 | Apache-2.0 |
+| [@agentclientprotocol/sdk](https://github.com/agentclientprotocol/typescript-sdk) | 2.12.0 | Apache-2.0 |
+| [@agentclientprotocol/sdk](https://github.com/agentclientprotocol/typescript-sdk) | 2.12.1 | Apache-2.0 |
 | [@ai-sdk/gateway](https://github.com/vercel/ai) | 3.0.212 | Apache-2.0 |
 | [@ai-sdk/provider](https://github.com/vercel/ai) | 3.0.18 | Apache-2.0 |
 | [@ai-sdk/provider-utils](https://github.com/vercel/ai) | 4.0.57 | Apache-2.0 |
 | [@ai-sdk/react](https://github.com/vercel/ai) | 3.0.307 | Apache-2.0 |
 | @alcalzone/ansi-tokenize | 0.2.5 | MIT |
-| [@anthropic-ai/claude-agent-sdk](https://github.com/anthropics/claude-agent-sdk-typescript) | 0.3.232 | SEE LICENSE IN README.md |
-| @anthropic-ai/claude-agent-sdk-{platform} | 0.3.232 | SEE LICENSE IN LICENSE.md |
+| [@anthropic-ai/claude-agent-sdk](https://github.com/anthropics/claude-agent-sdk-typescript) | 0.3.333 | SEE LICENSE IN README.md |
+| @anthropic-ai/claude-agent-sdk-{platform} | 0.3.333 | SEE LICENSE IN LICENSE.md |
 | [@anthropic-ai/sandbox-runtime](https://github.com/anthropic-experimental/sandbox-runtime) | 0.0.75 | Apache-2.0 |
 | [@anthropic-ai/sdk](https://github.com/anthropics/anthropic-sdk-typescript) | 0.129.0 | MIT |
 | [@aurigax-ai/ghostty-web](https://github.com/aurigax-ai/ghostty-web) | 0.3.6 | MIT |
@@ -188,7 +188,7 @@ Their copyright notices and full license texts ship inside each package and are 
 | [@noble/hashes](https://github.com/paulmillr/noble-hashes) | 2.4.0 | MIT |
 | [@nodable/entities](https://github.com/nodable/val-parsers) | 3.1.0 | MIT |
 | [@nx/devkit](https://github.com/nrwl/nx) | 24.1.0 | MIT |
-| [@openai/codex](https://github.com/openai/codex) | 0.148.0 | Apache-2.0 |
+| [@openai/codex](https://github.com/openai/codex) | 0.172.0 | Apache-2.0 |
 | [@opentelemetry/api](https://github.com/open-telemetry/opentelemetry-js) | 1.9.1 | Apache-2.0 |
 | [@opentelemetry/api-logs](https://github.com/open-telemetry/opentelemetry-js) | 0.220.0 | Apache-2.0 |
 | [@opentelemetry/core](https://github.com/open-telemetry/opentelemetry-js) | 2.12.0 | Apache-2.0 |

@@ -1,0 +1,171 @@
+diff --git a/dist/air-extension.js b/dist/air-extension.js
+--- a/dist/air-extension.js
++++ b/dist/air-extension.js
+@@ -131,7 +131,10 @@ export function withAirMeta(meta, capability, payload) {
+  * upstream adapter, and no key that exists only for AIR.
+  */
+ export function isAirClient(capabilities) {
+-    return airExtensionMeta(asRecord(capabilities)._meta) !== undefined;
++    // Tau patch: a client that asks for typed session failures alone is not AIR, so it keeps the upstream reports.
++    const air = airExtensionMeta(asRecord(capabilities)._meta);
++    const asked = air?.[AIR_EXTENSION_CAPABILITIES_KEY];
++    return air !== undefined && !(Array.isArray(asked) && asked.length === 1 && asked[0] === AIR_SESSION_FAILURE_CAPABILITY);
+ }
+ /**
+  * The `_meta` of an AIR client with one more AIR payload, or undefined for
+diff --git a/dist/elicitation.js b/dist/elicitation.js
+--- a/dist/elicitation.js
++++ b/dist/elicitation.js
+@@ -161,7 +161,8 @@ export function askUserQuestionsToCreateRequest(questions, sessionId, toolCallId
+                 ? {
+                     _meta: withAirMeta({ [LEGACY_AIR_CUSTOM_ANSWER_KEY]: customAnswer }, AIR_CUSTOM_ANSWER_KEY, customAnswer),
+                 }
+-                : {}),
++                : // Tau patch: the root marker goes to every client, as up to 0.70.0; Tau pairs the two fields by it.
++                    { _meta: { [LEGACY_AIR_CUSTOM_ANSWER_KEY]: customAnswer } }),
+         };
+     });
+     const requestedSchema = {
+diff --git a/dist/v1/acp-agent.js b/dist/v1/acp-agent.js
+--- a/dist/v1/acp-agent.js
++++ b/dist/v1/acp-agent.js
+@@ -35,6 +35,7 @@ import { readSubagentMessages, readSubagentMessagesOrFail, subagentHistory, suba
+ import { RfdSubagentReplay, ReplayTranscript, replaySubagentTerminalState, } from "../subagent-replay.js";
+ import { readHistoryAcrossCompactions, readResumedSession, readResumedTail, } from "../resumed-session.js";
+ import { SessionTiming } from "../session-timing.js";
++import { applyClaudePermissionSelection } from "../permissions/effects.js";
+ import { ALLOW_BYPASS, autoModeDisabled } from "../permissions/modes.js";
+ import { normalizeDurablePermissionChangeSet } from "../permissions/normalization.js";
+ import { buildClaudePermissionOptions } from "../permissions/options.js";
+@@ -353,6 +354,117 @@ function startMcpServerAuthentication(host, sessionId, requestedServers) {
+         closed: session.abortController.signal,
+     }, requestedServers);
+ }
++// Tau patch: describe the rules an "always allow" option saves in `_meta.permission`, the shape adapters up to
++// 0.70.0 sent. Tau's host keeps the person's project grants by it. The updates are the ones the selection applies.
++function describeDurableOption(options, context) {
++    const option = options.find((candidate) => candidate.kind === "allow_always");
++    if (option === undefined || context.toolName === "ExitPlanMode")
++        return options;
++    try {
++        const { updatedPermissions } = applyClaudePermissionSelection({ optionId: option.optionId }, context);
++        if (updatedPermissions?.length)
++            option._meta = { ...option._meta, permission: tauPermissionMetadata(updatedPermissions) };
++    }
++    catch {
++        // An option whose effect cannot be computed stays undescribed, so nothing is kept for it.
++    }
++    return options;
++}
++function permissionLifetime(destination) {
++    switch (destination) {
++        case "session":
++            return { scope: "session" };
++        case "cliArg":
++            return { scope: "process", storage: "cli_argument" };
++        case "userSettings":
++            return { scope: "persistent", storage: "user" };
++        case "projectSettings":
++            return { scope: "persistent", storage: "project" };
++        case "localSettings":
++            return { scope: "persistent", storage: "project_local" };
++        default:
++            return { scope: "unknown" };
++    }
++}
++function tauPermissionMetadata(updates) {
++    const changes = [];
++    for (const update of updates) {
++        switch (update.type) {
++            case "addRules":
++            case "removeRules":
++            case "replaceRules": {
++                const operation = update.type === "addRules" ? "add" : update.type === "removeRules" ? "remove" : "replace";
++                const targets = update.rules.map((rule) => ({
++                    type: "tool",
++                    toolName: rule.toolName,
++                    ...(rule.ruleContent
++                        ? {
++                            matcher: {
++                                type: "provider_rule",
++                                provider: "claudeCode",
++                                value: rule.ruleContent,
++                            },
++                        }
++                        : {}),
++                }));
++                const renderedRules = update.rules
++                    .map((rule) => rule.ruleContent
++                    ? `${rule.toolName} calls matching ${rule.ruleContent}`
++                    : `all ${rule.toolName} calls`)
++                    .join(", ");
++                const verb = operation === "add"
++                    ? update.behavior === "allow"
++                        ? "Allow"
++                        : update.behavior === "deny"
++                            ? "Deny"
++                            : "Ask before"
++                    : operation === "remove"
++                        ? `Remove ${update.behavior} rules for`
++                        : `Replace ${update.behavior} rules with`;
++                changes.push({
++                    type: "policy_rule",
++                    operation,
++                    ruleBehavior: update.behavior,
++                    description: `${verb} ${renderedRules}`,
++                    lifetime: permissionLifetime(update.destination),
++                    targets,
++                });
++                break;
++            }
++            case "addDirectories":
++            case "removeDirectories": {
++                const operation = update.type === "addDirectories" ? "add" : "remove";
++                changes.push({
++                    type: "policy_rule",
++                    operation,
++                    ruleBehavior: "allow",
++                    description: operation === "add"
++                        ? `Allow filesystem access under ${update.directories.join(", ")}`
++                        : `Remove additional filesystem access under ${update.directories.join(", ")}`,
++                    lifetime: permissionLifetime(update.destination),
++                    targets: update.directories.map((path) => ({
++                        type: "filesystem",
++                        matcher: { type: "directory", path },
++                    })),
++                });
++                break;
++            }
++            case "setMode":
++                changes.push({
++                    type: "permission_mode",
++                    operation: "set",
++                    provider: "claudeCode",
++                    mode: update.mode,
++                    description: `Set Claude Code permission mode to ${update.mode}`,
++                    lifetime: permissionLifetime(update.destination),
++                });
++                break;
++            default:
++                break;
++        }
++    }
++    return { version: 1, changes };
++}
+ export class ClaudeAcpAgent {
+     mcp;
+     sessions;
+@@ -7306,8 +7418,13 @@ export class ClaudeAcpAgent {
+                     ? undefined
+                     : Math.max(0, Math.min(100, Math.round((session.contextUsedTokens / session.contextWindowSize) * 100))),
+             });
++            describeDurableOption(permissionOptions, { toolName, input: toolInput, toolUseID, durableChangeSet });
+             const response = await this.requestPermissionFromClient({
+                 ...presentation,
++                // Tau patch: why the CLI asked, so a prompt raised under `auto` can say so.
++                ...(decisionReason
++                    ? { _meta: { ...presentation._meta, claudeCode: { decisionReason } } }
++                    : {}),
+                 options: permissionOptions,
+                 sessionId: permissionSessionId,
+             }, toolName, signal, parentToolUseId, sessionId, agentID, toolInput, previewContent);

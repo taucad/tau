@@ -36,31 +36,35 @@ const claudeRequest: CreateElicitationRequest = {
   },
 };
 
-/* The shape codex-acp 1.7.0 sends for request_user_input (`buildUserInputRequest`). */
+/* The shape codex-acp 2.13.0 sends for request_user_input (`buildUserInputRequest`). */
 const codexRequest = {
   mode: 'form',
   sessionId: 's1',
   toolCallId: 'item_1',
-  message: 'How should the fork publish?',
+  message: 'Codex needs your input to continue.',
   requestedSchema: {
     type: 'object',
-    required: [],
+    required: ['publish'],
     properties: {
       publish: {
         type: 'string',
-        title: 'Publish',
-        description: 'How should the fork publish?',
+        title: 'How should the fork publish?',
+        description: 'Publish',
         oneOf: [
           { const: 'npm token (Recommended)', title: 'npm token (Recommended)', description: 'CI publishes.' },
           { const: 'From your Mac', title: 'From your Mac' },
+          {
+            const: 'None of the above',
+            title: 'None of the above',
+            description: 'Provide a different answer in the note field.',
+          },
         ],
         _meta: { codex: { isOther: true, isSecret: false } },
       },
-      publish_other: {
+      publish_note: {
         type: 'string',
-        title: 'Other',
-        description: 'Type your own answer instead of choosing an option above.',
-        _meta: { codex: { questionId: 'publish', isOtherAnswer: true, isSecret: false } },
+        title: 'Additional answer or note',
+        _meta: { codex: { questionId: 'publish', role: 'user_note', isSecret: false } },
       },
     },
   },
@@ -97,7 +101,7 @@ describe('askOfElicitation', () => {
     });
   });
 
-  it('reads a Codex form with its Other field as own words and honours autoResolutionMs', () => {
+  it('reads a Codex form with its note field as own words and honours autoResolutionMs', () => {
     const read = askOfElicitation(codexRequest, { ...context, agentId: 'codex' });
 
     expect(read?.dialect).toBe('codex');
@@ -117,6 +121,26 @@ describe('askOfElicitation', () => {
         allowsText: true,
       },
     ]);
+  });
+
+  it('shows a Codex question without a header, and waits for the person when Codex does not', () => {
+    const { description: _header, ...publish } = codexRequest.requestedSchema.properties.publish;
+    const read = askOfElicitation(
+      {
+        ...codexRequest,
+        message: 'Codex keeps working while you answer.',
+        requestedSchema: { type: 'object', properties: { publish } },
+        _meta: { codex: { delivery: 'async' } },
+      },
+      { ...context, agentId: 'codex' },
+    );
+
+    expect(read?.ask.deadline).toBeNull();
+    expect(read?.ask.message).toBe('Codex keeps working while you answer.');
+    expect(read?.ask.questions).toHaveLength(1);
+    expect(read?.ask.questions[0]).toMatchObject({ question: 'How should the fork publish?', allowsText: false });
+    expect(read?.ask.questions[0]).not.toHaveProperty('header');
+    expect(read?.ask.questions[0]).not.toHaveProperty('recommended');
   });
 
   it('gives any other form no deadline and no default', () => {
@@ -169,19 +193,18 @@ describe('elicitationResponseOf', () => {
     expect(JSON.stringify(response)).toContain('no reply from the person in time');
   });
 
-  it('answers Codex own words in its Other field and a default with the answer itself', () => {
+  it('answers Codex own words in its note field and a default with the answer and why', () => {
     const read = askOfElicitation(codexRequest, { ...context, agentId: 'codex' })!;
 
     expect(elicitationResponseOf(read, { questions: { publish: { text: 'Trusted publishing', at } } })).toEqual({
       action: 'accept',
-      content: { publish_other: 'Trusted publishing' },
+      content: { publish: 'None of the above', publish_note: 'Trusted publishing' },
     });
-    /* The adapter reads Other before the choice, so the defaulted answer must lead it. */
     expect(elicitationResponseOf(read, undefined)).toEqual({
       action: 'accept',
       content: {
         publish: 'npm token (Recommended)',
-        publish_other: 'npm token (no reply from the person in time; Tau adopted the recommended option)',
+        publish_note: 'npm token (no reply from the person in time; Tau adopted the recommended option)',
       },
     });
   });
@@ -329,7 +352,7 @@ it('should refuse a secret companion field even when its choice field is ordinar
           ...codexRequest.requestedSchema,
           properties: {
             ...properties,
-            publish_other: {
+            publish_note: {
               type: 'string',
               _meta: { codex: { questionId: 'publish', isOtherAnswer: true, isSecret: true } },
             },

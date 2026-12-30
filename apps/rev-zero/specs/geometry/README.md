@@ -55,6 +55,7 @@ A proof is worth as much as the definitions it speaks of. These are the ones to 
 | `closed_cancels`, `volume_anywhere`                              | On a closed mesh what the sides add up to cancels, so its volume is the same from wherever it is added up                                                               |
 | `solid_at`                                                       | One ray counted in whole ticks shows that a point is material                                                                                                           |
 | `fits_carries`, `together_represents`                            | What fits as shapes fits as meshes, less twice what each may be off. With more than four times that between the parts, the meshes together stand for the parts together |
+| `two_builds`, `two_builds_near`, `jump_shows`                    | Two builds beside a value give the rate of what moves evenly and bends with the square, and of anything else to twelve times what is left over; a jump shows            |
 
 Two laws look right and are false. Lean has the counterexamples. Meshes that are good for two parts are not always good for the two joined, because a gap between them can close (`join_not_enough`). And surfaces that lie near one another do not make two solids alike: one can have a hollow where the other is full (`skins_not_enough`).
 

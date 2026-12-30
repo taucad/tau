@@ -58,20 +58,17 @@ enum DemoTrial {
 
     /// The first trials fill what is kept anyway, such as the buffers of the picture.
     private static func repeats(_ desk: TrialDesk) async throws {
-        var after: [Double] = []
+        var after: [(heap: Double, all: Double)] = []
         for _ in 0..<16 {
             desk.start()
             try await reaches(.running, desk)
             try await Task.sleep(for: .milliseconds(300))
             desk.stop()
             try await Task.sleep(for: .milliseconds(400))
-            after.append(Footprint.read()?.now ?? 0)
+            after.append(Footprint.held())
         }
-        // Once, about seven seconds in, the system now and then keeps 5 to 8 MB more, whatever the app does. Trials that lose
-        // memory grow from nearly every one to the next, and the middle one of the differences says so.
-        let growth = zip(after.dropFirst(), after).map { $0 - $1 }.sorted()[7]
-        print("trial: 16 trials, memory flat: \(growth < 0.5), \((growth * 10).rounded() / 10) MB more from one to the next") // lint: allow read by CI
-        print("trial: MB after each: \(after.map { Int($0.rounded()) })") // lint: allow read by CI
+        print("trial: 16 trials, \(Footprint.isFlat(after))") // lint: allow read by CI
+        print("trial: MB after each: \(after.map { Int($0.all.rounded()) })") // lint: allow read by CI
     }
 
     private static func reaches(_ stage: TrialStage, _ desk: TrialDesk) async throws {
@@ -79,12 +76,12 @@ enum DemoTrial {
     }
 
     /// A simulator without a graphics chip is slow, and a trial then runs slower than life.
-    private static func until(_ isSo: () -> Bool) async throws {
+    static func until(_ isSo: () -> Bool) async throws {
         for _ in 0..<1_200 where !isSo() { try await Task.sleep(for: .milliseconds(50)) }
         if !isSo() { throw AppError.noExample }
     }
 
-    private static func canvas() -> ModelCanvas? {
+    static func canvas() -> ModelCanvas? {
         func canvas(in view: UIView) -> ModelCanvas? { view as? ModelCanvas ?? view.subviews.lazy.compactMap { canvas(in: $0) }.first }
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
         return scene?.keyWindow.flatMap { canvas(in: $0) }

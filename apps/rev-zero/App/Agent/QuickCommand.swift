@@ -148,7 +148,7 @@ extension AppModel {
     private func measure(_ settled: SettledCommand, of document: ModelDocument) async -> String? {
         await document.settled()
         let measured = document.revision
-        guard let inspection = try? await document.engine.inspect(source: document.source, overrides: document.overrideList, expected: nil),
+        guard let inspection = try? await document.engine.inspect(source: document.source, overrides: document.overrideList, expected: nil, joined: settled.command == .material),
               answerHolds(measured: measured, current: document.revision, isBuilding: document.isBuilding, hasFailed: document.failure != nil)
         else { return nil }
         return commandAnswer(command: settled.command, inspection: inspection, title: settled.name, titles: inspection.parts.map(document.title(of:)))

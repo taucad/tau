@@ -1,24 +1,37 @@
 //! The forms that suppliers take a request in. Every request is composed for Anthropic's, and only the envelope changes.
+//!
+//! Nothing here decides: `protocol/wire.rs` says which form a supplier takes and what it is asked for. This writes the
+//! members that each form has.
 
 use std::collections::HashMap;
 
 use serde_json::{Value, json};
 
-use crate::protocol::Wire;
+use crate::protocol::{LimitName, Supplier, Wire, is_asked_to_mark, limit_name, wire_for};
 use crate::sealing::{arguments, items, kind, said, taken, text};
 
 /// The beta that `block_binding` needs.
 const THINKING_CONTROLS: &str = "thinking-binding-controls-2026-08-01";
 
-/// The form a model takes. Its id begins with its supplier. `None`: the app cannot ask it.
+/// The form a model takes. `None`: the app cannot ask it.
 #[uniffi::export]
 pub fn wire_of(model: String) -> Option<Wire> {
-    match model.split('-').next().unwrap_or_default() {
-        "anthropic" => Some(Wire::Messages),
-        "openai" | "xai" => Some(Wire::Responses),
-        "google" | "together" | "moonshot" | "cerebras" | "morph" => Some(Wire::Completions),
-        _ => None,
-    }
+    supplier(&model).map(wire_for)
+}
+
+/// A model's id begins with its supplier.
+pub(crate) fn supplier(model: &str) -> Option<Supplier> {
+    Some(match model.split('-').next().unwrap_or_default() {
+        "anthropic" => Supplier::Anthropic,
+        "openai" => Supplier::OpenAi,
+        "xai" => Supplier::Xai,
+        "google" => Supplier::Google,
+        "together" => Supplier::Together,
+        "moonshot" => Supplier::Moonshot,
+        "cerebras" => Supplier::Cerebras,
+        "morph" => Supplier::Morph,
+        _ => return None,
+    })
 }
 
 /// A project's name in Tau's books, which hold nothing else about it.
@@ -145,10 +158,14 @@ fn completions(model: &str, mut body: Value) -> Value {
         });
         request["tools"] = tools.collect();
     }
-    // Tau takes the one name each supplier knows the limit by.
-    let is_plain = model.starts_with("together-") || model.starts_with("moonshot-");
-    request[if is_plain { "max_tokens" } else { "max_completion_tokens" }] = taken(&mut body, "max_tokens");
-    if model.starts_with("google-") {
+    let supplier = supplier(model);
+    let limit = match supplier.map(limit_name) {
+        Some(LimitName::Plain) => "max_tokens",
+        Some(LimitName::Output) => "max_output_tokens",
+        Some(LimitName::Completion) | None => "max_completion_tokens",
+    };
+    request[limit] = taken(&mut body, "max_tokens");
+    if supplier.is_some_and(is_asked_to_mark) {
         request["extra_body"] = json!({ "google": {
             "thinking_config": { "include_thoughts": true, "thinking_level": effort(&body).to_uppercase() },
             "thought_tag_marker": "think",

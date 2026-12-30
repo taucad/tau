@@ -33,7 +33,7 @@ struct ProjectUseSections: View {
             row("Credits used", use.credits.map(Text.credits) ?? "Tau cannot say just now")
         } footer: {
             // Without a session there is no list below to say it under.
-            if sessions?.count == 0 { Text(note(word)) }
+            if sessions?.count == 0 { Text(note(word)).footnote() }
         }
         if let sessions, total > 0 {
             Section("Breakdown") { breakdown }
@@ -54,7 +54,7 @@ struct ProjectUseSections: View {
                 } header: {
                     Text("Top \(word.many)")
                 } footer: {
-                    Text(note(word))
+                    Text(note(word)).footnote()
                 }
             }
         }

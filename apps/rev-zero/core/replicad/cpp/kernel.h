@@ -15,7 +15,7 @@ enum RzError : uint32_t { RzFine = 0, RzFailed = 1, RzStopped = 2, RzMemory = 3 
 struct RzSolids { void (*ask)(const void* who, RzText asked, void* to, void (*give)(void* to, RzText answer)); const void* who; };
 RzEngine* rz_open(RzText library, RzSolids);
 void rz_close(RzEngine*);
-// Bytes kept between runs, roughly. `rz_trim` lets go of the oldest until `bytes` are left.
+// Bytes kept between runs, roughly. `rz_trim` lets go of what is worth least until `bytes` are left.
 size_t rz_kept(RzEngine*);
 void rz_trim(RzEngine*, size_t bytes);
 
@@ -46,13 +46,26 @@ void rz_shape_free(RzShape*);
 // The diagonal of the box around all the shapes, in mm. From their exact surfaces, so a little generous.
 RzError rz_size(RzEngine*, const RzShape* const* shapes, size_t count, double* size);
 
-// Triangles of one shape, or of several fused into one. They face outward.
-RzMesh* rz_mesh(RzEngine*, const RzShape* const* shapes, size_t count, double tolerance, double angle, RzStop);
+// Triangles of one shape, or of several fused into one. They face outward. `edges` asks for `rz_mesh_sides` as well.
+RzMesh* rz_mesh(RzEngine*, const RzShape* const* shapes, size_t count, double tolerance, double angle, bool edges, RzStop);
 RzError rz_mesh_error(const RzMesh*, RzText* message);
 const double* rz_mesh_points(const RzMesh*, size_t* count);
 const uint32_t* rz_mesh_triangles(const RzMesh*, size_t* count);
-// For each triangle the number of its face, as a `TopExp_Explorer` counts them from 0. A face without triangles counts.
-const uint32_t* rz_mesh_faces(const RzMesh*);
+// The face each triangle is on, counted as `TopExp_Explorer` meets them, from 0. A face without triangles counts.
+const uint32_t* rz_mesh_faces(const RzMesh*, size_t* count);
+// The exact surface of each face, those without triangles too.
+enum RzKind : uint32_t { RzFree = 0, RzPlane = 1, RzCylinder = 2, RzCone = 3, RzBall = 4, RzTorus = 5 };
+// `at` is a point of a plane or an axis, or the middle of a ball or a torus. `along` is the direction of the axis, or across
+// a plane, and is of length one. `sizes`: the radius; for a cone the radius at `at` and how much it grows for each
+// millimetre along the axis; for a torus the radius of the ring and that of its tube.
+struct RzSurface { double at[3]; double along[3]; double sizes[2]; uint32_t kind; };
+const RzSurface* rz_mesh_surfaces(const RzMesh*, size_t* count);
+// The sides of triangles that follow an exact edge, from corner `a` to corner `b` of the face `face`. The edge lies between its
+// control points, `controls` of them in the order of the way, which follow those of the side before. There are none when the edge
+// is of a kind that has no exact ones. The model leaves open by `tolerance` where the edge is.
+struct RzSide { uint32_t a, b, face, controls; double tolerance; };
+const RzSide* rz_mesh_sides(const RzMesh*, size_t* count);
+const double* rz_mesh_controls(const RzMesh*, size_t* count);
 void rz_mesh_free(RzMesh*);
 
 // The corners of the triangles of `rz_mesh`, found on the exact surfaces of their shape.

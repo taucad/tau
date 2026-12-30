@@ -134,7 +134,7 @@ private struct ProjectGeneral: View {
         Section {
             NavigationLink("Reports") { ReportsPage(project: project.id) }
         } footer: {
-            Text("Findings that the assistant wrote down here, with pictures, a PDF and files for a shop.")
+            Text("Findings that the assistant wrote down here, with pictures, a PDF and files for a shop.").footnote()
         }
         Section("Name") {
             TextField("Name", text: $name)
@@ -149,20 +149,20 @@ private struct ProjectGeneral: View {
             Toggle("Pinned", isOn: Binding(get: { project.isPinned }, set: { pin in Task { await app.pin(project, pin) } }))
                 .tint(Theme.switchOn)
         } footer: {
-            Text("Keeps it at the top of your projects.")
+            Text("Keeps it at the top of your projects.").footnote()
         }
         Section {
             LabeledContent("Made with", value: project.isAssembly ? "Several models, put together" : maker?.title ?? project.kernel?.title ?? "A finished file")
             LabeledContent("Started") { Text(project.createdAt, format: .dateTime.day().month().year()) }
             LabeledContent("Last changed") { Text(project.updatedAt, format: .relative(presentation: .named)) }
         } footer: {
-            if let trouble = app.trouble(in: project.id) { Text(trouble.words) }
+            if let trouble = app.trouble(in: project.id) { Text(trouble.words).footnote() }
         }
         if app.flags.contains(.debugging) {
             Section {
                 NavigationLink("Debug zip") { DebugZipPage(project: project.id) }
             } footer: {
-                Text("A copy of the project to look into a fault with. The next page says what is in it.")
+                Text("A copy of the project to look into a fault with. The next page says what is in it.").footnote()
             }
         }
         Section {
@@ -206,7 +206,7 @@ private struct LinkSection: View {
         } header: {
             Text("Tau Cloud")
         } footer: {
-            Text(link == nil && !isLooking ? "There is a link once Tau Cloud has everything you changed." : "A link opens the project as it is now, as a copy. It works for you on every device, and for people the project is shared with in Tau.")
+            Text(link == nil && !isLooking ? "There is a link once Tau Cloud has everything you changed." : "A link opens the project as it is now, as a copy. It works for you on every device, and for people the project is shared with in Tau.").footnote()
         }
         .task(id: project.updatedAt) {
             isLooking = true
@@ -255,7 +255,7 @@ private struct GitHubSection: View {
         } header: {
             Text("GitHub")
         } footer: {
-            Text("\(hint) \(linkHint)")
+            Text("\(hint) \(linkHint)").footnote()
         }
     }
 
@@ -299,7 +299,7 @@ private struct ProjectSetup: View {
             .buttonStyle(.plain)
             .sheet(isPresented: $picksModel) { ModelChooser(project: project.id) { picksModel = false }.environment(app) } // NATIVE
         } footer: {
-            Text(answers)
+            Text(answers).footnote()
         }
         Section {
             Picker("Design for", selection: Binding(get: { project.design }, set: { app.choose($0, for: project.id) })) {
@@ -307,7 +307,7 @@ private struct ProjectSetup: View {
                 ForEach(DesignGoal.allCases) { Text($0.title).tag(DesignGoal?.some($0)) }
             }
         } footer: {
-            Text("\((project.design ?? app.usualDesign).detail). It counts from your next request on.")
+            Text("\((project.design ?? app.usualDesign).detail). It counts from your next request on.").footnote()
         }
         Section {
             Picker("Team", selection: Binding(get: { project.team }, set: { team in Task { await app.note(project.id) { $0.team = team } } })) {
@@ -315,7 +315,7 @@ private struct ProjectSetup: View {
                 ForEach(TeamChoice.allCases) { Text($0.title).tag(TeamChoice?.some($0)) }
             }
         } footer: {
-            Text("\((project.team ?? app.usualTeam).detail).")
+            Text("\((project.team ?? app.usualTeam).detail).").footnote()
         }
         Section {
             Picker("Variants", selection: Binding(get: { project.variants }, set: { on in Task { await app.note(project.id) { $0.variants = on } } })) {
@@ -324,7 +324,7 @@ private struct ProjectSetup: View {
                 Text("Off").tag(Bool?.some(false))
             }
         } footer: {
-            Text(variantsDetail(project.variants ?? app.usualVariants))
+            Text(variantsDetail(project.variants ?? app.usualVariants)).footnote()
         }
         Section {
             ForEach(context) { item in
@@ -360,7 +360,7 @@ private struct ProjectSetup: View {
         } header: {
             Text("Context")
         } footer: {
-            Text("Pictures, notes or data sheets. The assistant gets all of them with every request here, so long ones use more credits. Models on this device read the words when there is room, and see no pictures.")
+            Text("Pictures, notes or data sheets. The assistant gets all of them with every request here, so long ones use more credits. Models on this device read the words when there is room, and see no pictures.").footnote()
         }
         // Rarely wanted, so it comes last. A paused project has Resume where the composer was too.
         Section {
@@ -368,7 +368,7 @@ private struct ProjectSetup: View {
                 Task { if project.isPaused { await app.resume(project.id) } else { await app.pause(project.id) } }
             }
         } footer: {
-            Text(project.isPaused ? "What was under way goes on from where it stopped." : "Stops all work in this project. Nothing starts here again until you resume it.")
+            Text(project.isPaused ? "What was under way goes on from where it stopped." : "Stops all work in this project. Nothing starts here again until you resume it.").footnote()
         }
     }
 

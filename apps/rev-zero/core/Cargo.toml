@@ -64,6 +64,10 @@ required-features = ["replicad"]
 name = "scripts"
 required-features = ["replicad"]
 
+[[example]]
+name = "exact"
+required-features = ["replicad"]
+
 [features]
 # Replicad in TypeScript. Off until the owner has tried it (charter D24).
 replicad = ["dep:rev-zero-replicad", "dep:rev-zero-solidgrad"]
@@ -98,6 +102,10 @@ opt-level = 2
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }
+
+[[example]]
+name = "tried"
+required-features = ["replicad"]
 
 [profile.dev.package.solidgrad-kernel]
 opt-level = 3

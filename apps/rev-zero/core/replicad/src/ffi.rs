@@ -157,12 +157,16 @@ unsafe extern "C" {
         count: usize,
         tolerance: f64,
         angle: f64,
+        edges: bool,
         stop: StopCall,
     ) -> *mut RawMesh;
     fn rz_mesh_error(mesh: *const RawMesh, message: *mut Text) -> u32;
     fn rz_mesh_points(mesh: *const RawMesh, count: *mut usize) -> *const f64;
     fn rz_mesh_triangles(mesh: *const RawMesh, count: *mut usize) -> *const u32;
-    fn rz_mesh_faces(mesh: *const RawMesh) -> *const u32;
+    fn rz_mesh_faces(mesh: *const RawMesh, count: *mut usize) -> *const u32;
+    fn rz_mesh_sides(mesh: *const RawMesh, count: *mut usize) -> *const RawSide;
+    fn rz_mesh_controls(mesh: *const RawMesh, count: *mut usize) -> *const f64;
+    fn rz_mesh_surfaces(mesh: *const RawMesh, count: *mut usize) -> *const RawSurface;
     fn rz_mesh_free(mesh: *mut RawMesh);
     fn rz_corners(
         engine: *mut RawEngine,
@@ -226,6 +230,69 @@ pub struct Mesh {
     pub triangles: Vec<[u32; 3]>,
     /// For each triangle the number of the face it is on, counted from 0 in the order OpenCascade walks through them.
     pub faces: Vec<u32>,
+    /// The exact surface of each face.
+    pub surfaces: Vec<ExactSurface>,
+    /// The sides of triangles that follow an exact edge, when they were asked for.
+    pub sides: Vec<Side>,
+}
+
+/// A side of a triangle that follows an exact edge, from the corner `a` to the corner `b`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Side {
+    pub a: u32,
+    pub b: u32,
+    pub face: u32,
+    /// The edge lies between these points, which are in the order of the way. There are none when it is of a kind that has no
+    /// exact ones.
+    pub controls: Vec<[f64; 3]>,
+    /// By how much the model leaves open where the edge is, in millimetres.
+    pub tolerance: f64,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct RawSide {
+    a: u32,
+    b: u32,
+    face: u32,
+    controls: u32,
+    tolerance: f64,
+}
+
+/// An exact surface, in millimetres. `along` has length one.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ExactSurface {
+    Plane { at: [f64; 3], along: [f64; 3] },
+    Cylinder { at: [f64; 3], along: [f64; 3], radius: f64 },
+    /// `radius` is that at `at`, and it changes by `growth` with each millimetre along the axis.
+    Cone { at: [f64; 3], along: [f64; 3], radius: f64, growth: f64 },
+    Ball { at: [f64; 3], radius: f64 },
+    /// `ring` is the radius of the circle in the middle of the tube.
+    Torus { at: [f64; 3], along: [f64; 3], ring: f64, tube: f64 },
+    /// Free-form, and all else that has no name here.
+    Free,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct RawSurface {
+    at: [f64; 3],
+    along: [f64; 3],
+    sizes: [f64; 2],
+    kind: u32,
+}
+
+impl From<RawSurface> for ExactSurface {
+    fn from(RawSurface { at, along, sizes: [first, second], kind }: RawSurface) -> Self {
+        match kind {
+            1 => Self::Plane { at, along },
+            2 => Self::Cylinder { at, along, radius: first },
+            3 => Self::Cone { at, along, radius: first, growth: second },
+            4 => Self::Ball { at, radius: first },
+            5 => Self::Torus { at, along, ring: first, tube: second },
+            _ => Self::Free,
+        }
+    }
 }
 
 /// The second is what the first points to. It goes last.
@@ -323,7 +390,7 @@ impl Engine {
         }
     }
 
-    pub fn mesh(&self, shapes: &[&Shape], tolerance: f64, angle: f64, stop: Asked<'_>) -> Result<Mesh, Error> {
+    pub fn mesh(&self, shapes: &[&Shape], tolerance: f64, angle: f64, with_edges: bool, stop: Asked<'_>) -> Result<Mesh, Error> {
         if shapes.is_empty() {
             return Ok(Mesh::default());
         }
@@ -331,7 +398,7 @@ impl Engine {
         // SAFETY: as in `run`. The counts are of triples.
         unsafe {
             let made =
-                rz_mesh(self.raw()?, shapes.as_ptr(), shapes.len(), tolerance, angle, StopCall::new(&stop));
+                rz_mesh(self.raw()?, shapes.as_ptr(), shapes.len(), tolerance, angle, with_edges, StopCall::new(&stop));
             let mesh = Owned::new(made, rz_mesh_free)?;
             let raw = mesh.0.as_ptr();
             let mut message = Text::EMPTY;
@@ -341,17 +408,30 @@ impl Engine {
             if points == 0 || triangles == 0 {
                 return Ok(Mesh::default());
             }
+            let (mut each, mut all) = (0, 0);
+            let (faces, surfaces) = (rz_mesh_faces(raw, &raw mut each), rz_mesh_surfaces(raw, &raw mut all));
+            let (mut follow, mut hold) = (0, 0);
+            let (sides, controls) = (rz_mesh_sides(raw, &raw mut follow), rz_mesh_controls(raw, &raw mut hold));
+            let mut controls = if hold == 0 { &[] } else { slice::from_raw_parts(controls.cast::<[f64; 3]>(), hold) };
+            let sides = if follow == 0 { &[] } else { slice::from_raw_parts(sides, follow) };
+            let sides = sides.iter().map(|&RawSide { a, b, face, controls: count, tolerance }| {
+                let (own, rest) = controls.split_at((count as usize).min(controls.len()));
+                controls = rest;
+                Side { a, b, face, controls: own.to_vec(), tolerance }
+            });
             Ok(Mesh {
+                sides: sides.collect(),
                 points: slice::from_raw_parts(at.cast::<[f64; 3]>(), points).to_vec(),
                 triangles: slice::from_raw_parts(corners.cast::<[u32; 3]>(), triangles).to_vec(),
-                faces: slice::from_raw_parts(rz_mesh_faces(raw), triangles).to_vec(),
+                faces: slice::from_raw_parts(faces, each).to_vec(),
+                surfaces: slice::from_raw_parts(surfaces, all).iter().map(|&surface| surface.into()).collect(),
             })
         }
     }
 
     /// Also gives the area of each triangle, as seen along the outward normals of its corners.
     pub fn corners(&self, shape: &Shape, mesh: &Mesh, stop: Asked<'_>) -> Result<(Corners, Vec<f64>), Error> {
-        let Mesh { points, triangles, faces } = mesh;
+        let Mesh { points, triangles, faces, .. } = mesh;
         let count = u32::try_from(points.len()).unwrap_or(u32::MAX);
         if faces.len() != triangles.len() || triangles.iter().flatten().any(|corner| *corner >= count) {
             return Err(Error::Failed("The triangles do not belong together".to_owned()));

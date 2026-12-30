@@ -159,6 +159,11 @@ impl Links<'_> {
         Ok(format!("__import({path:?})"))
     }
 
+    /// For names that have to be there. Using one that is not says so, where `undefined` says nothing.
+    fn names(from: &str) -> String {
+        format!("__import.names({from})")
+    }
+
     /// Keep a whole module under a name of ours.
     fn hold(&mut self, span: Span, from: &str) -> String {
         self.count += 1;
@@ -186,7 +191,7 @@ impl Links<'_> {
                         }
                     }
                 }
-                let named = if named.is_empty() { String::new() } else { format!("const {{{}}}={from};", named.join(",")) };
+                let named = if named.is_empty() { String::new() } else { format!("const {{{}}}={};", named.join(","), Self::names(&from)) };
                 let bare = if whole.is_empty() && named.is_empty() { format!("{from};") } else { String::new() };
                 self.edits.replace(it.span, whole + &named + &bare);
             }
@@ -209,7 +214,7 @@ impl Links<'_> {
             }
             Statement::ExportFromDeclaration(it) => {
                 let from = self.import(&it.source)?;
-                let name = self.hold(it.span, &from);
+                let name = self.hold(it.span, &Self::names(&from));
                 let of = |one: &ExportSpecifier<'_>| (text(&one.exported), format!("{name}[{:?}]", text(&one.local)));
                 self.exports.extend(it.specifiers.iter().map(of));
             }

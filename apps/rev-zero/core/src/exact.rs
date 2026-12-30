@@ -4,7 +4,7 @@
 //! (`protocol::maker`). Nothing here decides: `protocol::maker` reads the name, and this passes the model on.
 
 use crate::engine::{EngineError, ExportFormat};
-use crate::inspect::Measured;
+use crate::inspect::{Depth, Measured};
 use crate::kernel::{Identity, Input, Kernel, Plan, Stop};
 use crate::protocol::maker::{Maker, named};
 use crate::second::{self, PATIENCE, SecondOpinion, Volume};
@@ -47,7 +47,7 @@ impl Exact {
 
 impl Kernel for Exact {
     fn identity(&self) -> Identity {
-        Identity { id: "exact", version: "Replicad and SolidGrad" }
+        Identity { id: "exact", version: "Replicad mended 1 and SolidGrad" }
     }
 
     fn extensions(&self) -> &'static [&'static str] {
@@ -74,8 +74,13 @@ impl Kernel for Exact {
         self.maker(input)?.export(input, format, stop)
     }
 
-    fn measure(&self, input: &Input<'_>, most: usize, stop: &Stop) -> Result<Measured, EngineError> {
-        self.maker(input)?.measure(input, most, stop)
+    fn measure(&self, input: &Input<'_>, depth: Depth, stop: &Stop) -> Result<Measured, EngineError> {
+        self.maker(input)?.measure(input, depth, stop)
+    }
+
+    fn ask(&self, input: &Input<'_>, about: &str, stop: &Stop) -> Result<Vec<String>, EngineError> {
+        // The question has no kernel of its own.
+        self.maker(&Input { path: about, ..*input })?.ask(input, about, stop)
     }
 
     fn second_opinion(&self, input: &Input<'_>, stop: &Stop) -> Result<SecondOpinion, EngineError> {

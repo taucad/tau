@@ -85,3 +85,29 @@ fn a_symbol_has_room() {
     assert!(on_larger.points >= symbol.points && on_larger.weight <= symbol.weight);
     assert!(on_button.points == points_at(TextSize::Body)[USUAL_SETTING] && on_button.weight == TextWeight::Medium);
 }
+
+/// A larger window never has smaller text, nor has a person who asked for larger text. Nobody who asked for more than usual
+/// gets less than that, and the step is never more than one.
+#[kani::proof]
+fn a_window_and_a_wish_only_enlarge() {
+    let (width, wider, asked, more): (u32, u32, u32, u32) = (kani::any(), kani::any(), kani::any(), kani::any());
+    kani::assume(0 < width && width <= wider && asked <= more);
+    let setting = setting_in_window(width, asked);
+    assert!(setting <= setting_in_window(wider, asked) && setting <= setting_in_window(width, more));
+    let held = asked.min(SETTINGS as u32 - 1);
+    assert!((setting as usize) < SETTINGS && setting.abs_diff(held) <= 1);
+    assert!(setting >= held || held <= USUAL_SETTING as u32);
+    assert!(setting_in_window(0, asked) == held);
+}
+
+/// In a window of any width, for a person who set nothing, words are at least the 13 points that are usual on a Mac, and
+/// what explains them 12. Two sizes on one surface are still the same or clearly apart, and a title still leads.
+#[kani::proof]
+fn text_in_a_window_can_be_read() {
+    let (surface, one, other): (TextPlace, TextRole, TextRole) = (kani::any(), kani::any(), kani::any());
+    let setting = setting_in_window(kani::any(), USUAL_SETTING as u32) as usize;
+    let size = |role| points_at(text_style(surface, role, Standing::Usual).size)[setting];
+    assert!(size(TextRole::Words) >= 13 && size(one) >= 12);
+    assert!(size(one) == size(other) || size(one).abs_diff(size(other)) >= 2);
+    assert!(one == TextRole::Figure || size(TextRole::Title) >= size(one));
+}

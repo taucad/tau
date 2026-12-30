@@ -108,6 +108,7 @@ struct ValueControl: View {
             row
             if let detail, !detail.isEmpty { Text(detail).styled(.detail) }
         }
+        .systemWords(on: .page)
         .padding(.vertical, 4)
     }
 

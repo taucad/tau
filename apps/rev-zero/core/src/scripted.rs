@@ -7,8 +7,10 @@ use std::sync::{Mutex, PoisonError};
 
 use rev_zero_replicad::{self as replicad, Error, Program};
 
+use crate::contact::{self, Together};
 use crate::engine::EngineError;
 use crate::facts::{self, Made, Sought};
+use crate::inspect::{Depth, Measured, Place};
 use crate::kernel::{Input, Stop};
 use crate::protocol::units::ModelUnit;
 use crate::reads::Files as _;
@@ -48,7 +50,7 @@ pub(crate) fn failed(error: Error) -> EngineError {
 }
 
 /// With the line it is about, where that is known.
-fn placed(error: Error, input: &Input<'_>, read: &dyn Fn(&str) -> Option<String>) -> EngineError {
+pub(crate) fn placed(error: Error, input: &Input<'_>, read: &dyn Fn(&str) -> Option<String>) -> EngineError {
     match error {
         Error::Script { path, fault: replicad::Fault { offset: Some(at), reason } } => {
             let line = source::line_of(&read(&path).unwrap_or_default(), at);
@@ -145,9 +147,7 @@ pub(crate) fn run<M>(input: &Input<'_>, stop: &Stop, maker: &Maker<'_, M>) -> Re
     let program = Program::load(input.path, &read).map_err(|error| placed(error, input, &read))?;
     let text = input.text()?;
     let mut warnings = doubts(&text)?;
-    for entry in input.overrides.iter().filter(|entry| source::json(&entry.literal).is_none()) {
-        warnings.push(format!("{} has a value that is not a plain literal", entry.name));
-    }
+    warnings.extend(not_plain(input));
     let build = |values: &[ParameterOverride]| (maker.build)(&program, &written(values));
     let facts = said(&text);
     if facts.is_empty() {
@@ -168,6 +168,30 @@ pub(crate) fn settled<T>(input: &Input<'_>, build: impl FnOnce(&Program, &str) -
     let text = input.text()?;
     let (values, ..) = in_force(input, &text, &said(&text), &every(&text));
     build(&program, &written(&values)).map_err(|error| placed(error, input, &read))
+}
+
+/// The values that the model at `about` was built from last, as JSON, and which of those set by hand it cannot take.
+pub(crate) fn values_of(input: &Input<'_>, about: &str) -> Result<(String, Vec<String>), EngineError> {
+    let model = Input { path: about, ..*input };
+    let text = model.text()?;
+    let (values, ..) = in_force(&model, &text, &said(&text), &every(&text));
+    Ok((written(&values), not_plain(input)))
+}
+
+fn not_plain(input: &Input<'_>) -> Vec<String> {
+    let odd = input.overrides.iter().filter(|entry| source::json(&entry.literal).is_none());
+    odd.map(|entry| format!("{} has a value that is not a plain literal", entry.name)).collect()
+}
+
+/// Sizes, bodies and faults, by the shapes that are kept from the last build.
+pub(crate) fn quick(input: &Input<'_>, depth: Depth, stop: &Stop) -> Result<Measured, EngineError> {
+    let plan = input.planner.plan_within(input.path, input.overrides, input.files, stop)?;
+    let name = |name: Option<&str>| {
+        let title = name.map_or(plan.title.as_str(), |name| name.trim_start_matches("/Model/"));
+        // A script makes a shape over many lines, so there is no one line to point at.
+        Place { name: if title.is_empty() { "Part" } else { title }.to_owned(), line: 1, span: None }
+    };
+    contact::measured(&plan, &input.planner.contacts, Together::Joined, depth, name, stop)
 }
 
 /// Whether what its wishes lead to is only known once it was built.

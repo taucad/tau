@@ -7,7 +7,7 @@
 mod coil;
 mod controls;
 mod driven;
-mod export;
+pub(crate) mod export;
 mod joints;
 mod look;
 mod mapper;
@@ -29,7 +29,7 @@ use openusd::vt::Value;
 use openusd_schemas::geom::{self, ImageableExt as _};
 
 use crate::engine::{EngineError, ExportFormat, Finish, Handle, Picture, Texture};
-use crate::inspect::Measured;
+use crate::inspect::{Depth, Measured};
 use crate::kernel::{Identity, Input, Kernel, Part, Plan, Stop};
 use crate::materials::MadeOf;
 use crate::matrix::Matrix;
@@ -39,7 +39,7 @@ use crate::values::ModelFacts;
 use crate::source::{Parameter, ParameterOverride};
 use crate::world::{self, TrialPart, World};
 
-pub(crate) use export::{Placed, fused, measured, package};
+pub(crate) use export::{Placed, fused, measured, package, simulated};
 pub(crate) use look::COVERS as PICTURE_COVERS;
 pub(crate) use scene::{Exported, ItemPrims, Material, Pictured, live, package as package_scene, prims};
 use mapper::{Mapper, PARAMETERS, SOURCE};
@@ -400,8 +400,8 @@ impl Kernel for Usd {
         export::fused(&self.plan(input, stop)?, format, stop)
     }
 
-    fn measure(&self, input: &Input<'_>, most: usize, stop: &Stop) -> Result<Measured, EngineError> {
-        export::measured(&self.plan(input, stop)?, most, stop)
+    fn measure(&self, input: &Input<'_>, depth: Depth, stop: &Stop) -> Result<Measured, EngineError> {
+        export::measured(&*input.planner.plan_within(input.path, input.overrides, input.files, stop)?, &input.planner.contacts, depth, stop)
     }
 
     // Everything an assembly could keep is kept as plans.

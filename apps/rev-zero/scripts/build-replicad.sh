@@ -33,7 +33,9 @@ script() {
   NODE_PATH="$modules" "$modules"/@esbuild/*/bin/esbuild "$1" --bundle --minify --keep-names --format=iife \
     --platform=browser --alias:replicad="$2" --log-level=warning --outfile="$work/$3"
 }
-script js/host.js "$modules/replicad" replicad.js
+# Laid over a copy, because the package stays as it is when it is there already.
+patch --quiet --output="$work/patched.js" "$modules/replicad/dist/replicad.js" js/replicad.patch
+script js/host.js "$work/patched.js" replicad.js
 # The same words for scripts, built by SolidGrad.
 script js/solidgrad/host.js "$PWD/js/solidgrad/replicad.js" solidgrad.js
 base64 < "$modules/geist/dist/fonts/geist-sans/Geist-Regular.ttf" | tr -d '\n' > "$work/font.txt"

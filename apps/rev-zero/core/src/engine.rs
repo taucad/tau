@@ -12,7 +12,7 @@ use std::time::Instant;
 use crate::bulk::Bulk;
 use crate::circuit::Circuit;
 use crate::field::Fields;
-use crate::inspect::{self, Expectation, Inspection};
+use crate::inspect::{self, Depth, Expectation, Inspection};
 use crate::kernel::{self, Input, Kernel, Plan, Recipe, ShapeKey, Stop};
 use crate::listing::{self, ListedPart, Look};
 use crate::materials::Material;
@@ -38,7 +38,7 @@ const STACK_BYTES: usize = 64 << 20;
 /// Builds a mesh stays resident after its last use, so scrubbing back is instant.
 const MESH_LIFETIME: u64 = 8;
 /// The file a project starts in.
-const ENTRY: &str = "main.scad";
+pub(crate) const ENTRY: &str = "main.scad";
 
 #[derive(uniffi::Error, thiserror::Error, Clone, Debug, PartialEq)]
 pub enum EngineError {
@@ -176,6 +176,8 @@ pub enum ExportFormat {
     Dxf,
     /// Apple's viewers, AR and any OpenUSD program. Keeps parts, names, materials and physics.
     Usdz,
+    /// How the model moves, bends and touches, for MuJoCo and whatever else reads its files.
+    Mjcf,
 }
 
 /// One coloured region of a built shape. Its mesh is in `State::meshes` or with the host.
@@ -698,16 +700,18 @@ impl Engine {
         files.read(&path).map(|bytes| bytes.to_vec())
     }
 
-    /// Measure the model as it would be exported and report what looks wrong. Never part of a
-    /// build: it fuses every part, which dragging a slider must not wait for. With a `design` it also says what would
-    /// go wrong when the model is made that way.
+    /// Measure the model and report what looks wrong. It costs about as much as what changed since the last time.
+    /// `joined` also says how much material it is, and what would go wrong when it is made by the `design`: that can take as
+    /// long as an export, so ask for it once, at the end.
     pub fn inspect(
         &self,
         source: String,
         overrides: Vec<ParameterOverride>,
         expected: Option<Expectation>,
         design: Option<Design>,
+        joined: bool,
     ) -> Result<Inspection, EngineError> {
+        let depth = if joined { Depth::Full(design) } else { Depth::Quick };
         let project = self.snapshot(&source);
         on_deep_stack(|| {
             self.stop.check()?;
@@ -715,9 +719,9 @@ impl Engine {
             let input =
                 Input { path: &project.entry, files: &files, overrides: &overrides, planner: &self.planner };
             let measured =
-                self.planner.kernel(&project.entry)?.measure(&input, inspect::MAXIMUM_TRIANGLES, &self.stop);
+                self.planner.kernel(&project.entry)?.measure(&input, depth, &self.stop);
             self.planner.trim(self.cache_bytes.saturating_sub(self.lock().trim()));
-            Ok(inspect::inspect(measured?, expected.as_ref(), design))
+            Ok(inspect::inspect(measured?, expected.as_ref()))
         })
     }
 
@@ -759,8 +763,10 @@ impl Engine {
         let project = self.snapshot(&source);
         on_deep_stack(|| {
             let files: Arc<dyn Files> = Arc::new(project.files);
-            if format == ExportFormat::Usdz {
-                return usd::package(&self.planner, &files, &project.entry, &overrides, &self.stop);
+            match format {
+                ExportFormat::Usdz => return usd::package(&self.planner, &files, &project.entry, &overrides, &self.stop),
+                ExportFormat::Mjcf => return usd::simulated(&self.planner, &files, &project.entry, &overrides, &self.stop),
+                _ => {}
             }
             let files = Recorder::new(&files);
             let input =

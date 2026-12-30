@@ -77,7 +77,7 @@ struct ModelChooser: View {
                         .listRowInsets(EdgeInsets())
                     } footer: {
                         // Offline since the app was installed.
-                        if app.models.models.isEmpty { Text("Tau’s models appear when you are online.") }
+                        if app.models.models.isEmpty { Text("Tau’s models appear when you are online.").footnote() }
                     }
                 }
                 ModelRows(scope: scope, models: scope.models.filter { $0.recommended == true || $0.id == inUse }, done: done)
@@ -90,11 +90,12 @@ struct ModelChooser: View {
                                 if scope.effort == app.models.usualEffort(app.content.pack) { Badge("Recommended") }
                                 Text(scope.effort.title).styled(.words, .back)
                             }
+                            .systemWords(on: .page)
                         }
                     }
                 }
                 if !others.isEmpty {
-                    Section { NavigationLink("More models", value: Page.more) }
+                    Section { NavigationLink("More models", value: Page.more).systemWords(on: .page) }
                 }
                 if recipient == nil { DeviceModelGroup(project: project, done: done, open: showDevice) }
             }
@@ -148,7 +149,7 @@ private struct ModelRows: View {
 
     var body: some View {
         ForEach(makers(first: scope.inUse), id: \.self) { maker in
-            Section(maker) {
+            Section {
                 ForEach(models.filter { $0.provider.name == maker }) { model in
                     let pause = app.content.pack.pause(of: model.id)
                     ChoiceRow(title: model.name, detail: pause?.reason ?? model.line, isOn: scope.isOwn && model.id == scope.choice, isPaused: pause != nil) {
@@ -157,6 +158,8 @@ private struct ModelRows: View {
                     }
                     .listRowInsets(EdgeInsets())
                 }
+            } header: {
+                Text(maker).systemWords(on: .page, as: .detail)
             }
         }
     }
@@ -197,13 +200,14 @@ private struct EffortChooser: View {
                             Spacer()
                             if level == scope.effort { Image(systemName: "checkmark").styled(.action) }
                         }
+                        .systemWords(on: .page)
                         .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(level == scope.effort ? .isSelected : [])
                 }
             } footer: {
-                Text("Higher effort means more thorough answers, but takes longer and uses your limits faster." + (isAutomatic ? " Until you pick another level, Auto asks for less when the work is quick." : ""))
+                Text("Higher effort means more thorough answers, but takes longer and uses your limits faster." + (isAutomatic ? " Until you pick another level, Auto asks for less when the work is quick." : "")).footnote()
             }
         }
         .choices("Effort")
@@ -337,7 +341,7 @@ struct TeamPage: View {
 
     var body: some View {
         List { // NATIVE
-            Section { TeamRows(choice: $choice, done: done) } footer: { TeamNote() }
+            Section { TeamRows(choice: $choice, done: done) } footer: { TeamNote().footnote() }
         }
         .page("Team")
     }

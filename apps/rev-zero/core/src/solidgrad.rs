@@ -13,7 +13,7 @@ use serde_json::Value;
 
 use crate::engine::{EngineError, ExportFormat};
 use crate::facts::{Made, Measures};
-use crate::inspect::{CONTACT, Measured, MeasuredPart, Place, Surface};
+use crate::inspect::{CONTACT, Depth, LoosePart, MAXIMUM_TRIANGLES, Measured, Place, Surface};
 use crate::kernel::{
     Identity, Input, Kernel, KeyHasher, Part, Plan, Recipe, Region, Shape, ShapeKey, Stop, no_flat_pattern,
 };
@@ -199,6 +199,7 @@ impl Kernel for SolidGrad {
     fn plan(&self, input: &Input<'_>, stop: &Stop) -> Result<Plan, EngineError> {
         let model = self.run(input, stop)?;
         let fineness = model.fineness();
+        let title = model.parts.first().map(|part| part.title.clone()).unwrap_or_default();
         let names = names(model.parts.iter().map(|part| part.title.clone()).collect());
         let mut parts = Vec::new();
         for (part, name) in model.parts.into_iter().zip(names) {
@@ -218,7 +219,7 @@ impl Kernel for SolidGrad {
                 }
             }));
         }
-        Ok(Plan { parts, warnings: model.warnings, echoes: model.echoes, ..Plan::default() })
+        Ok(Plan { parts, title, warnings: model.warnings, echoes: model.echoes, ..Plan::default() })
     }
 
     fn export(&self, input: &Input<'_>, format: ExportFormat, stop: &Stop) -> Result<Vec<u8>, EngineError> {
@@ -248,14 +249,19 @@ impl Kernel for SolidGrad {
             ExportFormat::ThreeMf => mesh.to_3mf(),
             ExportFormat::Obj => mesh.to_obj().into_bytes(),
             ExportFormat::Step | ExportFormat::Dxf => return Err(no_flat_pattern()),
-            ExportFormat::Usdz => return Err(EngineError::Internal { reason: "USDZ is packaged from the plan".to_owned() }),
+            ExportFormat::Usdz | ExportFormat::Mjcf => {
+                return Err(EngineError::Internal { reason: "It is written from the plan".to_owned() });
+            }
         })
     }
 
-    fn measure(&self, input: &Input<'_>, most: usize, stop: &Stop) -> Result<Measured, EngineError> {
+    fn measure(&self, input: &Input<'_>, depth: Depth, stop: &Stop) -> Result<Measured, EngineError> {
+        if depth == Depth::Quick {
+            return scripted::quick(input, depth, stop);
+        }
         let model = self.run(input, stop)?;
         let mut measured = Measured::default();
-        let mut triangles = 0;
+        let (mut triangles, mut loose) = (0, Vec::new());
         let mut meshes: HashMap<[u8; 16], Mesh> = HashMap::new();
         for part in &model.parts {
             // A script makes a shape over many lines, so there is no one line to point at.
@@ -272,16 +278,24 @@ impl Kernel for SolidGrad {
             if all.verts.is_empty() {
                 measured.empty.push(place);
             } else {
-                measured.parts.push(MeasuredPart { place, points: all.verts, own: None, tris: Some(all.tris) });
+                loose.push(LoosePart { place, points: all.verts, tris: Some(all.tris) });
             }
         }
-        if triangles <= most
-            && let Some(whole) = self.session.joined(&model.solids())
-        {
-            let Mesh { verts, tris } = together(&[whole], CHECKED, stop)?.welded(CONTACT);
-            measured.fused = Some(Surface { verts, tris });
+        if triangles > MAXIMUM_TRIANGLES {
+            return scripted::quick(input, depth, stop);
         }
-        Ok(measured)
+        match self.session.joined(&model.solids()) {
+            Some(whole) => {
+                let Mesh { verts, tris } = together(&[whole], CHECKED, stop)?.welded(CONTACT);
+                Ok(measured.fused(loose, &Surface { verts, tris }, depth))
+            }
+            // Some shapes cannot be joined into one.
+            None => scripted::quick(input, depth, stop),
+        }
+    }
+
+    fn ask(&self, _input: &Input<'_>, _about: &str, _stop: &Stop) -> Result<Vec<String>, EngineError> {
+        Err(failed("A model that SolidGrad builds cannot be asked. Measure it, or look at it".to_owned()))
     }
 
     fn trim(&self, bytes: usize) {

@@ -14,7 +14,7 @@ pub mod terms;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-pub use ffi::{Mesh, Shape, Solids};
+pub use ffi::{ExactSurface, Mesh, Shape, Side, Solids};
 pub use moves::{Moves, Slider, Speeds, Surface, Why};
 pub use params::{Read, facts};
 use prepare::Script;
@@ -136,6 +136,17 @@ impl Program {
         Self::load(ASKS, &|path| if path == ASKS { Some(ask.clone()) } else { read(path) })
     }
 
+    /// The module at `entry` as a question about the one at `about`. Its run gives text and no shapes ([`Engine::ask`]).
+    pub fn question(entry: &str, about: &str, read: &dyn Fn(&str) -> Option<String>) -> Result<Self, Error> {
+        let ask = format!(
+            "import {{ answered }} from 'rev0/ask';\nimport * as question from {:?};\nimport * as model from {:?};\n\
+             export default ({{ asked }}) => answered(question, model, asked);\n",
+            format!("./{entry}"),
+            format!("./{about}")
+        );
+        Self::load(ASKS, &|path| if path == ASKS { Some(ask.clone()) } else { read(path) })
+    }
+
     /// The files it is made of, by path.
     pub fn files(&self) -> impl Iterator<Item = &str> {
         self.modules.keys().map(String::as_str).filter(|path| is_file(path))
@@ -229,8 +240,8 @@ impl Engine {
         self.0.run(program, values, if writes { FONT } else { "" }, flat, stop)
     }
 
-    /// Runs a study ([`Program::study`]). `asked` is JSON: what its measures should look at, or `null` for the study
-    /// itself. Gives the answer as JSON, and what the script printed.
+    /// Runs a study ([`Program::study`]) or a question ([`Program::question`]). `asked` is JSON: what the study's measures
+    /// should look at, or `null` for the study itself, and for a question the values set by hand. Gives the answer as JSON, and what the script printed.
     pub fn ask(&self, program: &Program, asked: &str, stop: Asked<'_>) -> Result<(String, Vec<String>), Error> {
         let model = self.run(program, &format!("{{\"asked\":{asked}}}"), stop)?;
         let (mut answer, mut printed) = (String::new(), Vec::new());
@@ -249,10 +260,16 @@ impl Engine {
         self.0.size(shapes)
     }
 
-    /// The outer surface of some shapes, fused when there are several. No triangle strays from the
-    /// true surface by more than `tolerance` mm, or turns by more than `angle` radians.
+    /// The outer surface of some shapes, fused when there are several. OpenCascade aims to keep
+    /// triangles within `tolerance` mm of the true surface and to turn by no more than `angle` radians from one to the next. It
+    /// does not always: some were four times as far off. `faces` in the core shows how far they are.
     pub fn mesh(&self, shapes: &[&Shape], tolerance: f64, angle: f64, stop: Asked<'_>) -> Result<Mesh, Error> {
-        self.0.mesh(shapes, tolerance, angle, stop)
+        self.0.mesh(shapes, tolerance, angle, false, stop)
+    }
+
+    /// The same with the exact edges that the sides of the triangles follow.
+    pub fn mesh_with_edges(&self, shapes: &[&Shape], tolerance: f64, angle: f64, stop: Asked<'_>) -> Result<Mesh, Error> {
+        self.0.mesh(shapes, tolerance, angle, true, stop)
     }
 
     /// The volume of a shape in mm³ and its centre, from the exact surfaces, to a share of `accuracy`.
@@ -265,7 +282,7 @@ impl Engine {
         self.0.step(parts, stop)
     }
 
-    /// Lets go of the oldest work until about `bytes` are left. Returns what is.
+    /// Lets go of the work that is worth least until about `bytes` are left. Returns what is.
     pub fn trim(&self, bytes: usize) -> usize {
         self.0.trim(bytes)
     }

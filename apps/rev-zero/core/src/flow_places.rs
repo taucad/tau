@@ -40,3 +40,9 @@ pub fn share_out(rows: &[u32], width: usize, at: &[u32], first: &mut [u32], cube
     }
     cubes[at.len()] = PLAIN;
 }
+
+/// Whether a flow that was worked out elsewhere is to be believed: none of these shares, the push that the stream did not
+/// lose and the mass that went missing, is above 2%.
+pub fn adds_up(unaccounted: &[f64]) -> bool {
+    unaccounted.iter().all(|share| -0.02 <= *share && *share <= 0.02)
+}

@@ -3,7 +3,6 @@ App/Agent/AgentSession.swift
 App/Agent/Choices.swift
 App/Agent/Configuration.swift
 App/Agent/ContentPack.swift
-App/Agent/FollowUps.swift
 App/Agent/Forwarding.swift
 App/Agent/Gateway.swift
 App/Agent/LastWords.swift
@@ -25,10 +24,8 @@ App/Git/Links.swift
 App/Git/SigningDevices.swift
 App/Git/VersionKeeper.swift
 App/Measure/Report.swift
-App/Measure/Tally.swift
 App/Model/DebugZip.swift
 App/Model/Example.swift
-App/Model/Excerpt.swift
 App/Model/FeatureFlag.swift
 App/Model/JSONValue.swift
 App/Model/Project.swift
@@ -36,13 +33,11 @@ App/Model/ProjectChoice.swift
 App/Model/ProjectParts.swift
 App/Model/ProjectStore.swift
 App/Model/RealThing.swift
-App/Screens/SaidGroup.swift
 App/Screens/TalkParts.swift
 App/Trial/SolverSource.swift
 App/Trial/TrialDesk.swift
 App/Trial/TrialSource.swift
 App/Viewer/Camera.swift
-App/Viewer/Grasp.swift
 # Made-up projects and answers for the photographs. They stay.
 App/App/DemoBefore.swift
 App/App/DemoTeam.swift

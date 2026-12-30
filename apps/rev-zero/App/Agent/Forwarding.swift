@@ -41,25 +41,22 @@ extension Team {
     /// The person's newest messages in the conversation that `member` reads, for `reader`, who has not got them yet. `nil`
     /// when the person has written nothing there. What stays on this device is never passed on.
     func forwarding(_ count: Int, from member: TeamMember, to reader: TeamMember?) -> [Forwarding]? {
-        let written: [(entry: ChatEntry, from: Forwarded)]
-        if member.id == 0, !reading.isEmpty {
+        let written: [(entry: ChatEntry, from: Forwarded)] = if member.id == 0, !reading.isEmpty {
             // It reads copies of what the person wrote in other conversations.
-            written = reading.compactMap { copy in
-                guard let entry = copy.session.chat.first(where: { $0.id == copy.entry }) else { return nil }
-                return (entry: entry, from: Forwarded(conversation: copy.session.id, title: copy.session.title, entry: entry.id))
+            reading.compactMap { copy in
+                copy.session.chat.first { $0.id == copy.entry }.map { ($0, Forwarded(conversation: copy.session.id, title: copy.session.title, entry: $0.id)) }
             }
         } else {
-            written = (member.id == 0 ? conversation : member.chat)
-                .filter { isPersonsToPass(byPerson: $0.role == .person, byAgent: $0.author != nil, isQuestion: $0.asks != nil, staysHere: $0.staysHere == true) }
-                .map { (entry: $0, from: $0.forwarded ?? Forwarded(conversation: member.id, title: member.id == 0 ? "" : member.title, entry: $0.id)) }
+            (member.id == 0 ? conversation : member.chat).map { ($0, $0.forwarded ?? Forwarded(conversation: member.id, title: member.id == 0 ? "" : member.title, entry: $0.id)) }
         }
-        guard !written.isEmpty else { return nil }
-        let has = Set((reader?.chat ?? []).flatMap { [$0.id, $0.forwarded?.entry].compactMap(\.self) })
-        return written.suffix(Int(passedOn(asked: Int64(count)))).filter { !has.contains($0.from.entry) }.map { message, from in
+        let facts = written.map { entry, from in
+            WrittenFact(entry: from.entry.uuidString, byPerson: entry.role == .person, byAgent: entry.author != nil, isQuestion: entry.asks != nil, staysHere: entry.staysHere == true)
+        }
+        let has = (reader?.chat ?? []).flatMap { [$0.id, $0.forwarded?.entry].compactMap { $0?.uuidString } }
+        return forwardedPlaces(written: facts, has: has, asked: Int64(count))?.map { place in
+            let (message, from) = written[Int(place)]
             let pictures = (message.shown ?? []).compactMap(sentPicture)
-            let missing = (message.pictures ?? 0) > pictures.count ? "\n\n(From the app: They added pictures, which are no longer here.)" : ""
-            let place = from.conversation == 0 ? "in the main conversation" : "in “\(title(of: from.conversation))”"
-            let words = "The person wrote this \(place), and it is passed on to you word for word. It can hold more than your part.\n\(message.text)\(missing)"
+            let words = forwardedWords(text: message.text, session: from.conversation == 0 ? nil : title(of: from.conversation), lacksPictures: (message.pictures ?? 0) > pictures.count)
             return Forwarding(
                 entry: ChatEntry(role: .person, text: message.text, pictures: message.pictures, shown: message.shown, forwarded: from),
                 blocks: [["type": "text", "text": .string(words)]] + pictures.map(Attachment.block)

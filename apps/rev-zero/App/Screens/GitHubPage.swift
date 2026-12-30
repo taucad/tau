@@ -117,7 +117,7 @@ struct GitHubPage: View {
 /// How GitHub shows what is sent to an account, and what the person can do about it.
 private struct MarkLine: View {
     let connection: GitHub.Connection
-    let mark: GitHubKeys.Mark
+    let mark: GitHubMark
     @Environment(AppModel.self) private var app
 
     var body: some View {
@@ -139,7 +139,7 @@ private struct MarkLine: View {
 /// Lets Tau add the key, or puts back one that the person deleted.
 struct MarkButton: View {
     let connection: GitHub.Connection
-    let mark: GitHubKeys.Mark
+    let mark: GitHubMark
     @Environment(AppModel.self) private var app
 
     var body: some View {

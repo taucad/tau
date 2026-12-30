@@ -26,6 +26,21 @@ extension View {
     }
 }
 
+extension View {
+    /// Lets CI count how often the ways up and down come and go while a list is scrolled.
+    func ruled(wayUp: Bool, wayDown: Bool) -> some View {
+        #if DEBUG
+        return onChange(of: wayUp) { Ruler.turns.up += 1 }
+            .onChange(of: wayDown, initial: true) {
+                if $0 != $1 { Ruler.turns.down += 1 }
+                Ruler.isWayDownOffered = $1
+            }
+        #else
+        return self
+        #endif
+    }
+}
+
 #if DEBUG
 /// Holds what was drawn against the core's rules (D230): the proofs are about the numbers, and this is about the screen.
 enum Ruler {
@@ -50,6 +65,27 @@ enum Ruler {
         moves += 1
         if isSeen { gone[column]?.remove(part.id) } else { gone[column, default: []].insert(part.id) }
     }
+
+    /// How often each way came or went, and where the list stood at every step.
+    static var turns = (up: 0, down: 0)
+    static var isWayDownOffered = false
+    /// The check scrolls from code, where the system knows of no finger. This stands for it.
+    static var isHeld = false
+    static var steps: [String] = []
+
+    /// `step`, kept with its time in milliseconds, is the place and height of the list, how far below its end is, how far the
+    /// person moved it since they turned round, whether the ways up and down are offered, its room and what the bars cover
+    /// of it, and where each part that is drawn begins on the screen.
+    static func moved(_ step: @autoclosure () -> String, in column: UUID) {
+        let step = "\(Int(CACurrentMediaTime() * 1000) % 1_000_000),\(step())"
+        if keepsSteps { steps.append(step) }
+        ways[column] = (ways[column] ?? []).suffix(39) + [step]
+    }
+    private static let keepsSteps = ["scrolling", "threads-left-chat", "talk-long"].contains(Demo.view)
+    /// The last steps of each conversation.
+    private static var ways: [UUID: [String]] = [:]
+    /// How far the end of each is below what is seen, and whether it is one that stays there.
+    static var rests: [UUID: (below: CGFloat, isFollowed: Bool)] = [:]
 
     /// Waits until nothing has moved for a second, because the rules are about where a part comes to stand and not about its
     /// way there. On a busy Mac that way is long. What still moves after 15 seconds is measured as it is.
@@ -84,6 +120,10 @@ enum Ruler {
                 }
             }
         }
+        for (id, rest) in rests where !covered.contains(id) && rest.isFollowed && rest.below > 2 {
+            faults.append("a conversation stands \(rest.below) above its end, where nobody took it")
+        }
+        if !faults.isEmpty { for (id, way) in ways { print("scroll steps: \(covered.contains(id) ? "covered" : "seen"): \(way.joined(separator: " "))") } } // lint: allow read by CI
         for fault in faults { print("layout off: \(fault)") } // lint: allow read by CI
         print("layout: \(count) parts, \(faults.count) off") // lint: allow read by CI
     }

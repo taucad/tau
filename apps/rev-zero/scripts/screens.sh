@@ -86,6 +86,7 @@ take() {
     sleep 0.5
   done
   ready=$((SECONDS - began))
+  grep '^long: ' "$log" || true
   sleep 2
   xcrun simctl io "$device" screenshot "$out/$prefix$view-$look.png" > /dev/null || return 2
   echo "$prefix$view ($look): ready after $ready s, photographed after $((SECONDS - began)) s"
@@ -263,7 +264,12 @@ said() {
         && grep -Fxq 'paused: resumed: The cup has a handle now.' "$log"
       ;;
     # The app was closed while threads were at work. The bar and the end of the conversation offer to go on.
-    threads-left | threads-left-chat | threads-left-open) grep -Fxq 'left: waits to go on: true' "$log" ;;
+    # The conversation opens at that end.
+    threads-left-chat)
+      grep '^scroll: ' "$log" || true
+      grep -Fxq 'left: waits to go on: true' "$log" && grep -q '^scroll: opened: .*, steady: true$' "$log"
+      ;;
+    threads-left | threads-left-open) grep -Fxq 'left: waits to go on: true' "$log" ;;
     # Every session stands still while the project is paused, and goes on from there.
     no-credit-chat | no-credit-typing) grep -Fxq 'credit: opened again, waits to go on: true, needs credit: true' "$log" ;;
     # Credit that comes in is seen, also from the web, and only then is resuming the main button.
@@ -384,6 +390,11 @@ said() {
     threads-held | threads-held-main) grep '^hold: ' "$log" || true; grep -Eq '^hold: (Clasp|Box), menu shown: true$' "$log" ;;
     # A thread is in every place where it can stand.
     threads-*) grep -Fxq 'threads: asks_person: Lid; working: Clasp; idle: Base; closed: Feet; Memory: Wall and floor' "$log" ;;
+    # On one way through a long conversation, and at its end, each button comes and goes once at most. New words never
+    # pull anyone down, and at its end it stays there, also when the phone goes dark or light.
+    scrolling) grep '^scroll: ' "$log" || true; [[ "$(grep -c '^scroll: .*, steady: true$' "$log")" == 7 ]] ;;
+    # Of a long conversation the last parts are drawn. The earlier ones come above what is in sight and do not move it.
+    talk-long) grep '^scroll: ' "$log" || true; [[ "$(grep -c '^scroll: earlier words: .*, steady: true$' "$log")" == 3 ]] ;;
     # What was read in an answer: its bubbles, and in each the blocks with their depth and mark.
     formatting | formatting-lists | formatting-wide)
       grep '^said' "$log" || true
@@ -431,6 +442,7 @@ said() {
     trial-still) grep -Fxq 'trial: it says that nothing falls: true' "$log" ;;
     trial-tendon-pulled) grep -Fxq 'trial: a finger pulls a tendon' "$log" ;;
     trial-tendons) grep -Eq '^trial: [1-9][0-9]* parts are bent' "$log" ;;
+    trial-soft) grep -Eq '^trial: [1-9][0-9]* soft parts are bent' "$log" ;;
     # The assistant's own trials: a short stand falls over with the phone, a longer one holds it, and the model stays as it is.
     trial-asked)
       grep '^asked: ' "$log" || true
@@ -440,7 +452,9 @@ said() {
         && grep -q '^asked: longer: IT STAYS: ' "$log" \
         && grep -Eq '^asked: leaning: IT GOES when the ground leans (19|2[0-3])(\.[0-9]+)?° to the front\.' "$log" \
         && grep -Eq '^asked: pulled: IT GOES at [0-9.]+ N on “Phone, 6\.1 inch”, up\.' "$log" \
-        && grep -q '^asked: a wrong name: failed, .*Nothing that moves by itself is called' "$log"
+        && grep -q '^asked: a wrong name: failed, .*Nothing that moves by itself is called' "$log" \
+        && grep -q '^asked: tendons: IT DOES NOT STAY when it is let go: ' "$log" \
+        && grep -Eq '^asked: +SOFT PARTS bend' "$log"
       ;;
     # The value under a finger is the one of the result, another model has none of its colours, and nothing is left behind.
     analysis)
@@ -614,7 +628,7 @@ if wants work; then
   # The shared file, checked by the tool that comes with macOS. For the eye: a runner without it is no failure.
   cp "$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents/shared.usdz" "$out/" || failed=1
   usdchecker --arkit "$out/shared.usdz" 2>&1 | tee "$out/shared-check.txt" || true
-  views light trial-still trial-tendons trial-tendon-pulled
+  views light trial-still trial-tendons trial-tendon-pulled trial-soft
 fi
 if wants dark; then
   views dark welcome projects preview sidebar examples examples-held model composer photos models effort kernels quick command away paused offer reply talk parameters parts assembly-parts alone conversation settings settings-usage project-setup threads-usage permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
@@ -672,7 +686,7 @@ if wants phone; then views light threads-held threads-held-main; fi
 if wants dark; then views dark threads-held threads-held-main; fi
 # Tables, lists and all else that an answer can have in it, also in a session and before all of it is there.
 if wants phone; then
-  views light formatting formatting-lists formatting-wide formatting-half threads-table
+  views light formatting formatting-lists formatting-wide formatting-half threads-table scrolling talk-long
   shape=sideways prefix=sideways-
   views light formatting-wide
   shape= prefix=
@@ -805,7 +819,8 @@ if wants work; then
   # A thread knows what it did in its last turn, one that nobody uses is resolved, and a full memory says what it drops.
   grep -Fxq 'team: a thread recalls its file: true, its measurement: true' "$out/team-light.log" || failed=1
   grep -Fxq 'team: after a week: unseen stays: true, seen is resolved: true, reopened stays: true' "$out/team-light.log" || failed=1
-  grep -Fxq 'team: full memory: says what went: true, pinned stays: true, entries: 32' "$out/team-light.log" || failed=1
+  grep -Fxq 'team: memory: long text kept: true, read: true, old one read: true, pinned named: true, not named: true, cut short takes nothing away: true, entries: 42' "$out/team-light.log" || failed=1
+  grep -Fxq 'team: full disk: held: true, written later: true' "$out/team-light.log" || failed=1
   grep -Fxq 'team: both parts changed: true, workers left: 0, answer: The stand has thicker feet and taller posts.' "$out/team-light.log" || failed=1
   grep -Fxq 'team: after the answer: The lid is round, as you asked.' "$out/team-light.log" || failed=1
   # A closed thread and a finished worker go on when they are written to, and no second session appears.

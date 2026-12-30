@@ -323,6 +323,7 @@ In Rev0:
 - Answers are read as Markdown by the system, and `SaidWords` draws all that a model commonly writes: tables, lists in lists, numbers, boxes to tick, quotes, code, lines across, links and words that are struck out. No sign of it is ever seen, also while the answer is still coming in (D235).
 - [A table](#where-things-stand) keeps its short columns whole and breaks the lines of the long ones. One that is still too wide moves under a finger, to the edge of its bubble. VoiceOver hears a row at a time, each value with the name of its column.
 - What is written in one session and not sent waits there while the person looks at another.
+- New words never move a conversation under somebody who reads further up. Only one that stands at its end follows them. A long one opens with its last part, and what was said before comes above it on the way up, without moving what is in sight.
 
 ### Marks and lines of sessions
 

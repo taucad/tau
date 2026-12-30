@@ -288,7 +288,16 @@ extension ProjectStore {
     }
 
     /// Keep what the person sent, so that the conversation can show it.
-    func keep(sent pictures: [Attachment], of id: UUID) { _ = write(pictures.map { ($0.id, $0.data) }, to: Self.sent, of: id, most: Self.mostSent) }
+    /// What the disk does not take now, the store holds and writes later.
+    func keep(sent pictures: [Attachment], of id: UUID) {
+        try? keep(.pictures(Dictionary(pictures.map { ($0.id, $0.data) }) { $1 }), as: .pictures(id))
+    }
+
+    func write(sent pictures: [UUID: Data], of id: UUID) throws {
+        // The project may be deleted by now.
+        guard FileManager.default.fileExists(atPath: folder(id).path(percentEncoded: false)) else { return }
+        guard write(pictures.map { ($0.key, $0.value) }, to: Self.sent, of: id, most: Self.mostSent) else { throw CocoaError(.fileWriteUnknown) }
+    }
 
     private func write(_ pictures: [(name: UUID, data: Data)], to path: String, of id: UUID, most: Int) -> Bool {
         let folder = folder(id)

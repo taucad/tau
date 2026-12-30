@@ -29,6 +29,8 @@ USD has no shape for a tendon, only its path (`mjc:path`). `core/src/usd/tendons
 
 Which points its triangles join is decided in `core/src/usd/skin.rs` and proved in `core/proofs`: each corner is a point of the cord. In the solver a tendon weighs nothing and touches nothing, so the reader passes its shape by.
 
+A USDZ keeps the path of a tendon, a rope or a spring, and other programs show nothing for it. So the export puts the shape that the core draws beside it, as `GeneratedTendon_` and its name, with its material. It is beside the tendon and not in it, because a program that does not know the type may pass over all that is in it. Elsewhere the shape stays as it is when a joint moves. The core passes it by when it reads such a file, and draws the tendon from its path. In all nine examples that have one, the corners are where the app has them, also with two in a scene and one of them turned.
+
 A cord has as many points in every pose, closest where it bends most. So while something is tried, `Drawn::follow` puts the same points where the bodies have carried its path, with the code that draws it under a slider. The solver's own path would not do: it has only the two points where a cord touches and leaves a roller, and a line between them runs through it.
 
 A pull is a force, and the whole of it reaches the bone. The stretch of the tendon, which is force times length over stiffness times cross-section, changes how it looks and not where the finger ends up. At the greatest pull of a finger's flexor it is about 1%. A tendon as a spring of its own would need far smaller steps in time for the same end.

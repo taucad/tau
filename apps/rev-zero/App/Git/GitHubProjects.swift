@@ -338,7 +338,7 @@ nonisolated struct GitHubSource: Codable, Hashable, Sendable {
     var attempt: Stand?
 
     /// GitHub's own address for the account, which shows nothing private.
-    var mail: String { gitHubMail(of: login, subject: subject) }
+    var mail: String { githubMail(login: login, subject: subject.map(Int64.init)) }
 
     /// The page of what was sent last to Rev0's own branch.
     var page: URL? {

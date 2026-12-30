@@ -86,7 +86,7 @@ final class Links {
     }
 
     private nonisolated static func project(in reader: VersionReader, of link: VersionLink, else name: String) throws -> LinkedProject {
-        if let finding = reader.tree()?.findings.first { throw LinkError.obstructed(finding) }
+        if let finding = reader.tree()?.findings.first { throw LinkError.obstructed(finding: finding) }
         let start = try reader.start(picked: nil)
         guard let entry = start.entry else { throw LinkError.noModel }
         var project = Project(name: start.name ?? link.folder.split(separator: "/").last.map(String.init) ?? name)

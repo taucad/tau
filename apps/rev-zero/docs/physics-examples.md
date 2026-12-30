@@ -45,7 +45,7 @@ Friction, bounce and density are those of the [materials table](decisions/materi
 
 How the less obvious ones are measured, and what was found:
 
-- **C2** is listed as failing for now. The reader takes the stand for its hull, which is full where the phone goes. With hollow parts read as they are, it tips over at 16.0°, where 16.7° is expected. The measurement starts each slope from the thing at rest. Dropped onto a slope, it tips over sooner.
+- **C2** starts each slope from the thing at rest. Dropped onto a slope, it tips over sooner.
 - **C3** has a band of 2 mm because friction in the solver gives way very slowly under a load that stays. With steps of a quarter of a millisecond the arch settles by about 1 mm in 10 s, with the usual ones by almost 3.
 - **C4** counts a block as sliding at 5 mm/s over the board, for the same reason. Rubber creeps by a fraction of a millimetre long before it slides.
 - **C5** needs two values that are in no table, how much felt resists rolling and wood resists spinning. The example states them as estimates, so what is checked is that they do what the formula says.

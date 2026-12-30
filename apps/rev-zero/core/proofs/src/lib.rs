@@ -69,6 +69,7 @@ mod builds;
 mod check;
 mod check_look;
 mod check_row;
+mod checks_file;
 mod choice;
 mod closing;
 mod columns;
@@ -93,6 +94,7 @@ mod kernel;
 mod landings;
 mod fine;
 mod legend;
+mod lift;
 mod limits;
 mod link;
 mod linkage;
@@ -133,6 +135,7 @@ mod sessions;
 mod shade;
 mod sharpness;
 mod sign_in;
+mod softs;
 mod solids_proofs;
 mod spacing;
 mod spin;
@@ -160,6 +163,9 @@ mod lighter_proofs;
 #[path = "../../analysis/src/printed_rules.rs"]
 mod printed;
 mod printed_proofs;
+#[path = "../../analysis/src/size_rules.rs"]
+mod size;
+mod size_proofs;
 
 fn any_below(limit: usize) -> usize {
     let value = kani::any();

@@ -1,5 +1,9 @@
 use crate::protocol::*;
 
+/// A window is wide when a panel has room beside the model. Said here again, because the text styles have a `WIDE` of
+/// their own: a rule that moves away from this no longer passes.
+const WIDE: u32 = PANEL + MODEL;
+
 /// In a wide window every tool can be reached whenever there is a composer, whatever has the focus or lost it: the card is
 /// open, or the menu that has them all is in the row. Only a note in a narrow column has the row to itself until it is put
 /// away, and the keyboard or a list still opens the card then.

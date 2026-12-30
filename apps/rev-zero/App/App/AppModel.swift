@@ -141,6 +141,8 @@ final class AppModel {
     var isSharing = false
     /// The page of real things to put beside the model.
     var showsThings = false
+    /// How near each kind of check comes to an answer that is known, over the page of examples.
+    var showsKnownAnswers = false
     var problem: String?
     var appearance = Appearance(rawValue: UserDefaults.standard.string(forKey: "appearance") ?? "") ?? .system {
         didSet { UserDefaults.standard.set(appearance.rawValue, forKey: "appearance") }
@@ -1604,6 +1606,9 @@ final class AppModel {
             lines.append("The artifact “\(shown.artifact.title)” of the project “\(shown.project.name)” is open on top, with a switch that lets anyone with the link see it.")
         } else if let reportsInSight, let project = project(reportsInSight.project) {
             lines.append("The reports of the project “\(project.name)” are open on top\(reportsInSight.name.map { ", at the one called \($0)" } ?? ""): its pictures, its PDF, the files with it, and a switch that lets anyone with the link see it.")
+        }
+        if showsKnownAnswers, isAtExamples {
+            lines.append("On top is the list of every kind of check that Rev0 can make, each with what it worked out for a question whose answer is known: \(KnownAnswers.ready.map(\.name).joined(separator: "; ")). A tap on one opens the example that shows it.")
         }
         if showsThings, document != nil { lines.append("The page of real things is open on top: phones, coins, tools and more at their real size, of which a tap puts one beside the model. You can do the same with place_beside.") }
         if showsCredit { lines.append("The page where they buy credit is open on top. Only they can buy; you cannot do it for them.") }

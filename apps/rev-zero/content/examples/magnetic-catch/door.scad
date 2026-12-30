@@ -1,1 +1,2 @@
-translate([-16, -12, 0]) cube([32, 24, 8]);
+// Cut open like the frame.
+translate([-16, 0, 0]) cube([32, 12, 8]);

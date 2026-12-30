@@ -5,7 +5,7 @@
     upAxis = "Z"
 )
 
-# A round key that feels a finger: a copper disc in a grounded ring, under a clear cover. studies/ asks how much charge it holds.
+# A round key that feels a finger: a copper disc in a grounded ring, under a clear cover that lies 0.1 mm above them. studies/ asks how much charge it holds.
 
 def Xform "TouchPad" (
     kind = "assembly"
@@ -66,7 +66,7 @@ def Xform "TouchPad" (
     )
     {
         rel material:binding = </TouchPad/Looks/Polycarbonate>
-        double3 xformOp:translate = (0, 0, 2.5)
+        double3 xformOp:translate = (0, 0, 2.6)
         uniform token[] xformOpOrder = ["xformOp:translate"]
     }
 }

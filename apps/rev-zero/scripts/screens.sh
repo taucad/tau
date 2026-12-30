@@ -374,7 +374,7 @@ said() {
     # A long hold on a row of the page shows the system's menu, with the conversation above it.
     threads-held | threads-held-main) grep '^hold: ' "$log" || true; grep -Eq '^hold: (Clasp|Box), menu shown: true$' "$log" ;;
     # A thread is in every place where it can stand.
-    threads-*) grep -Fxq 'threads: Waiting on you: Lid; Working: Clasp; Idle: Base; Resolved: Feet; Memory: Wall and floor' "$log" ;;
+    threads-*) grep -Fxq 'threads: asks_person: Lid; working: Clasp; idle: Base; closed: Feet; Memory: Wall and floor' "$log" ;;
     # What was read in an answer: its bubbles, and in each the blocks with their depth and mark.
     formatting | formatting-lists | formatting-wide)
       grep '^said' "$log" || true

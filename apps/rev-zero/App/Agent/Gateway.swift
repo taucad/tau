@@ -60,6 +60,29 @@ nonisolated enum GatewayError: LocalizedError {
     }
 }
 
+/// Nothing was sent, because the person has not allowed the company yet, or because nobody knows which one it is. The core
+/// decides it (`request_goes`) and has the words.
+nonisolated enum PermissionError: LocalizedError {
+    case missing(String)
+    case unnamed
+
+    var errorDescription: String? {
+        switch self {
+        case .missing: consentQuestion()
+        case .unnamed: unnamedWords()
+        }
+    }
+
+    /// Throws unless a request may go to this company.
+    static func check(_ company: String?, allowed: Set<String>) throws {
+        switch requestGoes(isNamed: company != nil, isAllowed: company.map(allowed.contains) == true) {
+        case .goes: return
+        case .asks: throw PermissionError.missing(company ?? "")
+        case .unnamed: throw PermissionError.unnamed
+        }
+    }
+}
+
 /// Tau's model gateway, streamed and billed to the signed-in account. The core writes what is sent (`sealing.rs`,
 /// `wire.rs`) and reads what arrives (`reply.rs`). Here is only the connection.
 nonisolated enum Gateway {

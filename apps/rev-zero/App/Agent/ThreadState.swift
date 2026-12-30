@@ -2,44 +2,13 @@ import Foundation
 import RevZeroCore
 
 extension ThreadState {
-    nonisolated static let allCases: [ThreadState] = [.waitingOnYou, .working, .idle, .resolved]
-
-    var title: String {
-        switch self {
-        case .waitingOnYou: "Waiting on you"
-        case .working: "Working"
-        case .idle: "Idle"
-        case .resolved: "Resolved"
-        }
-    }
-
     /// For the models.
-    nonisolated var name: String {
-        switch self {
-        case .waitingOnYou: "asks_person"
-        case .working: "working"
-        case .idle: "idle"
-        case .resolved: "closed"
-        }
-    }
+    nonisolated var name: String { threadStateName(state: self) }
 }
 
 extension SessionMark {
     /// What it means, for VoiceOver, and the heading over those that have it on the page of all sessions.
-    var title: String {
-        switch self {
-        case .waiting: "Waiting on you"
-        case .failed: "Did not work"
-        case .working: "Working"
-        case .paused: "Paused"
-        case .open: "Not finished"
-        case .done: "Done"
-        case .resolved: "Resolved"
-        }
-    }
-
-    /// From the one that needs the person first to the one nobody has to look at again.
-    static let headings: [SessionMark] = [.waiting, .failed, .working, .paused, .open, .done, .resolved]
+    var title: String { markTitle(mark: self) }
 }
 
 extension Team {
@@ -113,44 +82,17 @@ extension Team {
 
     /// One line about a session: how far its tasks are, and what it does or did.
     func line(about member: TeamMember) -> String {
-        let status = status(of: member)
-        guard !member.tasks.isEmpty, state(of: member) != .waitingOnYou else { return status }
-        return "\(member.tasks.count { $0.state == .done }) of \(member.tasks.count) tasks · \(status)"
+        standingLine(done: UInt32(member.tasks.count { $0.state == .done }), tasks: UInt32(member.tasks.count), state: state(of: member), status: status(of: member))
     }
 
-    /// What it does or did. The core decides what the line says.
+    /// What it does or did. The core decides what the line says, and has the words.
     func status(of member: TeamMember) -> String {
         let (open, answer) = (openQuestion(of: member), member.chat.last { $0.role == .assistant }?.text)
         let says = sessionSays(
             isThread: member.role == .thread, seat: seat(of: member), question: open?.question?.isWithPerson, isMoving: isMoving, hasAnswer: answer != nil
         )
-        return switch says {
-        case .question: open?.text ?? ""
-        case .askedOther: "Asked “\(open?.question?.agent ?? "another \(word.one)")”"
-        case .lastWords: answer ?? ""
-        case .waitsOnPerson: ThreadState.waitingOnYou.title
-        case .flawed: "Done, but one thing is not right"
-        case .gaveUp: "Could not get it right"
-        case .noAnswer: "Got no answer from its model"
-        case .declined: "Declined the task"
-        case .stopped: "Stopped"
-        case .firstLine: answer.map(Self.firstLine) ?? "Done"
-        case .done: "Done"
-        case .paused: "Paused"
-        case .waitsForOthers: waiting(member)
-        case .triesAgain: "Trying again"
-        case .progress: member.progress.isEmpty ? "Thinking" : member.progress
-        }
-    }
-
-    private func waiting(_ member: TeamMember) -> String {
-        let others = sessions(of: member.id).filter { isAtWork($0.id) }
-        return others.count == 1 ? "Waiting for “\(others[0].title)”" : "Waiting for \(word.count(others.count))"
-    }
-
-    /// Without the marks that a model writes for bold words and headings.
-    private static func firstLine(of text: String) -> String {
-        let line = (text.split(whereSeparator: \.isNewline).first.map(String.init) ?? text).withoutSessionLinks
-        return line.replacing(/[*`#]/, with: "").trimmingCharacters(in: .whitespaces)
+        let others = says == .waitsForOthers ? sessions(of: member.id).filter { isAtWork($0.id) }.map(\.title) : []
+        let fact = StandingFact(question: open?.text, asked: open?.question?.agent, answer: answer, progress: member.progress, others: others)
+        return standingWords(says: says, fact: fact, words: word)
     }
 }

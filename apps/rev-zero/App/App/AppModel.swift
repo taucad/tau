@@ -1491,7 +1491,7 @@ final class AppModel {
             case nil: "the model"
             }
             lines.append("The person has the project “\(document.project.name)” open and sees \(view).")
-            if let session = self.session { lines.append("The \((agent.team?.word ?? .session).one) “\(session.title)” is open beside it.") }
+            if let session = self.session { lines.append("The \((agent.team?.word ?? .sessions).one) “\(session.title)” is open beside it.") }
             if isElsewhere { lines.append("They look at “\(document.idea ?? "Main")” at this moment. You work in “\(now?.idea ?? "Main")”, and what follows is about that one.") }
             if let idea = now == nil ? document.idea : now?.idea { lines.append("This is an idea of theirs, “\(idea)”, beside the main model. What you change is changed in the idea alone.") }
             if isComparing { lines.append("The main model and its open ideas stand side by side, and they can keep one of them.") }

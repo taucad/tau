@@ -12,7 +12,9 @@ use openrscad_geom::Mesh;
 use rev_zero_replicad::{self as replicad, Error, Program};
 
 use crate::engine::{EngineError, ExportFormat, Finish};
-use crate::inspect::{self, CONTACT, Measured, MeasuredPart, Place, Surface};
+use crate::contact::{self, Closeness, Faces, Looked, Together};
+use crate::inspect::{self, CONTACT, Depth, LoosePart, MAXIMUM_TRIANGLES, Measured, Place, Surface};
+use crate::protocol::SURE;
 use crate::kernel::{
     Identity, Input, Kernel, KeyHasher, Part, Plan, Recipe, Region, Shape, ShapeKey, Stop, no_exact_surfaces,
     no_flat_pattern,
@@ -20,6 +22,7 @@ use crate::kernel::{
 use crate::matrix::Matrix;
 use crate::parts::DisplayMode;
 use crate::reads::Files as _;
+use crate::common::{Common, Shared};
 use crate::source::{self, Parameter};
 
 const IDENTITY: Identity = Identity { id: "replicad", version: "OpenCascade 8.0.2" };
@@ -36,6 +39,8 @@ struct Fineness {
 
 /// For the checks, which measure sizes and contacts and have a budget of triangles.
 const CHECKED: Fineness = Fineness { stray: 0.1, turn: 0.3 };
+/// For parts whose rough triangles are too near to say whether they touch.
+const SURELY: Fineness = Fineness { stray: SURE as f64 / 1e6, turn: 0.3 };
 /// A file strays no further than this, however large the model.
 const EXPORTED: f64 = 0.02;
 
@@ -47,9 +52,18 @@ fn high(size: f64) -> Fineness {
     Fineness { stray: ((stray.log2() * 4.0).floor() / 4.0).exp2(), turn: 12_f64.to_radians() }
 }
 
-#[derive(Default)]
+/// The steps that scripts made are kept once for the whole app. A step is named by all that it was made from, so the
+/// scene on screen and the check beside it use the same ones, whatever project they are of.
+static ENGINE: Common<Arc<replicad::Engine>> = Common::new();
+
 pub(crate) struct Replicad {
-    engine: Arc<replicad::Engine>,
+    engine: Shared<Arc<replicad::Engine>>,
+}
+
+impl Default for Replicad {
+    fn default() -> Self {
+        Self { engine: Shared::join(&ENGINE) }
+    }
 }
 
 fn failed(error: Error) -> EngineError {
@@ -212,6 +226,7 @@ impl Kernel for Replicad {
         let (said, echoes) = told(std::mem::take(&mut model.echoes));
         warnings.extend(said);
         let fineness = self.fineness(&model)?;
+        let title = model.parts.first().map(|part| part.title.clone()).unwrap_or_default();
         let names = names(&model.parts);
         let mut parts = Vec::new();
         for ((pieces, color, finish), name) in pieces(model.parts).into_iter().zip(names) {
@@ -224,7 +239,8 @@ impl Kernel for Replicad {
                     transform: placed_at(&piece),
                     recipe: Arc::new(Solid {
                         key: hasher.key(),
-                        shape: piece.shape,
+                        shape: Arc::new(piece.shape),
+                        name: piece.name,
                         fineness,
                         engine: Arc::clone(&self.engine),
                     }),
@@ -236,7 +252,7 @@ impl Kernel for Replicad {
                 }
             }));
         }
-        Ok(Plan { parts, warnings, echoes, ..Plan::default() })
+        Ok(Plan { parts, title, warnings, echoes, ..Plan::default() })
     }
 
     fn export(&self, input: &Input<'_>, format: ExportFormat, stop: &Stop) -> Result<Vec<u8>, EngineError> {
@@ -266,10 +282,22 @@ impl Kernel for Replicad {
         })
     }
 
-    fn measure(&self, input: &Input<'_>, most: usize, stop: &Stop) -> Result<Measured, EngineError> {
+    fn measure(&self, input: &Input<'_>, depth: Depth, stop: &Stop) -> Result<Measured, EngineError> {
+        let quick = || {
+            let plan = input.planner.plan_within(input.path, input.overrides, input.files, stop)?;
+            let name = |name: Option<&str>| {
+                let title = name.map_or(plan.title.as_str(), |name| name.trim_start_matches("/Model/"));
+                // A script makes a shape over many lines, so there is no one line to point at.
+                Place { name: if title.is_empty() { "Part" } else { title }.to_owned(), line: 1, span: None }
+            };
+            contact::measured(&plan, &input.planner.contacts, Together::Joined, name, stop)
+        };
+        if depth == Depth::Quick {
+            return quick();
+        }
         let (model, _) = self.run(input, stop)?;
         let mut measured = Measured::default();
-        let mut triangles = 0;
+        let (mut triangles, mut loose) = (0, Vec::new());
         let mut meshes: HashMap<[u8; 16], Mesh> = HashMap::new();
         for part in &model.parts {
             let name = title(part, "Part");
@@ -287,18 +315,18 @@ impl Kernel for Replicad {
             triangles += mesh.tris.len();
             let to = placed_at(origin);
             let points = mesh.verts.iter().map(|point| to.apply(*point)).collect();
-            measured.parts.push(MeasuredPart { place, points, own: None });
+            loose.push(LoosePart { place, points });
         }
-        if triangles <= most {
-            let shapes: Vec<_> = model.parts.iter().map(|part| &part.shape).collect();
-            let Mesh { verts, tris } = mesh(&self.engine, &shapes, CHECKED, stop)?.welded(CONTACT);
-            measured.fused = Some(Surface { verts, tris });
+        if triangles > MAXIMUM_TRIANGLES {
+            return quick();
         }
-        Ok(measured)
+        let shapes: Vec<_> = model.parts.iter().map(|part| &part.shape).collect();
+        let Mesh { verts, tris } = mesh(&self.engine, &shapes, CHECKED, stop)?.welded(CONTACT);
+        Ok(measured.fused(loose, &Surface { verts, tris }))
     }
 
     fn trim(&self, bytes: usize) {
-        self.engine.trim(bytes);
+        self.engine.trim(self.engine.allow(bytes));
     }
 
     fn clear(&self) {
@@ -309,7 +337,8 @@ impl Kernel for Replicad {
 /// One finished shape, waiting for its triangles.
 struct Solid {
     key: ShapeKey,
-    shape: replicad::Shape,
+    shape: Arc<replicad::Shape>,
+    name: [u8; 16],
     fineness: Fineness,
     engine: Arc<replicad::Engine>,
 }
@@ -323,5 +352,37 @@ impl Recipe for Solid {
         let mesh = mesh(&self.engine, &[&self.shape], self.fineness, stop)?;
         let regions = Region::new(&mesh, None, DisplayMode::Solid);
         Ok(Shape { regions: regions.into_iter().collect(), ..Shape::default() })
+    }
+
+    fn looked(&self) -> Option<Arc<dyn Looked>> {
+        let mut hasher = KeyHasher::new(IDENTITY);
+        hasher.write(&self.name);
+        Some(Arc::new(Exact { key: hasher.key(), shape: Arc::clone(&self.shape), engine: Arc::clone(&self.engine) }))
+    }
+}
+
+/// A shape for a check. Its triangles are as fine as the check wants them, whatever the size of the model.
+struct Exact {
+    key: ShapeKey,
+    shape: Arc<replicad::Shape>,
+    engine: Arc<replicad::Engine>,
+}
+
+impl Looked for Exact {
+    fn key(&self) -> ShapeKey {
+        self.key
+    }
+
+    fn faces(&self, close: Closeness, stop: &Stop) -> Result<Faces, EngineError> {
+        let fineness = match close {
+            Closeness::Near => CHECKED,
+            Closeness::Sure => SURELY,
+        };
+        let asked = || stop.check().is_err();
+        let made = self.engine.mesh(&[&self.shape], fineness.stray, fineness.turn, &asked).map_err(failed)?;
+        // A nanometre is for rounding.
+        let stray = (fineness.stray * 1e6) as u64 + 1;
+        let strays = made.flat.iter().map(|flat| if *flat { 1 } else { stray }).collect();
+        Ok(Faces { mesh: Mesh { verts: made.points, tris: made.triangles }, strays, errors: Vec::new() })
     }
 }

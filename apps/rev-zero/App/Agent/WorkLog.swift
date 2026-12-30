@@ -90,10 +90,14 @@ nonisolated struct WorkLog: Codable, Hashable, Sendable {
     mutating func checked(since start: Date, _ check: ModelCheck) {
         let isSound = check.verdict == .sound
         guard !isSound || Date.now.timeIntervalSince(start) >= 0.5 else { return }
-        steps.append(WorkStep(
-            words: isSound ? "Checked the model" : "Checked the model and found a fault", detail: isSound ? nil : check.plain,
-            start: start, end: .now, failed: isSound ? nil : true
-        ))
+        // Only what is broken is a fault. The rest is a doubt, or was not looked at.
+        let words = switch check.verdict {
+        case .sound: "Checked the model"
+        case .broken: "Checked the model and found a fault"
+        case .doubtful: "Checked the model and had a doubt"
+        case .unchecked: "Could not check all of the model"
+        }
+        steps.append(WorkStep(words: words, detail: isSound ? nil : check.plain, start: start, end: .now, failed: check.verdict == .broken ? true : nil))
     }
 
     /// Words that arrive on the second try were not lost.
@@ -101,6 +105,10 @@ nonisolated struct WorkLog: Codable, Hashable, Sendable {
         let isArrival = new.isSent && (new.kind == .words || new.kind == .task)
         passed = (passed ?? []).filter { !(isArrival && $0.kind == .lost && $0.text == new.text) } + [new]
     }
+
+    /// When what it does now began: the step that is open, or the end of the last one while it thinks. A clock that counts
+    /// from here says how long this has taken, and not how long the whole request has.
+    var since: Date { steps.last { $0.end == nil }?.start ?? steps.compactMap(\.end).max() ?? start }
 
     /// The steps in which something was seen.
     var looks: [WorkStep] { steps.filter { $0.picture != nil } }

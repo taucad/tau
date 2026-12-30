@@ -14,7 +14,7 @@ use openrscad_ir::{FragmentSpec, Node};
 use serde_json::Value;
 
 use crate::engine::{EngineError, ExportFormat, Finish};
-use crate::inspect::Measured;
+use crate::inspect::{Depth, Measured};
 use crate::kernel::{Identity, Input, Kernel, Part, Plan, Stop};
 use crate::matrix::Matrix;
 use crate::openrscad::{Kept, Subtree};
@@ -499,8 +499,8 @@ impl Kernel for Circuit {
         crate::usd::fused(&self.plan(input, stop)?, format, stop)
     }
 
-    fn measure(&self, input: &Input<'_>, most: usize, stop: &Stop) -> Result<Measured, EngineError> {
-        crate::usd::measured(&self.plan(input, stop)?, most, stop)
+    fn measure(&self, input: &Input<'_>, _: Depth, stop: &Stop) -> Result<Measured, EngineError> {
+        crate::usd::measured(&*input.planner.plan_within(input.path, input.overrides, input.files, stop)?, &input.planner.contacts, stop)
     }
 
     fn trim(&self, bytes: usize) {

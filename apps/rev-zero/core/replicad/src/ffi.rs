@@ -132,6 +132,7 @@ unsafe extern "C" {
     fn rz_mesh_error(mesh: *const RawMesh, message: *mut Text) -> u32;
     fn rz_mesh_points(mesh: *const RawMesh, count: *mut usize) -> *const f64;
     fn rz_mesh_triangles(mesh: *const RawMesh, count: *mut usize) -> *const u32;
+    fn rz_mesh_flat(mesh: *const RawMesh) -> *const u8;
     fn rz_mesh_free(mesh: *mut RawMesh);
     fn rz_step(
         engine: *mut RawEngine,
@@ -172,6 +173,8 @@ pub struct Shape(Owned<RawShape>);
 pub struct Mesh {
     pub points: Vec<[f64; 3]>,
     pub triangles: Vec<[u32; 3]>,
+    /// For each triangle whether its face is flat. It is part of the true surface then.
+    pub flat: Vec<bool>,
 }
 
 pub(crate) struct Engine(Option<Owned<RawEngine>>);
@@ -285,6 +288,7 @@ impl Engine {
             Ok(Mesh {
                 points: slice::from_raw_parts(at.cast::<[f64; 3]>(), points).to_vec(),
                 triangles: slice::from_raw_parts(corners.cast::<[u32; 3]>(), triangles).to_vec(),
+                flat: slice::from_raw_parts(rz_mesh_flat(raw), triangles).iter().map(|flat| *flat != 0).collect(),
             })
         }
     }

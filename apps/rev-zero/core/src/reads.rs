@@ -12,6 +12,9 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use sha2::{Digest as _, Sha256};
 
 use crate::engine::{EngineError, on_deep_stack, panicked};
+use crate::contact::Contacts;
+use crate::common::{Common, Shared};
+use crate::protocol::{found_share, made_share};
 use crate::kernel::{Input, Kernel, Plan, Stop};
 use crate::protocol::names_model_file;
 use crate::reuse;
@@ -229,12 +232,15 @@ impl Kernels {
 /// Runs kernels, and keeps the plans they made lately.
 pub(crate) struct Planner {
     pub kernels: Kernels,
+    /// What checks found of shapes and pairs of them.
+    pub contacts: Shared<Contacts>,
     memo: Mutex<Memo>,
 }
 
 impl Planner {
     pub fn new(kernels: Vec<Box<dyn Kernel>>) -> Self {
-        Self { kernels: Kernels(kernels.into()), memo: Mutex::default() }
+        static CONTACTS: Common<Contacts> = Common::new();
+        Self { kernels: Kernels(kernels.into()), contacts: Shared::join(&CONTACTS), memo: Mutex::default() }
     }
 
     pub fn kernel(&self, path: &str) -> Result<&dyn Kernel, EngineError> {
@@ -332,12 +338,15 @@ impl Planner {
 
     /// Hold what each kernel keeps of its own to `bytes`.
     pub fn trim(&self, bytes: usize) {
+        let own = found_share(bytes);
+        let bytes = made_share(bytes, self.contacts.trim(self.contacts.allow(own)));
         for kernel in self.kernels.iter() {
             kernel.trim(bytes);
         }
     }
 
     pub fn clear(&self) {
+        self.contacts.clear();
         drop(std::mem::take(&mut *lock(&self.memo)));
         for kernel in self.kernels.iter() {
             kernel.clear();

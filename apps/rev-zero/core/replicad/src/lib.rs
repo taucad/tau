@@ -222,7 +222,7 @@ impl Engine {
         self.0.step(parts, stop)
     }
 
-    /// Lets go of the oldest work until about `bytes` are left. Returns what is.
+    /// Lets go of the work that is worth least until about `bytes` are left. Returns what is.
     pub fn trim(&self, bytes: usize) -> usize {
         self.0.trim(bytes)
     }

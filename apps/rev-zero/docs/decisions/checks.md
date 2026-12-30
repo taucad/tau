@@ -35,3 +35,33 @@ The app never says that something is safe. Under the results it says that they a
 Results opens with a row of pictures: every field on the model first, then cuts, at most eight. `a_row_shows_every_result_it_has_room_for` proves that no field is left out while there is room. A tap opens the app's slideshow, where they can be swiped through, shared and drawn on for the next message.
 
 Each picture can be read alone. It has what was asked, the scale with its unit, how many times larger bending is drawn, and the worst spot with its value. It is taken from the first corner from which that spot can be seen, and a cut goes through it. Pictures are always light, because they are shared and printed. They are drawn when somebody first opens the results, and are gone with the result. In the row stands only the model with the field's name under it, because the scale could not be read that small. A picture that fails is drawn again, and if that does not help, the app says so instead of leaving it out.
+
+# Decisions: checking a model fast
+
+A check is worth most when it can be asked after every change. On a large model of 533 parts, each question used to make the whole model again and then join all of it. On the machine that measured it, a question about an unchanged model took 9 seconds, and a remark in one file 25. Now they take 0.02 and 0.2. The first look at that model still takes half a minute, and most of that is its own scripts. `examples/edits.rs` measures it for any folder.
+
+## D600: Parts are compared, and joined only for printing
+
+A check looks at each different shape once, in the space it was made in, as triangles in a tree of boxes. Then it compares only the bodies whose boxes are near each other. That says which bodies hold together and which are in the same place. Triangles stray a little from a round surface, so an answer is given only when it holds for the surfaces too, and otherwise those two get finer triangles. No model is too large for this. Where there was no room to look at two parts, the check says so.
+
+What a printer would have trouble with needs one closed surface, so there the parts are joined, which can take ten times as long. `needs_joined_check` allows that for a printed model of up to 8 parts after a change, and for a larger one once, before the work ends. Whoever asks how much material it takes gets it too.
+
+It runs on the cores of the processor. The work is many short and uneven walks through trees that end at the first contact, which a graphics processor does badly. The analyses of `core/analysis` are the other way round.
+
+## D601: What was found stays when the triangles go
+
+Sizes, volumes and what two parts are to each other take a few bytes. Triangles take megabytes, so they go first. An answer is kept under the names of both shapes and how one lies to the other, and a name says how a shape was made. So a part that moves is compared with its neighbours again and nothing else is. `specs/contact` proves that a kept answer is the fresh one, whatever was let go of meanwhile.
+
+## D602: A step of a script goes when it is worth least
+
+A script's steps were forgotten after three runs, and an assembly runs one script for each of its files. So one with four files forgot the first before it was asked again. Now a step stays as long as there is room. When there is not, the ones go that took the least time for what they hold, and what nobody asks for sinks (GreedyDual). The dearest keep a quarter of the room, also when what is on the screen fills the rest. What they take is counted and not asked of the system, which walked all of memory for each part.
+
+## D603: The engines of the app share what they keep
+
+An open project has an engine for its scene and one for questions, and each made the same shapes. What a shape is made of is in its name, so one memory serves them all. Each engine brings its own room. `engines_that_share_stay_within_their_rooms` proves that together they take no more.
+
+## D604: The clock counts the step, and only what is broken is a fault
+
+Beside what the assistant does now stood the time of the whole request, so a check of a minute seemed to take two hours. The clock now begins with the step. How long a request took is said when it is over.
+
+A check that could not look at everything said that it found a fault. Now a fault is what is broken. A doubt is called one, and what was not looked at is said as that.

@@ -70,6 +70,7 @@ mod choice;
 mod closing;
 mod columns;
 mod command;
+mod contact;
 mod context;
 mod credit;
 mod cubes_proofs;

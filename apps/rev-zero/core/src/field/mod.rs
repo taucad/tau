@@ -20,7 +20,7 @@ use std::hash::Hash as _;
 use std::sync::Arc;
 
 use crate::engine::{EngineError, ExportFormat, Finish};
-use crate::inspect::Measured;
+use crate::inspect::{Depth, Measured};
 use crate::kernel::{Identity, Input, Kernel, KeyHasher, Part, Plan, Recipe, Region, Shape, ShapeKey, Stop};
 use crate::matrix::Matrix;
 use crate::parts::DisplayMode;
@@ -68,8 +68,8 @@ impl Kernel for Fields {
         crate::usd::fused(&self.plan(input, stop)?, format, stop)
     }
 
-    fn measure(&self, input: &Input<'_>, most: usize, stop: &Stop) -> Result<Measured, EngineError> {
-        crate::usd::measured(&self.plan(input, stop)?, most, stop)
+    fn measure(&self, input: &Input<'_>, _: Depth, stop: &Stop) -> Result<Measured, EngineError> {
+        crate::usd::measured(&*input.planner.plan_within(input.path, input.overrides, input.files, stop)?, &input.planner.contacts, stop)
     }
 
     // Nothing is kept between builds.

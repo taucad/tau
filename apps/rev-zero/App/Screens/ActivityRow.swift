@@ -1,7 +1,7 @@
 import RevZeroCore
 import SwiftUI
 
-/// The last line of the conversation while the assistant works: what it is doing now, and for how long it has worked.
+/// The last line of the conversation while the assistant works: what it is doing now, and for how long.
 struct ActivityRow: View {
     let activity: Activity
     /// As a sign it is the wheel and the time. VoiceOver still hears what is done.

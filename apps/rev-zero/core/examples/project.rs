@@ -1,6 +1,6 @@
 //! Builds a folder the way the app builds a project, and says what was reused.
 //!
-//! `cargo run --release --example project -- <folder> [entry] [--watch] [--inspect] [--weigh] [--trials] [<name>=<value>...] [--export <file>]`
+//! `cargo run --release --example project -- <folder> [entry] [--watch] [--inspect] [--full] [--weigh] [--trials] [<name>=<value>...] [--export <file>]`
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -32,6 +32,7 @@ fn main() -> Result<(), Error> {
         .collect();
     let watch = arguments.iter().any(|a| a == "--watch");
     let inspect = arguments.iter().any(|a| a == "--inspect");
+    let full = arguments.iter().any(|a| a == "--full");
     let trials = arguments.iter().any(|a| a == "--trials");
     let mut plain = arguments.iter().filter(|a| !a.starts_with("--"));
     let folder = plain.next().ok_or("name a folder")?;
@@ -73,7 +74,11 @@ fn main() -> Result<(), Error> {
                 std::fs::write(file, engine.export(text.clone(), set.clone(), format)?)?;
             }
             if inspect {
-                let found = engine.inspect(text.clone(), set.clone(), None)?;
+                let started = std::time::Instant::now();
+                let found = engine.inspect(text.clone(), set.clone(), None, full)?;
+                let first = started.elapsed();
+                engine.inspect(text.clone(), set.clone(), None, full)?;
+                println!("checked in {first:.1?}, and again in {:.1?}", started.elapsed() - first);
                 println!("{}", found.summary);
                 found.findings.iter().for_each(|f| println!("  {:?}: {}", f.weight, f.text));
                 found.printing.iter().for_each(|text| println!("  Printing: {text}"));
@@ -90,12 +95,12 @@ fn main() -> Result<(), Error> {
             }
             if trials {
                 let controls = engine.controls(text.clone(), Vec::new()).unwrap_or_default();
-                let before = engine.inspect(text.clone(), set.clone(), None)?;
+                let before = engine.inspect(text.clone(), set.clone(), None, full)?;
                 for trial in control_trials(controls.clone(), set.clone()) {
                     let mut values: Vec<_> = set.iter().filter(|value| value.name != trial.name).cloned().collect();
                     values.push(trial.clone());
                     let started = std::time::Instant::now();
-                    match engine.inspect(text.clone(), values, None) {
+                    match engine.inspect(text.clone(), values, None, false) {
                         Ok(after) => {
                             let found = trial_finding(controls.clone(), trial.clone(), before.clone(), after);
                             println!("  tried {} = {} in {:.0?}", trial.name, trial.literal, started.elapsed());

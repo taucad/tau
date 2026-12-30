@@ -25,7 +25,7 @@ Quick Look has bars of its own that no app can change, keeps its buttons at the 
 - **The system does the work**: `UIPageViewController` turns the pages, `UIScrollView` zooms, PencilKit draws with the system's pens, and its zoom transition brings a picture out of the small one and back, with the swipe down as part of it. Only the row at the top is ours.
 - **What a finger does when** is `slide_step` in `core/src/protocol/slideshow.rs`, with proofs: a finger that draws turns no page and closes nothing, one that moves a zoomed picture does not close it, and what was drawn is handed over once.
 - **The name** is the project's. The number that Quick Look had to put into it is the count now, and one picture alone has none.
-- **A tap** takes the row away and brings it back, except while drawing.
+- **It opens with the row at the top**, on the page's own ground, and a tap leaves the picture alone on black. Another tap brings the row back. While drawing a tap is a dot, so the row stays.
 - **The way out keeps what was drawn**, as before, so there is nothing to confirm. "Undo" takes lines back.
 - **A picture that is out of sight in its row** shrinks to the middle of the screen, because there is no small one to go to.
 

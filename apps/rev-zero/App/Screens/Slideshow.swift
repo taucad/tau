@@ -97,6 +97,8 @@ final class Slideshow: UIPageViewController, UIPageViewControllerDataSource, UIP
         bar.accessibilityElementsHidden = !slides.hasBar
         UIView.animate(withDuration: 0.2) {
             bar.alpha = self.slides.hasBar ? 1 : 0
+            // With nothing round it the picture stands on black, as in Photos.
+            self.view.backgroundColor = self.slides.hasBar ? UIColor(Theme.canvas) : .black
             self.setNeedsStatusBarAppearanceUpdate()
             self.setNeedsUpdateOfHomeIndicatorAutoHidden()
         }
@@ -128,6 +130,11 @@ final class Slideshow: UIPageViewController, UIPageViewControllerDataSource, UIP
     private func close() { dismiss(animated: true) }
 
     func pencil() { take(.pencil) }
+
+    #if DEBUG
+    /// For the demos, as a finger does it.
+    func tap() { take(.tapped) }
+    #endif
 
     /// With what was drawn on it.
     private func share() {

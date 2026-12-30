@@ -102,6 +102,7 @@ enum Demo {
         guard let show = front as? Slideshow else { return print("pictures: no slideshow") } // lint: allow read by CI
         print("pictures: shown \(show.slides.place + 1) of \(show.slides.count)") // lint: allow read by CI
         guard view != "pictures-shown" else { return }
+        guard view != "pictures-alone" else { return show.tap() }
         // As with a finger.
         show.pencil()
         show.drawRing()
@@ -441,7 +442,7 @@ enum Demo {
                 app.agent.send("Which sliders are there?")
                 app.showReply()
                 try await Task.sleep(for: .seconds(2))
-            case "pictures", "pictures-shown", "pictures-drawing", "pictures-marked": try await lookThrough(in: app)
+            case "pictures", "pictures-shown", "pictures-alone", "pictures-drawing", "pictures-marked": try await lookThrough(in: app)
             case "talk", "talk-working": try await talk(in: app)
             case "working", "working-conversation", "working-list", "working-parameters":
                 app.agent.send("Round every edge that a hand touches")

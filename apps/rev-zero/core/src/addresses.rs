@@ -31,7 +31,8 @@ fn named(words: &str, start: usize, place: usize) -> Option<Range<usize>> {
     let before = words[start..place].chars().next_back();
     let begins = before.is_none_or(|letter| letter.is_whitespace() || "*_~(".contains(letter));
     let is_named = words.as_bytes()[place..].get(..4).is_some_and(|name| name.eq_ignore_ascii_case(b"www."));
-    (begins && is_named && has_host(&words[place..], true)).then(|| ended(words, place))
+    let range = ended(words, place);
+    (begins && is_named && has_host(&words[place..], true) && range.len() > 4).then_some(range)
 }
 
 fn with_scheme(words: &str, start: usize, place: usize) -> Option<Range<usize>> {

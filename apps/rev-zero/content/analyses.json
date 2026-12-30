@@ -23,7 +23,7 @@
             {
               "study": "The chip at 8 W",
               "finding": "coldest",
-              "value": 47.24,
+              "value": 47.23,
               "unit": "°C"
             },
             {
@@ -85,7 +85,7 @@
             {
               "study": "Behind a hot stove",
               "finding": "coldest",
-              "value": 22.68,
+              "value": 22.64,
               "unit": "°C"
             },
             {
@@ -152,7 +152,7 @@
             {
               "study": "Watering the cactus",
               "finding": "pressure_loss",
-              "value": 475.7,
+              "value": 469.4,
               "unit": "Pa"
             }
           ]

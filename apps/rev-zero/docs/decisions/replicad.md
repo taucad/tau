@@ -10,6 +10,8 @@ Merging the faces of a result wrote helper curves into the round faces of the sh
 
 A rounded corner may take all of an edge. That failed with a message about JavaScript.
 
+A hole that lies beside all others is put beside them. It was compared with each of them, and each of those with every other, so 200 holes cut one by one took 24 s. They take about 1 s.
+
 The mends of Replicad are a patch over the package (`core/replicad/js/replicad.patch`), as those of OpenCascade are, until a release of the library has them. The name of the kernel says that it is mended, so nothing made before is shown for something made now.
 
 ## D606: A name that does not exist says so, and a mistake inside the library is not passed on as it is

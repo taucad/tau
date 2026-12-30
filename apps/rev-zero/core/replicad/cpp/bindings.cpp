@@ -83,7 +83,6 @@ NAMES(ChFi3d_FilletShape, E(ChFi3d_Rational), E(ChFi3d_QuasiAngular), E(ChFi3d_P
 NAMES(Extrema_ExtAlgo, E(Extrema_ExtAlgo_Grad), E(Extrema_ExtAlgo_Tree))
 
 // Replicad's own batch boolean: one general fuse for many shapes, then merged faces.
-struct BatchResult { TopoDS_Shape shape; bool done = false, errors = false; std::string message; };
 struct Batch {};
 template <class Op> BatchResult batch(const Shapes& args, const Shapes& tools, int glue, bool simplify, double angular, double fuzzy) {
   Kept<Op> op;

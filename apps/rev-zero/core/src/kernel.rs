@@ -18,7 +18,8 @@ use sha2::{Digest, Sha256};
 
 use crate::bulk::Bulk;
 use crate::engine::{EngineError, ExportFormat, Finish, Handle, Picture};
-use crate::inspect::Measured;
+use crate::contact::Looked;
+use crate::inspect::{Depth, Measured};
 use crate::materials::MadeOf;
 use crate::matrix::Matrix;
 use crate::mesh::{CREASE_COSINE, PartMesh};
@@ -171,9 +172,8 @@ pub(crate) trait Kernel: Send + Sync {
     /// The whole model as one file, fused into one body.
     fn export(&self, input: &Input<'_>, format: ExportFormat, stop: &Stop) -> Result<Vec<u8>, EngineError>;
 
-    /// The model as [`Kernel::export`] would write it, with the parts it came from. A kernel that
-    /// finds more than `most` triangles in the parts leaves the fused surface out.
-    fn measure(&self, input: &Input<'_>, most: usize, stop: &Stop) -> Result<Measured, EngineError>;
+    /// The model as [`Kernel::export`] would write it, with the parts it came from.
+    fn measure(&self, input: &Input<'_>, depth: Depth, stop: &Stop) -> Result<Measured, EngineError>;
 
     /// Runs the text at `input.path` as a question about the model at `about`, and gives what it answers, a line for each
     /// thing. No shape comes of it, and nothing is kept.
@@ -191,6 +191,8 @@ pub(crate) trait Kernel: Send + Sync {
 #[derive(Default)]
 pub(crate) struct Plan {
     pub parts: Vec<Part>,
+    /// What the model calls its only part, which has no name because there is no other to tell it from.
+    pub title: String,
     /// Where the file puts its own root. The parts and handles have it in them.
     pub root: Option<Matrix>,
     pub handles: Vec<Handle>,
@@ -222,6 +224,11 @@ pub(crate) struct Part {
 pub(crate) trait Recipe: Send + Sync {
     fn key(&self) -> ShapeKey;
     fn build(&self, stop: &Stop) -> Result<Shape, EngineError>;
+
+    /// The shape for a check, when the triangles of [`Recipe::build`] are not what it is measured by.
+    fn looked(&self) -> Option<Arc<dyn Looked>> {
+        None
+    }
 }
 
 #[derive(Default)]

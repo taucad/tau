@@ -45,7 +45,7 @@ export default ({ seed, free }) => {
 };";
 
 /// A script, and what it has to fail with. Nothing where it has to work.
-const SCRIPTS: [(&str, &str, &str); 11] = [
+const SCRIPTS: [(&str, &str, &str); 12] = [
     (
         "a round shape that is used twice stays as it is",
         "import { drawCircle, drawRectangle, measureVolume } from 'replicad';
@@ -84,6 +84,24 @@ export default () => {
   const eight = strokes.slice(1).reduce((all, one) => all.fuse(one), strokes[0]).sketchOnPlane('XY').extrude(1);
   if (Math.abs(measureVolume(eight) - (18.2 * 26.2 - 2 * 9.8 * 6.8)) > 1e-6) throw new Error(`${measureVolume(eight)}`);
   return eight;
+};",
+        "",
+    ),
+    (
+        "200 holes cut one by one, and one more over two of them",
+        "import { drawCircle, drawRectangle, measureVolume } from 'replicad';
+export default () => {
+  const start = Date.now();
+  let plate = drawRectangle(210, 110);
+  for (let i = 0; i < 200; i++) plate = plate.cut(drawCircle(3).translate((i % 20) * 10 - 95, Math.floor(i / 20) * 10 - 45));
+  const solid = (drawing) => drawing.sketchOnPlane('XY').extrude(1);
+  const whole = measureVolume(solid(plate));
+  if (Math.abs(whole - (210 * 110 - 200 * 9 * Math.PI)) > 1e-3) throw new Error(`${whole}`);
+  const across = plate.cut(drawRectangle(10, 2).translate(0, 5));
+  const right = measureVolume(solid(plate).cut(solid(drawRectangle(10, 2).translate(0, 5))));
+  if (Math.abs(measureVolume(solid(across)) - right) > 1e-3) throw new Error('across');
+  if (Date.now() - start > 15000) throw new Error('slow');
+  return solid(across);
 };",
         "",
     ),

@@ -1011,7 +1011,9 @@ extension AppModel {
         var result = ToolResult(text: now.summary(isWhole ? .source : .values), failed: now.failure != nil)
         guard !result.failed, !now.isEmpty else { return result }
         do {
-            let found = try await page.measure(now, expected: work.expected(at: now.revision), for: now.project.design ?? usualDesign).report
+            let design = now.project.design ?? usualDesign
+            let joined = needsJoinedCheck(design: design.rule, parts: now.partCount, isLast: false)
+            let found = try await page.measure(now, expected: work.expected(at: now.revision), for: design, joined: joined).report
             result.text += "\n" + found
             result.measured = Measured(text: found, before: now.stamp, after: now.stamp)
             if (now.build?.milliseconds ?? 0) >= Self.slowBuild {

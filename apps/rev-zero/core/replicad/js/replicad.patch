@@ -5,6 +5,8 @@ package before it becomes part of the one script.
   that edge, as is right. One that does not fit stays sharp as before, and the warning says so in words.
 - Joining, cutting and crossing two drawings gave wrong outlines without a word where they share edges or corners, or where
   one has holes, and sometimes failed with "Bug in the intersection algo". Now OpenCascade does it, over thin plates.
+- A hole that lies beside all others in a drawing was compared with each of them, and each of those with every other: 200
+  holes took 21 s. Now it is put beside them.
 
 --- a/dist/replicad.js
 +++ b/dist/replicad.js
@@ -83,7 +85,21 @@ package before it becomes part of the one script.
  		this._nextCorner = buildCornerFunction(radius, mode);
  		return this;
  	}
-@@ -8903,6 +8914,60 @@
+@@ -8868,6 +8879,13 @@
+ 		const wrapper = first.blueprints[0];
+ 		if (second instanceof Blueprint$1 && !second.intersects(wrapper)) {
+ 			if (!wrapper.isInside(second.firstPoint)) return second.isInside(wrapper.firstPoint) ? null : first.clone();
++			// Rev0: a hole beside all others needs no comparing of every hole with every other, which 200 cuts made 21 s of.
++			const holes = first.blueprints.slice(1);
++			if (holes.every((hole) => hole.boundingBox.isOut(second.boundingBox))) return new Blueprints$1([new CompoundBlueprint$1([
++				wrapper,
++				second,
++				...holes
++			])]);
+ 			return organiseBlueprints$1([wrapper, ...allBlueprints(fuse2D$1(second, new Blueprints$1(first.blueprints.slice(1))))]);
+ 		} else {
+ 			let out = cut2D$1(first.blueprints[0], second);
+@@ -8903,6 +8921,60 @@
  	}
  	throw new Error("intersct 2D algorithm error");
  }
@@ -144,7 +160,7 @@ package before it becomes part of the one script.
  //#endregion
  //#region src/sketches/cannedSketches.ts
  var cannedSketches_exports = /* @__PURE__ */ __exportAll({
-@@ -25847,7 +25912,7 @@
+@@ -25847,7 +25919,7 @@
  	* @category Drawing Modifications
  	*/
  	cut(other) {
@@ -153,7 +169,7 @@ package before it becomes part of the one script.
  	}
  	/**
  	* Builds a new drawing by merging another drawing into this one
-@@ -25855,7 +25920,7 @@
+@@ -25855,7 +25927,7 @@
  	* @category Drawing Modifications
  	*/
  	fuse(other) {
@@ -162,7 +178,7 @@ package before it becomes part of the one script.
  	}
  	/**
  	* Builds a new drawing by intersection this drawing with another
-@@ -25863,7 +25928,7 @@
+@@ -25863,7 +25935,7 @@
  	* @category Drawing Modifications
  	*/
  	intersect(other) {

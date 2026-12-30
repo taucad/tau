@@ -261,13 +261,20 @@ extension AppModel {
             return ModelCheck(verdict: .broken, text: "It does not build. \(failure)", plain: "The last change did not work, so you still see the version before it.")
         }
         let measured: Inspection
+        // What takes long is done once, for the text that the work ends with.
+        let (design, isNew) = (now.project.design ?? usualDesign, work.tried != now.files)
+        let joined = isNew && needsJoinedCheck(design: design.rule, parts: now.partCount, isLast: true)
         do {
-            measured = try await page.measure(now, expected: work.expected(at: now.revision), for: now.project.design ?? usualDesign)
+            measured = try await page.measure(now, expected: work.expected(at: now.revision), for: design, joined: joined)
         } catch {
             return ModelCheck(verdict: .broken, text: "It could not be measured. \(message(for: error))", plain: "The shape could not be checked.")
         }
         var findings = measured.findings.filter { $0.weight != .sound }
-        if measured.verdict != .broken, work.tried != now.files, (now.build?.milliseconds ?? 0) < Self.slowBuild {
+        if joined, !needsJoinedCheck(design: design.rule, parts: now.partCount, isLast: false) {
+            // No report of a change had these.
+            findings += measured.making.map { Finding(weight: .doubtful, text: $0, plain: "Some of it is hard to make.") }
+        }
+        if measured.verdict != .broken, isNew, (now.build?.milliseconds ?? 0) < Self.slowBuild {
             work.tried = now.files
             findings += await trials(of: now, on: page, against: measured)
         }

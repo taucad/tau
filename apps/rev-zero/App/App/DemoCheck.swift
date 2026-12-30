@@ -104,6 +104,8 @@ enum DemoCheck {
 
     /// What is read under a finger is what the result says at that point.
     private static func read(_ canvas: ModelCanvas, _ desk: CheckDesk, _ example: CheckedExample) async throws {
+        // The view gets the colors a moment after the desk has them.
+        try await DemoTrial.until { canvas.paint != nil }
         var worst = 0.0, found = 0
         for column in 1..<8 {
             for row in 1..<12 {

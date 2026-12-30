@@ -218,6 +218,10 @@ jobs:
       - name: Compare heat with known answers
         working-directory: apps/rev-zero/core
         run: cargo run --release --example heat && cargo run --release --example heat_studies && cargo run --release --example content_studies -- ../content/examples
+      # What the assistant's tool is told: a limit that is kept, broken or not known, and refusals.
+      - name: Ask what the assistant asks
+        working-directory: apps/rev-zero/core
+        run: cargo run --release --example told
       # Also those that nothing runs in CI.
       - name: Check that every example compiles
         working-directory: apps/rev-zero/core

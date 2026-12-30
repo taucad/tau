@@ -199,6 +199,7 @@ extension AgentTool {
         case .measureModel: "Measured the model"
         case .lookAtModel: "Looked at the model"
         case .tryModel: "Tried the model"
+        case .checkModel: "Checked whether it holds up"
         case .history: "Went through the history"
         case .undo: "Took back a change"
         case .show: "Moved to another view"
@@ -214,7 +215,7 @@ extension AgentTool {
     var showsCode: Bool {
         switch self {
         case .writeModel, .writeExactModel, .editModel, .setParameters: true
-        case .writeAssembly, .writeFeatures, .placeBeside, .changeThing, .history, .undo, .lookUpLibrary, .readModel, .measureModel, .lookAtModel, .tryModel, .createProject, .openProject, .renameProject, .pinProject, .show, .setAppearance, .setChoices, .setInstructions, .writeReport, .shareReport: false
+        case .writeAssembly, .writeFeatures, .placeBeside, .changeThing, .history, .undo, .lookUpLibrary, .readModel, .measureModel, .lookAtModel, .tryModel, .checkModel, .createProject, .openProject, .renameProject, .pinProject, .show, .setAppearance, .setChoices, .setInstructions, .writeReport, .shareReport: false
         }
     }
 
@@ -238,6 +239,7 @@ extension AgentTool {
         case .readModel: input["file"]?.string
         case .measureModel: input["part"]?.string
         case .lookAtModel, .tryModel: input["expecting"]?.string
+        case .checkModel: input["name"]?.string
         case .writeReport: input["title"]?.string
         // What they did says it all.
         case .createProject, .openProject, .renameProject, .pinProject, .writeFeatures, .undo, .show, .setAppearance, .setChoices, .setInstructions, .shareReport: nil

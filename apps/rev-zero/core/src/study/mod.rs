@@ -19,6 +19,7 @@ mod outcome;
 mod rules;
 mod script;
 mod seepage;
+mod tell;
 mod words;
 
 use std::fmt;
@@ -33,6 +34,7 @@ pub use model::*;
 pub use on_grid::*;
 pub use outcome::*;
 pub use script::*;
+pub use tell::*;
 pub use words::*;
 
 use crate::reads::model_path;

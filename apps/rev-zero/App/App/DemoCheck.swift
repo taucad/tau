@@ -5,10 +5,11 @@ import simd
 
 /// Checks for CI to photograph: `--demo analysis`, `analysis-bending`, `analysis-cut`, `analysis-heat`, `analysis-flow`,
 /// `analysis-results`, `analysis-slideshow`, `analysis-report`, `analysis-offered`, `analysis-again`,
-/// `analysis-live`, `analysis-steps` and `analysis-real`.
+/// `analysis-live`, `analysis-steps`, `analysis-real` and `analysis-asked`.
 enum DemoCheck {
     static func run(_ view: String, in app: AppModel) async throws {
         if view == "analysis-real" { return try await answers(in: app) }
+        if view == "analysis-asked" { return try await ask(in: app) }
         let example: CheckedExample = view == "analysis-heat" ? .sink : view == "analysis-flow" ? .post : .bracket
         CheckDesk.makeSource = { example }
         try await app.create(named: example.name)
@@ -119,6 +120,45 @@ enum DemoCheck {
         }
         guard desk.isShown else { throw AppError.noExample }
         print("demo ready: analysis-real") // lint: allow read by CI
+    }
+
+    /// What the assistant does with a cooler for a chip: a bare plate gets too hot, and one with fins does not. Then the question
+    /// stays in the project, where the person finds it.
+    private static func ask(in app: AppModel) async throws {
+        func cooler(fins: Int) -> String {
+            "cube([50, 50, 4]);\nfor (i = [0:1:\(fins) - 1]) translate([0, i * 50 / \(fins), 4]) cube([50, 2, 25]);"
+        }
+        try await app.create(named: "Cooler")
+        guard let document = app.document else { return }
+        document.write("cube([50, 50, 4]);")
+        await document.settled()
+        _ = await app.go(to: .model)
+        var work = TurnWork(base: document.revision)
+        func call(_ what: String, _ input: JSONValue) async throws {
+            let result = await app.run(ToolCall(id: "demo", name: AgentTool.checkModel.rawValue, input: input), work: &work, in: app.agent)
+            for (number, line) in result.text.split(separator: "\n").enumerated() {
+                print(number == 0 ? "checked: \(what): \(result.failed ? "failed, " : "")\(line)" : "checked:   \(line)") // lint: allow read by CI
+            }
+            try result.image?.write(to: .documentsDirectory.appending(path: "checked-\(what).jpg"))
+        }
+        func question(keep: Bool) -> JSONValue {
+            [
+                "kind": "heat", "name": "The chip at 8 W", "material": "aluminium-6061-t6", "held": [["how": "film", "amount": [25, 10]]],
+                "loads": ["chip": ["what": "warmth", "on": ["side": "bottom"], "amount": 8]], "expect": ["hottest": ["below": 105]],
+                "expecting": "About 50 °C with fins.", "keep": .bool(keep),
+            ]
+        }
+        let revision = document.revision
+        try await call("plate", question(keep: false))
+        print("checked: nothing changed: \(document.revision == revision && !document.check.isOffered)") // lint: allow read by CI
+        document.write(cooler(fins: 10))
+        await document.settled()
+        try await call("fins", question(keep: true))
+        try await DemoTrial.until { document.check.isOffered }
+        print("checked: kept: \(document.check.studies.map(\.name))") // lint: allow read by CI
+        try await call("wrong", ["kind": "heat", "name": "The lid", "part": "Lid", "expecting": ""])
+        try await Task.sleep(for: .seconds(1))
+        print("demo ready: analysis-asked") // lint: allow read by CI
     }
 
     private static func shows(_ desk: CheckDesk) async throws {

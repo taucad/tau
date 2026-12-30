@@ -455,6 +455,16 @@ said() {
       grep '^study: ' "$log" || true
       grep -Eq '^study: offered: \[".*"\], Check heat$' "$log" && grep -Eq '^study: 2: Hottest (49|50)(\.[0-9]+)? °C, yes$' "$log"
       ;;
+    # The assistant's own checks: a bare plate gets too hot, fins mend it, and only then the question stays in the project.
+    analysis-asked)
+      grep '^checked: ' "$log" || true
+      cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/checked-*.jpg "$out/" || return 1
+      grep -Eq '^checked: plate: IT DOES NOT KEEP A LIMIT: Hottest is 26[0-9] °C, and has to be below 105 °C\.$' "$log" \
+        && grep -Fxq 'checked: nothing changed: true' "$log" \
+        && grep -Eq '^checked: fins: IT KEEPS EVERY LIMIT: Hottest is 5[0-9](\.[0-9])? °C, and has to be below 105 °C\.$' "$log" \
+        && grep -Fxq 'checked: kept: ["The chip at 8 W"]' "$log" \
+        && grep -Fq 'checked: wrong: failed, It could not be checked. The model has no part called “Lid”' "$log"
+      ;;
     analysis-slideshow) grep -Fxq 'analysis: shown 3 of 3' "$log" ;;
     # Each picture is in the step as soon as it was taken, and is not kept a second time.
     analysis-live | analysis-steps)
@@ -581,7 +591,7 @@ if wants phone; then
   views light title-menu
 fi
 if wants work; then
-  views light assembly assembly-parameters assembly-parts assembly-copies assembly-shared alone alone-parts alone-copy alone-script engine-parts chess-parts chess-copies chess-steps quadcopter-parts arm arm-moved arm-parameters arm-broken arm-hand trial trial-pulled trial-stopped trial-asked analysis analysis-offered analysis-bending analysis-cut analysis-heat analysis-flow analysis-results analysis-slideshow analysis-report analysis-live analysis-steps analysis-again analysis-real box box-shared vase-shared link link-refused link-private repository
+  views light assembly assembly-parameters assembly-parts assembly-copies assembly-shared alone alone-parts alone-copy alone-script engine-parts chess-parts chess-copies chess-steps quadcopter-parts arm arm-moved arm-parameters arm-broken arm-hand trial trial-pulled trial-stopped trial-asked analysis analysis-offered analysis-bending analysis-cut analysis-heat analysis-flow analysis-results analysis-slideshow analysis-report analysis-live analysis-steps analysis-again analysis-real analysis-asked box box-shared vase-shared link link-refused link-private repository
   # Copies of a part are one row with their number, from an assembly and from a script.
   grep -Fq 'Parts: Cap × 2, Bolt × 8, Housing, Core.' "$out/assembly-parts-light.log" || failed=1
   # Every part of it says what it is made of, so its weight has no reservation (D338).

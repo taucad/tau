@@ -126,6 +126,7 @@ extension AgentTool {
         case .measureModel: .measureModel
         case .lookAtModel: .lookAtModel
         case .tryModel: .tryModel
+        case .checkModel: .checkModel
         case .history: .history
         case .undo: .undo
         case .show: .show

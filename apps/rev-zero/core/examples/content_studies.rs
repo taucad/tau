@@ -1,10 +1,11 @@
 //! Builds each example of the app that has studies, answers them as the app does, and prints what came out. Fails when one
-//! has no answer or does not keep its limits.
+//! has no answer, does not keep its limits, or is not what a formula says of it.
 //!
 //! `cargo run --release --example content_studies -- ../content/examples [name…]`
 
-use std::path::Path;
 use std::collections::BTreeMap;
+use std::f64::consts::PI;
+use std::path::Path;
 use std::process::ExitCode;
 use std::time::Instant;
 
@@ -23,6 +24,107 @@ fn read(root: &Path, folder: &Path, out: &mut Vec<ProjectFile>) -> Result<(), Er
         }
     }
     Ok(())
+}
+
+/// What a formula says of an example, where it has a shape that one is for.
+struct Known {
+    example: &'static str,
+    study: &'static str,
+    what: &'static str,
+    /// The part and the place, in millimetres, where the field is read. Without one it is a finding of this name.
+    at: Option<(&'static str, [f64; 3])>,
+    mix: Option<&'static str>,
+    value: f64,
+    band: f64,
+}
+
+/// Loads in N, lengths in mm, stress in MPa, with the strengths of the table.
+fn known() -> Vec<Known> {
+    let row = |example, study, what, value, band| Known { example, study, what, at: None, mix: None, value, band };
+    let at = |example, study, what, part, place, value| Known { example, study, what, at: Some((part, place)), mix: None, value, band: 0.05 };
+    let peg = PI * 10f64.powi(3) / 32.0;
+    let (shelf, weight) = (120.0 / 139.0, 7.8e-6 * 9.81 * 150.0);
+    let speed = 12_000.0 * 2.0 * PI / 60.0;
+    // Outwards and round, at 60 of 100.
+    let most = 7.8e-9 * (speed * 100.0).powi(2) / 8.0;
+    let (out, round) = (3.3 * most * (1.0 - 0.36), most * (3.3 - 1.9 * 0.36));
+    let even = |a: f64, b: f64| (a * a + b * b - a * b).sqrt();
+    vec![
+        // An arm of 30 by 5 with an even load, seen from its end.
+        Known { mix: Some("books"), ..at("wall-bracket", "full-shelf", "the arm in its middle", "Bracket", [0.0, -60.0, 0.0], (shelf + weight) * 90f64.powi(2) / 2.0 / 125.0) },
+        // A bend as a curved bar (Winkler), with what the straight arm brings to it. That is only near.
+        Known { mix: Some("books"), ..row("wall-bracket", "full-shelf", "stress", 84.2, 0.12) },
+        at("wall-hook", "heavy-coat", "the peg", "Hook", [0.0, -25.0, 5.0], 60.0 * 25.0 / peg),
+        // Bent until it yields where it meets the plate. Its radius there is what this leaves out.
+        row("wall-hook", "heavy-coat", "safety", 276.0 / (60.0 * 45.0 / peg), 0.15),
+        at("snap-clip", "pressed-open", "the arm", "Clip", [20.0, 3.0, 6.0], 7.0 * 20.0 / 18.0),
+        // Lamé, for a pipe that is closed at both ends.
+        at("gas-bottle", "at-100-bar", "the inside of the wall", "Bottle", [20.0, 0.0, 45.0], 3f64.sqrt() * 10.0 * 625.0 / 225.0),
+        // A flat disc without a hole, for steel with a Poisson's ratio of 0.3, well away from the shaft.
+        at("flywheel", "at-full-speed", "the wheel between shaft and rim", "Wheel", [60.0, 0.0, 52.0], even(out, round)),
+        at("pot-lid", "over-boiling-soup", "the rim", "Lid", [70.0, 0.0, 3.0], lid_rim()),
+        at("printed-hook", "lying", "the arm", "Lying", [25.0, 10.0, 6.0], 20.0 * 20.0 / 200.0),
+        at("printed-hook", "standing", "the arm", "Standing", [10.0, 66.0, 25.0], 20.0 * 20.0 / 200.0),
+    ]
+}
+
+/// How hard the cooler rim of a flat round lid is pulled along its edge, in MPa: for a disc that is free to grow it is
+/// E α (mean temperature - temperature at the rim). The temperatures are those of rings, in layers through the glass.
+fn lid_rim() -> f64 {
+    const LAYERS: usize = 12;
+    let (conducts, grows, young) = (0.937, 8.3e-6, 72e3);
+    let (thick, rim, pot) = (0.006, 0.07, 0.055);
+    let step = thick / LAYERS as f64;
+    let rings = (rim / step).round() as usize;
+    // From the middle of a ring to its skin, and then to the steam or the air.
+    let through = |film: f64| 1.0 / (1.0 / film + step / 2.0 / conducts);
+    let mut warm = vec![[60.0; LAYERS]; rings];
+    // Each ring takes what its neighbours leave it, and a good deal more, so that it settles soon.
+    for _ in 0..4000 {
+        for i in 0..rings {
+            let (inner, middle, outer) = (i as f64 * step, (i as f64 + 0.5) * step, (i as f64 + 1.0) * step);
+            for j in 0..LAYERS {
+                let (mut takes, mut gets) = (0.0, 0.0);
+                let mut beside = |by: f64, degrees: f64| {
+                    takes += by;
+                    gets += by * degrees;
+                };
+                match j {
+                    0 if middle < pot => beside(through(1000.0) * middle * step, 100.0),
+                    0 => beside(through(10.0) * middle * step, 20.0),
+                    _ => beside(conducts * middle, warm[i][j - 1]),
+                }
+                if j + 1 < LAYERS { beside(conducts * middle, warm[i][j + 1]) } else { beside(through(10.0) * middle * step, 20.0) }
+                if i > 0 {
+                    beside(conducts * inner, warm[i - 1][j]);
+                }
+                if i + 1 < rings { beside(conducts * outer, warm[i + 1][j]) } else { beside(through(10.0) * outer * step, 20.0) }
+                warm[i][j] += 1.9 * (gets / takes - warm[i][j]);
+            }
+        }
+    }
+    let ring = |i: usize| warm[i].iter().sum::<f64>() / LAYERS as f64;
+    let mean = (0..rings).map(|i| ring(i) * (i as f64 + 0.5)).sum::<f64>() * 2.0 / (rings as f64).powi(2);
+    young * grows * (mean - ring(rings - 1))
+}
+
+/// The value at the point of the drawing that is nearest to a place.
+fn drawn(outcome: &StudyOutcome, parts: &[StudyPlacedPart], name: &str, mix: Option<&str>, at: [f64; 3]) -> Option<f64> {
+    let field = outcome.fields.iter().find(|field| field.mix.as_deref() == mix)?;
+    let number = |v: &[u8]| f64::from(f32::from_le_bytes([v[0], v[1], v[2], v[3]]));
+    let mut nearest = (f64::INFINITY, None);
+    for (part, shown) in parts.iter().zip(&field.parts).filter(|(part, _)| part.name.as_deref().is_some_and(|own| own.ends_with(name))) {
+        let mesh = fine_mesh(&part.mesh, outcome.longest);
+        for (point, value) in mesh.vertices.chunks_exact(24).zip(shown.on_surface.chunks_exact(4)) {
+            let p: [f64; 3] = std::array::from_fn(|x| number(&point[4 * x..]));
+            let placed = |row: usize| (0..3).map(|c| f64::from(part.transform[c * 4 + row]) * p[c]).sum::<f64>() + f64::from(part.transform[12 + row]);
+            let far = (0..3).map(|row| (placed(row) - at[row]).powi(2)).sum::<f64>();
+            if far < nearest.0 {
+                nearest = (far, Some(number(value)));
+            }
+        }
+    }
+    nearest.1
 }
 
 fn main() -> Result<ExitCode, Error> {
@@ -80,6 +182,17 @@ fn main() -> Result<ExitCode, Error> {
                 let (solver, grid) = (percent(finding.off.solver), percent(finding.off.grid));
                 println!("  {:<10} {:>9.2} {:<3} sums {solver}, grid {grid} {}", finding.name, finding.value, study_unit_sign(finding.unit), met.map_or(String::new(), |met| format!("{met:?}")));
             }
+            for known in known().iter().filter(|known| known.example == name && path == format!("studies/{}.json", known.study)) {
+                let is_it = |finding: &&StudyFinding| finding.name == known.what && finding.mix.as_deref() == known.mix;
+                let found = match known.at {
+                    Some((part, at)) => drawn(&outcome, &parts, part, known.mix, at),
+                    None => outcome.findings.iter().find(is_it).map(|finding| finding.value),
+                };
+                let off = found.map_or(f64::NAN, |found| found / known.value - 1.0);
+                is_fine &= off.abs() <= known.band;
+                let mark = if off.abs() <= known.band { ' ' } else { '!' };
+                println!("{mark}   a formula for {}: {:.2}, {:+.1}% of {:.0}%", known.what, known.value, 100.0 * off, 100.0 * known.band);
+            }
             // How warm the outside of each part is in the end.
             for field in &outcome.fields {
                 for (part, shown) in parts.iter().zip(&field.parts) {
@@ -90,7 +203,7 @@ fn main() -> Result<ExitCode, Error> {
                 }
             }
             println!("  in less out {:.1e}", outcome.check.imbalance);
-            outcome.assumed.iter().for_each(|sentence| println!("  {sentence}"));
+            outcome.found.iter().chain(&outcome.assumed).for_each(|sentence| println!("  {sentence}"));
         }
     }
     Ok(if is_fine { ExitCode::SUCCESS } else { ExitCode::FAILURE })

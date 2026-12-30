@@ -1,0 +1,30 @@
+#usda 1.0
+(
+    defaultPrim = "Flywheel"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# A wheel of steel on its shaft. studies/ asks what holds it together when it turns 12,000 times a minute.
+
+def Xform "Flywheel" (
+    kind = "assembly"
+)
+{
+    def Scope "Looks"
+    {
+        def Material "Steel" (
+            prepend references = @./surfaces/materials.usda@</Materials/Steel>
+        )
+        {
+        }
+    }
+
+    def Xform "Wheel" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./wheel.scad@
+    )
+    {
+        rel material:binding = </Flywheel/Looks/Steel>
+    }
+}

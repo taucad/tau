@@ -8,6 +8,8 @@
 mod desk;
 mod equation;
 mod heat;
+mod solid;
+mod strength;
 mod json;
 mod keep;
 mod law;
@@ -25,6 +27,7 @@ use std::fmt;
 
 pub use desk::*;
 pub use heat::*;
+pub use strength::*;
 pub use json::{study_from_json, study_schema, study_to_json};
 pub use keep::*;
 pub use law::*;

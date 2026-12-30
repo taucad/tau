@@ -770,7 +770,15 @@ fn hand_on<const D: usize>(whole: &mut Whole<D>, shares: &mut Shares<D>, problem
         cubes.binary_search(&grid.cube(at)).ok()
     };
     let takes = |n: usize, axis: usize| whole.held[n][axis] || whole.pull[n][axis] > 0;
-    let roots = (0..cubes.len()).filter(|e| whole.corners[*e].iter().any(|n| (0..D).any(|axis| takes(*n as usize, axis)))).chain(0..cubes.len());
+    // A face that is held at all its corners takes the last crumbs as well. In a slender part they are more than a small load
+    // may be changed by, because its own forces are so much larger than the load.
+    let firm = |e: usize| {
+        let is_held = |c: usize| whole.held[whole.corners[e][c] as usize].iter().all(|held| *held);
+        (0..3).flat_map(|axis| [(axis, false), (axis, true)]).find(|(axis, far)| (0..8).filter(|c| (c >> axis & 1 == 1) == *far).all(is_held))
+    };
+    let touches = |e: usize| whole.corners[e].iter().any(|n| (0..D).any(|axis| takes(*n as usize, axis)));
+    let all = 0..cubes.len();
+    let roots = all.clone().filter(|e| firm(*e).is_some()).chain(all.clone().filter(|e| touches(*e))).chain(all);
     let mut seen = vec![false; cubes.len()];
     let mut owner = vec![NOBODY; left.len()];
     let mut change = vec![];
@@ -780,7 +788,8 @@ fn hand_on<const D: usize>(whole: &mut Whole<D>, shares: &mut Shares<D>, problem
         }
         // The tree, nearest cubes first. Each one but the root knows the face it shares with the one before it.
         seen[root] = true;
-        let mut tree = vec![(root, root, 0usize, false)];
+        let (axis, far) = firm(root).unwrap_or((0, false));
+        let mut tree = vec![(root, root, axis, far)];
         let mut nodes = vec![];
         let mut next = 0;
         while next < tree.len() {

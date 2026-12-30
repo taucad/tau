@@ -3,14 +3,19 @@
 //! Nothing here decides: it adds up what each cube is made of. How cubes are shared and numbered is in [`rules`], and whether a limit is
 //! kept is in `protocol/limits.rs`.
 
-use std::collections::BTreeMap;
+use std::cell::OnceCell;
+use std::collections::{BTreeMap, HashMap};
+
+use openrscad_geom::Kernel as _;
 
 use super::keep::Namer;
-use super::on_grid::{bounds, empty_places, places_on};
+use super::on_grid::{bounds, empty_places, places_on, study_surface};
 use super::rules::{self, BLENDS};
-use super::{Study, StudyAgainst, StudyBound, StudyFault, StudyLimit, StudyName, StudyNamed, StudyPlace, StudyShape};
+use super::{Study, StudyAgainst, StudyBound, StudyFault, StudyLimit, StudyName, StudyNamed, StudyPlace, StudyShape, StudySurfaceCut};
 use crate::analysis::{Fill, Grid, Mesh, Physics, Refusal, fill, join, within};
+use crate::kernel::Stop;
 use crate::materials::{Fluid, Material, fluid, material};
+use crate::memo::Memo;
 use crate::protocol::{LimitSide, met};
 use crate::{PartMesh, fine_mesh};
 
@@ -56,6 +61,7 @@ pub struct StudyModel<'a> {
     pub bodies: &'a [StudyBody],
     /// Which of them the study looks at.
     pub looked: Vec<usize>,
+    joined: OnceCell<Option<StudyBody>>,
 }
 
 /// Parts on one grid.
@@ -79,12 +85,29 @@ impl<'a> StudyModel<'a> {
             (Some(name), 0) => Err(StudyFault::one(format!("The model has no part called “{name}”."))),
             (_, 0) => Err(StudyFault::one("The model has no parts.")),
             (_, many) if many > 256 => Err(StudyFault::one(format!("{many} parts at once are more than the 256 a study can look at. Name one with “of”."))),
-            _ => Ok(Self { bodies, looked }),
+            _ => Ok(Self { bodies, looked, joined: OnceCell::new() }),
         }
     }
 
     pub fn looks_at(&self) -> impl Iterator<Item = &'a StudyBody> + '_ {
         self.looked.iter().map(|i| &self.bodies[*i])
+    }
+
+    /// The one part that a study of a solid looks at. A part can be drawn as several pieces, such as those that an OpenSCAD
+    /// file unites. They are joined here, because where two of them overlap there is material once.
+    pub fn single(&self) -> Result<&StudyBody, StudyFault> {
+        if let [one] = self.looked[..] {
+            return Ok(&self.bodies[one]);
+        }
+        let first = &self.bodies[self.looked[0]];
+        if self.looks_at().any(|body| body.name != first.name) {
+            return Err(StudyFault::one("This is worked out for one part at a time. Name it with “of”."));
+        }
+        if self.looks_at().any(|body| body.material.map(|m| m.id) != first.material.map(|m| m.id)) {
+            return Err(StudyFault::one(format!("The pieces of {} are made of different materials, and this is worked out for one.", first.called())));
+        }
+        let joined = self.joined.get_or_init(|| joined(self.looks_at(), first));
+        joined.as_ref().ok_or_else(|| StudyFault::one(format!("The pieces of {} cannot be joined to one.", first.called())))
     }
 
     /// Whether a place is a part that the study looks at, or all of them, and so stands for what is inside as well.
@@ -156,6 +179,15 @@ impl<'a> StudyModel<'a> {
         others
     }
 
+    /// The same for a study of a single part, as one surface that says of each triangle which places take it.
+    pub fn surface(&self, places: &[&StudyPlace], called: &dyn Fn(usize) -> String, finest: f64) -> Result<StudySurfaceCut, StudyFault> {
+        let body = self.single()?;
+        let own: Vec<u32> = (0..body.shape.surface.triangles.len() as u32).collect();
+        let others = self.others(places);
+        let named = |name: &str| if body.is_called(name) { Some(StudyNamed::Face(&own)) } else { others.get(name).map(StudyNamed::Part) };
+        study_surface(&body.shape, places, &named, called, finest)
+    }
+
     /// Lays the parts on a grid with cubes of `side` metres.
     pub fn on_grid(&self, side: f64) -> Result<StudyGridded, Refusal> {
         let [low, high] = bounds(self.looks_at().flat_map(|body| &body.shape.surface.points));
@@ -208,6 +240,24 @@ impl<'a> StudyModel<'a> {
         self.looks_at().for_each(|body| add(&mut all, &body.shape.surface));
         Ok(within(&all, physics, bytes, 1e-5)?.0.side)
     }
+}
+
+/// Pieces as one solid, in the place where they are. `None` when one of them does not close.
+fn joined<'a>(pieces: impl Iterator<Item = &'a StudyBody>, first: &StudyBody) -> Option<StudyBody> {
+    let meshes = pieces.map(|piece| {
+        // A drawing has a point once for each face that meets there.
+        let mut known: HashMap<[u64; 3], u32> = HashMap::new();
+        let mut verts = vec![];
+        let points: Vec<u32> = piece.shape.surface.points.iter().map(|at| *known.entry(at.map(f64::to_bits)).or_insert_with(|| {
+            verts.push(at.map(|v| v * 1e3));
+            verts.len() as u32 - 1
+        })).collect();
+        let tris = piece.shape.surface.triangles.iter().map(|t| t.map(|c| points[c as usize]));
+        openrscad_geom::Mesh { tris: tris.filter(|[a, b, c]| a != b && b != c && c != a).collect(), verts }
+    });
+    let whole = Memo::default().until(&Stop::default()).union(meshes.collect()).ok()?;
+    let mesh = PartMesh::new(&whole, crate::mesh::CREASE_COSINE);
+    Some(StudyBody::new(first.name.clone(), mesh, vec![], first.material.map(|material| material.id)))
 }
 
 /// Puts a surface beside another one.

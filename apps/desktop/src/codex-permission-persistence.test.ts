@@ -27,7 +27,7 @@ const code = [
 const renderer = {
   capabilities: { airClient: false },
   render: (facts: unknown) => facts,
-  renderPermissionToolCall: (facts: object) => ({ ...facts }),
+  renderPermissionToolCall: (facts: Record<string, unknown>) => ({ ...facts }),
 };
 type Observation = {
   stored: string;
@@ -474,13 +474,11 @@ test('adapter initialize acknowledges only the exact negotiated capability', () 
   const source = section('  initializeExtensionsMeta(protocolVersion) {', '  async listHooks(');
   const extensionsMeta = runInNewContext(`${code};({${source}}).initializeExtensionsMeta`, {
     AsyncLocalStorage2: AsyncLocalStorage,
-    /* eslint-disable @typescript-eslint/naming-convention -- the bundle's own constants. */
     AIR_SESSION_FAILURE_KEY: 'sessionFailure',
     AIR_AGENT_FILE_CHANGE_REPORT_KEY: 'fileChange',
     AIR_CUSTOM_INSTRUCTIONS_KEY: 'customInstructions',
     AIR_RECOMMENDED_CONFIG_VALUE_KEY: 'recommendedConfigValue',
     SESSION_READ_META_KEY: 'sessionRead',
-    /* eslint-enable @typescript-eslint/naming-convention -- the bundle's own constants end here. */
     sessionReadCapability: () => ({}),
   }) as (this: unknown, protocolVersion: number) => Record<string, unknown>;
   for (const requested of [undefined, { ...capability, version: 2 }, capability]) {

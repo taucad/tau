@@ -127,7 +127,7 @@ fn own(asked: &str) -> (usize, usize) {
         let engine = Engine::new(256 << 20, None);
         engine.set_entry(entry.clone());
         engine.set_files(files);
-        let seen = match engine.inspect(text.clone(), Vec::new(), None, None) {
+        let seen = match engine.inspect(text.clone(), Vec::new(), None, None, true) {
             Ok(seen) => seen,
             Err(error) => {
                 println!("      own {name}: {entry} does not build here: {}", error.to_string().chars().take(120).collect::<String>());

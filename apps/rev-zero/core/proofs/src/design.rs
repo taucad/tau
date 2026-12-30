@@ -1,6 +1,6 @@
 use crate::protocol::*;
 
-fn any_design() -> Design {
+pub fn any_design() -> Design {
     match kani::any::<u8>() % 5 {
         0 => Design::Realistic,
         1 => Design::Printing,

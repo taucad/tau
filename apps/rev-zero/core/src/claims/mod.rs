@@ -12,13 +12,14 @@ pub(crate) mod bounds;
 pub(crate) mod form;
 mod gap;
 mod outcome;
+mod parts;
 pub(crate) mod promise;
 pub(crate) mod search;
 mod solid;
 mod triangles;
 mod words;
 
-use crate::inspect::{Measured, Surface, two_parts};
+use crate::inspect::{Measured, Surface};
 use crate::engine::EngineError;
 use crate::kernel::{Input, Stop};
 use crate::source::{ParameterControl, ParameterOverride};
@@ -217,10 +218,8 @@ pub(crate) fn check_solid(
     number: impl Fn(&str) -> Option<f64>,
     stop: &Stop,
 ) -> Vec<CheckedClaim> {
-    let mesh = match &measured.fused {
-        Some(surface) => solid::read(&surface.verts, &surface.tris),
-        None => Err("The model has too much detail to be checked".to_owned()),
-    };
+    let whole = measured.claimed.as_ref().ok_or("The model has too much detail to be checked".to_owned());
+    let mesh = whole.clone().and_then(|whole| solid::read(&whole.mesh.verts, &whole.mesh.tris));
     let one = |claim: &Claim, pieces: &mut usize| {
         let mesh = mesh.as_ref().map_err(Clone::clone)?;
         let known = |text: &String| number(text).ok_or_else(|| unknown(text));
@@ -230,7 +229,7 @@ pub(crate) fn check_solid(
         }
         match (&claim.region, claim.kind) {
             (ClaimRegion::Parts { one, other, .. }, ClaimKind::Apart) => {
-                let [one, other] = two_parts(measured, [one, other])?;
+                let [one, other] = parts::two_parts(whole.clone()?, [one, other])?;
                 between::decide(solid::read(&one.verts, &one.tris)?, solid::read(&other.verts, &other.tris)?, numbers[0], stop, pieces)
             }
             (ClaimRegion::Volume { .. }, ClaimKind::Weighs) => {

@@ -23,10 +23,11 @@ use openusd_schemas::geom::XformCache;
 use super::mapper::{self, PARAMETERS, SOURCE};
 use super::{Space, failed, joints, look, open_set, stuff};
 use crate::engine::{EngineError, ExportFormat};
-use crate::inspect::{Clash, Measured, MeasuredPart, Place, Point, Surface};
+use crate::contact::{self, Contacts, Together};
+use crate::inspect::{self, Claimed, Depth, MAXIMUM_TRIANGLES, Measured, Place, Point, Surface};
 use crate::kernel::{Part, Plan, Region, Shape, ShapeKey, Stop, no_exact_surfaces, no_flat_pattern};
 use crate::matrix::Matrix;
-use crate::memo::{Memo, Steps};
+use crate::memo::Memo;
 use crate::mesh::PartMesh;
 use crate::parts::DisplayMode;
 use crate::reads::{Digest, Files, Planner, Recorder};
@@ -918,88 +919,67 @@ pub(crate) fn fused(plan: &Plan, format: ExportFormat, stop: &Stop) -> Result<Ve
     }
 }
 
-/// The parts side by side, for the check of a finished model. Parts that touch stay separate
-/// bodies, as they are in the hand.
-pub(crate) fn measured(plan: &Plan, most: usize, stop: &Stop) -> Result<Measured, EngineError> {
-    let mut measured = Measured { errors: plan.errors.clone(), ..Measured::default() };
+/// An assembly for the check of a finished model. Parts that touch stay separate bodies, as they are in the hand.
+pub(crate) fn measured(plan: &Plan, contacts: &Contacts, depth: Depth, stop: &Stop) -> Result<Measured, EngineError> {
+    let place = |name: Option<&str>| Place { name: name.map_or("Model", within).to_owned(), line: 0, span: None };
+    if depth != Depth::Claims {
+        return contact::measured(plan, contacts, Together::Assembled, depth, place, stop);
+    }
+    let measured = contact::measured(plan, contacts, Together::Assembled, Depth::Quick, &place, stop)?;
+    Ok(Measured { claimed: side_by_side(plan, place, stop)?, ..measured })
+}
+
+/// Triangles of the solids that are united into one part. More is too slow on a phone.
+const COMBINED: usize = 60_000;
+
+/// The surfaces of the parts side by side, for what is claimed about them. `None` when there is too much of it.
+fn side_by_side(plan: &Plan, name: impl Fn(Option<&str>) -> Place, stop: &Stop) -> Result<Option<Claimed>, EngineError> {
     let (mut whole, mut shapes, steps) = (Mesh::new(), Placed::default(), Memo::default());
     let steps = steps.until(stop);
-    let mut solids: Vec<Mesh> = Vec::new();
+    let mut own = Vec::new();
     let drawn: Vec<&Part> = plan.parts.iter().filter(|part| part.mode != DisplayMode::Background).collect();
     // A model of several statements is still one part of the assembly.
     for pieces in drawn.chunk_by(|a, b| a.name == b.name) {
-        let Some(first) = pieces.first() else { continue };
-        let place = Place { name: first.name.as_deref().map_or("Model", within).to_owned(), line: 0, span: None };
         let mut meshes = Vec::with_capacity(pieces.len());
         for part in pieces {
-            let (mesh, errors) = shapes.part(part, stop)?;
-            measured.errors.extend(errors.iter().filter(|error| !measured.errors.contains(error)).cloned().collect::<Vec<_>>());
-            if !mesh.is_empty() {
-                meshes.push(mesh);
-            }
+            meshes.push(shapes.part(part, stop)?.0);
         }
-        if meshes.is_empty() {
-            measured.empty.push(place);
-            continue;
-        }
+        meshes.retain(|mesh| !mesh.is_empty());
         let small = meshes.iter().map(|mesh| mesh.tris.len()).sum::<usize>() <= COMBINED;
         // Pieces of one part that touch are one body. If they cannot be united they are shown side by side.
         let united = (small && meshes.len() > 1).then(|| steps.union(meshes.clone()).ok()).flatten();
         stop.check()?;
-        let mesh = united.filter(|mesh| !mesh.is_empty()).unwrap_or_else(|| {
-            meshes.into_iter().fold(Mesh::new(), |mut all, mesh| {
-                append(&mut all, mesh);
-                all
-            })
-        });
         let start = whole.verts.len();
-        let own = Some(start..start + mesh.verts.len());
-        measured.parts.push(MeasuredPart { place, points: mesh.verts.clone(), own, tris: None });
-        append(&mut whole, mesh.clone());
-        solids.push(mesh);
-    }
-    (measured.clashes, measured.passed_over) = clashes(&measured.parts, &solids, &steps, stop)?;
-    measured.fused = (whole.tris.len() <= most).then_some(Surface { verts: whole.verts, tris: whole.tris });
-    Ok(measured)
-}
-
-/// Triangles of the solids that one boolean of a measurement may take. More is too slow on a phone.
-const COMBINED: usize = 60_000;
-/// Pairs of parts that are looked at, from the first.
-const MAXIMUM_PAIRS: usize = 200;
-
-/// Parts that are in the same place, which two real parts cannot be.
-fn clashes(parts: &[MeasuredPart], solids: &[Mesh], steps: &Steps<'_>, stop: &Stop) -> Result<(Vec<Clash>, usize), EngineError> {
-    let boxes: Vec<_> = solids.iter().map(|mesh| mesh.bbox()).collect();
-    let mut found = Vec::new();
-    let pairs = (0..parts.len()).flat_map(|a| (a + 1..parts.len()).map(move |b| (a, b)));
-    let near = pairs.filter(|(a, b)| match (boxes[*a], boxes[*b]) {
-        (Some((low, high)), Some((from, to))) => {
-            (0..3).all(|axis| low[axis].max(from[axis]) + CLEARANCE < high[axis].min(to[axis]))
+        match united.filter(|mesh| !mesh.is_empty()) {
+            Some(mesh) => append(&mut whole, mesh),
+            None => meshes.into_iter().for_each(|mesh| append(&mut whole, mesh)),
         }
-        _ => false,
+        if whole.tris.len() > MAXIMUM_TRIANGLES {
+            return Ok(None);
+        }
+        if whole.verts.len() > start {
+            own.push((name(pieces.first().and_then(|part| part.name.as_deref())).name, start..whole.verts.len()));
+        }
+    }
+    let mesh = Surface { verts: whole.verts, tris: whole.tris };
+    let (_, owner) = inspect::pieces(&mesh);
+    let parts = own.into_iter().map(|(name, own)| {
+        let mut bodies: Vec<usize> = owner[own].iter().copied().filter(|id| *id != usize::MAX).collect();
+        bodies.sort_unstable();
+        bodies.dedup();
+        (name, bodies)
     });
-    let mut passed_over = 0;
-    for (index, (a, b)) in near.enumerate() {
-        stop.check()?;
-        if index >= MAXIMUM_PAIRS || solids[a].tris.len() + solids[b].tris.len() > COMBINED {
-            passed_over += 1;
-            continue;
-        }
-        // A surface that is not closed has no inside. It is reported as such elsewhere.
-        let Ok(shared) = steps.intersection(vec![solids[a].clone(), solids[b].clone()]) else { continue };
-        let volume = shared.volume();
-        let Some((min, max)) = shared.bbox() else { continue };
-        // Round parts in round holes graze each other by the flatness of their facets.
-        if volume > 0.5 && (0..3).all(|axis| max[axis] - min[axis] > CLEARANCE) {
-            found.push(Clash { parts: [&parts[a], &parts[b]].map(|part| part.place.name.clone()), volume, min, max });
-        }
-    }
-    Ok((found, passed_over))
+    Ok(Some(Claimed { parts: parts.collect(), mesh, is_assembly: true }))
 }
 
-/// How far two parts may be in each other and still count as touching, in millimetres.
-const CLEARANCE: f64 = 0.05;
+/// The solid triangles of a shape, and what went wrong in making it.
+pub(crate) fn drawn(shape: Shape) -> (Mesh, Vec<String>) {
+    let mut whole = Mesh::new();
+    for region in shape.regions.iter().filter(|region| is_solid(region)) {
+        append(&mut whole, solid(&region.mesh));
+    }
+    (whole, shape.errors)
+}
 
 /// A part's path inside the assembly: `Top/Cap` for `/HeatExchanger/Top/Cap`.
 fn within(path: &str) -> &str {

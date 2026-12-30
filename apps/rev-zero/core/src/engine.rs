@@ -13,7 +13,7 @@ use crate::bulk::Bulk;
 use crate::circuit::Circuit;
 use crate::claims::{self, CheckedClaim, Claim};
 use crate::field::Fields;
-use crate::inspect::{self, Expectation, Inspection};
+use crate::inspect::{self, Depth, Expectation, Inspection};
 use crate::kernel::{self, Input, Kernel, Plan, Recipe, ShapeKey, Stop};
 use crate::listing::{self, ListedPart, Look};
 use crate::materials::Material;
@@ -685,16 +685,18 @@ impl Engine {
         files.read(&path).map(|bytes| bytes.to_vec())
     }
 
-    /// Measure the model as it would be exported and report what looks wrong. Never part of a
-    /// build: it fuses every part, which dragging a slider must not wait for. With a `design` it also says what would
-    /// go wrong when the model is made that way.
+    /// Measure the model and report what looks wrong. It costs about as much as what changed since the last time.
+    /// `joined` also says how much material it is, and what would go wrong when it is made by the `design`: that can take as
+    /// long as an export, so ask for it once, at the end.
     pub fn inspect(
         &self,
         source: String,
         overrides: Vec<ParameterOverride>,
         expected: Option<Expectation>,
         design: Option<Design>,
+        joined: bool,
     ) -> Result<Inspection, EngineError> {
+        let depth = if joined { Depth::Full(design) } else { Depth::Quick };
         let project = self.snapshot(&source);
         on_deep_stack(|| {
             self.stop.check()?;
@@ -702,9 +704,9 @@ impl Engine {
             let input =
                 Input { path: &project.entry, files: &files, overrides: &overrides, planner: &self.planner };
             let measured =
-                self.planner.kernel(&project.entry)?.measure(&input, inspect::MAXIMUM_TRIANGLES, &self.stop);
+                self.planner.kernel(&project.entry)?.measure(&input, depth, &self.stop);
             self.planner.trim(self.cache_bytes.saturating_sub(self.lock().trim()));
-            Ok(inspect::inspect(measured?, expected.as_ref(), design))
+            Ok(inspect::inspect(measured?, expected.as_ref()))
         })
     }
 

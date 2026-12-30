@@ -5,7 +5,7 @@ import Foundation
 struct Activity: Equatable {
     /// In the person's words, such as “Building the model”.
     let words: String
-    /// When the request began.
+    /// When it began to do this. How long the whole request took is said when it is over.
     let start: Date
 }
 
@@ -18,6 +18,6 @@ extension AgentSession {
             return app.agent === self ? nil : Activity(words: "Its \((team?.word ?? .session).many) are at work", start: began)
         }
         let words = app.language.isLoading ? "Getting the model ready" : progress
-        return words.isEmpty ? nil : Activity(words: words, start: began)
+        return words.isEmpty ? nil : Activity(words: words, start: log?.since ?? began)
     }
 }

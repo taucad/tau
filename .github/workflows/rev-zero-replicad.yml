@@ -11,6 +11,7 @@ on:
       - apps/rev-zero/core/src/replicad.rs
       - apps/rev-zero/core/src/study/script.rs
       - apps/rev-zero/core/examples/scripts.rs
+      - apps/rev-zero/core/examples/tried.rs
       - apps/rev-zero/core/examples/study-scripts/**
       - apps/rev-zero/core/src/kernel.rs
       - apps/rev-zero/core/Cargo.*
@@ -42,8 +43,10 @@ jobs:
         include:
           - target: device
             triple: aarch64-apple-ios
+            examples: ''
           - target: simulator
             triple: aarch64-apple-ios-sim
+            examples: --example run --example moves --example scripts --example mends --example tried
     env:
       IPHONEOS_DEPLOYMENT_TARGET: '26.0'
     steps:
@@ -73,9 +76,9 @@ jobs:
           retention-days: 90
           compression-level: 0
           overwrite: true
-      # Only the two that run below. Each one links the whole core once more, which takes minutes.
+      # Only the examples that run below. To link every one of them takes longer than all the rest.
       - name: Build the kernel
-        run: cargo +1.98 build --locked --release --manifest-path core/Cargo.toml --target ${{ matrix.triple }} -p rev-zero-core -p rev-zero-replicad --features rev-zero-core/replicad --lib --example run --example moves --example scripts
+        run: cargo +1.98 build --locked --release --manifest-path core/Cargo.toml --target ${{ matrix.triple }} -p rev-zero-core -p rev-zero-replicad --features rev-zero-core/replicad --lib ${{ matrix.examples }}
       - name: Run models in the simulator
         if: matrix.target == 'simulator'
         run: |
@@ -96,6 +99,8 @@ jobs:
           xcrun simctl spawn "$device" "$run" "${models[@]}"
           scripts="$PWD/core/target/${{ matrix.triple }}/release/examples/scripts"
           xcrun simctl spawn "$device" "$scripts" "$PWD/core/examples/study-scripts"
+          xcrun simctl spawn "$device" "$PWD/core/target/${{ matrix.triple }}/release/examples/mends"
+          xcrun simctl spawn "$device" "$PWD/core/target/${{ matrix.triple }}/release/examples/tried"
           # How fast every surface moves with every slider, held against builds of their own.
           moves="$PWD/core/target/${{ matrix.triple }}/release/examples/moves"
           sliders=()

@@ -4,24 +4,24 @@
 //! curve. This module owns the numbers. Each finding names the part, says where it is and what the
 //! likely cause is, because a bare "2 bodies" sends a language model guessing.
 //!
-//! Everything is measured on the fused model, the one an export would write.
+//! It is measured on the fused model, the one an export would write, or on its parts and what they touch
+//! ([`crate::contact`]), which is much quicker and says the same of sizes and bodies.
 //!
 //! A kernel hands over plain triangles and names ([`Measured`]), so every kernel is checked the same way.
 
 use std::collections::{HashMap, HashSet};
 use std::fmt;
-use std::ops::Range;
 
-use crate::protocol::{Design, Verdict};
+use crate::protocol::{Design, Verdict, design_is_judged};
 use crate::{machining, printing};
 use crate::source::{Parameter, ParameterControl, ParameterOverride};
 
-/// Above this, fusing and measuring would hold a phone up for too long.
+/// Above this, fusing would hold a phone up for too long.
 pub(crate) const MAXIMUM_TRIANGLES: usize = 400_000;
 /// Slider positions tried at the end of a turn.
 const MAXIMUM_TRIALS: usize = 24;
 /// Bodies and parts described one by one before the rest are only counted.
-const MAXIMUM_ROWS: usize = 24;
+pub(crate) const MAXIMUM_ROWS: usize = 24;
 /// Troubles in making it that are named for one model.
 const MOST_TROUBLES: usize = 8;
 /// Points closer than this are one point.
@@ -98,18 +98,77 @@ impl fmt::Display for Place {
 /// One part, where it stands in the model.
 pub(crate) struct MeasuredPart {
     pub place: Place,
+    pub min: Point,
+    pub max: Point,
+    /// The bodies of [`Whole`] it is in.
+    pub bodies: Vec<usize>,
+}
+
+/// One part before it was fused with the others.
+pub(crate) struct LoosePart {
+    pub place: Place,
     pub points: Vec<Point>,
-    /// Its vertices in the whole, when the kernel set the parts side by side and fused nothing.
-    pub own: Option<Range<usize>>,
     /// Its triangles over `points`, when it is made as a part of its own and the whole joins what only touches.
     pub tris: Option<Vec<[u32; 3]>>,
+}
+
+/// Whose trouble it is: of a body of [`Whole`], or of one part.
+pub(crate) enum Of {
+    Body(usize),
+    Part(usize),
+}
+
+/// What the parts are together.
+pub(crate) struct Whole {
+    /// Hollows are bodies with a volume below 0.
+    pub bodies: Vec<Body>,
+    /// Edges that do not close, and the box around them.
+    pub open: Option<(usize, Point, Point)>,
+    /// What would go wrong when it is made in the way that was asked about.
+    pub making: Vec<(Of, String)>,
+    /// Somebody asked about that, and there was too much to look at.
+    pub is_unjudged: bool,
+    /// Pairs of bodies that there was no room to compare.
+    pub unknown: usize,
+    /// Volumes are those of the parts added up, so what two of them share counts twice.
+    pub is_sum: bool,
+}
+
+/// The model as a surface, for what is claimed about it.
+pub(crate) struct Claimed {
+    pub mesh: Surface,
+    /// The name of each part, and the bodies of `mesh` it is in, as [`pieces`] numbers them.
+    pub parts: Vec<(String, Vec<usize>)>,
+    /// Each part has bodies of its own, with its hollows, because nothing was fused.
+    pub is_assembly: bool,
+}
+
+/// How much is asked of a measurement.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Depth {
+    /// Sizes, bodies and faults. It costs about as much as what changed since the last time.
+    Quick,
+    /// Also how much material it is, and what would go wrong when it is made by the design. All parts are fused for that.
+    Full(Option<Design>),
+    /// The surface of the whole model, to check claims against.
+    Claims,
+}
+
+impl Depth {
+    /// The way of making it that it is judged for.
+    pub fn judged(self) -> Option<Design> {
+        match self {
+            Self::Quick | Self::Claims => None,
+            Self::Full(design) => design.filter(|design| design_is_judged(*design)),
+        }
+    }
 }
 
 /// Two parts that are in the same place.
 pub(crate) struct Clash {
     pub parts: [String; 2],
-    /// What they share, in cubic millimetres, and the box around it.
-    pub volume: f64,
+    /// What they share in cubic millimetres, unless they are too detailed for that, and the box around it.
+    pub volume: Option<f64>,
     pub min: Point,
     pub max: Point,
 }
@@ -118,8 +177,12 @@ pub(crate) struct Clash {
 #[derive(Default)]
 pub(crate) struct Measured {
     pub parts: Vec<MeasuredPart>,
-    /// The model in one piece, points welded within [`CONTACT`]. `None` when there was too much to fuse.
-    pub fused: Option<Surface>,
+    /// `None` when there was too much of it.
+    pub whole: Option<Whole>,
+    /// The parts are apart by themselves, and only stand beside each other.
+    pub is_assembly: bool,
+    /// The surface itself, when it was asked for with [`Depth::Claims`] and there is not too much of it.
+    pub claimed: Option<Claimed>,
     /// Statements that make a shape with nothing in it.
     pub empty: Vec<Place>,
     /// Cuts that remove nothing.
@@ -136,12 +199,82 @@ pub(crate) struct Measured {
 
 /// A connected piece of the fused surface.
 pub(crate) struct Body {
-    min: Point,
-    max: Point,
+    pub min: Point,
+    pub max: Point,
     pub volume: f64,
     /// Volume-weighted sum of tetrahedron centres; divide by `volume` for the centre of mass.
-    moment: Point,
-    parts: Vec<usize>,
+    pub moment: Point,
+    /// What it stands on, seen from above.
+    pub low: Vec<[f64; 2]>,
+    pub parts: Vec<usize>,
+}
+
+/// Within this of its lowest point a body stands on the ground.
+pub(crate) const STANDS: f64 = 0.05;
+
+impl Measured {
+    /// Puts parts and the one surface that they make together. Every part is in the bodies that have a corner of it.
+    pub fn fused(mut self, parts: Vec<LoosePart>, mesh: &Surface, depth: Depth) -> Self {
+        let cell = |p: &Point| p.map(|c| (c * 1_000.0).round() as i64);
+        let mut places: HashMap<[i64; 3], usize> = HashMap::new();
+        let open = open_edges(mesh);
+        let (mut all, owner) = pieces(mesh);
+        places.reserve(mesh.verts.len());
+        for (vertex, id) in mesh.verts.iter().zip(&owner).filter(|(_, id)| **id != usize::MAX) {
+            places.insert(cell(vertex), *id);
+            if vertex[2] - all[*id].min[2] < STANDS {
+                all[*id].low.push([vertex[0], vertex[1]]);
+            }
+        }
+        let judged = depth.judged().filter(|_| open.is_none());
+        // Parts that touch are one body in the whole, but for these each is made by itself.
+        let is_apart = matches!(judged, Some(Design::Resin | Design::Machining)) && parts.iter().all(|part| part.tris.is_some());
+        let mut making = Vec::new();
+        for LoosePart { place, points, tris } in parts {
+            let Some(first) = points.first() else { continue };
+            let (mut min, mut max) = (*first, *first);
+            for p in &points {
+                for axis in 0..3 {
+                    min[axis] = min[axis].min(p[axis]);
+                    max[axis] = max[axis].max(p[axis]);
+                }
+            }
+            let mut bodies: Vec<usize> = points.iter().filter_map(|p| places.get(&cell(p)).copied()).collect();
+            bodies.sort_unstable();
+            bodies.dedup();
+            if bodies.is_empty() {
+                // All of its corners are inside other parts, as with a rod between two walls.
+                let holds = |b: &Body| (0..3).all(|a| b.min[a] <= min[a] + 1e-3 && b.max[a] >= max[a] - 1e-3);
+                bodies.extend(
+                    (0..all.len()).filter(|i| holds(&all[*i])).min_by(|a, b| all[*a].volume.total_cmp(&all[*b].volume)),
+                );
+            }
+            if let Some((design, tris)) = judged.zip(tris).filter(|_| is_apart && making.len() < MOST_TROUBLES) {
+                let mesh = Surface { verts: points, tris };
+                let (bodies, owner) = pieces(&mesh);
+                let is_bought = is_standard(&place.name);
+                let found = troubles(design, &mesh, &owner, &bodies, |_| is_bought);
+                making.extend(found.into_iter().map(|(_, text)| (Of::Part(self.parts.len()), text)));
+                making.truncate(MOST_TROUBLES);
+            }
+            self.parts.push(MeasuredPart { place, min, max, bodies });
+        }
+        if let Some(design) = judged.filter(|_| !is_apart) {
+            let is_bought = |id: usize| {
+                let mut own = self.parts.iter().filter(|part| part.bodies.contains(&id)).peekable();
+                own.peek().is_some() && own.all(|part| is_standard(&part.place.name))
+            };
+            let found = troubles(design, mesh, &owner, &all, is_bought);
+            making.extend(found.into_iter().map(|(body, text)| (Of::Body(body), text)));
+        }
+        if depth == Depth::Claims {
+            let parts = self.parts.iter().map(|part| (part.place.name.clone(), part.bodies.clone())).collect();
+            let mesh = Surface { verts: mesh.verts.clone(), tris: mesh.tris.clone() };
+            self.claimed = Some(Claimed { mesh, parts, is_assembly: false });
+        }
+        self.whole = Some(Whole { bodies: all, open, making, is_unjudged: false, unknown: 0, is_sum: false });
+        self
+    }
 }
 
 impl Inspection {
@@ -210,7 +343,7 @@ pub(crate) fn pieces(mesh: &Surface) -> (Vec<Body>, Vec<usize>) {
         let root = find(&mut parent, t[0]);
         let id = *ids.entry(root).or_insert_with(|| {
             let corner = mesh.verts[t[0] as usize];
-            bodies.push(Body { min: corner, max: corner, volume: 0.0, moment: [0.0; 3], parts: Vec::new() });
+            bodies.push(Body { min: corner, max: corner, volume: 0.0, moment: [0.0; 3], low: Vec::new(), parts: Vec::new() });
             bodies.len() - 1
         });
         let [a, b, c] = t.map(|v| mesh.verts[v as usize]);
@@ -228,100 +361,6 @@ pub(crate) fn pieces(mesh: &Surface) -> (Vec<Body>, Vec<usize>) {
         }
     }
     (bodies, owner)
-}
-
-/// The pieces of the whole that each part is, or is joined into.
-fn pieces_of_parts(mesh: &Surface, bodies: &[Body], owner: &[usize], parts: &[MeasuredPart]) -> Vec<Vec<usize>> {
-    let cell = |p: &Point| p.map(|c| (c * 1_000.0).round() as i64);
-    let mut places: HashMap<[i64; 3], usize> = HashMap::with_capacity(mesh.verts.len());
-    for (vertex, id) in mesh.verts.iter().zip(owner).filter(|(_, id)| **id != usize::MAX) {
-        places.insert(cell(vertex), *id);
-    }
-    let one = |part: &MeasuredPart| {
-        let mut touched: Vec<usize> = match part.own.clone().and_then(|own| owner.get(own)) {
-            Some(own) => own.iter().copied().filter(|id| *id != usize::MAX).collect(),
-            None => part.points.iter().filter_map(|p| places.get(&cell(p)).copied()).collect(),
-        };
-        touched.sort_unstable();
-        touched.dedup();
-        if touched.is_empty() {
-            // All of its corners are inside other parts, as with a rod between two walls.
-            let end = |of: fn(f64, f64) -> f64, axis: usize| part.points.iter().map(|p| p[axis]).reduce(of).unwrap_or_default();
-            let holds = |b: &Body| (0..3).all(|a| b.min[a] <= end(f64::min, a) + 1e-3 && b.max[a] >= end(f64::max, a) - 1e-3);
-            touched.extend((0..bodies.len()).filter(|i| holds(&bodies[*i])).min_by(|a, b| bodies[*a].volume.total_cmp(&bodies[*b].volume)));
-        }
-        touched
-    };
-    parts.iter().map(one).collect()
-}
-
-/// The names under which the parts are spoken of. A part with nothing in it has none.
-fn part_names(measured: &Measured) -> Vec<String> {
-    let mut names: Vec<String> = measured.parts.iter().map(|part| part.place.name.clone()).collect();
-    let is_there = |index: usize| !measured.parts[index].points.is_empty();
-    number_repeats(names.iter_mut().enumerate().filter(|(index, _)| is_there(*index)).map(|(_, name)| name), " ");
-    names
-}
-
-/// The surfaces of two parts, each with all that is joined to it, or why there is no such pair.
-pub(crate) fn two_parts(measured: &Measured, asked: [&str; 2]) -> Result<[Surface; 2], String> {
-    let mesh = measured.fused.as_ref().ok_or("The model has too much detail to be checked")?;
-    let names = part_names(measured);
-    // One of several by its number, or all that go by one name.
-    let places = |asked: &str| {
-        let asked = asked.trim();
-        let find = |is_it: &dyn Fn(usize) -> bool| -> Vec<usize> {
-            (0..names.len()).filter(|index| !measured.parts[*index].points.is_empty() && is_it(*index)).collect()
-        };
-        let found = [
-            find(&|index| names[index] == asked),
-            find(&|index| measured.parts[index].place.name == asked),
-            find(&|index| names[index].eq_ignore_ascii_case(asked)),
-        ];
-        found.into_iter().find(|found| !found.is_empty()).ok_or_else(|| {
-            let known: Vec<&str> = names.iter().take(MAXIMUM_ROWS).map(String::as_str).collect();
-            format!("There is no part called “{asked}”. The parts are: {}", known.join(", "))
-        })
-    };
-    let [one, other] = [places(asked[0])?, places(asked[1])?];
-    if one.iter().any(|part| other.contains(part)) {
-        return Err("Both are the same part".to_owned());
-    }
-    let (bodies, owner) = pieces(mesh);
-    let parts = pieces_of_parts(mesh, &bodies, &owner, &measured.parts);
-    // A hollow goes with the piece it is in. What is joined to its wall is joined to that piece.
-    let surface = |id: usize| Surface {
-        verts: mesh.verts.clone(),
-        tris: mesh.tris.iter().filter(|tri| owner[tri[0] as usize] == id).copied().collect(),
-    };
-    let is_whole = |part: &usize| measured.parts[*part].own.is_some();
-    let hollows: Vec<usize> = if one.iter().chain(&other).all(is_whole) { Vec::new() } else { (0..bodies.len()).filter(|id| bodies[*id].volume <= 0.0).collect() };
-    let mut around: HashMap<usize, usize> = HashMap::new();
-    if !hollows.is_empty() {
-        let mut solids: Vec<usize> = (0..bodies.len()).filter(|id| bodies[*id].volume > 0.0).collect();
-        solids.sort_by(|a, b| bodies[*a].volume.total_cmp(&bodies[*b].volume));
-        let corner: HashMap<usize, Point> = mesh.tris.iter().map(|tri| (owner[tri[0] as usize], mesh.verts[tri[0] as usize])).collect();
-        for id in solids {
-            let within = |inner: &Body, outer: &Body| (0..3).all(|axis| outer.min[axis] <= inner.min[axis] && inner.max[axis] <= outer.max[axis]);
-            let left: Vec<usize> = hollows.iter().copied().filter(|hollow| !around.contains_key(hollow) && within(&bodies[*hollow], &bodies[id])).collect();
-            if !left.is_empty() {
-                let own = surface(id);
-                around.extend(left.into_iter().filter(|hollow| crate::claims::is_around(&own, corner[hollow])).map(|hollow| (hollow, id)));
-            }
-        }
-    }
-    let sides = [one, other].map(|side| {
-        let mut ids: HashSet<usize> = side.iter().flat_map(|part| parts[*part].iter()).map(|id| around.get(id).copied().unwrap_or(*id)).collect();
-        ids.extend(around.iter().filter(|(_, outer)| ids.contains(outer)).map(|(hollow, _)| *hollow).collect::<Vec<_>>());
-        ids
-    });
-    if !sides[0].is_disjoint(&sides[1]) {
-        return Err("The two are joined into one piece, so there is no gap between them".to_owned());
-    }
-    Ok(sides.map(|side| Surface {
-        verts: mesh.verts.clone(),
-        tris: mesh.tris.iter().filter(|tri| side.contains(&owner[tri[0] as usize])).copied().collect(),
-    }))
 }
 
 /// The box around edges that do not close, if any.
@@ -402,30 +441,20 @@ fn gap(a: &Body, b: &Body) -> (f64, String) {
 }
 
 /// Compare the finished model with what is always wanted and with what was expected.
-pub(crate) fn inspect(measured: Measured, expected: Option<&Expectation>, design: Option<Design>) -> Inspection {
+pub(crate) fn inspect(measured: Measured, expected: Option<&Expectation>) -> Inspection {
     let mut findings = Vec::new();
     let mut note = |weight, text: String, plain: &str| findings.push(Finding { weight, text, plain: plain.to_owned() });
 
     let mut inspected: Vec<InspectedPart> = measured
         .parts
         .iter()
-        .filter_map(|part| {
-            let first = *part.points.first()?;
-            let (mut min, mut max) = (first, first);
-            for p in &part.points {
-                for axis in 0..3 {
-                    min[axis] = min[axis].min(p[axis]);
-                    max[axis] = max[axis].max(p[axis]);
-                }
-            }
-            Some(InspectedPart {
-                name: part.place.name.clone(),
-                line: part.place.line,
-                min: min.to_vec(),
-                max: max.to_vec(),
-                source_start: part.place.span.map(|s| s.0),
-                source_end: part.place.span.map(|s| s.1),
-            })
+        .map(|part| InspectedPart {
+            name: part.place.name.clone(),
+            line: part.place.line,
+            min: part.min.to_vec(),
+            max: part.max.to_vec(),
+            source_start: part.place.span.map(|s| s.0),
+            source_end: part.place.span.map(|s| s.1),
         })
         .collect();
     number_repeats(inspected.iter_mut().map(|part| &mut part.name), " ");
@@ -441,11 +470,7 @@ pub(crate) fn inspect(measured: Measured, expected: Option<&Expectation>, design
         note(Verdict::Broken, "The model builds but contains no shape.".to_owned(), "There is nothing to show yet.");
         return Inspection::new(findings, inspected, 0, String::new());
     }
-    let Some(mesh) = measured.fused else {
-        let text = format!(
-            "NOT CHECKED: more than {MAXIMUM_TRIANGLES} triangles are too many to measure on a phone. Lower $fn, or widen a lattice's step, if you can."
-        );
-        note(Verdict::Doubtful, text, "It is too detailed to be checked on this phone.");
+    let Some(Whole { mut bodies, open, making, is_unjudged, unknown, is_sum }) = measured.whole else {
         return Inspection::new(findings, inspected, 0, String::new());
     };
     if measured.is_flat {
@@ -462,7 +487,7 @@ pub(crate) fn inspect(measured: Measured, expected: Option<&Expectation>, design
             "Part of the shape could not be built correctly.",
         );
     }
-    if let Some((count, min, max)) = open_edges(&mesh).filter(|_| !measured.is_flat) {
+    if let Some((count, min, max)) = open.filter(|_| !measured.is_flat) {
         note(
             Verdict::Broken,
             format!(
@@ -489,9 +514,9 @@ pub(crate) fn inspect(measured: Measured, expected: Option<&Expectation>, design
         note(
             Verdict::Doubtful,
             format!(
-                "{a} and {b} run into each other: they share {} mm³ between ({}) and ({}). Parts may touch, but not be in \
+                "{a} and {b} run into each other: they share {} between ({}) and ({}). Parts may touch, but not be in \
                  the same place.",
-                number(clash.volume),
+                clash.volume.map_or_else(|| "space".to_owned(), |volume| format!("about {} mm³", number(volume))),
                 triple(clash.min),
                 triple(clash.max)
             ),
@@ -504,11 +529,20 @@ pub(crate) fn inspect(measured: Measured, expected: Option<&Expectation>, design
         note(Verdict::Sound, text, "");
     }
 
+    if unknown > 0 {
+        let text = format!("NOT CHECKED: whether {unknown} pairs of parts touch, so there may be fewer separate bodies.");
+        note(Verdict::Sound, text, "Not all of it was checked, because it is too detailed.");
+    }
+
+    if is_unjudged {
+        let text = "NOT CHECKED: what would go wrong when it is made, because it is too detailed for that.".to_owned();
+        note(Verdict::Sound, text, "Not all of it was checked, because it is too detailed.");
+    }
+
     // Bodies: what would come apart in the hand.
-    let (mut bodies, owner) = pieces(&mesh);
-    for (index, touched) in pieces_of_parts(&mesh, &bodies, &owner, &measured.parts).into_iter().enumerate() {
-        for id in touched {
-            bodies[id].parts.push(index);
+    for (index, part) in measured.parts.iter().enumerate() {
+        for id in &part.bodies {
+            bodies[*id].parts.push(index);
         }
     }
     let names = |body: &Body| {
@@ -518,34 +552,11 @@ pub(crate) fn inspect(measured: Measured, expected: Option<&Expectation>, design
         let list = if names.is_empty() { "a loose piece".to_owned() } else { names.join(" + ") };
         if more > 0 { format!("{list} and {more} more") } else { list }
     };
-    let is_assembly = measured.parts.iter().any(|part| part.own.is_some());
-    let is_apart = measured.parts.iter().all(|part| part.tris.is_some());
-    let mut making: Vec<String> = Vec::new();
-    match design {
-        Some(design @ (Design::Resin | Design::Machining)) if is_apart => {
-            // Parts that touch are one body in the whole, but each is made by itself.
-            for (part, known) in measured.parts.into_iter().zip(&inspected) {
-                let mesh = Surface { verts: part.points, tris: part.tris.unwrap_or_default() };
-                let (bodies, owner) = pieces(&mesh);
-                let is_bought = is_standard(&part.place.name);
-                let troubles = one_by_one(design, &mesh, &owner, &bodies, |_| is_bought);
-                making.extend(troubles.into_iter().map(|(_, text)| format!("{} {text}", known.name)));
-            }
-            making.truncate(MOST_TROUBLES);
-        }
-        Some(design @ (Design::Printing | Design::Resin | Design::Machining)) => {
-            let is_bought = |id: usize| {
-                let parts = &bodies[id].parts;
-                !parts.is_empty() && parts.iter().all(|part| is_standard(&inspected[*part].name))
-            };
-            let troubles = match design {
-                Design::Printing => printing::troubles(&mesh, &owner, &bodies),
-                _ => one_by_one(design, &mesh, &owner, &bodies, is_bought),
-            };
-            making.extend(troubles.into_iter().map(|(body, text)| format!("{} {text}", names(&bodies[body]))));
-        }
-        Some(Design::Realistic | Design::SheetMetal) | None => {}
-    }
+    let making = making.into_iter().map(|(of, text)| match of {
+        Of::Body(body) => format!("{} {text}", names(&bodies[body])),
+        Of::Part(part) => format!("{} {text}", inspected[part].name),
+    });
+    let making: Vec<String> = making.collect();
     let (mut solids, hollows): (Vec<Body>, Vec<Body>) = bodies.into_iter().partition(|b| b.volume > 0.0);
     if solids.is_empty() && !measured.is_flat {
         note(
@@ -557,8 +568,7 @@ pub(crate) fn inspect(measured: Measured, expected: Option<&Expectation>, design
     }
     solids.sort_by(|a, b| b.volume.total_cmp(&a.volume).then(a.min[0].total_cmp(&b.min[0])));
 
-    let mut min = mesh.verts.first().copied().unwrap_or_default();
-    let mut max = min;
+    let (mut min, mut max) = solids.first().map_or(([0.0; 3], [0.0; 3]), |body| (body.min, body.max));
     for body in &solids {
         for axis in 0..3 {
             min[axis] = min[axis].min(body.min[axis]);
@@ -638,8 +648,8 @@ pub(crate) fn inspect(measured: Measured, expected: Option<&Expectation>, design
         note(Verdict::Sound, format!("The lowest point is {} mm {place} the ground (Z = 0).", number(min[2].abs())), "");
     }
     // Parts set side by side hold each other up, which nothing here can see.
-    for body in solids.iter().filter(|_| !is_assembly) {
-        if body.min[2] - min[2] > 0.05 {
+    for body in solids.iter().filter(|_| !measured.is_assembly) {
+        if body.min[2] - min[2] > STANDS {
             // A lid over its box or a pot over its saucer has something under it.
             let is_under = |other: &Body| {
                 other.min[2] < body.min[2] && (0..2).all(|a| other.min[a] < body.max[a] && body.min[a] < other.max[a])
@@ -650,14 +660,8 @@ pub(crate) fn inspect(measured: Measured, expected: Option<&Expectation>, design
             }
             continue;
         }
-        let support: Vec<[f64; 2]> = mesh
-            .verts
-            .iter()
-            .filter(|v| v[2] - body.min[2] < 0.05 && (0..2).all(|a| v[a] >= body.min[a] && v[a] <= body.max[a]))
-            .map(|v| [v[0], v[1]])
-            .collect();
         let center = body.moment.map(|c| c / body.volume);
-        if let Some(distance) = overhang([center[0], center[1]], support) {
+        if let Some(distance) = overhang([center[0], center[1]], body.low.clone()) {
             let text = if distance > 0.0 {
                 format!("its centre of mass is {} mm outside its footprint", number(distance))
             } else {
@@ -673,12 +677,13 @@ pub(crate) fn inspect(measured: Measured, expected: Option<&Expectation>, design
     let mut rows = vec![format!("Separate bodies: {}, largest first.", solids.len())];
     for body in solids.iter().take(MAXIMUM_ROWS) {
         rows.push(format!(
-            "- {}: {} mm, from ({}) to ({}), {} cm³",
+            "- {}: {} mm, from ({}) to ({}), {} cm³{}",
             names(body),
             size(body.min, body.max).map(number).join(" × "),
             triple(body.min),
             triple(body.max),
-            number(body.volume / 1_000.0)
+            number(body.volume / 1_000.0),
+            if is_sum && body.parts.len() > 1 { " in its parts" } else { "" }
         ));
     }
     if solids.len() > MAXIMUM_ROWS {
@@ -687,17 +692,29 @@ pub(crate) fn inspect(measured: Measured, expected: Option<&Expectation>, design
     let count = solids.len() as u32;
     // A hollow is wound inwards, so its volume is negative.
     let volume = solids.iter().chain(&hollows).map(|body| body.volume).sum();
-    Inspection { volume: Some(volume), making, ..Inspection::new(findings, inspected, count, rows.join("\n")) }
+    Inspection { volume: (!is_sum).then_some(volume), making, ..Inspection::new(findings, inspected, count, rows.join("\n")) }
 }
 
-/// What would go wrong with each body when it is printed in resin or cut from a block.
-fn one_by_one(design: Design, mesh: &Surface, owner: &[usize], bodies: &[Body], is_bought: impl Fn(usize) -> bool) -> Vec<(usize, String)> {
-    if design == Design::Resin {
-        return sealed(bodies, "Liquid resin stays in there and breaks the print later. Give it two holes of 3 mm or wider, or make it solid.");
+/// What would go wrong with each body when it is made by the design. `is_bought` passes over screws and the like.
+pub(crate) fn troubles(
+    design: Design,
+    mesh: &Surface,
+    owner: &[usize],
+    bodies: &[Body],
+    is_bought: impl Fn(usize) -> bool,
+) -> Vec<(usize, String)> {
+    match design {
+        Design::Printing => printing::troubles(mesh, owner, bodies),
+        Design::Resin => {
+            sealed(bodies, "Liquid resin stays in there and breaks the print later. Give it two holes of 3 mm or wider, or make it solid.")
+        }
+        Design::Machining => {
+            let mut found = sealed(bodies, "No cutter gets in there. Make it in two parts, or fill it.");
+            found.extend(machining::troubles(mesh, owner, bodies, is_bought));
+            found
+        }
+        Design::Realistic | Design::SheetMetal => Vec::new(),
     }
-    let mut found = sealed(bodies, "No cutter gets in there. Make it in two parts, or fill it.");
-    found.extend(machining::troubles(mesh, owner, bodies, is_bought));
-    found
 }
 
 /// Hollows that nothing leads into. Each is a surface of its own, wound inwards, in the smallest body around it.
@@ -717,7 +734,7 @@ fn sealed(bodies: &[Body], advice: &str) -> Vec<(usize, String)> {
 }
 
 /// Whether a part's name says that it is bought and not made, as the names in `workshop/hardware` do.
-fn is_standard(name: &str) -> bool {
+pub(crate) fn is_standard(name: &str) -> bool {
     const BOUGHT: [&str; 9] = ["screw", "bolt", "nut", "washer", "bearing", "insert", "o-ring", "spring", "magnet"];
     let name = name.to_lowercase();
     // The last word says what it is: a bearing block is no bearing. Sizes and numbers say nothing.

@@ -2,6 +2,7 @@
 #include "kernel.h"
 #include "bind.hpp"
 #include "gaps.hpp"
+#include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_BuilderAlgo.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBuilderAPI_Copy.hxx>
@@ -18,7 +19,9 @@
 #include <Poly_Triangulation.hxx>
 #include <STEPControl_Controller.hxx>
 #include <STEPControl_Writer.hxx>
+#include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
+#include <TopTools_IndexedMapOfShape.hxx>
 #include <TopoDS_Iterator.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Face.hxx>
@@ -26,11 +29,6 @@
 #include <cmath>
 #include <mutex>
 #include <sstream>
-#ifdef __APPLE__
-#include <malloc/malloc.h>
-#else
-#include <malloc.h>
-#endif
 
 using namespace js;
 
@@ -43,7 +41,7 @@ struct RzEngine {
   Runtime runtime;
   JSContextGroupRef group = JSContextGroupCreate();
   JSStringRef library;
-  size_t kept = 0;
+  size_t most = size_t(256) << 20;
 };
 struct RzShape { Ref<State> state; };
 struct Piece { RzShape shape; gp_Trsf move; };
@@ -53,7 +51,7 @@ struct RzPlan {
   std::vector<Part> parts; std::vector<std::string> echoes;
   int looks = 0;
 };
-struct RzMesh { RzError error = RzFine; std::string message; std::vector<double> points; std::vector<uint32_t> triangles, faces; };
+struct RzMesh { RzError error = RzFine; std::string message; std::vector<double> points; std::vector<uint32_t> triangles, faces; std::vector<uint8_t> flat; };
 struct RzCorners { RzError error = RzFine; std::string message; Corners found; };
 struct RzGaps { RzError error = RzFine; std::string message; std::vector<double> found; };
 
@@ -61,28 +59,16 @@ struct RzFile { RzError error = RzFine; std::string message, text; };
 
 static RzText view(const std::string& s) { return {s.data(), s.size()}; }
 static std::string copy(RzText t) { return std::string(t.at, t.length); }
-static size_t inUse() {
-#ifdef __APPLE__
-  // Only where geometry lives. Asking every zone also walks JavaScript's own heap.
-  malloc_statistics_t s; malloc_zone_statistics(malloc_default_zone(), &s); return s.size_in_use;
-#else
-  auto m = mallinfo2(); return m.uordblks + m.hblkhd;
-#endif
-}
-
 // The bindings are shared by every engine, so one call runs at a time.
 struct Turn {
   static std::recursive_mutex& lock() { static std::recursive_mutex m; return m; }
   std::lock_guard<std::recursive_mutex> held{lock()};
-  RzEngine* engine; size_t before = 0;
+  RzEngine* engine;
   Turn(RzEngine* e, RzStop stop) : engine(e) {
     static bool once = (declare(), true); (void)once;
-    runtime() = &e->runtime; e->runtime.asked = stop.asked; e->runtime.who = stop.who; before = inUse();
+    runtime() = &e->runtime; e->runtime.asked = stop.asked; e->runtime.who = stop.who;
   }
-  ~Turn() {
-    size_t now = inUse(); engine->kept = engine->kept + now > before ? engine->kept + now - before : 0;
-    engine->runtime.asked = nullptr; runtime() = nullptr;
-  }
+  ~Turn() { engine->runtime.asked = nullptr; runtime() = nullptr; }
 };
 
 static JSObjectRef object(Ctx c, Val v) { return JSValueIsObject(c, v) ? const_cast<JSObjectRef>(v) : nullptr; }
@@ -114,6 +100,15 @@ static Val onSpend(Ctx c, JSObjectRef f, JSObjectRef, size_t, const Val*, Val* e
 // the triangles of that one serve for them all.
 static const TopoDS_Shape* shapeIn(const Ref<State>& s) {
   return s && s->value && s->type->is(&classOf<TopoDS_Shape>()) ? static_cast<TopoDS_Shape*>(cast(s->value.get(), s->type, &classOf<TopoDS_Shape>())) : nullptr;
+}
+size_t js::bulk(const std::vector<Ref<State>>& made) {
+  TopTools_IndexedMapOfShape all;
+  for (auto& s : made) {
+    const TopoDS_Shape* shape = shapeIn(s);
+    if (!shape && s->value && s->type == &classOf<BatchResult>()) shape = &static_cast<BatchResult*>(s->value.get())->shape;
+    if (shape && !shape->IsNull()) TopExp::MapShapes(*shape, all);
+  }
+  return static_cast<size_t>(all.Extent()) * 140;
 }
 static bool isSame(const TopoDS_Shape& a, const TopoDS_Shape& b) { return a.IsPartner(b) && a.Orientation() == b.Orientation(); }
 // One step back from `at.shape`, or false where it was made.
@@ -267,6 +262,8 @@ static void mesh(RzMesh& out, const RzShape* const* shapes, size_t count, double
     if (t.IsNull()) continue;
     uint32_t base = static_cast<uint32_t>(out.points.size() / 3) - 1; gp_Trsf move = at.Transformation();
     for (int i = 1; i <= t->NbNodes(); i++) { gp_Pnt p = t->Node(i).Transformed(move); out.points.insert(out.points.end(), {p.X(), p.Y(), p.Z()}); }
+    const uint8_t isFlat = BRepAdaptor_Surface(face, false).GetType() == GeomAbs_Plane;
+    out.flat.insert(out.flat.end(), static_cast<size_t>(t->NbTriangles()), isFlat);
     bool flip = (face.Orientation() == TopAbs_REVERSED) != move.IsNegative();
     for (int i = 1; i <= t->NbTriangles(); i++) { int a, b, c; t->Triangle(i).Get(a, b, c); if (flip) std::swap(b, c); out.triangles.insert(out.triangles.end(), {base + a, base + b, base + c}); }
     out.faces.resize(out.triangles.size() / 3, number);
@@ -307,17 +304,17 @@ template <class T, class F> static T* tried(RzEngine* e, RzStop stop, F work) {
 extern "C" {
 RzEngine* rz_open(RzText library) { auto* e = new RzEngine; e->library = JSStringCreateWithUTF8CString(copy(library).c_str()); return e; }
 void rz_close(RzEngine* e) { { Turn t(e, {}); e->runtime.memory.steps.clear(); JSStringRelease(e->library); JSContextGroupRelease(e->group); } delete e; }
-size_t rz_kept(RzEngine* e) { std::lock_guard<std::recursive_mutex> l(Turn::lock()); return e->kept; }
-void rz_trim(RzEngine* e, size_t bytes) {
-  for (int keep : {1, 0}) { if (bytes && rz_kept(e) <= bytes) return; Turn t(e, {}); e->runtime.memory.finish(keep); }
-}
+size_t rz_kept(RzEngine* e) { std::lock_guard<std::recursive_mutex> l(Turn::lock()); return *e->runtime.memory.kept; }
+void rz_trim(RzEngine* e, size_t bytes) { Turn t(e, {}); if (bytes) e->most = bytes; e->runtime.memory.forget(bytes); }
 RzPlan* rz_run(RzEngine* e, const RzModule* modules, size_t count, RzText entry, RzText values, RzText font, bool flat, RzStop stop) {
   auto* p = new RzPlan; Turn t(e, stop);
   e->runtime.ranShort = false;
   try { execute(e, p, modules, count, entry, values, font, flat); }
   catch (const std::bad_alloc&) { p->error = RzMemory; p->message = "Out of memory"; p->parts.clear(); }
   catch (const std::exception& x) { p->error = RzFailed; p->message = x.what(); p->parts.clear(); }
-  e->runtime.memory.finish(2);
+  e->runtime.memory.finish();
+  // A model of many files is held to its room after each of them.
+  e->runtime.memory.forget(e->most);
   return p;
 }
 RzError rz_plan_error(const RzPlan* p, RzText* m, RzText* t) { *m = view(p->message); *t = view(p->trace); return p->error; }
@@ -366,6 +363,7 @@ RzMesh* rz_mesh(RzEngine* e, const RzShape* const* shapes, size_t count, double 
 RzError rz_mesh_error(const RzMesh* m, RzText* t) { *t = view(m->message); return m->error; }
 const double* rz_mesh_points(const RzMesh* m, size_t* n) { *n = m->points.size() / 3; return m->points.data(); }
 const uint32_t* rz_mesh_triangles(const RzMesh* m, size_t* n) { *n = m->triangles.size() / 3; return m->triangles.data(); }
+const uint8_t* rz_mesh_flat(const RzMesh* m) { return m->flat.data(); }
 const uint32_t* rz_mesh_faces(const RzMesh* m) { return m->faces.data(); }
 void rz_mesh_free(RzMesh* m) { delete m; }
 RzCorners* rz_corners(RzEngine* e, const RzShape* shape, const double* points, const uint32_t* triangles, const uint32_t* faces, size_t count, RzStop stop) {

@@ -13,7 +13,7 @@ enum RzError : uint32_t { RzFine = 0, RzFailed = 1, RzStopped = 2, RzMemory = 3 
 
 RzEngine* rz_open(RzText library);
 void rz_close(RzEngine*);
-// Bytes kept between runs, roughly. `rz_trim` lets go of the oldest until `bytes` are left.
+// Bytes kept between runs, roughly. `rz_trim` lets go of what is worth least until `bytes` are left.
 size_t rz_kept(RzEngine*);
 void rz_trim(RzEngine*, size_t bytes);
 
@@ -49,6 +49,8 @@ RzMesh* rz_mesh(RzEngine*, const RzShape* const* shapes, size_t count, double to
 RzError rz_mesh_error(const RzMesh*, RzText* message);
 const double* rz_mesh_points(const RzMesh*, size_t* count);
 const uint32_t* rz_mesh_triangles(const RzMesh*, size_t* count);
+// For each triangle 1 if its face is flat, so that the triangle is part of the true surface.
+const uint8_t* rz_mesh_flat(const RzMesh*);
 // For each triangle the number of its face, as a `TopExp_Explorer` counts them from 0. A face without triangles counts.
 const uint32_t* rz_mesh_faces(const RzMesh*);
 void rz_mesh_free(RzMesh*);

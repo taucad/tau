@@ -25,6 +25,8 @@ mod circuit;
 mod claims;
 mod codec;
 mod command;
+mod common;
+mod contact;
 mod cubes;
 /// Charge, current, magnets and circuits (D396).
 pub mod electric;

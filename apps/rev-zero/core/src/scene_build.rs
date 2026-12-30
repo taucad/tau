@@ -24,7 +24,7 @@ use crate::engine::{
     EngineError, ExportFormat, Finish as PartFinish, Handle, MAXIMUM_PARTS, Picture as PartPicture, on_deep_stack,
     planner,
 };
-use crate::inspect::{self, Expectation, Inspection};
+use crate::inspect::{self, Depth, Expectation, Inspection};
 use crate::kernel::{Identity, Input, KeyHasher, Plan, Shape as BuiltShape, ShapeKey, Stop};
 use crate::matrix::Matrix;
 use crate::parts::DisplayMode;
@@ -830,14 +830,17 @@ impl SceneEngine {
         Ok(controls)
     }
 
-    /// Measures an item's model as it would be exported, and says what looks wrong with it.
+    /// Measures an item's model as it would be exported, and says what looks wrong with it. `joined` as in
+    /// [`crate::Engine::inspect`].
     pub fn inspect(
         &self,
         reading: &Arc<dyn Reading>,
         item: Item,
         expected: Option<&Expectation>,
         design: Option<Design>,
+        joined: bool,
     ) -> Result<Inspection, EngineError> {
+        let depth = if joined { Depth::Full(design) } else { Depth::Quick };
         let looked = look(self, &Version { engine: self, reading }, &Key::Item(item));
         let Some(Body::Item(look)) = looked.as_ref().and_then(|looked| looked.value.body.as_deref()) else {
             return Err(EngineError::Internal { reason: TOO_DEEP.to_owned() });
@@ -847,10 +850,21 @@ impl SceneEngine {
         }
         let measured = self.reads_files(reading, |files| {
             let input = Input { path: &look.file, files, overrides: &look.values, planner: &self.planner };
-            self.planner.kernel(&look.file)?.measure(&input, inspect::MAXIMUM_TRIANGLES, &self.stop)
+            self.planner.kernel(&look.file)?.measure(&input, depth, &self.stop)
         });
         self.planner.end_build();
-        Ok(inspect::inspect(measured?, expected, design))
+        self.planner.trim(usize::try_from(self.cache_bytes.saturating_sub(self.in_memory())).unwrap_or(usize::MAX));
+        Ok(inspect::inspect(measured?, expected))
+    }
+
+    /// Runs a question about a model of a version ([`crate::kernel::Kernel::ask`]).
+    pub fn ask(&self, reading: &Arc<dyn Reading>, question: &str, about: &str, values: &[ParameterOverride]) -> Result<Vec<String>, EngineError> {
+        let answer = self.reads_files(reading, |files| {
+            let input = Input { path: question, files, overrides: values, planner: &self.planner };
+            self.planner.kernel(about)?.ask(&input, about, &self.stop)
+        });
+        self.planner.end_build();
+        answer
     }
 
     /// Proves or refuses claims about an item's model ([`crate::Engine::check_claims`]).

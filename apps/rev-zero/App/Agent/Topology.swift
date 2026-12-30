@@ -127,6 +127,7 @@ extension AgentTool {
         case .checkClaims: .checkClaims
         case .lookAtModel: .lookAtModel
         case .tryModel: .tryModel
+        case .askModel: .askModel
         case .history: .history
         case .undo: .undo
         case .show: .show

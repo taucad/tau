@@ -5,9 +5,10 @@
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use super::{Study, StudyBody, StudyElectric, StudyFault, StudyFlow, StudyHeat, StudyKind, StudyModel, StudyOutcome, equation::equation, kind_row, seepage::seepage, study_problems};
+use super::{Study, StudyBody, StudyFault, StudyFlow, StudyHeat, StudyKind, StudyModel, StudyOutcome, equation::equation, kind_row, seepage::seepage, study_problems};
 use crate::PartMesh;
 use crate::analysis::{Cpu, Stop};
+use super::StudyElectric;
 
 /// A placed part of the drawing.
 #[derive(uniffi::Record, Clone, Debug, PartialEq)]

@@ -83,10 +83,10 @@ pub enum StudyCause {
     Warmth,
     Amperes,
     Stream,
-    /// What an equation of one's own gets here.
-    Source,
     /// Which way a magnet's north looks.
     Magnet,
+    /// What an equation of one's own gets here.
+    Source,
 }
 
 /// How many numbers something takes, and what they are.
@@ -138,13 +138,13 @@ pub(crate) const CAUSES: &[Row<StudyCause>] = &[
     row(StudyCause::Warmth, "warmth", &["W"], "heat that goes in here; on a part by its name, or on all of it, it is made inside"),
     row(StudyCause::Amperes, "current", &["A"], "current that goes in here"),
     towards(StudyCause::Stream, "stream", &["m/s", "m/s", "m/s"], "fluid that comes in here, or at the part from far away"),
-    row(StudyCause::Source, "source", &["×"], "how much of what your equation moves goes in here"),
     towards(
         StudyCause::Magnet,
         "magnet",
         &["×", "×", "×"],
         "the way that the north of this magnet looks, on a part by its name; how strong it is comes from its material",
     ),
+    row(StudyCause::Source, "source", &["×"], "how much of what your equation moves goes in here"),
 ];
 
 /// Something a study can put a limit on.
@@ -469,5 +469,5 @@ const _: () = {
     // A name that is one more than the last row would read past the table.
     assert!(StudyKind::Equation as usize + 1 == KINDS.len());
     assert!(StudyHold::Starts as usize + 1 == HOLDS.len());
-    assert!(StudyCause::Magnet as usize + 1 == CAUSES.len());
+    assert!(StudyCause::Source as usize + 1 == CAUSES.len());
 };

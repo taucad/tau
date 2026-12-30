@@ -1,12 +1,11 @@
 # Flake inbox
 
-Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-30T00:16:14.127Z. Do not edit: the next run rewrites it.
+Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-30T00:24:26.534Z. Do not edit: the next run rewrites it.
 
-## Quarantined (17 of 20)
+## Quarantined (16 of 20)
 
 | Test | File | Owner issue | Class | Owner | Expires |
 | --- | --- | --- | --- | --- | --- |
-| `src/revisions.feed.test.ts > the disk host’s change feed (E1) > should call an in-place write dirty after the file was replaced by rename` | `packages/host/quarantine.json` | [taucad/tau-brain#357](https://github.com/taucad/tau-brain/issues/357) | unreproduced | rifont | 2026-12-30 (0 d) |
 | `src/revision-effects.test.ts > opening before large objects arrive > fills a placeholder an ignored attributes file would untrack, as the capture and the look read it` | `packages/revisions/quarantine.json` | [taucad/tau-brain#385](https://github.com/taucad/tau-brain/issues/385) | unreproduced | rifont | 2026-12-31 (1 d) |
 | `src/runtime-child-render.integration.test.ts > daemon runtime child per agent root (from source) > renders an export and a project STEP on send on its image runtime, beside the root runtime child (R9)` | `packages/host/quarantine.json` | [taucad/tau-brain#383](https://github.com/taucad/tau-brain/issues/383) | unreproduced | rifont | 2026-12-31 (1 d) |
 | `src/project-open-first-paint.spec.ts > opens a project without a page-wide editor splash, a blank workspace, or CDN editor assets` | `apps/ui-e2e/quarantine.json` | [taucad/tau-brain#349](https://github.com/taucad/tau-brain/issues/349) | timing-budget | rifont | 2027-01-05 (6 d) |

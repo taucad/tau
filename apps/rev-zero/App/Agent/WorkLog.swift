@@ -90,8 +90,12 @@ nonisolated struct WorkLog: Codable, Hashable, Sendable {
     mutating func checked(since start: Date, _ check: ModelCheck) {
         let isSound = check.verdict == .sound
         guard !isSound || Date.now.timeIntervalSince(start) >= 0.5 else { return }
+        // Nothing is wrong with the shape itself.
+        if check.text.isEmpty, !check.open.isEmpty {
+            return steps.append(WorkStep(words: "Went through the checks, and not all pass", detail: check.open, start: start, end: .now))
+        }
         steps.append(WorkStep(
-            words: isSound ? "Checked the model" : "Checked the model and found a fault", detail: isSound ? nil : check.plain,
+            words: isSound ? "Checked the model" : "Checked the model and found a fault", detail: isSound ? nil : check.problem,
             start: start, end: .now, failed: isSound ? nil : true
         ))
     }
@@ -161,6 +165,7 @@ extension AgentTool {
         case .measureModel: "Measured the model"
         case .lookAtModel: "Looked at the model"
         case .tryModel: "Tried the model"
+        case .runChecks: "Ran the checks"
         case .history: "Went through the history"
         case .undo: "Took back a change"
         case .show: "Moved to another view"
@@ -176,7 +181,7 @@ extension AgentTool {
     var showsCode: Bool {
         switch self {
         case .writeModel, .writeExactModel, .editModel, .setParameters: true
-        case .writeAssembly, .writeFeatures, .placeBeside, .changeThing, .history, .undo, .lookUpLibrary, .readModel, .measureModel, .lookAtModel, .tryModel, .createProject, .openProject, .renameProject, .pinProject, .show, .setAppearance, .setChoices, .setInstructions, .writeReport, .shareReport: false
+        case .writeAssembly, .writeFeatures, .placeBeside, .changeThing, .history, .undo, .lookUpLibrary, .readModel, .measureModel, .lookAtModel, .tryModel, .runChecks, .createProject, .openProject, .renameProject, .pinProject, .show, .setAppearance, .setChoices, .setInstructions, .writeReport, .shareReport: false
         }
     }
 
@@ -200,6 +205,7 @@ extension AgentTool {
         case .readModel: input["file"]?.string
         case .measureModel: input["part"]?.string
         case .lookAtModel, .tryModel: input["expecting"]?.string
+        case .runChecks: input["checks"]?.array?.compactMap(\.string).joined(separator: ", ")
         case .writeReport: input["title"]?.string
         // What they did says it all.
         case .createProject, .openProject, .renameProject, .pinProject, .writeFeatures, .undo, .show, .setAppearance, .setChoices, .setInstructions, .shareReport: nil

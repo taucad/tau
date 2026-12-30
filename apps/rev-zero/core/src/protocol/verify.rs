@@ -8,7 +8,7 @@
 //!
 //! `N` is a name: 16 bytes in the app, a small number in the proofs.
 
-use super::StudyMet;
+use super::{StudyMet, Verdict};
 
 /// How a test stands for the model as it is now. That one is running is no state: until it is done, this holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -213,4 +213,55 @@ pub fn turn_tests(changed: bool, count: TestCount, quick: u32, sent_back: u32) -
         _ if sent_back < MOST_SENT_BACK => TurnTests::SendBack,
         _ => TurnTests::EndOpen,
     }
+}
+
+/// Whether a part is the work of this turn: a test of it reads something else now than when the turn began, or was not asked
+/// then. `tests` holds what each test read then, `None` when there was no such test, and what it reads now. A part that nobody
+/// touched stands as it stood, and another thread may be at work on it.
+pub fn is_touched<N: PartialEq>(tests: &[(Option<N>, N)]) -> bool {
+    let mut place = 0;
+    while place < tests.len() {
+        if tests[place].0.as_ref() != Some(&tests[place].1) {
+            return true;
+        }
+        place += 1;
+    }
+    false
+}
+
+/// What [`turn_tests`] means for the check that ends a turn (`turns.rs`), which counts how often the assistant is sent back.
+/// `None` while quick tests are to be waited for. `waited` says that they were: they are waited for once, so that one that
+/// never answers counts as open and holds nobody up.
+pub fn tests_verdict(changed: bool, count: TestCount, quick: u32, waited: bool) -> Option<Verdict> {
+    match turn_tests(changed, count, if waited { 0 } else { quick }, 0) {
+        TurnTests::Wait => None,
+        TurnTests::End => Some(Verdict::Sound),
+        // Whether it is sent back once more is the turn's to say.
+        TurnTests::SendBack | TurnTests::EndOpen => Some(Verdict::Broken),
+    }
+}
+
+/// The shape and the tests are looked at in one check, and the worse of the two counts.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn worse_verdict(shape: Verdict, tests: Verdict) -> Verdict {
+    match (shape, tests) {
+        (Verdict::Broken, _) | (_, Verdict::Broken) => Verdict::Broken,
+        (Verdict::Unchecked, _) | (_, Verdict::Unchecked) => Verdict::Unchecked,
+        (Verdict::Doubtful, _) | (_, Verdict::Doubtful) => Verdict::Doubtful,
+        (Verdict::Sound, Verdict::Sound) => Verdict::Sound,
+    }
+}
+
+/// Whether the model is looked at again before the turn ends, because tests have run. What the last check found may be put
+/// right by that, without a change of the model. When nothing was found or changed, there is nothing to look at again.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn tests_reopen(verdict: Verdict) -> bool {
+    verdict != Verdict::Sound
+}
+
+/// Longest that quick tests are waited for, in seconds. After a change the assistant goes on either way, and a test that was
+/// not done is told as such. At the end of a turn one that takes longer counts as open.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn tests_wait(is_end: bool) -> u32 {
+    if is_end { 20 } else { 3 }
 }

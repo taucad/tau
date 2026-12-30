@@ -176,3 +176,81 @@ fn a_turn_ends_and_never_hides_an_open_test() {
         assert!(matches!(end, TurnTests::End | TurnTests::EndOpen));
     }
 }
+
+fn any_verdict() -> Verdict {
+    match kani::any::<u8>() {
+        0 => Verdict::Unchecked,
+        1 => Verdict::Sound,
+        2 => Verdict::Doubtful,
+        _ => Verdict::Broken,
+    }
+}
+
+fn any_turn() -> TurnState {
+    TurnState { failures: kani::any(), repairs: kani::any(), verdict: any_verdict(), told: kani::any() }
+}
+
+/// The check at the end of a turn does what `turn_tests` says, with one count for the shape and the tests: it sends back, ends
+/// or ends open in the same cases. So what is proved of that rule holds for the turn that the app runs.
+#[kani::proof]
+fn the_turn_follows_the_rule_for_tests() {
+    let (state, changed, count): (TurnState, bool, TestCount) = (any_turn(), kani::any(), any_count());
+    let verdict = tests_verdict(changed, count, 0, kani::any()).unwrap();
+    let step = turn_checked(state, worse_verdict(Verdict::Sound, verdict), false);
+    assert!(step.decision == match turn_tests(changed, count, 0, state.repairs) {
+        TurnTests::End => TurnDecision::Finish,
+        TurnTests::SendBack => TurnDecision::Repair,
+        TurnTests::EndOpen => TurnDecision::FinishFlawed,
+        TurnTests::Wait => unreachable!(),
+    });
+}
+
+/// Whatever is found of the shape, a turn that changed the model never ends as if all were well while a test is open, also
+/// not when the assistant says once more that it is done.
+#[kani::proof]
+fn no_finding_of_the_shape_hides_an_open_test() {
+    let (count, quick, waited): (TestCount, u32, bool) = (any_count(), kani::any(), kani::any());
+    let shape = any_verdict();
+    if let Some(tests) = tests_verdict(true, count, quick, waited) {
+        let both = worse_verdict(shape, tests);
+        assert!(both == shape || both == tests);
+        let step = turn_checked(any_turn(), both, false);
+        if step.decision == TurnDecision::Finish || turn_step(step.next, false, false).decision == TurnDecision::Finish {
+            assert!(matches!(standing(count), PartStanding::Complete | PartStanding::PassedSoFar));
+            assert!(shape == Verdict::Sound || shape == Verdict::Doubtful);
+        }
+    }
+}
+
+/// Quick tests are waited for once. After that there is a verdict, also when one of them never answered, and then it is open.
+#[kani::proof]
+fn nobody_waits_twice_for_a_test() {
+    let (changed, count, quick): (bool, TestCount, u32) = (kani::any(), any_count(), kani::any());
+    assert!(tests_verdict(changed, count, quick, true).is_some());
+    assert!(tests_verdict(changed, count, quick, false).is_none() == (changed && quick > 0));
+    if changed && (count.not_run > 0 || count.outdated > 0) {
+        assert!(tests_verdict(changed, count, quick, true) == Some(Verdict::Broken));
+    }
+}
+
+/// Tests that ran are looked at before the turn ends, so one that passes now is not told as open, and one that fails now is
+/// not passed over. It gives no more room to be sent back in.
+#[kani::proof]
+fn tests_that_ran_are_looked_at() {
+    let state = any_turn();
+    let next = turn_tool_result(state, false, tests_reopen(state.verdict));
+    let step = turn_step(next, false, false);
+    assert!(step.decision == if state.verdict == Verdict::Sound { TurnDecision::Finish } else { TurnDecision::Check });
+    assert!(step.next.repairs == state.repairs);
+}
+
+/// A part is left out of a turn only when each of its tests was there before and reads the same. Up to four tests.
+#[kani::proof]
+#[kani::unwind(6)]
+fn only_an_untouched_part_is_left_out() {
+    let all: [(Option<u8>, u8); TESTS] = [kani::any(), kani::any(), kani::any(), kani::any()];
+    let many: usize = kani::any();
+    kani::assume(many <= TESTS);
+    let tests = &all[..many];
+    assert!(is_touched(tests) == tests.iter().any(|(then, now)| *then != Some(*now)));
+}

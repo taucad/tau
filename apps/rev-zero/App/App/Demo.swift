@@ -270,6 +270,7 @@ enum Demo {
                 return print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
             }
             if view.hasPrefix("trial") { return try await DemoTrial.run(view, in: app) }
+            if view == "passing" { return try await DemoPassing.run(in: app) }
             if view.hasPrefix("analysis") { return try await DemoCheck.run(view, in: app) }
             if view.hasPrefix("device-models") { return try await showDeviceModels(in: app) }
             if view == "check" { return try await check(in: app) }

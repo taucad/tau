@@ -35,3 +35,19 @@ The easiest way to pass is to drop the test, so the assistant cannot. The list g
 ## D556: The assistant works until the tests pass, or says what is open
 
 When it wants to end a turn that changed the model, quick tests are waited for. If a test fails or is open it is told and goes on, three times at most. Then the turn ends and names what does not pass. Kani proves that no such turn ends as if all were well, and that every one ends.
+
+## D568: The shape and the tests are one check, with one count
+
+The turn had a check of its shape already, which sends the assistant back three times at most (`turns.rs`). The tests join it: the worse of the two verdicts counts, and there is one count of three and not two. Threads and workers end by the same rule, with nothing new in the tree of agents. Kani proves that the turn the app runs does what `turn_tests` says in every state, and that nothing found of the shape hides an open test. `cargo run --example passing` plays 1,500 turns of an assistant that does as it likes.
+
+- **Only the parts that a turn touched are its work**: one of their tests reads something else than when the turn began. Another thread may be at work on the rest, and what somebody else left open is not corrected by whoever comes next. One that leads others answers for the whole.
+- **Quick tests are waited for once**, 20 seconds at the end of a turn and 3 after a change. One that never answers counts as not run. So nobody waits for ever, and it is not passed over either.
+- **Tests that ran are looked at before the turn ends**, though the model is the same, or a heavy test that passes now would be told as open.
+
+## D569: Quick tests answer with the change, and heavy ones run once at the end
+
+The result of every tool that changes the model says how the tests of the changed parts stand, with the quick ones run. So the assistant corrects with many fast answers. Heavy ones run when it calls `run_checks`, and it is told to leave them until no other test fails. A test with an answer for the model as it is runs for nobody (D553). Copies of a part share a test, so it runs once and is told once. The tool is offered only where the app has tests to run.
+
+## D570: What stays open is said by the app
+
+When a turn ends with something open, the app names it under the assistant's words, whatever the assistant says: up to three tests by name for each way of being open. It never says that a part is safe. The assistant is told that a limit or a load which the person gave stays as it is. That is an instruction and not a rule: the project does not record yet who set a limit.

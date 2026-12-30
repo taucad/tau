@@ -374,6 +374,18 @@ said() {
         && grep -Eq '^asked: pulled: IT GOES at [0-9.]+ N on “Phone, 6\.1 inch”, up\.' "$log" \
         && grep -q '^asked: a wrong name: failed, .*Nothing that moves by itself is called' "$log"
       ;;
+    # The assistant is sent back until what it changed passes, three times at most, and a turn that ends open says what is open.
+    passing)
+      grep '^passing: ' "$log" || true
+      for line in 'corrected: ends well, left 0, ran made 2, made 5, holds 5, made 8, holds 8' \
+        'stubborn: This does not pass: “Thick enough to make”. This has not been checked since the last change: “Holds a full row of books”., left 0, ran ' \
+        'hopeless: This has not been checked since the last change: “Holds a full row of books”., left 1, ran made 1, made 4, made 6' \
+        'only asked: ends well, left 0, ran ' \
+        'silent: This has not been checked since the last change: “Thick enough to make”, “Holds a full row of books”., left 0, ran ' \
+        'with a worker: ends well, ran made 9, holds 9'; do
+        grep -Fxq "passing: $line" "$log" || { echo "passing: not said: $line"; return 1; }
+      done
+      ;;
     # The value under a finger is the one of the result, another model has none of its colours, and nothing is left behind.
     analysis)
       grep '^analysis: ' "$log" || true
@@ -496,7 +508,7 @@ if wants phone; then
   views light working-list
 fi
 if wants work; then
-  views light assembly assembly-parameters assembly-parts assembly-copies assembly-shared alone alone-parts alone-copy alone-script engine-parts chess-parts chess-copies chess-steps quadcopter-parts arm arm-moved arm-parameters arm-broken arm-hand trial trial-pulled trial-stopped trial-asked analysis analysis-offered analysis-bending analysis-cut analysis-heat analysis-flow analysis-results analysis-slideshow analysis-again box box-shared vase-shared link link-refused link-private repository
+  views light assembly assembly-parameters assembly-parts assembly-copies assembly-shared alone alone-parts alone-copy alone-script engine-parts chess-parts chess-copies chess-steps quadcopter-parts arm arm-moved arm-parameters arm-broken arm-hand trial trial-pulled trial-stopped trial-asked passing analysis analysis-offered analysis-bending analysis-cut analysis-heat analysis-flow analysis-results analysis-slideshow analysis-again box box-shared vase-shared link link-refused link-private repository
   # Copies of a part are one row with their number, from an assembly and from a script.
   grep -Fq 'Parts: Cap × 2, Bolt × 8, Housing, Core.' "$out/assembly-parts-light.log" || failed=1
   # Every part of it says what it is made of, so its weight has no reservation (D338).

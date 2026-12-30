@@ -1177,7 +1177,7 @@ final class AgentSession {
                 progress = "Thinking"
                 continue
             case .finishFlawed:
-                problem = "One thing is still not right. \(check.plain)"
+                problem = check.problem
                 return
             case .repair:
                 messages.append(answer.message)
@@ -1203,7 +1203,7 @@ final class AgentSession {
                     continue
                 }
                 let tool = AgentTool(rawValue: call.name)
-                if let team, let tool, !AgentTool.offered(to: .coordinator, in: team).contains(tool) {
+                if let team, let tool, !AgentTool.offered(to: .coordinator, in: team, tests: app.tests != nil).contains(tool) {
                     results.append(ToolResult.failure(Denial.notPermitted.words).message(for: call))
                     state = turnToolResult(state: state, failed: true, changed: false)
                     continue
@@ -1218,7 +1218,8 @@ final class AgentSession {
                 if self.document != nil { view = work.view }
                 let changed = self.document != nil && self.document?.id == before.project && work.changes != before.changes
                 if changed { lastWords.hasChanged = true }
-                state = turnToolResult(state: state, failed: result.failed, changed: changed)
+                // Tests that ran may have put right what the last check found.
+                state = turnToolResult(state: state, failed: result.failed, changed: changed || result.ranTests && testsReopen(verdict: state.verdict))
                 var picture: UUID?
                 if let image = result.image, let id = self.document?.id { picture = await app.store.keep(picture: image, of: id) }
                 if let tool { note { $0.finish(call: call.id, as: result.failed ? "\(tool.progress) did not work" : tool.done, failed: result.failed, picture: picture, sight: result.sight) } }
@@ -1356,7 +1357,7 @@ final class AgentSession {
             return try await app.reply(to: ask, from: pick, pack, in: self) { [weak self] text in self?.write(text) }
         }
         let canSee = app.models.canSee(pick.model)
-        let tools = AgentTool.offered(to: .coordinator, in: team ?? AgentTopology.solo.rules, sees: canSee)
+        let tools = AgentTool.offered(to: .coordinator, in: team ?? AgentTopology.solo.rules, sees: canSee, tests: app.tests != nil)
         if let team {
             return try await send(
                 Self.with(added, messages), to: pick, as: system(pack, words(for: .coordinator, in: team, pack), for: tools),
@@ -1433,7 +1434,7 @@ final class AgentSession {
         }
         #endif
         let pack = app.content.pack
-        let tools = AgentTool.offered(to: member.role, in: topology, sees: app.models.canSee(member.pick.model), others: team?.hasOthers == true)
+        let tools = AgentTool.offered(to: member.role, in: topology, sees: app.models.canSee(member.pick.model), others: team?.hasOthers == true, tests: app.tests != nil)
         if member.added == nil { member.added = await context(of: self.document?.project).blocks }
         let words = words(for: member.role, in: topology, pack)
         return try await send(

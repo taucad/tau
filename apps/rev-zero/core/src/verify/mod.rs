@@ -4,5 +4,7 @@
 //! keeps the results on the disk and hands the rules what they ask for.
 
 mod record;
+mod tell;
 
 pub use record::*;
+pub use tell::*;

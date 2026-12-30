@@ -206,6 +206,10 @@ jobs:
       - name: Test nothing twice
         working-directory: apps/rev-zero/core
         run: cargo run --release --example checklist
+      # A played assistant ends its turns with tests that fail, are due or never answer.
+      - name: End every turn, and never quietly with a test open
+        working-directory: apps/rev-zero/core
+        run: cargo run --release --example passing
       # Air and water: pipes, posts, a box in the wind, warm air, a breaking dam and propellers, against formulas and published measurements.
       - name: Compare flows with known answers
         working-directory: apps/rev-zero/core

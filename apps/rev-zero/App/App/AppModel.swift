@@ -109,6 +109,8 @@ final class AppModel {
     private(set) var reportChanges = 0
     /// Where reports are shown to others. A demo has its own.
     @ObservationIgnored lazy var artifactPlace: any ArtifactPlace = TauCloud(account: account)
+    /// The tests of the models. Without it a turn ends as soon as the shape is sound.
+    @ObservationIgnored var tests: (any TestBench)?
     /// What a long hold has picked up.
     private(set) var peek: Peek?
     @ObservationIgnored let places = ProjectPlaces()

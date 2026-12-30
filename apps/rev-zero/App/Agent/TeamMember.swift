@@ -62,6 +62,8 @@ final class TeamMember: Identifiable {
     /// What the last check found, until its model has read it.
     @ObservationIgnored var finding: ModelCheck?
     @ObservationIgnored var plain = ""
+    /// Somebody it started has changed the model in this turn.
+    @ObservationIgnored var hasChangedBelow = false
     @ObservationIgnored var work = TurnWork(base: 0, seen: [:])
     /// The last thing its model said in this turn.
     @ObservationIgnored var said = ""
@@ -83,6 +85,7 @@ final class TeamMember: Identifiable {
         (messages, answer, results, running) = ([], nil, [:], [:])
         (finding, plain, said, asking, failure, added) = (nil, "", "", nil, nil, nil)
         (work, lastWords) = (TurnWork(base: 0, seen: [:], own: work.own), LastWords())
+        hasChangedBelow = false
     }
 }
 

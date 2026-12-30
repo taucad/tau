@@ -71,9 +71,9 @@ struct ModelView: ViewOfSystem {
 
     /// How much of the height a model may have: as much as the view is wide, and in a low view no more than the rows of
     /// buttons above and below leave.
-    static func shape(of size: CGSize) -> CGFloat {
+    static func shape(of size: CGSize, beside rest: CGFloat = restInset) -> CGFloat {
         let height = max(size.height, 1)
-        return min(size.width / height, max(1 - 2 * restInset / height, 0.4))
+        return min(size.width / height, max(1 - 2 * rest / height, 0.4))
     }
 
     /// Where a square picture of a model lies exactly over the model, when the viewer has just opened in a part of the
@@ -144,6 +144,14 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
     var isPictured = false {
         didSet { if isPictured != oldValue { wake() } }
     }
+    /// One of several that are compared: nothing is picked or worked by hand, and no controls float over it.
+    var isOnlyTurned = false
+    /// What is framed in place of the model itself, so that all that are compared have one scale.
+    var box: (low: SIMD3<Float>, high: SIMD3<Float>)? {
+        didSet { if hasFramed, box?.low != oldValue?.low || box?.high != oldValue?.high { frameModel(animated: true) } }
+    }
+    /// Told where the view goes while a hand moves it, for those that go along.
+    var onLead: ((Camera) -> Void)?
     var isWidened: Bool { rise == goalRise && lift == goalLift }
     /// From as near as a picture of the model is taken, a camera that slides would see another side of it.
     private var goalLift: Float { isPictured ? 1 : 0 }
@@ -363,7 +371,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
     }
 
     private var aspect: Float { Float(bounds.width / max(bounds.height, 1)) }
-    private var shape: Float { Float(ModelView.shape(of: bounds.size)) }
+    private var shape: Float { Float(ModelView.shape(of: bounds.size, beside: isOnlyTurned ? 0 : ModelView.restInset)) }
 
     /// How much of the height a part shown alone may have: what the row of buttons at the top and a panel leave.
     private func fit(over inset: CGFloat) -> Float {
@@ -388,12 +396,23 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
 
     private func frameModel(animated: Bool) {
         let bounds = newest?.build.bounds
-        let low = bounds.flatMap { SIMD3<Float>($0.min) } ?? drawing.low, high = bounds.flatMap { SIMD3<Float>($0.max) } ?? drawing.high
+        let low = box?.low ?? bounds.flatMap { SIMD3<Float>($0.min) } ?? drawing.low, high = box?.high ?? bounds.flatMap { SIMD3<Float>($0.max) } ?? drawing.high
         goal = shownCamera.framing(low: low, high: high, aspect: newest?.excerpt == nil ? shape : fit(over: bottomInset))
         if !animated { (shownCamera, rise, lift) = (goal, goalRise, goalLift) }
         hasFramed = self.bounds.width > 0
         wake()
     }
+
+    /// Go where another one that is compared with this goes. A hand on this one, or none, decides over what still spins.
+    func follow(_ camera: Camera) {
+        guard !isTouched else { return }
+        spin = .zero
+        goal = camera
+        wake()
+    }
+
+    /// Begin where the others are.
+    func begin(like camera: Camera) { (shownCamera, goal) = (camera, camera) }
 
     /// Draw every frame until the camera rests.
     private func wake() {
@@ -431,7 +450,9 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
             goal.orbit(by: spin * elapsed)
             spin *= exp(-4 * elapsed)
             if length(spin) < 0.02 { spin = .zero }
+            onLead?(goal)
         }
+        if isTouched { onLead?(goal) }
         shownCamera = shownCamera.isClose(to: goal) ? goal : shownCamera.moved(towards: goal, by: 1 - exp(-18 * elapsed))
         follow(trial?.frame(of: scene?.id, after: passed))
         rise = abs(goalRise - rise) < 0.002 ? goalRise : rise + (goalRise - rise) * (1 - exp(-12 * elapsed))
@@ -496,7 +517,9 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
     }
 
     func fitModel() {
-        if !drawing.isEmpty { frameModel(animated: true) }
+        guard !drawing.isEmpty else { return }
+        frameModel(animated: true)
+        onLead?(goal)
     }
 
     /// A finger or the main button lands. The system counts those that follow each other closely.
@@ -526,7 +549,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
             return
         }
         // A tap would meet the half that is not drawn.
-        guard sight?.cut == nil else { return }
+        guard sight?.cut == nil, !isOnlyTurned else { return }
         let ray = ray(at: point)
         let hit = scene?.nearest(origin: ray.origin, direction: ray.direction, tried: tried)?.instance
         #if os(iOS)
@@ -720,6 +743,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
         UIAccessibilityCustomAction(name: name) { [weak self] _ in
             guard let self else { return false }
             goal.orbit(by: angle)
+            onLead?(goal)
             wake()
             return true
         }
@@ -790,7 +814,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
         }
         guard recognizer is UILongPressGestureRecognizer else { return super.gestureRecognizerShouldBegin(recognizer) }
         // The sliders of the joints wait while the trial moves them.
-        guard tried == nil else { return false }
+        guard tried == nil, !isOnlyTurned else { return false }
         return takeHold(at: recognizer.location(in: self))
     }
 
@@ -846,6 +870,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
         NSAccessibilityCustomAction(name: name) { [weak self] in
             guard let self else { return false }
             goal.orbit(by: angle)
+            onLead?(goal)
             wake()
             return true
         }
@@ -870,7 +895,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
             return
         }
         // The sliders of the joints wait while the trial moves them.
-        guard tried == nil else { return }
+        guard tried == nil, !isOnlyTurned else { return }
         holding = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(0.2)) } catch { return }
             guard let self, let grab, grab.moved < 3, takeHold(at: point) else { return }
@@ -899,6 +924,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
         case .zoom: goal.zoom(by: pointerZoom(distance: Float(-by.y), isSmooth: true))
         case .work: drag(to: point)
         }
+        onLead?(goal)
         wake()
     }
 
@@ -939,6 +965,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
         let act = pointerScroll(isSmooth: event.hasPreciseScrollingDeltas, keys: keys(of: event))
         if act == .zoom {
             goal.zoom(by: pointerZoom(distance: Float(by.y), isSmooth: event.hasPreciseScrollingDeltas))
+            onLead?(goal)
             wake()
         } else {
             // A step of a wheel is a few points.
@@ -950,6 +977,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
     override func magnify(with event: NSEvent) {
         spin = .zero
         goal.zoom(by: Float(1 + event.magnification))
+        onLead?(goal)
         wake()
     }
 

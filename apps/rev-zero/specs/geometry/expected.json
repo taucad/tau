@@ -16,7 +16,8 @@
       "Mesh",
       "Assembly",
       "ShapeCases",
-      "Air"
+      "Air",
+      "Moves"
     ],
     "axioms": ["propext", "Quot.sound", "Classical.choice"],
     "oracle": ""

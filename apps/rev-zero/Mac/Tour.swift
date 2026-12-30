@@ -102,6 +102,8 @@ enum Tour {
         .surface(.talk)
         .padding(Theme.pad)
         .frame(width: 380)
+        // The window is as high as its rows, also where the words take two lines.
+        .fixedSize(horizontal: false, vertical: true)
         .background(Theme.canvas)
         .environment(app)
         let window = NSWindow(contentViewController: NSHostingController(rootView: rows))

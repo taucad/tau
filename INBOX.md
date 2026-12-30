@@ -1,6 +1,6 @@
 # Flake inbox
 
-Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-30T00:45:09.097Z. Do not edit: the next run rewrites it.
+Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-30T00:48:41.815Z. Do not edit: the next run rewrites it.
 
 ## Quarantined (17 of 20)
 
@@ -31,7 +31,6 @@ Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `qua
 | `desktop-terminal › src/terminal-concern.conformance.test.ts > terminal concern conformance > T04: Ctrl-Z stops the foreground job and fg resumes it (job control)` | in the never-quarantine set (formal model): it keeps gating (testing policy § 16.4) | none yet |
 | `revisions › src/object-store/object-store.integrity.test.ts > a pack whose index is whole but whose bytes are not (W2 PR review) > heals a pack refused for a bad index when the same pack arrives agai…` | in the never-quarantine set (data integrity): it keeps gating (testing policy § 16.4) | none yet |
 | `desktop-services-host › src/services-host.terminal.conformance.test.ts > desktop terminal conformance > T04: Ctrl-Z stops the foreground job and fg resumes it (job control)` | in the never-quarantine set (formal model): it keeps gating (testing policy § 16.4) | none yet |
-| `host › src/revisions.privacy.test.ts > no machine identity enters a commit > keeps the OS login name and environment addresses out of every object a native host writes` | in the never-quarantine set (security boundary): it keeps gating (testing policy § 16.4) | none yet |
 | `ui › app/hooks/attachment-image.browser.test.ts > composer image conversion through the attachment worker > should start no worker for a canonical image, one for the first image to convert, and none …` | the workspace holds 20 entries, the most it may: the quarantine debt is full | none yet |
 | `viewer › src/graphics/svg/svg-viewer.test.tsx > SvgViewer electrical document (I4) > renders the picture and leaves the document absent for a 20 MiB block, with one warning` | the workspace holds 20 entries, the most it may: the quarantine debt is full | none yet |
 
@@ -73,10 +72,10 @@ A test whose first attempt failed in its last 20 executions running fails; the r
 | `desktop-e2e › src/two-client.spec.ts > backup by default and one library > should keep an opted-out project on this device across a reload` | 63 | 2026-12-09 | 2026-12-16 (overdue) |
 | `desktop-e2e › src/two-client.spec.ts > a project on the browser client > should open a system skill link as read-only on desktop` | 61 | 2026-12-09 | 2026-12-16 (overdue) |
 | `ui-e2e › src/mobile-shell.spec.ts > gives the sheet grabber a 44px target that covers no header control nor the viewer bar at 390×844` | 83 | 2026-12-11 | 2026-12-18 (overdue) |
-| `desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should converge Make a separate project chosen in one client in the other, with no second hold` | 299 | 2026-12-14 | 2026-12-21 (overdue) |
-| `desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should hold the copy in both clients when each opens it, and sync it from neither` | 299 | 2026-12-14 | 2026-12-21 (overdue) |
-| `desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should honour Keep in sync chosen in one client in the other` | 299 | 2026-12-14 | 2026-12-21 (overdue) |
-| `ui-e2e › src/usage-offline.spec.ts > Offline usage contract > should keep the session and the usage payload out of CacheStorage` | 271 | 2026-12-15 | 2026-12-22 (overdue) |
+| `desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should converge Make a separate project chosen in one client in the other, with no second hold` | 300 | 2026-12-14 | 2026-12-21 (overdue) |
+| `desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should hold the copy in both clients when each opens it, and sync it from neither` | 300 | 2026-12-14 | 2026-12-21 (overdue) |
+| `desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should honour Keep in sync chosen in one client in the other` | 300 | 2026-12-14 | 2026-12-21 (overdue) |
+| `ui-e2e › src/usage-offline.spec.ts > Offline usage contract > should keep the session and the usage payload out of CacheStorage` | 272 | 2026-12-15 | 2026-12-22 (overdue) |
 | `ui-e2e › src/remote-host.spec.ts > remote host browser transport > renders through the production runtime host and both relayed WebSocket routes` | 57 | 2026-12-16 | 2026-12-23 (overdue) |
 | `desktop-e2e › src/sync-refusals.spec.ts > a free-tier owner (W8) > should include 1 GB of Tau Cloud, connect, and read the figure on both clients after a reopen` | 38 | 2026-12-20 | 2026-12-27 (overdue) |
 | `desktop-e2e › src/sync-refusals.spec.ts > a free-tier owner (W8) > should refuse a non-LFS push over the allowance on the wire and on the desktop as quota` | 38 | 2026-12-20 | 2026-12-27 (overdue) |
@@ -103,7 +102,7 @@ A test whose first attempt failed in its last 20 executions running fails; the r
 | `viewer › src/graphics/three/transparent-surface-ao.browser.test.tsx > should leave blended surfaces out of ambient occlusion: node-webgl2` | 28 | 2026-12-21 | 2026-12-28 (overdue) |
 | `ui-e2e › src/page-shell-consistency.spec.ts > mobile Preview at 320×720 (HDR-12) > should put a 52px bar with Back to the project over the stage, and the phone shell's bar below it` | 34 | 2026-12-22 | 2026-12-29 (overdue) |
 | `ui-e2e › src/page-shell-consistency.spec.ts > mobile Preview at 390×844 (HDR-12) > should put a 52px bar with Back to the project over the stage, and the phone shell's bar below it` | 34 | 2026-12-22 | 2026-12-29 (overdue) |
-| `viewer › src/parameters/parameter-marks.browser.test.tsx > parameter marks > should show an instant row its marker on hover and on focus, and a rebuilt row always` | 82 | 2026-12-25 | 2027-01-01 |
+| `viewer › src/parameters/parameter-marks.browser.test.tsx > parameter marks > should show an instant row its marker on hover and on focus, and a rebuilt row always` | 83 | 2026-12-25 | 2027-01-01 |
 | `desktop-e2e › src/desktop-arrange-workbench.spec.ts > opens a named view through the desktop utility MCP endpoint and renders its native card` | 28 | 2026-12-25 | 2027-01-01 |
 | `ui-e2e › src/editor-squircle-theme.spec.ts > should apply the shared squircle curve while preserving semantic circles` | 28 | 2026-12-25 | 2027-01-01 |
 | `ui-e2e › src/community-page.spec.ts > Community explorer > should give each card three tab stops: its link, the eye and Remix` | 24 | 2026-12-27 | 2027-01-03 |
@@ -137,7 +136,7 @@ A test whose first attempt failed in its last 20 executions running fails; the r
 | `ui-e2e › src/measure-tool.spec.ts > resolves CAD occurrence minimum through the browser AP242 worker` | 22 | 2026-12-28 | 2027-01-04 |
 | `ui-e2e › src/revision-sync-offline.spec.ts > shows independent GitHub connections and repository approval at desktop and mobile widths` | 23 | 2026-12-28 | 2027-01-04 |
 | `ui-e2e › src/workbench-records.spec.ts > adopts a valid external WebAccess layout edit without a reload` | 22 | 2026-12-28 | 2027-01-04 |
-| `ui-e2e › src/service-worker.test.ts > the web app’s service worker on a built app (PL7) > F3: should store the rest of a batch the server cut in later batches, fetching no stored file again` | 28 | 2026-12-29 | 2027-01-05 |
-| `ui-e2e › src/service-worker.test.ts > the web app’s service worker on a built app (PL7) > should store exactly the generated catalogue, S4 wasm included and no pack, and keep no API or data response …` | 28 | 2026-12-29 | 2027-01-05 |
+| `ui-e2e › src/service-worker.test.ts > the web app’s service worker on a built app (PL7) > F3: should store the rest of a batch the server cut in later batches, fetching no stored file again` | 29 | 2026-12-29 | 2027-01-05 |
+| `ui-e2e › src/service-worker.test.ts > the web app’s service worker on a built app (PL7) > should store exactly the generated catalogue, S4 wasm included and no pack, and keep no API or data response …` | 29 | 2026-12-29 | 2027-01-05 |
 
 </details>

@@ -36,11 +36,11 @@ enum Demo {
     static func writes(toSession isSession: Bool, hasProject: Bool) -> Bool {
         guard let view else { return false }
         if view.hasPrefix("threads-") { return isSession }
-        return !isSession && ["composer", "composer-pictures", "photos", "working-typing", "models-project", "no-credit-typing"].contains(view) == hasProject
+        return !isSession && ["composer", "composer-pictures", "photos", "working-typing", "models-project"].contains(view) == hasProject
     }
 
     static func composer() async -> Composer? {
-        guard let view, ["composer", "composer-pictures", "photos", "working-typing", "models", "models-project", "more-models", "effort", "designs", "kernels", "teams", "context", "threads-writing", "threads-model", "no-credit-typing"].contains(view) else { return nil }
+        guard let view, ["composer", "composer-pictures", "photos", "working-typing", "models", "models-project", "more-models", "effort", "designs", "kernels", "teams", "context", "threads-writing", "threads-model"].contains(view) else { return nil }
         while prepared == nil {
             do { try await Task.sleep(for: .milliseconds(200)) } catch { return nil }
         }

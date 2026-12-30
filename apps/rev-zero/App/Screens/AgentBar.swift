@@ -136,7 +136,11 @@ struct AgentBar: View {
             }
             #if DEBUG
             .task {
-                // For the photographs: the open card over a model, and the two lists.
+                // For the photographs: the keyboard under what went wrong, the open card over a model, and the two lists.
+                if Demo.view == "no-credit-typing", isMain {
+                    while Demo.prepared == nil { do { try await Task.sleep(for: .milliseconds(200)) } catch { return } }
+                    return isTyping = true
+                }
                 guard Demo.writes(toSession: !isMain, hasProject: app.document != nil), let wanted = await Demo.composer() else { return }
                 chooser = wanted.chooser
                 draft = wanted.draft

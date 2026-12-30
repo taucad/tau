@@ -13,11 +13,7 @@
   "loads": {
     "turning": {
       "what": "spin",
-      "amount": [
-        0,
-        0,
-        12000
-      ]
+      "amount": [0, 0, 12000]
     }
   },
   "expect": {

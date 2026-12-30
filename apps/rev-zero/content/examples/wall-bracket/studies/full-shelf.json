@@ -12,38 +12,22 @@
   "loads": {
     "weight": {
       "what": "gravity",
-      "amount": [
-        0,
-        0,
-        -9.81
-      ]
+      "amount": [0, 0, -9.81]
     },
     "books": {
       "what": "push",
       "on": {
         "side": "top"
       },
-      "amount": [
-        0,
-        0,
-        -120
-      ]
+      "amount": [0, 0, -120]
     },
     "hand": {
       "what": "push",
       "on": {
-        "near": [
-          0,
-          -148,
-          0
-        ],
+        "near": [0, -148, 0],
         "within": 12
       },
-      "amount": [
-        0,
-        0,
-        -60
-      ]
+      "amount": [0, 0, -60]
     }
   },
   "mixes": {

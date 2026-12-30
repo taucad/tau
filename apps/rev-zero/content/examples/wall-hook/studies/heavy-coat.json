@@ -13,18 +13,10 @@
     "coat": {
       "what": "push",
       "on": {
-        "near": [
-          0,
-          -50,
-          5
-        ],
+        "near": [0, -50, 5],
         "within": 5
       },
-      "amount": [
-        0,
-        0,
-        -60
-      ]
+      "amount": [0, 0, -60]
     }
   },
   "expect": {

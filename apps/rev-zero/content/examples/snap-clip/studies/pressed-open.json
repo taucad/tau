@@ -16,11 +16,7 @@
       "on": {
         "side": "right"
       },
-      "amount": [
-        0,
-        -7,
-        0
-      ]
+      "amount": [0, -7, 0]
     }
   },
   "expect": {

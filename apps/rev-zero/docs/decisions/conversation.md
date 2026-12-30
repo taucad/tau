@@ -206,7 +206,7 @@ The owner sent a project whose threads had run out of credit. The conversation s
 
 **What there is now**
 
-- **One card over the bar of the conversation** (`RemedyCard`), and of a thread on a phone, with the whole sentence and up to two buttons. The filled one clears the way: Add credit, Sign in, another model, or Fix it for a model that does not build. Resume stands beside it, because the person may have added credit on the web, which the app does not hear about. Once the way is clear Resume is the filled one. It stays in reach while the keyboard is up.
+- **One card over the bar of the conversation** (`RemedyCard`), and of a thread on a phone, with the whole sentence and up to two buttons. The filled one clears the way: Add credit, Sign in, another model, or Fix it for a model that does not build. Resume stands beside it, because only the person knows what they have done elsewhere. How the card sees that credit has come in is D581. Once the way is clear Resume is the filled one. It stays in reach while the keyboard is up.
 - **A tap on an error opens the conversation.** Over the model the note has Resume when that is all it takes, and otherwise an arrow to the chat. A page without a conversation shows the card at once. The alert "What went wrong" is gone. The page to buy credit opens only from the button Add credit.
 - **The cross over the model puts the note away and nothing else.** The card stays in the conversation. While threads stand still it has no cross there, because nothing else would say so.
 - **A failure outlives the app.** If the last thing in the conversation is that a request failed, it can still be resumed when the project is opened again, with its pictures. It is then only in the conversation, because it is no news.

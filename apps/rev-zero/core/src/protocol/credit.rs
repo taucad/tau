@@ -52,3 +52,68 @@ pub fn purchase_step(state: PurchaseState, event: PurchaseEvent) -> PurchaseStep
     };
     PurchaseStep { next, effect }
 }
+
+/// What is known of the account since a request was refused for want of credit. In atoms.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Record))]
+pub struct CreditNews {
+    /// What Tau would have set aside for the request. `None` when Tau did not say.
+    pub needs: Option<i64>,
+    /// What can be spent, read after the refusal. `None` until Tau has said. It is nothing while something is owed.
+    pub left: Option<i64>,
+    /// Tau has added a purchase since.
+    pub was_added: bool,
+    /// Apple has taken a payment that Tau has not added yet.
+    pub is_paid: bool,
+    /// Somebody else has to approve the purchase first.
+    pub is_asked: bool,
+}
+
+/// How far the person is with adding credit after a request was refused.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+pub enum TopUp {
+    /// Nothing has come.
+    Missing,
+    /// It waits for approval, which may never come.
+    Asked,
+    /// It is paid for, and Tau is adding it.
+    Coming,
+    /// Some has come, and it is not enough.
+    Short,
+    /// There is enough to go on, wherever it was bought.
+    Enough,
+}
+
+/// Tau's own number decides, and not that something was bought: credit can come from the web, and a purchase can be too
+/// small. Only where Tau has not said the number does its word that the purchase was added have to do.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn top_up(news: CreditNews) -> TopUp {
+    let is_enough = match (news.left, news.needs) {
+        (Some(left), Some(needs)) => left > 0 && left >= needs,
+        (Some(left), None) => left > 0 && news.was_added,
+        (None, _) => news.was_added,
+    };
+    if is_enough {
+        TopUp::Enough
+    } else if news.is_paid {
+        TopUp::Coming
+    } else if news.was_added {
+        TopUp::Short
+    } else if news.is_asked {
+        TopUp::Asked
+    } else {
+        TopUp::Missing
+    }
+}
+
+const LOOKS: u32 = 40;
+const SLOWEST: u32 = 60;
+
+/// Seconds until Tau is asked again whether there is enough, after so many looks. `None` when it is time to stop. Coming
+/// back to the app, and every purchase, begins anew.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn next_credit_look(looks: u32, is_coming: bool) -> Option<u32> {
+    let first: u32 = if is_coming { 2 } else { 5 };
+    if looks >= LOOKS { None } else { Some((first << looks.min(5)).min(SLOWEST)) }
+}

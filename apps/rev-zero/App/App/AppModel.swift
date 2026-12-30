@@ -301,6 +301,7 @@ final class AppModel {
         await measurements.start()
         await reload()
         await store.dropTiles()
+        credit.onEnough = { [weak self] in self?.agent.creditArrived() }
         credit.start()
         #if DEBUG
         await Demo.run(in: self)

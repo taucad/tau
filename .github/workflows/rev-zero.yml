@@ -137,6 +137,9 @@ jobs:
     timeout-minutes: 60
     env:
       RUSTUP_TOOLCHAIN: '1.98'
+      # Each example links the whole core. Optimized once more as a whole, as the app is, that takes a minute for each.
+      CARGO_PROFILE_RELEASE_LTO: 'off'
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -148,8 +151,8 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             apps/rev-zero/core/target
-          key: rev-zero-features-${{ runner.os }}-${{ hashFiles('apps/rev-zero/core/**', 'libs/git-engine/**') }}
-          restore-keys: rev-zero-features-${{ runner.os }}-
+          key: rev-zero-examples-${{ runner.os }}-${{ hashFiles('apps/rev-zero/core/**', 'libs/git-engine/**') }}
+          restore-keys: rev-zero-examples-${{ runner.os }}-
       - run: rustup toolchain install 1.98 --profile minimal
       # What a model on the device lists has to build to the size it asks for, and nonsense has to be refused.
       - name: Build what the lists describe
@@ -568,7 +571,8 @@ jobs:
     name: Screens (${{ matrix.part }})
     needs: [plan, turn]
     runs-on: xcode-27
-    timeout-minutes: 30
+    # The longest part takes up to 30 on a slow Mac.
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:

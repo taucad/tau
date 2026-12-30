@@ -246,7 +246,7 @@ private struct GitHubSection: View {
             }
             if let outcome = projects.outcomes[project.id] {
                 Text(outcome).styled(.words, .back)
-                if app.gitHubKeys.marks[source.connection] == .permission, !app.gitHubKeys.declined.contains(source.connection) {
+                if app.gitHubKeys.asks(for: source.connection) {
                     Text("GitHub can mark your changes as Verified.").styled(.words, .back)
                     MarkButton(connection: GitHub.Connection(id: source.connection, login: source.login, subject: source.subject), mark: .permission)
                 }

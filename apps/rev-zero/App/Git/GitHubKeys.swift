@@ -10,17 +10,6 @@ import RevZeroCore
 /// and knows the address in it: a signature it cannot place looks worse there than none.
 @Observable
 final class GitHubKeys {
-    /// How GitHub shows what this device sends to an account.
-    nonisolated enum Mark: String, Sendable {
-        case on
-        /// The person has not let Tau add keys, or connected before it asked.
-        case permission
-        /// The address in the key is not one of the person's.
-        case address
-        /// The person deleted the key on GitHub, and it stays away until they want it back.
-        case deleted
-    }
-
     /// Who a change says it is from, and the signature on it.
     nonisolated struct Signer: Sendable {
         var name: String
@@ -29,9 +18,9 @@ final class GitHubKeys {
     }
 
     /// By connection. Nothing where it is not known yet.
-    private(set) var marks: [GitHub.Connection.ID: Mark] = [:]
+    private(set) var marks: [GitHub.Connection.ID: GitHubMark] = [:]
     /// The accounts where the person was asked once and did not allow it.
-    private(set) var declined = Set(UserDefaults.standard.stringArray(forKey: GitHubKeys.declinedKey) ?? []) {
+    private var declined = Set(UserDefaults.standard.stringArray(forKey: GitHubKeys.declinedKey) ?? []) {
         didSet { UserDefaults.standard.set(declined.sorted(), forKey: Self.declinedKey) }
     }
 
@@ -58,7 +47,7 @@ final class GitHubKeys {
         do {
             guard let (own, owner) = try await devices.listed() else { return }
             let label = "\(owner).\(subject)"
-            let who = (name: connection.login, mail: gitHubMail(of: connection.login, subject: subject))
+            let who = (name: connection.login, mail: githubMail(login: connection.login, subject: Int64(subject)))
             let (key, request) = try await SigningDevices.work {
                 let key = try AccountSigningKey.own(for: label, who: "\(who.name) <\(who.mail)>", on: own.device.id())
                 return (key, try key.asking(own, owner: owner, subject: subject, again: again))
@@ -66,8 +55,8 @@ final class GitHubKeys {
             let answer = try await account.answer(to: "v1/github/connections/\(connection.id)/signing-key", sending: request, method: "PUT")
             guard account.id == owner else { return }
             keys[connection.id] = key
-            marks[connection.id] = answer["state"]?.string.flatMap(Mark.init(rawValue:))
-            if marks[connection.id] == .on { declined.remove(connection.id) }
+            marks[connection.id] = answer["state"]?.string.flatMap { githubMarkNamed(name: $0) }
+            settleDeclined(connection.id, cameBack: false)
         } catch {
             // It is tried again before the next change is sent.
             log.notice("GitHub's mark is not known: \(error, privacy: .public)")
@@ -79,24 +68,28 @@ final class GitHubKeys {
     func signer(for connection: GitHub.Connection) async -> Signer? {
         // Asked each time: the person may have deleted the key meanwhile.
         await settle(connection)
-        guard marks[connection.id] == .on, let subject = connection.subject, let key = keys[connection.id] else { return nil }
-        return Signer(name: connection.login, mail: gitHubMail(of: connection.login, subject: subject)) { try key.sign($0) }
+        guard signsForGithub(mark: marks[connection.id], hasKey: keys[connection.id] != nil), let key = keys[connection.id], let subject = connection.subject else { return nil }
+        return Signer(name: connection.login, mail: githubMail(login: connection.login, subject: Int64(subject))) { try key.sign($0) }
     }
 
     /// The person came back from GitHub without having allowed it.
-    func decline(_ connection: GitHub.Connection.ID) { if marks[connection] == .permission { declined.insert(connection) } }
+    func decline(_ connection: GitHub.Connection.ID) { settleDeclined(connection, cameBack: true) }
+
+    /// Whether to say beside a project that the mark can be turned on.
+    func asks(for connection: GitHub.Connection.ID) -> Bool { asksForMark(mark: marks[connection], hasDeclined: declined.contains(connection)) }
+
+    private func settleDeclined(_ connection: GitHub.Connection.ID, cameBack: Bool) {
+        let isDeclined = hasDeclinedMark(mark: marks[connection], before: declined.contains(connection), cameBack: cameBack)
+        guard isDeclined != declined.contains(connection) else { return }
+        if isDeclined { declined.insert(connection) } else { declined.remove(connection) }
+    }
 
     func forget() { (marks, keys) = ([:], [:]) }
 
     #if DEBUG
     /// For a picture of the page.
-    func show(_ marks: [GitHub.Connection.ID: Mark]) { self.marks = marks }
+    func show(_ marks: [GitHub.Connection.ID: GitHubMark]) { self.marks = marks }
     #endif
-}
-
-/// GitHub's own address for an account, which shows nothing private.
-nonisolated func gitHubMail(of login: String, subject: Int?) -> String {
-    "\(subject.map { "\($0)+" } ?? "")\(login)@users.noreply.github.com"
 }
 
 /// This device's key for one GitHub account, with the certificate GitHub was given.
@@ -124,7 +117,8 @@ nonisolated struct AccountSigningKey: Sendable {
 
     static func own(for label: String, who: String, on device: String) throws -> AccountSigningKey {
         let name = TauService.current.key("signing.github.\(label)")
-        if let data = try Keychain.kept(name), let kept = try? JSONDecoder().decode(Kept.self, from: data), kept.who == who, kept.device == device {
+        if let data = try Keychain.kept(name), let kept = try? JSONDecoder().decode(Kept.self, from: data),
+           accountKeyFits(isSamePerson: kept.who == who, isSameDevice: kept.device == device) {
             return try AccountSigningKey(kept)
         }
         let kept = try make(who: who, on: device)

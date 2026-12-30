@@ -34,6 +34,7 @@ mod engine;
 #[cfg_attr(not(feature = "replicad"), allow(dead_code))]
 mod facts;
 #[cfg(feature = "replicad")]
+mod excerpt;
 mod faces;
 mod features;
 mod field;
@@ -45,8 +46,10 @@ mod common;
 mod contact;
 mod flow_work;
 mod formula;
+mod forwarding;
 mod git;
 pub mod heat;
+mod grasp;
 mod inspect;
 mod kernel;
 mod landings;
@@ -93,6 +96,7 @@ pub mod scene_view;
 mod sealing;
 mod shared;
 mod sights;
+mod signatures;
 mod signing;
 pub mod shaping;
 pub mod solids;

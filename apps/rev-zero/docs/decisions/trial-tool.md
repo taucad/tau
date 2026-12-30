@@ -25,7 +25,7 @@ There is one tool with a `kind`, not one for each question, because every tool c
 | `with`      | Real things that are there for the question only                                        |
 | `expecting` | What comes of it if the model is right, with numbers. It is said back beside the answer |
 
-The answer has the same order in both, one line for each: first what came of it, beginning with capitals (IT STAYS, IT GOES, NOT KNOWN); then what was measured; then ASSUMED, with what nobody had said; then NOT CHECKED, with what the answer does not cover; and last that it is an estimate. A refusal names what there is to choose from. A picture of the end comes with it where there is something to see.
+The answer has the same order in both, one line for each: first what came of it, beginning with capitals (IT STAYS, IT GOES, NOT KNOWN); then what was measured; then ASSUMED, with what nobody had said; then NOT CHECKED, with what the answer does not cover; and last that it is an estimate. A refusal names what there is to choose from. A picture of the end comes with it where there is something to see, with the parts that bent as they are bent then.
 
 ## D354: "It stays" is never said for want of time
 

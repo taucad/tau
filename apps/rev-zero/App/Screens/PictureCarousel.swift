@@ -37,8 +37,7 @@ struct PictureCarousel: View {
                                 .buttonStyle(.plain)
                                 .contentShape(Host.menuShape, .rect(cornerRadius: Theme.pictureRadius))
                                 .contextMenu { // NATIVE
-                                    // While the assistant works the screen stays with what it works on.
-                                    if let sight = look.sight, !app.agent.isAtWork {
+                                    if let sight = look.sight {
                                         Button("Show the model as it was", systemImage: Panel.history.symbol) { app.look(like: sight) }
                                     }
                                 }
@@ -69,7 +68,7 @@ struct PictureCarousel: View {
 
     /// As many lines for each, so that the row is as high as before when the next one comes.
     private func title(_ words: String) -> some View {
-        Text(words).styled(.detail).lineLimit(size > .xLarge ? 3 : 2, reservesSpace: true).multilineTextAlignment(.leading).frame(width: Self.side, alignment: .leading)
+        Text(words).styled(.detail).lineLimit(size > .xLarge ? 3 : 1, reservesSpace: true).minimumScaleFactor(0.8).multilineTextAlignment(.leading).frame(width: Self.side, alignment: .leading)
     }
 
     private func files(of looks: [WorkPicture], in project: UUID) -> [URL] { looks.map { app.store.seenPicture($0.name, of: project) } }

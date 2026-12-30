@@ -1,4 +1,5 @@
 import Foundation
+import RevZeroCore
 
 /// What one agent can know of the others: who there is to write to, how far each is and what was said in it. So work goes to
 /// the session that had it, and no second one is started for it.
@@ -18,9 +19,15 @@ extension Team {
     /// Whom an agent may write to besides the one that started it: those it started and, for a thread, the threads beside it.
     /// A worker that has finished is started again for that, so it is not among them where its starter works alone.
     func reach(of member: TeamMember) -> [TeamMember] {
-        let beside = member.role == .thread ? sessions(of: member.starter).filter { $0.role == .thread && $0 !== member } : []
         let starts = member.role.starts(in: topology)
-        return sessions(of: member.id).filter { $0.role == .thread || $0.aside == nil || starts.contains($0.role) } + beside
+        func isReached(_ other: TeamMember, _ kinship: Kinship) -> Bool {
+            sessionInReach(
+                kinship: kinship, areThreads: member.role == .thread, isThread: other.role == .thread, isAside: other.aside != nil,
+                startsAgain: starts.contains(other.role)
+            )
+        }
+        return sessions(of: member.id).filter { isReached($0, .below) }
+            + sessions(of: member.starter).filter { isReached($0, $0 === member ? .itself : .beside) }
     }
 
     /// One that was started for the same work before, going by its title.

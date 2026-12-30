@@ -10,7 +10,7 @@ extension AppModel {
     /// Of one side, in pixels. On paper that is about 300 to the inch.
     private static let reportPicture = 1_100
 
-    func writeReport(_ input: JSONValue, in document: ModelDocument, work: TurnWork) async -> ToolResult {
+    func writeReport(_ input: JSONValue, in document: ModelDocument, on page: ModelPage, _ now: ModelPage.Reading, work: TurnWork) async -> ToolResult {
         guard let title = input["title"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty, title.count <= 200, !title.contains(where: \.isNewline),
               var words = input["words"]?.string, !words.isEmpty, words.utf8.count <= 100_000
         else { return .failure("Give a title in one line and the words, in at most 100,000 characters.") }
@@ -18,27 +18,36 @@ extension AppModel {
         let asked = input["pictures"]?.array ?? []
         guard asked.count <= Self.mostReportPictures else { return .failure("At most \(Self.mostReportPictures) pictures. Choose those that show most.") }
 
+        let formats = input["files"]?.array?.compactMap(\.string) ?? []
+        // The files are made from what the person sees.
+        guard formats.isEmpty || page.view == document.view else {
+            return .failure("You work in an idea that is not on the screen, and the model's files are made from what is. Nothing was written. Write the report without `files`.")
+        }
         var pictures: [ReportDraft.File] = []
         if !asked.isEmpty {
-            guard !document.isEmpty, let (still, _) = await document.still(), let scene = still.scene, let renderer else { return .failure("There is no model to take pictures of. Make it first, or write the report without pictures.") }
+            guard !now.isEmpty, let still = await page.still(of: now), still.building.isEmpty, let scene = still.scene, let renderer else { return .failure("There is no model to take pictures of yet. Make it first or wait until it is built, or write the report without pictures.") }
             guard still.missing.isEmpty else { return .failure("There are no pictures, because something does not build: \(still.missing.joined(separator: " ")) Correct it first.") }
             // The system takes the GPU away from an app that has left the screen.
             #if os(iOS)
-            guard UIApplication.shared.applicationState != .background else { return .failure("There are no pictures while the person is in another app. Nothing was written. Try again later, or write it without pictures.") }
+            guard !Host.isInBackground else { return .failure("There are no pictures while the person is in another app. Nothing was written. Try again later, or write it without pictures.") }
             #endif
             let shown = ReportText(words).pictures.map(\.file)
             for picture in asked {
                 guard let name = picture["name"]?.string, name.wholeMatch(of: /[A-Za-z0-9][A-Za-z0-9-]{0,60}/) != nil else { return .failure("Each picture needs a name of letters, digits and -. Nothing was written.") }
                 guard let direction = picture["from"]?.string.flatMap(ViewDirection.init(rawValue:)) else { return .failure("Say from where \(name) is taken. Nothing was written.") }
                 let part: InspectedPart?
-                switch await inspected(picture["part"]?.string, of: document) {
+                switch await inspected(picture["part"]?.string, of: now, on: page) {
                 case .success(let found): part = found
                 case .failure(let refusal): return .failure("\(refusal.words) Nothing was written.")
                 }
                 guard !work.isStopped else { return .failure(AgentTool.stopped) }
-                guard let seen = await renderer.closeUp(of: scene, from: direction, part: part, size: Self.reportPicture) else { return .failure("\(name) could not be drawn. Nothing was written.") }
+                guard let box = renderer.box(of: scene, in: part.map { .part($0) }),
+                      let seen = await renderer.closeUp(
+                          of: scene, like: Vantage(version: now.version, direction: direction, low: box.low, high: box.high), focus: part.map { .part($0) }, size: Self.reportPicture
+                      )
+                else { return .failure("\(name) could not be drawn. Nothing was written.") }
                 let file = "\(name).jpg"
-                pictures.append(.init(name: file, data: seen.data))
+                pictures.append(.init(name: file, data: seen))
                 if !shown.contains(file) {
                     words += "\n\n![\(reportCaption(words: picture["caption"]?.string ?? ""))](\(file))"
                 }
@@ -46,7 +55,7 @@ extension AppModel {
         }
 
         var files: [ReportDraft.File] = []
-        for kind in input["files"]?.array?.compactMap(\.string) ?? [] {
+        for kind in formats {
             guard let format = ExportFormat.named[kind] else { return .failure("There is no format \(kind). Nothing was written.") }
             do {
                 files.append(.init(name: "\(Self.plain(document.project.name)).\(kind)", data: try await document.export(format)))

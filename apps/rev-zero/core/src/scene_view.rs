@@ -350,15 +350,19 @@ impl SceneView {
         self.step(Happened::Changed)
     }
 
-    /// Whether every item of a surface was looked at as it is now, and draws what it wants if that can be had.
-    pub fn is_settled(&self, name: SurfaceName) -> bool {
+    /// The items of a surface that were not looked at as they are now, or do not draw what they want while that can be had.
+    pub fn unsettled(&self, name: SurfaceName) -> Vec<Item> {
         let surface = self.state.surfaces.iter().find(|surface| surface.name == name);
         let is_stale = |placed: &Placed<Holder>| {
             placed.watched.is_stale(|register| self.holder.value(&name, register))
         };
-        surface.is_none_or(|surface| {
-            surface.items.iter().all(|placed| !is_stale(placed) && !placed.lane.needs_build())
-        })
+        let items = surface.map(|surface| surface.items.as_slice()).unwrap_or_default().iter();
+        items.filter(|placed| is_stale(placed) || placed.lane.needs_build()).map(|placed| placed.watched.item).collect()
+    }
+
+    /// Whether there are none.
+    pub fn is_settled(&self, name: SurfaceName) -> bool {
+        self.unsettled(name).is_empty()
     }
 
     /// What a camera that draws nothing knows of a shape that it has.

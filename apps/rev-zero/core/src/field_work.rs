@@ -4,10 +4,10 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use rev_zero_analysis::{
-    Answer, Cpu, Grid, Held, Level, Load, Mesh, NONE, Physics, Plan, Prepared, Problem, Refusal, Runner, Solve, Step, Stop, Values, fill, spread,
+    Answer, Cpu, Grid, Held, Level, Load, Lumps, Mesh, NONE, Physics, Plan, Prepared, Problem, Refusal, Runner, Solve, Step, Stop, Values, fill, spread,
 };
 
-use crate::field_passes::{Kernel, all_within, is_proved, passes};
+use crate::field_passes::{Kernel, all_within, by_lump, is_proved, passes};
 
 /// One grid, each list as the bytes that Field.metal reads.
 #[derive(uniffi::Record)]
@@ -47,6 +47,20 @@ pub struct FieldLists {
     pub levels: Vec<FieldLevel>,
     /// One step of the solve.
     pub passes: Vec<FieldPass>,
+    pub lumps: Option<FieldLumps>,
+}
+
+/// The parts of a solid that also move and turn as a whole.
+#[derive(uniffi::Record)]
+pub struct FieldLumps {
+    pub count: u32,
+    /// The lump of each point of the finest grid.
+    pub of: Vec<u8>,
+    /// Where each point is, from the middle of its lump.
+    pub away: Vec<u8>,
+    /// The points, lump by lump, and where each lump begins, with the end.
+    pub order: Vec<u8>,
+    pub starts: Vec<u8>,
 }
 
 /// What a correction is wanted for.
@@ -111,6 +125,14 @@ impl FieldWork {
             *held(&self.answer) = Some(solve.answer()?);
         }
         Ok(None)
+    }
+
+    /// How each lump moves and turns, for what is missing on it. Asked in every step, between `Collect` and `Shift`.
+    pub fn moves(&self, missing: Vec<u8>) -> Result<Vec<u8>, FieldProblem> {
+        let Some(lumps) = &self.plan.lumps else { return Ok(vec![]) };
+        let missing: Vec<f64> = missing.as_chunks::<4>().0.iter().map(|b| f64::from(f32::from_le_bytes(*b))).collect();
+        let best = lumps.best(missing.as_chunks::<6>().0)?;
+        Ok(best.as_flattened().iter().flat_map(|v| (*v as f32).to_le_bytes()).collect())
     }
 
     pub fn take(&self, correction: Vec<u8>, steps: u32) -> Result<(), FieldProblem> {
@@ -203,9 +225,11 @@ fn lists(plan: &Plan) -> Result<FieldLists, FieldProblem> {
     if !is_proved(count, smooth, coarsest) {
         return Err(refused("no order of the passes is proved for these grids"));
     }
+    let nodes = plan.levels.first().map_or(0, |l| l.nodes);
+    let lumps = plan.lumps.as_ref().map(|l| lumps(l, nodes).ok_or_else(|| refused("the lumps do not fit the finest grid"))).transpose()?;
     let mut all = vec![];
     let mut points = 0;
-    passes(count, smooth, coarsest, |pass| {
+    passes(count, smooth, coarsest, lumps.is_some(), |pass| {
         let steps = if pass.level + 1 == count { &plan.coarsest } else { &plan.smooth };
         let Step { keep, take } = steps.get(usize::from(pass.step)).copied().unwrap_or(Step { keep: 0.0, take: 0.0 });
         let (a, b) = match pass.kernel {
@@ -220,7 +244,24 @@ fn lists(plan: &Plan) -> Result<FieldLists, FieldProblem> {
         }
         all.push(FieldPass { kernel: pass.kernel as u8, level: pass.level, a, b, is_swapped: pass.is_swapped, is_break });
     });
-    Ok(FieldLists { unknowns: values as u8, levels, passes: all })
+    Ok(FieldLists { unknowns: values as u8, levels, passes: all, lumps })
+}
+
+/// Nothing when they do not fit the points.
+fn lumps(lumps: &Lumps, points: usize) -> Option<FieldLumps> {
+    let (of, count) = (lumps.of(), lumps.count());
+    if of.len() != points || lumps.away().len() != points || !all_within(of, count, false) {
+        return None;
+    }
+    let (mut order, mut starts) = (vec![0; points], vec![0; count + 1]);
+    by_lump(of, &mut order, &mut starts);
+    Some(FieldLumps {
+        count: count as u32,
+        of: places(of.iter().copied()),
+        away: bytes(lumps.away().as_flattened()),
+        starts: places(starts.into_iter()),
+        order: places(order.into_iter()),
+    })
 }
 
 /// The matrix of each material in blocks, one for each pair of corners. A block of a solid is three columns of four numbers,

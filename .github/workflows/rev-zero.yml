@@ -405,26 +405,6 @@ jobs:
           compression-level: 0
           overwrite: true
 
-  swipe-trial:
-    name: Swipe trial
-    needs: app
-    runs-on: xcode-27
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
-        with:
-          persist-credentials: false
-          sparse-checkout: apps/rev-zero
-      - env:
-          GH_TOKEN: ${{ github.token }}
-        run: scripts/bring-app.sh && trial/run.sh
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: swipe-trial
-          path: apps/rev-zero/trial/out
-          retention-days: 7
-
   # Ends when the core is there. A simulator takes as long to start as the app then takes to build, so the
   # photographs can take their Macs from here on. Not earlier: many changes at once would otherwise fill every Mac with
   # simulators that wait for an app nobody can build, and a core that has to be built again takes many minutes.

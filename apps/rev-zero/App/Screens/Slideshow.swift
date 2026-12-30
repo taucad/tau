@@ -144,7 +144,6 @@ final class Slideshow: UIPageViewController, UIPageViewControllerDataSource, UIP
         Task { [weak self] in
             let shared = await Self.shared(file, with: drawn)
             // One tap is enough, and a second one finds it open.
-            NSLog("TRIALSHARE %@ %@", String(describing: self?.presentedViewController), String(describing: self?.children)) // lint: allow the trial
             guard let self, !(presentedViewController is UIActivityViewController), !slides.isClosed else { return }
             let sheet = UIActivityViewController(activityItems: [shared], applicationActivities: nil) // NATIVE
             sheet.popoverPresentationController?.sourceView = bar?.view

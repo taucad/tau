@@ -108,7 +108,7 @@ enum Demo {
         show.drawRing()
         guard view == "pictures-marked" else { return }
         try await Task.sleep(for: .seconds(1))
-        if !ProcessInfo.processInfo.arguments.contains("--by-hand") { show.dismiss(animated: true) }
+        show.dismiss(animated: true)
         for _ in 0..<40 where app.agent.draft.pictures.isEmpty { try await Task.sleep(for: .milliseconds(500)) }
         // Time for a second one, which there must not be.
         try await Task.sleep(for: .seconds(2))

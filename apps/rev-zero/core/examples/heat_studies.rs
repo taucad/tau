@@ -417,7 +417,7 @@ fn main() -> Result<ExitCode, Error> {
         (r#"{ "name": "a", "kind": "heat", "seconds": 5, "held": [{ "how": "radiates", "amount": [20, 0.9] }] }"#, "only without"),
         (r#"{ "name": "a", "of": "Lid", "kind": "heat", "held": [{ "how": "film", "amount": [20, 5] }] }"#, "no part called “Lid”"),
         (r#"{ "name": "a", "kind": "heat", "held": [{ "how": "film", "on": "Lid", "amount": [20, 5] }] }"#, "no part or face called “Lid”"),
-        (r#"{ "name": "a", "kind": "printing" }"#, "cannot work out"),
+        (r#"{ "name": "a", "kind": "lightest" }"#, "cannot work out"),
     ] {
         let said = match study_from_json(text.into()).and_then(|study| desk.answer(study, parts.clone())) {
             Ok(_) => "an answer".into(),

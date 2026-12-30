@@ -11,11 +11,11 @@ scripts/specs.sh fast    # every model in seconds, with tlx
 
 ## What holds
 
-| Property                | In plain words                                                                                                                               |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `NobodyWaitsForNothing` | Whoever waits, waits for a request that is out and will end                                                                                  |
+| Property                | In plain words                                                                                                                           |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `NobodyWaitsForNothing` | Whoever waits, waits for a request that is out and will end                                                                              |
 | `NobodyResumesInVain`   | When a Resume finished nothing, the request that stopped it costs more than all there is. The card does not say "enough" again by itself |
-| `AllEnd`                | Every request comes to its end, when there is enough for each in turn or the person adds what is missing                                     |
+| `AllEnd`                | Every request comes to its end, when there is enough for each in turn or the person adds what is missing                                 |
 
 `AllEnd` assumes that Tau answers, that a request which was taken ends, that credit comes back, and that the person resumes when the card says that there is enough.
 
@@ -32,12 +32,12 @@ Bounds: three requests, or four in `target-ends-four`, prices of 2 and 3 and a c
 
 ## Actions and the code
 
-| Action                 | What performs it                                                                 |
-| ---------------------- | -------------------------------------------------------------------------------- |
-| `Ask`                  | `PaidRequests.send`, event `Asks`                                                |
-| `Decide`, `ComesBack`  | Tau: `credit-ledger.service.ts` in `apps/libs/api-billing`                       |
-| `Refused`              | The event `Refused`, and reading the account in `PaidRequests.judge`             |
-| `Judged`               | `credit_returns`, then the event `Judged`                                        |
-| `Finish`, `GiveUp`     | The events `Ended` and `Left`                                                    |
-| `StopsAll`             | The effect `Stop`, then `Team.pause`                                             |
-| `Resume`, `TopUp`      | The card's buttons. `Enough` is `top_up`                                         |
+| Action                | What performs it                                                     |
+| --------------------- | -------------------------------------------------------------------- |
+| `Ask`                 | `PaidRequests.send`, event `Asks`                                    |
+| `Decide`, `ComesBack` | Tau: `credit-ledger.service.ts` in `apps/libs/api-billing`           |
+| `Refused`             | The event `Refused`, and reading the account in `PaidRequests.judge` |
+| `Judged`              | `credit_returns`, then the event `Judged`                            |
+| `Finish`, `GiveUp`    | The events `Ended` and `Left`                                        |
+| `StopsAll`            | The effect `Stop`, then `Team.pause`                                 |
+| `Resume`, `TopUp`     | The card's buttons. `Enough` is `top_up`                             |

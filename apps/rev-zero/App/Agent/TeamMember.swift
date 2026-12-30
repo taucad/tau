@@ -177,8 +177,6 @@ nonisolated struct MemoryEntry: Codable, Hashable, Identifiable, Sendable {
     /// It never makes room for a newer one.
     var isKept: Bool?
     var id: String { title }
-
-    static let longest = 600
 }
 
 extension TeamMember {
@@ -236,23 +234,47 @@ extension ProjectStore {
     private static let team = "\(agents)/team.json"
 
     /// Without the pictures, which are large. An agent that goes on after the app was closed is told where one was.
+    /// When this throws, the store holds it and tries again.
     func save(_ record: TeamRecord, of id: UUID) throws {
-        let folder = folder(id)
-        // The project may be deleted by now.
-        guard FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)) else { return }
         var record = record
         for index in record.members.indices {
             record.members[index].messages = record.members[index].messages.map(Self.kept)
             record.members[index].arrived = record.members[index].arrived.map(Self.kept)
         }
-        try FileManager.default.createDirectory(at: folder.appending(path: Self.agents), withIntermediateDirectories: true)
-        try JSONEncoder().encode(record).write(to: folder.appending(path: Self.team), options: .atomic)
+        try keep(.agents(record), as: .agents(id))
+    }
+
+    func write(_ record: TeamRecord, of id: UUID) throws {
+        let folder = folder(id), files = FileManager.default
+        // The project may be deleted by now.
+        guard files.fileExists(atPath: folder.path(percentEncoded: false)) else { return }
+        try files.createDirectory(at: folder.appending(path: Self.agents), withIntermediateDirectories: true)
+        let place = folder.appending(path: Self.team)
+        func isThere(_ file: URL) -> Bool { files.fileExists(atPath: file.path(percentEncoded: false)) }
+        if !mayWriteOver(isThere: isThere(place), isRead: !unread.contains(id)) {
+            let free = (1...).lazy.map { folder.appending(path: "\(Self.agents)/unread-\($0).json") }.first { !isThere($0) }
+            if let free { try files.moveItem(at: place, to: free) }
+        }
+        unread.remove(id)
+        try JSONEncoder().encode(record).write(to: place, options: .atomic)
     }
 
     private static func kept(_ message: JSONValue) -> JSONValue { message.replacingPictures(with: "(A picture was here. It was not kept.)") }
 
+    /// The agents as they were last saved, on the disk or not yet. Of a file that cannot be read whole at least the project
+    /// memory comes, if that can be, and the file is kept.
     func team(of id: UUID) -> TeamRecord? {
-        guard let data = try? Data(contentsOf: folder(id).appending(path: Self.team)) else { return nil }
-        return try? JSONDecoder().decode(TeamRecord.self, from: data)
+        if let newest = unwrittenAgents(id) { return newest }
+        let place = folder(id).appending(path: Self.team)
+        guard FileManager.default.fileExists(atPath: place.path(percentEncoded: false)) else { return nil }
+        do {
+            return try JSONDecoder().decode(TeamRecord.self, from: Data(contentsOf: place))
+        } catch {
+            log.error("The agents could not be read: \(error, privacy: .public)")
+            unread.insert(id)
+            struct Memory: Decodable { var notes: [MemoryEntry]? }
+            let memory = (try? Data(contentsOf: place)).flatMap { try? JSONDecoder().decode(Memory.self, from: $0) }
+            return memory?.notes.map { TeamRecord(tree: treeInitial(), topology: AgentTopology.solo.rules, members: [], notes: $0) }
+        }
     }
 }

@@ -1,6 +1,306 @@
 {
   "groups": [
     {
+      "name": "Strength",
+      "analyses": [
+        {
+          "id": "F1",
+          "group": "Strength",
+          "name": "Stress and bending under a load",
+          "example": "wall-bracket",
+          "source": "Stress beside a hole in a plate, worked out in two ways",
+          "band": 0.05,
+          "measured": 62.64,
+          "known": 63.12,
+          "unit": "MPa",
+          "shows": [
+            {
+              "study": "A full shelf",
+              "finding": "safety",
+              "value": 2.636,
+              "unit": "×"
+            },
+            {
+              "study": "A full shelf",
+              "finding": "stress",
+              "value": 89.16,
+              "unit": "MPa"
+            },
+            {
+              "study": "A full shelf",
+              "finding": "bend",
+              "value": 0.8644,
+              "unit": "mm"
+            },
+            {
+              "study": "A full shelf",
+              "finding": "safety",
+              "value": 1.378,
+              "unit": "×"
+            },
+            {
+              "study": "A full shelf",
+              "finding": "stress",
+              "value": 170.5,
+              "unit": "MPa"
+            },
+            {
+              "study": "A full shelf",
+              "finding": "bend",
+              "value": 1.864,
+              "unit": "mm"
+            },
+            {
+              "study": "A full shelf",
+              "finding": "mass",
+              "value": 270.7,
+              "unit": "g"
+            }
+          ]
+        },
+        {
+          "id": "F2",
+          "group": "Strength",
+          "name": "The load at which it bends for good or breaks",
+          "example": "wall-hook",
+          "source": "Formula for a beam",
+          "band": 0.15,
+          "measured": 4.018,
+          "known": 3.925,
+          "unit": "×",
+          "shows": [
+            {
+              "study": "A heavy coat",
+              "finding": "safety",
+              "value": 9.27,
+              "unit": "×"
+            },
+            {
+              "study": "A heavy coat",
+              "finding": "stress",
+              "value": 29.77,
+              "unit": "MPa"
+            },
+            {
+              "study": "A heavy coat",
+              "finding": "bend",
+              "value": 0.0957,
+              "unit": "mm"
+            },
+            {
+              "study": "A heavy coat",
+              "finding": "mass",
+              "value": 39.21,
+              "unit": "g"
+            }
+          ]
+        },
+        {
+          "id": "F3",
+          "group": "Strength",
+          "name": "Many loads at once, and the worst mix of them",
+          "example": null,
+          "source": "The worst mix solved afresh, as one load",
+          "band": 0.001,
+          "measured": 8.675,
+          "known": 8.675,
+          "unit": "MPa",
+          "shows": []
+        },
+        {
+          "id": "F4",
+          "group": "Strength",
+          "name": "Buckling",
+          "example": "side-table",
+          "source": "Euler’s formula",
+          "band": 0.03,
+          "measured": 5.457,
+          "known": 5.44,
+          "unit": "×",
+          "shows": [
+            {
+              "study": "Somebody sits on it",
+              "finding": "buckles",
+              "value": 5.382,
+              "unit": "×"
+            }
+          ]
+        },
+        {
+          "id": "F5",
+          "group": "Strength",
+          "name": "Fatigue: how many times it may be loaded",
+          "example": "snap-clip",
+          "source": "Basquin’s law, at the stress that was found",
+          "band": 0.05,
+          "measured": 290000.0,
+          "known": 291200.0,
+          "unit": "×",
+          "shows": [
+            {
+              "study": "Pressed open again and again",
+              "finding": "safety",
+              "value": 3.57,
+              "unit": "×"
+            },
+            {
+              "study": "Pressed open again and again",
+              "finding": "stress",
+              "value": 14.29,
+              "unit": "MPa"
+            },
+            {
+              "study": "Pressed open again and again",
+              "finding": "bend",
+              "value": 1.608,
+              "unit": "mm"
+            },
+            {
+              "study": "Pressed open again and again",
+              "finding": "mass",
+              "value": 3.755,
+              "unit": "g"
+            }
+          ]
+        },
+        {
+          "id": "F6",
+          "group": "Strength",
+          "name": "Pressure inside",
+          "example": "gas-bottle",
+          "source": "Lamé’s formula for a thick wall",
+          "band": 0.05,
+          "measured": 30.29,
+          "known": 29.14,
+          "unit": "MPa",
+          "shows": [
+            {
+              "study": "At 100 bar",
+              "finding": "safety",
+              "value": 4.724,
+              "unit": "×"
+            },
+            {
+              "study": "At 100 bar",
+              "finding": "stress",
+              "value": 49.74,
+              "unit": "MPa"
+            },
+            {
+              "study": "At 100 bar",
+              "finding": "bend",
+              "value": 0.004831,
+              "unit": "mm"
+            },
+            {
+              "study": "At 100 bar",
+              "finding": "mass",
+              "value": 616.7,
+              "unit": "g"
+            }
+          ]
+        },
+        {
+          "id": "F7",
+          "group": "Strength",
+          "name": "Spinning, gravity and being accelerated",
+          "example": "flywheel",
+          "source": "Formula for a bar that turns about its end",
+          "band": 0.05,
+          "measured": 10.73,
+          "known": 10.69,
+          "unit": "MPa",
+          "shows": [
+            {
+              "study": "At full speed",
+              "finding": "safety",
+              "value": 3.201,
+              "unit": "×"
+            },
+            {
+              "study": "At full speed",
+              "finding": "stress",
+              "value": 73.43,
+              "unit": "MPa"
+            },
+            {
+              "study": "At full speed",
+              "finding": "bend",
+              "value": 0.0104,
+              "unit": "mm"
+            },
+            {
+              "study": "At full speed",
+              "finding": "mass",
+              "value": 3093.0,
+              "unit": "g"
+            }
+          ]
+        },
+        {
+          "id": "F8",
+          "group": "Strength",
+          "name": "Printed parts, weaker between their layers",
+          "example": "printed-hook",
+          "source": "Formula for each direction",
+          "band": 0.05,
+          "measured": 3.271,
+          "known": 3.4,
+          "unit": "×",
+          "shows": [
+            {
+              "study": "A wet towel, printed lying",
+              "finding": "safety",
+              "value": 11.28,
+              "unit": "×"
+            },
+            {
+              "study": "A wet towel, printed lying",
+              "finding": "stress",
+              "value": 4.522,
+              "unit": "MPa"
+            },
+            {
+              "study": "A wet towel, printed lying",
+              "finding": "bend",
+              "value": 0.32,
+              "unit": "mm"
+            },
+            {
+              "study": "A wet towel, printed lying",
+              "finding": "mass",
+              "value": 12.96,
+              "unit": "g"
+            },
+            {
+              "study": "A wet towel, printed standing",
+              "finding": "safety",
+              "value": 3.56,
+              "unit": "×"
+            },
+            {
+              "study": "A wet towel, printed standing",
+              "finding": "stress",
+              "value": 4.776,
+              "unit": "MPa"
+            },
+            {
+              "study": "A wet towel, printed standing",
+              "finding": "bend",
+              "value": 0.3956,
+              "unit": "mm"
+            },
+            {
+              "study": "A wet towel, printed standing",
+              "finding": "mass",
+              "value": 12.96,
+              "unit": "g"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "Heat",
       "analyses": [
         {
@@ -62,6 +362,55 @@
               "finding": "gives_off",
               "value": 21.57,
               "unit": "W"
+            }
+          ]
+        },
+        {
+          "id": "H3",
+          "group": "Heat",
+          "name": "Stress from heat",
+          "example": "pot-lid",
+          "source": "Formula for a bar held at both ends",
+          "band": 0.03,
+          "measured": 81.3,
+          "known": 81.3,
+          "unit": "MPa",
+          "shows": [
+            {
+              "study": "Over boiling soup",
+              "finding": "safety",
+              "value": 2.393,
+              "unit": "×"
+            },
+            {
+              "study": "Over boiling soup",
+              "finding": "stress",
+              "value": 17.13,
+              "unit": "MPa"
+            },
+            {
+              "study": "Over boiling soup",
+              "finding": "bend",
+              "value": 0.04056,
+              "unit": "mm"
+            },
+            {
+              "study": "Over boiling soup",
+              "finding": "mass",
+              "value": 245.3,
+              "unit": "g"
+            },
+            {
+              "study": "Over boiling soup",
+              "finding": "hottest",
+              "value": 99.25,
+              "unit": "°C"
+            },
+            {
+              "study": "Over boiling soup",
+              "finding": "coldest",
+              "value": 42.49,
+              "unit": "°C"
             }
           ]
         },
@@ -136,8 +485,155 @@
       ]
     },
     {
+      "name": "Vibration and sound",
+      "analyses": [
+        {
+          "id": "V1",
+          "group": "Vibration and sound",
+          "name": "How it rings",
+          "example": "tuning-fork",
+          "source": "Formula for a beam",
+          "band": 0.02,
+          "measured": 328.7,
+          "known": 326.4,
+          "unit": "Hz",
+          "shows": [
+            {
+              "study": "When struck",
+              "finding": "lowest_tone",
+              "value": 442.6,
+              "unit": "Hz"
+            },
+            {
+              "study": "When struck",
+              "finding": "lowest_tone",
+              "value": 442.6,
+              "unit": "Hz"
+            },
+            {
+              "study": "When struck",
+              "finding": "second_tone",
+              "value": 758.9,
+              "unit": "Hz"
+            },
+            {
+              "study": "When struck",
+              "finding": "third_tone",
+              "value": 1384.0,
+              "unit": "Hz"
+            }
+          ]
+        },
+        {
+          "id": "V4",
+          "group": "Vibration and sound",
+          "name": "The tones of a room or a hollow",
+          "example": "pan-flute",
+          "source": "Formula for a pipe that is shut at both ends",
+          "band": 0.02,
+          "measured": 859.9,
+          "known": 858.0,
+          "unit": "Hz",
+          "shows": [
+            {
+              "study": "Blown across",
+              "finding": "lowest_tone",
+              "value": 1036.0,
+              "unit": "Hz"
+            },
+            {
+              "study": "Blown across",
+              "finding": "lowest_tone",
+              "value": 1036.0,
+              "unit": "Hz"
+            },
+            {
+              "study": "Blown across",
+              "finding": "second_tone",
+              "value": 1285.0,
+              "unit": "Hz"
+            },
+            {
+              "study": "Blown across",
+              "finding": "third_tone",
+              "value": 1548.0,
+              "unit": "Hz"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "Flow",
       "analyses": [
+        {
+          "id": "Q1",
+          "group": "Flow",
+          "name": "Flow through something, and the pressure it costs",
+          "example": "oil-block",
+          "source": "Law of Hagen and Poiseuille for a round pipe",
+          "band": 0.03,
+          "measured": 7.774,
+          "known": 7.738,
+          "unit": "Pa",
+          "shows": [
+            {
+              "study": "Oil at 40 °C, a litre a minute",
+              "finding": "pressure_loss",
+              "value": 152.0,
+              "unit": "Pa"
+            },
+            {
+              "study": "Oil at 40 °C, a litre a minute",
+              "finding": "fastest",
+              "value": 0.3264,
+              "unit": "m/s"
+            }
+          ]
+        },
+        {
+          "id": "Q2",
+          "group": "Flow",
+          "name": "Slow flow round something, and its drag",
+          "example": null,
+          "source": "Measured drag of a ball, R. Clift, J. R. Grace and M. E. Weber, 1978",
+          "band": 0.05,
+          "measured": 0.002103,
+          "known": 0.002054,
+          "unit": "N",
+          "shows": []
+        },
+        {
+          "id": "Q4",
+          "group": "Flow",
+          "name": "Fast flow with many small whirls",
+          "example": "nest-box",
+          "source": "Measured drag of a box, S. F. Hoerner",
+          "band": 0.2,
+          "measured": 0.5662,
+          "known": 0.6321,
+          "unit": "N",
+          "shows": [
+            {
+              "study": "A storm of 25 m/s on the front",
+              "finding": "drag",
+              "value": 13.34,
+              "unit": "N"
+            },
+            {
+              "study": "A storm of 25 m/s on the front",
+              "finding": "lift",
+              "value": 1.517,
+              "unit": "N"
+            },
+            {
+              "study": "A storm of 25 m/s on the front",
+              "finding": "fastest",
+              "value": 30.55,
+              "unit": "m/s"
+            }
+          ]
+        },
         {
           "id": "Q6",
           "group": "Flow",
@@ -158,81 +654,186 @@
           ]
         }
       ]
+    },
+    {
+      "name": "Electricity and magnetism",
+      "analyses": [
+        {
+          "id": "E1",
+          "group": "Electricity and magnetism",
+          "name": "Charge, capacity and breakdown",
+          "example": "touch-pad",
+          "source": "Formula for a ball in a hollow ball",
+          "band": 0.03,
+          "measured": 3.293,
+          "known": 3.227,
+          "unit": "pF",
+          "shows": [
+            {
+              "study": "The key at 5 V, untouched",
+              "finding": "capacity",
+              "value": 1.189,
+              "unit": "pF"
+            },
+            {
+              "study": "The key at 5 V, untouched",
+              "finding": "field",
+              "value": 5.79,
+              "unit": "V/mm"
+            },
+            {
+              "study": "The key at 5 V, untouched",
+              "finding": "sparks_at",
+              "value": 518.2,
+              "unit": "×"
+            }
+          ]
+        },
+        {
+          "id": "E2",
+          "group": "Electricity and magnetism",
+          "name": "Current through a solid, and the heat of it",
+          "example": "bus-bar",
+          "source": "Formula for a bar with a step",
+          "band": 0.03,
+          "measured": 4.059,
+          "known": 4.061,
+          "unit": "W",
+          "shows": [
+            {
+              "study": "400 A through the bar",
+              "finding": "resistance",
+              "value": 0.0000208,
+              "unit": "Ω"
+            },
+            {
+              "study": "400 A through the bar",
+              "finding": "loss",
+              "value": 3.328,
+              "unit": "W"
+            },
+            {
+              "study": "400 A through the bar",
+              "finding": "drop",
+              "value": 0.00832,
+              "unit": "V"
+            },
+            {
+              "study": "400 A through the bar",
+              "finding": "density",
+              "value": 9.446,
+              "unit": "A/mm²"
+            }
+          ]
+        },
+        {
+          "id": "E3",
+          "group": "Electricity and magnetism",
+          "name": "Magnets at rest",
+          "example": "magnetic-catch",
+          "source": "Formula for the pull between two disc magnets",
+          "band": 0.08,
+          "measured": 8.612,
+          "known": 9.1,
+          "unit": "N",
+          "shows": [
+            {
+              "study": "The door is shut",
+              "finding": "pull",
+              "value": 5.368,
+              "unit": "N"
+            },
+            {
+              "study": "The door is shut",
+              "finding": "flux",
+              "value": 0.906,
+              "unit": "T"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Making it",
+      "analyses": [
+        {
+          "id": "B3",
+          "group": "Making it",
+          "name": "Warping that printing leaves",
+          "example": "door-sign",
+          "source": "Formula for a plate in layers",
+          "band": 0.2,
+          "measured": 3.517,
+          "known": 3.694,
+          "unit": "mm",
+          "shows": [
+            {
+              "study": "Printed in PETG",
+              "finding": "warp",
+              "value": 8.608,
+              "unit": "mm"
+            }
+          ]
+        },
+        {
+          "id": "B5",
+          "group": "Making it",
+          "name": "Balance, floating and tipping",
+          "example": "toy-boat",
+          "source": "Law of Archimedes",
+          "band": 0.01,
+          "measured": 30.53,
+          "known": 30.53,
+          "unit": "mm",
+          "shows": [
+            {
+              "study": "Afloat with nothing on board",
+              "finding": "carries",
+              "value": 2.94,
+              "unit": "×"
+            },
+            {
+              "study": "Afloat with nothing on board",
+              "finding": "draught",
+              "value": 16.01,
+              "unit": "mm"
+            },
+            {
+              "study": "Afloat with nothing on board",
+              "finding": "leans",
+              "value": 3.594,
+              "unit": "°"
+            },
+            {
+              "study": "Afloat with nothing on board",
+              "finding": "comes_back",
+              "value": 19.38,
+              "unit": "°"
+            },
+            {
+              "study": "Afloat with nothing on board",
+              "finding": "mass",
+              "value": 68.44,
+              "unit": "g"
+            },
+            {
+              "study": "On a shelf",
+              "finding": "tips_at",
+              "value": 49.18,
+              "unit": "°"
+            },
+            {
+              "study": "On a shelf",
+              "finding": "mass",
+              "value": 68.44,
+              "unit": "g"
+            }
+          ]
+        }
+      ]
     }
   ],
   "waiting": [
-    {
-      "id": "F1",
-      "group": "Strength",
-      "name": "Stress and bending under a load",
-      "example": null,
-      "source": "Bending of a beam, and stress beside a hole in a plate",
-      "band": 0.05,
-      "waits": "Strength"
-    },
-    {
-      "id": "F2",
-      "group": "Strength",
-      "name": "The load at which it bends for good or breaks",
-      "example": null,
-      "source": "Formula for a beam",
-      "band": 0.15,
-      "waits": "Strength"
-    },
-    {
-      "id": "F3",
-      "group": "Strength",
-      "name": "Many loads at once, and the worst mix of them",
-      "example": null,
-      "source": "Each mix solved afresh",
-      "band": 0.001,
-      "waits": "Strength"
-    },
-    {
-      "id": "F4",
-      "group": "Strength",
-      "name": "Buckling",
-      "example": null,
-      "source": "Euler’s formula",
-      "band": 0.03,
-      "waits": "Tones and buckling"
-    },
-    {
-      "id": "F5",
-      "group": "Strength",
-      "name": "Fatigue: how many times it may be loaded",
-      "example": null,
-      "source": "Basquin’s law",
-      "band": 0.01,
-      "waits": "Strength"
-    },
-    {
-      "id": "F6",
-      "group": "Strength",
-      "name": "Pressure inside",
-      "example": null,
-      "source": "Lamé’s formula for a thick wall",
-      "band": 0.05,
-      "waits": "Strength"
-    },
-    {
-      "id": "F7",
-      "group": "Strength",
-      "name": "Spinning, gravity and being accelerated",
-      "example": null,
-      "source": "Formula for a spinning disc",
-      "band": 0.05,
-      "waits": "Strength"
-    },
-    {
-      "id": "F8",
-      "group": "Strength",
-      "name": "Printed parts, weaker between their layers",
-      "example": null,
-      "source": "Formula for each direction",
-      "band": 0.05,
-      "waits": "Strength"
-    },
     {
       "id": "F9",
       "group": "Strength",
@@ -241,15 +842,6 @@
       "source": "A published case, to be chosen",
       "band": 0.1,
       "waits": "A second engine"
-    },
-    {
-      "id": "H3",
-      "group": "Heat",
-      "name": "Stress from heat",
-      "example": null,
-      "source": "Formula for a bar held at both ends",
-      "band": 0.03,
-      "waits": "Strength"
     },
     {
       "id": "H4",
@@ -261,22 +853,13 @@
       "waits": "Flow"
     },
     {
-      "id": "V1",
-      "group": "Vibration and sound",
-      "name": "How it rings",
-      "example": null,
-      "source": "Formula for a beam",
-      "band": 0.02,
-      "waits": "Tones and buckling"
-    },
-    {
       "id": "V2",
       "group": "Vibration and sound",
       "name": "How strongly it shakes",
       "example": null,
       "source": "Formula for one mass on one spring",
       "band": 0.05,
-      "waits": "Tones and buckling"
+      "waits": "Shaking and knocks"
     },
     {
       "id": "V3",
@@ -285,34 +868,7 @@
       "example": null,
       "source": "Formula for a shock in the form of half a wave",
       "band": 0.15,
-      "waits": "Tones and buckling"
-    },
-    {
-      "id": "V4",
-      "group": "Vibration and sound",
-      "name": "The tones of a room or a hollow",
-      "example": null,
-      "source": "Formulas for a box and a pipe",
-      "band": 0.02,
-      "waits": "Tones and buckling"
-    },
-    {
-      "id": "Q1",
-      "group": "Flow",
-      "name": "Flow through something, and the pressure it costs",
-      "example": null,
-      "source": "Law of Hagen and Poiseuille for a round pipe",
-      "band": 0.03,
-      "waits": "Flow"
-    },
-    {
-      "id": "Q2",
-      "group": "Flow",
-      "name": "Flow round something: drag and lift",
-      "example": null,
-      "source": "M. Schäfer and S. Turek, 1996, case 2D-1",
-      "band": 0.05,
-      "waits": "Flow"
+      "waits": "Shaking and knocks"
     },
     {
       "id": "Q3",
@@ -321,15 +877,6 @@
       "example": null,
       "source": "M. Schäfer and S. Turek, 1996, case 2D-2",
       "band": 0.05,
-      "waits": "Flow"
-    },
-    {
-      "id": "Q4",
-      "group": "Flow",
-      "name": "Fast flow with many small whirls",
-      "example": null,
-      "source": "Measured drag of a box, S. F. Hoerner",
-      "band": 0.2,
       "waits": "Flow"
     },
     {
@@ -351,40 +898,13 @@
       "waits": "Flow"
     },
     {
-      "id": "E1",
-      "group": "Electricity and magnetism",
-      "name": "Charge, capacity and breakdown",
-      "example": null,
-      "source": "Formula for a coaxial cable",
-      "band": 0.03,
-      "waits": "Electricity"
-    },
-    {
-      "id": "E2",
-      "group": "Electricity and magnetism",
-      "name": "Current through a solid, and the heat of it",
-      "example": null,
-      "source": "Formula for a bar with a step",
-      "band": 0.03,
-      "waits": "Electricity"
-    },
-    {
-      "id": "E3",
-      "group": "Electricity and magnetism",
-      "name": "Magnets and coils at rest",
-      "example": null,
-      "source": "Formula for the field on the axis of a disc magnet",
-      "band": 0.05,
-      "waits": "Electricity"
-    },
-    {
       "id": "E4",
       "group": "Electricity and magnetism",
       "name": "Circuits over time",
       "example": null,
       "source": "Formula for a capacitor that charges",
       "band": 0.02,
-      "waits": "Electricity"
+      "waits": "Circuits"
     },
     {
       "id": "E5",
@@ -414,30 +934,12 @@
       "waits": "Lighter shapes"
     },
     {
-      "id": "B3",
-      "group": "Making it",
-      "name": "Warping that printing leaves",
-      "example": null,
-      "source": "Formula for a strip in layers",
-      "band": 0.2,
-      "waits": "Lighter shapes"
-    },
-    {
       "id": "B4",
       "group": "Making it",
       "name": "Tolerances: how often it will fit",
       "example": null,
       "source": "Normal distribution",
       "band": 0.02,
-      "waits": "Lighter shapes"
-    },
-    {
-      "id": "B5",
-      "group": "Making it",
-      "name": "Balance, floating and tipping",
-      "example": null,
-      "source": "Law of Archimedes",
-      "band": 0.01,
       "waits": "Lighter shapes"
     }
   ]

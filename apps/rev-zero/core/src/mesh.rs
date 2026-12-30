@@ -51,20 +51,29 @@ fn push_f32(out: &mut Vec<u8>, values: [f64; 3]) {
     }
 }
 
-impl PartMesh {
-    pub(crate) fn new(raw: &Mesh, crease_cosine: f64) -> Self {
-        // Seams come out of the kernel as duplicate vertices; without a weld every seam draws an edge.
-        let mesh = raw.welded(1e-7);
-        let corner = |index: u32| mesh.verts[index as usize];
-        // Length is twice the area, so summing these weights a normal by face area.
-        let weighted: Vec<[f64; 3]> = mesh
-            .tris
-            .iter()
-            .map(|t| cross(subtract(corner(t[1]), corner(t[0])), subtract(corner(t[2]), corner(t[0]))))
-            .collect();
-        let unit: Vec<[f64; 3]> = weighted.iter().map(|n| normalized(*n)).collect();
+/// What the faces of a mesh say about its normals.
+struct Faces {
+    /// Length is twice the area, so summing these weights a normal by face area.
+    weighted: Vec<[f64; 3]>,
+    unit: Vec<[f64; 3]>,
+    /// Faces around each vertex, as one flat array with offsets.
+    offsets: Vec<usize>,
+    around: Vec<u32>,
+    crease_cosine: f64,
+}
 
-        // Faces around each vertex, as one flat array with offsets.
+/// Each face's normal, as long as twice its area.
+fn weighted(verts: &[[f64; 3]], tris: &[[u32; 3]]) -> Vec<[f64; 3]> {
+    let corner = |index: u32| verts[index as usize];
+    tris.iter()
+        .map(|t| cross(subtract(corner(t[1]), corner(t[0])), subtract(corner(t[2]), corner(t[0]))))
+        .collect()
+}
+
+impl Faces {
+    fn of(mesh: &Mesh, crease_cosine: f64) -> Self {
+        let weighted = weighted(&mesh.verts, &mesh.tris);
+        let unit = weighted.iter().map(|n| normalized(*n)).collect();
         let mut offsets = vec![0usize; mesh.verts.len() + 1];
         for t in &mesh.tris {
             for v in t {
@@ -82,37 +91,54 @@ impl PartMesh {
                 cursor[*v as usize] += 1;
             }
         }
+        Self { weighted, unit, offsets, around, crease_cosine }
+    }
 
+    /// The faces around a corner that shade as one with this face of it.
+    fn smooth(&self, vertex: u32, face: usize) -> impl Iterator<Item = u32> + '_ {
+        let around = &self.around[self.offsets[vertex as usize]..self.offsets[vertex as usize + 1]];
+        around.iter().copied().filter(move |other| dot(self.unit[face], self.unit[*other as usize]) >= self.crease_cosine)
+    }
+}
+
+/// A normal from the faces that share it.
+fn normal(weighted: &[[f64; 3]], faces: impl Iterator<Item = u32>) -> [f64; 3] {
+    normalized(faces.fold([0.0; 3], |sum, face| {
+        let n = weighted[face as usize];
+        [sum[0] + n[0], sum[1] + n[1], sum[2] + n[2]]
+    }))
+}
+
+impl PartMesh {
+    pub(crate) fn new(raw: &Mesh, crease_cosine: f64) -> Self {
+        // Seams come out of the kernel as duplicate vertices; without a weld every seam draws an edge.
+        let mesh = raw.welded(1e-7);
+        let faces = Faces::of(&mesh, crease_cosine);
+        Self::split(&mesh, &faces, &feature_edges(&mesh, &faces), |_, _| ())
+    }
+
+    /// `made` hears of each vertex as it is made: which of the mesh it is, and a face that has it.
+    fn split(mesh: &Mesh, faces: &Faces, creases: &[[u32; 2]], mut made: impl FnMut(u32, usize)) -> Self {
         let mut vertices = Vec::with_capacity(mesh.verts.len() * 24);
         let mut indices = Vec::with_capacity(mesh.tris.len() * 12);
         let mut emitted: HashMap<(u32, [i16; 3]), u32> = HashMap::with_capacity(mesh.verts.len());
         for (face, t) in mesh.tris.iter().enumerate() {
             for v in t {
-                let mut sum = [0.0; 3];
-                for other in &around[offsets[*v as usize]..offsets[*v as usize + 1]] {
-                    if dot(unit[face], unit[*other as usize]) >= crease_cosine {
-                        let n = weighted[*other as usize];
-                        sum = [sum[0] + n[0], sum[1] + n[1], sum[2] + n[2]];
-                    }
-                }
-                let normal = normalized(sum);
+                let normal = normal(&faces.weighted, faces.smooth(*v, face));
                 let key = (*v, normal.map(|c| (c * 32_000.0).round() as i16));
                 let next = emitted.len() as u32;
                 let index = *emitted.entry(key).or_insert_with(|| {
-                    push_f32(&mut vertices, corner(*v));
+                    push_f32(&mut vertices, mesh.verts[*v as usize]);
                     push_f32(&mut vertices, normal);
+                    made(*v, face);
                     next
                 });
                 indices.extend_from_slice(&index.to_le_bytes());
             }
         }
-
-        Self {
-            vertices,
-            indices,
-            edges: feature_edges(&mesh, &unit, crease_cosine),
-            triangle_count: mesh.tris.len() as u32,
-        }
+        let mut edges = Vec::with_capacity(creases.len() * 24);
+        creases.as_flattened().iter().for_each(|v| push_f32(&mut edges, mesh.verts[*v as usize]));
+        Self { vertices, indices, edges, triangle_count: mesh.tris.len() as u32 }
     }
 
     /// Bytes held by the buffers.
@@ -122,7 +148,7 @@ impl PartMesh {
 }
 
 /// Creases and open boundaries, sorted so equal meshes give equal bytes.
-fn feature_edges(mesh: &Mesh, unit: &[[f64; 3]], crease_cosine: f64) -> Vec<u8> {
+fn feature_edges(mesh: &Mesh, faces: &Faces) -> Vec<[u32; 2]> {
     let mut sides: Vec<(u32, u32, u32)> = Vec::with_capacity(mesh.tris.len() * 3);
     for (face, t) in mesh.tris.iter().enumerate() {
         for (a, b) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
@@ -135,11 +161,62 @@ fn feature_edges(mesh: &Mesh, unit: &[[f64; 3]], crease_cosine: f64) -> Vec<u8> 
         let smooth = group.len() > 1
             && group
                 .windows(2)
-                .all(|w| dot(unit[w[0].2 as usize], unit[w[1].2 as usize]) >= crease_cosine);
+                .all(|w| dot(faces.unit[w[0].2 as usize], faces.unit[w[1].2 as usize]) >= faces.crease_cosine);
         if !smooth {
-            push_f32(&mut out, mesh.verts[group[0].0 as usize]);
-            push_f32(&mut out, mesh.verts[group[0].1 as usize]);
+            out.push([group[0].0, group[0].1]);
         }
     }
     out
+}
+
+/// A mesh whose points move while its triangles stay. It gives the vertices of a [`PartMesh`] again, in the same order, so
+/// that the indices on the graphics card still fit.
+#[cfg(feature = "physics")]
+pub(crate) struct Supple {
+    /// For each vertex, which point of the raw mesh it is.
+    points: Vec<u32>,
+    /// The faces that each vertex has its normal from, as one flat array with offsets.
+    offsets: Vec<usize>,
+    faces: Vec<u32>,
+    tris: Vec<[u32; 3]>,
+    creases: Vec<[u32; 2]>,
+}
+
+#[cfg(feature = "physics")]
+impl Supple {
+    pub(crate) fn new(raw: &Mesh, crease_cosine: f64) -> Self {
+        let mesh = raw.welded(1e-7);
+        // A weld keeps the first of the points that it joins, and their order.
+        let mut kept = mesh.verts.iter().peekable();
+        let first: Vec<u32> = (0u32..).zip(&raw.verts).filter(|(_, at)| kept.next_if_eq(at).is_some()).map(|(index, _)| index).collect();
+        let around = Faces::of(&mesh, crease_cosine);
+        let creases = feature_edges(&mesh, &around);
+        let (mut points, mut offsets, mut faces) = (Vec::new(), vec![0], Vec::new());
+        PartMesh::split(&mesh, &around, &creases, |vertex, face| {
+            points.push(first[vertex as usize]);
+            faces.extend(around.smooth(vertex, face));
+            offsets.push(faces.len());
+        });
+        let of_raw = |vertex: u32| first[vertex as usize];
+        Self {
+            points,
+            offsets,
+            faces,
+            tris: mesh.tris.iter().map(|t| t.map(of_raw)).collect(),
+            creases: creases.iter().map(|edge| edge.map(of_raw)).collect(),
+        }
+    }
+
+    /// The vertices and the edges with the raw points here, laid out as in [`PartMesh`].
+    pub(crate) fn at(&self, points: &[[f64; 3]]) -> (Vec<u8>, Vec<u8>) {
+        let weighted = weighted(points, &self.tris);
+        let mut vertices = Vec::with_capacity(self.points.len() * 24);
+        for (point, faces) in self.points.iter().zip(self.offsets.windows(2)) {
+            push_f32(&mut vertices, points[*point as usize]);
+            push_f32(&mut vertices, normal(&weighted, self.faces[faces[0]..faces[1]].iter().copied()));
+        }
+        let mut edges = Vec::with_capacity(self.creases.len() * 24);
+        self.creases.as_flattened().iter().for_each(|point| push_f32(&mut edges, points[*point as usize]));
+        (vertices, edges)
+    }
 }

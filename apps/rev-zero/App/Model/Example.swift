@@ -79,6 +79,13 @@ nonisolated struct Example: Identifiable, Hashable, Sendable {
             Example("led-board", "LED board", "cpu", "Parts on one side", is: "a circuit board with lights", entry: "main.circuit.json"),
             Example("two-sided-board", "Two-sided board", "memorychip", "Parts on both sides", is: "a circuit board with parts on both sides", entry: "main.circuit.json"),
         ]),
+        Group(name: "Put to the test", detail: "Each brings a question with it, in its folder of studies.", examples: [
+            Example("heat-sink", "Heat sink", "fan", "Fins that keep a chip cool", is: "cooling fins for a computer chip", entry: "heat-sink.usda"),
+            Example("tea-mug", "Glass of tea", "cup.and.saucer", "When it has cooled enough to drink", is: "a glass mug with hot tea", entry: "tea-mug.usda"),
+            Example("stove-shield", "Stove shield", "flame", "A sheet that keeps heat from a wooden wall", is: "a heat shield behind a stove", entry: "stove-shield.usda"),
+            Example("ice-tray", "Ice tray", "snowflake", "Whether the water has frozen through", is: "a tray for ice cubes", entry: "ice-tray.usda"),
+            Example("plant-pot", "Plant pot", "drop", "Whether water seeps through as fast as it is poured", is: "a pot for a cactus", entry: "plant-pot.usda"),
+        ]),
         Group(name: "Moving parts", detail: "Take hold of a part and move it.", examples: [
             Example("robot-arm", "Robot arm", "gearshape.arrow.triangle.2.circlepath", "Four joints and a gripper", is: "a robotic arm with a gripper", entry: "robot-arm.usda"),
             Example("keepsake-box", "Keepsake box", "shippingbox", "Wood, stone and brass, with a hinged lid", is: "a small jewellery box with a hinged lid", entry: "keepsake-box.usda"),

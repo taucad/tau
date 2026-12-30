@@ -81,7 +81,8 @@ struct StillPicture: View {
         if app.document?.id == project, app.document?.isMain == true, let scene = app.document?.scene, let now = await app.renderer?.still(of: scene, size: 512) {
             return now
         }
-        return await Stills.image(in: app.store.thumbnail(of: project))
+        guard let still = app.still(of: piece) else { return nil }
+        return await Stills.image(in: still.file)
     }
 }
 

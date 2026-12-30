@@ -244,7 +244,7 @@ struct MessagesList: View {
                             }
                         }
                         .styled(.words)
-                        .contextMenu { // NATIVE
+                        .holdMenu {
                             if !item.text.isEmpty { Button("Copy", systemImage: "doc.on.doc") { Host.copy(item.text.withoutSessionLinks) } }
                         }
                     }

@@ -878,7 +878,7 @@ final class Team {
         switch error {
         case is CancellationError: failed(.transient)
         case AccountError.signedOut: pause(.signedOut, for: error)
-        case GatewayError.status(402, _): pause(.noCredit, for: error)
+        case GatewayError.credit: pause(.noCredit, for: error)
         case is PermissionError: pause(.modelPaused, for: error)
         case GatewayError.status(let code, _):
             guard code == 404 || code == 429 || code >= 500 else { return failed(.rejected) }
@@ -980,12 +980,16 @@ final class Team {
             guard let self else { return true }
             return !treeAllows(topology: topology, tree: tree, agent: seat, ticket: ticket, needs: toolNeeds(tool: tool.kind))
         }
+        let see: @MainActor (TakenPicture) async -> Void = { [weak self, weak member] taken in
+            if let self, let member { await self.see(taken, in: call.id, by: member) }
+        }
         let task = member.running[call.id] ?? Task {
             let began = member.work
             var work = began
             if work.view.isEmpty { work.view = view(of: member) }
             work.author = author(for: member)
             work.isPutDown = isPutDown
+            work.see = see
             work.isAlone = !members.contains { $0.id != member.id && isAtWork($0.id) }
             let result = await run(call, tool, by: member, work: &work)
             // An agent that was stopped and asked something new meanwhile was shown the model anew. This saw another one.
@@ -999,7 +1003,7 @@ final class Team {
                 member.recollection.take(result, work, since: began, in: now)
             }
             var picture: UUID?
-            if let image = result.image { picture = await app.store.keep(picture: image, of: project) }
+            if let image = result.image, log(of: member)?.hasSeen(in: call.id) != true { picture = await app.store.keep(picture: image, of: project) }
             let end = result.end(of: tool)
             note(for: member) { $0.finish(call: call.id, as: end.words, end.how, picture: picture, sight: result.sight) }
             return keep(result, of: call, for: member)
@@ -1409,6 +1413,15 @@ final class Team {
         var log = member.log ?? WorkLog()
         change(&log)
         member.log = log
+    }
+
+    private func log(of member: TeamMember) -> WorkLog? { member.id == 0 ? session.log : member.log }
+
+    private func see(_ taken: TakenPicture, in call: String, by member: TeamMember) async {
+        guard log(of: member)?.isAt(call) == true, let name = await app.store.keep(picture: taken.data, of: project) else { return }
+        // It may have been stopped meanwhile.
+        guard log(of: member)?.isAt(call) == true else { return }
+        note(for: member) { $0.see(WorkPicture(name: name, title: taken.title, words: taken.words), in: call) }
     }
 
     private func pass(_ kind: Passed.Kind, from member: TeamMember, to id: UInt32) {

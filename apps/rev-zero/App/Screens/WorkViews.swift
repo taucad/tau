@@ -50,7 +50,8 @@ struct LiveWork<Now: View>: View {
     var body: some View {
         // The one that goes on is what `now` says.
         let steps = log?.steps.filter { $0.end != nil } ?? []
-        if let log, !steps.isEmpty {
+        // What it sees is there as soon as it was taken, also in the first step.
+        if let log, !steps.isEmpty || !log.looks.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 if steps.count > Self.most {
                     Button { app.drawer = .work(log) } label: {
@@ -94,9 +95,9 @@ struct LiveWork<Now: View>: View {
 /// exactly was said, saved or written, which nobody has to read past to see the next step.
 private struct StepRow: View {
     let step: WorkStep
-    var looks: [WorkStep] = []
+    var looks: [WorkPicture] = []
     /// Everything that was seen in the same work.
-    var all: [WorkStep] = []
+    var all: [WorkPicture] = []
     var leadsOn = false
     @Environment(AppModel.self) private var app
     @State private var isOpen = false

@@ -97,19 +97,21 @@ over "Hand"
         uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
 
         def Xform "Foot" (
-            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysicsMeshCollisionAPI"]
             prepend payload = @./stand.scad@
         )
         {
             rel material:binding = </Hand/Materials/Slate>
+            uniform token physics:approximation = "convexHull"
         }
 
         def Xform "Forearm" (
-            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysicsMeshCollisionAPI"]
             prepend payload = @./forearm.scad@
         )
         {
             rel material:binding = </Hand/Materials/Bone>
+            uniform token physics:approximation = "convexHull"
             double tau:part:params:height = 128
         }
     }
@@ -135,19 +137,21 @@ over "Hand"
         uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
 
         def Xform "Carpals" (
-            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysicsMeshCollisionAPI"]
             prepend payload = @./carpals.scad@
         )
         {
             rel material:binding = </Hand/Materials/Bone>
+            uniform token physics:approximation = "convexHull"
         }
 
         def Xform "Index_metacarpal" (
-            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysicsMeshCollisionAPI"]
             prepend payload = @./bone.scad@
         )
         {
             rel material:binding = </Hand/Materials/Bone>
+            uniform token physics:approximation = "convexHull"
             double tau:part:params:length = 68.12
             double tau:part:params:head = 15.57
             double tau:part:params:drop = 2.185
@@ -159,11 +163,12 @@ over "Hand"
         }
 
         def Xform "Middle_metacarpal" (
-            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysicsMeshCollisionAPI"]
             prepend payload = @./bone.scad@
         )
         {
             rel material:binding = </Hand/Materials/Bone>
+            uniform token physics:approximation = "convexHull"
             double tau:part:params:length = 64.6
             double tau:part:params:head = 16.4919
             double tau:part:params:drop = 2.24924
@@ -175,11 +180,12 @@ over "Hand"
         }
 
         def Xform "Ring_metacarpal" (
-            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysicsMeshCollisionAPI"]
             prepend payload = @./bone.scad@
         )
         {
             rel material:binding = </Hand/Materials/Bone>
+            uniform token physics:approximation = "convexHull"
             double tau:part:params:length = 58
             double tau:part:params:head = 15.8781
             double tau:part:params:drop = 2.20647
@@ -191,11 +197,12 @@ over "Hand"
         }
 
         def Xform "Little_metacarpal" (
-            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysicsMeshCollisionAPI"]
             prepend payload = @./bone.scad@
         )
         {
             rel material:binding = </Hand/Materials/Bone>
+            uniform token physics:approximation = "convexHull"
             double tau:part:params:length = 53.69
             double tau:part:params:head = 14.1252
             double tau:part:params:drop = 2.08432
@@ -228,11 +235,12 @@ over "Hand"
         uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
 
         def Xform "Index_proximal_bone" (
-            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysicsMeshCollisionAPI"]
             prepend payload = @./bone.scad@
         )
         {
             rel material:binding = </Hand/Materials/Bone>
+            uniform token physics:approximation = "convexHull"
             double tau:part:params:length = 39.78
             double tau:part:params:socket = 15.57
             double tau:part:params:socket_drop = 2.185
@@ -252,11 +260,12 @@ over "Hand"
         uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
 
         def Xform "Index_middle_bone" (
-            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysicsMeshCollisionAPI"]
             prepend payload = @./bone.scad@
         )
         {
             rel material:binding = </Hand/Materials/Bone>
+            uniform token physics:approximation = "convexHull"
             double tau:part:params:length = 22.38
             double tau:part:params:socket = 7.57
             double tau:part:params:socket_drop = 2.085
@@ -276,11 +285,12 @@ over "Hand"
         uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
 
         def Xform "Index_distal_bone" (
-            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysicsMeshCollisionAPI"]
             prepend payload = @./tip.scad@
         )
         {
             rel material:binding = </Hand/Materials/Bone>
+            uniform token physics:approximation = "convexHull"
             double tau:part:params:length = 15.82
             double tau:part:params:socket = 5.58
             double tau:part:params:socket_drop = 1.79
@@ -309,11 +319,12 @@ over "Hand"
         uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
 
         def Xform "Middle_proximal_bone" (
-            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysicsMeshCollisionAPI"]
             prepend payload = @./bone.scad@
         )
         {
             rel material:binding = </Hand/Materials/Bone>
+            uniform token physics:approximation = "convexHull"
             double tau:part:params:length = 44.63
             double tau:part:params:socket = 16.4919
             double tau:part:params:socket_drop = 2.24924
@@ -333,11 +344,12 @@ over "Hand"
         uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
 
         def Xform "Middle_middle_bone" (
-            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysicsMeshCollisionAPI"]
             prepend payload = @./bone.scad@
         )
         {
             rel material:binding = </Hand/Materials/Bone>
+            uniform token physics:approximation = "convexHull"
             double tau:part:params:length = 26.33
             double tau:part:params:socket = 8.0182
             double tau:part:params:socket_drop = 2.14332
@@ -357,11 +369,12 @@ over "Hand"
         uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
 
         def Xform "Middle_distal_bone" (
-            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysicsMeshCollisionAPI"]
             prepend payload = @./tip.scad@
         )
         {
             rel material:binding = </Hand/Materials/Bone>
+            uniform token physics:approximation = "convexHull"
             double tau:part:params:length = 17.4
             double tau:part:params:socket = 5.91038
             double tau:part:params:socket_drop = 1.83085
@@ -390,11 +403,12 @@ over "Hand"
         uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
 
         def Xform "Ring_proximal_bone" (
-            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysicsMeshCollisionAPI"]
             prepend payload = @./bone.scad@
         )
         {
             rel material:binding = </Hand/Materials/Bone>
+            uniform token physics:approximation = "convexHull"
             double tau:part:params:length = 41.37
             double tau:part:params:socket = 15.8781
             double tau:part:params:socket_drop = 2.20647
@@ -414,11 +428,12 @@ over "Hand"
         uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
 
         def Xform "Ring_middle_bone" (
-            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysicsMeshCollisionAPI"]
             prepend payload = @./bone.scad@
         )
         {
             rel material:binding = </Hand/Materials/Bone>
+            uniform token physics:approximation = "convexHull"
             double tau:part:params:length = 25.65
             double tau:part:params:socket = 7.7198
             double tau:part:params:socket_drop = 2.10449
@@ -438,11 +453,12 @@ over "Hand"
         uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
 
         def Xform "Ring_distal_bone" (
-            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysicsMeshCollisionAPI"]
             prepend payload = @./tip.scad@
         )
         {
             rel material:binding = </Hand/Materials/Bone>
+            uniform token physics:approximation = "convexHull"
             double tau:part:params:length = 17.3
             double tau:part:params:socket = 5.69042
             double tau:part:params:socket_drop = 1.80365
@@ -471,11 +487,12 @@ over "Hand"
         uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
 
         def Xform "Little_proximal_bone" (
-            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysicsMeshCollisionAPI"]
             prepend payload = @./bone.scad@
         )
         {
             rel material:binding = </Hand/Materials/Bone>
+            uniform token physics:approximation = "convexHull"
             double tau:part:params:length = 32.74
             double tau:part:params:socket = 14.1252
             double tau:part:params:socket_drop = 2.08432
@@ -495,11 +512,12 @@ over "Hand"
         uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
 
         def Xform "Little_middle_bone" (
-            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysicsMeshCollisionAPI"]
             prepend payload = @./bone.scad@
         )
         {
             rel material:binding = </Hand/Materials/Bone>
+            uniform token physics:approximation = "convexHull"
             double tau:part:params:length = 18.11
             double tau:part:params:socket = 6.86757
             double tau:part:params:socket_drop = 1.9936
@@ -519,11 +537,12 @@ over "Hand"
         uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
 
         def Xform "Little_distal_bone" (
-            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysicsMeshCollisionAPI"]
             prepend payload = @./tip.scad@
         )
         {
             rel material:binding = </Hand/Materials/Bone>
+            uniform token physics:approximation = "convexHull"
             double tau:part:params:length = 15.96
             double tau:part:params:socket = 5.06222
             double tau:part:params:socket_drop = 1.72597
@@ -552,11 +571,12 @@ over "Hand"
         uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
 
         def Xform "Thumb_metacarpal_bone" (
-            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysicsMeshCollisionAPI"]
             prepend payload = @./bone.scad@
         )
         {
             rel material:binding = </Hand/Materials/Bone>
+            uniform token physics:approximation = "convexHull"
             double tau:part:params:length = 46.22
             double tau:part:params:socket = 12
             double tau:part:params:socket_drop = 0
@@ -576,11 +596,12 @@ over "Hand"
         uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
 
         def Xform "Thumb_proximal_bone" (
-            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysicsMeshCollisionAPI"]
             prepend payload = @./bone.scad@
         )
         {
             rel material:binding = </Hand/Materials/Bone>
+            uniform token physics:approximation = "convexHull"
             double tau:part:params:length = 31.57
             double tau:part:params:socket = 11.5
             double tau:part:params:socket_drop = 1.2
@@ -600,11 +621,12 @@ over "Hand"
         uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
 
         def Xform "Thumb_distal_bone" (
-            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysicsMeshCollisionAPI"]
             prepend payload = @./tip.scad@
         )
         {
             rel material:binding = </Hand/Materials/Bone>
+            uniform token physics:approximation = "convexHull"
             double tau:part:params:length = 21.67
             double tau:part:params:socket = 8.6
             double tau:part:params:socket_drop = 1

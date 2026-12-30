@@ -1,5 +1,5 @@
 {
   "kani": "../proofs",
   "lean": "../../specs/analysis",
-  "open": "All but src/rules.rs and, in src/flow, rules.rs, plan.rs, exchange.rs and water.rs, which are proved with Kani. The count in src/check.rs is compared with its Lean definition. The solvers themselves are not proved: what they leave unanswered is worked out afresh in double precision, and examples/known.rs and examples/flow.rs compare them with known answers. src/check.rs bounds how far each answer of a part at rest is off. A flow has no such bound (docs/decisions/analyses.md, D362)."
+  "open": "All but src/rules.rs and, in src/flow, rules.rs, plan.rs, exchange.rs and water.rs, which are proved with Kani. So are lighter_rules.rs, printed_rules.rs and size_rules.rs; what is not proved about lighter shapes, printing, balance and sizes, and what it is compared with, stands in docs/decisions/shaping.md. The count in src/check.rs is compared with its Lean definition. The solvers themselves are not proved: what they leave unanswered is worked out afresh in double precision, and examples/known.rs and examples/flow.rs compare them with known answers. src/check.rs bounds how far each answer of a part at rest is off. A flow has no such bound (docs/decisions/analyses.md, D362)."
 }

@@ -176,3 +176,44 @@ fn all_have_finished_only_when_all_have() {
     assert!((form == FinishedForm::It) == (started == 1));
     assert!(form != FinishedForm::Both || started == 2);
 }
+
+/// A number that a session has now always means that session, also when another one had it before. For up to four
+/// sessions; each more repeats the same step.
+#[kani::proof]
+#[kani::unwind(6)]
+fn a_number_means_the_session_that_has_it() {
+    let (now, had): ([u32; 4], [bool; 4]) = kani::any();
+    let count: usize = kani::any_where(|count| *count <= 4);
+    let number: u32 = kani::any();
+    let meant = session_meant(number, count, |place| now[place], |place| had[place]);
+    let (mut has, mut before) = (false, false);
+    for place in 0..count {
+        has |= now[place] == number;
+        before |= had[place];
+    }
+    assert!(meant.is_some() == (number != 0 && (has || before)));
+    if let Some(place) = meant {
+        assert!(place < count && if has { now[place] == number } else { had[place] });
+    }
+}
+
+/// Every start and every report is told, each in one sentence. A session that was started is never told of as one that was
+/// written to, and nothing that came in is told as if it had gone out.
+#[kani::proof]
+fn what_was_done_is_told_once() {
+    let (kind, sent, main, started): (PassedKind, bool, bool, bool) = kani::any();
+    let told = work_told(kind, sent, main, started);
+    assert!((told == WorkTold::Started) == (sent && kind == PassedKind::Task));
+    let reported = matches!(told, WorkTold::Finished | WorkTold::Reported);
+    assert!(reported == (!sent && kind == PassedKind::Report));
+    assert!(told != WorkTold::Finished || started);
+    assert!(told != WorkTold::Reported || !started);
+    assert!(told != WorkTold::Wrote || (sent && !started && !main));
+}
+
+/// "Lid" is not found in "Lids" or in "Eyelid".
+#[kani::proof]
+fn a_title_is_not_part_of_a_word() {
+    let (before, after): (Option<bool>, Option<bool>) = kani::any();
+    assert!(stands_alone(before, after) == !(before.unwrap_or(false) || after.unwrap_or(false)));
+}

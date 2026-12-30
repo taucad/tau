@@ -179,6 +179,29 @@ said() {
       ;;
     history) grep -Fxq 'history: 1 views, in main, look: false, steps: you taken back, Assistant, you, you' "$log" ;;
     history-look) grep -Fxq 'history: 1 views, in main, look: true, steps: you taken back, Assistant, you, you' "$log" ;;
+    compare) grep -Fxq 'compare: opened: true' "$log" ;;
+    compare-kept)
+      local line
+      grep '^compare: ' "$log" || true
+      for line in 'compare: asked about Cup height, so far: Main open, Low and wide open, Tall open, As it is open' \
+        'compare: kept: true, in main: true, height 140, then: Main open, Low and wide put away, Tall used, As it is open' \
+        'compare: after one undo: height 95'; do
+        grep -Fxq "$line" "$log" || { echo "compare: not said: $line"; return 1; }
+      done
+      ;;
+    variants-*)
+      local line
+      grep '^variants: ' "$log" || true
+      for line in 'variants: at once: Main 6, Thick foot 10, Thin foot 3, at work: Thick foot, Thin foot, problem: none' \
+        'variants: chosen: Main 10, Thick foot used, Thin foot 3, answer: The thick one is your model now. The thin one is still there.' \
+        'variants: went on: Main 10, Thick foot 2 8, Thick foot used, Thin foot 3' \
+        'variants: offered as in the settings, on, off: yes no yes yes no no' \
+        'variants: off: threads 2, an idea was refused: true' \
+        'variants: while off: Main 10, Thick foot 2 8, Thick foot used, Thin foot 3'; do
+        grep -Fxq "$line" "$log" || { echo "variants: not said: $line"; return 1; }
+        [[ "$1" == variants-chosen ]] || break
+      done
+      ;;
     history-picture)
       grep '^history: ' "$log" || true
       grep -Fxq 'history: a look like the picture: true, true, 110' "$log" && grep -Fxq 'history: along the cut: true' "$log" \
@@ -567,8 +590,8 @@ if wants phone; then views light preview-list preview-landed tapped list-tapped 
 if wants dark; then views dark analysis analysis-cut analysis-heat analysis-results; fi
 if wants dark; then views dark preview-list preview-landed list-tapped turning; fi
 # The steps of a model and its ideas.
-if wants phone; then views light history history-look history-picture history-ideas ideas-at-work things things-open things-turning real-things real-things-page; fi
-if wants dark; then views dark history-look things things-open real-things-page; fi
+if wants phone; then views light history history-look history-picture history-ideas ideas-at-work compare compare-two compare-kept variants-at-work variants-made variants-chosen things things-open things-turning real-things real-things-page; fi
+if wants dark; then views dark history-look compare variants-at-work things things-open real-things-page; fi
 # The search, the filter and the picking of several on the page of projects.
 if wants phone; then views light projects-search projects-nothing projects-filter projects-pick; fi
 if wants dark; then views dark projects-search projects-pick; fi
@@ -582,7 +605,7 @@ if wants phone; then
   # A phone on its side, where there is hardly any height.
   shape=sideways prefix=sideways-
   views light welcome composer photos parameters sidebar-conversation
-  views light composer-pictures threads-status threads-draft threads-pictures
+  views light composer-pictures threads-status threads-draft threads-pictures compare
   views light threads-writing threads-model
   shape= prefix=
 fi
@@ -612,7 +635,7 @@ if wants text; then
   views light formatting formatting-lists formatting-wide
   views light welcome projects examples model composer models quick command away offer reply-parameters talk-working working-conversation working-typing working-waiting follow parameters parts alone-parts conversation settings settings-usage project-setup threads-usage permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
   views light settings-notifications
-  views light things history-look history-ideas
+  views light things history-look history-ideas compare
   views light real-things-page
   views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-pictures threads-forwarded threads-previous
   views light threads-writing threads-model
@@ -802,7 +825,7 @@ if wants ipad; then
   views light no-credit-chat no-credit-typing threads-no-credit threads-no-credit-open
   views light questions-open questions-answered questions-own
   views light projects-working list-tapped formatting formatting-wide
-  views light things-open real-things real-things-page history-ideas
+  views light things things-open real-things real-things-page history-ideas compare
   views light analysis analysis-cut analysis-results
   views dark projects sidebar
   views light threads-held threads-held-main

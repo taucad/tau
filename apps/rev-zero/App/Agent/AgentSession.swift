@@ -1411,15 +1411,16 @@ final class AgentSession {
         }
         let canSee = app.models.canSee(pick.model)
         let tools = AgentTool.offered(to: .coordinator, in: team ?? AgentTopology.solo.rules, sees: canSee, tests: app.tests != nil)
+        let variants = app.makesVariants(in: document)
         if let team {
             return try await send(
                 Self.with(added, messages), to: pick, as: system(pack, words(for: .coordinator, in: team, pack), for: tools),
-                with: .array(tools.map(\.definition) + TeamTool.alone)
+                with: .array(tools.map { $0.definition(variants: variants) } + TeamTool.alone)
             ) { [weak self] text in self?.write(text) }
         }
         return try await send(
             Self.with(added, messages), to: pick, as: system(pack, pack.instructions + [roleBrief(topology: AgentTopology.solo.rules, role: AgentRole.coordinator.rawValue)]),
-            with: .array(tools.map(\.definition) + TeamTool.alone)
+            with: .array(tools.map { $0.definition(variants: variants) } + TeamTool.alone)
         ) { [weak self] text in self?.write(text) }
     }
 
@@ -1490,9 +1491,10 @@ final class AgentSession {
         let tools = AgentTool.offered(to: member.role, in: topology, sees: app.models.canSee(member.pick.model), others: team?.hasOthers == true, tests: app.tests != nil)
         if member.added == nil { member.added = await context(of: self.document?.project).blocks }
         let words = words(for: member.role, in: topology, pack)
+        let (variants, isStarter) = (app.makesVariants(in: self.document), member.role.starts(in: topology).contains(.thread))
         return try await send(
             Self.with(member.added ?? [], member.messages), to: member.pick, as: system(pack, words, for: tools),
-            with: .array(tools.map(\.definition) + TeamTool.definitions(of: member.role, in: topology, others: team?.hasThreads == true, naming: app.models.offers(pack, in: own))), by: member.id, onText: onText
+            with: .array(tools.map { $0.definition(variants: variants, among: isStarter) } + TeamTool.definitions(of: member.role, in: topology, others: team?.hasThreads == true, variants: variants, naming: app.models.offers(pack, in: own))), by: member.id, onText: onText
         )
     }
 

@@ -90,18 +90,3 @@ private struct ThingPicture: View {
             .task { if let picture = thing.picture { image = await Stills.image(in: picture) } }
     }
 }
-
-/// The way to them, at the end of the list of parts.
-struct ThingsRow: View {
-    let document: ModelDocument
-    @Environment(AppModel.self) private var app
-
-    var body: some View {
-        if !document.isEmpty {
-            Button("Bring in a real thing", systemImage: "iphone.gen3") { app.showsThings = true }
-                .styled(.action)
-                .frame(minHeight: Theme.target)
-                .listRowBackground(Color.clear)
-        }
-    }
-}

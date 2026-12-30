@@ -50,6 +50,7 @@ final class Room {
     @ObservationIgnored private var chosen: (selection: Range<UInt32>?, parts: Set<String>) = (nil, [])
     @ObservationIgnored private var sinceScene: TimeInterval = 10
     @ObservationIgnored private var meshes: [UInt64: MeshResource] = [:]
+    @ObservationIgnored let trial = RoomTrial()
     /// Nothing without it but plain light and no shadow.
     @ObservationIgnored private let light = RoomLight()
     @ObservationIgnored private var sinceGlance: TimeInterval = 0
@@ -117,7 +118,10 @@ final class Room {
         let (last, position, extent, under) = (gliding, model.position, size, base)
         last?.leaving.forEach { $0.removeFromParent() }
         gliding = nil
-        if let scene, let old = self.scene {
+        // A trial that is kept has the parts where this scene has them. After any other they start anew.
+        let wasTried = trial.isOn
+        trial.end()
+        if let scene, let old = self.scene, !wasTried {
             // Without a picture in between nothing was worked out yet, and a long list of that is not worth it.
             let motion = last.flatMap { $0.motion.steps.count > 200 ? nil : $0.motion }
             gliding = RoomGlide(to: scene, from: old, last: motion, gap: sinceScene, fadesOnly: UIAccessibility.isReduceMotionEnabled)
@@ -128,7 +132,7 @@ final class Room {
                 gliding?.leaving.append(copy)
             }
         }
-        if last != nil { settle() }
+        if last != nil || wasTried { settle() }
         self.scene = scene
         sinceScene = 0
         fill()
@@ -170,6 +174,47 @@ final class Room {
         followLight()
     }
 
+    /// The parts are where the trial has them, and go back to where they belong when it is over.
+    private func follow(after time: TimeInterval) {
+        let wasOn = trial.isOn, last = trial.places
+        if let now = trial.go(on: scene?.id, after: time) {
+            if !wasOn {
+                // The way to the scene is cut short, because the trial began where it ends.
+                if gliding != nil { arrive() }
+                fill()
+            }
+            for (part, index) in zip(shown, Self.places(in: scene)) where now.indices.contains(index) && trial.moves(index, of: scene?.id) {
+                part.entity?.transform = Transform(matrix: now[index])
+            }
+            if light?.isBusy == false, trial.wantsLight() { relight() }
+        } else if let last, let scene, trial.isNewest(scene.id) {
+            trial.end()
+            gliding = UIAccessibility.isReduceMotionEnabled ? nil : RoomGlide(backTo: scene, from: last)
+            settle()
+            fill()
+            glideOn(after: 0)
+            relight()
+        }
+    }
+
+    /// Shade and shadow for the parts where they are now.
+    private func relight() {
+        guard let light, let scene else { return }
+        guard let places = trial.places else {
+            guard let low = SIMD3<Float>(scene.build.bounds?.min ?? []), let high = SIMD3<Float>(scene.build.bounds?.max ?? []) else { return }
+            return light.light(shown.compactMap { part in scene.meshes[part.instance.meshKey].map { (part.instance, $0) } }, low: low, high: high)
+        }
+        let parts = zip(shown, Self.places(in: scene)).compactMap { part, index -> (instance: Instance, place: simd_float4x4, mesh: GPUMesh)? in
+            guard let mesh = scene.meshes[part.instance.meshKey], places.indices.contains(index) else { return nil }
+            var instance = part.instance
+            instance.transform = places[index].numbers
+            return (instance, places[index], mesh)
+        }
+        guard let box = RoomTrial.box(around: parts.map { ($0.place, $0.mesh) }) else { return }
+        // The table stays where it is, whatever lies on it.
+        light.light(parts.map { ($0.instance, $0.mesh) }, low: [box.low.x, box.low.y, origin?.z ?? base.z], high: box.high, bringsFoot: true)
+    }
+
     /// From here on it is the build itself.
     private func arrive() {
         gliding?.leaving.forEach { $0.removeFromParent() }
@@ -199,7 +244,7 @@ final class Room {
         let looksAnew = light?.prepare(for: instances.count, keeping: scene?.pictures ?? [:]) ?? false
         if looksAnew { groups?.look(with: scene?.pictures ?? [:]) }
         let candidates = zip(places, instances).map { place, instance in
-            gliding?.motion.moves(place) == true ? nil : alike(instance, isSelected: instance.isSelected(by: selection, parts: parts))
+            gliding?.motion.moves(place) == true || trial.moves(place, of: scene?.id) ? nil : alike(instance, isSelected: instance.isSelected(by: selection, parts: parts))
         }
         let isTogether = groups?.keep(candidates)
         var isChanged = shown.count != instances.count
@@ -245,7 +290,7 @@ final class Room {
             light?.light(shown.compactMap { part in scene?.meshes[part.instance.meshKey].map { (part.instance, $0) } }, low: low, high: high)
         }
         // While parts are on their way another group would not last.
-        if gliding == nil, let scene {
+        if gliding == nil, !trial.isOn, let scene {
             groups?.gather(candidates, from: scene.meshes, low: low, high: high, pictures: scene.pictures) { [weak self] in self?.fill() }
         }
         // While it glides, the next picture says how large it is and where it rests.
@@ -305,6 +350,8 @@ final class Room {
 
     /// Once it is set down the floor stays at its height, whatever comes to lie lower.
     private func followLight() {
+        // A trial's own shadow brings its place along.
+        guard !trial.isOn else { return }
         light?.follow(extent: [size.x * 1_000, size.z * 1_000], foot: [base.x, base.y, isPlaced ? origin?.z ?? base.z : base.z])
     }
 
@@ -318,7 +365,21 @@ final class Room {
 
     /// The part a ray through the room meets first, by its exact shape.
     func part(origin: SIMD3<Float>, direction: SIMD3<Float>) -> Instance? {
-        scene?.nearest(origin: model.convert(position: origin, from: nil), direction: model.convert(direction: direction, from: nil))?.instance
+        hit(origin: origin, direction: direction)?.instance
+    }
+
+    private func hit(origin: SIMD3<Float>, direction: SIMD3<Float>) -> (instance: Instance, index: Int, distance: Float)? {
+        scene?.nearest(origin: model.convert(position: origin, from: nil), direction: model.convert(direction: direction, from: nil), places: trial.places)
+    }
+
+    // MARK: - A finger on a trial
+
+    /// A finger takes hold of a part that a trial moves. Anywhere else it takes the whole model along.
+    func take(at place: CGPoint, with camera: RoomCamera) -> Bool {
+        guard trial.isOn, isPlaced, let scene, let sight = camera.sight, let ray = camera.ray(at: place), let hit = hit(origin: ray.origin, direction: ray.direction) else { return false }
+        let at = model.convert(position: ray.origin, from: nil) + model.convert(direction: ray.direction, from: nil) * hit.distance
+        let depth = simd_dot(model.convert(position: at, to: nil) - ray.origin, sight.forward)
+        return trial.take((hit.index, at), in: scene.id, under: place, depth: depth)
     }
 
     /// One that is `bent` also keeps for each point where it belongs, and is never taken for out of sight within `reach`.
@@ -390,7 +451,7 @@ final class Room {
     /// How it moves, for the pictures between two of the camera's.
     var moment: RoomMoment {
         RoomMoment(
-            isMoving: gliding != nil || passage != nil || isShaping || placement.phase == .held || isPlaced && stand.position != goal,
+            isMoving: gliding != nil || trial.isMoving || passage != nil || isShaping || placement.phase == .held || isPlaced && stand.position != goal,
             isCarried: !isPlaced || passage != nil,
             middle: foot + stand.orientation(relativeTo: nil).act([0, size.y / 2 * scale, 0])
         )
@@ -399,6 +460,8 @@ final class Room {
     /// Before every picture.
     func update(with camera: RoomCamera, after time: TimeInterval) {
         sinceScene += time
+        follow(after: time)
+        trial.pull(with: camera) { [model] in model.convert(position: $0, from: nil) }
         glideOn(after: time)
         // Until ARKit knows where the phone is again, the model would be drawn in a wrong place.
         let isKnown = !isPlaced || camera.sense != .lost

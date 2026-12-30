@@ -18,6 +18,8 @@ nonisolated struct ReportPages {
         static let apart: CGFloat = 8, section: CGFloat = 20
         static let indent: CGFloat = 18
         static let picture: CGFloat = 270
+        /// One that is taller than wide often has words under what it shows. Two of these fit on a page, on Letter too.
+        static let tallPicture: CGFloat = 306
         static var ink: CGColor { CGColor(gray: 0.08, alpha: 1) }
         static var quiet: CGColor { CGColor(gray: 0.42, alpha: 1) }
         static var rule: CGColor { CGColor(gray: 0.8, alpha: 1) }
@@ -139,7 +141,8 @@ nonisolated struct ReportPages {
     /// A picture keeps its caption. It is as large as fits, and never larger than two fifths of a page or so.
     private mutating func add(_ data: Data, caption: String) {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil), let image = CGImageSourceCreateImageAtIndex(source, 0, nil), image.width > 0, image.height > 0 else { return }
-        let scale = min(width / CGFloat(image.width), Paper.picture / CGFloat(image.height))
+        let height = image.height > image.width ? Paper.tallPicture : Paper.picture
+        let scale = min(width / CGFloat(image.width), height / CGFloat(image.height))
         let size = CGSize(width: CGFloat(image.width) * scale, height: CGFloat(image.height) * scale)
         let x = (width - size.width) / 2
         blocks.append(Block(size: CGSize(width: width, height: size.height), gap: Paper.apart * 1.5, keeps: !caption.isEmpty) { context in

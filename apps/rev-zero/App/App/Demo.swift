@@ -40,7 +40,7 @@ enum Demo {
     }
 
     static func composer() async -> Composer? {
-        guard let view, ["composer", "composer-pictures", "photos", "working-typing", "models", "models-project", "more-models", "effort", "designs", "kernels", "teams", "threads-writing", "threads-model"].contains(view) else { return nil }
+        guard let view, ["composer", "composer-pictures", "photos", "working-typing", "models", "models-project", "more-models", "effort", "designs", "kernels", "teams", "composer-projects", "threads-writing", "threads-model"].contains(view) else { return nil }
         while prepared == nil {
             do { try await Task.sleep(for: .milliseconds(200)) } catch { return nil }
         }
@@ -92,7 +92,7 @@ enum Demo {
         try await Task.sleep(for: .seconds(1))
         app.drawer = .work(log)
         try await Task.sleep(for: .seconds(2))
-        let files = log.looks.compactMap(\.picture).map { app.store.seenPicture($0, of: project) }
+        let files = log.looks.map { app.store.seenPicture($0.name, of: project) }
         print("pictures: rows of \(log.steps.indices.map { log.looks(under: $0).count }.filter { $0 > 0 }), kept \(await app.store.there(files).count)") // lint: allow read by CI
         guard view != "pictures" else { return }
         await app.show(files, from: files[1])
@@ -421,6 +421,12 @@ enum Demo {
                 try await Task.sleep(for: .seconds(1))
                 prepared = Composer(draft: "Make the cup taller, like the one in this picture", pictures: [picture].compactMap(\.self))
                 try await Task.sleep(for: .seconds(2))
+            case "composer-projects":
+                // Where a new design begins: the row names what it is designed for.
+                await app.close()
+                try await Task.sleep(for: .seconds(1))
+                prepared = Composer(draft: "A shelf bracket for a heavy plant")
+                try await Task.sleep(for: .seconds(2))
             case "composer-pictures":
                 try await Task.sleep(for: .seconds(1))
                 prepared = Composer(draft: "Make the cup taller, with a rim like the one in these pictures and a foot as wide as the tray", pictures: await photos(of: app, count: 6))
@@ -480,6 +486,7 @@ enum Demo {
             case "quick": try await change(in: app)
             case "away": try await goAway(in: app)
             case "paused": try await pause(in: app)
+            case "title-menu": try await DemoHold.closeTitleMenu()
             case "command": try await command(in: app)
             case "settings", "settings-usage", "settings-assistant", "settings-models", "settings-account", "settings-privacy", "settings-about", "settings-notifications", "settings-flags", "settings-signatures", "settings-github", "settings-github-new", "settings-github-models":
                 await app.close()
@@ -568,6 +575,8 @@ enum Demo {
                     prepared = Composer()
                     try await Task.sleep(for: .seconds(2))
                 }
+            case "no-credit-coming", "no-credit-short", "no-credit-added", "no-credit-enough":
+                try await topUp(view, in: app)
             case "refused":
                 app.agent.send("Make a silencer for my rifle")
                 await app.agent.finished()
@@ -1820,6 +1829,7 @@ enum Demo {
 
     /// Tau's books in the form Tau sends them, for the pages that show them. Nobody is signed in here.
     static func answer(to path: String, _ query: [String: String]) -> JSONValue? {
+        if path == "v1/billing/credits", let balance { return ["balance": ["eligibleAvailableCreditAtoms": .string("\(balance)"), "debtCreditAtoms": "0"]] }
         if view?.hasPrefix("settings-github") == true || view == "repository" || view == "link-private" { return gitHub(path, query) }
         guard ["settings-usage", "project-usage", "threads-usage", "threads-usage-list"].contains(view) else { return nil }
         func model(_ id: String, _ name: String, _ atoms: String) -> JSONValue {
@@ -1912,6 +1922,40 @@ enum Demo {
             return ["totalCount": 1, "repositories": [repository(21, "bench-fixtures", of: "north-workshop", "Clamps and jigs", access: "read")]]
         default: return nil
         }
+    }
+
+    /// What a request sets aside, and what the account has, in the demonstrations of a request that was refused.
+    static let price: Int64 = 1_200_000
+    private static var balance: Int64?
+
+    /// Credit comes in after a request was refused: from the web, or bought here. The simulator has no store, so Apple's part
+    /// is only said. The balance is read, and the state found, as always.
+    private static func topUp(_ view: String, in app: AppModel) async throws {
+        func reach(_ wanted: TopUp) async throws {
+            for _ in 0..<120 where app.credit.topUp != wanted { try await Task.sleep(for: .milliseconds(100)) }
+            print("top-up: \(app.credit.topUp), \(app.agent.trouble.map { "\(remedy(trouble: $0).first.map { "\($0)" } ?? "nothing")" } ?? "no trouble") first") // lint: allow read by CI
+        }
+        balance = 0
+        try await play("Make the cup taller", in: app)
+        // Also a request that was refused before the app was closed.
+        guard let document = app.agent.document else { return }
+        await app.agent.leave()
+        await app.agent.meet(document)
+        try await reach(.missing)
+        if view == "no-credit-enough" {
+            // From the web, with the conversation closed and the refusal put away.
+            app.panel = nil
+            balance = 5_400_000
+            return try await reach(.enough)
+        }
+        app.showReply()
+        app.credit.pretend(paid: true)
+        try await reach(.coming)
+        if view == "no-credit-coming" { return }
+        let isShort = view == "no-credit-short"
+        balance = isShort ? 600_000 : 5_400_000
+        app.credit.pretend(paid: false, added: isShort ? 600_000 : 5_000_000)
+        try await reach(isShort ? .short : .enough)
     }
 
     /// What the App Store would offer. The simulator has no products.

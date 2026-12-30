@@ -20,7 +20,7 @@ The key is thrown away, and sharing again makes another. Taking back needs neith
 
 What somebody has already seen or saved cannot be taken back.
 
-The other rules of a report are in `core/src/protocol/report.rs`. Proved: a file that is let in stays in its folder and never takes the place of the words or the PDF, what is kept has every picture that its words show, the name of a folder needs no change in an address, a new report never takes the folder of another, and there is a link only for what Tau Cloud has.
+The other rules of a report are in `core/src/protocol/report.rs`. Proved: a file that is let in stays in its folder and never takes the place of the words or the PDF, what is kept has every picture that its words show, the name of a folder needs no change in an address, a new report never takes the folder of another, there is a link only for what Tau Cloud has, and names and sentences from a model stand in a report as they were said, whatever signs are in them.
 
 ## The app draws the PDF itself, and the core decides where pages end (D463)
 

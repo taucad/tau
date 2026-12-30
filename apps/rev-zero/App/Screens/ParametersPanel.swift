@@ -77,7 +77,7 @@ struct ParameterRow: View {
         .swipeActions(edge: .trailing) {
             if document.isChanged(parameter) { Button("Reset", systemImage: "arrow.counterclockwise") { document.reset(parameter) } }
         }
-        .contextMenu {
+        .holdMenu {
             if document.isChanged(parameter) {
                 Button("Reset to \(parameter.literal)", systemImage: "arrow.counterclockwise") { document.reset(parameter) }
             }

@@ -794,8 +794,8 @@ enum DemoPassing {
 
         func checklist(of now: ModelPage.Reading, on page: ModelPage) async -> Checklist? {
             let read = Data("\(Self.thickness(now))".utf8)
-            let made = NeededTest(id: "made", title: "Thick enough to make", part: "Shelf", now: read, cost: .quick)
-            let holds = NeededTest(id: "holds", title: "Holds a full row of books", part: "Shelf", now: read, cost: .heavy)
+            let made = NeededTest(id: "made", title: "Thick enough to make", part: "Shelf", asks: .rule, now: read, cost: .quick)
+            let holds = NeededTest(id: "holds", title: "Holds a full row of books", part: "Shelf", asks: .rule, now: read, cost: .heavy)
             // Whoever writes this into the model takes a test away.
             return record.checklist(parts: ["Shelf"], tests: now.files.values.joined().contains("light use") ? [made] : [made, holds])
         }

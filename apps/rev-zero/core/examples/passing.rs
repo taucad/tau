@@ -7,7 +7,7 @@
 use std::collections::HashSet;
 
 use rev_zero_core::{
-    Checklist, LimitSide, NeededTest, PartStanding, StudyMet, TestCost, TestLimit, TestNumber, TestRecord, TestResult, TurnAbout, TurnDecision,
+    Checklist, LimitSide, NeededTest, PartStanding, StudyMet, TestAsks, TestCost, TestLimit, TestNumber, TestRecord, TestResult, TurnAbout, TurnDecision,
     TurnState, Verdict, tests_after_change, tests_reopen, tests_to_run, tests_told, turn_checked, turn_initial, turn_of_tests, turn_step,
     turn_tool_result, worse_verdict,
 };
@@ -38,7 +38,7 @@ fn needed(m: &Machine) -> Vec<NeededTest> {
     for (at, name) in ["Shelf", "Bracket", "Cover"].into_iter().enumerate() {
         let part = Some(format!("/Rack/{name}"));
         let mut add = |id: &str, title: String, cost| {
-            tests.push(NeededTest { id: format!("{id} {at}"), title, part: part.clone(), now: Some(vec![m[at]]), cost });
+            tests.push(NeededTest { id: format!("{id} {at}"), title, part: part.clone(), asks: TestAsks::Rule, now: Some(vec![m[at]]), cost });
         };
         add("wall", format!("Thick enough to print: {name}"), TestCost::Quick);
         add("holds", format!("Holds a full shelf: {name}"), TestCost::Heavy);
@@ -213,7 +213,7 @@ fn main() -> Result<(), Fault> {
     // Eight copies of a bolt share a test, which runs once and is told once.
     let bench = fresh("copies")?;
     let bolts: Vec<String> = (0..8).map(|at| format!("/Rack/Bolt{at}")).collect();
-    let bolt = |part: &String| NeededTest { id: "bolt".into(), title: "Holds its load".into(), part: Some(part.clone()), now: Some(vec![1]), cost: TestCost::Heavy };
+    let bolt = |part: &String| NeededTest { id: "bolt".into(), title: "Holds its load".into(), part: Some(part.clone()), asks: TestAsks::Rule, now: Some(vec![1]), cost: TestCost::Heavy };
     let list = bench.record.checklist(bolts.clone(), bolts.iter().map(bolt).collect());
     assert_eq!(tests_to_run(None, list.clone(), Vec::new()).run.len(), 1);
     let told = tests_after_change(None, list);

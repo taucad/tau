@@ -666,7 +666,10 @@ enum Demo {
         guard let document = app.document else { return }
         func said(_ text: String, _ values: [String: String]) async {
             document.say(ChatEntry(role: .person, text: text))
-            _ = document.set(values, by: document.newestRequest.map { SceneAuthor(name: SceneAuthor.assistant, request: $0) })
+            guard let page = await document.page(in: document.view) else { return }
+            let now = await page.read()
+            guard let change = now.change(overrides: now.project.overrides.merging(values) { $1 }) else { return }
+            _ = await page.write(change, at: now.version, by: document.newestRequest.map { SceneAuthor(name: SceneAuthor.assistant, request: $0) })
             await document.settled()
         }
         await said("Make the cup taller", ["cup_height": "110"])

@@ -159,6 +159,10 @@ jobs:
       - name: Compare analyses with known answers
         working-directory: apps/rev-zero/core
         run: cargo run --locked --release -p rev-zero-analysis --example known
+      # The same for charge, current, magnets and circuits.
+      - name: Compare electricity with known answers
+        working-directory: apps/rev-zero/core
+        run: cargo run --locked --release --example electric
       - name: Refuse the broken ones
         working-directory: apps/rev-zero/core
         run: cargo run --release --example features -- --refused ../content/features/refused.jsonl
@@ -170,6 +174,10 @@ jobs:
       - name: Spare the solves that nothing asks for
         working-directory: apps/rev-zero/core
         run: cargo run --release --example studies -- examples/study-files
+      # Air and water: pipes, posts, a box in the wind, warm air, a breaking dam and propellers, against formulas and published measurements.
+      - name: Compare flows with known answers
+        working-directory: apps/rev-zero/core
+        run: cargo run --locked --release -p rev-zero-analysis --example flow
       # The core is for every system. Without Replicad, whose script engine is another one on each.
       - name: Check the core for a Mac, Android and Windows
         working-directory: apps/rev-zero/core

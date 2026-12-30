@@ -1,0 +1,106 @@
+#usda 1.0
+(
+    defaultPrim = "BouncingBalls"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# Three balls fall from the same height, 250 mm under each of them. How high each comes back is the square of the share of
+# the speed that its material keeps.
+
+def Xform "BouncingBalls" (
+    kind = "assembly"
+)
+{
+    def Scope "Looks"
+    {
+        def Material "Birch" (
+            prepend references = @./surfaces/materials.usda@</Materials/Birch>
+        )
+        {
+        }
+
+        def Material "Rubber" (
+            prepend references = @./surfaces/materials.usda@</Materials/Rubber>
+        )
+        {
+        }
+
+        def Material "Oak" (
+            prepend references = @./surfaces/materials.usda@</Materials/Oak>
+        )
+        {
+        }
+
+        def Material "Steel" (
+            prepend references = @./surfaces/materials.usda@</Materials/Steel>
+        )
+        {
+        }
+    }
+
+    def Xform "Board" (
+        prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+        prepend payload = @./board.scad@
+    )
+    {
+        rel material:binding = </BouncingBalls/Looks/Birch>
+    }
+
+    def Xform "RubberBall" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "MaterialBindingAPI"]
+        prepend payload = @./ball.scad@
+    )
+    {
+        rel material:binding = </BouncingBalls/Looks/Rubber>
+        double3 xformOp:translate = (-65, 0, 266)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Sphere "Round" (
+            prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+        )
+        {
+            uniform token purpose = "guide"
+            rel material:binding = </BouncingBalls/Looks/Rubber>
+            double radius = 16
+        }
+    }
+
+    def Xform "OakBall" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "MaterialBindingAPI"]
+        prepend payload = @./ball.scad@
+    )
+    {
+        rel material:binding = </BouncingBalls/Looks/Oak>
+        double3 xformOp:translate = (0, 0, 266)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Sphere "Round" (
+            prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+        )
+        {
+            uniform token purpose = "guide"
+            rel material:binding = </BouncingBalls/Looks/Oak>
+            double radius = 16
+        }
+    }
+
+    def Xform "SteelBall" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "MaterialBindingAPI"]
+        prepend payload = @./ball.scad@
+    )
+    {
+        rel material:binding = </BouncingBalls/Looks/Steel>
+        double3 xformOp:translate = (65, 0, 266)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Sphere "Round" (
+            prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+        )
+        {
+            uniform token purpose = "guide"
+            rel material:binding = </BouncingBalls/Looks/Steel>
+            double radius = 16
+        }
+    }
+}

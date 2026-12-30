@@ -1,0 +1,105 @@
+#usda 1.0
+(
+    defaultPrim = "RolyPoly"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# The brass in its bottom puts the centre of mass under the middle of the ball, so it always stands up again. Push it over
+# and let go. Rolling friction, which is what brings it to rest, is an estimate for wood on a table.
+
+def Xform "RolyPoly" (
+    kind = "assembly"
+)
+{
+    def Scope "Looks"
+    {
+        def Material "Beech" (
+            prepend references = @./surfaces/materials.usda@</Materials/Beech>
+            prepend apiSchemas = ["PhysicsMaterialAPI"]
+        )
+        {
+            float mjc:rollingfriction = 0.2
+        }
+
+        def Material "Oak" (
+            prepend references = @./surfaces/materials.usda@</Materials/Oak>
+        )
+        {
+        }
+
+        def Material "Brass" (
+            prepend references = @./surfaces/materials.usda@</Materials/Brass>
+            prepend apiSchemas = ["PhysicsMaterialAPI"]
+        )
+        {
+            float mjc:rollingfriction = 0.2
+        }
+
+        def Material "Walnut" (
+            prepend references = @./surfaces/materials.usda@</Materials/Walnut>
+        )
+        {
+        }
+    }
+
+    def Xform "Toy" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI"]
+    )
+    {
+
+        def Xform "Ball" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+            prepend payload = @./ball.scad@
+        )
+        {
+            rel material:binding = </RolyPoly/Looks/Beech>
+        }
+
+        def Xform "Weight" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+            prepend payload = @./weight.scad@
+        )
+        {
+            rel material:binding = </RolyPoly/Looks/Brass>
+        }
+
+        def Xform "Head" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+            prepend payload = @./head.scad@
+        )
+        {
+            rel material:binding = </RolyPoly/Looks/Oak>
+        }
+
+        def Xform "Face" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+            prepend payload = @./face.scad@
+        )
+        {
+            rel material:binding = </RolyPoly/Looks/Walnut>
+        }
+
+        def Sphere "Round" (
+            prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+        )
+        {
+            uniform token purpose = "guide"
+            rel material:binding = </RolyPoly/Looks/Beech>
+            double radius = 40
+            double3 xformOp:translate = (0, 0, 40)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def Sphere "Top" (
+            prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+        )
+        {
+            uniform token purpose = "guide"
+            rel material:binding = </RolyPoly/Looks/Beech>
+            double radius = 24
+            double3 xformOp:translate = (0, 0, 95)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+    }
+}

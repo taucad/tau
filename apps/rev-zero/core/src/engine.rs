@@ -15,6 +15,7 @@ use crate::field::Fields;
 use crate::inspect::{self, Expectation, Inspection};
 use crate::kernel::{self, Input, Kernel, Plan, Recipe, ShapeKey, Stop};
 use crate::listing::{self, ListedPart, Look};
+use crate::materials::Material;
 use crate::matrix::Matrix;
 use crate::mesh::PartMesh;
 use crate::openrscad::OpenRscad;
@@ -35,7 +36,7 @@ const STACK_BYTES: usize = 64 << 20;
 /// Builds a mesh stays resident after its last use, so scrubbing back is instant.
 const MESH_LIFETIME: u64 = 8;
 /// The file a project starts in.
-const ENTRY: &str = "main.scad";
+pub(crate) const ENTRY: &str = "main.scad";
 
 #[derive(uniffi::Error, thiserror::Error, Clone, Debug, PartialEq)]
 pub enum EngineError {
@@ -128,6 +129,11 @@ pub struct Handle {
 impl Finish {
     /// Satin plastic, for whatever says nothing about its material.
     pub(crate) const PLAIN: Self = Self { metalness: 0.0, roughness: 0.5, texture: None };
+
+    /// That of a material, or the usual one. A grain needs a picture, which only an assembly brings along.
+    pub(crate) fn of(row: Option<&Material>) -> Self {
+        row.map_or(Self::PLAIN, |row| Self { metalness: row.look.metalness, roughness: row.look.roughness, texture: None })
+    }
 }
 
 /// A finished build. Meshes are fetched separately, by key, so an unchanged part

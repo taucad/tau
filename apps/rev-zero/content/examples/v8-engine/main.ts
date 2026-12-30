@@ -433,13 +433,22 @@ const buildAirCleaner = () =>
 
 // ---------------------------------------------------------------- assembly
 const steel = 0.7;
-const part = (name: string, shape: AnyShape, color: string, metalness = 0.35): ShapeConfig => ({
-  name,
-  shape,
-  color,
-  metalness,
-  roughness: 0.45,
-});
+/** What each part is made of, by how its name begins. The rest is steel. */
+const castings: Array<[RegExp, string]> = [
+  [/^(Block|Main cap|Cylinder head|Exhaust manifold|Harmonic|Flywheel)/, 'cast-iron-gjl-250'],
+  [/^(Piston|Intake manifold)/, 'aluminium-a380'],
+  [/^Carburettor/, 'zinc-zamak-3'],
+  [/^Spark/, 'porcelain'],
+];
+const part = (name: string, shape: AnyShape, color: string, metalness = 0.35) =>
+  ({
+    name,
+    shape,
+    color,
+    metalness,
+    roughness: 0.45,
+    material: castings.find(([names]) => names.test(name))?.[1] ?? 'steel-s235',
+  }) as ShapeConfig;
 const orange = '#D4541C';
 const chrome = '#C9CED6';
 

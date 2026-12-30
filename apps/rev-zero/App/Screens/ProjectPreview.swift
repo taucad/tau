@@ -199,7 +199,7 @@ private struct PicksUp: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .contextMenu {
+            .holdMenu {
                 if isEnabled, let shown = app.piece(piece) {
                     Button("Open", systemImage: "arrow.up.forward.square") { app.choose(shown) }
                     if case .project(let project) = shown {

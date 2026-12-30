@@ -1,0 +1,173 @@
+Mends of Replicad 1.2.1-taulabs.3 that Rev0 needs before the library has them. scripts/build-replicad.sh lays them over the
+package before it becomes part of the one script.
+
+- A rounded or bevelled corner that takes all of an edge failed with "undefined is not an object". Now nothing is left of
+  that edge, as is right. One that does not fit stays sharp as before, and the warning says so in words.
+- Joining, cutting and crossing two drawings gave wrong outlines without a word where they share edges or corners, or where
+  one has holes, and sometimes failed with "Bug in the intersection algo". Now OpenCascade does it, over thin plates.
+
+--- a/dist/replicad.js
++++ b/dist/replicad.js
+@@ -4710,42 +4710,53 @@
+ 		const [x, y] = offsetCurve.tangentAt(center);
+ 		const normal = normalize2d([-y, x]);
+ 		const splitPoint = add2d(center, scalarMultiply2d(normal, offset));
++		// Rev0: a corner that takes all of an edge leaves nothing of it. Splitting there gives the whole edge back.
++		if (distance2d(splitPoint, curve.firstPoint) < 1e-7) return [curve.firstPoint, null, curve];
++		if (distance2d(splitPoint, curve.lastPoint) < 1e-7) return [curve.lastPoint, curve, null];
+ 		const splitParam = curve.parameter(splitPoint, 1e-6);
+-		return curve.splitAt([splitParam]);
++		return [splitPoint, ...curve.splitAt([splitParam])];
+ 	};
+-	const [first] = splitForFillet(firstCurve, firstOffset);
+-	const [, second] = splitForFillet(secondCurve, secondOffset);
++	const [from, first] = splitForFillet(firstCurve, firstOffset);
++	const [to, , second] = splitForFillet(secondCurve, secondOffset);
+ 	return {
+ 		first,
+ 		second,
+-		center
++		center,
++		from: first ? first.lastPoint : from,
++		to: second ? second.firstPoint : to
+ 	};
+ }
++/** Rev0: said in words, and not at all where the two go on in one line and there is no corner. */
++function staysSharp(firstCurve, secondCurve, radius) {
++	if (Math.abs(crossProduct2d(firstCurve.tangentAt(1), secondCurve.tangentAt(0))) < 1e-10) return;
++	const [x, y] = firstCurve.lastPoint.map((v) => Math.round(v * 100) / 100);
++	console.warn(`the corner of the drawing at [${x}, ${y}] stays sharp, because ${Math.round(Math.abs(radius) * 100) / 100} mm is more than the edges beside it have room for`);
++}
+ function filletCurves(firstCurve, secondCurve, radius) {
+ 	const cornerRemoved = removeCorner(firstCurve, secondCurve, radius);
+ 	if (!cornerRemoved) {
+-		console.warn("Cannot fillet between curves", firstCurve.repr, secondCurve.repr);
++		staysSharp(firstCurve, secondCurve, radius);
+ 		return [firstCurve, secondCurve];
+ 	}
+-	const { first, second, center } = cornerRemoved;
++	const { first, second, center, from, to } = cornerRemoved;
+ 	return [
+ 		first,
+-		make2dArcFromCenter(first.lastPoint, second.firstPoint, center),
++		make2dArcFromCenter(from, to, center),
+ 		second
+-	];
++	].filter(Boolean);
+ }
+ function chamferCurves(firstCurve, secondCurve, radius) {
+ 	const cornerRemoved = removeCorner(firstCurve, secondCurve, radius);
+ 	if (!cornerRemoved) {
+-		console.warn("Cannot chamfer between curves", firstCurve.repr, secondCurve.repr);
++		staysSharp(firstCurve, secondCurve, radius);
+ 		return [firstCurve, secondCurve];
+ 	}
+-	const { first, second } = cornerRemoved;
++	const { first, second, from, to } = cornerRemoved;
+ 	return [
+ 		first,
+-		make2dSegmentCurve(first.lastPoint, second.firstPoint),
++		make2dSegmentCurve(from, to),
+ 		second
+-	];
++	].filter(Boolean);
+ }
+ function dogboneFilletCurves(firstCurve, secondCurve, radius) {
+ 	const sinAngle = crossProduct2d(normalize2d(firstCurve.tangentAt(1)), normalize2d(secondCurve.tangentAt(0)));
+@@ -8275,7 +8286,7 @@
+ 	* Changes the corner between the previous and next segments.
+ 	*/
+ 	customCorner(radius, mode = "fillet") {
+-		if (!this.pendingCurves.length) throw new Error("You need a curve defined to fillet the angle");
++		if (!this.pendingCurves.length) throw new Error("customCorner() comes after a line and changes the corner at its end. For the corner where the drawing begins, end it with closeWithCustomCorner()");
+ 		this._nextCorner = buildCornerFunction(radius, mode);
+ 		return this;
+ 	}
+@@ -8903,6 +8914,60 @@
+ 	}
+ 	throw new Error("intersct 2D algorithm error");
+ }
++/**
++* Rev0: what the functions above are asked, answered by OpenCascade over thin plates. The functions above are quick. But of
++* 1,200 random pairs they gave a wrong shape for about 40 and said nothing, or failed: where outlines share an edge or a
++* corner, where one has holes, and now and then where two only cross. So they are asked only where no outline meets another.
++*/
++var overPlates = (how, first, second) => {
++	const plate = (shape) => shape.sketchOnPlane("XY").extrude(1);
++	const r = ocScope();
++	try {
++		const made = r(r(plate(first))[how](r(plate(second))));
++		const outlines = [];
++		for (const face of made.faces) {
++			r(face);
++			if (face.geomType !== "PLANE" || Math.abs(r(face.center).z) > 1e-6 || Math.abs(r(face.normalAt()).z) < .5) continue;
++			for (const wire of r(face.clone()).wires) {
++				const edges = r(wire).edges;
++				edges.forEach((edge) => r(edge));
++				outlines.push(...stitchCurves(edges.map((edge) => edgeToCurveOnPlane(edge))).map((curves) => new Blueprint$1(curves)));
++			}
++		}
++		if (!outlines.length) return null;
++		const { blueprints } = organiseBlueprints$1(outlines);
++		return blueprints.length === 1 ? blueprints[0] : new Blueprints$1(blueprints);
++	} finally {
++		r.dispose();
++	}
++};
++/** Whether no outline of one meets an outline of the other. */
++var areApart = (first, second) => {
++	const [ones, others] = [first, second].map((shape) => allBlueprints(shape).flatMap((blueprint) => blueprint.curves));
++	const near = (curve, other) => [other.firstPoint, other.lastPoint].some((point) => curve.distanceFromPoint(point) < 1e-6);
++	return ones.every((one) => others.every((other) => {
++		if (one.boundingBox.isOut(other.boundingBox)) return true;
++		if (near(one, other) || near(other, one)) return false;
++		const { intersections, commonSegments } = intersectCurves(one, other);
++		return !intersections.length && !commonSegments.length;
++	}));
++};
++var isClosed2D = (shape) => allBlueprints(shape).every((blueprint) => blueprint.isClosed());
++var surely = (how, quick) => (first, second) => {
++	if (!first || !second || !isClosed2D(first) || !isClosed2D(second)) return quick(first, second);
++	const isPlain = first instanceof Blueprint$1 && second instanceof Blueprint$1;
++	if ((isPlain || how !== "fuse") && areApart(first, second)) return quick(first, second);
++	try {
++		return overPlates(how, first, second);
++	} catch (error) {
++		const found = quick(first, second);
++		if (isClosed2D(found)) return found;
++		throw error;
++	}
++};
++var fuseDrawn = surely("fuse", fuse2D$1);
++var cutDrawn = surely("cut", cut2D$1);
++var intersectDrawn = surely("intersect", intersect2D$1);
+ //#endregion
+ //#region src/sketches/cannedSketches.ts
+ var cannedSketches_exports = /* @__PURE__ */ __exportAll({
+@@ -25847,7 +25912,7 @@
+ 	* @category Drawing Modifications
+ 	*/
+ 	cut(other) {
+-		return freshDrawing([this, other], () => cut2D$1(this.innerShape, other.innerShape));
++		return freshDrawing([this, other], () => cutDrawn(this.innerShape, other.innerShape));
+ 	}
+ 	/**
+ 	* Builds a new drawing by merging another drawing into this one
+@@ -25855,7 +25920,7 @@
+ 	* @category Drawing Modifications
+ 	*/
+ 	fuse(other) {
+-		return freshDrawing([this, other], () => fuse2D$1(this.innerShape, other.innerShape));
++		return freshDrawing([this, other], () => fuseDrawn(this.innerShape, other.innerShape));
+ 	}
+ 	/**
+ 	* Builds a new drawing by intersection this drawing with another
+@@ -25863,7 +25928,7 @@
+ 	* @category Drawing Modifications
+ 	*/
+ 	intersect(other) {
+-		return freshDrawing([this, other], () => intersect2D$1(this.innerShape, other.innerShape));
++		return freshDrawing([this, other], () => intersectDrawn(this.innerShape, other.innerShape));
+ 	}
+ 	/**
+ 	* Creates a new drawing with some corners filletted, as specified by the

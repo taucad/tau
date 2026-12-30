@@ -1,0 +1,19 @@
+# Decisions: the library of exact models
+
+Exact models are scripts over Replicad, which is a library over OpenCascade. What those two do cannot be proved from here. So what they are known to do wrong is mended in one place, and `core/replicad/examples/mends.rs` compares what they answer with what they answer when asked another way.
+
+## D605: Drawings are joined by OpenCascade, and what a shape was made from stays as it is
+
+Replicad joins, cuts and crosses two flat drawings by walking along their outlines. Of 1,200 random pairs it got about 40 wrong, mostly without a word: a stroke that shares an edge with another, a drawing with a hole, and now and then two that only cross. The walk is asked only where no outline meets another. Everything else is done with thin plates, which takes about 12 ms for a pair and not 1.
+
+Merging the faces of a result wrote helper curves into the round faces of the shapes it came from. The next result made from one of those was wrong: a cylinder that was used twice had two thirds more volume. OpenCascade calls the mode safe in which it does so. Now it gets edges of its own for round faces (`core/replicad/cpp/simplify.hpp`).
+
+A rounded corner may take all of an edge. That failed with a message about JavaScript.
+
+The mends of Replicad are a patch over the package (`core/replicad/js/replicad.patch`), as those of OpenCascade are, until a release of the library has them. The name of the kernel says that it is mended, so nothing made before is shown for something made now.
+
+## D606: A name that does not exist says so, and a mistake inside the library is not passed on as it is
+
+A script that imports what a module does not have got `undefined`, and failed later at another place with “fuseAll is not a function”. Now the use of such a name says which module lacks it and, for a method, what it is a method of. A type may be imported like a value, so the import alone is no mistake. A script that asks a whole module whether it has something still gets an answer.
+
+When the library fails over its own variables, their names tell nobody anything. The message says that the call failed and what is mostly the reason. A mistake in the script's own text keeps its words, because they name what is written there.

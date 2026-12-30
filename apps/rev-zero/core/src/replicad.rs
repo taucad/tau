@@ -22,7 +22,7 @@ use crate::parts::DisplayMode;
 use crate::reads::Files as _;
 use crate::source::{self, Parameter};
 
-const IDENTITY: Identity = Identity { id: "replicad", version: "OpenCascade 8.0.2" };
+const IDENTITY: Identity = Identity { id: "replicad", version: "OpenCascade 8.0.2, mended 1" };
 
 /// How closely triangles follow the true surface.
 #[derive(Clone, Copy)]

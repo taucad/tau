@@ -95,6 +95,7 @@ jobs:
           xcrun simctl spawn "$device" "$run" "${models[@]}"
           scripts="$PWD/core/target/${{ matrix.triple }}/release/examples/scripts"
           xcrun simctl spawn "$device" "$scripts" "$PWD/core/examples/study-scripts"
+          xcrun simctl spawn "$device" "$PWD/core/target/${{ matrix.triple }}/release/examples/mends"
           # An iPhone runs an app's scripts without compiling them.
           SIMCTL_CHILD_JSC_useJIT=0 xcrun simctl spawn "$device" "$run" "${models[@]}"
           xcrun simctl shutdown "$device"

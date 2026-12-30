@@ -26,7 +26,11 @@ replicad.setOC(
         return names;
       }
       if (/^[A-Z]/.test(name)) {
-        throw new Error(`Rev0 does not have ${name} yet`);
+        throw new Error(
+          name === 'ReplicadMeshExtractor'
+            ? 'Rev0 makes the triangles itself, so a model has none to count. A shape has faces, edges, a boundingBox, and measureVolume(shape) and measureArea(shape)'
+            : `Rev0 does not have ${name} yet`,
+        );
       }
       return undefined;
     },
@@ -61,8 +65,31 @@ globalThis.console = Object.fromEntries(['log', 'info', 'error', 'debug'].map((n
 // The app tells a warning from what a model only writes down by how it begins.
 globalThis.console.warn = (...said) => echo(`Warning: ${said.join(' ')}`);
 
+/** What a name of Replicad is that is no export: a method, or nothing we know. */
+const method = (name) => {
+  const kinds = [
+    [replicad.Drawing, 'a drawing: drawing'],
+    [replicad.DrawingPen, 'draw(): draw()'],
+    [replicad.Solid, 'a solid: solid'],
+    [replicad.Sketch, 'a sketch: sketch'],
+    [replicad.FaceFinder, 'a FaceFinder: new FaceFinder()'],
+    [replicad.EdgeFinder, 'an EdgeFinder: new EdgeFinder()'],
+  ];
+  const found = kinds.find(([kind]) => name in kind.prototype);
+  return found ? `. It is a method of ${String(found[1])}.${name}(…)` : '';
+};
+/** Stands for a name that a module does not have. A type may be such a name, and nobody ever uses it, so only its use fails. */
+const missing = (name, path) => {
+  const where = path === 'replicad' ? 'Replicad' : `“${path}”`;
+  const what = name === 'default' ? `${where} has no default export` : `${where} does not export “${name}”`;
+  const fail = () => {
+    throw new TypeError(path === 'replicad' ? what + method(name) : what);
+  };
+  return new Proxy(() => undefined, { get: fail, apply: fail, construct: fail });
+};
 const libraries = { replicad };
 const modules = {};
+const paths = new WeakMap([[replicad, 'replicad']]);
 const load = (path) => {
   if (Object.hasOwn(libraries, path)) {
     return libraries[path];
@@ -73,6 +100,7 @@ const load = (path) => {
   }
   if (!module.exports) {
     module.exports = {};
+    paths.set(module.exports, path);
     const define = (from) => Object.defineProperties(module.exports, Object.getOwnPropertyDescriptors(from));
     const all = (from) => {
       for (const name of Object.keys(from)) {
@@ -86,6 +114,8 @@ const load = (path) => {
   }
   return module.exports;
 };
+load.names = (from) =>
+  new Proxy(from, { get: (_, name) => (name in from ? from[name] : missing(String(name), paths.get(from))) });
 
 useMode(modeRgb);
 /** Red, green and blue as the screen shows them, from 0 to 1, or nothing. */
@@ -114,11 +144,20 @@ const finish = ({ metalness, roughness, material }) => {
   return [share(metallicFactor, 0), share(roughnessFactor, 0.5)];
 };
 const outcome = {};
+/** A mistake in Replicad's own code names its own shortened variables, which tell nobody anything. */
+const failed = (error) => {
+  const [first = ''] = String(error?.stack ?? '').split('\n');
+  if (error instanceof TypeError && /\((evaluating|In) '/.test(error.message) && !first.includes('module:')) {
+    error.message =
+      'Replicad failed in this call without saying why. What it was given is mostly the reason: an empty drawing, a size of 0, or an edge with no room for what was asked of it';
+  }
+  outcome.error = error;
+};
 const settle = async (value) => {
   try {
     outcome.value = await value;
   } catch (error) {
-    outcome.error = error;
+    failed(error);
   }
 };
 const part = (entry) => {
@@ -170,7 +209,7 @@ Object.assign(globalThis, {
         outcome.value = value;
       }
     } catch (error) {
-      outcome.error = error;
+      failed(error);
     }
   },
   __settled: () => 'value' in outcome || 'error' in outcome,

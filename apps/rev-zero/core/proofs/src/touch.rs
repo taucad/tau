@@ -309,3 +309,25 @@ fn a_line_does_not_flicker() {
     assert!(!touch_line(shorter) || touch_line(longer));
     assert!(!touch_line(0) && touch_line(TOUCH_LINE_LEAST));
 }
+
+/// A pull that trembles near its most is at an end once: between nine tenths and the most the answer is what it was.
+/// Above that it is at an end, below it is not, and what is no number is never an end.
+#[kani::proof]
+fn a_pull_at_its_most_does_not_tremble() {
+    let (force, most): (f32, f32) = kani::any();
+    let was = kani::any();
+    let now = touch_at_most(force, most, was);
+    if !force.is_finite() || !most.is_finite() || most <= 0.0 {
+        assert!(!now);
+        return;
+    }
+    let force = force.abs();
+    assert!(!(force >= most * 0.98) || now);
+    assert!(!(force < most * 0.9) || !now);
+    assert!(!(force >= most * 0.9 && force < most * 0.98) || now == was);
+    // Once at an end it stays there for every force that is no smaller, and the other way round.
+    let other: f32 = kani::any();
+    kani::assume(other.is_finite());
+    assert!(!(now && other.abs() >= force) || touch_at_most(other, most, now));
+    assert!(!(!now && other.abs() <= force) || !touch_at_most(other, most, now));
+}

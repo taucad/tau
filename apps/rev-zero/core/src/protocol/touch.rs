@@ -282,3 +282,15 @@ pub fn touch_line(length: u32) -> bool {
 
 /// In tenths of a point.
 pub const TOUCH_LINE_LEAST: u32 = 80;
+
+/// Whether a pull is as hard as it gets. It arrives at 98 of 100 parts of the most and leaves below 90, so a force that
+/// trembles at the top is one end and not many. On something soft the force builds up while the finger stands still and
+/// drops at once when the part runs free. A force or a most that is no number is no end.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn touch_at_most(force: f32, most: f32, was: bool) -> bool {
+    if !force.is_finite() || !most.is_finite() || most <= 0.0 {
+        return false;
+    }
+    let force = force.abs();
+    if was { force >= most * 0.9 } else { force >= most * 0.98 }
+}

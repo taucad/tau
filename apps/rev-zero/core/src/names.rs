@@ -1,9 +1,12 @@
 //! Plain words for what a model's text calls things, and the few literals that a control reads and writes. Nobody should
 //! have to read OpenSCAD.
+//!
+//! Nothing here decides: `protocol/literals.rs` says where a name is cut and what a text's marks mean. This holds the words
+//! for OpenSCAD's own names, and writes numbers with four decimals.
 
 use std::collections::HashSet;
 
-use crate::protocol::{NameLetter, name_letters, read_letters, write_letters};
+use crate::protocol::{NameLetter, counts_places, name_letters, read_letters, write_letters};
 
 /// `hole_diameter` and `holeDiameter` both read “Hole diameter”.
 #[uniffi::export]
@@ -58,7 +61,7 @@ pub fn part_places(names: Vec<String>) -> String {
     let mut seen = HashSet::new();
     let places = names.iter().map(|name| part_place(name).place);
     let places: Vec<String> = places.filter(|place| !place.is_empty() && seen.insert(place.clone())).collect();
-    if places.len() > 2 { format!("{} places", places.len()) } else { places.join(" · ") }
+    if counts_places(places.len()) { format!("{} places", places.len()) } else { places.join(" · ") }
 }
 
 /// What a step of a model does, as people say it.

@@ -16,7 +16,7 @@ struct SpeedPage: View {
             } header: {
                 Text("So far")
             } footer: {
-                Text("Since \(log.since.formatted(date: .abbreviated, time: .shortened)).")
+                Text("Since \(log.since.formatted(date: .abbreviated, time: .shortened)).").footnote()
             }
             Section {
                 if let trial = measurements.trial {
@@ -28,7 +28,7 @@ struct SpeedPage: View {
                     Button("Time every example") { measurements.startTrial(renderer: renderer) }.disabled(measurements.fieldTask != nil)
                 }
             } footer: {
-                Text(trialNote(log.trial))
+                Text(trialNote(log.trial)).footnote()
             }
             Section {
                 if measurements.fieldTask != nil {
@@ -38,7 +38,7 @@ struct SpeedPage: View {
                     Button("Time an analysis") { measurements.startFieldTrial(renderer: renderer) }.disabled(measurements.trial != nil)
                 }
             } footer: {
-                Text(analysisNote)
+                Text(analysisNote).footnote()
             }
             Section {
                 // NATIVE: the system's own sheet, so it can go to any app.
@@ -46,12 +46,12 @@ struct SpeedPage: View {
                     .disabled(isTiming)
                 NavigationLink("Read report") { ReportPage() }
             } footer: {
-                Text("It holds times and sizes, and nothing you said or made. It leaves this device only when you share it.")
+                Text("It holds times and sizes, and nothing you said or made. It leaves this device only when you share it.").footnote()
             }
             Section {
                 Button("Start again") { measurements.startAgain() }.disabled(isTiming)
             } footer: {
-                Text("Forgets these figures and counts from now.")
+                Text("Forgets these figures and counts from now.").footnote()
             }
         }
         .onAppear { measurements.noteHeat() }

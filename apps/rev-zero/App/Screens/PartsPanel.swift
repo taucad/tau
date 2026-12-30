@@ -21,9 +21,9 @@ struct PartsPanel: View {
                     Section {
                         if !hidesParts { PartRows(document: document, shown: $shown) }
                     } header: { partsHeader }
-                    Section("Steps") { steps }
+                    Section { steps } header: { Text("Steps").systemWords(on: .page, as: .detail) }
                 } else if document.items.count > 1 {
-                    Section("Steps") { steps }
+                    Section { steps } header: { Text("Steps").systemWords(on: .page, as: .detail) }
                 } else {
                     steps
                 }
@@ -65,7 +65,7 @@ struct PartsPanel: View {
     private var partsHeader: some View {
         Button { withAnimation(Theme.quick) { hidesParts.toggle() } } label: {
             HStack {
-                Text("Parts")
+                Text("Parts").systemWords(on: .page, as: .detail)
                 Spacer()
                 Image(systemName: "chevron.right").mark(beside: .name).rotationEffect(.degrees(hidesParts ? 0 : 90))
             }
@@ -118,6 +118,7 @@ struct PartsPanel: View {
                     .padding(.leading, symbolWidth + Theme.gap)
             }
         }
+        .systemWords(on: .page)
         .padding(.leading, CGFloat(min(node.depth, 8)) * 14)
         .listRowBackground(opened == index ? Theme.accent.opacity(0.08) : Color.clear)
         .id(index)

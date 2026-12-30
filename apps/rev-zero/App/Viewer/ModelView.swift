@@ -189,8 +189,8 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
     /// Whether the view was widened to what goes on around the model.
     private var isAround = false
     private var markSeen: (at: CFTimeInterval, spot: FieldPaint.Spot?, isHidden: Bool) = (0, nil, false)
-    /// Where the trial had the parts in the last picture. The scene has them itself while there is none.
-    private var places: [simd_float4x4]?
+    /// How the trial had the parts in the last picture. The scene has them itself while there is none.
+    private var tried: TrialFrame?
     private var held: Tug?
     private var hasFramed = false
     /// Width by height when last drawn, and 1 for anything wider than high.
@@ -260,7 +260,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
         delegate = nil
         scene = nil
         motion = nil
-        (places, held) = (nil, nil)
+        (tried, held) = (nil, nil)
         leaving = nil
         waiting = nil
         drawing = Renderer.Drawing()
@@ -331,7 +331,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
             motion = nil
         }
         // A trial that is kept has the parts where this scene has them. After any other they start anew.
-        if places != nil { (motion, places, held) = (nil, nil, nil) }
+        if tried != nil { (motion, tried, held) = (nil, nil, nil) }
         leaving = motion?.leaving.map { renderer.drawing(of: $0.scene, selection: nil, palette: palette, motion: $0.motion, only: $0.parts) }
         lastScene = now
         self.scene = scene
@@ -352,25 +352,25 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
     }
 
     /// The parts are where the trial has them, and go back to where they belong when it is over.
-    private func follow(_ now: [simd_float4x4]?) {
-        if now == nil, let last = places, let scene {
+    private func follow(_ now: TrialFrame?) {
+        if now == nil, let last = tried, let scene {
             // The next scene is on its way here. To go back in this one would be a jump on the way to it.
             guard trial?.isNewest(scene.id) != false else { return }
-            (places, held) = (nil, nil)
-            motion = Host.isCalm ? nil : Motion(backTo: scene, from: last, palette: palette)
+            (tried, held) = (nil, nil)
+            motion = Host.isCalm ? nil : Motion(backTo: scene, from: last, palette: palette, device: renderer.device)
             leaving = nil
             compose()
             isStale = true
         } else if let now {
             // The way to the scene is cut short, because the trial began where it ends.
             if motion != nil { arrive() }
-            places = now
-            drawing.places = now
+            tried = now
+            drawing.trial = now
         }
     }
 
     private func compose() {
-        defer { drawing.places = places }
+        defer { drawing.trial = tried }
         drawing = renderer.drawing(of: scene, selection: selection, parts: parts, held: Set(grasp?.handle.parts ?? []), palette: palette, motion: motion, paint: paint, bending: bending)
     }
 
@@ -460,7 +460,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
         }
         if isTouched { onLead?(goal) }
         shownCamera = shownCamera.isClose(to: goal) ? goal : shownCamera.moved(towards: goal, by: 1 - exp(-18 * elapsed))
-        follow(trial?.places(of: scene?.id, after: passed))
+        follow(trial?.frame(of: scene?.id, after: passed))
         rise = abs(goalRise - rise) < 0.002 ? goalRise : rise + (goalRise - rise) * (1 - exp(-12 * elapsed))
         lift = abs(goalLift - lift) < 0.002 ? goalLift : lift + (goalLift - lift) * (1 - exp(-12 * elapsed))
         let isResting = !isTouched && trial?.isMoving != true && spin == .zero && shownCamera == goal && isWidened
@@ -570,7 +570,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
         // A tap would meet the half that is not drawn.
         guard sight?.cut == nil, !isOnlyTurned else { return }
         let ray = ray(at: point)
-        let hit = scene?.nearest(origin: ray.origin, direction: ray.direction, places: places)?.instance
+        let hit = scene?.nearest(origin: ray.origin, direction: ray.direction, tried: tried)?.instance
         #if os(iOS)
         if hit != nil { tick.selectionChanged() }
         #endif
@@ -642,11 +642,11 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
     }
 
     private func grip(at point: CGPoint) -> Tug? {
-        guard let places, let trial, let scene else { return nil }
+        guard let tried, let trial, let scene else { return nil }
         let ray = ray(at: point)
-        guard let hit = scene.nearest(origin: ray.origin, direction: ray.direction, places: places), trial.canPull(hit.index, of: scene.id) else { return nil }
+        guard let hit = scene.nearest(origin: ray.origin, direction: ray.direction, tried: tried), trial.canPull(hit.index, of: scene.id) else { return nil }
         let spot = ray.origin + ray.direction * hit.distance
-        let own = (places[hit.index].inverse * SIMD4(spot, 1)).direction
+        let own = (tried.places[hit.index].inverse * SIMD4(spot, 1)).direction
         return Tug(hand: TrialHand(part: hit.index, point: own, target: spot), depth: dot(spot - camera.position, camera.forward))
     }
 
@@ -662,7 +662,9 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
 
     #if DEBUG
     /// For CI, which has no finger.
-    var isTried: Bool { places != nil }
+    var isTried: Bool { tried != nil }
+    /// How many parts the trial has bent.
+    var bent: Int { tried?.shapes.count ?? 0 }
 
     func pullable() -> CGPoint? {
         let points = stride(from: 0.25, to: 0.8, by: 0.02).flatMap { y in stride(from: 0.1, to: 0.9, by: 0.04).map { CGPoint(x: bounds.width * $0, y: bounds.height * y) } }
@@ -831,7 +833,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
         }
         guard recognizer is UILongPressGestureRecognizer else { return super.gestureRecognizerShouldBegin(recognizer) }
         // The sliders of the joints wait while the trial moves them.
-        guard places == nil, !isOnlyTurned else { return false }
+        guard tried == nil, !isOnlyTurned else { return false }
         return takeHold(at: recognizer.location(in: self))
     }
 
@@ -912,7 +914,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
             return
         }
         // The sliders of the joints wait while the trial moves them.
-        guard places == nil, !isOnlyTurned else { return }
+        guard tried == nil, !isOnlyTurned else { return }
         holding = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(0.2)) } catch { return }
             guard let self, let grab, grab.moved < 3, takeHold(at: point) else { return }
@@ -1013,12 +1015,12 @@ extension ModelCanvas: UIGestureRecognizerDelegate {
 nonisolated extension ModelScene {
     /// The part a ray meets first, and how far along. It goes through the parts from the nearest box on, and stops at the
     /// first box that begins behind what was met: on a large model few triangles are looked at.
-    /// `places` are where a trial has the parts.
-    func nearest(origin: SIMD3<Float>, direction: SIMD3<Float>, places: [simd_float4x4]? = nil) -> (instance: Instance, index: Int, distance: Float)? {
+    /// `tried` is how a trial has the parts.
+    func nearest(origin: SIMD3<Float>, direction: SIMD3<Float>, tried: TrialFrame? = nil) -> (instance: Instance, index: Int, distance: Float)? {
         typealias Met = (index: Int, mesh: GPUMesh, from: SIMD3<Float>, along: SIMD3<Float>, begins: Float)
         let met = build.instances.enumerated().compactMap { index, instance -> Met? in
-            guard instance.mode != .background, let mesh = meshes[instance.meshKey] else { return nil }
-            let inverse = (places.flatMap { $0.indices.contains(index) ? $0[index] : nil } ?? simd_float4x4(columnMajor: instance.transform)).inverse
+            guard instance.mode != .background, let mesh = tried?.shapes[index] ?? meshes[instance.meshKey] else { return nil }
+            let inverse = ((tried?.places).flatMap { $0.indices.contains(index) ? $0[index] : nil } ?? simd_float4x4(columnMajor: instance.transform)).inverse
             let localOrigin = inverse * SIMD4(origin, 1)
             // Not normalised, so distances of differently scaled parts compare.
             let localDirection = inverse * SIMD4(direction, 0)

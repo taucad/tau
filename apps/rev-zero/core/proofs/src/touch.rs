@@ -311,25 +311,40 @@ fn a_line_does_not_flicker() {
 }
 
 /// A pull that trembles near its most is at an end once: between nine tenths and the most the answer is what it was.
-/// Above that it is at an end, below it is not, and what is no number is never an end.
+/// Above that it is at an end, below it is not, and it stays so for every force on the same side.
 #[kani::proof]
 fn a_pull_at_its_most_does_not_tremble() {
-    let (force, most): (f32, f32) = kani::any();
+    let (force, most): (u32, u32) = kani::any();
     let was = kani::any();
     let now = touch_at_most(force, most, was);
-    if !force.is_finite() || !most.is_finite() || most <= 0.0 {
+    if most == 0 {
         assert!(!now);
         return;
     }
-    let force = force.abs();
-    assert!(!(force >= most * 0.98) || now);
-    assert!(!(force < most * 0.9) || !now);
-    assert!(!(force >= most * 0.9 && force < most * 0.98) || now == was);
-    // Once at an end it stays there for every force that is no smaller, and the other way round.
-    let other: f32 = kani::any();
-    kani::assume(other.is_finite());
-    assert!(!(now && other.abs() >= force) || touch_at_most(other, most, now));
-    assert!(!(!now && other.abs() <= force) || !touch_at_most(other, most, now));
+    let (wide, top) = (u64::from(force), u64::from(most));
+    assert!(wide * 100 < top * 98 || now);
+    assert!(wide * 10 >= top * 9 || !now);
+    assert!(!(wide * 10 >= top * 9 && wide * 100 < top * 98) || now == was);
+    let other: u32 = kani::any();
+    assert!(!(now && other >= force) || touch_at_most(other, most, now));
+    assert!(!(!now && other <= force) || !touch_at_most(other, most, now));
+}
+
+/// What is no number is no force, and a pull with no number in it is never at an end.
+#[kani::proof]
+fn what_is_no_number_pulls_nothing() {
+    let (force, most): (f32, f32) = kani::any();
+    let was = kani::any();
+    if !force.is_finite() {
+        assert!(touch_force(force) == 0);
+    }
+    if !force.is_finite() || !most.is_finite() {
+        assert!(!touch_at_most(touch_force(force), touch_force(most), was));
+    }
+    // A force with a number in it counts the same whichever way it points.
+    if force.is_finite() {
+        assert!(touch_force(force) == touch_force(-force));
+    }
 }
 
 /// A glow is never brighter than whole. What a finger rests on is whole at the very moment in which the finger has it, and

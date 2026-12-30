@@ -26,9 +26,14 @@ struct TurnWork {
     var changes = 0
     /// Whether its agent was stopped or paused, where the work goes on in a task of its own.
     var isPutDown: @MainActor () -> Bool = { false }
+    /// Shows the person a picture as soon as a tool has taken it, in the step that goes on. A tool that does so shows the one
+    /// in its result as well, which is not kept a second time.
+    var see: @MainActor (TakenPicture) async -> Void = { _ in }
     /// What it changed beside others, the newest last, for the tool that takes it back. It outlives a turn, because “take
     /// that back” begins one.
     var own: [ModelDocument.OwnChange] = []
+    /// It has a variant of its own that is not started yet, so it only reads where it is.
+    var isOnlyReading = false
     /// Whether nobody else is at work, so that the newest change of all is the one that is meant.
     var isAlone = false
     /// The texts of the model as it knows them. `nil` until it was shown all that there is to show.
@@ -73,6 +78,14 @@ struct TurnWork {
         guard view != self.view else { return }
         (self.view, base, version, texts, expectation) = (view, 0, "", nil, nil)
         if seen != nil { seen = [:] }
+    }
+
+    /// It goes on in an idea that was just started from the version it knows, so all that it knows still holds.
+    mutating func goesOn(in now: ModelPage.Reading) {
+        guard !version.isEmpty else { return moves(to: now.view) }
+        let (unread, expectation) = (unread, expectation)
+        saw(now, withText: texts != nil)
+        (self.unread, self.expectation) = (unread, expectation)
     }
 
     /// Its own change landed on the version `shown`. When it had seen everything of that and nobody else had changed

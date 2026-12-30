@@ -21,14 +21,21 @@ struct HistoryPanel: View {
                 Section {
                     ForEach(open, id: \.view, content: idea)
                 } header: {
-                    Text("Ideas")
+                    HStack {
+                        Text("Ideas").systemWords(on: .rows, as: .detail)
+                        Spacer()
+                        if open.count > 1 {
+                            Button("Compare", systemImage: "rectangle.split.2x1") { app.isComparing = true }
+                                .styled(.action).textCase(nil).frame(minHeight: Theme.target)
+                        }
+                    }
                 }
             }
             Section {
                 ForEach(past.steps, id: \.version, content: step)
             } header: {
                 HStack {
-                    Text("Steps")
+                    Text("Steps").systemWords(on: .rows, as: .detail)
                     Spacer()
                     // What is looked at has the same button above.
                     if !document.isFixed, document.sight == nil {
@@ -37,12 +44,18 @@ struct HistoryPanel: View {
                     }
                 }
             }
-            if !ended.isEmpty { Section("Used or put away") { ForEach(ended, id: \.view, content: idea) } }
+            if !ended.isEmpty { Section { ForEach(ended, id: \.view, content: idea) } header: { Text("Used or put away").systemWords(on: .rows, as: .detail) } }
         }
         .listStyle(.plain)
         .surface(.rows)
         // What is on the screen, and every change of it, wherever it came from.
         .task(id: document.version + document.view) { past = await document.past() }
+        #if os(iOS)
+        .fullScreenCover(isPresented: Bindable(app).isComparing) { ComparePage(document: document).environment(app).preferredColorScheme(app.appearance.scheme) } // NATIVE
+        #else
+        // A Mac has no pages over the whole window. The sheet has room for two or three beside each other.
+        .sheet(isPresented: Bindable(app).isComparing) { ComparePage(document: document).environment(app).frame(width: 900, height: 640) } // NATIVE
+        #endif
         .alert("Start an idea", isPresented: $isNaming) {
             TextField("Name", text: $name)
             Button("Cancel", role: .cancel) {}

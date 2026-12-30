@@ -169,6 +169,10 @@ jobs:
         run: |
           cargo run --locked --release -p rev-zero-analysis --example printed
           cargo run --locked --release -p rev-zero-analysis --example balance
+      # What a thicker rib does, from one answer, against the difference of two.
+      - name: Compare the effect of a size with two solves
+        working-directory: apps/rev-zero/core
+        run: cargo run --locked --release -p rev-zero-analysis --example size
       # The check of an answer counts as its proof counts, and keeps the truth between its bounds when an answer is spoiled.
       - name: Compare the check of an analysis with its proof
         working-directory: apps/rev-zero/core
@@ -177,6 +181,10 @@ jobs:
       - name: Compare analyses with known answers
         working-directory: apps/rev-zero/core
         run: cargo run --locked --release -p rev-zero-analysis --example known
+      # Lean answered these questions with what it proved, so the check that ships has to answer them the same.
+      - name: Compare the check of exact faces with Lean
+        working-directory: apps/rev-zero/core
+        run: cargo run --release --example faces
       # Tones, buckling, shaking and knocks, in the same way.
       - name: Compare tones and buckling with known answers
         working-directory: apps/rev-zero/core
@@ -188,6 +196,10 @@ jobs:
       - name: Refuse the broken ones
         working-directory: apps/rev-zero/core
         run: cargo run --release --example features -- --refused ../content/features/refused.jsonl
+      # Over stock Git, on devices that never had the project.
+      - name: Open projects of another device
+        working-directory: apps/rev-zero/core
+        run: cargo run --locked --release --example arrive -- "$RUNNER_TEMP/arrive"
       # The stress at the hardest place, then when a part gives way there.
       - name: Compare strength with known answers
         working-directory: apps/rev-zero/core
@@ -202,10 +214,22 @@ jobs:
       - name: Spare the solves that nothing asks for
         working-directory: apps/rev-zero/core
         run: cargo run --release --example studies -- examples/study-files
+      # Fins, pipes, radiation, ice and seepage against formulas, and whole studies of parts as the app draws them.
+      - name: Compare heat with known answers
+        working-directory: apps/rev-zero/core
+        run: cargo run --release --example heat && cargo run --release --example heat_studies && cargo run --release --example content_studies -- ../content/examples
+      # Also those that nothing runs in CI.
+      - name: Check that every example compiles
+        working-directory: apps/rev-zero/core
+        run: cargo check --locked --release --examples
       # Counts what runs again when a made-up machine changes, and compares each list with one worked out from nothing.
       - name: Test nothing twice
         working-directory: apps/rev-zero/core
         run: cargo run --release --example checklist
+      # The checks of a model as USD and as JSON: neither may lose anything, and a file that says "passed" may pass nothing.
+      - name: Write checks into USD and back
+        working-directory: apps/rev-zero/core
+        run: cargo run --release --example checks -- ../content/examples/kitchen-scale kitchen-scale.usda
       # Air and water: pipes, posts, a box in the wind, warm air, a breaking dam and propellers, against formulas and published measurements.
       - name: Compare flows with known answers
         working-directory: apps/rev-zero/core
@@ -218,6 +242,11 @@ jobs:
             rustup target add --toolchain 1.98 "$target"
             cargo check --locked --lib --target "$target"
           done
+
+      # What physics works with has to be as close to the part as it says.
+      - name: Make the shapes for physics
+        working-directory: apps/rev-zero/core
+        run: cargo run --release --example solids
 
   # For the eye, and quick to fail: what needs a Mac but no build.
   looks:

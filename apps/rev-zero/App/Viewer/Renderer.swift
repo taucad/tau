@@ -164,8 +164,8 @@ final class Renderer {
         /// The colours of a result, and how many times as far as it does everything is drawn to bend.
         fileprivate var paint: FieldPaint?
         fileprivate var bending: Float = 0
-        /// Where a trial has each part of the scene, instead of where the scene has it.
-        var places: [simd_float4x4]?
+        /// Where a trial has each part of the scene, and how it is bent, instead of what the scene has.
+        var trial: TrialFrame?
         var low = SIMD3<Float>(-50, -50, 0)
         var high = SIMD3<Float>(50, 50, 0)
         /// The height of the grid.
@@ -293,6 +293,20 @@ final class Renderer {
         return drawing
     }
 
+    /// What to draw one after the other. A part that a trial has bent has a mesh of its own.
+    private func batches(of drawing: Drawing) -> [Batch] {
+        guard let shapes = drawing.trial?.shapes, !shapes.isEmpty else { return drawing.batches }
+        return drawing.batches.flatMap { batch -> [Batch] in
+            let own = batch.first..<batch.first + batch.count
+            guard own.contains(where: { shapes[drawing.parts[$0]] != nil }) else { return [batch] }
+            return own.map { place in
+                var one = batch
+                (one.mesh, one.first, one.count) = (shapes[drawing.parts[place]] ?? batch.mesh, place, 1)
+                return one
+            }
+        }
+    }
+
     private func buffer(_ uniforms: [InstanceUniforms]) -> (any MTLBuffer)? {
         uniforms.withUnsafeBytes { bytes in
             bytes.baseAddress.flatMap { device.makeBuffer(bytes: $0, length: bytes.count, options: .storageModeShared) }
@@ -301,7 +315,7 @@ final class Renderer {
 
     /// The instances where they are now. A new buffer for each frame that moves one, for the reason above.
     private func placed(_ drawing: Drawing) -> (any MTLBuffer)? {
-        if let places = drawing.places {
+        if let places = drawing.trial?.places {
             var uniforms = drawing.uniforms
             for (place, part) in drawing.parts.enumerated() where places.indices.contains(part) { uniforms[place].transform = places[part] }
             return buffer(uniforms)
@@ -391,7 +405,8 @@ final class Renderer {
         if let cut { frame.cut = cut }
         encoder.setVertexBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 2)
         encoder.setFragmentBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 2)
-        let layers: [(Drawing, (any MTLBuffer)?, Bool)] = [(drawing, placed(drawing), false)] + (leaving.map { [($0, placed($0), true)] } ?? [])
+        let layers: [(Drawing, [Batch], (any MTLBuffer)?, Bool)] = [(drawing, batches(of: drawing), placed(drawing), false)]
+            + (leaving.map { [($0, $0.batches, placed($0), true)] } ?? [])
         let arrived = drawing.motion?.arrived ?? 1
         if let paint = drawing.paint {
             var scale = ScaleUniforms(paint.legend)
@@ -412,10 +427,10 @@ final class Renderer {
                 encoder.setRenderPipelineState(ground)
                 encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
             }
-            for (drawing, instances, isLeaving) in layers {
+            for (drawing, all, instances, isLeaving) in layers {
                 encoder.setVertexBuffer(instances, offset: 0, index: 1)
                 let shares = drawing.motion?.shares
-                let batches = drawing.batches.filter { $0.isClear == isClear }
+                let batches = all.filter { $0.isClear == isClear }
                 func uniforms(_ batch: Batch) -> MoveUniforms {
                     var move = MoveUniforms(offset: shares?.offset ?? drawing.bending, speed: shares?.speed ?? 0, isBent: batch.bend == nil ? 0 : 1)
                     if isLeaving {

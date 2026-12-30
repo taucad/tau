@@ -40,7 +40,7 @@ enum Demo {
     }
 
     static func composer() async -> Composer? {
-        guard let view, ["composer", "composer-pictures", "photos", "working-typing", "models", "models-project", "more-models", "effort", "designs", "kernels", "teams", "threads-writing", "threads-model"].contains(view) else { return nil }
+        guard let view, ["composer", "composer-pictures", "photos", "working-typing", "models", "models-project", "more-models", "effort", "designs", "kernels", "teams", "composer-projects", "threads-writing", "threads-model"].contains(view) else { return nil }
         while prepared == nil {
             do { try await Task.sleep(for: .milliseconds(200)) } catch { return nil }
         }
@@ -92,7 +92,7 @@ enum Demo {
         try await Task.sleep(for: .seconds(1))
         app.drawer = .work(log)
         try await Task.sleep(for: .seconds(2))
-        let files = log.looks.compactMap(\.picture).map { app.store.seenPicture($0, of: project) }
+        let files = log.looks.map { app.store.seenPicture($0.name, of: project) }
         print("pictures: rows of \(log.steps.indices.map { log.looks(under: $0).count }.filter { $0 > 0 }), kept \(await app.store.there(files).count)") // lint: allow read by CI
         guard view != "pictures" else { return }
         await app.show(files, from: files[1])
@@ -296,6 +296,7 @@ enum Demo {
             if view == "glide" { return try await Glides.run(in: app) }
             if view == "build" { return try await buildAssembly(in: app) }
             if view == "ideas-at-work" { return try await DemoTeam.workInIdeas(in: app) }
+            if view.hasPrefix("variants-") { return try await DemoTeam.makeVariants(view, in: app) }
             if view == "team" { return try await DemoTeam.run(in: app) }
             if view.hasPrefix("questions-") { return try await DemoTeam.showQuestions(view, in: app) }
             if view.hasPrefix("threads-") { return try await DemoTeam.show(view, in: app) }
@@ -411,6 +412,12 @@ enum Demo {
                 try await Task.sleep(for: .seconds(1))
                 prepared = Composer(draft: "Make the cup taller, like the one in this picture", pictures: [picture].compactMap(\.self))
                 try await Task.sleep(for: .seconds(2))
+            case "composer-projects":
+                // Where a new design begins: the row names what it is designed for.
+                await app.close()
+                try await Task.sleep(for: .seconds(1))
+                prepared = Composer(draft: "A shelf bracket for a heavy plant")
+                try await Task.sleep(for: .seconds(2))
             case "composer-pictures":
                 try await Task.sleep(for: .seconds(1))
                 prepared = Composer(draft: "Make the cup taller, with a rim like the one in these pictures and a foot as wide as the tray", pictures: await photos(of: app, count: 6))
@@ -470,6 +477,7 @@ enum Demo {
             case "quick": try await change(in: app)
             case "away": try await goAway(in: app)
             case "paused": try await pause(in: app)
+            case "title-menu": try await DemoHold.closeTitleMenu()
             case "command": try await command(in: app)
             case "settings", "settings-usage", "settings-assistant", "settings-models", "settings-account", "settings-privacy", "settings-about", "settings-notifications", "settings-flags", "settings-signatures", "settings-github", "settings-github-new", "settings-github-models":
                 await app.close()
@@ -558,6 +566,8 @@ enum Demo {
                     prepared = Composer()
                     try await Task.sleep(for: .seconds(2))
                 }
+            case "no-credit-coming", "no-credit-short", "no-credit-added", "no-credit-enough":
+                try await topUp(view, in: app)
             case "refused":
                 app.agent.send("Make a silencer for my rifle")
                 await app.agent.finished()
@@ -573,6 +583,7 @@ enum Demo {
             case "things", "things-open", "things-turning": try await showThings(view, in: app)
             case "real-things", "real-things-page": try await bringThings(in: app)
             case "history", "history-look", "history-ideas", "history-picture": try await showHistory(view, in: app)
+            case "compare", "compare-two", "compare-kept": try await showComparison(view, in: app)
             case "selection":
                 app.document?.selection = app.document?.scene?.build.instances.first.flatMap { part in
                     part.sourceStart.flatMap { start in part.sourceEnd.map { start..<$0 } }
@@ -657,6 +668,46 @@ enum Demo {
         await document.settled()
         let steps = past.steps.map { "\($0.agents.first ?? "you")\($0.counts ? "" : " taken back")" }.joined(separator: ", ")
         print("history: \(past.views.count) views, in \(document.idea ?? "main"), look: \(document.isLook), steps: \(steps)") // lint: allow read by CI
+    }
+
+    /// The model beside the ideas that were started from it, and one of them kept.
+    private static func showComparison(_ view: String, in app: AppModel) async throws {
+        guard let document = app.document else { return }
+        let main = document.view
+        for (name, height) in [("Low and wide", "50"), ("Tall", "140"), ("As it is", nil)].prefix(view == "compare-two" ? 1 : 3) {
+            await document.startIdea(named: name, from: nil)
+            if let height { _ = document.set(["cup_height": height]) }
+            await document.settled()
+            await document.show(main)
+        }
+        await document.settled()
+        if view == "compare-kept" {
+            // The main one is changed at the same place meanwhile, so the person is asked first.
+            _ = document.set(["cup_height": "95"])
+            await document.settled()
+            let before = await document.past().views
+            guard let tall = before.first(where: { $0.name == "Tall" }) else { return print("demo failed: no idea") } // lint: allow read by CI
+            let seen = Set(before.filter { $0.name != "As it is" }.map(\.view))
+            var asked: [SceneThing] = []
+            if case .clash(let things) = await document.keep(tall, of: before, seen: seen) { asked = things }
+            let ends = { (views: [SceneViewed]) in views.map { "\($0.name ?? "Main") \($0.end == nil ? "open" : $0.end == .givenUp ? "put away" : "used")" }.joined(separator: ", ") }
+            print("compare: asked about \(document.words(for: asked)), so far: \(ends(await document.past().views))") // lint: allow read by CI
+            let result = await document.keep(tall, of: before, seen: seen, asked: asked)
+            await document.settled()
+            func height() -> String { document.parameters.first { $0.name == "cup_height" }.map(document.literal) ?? "none" }
+            let isKept = if case .kept = result { true } else { false }
+            print("compare: kept: \(isKept), in main: \(document.isMain), height \(height()), then: \(ends(await document.past().views))") // lint: allow read by CI
+            await document.undo()
+            print("compare: after one undo: height \(height())") // lint: allow read by CI
+            await document.redo()
+            await document.settled()
+            _ = await app.go(to: .history)
+            try await Task.sleep(for: .seconds(1))
+            return
+        }
+        print("compare: opened: \(await app.go(to: .compare))") // lint: allow read by CI
+        // Each is built and drawn.
+        try await Task.sleep(for: .seconds(3))
     }
 
     /// What only a tap on the page of projects brings.
@@ -1073,7 +1124,8 @@ enum Demo {
                 try await Task.sleep(for: .milliseconds(30))
                 guard let place = app.wayBack.place else { continue }
                 places.append("\(Int(place.frame.midX)),\(Int(place.frame.midY)) \(Int(place.frame.width)) wide \(Int(place.share * 100)) %")
-                guard number.isMultiple(of: 2) else { continue }
+                // A picture holds the app up, so the first one waits until the button has been seen at three places.
+                guard number > 1, number.isMultiple(of: 2) else { continue }
                 let picture = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: false) }
                 try picture.jpegData(compressionQuality: 0.8)?.write(to: .documentsDirectory.appending(path: "way-back-\(what)-\(number).jpg"))
             }
@@ -1768,6 +1820,7 @@ enum Demo {
 
     /// Tau's books in the form Tau sends them, for the pages that show them. Nobody is signed in here.
     static func answer(to path: String, _ query: [String: String]) -> JSONValue? {
+        if path == "v1/billing/credits", let balance { return ["balance": ["eligibleAvailableCreditAtoms": .string("\(balance)"), "debtCreditAtoms": "0"]] }
         if view?.hasPrefix("settings-github") == true || view == "repository" || view == "link-private" { return gitHub(path, query) }
         guard ["settings-usage", "project-usage", "threads-usage", "threads-usage-list"].contains(view) else { return nil }
         func model(_ id: String, _ name: String, _ atoms: String) -> JSONValue {
@@ -1860,6 +1913,40 @@ enum Demo {
             return ["totalCount": 1, "repositories": [repository(21, "bench-fixtures", of: "north-workshop", "Clamps and jigs", access: "read")]]
         default: return nil
         }
+    }
+
+    /// What a request sets aside, and what the account has, in the demonstrations of a request that was refused.
+    static let price: Int64 = 1_200_000
+    private static var balance: Int64?
+
+    /// Credit comes in after a request was refused: from the web, or bought here. The simulator has no store, so Apple's part
+    /// is only said. The balance is read, and the state found, as always.
+    private static func topUp(_ view: String, in app: AppModel) async throws {
+        func reach(_ wanted: TopUp) async throws {
+            for _ in 0..<120 where app.credit.topUp != wanted { try await Task.sleep(for: .milliseconds(100)) }
+            print("top-up: \(app.credit.topUp), \(app.agent.trouble.map { "\(remedy(trouble: $0).first.map { "\($0)" } ?? "nothing")" } ?? "no trouble") first") // lint: allow read by CI
+        }
+        balance = 0
+        try await play("Make the cup taller", in: app)
+        // Also a request that was refused before the app was closed.
+        guard let document = app.agent.document else { return }
+        await app.agent.leave()
+        await app.agent.meet(document)
+        try await reach(.missing)
+        if view == "no-credit-enough" {
+            // From the web, with the conversation closed and the refusal put away.
+            app.panel = nil
+            balance = 5_400_000
+            return try await reach(.enough)
+        }
+        app.showReply()
+        app.credit.pretend(paid: true)
+        try await reach(.coming)
+        if view == "no-credit-coming" { return }
+        let isShort = view == "no-credit-short"
+        balance = isShort ? 600_000 : 5_400_000
+        app.credit.pretend(paid: false, added: isShort ? 600_000 : 5_000_000)
+        try await reach(isShort ? .short : .enough)
     }
 
     /// What the App Store would offer. The simulator has no products.

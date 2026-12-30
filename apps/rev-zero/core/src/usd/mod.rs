@@ -12,9 +12,12 @@ mod look;
 mod mapper;
 mod polygons;
 mod scene;
+mod skin;
 mod stuff;
 mod tendons;
 
+#[cfg(feature = "physics")]
+pub(crate) use tendons::Drawn as DrawnTendon;
 pub(crate) use tendons::is_one as is_tendon;
 
 use std::collections::hash_map::Entry;
@@ -37,9 +40,9 @@ use crate::reads::{Files, Kernels, Planner, Recorder};
 use crate::source::{Parameter, ParameterOverride};
 use crate::world::{self, TrialPart, World};
 
-pub(crate) use export::{Placed, fused, measured, package};
+pub(crate) use export::{Placed, fused, measured, package, simulated};
 pub(crate) use look::COVERS as PICTURE_COVERS;
-pub(crate) use scene::{Exported, Material, Pictured, live, package as package_scene};
+pub(crate) use scene::{Exported, ItemPrims, Material, Pictured, live, package as package_scene, prims};
 use mapper::{Mapper, PARAMETERS, SOURCE};
 
 const IDENTITY: Identity = Identity { id: "usd", version: "2" };
@@ -268,6 +271,25 @@ pub(crate) fn world(
     let (stage, _) = open_set(entry, &files, &planner.kernels, overrides)?;
     joints::pose(&stage)?;
     world::read(&stage, &Space::of(&stage)?.to_ours, &parts)
+}
+
+/// The tendons of an assembly that are shown, to be drawn again when things have moved. `bodies` are the paths of what
+/// moves, and a tendon knows each by its place among them.
+#[cfg(feature = "physics")]
+pub(crate) fn drawn_tendons(
+    planner: &Planner,
+    files: &Arc<dyn Files>,
+    entry: &str,
+    overrides: &[ParameterOverride],
+    bodies: &HashMap<String, usize>,
+) -> Result<Vec<(String, tendons::Drawn)>, EngineError> {
+    if !mapper::is_layer(entry) {
+        return Ok(Vec::new());
+    }
+    let (stage, _) = open_set(entry, &Recorder::new(files), &planner.kernels, overrides)?;
+    joints::pose(&stage)?;
+    let body = |path: &openusd::sdf::Path| path.ancestors().find_map(|path| bodies.get(path.as_str()).copied());
+    tendons::drawn(&stage, &Space::of(&stage)?, &body)
 }
 
 impl Kernel for Usd {

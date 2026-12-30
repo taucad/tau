@@ -15,6 +15,7 @@ use crate::field::Fields;
 use crate::inspect::{self, Expectation, Inspection};
 use crate::kernel::{self, Input, Kernel, Plan, Recipe, ShapeKey, Stop};
 use crate::listing::{self, ListedPart, Look};
+use crate::materials::Material;
 use crate::matrix::Matrix;
 use crate::mesh::PartMesh;
 use crate::openrscad::OpenRscad;
@@ -35,7 +36,7 @@ const STACK_BYTES: usize = 64 << 20;
 /// Builds a mesh stays resident after its last use, so scrubbing back is instant.
 const MESH_LIFETIME: u64 = 8;
 /// The file a project starts in.
-const ENTRY: &str = "main.scad";
+pub(crate) const ENTRY: &str = "main.scad";
 
 #[derive(uniffi::Error, thiserror::Error, Clone, Debug, PartialEq)]
 pub enum EngineError {
@@ -70,6 +71,8 @@ pub struct Instance {
     pub color: Option<Vec<f32>>,
     pub finish: Finish,
     pub mode: DisplayMode,
+    /// What it is made of, as an id of the materials table. `None` when nobody has said, or for one that is not in it.
+    pub material: Option<String>,
     /// The thing it is of, as [`crate::SceneItem::item`] names it. `None` for the project's own model.
     pub beside: Option<String>,
     /// Byte range of the statement that made the part.
@@ -128,6 +131,11 @@ pub struct Handle {
 impl Finish {
     /// Satin plastic, for whatever says nothing about its material.
     pub(crate) const PLAIN: Self = Self { metalness: 0.0, roughness: 0.5, texture: None };
+
+    /// That of a material, or the usual one. A grain needs a picture, which only an assembly brings along.
+    pub(crate) fn of(row: Option<&Material>) -> Self {
+        row.map_or(Self::PLAIN, |row| Self { metalness: row.look.metalness, roughness: row.look.roughness, texture: None })
+    }
 }
 
 /// A finished build. Meshes are fetched separately, by key, so an unchanged part
@@ -168,6 +176,8 @@ pub enum ExportFormat {
     Dxf,
     /// Apple's viewers, AR and any OpenUSD program. Keeps parts, names, materials and physics.
     Usdz,
+    /// How the model moves, bends and touches, for MuJoCo and whatever else reads its files.
+    Mjcf,
 }
 
 /// One coloured region of a built shape. Its mesh is in `State::meshes` or with the host.
@@ -404,6 +414,7 @@ impl State {
                     color: color.map(Vec::from),
                     finish: part.finish,
                     mode,
+                    material: part.made_of.as_ref().and_then(|made_of| made_of.id).map(str::to_owned),
                     beside: None,
                     source_start: part.span.map(|s| s.0),
                     source_end: part.span.map(|s| s.1),
@@ -726,8 +737,10 @@ impl Engine {
         let project = self.snapshot(&source);
         on_deep_stack(|| {
             let files: Arc<dyn Files> = Arc::new(project.files);
-            if format == ExportFormat::Usdz {
-                return usd::package(&self.planner, &files, &project.entry, &overrides, &self.stop);
+            match format {
+                ExportFormat::Usdz => return usd::package(&self.planner, &files, &project.entry, &overrides, &self.stop),
+                ExportFormat::Mjcf => return usd::simulated(&self.planner, &files, &project.entry, &overrides, &self.stop),
+                _ => {}
             }
             let files = Recorder::new(&files);
             let input =

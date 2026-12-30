@@ -7,6 +7,8 @@ height = 80; // [40:1:120]
 cell = 12; // [8:0.5:20]
 // Thickness of a strand
 strut = 2.4; // [1.6:0.1:4]
+// What it is made of
+material = "nylon-12"; // [nylon-12:Printed nylon, pla:PLA, petg:PETG, resin:Printed resin]
 /* [Hidden] */
 radius = diameter / 2;
 rim = 4;

@@ -1,7 +1,5 @@
 # Files of the core that no proof reads (D428). What they decide is to move into core/src/protocol. This list only gets shorter.
 adjust.rs
-asking.rs
-books.rs
 bulk.rs
 circuit.rs
 codec.rs
@@ -39,15 +37,12 @@ memo.rs
 mesh.rs
 modules.rs
 morph.rs
-names.rs
 openrscad.rs
 outline.rs
 parts.rs
-printing.rs
 reads.rs
 refusal.rs
 replicad.rs
-reply.rs
 reports.rs
 repository.rs
 saved.rs
@@ -57,7 +52,6 @@ scene_host.rs
 scene_host/camera.rs
 scene_log.rs
 scene_view.rs
-sealing.rs
 shared.rs
 signing.rs
 solids/even.rs
@@ -81,7 +75,6 @@ study/names.rs
 study/outcome.rs
 study/script.rs
 study/words.rs
-traffic.rs
 trial_host.rs
 usd/coil.rs
 usd/controls.rs
@@ -96,7 +89,6 @@ usd/stuff.rs
 usd/tendons.rs
 version.rs
 weigh.rs
-wire.rs
 world/mass.rs
 world/mjcf.rs
 world/mod.rs

@@ -35,8 +35,7 @@ private struct HoldsPreview<Preview: View, Actions: View>: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .contentShape(Host.menuShape, .rect(cornerRadius: Theme.rowRadius))
-            .contextMenu { // NATIVE
+            .holdMenu(in: .rect(cornerRadius: Theme.rowRadius)) {
                 actions(app).environment(app)
             } preview: {
                 // The system shows it outside of the page, where nothing around the page reaches it.

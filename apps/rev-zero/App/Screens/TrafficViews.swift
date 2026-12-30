@@ -244,7 +244,7 @@ struct MessagesList: View {
                             }
                         }
                         .styled(.words)
-                        .contextMenu { // NATIVE
+                        .holdMenu {
                             if !item.text.isEmpty { Button("Copy", systemImage: "doc.on.doc") { Host.copy(item.text.withoutSessionLinks) } }
                         }
                     }
@@ -353,6 +353,7 @@ struct PassedList: View {
                     .lineLimit(1)
                     Spacer(minLength: 0)
                 }
+                .systemWords(on: .page)
                 .frame(minHeight: Theme.target)
                 .contentShape(.rect)
             }

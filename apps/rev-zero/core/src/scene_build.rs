@@ -37,7 +37,7 @@ use crate::saved::{
 use crate::source::{Parameter, ParameterOverride};
 use crate::store::{Kind, Store};
 use crate::weigh::{self, Weighing};
-use crate::usd::{Exported, Material, Pictured, live, package_scene};
+use crate::usd::{Exported, ItemPrims, Material, Pictured, live, package_scene, prims};
 
 /// Facts that are kept about one key. Undo of a change to a file that many read finds the older one.
 const FACTS_FOR_A_KEY: usize = 8;
@@ -98,6 +98,8 @@ pub struct ModelPart {
     pub color: Option<[f32; 4]>,
     pub finish: PartFinish,
     pub mode: DisplayMode,
+    /// What it is made of, as an id of the materials table.
+    pub material: Option<&'static str>,
     /// Where it is in an assembly.
     pub name: Option<Arc<str>>,
     /// The bytes of the statement that made it, in the model's own file.
@@ -146,6 +148,7 @@ impl Model {
             color: part.color,
             finish: part.finish,
             mode: part.mode,
+            material: part.made_of.as_ref().and_then(|made_of| made_of.id),
             name: part.name.clone(),
             span: part.span,
         });
@@ -167,6 +170,7 @@ impl Model {
             w.option(&part.color, |w, color| color.iter().for_each(|value| w.f32(*value)));
             finish_out(w, &part.finish);
             mode_out(w, part.mode);
+            w.option(&part.material, |w, id| w.bytes(id.as_bytes()));
             w.option(&part.name, |w, name| w.bytes(name.as_bytes()));
             w.option(&part.span, |w, (start, end)| {
                 w.u32(*start);
@@ -190,6 +194,7 @@ impl Model {
                     color: r.option(color_in)?,
                     finish: finish_in(r)?,
                     mode: mode_in(r)?,
+                    material: r.option(Reader::text)?.and_then(|id| crate::materials::known_id(&id)),
                     name: r.option(Reader::text)?.map(Arc::from),
                     span: r.option(|r| Some((r.u32()?, r.u32()?)))?,
                 })
@@ -710,6 +715,28 @@ impl SceneEngine {
         done
     }
 
+    /// Where the parts of each item are in the live layer, or in the item's own file when there is no such layer.
+    pub(crate) fn prims(&self, reading: &Arc<dyn Reading>, items: &[Item], is_alone: bool) -> HashMap<Item, ItemPrims> {
+        on_deep_stack(|| {
+            let files = items.iter().filter_map(|item| {
+                let file = match *item {
+                    Item::FIRST => Register::Start,
+                    item => Register::Property { item, property: Property::Model },
+                };
+                let Some(Value::Text(file)) = reading.value(&file) else { return None };
+                Some((*item, file))
+            });
+            let version = VersionFiles { reading: Arc::clone(reading), lost: AtomicBool::new(false) };
+            let source = Arc::new(version) as Arc<dyn Files>;
+            let prims_of = |(index, (item, file)): (usize, (Item, String))| {
+                (item, prims(&self.planner, &source, index, &file, is_alone))
+            };
+            Ok(files.enumerate().map(prims_of).collect())
+        })
+        // It only names what is drawn already, so without it the parts have no such name.
+        .unwrap_or_default()
+    }
+
     /// The files of the live layer, by their paths in the project. It runs no model, only reads what the scene says.
     pub fn live(
         &self,
@@ -893,7 +920,7 @@ impl SceneEngine {
 
     /// Names the facts about a key: one project's, made by this build of the app.
     fn key_of(&self, key: &Key) -> ShapeKey {
-        let mut hasher = KeyHasher::new(Identity { id: "scene fact", version: "1" });
+        let mut hasher = KeyHasher::new(Identity { id: "scene fact", version: "2" });
         for kernel in self.planner.kernels.iter() {
             let identity = kernel.identity();
             (identity.id, identity.version).hash(&mut hasher);

@@ -534,10 +534,10 @@ final class AgentSession {
     var trouble: Trouble? {
         guard !isWorking, !isPaused, problem != nil || canResume else { return nil }
         let (cause, isCleared): (TroubleCause, Bool) = needsSignIn ? (.signedOut, app.account.isSignedIn)
-            : needsCredit ? (.noCredit, app.credit.added != nil)
+            : needsCredit ? (.noCredit, app.credit.topUp == .enough)
             : problem == nil || wasLeftOpen ? (.paused, false)
             : canResume ? (.noAnswer, false) : (.told, false)
-        return Trouble(cause: cause, waits: canResume, isShared: team?.isPaused == true, isCleared: isCleared, hasOther: alternative != nil)
+        return Trouble(cause: cause, waits: canResume, isShared: team?.isPaused == true, isCleared: isCleared, isComing: needsCredit && app.credit.topUp == .coming, hasOther: alternative != nil)
     }
 
     /// Go on with a request that did not come to its end. It can cost credit, so only the person's tap does this.
@@ -607,7 +607,8 @@ final class AgentSession {
         // Without its pictures it would be another request.
         guard pictures.count == asked.pictures ?? 0 else { return }
         problem = last.text
-        needsCredit = last.text == message(for: GatewayError.status(402, nil))
+        needsCredit = last.text == message(for: GatewayError.credit(needs: nil))
+        if needsCredit { app.credit.recallRefusal() }
         unanswered = Request(words: asked.text, pictures: pictures, answers: asked.answers, isSaid: true, isForAssistant: true)
         // It is no news, so it waits in the conversation.
         isPutAway = true
@@ -669,7 +670,7 @@ final class AgentSession {
         // An agent that was woken by a report may have begun already.
         if log == nil || request.team == .new { log = WorkLog() }
         needsSignIn = false
-        needsCredit = false
+        forgetCredit()
         needsPermission = false
         canGoOn = false
         wasCutShort = false
@@ -941,6 +942,14 @@ final class AgentSession {
         log = new
     }
 
+    /// A tool has taken a picture and goes on.
+    func see(_ taken: TakenPicture, in call: String) async {
+        guard log?.isAt(call) == true, let project = document?.id, let name = await app.store.keep(picture: taken.data, of: project) else { return }
+        // It may have been stopped meanwhile.
+        guard log?.isAt(call) == true else { return }
+        note { $0.see(WorkPicture(name: name, title: taken.title, words: taken.words), in: call) }
+    }
+
     /// The coordinator has read what the person wrote in a session, with nobody waiting for it here. The conversation says
     /// so only when it did something about it.
     func endAside(_ words: String, otherwise: String, by model: String?, changed: Bool) {
@@ -959,9 +968,9 @@ final class AgentSession {
         problem = message(for: error)
         if case AccountError.signedOut = error { needsSignIn = true }
         if case PermissionError.missing(let company) = error { ask(for: company) }
-        if case GatewayError.status(402, _) = error {
+        if case GatewayError.credit(let needs) = error {
             needsCredit = true
-            app.credit.forgetAdded()
+            app.credit.refused(needs: needs)
         }
     }
 
@@ -1081,7 +1090,7 @@ final class AgentSession {
 
     /// Whether Tau could not answer at all: offline, signed out, without credit or permission, or down.
     private static func isOutOfReach(_ error: any Error) -> Bool {
-        if case GatewayError.status(402, _) = error { return true }
+        if case GatewayError.credit = error { return true }
         return error is URLError || error is AccountError || error is PermissionError || isFailure(of: error)
     }
 
@@ -1135,6 +1144,14 @@ final class AgentSession {
         isPutAway = true
     }
 
+    /// There is enough credit again. That is news, also to somebody who put the refusal away.
+    func creditArrived() { if needsCredit { isPutAway = false } }
+
+    private func forgetCredit() {
+        if needsCredit { app.credit.settled() }
+        needsCredit = false
+    }
+
     /// The person signed in, so that is no longer in the way.
     func signedIn() { if !canResume { dismiss() } }
 
@@ -1142,7 +1159,7 @@ final class AgentSession {
         clearReply()
         problem = nil
         needsSignIn = false
-        needsCredit = false
+        forgetCredit()
         needsPermission = false
         canGoOn = false
         alternative = nil
@@ -1261,6 +1278,7 @@ final class AgentSession {
                 // What is no tool of ours did nothing, so there is nothing to tell.
                 if let tool { note { $0.begin(tool.progress, tool.detail(of: call.input), isCode: tool.showsCode, call: call.id) } }
                 let before = (project: self.document?.id, changes: work.changes)
+                work.see = { [weak self] in await self?.see($0, in: call.id) }
                 let result = await app.run(call, work: &work, in: self)
                 // Asked without a project, and this made or opened one: its conversation begins with the request.
                 sayUnsaid()
@@ -1269,7 +1287,7 @@ final class AgentSession {
                 if changed { lastWords.hasChanged = true }
                 state = turnToolResult(state: state, failed: result.failed, changed: changed)
                 var picture: UUID?
-                if let image = result.image, let id = self.document?.id { picture = await app.store.keep(picture: image, of: id) }
+                if let image = result.image, log?.hasSeen(in: call.id) != true, let id = self.document?.id { picture = await app.store.keep(picture: image, of: id) }
                 if let tool { note { $0.finish(call: call.id, as: result.failed ? "\(tool.progress) did not work" : tool.done, failed: result.failed, picture: picture, sight: result.sight) } }
                 results.append(result.message(for: call))
             }
@@ -1382,7 +1400,7 @@ final class AgentSession {
         leading team: Topology?
     ) async throws -> Reply {
         #if DEBUG
-        if ["talk-working", "offer", "working", "working-conversation", "working-list", "working-parameters", "working-typing", "working-waiting"].contains(Demo.view) { try await Task.sleep(for: .seconds(600)) }
+        if ["talk-working", "offer", "working", "working-conversation", "working-list", "working-parameters", "working-typing", "working-waiting", "analysis-live"].contains(Demo.view) { try await Task.sleep(for: .seconds(600)) }
         try Demo.breakLine(of: away)
         try await Demo.linger { clearReply(); write($0) }
         if let scripted = try await DemoTogether.nextReply(in: document?.project.name) {
@@ -1393,7 +1411,7 @@ final class AgentSession {
             reply = scripted.text
             return scripted
         }
-        if Demo.view?.hasPrefix("no-credit") == true { throw GatewayError.status(402, nil) }
+        if Demo.view?.hasPrefix("no-credit") == true { throw GatewayError.credit(needs: Demo.price) }
         #endif
         // Only the newest reply is shown; what came before a tool call was a step, not the answer.
         clearReply()
@@ -1406,15 +1424,16 @@ final class AgentSession {
         }
         let canSee = app.models.canSee(pick.model)
         let tools = AgentTool.offered(to: .coordinator, in: team ?? AgentTopology.solo.rules, sees: canSee)
+        let variants = app.makesVariants(in: document)
         if let team {
             return try await send(
                 Self.with(added, messages), to: pick, as: system(pack, words(for: .coordinator, in: team, pack), for: tools),
-                with: .array(tools.map(\.definition) + TeamTool.alone)
+                with: .array(tools.map { $0.definition(variants: variants) } + TeamTool.alone)
             ) { [weak self] text in self?.write(text) }
         }
         return try await send(
             Self.with(added, messages), to: pick, as: system(pack, pack.instructions + [roleBrief(topology: AgentTopology.solo.rules, role: AgentRole.coordinator.rawValue)]),
-            with: .array(tools.map(\.definition) + TeamTool.alone)
+            with: .array(tools.map { $0.definition(variants: variants) } + TeamTool.alone)
         ) { [weak self] text in self?.write(text) }
     }
 
@@ -1485,9 +1504,10 @@ final class AgentSession {
         let tools = AgentTool.offered(to: member.role, in: topology, sees: app.models.canSee(member.pick.model), others: team?.hasOthers == true)
         if member.added == nil { member.added = await context(of: self.document?.project).blocks }
         let words = words(for: member.role, in: topology, pack)
+        let (variants, isStarter) = (app.makesVariants(in: self.document), member.role.starts(in: topology).contains(.thread))
         return try await send(
             Self.with(member.added ?? [], member.messages), to: member.pick, as: system(pack, words, for: tools),
-            with: .array(tools.map(\.definition) + TeamTool.definitions(of: member.role, in: topology, others: team?.hasThreads == true, naming: app.models.offers(pack, in: own))), by: member.id, onText: onText
+            with: .array(tools.map { $0.definition(variants: variants, among: isStarter) } + TeamTool.definitions(of: member.role, in: topology, others: team?.hasThreads == true, variants: variants, naming: app.models.offers(pack, in: own))), by: member.id, onText: onText
         )
     }
 

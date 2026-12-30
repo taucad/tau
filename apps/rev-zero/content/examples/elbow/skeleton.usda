@@ -77,19 +77,21 @@ over "Elbow"
         uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
 
         def Xform "Post" (
-            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysicsMeshCollisionAPI"]
             prepend payload = @./post.scad@
         )
         {
             rel material:binding = </Elbow/Materials/Slate>
+            bool physics:collisionEnabled = 0
         }
 
         def Xform "Humerus" (
-            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysicsMeshCollisionAPI"]
             prepend payload = @./humerus.scad@
         )
         {
             rel material:binding = </Elbow/Materials/Bone>
+            uniform token physics:approximation = "convexHull"
             double3 xformOp:translate = (0, 0, 0.31)
             quatf xformOp:orient = (0, 0, 1, 0)
             uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
@@ -105,19 +107,21 @@ over "Elbow"
         uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
 
         def Xform "Ulna" (
-            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysicsMeshCollisionAPI"]
             prepend payload = @./ulna.scad@
         )
         {
             rel material:binding = </Elbow/Materials/Bone>
+            uniform token physics:approximation = "convexHull"
         }
 
         def Xform "Radius" (
-            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysicsMeshCollisionAPI"]
             prepend payload = @./radius.scad@
         )
         {
             rel material:binding = </Elbow/Materials/Bone>
+            uniform token physics:approximation = "convexHull"
         }
     }
 }

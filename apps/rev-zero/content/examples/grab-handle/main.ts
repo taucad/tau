@@ -39,5 +39,5 @@ export default function main(p = defaultParams) {
   for (const x of [-half, half]) {
     handle = handle.cut(makeCylinder(2.6, 24, [x, 0, -1], [0, 0, 1]));
   }
-  return { shape: handle, name: 'Handle', color: '#2f3b45' };
+  return { shape: handle, name: 'Handle', color: '#2f3b45', material: 'nylon-6' };
 }

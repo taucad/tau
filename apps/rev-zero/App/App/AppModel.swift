@@ -8,6 +8,8 @@ import SwiftUI
 enum Destination: String, CaseIterable {
     case model, parameters, parts, conversation, history, room, projects, settings
     case projectSettings = "project_settings"
+    /// The model and its ideas side by side.
+    case compare
     case reports
 }
 
@@ -99,6 +101,8 @@ final class AppModel {
     /// Takes a picture of the room with the model in it, while the room is open.
     var roomPicture: (() async -> UIImage?)?
     var showsSettings = false
+    /// The ideas stand side by side, over the history.
+    var isComparing = false
     /// The open page of the settings. Without one a phone shows the list of them.
     var settingsPage: SettingsPage?
     /// The project whose settings are open. It need not be the open project.
@@ -207,6 +211,11 @@ final class AppModel {
         set { if let document { document.note { $0.team = newValue } } else { usualTeam = newValue } }
     }
     func team(in document: ModelDocument?) -> TeamChoice { document?.about.team ?? usualTeam }
+    /// Whether the assistant may make versions beside the model, for whoever asks for them, where a project does not say otherwise.
+    var usualVariants = UserDefaults.standard.object(forKey: "variants") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(usualVariants, forKey: "variants") }
+    }
+    func makesVariants(in document: ModelDocument?) -> Bool { document?.about.variants ?? usualVariants }
 
     /// What models are designed for where a project does not say otherwise.
     var usualDesign = DesignGoal(rawValue: UserDefaults.standard.string(forKey: "design") ?? "") ?? .realistic {
@@ -301,6 +310,7 @@ final class AppModel {
         await measurements.start()
         await reload()
         await store.dropTiles()
+        credit.onEnough = { [weak self] in self?.agent.creditArrived() }
         credit.start()
         #if DEBUG
         await Demo.run(in: self)
@@ -945,6 +955,7 @@ final class AppModel {
 
     private func closeViews() {
         panel = nil
+        isComparing = false
         closeSessions()
         isInRoom = false
     }
@@ -1182,6 +1193,7 @@ final class AppModel {
         projects[index].instructions = project.instructions
         projects[index].context = project.context
         projects[index].team = project.team
+        projects[index].variants = project.variants
         projects[index].design = project.design
         projects[index].model = project.model
         projects[index].effort = project.effort
@@ -1326,6 +1338,7 @@ final class AppModel {
     func go(to destination: Destination) async -> Bool {
         showsSettings = false
         projectInSettings = nil
+        isComparing = false
         reportsInSight = nil
         if destination != .conversation { closeSessions() }
         if destination == .settings || destination == .projectSettings {
@@ -1361,6 +1374,12 @@ final class AppModel {
         case .parts: panel = .parts
         case .conversation: panel = .conversation
         case .history: panel = .history
+        case .compare:
+            guard await document?.past().views.filter({ $0.end == nil }).count ?? 0 > 1 else { return false }
+            panel = .history
+            // It lies over the panel, which has to be there first.
+            try? await Task.sleep(for: .seconds(0.6))
+            isComparing = true
         case .model, .room, .projects, .settings, .projectSettings, .reports: panel = nil
         }
         return true
@@ -1475,6 +1494,7 @@ final class AppModel {
             if let session = self.session { lines.append("The \((agent.team?.word ?? .session).one) “\(session.title)” is open beside it.") }
             if isElsewhere { lines.append("They look at “\(document.idea ?? "Main")” at this moment. You work in “\(now?.idea ?? "Main")”, and what follows is about that one.") }
             if let idea = now == nil ? document.idea : now?.idea { lines.append("This is an idea of theirs, “\(idea)”, beside the main model. What you change is changed in the idea alone.") }
+            if isComparing { lines.append("The main model and its open ideas stand side by side, and they can keep one of them.") }
             if isInRoom { lines.append("The model stands in their room, seen through the camera.\(flags.contains(.debugging) ? " “Adjust brightness” in the menu at the top opens a slider for the light on it, which only they can move." : "")") }
             if let check = document.check.outcome, let field = document.check.field {
                 lines.append("The model is coloured by a result, “\(field.name)” in \(field.unit), from a check of “\(check.name)”.")

@@ -10,14 +10,8 @@ struct TrialBar: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            if desk.isOn, desk.isSlowed {
-                Text("Slowed down")
-                    .styled(.detail)
-                    .padding(.horizontal, 12)
-                    .frame(minHeight: Theme.chip)
-                    .glassEffect(.regular, in: .capsule) // NATIVE: Liquid Glass
-                    .transition(.opacity)
-            }
+            if desk.isOn, !(isLow && isTyping), let words { note(words) }
+            if desk.isOn, desk.isSlowed { note("Slowed down") }
             if desk.isOn, !(isLow && isTyping) {
                 // The largest letters have no room beside each other.
                 ViewThatFits(in: .horizontal) { // NATIVE
@@ -25,7 +19,7 @@ struct TrialBar: View {
                     VStack(spacing: 0) { buttons }
                 }
                 .padding(.horizontal, 6)
-                .glassEffect(.regular.interactive(), in: .rect(cornerRadius: Theme.target / 2)) // NATIVE: Liquid Glass
+                .glass(.regular.interactive(), in: .rect(cornerRadius: Theme.target / 2))
                 .transition(.scale(scale: 0.8).combined(with: .opacity))
             }
         }
@@ -33,6 +27,7 @@ struct TrialBar: View {
         .padding(.top, desk.isOn ? Theme.gap : 0)
         .animation(Theme.quick, value: desk.isOn)
         .animation(Theme.quick, value: desk.isSlowed)
+        .animation(Theme.quick, value: desk.hint)
         #if os(iOS)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in isTyping = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in isTyping = false }
@@ -43,6 +38,28 @@ struct TrialBar: View {
         button("Start over", desk.again).disabled(desk.isPreparing).accessibilityHint("Lets it fall again from where it stood")
         button("Put back", desk.stop).accessibilityHint("Turns gravity off, and everything is where it was")
         button("Keep", desk.keep).disabled(!desk.canKeep).accessibilityHint("Turns gravity off and leaves everything where it is now")
+    }
+
+    /// What is going on, until somebody has pulled at something.
+    private var words: String? {
+        switch desk.hint {
+        case .none: nil
+        case .reading: "Getting ready"
+        case .pull: "Gravity is on. Pull a part with \(Host.hand)."
+        case .nothingFalls: "Nothing falls. Pull a part with \(Host.hand)."
+        }
+    }
+
+    private func note(_ words: String) -> some View {
+        Text(words)
+            // As dark as the buttons: over the camera's picture a quiet grey is hard to read.
+            .styled(.choice)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 4)
+            .frame(minHeight: Theme.chip)
+            .glass(in: .rect(cornerRadius: Theme.chip / 2))
+            .transition(.opacity)
     }
 
     private func button(_ title: String, _ action: @escaping () -> Void) -> some View { TrialButton(title: title, action: action) }
@@ -77,7 +94,7 @@ struct TrialForce: View {
                 .styled(.count)
                 .padding(.horizontal, 10)
                 .frame(minHeight: Theme.chip)
-                .glassEffect(.regular, in: .capsule) // NATIVE: Liquid Glass
+                .glass(in: .capsule)
                 .fixedSize()
                 // Above the finger, which would hide it.
                 .position(x: pull.finger.x, y: max(pull.finger.y - 56, 24))

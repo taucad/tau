@@ -127,3 +127,14 @@ fn a_request_is_in_one_form() {
     assert!(fits);
     assert!(!is_asked_to_mark(supplier) || wire == Wire::Completions);
 }
+
+/// A thought goes back out of its place only to a supplier whose thoughts are tied to nothing, and that takes chat
+/// completions. Whoever is asked to mark its thoughts gets the marks back.
+#[kani::proof]
+fn a_sealed_thought_is_never_taken_for_a_loose_one() {
+    let supplier: Supplier = kani::any();
+    let kind = keeps_thoughts(Some(supplier));
+    assert!((kind == ThoughtKind::Bound) == (wire_for(supplier) != Wire::Completions));
+    assert!((kind == ThoughtKind::Marked) == is_asked_to_mark(supplier));
+    assert!(keeps_thoughts(None) == ThoughtKind::Bound);
+}

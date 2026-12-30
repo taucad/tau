@@ -1,5 +1,7 @@
 //! What a supplier's stream means, whichever form it comes in.
 
+use crate::protocol::ThoughtKind;
+
 /// The forms a request can take. Tau has one for each kind of supplier.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(not(kani), derive(uniffi::Enum))]
@@ -240,4 +242,13 @@ pub fn limit_name(supplier: Supplier) -> LimitName {
 /// a part of the answer.
 pub fn is_asked_to_mark(supplier: Supplier) -> bool {
     supplier == Supplier::Google
+}
+
+/// How a supplier keeps what its model thought. One that is not known is treated as the strictest.
+pub fn keeps_thoughts(supplier: Option<Supplier>) -> ThoughtKind {
+    match supplier {
+        Some(Supplier::Google) => ThoughtKind::Marked,
+        Some(Supplier::Together | Supplier::Moonshot | Supplier::Cerebras | Supplier::Morph) => ThoughtKind::Plain,
+        Some(Supplier::Anthropic | Supplier::OpenAi | Supplier::Xai) | None => ThoughtKind::Bound,
+    }
 }

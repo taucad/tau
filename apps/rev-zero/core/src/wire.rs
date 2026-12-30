@@ -20,7 +20,7 @@ pub fn wire_of(model: String) -> Option<Wire> {
 }
 
 /// A model's id begins with its supplier.
-fn supplier(model: &str) -> Option<Supplier> {
+pub(crate) fn supplier(model: &str) -> Option<Supplier> {
     Some(match model.split('-').next().unwrap_or_default() {
         "anthropic" => Supplier::Anthropic,
         "openai" => Supplier::OpenAi,

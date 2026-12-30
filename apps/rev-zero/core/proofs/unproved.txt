@@ -40,7 +40,6 @@ morph.rs
 openrscad.rs
 outline.rs
 parts.rs
-printing.rs
 reads.rs
 refusal.rs
 replicad.rs
@@ -53,7 +52,6 @@ scene_host.rs
 scene_host/camera.rs
 scene_log.rs
 scene_view.rs
-sealing.rs
 shared.rs
 signing.rs
 solids/even.rs

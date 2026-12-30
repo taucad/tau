@@ -94,6 +94,8 @@ Reading a reply and a question is proved to the end (`wire.rs` and `question.rs`
 
 So are writing a request and naming what a model holds: `wire.rs` and `names.rs` are off the list. Proved: each supplier gets the limit of an answer under a name of its own form, only Google is asked to mark its thoughts, and the places of copies are counted from three on. The spelling of each form's members is read from the supplier's documents and not proved.
 
+Putting a conversation right and the printing check are off the list too (`sealing.rs`, `printing.rs`). Proved: a thought goes back out of its place only to a supplier whose thoughts are tied to nothing, a supplier that nobody knows is treated as the strictest, only a face that looks down needs holding, a ledge is no bridge, and a body lies on its lowest point. Not proved: the geometry that measures the mesh. With this, every rule that moved from Swift so far has a proof.
+
 ## D429: What sessions know and say of each other is decided in the core
 
 `protocol/roster.rs` has four rules that were spread over the views' own files, and each is proved for every input it can have.

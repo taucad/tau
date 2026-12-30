@@ -3,14 +3,14 @@
 //!
 //! Nothing here decides: what a study may ask is in `words.rs`, and this hands it to whoever answers its kind.
 
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use super::{
     Study, StudyBody, StudyElectric, StudyFault, StudyFlow, StudyHeat, StudyKind, StudyModel, StudyOutcome, StudyRing, StudyStrength,
     equation::equation, kind_row, seepage::seepage, study_problems,
 };
-use crate::PartMesh;
-use crate::analysis::{Cpu, Stop};
+use crate::analysis::{Cpu, Runner, Stop};
+use crate::{FieldHelp, Helped, PartMesh};
 
 /// A placed part of the drawing.
 #[derive(uniffi::Record, Clone, Debug, PartialEq)]
@@ -33,6 +33,8 @@ pub struct StudyDesk {
     flow: Mutex<StudyFlow>,
     stop: Mutex<Stop>,
     bytes: u64,
+    /// Who does the sums.
+    runner: Box<dyn Runner + Send>,
 }
 
 fn open<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -52,7 +54,15 @@ impl StudyDesk {
             flow: Mutex::new(StudyFlow::new(bytes / 2)),
             stop: Mutex::default(),
             bytes,
+            runner: Box::new(Cpu),
         }
+    }
+
+    /// One that lets the graphics processor do what is large enough. It takes memory beyond `bytes`: up to 300 for each
+    /// node of a grid, until [`Self::clear`].
+    #[uniffi::constructor]
+    pub fn helped(bytes: u64, help: Arc<dyn FieldHelp>) -> Self {
+        Self { runner: Box::new(Helped::new(help)), ..Self::new(bytes) }
     }
 
     /// Works a study out, which can take seconds, so never on the main thread. Fields are in the order of `parts`. One
@@ -71,16 +81,17 @@ impl StudyDesk {
         let bodies: Vec<StudyBody> =
             parts.into_iter().map(|part| StudyBody::new(part.name, part.mesh, part.transform, part.material.as_deref())).collect();
         let model = StudyModel::new(&bodies, &study)?;
+        let runner: &dyn Runner = self.runner.as_ref();
         match study.kind {
-            StudyKind::Heat => open(&self.heat).answer(&study, &model, &Cpu, &stop),
-            StudyKind::Strength => open(&self.strength).answer(&study, &model, &mut open(&self.heat), &Cpu, &stop),
-            StudyKind::Seepage => seepage(&mut open(&self.heat), self.bytes / 2, &study, &model, &Cpu, &stop),
-            StudyKind::Charge => open(&self.electric).charge(&study, &model, &Cpu, &stop),
-            StudyKind::Current => open(&self.electric).current(&study, &model, &Cpu, &stop),
-            StudyKind::Magnetism => open(&self.electric).magnetism(&study, &model, &Cpu, &stop),
+            StudyKind::Heat => open(&self.heat).answer(&study, &model, runner, &stop),
+            StudyKind::Strength => open(&self.strength).answer(&study, &model, &mut open(&self.heat), runner, &stop),
+            StudyKind::Seepage => seepage(&mut open(&self.heat), self.bytes / 2, &study, &model, runner, &stop),
+            StudyKind::Charge => open(&self.electric).charge(&study, &model, runner, &stop),
+            StudyKind::Current => open(&self.electric).current(&study, &model, runner, &stop),
+            StudyKind::Magnetism => open(&self.electric).magnetism(&study, &model, runner, &stop),
             StudyKind::Flow => open(&self.flow).answer(&study, &model, &stop),
-            StudyKind::Equation => equation(&mut open(&self.heat), &study, &model, &Cpu, &stop),
-            StudyKind::Tones | StudyKind::Sound | StudyKind::Buckling => open(&self.ring).answer(&study, &model, &Cpu, &stop),
+            StudyKind::Equation => equation(&mut open(&self.heat), &study, &model, runner, &stop),
+            StudyKind::Tones | StudyKind::Sound | StudyKind::Buckling => open(&self.ring).answer(&study, &model, runner, &stop),
             _ => Err(StudyFault::one(format!("The app cannot work out a study of {} yet.", row.word))),
         }
     }

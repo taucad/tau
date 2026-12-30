@@ -15,7 +15,7 @@ use super::{
     study_bytes, study_flux_law, study_inside, study_plan, study_plan_whole, study_refused, study_shares, study_spot,
     rules::{self, Takes},
 };
-use crate::analysis::{Answer, Fill, Film, Grid, Load, Mesh, Physics, Problem, Refusal, Runner, Stop, Values};
+use crate::analysis::{Answer, Cpu, Fill, Film, Grid, Load, Mesh, Physics, Problem, Refusal, Runner, Stop, Values};
 use crate::heat::rules::{asks_next, can_freeze, is_fine_enough, still_moves, worse};
 use crate::heat::{self, Bound, Keeps, Melts, Radiating, Work};
 use crate::materials::{Family, material};
@@ -197,7 +197,9 @@ impl StudyHeat {
         let sides = match study.grid {
             Some(side) => vec![side / 250.0, side / 500.0, side / 1e3],
             None => {
-                let finest = model.finest(Physics::Flux, self.bytes).map_err(|refusal| study_refused(&refusal))?;
+                // The bound for a law that differs by direction needs a second part on the same grid.
+                let share = if study_flux_law(study).is_none_or(|law| heat::rules::is_alike(&law)) { 1 } else { 2 };
+                let finest = model.finest(Physics::Flux, self.bytes / share).map_err(|refusal| study_refused(&refusal))?;
                 (0..LEVELS).rev().map(|level| finest * f64::from(1 << level)).collect()
             }
         };
@@ -424,7 +426,9 @@ fn part(study: &Study, model: &StudyModel, stuff: &[Stuff]) -> StudyPart {
 
 impl OnGrid<'_> {
     fn work(&self, good: f64) -> Work<'_> {
-        Work { runner: self.runner, stop: self.stop, good }
+        // Ice that melts and surfaces that radiate make a new problem of every round, which is more to hand over than to solve.
+        let is_new = self.stuff.iter().any(|stuff| stuff.melts.is_some()) || self.study.held.iter().any(|held| held.how == StudyHold::Radiates);
+        Work { runner: if is_new { &Cpu } else { self.runner }, stop: self.stop, good }
     }
 
     /// The place of each hold and of each load on the surface. What radiates and what air passes are the same surface, so
@@ -642,7 +646,7 @@ impl OnGrid<'_> {
     }
 
     fn outcome(&self, study: u64, (ready, drawn, found): OneGrid, moved: Option<Vec<Moved>>, assumed: Vec<String>) -> StudyOutcome {
-        // A surface that radiates, or a law that differs by direction, has no proved bound.
+        // A surface that radiates has no proved bound, and neither has a law that differs by direction over time.
         let is_proved = found.iter().all(|found| found.warm.is_proved);
         let (mut findings, mut fields) = (vec![], vec![]);
         for (i, found) in found.iter().enumerate() {
@@ -758,7 +762,7 @@ impl StudySolver for OnGrid<'_> {
             films.push(first..problem.film.len());
         }
         let is_steady = self.study.seconds.is_none() && radiating.is_empty();
-        let limits = if is_steady { heat::bound(&problem, self.work(1e-3))? } else { None };
+        let limits = if is_steady { heat::bound_at_rest(&problem, self.work(1e-3))? } else { None };
         let nodes = problem.nodes();
         Ok(Ready { problem, made_of: gridded.made_of, stores, nodes, films, radiating, kept, limits: Mutex::new(limits) })
     }

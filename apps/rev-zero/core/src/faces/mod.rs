@@ -139,11 +139,14 @@ pub fn skin(skin: &Skin<'_>) -> Vec<FaceStray> {
     all.into_iter().zip(*surfaces).map(|(all, surface)| all.answer().where_round(tight(surface))).collect()
 }
 
-/// Between which two numbers the volume of the exact solid lies, in cubic millimetres. `far` is what [`skin`] says of each face. None
-/// when a face has no number, or something is too large. The mesh has to be closed and go round no place twice.
-pub fn volume(points: &[[f64; 3]], triangles: &[[u32; 3]], faces: &[u32], far: &[FaceStray]) -> Option<[f64; 2]> {
-    let mut all = Vec::with_capacity(triangles.len());
-    // A triangle that rounding made into a line, or into a place, goes round nothing. Its distance is lent to those beside it.
+/// A triangle in ticks, and how far the exact skin is at most from it.
+pub type Known = (u32, [near::P; 3]);
+
+/// Each triangle with its number. `far` is what [`skin`] says of each face. None when a face has no number, or something is too
+/// large. A triangle that rounding made into a line, or into a place, goes round nothing. It is left out, and its distance is lent
+/// to those beside it.
+pub fn known(points: &[[f64; 3]], triangles: &[[u32; 3]], faces: &[u32], far: &[FaceStray]) -> Option<Vec<Known>> {
+    let mut all: Vec<Known> = Vec::with_capacity(triangles.len());
     let (mut lines, mut lent) = (HashMap::new(), HashSet::new());
     for (triangle, face) in triangles.iter().zip(faces) {
         let FaceStray::Within(e) = *far.get(*face as usize)? else { return None };
@@ -158,24 +161,26 @@ pub fn volume(points: &[[f64; 3]], triangles: &[[u32; 3]], faces: &[u32], far: &
             all.push((e, corners));
         }
     }
-    let shown = all.into_iter().map(|(e, corners)| {
-        let [a, b, c] = corners;
-        let mut e = e;
-        for (from, to) in [(a, b), (b, c), (c, a), (a, a), (b, b), (c, c)] {
+    for (e, [a, b, c]) in &mut all {
+        for (from, to) in [(*a, *b), (*b, *c), (*c, *a), (*a, *a), (*b, *b), (*c, *c)] {
             let line = (from.min(to), from.max(to));
             if let Some(known) = lines.get(&line) {
-                e = e.max(*known);
+                *e = (*e).max(*known);
                 lent.insert(line);
             }
         }
-        let (most, shown) = find::around(e.into(), corners)?;
-        Some((i64::from(e), most, shown, corners))
-    });
-    let shown = shown.collect::<Option<Vec<_>>>()?;
-    if lent.len() < lines.len() {
-        return None;
     }
-    let (six, slack) = around::between(shown)?;
+    (lent.len() == lines.len()).then_some(all)
+}
+
+/// Between which two numbers the volume of the exact solid lies, in cubic millimetres. The mesh has to be closed and go round no
+/// place twice.
+pub fn volume(known: &[Known]) -> Option<[f64; 2]> {
+    let shown = known.iter().map(|(e, corners)| {
+        let (most, shown) = find::around((*e).into(), *corners)?;
+        Some((i64::from(*e), most, shown, *corners))
+    });
+    let (six, slack) = around::between(shown.collect::<Option<Vec<_>>>()?)?;
     let size = |six: i128| six as f64 / (6.0 * near::TICKS.powi(3));
     Some([size(six - slack), size(six + slack)])
 }

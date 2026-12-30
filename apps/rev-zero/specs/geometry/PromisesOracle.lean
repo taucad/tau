@@ -1,6 +1,7 @@
 import Promises
 import Wall
 import Gap
+import Walled
 import FacesAsked
 /-!
 Answers the questions of a trace with the proved definitions, one line for each. `core/examples/promises.rs` writes the traces
@@ -17,6 +18,8 @@ and compares its own answers with these.
 - `N <ray> <point>`   what the ray counts, `none` when it is not fair
 - `I <zone> <point>`   whether the zone holds the point, and has it
 - `S free|full <zone> <hole> <planes> <points and rays> <half>`   whether that shows the zone to be free, or full
+- `E free|full <zone> <hole> <planes> <points and rays> <half> <far>`   whether it shows so of the exact solid too, with how far each
+  triangle may be from it
 - `W <zone>`   whether all of it is within the zone
 - `O <corners> <faces>`   the other part, for questions about the gap between the two
 - `G <gap> <pairs> <walk> <walk>`   whether that shows the gap: what parts the triangles, and a walk over the skin of each
@@ -138,6 +141,20 @@ def about (m o : Mesh) (line : String) : Option String :=
         let n := half.toNat?.getD 0
         match r.drop (n - 1) with
         | k :: back => n != 0 && m.wallAt z (axisOf z) h planes g (r.take n) k back full
+        | [] => false
+      | _, _ => false
+  | ["E", k, z, h, planes, rays, half, far] =>
+    let z := zone z
+    let planes := pointsOf (ints planes)
+    let far := ints far
+    let rays := raysOf (pointsOf (ints rays))
+    let full := k == "full"
+    some <| yes <| match h.toInt?, rays with
+      | none, r => !r.isEmpty && r.all fun (w, d) => m.fillsAt z far planes w d full
+      | some h, g :: r =>
+        let n := half.toNat?.getD 0
+        match r.drop (n - 1) with
+        | k :: back => n != 0 && m.wallFillsAt z (axisOf z) h far planes g (r.take n) k back full
         | [] => false
       | _, _ => false
   | _ => none

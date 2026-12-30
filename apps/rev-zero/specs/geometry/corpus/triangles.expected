@@ -12,51 +12,123 @@ yes yes
 yes
 no
 no
+no
+no
 yes yes
 no
 no
 no
+no
+no
 yes yes
+no
+no
+no
+no
+no
+no
+-1152 no
+-1152 no
+-1152 no
+0
+none
+0
+0
+0
+none
+yes yes
+no
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+no yes
+no
+no
 no
 no
 no
 yes
-2160 yes
-2160 no
-2160 no
+4242 yes
+4242 no
+4242 no
+none
 0
 0
 0
 0
 0
+yes yes
+yes
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+no yes
+no
+no
+no
+no
+no
+yes
+2220 yes
+2220 no
+2220 no
+none
 0
+0
+0
+0
+0
+no yes
+no
+no
+no
+no
+no
 no no
 no
 no
 no
-yes yes
-yes
 no
 no
 yes yes
 no
 no
 no
+no
+no
 yes
-23280 yes
-23280 no
-23280 no
-none
-none
-1
-none
+504 yes
+504 no
+504 no
 0
-none
-no yes
+0
+0
+0
+0
+0
+yes yes
 no
+no
+yes
 no
 no
 yes yes
+no
+no
 no
 no
 no
@@ -65,16 +137,26 @@ no
 no
 no
 no
-1490000000 no
-1490000000 no
-1490000000 no
+no
+no
+936 no
+936 no
+936 no
+none
+none
+none
 0
 0
 none
-none
--2
-0
+no yes
+no
+no
+no
+no
+no
 yes yes
+no
+no
 no
 no
 no
@@ -82,51 +164,59 @@ no yes
 no
 no
 no
+no
+no
+yes
+2572200000 yes
+2572200000 no
+2572200000 no
+0
+0
+0
+0
+0
+0
+yes yes
+yes
+no
+no
+no
+no
 yes yes
 no
 no
 no
+no
 yes
-1626 yes
-1626 no
-1626 no
-0
+yes yes
+no
+no
+no
+no
+no
+no
+3135326139045386744743591936 no
+3135326139045386744743591936 no
+3135326139045386744743591936 no
 0
 0
 0
 0
 none
-yes yes
-yes
-no
-no
+0
 yes yes
 no
 no
-yes
-no yes
-no
-no
-no
-yes
-24 yes
-24 no
-24 no
-0
-0
-0
-none
-0
-0
-no yes
-no
-no
-no
-no yes
 no
 no
 no
 no no
+no
+no
+no
+no
+no
+yes yes
 no
 no
 no
@@ -134,50 +224,6 @@ yes
 3672197051045386744743591936 yes
 3672197051045386744743591936 no
 3672197051045386744743591936 no
-none
-0
-0
-0
-0
-0
-yes yes
-no
-no
-yes
-yes yes
-no
-no
-yes
-yes yes
-no
-no
-no
-yes
-1716 yes
-1716 no
-1716 no
-0
-0
-0
-0
-0
-none
-no no
-no
-no
-no
-no yes
-yes
-no
-no
-yes yes
-no
-no
-no
-yes
-3672197051045386744743591936 yes
-3672197051045386744743591936 no
-3672197051045386744743591936 no
 0
 0
 0
@@ -185,76 +231,10 @@ yes
 0
 0
 yes yes
-no
-no
-yes
-yes yes
-no
-no
-no
-yes yes
 yes
 no
 no
-yes
-785 yes
-785 no
-785 no
-0
-0
-0
-0
-0
-0
-no no
-no
-no
-no
-no yes
-no
-no
-no
 yes yes
-no
-no
-yes
-yes
-23280 yes
-23280 no
-23280 no
-0
-1
-none
-none
-1
-1
-no no
-no
-no
-no
-yes yes
-no
-no
-no
-yes yes
-yes
-no
-no
-no
-140 no
-140 no
-140 no
-0
-0
-0
-0
-0
-none
-yes yes
-no
-no
-no
-no no
 no
 no
 no
@@ -271,104 +251,686 @@ yes
 0
 0
 0
-0
+none
 yes yes
 no
 no
 no
-yes yes
-no
-no
-no
-no no
-no
-no
-no
-yes
--756 yes
--756 no
--756 no
-0
-0
-none
-0
-0
-none
-no no
-yes
 no
 no
 yes yes
 no
 no
 no
-no no
 no
 no
-no
-yes
--835 yes
--835 no
--835 no
-0
-0
-0
-0
-0
-0
 yes yes
 no
 no
 no
-no no
-no
-no
-no
-no yes
-yes
 no
 no
 yes
-156 yes
-156 no
-156 no
-0
-0
+-1080 yes
+-1080 no
+-1080 no
 0
 none
 0
-none
+0
+0
+0
 no yes
 no
 no
 no
+no
+no
 yes yes
 no
 no
-yes
-no no
-no
-no
-no
-yes
-149 yes
-149 no
-149 no
-0
-0
-0
-0
-0
-0
-no no
 no
 no
 no
 yes yes
+no
+no
+no
+no
+no
 yes
+768 yes
+768 no
+768 no
+0
+0
+0
+0
+0
+0
+no yes
+no
+no
+no
+no
+no
+yes yes
+no
+no
+no
 no
 no
 no no
+yes
+no
+no
+no
+no
+no
+384 no
+384 no
+384 no
+0
+0
+0
+0
+none
+0
+yes yes
+no
+no
+no
+no
+no
+no yes
+no
+no
+no
+no
+no
+no yes
+no
+no
+no
+no
+no
+yes
+1286100000 yes
+1286100000 no
+1286100000 no
+0
+0
+0
+0
+none
+0
+no no
+no
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+yes
+432 yes
+432 no
+432 no
+0
+0
+0
+0
+0
+none
+yes yes
+no
+no
+yes
+no
+yes
+yes yes
+no
+no
+yes
+no
+yes
+yes yes
+no
+yes
+no
+no
+no
+yes
+270 yes
+270 no
+270 no
+none
+0
+0
+0
+0
+0
+no yes
+no
+no
+no
+no
+no
+no yes
+no
+no
+no
+no
+no
+yes yes
+no
+no
+yes
+no
+no
+no
+676 no
+676 no
+676 no
+0
+0
+0
+0
+0
+0
+no yes
+no
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+yes
+233 yes
+233 no
+233 no
+0
+0
+0
+0
+0
+0
+yes yes
+no
+no
+no
+no
+no
+yes yes
+no
+no
+yes
+no
+no
+yes yes
+no
+no
+yes
+no
+yes
+no
+3135326138644491044181245952 no
+3135326138644491044181245952 no
+3135326138644491044181245952 no
+none
+none
+0
+none
+0
+0
+yes yes
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+no no
+no
+no
+no
+yes
+2799600000 yes
+2799600000 no
+2799600000 no
+0
+0
+none
+0
+0
+0
+yes yes
+yes
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+yes
+1944 yes
+1944 no
+1944 no
+none
+0
+0
+0
+0
+0
+no yes
+no
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+no no
+no
+no
+no
+no
+no
+no
+23496 no
+23496 no
+23496 no
+none
+1
+1
+1
+1
+none
+no no
+no
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+no
+4107062489765386744743591936 no
+4107062489765386744743591936 no
+4107062489765386744743591936 no
+0
+0
+0
+0
+0
+0
+yes yes
+no
+no
+no
+no
+no
+no no
+no
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+yes
+23280 yes
+23280 no
+23280 no
+none
+none
+none
+0
+1
+none
+yes yes
+no
+yes
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+no yes
+no
+no
+no
+no
+no
+yes
+23280 yes
+23280 no
+23280 no
+none
+none
+none
+1
+1
+0
+yes yes
+no
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+yes yes
+yes
+no
+no
+no
+no
+yes
+1836 yes
+1836 no
+1836 no
+0
+0
+0
+none
+0
+none
+yes yes
+no
+no
+no
+no
+no
+no yes
+no
+no
+no
+no
+no
+no no
+no
+no
+no
+no
+no
+yes
+18 yes
+18 no
+18 no
+0
+0
+0
+0
+0
+0
+no yes
+no
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+no
+3672197051045386744743591936 no
+3672197051045386744743591936 no
+3672197051045386744743591936 no
+0
+0
+0
+0
+0
+0
+no no
+no
+no
+no
+no
+no
+no no
+no
+no
+no
+yes yes
+no
+no
+no
+yes
+-738 yes
+-738 no
+-738 no
+0
+0
+0
+0
+0
+0
+yes yes
+no
+no
+no
+no
+no
+no no
+no
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+yes
+23280 yes
+23280 no
+23280 no
+none
+none
+none
+1
+1
+0
+no no
+no
+no
+no
+no
+no
+no yes
+no
+no
+no
+no
+no
+no no
+no
+no
+no
+no
+no
+yes
+168 yes
+168 no
+168 no
+none
+none
+none
+none
+none
+none
+no no
+yes
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+yes
+2799600000 yes
+2799600000 no
+2799600000 no
+0
+0
+0
+0
+0
+0
+yes yes
+no
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+yes yes
+no
+no
+yes
+no
+no
+no
+430 no
+430 no
+430 no
+0
+0
+0
+0
+0
+0
+no yes
+no
+no
+no
+no
+no
+no yes
+no
+no
+no
+no
+no
+no yes
+no
+no
+no
+no
+no
+yes
+23280 yes
+23280 no
+23280 no
+1
+1
+0
+none
+1
+0
+yes yes
+no
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+yes yes
+no
+yes
 no
 no
 no
@@ -376,30 +938,8 @@ yes
 -3672197051045386744743591936 yes
 -3672197051045386744743591936 no
 -3672197051045386744743591936 no
-none
 0
 0
-none
-0
-0
-yes yes
-no
-no
-no
-yes yes
-no
-no
-no
-yes yes
-no
-no
-yes
-yes
-2592 yes
-2592 no
-2592 no
-0
-none
 0
 0
 0
@@ -408,99 +948,291 @@ yes yes
 no
 no
 yes
+no
+yes
+yes yes
+no
+no
+no
 no no
 no
 no
 no
-yes yes
 no
 no
 yes
-yes
-488 yes
-488 no
-488 no
+-576 yes
+-576 no
+-576 no
 0
 0
+none
 0
 0
-0
-0
+none
 no yes
 no
 no
 no
+no
+no
+no no
+no
+no
+no
+no
+no
+yes yes
+no
+no
+yes
+no
+yes
+yes
+23280 yes
+23280 no
+23280 no
+1
+none
+none
+1
+none
+0
+yes yes
+no
+no
+yes
+no
+no
+yes yes
+no
+no
+no
+no
+no
+no no
+no
+no
+no
+no
+no
+yes
+300 yes
+300 no
+300 no
+0
+0
+none
+0
+0
+0
+yes yes
+no
+no
+no
+no
+no
+yes yes
+yes
+no
+no
+no
+no
+no no
+no
+no
+no
+no
+no
+yes
+23280 yes
+23280 no
+23280 no
+none
+1
+0
+none
+0
+1
+yes yes
+no
+yes
+no
+no
+no
 no yes
 no
 no
 no
+no
+no
+no no
+no
+no
+no
+no
+no
+no
+1355300000 no
+1355300000 no
+1355300000 no
+0
+0
+0
+0
+0
+0
 yes yes
 no
 no
 no
-yes
-960 yes
-960 no
-960 no
-none
-0
-0
-0
-0
-0
+no
+no
 yes yes
+no
+no
 no
 no
 no
 yes yes
 no
 no
-yes
-yes yes
-yes
+no
 no
 no
 yes
-1836 yes
-1836 no
-1836 no
-none
+2352474000 yes
+2352474000 no
+2352474000 no
 0
-none
-none
+0
+0
+0
 0
 0
 no no
 no
 no
 no
+no
+no
 yes yes
-yes
-no
-no
-no yes
 no
 no
 no
-yes
-3294 yes
-3294 no
-3294 no
-none
-0
-0
-0
-none
-0
+no
+no
 yes yes
 no
 no
 yes
-yes yes
+no
 yes
+yes
+23280 yes
+23280 no
+23280 no
+0
+1
+0
+1
+1
+1
+yes yes
+no
+no
+no
 no
 no
 no no
+no
+no
+no
+no
+no
+no no
+no
+no
+no
+no
+no
+yes
+3672197051045386744743591936 yes
+3672197051045386744743591936 no
+3672197051045386744743591936 no
+0
+0
+0
+0
+0
+0
+yes yes
+no
+no
+no
+no
+no
+yes yes
+no
+no
+no
+yes yes
+no
+no
+no
+no
+-1427 no
+-1427 no
+-1427 no
+0
+0
+-2
+0
+0
+0
+no no
+no
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+yes
+2352474000 yes
+2352474000 no
+2352474000 no
+0
+0
+0
+0
+0
+0
+yes yes
+no
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+no no
+yes
+no
 no
 no
 no
@@ -518,6 +1250,176 @@ yes yes
 no
 no
 no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+yes
+2707815000 yes
+2707815000 no
+2707815000 no
+0
+0
+none
+0
+0
+0
+yes yes
+no
+no
+yes
+no
+yes
+yes yes
+no
+no
+no
+no
+no
+yes yes
+no
+no
+yes
+no
+yes
+yes
+23280 yes
+23280 no
+23280 no
+0
+none
+1
+1
+1
+none
+no yes
+no
+no
+no
+no
+no
+no yes
+no
+no
+no
+no
+no
+no yes
+no
+no
+no
+no
+no
+yes
+23280 yes
+23280 no
+23280 no
+1
+1
+none
+1
+none
+none
+yes yes
+yes
+no
+no
+no
+no
+no no
+no
+no
+no
+no
+no
+yes yes
+no
+yes
+no
+no
+no
+yes
+2592 yes
+2592 no
+2592 no
+0
+0
+0
+none
+0
+0
+yes yes
+no
+no
+yes
+no
+yes
+no yes
+no
+no
+no
+no
+no
+no no
+no
+no
+no
+no
+no
+yes
+1890 yes
+1890 no
+1890 no
+0
+0
+0
+none
+0
+0
+yes yes
+no
+no
+no
+no
+no
+yes yes
+no
+yes
+no
+no
+no
+no yes
+yes
+no
+no
+no
+no
+yes
+3672197051045386744743591936 yes
+3672197051045386744743591936 no
+3672197051045386744743591936 no
+0
+0
+0
+0
+0
+0
+no no
+no
+no
+no
+no
+no
 yes yes
 no
 no
@@ -526,25 +1428,227 @@ yes yes
 no
 no
 no
+yes
+270 yes
+270 no
+270 no
+0
+0
+0
+none
+0
+0
+no no
 no
-702 no
-702 no
-702 no
+no
+no
+no
+no
+yes yes
+yes
+no
+no
+no
+no
+no yes
+no
+no
+no
+no
+no
+yes
+1626 yes
+1626 no
+1626 no
+0
 none
 0
 0
 none
 0
+yes yes
+yes
+no
+no
+no
+no
+yes yes
+no
+no
+yes
+no
+no
+yes yes
+no
+no
+no
+no
+no
+yes
+756 yes
+756 no
+756 no
+none
+0
+0
+0
+0
+0
+no yes
+yes
+no
+no
+no
+no
+no no
+no
+no
+no
+no
+no
+no no
+no
+no
+no
+no
+no
+yes
+216 yes
+216 no
+216 no
+0
+none
+0
+none
+0
+0
+no yes
+no
+no
+no
+no
+no
+no yes
+no
+no
+no
+no
+no
+no yes
+no
+no
+no
+no
+no
+yes
+2064 yes
+2064 no
+2064 no
+0
+0
+0
+0
+none
 none
 yes yes
 no
 no
 no
+no
+no
 yes yes
 no
 no
 no
+no
+no
 yes yes
+yes
+no
+no
+no
+no
+yes
+23280 yes
+23280 no
+23280 no
+none
+0
+1
+0
+0
+none
+yes yes
+yes
+no
+no
+no
+no
+no yes
+no
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+no
+23496 no
+23496 no
+23496 no
+none
+0
+none
+none
+none
+0
+no yes
+no
+no
+no
+no
+no
+no no
+no
+no
+no
+no
+no
+no yes
+no
+no
+no
+no
+no
+no
+448 no
+448 no
+448 no
+0
+0
+none
+0
+0
+0
+no yes
+no
+no
+no
+no
+no
+no no
+no
+no
+no
+no
+no
+no no
+no
+no
 no
 no
 no
@@ -552,13 +1656,15 @@ yes
 144 yes
 144 no
 144 no
+0
+0
+0
 none
 0
 0
-0
-0
-0
 no no
+no
+no
 no
 no
 no
@@ -566,91 +1672,53 @@ no yes
 no
 no
 no
-no no
 no
 no
+no yes
 no
 no
-108 no
-108 no
-108 no
-0
-none
-0
-0
-0
-0
-no no
-no
-no
-no
-yes yes
-no
-no
-no
-no no
 no
 no
 no
 yes
-240 yes
-240 no
-240 no
-0
-0
+3672197051045386744743591936 yes
+3672197051045386744743591936 no
+3672197051045386744743591936 no
 none
 0
 0
 0
-no yes
+0
+0
+yes yes
 no
 no
 no
-no no
+yes yes
 no
 no
+yes
 no
-no no
+yes
+yes yes
+no
+no
 no
 no
 no
 yes
-378 yes
-378 no
-378 no
-none
-0
-none
+3672197051045386744743591936 yes
+3672197051045386744743591936 no
+3672197051045386744743591936 no
 0
 0
 0
-no yes
-no
-no
-no
-yes yes
-no
-no
-no
-no yes
-no
-no
-no
-no
-2060000000 no
-2060000000 no
-2060000000 no
 0
-0
-none
-none
 0
 0
 yes yes
+yes
 no
-no
-no
-yes yes
 no
 no
 no
@@ -659,16 +1727,24 @@ no
 no
 no
 no
-1476 no
-1476 no
-1476 no
+no
+yes yes
+no
+no
+no
+no
+2237686000 no
+2237686000 no
+2237686000 no
+0
+0
 -2
 0
-1
 0
 0
-0
-no no
+yes yes
+no
+no
 no
 no
 no
@@ -676,43 +1752,27 @@ yes yes
 no
 no
 no
-no yes
+no
+no
+yes yes
+no
+no
 no
 no
 no
 yes
-2190 yes
-2190 no
-2190 no
+252 yes
+252 no
+252 no
+0
+0
+0
+0
 none
-1
-0
-0
-0
 0
 no no
 no
 no
-no
-yes yes
-no
-no
-no
-yes yes
-no
-no
-yes
-yes
-290 yes
-290 no
-290 no
-0
-0
-0
-0
-0
-0
-no no
 no
 no
 no
@@ -720,7 +1780,235 @@ no yes
 no
 no
 no
+no
+no
+yes yes
+yes
+no
+no
+no
+no
+no
+3575560286241141650343591936 no
+3575560286241141650343591936 no
+3575560286241141650343591936 no
+0
+0
+0
+0
+0
+0
+yes yes
+no
+no
+no
+no
+no
+no no
+no
+no
+no
+no
+no
+no no
+no
+no
+no
+no
+no
+yes
+688 yes
+688 no
+688 no
+0
+0
+none
+0
+0
+0
 no yes
+no
+no
+no
+no
+no
+no yes
+no
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+yes
+yes
+2862999000 yes
+2862999000 no
+2862999000 no
+0
+0
+0
+0
+0
+0
+yes yes
+no
+no
+no
+no
+yes
+yes yes
+no
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+no
+98 no
+98 no
+98 no
+0
+none
+0
+none
+0
+0
+no yes
+no
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+no yes
+no
+no
+no
+no
+no
+yes
+43 yes
+43 no
+43 no
+0
+0
+0
+0
+0
+0
+no yes
+no
+no
+no
+no
+no
+no no
+no
+no
+no
+no
+no
+yes yes
+yes
+no
+no
+no
+no
+yes
+43 yes
+43 no
+43 no
+0
+0
+0
+0
+0
+0
+yes yes
+yes
+no
+no
+no
+no
+no yes
+no
+no
+no
+no
+no
+yes yes
+yes
+no
+no
+no
+no
+yes
+435 yes
+435 no
+435 no
+0
+0
+0
+0
+0
+0
+yes yes
+yes
+no
+no
+no
+no
+no yes
+no
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+yes
+180 yes
+180 no
+180 no
+0
+0
+0
+0
+0
+0
+no yes
+yes
+no
+no
+no
+no
+no yes
+no
+no
+no
+no
+no
+yes yes
+no
+no
 yes
 no
 no
@@ -729,16 +2017,158 @@ yes
 23280 no
 23280 no
 none
-1
+0
 0
 none
-none
-none
+1
+0
 yes yes
+no
+yes
 no
 no
 no
 no yes
+no
+no
+no
+no
+no
+no yes
+no
+no
+no
+no
+no
+yes
+3672197051045386744743591936 yes
+3672197051045386744743591936 no
+3672197051045386744743591936 no
+0
+0
+0
+0
+0
+0
+yes yes
+no
+no
+no
+no
+no
+no no
+no
+no
+no
+no
+no
+no no
+no
+no
+no
+no
+no
+yes
+720 yes
+720 no
+720 no
+0
+0
+0
+0
+0
+0
+no yes
+no
+no
+no
+no
+no
+no yes
+no
+no
+no
+no
+no
+no no
+no
+no
+no
+no
+no
+yes
+48 yes
+48 no
+48 no
+0
+0
+0
+none
+0
+0
+no no
+yes
+no
+no
+no
+no
+no yes
+no
+no
+no
+no
+no
+no no
+no
+no
+no
+no
+no
+yes
+23280 yes
+23280 no
+23280 no
+0
+none
+none
+none
+0
+1
+yes yes
+no
+no
+no
+no
+no
+no no
+no
+no
+no
+no
+no
+no no
+no
+no
+no
+no
+no
+yes
+3672197051045386744743591936 yes
+3672197051045386744743591936 no
+3672197051045386744743591936 no
+0
+0
+0
+0
+none
+0
+no no
+no
+no
+no
+yes yes
+no
+no
 no
 no
 no
@@ -747,24 +2177,616 @@ no
 no
 no
 yes
-339 yes
-339 no
-339 no
+1596 yes
+1596 no
+1596 no
+none
 0
 0
 0
 0
-0
-0
+none
+no no
+no
+no
+no
+no
+no
+no no
+no
+no
+no
+no
+no
 no yes
 no
 no
 no
-no yes
+no
+no
+yes
+3672197051045386744743591936 yes
+3672197051045386744743591936 no
+3672197051045386744743591936 no
+0
+0
+0
+0
+none
+0
+yes yes
+no
+no
+yes
+no
+no
+yes yes
+no
+no
 no
 no
 no
 yes yes
+no
+no
+no
+no
+yes
+yes
+-513 yes
+-513 no
+-513 no
+0
+0
+0
+0
+0
+0
+yes yes
+no
+no
+no
+no
+no
+no yes
+no
+no
+no
+no
+no
+no no
+no
+no
+no
+no
+no
+yes
+23280 yes
+23280 no
+23280 no
+none
+none
+none
+1
+1
+none
+yes yes
+yes
+no
+no
+no
+no
+no no
+no
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+yes
+3672197051045386744743591936 yes
+3672197051045386744743591936 no
+3672197051045386744743591936 no
+0
+0
+0
+none
+0
+0
+yes yes
+no
+no
+no
+no
+no
+yes yes
+yes
+no
+no
+yes yes
+no
+no
+no
+no
+no
+no
+-1234 no
+-1234 no
+-1234 no
+none
+none
+0
+none
+0
+0
+no no
+no
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+no
+-2914511000 no
+-2914511000 no
+-2914511000 no
+none
+0
+0
+0
+0
+0
+no no
+no
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+yes
+2970 yes
+2970 no
+2970 no
+0
+0
+0
+0
+0
+0
+yes yes
+no
+no
+no
+no
+no
+yes yes
+yes
+no
+no
+no
+no
+no no
+no
+no
+no
+no
+no
+yes
+672 yes
+672 no
+672 no
+none
+none
+0
+0
+0
+none
+yes yes
+no
+no
+yes
+no
+yes
+yes yes
+yes
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+yes
+1950 yes
+1950 no
+1950 no
+0
+0
+0
+0
+0
+0
+yes yes
+no
+no
+no
+no
+no
+yes yes
+yes
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+yes
+-1440 yes
+-1440 no
+-1440 no
+none
+0
+none
+0
+0
+0
+yes yes
+no
+no
+yes
+no
+yes
+no yes
+no
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+yes
+-3672197051045386744743591936 yes
+-3672197051045386744743591936 no
+-3672197051045386744743591936 no
+0
+0
+none
+0
+0
+0
+yes yes
+no
+no
+no
+no
+no
+yes yes
+yes
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+yes
+-144 yes
+-144 no
+-144 no
+none
+none
+none
+none
+none
+none
+no no
+no
+no
+no
+no
+no
+no no
+yes
+no
+no
+no
+no
+yes yes
+yes
+no
+no
+no
+no
+yes
+1482 yes
+1482 no
+1482 no
+0
+0
+none
+0
+none
+0
+no no
+no
+no
+no
+no
+no
+yes yes
+no
+no
+yes
+no
+no
+yes yes
+no
+no
+no
+no
+no
+yes
+2862999000 yes
+2862999000 no
+2862999000 no
+0
+0
+0
+0
+0
+0
+yes yes
+yes
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+no
+424 no
+424 no
+424 no
+0
+0
+none
+0
+0
+0
+yes yes
+no
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+yes
+735 yes
+735 no
+735 no
+0
+0
+0
+0
+none
+0
+no no
+no
+no
+no
+no
+no
+no yes
+no
+no
+no
+no
+no
+no yes
+no
+no
+no
+no
+no
+yes
+768 yes
+768 no
+768 no
+0
+0
+0
+0
+0
+none
+no yes
+no
+no
+no
+no
+no
+no no
+no
+no
+no
+no
+no
+no no
+no
+no
+no
+no
+no
+yes
+1024 yes
+1024 no
+1024 no
+0
+0
+0
+0
+0
+0
+yes yes
+yes
+no
+no
+no
+no
+no no
+no
+no
+no
+no
+no
+yes yes
+no
+no
+yes
+no
+no
+yes
+23280 yes
+23280 no
+23280 no
+0
+none
+none
+1
+none
+1
+yes yes
+no
+yes
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+no no
+no
+no
+no
+no
+no
+yes
+3672197051045386744743591936 yes
+3672197051045386744743591936 no
+3672197051045386744743591936 no
+0
+0
+0
+none
+0
+0
+yes yes
+no
+no
+no
+no
+no
+no no
+no
+no
+no
+no
+no
+yes yes
+no
+no
+yes
+no
+no
+no
+2832729000 no
+2832729000 no
+2832729000 no
+0
+0
+0
+0
+0
+0
+yes yes
+no
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+yes yes
+no
+no
 no
 no
 no
@@ -777,16 +2799,132 @@ yes
 0
 0
 0
+none
+no yes
+yes
+no
+no
+no
+no
+no no
+no
+no
+no
+no
+no
+no yes
+no
+no
+no
+no
+no
+yes
+3672197051286978655143591936 yes
+3672197051286978655143591936 no
+3672197051286978655143591936 no
+0
+0
+0
+0
+0
 0
 yes yes
 no
 no
 yes
+no
+no
+yes yes
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+yes
+-69 yes
+-69 no
+-69 no
+0
+0
+0
+0
+0
+0
+yes yes
+no
+no
+no
+no
+no
+no yes
+no
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+yes
+2572200000 yes
+2572200000 no
+2572200000 no
+0
+0
+0
+0
+0
+0
 yes yes
 no
 no
 yes
-no no
+no
+yes
+yes yes
+no
+no
+no
+no
+no
+yes yes
+yes
+no
+no
+no
+no
+yes
+23280 yes
+23280 no
+23280 no
+1
+1
+0
+none
+none
+1
+yes yes
+no
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+yes yes
+no
+no
 no
 no
 no
@@ -795,86 +2933,500 @@ yes
 23280 no
 23280 no
 none
-none
-1
-none
 0
 none
+none
+1
+0
 yes yes
 no
 no
 no
+no
+no
 yes yes
 no
 no
 no
+no
+no
 yes yes
+no
+no
+no
+no
+no
+yes
+3672197051045386744743591936 yes
+3672197051045386744743591936 no
+3672197051045386744743591936 no
+0
+0
+0
+none
+0
+0
+yes yes
+no
 no
 yes
 no
 yes
-2970 yes
-2970 no
-2970 no
+yes yes
+yes
+no
+no
+no
+no
+no no
+no
+no
+no
+no
+no
+yes
+1368 yes
+1368 no
+1368 no
 0
-0
-0
-1
 none
+0
+none
+0
+0
+no yes
+no
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+no no
+no
+no
+no
+no
+no
+yes
+3672197051045386744743591936 yes
+3672197051045386744743591936 no
+3672197051045386744743591936 no
+none
+0
+0
+0
+0
 0
 no no
 no
 no
 no
-yes yes
+no
+no
+no no
 no
 no
 no
-yes yes
+no
+no
+no no
+no
+no
 no
 no
 no
 yes
-324 yes
-324 no
-324 no
+-186 yes
+-186 no
+-186 no
+0
+0
+0
+0
+0
+0
+yes yes
+no
+no
+yes
+no
+yes
+no no
+no
+no
+no
+no
+no
+no yes
+no
+no
+no
+no
+no
+yes
+576 yes
+576 no
+576 no
+0
+0
+0
+0
+0
+0
+yes yes
+no
+no
+yes
+no
+no
+no no
+no
+no
+no
+no
+no
+no no
+no
+no
+no
+no
+no
+yes
+954 yes
+954 no
+954 no
+0
+0
+none
+none
+none
+0
+no yes
+no
+no
+no
+no
+no
+yes yes
+yes
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+no
+80 no
+80 no
+80 no
+0
+none
+0
+0
+none
+0
+yes yes
+no
+no
+no
+no
+no
+no no
+no
+no
+no
+no
+no
+no yes
+no
+no
+no
+no
+no
+yes
+3672197051045386744743591936 yes
+3672197051045386744743591936 no
+3672197051045386744743591936 no
 0
 0
 0
 none
 0
+0
+yes yes
+no
+no
+no
+no
+no
+yes yes
+yes
+no
+no
+yes yes
+no
+no
+no
+no
+no
+yes
+2799600000 yes
+2799600000 no
+2799600000 no
+0
+0
+0
+0
+0
+0
+yes yes
+yes
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+yes
+84 yes
+84 no
+84 no
+none
+0
+0
+0
+0
+0
+no yes
+no
+no
+no
+no
+no
+no yes
+no
+no
+no
+no
+no
+yes yes
+no
+no
+yes
+no
+yes
+no
+-23388 no
+-23388 no
+-23388 no
+none
+none
+none
+0
+none
 none
 yes yes
 no
 no
-yes
+no
+no
+no
 yes yes
 no
 no
+no
+no
+no
+no no
+no
+no
+no
+no
+no
 yes
+-642 yes
+-642 no
+-642 no
+0
+0
+0
+0
+0
+-1
 no yes
 no
 no
 no
-yes
--3672197051045386744743591936 yes
--3672197051045386744743591936 no
--3672197051045386744743591936 no
-0
-0
-0
-0
-0
-0
-yes yes
+no
+no
+no no
+no
+no
 no
 no
 no
 yes yes
 no
 no
+no
+no
 yes
+yes
+576 yes
+576 no
+576 no
+0
+0
+0
+none
+0
+0
+yes yes
+no
+no
+no
+no
+no
 no yes
+no
+no
+no
+no
+no
+no yes
+no
+no
+no
+no
+no
+yes
+23280 yes
+23280 no
+23280 no
+none
+1
+none
+none
+none
+none
+yes yes
+no
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+yes
+23280 yes
+23280 no
+23280 no
+none
+0
+none
+0
+none
+none
+no no
+no
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+no yes
+no
+no
+no
+no
+no
+yes
+-3838 yes
+-3838 no
+-3838 no
+0
+0
+0
+0
+0
+0
+yes yes
+no
+no
+no
+no
+no
+no yes
+no
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+yes
+4266 yes
+4266 no
+4266 no
+0
+0
+0
+0
+0
+0
+yes yes
+no
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+yes yes
+no
+no
 no
 no
 no
@@ -883,27 +3435,89 @@ yes
 23280 no
 23280 no
 1
+none
+none
 0
 0
-0
-1
-0
+none
 yes yes
 no
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+yes
+1170 yes
+1170 no
+1170 no
+none
+0
+0
+0
+0
+none
+yes yes
+yes
+no
+no
+no
+no
+yes yes
+no
+no
+yes
 no
 no
 no no
 no
 no
 no
-no no
+no
+no
+yes
+1536 yes
+1536 no
+1536 no
+0
+0
+0
+0
+0
+0
+no yes
 no
 no
 no
 no
-796 no
-796 no
-796 no
+no
+yes yes
+no
+no
+no
+no
+no
+yes yes
+yes
+no
+no
+no
+no
+yes
+295 yes
+295 no
+295 no
 0
 0
 0
@@ -914,11 +3528,45 @@ yes yes
 no
 no
 no
+no
+no
+no yes
+no
+no
+no
+no
+no
+yes yes
+yes
+no
+no
+no
+no
+yes
+2862999000 yes
+2862999000 no
+2862999000 no
+0
+0
+0
+0
+0
+0
+yes yes
+yes
+no
+no
+no
+no
 yes yes
 no
 no
 no
+no
+no
 yes yes
+no
+no
 no
 no
 no
@@ -936,99 +3584,43 @@ yes yes
 no
 no
 no
-yes yes
+no no
 no
 no
-yes
-yes yes
-no
-no
-no
-yes
-42 yes
-42 no
-42 no
-0
-0
-0
-0
-0
-0
-yes yes
-no
-no
-no
-yes yes
-yes
-no
-no
-yes yes
-no
-no
-yes
-no
-612 no
-612 no
-612 no
-0
-0
-0
-0
-none
-none
-no yes
-no
-no
-no
-yes yes
-no
-no
-no
-yes yes
-no
-no
-no
-yes
-2799700000 yes
-2799700000 no
-2799700000 no
-0
-0
-0
-none
-0
-0
-yes yes
-no
-no
-no
-yes yes
-no
-no
-no
-yes yes
-no
-no
-no
-yes
-40 yes
-40 no
-40 no
-0
-0
-0
-0
-0
-0
-no yes
-no
-no
-no
-yes yes
 no
 no
 no
 no yes
+no
+no
+no
+no
+no
+no
+-21232 no
+-21232 no
+-21232 no
+none
+none
+-1
+none
+none
+none
+yes yes
+no
+no
+no
+no
+no
+no yes
+no
+no
+no
+no
+no
+yes yes
+no
+no
 no
 no
 no
@@ -1038,104 +3630,18 @@ yes
 3672197051045386744743591936 no
 0
 0
-0
-0
-0
 none
-yes yes
-no
-no
-no
-yes yes
-no
-no
-yes
-yes yes
-yes
-no
-no
-no
-21232 no
-21232 no
-21232 no
-none
-none
-1
-0
-none
-none
-yes yes
-no
-no
-no
-no no
-no
-no
-no
-yes yes
-no
-no
-no
-no
-23388 no
-23388 no
-23388 no
-1
-1
-none
-none
-none
-1
-yes yes
-no
-no
-no
-no yes
-no
-no
-no
-yes yes
-no
-no
-no
-yes
-10 yes
-10 no
-10 no
-0
-none
-0
 0
 0
 0
 yes yes
 no
 no
-yes
-yes yes
-yes
+no
 no
 no
 yes yes
 yes
-no
-no
-no
-978 no
-978 no
-978 no
-0
-0
-none
-none
-0
-0
-yes yes
-no
-no
-no
-yes yes
-no
 no
 no
 yes yes
@@ -1152,51 +3658,15 @@ yes
 0
 0
 0
-no no
-yes
-no
-no
-no no
-no
-no
-no
-no yes
-no
+yes yes
 no
 no
 yes
-23280 yes
-23280 no
-23280 no
-1
-0
-none
-0
-0
-none
-no no
 no
 no
-no
-no no
-no
-no
-no
-no no
-no
-no
-no
+yes yes
 yes
-576 yes
-576 no
-576 no
-0
-0
-0
-0
-0
-none
-no yes
+no
 no
 no
 no
@@ -1204,7 +3674,117 @@ yes yes
 no
 no
 no
+no
+no
+yes
+67 yes
+67 no
+67 no
+0
+0
+0
+0
+0
+0
+yes yes
+yes
+no
+no
+no
+no
+yes yes
+yes
+no
+no
+no
+no
+no no
+no
+no
+no
+no
+no
+yes
+2572200000 yes
+2572200000 no
+2572200000 no
+0
+0
+0
+0
+0
+0
+yes yes
+no
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+no
+376 no
+376 no
+376 no
+none
+none
+0
+0
+none
+0
+yes yes
+no
+no
+no
+no
+no
 no yes
+no
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+yes
+2268 yes
+2268 no
+2268 no
+none
+none
+0
+1
+0
+0
+yes yes
+no
+no
+yes
+no
+yes
+no no
+yes
+no
+no
+no
+no
+no no
+no
+no
 no
 no
 no
@@ -1217,50 +3797,6 @@ yes
 0
 0
 0
-none
-no yes
-no
-no
-no
-yes yes
-no
-no
-no
-yes yes
-yes
-no
-no
-yes
-270 yes
-270 no
-270 no
-0
-none
-0
-0
-0
-none
-no no
-no
-no
-no
-no yes
-no
-no
-no
-yes yes
-no
-no
-yes
-no
-2710600000 no
-2710600000 no
-2710600000 no
-2
-0
-0
-none
-0
 0
 yes yes
 no
@@ -1270,14 +3806,16 @@ yes yes
 no
 no
 no
+no
+no
 yes yes
 no
 no
 no
-yes
-3672197051045386744743591936 yes
-3672197051045386744743591936 no
-3672197051045386744743591936 no
+no
+331 no
+331 no
+331 no
 0
 0
 0
@@ -1288,91 +3826,11 @@ yes yes
 no
 no
 no
-yes yes
-no
-no
-no
-no no
-no
-no
-no
-yes
-300 yes
-300 no
-300 no
-0
-0
-0
-0
-0
-0
-yes yes
-no
 no
 no
 yes yes
 no
 no
-yes
-yes yes
-no
-no
-no
-yes
-324 yes
-324 no
-324 no
-0
-none
-0
-none
-0
-none
-no yes
-no
-no
-no
-no yes
-yes
-no
-no
-no yes
-no
-no
-no
-yes
-2572200000 yes
-2572200000 no
-2572200000 no
-0
-0
-0
-0
-0
-0
-yes yes
-no
-no
-no
-yes yes
-no
-no
-no
-yes yes
-no
-no
-no
-yes
-23280 yes
-23280 no
-23280 no
-none
-1
-none
-none
-0
-none
-no yes
 no
 no
 no
@@ -1380,80 +3838,12 @@ no yes
 no
 no
 no
-no yes
 no
 no
 no
-yes
--600 yes
--600 no
--600 no
-none
-none
-0
-0
-0
-0
-yes yes
-no
-no
-no
-yes yes
-no
-no
-yes
-yes yes
-no
-no
-no
-no
-21232 no
-21232 no
-21232 no
-none
-none
-1
-none
-none
-1
-no yes
-no
-no
-no
-yes yes
-no
-no
-no
-no yes
-no
-no
-no
-yes
-23280 yes
-23280 no
-23280 no
-0
-0
-none
-none
-1
-0
-yes yes
-no
-no
-no
-yes yes
-no
-no
-no
-yes yes
-no
-no
-no
-yes
-1980000000 yes
-1980000000 no
-1980000000 no
+3564822868645386744743591936 no
+3564822868645386744743591936 no
+3564822868645386744743591936 no
 0
 0
 0
@@ -1463,1060 +3853,6 @@ yes
 no no
 no
 no
-no
-yes yes
-no
-no
-no
-yes yes
-yes
-no
-no
-yes
-3672197051045386744743591936 yes
-3672197051045386744743591936 no
-3672197051045386744743591936 no
-0
-none
-0
-0
-0
-none
-no no
-no
-no
-no
-yes yes
-no
-no
-no
-yes yes
-no
-no
-yes
-yes
-1170 yes
-1170 no
-1170 no
-0
-none
-0
-0
-none
-0
-no yes
-no
-no
-no
-yes yes
-no
-no
-no
-no no
-no
-no
-no
-yes
-23280 yes
-23280 no
-23280 no
-0
-0
-none
-0
-1
-0
-yes yes
-no
-no
-no
-yes yes
-no
-no
-no
-yes yes
-no
-no
-yes
-yes
-1176 yes
-1176 no
-1176 no
-0
-0
-0
-0
-0
-0
-no yes
-no
-no
-no
-no yes
-no
-no
-no
-no yes
-no
-no
-no
-yes
-288 yes
-288 no
-288 no
-0
-0
-0
-0
-0
-none
-no yes
-yes
-no
-no
-yes yes
-no
-yes
-no
-no yes
-yes
-no
-no
-yes
-1286100000 yes
-1286100000 no
-1286100000 no
-0
-0
-0
-0
-0
-0
-yes yes
-no
-no
-no
-yes yes
-yes
-no
-no
-yes yes
-no
-no
-yes
-yes
-23280 yes
-23280 no
-23280 no
-1
-0
-1
-0
-1
-1
-no no
-no
-no
-no
-yes yes
-no
-no
-no
-yes yes
-no
-no
-no
-yes
-23280 yes
-23280 no
-23280 no
-1
-1
-0
-1
-none
-none
-no yes
-no
-no
-no
-yes yes
-yes
-no
-no
-yes yes
-no
-no
-no
-yes
--2256 yes
--2256 no
--2256 no
-0
-0
-none
-0
-0
-none
-yes yes
-yes
-no
-no
-yes yes
-no
-no
-no
-no no
-no
-no
-no
-yes
-2707815000 yes
-2707815000 no
-2707815000 no
-0
-none
-0
-0
-0
-0
-yes yes
-no
-no
-no
-yes yes
-yes
-no
-no
-yes yes
-no
-no
-no
-yes
-54 yes
-54 no
-54 no
-0
-0
-0
-none
-0
-0
-yes yes
-no
-no
-no
-yes yes
-no
-no
-no
-no yes
-no
-no
-no
-yes
-3672197051045386744743591936 yes
-3672197051045386744743591936 no
-3672197051045386744743591936 no
-none
-0
-0
-0
-0
-0
-yes yes
-no
-no
-yes
-yes yes
-no
-no
-no
-yes yes
-no
-no
-no
-yes
-3672197051045386744743591936 yes
-3672197051045386744743591936 no
-3672197051045386744743591936 no
-0
-0
-0
-0
-none
-0
-yes yes
-no
-no
-no
-yes yes
-no
-no
-no
-yes yes
-no
-no
-no
-yes
-23280 yes
-23280 no
-23280 no
-1
-0
-none
-1
-0
-none
-yes yes
-no
-no
-no
-yes yes
-no
-yes
-no
-yes yes
-yes
-no
-no
-yes
-2572200000 yes
-2572200000 no
-2572200000 no
-0
-0
-0
-0
-0
-0
-no yes
-no
-no
-no
-yes yes
-no
-no
-no
-no no
-no
-no
-no
-yes
-2862999000 yes
-2862999000 no
-2862999000 no
-none
-0
-0
-0
-0
-0
-yes yes
-yes
-no
-no
-yes yes
-no
-no
-no
-no no
-no
-no
-no
-yes
-1728 yes
-1728 no
-1728 no
-0
-0
-0
-0
-0
-0
-yes yes
-yes
-no
-no
-no yes
-no
-no
-no
-no yes
-no
-no
-no
-yes
-251 yes
-251 no
-251 no
-0
-0
-0
-0
-0
-0
-no no
-yes
-no
-no
-yes yes
-no
-no
-yes
-yes yes
-no
-no
-no
-yes
-23280 yes
-23280 no
-23280 no
-0
-1
-none
-0
-0
-1
-no yes
-no
-no
-no
-no yes
-no
-no
-no
-yes yes
-no
-no
-no
-no
-616 no
-616 no
-616 no
-0
-0
-0
-0
-0
-none
-no yes
-no
-no
-no
-yes yes
-no
-no
-no
-no yes
-no
-no
-no
-yes
--23280 yes
--23280 no
--23280 no
-none
-none
-none
-none
-0
-none
-yes yes
-yes
-no
-no
-no no
-no
-no
-no
-yes yes
-no
-no
-no
-yes
-231 yes
-231 no
-231 no
-0
-0
-0
-0
-0
-0
-no yes
-no
-no
-no
-no yes
-no
-no
-no
-yes yes
-yes
-no
-no
-yes
-756 yes
-756 no
-756 no
-0
-none
-0
-0
-0
-none
-yes yes
-yes
-no
-no
-no yes
-no
-no
-no
-no no
-no
-no
-no
-yes
-1980000000 yes
-1980000000 no
-1980000000 no
-0
-0
-0
-0
-0
-0
-yes yes
-no
-no
-yes
-yes yes
-no
-no
-no
-no no
-no
-no
-no
-yes
-2572200000 yes
-2572200000 no
-2572200000 no
-0
-0
-0
-0
-0
-0
-yes yes
-yes
-no
-no
-yes yes
-no
-no
-no
-no no
-no
-no
-no
-yes
-960 yes
-960 no
-960 no
-none
-0
-0
-0
-0
-0
-yes yes
-no
-no
-no
-yes yes
-yes
-no
-no
-yes yes
-no
-no
-no
-no
-23388 no
-23388 no
-23388 no
-none
-0
-0
-none
-0
-none
-yes yes
-no
-no
-no
-yes yes
-no
-no
-no
-yes yes
-no
-no
-no
-yes
-2707815000 yes
-2707815000 no
-2707815000 no
-0
-0
-0
-0
-0
-0
-no no
-no
-no
-no
-yes yes
-no
-no
-no
-yes yes
-no
-no
-yes
-yes
--3672197051286978655143591936 yes
--3672197051286978655143591936 no
--3672197051286978655143591936 no
-0
-0
-0
-none
-0
-0
-yes yes
-no
-no
-no
-yes yes
-no
-no
-no
-yes yes
-no
-no
-no
-no
-23388 no
-23388 no
-23388 no
-0
-none
-none
-1
-1
-none
-yes yes
-no
-no
-no
-yes yes
-no
-no
-no
-yes yes
-no
-no
-no
-yes
-23280 yes
-23280 no
-23280 no
-1
-none
-1
-1
-none
-0
-no yes
-no
-no
-no
-yes yes
-no
-no
-no
-yes yes
-no
-no
-no
-yes
-307 yes
-307 no
-307 no
-0
-0
-0
-0
-0
-none
-no no
-no
-no
-no
-no no
-no
-no
-no
-no yes
-no
-no
-no
-yes
--191 yes
--191 no
--191 no
-0
-0
-0
-0
-0
-0
-no yes
-no
-no
-no
-no yes
-no
-no
-no
-no no
-no
-no
-no
-yes
-1980000000 yes
-1980000000 no
-1980000000 no
-0
-0
-0
-0
-0
-0
-yes yes
-no
-no
-no
-yes yes
-no
-no
-no
-yes yes
-no
-no
-no
-yes
-1512 yes
-1512 no
-1512 no
-0
-0
-0
-0
-0
-0
-no no
-no
-no
-no
-no no
-no
-no
-no
-no yes
-no
-no
-no
-yes
--2572200000 yes
--2572200000 no
--2572200000 no
-0
-0
-0
-0
-0
-none
-yes yes
-no
-no
-yes
-yes yes
-no
-no
-no
-no no
-yes
-no
-no
-no
-2060000000 no
-2060000000 no
-2060000000 no
-0
-0
-0
-0
-0
-0
-yes yes
-no
-no
-no
-yes yes
-no
-no
-no
-no no
-no
-no
-no
-yes
-2862999000 yes
-2862999000 no
-2862999000 no
-0
-0
-0
-0
-0
-0
-yes yes
-no
-no
-yes
-yes yes
-no
-no
-no
-yes yes
-no
-no
-no
-yes
-23280 yes
-23280 no
-23280 no
-1
-1
-1
-none
-none
-0
-no yes
-no
-no
-no
-no yes
-no
-no
-no
-yes yes
-yes
-no
-no
-yes
-23280 yes
-23280 no
-23280 no
-1
-0
-none
-none
-1
-0
-no yes
-no
-no
-no
-yes yes
-no
-no
-no
-yes yes
-no
-no
-no
-yes
-3672197051045386744743591936 yes
-3672197051045386744743591936 no
-3672197051045386744743591936 no
-0
-0
-0
-0
-0
-0
-yes yes
-no
-no
-no
-yes yes
-yes
-no
-no
-yes yes
-no
-no
-yes
-yes
-3672197051045386744743591936 yes
-3672197051045386744743591936 no
-3672197051045386744743591936 no
-0
-0
-0
-0
-0
-0
-yes yes
-yes
-no
-no
-yes yes
-no
-no
-no
-yes yes
-no
-no
-yes
-yes
-23280 yes
-23280 no
-23280 no
-none
-1
-none
-0
-none
-none
-no yes
-no
-no
-no
-yes yes
-no
-yes
-no
-yes yes
-yes
-no
-no
-yes
-23280 yes
-23280 no
-23280 no
-none
-1
-1
-none
-none
-none
-no yes
-no
-no
-no
-no yes
-no
-no
-no
-yes yes
-no
-no
-no
-no
--23388 no
--23388 no
--23388 no
-none
-none
--1
-none
--1
-0
-no no
-no
-no
-no
-no yes
-no
-no
-no
-no no
-no
-no
-no
-yes
-3672197051045386744743591936 yes
-3672197051045386744743591936 no
-3672197051045386744743591936 no
-0
-0
-0
-0
-0
-0
-yes yes
-no
-no
-yes
-yes yes
-no
-no
-no
-yes yes
-no
-no
-no
-yes
-2400 yes
-2400 no
-2400 no
-none
-0
-0
-0
-0
-none
-no yes
-no
-no
-no
-no no
-no
-no
-no
-no no
-no
-no
-no
-no
-21232 no
-21232 no
-21232 no
-1
-1
-0
-1
-none
-0
-no yes
 no
 no
 no
@@ -2528,87 +3864,27 @@ yes yes
 no
 no
 no
-yes
--681 yes
--681 no
--681 no
-0
-0
-0
-0
-0
-0
-no no
-yes
-no
-no
-no no
-no
-no
-no
-no no
-no
 no
 no
 yes
-2572200000 yes
-2572200000 no
-2572200000 no
-0
-0
-0
-0
-0
-0
-yes yes
-no
-no
-no
-yes yes
-no
-no
-no
-yes yes
-no
-no
-no
-no
--104 no
--104 no
--104 no
-0
-0
-0
-0
-0
-none
-yes yes
-no
-no
-no
-yes yes
-no
-no
-no
-no no
-no
-no
-no
-no
-48 no
-48 no
-48 no
-none
-0
+1254 yes
+1254 no
+1254 no
 none
 0
 0
 0
-no no
+0
+0
+no yes
 no
 no
 no
-no no
+no
+no
+yes yes
+no
+no
 no
 no
 no
@@ -2616,113 +3892,33 @@ no yes
 no
 no
 no
-yes
-23280 yes
-23280 no
-23280 no
-none
-none
-0
-none
-0
-none
-no yes
-no
-no
-no
-yes yes
-no
-no
-no
-yes yes
-no
 no
 no
 yes
-1980000000 yes
-1980000000 no
-1980000000 no
-0
-0
-0
-0
-0
-0
-yes yes
-no
-no
-no
-yes yes
-no
-no
-no
-yes yes
-no
-no
-no
-yes
-23280 yes
-23280 no
-23280 no
-1
-none
-1
-none
+2052 yes
+2052 no
+2052 no
 0
 none
+0
+0
+none
+0
 yes yes
 no
-yes
 no
-yes yes
 no
-yes
+no
 no
 no no
 no
 no
 no
-yes
-3672197051045386744743591936 yes
-3672197051045386744743591936 no
-3672197051045386744743591936 no
-0
-0
-0
-0
-0
-0
-yes yes
 no
 no
-no
-yes yes
-no
-no
-yes
-yes yes
-no
-no
-no
-yes
--456 yes
--456 no
--456 no
-0
-0
-none
-0
-0
-none
-yes yes
-no
-no
-yes
-yes yes
-no
-no
-yes
 no yes
+no
+no
 no
 no
 no
@@ -2731,16 +3927,14 @@ yes
 -210 no
 -210 no
 0
-none
 0
 0
 0
 0
-no no
+0
+yes yes
 no
 no
-no
-no no
 no
 no
 no
@@ -2748,54 +3942,102 @@ yes yes
 no
 no
 no
-yes
-23280 yes
-23280 no
-23280 no
-1
-0
-none
-1
-0
-1
-yes yes
-no
-no
-no
-no no
-no
-no
-no
-yes yes
-yes
-no
-no
-yes
-23280 yes
-23280 no
-23280 no
-none
-1
-none
-0
-none
-0
-yes yes
-no
-no
-no
-no yes
-yes
 no
 no
 no yes
 no
 no
 no
+no
+no
 yes
-0 yes
-0 no
-0 no
+510 yes
+510 no
+510 no
+0
+0
+0
+0
+0
+0
+yes yes
+no
+no
+no
+no
+no
+yes yes
+no
+no
+yes
+no
+no
+no no
+no
+no
+no
+no
+no
+yes
+450 yes
+450 no
+450 no
+0
+none
+0
+none
+0
+0
+yes yes
+no
+no
+no
+no
+no
+no yes
+no
+no
+no
+no
+no
+no yes
+no
+no
+no
+no
+no
+yes
+669 yes
+669 no
+669 no
+0
+0
+0
+0
+0
+0
+yes yes
+no
+no
+yes
+no
+yes
+no no
+no
+no
+no
+no
+no
+no yes
+no
+no
+no
+no
+no
+yes
+2799600000 yes
+2799600000 no
+2799600000 no
 none
 0
 0
@@ -2803,464 +4045,86 @@ none
 0
 0
 yes yes
-yes
-no
-no
-no no
-yes
-no
-no
-no no
-no
 no
 no
 yes
-1476 yes
-1476 no
-1476 no
-0
-0
-0
-0
-0
+no
+yes
+yes yes
+no
+no
+no
+no
+no
+no yes
+no
+no
+no
+no
+no
+yes
+120 yes
+120 no
+120 no
 none
-yes yes
-yes
+none
+none
+none
+none
+none
+no yes
 no
 no
-yes yes
 no
 no
-yes
+no
+no yes
+no
+no
+no
+no
+no
 no no
 no
 no
 no
+no
+no
+yes
+672 yes
+672 no
+672 no
+0
+0
+0
+0
+0
+0
+no yes
+no
+no
+no
+no
+no
+yes yes
+no
+no
+no
+no
+no
+yes yes
+no
+no
+yes
+no
+yes
 yes
 3672197051045386744743591936 yes
 3672197051045386744743591936 no
 3672197051045386744743591936 no
 0
-0
 none
 0
-0
-0
-no no
-no
-no
-no
-yes yes
-no
-no
-no
-yes yes
-no
-no
-no
-yes
--1980000000 yes
--1980000000 no
--1980000000 no
-0
-0
-0
-0
-0
-0
-no no
-no
-no
-no
-yes yes
-no
-no
-no
-yes yes
-no
-no
-no
-yes
--2352474000 yes
--2352474000 no
--2352474000 no
-0
-0
-0
-0
-0
-none
-yes yes
-no
-no
-no
-yes yes
-no
-no
-no
-yes yes
-yes
-no
-no
-no
--152 no
--152 no
--152 no
-0
-0
-0
-0
-0
-0
-no yes
-no
-no
-no
-no yes
-no
-no
-no
-no yes
-no
-no
-no
-yes
--68 yes
--68 no
--68 no
-0
-0
-0
-0
-0
-0
-no no
-no
-no
-no
-yes yes
-no
-no
-yes
-no no
-yes
-no
-no
-yes
-3672197051045386744743591936 yes
-3672197051045386744743591936 no
-3672197051045386744743591936 no
-0
-0
-0
-0
-none
-0
-yes yes
-no
-no
-no
-yes yes
-no
-no
-no
-yes yes
-no
-no
-no
-yes
-900 yes
-900 no
-900 no
-0
-0
-0
-0
-0
-none
-yes yes
-no
-no
-yes
-no yes
-no
-no
-no
-no no
-no
-no
-no
-yes
-1286100000 yes
-1286100000 no
-1286100000 no
-0
-0
-0
-0
-0
-0
-yes yes
-no
-no
-no
-yes yes
-no
-no
-no
-yes yes
-no
-no
-no
-no
--497 no
--497 no
--497 no
-0
-0
-0
-0
-0
-0
-no yes
-no
-no
-no
-yes yes
-no
-no
-no
-yes yes
-no
-no
-no
-yes
--23280 yes
--23280 no
--23280 no
-none
-0
-none
-none
-0
-none
-no yes
-no
-no
-no
-yes yes
-yes
-no
-no
-yes yes
-no
-no
-no
-yes
-2892 yes
-2892 no
-2892 no
-none
-none
-none
-0
-0
-none
-yes yes
-no
-no
-no
-yes yes
-no
-no
-no
-yes yes
-no
-no
-no
-yes
-942 yes
-942 no
-942 no
-0
-0
-0
-0
-0
-none
-no yes
-no
-no
-no
-no yes
-yes
-no
-no
-yes yes
-no
-no
-no
-yes
-23280 yes
-23280 no
-23280 no
-none
-1
-none
-1
-0
-none
-yes yes
-no
-no
-no
-yes yes
-no
-no
-no
-yes yes
-no
-no
-no
-yes
-594 yes
-594 no
-594 no
-0
-0
-0
-0
-0
-0
-yes yes
-no
-no
-yes
-no yes
-no
-no
-no
-no yes
-no
-no
-no
-yes
-23280 yes
-23280 no
-23280 no
-none
-1
-0
-1
-0
-0
-no no
-no
-no
-no
-no yes
-no
-no
-no
-yes yes
-no
-no
-no
-yes
-4704 yes
-4704 no
-4704 no
-0
-0
-none
-none
-0
-0
-yes yes
-no
-no
-no
-yes yes
-no
-no
-no
-yes yes
-no
-no
-no
-yes
-3672197051045386744743591936 yes
-3672197051045386744743591936 no
-3672197051045386744743591936 no
-0
-0
-0
-0
-0
-0
-yes yes
-yes
-no
-no
-yes yes
-no
-no
-no
-yes yes
-no
-no
-no
-no
--768 no
--768 no
--768 no
-none
-0
-0
-0
-0
-0
-yes yes
-no
-no
-no
-yes yes
-no
-no
-no
-no no
-no
-no
-no
-yes
--649 yes
--649 no
--649 no
-0
-0
-0
-0
-0
-0
-yes yes
-yes
-no
-no
-yes yes
-no
-no
-no
-yes yes
-no
-no
-yes
-yes
-1286100000 yes
-1286100000 no
-1286100000 no
-0
-0
-none
 0
 0
 0
@@ -3272,60 +4136,34 @@ no no
 no
 no
 no
-no no
-no
-no
-no
-yes
-970 yes
-970 no
-970 no
-0
-0
-0
-0
-1
-0
-yes yes
-yes
 no
 no
 yes yes
-yes
-no
-no
-no yes
 no
 no
 no
 yes
-6043334400 yes
-6043334400 no
-6043334400 no
-no
-no
-yes
-6144958800 yes
-6144958800 no
-6144958800 no
-no
+6122916000 yes
+6122916000 no
+6122916000 no
 no
 yes
-6043334400 yes
-6043334400 no
-6043334400 no
 no
+yes
+yes
+6092103600 yes
+6092103600 no
+6092103600 no
 no
+yes
+no
+yes
 yes
 6216440400 yes
 6216440400 no
 6216440400 no
 no
-no
 yes
-6224371200 yes
-6224371200 no
-6224371200 no
 no
 no
 yes
@@ -3334,88 +4172,6 @@ yes
 6189001200 no
 no
 no
-yes
-871608657607457168896819200 yes
-871608657607457168896819200 no
-871608657607457168896819200 no
-no
-no
-yes
-6204931200 yes
-6204931200 no
-6204931200 no
-yes
-no
-yes
-6161731200 yes
-6161731200 no
-6161731200 no
-yes
-no
-yes
-882412587449188266855628800 yes
-882412587449188266855628800 no
-882412587449188266855628800 no
-no
-no
-yes
-6144958800 yes
-6144958800 no
-6144958800 no
-yes
-no
-yes
-882412587449188266855628800 yes
-882412587449188266855628800 no
-882412587449188266855628800 no
-no
-yes
-yes
-6122916000 yes
-6122916000 no
-6122916000 no
-no
-yes
-yes
-6043334400 yes
-6043334400 no
-6043334400 no
-no
-yes
-yes
-877622936509136421833932800 yes
-877622936509136421833932800 no
-877622936509136421833932800 no
-no
-yes
-yes
-892107196262624075238604800 yes
-892107196262624075238604800 no
-892107196262624075238604800 no
-no
-yes
-yes
-6043334400 yes
-6043334400 no
-6043334400 no
-no
-no
-yes
-6161731200 yes
-6161731200 no
-6161731200 no
-no
-no
-yes
-6122916000 yes
-6122916000 no
-6122916000 no
-no
-yes
-yes
-6043334400 yes
-6043334400 no
-6043334400 no
 no
 no
 yes
@@ -3423,227 +4179,7 @@ yes
 6216440400 no
 6216440400 no
 no
-no
 yes
-889467180016991786237952000 yes
-889467180016991786237952000 no
-889467180016991786237952000 no
-no
-yes
-yes
-6144958800 yes
-6144958800 no
-6144958800 no
-yes
-no
-yes
-889467180016991786237952000 yes
-889467180016991786237952000 no
-889467180016991786237952000 no
-no
-no
-yes
-6204931200 yes
-6204931200 no
-6204931200 no
-no
-no
-yes
-896201084227813607315865600 yes
-896201084227813607315865600 no
-896201084227813607315865600 no
-yes
-no
-yes
-882412587449188266855628800 yes
-882412587449188266855628800 no
-882412587449188266855628800 no
-no
-no
-yes
-6043334400 yes
-6043334400 no
-6043334400 no
-yes
-no
-yes
-896201084227813607315865600 yes
-896201084227813607315865600 no
-896201084227813607315865600 no
-no
-yes
-yes
-6216440400 yes
-6216440400 no
-6216440400 no
-no
-no
-yes
-6216440400 yes
-6216440400 no
-6216440400 no
-yes
-no
-yes
-6043334400 yes
-6043334400 no
-6043334400 no
-no
-yes
-yes
-892107196262624075238604800 yes
-892107196262624075238604800 no
-892107196262624075238604800 no
-no
-no
-yes
-6189001200 yes
-6189001200 no
-6189001200 no
-no
-yes
-yes
-6144958800 yes
-6144958800 no
-6144958800 no
-no
-no
-yes
-6144958800 yes
-6144958800 no
-6144958800 no
-no
-no
-yes
-6043334400 yes
-6043334400 no
-6043334400 no
-no
-no
-yes
-882412587449188266855628800 yes
-882412587449188266855628800 no
-882412587449188266855628800 no
-yes
-no
-yes
-897806293440913968463872000 yes
-897806293440913968463872000 no
-897806293440913968463872000 no
-no
-no
-yes
-6122916000 yes
-6122916000 no
-6122916000 no
-no
-no
-yes
-871608657607457168896819200 yes
-871608657607457168896819200 no
-871608657607457168896819200 no
-no
-no
-yes
-897806293440913968463872000 yes
-897806293440913968463872000 no
-897806293440913968463872000 no
-no
-yes
-yes
-6092103600 yes
-6092103600 no
-6092103600 no
-no
-no
-yes
-6092103600 yes
-6092103600 no
-6092103600 no
-no
-no
-yes
-6043334400 yes
-6043334400 no
-6043334400 no
-no
-no
-yes
-6043334400 yes
-6043334400 no
-6043334400 no
-no
-no
-yes
-896201084227813607315865600 yes
-896201084227813607315865600 no
-896201084227813607315865600 no
-no
-yes
-yes
-6189001200 yes
-6189001200 no
-6189001200 no
-yes
-no
-yes
-6092103600 yes
-6092103600 no
-6092103600 no
-yes
-no
-yes
-6224371200 yes
-6224371200 no
-6224371200 no
-no
-no
-yes
-6144958800 yes
-6144958800 no
-6144958800 no
-no
-no
-yes
-6122916000 yes
-6122916000 no
-6122916000 no
-no
-no
-yes
-6204931200 yes
-6204931200 no
-6204931200 no
-yes
-no
-yes
-892107196262624075238604800 yes
-892107196262624075238604800 no
-892107196262624075238604800 no
-yes
-no
-yes
-6161731200 yes
-6161731200 no
-6161731200 no
-no
-no
-yes
-871608657607457168896819200 yes
-871608657607457168896819200 no
-871608657607457168896819200 no
-no
-no
-yes
-6144958800 yes
-6144958800 no
-6144958800 no
-no
-yes
-yes
-6092103600 yes
-6092103600 no
-6092103600 no
 no
 no
 yes
@@ -3652,94 +4188,54 @@ yes
 6224371200 no
 no
 yes
-yes
-877622936509136421833932800 yes
-877622936509136421833932800 no
-877622936509136421833932800 no
 no
 no
 yes
-896201084227813607315865600 yes
-896201084227813607315865600 no
-896201084227813607315865600 no
-no
-yes
-yes
-6122916000 yes
-6122916000 no
-6122916000 no
+6216440400 yes
+6216440400 no
+6216440400 no
 no
 no
-yes
-6122916000 yes
-6122916000 no
-6122916000 no
 no
 no
-yes
-6144958800 yes
-6144958800 no
-6144958800 no
-no
-yes
 yes
 6161731200 yes
 6161731200 no
 6161731200 no
 yes
 no
-yes
-6224371200 yes
-6224371200 no
-6224371200 no
-no
-yes
-yes
-6189001200 yes
-6189001200 no
-6189001200 no
 no
 no
 yes
-6043334400 yes
-6043334400 no
-6043334400 no
+6204931200 yes
+6204931200 no
+6204931200 no
+no
+no
 no
 no
 yes
-6144958800 yes
-6144958800 no
-6144958800 no
+894323152952551892267827200 yes
+894323152952551892267827200 no
+894323152952551892267827200 no
+yes
 no
 no
-yes
-6144958800 yes
-6144958800 no
-6144958800 no
-yes
 no
 yes
 6161731200 yes
 6161731200 no
 6161731200 no
 no
-yes
-yes
-6189001200 yes
-6189001200 no
-6189001200 no
-yes
+no
+no
 no
 yes
-892107196262624075238604800 yes
-892107196262624075238604800 no
-892107196262624075238604800 no
+6216440400 yes
+6216440400 no
+6216440400 no
+yes
 no
-yes
-yes
-6144958800 yes
-6144958800 no
-6144958800 no
 no
 no
 yes
@@ -3748,16 +4244,22 @@ yes
 6092103600 no
 no
 no
-yes
-6161731200 yes
-6161731200 no
-6161731200 no
 no
 no
 yes
-889467180016991786237952000 yes
-889467180016991786237952000 no
-889467180016991786237952000 no
+894323152952551892267827200 yes
+894323152952551892267827200 no
+894323152952551892267827200 no
+no
+no
+no
+no
+yes
+6204931200 yes
+6204931200 no
+6204931200 no
+yes
+no
 no
 no
 yes
@@ -3766,10 +4268,14 @@ yes
 6204931200 no
 no
 no
+no
+no
 yes
-6216440400 yes
-6216440400 no
-6216440400 no
+6161731200 yes
+6161731200 no
+6161731200 no
+no
+yes
 no
 no
 yes
@@ -3778,70 +4284,6 @@ yes
 6224371200 no
 no
 no
-yes
-6204931200 yes
-6204931200 no
-6204931200 no
-no
-no
-yes
-6144958800 yes
-6144958800 no
-6144958800 no
-no
-yes
-yes
-6144958800 yes
-6144958800 no
-6144958800 no
-no
-no
-yes
-889467180016991786237952000 yes
-889467180016991786237952000 no
-889467180016991786237952000 no
-yes
-no
-yes
-871608657607457168896819200 yes
-871608657607457168896819200 no
-871608657607457168896819200 no
-no
-yes
-yes
-6189001200 yes
-6189001200 no
-6189001200 no
-no
-no
-yes
-6043334400 yes
-6043334400 no
-6043334400 no
-no
-no
-yes
-882412587449188266855628800 yes
-882412587449188266855628800 no
-882412587449188266855628800 no
-no
-no
-yes
-6144958800 yes
-6144958800 no
-6144958800 no
-no
-no
-yes
-6144958800 yes
-6144958800 no
-6144958800 no
-no
-no
-yes
-6161731200 yes
-6161731200 no
-6161731200 no
 no
 no
 yes
@@ -3849,59 +4291,7 @@ yes
 6189001200 no
 6189001200 no
 no
-no
 yes
-877622936509136421833932800 yes
-877622936509136421833932800 no
-877622936509136421833932800 no
-no
-no
-yes
-6161731200 yes
-6161731200 no
-6161731200 no
-no
-yes
-yes
-6204931200 yes
-6204931200 no
-6204931200 no
-yes
-no
-yes
-6216440400 yes
-6216440400 no
-6216440400 no
-no
-yes
-yes
-6216440400 yes
-6216440400 no
-6216440400 no
-no
-no
-yes
-6043334400 yes
-6043334400 no
-6043334400 no
-yes
-no
-yes
-6043334400 yes
-6043334400 no
-6043334400 no
-no
-yes
-yes
-6122916000 yes
-6122916000 no
-6122916000 no
-no
-no
-yes
-6204931200 yes
-6204931200 no
-6204931200 no
 no
 yes
 yes
@@ -3910,22 +4300,14 @@ yes
 886287949061317075560038400 no
 no
 no
-yes
-6216440400 yes
-6216440400 no
-6216440400 no
 no
 no
 yes
-6204931200 yes
-6204931200 no
-6204931200 no
-no
+6092103600 yes
+6092103600 no
+6092103600 no
 no
 yes
-6161731200 yes
-6161731200 no
-6161731200 no
 no
 no
 yes
@@ -3933,11 +4315,55 @@ yes
 6224371200 no
 6224371200 no
 no
+no
+no
+no
+yes
+6224371200 yes
+6224371200 no
+6224371200 no
+yes
+no
+no
+no
+yes
+6161731200 yes
+6161731200 no
+6161731200 no
+yes
+no
+no
+no
+yes
+6043334400 yes
+6043334400 no
+6043334400 no
+no
+no
+no
+no
+yes
+6224371200 yes
+6224371200 no
+6224371200 no
+yes
+no
+no
+no
+yes
+6144958800 yes
+6144958800 no
+6144958800 no
+no
+no
+no
 yes
 yes
 6161731200 yes
 6161731200 no
 6161731200 no
+yes
+no
 no
 no
 yes
@@ -3946,16 +4372,118 @@ yes
 6122916000 no
 no
 no
+no
+no
+yes
+6224371200 yes
+6224371200 no
+6224371200 no
+no
+yes
+no
+no
+yes
+6216440400 yes
+6216440400 no
+6216440400 no
+no
+no
+no
+no
+yes
+6161731200 yes
+6161731200 no
+6161731200 no
+no
+no
+no
+no
+yes
+6204931200 yes
+6204931200 no
+6204931200 no
+yes
+no
+no
+no
+yes
+6144958800 yes
+6144958800 no
+6144958800 no
+no
+yes
+no
+yes
+yes
+6204931200 yes
+6204931200 no
+6204931200 no
+yes
+no
+no
+no
+yes
+6122916000 yes
+6122916000 no
+6122916000 no
+no
+yes
+no
+no
+yes
+6204931200 yes
+6204931200 no
+6204931200 no
+yes
+no
+no
+no
+yes
+6144958800 yes
+6144958800 no
+6144958800 no
+no
+yes
+no
+yes
+yes
+892107196262624075238604800 yes
+892107196262624075238604800 no
+892107196262624075238604800 no
+no
+yes
+no
+yes
+yes
+877622936509136421833932800 yes
+877622936509136421833932800 no
+877622936509136421833932800 no
+yes
+no
+yes
+no
+yes
+6161731200 yes
+6161731200 no
+6161731200 no
+yes
+no
+no
+no
+yes
+6216440400 yes
+6216440400 no
+6216440400 no
+no
+no
+no
+no
 yes
 6189001200 yes
 6189001200 no
 6189001200 no
 no
-yes
-yes
-6043334400 yes
-6043334400 no
-6043334400 no
+no
 no
 no
 yes
@@ -3964,22 +4492,302 @@ yes
 6204931200 no
 no
 no
+no
+yes
+yes
+897806293440913968463872000 yes
+897806293440913968463872000 no
+897806293440913968463872000 no
+no
+yes
+no
+no
+yes
+6161731200 yes
+6161731200 no
+6161731200 no
+no
+yes
+no
+no
+yes
+6043334400 yes
+6043334400 no
+6043334400 no
+no
+no
+no
+no
+yes
+6122916000 yes
+6122916000 no
+6122916000 no
+no
+no
+no
+no
+yes
+6204931200 yes
+6204931200 no
+6204931200 no
+no
+yes
+no
+no
+yes
+6216440400 yes
+6216440400 no
+6216440400 no
+no
+no
+no
+no
+yes
+6122916000 yes
+6122916000 no
+6122916000 no
+no
+no
+no
+no
+yes
+6204931200 yes
+6204931200 no
+6204931200 no
+no
+no
+no
+no
+yes
+6189001200 yes
+6189001200 no
+6189001200 no
+no
+yes
+no
+no
+yes
+6092103600 yes
+6092103600 no
+6092103600 no
+no
+no
+no
+no
+yes
+892107196262624075238604800 yes
+892107196262624075238604800 no
+892107196262624075238604800 no
+yes
+no
+no
+no
+yes
+6043334400 yes
+6043334400 no
+6043334400 no
+no
+no
+no
+no
+yes
+6161731200 yes
+6161731200 no
+6161731200 no
+no
+no
+no
+no
+yes
+894323152952551892267827200 yes
+894323152952551892267827200 no
+894323152952551892267827200 no
+no
+no
+no
+no
+yes
+6216440400 yes
+6216440400 no
+6216440400 no
+no
+no
+no
+no
+yes
+6092103600 yes
+6092103600 no
+6092103600 no
+no
+no
+no
+no
+yes
+6092103600 yes
+6092103600 no
+6092103600 no
+yes
+no
+no
+no
+yes
+871608657607457168896819200 yes
+871608657607457168896819200 no
+871608657607457168896819200 no
+no
+yes
+no
+yes
+yes
+894323152952551892267827200 yes
+894323152952551892267827200 no
+894323152952551892267827200 no
+no
+no
+no
+no
+yes
+889467180016991786237952000 yes
+889467180016991786237952000 no
+889467180016991786237952000 no
+no
+no
+no
+no
+yes
+6224371200 yes
+6224371200 no
+6224371200 no
+no
+yes
+no
+yes
+yes
+6092103600 yes
+6092103600 no
+6092103600 no
+yes
+no
+no
+no
+yes
+6204931200 yes
+6204931200 no
+6204931200 no
+yes
+no
+no
+no
+yes
+6122916000 yes
+6122916000 no
+6122916000 no
+no
+no
+no
+no
+yes
+6161731200 yes
+6161731200 no
+6161731200 no
+no
+yes
+no
+yes
+yes
+6216440400 yes
+6216440400 no
+6216440400 no
+no
+no
+no
+no
+yes
+6122916000 yes
+6122916000 no
+6122916000 no
+no
+no
+no
+no
+yes
+6043334400 yes
+6043334400 no
+6043334400 no
+no
+yes
+no
+no
+yes
+6122916000 yes
+6122916000 no
+6122916000 no
+no
+no
+no
+no
+yes
+6189001200 yes
+6189001200 no
+6189001200 no
+no
+yes
+no
+no
+yes
+6216440400 yes
+6216440400 no
+6216440400 no
+no
+no
+no
+no
+yes
+6161731200 yes
+6161731200 no
+6161731200 no
+yes
+no
+no
+no
+yes
+6224371200 yes
+6224371200 no
+6224371200 no
+no
+no
+no
+no
+yes
+6216440400 yes
+6216440400 no
+6216440400 no
+yes
+no
+yes
+no
+yes
+6144958800 yes
+6144958800 no
+6144958800 no
+no
+no
+no
+no
 yes
 871608657607457168896819200 yes
 871608657607457168896819200 no
 871608657607457168896819200 no
 no
 no
-yes
-6144958800 yes
-6144958800 no
-6144958800 no
-yes
+no
 no
 yes
-886287949061317075560038400 yes
-886287949061317075560038400 no
-886287949061317075560038400 no
+6122916000 yes
+6122916000 no
+6122916000 no
+no
+no
 no
 no
 yes
@@ -3988,29 +4796,255 @@ yes
 896201084227813607315865600 no
 no
 no
+no
+no
 yes
-877622936509136421833932800 yes
-877622936509136421833932800 no
-877622936509136421833932800 no
+6204931200 yes
+6204931200 no
+6204931200 no
 no
 no
+no
+no
+yes
+6092103600 yes
+6092103600 no
+6092103600 no
+no
+no
+no
+no
+yes
+896201084227813607315865600 yes
+896201084227813607315865600 no
+896201084227813607315865600 no
+no
+no
+no
+no
+yes
+886287949061317075560038400 yes
+886287949061317075560038400 no
+886287949061317075560038400 no
+yes
+no
+no
+no
+yes
+6224371200 yes
+6224371200 no
+6224371200 no
+no
+no
+no
+no
+yes
+6216440400 yes
+6216440400 no
+6216440400 no
+no
+yes
+no
+yes
+yes
+6161731200 yes
+6161731200 no
+6161731200 no
+no
+yes
+no
+yes
 yes
 6043334400 yes
 6043334400 no
 6043334400 no
 no
-no
 yes
-6043334400 yes
-6043334400 no
-6043334400 no
 no
-yes
+no
 yes
 897806293440913968463872000 yes
 897806293440913968463872000 no
 897806293440913968463872000 no
 no
+yes
+no
+yes
+yes
+6122916000 yes
+6122916000 no
+6122916000 no
+no
+no
+no
+no
+yes
+889467180016991786237952000 yes
+889467180016991786237952000 no
+889467180016991786237952000 no
+no
+no
+no
+no
+yes
+6144958800 yes
+6144958800 no
+6144958800 no
+no
+yes
+no
+yes
+yes
+6043334400 yes
+6043334400 no
+6043334400 no
+no
+no
+no
+no
+yes
+6204931200 yes
+6204931200 no
+6204931200 no
+yes
+no
+no
+no
+yes
+6122916000 yes
+6122916000 no
+6122916000 no
+no
+no
+no
+no
+yes
+886287949061317075560038400 yes
+886287949061317075560038400 no
+886287949061317075560038400 no
+no
+yes
+no
+no
+yes
+894323152952551892267827200 yes
+894323152952551892267827200 no
+894323152952551892267827200 no
+no
+no
+no
+no
+yes
+6043334400 yes
+6043334400 no
+6043334400 no
+no
+yes
+no
+no
+yes
+6092103600 yes
+6092103600 no
+6092103600 no
+no
+no
+no
+no
+yes
+6189001200 yes
+6189001200 no
+6189001200 no
+yes
+no
+no
+no
+yes
+6161731200 yes
+6161731200 no
+6161731200 no
+no
+no
+no
+no
+yes
+6204931200 yes
+6204931200 no
+6204931200 no
+no
+no
+no
+no
+yes
+6092103600 yes
+6092103600 no
+6092103600 no
+no
+yes
+no
+yes
+yes
+6224371200 yes
+6224371200 no
+6224371200 no
+yes
+no
+no
+no
+yes
+889467180016991786237952000 yes
+889467180016991786237952000 no
+889467180016991786237952000 no
+yes
+no
+yes
+no
+yes
+6122916000 yes
+6122916000 no
+6122916000 no
+yes
+no
+no
+no
+yes
+6189001200 yes
+6189001200 no
+6189001200 no
+no
+yes
+no
+no
+yes
+6224371200 yes
+6224371200 no
+6224371200 no
+no
+no
+no
+no
+yes
+6161731200 yes
+6161731200 no
+6161731200 no
+no
+no
+no
+no
+yes
+6043334400 yes
+6043334400 no
+6043334400 no
+no
+no
+no
+no
+yes
+6144958800 yes
+6144958800 no
+6144958800 no
+no
+no
+no
 no
 yes
 6043334400 yes
@@ -4018,70 +5052,1745 @@ yes
 6043334400 no
 yes
 no
-yes
-420552 yes
-420552 no
-420552 no
-yes
-yes
 no
 no
 yes
-yes
-no
-no
-no
-yes
-no
-yes
-no
-no
-no
+6216440400 yes
+6216440400 no
+6216440400 no
 no
 no
 no
 no
 yes
+6122916000 yes
+6122916000 no
+6122916000 no
 no
 yes
-1252746 yes
-1252746 no
-1252746 no
-no
-no
-no
-no
-no
-no
 no
 yes
 yes
+6224371200 yes
+6224371200 no
+6224371200 no
 yes
 no
-no
-no
-yes
 yes
 no
-no
-no
-no
-no
-no
 yes
-2680230 yes
-2680230 no
-2680230 no
-yes
-yes
-no
-no
-yes
+871608657607457168896819200 yes
+871608657607457168896819200 no
+871608657607457168896819200 no
 yes
 no
 no
 no
 yes
+6144958800 yes
+6144958800 no
+6144958800 no
+no
+no
+no
+no
+yes
+6092103600 yes
+6092103600 no
+6092103600 no
+no
+yes
+no
+yes
+yes
+442721857769029238784 yes
+442721857769029238784 no
+442721857769029238784 no
+no
+no
+yes
+38646448128 yes
+38646448128 no
+38646448128 no
+no
+yes
+351280770934898688 yes
+351280770934898688 no
+351280770934898688 no
+no
+yes
+yes
+156370259931020918784 yes
+156370259931020918784 no
+156370259931020918784 no
+yes
+yes
+55340232221128654848 yes
+55340232221128654848 no
+55340232221128654848 no
+yes
+no
+yes
+18140608145129472 yes
+18140608145129472 no
+18140608145129472 no
+no
+yes
+1340029796352 yes
+1340029796352 no
+1340029796352 no
+no
+no
+yes
+8777799296473890816 yes
+8777799296473890816 no
+8777799296473890816 no
+yes
+yes
+3541774862152233910272 yes
+3541774862152233910272 no
+3541774862152233910272 no
+no
+no
+yes
+71387578368 yes
+71387578368 no
+71387578368 no
+yes
+yes
+22481969339833516032 yes
+22481969339833516032 no
+22481969339833516032 no
+no
+no
+yes
+536803673112576 yes
+536803673112576 no
+536803673112576 no
+yes
+yes
+864691128455135232 yes
+864691128455135232 no
+864691128455135232 no
+no
+no
+yes
+1599795206553600 yes
+1599795206553600 no
+1599795206553600 no
+no
+yes
+377184855719764302508326912 yes
+377184855719764302508326912 no
+377184855719764302508326912 no
+no
+no
+yes
+16963622472882585600 yes
+16963622472882585600 no
+16963622472882585600 no
+no
+yes
+351280770934898688 yes
+351280770934898688 no
+351280770934898688 no
+no
+no
+yes
+78004224 yes
+78004224 no
+78004224 no
+yes
+yes
+351280770934898688 yes
+351280770934898688 no
+351280770934898688 no
+no
+no
+yes
+978484985856 yes
+978484985856 no
+978484985856 no
+yes
+yes
+736689171327664653336576 yes
+736689171327664653336576 no
+736689171327664653336576 no
+no
+yes
+yes
+398332973637697536 yes
+398332973637697536 no
+398332973637697536 no
+yes
+yes
+92086146415958081667072 yes
+92086146415958081667072 no
+92086146415958081667072 no
+no
+yes
+yes
+38380574343168 yes
+38380574343168 no
+38380574343168 no
+yes
+yes
+1340029796352 yes
+1340029796352 no
+1340029796352 no
+no
+no
+yes
+9216 yes
+9216 no
+9216 no
+yes
+yes
+100663296 yes
+100663296 no
+100663296 no
+yes
+no
+yes
+9216 yes
+9216 no
+9216 no
+no
+yes
+6917529027641081856 yes
+6917529027641081856 no
+6917529027641081856 no
+yes
+no
+yes
+763525880768102400 yes
+763525880768102400 no
+763525880768102400 no
+no
+yes
+1438846037749345026048 yes
+1438846037749345026048 no
+1438846037749345026048 no
+no
+no
+yes
+200899812226177695744 yes
+200899812226177695744 no
+200899812226177695744 no
+no
+yes
+14507109835375550096474112 yes
+14507109835375550096474112 no
+14507109835375550096474112 no
+yes
+no
+yes
+59801517523206144 yes
+59801517523206144 no
+59801517523206144 no
+yes
+yes
+5488762045857792 yes
+5488762045857792 no
+5488762045857792 no
+no
+no
+yes
+41939684623908864 yes
+41939684623908864 no
+41939684623908864 no
+no
+yes
+1688849860263936 yes
+1688849860263936 no
+1688849860263936 no
+yes
+no
+yes
+4046079393792 yes
+4046079393792 no
+4046079393792 no
+no
+yes
+85761906966528 yes
+85761906966528 no
+85761906966528 no
+no
+yes
+yes
+1197713714577408 yes
+1197713714577408 no
+1197713714577408 no
+no
+yes
+167503724544 yes
+167503724544 no
+167503724544 no
+no
+yes
+yes
+199974400819200 yes
+199974400819200 no
+199974400819200 no
+no
+yes
+2617245696 yes
+2617245696 no
+2617245696 no
+no
+yes
+yes
+9216 yes
+9216 no
+9216 no
+yes
+yes
+100663296 yes
+100663296 no
+100663296 no
+yes
+no
+yes
+56739219111936 yes
+56739219111936 no
+56739219111936 no
+yes
+yes
+3541774862152233910272 yes
+3541774862152233910272 no
+3541774862152233910272 no
+no
+no
+yes
+1687387373568 yes
+1687387373568 no
+1687387373568 no
+yes
+yes
+736689171327664653336576 yes
+736689171327664653336576 no
+736689171327664653336576 no
+no
+yes
+yes
+1327104 yes
+1327104 no
+1327104 no
+no
+yes
+12582912 yes
+12582912 no
+12582912 no
+yes
+no
+yes
+99680256 yes
+99680256 no
+99680256 no
+yes
+yes
+55340232221128654848 yes
+55340232221128654848 no
+55340232221128654848 no
+yes
+no
+yes
+1327104 yes
+1327104 no
+1327104 no
+yes
+yes
+51539607552 yes
+51539607552 no
+51539607552 no
+yes
+no
+yes
+235935639836414705664 yes
+235935639836414705664 no
+235935639836414705664 no
+yes
+yes
+686095255732224 yes
+686095255732224 no
+686095255732224 no
+no
+yes
+yes
+137798061391872 yes
+137798061391872 no
+137798061391872 no
+no
+yes
+85761906966528 yes
+85761906966528 no
+85761906966528 no
+no
+no
+yes
+708083712 yes
+708083712 no
+708083712 no
+no
+yes
+736689171327664653336576 yes
+736689171327664653336576 no
+736689171327664653336576 no
+no
+no
+yes
+165888 yes
+165888 no
+165888 no
+no
+yes
+351280770934898688 yes
+351280770934898688 no
+351280770934898688 no
+no
+yes
+yes
+4421766818562048 yes
+4421766818562048 no
+4421766818562048 no
+yes
+yes
+43910096366862336 yes
+43910096366862336 no
+43910096366862336 no
+no
+no
+yes
+5549654016 yes
+5549654016 no
+5549654016 no
+yes
+yes
+47148106964970537813540864 yes
+47148106964970537813540864 no
+47148106964970537813540864 no
+no
+no
+yes
+132710400 yes
+132710400 no
+132710400 no
+no
+yes
+51539607552 yes
+51539607552 no
+51539607552 no
+no
+no
+yes
+14710960325394432 yes
+14710960325394432 no
+14710960325394432 no
+no
+yes
+12582912 yes
+12582912 no
+12582912 no
+yes
+no
+yes
+36864 yes
+36864 no
+36864 no
+no
+yes
+5488762045857792 yes
+5488762045857792 no
+5488762045857792 no
+no
+yes
+yes
+85170585600 yes
+85170585600 no
+85170585600 no
+no
+yes
+5488762045857792 yes
+5488762045857792 no
+5488762045857792 no
+no
+yes
+yes
+28030795776 yes
+28030795776 no
+28030795776 no
+no
+yes
+377184855719764302508326912 yes
+377184855719764302508326912 no
+377184855719764302508326912 no
+no
+no
+yes
+32298762240000 yes
+32298762240000 no
+32298762240000 no
+yes
+yes
+1813388729421943762059264 yes
+1813388729421943762059264 no
+1813388729421943762059264 no
+yes
+no
+yes
+199360512 yes
+199360512 no
+199360512 no
+no
+yes
+442721857769029238784 yes
+442721857769029238784 no
+442721857769029238784 no
+yes
+no
+yes
+9460300364994576384 yes
+9460300364994576384 no
+9460300364994576384 no
+yes
+yes
+40894464 yes
+40894464 no
+40894464 no
+no
+yes
+yes
+331776 yes
+331776 no
+331776 no
+no
+yes
+2810246167479189504 yes
+2810246167479189504 no
+2810246167479189504 no
+no
+yes
+yes
+5112084824064 yes
+5112084824064 no
+5112084824064 no
+yes
+yes
+1340029796352 yes
+1340029796352 no
+1340029796352 no
+no
+yes
+yes
+4187108671488 yes
+4187108671488 no
+4187108671488 no
+no
+yes
+108086391056891904 yes
+108086391056891904 no
+108086391056891904 no
+yes
+no
+yes
+34679616543129600 yes
+34679616543129600 no
+34679616543129600 no
+yes
+yes
+1688849860263936 yes
+1688849860263936 no
+1688849860263936 no
+yes
+no
+yes
+6052943077834752 yes
+6052943077834752 no
+6052943077834752 no
+yes
+yes
+226673591177742970257408 yes
+226673591177742970257408 no
+226673591177742970257408 no
+no
+no
+yes
+165888 yes
+165888 no
+165888 no
+no
+yes
+1688849860263936 yes
+1688849860263936 no
+1688849860263936 no
+yes
+no
+yes
+36864 yes
+36864 no
+36864 no
+no
+yes
+2810246167479189504 yes
+2810246167479189504 no
+2810246167479189504 no
+no
+no
+yes
+37748736 yes
+37748736 no
+37748736 no
+no
+yes
+1438846037749345026048 yes
+1438846037749345026048 no
+1438846037749345026048 no
+no
+yes
+yes
+1829751371071488 yes
+1829751371071488 no
+1829751371071488 no
+no
+yes
+864691128455135232 yes
+864691128455135232 no
+864691128455135232 no
+yes
+no
+yes
+66317834013231808512 yes
+66317834013231808512 no
+66317834013231808512 no
+yes
+yes
+43910096366862336 yes
+43910096366862336 no
+43910096366862336 no
+no
+yes
+yes
+921600 yes
+921600 no
+921600 no
+no
+yes
+327155712 yes
+327155712 no
+327155712 no
+no
+yes
+yes
+40218935927318249472 yes
+40218935927318249472 no
+40218935927318249472 no
+no
+yes
+412316860416 yes
+412316860416 no
+412316860416 no
+yes
+no
+yes
+69717423292416 yes
+69717423292416 no
+69717423292416 no
+no
+yes
+226673591177742970257408 yes
+226673591177742970257408 no
+226673591177742970257408 no
+yes
+no
+yes
+290212282368 yes
+290212282368 no
+290212282368 no
+no
+yes
+22481969339833516032 yes
+22481969339833516032 no
+22481969339833516032 no
+no
+no
+yes
+9216 yes
+9216 no
+9216 no
+yes
+yes
+1572864 yes
+1572864 no
+1572864 no
+no
+no
+yes
+6563395226566656 yes
+6563395226566656 no
+6563395226566656 no
+no
+yes
+10720238370816 yes
+10720238370816 no
+10720238370816 no
+no
+yes
+yes
+5682845712384 yes
+5682845712384 no
+5682845712384 no
+yes
+yes
+6442450944 yes
+6442450944 no
+6442450944 no
+yes
+no
+yes
+6165679904391168 yes
+6165679904391168 no
+6165679904391168 no
+yes
+yes
+1813388729421943762059264 yes
+1813388729421943762059264 no
+1813388729421943762059264 no
+yes
+no
+yes
+530841600 yes
+530841600 no
+530841600 no
+yes
+yes
+327155712 yes
+327155712 no
+327155712 no
+no
+yes
+yes
+314409071149056 yes
+314409071149056 no
+314409071149056 no
+yes
+yes
+5893513370621317226692608 yes
+5893513370621317226692608 no
+5893513370621317226692608 no
+no
+no
+yes
+9986411530763108352 yes
+9986411530763108352 no
+9986411530763108352 no
+no
+yes
+196608 yes
+196608 no
+196608 no
+yes
+no
+yes
+18661562067714048 yes
+18661562067714048 no
+18661562067714048 no
+yes
+yes
+47148106964970537813540864 yes
+47148106964970537813540864 no
+47148106964970537813540864 no
+no
+no
+yes
+4220172727744462848 yes
+4220172727744462848 no
+4220172727744462848 no
+no
+yes
+10720238370816 yes
+10720238370816 no
+10720238370816 no
+no
+yes
+yes
+38328915228150988800 yes
+38328915228150988800 no
+38328915228150988800 no
+yes
+yes
+3298534883328 yes
+3298534883328 no
+3298534883328 no
+no
+no
+yes
+7695164768256 yes
+7695164768256 no
+7695164768256 no
+no
+yes
+377184855719764302508326912 yes
+377184855719764302508326912 no
+377184855719764302508326912 no
+no
+yes
+yes
+104148033167425536 yes
+104148033167425536 no
+104148033167425536 no
+yes
+yes
+5893513370621317226692608 yes
+5893513370621317226692608 no
+5893513370621317226692608 no
+no
+yes
+yes
+321159168 yes
+321159168 no
+321159168 no
+no
+yes
+100663296 yes
+100663296 no
+100663296 no
+yes
+no
+yes
+9555148800 yes
+9555148800 no
+9555148800 no
+yes
+yes
+864691128455135232 yes
+864691128455135232 no
+864691128455135232 no
+yes
+no
+yes
+8737667005022208 yes
+8737667005022208 no
+8737667005022208 no
+yes
+yes
+3541774862152233910272 yes
+3541774862152233910272 no
+3541774862152233910272 no
+yes
+no
+yes
+780309323329830912 yes
+780309323329830912 no
+780309323329830912 no
+yes
+yes
+412316860416 yes
+412316860416 no
+412316860416 no
+no
+no
+yes
+108193670750011392 yes
+108193670750011392 no
+108193670750011392 no
+yes
+yes
+1340029796352 yes
+1340029796352 no
+1340029796352 no
+no
+no
+yes
+4204907200512 yes
+4204907200512 no
+4204907200512 no
+yes
+yes
+167503724544 yes
+167503724544 no
+167503724544 no
+no
+no
+yes
+2808152064 yes
+2808152064 no
+2808152064 no
+yes
+yes
+14507109835375550096474112 yes
+14507109835375550096474112 no
+14507109835375550096474112 no
+no
+no
+yes
+8853380243914752 yes
+8853380243914752 no
+8853380243914752 no
+no
+yes
+377184855719764302508326912 yes
+377184855719764302508326912 no
+377184855719764302508326912 no
+no
+yes
+yes
+39734815380996096 yes
+39734815380996096 no
+39734815380996096 no
+no
+yes
+1688849860263936 yes
+1688849860263936 no
+1688849860263936 no
+yes
+no
+yes
+283410432 yes
+283410432 no
+283410432 no
+no
+yes
+26388279066624 yes
+26388279066624 no
+26388279066624 no
+yes
+no
+yes
+36864 yes
+36864 no
+36864 no
+yes
+yes
+3298534883328 yes
+3298534883328 no
+3298534883328 no
+yes
+no
+yes
+5714291209141223424 yes
+5714291209141223424 no
+5714291209141223424 no
+no
+yes
+805306368 yes
+805306368 no
+805306368 no
+yes
+no
+yes
+106463232 yes
+106463232 no
+106463232 no
+no
+yes
+351280770934898688 yes
+351280770934898688 no
+351280770934898688 no
+no
+yes
+yes
+512721149755392 yes
+512721149755392 no
+512721149755392 no
+yes
+yes
+5111808 yes
+5111808 no
+5111808 no
+no
+yes
+yes
+399381626880000 yes
+399381626880000 no
+399381626880000 no
+no
+yes
+12582912 yes
+12582912 no
+12582912 no
+yes
+no
+yes
+7558744626325094400 yes
+7558744626325094400 no
+7558744626325094400 no
+no
+yes
+26388279066624 yes
+26388279066624 no
+26388279066624 no
+yes
+no
+yes
+165888 yes
+165888 no
+165888 no
+yes
+yes
+736689171327664653336576 yes
+736689171327664653336576 no
+736689171327664653336576 no
+no
+yes
+yes
+2283798528 yes
+2283798528 no
+2283798528 no
+no
+yes
+3541774862152233910272 yes
+3541774862152233910272 no
+3541774862152233910272 no
+yes
+no
+yes
+2285761462272 yes
+2285761462272 no
+2285761462272 no
+no
+yes
+12582912 yes
+12582912 no
+12582912 no
+yes
+no
+yes
+4723894848212434944 yes
+4723894848212434944 no
+4723894848212434944 no
+yes
+yes
+5111808 yes
+5111808 no
+5111808 no
+no
+yes
+yes
+589824 yes
+589824 no
+589824 no
+yes
+yes
+5893513370621317226692608 yes
+5893513370621317226692608 no
+5893513370621317226692608 no
+no
+no
+yes
+69796072783872 yes
+69796072783872 no
+69796072783872 no
+no
+yes
+5893513370621317226692608 yes
+5893513370621317226692608 no
+5893513370621317226692608 no
+no
+no
+yes
+37125788050693029888 yes
+37125788050693029888 no
+37125788050693029888 no
+yes
+yes
+167503724544 yes
+167503724544 no
+167503724544 no
+no
+no
+yes
+18874368 yes
+18874368 no
+18874368 no
+yes
+yes
+686095255732224 yes
+686095255732224 no
+686095255732224 no
+no
+yes
+yes
+5776142981161549824 yes
+5776142981161549824 no
+5776142981161549824 no
+no
+yes
+412316860416 yes
+412316860416 no
+412316860416 no
+yes
+no
+yes
+45339116176190472192 yes
+45339116176190472192 no
+45339116176190472192 no
+yes
+yes
+6917529027641081856 yes
+6917529027641081856 no
+6917529027641081856 no
+no
+no
+yes
+36864 yes
+36864 no
+36864 no
+yes
+yes
+442721857769029238784 yes
+442721857769029238784 no
+442721857769029238784 no
+yes
+no
+yes
+589824 yes
+589824 no
+589824 no
+yes
+yes
+5893513370621317226692608 yes
+5893513370621317226692608 no
+5893513370621317226692608 no
+no
+no
+yes
+54317599975375110144 yes
+54317599975375110144 no
+54317599975375110144 no
+no
+yes
+1572864 yes
+1572864 no
+1572864 no
+yes
+no
+yes
+1500965240832 yes
+1500965240832 no
+1500965240832 no
+no
+yes
+1688849860263936 yes
+1688849860263936 no
+1688849860263936 no
+yes
+no
+yes
+9069133824 yes
+9069133824 no
+9069133824 no
+no
+yes
+351280770934898688 yes
+351280770934898688 no
+351280770934898688 no
+no
+yes
+yes
+85450026202637008896 yes
+85450026202637008896 no
+85450026202637008896 no
+no
+yes
+92086146415958081667072 yes
+92086146415958081667072 no
+92086146415958081667072 no
+no
+yes
+yes
+73728 yes
+73728 no
+73728 no
+no
+yes
+108086391056891904 yes
+108086391056891904 no
+108086391056891904 no
+yes
+no
+yes
+165888 yes
+165888 no
+165888 no
+no
+yes
+3298534883328 yes
+3298534883328 no
+3298534883328 no
+yes
+no
+yes
+32020025573376 yes
+32020025573376 no
+32020025573376 no
+no
+yes
+1340029796352 yes
+1340029796352 no
+1340029796352 no
+no
+yes
+yes
+471859200 yes
+471859200 no
+471859200 no
+yes
+yes
+43910096366862336 yes
+43910096366862336 no
+43910096366862336 no
+no
+yes
+yes
+403517353029009408 yes
+403517353029009408 no
+403517353029009408 no
+yes
+yes
+686095255732224 yes
+686095255732224 no
+686095255732224 no
+no
+yes
+yes
+190625152499712 yes
+190625152499712 no
+190625152499712 no
+yes
+yes
+5893513370621317226692608 yes
+5893513370621317226692608 no
+5893513370621317226692608 no
+no
+yes
+yes
+597196800 yes
+597196800 no
+597196800 no
+yes
+yes
+5893513370621317226692608 yes
+5893513370621317226692608 no
+5893513370621317226692608 no
+no
+yes
+yes
+16368691838976 yes
+16368691838976 no
+16368691838976 no
+no
+yes
+1813388729421943762059264 yes
+1813388729421943762059264 no
+1813388729421943762059264 no
+no
+no
+yes
+99680256 yes
+99680256 no
+99680256 no
+no
+yes
+1813388729421943762059264 yes
+1813388729421943762059264 no
+1813388729421943762059264 no
+yes
+no
+yes
+117964800 yes
+117964800 no
+117964800 no
+no
+yes
+179855754718668128256 yes
+179855754718668128256 no
+179855754718668128256 no
+no
+no
+yes
+208822383673344 yes
+208822383673344 no
+208822383673344 no
+no
+yes
+1813388729421943762059264 yes
+1813388729421943762059264 no
+1813388729421943762059264 no
+yes
+no
+yes
+37748736 yes
+37748736 no
+37748736 no
+yes
+yes
+179855754718668128256 yes
+179855754718668128256 no
+179855754718668128256 no
+no
+yes
+yes
+8323596288 yes
+8323596288 no
+8323596288 no
+yes
+yes
+20937965568 yes
+20937965568 no
+20937965568 no
+no
+yes
+yes
+143938289664 yes
+143938289664 no
+143938289664 no
+no
+yes
+10720238370816 yes
+10720238370816 no
+10720238370816 no
+no
+yes
+yes
+387272172109824 yes
+387272172109824 no
+387272172109824 no
+yes
+yes
+3541774862152233910272 yes
+3541774862152233910272 no
+3541774862152233910272 no
+yes
+no
+yes
+3612672 yes
+3612672 no
+3612672 no
+no
+yes
+864691128455135232 yes
+864691128455135232 no
+864691128455135232 no
+yes
+no
+yes
+3588489216 yes
+3588489216 no
+3588489216 no
+no
+yes
+55340232221128654848 yes
+55340232221128654848 no
+55340232221128654848 no
+yes
+no
+yes
+65205390373011062784 yes
+65205390373011062784 no
+65205390373011062784 no
+yes
+yes
+14507109835375550096474112 yes
+14507109835375550096474112 no
+14507109835375550096474112 no
+yes
+no
+yes
+1857094215008256 yes
+1857094215008256 no
+1857094215008256 no
+yes
+yes
+686095255732224 yes
+686095255732224 no
+686095255732224 no
+no
+no
+yes
+30661410816 yes
+30661410816 no
+30661410816 no
+no
+yes
+92086146415958081667072 yes
+92086146415958081667072 no
+92086146415958081667072 no
+no
+yes
+yes
+4161798144 yes
+4161798144 no
+4161798144 no
+no
+yes
+805306368 yes
+805306368 no
+805306368 no
+yes
+no
+yes
+117964800 yes
+117964800 no
+117964800 no
+no
+yes
+179855754718668128256 yes
+179855754718668128256 no
+179855754718668128256 no
+no
+yes
+yes
+169869312 yes
+169869312 no
+169869312 no
+no
+yes
+92086146415958081667072 yes
+92086146415958081667072 no
+92086146415958081667072 no
+no
+yes
+yes
+58069421261831798784 yes
+58069421261831798784 no
+58069421261831798784 no
+no
+yes
+3541774862152233910272 yes
+3541774862152233910272 no
+3541774862152233910272 no
+yes
+no
+yes
+282445479936 yes
+282445479936 no
+282445479936 no
+no
+yes
+1813388729421943762059264 yes
+1813388729421943762059264 no
+1813388729421943762059264 no
+no
+no
+yes
+12460032 yes
+12460032 no
+12460032 no
+yes
+yes
+167503724544 yes
+167503724544 no
+167503724544 no
+no
+yes
+yes
+14450688 yes
+14450688 no
+14450688 no
+yes
+yes
+55340232221128654848 yes
+55340232221128654848 no
+55340232221128654848 no
+yes
+no
+yes
+291512726323200 yes
+291512726323200 no
+291512726323200 no
+yes
+yes
+864691128455135232 yes
+864691128455135232 no
+864691128455135232 no
+no
+no
+yes
+589824000000 yes
+589824000000 no
+589824000000 no
+no
+yes
+1813388729421943762059264 yes
+1813388729421943762059264 no
+1813388729421943762059264 no
+yes
+no
+yes
+1806336 yes
+1806336 no
+1806336 no
+yes
+yes
+686095255732224 yes
+686095255732224 no
+686095255732224 no
+no
+yes
+yes
+18432 yes
+18432 no
+18432 no
+yes
+yes
+47148106964970537813540864 yes
+47148106964970537813540864 no
+47148106964970537813540864 no
+no
+yes
+yes
+580011027333120000 yes
+580011027333120000 no
+580011027333120000 no
+no
+yes
+108086391056891904 yes
+108086391056891904 no
+108086391056891904 no
+yes
+no
+yes
+88531022773223424 yes
+88531022773223424 no
+88531022773223424 no
+yes
+yes
+2810246167479189504 yes
+2810246167479189504 no
+2810246167479189504 no
+no
+yes
+yes
+915247397339136 yes
+915247397339136 no
+915247397339136 no
+yes
+yes
+1813388729421943762059264 yes
+1813388729421943762059264 no
+1813388729421943762059264 no
+no
+no
+yes
+22614361767936 yes
+22614361767936 no
+22614361767936 no
+no
+yes
+167503724544 yes
+167503724544 no
+167503724544 no
+no
+yes
+yes
+43940708352 yes
+43940708352 no
+43940708352 no
+no
+yes
+3298534883328 yes
+3298534883328 no
+3298534883328 no
+no
+no
+yes
+406474651243741446144 yes
+406474651243741446144 no
+406474651243741446144 no
+yes
+yes
+26388279066624 yes
+26388279066624 no
+26388279066624 no
+no
+no
+yes
+8921088 yes
+8921088 no
+8921088 no
+yes
+yes
+1688849860263936 yes
+1688849860263936 no
+1688849860263936 no
+yes
+no
+yes
+67875972606590976 yes
+67875972606590976 no
+67875972606590976 no
+no
+yes
+20937965568 yes
+20937965568 no
+20937965568 no
+no
+yes
+yes
+165888 yes
+165888 no
+165888 no
+yes
+yes
+412316860416 yes
+412316860416 no
+412316860416 no
+yes
+no
+yes
+132710400 yes
+132710400 no
+132710400 no
+yes
+yes
+864691128455135232 yes
+864691128455135232 no
+864691128455135232 no
+yes
+no
+yes
+19630522368 yes
+19630522368 no
+19630522368 no
+yes
+yes
+43910096366862336 yes
+43910096366862336 no
+43910096366862336 no
+no
+yes
+yes
+88684649408102400 yes
+88684649408102400 no
+88684649408102400 no
+no
+yes
+26388279066624 yes
+26388279066624 no
+26388279066624 no
+yes
+no
+yes
+1305955270656 yes
+1305955270656 no
+1305955270656 no
+yes
+yes
+1438846037749345026048 yes
+1438846037749345026048 no
+1438846037749345026048 no
+no
+yes
+yes
+1207959552 yes
+1207959552 no
+1207959552 no
+no
+yes
+3298534883328 yes
+3298534883328 no
+3298534883328 no
+yes
+no
+yes
+135081299961446400 yes
+135081299961446400 no
+135081299961446400 no
+no
+yes
+196608 yes
+196608 no
+196608 no
+yes
+no
+yes
+9216 yes
+9216 no
+9216 no
+yes
+yes
+211106232532992 yes
+211106232532992 no
+211106232532992 no
+no
+no
+yes
+162218737926144 yes
+162218737926144 no
+162218737926144 no
+yes
+yes
+327155712 yes
+327155712 no
+327155712 no
+no
+yes
+yes
+78004224 yes
+78004224 no
+78004224 no
+no
+yes
+6442450944 yes
+6442450944 no
+6442450944 no
+yes
+no
+yes
+4463295363280797696 yes
+4463295363280797696 no
+4463295363280797696 no
+no
+yes
+167503724544 yes
+167503724544 no
+167503724544 no
+no
+no
+yes
+24219626766336 yes
+24219626766336 no
+24219626766336 no
+yes
+yes
+514753146749908064963395584 yes
+514753146749908064963395584 no
+514753146749908064963395584 no
+yes
+yes
+no
+no
+no
+no
+no
+no
+no
+no
+no
+yes
+no
+no
+no
+no
+no
+no
+no
+no
+no
+yes
+11833500 yes
+11833500 no
+11833500 no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
 no
 no
 no
@@ -4094,9 +6803,61 @@ no
 no
 no
 yes
-2313076826 yes
-2313076826 no
-2313076826 no
+8896230 yes
+8896230 no
+8896230 no
+yes
+yes
+no
+no
+no
+yes
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+yes
+no
+no
+no
+yes
+19226160 yes
+19226160 no
+19226160 no
+yes
+yes
+no
+no
+no
+yes
+no
+no
+no
+yes
+no
+no
+no
+yes
+no
+no
+no
+no
+no
+no
+no
+yes
+58227168 yes
+58227168 no
+58227168 no
+no
+yes
 no
 no
 no
@@ -4117,6 +6878,129 @@ no
 no
 no
 yes
+118190133954664468158873600 yes
+118190133954664468158873600 no
+118190133954664468158873600 no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+yes
+3048480 yes
+3048480 no
+3048480 no
+yes
+yes
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+yes
+48661248 yes
+48661248 no
+48661248 no
+yes
+yes
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+yes
+2375820 yes
+2375820 no
+2375820 no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+yes
+34992000000 yes
+34992000000 no
+34992000000 no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+yes
+no
+no
+no
+no
+no
+yes
+no
+no
+no
+no
 no
 yes
 432000000 yes
@@ -4144,43 +7028,40 @@ no
 no
 no
 yes
-2275811709861694801969152 yes
-2275811709861694801969152 no
-2275811709861694801969152 no
-yes
-yes
+14772558 yes
+14772558 no
+14772558 no
 no
 no
 no
 no
 no
-no
+yes
 no
 no
 no
 yes
-no
 no
 no
 no
+yes
 no
 no
 no
 no
 no
-yes
-11713152 yes
-11713152 no
-11713152 no
-yes
-yes
 no
 no
+yes
+776550 yes
+776550 no
+776550 no
 no
 no
 no
 no
 no
+yes
 no
 no
 no
@@ -4188,17 +7069,18 @@ no
 no
 no
 no
+yes
 no
 no
 no
 no
 no
 yes
-424800000 yes
-424800000 no
-424800000 no
 no
-no
+yes
+7080576 yes
+7080576 no
+7080576 no
 no
 no
 no
@@ -4206,22 +7088,24 @@ no
 no
 yes
 no
+yes
 no
+yes
 no
 no
 no
 yes
 no
-no
+yes
 no
 no
 no
 no
 no
 yes
-12188880 yes
-12188880 no
-12188880 no
+521392425089941311942819840 yes
+521392425089941311942819840 no
+521392425089941311942819840 no
 no
 no
 no
@@ -4231,7 +7115,6 @@ no
 no
 no
 no
-yes
 no
 no
 no
@@ -4240,13 +7123,14 @@ no
 no
 no
 no
+yes
 no
 no
 no
 yes
-10627427515281104619700224 yes
-10627427515281104619700224 no
-10627427515281104619700224 no
+286965000 yes
+286965000 no
+286965000 no
 no
 no
 no
@@ -4268,13 +7152,10 @@ no
 no
 no
 no
-yes
-1619592 yes
-1619592 no
-1619592 no
 yes
-yes
-no
+282208500 yes
+282208500 no
+282208500 no
 no
 no
 no
@@ -4292,97 +7173,39 @@ no
 no
 no
 no
-no
-yes
-4907628 yes
-4907628 no
-4907628 no
-yes
-yes
 no
 no
-yes
 no
 no
 yes
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
+4620240 yes
+4620240 no
+4620240 no
 yes
-no
 yes
-227803638719698417389404160 yes
-227803638719698417389404160 no
-227803638719698417389404160 no
 no
 no
 no
-no
-no
 yes
-no
 no
-no
-no
-no
-no
-no
 yes
 no
 no
 no
-no
-no
 yes
 no
 yes
-22743504 yes
-22743504 no
-22743504 no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
 no
 no
 no
 yes
 no
-no
-no
 yes
-19334400 yes
-19334400 no
-19334400 no
-yes
-yes
-no
 no
 yes
-no
-no
-no
-no
-no
-no
+23550912 yes
+23550912 no
+23550912 no
 no
 no
 no
@@ -4394,9 +7217,6 @@ no
 no
 no
 yes
-43386742061364865400832000000 yes
-43386742061364865400832000000 no
-43386742061364865400832000000 no
 no
 no
 no
@@ -4408,6 +7228,9 @@ no
 no
 no
 no
+28674000000 no
+28674000000 no
+28674000000 no
 no
 no
 no
@@ -4418,12 +7241,6 @@ no
 no
 no
 no
-yes
-27304649216975993787383808 yes
-27304649216975993787383808 no
-27304649216975993787383808 no
-yes
-yes
 no
 no
 no
@@ -4436,6 +7253,9 @@ no
 no
 no
 yes
+21503484 yes
+21503484 no
+21503484 no
 no
 no
 no
@@ -4444,17 +7264,6 @@ no
 no
 no
 yes
-12852990294286014603067392 yes
-12852990294286014603067392 no
-12852990294286014603067392 no
-no
-no
-no
-no
-no
-no
-no
-no
 no
 no
 no
@@ -4462,55 +7271,23 @@ no
 no
 yes
 no
-yes
 no
 no
 no
-yes
 no
-yes
-47837867619374685367566336 yes
-47837867619374685367566336 no
-47837867619374685367566336 no
-yes
-yes
 no
 no
 yes
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
+1084608 yes
+1084608 no
+1084608 no
 yes
-12834894038349705532932096 yes
-12834894038349705532932096 no
-12834894038349705532932096 no
-no
-no
-no
-no
 yes
-no
 no
 no
 no
 no
 no
-no
-yes
-no
 yes
 no
 no
@@ -4518,23 +7295,6 @@ no
 no
 no
 yes
-8687520 yes
-8687520 no
-8687520 no
-yes
-yes
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
 no
 no
 no
@@ -4543,9 +7303,9 @@ no
 no
 no
 yes
-4067507068252956131328000000 yes
-4067507068252956131328000000 no
-4067507068252956131328000000 no
+5050656 yes
+5050656 no
+5050656 no
 no
 no
 no
@@ -4557,56 +7317,20 @@ no
 no
 no
 no
-no
-no
-no
-no
 yes
 no
 yes
-no
 no
 no
 yes
-4464000 yes
-4464000 no
-4464000 no
-yes
-yes
-no
-no
-no
-no
 no
 no
-no
-no
-no
 yes
-no
-no
-no
-no
-no
-no
-no
-no
 no
 yes
-4704000000 yes
-4704000000 no
-4704000000 no
-yes
-yes
-no
-no
-no
-no
-no
-no
-no
-no
-no
+341220 yes
+341220 no
+341220 no
 no
 no
 no
@@ -4617,30 +7341,16 @@ no
 no
 no
 no
-yes
-2529270000 yes
-2529270000 no
-2529270000 no
-no
-no
-no
-no
 no
 no
 no
-yes
-no
-no
 no
-yes
 no
-yes
 no
 no
 no
 no
 no
-yes
 no
 yes
 4626000000 yes
@@ -4651,6 +7361,326 @@ no
 no
 no
 no
+no
+no
+no
+no
+no
+no
+yes
+no
+no
+no
+no
+no
+no
+no
+no
+no
+yes
+2115252 yes
+2115252 no
+2115252 no
+no
+no
+no
+no
+no
+yes
+no
+no
+no
+yes
+no
+no
+no
+no
+no
+no
+no
+yes
+no
+yes
+no
+yes
+432000000 yes
+432000000 no
+432000000 no
+yes
+yes
+no
+no
+no
+yes
+no
+no
+no
+no
+no
+no
+no
+yes
+no
+no
+no
+yes
+no
+no
+no
+yes
+58347420 yes
+58347420 no
+58347420 no
+yes
+yes
+no
+no
+no
+no
+no
+yes
+no
+yes
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+yes
+94604237662483877719965696 yes
+94604237662483877719965696 no
+94604237662483877719965696 no
+no
+yes
+no
+no
+no
+no
+no
+no
+no
+yes
+no
+yes
+no
+no
+no
+yes
+no
+no
+no
+no
+no
+yes
+22835196 yes
+22835196 no
+22835196 no
+yes
+yes
+no
+no
+yes
+no
+no
+no
+no
+yes
+no
+yes
+no
+no
+no
+no
+no
+no
+no
+no
+no
+yes
+2679012 yes
+2679012 no
+2679012 no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+yes
+753303415845091898095042560 yes
+753303415845091898095042560 no
+753303415845091898095042560 no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+yes
+no
+yes
+no
+no
+no
+no
+no
+yes
+791712 yes
+791712 no
+791712 no
+no
+no
+no
+no
+no
+yes
+no
+no
+no
+yes
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+yes
+21623616 yes
+21623616 no
+21623616 no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+yes
+55264320 yes
+55264320 no
+55264320 no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+yes
+13251882688135909947211776 yes
+13251882688135909947211776 no
+13251882688135909947211776 no
+no
+no
+no
+no
+no
+yes
+no
+no
+no
+yes
+no
+no
+no
+no
+no
+yes
+no
+yes
+no
+no
+no
+yes
+1946880 yes
+1946880 no
+1946880 no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+yes
+906360 yes
+906360 no
+906360 no
+yes
 yes
 no
 no
@@ -4667,135 +7697,15 @@ no
 no
 no
 no
-yes
-23189166 yes
-23189166 no
-23189166 no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-yes
-204193503405804972599672832 yes
-204193503405804972599672832 no
-204193503405804972599672832 no
-yes
-yes
-no
-no
-yes
-yes
-no
 no
 no
 yes
 no
 yes
+2290680 yes
+2290680 no
+2290680 no
 no
-no
-no
-no
-no
-no
-no
-no
-no
-yes
-6886992 yes
-6886992 no
-6886992 no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-yes
-no
-no
-no
-yes
-no
-yes
-no
-yes
-no
-no
-no
-yes
-524101200 yes
-524101200 no
-524101200 no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-yes
-no
-no
-no
-yes
-21435762249693078812098560 yes
-21435762249693078812098560 no
-21435762249693078812098560 no
-yes
-yes
-no
-no
-yes
-yes
-no
-yes
-no
-yes
-no
-yes
-no
-yes
-no
-yes
-no
-yes
-no
-yes
-no
-yes
-8093052 yes
-8093052 no
-8093052 no
-yes
 yes
 no
 no
@@ -4817,20 +7727,169 @@ no
 no
 no
 yes
-8883000 yes
-8883000 no
-8883000 no
+102086901141567125399273472 yes
+102086901141567125399273472 no
+102086901141567125399273472 no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+yes
+787050 yes
+787050 no
+787050 no
+no
+no
+no
+no
+no
+no
+no
+yes
+yes
+no
+no
+no
+no
 yes
 yes
 no
 no
 yes
+no
+no
+no
+no
+10477212 no
+10477212 no
+10477212 no
+no
+no
+no
+no
+no
+yes
+no
+yes
+no
+no
+no
 yes
 no
 yes
 no
 yes
 no
+no
+no
+no
+no
+yes
+4069116 yes
+4069116 no
+4069116 no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+yes
+23724357553197854333337600000 yes
+23724357553197854333337600000 no
+23724357553197854333337600000 no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+yes
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+yes
+4626000000 yes
+4626000000 no
+4626000000 no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+yes
+no
+no
+no
+yes
+no
+no
+no
+no
+no
+yes
+34992000000 yes
+34992000000 no
+34992000000 no
+no
+no
+no
+no
+no
+yes
+no
+yes
+no
+no
+no
 yes
 no
 no
@@ -4842,9 +7901,9 @@ no
 no
 no
 yes
-72234719674523695114616832 yes
-72234719674523695114616832 no
-72234719674523695114616832 no
+21959004145343850243686400 yes
+21959004145343850243686400 no
+21959004145343850243686400 no
 no
 no
 no
@@ -4856,6 +7915,7 @@ no
 no
 no
 no
+yes
 no
 no
 no
@@ -4866,10 +7926,9 @@ no
 no
 no
 no
-no
-1770000000 no
-1770000000 no
-1770000000 no
+1302408 no
+1302408 no
+1302408 no
 no
 no
 no
@@ -4917,944 +7976,15 @@ no
 no
 no
 yes
-85220913907765966389903360 yes
-85220913907765966389903360 no
-85220913907765966389903360 no
+3498696 yes
+3498696 no
+3498696 no
 no
 no
 no
 no
 no
 no
-yes
-no
-yes
-no
-no
-no
-no
-no
-no
-no
-no
-no
-yes
-no
-yes
-4704000000 yes
-4704000000 no
-4704000000 no
-no
-no
-no
-no
-no
-no
-no
-yes
-no
-yes
-no
-yes
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-441000000 no
-441000000 no
-441000000 no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-yes
-no
-no
-no
-yes
-no
-no
-no
-yes
-no
-no
-no
-yes
-4449456 yes
-4449456 no
-4449456 no
-yes
-yes
-no
-no
-yes
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-yes
-34992000000 yes
-34992000000 no
-34992000000 no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-yes
-no
-no
-no
-no
-no
-yes
-43386742061364865400832000000 yes
-43386742061364865400832000000 no
-43386742061364865400832000000 no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-yes
-no
-no
-no
-no
-no
-no
-no
-yes
-no
-yes
-no
-yes
-25624796467903633469472768 yes
-25624796467903633469472768 no
-25624796467903633469472768 no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-yes
-no
-no
-no
-yes
-no
-yes
-8221824 yes
-8221824 no
-8221824 no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-21152 no
-21152 no
-21152 no
-no
-no
-no
-no
-no
-no
-no
-yes
-no
-no
-no
-yes
-no
-no
-no
-no
-no
-no
-no
-no
-no
-yes
-1980000000 yes
-1980000000 no
-1980000000 no
-no
-no
-no
-no
-no
-yes
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-5286120 no
-5286120 no
-5286120 no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-yes
-2556720 yes
-2556720 no
-2556720 no
-no
-no
-no
-no
-no
-no
-no
-yes
-no
-no
-no
-no
-no
-no
-no
-no
-no
-yes
-no
-no
-no
-yes
-14119056 yes
-14119056 no
-14119056 no
-yes
-yes
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-yes
-no
-yes
-no
-no
-no
-no
-no
-yes
-184586901851716859216265216 yes
-184586901851716859216265216 no
-184586901851716859216265216 no
-no
-yes
-no
-no
-no
-no
-no
-no
-no
-no
-no
-yes
-no
-no
-no
-no
-no
-yes
-no
-no
-no
-yes
-2559360 yes
-2559360 no
-2559360 no
-yes
-yes
-no
-no
-no
-yes
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-yes
-49745568 yes
-49745568 no
-49745568 no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-yes
-424800000 yes
-424800000 no
-424800000 no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-yes
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-yes
-2202960 yes
-2202960 no
-2202960 no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-yes
-33575808 yes
-33575808 no
-33575808 no
-no
-no
-no
-no
-no
-no
-no
-yes
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-yes
-1751544 yes
-1751544 no
-1751544 no
-yes
-yes
-no
-no
-no
-no
-no
-no
-no
-yes
-no
-no
-no
-no
-no
-yes
-no
-yes
-no
-no
-no
-yes
-72602292 yes
-72602292 no
-72602292 no
-yes
-yes
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-yes
-no
-no
-no
-no
-no
-no
-no
-yes
-8989464 yes
-8989464 no
-8989464 no
-yes
-yes
-no
-no
-no
-no
-no
-yes
-no
-no
-no
-yes
-no
-no
-no
-yes
-no
-yes
-no
-no
-no
-yes
-34992000000 yes
-34992000000 no
-34992000000 no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-yes
-42667319042490192887808000000 yes
-42667319042490192887808000000 no
-42667319042490192887808000000 no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-yes
-573930000 yes
-573930000 no
-573930000 no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-yes
-4704000000 yes
-4704000000 no
-4704000000 no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-yes
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-yes
-5112150 yes
-5112150 no
-5112150 no
-yes
-yes
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-9740526506961223087554560000 no
-9740526506961223087554560000 no
-9740526506961223087554560000 no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-yes
-4345344 yes
-4345344 no
-4345344 no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-yes
-1947030000 yes
-1947030000 no
-1947030000 no
-no
-no
-no
-no
-no
-yes
-no
-no
-no
-no
-no
-no
-no
-yes
-no
-no
-no
-no
-no
-yes
-no
-yes
-4704000000 yes
-4704000000 no
-4704000000 no
-no
-no
-no
-no
-no
-no
-no
-yes
-no
-no
-no
-yes
-no
-no
-no
-yes
-no
-no
-no
-yes
-no
-yes
-24598098 yes
-24598098 no
-24598098 no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-yes
-no
-yes
-no
-no
-no
-yes
-no
-no
-no
-no
-no
-yes
-43386742061364865400832000000 yes
-43386742061364865400832000000 no
-43386742061364865400832000000 no
-yes
-yes
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-yes
-46777991491875629369917440 yes
-46777991491875629369917440 no
-46777991491875629369917440 no
-yes
-yes
-no
-no
-yes
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-yes
-no
-no
-no
-no
-no
-yes
-7534524 yes
-7534524 no
-7534524 no
-no
-no
-no
-no
-no
-no
-no
-yes
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-1021020 no
-1021020 no
-1021020 no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-yes
-85834360381937177528893440 yes
-85834360381937177528893440 no
-85834360381937177528893440 no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-yes
-no
-no
-no
-yes
-no
-no
-no
-no
-2600640 no
-2600640 no
-2600640 no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
 no
 no
 no
@@ -5866,300 +7996,7 @@ no
 no
 no
 no
-11095290 no
-11095290 no
-11095290 no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-yes
-41333176724103223276732416 yes
-41333176724103223276732416 no
-41333176724103223276732416 no
-yes
-yes
-no
-no
-yes
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-yes
-no
-no
-no
-no
-no
-yes
-2593656 yes
-2593656 no
-2593656 no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-yes
-3263400 yes
-3263400 no
-3263400 no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-yes
-no
-no
-no
-no
-no
-no
-no
-no
-no
-yes
-7859466 yes
-7859466 no
-7859466 no
-yes
-yes
-no
-no
-no
-no
-no
-no
-no
-no
-no
-yes
-no
-no
-no
-no
-no
-yes
-no
-no
-no
-yes
-16052400 yes
-16052400 no
-16052400 no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-yes
-no
-no
-no
-yes
-no
-no
-no
-yes
-301847043203905260330418176 yes
-301847043203905260330418176 no
-301847043203905260330418176 no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-yes
-no
-no
-no
-no
-no
-no
-no
-no
-no
-yes
-16781352 yes
-16781352 no
-16781352 no
-yes
-yes
-no
-no
-no
-no
-no
-yes
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-yes
-34992000000 yes
-34992000000 no
-34992000000 no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-yes
-3280122 yes
-3280122 no
-3280122 no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-yes
-4815360 yes
-4815360 no
-4815360 no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-yes
-no
-no
-no
-no
-no
-no
-no
-yes
-no
-yes
-48396672 yes
-48396672 no
-48396672 no
 yes
-yes
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-yes
-no
-no
 no
 no
 no
@@ -6189,34 +8026,10 @@ no
 no
 no
 yes
-63172867328778320140566528 yes
-63172867328778320140566528 no
-63172867328778320140566528 no
+34992000000 yes
+34992000000 no
+34992000000 no
 no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-yes
-no
-yes
-21419808 yes
-21419808 no
-21419808 no
 no
 no
 no
@@ -6238,14 +8051,15 @@ no
 no
 no
 yes
-34408800000 yes
-34408800000 no
-34408800000 no
+3999908974594847479431168000 yes
+3999908974594847479431168000 no
+3999908974594847479431168000 no
 no
 no
 no
 no
 no
+yes
 no
 no
 no
@@ -6262,33 +8076,9 @@ no
 no
 no
 yes
-34375360007405159760003072 yes
-34375360007405159760003072 no
-34375360007405159760003072 no
-no
-no
-no
-no
-no
-no
-no
-no
-yes
-no
-yes
-no
-yes
-no
-no
-no
-yes
-no
-yes
-no
-yes
-43386742061364865400832000000 yes
-43386742061364865400832000000 no
-43386742061364865400832000000 no
+34992000000 yes
+34992000000 no
+34992000000 no
 no
 no
 no
@@ -6311,16 +8101,10 @@ no
 no
 no
 yes
-2398848 yes
-2398848 no
-2398848 no
+12520980 yes
+12520980 no
+12520980 no
 yes
-yes
-no
-no
-no
-no
-no
 yes
 no
 no
@@ -6336,59 +8120,15 @@ no
 yes
 no
 yes
-14088432 yes
-14088432 no
-14088432 no
-yes
-yes
-no
-no
-no
-no
-no
-no
 no
 no
 no
 yes
 no
-no
-no
-no
-no
-no
-no
-no
-no
 yes
-9478476 yes
-9478476 no
-9478476 no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-yes
-19425600 yes
-19425600 no
-19425600 no
+1471824 yes
+1471824 no
+1471824 no
 yes
 yes
 no
@@ -6411,64 +8151,11 @@ no
 no
 no
 yes
-523224 yes
-523224 no
-523224 no
-no
-no
-no
-no
-no
-no
-no
+63189318 yes
+63189318 no
+63189318 no
 yes
-no
-no
-no
 yes
-no
-no
-no
-yes
-no
-no
-no
-yes
-no
-yes
-424800000 yes
-424800000 no
-424800000 no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-yes
-no
-yes
-no
-no
-no
-yes
-no
-yes
-no
-yes
-286965000 yes
-286965000 no
-286965000 no
-no
-no
-no
-no
-no
 no
 no
 yes
@@ -6485,35 +8172,27 @@ no
 no
 no
 no
+no
 yes
-515416542 yes
-515416542 no
-515416542 no
 no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
-no
+yes
+28168800 yes
+28168800 no
+28168800 no
+yes
+yes
 no
 no
 no
 yes
-11878110 yes
-11878110 no
-11878110 no
+no
+no
+no
+yes
+no
+yes
+no
+yes
 no
 no
 no
@@ -6521,6 +8200,12 @@ no
 no
 no
 no
+yes
+3860292 yes
+3860292 no
+3860292 no
+yes
+yes
 no
 no
 no
@@ -6535,9 +8220,19 @@ no
 no
 no
 yes
-9996168 yes
-9996168 no
-9996168 no
+no
+no
+no
+no
+no
+yes
+932640 yes
+932640 no
+932640 no
+yes
+yes
+no
+no
 no
 no
 no
@@ -6555,14 +8250,10 @@ yes
 no
 no
 no
-no
-no
-no
-no
 yes
-424800000 yes
-424800000 no
-424800000 no
+16266375817685230034092032 yes
+16266375817685230034092032 no
+16266375817685230034092032 no
 no
 no
 no
@@ -6570,7 +8261,7 @@ no
 no
 yes
 no
-no
+yes
 no
 no
 no
@@ -6578,9 +8269,9 @@ no
 no
 yes
 no
+yes
 no
-no
-no
+yes
 no
 no
 no
@@ -6608,25 +8299,24 @@ no
 no
 no
 no
-no
 yes
 424800000 yes
 424800000 no
 424800000 no
+no
+no
+no
+no
+no
+no
+no
+no
+no
 yes
-yes
-no
 no
 yes
 no
-no
-no
-no
-no
-no
-no
-no
-no
+yes
 no
 no
 no
@@ -6660,9 +8350,9 @@ no
 no
 no
 yes
-1571328 yes
-1571328 no
-1571328 no
+36438222503679951498117120 yes
+36438222503679951498117120 no
+36438222503679951498117120 no
 yes
 yes
 no
@@ -6670,6 +8360,157 @@ no
 no
 no
 no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+yes
+no
+yes
+no
+yes
+2579250 yes
+2579250 no
+2579250 no
+no
+yes
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+yes
+432000000 yes
+432000000 no
+432000000 no
+no
+no
+no
+no
+no
+yes
+no
+yes
+no
+no
+no
+yes
+no
+yes
+no
+no
+no
+yes
+no
+yes
+no
+no
+6528210493965441769144320 no
+6528210493965441769144320 no
+6528210493965441769144320 no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+yes
+3615456 yes
+3615456 no
+3615456 no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+yes
+5460084 yes
+5460084 no
+5460084 no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+yes
+no
+yes
+no
+yes
+no
+no
+no
+no
+no
+no
+no
+yes
+18262276632972456099840000000 yes
+18262276632972456099840000000 no
+18262276632972456099840000000 no
+no
+no
+no
+no
+no
+no
+no
+no
 yes
 no
 no
@@ -6677,6 +8518,303 @@ no
 no
 no
 yes
+no
+no
+no
+no
+no
+yes
+1264635000 yes
+1264635000 no
+1264635000 no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+yes
+no
+no
+no
+no
+no
+no
+no
+yes
+515416542 yes
+515416542 no
+515416542 no
+no
+no
+no
+no
+no
+yes
+no
+no
+no
+yes
+no
+yes
+no
+yes
+no
+no
+no
+no
+no
+no
+no
+yes
+48815940 yes
+48815940 no
+48815940 no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+yes
+14973090 yes
+14973090 no
+14973090 no
+yes
+yes
+no
+no
+no
+yes
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+yes
+17937468 yes
+17937468 no
+17937468 no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+yes
+no
+no
+no
+no
+no
+no
+yes
+424800000 yes
+424800000 no
+424800000 no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+yes
+42667319042490192887808000000 yes
+42667319042490192887808000000 no
+42667319042490192887808000000 no
+yes
+yes
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+yes
+51228288 yes
+51228288 no
+51228288 no
+yes
+yes
+no
+no
+yes
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+yes
+1286100000 yes
+1286100000 no
+1286100000 no
+no
+no
+no
+no
+no
+no
+yes
+no
+no
+no
+no
+no
+no
+yes
+no
+no
+no
+no
+no
+yes
+no
+yes
+34408800000 yes
+34408800000 no
+34408800000 no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+65235526910868301073612800 no
+65235526910868301073612800 no
+65235526910868301073612800 no
+no
+no
+no
+no
+no
+no
+yes
+no
+no
+no
+no
+no
+no
+no
+no
+no
+yes
+no
+no
+no
+yes
+14441144278567964739895296 yes
+14441144278567964739895296 no
+14441144278567964739895296 no
+yes
+yes
+no
+no
+no
+yes
+no
+no
+no
+no
+no
+no
+no
+no
 no
 no
 no
@@ -6688,6 +8826,55 @@ yes
 4704000000 yes
 4704000000 no
 4704000000 no
+no
+no
+no
+no
+yes
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+yes
+34992000000 yes
+34992000000 no
+34992000000 no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+yes
+3515400 yes
+3515400 no
+3515400 no
 yes
 yes
 no
@@ -6710,9 +8897,111 @@ no
 no
 no
 yes
-8863291592535965360455680 yes
-8863291592535965360455680 no
-8863291592535965360455680 no
+2313076826 yes
+2313076826 no
+2313076826 no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+yes
+1980000000 yes
+1980000000 no
+1980000000 no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+yes
+282208500 yes
+282208500 no
+282208500 no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+yes
+no
+no
+no
+no
+no
+yes
+no
+yes
+no
+yes
+2564268 yes
+2564268 no
+2564268 no
+yes
+yes
+no
+no
+yes
+no
+no
+no
+no
+no
+no
+no
+no
+yes
+no
+no
+no
+yes
+no
+yes
+no
+yes
+2572200000 yes
+2572200000 no
+2572200000 no
+no
+no
 no
 no
 no
@@ -6728,6 +9017,129 @@ no
 no
 yes
 no
+no
+no
+no
+no
+yes
+17958182056917354141450240000 yes
+17958182056917354141450240000 no
+17958182056917354141450240000 no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+yes
+9820416 yes
+9820416 no
+9820416 no
+yes
+yes
+no
+no
+no
+no
+no
+yes
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+yes
+6184794 yes
+6184794 no
+6184794 no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+yes
+38490238314439402019880960 yes
+38490238314439402019880960 no
+38490238314439402019880960 no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+yes
+4665258 yes
+4665258 no
+4665258 no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+yes
+no
+no
+no
+no
+no
 yes
 no
 no
@@ -6735,10 +9147,335 @@ no
 yes
 no
 yes
-1184400 yes
-1184400 no
-1184400 no
+8462232 yes
+8462232 no
+8462232 no
 yes
+yes
+no
+no
+no
+yes
+no
+yes
+no
+yes
+no
+yes
+no
+yes
+no
+no
+no
+no
+no
+no
+no
+yes
+944640 yes
+944640 no
+944640 no
+yes
+yes
+no
+no
+no
+no
+no
+no
+no
+no
+no
+yes
+no
+no
+no
+yes
+no
+yes
+no
+no
+no
+yes
+6643962 yes
+6643962 no
+6643962 no
+yes
+yes
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+yes
+2572200000 yes
+2572200000 no
+2572200000 no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+yes
+59337984 yes
+59337984 no
+59337984 no
+yes
+yes
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+424832000 no
+424832000 no
+424832000 no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+yes
+no
+yes
+no
+no
+no
+no
+no
+no
+no
+no
+103129458 no
+103129458 no
+103129458 no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+yes
+11016000 yes
+11016000 no
+11016000 no
+no
+yes
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+yes
+17537264250643449592676352 yes
+17537264250643449592676352 no
+17537264250643449592676352 no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+yes
+9051072 yes
+9051072 no
+9051072 no
+yes
+yes
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+yes
+2313076826 yes
+2313076826 no
+2313076826 no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+yes
+4626000000 yes
+4626000000 no
+4626000000 no
+no
+no
+no
+no
+no
+no
+no
+yes
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+no
+yes
+2529270000 yes
+2529270000 no
+2529270000 no
+no
+no
+no
+no
+no
+yes
+no
+no
+no
+no
+no
+yes
+no
+yes
+no
+no
+no
+yes
+no
+no
+no
+yes
+22264170 yes
+22264170 no
+22264170 no
+no
 yes
 no
 no

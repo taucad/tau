@@ -109,7 +109,7 @@ pub use rev_zero_analysis as analysis;
 pub use adjust::*;
 pub use asking::*;
 pub use briefs::*;
-pub use claims::{CheckedClaim, Claim, ClaimAnswer, ClaimKind, ClaimRegion, ClaimsAsked, ClaimsOutcome, ClaimsTold, claims_asked, claims_told};
+pub use claims::{CheckedClaim, Claim, ClaimAnswer, ClaimKind, ClaimRegion, ClaimsAsked, ClaimsOutcome, ClaimsTold, ExactClaim, claims_asked, claims_told};
 pub use command::*;
 pub use engine::*;
 pub use features::*;

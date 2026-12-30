@@ -6,7 +6,7 @@
 //! Nothing here decides: what several answers come to together is proved in `outcome.rs`, and this puts it into words.
 
 use super::outcome::{ClaimsOutcome, Verdict, outcome};
-use super::{CheckedClaim, ClaimAnswer, ClaimKind, ClaimRegion};
+use super::{CheckedClaim, ClaimAnswer, ClaimKind, ClaimRegion, ExactClaim};
 use crate::adjust::plain_name;
 use crate::names::written_number;
 
@@ -98,7 +98,30 @@ fn told(one: &CheckedClaim, to_agent: bool) -> String {
         }
         ClaimAnswer::Open { reason } => format!("It says that {claimed}. {}.", reason.trim_end_matches('.')),
     };
-    format!("{word}: {name}{} {rest}", if name.ends_with(['.', '!', '?']) { "" } else { "." })
+    let exact = one.exact.as_ref().map(|exact| format!(" {}", exactly(one, exact))).unwrap_or_default();
+    format!("{word}: {name}{} {rest}{exact}", if name.ends_with(['.', '!', '?']) { "" } else { "." })
+}
+
+/// What is known of the exact shape. The answer before it is about the triangles, which are what is shown and printed.
+fn exactly(one: &CheckedClaim, exact: &ExactClaim) -> String {
+    match exact {
+        ExactClaim::Within { by } => {
+            // Never less than it is.
+            let by = written_number((by * 1e4).ceil() / 1e4);
+            if one.claim.kind == ClaimKind::Within {
+                format!("Its exact shape reaches no more than {by} mm beyond that.")
+            } else if matches!(one.answer, ClaimAnswer::Broken { .. }) {
+                format!("That is only its triangles: for its exact shape the claim is proved, but for the outer {by} mm of that place.")
+            } else {
+                format!("The same is proved of its exact shape, but for the outer {by} mm of that place.")
+            }
+        }
+        ExactClaim::Volume { least, most } => {
+            let [least, most] = [((least * 1e3).floor() / 1e3), (most * 1e3).ceil() / 1e3].map(written_number);
+            format!("Its exact shape has between {least} and {most} mm³.")
+        }
+        ExactClaim::Unknown { reason } => format!("Of its exact shape it is not known: {reason}."),
+    }
 }
 
 fn listed(items: &[String]) -> String {

@@ -15,9 +15,10 @@ use crate::engine::{EngineError, ExportFormat, Finish};
 use crate::contact::{self, Closeness, Faces, Looked, Together};
 use crate::inspect::{self, CONTACT, Depth, LoosePart, MAXIMUM_TRIANGLES, Measured, Place, Surface};
 use crate::protocol::SURE;
+use crate::claims::exactly::Skin;
 use crate::faces;
 use crate::kernel::{
-    Identity, Input, Kernel, KeyHasher, Part, Plan, Recipe, Region, Shape, ShapeKey, Stop, no_exact_surfaces,
+    ExactShape, Identity, Input, Kernel, KeyHasher, Part, Plan, Recipe, Region, Shape, ShapeKey, Stop, no_exact_surfaces,
     no_flat_pattern,
 };
 use crate::materials::{self, MadeOf};
@@ -133,7 +134,7 @@ pub fn skin_stray(mesh: &replicad::Mesh) -> Vec<FaceStray> {
 /// Between which two numbers the volume of the exact part lies, in cubic millimetres, or None when that is not known. The part has to
 /// be one closed solid, meshed with its edges (D521).
 pub fn exact_volume(mesh: &replicad::Mesh) -> Option<[f64; 2]> {
-    faces::volume(&mesh.points, &mesh.triangles, &mesh.faces, &skin_stray(mesh))
+    faces::volume(&faces::known(&mesh.points, &mesh.triangles, &mesh.faces, &skin_stray(mesh))?)
 }
 
 fn exact_surface(surface: &replicad::ExactSurface) -> Option<faces::find::Surface> {
@@ -410,6 +411,31 @@ impl Kernel for Replicad {
         let shapes: Vec<_> = model.parts.iter().map(|part| &part.shape).collect();
         let Mesh { verts, tris } = mesh(&self.engine, &shapes, CHECKED, stop)?.welded(CONTACT);
         Ok(measured.fused(loose, &Surface { verts, tris }, depth))
+    }
+
+    fn exact(&self, input: &Input<'_>, look: &mut dyn FnMut(&Skin) -> bool, stop: &Stop) -> Result<ExactShape, EngineError> {
+        let (model, _) = self.run(input, stop)?;
+        let shapes: Vec<_> = model.parts.iter().map(|part| &part.shape).collect();
+        let mut is_seen = false;
+        // Each eight times as near as the last.
+        for finer in [1.0, 8.0, 64.0] {
+            let (stray, turn) = (CHECKED.stray / finer, CHECKED.turn / f64::sqrt(finer));
+            let mesh = self.engine.mesh_with_edges(&shapes, stray, turn, &|| stop.check().is_err()).map_err(failed)?;
+            let far = skin_stray(&mesh);
+            if far.contains(&FaceStray::FreeForm) {
+                return Ok(ExactShape::Unknown("some of its faces are free-form"));
+            }
+            if mesh.triangles.len() > MAXIMUM_TRIANGLES {
+                break;
+            }
+            let Some(triangles) = faces::known(&mesh.points, &mesh.triangles, &mesh.faces, &far) else { continue };
+            is_seen = true;
+            // The next mesh has several times as many.
+            if look(&Skin { volume: faces::volume(&triangles), triangles }) || mesh.triangles.len() > MAXIMUM_TRIANGLES / 4 {
+                break;
+            }
+        }
+        Ok(if is_seen { ExactShape::Seen } else { ExactShape::Unknown("nothing shows how far some of its faces are from their triangles") })
     }
 
     fn trim(&self, bytes: usize) {

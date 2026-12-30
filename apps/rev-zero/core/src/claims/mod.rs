@@ -9,6 +9,7 @@
 mod asked;
 mod between;
 pub(crate) mod bounds;
+pub(crate) mod exactly;
 pub(crate) mod form;
 mod gap;
 mod outcome;
@@ -83,6 +84,17 @@ pub enum ClaimAnswer {
     Open { reason: String },
 }
 
+/// What is proved of the exact shape, where the triangles of a model were made for one.
+#[derive(uniffi::Enum, Clone, Debug, PartialEq)]
+pub enum ExactClaim {
+    /// The claim holds for it too, but for this many millimetres at the border of the region.
+    Within { by: f64 },
+    /// Its volume lies between the two, in cubic millimetres.
+    Volume { least: f64, most: f64 },
+    /// Nothing, and why.
+    Unknown { reason: String },
+}
+
 #[derive(uniffi::Record, Clone, Debug, PartialEq)]
 pub struct CheckedClaim {
     pub claim: Claim,
@@ -94,6 +106,8 @@ pub struct CheckedClaim {
     /// What the numbers of the region are with the sliders as they stand, in the order of [`ClaimRegion::numbers`]. Empty when
     /// one of them is not a number.
     pub numbers: Vec<f64>,
+    /// None when the model has no other shape than its triangles or its formula, or the claim says nothing of it.
+    pub exact: Option<ExactClaim>,
 }
 
 /// A slider that is left open.
@@ -251,7 +265,7 @@ pub(crate) fn check_solid(
             Ok(Found::Open) => ClaimAnswer::Open { reason: "It is too close to call".to_owned() },
             Err(reason) => ClaimAnswer::Open { reason },
         };
-        CheckedClaim { claim: claim.clone(), answer, sliders: Vec::new(), pieces: pieces as u64, numbers: Vec::new() }
+        CheckedClaim { claim: claim.clone(), answer, sliders: Vec::new(), pieces: pieces as u64, numbers: Vec::new(), exact: None }
     });
     checked.collect()
 }
@@ -324,6 +338,7 @@ pub(crate) fn check(
                 sliders: sliders.iter().map(|slider| slider.name.clone()).collect(),
                 pieces,
                 numbers: Vec::new(),
+                exact: None,
             }
         })
         .collect()

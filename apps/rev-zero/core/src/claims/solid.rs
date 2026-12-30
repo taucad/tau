@@ -12,7 +12,7 @@ use crate::kernel::Stop;
 
 /// Points of a model are welded and written to about a millionth of a millimetre. A region gives way by this many ticks, so that
 /// what touches may touch.
-const GIVE: i64 = 4;
+pub(super) const GIVE: i64 = 4;
 /// Triangles in the way that are looked at for the worst place.
 const MOST_IN_THE_WAY: usize = 4_000;
 /// Places that are tried for a counterexample.
@@ -86,13 +86,13 @@ pub(super) fn nearest(p: V, [a, b, c]: [V; 3]) -> V {
 
 /// A region in ticks, and the hole in it.
 #[derive(Clone, Copy)]
-struct Room {
-    zone: Zone,
-    hole: Option<i64>,
+pub(super) struct Room {
+    pub zone: Zone,
+    pub hole: Option<i64>,
 }
 
 impl Room {
-    fn new(region: &ClaimRegion, n: &[f64], grows: i64) -> Result<Self, String> {
+    pub fn new(region: &ClaimRegion, n: &[f64], grows: i64) -> Result<Self, String> {
         let far = "It is too far from the middle to be checked".to_owned();
         if n.iter().any(|x| !x.is_finite() || (x * TICKS).abs() >= FAR as f64) {
             return Err(far);
@@ -420,6 +420,19 @@ pub(crate) fn decide(mesh: &Mesh, kind: ClaimKind, region: &ClaimRegion, numbers
         }
     }
     Ok(Found::Open)
+}
+
+/// Planes and rays that show a region to be full, or free, with each triangle's own number to spare. None when one is in the way.
+pub(super) fn evidence(mesh: &Mesh, room: &Room, is_full: bool, far: &[i64]) -> Option<Evidence> {
+    let plane = |(face, e): (&[u32; 3], &i64)| Room { zone: room.zone.grown(*e)?, hole: room.hole.map(|hole| hole - e) }.plane(mesh.corners_of(*face)).ok();
+    let planes = mesh.faces.iter().zip(far).map(plane).collect::<Option<Vec<_>>>()?;
+    let (points, half) = match room.hole {
+        None => (room.samples(), 0),
+        Some(hole) => room.ring(hole)?,
+    };
+    let mut rays = points.into_iter().filter_map(|p| ray(mesh, p).filter(|(_, winds)| (*winds > 0) == is_full).map(|(way, _)| (p, way)));
+    let rays = if room.hole.is_none() { rays.next().into_iter().collect() } else { rays.collect() };
+    Some(Evidence { planes, rays, half })
 }
 
 /// Check that a closed mesh has a volume between the two, in cubic millimetres.

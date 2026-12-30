@@ -77,7 +77,7 @@ struct ModelChooser: View {
                         .listRowInsets(EdgeInsets())
                     } footer: {
                         // Offline since the app was installed.
-                        if app.models.models.isEmpty { Text("Tau’s models appear when you are online.") }
+                        if app.models.models.isEmpty { Text("Tau’s models appear when you are online.").footnote() }
                     }
                 }
                 ModelRows(scope: scope, models: scope.models.filter { $0.recommended == true || $0.id == inUse }, done: done)
@@ -207,7 +207,7 @@ private struct EffortChooser: View {
                     .accessibilityAddTraits(level == scope.effort ? .isSelected : [])
                 }
             } footer: {
-                Text("Higher effort means more thorough answers, but takes longer and uses your limits faster." + (isAutomatic ? " Until you pick another level, Auto asks for less when the work is quick." : ""))
+                Text("Higher effort means more thorough answers, but takes longer and uses your limits faster." + (isAutomatic ? " Until you pick another level, Auto asks for less when the work is quick." : "")).footnote()
             }
         }
         .choices("Effort")
@@ -341,7 +341,7 @@ struct TeamPage: View {
 
     var body: some View {
         List { // NATIVE
-            Section { TeamRows(choice: $choice, done: done) } footer: { TeamNote() }
+            Section { TeamRows(choice: $choice, done: done) } footer: { TeamNote().footnote() }
         }
         .page("Team")
     }

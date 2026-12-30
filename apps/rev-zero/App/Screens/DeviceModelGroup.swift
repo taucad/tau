@@ -30,7 +30,7 @@ struct DeviceModelGroup: View {
         } header: {
             Text("On this device").systemWords(on: .page, as: .detail)
         } footer: {
-            Text(DeviceModelsPage.about).systemWords(on: .page, as: .detail)
+            Text(DeviceModelsPage.about).footnote()
         }
     }
 

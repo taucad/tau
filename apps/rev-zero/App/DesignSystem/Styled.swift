@@ -168,20 +168,26 @@ extension TextSize {
 }
 
 extension View {
-    /// The size of what the system draws in here: that of our own words on such a surface, or of those with another role. A
-    /// phone's lists and forms have that size by themselves. A Mac's list gives its rows a font of its own, so there it
-    /// stands on each row and not on the list.
+    /// The size of what the system draws in a row or a heading of a list: that of our own words on such a surface, or of
+    /// those with another role. A phone's lists have that size by themselves. A Mac's list gives its rows a font of its
+    /// own, whatever is said outside it, so this stands on each row.
     func systemWords(on surface: TextPlace, as role: TextRole = .words) -> some View {
         #if os(macOS)
-        modifier(SystemWords(surface: surface, role: role))
+        modifier(SystemWords(surface: surface, role: role, isRow: true))
         #else
         self
         #endif
     }
+
+    /// For what stands under a group of a form or a list.
+    func footnote() -> some View { systemWords(on: .page, as: .detail) }
 }
 
 #if os(macOS)
 extension View {
+    /// The same for a whole window, a column or a sheet, and so for the forms in it.
+    func systemWordsInside(on surface: TextPlace) -> some View { modifier(SystemWords(surface: surface, role: .words, isRow: false)) }
+
     /// The size of text in a window, which follows its width and what the person set. For the whole window.
     func textFits(_ width: CGFloat) -> some View { modifier(TextFits(width: width)) }
 }
@@ -189,9 +195,15 @@ extension View {
 private struct SystemWords: ViewModifier {
     let surface: TextPlace
     let role: TextRole
+    let isRow: Bool
     @Environment(\.dynamicTypeSize) private var setting
 
-    func body(content: Content) -> some View { content.font(Styles.of(role, on: surface, .usual).size.font(at: setting)) }
+    func body(content: Content) -> some View {
+        let font = Styles.of(role, on: surface, .usual).size.font(at: setting)
+        // A list takes a font that equals the one around it for none, and draws the row in its own. One with its weight said
+        // is another font to it, and looks the same.
+        content.font(isRow ? font.weight(.regular) : font)
+    }
 }
 
 private struct TextFits: ViewModifier {

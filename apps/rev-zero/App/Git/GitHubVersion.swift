@@ -17,9 +17,6 @@ nonisolated struct GitHubVersion: Sendable {
     var address: Address
     var token: Token?
 
-    /// More than the largest version that is opened, packed.
-    private static let limit = 64 << 20
-
     private static let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 20
@@ -71,38 +68,24 @@ nonisolated struct GitHubVersion: Sendable {
         let (file, response) = try await Self.session.download(for: request)
         defer { try? FileManager.default.removeItem(at: file) }
         try Self.check(response)
-        guard let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= Self.limit else { throw VersionError.TooLarge }
+        guard packedVersionFits(size: try file.resourceValues(forKeys: [.fileSizeKey]).fileSize.map(Int64.init)) else { throw VersionError.TooLarge }
         return try Data(contentsOf: file)
     }
 
     private static func check(_ response: URLResponse) throws {
-        switch (response as? HTTPURLResponse)?.statusCode {
-        case 200: break
-        case 401, 404: throw LinkError.missing
-        case 403, 429: throw LinkError.busy
-        default: throw LinkError.unreachable
+        switch githubAnswer(status: (response as? HTTPURLResponse).map { Int64($0.statusCode) }) {
+        case .whole: break
+        case .missing: throw LinkError.missing
+        case .busy: throw LinkError.busy
+        case .unreachable: throw LinkError.unreachable
         }
     }
 }
 
-nonisolated enum LinkError: LocalizedError {
-    case missing, busy, unreachable, noModel, obstructed(VersionFinding)
+typealias LinkError = LinkTrouble
 
-    var errorDescription: String? {
-        switch self {
-        case .missing: "This version is not on GitHub, or its repository is private."
-        case .busy: "GitHub has had too many requests from this network. Try again in a few minutes."
-        case .unreachable: "GitHub could not be reached. Try again."
-        case .noModel: "This project is made in a way that Rev0 cannot open yet."
-        case .obstructed(let finding):
-            switch finding.obstacle {
-            case .otherRepository: "“\(finding.path)” belongs to another repository, so this project cannot be opened from a link."
-            case .pointer: "“\(finding.path)” only points at another file, so this project cannot be opened from a link."
-            case .largeFile: "“\(finding.path)” is kept outside the project's versions, so this project cannot be opened from a link yet."
-            case .name: "A file in this project has a name that cannot be used here."
-            case .sameName: "Two files in this project have the same name but for capital letters, so it cannot be opened here."
-            case .tooMany: "This project has too many files to open from a link."
-            }
-        }
-    }
+nonisolated extension LinkTrouble: @retroactive Error {}
+
+nonisolated extension LinkTrouble: @retroactive LocalizedError {
+    public var errorDescription: String? { linkTroubleWords(trouble: self) }
 }

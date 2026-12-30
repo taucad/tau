@@ -183,6 +183,10 @@ mod verify;
 mod visit;
 mod weight;
 mod wire;
+mod signatures;
+mod excerpt;
+mod forward;
+mod grasp;
 
 // How a part is best made.
 #[path = "../../analysis/src/lighter_rules.rs"]

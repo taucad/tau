@@ -1,18 +1,40 @@
 diff --git a/dist/index.js b/dist/index.js
 --- a/dist/index.js
 +++ b/dist/index.js
-@@ -24532,7 +24532,9 @@
+@@ -33178,7 +33178,10 @@ function isAirClient(capabilities) {
+   const meta3 = asRecord(capabilities?._meta);
+   const jetbrains = asRecord(meta3[JETBRAINS_META_KEY]);
+   const air = jetbrains[AIR_META_KEY];
+-  return air !== null && typeof air === "object" && !Array.isArray(air);
++  if (air === null || typeof air !== "object" || Array.isArray(air)) return false;
++  // Tau patch: a client that asks for typed session failures alone is not AIR, so it keeps the standard reports.
++  const asked = air[AIR_EXTENSION_CAPABILITIES_KEY];
++  return !(Array.isArray(asked) && asked.length === 1 && asked[0] === AIR_SESSION_FAILURE_KEY);
+ }
+ function clientSupportsAirCapability(capabilities, capability) {
+   const meta3 = asRecord(capabilities?._meta);
+@@ -35667,7 +35670,8 @@ var AcpToolCallRenderer = class {
+    * terminal. A terminal command sends its exit in `terminal_exit`. The output goes to the chunks or to `content`.
+    */
+   commandEndRawOutput(end) {
+-    return end.terminal ? void 0 : { exit_code: end.exitCode };
++    // Tau reads a command's result from rawOutput; it has no terminal and does not collect output chunks.
++    return { formatted_output: end.output, exit_code: end.exitCode };
+   }
+   /** The whole output of a command as `content` text, for a client without a chunk channel for the command. */
+   commandEndContent(end) {
+@@ -41294,7 +41298,9 @@ ${event.details}` : event.summary;
    }
    createReasoningDeltaEvent(event) {
-     this.seenReasoningDeltaItemIds.add(event.itemId);
+     this.streamsFor(event.threadId).seenReasoningDeltaItemIds.add(event.itemId);
 -    return this.createAgentThoughtEvent(event.delta, event.itemId);
 +    return createAgentTextThoughtChunk(event.delta, event.itemId, "summaryIndex" in event ? {
 +      codex: { reasoningSummary: { index: event.summaryIndex, text: event.delta } }
 +    } : void 0);
    }
-   createPlanDeltaEvent(event) {
-     if (event.delta.length === 0) {
-@@ -24666,7 +24668,10 @@
+   createReasoningSectionBreakEvent(event) {
+     this.streamsFor(event.threadId).seenReasoningDeltaItemIds.add(event.itemId);
+@@ -41414,7 +41420,10 @@ ${event.details}` : event.summary;
      if (text.length === 0) {
        return null;
      }
@@ -22,17 +44,17 @@ diff --git a/dist/index.js b/dist/index.js
 +      codex: { reasoningSummary: { index, text: item.summary[index] } }
 +    } : void 0);
    }
-   async createCompletedPlanEvent(item, deltaText) {
-     const text = item.text.length > 0 ? item.text : deltaText;
-@@ -24929,6 +24934,7 @@
+   async createCompletedPlanEvent(item) {
+     const completed = await this.plans.completed(item.id, item.text);
+@@ -41528,6 +41537,7 @@ ${event.details}` : event.summary;
        actions: actionsOverride ?? policy.actions
      };
-     this.failuresById.set(id, failure);
+     this.failuresById.set(id, failure3);
 +    if (kind === "quota_exhausted") (this.quotaFailureIds ??= /* @__PURE__ */ new Set()).add(id);
      this.failureTurnIdById.set(id, attributeToTurn ? turnId : void 0);
      this.activeFailureIdByScope.set(scope, id);
-     this.sessionState.sessionFailure = failure;
-@@ -24991,8 +24997,24 @@
+     this.sessionState.sessionFailure = failure3;
+@@ -41593,8 +41603,24 @@ ${event.details}` : event.summary;
      const combinedTitle = `${summary} \u2014 ${details}`;
      return combinedTitle.length <= MAX_SESSION_FAILURE_TITLE_LENGTH ? [combinedTitle] : [summary, details];
    }
@@ -50,17 +72,17 @@ diff --git a/dist/index.js b/dist/index.js
 +    }
 +    return earliest;
 +  }
-   createSessionFailureMeta(failure) {
-+    const rateLimit = this.quotaFailureIds?.has(failure.id) ? this.exhaustedRateLimitReset() : void 0;
+   createSessionFailureMeta(failure3) {
++    const rateLimit = this.quotaFailureIds?.has(failure3.id) ? this.exhaustedRateLimitReset() : void 0;
      return {
 +      ...rateLimit === void 0 ? {} : { "_codex/rateLimit": rateLimit },
        [JETBRAINS_META_KEY]: {
          [AIR_META_KEY]: {
            [AIR_EXTENSION_VERSION_KEY]: AIR_EXTENSION_VERSION,
-@@ -25916,6 +25938,151 @@
+@@ -42461,6 +42487,151 @@ function cancelledResponse() {
    return { action: "cancel", content: null, _meta: null };
  }
-
+ 
 +// src/permissions/tau-persistence.ts
 +// Private Tau extension: observations of native settings, never a save receipt or permission authority.
 +var TAU_PERMISSION_PERSISTENCE = "tau/permissionPersistence";
@@ -207,83 +229,85 @@ diff --git a/dist/index.js b/dist/index.js
 +};
 +
  // src/CodexElicitationHandler.ts
- var USER_INPUT_OTHER_FIELD_SUFFIX = "__other";
- function normalizeElicitationSchema(value) {
-@@ -26015,13 +26182,15 @@
-   // The app-server handler exposes URL elicitationId, while serverRequest/resolved only exposes
-   // threadId here, so accepted URL elicitations are completed at thread scope.
-   pendingUrlElicitations = /* @__PURE__ */ new Map();
--  constructor(connection, permissionContext, clientCapabilities = null, cancellationSignal) {
-+  constructor(connection, permissionContext, clientCapabilities = null, cancellationSignal, persistenceOptions) {
+ var USER_INPUT_NOTE_FIELD_SUFFIX = "_note";
+ var USER_INPUT_OTHER_OPTION = "None of the above";
+@@ -42663,17 +42834,22 @@ var CodexElicitationHandler = class {
+   // Workaround: before requesting approval, Codex emits an item/started notification with an
+   // mcpToolCall item carrying the call id and server name. The shared permission lifecycle stores
+   // (threadId, serverName) → callId so this request can correlate to the rendered tool call item.
+-  constructor(connection, permissionContext, clientCapabilities, cancellationSignal, renderer) {
++  constructor(connection, permissionContext, clientCapabilities, cancellationSignal, renderer, persistenceOptions) {
 +    this.tauPermissionPersistence = new TauMcpPermissionPersistence(connection, clientCapabilities, cancellationSignal, persistenceOptions);
+     this.renderer = renderer;
      this.connection = connection;
      this.permissionContext = permissionContext;
      this.clientCapabilities = clientCapabilities;
      this.cancellationSignal = cancellationSignal;
    }
-   async handleNotification(notification) {
++  async handleNotification(notification) {
 +    await this.tauPermissionPersistence.handleNotification(notification);
-     switch (notification.method) {
-       case "serverRequest/resolved":
-         await this.completeUrlElicitations(notification.params.threadId);
-@@ -26033,6 +26202,7 @@
++  }
    async handleElicitation(params) {
+     const signal = subagentInteractionSignal(params.threadId, this.cancellationSignal);
      try {
        const context = this.createMcpElicitationContext(params);
 +      const persistence = await this.tauPermissionPersistence.prepare(params, context);
        if (this.shouldUseAcpElicitation(params)) {
-         const response2 = await this.connection.request(
+         const response2 = await withSubagentUserAction(params.threadId, () => this.connection.request(
            methods.client.elicitation.create,
-@@ -26055,6 +26225,9 @@
-         context,
-         () => this.permissionContext.nextStandaloneMcpToolCallId(params.serverName)
+@@ -42694,6 +42870,9 @@ var CodexElicitationHandler = class {
+         () => subagentToolCallId(params.threadId, params.serverName) ?? this.permissionContext.nextStandaloneMcpToolCallId(params.serverName),
+         this.renderer
        );
 +      if (persistence?.unsupported) {
 +        request.toolCall._meta = { ...request.toolCall._meta, [TAU_PERMISSION_PERSISTENCE]: { version: 1, support: "unsupported", reason: "unconfigured-mcp-server" } };
 +      }
-       const response = await this.connection.request(
+       const response = await withSubagentUserAction(params.threadId, () => this.connection.request(
          methods.client.session.requestPermission,
          request,
-@@ -26065,6 +26238,7 @@
+@@ -42704,6 +42883,7 @@ var CodexElicitationHandler = class {
          context.isToolApproval,
          context.persistOptions
        );
 +      this.tauPermissionPersistence.selected(persistence, result);
-       if (correlatedCallId !== void 0 && result.action === "accept") {
-         await this.connection.notify(methods.client.session.update, {
-           sessionId: params.threadId,
-@@ -28254,8 +28428,11 @@
+       if (correlatedCallId !== void 0) {
+         if (result.action === "accept") {
+           await this.connection.notify(methods.client.session.update, {
+@@ -45897,8 +46077,12 @@ var CodexAcpClient = class _CodexAcpClient {
    getMcpServerStartupVersion() {
-     return this.codexClient.getMcpServerStartupVersion();
+     return this.codexClient.mcpStartup.version();
    }
 +  async tauReadPermissionConfig(cwd) {
 +    return this.codexClient.configRead({ includeLayers: true, cwd });
 +  }
    async createSessionConfig(projectPath, additionalDirectories, mcpServers) {
 -    const sessionRoots = [projectPath, ...additionalDirectories];
++    // Tau patch: additional directories are read-only, never trusted projects or writable sandbox roots.
 +    const sessionRoots = [projectPath];
      const activeProvider = this.gatewayConfig ? {
        apiType: gatewayApiTypeFromConfig(this.gatewayConfig),
        baseUrl: this.gatewayConfig.config.base_url
-@@ -28273,7 +28450,7 @@
+@@ -45917,7 +46101,7 @@ var CodexAcpClient = class _CodexAcpClient {
          trust_level: "trusted"
        }]))
      };
 -    const configWithWorkspaceRoots = mergeSandboxWorkspaceWriteRoots(mergedConfig, additionalDirectories);
 +    const configWithWorkspaceRoots = mergedConfig;
+     const { effectiveConfig, permissionProfileMetadata } = await this.readWorkspaceConfig(projectPath, additionalDirectories);
      if (mcpServers.length === 0) {
-       return configWithWorkspaceRoots;
-     }
-@@ -28421,7 +28598,7 @@
-       input,
-       approvalPolicy: agentMode.approvalPolicy,
+       return { config: configWithWorkspaceRoots, skippedMcpServers: [], ...permissionProfileMetadata };
+@@ -46123,8 +46307,8 @@ var CodexAcpClient = class _CodexAcpClient {
        approvalsReviewer: agentMode.approvalsReviewer,
--      sandboxPolicy: addAdditionalDirectoriesToSandboxPolicy(agentMode.sandboxPolicy, additionalDirectories),
-+      sandboxPolicy: agentMode.sandboxPolicy,
+       ...permissionProfileId ? {
+         permissions: permissionProfileId,
+-        runtimeWorkspaceRoots: [cwd, ...additionalDirectories]
+-      } : { sandboxPolicy: addAdditionalDirectoriesToSandboxPolicy(agentMode.sandboxPolicy, additionalDirectories) },
++        runtimeWorkspaceRoots: [cwd]
++      } : { sandboxPolicy: agentMode.sandboxPolicy },
        summary: disableSummary ? "none" : "auto",
        effort,
        model: modelId.model,
-@@ -29769,6 +29946,7 @@
+@@ -49556,6 +49740,7 @@ var CodexCommands = class {
      }
      for (const entry of skillsEntries) {
        for (const skill of entry.skills) {
@@ -291,7 +315,7 @@ diff --git a/dist/index.js b/dist/index.js
          const name = `$${skill.name}`;
          if (commands.has(name)) continue;
          const description = skill.shortDescription ?? skill.description ?? skill.name;
-@@ -29933,7 +30111,7 @@
+@@ -49776,7 +49961,7 @@ var CodexCommands = class {
        }
        case "skills": {
          const response = await this.runWithProcessCheck(() => this.codexAcpClient.listSkills(this.createSkillsListParams(sessionState)));
@@ -300,21 +324,29 @@ diff --git a/dist/index.js b/dist/index.js
          const lines = skills.map((skill) => {
            const description = skill.shortDescription ?? skill.description ?? "";
            return description ? `- ${skill.name}: ${description}` : `- ${skill.name}`;
-@@ -31359,6 +31537,7 @@
+@@ -54227,7 +54412,9 @@ var CodexAcpServer = class {
+       AIR_RECOMMENDED_CONFIG_VALUE_KEY,
+       ...this.sessionIndex.agentCapabilities()
+     ];
++    const tauPersistence = tauPermissionPersistenceCapability(this.clientCapabilities);
+     return {
++      ...tauPersistence ? { [TAU_PERMISSION_PERSISTENCE]: tauPersistence } : {},
+       steering: {
+         supported: true
        },
-       authMethods: getCodexAuthMethods(_params.clientCapabilities),
-       _meta: {
-+        ...tauPermissionPersistenceCapability(_params.clientCapabilities) ? { [TAU_PERMISSION_PERSISTENCE]: tauPermissionPersistenceCapability(_params.clientCapabilities) } : {},
-         steering: {
-           supported: true
-         },
-@@ -33137,7 +33316,8 @@
-         this.connection,
+@@ -58349,12 +58536,14 @@ You have been logged out. Please try again.`);
          permissionContext,
          this.clientCapabilities,
--        activePrompt.signal
-+        activePrompt.signal,
-+        { threadId: sessionState.sessionId, readConfig: () => this.codexAcpClient.tauReadPermissionConfig(sessionState.cwd) }
+         activePrompt.interactionSignal,
+-        toolCallRenderer
++        toolCallRenderer,
++        { threadId: sessionState.sessionId, readConfig: () => promptClient.tauReadPermissionConfig(sessionState.cwd) }
        );
        const observeInteraction = async (event) => {
+         const threadId = event.params.threadId;
+         if (sessionState.subagents instanceof StandardSubagentEventRouter && typeof threadId === "string" && threadId !== sessionState.sessionId) return;
          permissionContext.handleNotification(event);
++        await elicitationHandler.handleNotification(event);
+       };
+       const resolvePendingInsertion = async () => {
+         if (pendingInsertion === void 0) {

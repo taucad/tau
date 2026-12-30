@@ -378,18 +378,18 @@ export const acpAgentProfiles: readonly ReviewedAcpAgentProfile[] = [
     id: 'claude',
     displayName: 'Claude Code',
     package: '@agentclientprotocol/claude-agent-acp',
-    version: '0.70.0',
+    version: '0.114.0',
     cli: 'claude',
     configEnv: ['CLAUDE_CONFIG_DIR'],
     /* Without it the adapter's Agent SDK looks for its own platform package,
      * which staging omits, and every `session/new` fails "native binary not
      * found". The user's `claude` is the login X6 inherits anyway. */
     executableEnv: 'CLAUDE_CODE_EXECUTABLE',
-    /* The `claudeCodeVersion` the adapter's Agent SDK 0.3.232 was built against;
+    /* The `claudeCodeVersion` the adapter's Agent SDK 0.3.333 was built against;
      * an older CLI is refused rather than fed flags it does not know. */
-    minimumCliVersion: '2.1.232',
-    /* `~/.local/bin/claude --version` on the operator's Mac (native installer), 2026-11-15. */
-    versionSample: '2.1.299 (Claude Code)',
+    minimumCliVersion: '2.1.333',
+    /* `claude --version` of the Linux npm build, 2026-12-30. */
+    versionSample: '2.1.354 (Claude Code)',
     fallbackExecutables: {
       darwin: [
         /* Native installer: code.claude.com/docs/en/setup (install, auto-update
@@ -432,8 +432,8 @@ export const acpAgentProfiles: readonly ReviewedAcpAgentProfile[] = [
     /* From code.claude.com/docs/en/cli-reference, read 2026-11-15. */
     loginCommand: 'claude auth login',
     loginArgs: ['auth', 'login'],
-    /* The claude-agent-acp 0.70.0 `buildAvailableModes` (dist/acp-agent.js:5393) offers `auto` only when
-     * `ModelInfo.supportsAutoMode === true`; `acceptEdits` ("Auto-accept file edit operations") is
+    /* The claude-agent-acp 0.114.0 `buildAvailableModes` (dist/session-mode.js:370) offers `auto` only when
+     * `ModelInfo.supportsAutoMode === true`; `acceptEdits` ("Automatically accept all file edits") is
      * the most permissive mode left that still asks before commands. */
     defaultModePreference: ['auto', 'acceptEdits'],
   },
@@ -441,7 +441,7 @@ export const acpAgentProfiles: readonly ReviewedAcpAgentProfile[] = [
     id: 'codex',
     displayName: 'Codex',
     package: '@agentclientprotocol/codex-acp',
-    version: '1.7.0',
+    version: '2.13.0',
     cli: 'codex',
     configEnv: ['CODEX_HOME'],
     /* Run the CLI this pin probed, not the adapter's own bundled `@openai/codex`
@@ -450,10 +450,10 @@ export const acpAgentProfiles: readonly ReviewedAcpAgentProfile[] = [
      * bundled copy is a second Codex nobody checked, and its platform payload is
      * 258 MB that the packaged app would otherwise have to carry. */
     executableEnv: 'CODEX_PATH',
-    /* The copy codex-acp 1.7.0 bundles; an older PATH binary is refused. */
-    minimumCliVersion: '0.148.0',
-    /* `codex --version` on the operator's Mac (Homebrew link into ChatGPT.app), 2026-11-15. */
-    versionSample: 'codex-cli 0.169.0-alpha.11.1',
+    /* The copy codex-acp 2.13.0 bundles; an older PATH binary is refused. */
+    minimumCliVersion: '0.172.0',
+    /* `codex --version` of the Linux npm build, 2026-12-30. */
+    versionSample: 'codex-cli 0.179.0',
     fallbackExecutables: {
       darwin: [
         /* Installer script: chatgpt.com/codex/install.sh:16 (`BIN_DIR`), read 2026-11-15. */
@@ -494,10 +494,11 @@ export const acpAgentProfiles: readonly ReviewedAcpAgentProfile[] = [
     },
     loginCommand: 'codex login',
     loginArgs: ['login'],
-    /* The codex-acp 1.7.0 `AgentMode` (dist/index.js:27297-27339) offers no `auto`: `agent`
-     * ("Approve for me", kind `auto_review`) is its classifier-reviewed mode and its own default,
-     * then `read-only` ("Ask for approval", still workspace-write). `agent-full-access` is a bypass. */
-    defaultModePreference: ['auto', 'agent', 'read-only'],
+    /* The codex-acp 2.13.0 `AgentMode` (dist/index.js:44192-44253) offers no `auto`: `agent`
+     * ("Auto review", kind `auto_review`) is its classifier-reviewed mode and its own default,
+     * then `workspace-write` ("Workspace access"), which asks outside the workspace, then `read-only`,
+     * which since 2.x asks before every edit. `agent-full-access` is a bypass. */
+    defaultModePreference: ['auto', 'agent', 'workspace-write', 'read-only'],
   },
   {
     id: 'grok',

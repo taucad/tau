@@ -197,11 +197,11 @@ A new chat starts in the first mode of the profile's `defaultModePreference` tha
 
 Keep a mode the person picked for as long as the agent offers it, through model switches and restarts. A chat Tau defaulted follows its model: it falls back when the model loses `auto` and returns to `auto` when it comes back. A chat whose record predates this rule keeps its mode. Filter plan values out of the mode menu and never apply one; show the adapter's mode names and descriptions unchanged.
 
-| Agent       | Advertised                                                       | Starts in                                |
-| ----------- | ---------------------------------------------------------------- | ---------------------------------------- |
-| Claude Code | `auto` (supporting models), `default`, `acceptEdits`, `dontAsk`… | `auto`, else `acceptEdits`               |
-| Codex       | `read-only`, `agent`, `agent-full-access`                        | `agent`                                  |
-| Grok        | `ask`, `auto` (once enabled), `always-approve`                   | `auto`, else `always-approve` (operator) |
+| Agent       | Advertised                                                   | Starts in                                |
+| ----------- | ------------------------------------------------------------ | ---------------------------------------- |
+| Claude Code | `auto` (supporting models), `default`, `acceptEdits`…        | `auto`, else `acceptEdits`               |
+| Codex       | `read-only`, `workspace-write`, `agent`, `agent-full-access` | `agent`                                  |
+| Grok        | `ask`, `auto` (once enabled), `always-approve`               | `auto`, else `always-approve` (operator) |
 
 **Why**: Operator ruling PR5 (2026-11-17T03:25Z): a fresh chat that asks before writing `main.ts` is not acceptable, and plan mode is no longer relevant. It replaces, for new chats, the earlier rule of keeping the user's native permission mode.
 

@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/naming-convention -- Exact upstream protocol fields, bundled class names, and constants are the subjects of these tests. */
 /** Config readback is an observation, never a durable-save receipt or permission authority. */
 import assert from 'node:assert/strict';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { runInNewContext } from 'node:vm';
@@ -8,10 +9,26 @@ import { runInNewContext } from 'node:vm';
 import { test } from 'vitest';
 const require = createRequire(import.meta.url);
 const bundle = readFileSync(require.resolve('@agentclientprotocol/codex-acp'), 'utf8');
-const code = bundle.slice(
-  bundle.indexOf('// src/permissions/option-ids.ts'),
-  bundle.indexOf('// src/CodexAuthMethod.ts'),
-);
+const section = (from: string, to: string): string => {
+  const start = bundle.indexOf(from);
+  const end = bundle.indexOf(to, start);
+  assert.ok(start !== -1 && end !== -1, `The pinned adapter bundle has no ${from}`);
+  return bundle.slice(start, end);
+};
+/* The elicitation handler and the bundled modules it calls, in bundle order. */
+const code = [
+  section('function airOnlyMeta(', '\n}\n') + '\n}\n',
+  section('// src/permissions/metadata.ts', '// src/AcpV2Permissions.ts'),
+  section('// src/permissions/json.ts', '\n}\n') + '\n}\n',
+  section('var interactions = new AsyncLocalStorage2();', '\n// src/'),
+  section('// src/permissions/option-ids.ts', '// src/CodexAuthMethod.ts'),
+].join('\n');
+/* What the handler asks of the bundle's tool-call renderer; the facts pass through unrendered. */
+const renderer = {
+  capabilities: { airClient: false },
+  render: (facts: unknown) => facts,
+  renderPermissionToolCall: (facts: Record<string, unknown>) => ({ ...facts }),
+};
 type Observation = {
   stored: string;
   effective: string;
@@ -37,6 +54,7 @@ type BundleApi = {
     context: Context,
     capabilities: Record<string, unknown>,
     signal: AbortSignal | undefined,
+    toolCallRenderer: typeof renderer,
     options: { threadId: string; readConfig(): Promise<unknown> },
   ) => Handler;
   PermissionPromptContext: new (standalone: () => string) => Context;
@@ -46,6 +64,9 @@ const api = runInNewContext(code + '; ({CodexElicitationHandler,PermissionPrompt
   setTimeout,
   clearTimeout,
   AbortController,
+  AsyncLocalStorage2: AsyncLocalStorage,
+  AcpV2Connection: { of: () => null },
+  AIR_PERMISSION_KEY: 'permission',
   methods: {
     client: {
       session: { requestPermission: 'session/request_permission', update: 'session/update' },
@@ -123,7 +144,7 @@ function harness({
       updates.push(value);
     },
   };
-  const handler = new api.CodexElicitationHandler(connection, context, capabilities, signal, {
+  const handler = new api.CodexElicitationHandler(connection, context, capabilities, signal, renderer, {
     threadId: 'thread1',
     readConfig: async () => {
       reads++;
@@ -449,42 +470,33 @@ test('malformed snapshots never classify persistence support as absent', async (
   );
 });
 
-test('adapter initialize acknowledges only the exact negotiated capability', async () => {
-  const start = bundle.indexOf('  async initialize(_params) {', bundle.indexOf('var CodexAcpServer ='));
-  const source = bundle.slice(start, bundle.indexOf('  async extMethod(', start));
-  const initialize = runInNewContext(`${code};({${source}}).initialize`, {
-    logger: { log: () => undefined },
-    resolveTerminalOutputMode: () => 'terminal_output_delta',
-    clientSupportsBooleanConfigOptions: () => false,
-    PROTOCOL_VERSION: 1,
-    package_default: { name: 'codex-acp', version: '1.7.0' },
-    getCodexAuthMethods: () => [],
-    GOAL_EXTENSION_VERSION: 1,
-    GOAL_CONTROL_METHOD: 'goal',
-    GOAL_CONTROL_ACTIONS: [],
-    JETBRAINS_META_KEY: 'jetbrains',
-    AIR_META_KEY: 'air',
-    AIR_EXTENSION_VERSION_KEY: 'version',
-    AIR_EXTENSION_VERSION: 1,
-    AIR_EXTENSION_CAPABILITIES_KEY: 'capabilities',
+test('adapter initialize acknowledges only the exact negotiated capability', () => {
+  const source = section('  initializeExtensionsMeta(protocolVersion) {', '  async listHooks(');
+  const extensionsMeta = runInNewContext(`${code};({${source}}).initializeExtensionsMeta`, {
+    AsyncLocalStorage2: AsyncLocalStorage,
     AIR_SESSION_FAILURE_KEY: 'sessionFailure',
     AIR_AGENT_FILE_CHANGE_REPORT_KEY: 'fileChange',
-    AIR_NATIVE_SUBAGENT_SESSIONS_KEY: 'subagents',
-  }) as (this: unknown, params: Record<string, unknown>) => Promise<{ _meta: Record<string, unknown> }>;
-  const receiver = {
-    runWithProcessCheck: async (operation: () => Promise<void>) => operation(),
-    codexAcpClient: { initialize: async () => undefined },
-  };
-  await Promise.all(
-    [undefined, { ...capability, version: 2 }, capability].map(async (requested) => {
-      const result = await initialize.call(receiver, { clientCapabilities: { _meta: { [key]: requested } } });
-      assert.deepEqual(
-        result._meta[key] ? structuredClone(result._meta[key]) : undefined,
-        requested === capability ? capability : undefined,
-      );
-      assert.ok(result._meta['steering']);
-    }),
-  );
+    AIR_CUSTOM_INSTRUCTIONS_KEY: 'customInstructions',
+    AIR_RECOMMENDED_CONFIG_VALUE_KEY: 'recommendedConfigValue',
+    SESSION_READ_META_KEY: 'sessionRead',
+    sessionReadCapability: () => ({}),
+  }) as (this: unknown, protocolVersion: number) => Record<string, unknown>;
+  for (const requested of [undefined, { ...capability, version: 2 }, capability]) {
+    /* Version 2 lists the fewest constants; the acknowledgement is built before the versions differ. */
+    const metadata = extensionsMeta.call(
+      {
+        clientCapabilities: { _meta: { [key]: requested } },
+        capabilities: { airClient: false },
+        sessionIndex: { agentCapabilities: () => [] },
+      },
+      2,
+    );
+    assert.deepEqual(
+      metadata[key] ? structuredClone(metadata[key]) : undefined,
+      requested === capability ? capability : undefined,
+    );
+    assert.ok(metadata['steering']);
+  }
 });
 
 test('readback uses native config layers and the captured project cwd', async () => {

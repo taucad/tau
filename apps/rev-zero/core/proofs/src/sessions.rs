@@ -217,3 +217,24 @@ fn a_title_is_not_part_of_a_word() {
     let (before, after): (Option<bool>, Option<bool>) = kani::any();
     assert!(stands_alone(before, after) == !(before.unwrap_or(false) || after.unwrap_or(false)));
 }
+
+/// The word follows the person's choice, and with Auto it never goes back once there is a thread.
+#[kani::proof]
+fn a_project_uses_one_word() {
+    let (chosen, has_threads): (Option<bool>, bool) = kani::any();
+    let says = says_threads(chosen, has_threads);
+    assert!(chosen.is_none_or(|chosen| says == chosen));
+    assert!(chosen.is_some() || says == has_threads);
+}
+
+/// A project where nobody works never looks busy. One that is not open and has somebody at work always does, unless the
+/// assistant has not said yet what it does.
+#[kani::proof]
+fn a_project_at_work_shows_it() {
+    let (at_work, answering, open, loading, told): (bool, bool, bool, bool, bool) = kani::any();
+    let doing = doing(at_work, answering, open, loading, told);
+    assert!(at_work || doing == Doing::Nothing);
+    assert!(!at_work || open || doing != Doing::Nothing || (answering && !loading && !told));
+    assert!((doing == Doing::OthersWork) == (at_work && !answering && !open));
+    assert!(doing != Doing::AsTold || told);
+}

@@ -24,6 +24,7 @@ mod bulk;
 mod circuit;
 mod codec;
 mod command;
+mod consent;
 mod cubes;
 /// Charge, current, magnets and circuits (D396).
 pub mod electric;
@@ -82,6 +83,7 @@ pub mod shaping;
 pub mod solids;
 mod source;
 mod spoken;
+mod standing;
 mod store;
 pub mod strength;
 mod study;

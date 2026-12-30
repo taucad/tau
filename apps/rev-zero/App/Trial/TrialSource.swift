@@ -6,10 +6,14 @@ import simd
 nonisolated struct TrialFrame: Sendable {
     /// For each part of the drawing, in its order, where it stands: from its own millimetres to those of the scene.
     var places: [simd_float4x4]
+    /// What is drawn instead of a part's own mesh, by its place in that list, where it is bent.
+    var shapes: [Int: GPUMesh] = [:]
     /// How hard the finger pulls, in newtons.
     var force: Double?
     /// Nothing moves any more.
     var isStill = false
+    /// Something has gone anywhere since the start.
+    var hasMoved = false
 }
 
 /// A finger on a part.

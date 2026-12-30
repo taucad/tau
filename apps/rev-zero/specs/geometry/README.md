@@ -56,6 +56,19 @@ A proof is worth as much as the definitions it speaks of. These are the ones to 
 | `solid_at`                                                       | One ray counted in whole ticks shows that a point is material                                                                                                           |
 | `fits_carries`, `together_represents`                            | What fits as shapes fits as meshes, less twice what each may be off. With more than four times that between the parts, the meshes together stand for the parts together |
 
+## What holds in ordinary space
+
+These need the real numbers, areas and volumes, so they are in [mathlib](../../mathlib), about the same definitions. Why they are put this way: [the decisions](../../docs/decisions/deep-geometry.md).
+
+| Theorem                             | In plain words                                                                                  | What rests on it                                                                  |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `real_measure`                      | Mathlib's volume is a volume as `Content` asks                                                  | `volume_sound`                                                                    |
+| `formula_rate`, `volume_rate`       | Turning a slider, a volume changes as fast as its skin moves, added up over the skin            | Rates of a volume that a kernel works out from the faces                          |
+| `amount_rate`                       | The same of a mass, or of anything with a density                                               | Rates of a mass and of a balance point                                            |
+| `area_formula`, `face_integral`     | The area of a curved face, and what adds up over it, from the slopes of the face                | The two rates above                                                               |
+| `formula_structure`, `Alike.pieces` | While the slope does not vanish on the skin, no hole opens or closes and no piece comes or goes | "Keeps its structure" over a range of sliders, as `features_sound` does for boxes |
+| `winds_share`, `winds_volume`       | What is added up over the triangles is the volume of what they go round                         | `Mesh.volume6`                                                                    |
+
 Two laws look right and are false. Lean has the counterexamples. Meshes that are good for two parts are not always good for the two joined, because a gap between them can close (`join_not_enough`). And surfaces that lie near one another do not make two solids alike: one can have a hollow where the other is full (`skins_not_enough`).
 
 `Cases.lean`, `SettingCases.lean` and `ShapeCases.lean` hold a true case for each check that is accepted, beside a false one that is refused. Most of the false ones are proved false; the others are refused outright, such as a length added to an angle or a mesh with a hole in it.
@@ -67,6 +80,7 @@ Two laws look right and are false. Lean has the counterexamples. Meshes that are
 - **That another ray from the same point counts the same** in a closed mesh is not proved. `Mesh.solid` asks for one fair ray. So a point can be shown to be material, and not yet to be air.
 - **A check of units does not see a wrong meaning**: a radius for a diameter passes. An author's formula is only as good as `agrees` says.
 - **What a turn measures in degrees** is not known here, only that its cosine and sine belong together, or that four whole numbers give it.
+- **That a slope does not vanish** is what `formula_structure` and `formula_rate` ask for, and no check finds it yet.
 - **That the real numbers are such numbers** is shown with Mathlib, in [a project of its own](../../mathlib). `mathlib/check.sh` checks it.
 - **Whoever reads a model and writes it down as a formula is trusted.** No reader is here.
 - Lengths are whole ticks of 0.0001 mm. A formula knows sums, the least, the greatest and roots of two squares, so no sines, no products of two settings and no divisions.

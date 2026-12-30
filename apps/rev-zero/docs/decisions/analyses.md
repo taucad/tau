@@ -60,7 +60,17 @@ A fine grid can need more memory than an app is given. `within` goes from coarse
 
 If the graphics processor fails or gets nowhere, `Cpu` can do the same work.
 
-Measured on 2026-12-29 on a Mac of GitHub's (a virtual M1 with three cores), to a millionth of the load: a bracket with 99,015 unknowns took 0.17 s and with 723,411 unknowns 0.69 s, where `Cpu` took 0.93 s and 3.9 s. No phone has been measured yet.
+Measured on 2026-12-29 on a Mac of GitHub's (a virtual M1 with three cores), to a millionth of the load: a bracket with 99,015 unknowns took 0.17 s and with 723,411 unknowns 0.69 s, where `Cpu` took 0.93 s and 3.9 s.
+
+Measured on 2026-12-30 on an iPhone 14 Pro, each once:
+
+| What                               | Graphics processor | `Cpu`        |
+| ---------------------------------- | ------------------ | ------------ |
+| Bracket, 99,015 unknowns, to 1e-6  | 0.28 s, 8 MB       | 0.34 s       |
+| Bracket, 723,411 unknowns, to 1e-6 | 0.89 s, 62 MB      | not measured |
+| Box in the wind, 184,320 cubes     | 3.7 s              | 13.8 s       |
+
+So a phone gains much on flow and little on a small solid: its processor is quick, and about 40% of the time of a solve is spent outside the graphics processor. In 30 seconds without a rest a bracket to 1e-3 went from 0.15 s to 0.25 s, while iOS still called the phone cool. The app held 326 MB at most.
 
 **Flow runs there too** (`Flow.metal`, `FlowRunner.swift`). `core/src/flow_work.rs` lists what a step needs from the engine's own `Record`, and the engine judges when the drag has settled. Until the steps that count, a number is kept in two bytes and not four, because the speed of the memory sets the pace. The step after the last is done in the core, which checks that the push on the part is what the air lost. A flow with rising warm air stays on the processor.
 

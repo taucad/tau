@@ -21,7 +21,13 @@ nonisolated enum FieldTrial {
                 await add("Bracket, \(Report.one(side)) mm cubes, \(bench.unknowns()) unknowns, to \(good): \(one.text), sinks \(bench.gives().map { "\($0)" } ?? "?") mm")
             }
             await add("  ready after \(ms(ready)), \(runner.size / 1_048_576) MB for the graphics processor, \(Footprint.read().map { Report.whole($0.now) } ?? "-") MB in all")
-            if side == 1 {
+            #if targetEnvironment(simulator)
+            // A simulator that has just started takes up to a minute for the finer one.
+            let isCompared = side == 1
+            #else
+            let isCompared = true
+            #endif
+            if isCompared {
                 let found = bench.gives()
                 let start = ContinuousClock.now
                 try bench.solveHere(good: 1e-6)
@@ -29,8 +35,8 @@ nonisolated enum FieldTrial {
                 // Both have less than a millionth of the load unanswered. More than this between them is a fault in one.
                 guard let found, let own = bench.gives(), abs(found - own) <= 1e-5 * abs(own) else { throw FieldError.disagrees }
                 await add("  on the processor alone: \(ms(took)), and the same answer")
-                try await add(rest(bench, on: runner))
             }
+            if side == 1 { try await add(rest(bench, on: runner)) }
         }
         try await flow(device: device, library: library, add: add)
         await add("Heat: \(Measurements.name(of: before)) at the start, \(Measurements.name(of: ProcessInfo.processInfo.thermalState)) at the end")

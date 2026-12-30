@@ -223,12 +223,34 @@ fn duct(table: &mut Table) -> Result<(), Refusal> {
         Opening { at: [0.0, 0.0, 0.0], pushed: Some(Pushed::Volume(pushed)) },
         Opening { at: [0.03, 0.0, 0.0], pushed: None },
     ];
-    let d = Duct { part: &part, fluid: oil, openings: &ends, cubes: 1_000_000 }.run(&Stop::default())?;
+    let tube = Duct { part: &part, fluid: oil, openings: &ends, cubes: 1_000_000 };
+    let d = tube.run(&Stop::default())?;
     println!("  the tube: Reynolds number {:.1}, {} cubes across, {} steps, settled {}", d.reynolds, d.across, d.steps, d.settled);
     let known = 8.0 * 900.0 * 1e-4 * 0.03 * pushed / (PI * 0.005f64.powi(4));
     table.row("oil through a tube: pressure it costs, Pa", d.pressure[0], known, 0.05);
     table.row("    what comes out of what goes in", -d.through[1] / d.through[0], 1.0, 0.005);
     table.row("    what goes in, cubic cm a second", d.through[0] * 1e6, pushed * 1e6, 0.01);
+    let least = |of: &[f64; 2]| of.iter().fold(1.0, |s: f64, x| s.min(1.0 - x.abs()));
+    table.row("    how far it stands still", least(&d.unaccounted), 1.0, 0.01);
+    // Led from outside, as a graphics processor would.
+    let mut run = tube.begin()?;
+    let mut elsewhere = run.flow().clone();
+    while let Some(batch) = run.next() {
+        (0..batch.steps).for_each(|_| elsewhere.step());
+        run.take(batch.steps, || Some(elsewhere.record().now.to_vec()))?;
+    }
+    table.row("    the same, with the steps done elsewhere", run.finish()?.pressure[0], d.pressure[0], 1e-9);
+    // Another processor that takes the oil for a tenth thicker must not get past the last step here.
+    let thicker = Fluid { viscosity: 1.1 * oil.viscosity, ..oil };
+    let mut run = tube.begin()?;
+    let mut wrong = Duct { fluid: thicker, ..tube }.begin()?.flow().clone();
+    while let Some(batch) = run.next() {
+        (0..batch.steps).for_each(|_| wrong.step());
+        run.take(batch.steps, || Some(wrong.record().now.to_vec()))?;
+    }
+    let off = 1.0 - least(&run.finish()?.unaccounted);
+    println!("  steps for oil that is a tenth thicker: {:.1}% off standing still", 100.0 * off);
+    table.missed += usize::from(off <= 0.02);
     let shut = Duct { part: &part, fluid: oil, openings: &[ends[0], Opening { at: [0.015, 0.006, 0.0], pushed: None }], cubes: 1_000_000 };
     let refused = matches!(shut.run(&Stop::default()), Err(Refusal::Blocked | Refusal::Leaks(_)));
     table.missed += usize::from(!refused);

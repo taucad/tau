@@ -930,12 +930,15 @@ final class Team {
             guard let self else { return true }
             return !treeAllows(topology: topology, tree: tree, agent: seat, ticket: ticket, needs: toolNeeds(tool: tool.kind))
         }
+        let see: @MainActor (TakenPicture) async -> Void = { [weak self, weak member] taken in
+            if let self, let member { await self.see(taken, in: call.id, by: member) }
+        }
         let task = member.running[call.id] ?? Task {
             let began = member.work
             var work = began
             work.author = author(for: member)
             work.isPutDown = isPutDown
-            work.see = { [weak self, weak member] in if let self, let member { await see($0, in: call.id, by: member) } }
+            work.see = see
             work.isAlone = !members.contains { $0.id != member.id && isAtWork($0.id) }
             let result = await app.run(call, work: &work, in: session)
             // An agent that was stopped and asked something new meanwhile was shown the model anew. This saw another one.

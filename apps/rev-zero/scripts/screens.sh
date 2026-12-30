@@ -130,9 +130,9 @@ views() {
       done
     fi
     # The pages of the PDF, as they would be printed.
-    if [[ "$view" == report ]]; then
+    if [[ "$view" == report || "$view" == analysis-report ]]; then
       for file in "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/report-page-*.png; do
-        mv "$file" "$out/$prefix$look-${file##*/}" || failed=1
+        mv "$file" "$out/$prefix$look-$view-page-${file##*-}" || failed=1
       done
     fi
     if [[ "$look" == light && -z "$prefix" ]]; then said "$view" || { echo "$view did not say what it has to"; failed=1; }; fi
@@ -355,6 +355,12 @@ said() {
       (("$(grep -c '^analysis: picture: ' "$log")" == 3)) \
         && grep -Fxq 'analysis: picture: Stress with 300 N on the front of the shelf. The most is 11.5 MPa. Bending is drawn 200 times larger.' "$log"
       ;;
+    # The result as a report: every picture is in it, one limit is kept and one broken, and a second tap writes no second one.
+    analysis-report)
+      grep -E '^(analysis|report): ' "$log" || true
+      grep -Fxq 'analysis: the report “300 N on the front of the shelf” has 3 pictures, and there is one of it: true' "$log" \
+        && grep -Fxq 'report: the PDF has its words true, and none of their signs true' "$log"
+      ;;
     analysis-slideshow) grep -Fxq 'analysis: shown 3 of 3' "$log" ;;
     analysis-again)
       grep '^analysis: ' "$log" || true
@@ -464,7 +470,7 @@ if wants phone; then
   views light working-list
 fi
 if wants work; then
-  views light assembly assembly-parameters assembly-parts assembly-copies assembly-shared alone alone-parts alone-copy alone-script engine-parts chess-parts chess-copies chess-steps quadcopter-parts arm arm-moved arm-parameters arm-broken arm-hand trial trial-pulled trial-stopped analysis analysis-offered analysis-bending analysis-cut analysis-heat analysis-flow analysis-results analysis-slideshow analysis-again box box-shared vase-shared link link-refused link-private repository
+  views light assembly assembly-parameters assembly-parts assembly-copies assembly-shared alone alone-parts alone-copy alone-script engine-parts chess-parts chess-copies chess-steps quadcopter-parts arm arm-moved arm-parameters arm-broken arm-hand trial trial-pulled trial-stopped analysis analysis-offered analysis-bending analysis-cut analysis-heat analysis-flow analysis-results analysis-slideshow analysis-report analysis-again box box-shared vase-shared link link-refused link-private repository
   # Copies of a part are one row with their number, from an assembly and from a script.
   grep -Fq 'Parts: Cap × 2, Bolt × 8, Housing, Core.' "$out/assembly-parts-light.log" || failed=1
   # Every part of it says what it is made of, so its weight has no reservation (D338).

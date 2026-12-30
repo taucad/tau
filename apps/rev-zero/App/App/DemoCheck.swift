@@ -4,7 +4,7 @@ import UIKit
 import simd
 
 /// Checks for CI to photograph: `--demo analysis`, `analysis-bending`, `analysis-cut`, `analysis-heat`, `analysis-flow`,
-/// `analysis-results`, `analysis-slideshow`, `analysis-offered` and `analysis-again`.
+/// `analysis-results`, `analysis-slideshow`, `analysis-report`, `analysis-offered` and `analysis-again`.
 enum DemoCheck {
     static func run(_ view: String, in app: AppModel) async throws {
         let example: CheckedExample = view == "analysis-heat" ? .sink : view == "analysis-flow" ? .post : .bracket
@@ -42,6 +42,18 @@ enum DemoCheck {
             try await Task.sleep(for: .seconds(3))
             guard let show = AppModel.slideshow else { break }
             print("analysis: shown \(show.currentPreviewItemIndex + 1) of \(show.numberOfPreviewItems(in: show))") // lint: allow read by CI
+        case "analysis-report":
+            desk.showsFindings = true
+            try await Task.sleep(for: .seconds(1))
+            await desk.writeReport(in: app)
+            let reports = await app.store.reports(of: document.id)
+            guard let name = desk.report, let report = reports.first(where: { $0.name == name }) else { throw AppError.noExample }
+            await desk.writeReport(in: app)
+            let count = await app.store.reports(of: document.id).count
+            print("analysis: the report “\(report.title)” has \(report.pictures.count) pictures, and there is one of it: \(count == 1)") // lint: allow read by CI
+            try DemoReports.keepPages(of: report, with: "aluminium")
+            desk.openedReport = name
+            try await Task.sleep(for: .seconds(2))
         case "analysis-again": try await again(document)
         default: break
         }

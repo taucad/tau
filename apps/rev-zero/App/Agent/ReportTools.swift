@@ -36,8 +36,7 @@ extension AppModel {
                 let file = "\(name).jpg"
                 pictures.append(.init(name: file, data: seen.data))
                 if !shown.contains(file) {
-                    let caption = (picture["caption"]?.string ?? "").replacing(/[\[\]\n]/, with: " ")
-                    words += "\n\n![\(caption)](\(file))"
+                    words += "\n\n![\(reportCaption(words: picture["caption"]?.string ?? ""))](\(file))"
                 }
             }
         }

@@ -107,6 +107,10 @@ struct RawShape([u8; 0]);
 #[repr(C)]
 struct RawMesh([u8; 0]);
 #[repr(C)]
+struct RawGaps([u8; 0]);
+#[repr(C)]
+struct RawCorners([u8; 0]);
+#[repr(C)]
 struct RawFile([u8; 0]);
 
 unsafe extern "C" {
@@ -157,7 +161,26 @@ unsafe extern "C" {
     fn rz_mesh_error(mesh: *const RawMesh, message: *mut Text) -> u32;
     fn rz_mesh_points(mesh: *const RawMesh, count: *mut usize) -> *const f64;
     fn rz_mesh_triangles(mesh: *const RawMesh, count: *mut usize) -> *const u32;
+    fn rz_mesh_faces(mesh: *const RawMesh) -> *const u32;
     fn rz_mesh_free(mesh: *mut RawMesh);
+    fn rz_corners(
+        engine: *mut RawEngine,
+        shape: *const RawShape,
+        points: *const f64,
+        triangles: *const u32,
+        faces: *const u32,
+        count: usize,
+        stop: StopCall,
+    ) -> *mut RawCorners;
+    fn rz_corners_error(corners: *const RawCorners, message: *mut Text) -> u32;
+    fn rz_corners_areas(corners: *const RawCorners) -> *const f64;
+    fn rz_corners_free(corners: *mut RawCorners);
+    fn rz_gaps(engine: *mut RawEngine, from: *const RawCorners, to: *const RawShape, stop: StopCall) -> *mut RawGaps;
+    fn rz_gaps_error(gaps: *const RawGaps, message: *mut Text) -> u32;
+    fn rz_gaps_corners(gaps: *const RawGaps, count: *mut usize) -> *const f64;
+    fn rz_structure(engine: *mut RawEngine, shape: *const RawShape, number: *mut u64) -> u32;
+    fn rz_gaps_free(gaps: *mut RawGaps);
+    fn rz_volume(engine: *mut RawEngine, shape: *const RawShape, accuracy: f64, volume: *mut f64) -> u32;
     fn rz_step(
         engine: *mut RawEngine,
         shapes: *const *const RawShape,
@@ -193,10 +216,15 @@ unsafe impl<T> Sync for Owned<T> {}
 /// A solid or a surface. It stays usable after the engine is gone.
 pub struct Shape(Owned<RawShape>);
 
+/// The corners of a shape's triangles, found on its exact surfaces.
+pub(crate) struct Corners(Owned<RawCorners>);
+
 #[derive(Default)]
 pub struct Mesh {
     pub points: Vec<[f64; 3]>,
     pub triangles: Vec<[u32; 3]>,
+    /// For each triangle the number of the face it is on, counted from 0 in the order OpenCascade walks through them.
+    pub faces: Vec<u32>,
 }
 
 /// The second is what the first points to. It goes last.
@@ -313,7 +341,73 @@ impl Engine {
             Ok(Mesh {
                 points: slice::from_raw_parts(at.cast::<[f64; 3]>(), points).to_vec(),
                 triangles: slice::from_raw_parts(corners.cast::<[u32; 3]>(), triangles).to_vec(),
+                faces: slice::from_raw_parts(rz_mesh_faces(raw), triangles).to_vec(),
             })
+        }
+    }
+
+    /// Also gives the area of each triangle, as seen along the outward normals of its corners.
+    pub fn corners(&self, shape: &Shape, mesh: &Mesh, stop: Asked<'_>) -> Result<(Corners, Vec<f64>), Error> {
+        let Mesh { points, triangles, faces } = mesh;
+        let count = u32::try_from(points.len()).unwrap_or(u32::MAX);
+        if faces.len() != triangles.len() || triangles.iter().flatten().any(|corner| *corner >= count) {
+            return Err(Error::Failed("The triangles do not belong together".to_owned()));
+        }
+        // SAFETY: as in `run`. Every corner names a point, and there is a face for each triangle.
+        unsafe {
+            let made = rz_corners(
+                self.raw()?,
+                shape.0.0.as_ptr(),
+                points.as_ptr().cast(),
+                triangles.as_ptr().cast(),
+                faces.as_ptr(),
+                triangles.len(),
+                StopCall::new(&stop),
+            );
+            let corners = Owned::new(made, rz_corners_free)?;
+            let mut message = Text::EMPTY;
+            outcome(rz_corners_error(corners.0.as_ptr(), &raw mut message), message)?;
+            let areas = match triangles.len() {
+                0 => Vec::new(),
+                count => slice::from_raw_parts(rz_corners_areas(corners.0.as_ptr()), count).to_vec(),
+            };
+            Ok((Corners(corners), areas))
+        }
+    }
+
+    /// How far another build lies outside of each corner of each triangle. `None` when it has no face near one of them.
+    pub fn gaps(&self, from: &Corners, to: &Shape, stop: Asked<'_>) -> Result<Option<Vec<[f64; 3]>>, Error> {
+        // SAFETY: as in `run`. The count is of numbers, three for each triangle.
+        unsafe {
+            let made = rz_gaps(self.raw()?, from.0.0.as_ptr(), to.0.0.as_ptr(), StopCall::new(&stop));
+            let gaps = Owned::new(made, rz_gaps_free)?;
+            let raw = gaps.0.as_ptr();
+            let mut message = Text::EMPTY;
+            outcome(rz_gaps_error(raw, &raw mut message), message)?;
+            let mut count = 0;
+            let corners = rz_gaps_corners(raw, &raw mut count);
+            Ok((count > 0).then(|| slice::from_raw_parts(corners.cast::<[f64; 3]>(), count / 3).to_vec()))
+        }
+    }
+
+    /// The same number for shapes whose faces, edges and corners hang together in the same way.
+    pub fn structure(&self, shape: &Shape) -> Result<u64, Error> {
+        let mut number = 0;
+        // SAFETY: as in `run`.
+        match unsafe { rz_structure(self.raw()?, shape.0.0.as_ptr(), &raw mut number) } {
+            FINE => Ok(number),
+            OUT_OF_MEMORY => Err(Error::OutOfMemory),
+            _ => Err(Error::Failed("The faces could not be read".to_owned())),
+        }
+    }
+
+    pub fn volume(&self, shape: &Shape, accuracy: f64) -> Result<(f64, [f64; 3]), Error> {
+        let mut found = [0.0; 4];
+        // SAFETY: as in `run`. Four numbers are written.
+        match unsafe { rz_volume(self.raw()?, shape.0.0.as_ptr(), accuracy, found.as_mut_ptr()) } {
+            FINE => Ok((found[0], [found[1], found[2], found[3]])),
+            OUT_OF_MEMORY => Err(Error::OutOfMemory),
+            _ => Err(Error::Failed("The volume could not be measured".to_owned())),
         }
     }
 

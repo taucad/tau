@@ -37,7 +37,7 @@ pub struct TrialState {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(not(kani), derive(uniffi::Enum))]
 pub enum TrialEvent {
-    /// "Try it".
+    /// "Turn on gravity".
     Try,
     /// "Again": from the start.
     Again,

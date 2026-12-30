@@ -12,4 +12,4 @@ Formulas come before earlier results of our own. A recorded result only says tha
 
 ## D340: Experiments are a group of their own, and the assistant does not offer them
 
-What shows physics stands together on the page of examples, under "Try it". When somebody asks for a thing, the app may offer an example that already is it ([decider.md](../decider.md)). Experiments are left out of that: nobody asks for a ball at a pane of glass, each further choice makes the small model slower and less sure, and it was measured with the choices it has now. An example without a `meaning` in `Example.swift` is an experiment.
+What shows physics stands together on the page of examples, under "With gravity". When somebody asks for a thing, the app may offer an example that already is it ([decider.md](../decider.md)). Experiments are left out of that: nobody asks for a ball at a pane of glass, each further choice makes the small model slower and less sure, and it was measured with the choices it has now. An example without a `meaning` in `Example.swift` is an experiment.

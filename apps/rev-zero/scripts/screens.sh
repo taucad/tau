@@ -751,6 +751,30 @@ if [[ "$part" == named ]]; then
   for view in "${named[@]}"; do
     [[ "$known" == *" $view "* ]] || { echo "There is no view called $view"; exit 1; }
   done
+  # Only while the freeze is looked for: the views on an iPad in which it came, launched again and again.
+  start iPad Pro
+  tries=0 hits=0 slow=0
+  while ((SECONDS < 3000 && hits < 4)); do
+    for view in "${named[@]}"; do
+      tries=$((tries + 1)) log="$out/hunt-$tries-$view.log" began=$SECONDS stuck=0
+      pid="$(xcrun simctl launch --terminate-running-process --stdout="$PWD/$log" --stderr="$PWD/$log" "$device" "$bundle" --demo "$view")" || { echo "hunt: no launch"; boot; continue; }
+      pid="${pid##* }"
+      while ! grep -q '^demo ready' "$log" 2> /dev/null && ((SECONDS - began < 90)); do
+        sleep 0.5
+        ((SECONDS - began > 15)) || continue
+        if ps -o %cpu= -p "$pid" | awk '{ exit !($1 > 90) }'; then stuck=$((stuck + 1)); else stuck=0; fi
+        if ((stuck == 24)); then
+          sample "$pid" 5 -file "$log.calls.txt" > /dev/null 2>&1 || true
+          xcrun simctl io "$device" screenshot "$out/hunt-$tries-$view.png" > /dev/null || true
+          break
+        fi
+      done
+      if grep -q '^demo ready' "$log"; then rm -f "$log" "$log.calls.txt"; ((SECONDS - began < 30)) || slow=$((slow + 1))
+      else hits=$((hits + 1)); echo "hunt: $view stuck in try $tries after $((SECONDS - began)) s, full: $stuck"; fi
+    done
+  done
+  echo "hunt: $tries tries, $hits stuck, $slow slow"
+  exit 0
   views light "${named[@]}"
   views dark "${named[@]}"
   xcrun simctl ui "$device" content_size accessibility-extra-large

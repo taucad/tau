@@ -133,6 +133,7 @@ mod shade;
 mod sharpness;
 mod sign_in;
 mod slideshow;
+mod softs;
 mod solids_proofs;
 mod spacing;
 mod spin;

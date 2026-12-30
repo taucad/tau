@@ -139,12 +139,17 @@ export default function main(p = defaultParams) {
     0,
   );
   add(housing, 'Housing', body);
-  add(board, 'Lamp board', { color: '#e9ebe6', metalness: 0, roughness: 0.6 });
+  add(board, 'Lamp board', {
+    color: '#e9ebe6',
+    metalness: 0,
+    roughness: 0.6,
+    material: 'fr4',
+  });
   const lamp = makeSphere(2.6).cut(makeCylinder(4, 4, [0, 0, -4], [0, 0, 1])) as Shape3D;
   for (const [x, y] of [[0, 0] as [number, number], ...round(6, (degrees) => at(8.6, degrees))]) {
     parts.push({ shape: lamp.clone().translate(x, y, neck + 23.7), name: 'Lamp', color: '#f3d55b', roughness: 0.2 });
   }
-  add(cup, 'Reflector', chrome);
+  add(cup, 'Reflector', { ...chrome, material: 'aluminium-6061-t6' });
   add(makeCylinder(seat - 0.3, 4.6, [0, 0, top - 4.9], [0, 0, 1]), 'Glass', glass, 0.4);
   add(seal, 'Glass seal', silicone('#c8452c'), 0.7);
   add(bezel, 'Bezel', stainless, 1);

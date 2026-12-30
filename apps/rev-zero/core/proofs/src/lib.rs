@@ -115,6 +115,7 @@ mod remember;
 mod replay;
 mod reuse_proofs;
 mod room;
+mod roster;
 mod said;
 mod saving;
 #[cfg(feature = "scene")]

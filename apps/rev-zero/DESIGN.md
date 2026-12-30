@@ -202,7 +202,7 @@ In Rev0:
 - **There is one composer** (D251), `AgentBar`, for the projects page, a project, its panels, the room and a thread. A screen gives it a hint and, for a thread, a recipient. Nothing else to write to the assistant in is drawn anywhere, and what is added to its controls is there everywhere.
 - **The hint says what to write there**: "What do you want to make?" on the projects page, "Describe it" in an empty project, "Ask for a change" over a model, "Reply in" with its name in a thread.
 - **At rest** it is one row, 52 points high (`ROW`): the screen's own buttons, as high as the box beside them, then the box with its hint and the microphone. What stands in that place instead, such as a search, is as high.
-- What the model is designed for (D257) is always named beside the assistant's model. The kernel follows it, unless it is on Auto.
+- What the model is designed for (D257) is chosen in the plus menu, which says the present choice under "Design for". On the projects page, where a new design begins, it also stands beside the assistant's model; in a project and its threads it does not (D576). The kernel follows it, unless it is on Auto.
 - The names stand in a row that scrolls, so a long name or one more choice never pushes the microphone and Send away.
 - **Tapped**, it opens to the full width with the words on top and one row of controls below. It closes to the same row, and keeps an unsent draft.
 - A 36-point disc still has a 44-point target.
@@ -245,6 +245,7 @@ In Rev0:
 - Between the two rows there is only the model. Nothing is stacked below the top row or above the bottom one: no hint, no second row of buttons, no card. The one exception is the way back from a part shown alone (`WholeModelButton`), because without it the rest of the model would seem lost.
 - What a row holds follows what is going on. Over the drawn model the top row has the name and what was done, in the room the size and "Place again". Over a conversation, which covers the model, it has the name and one button for all sessions, with a dot when one waits for the person. Undo, redo and the room come back with the model. The bottom row has the composer, and in its place what is heard, what is being done, what the assistant answered or what went wrong.
 - The title of a page in a project is a pill in the middle of the top row (`titlePill`), as high as the buttons: the project's name over the model, over the conversation and in the room, a session's name, and "Threads" (D252). No page writes its title large over its content. A sheet and a panel are not pages, and have plain words.
+- A button on glass that opens a menu is a `MenuButton` with `.glass(in:)` on the outside. The system cuts a picture of the button when the menu closes, and glass in it would lose its edge (D579). What a long hold opens a menu on takes `.holdMenu`.
 - What does not fit goes into the title's menu (`ProjectTitle`). The buttons that stay are those that are pressed often, and the way out.
 - Words in a row are two lines at most, and a tap shows all of them. For a problem that is the conversation, never an alert: there a card over the bar has the whole sentence and the buttons that put it right (`RemedyCard`, D545). A page without a conversation shows the same card at once.
 

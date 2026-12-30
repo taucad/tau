@@ -25,7 +25,7 @@ struct ProjectTitle: View {
 
     var body: some View {
         // CUSTOM: the system's own title menu can show neither the size nor that a build failed.
-        Menu {
+        MenuButton {
             if let failure = document.failure { Section("Not built") { Text(failure) } }
             if let visit { roomItems(visit.room) } else { viewerItems }
             Section {
@@ -53,12 +53,12 @@ struct ProjectTitle: View {
                     .contentTransition(.numericText())
                 Image(systemName: "chevron.down").mark(beside: .detail).accessibilityHidden(true)
             }
-            // The menu that comes out of it is the system's and moves by itself, so this does not answer to the finger as well.
-            .titlePill()
-            .frame(maxWidth: width)
-            .contentShape(.rect)
+            .titleRoom()
         }
         .buttonStyle(.plain)
+        // The menu that comes out of it is the system's and moves by itself, so this does not answer to the finger as well.
+        .titleGlass()
+        .frame(maxWidth: width)
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .animation(Theme.quick, value: title)
         .accessibilityHint(visit == nil ? "Project and viewer settings" : "Size and project settings")

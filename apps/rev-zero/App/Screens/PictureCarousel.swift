@@ -35,8 +35,7 @@ struct PictureCarousel: View {
                                 }
                             }
                                 .buttonStyle(.plain)
-                                .contentShape(Host.menuShape, .rect(cornerRadius: Theme.pictureRadius))
-                                .contextMenu { // NATIVE
+                                .holdMenu(in: .rect(cornerRadius: Theme.pictureRadius)) {
                                     if let sight = look.sight {
                                         Button("Show the model as it was", systemImage: Panel.history.symbol) { app.look(like: sight) }
                                     }

@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-30T22:51:15.519Z",
+  "updatedAt": "2026-12-30T22:57:03.038Z",
   "ingested": [
     {
       "run": 49922623254,
@@ -17341,6 +17341,19 @@
       "lineage": "pr-4434",
       "sha": "4cf66e3d1f7463b6d4f29c153925f8b4e2cccb3c",
       "at": "2026-12-30T22:48:49Z",
+      "conclusion": "success",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 52855281659,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-4442",
+      "sha": "e76aaab1164e2375a544e52d1d0318a01e4118e1",
+      "at": "2026-12-30T22:56:43Z",
       "conclusion": "success",
       "artifacts": 0,
       "counted": 0,
@@ -151330,7 +151343,6 @@
     }
   },
   "shadowTimedRuns": [
-    51920482790,
     51922303354,
     51925132463,
     51926465107,
@@ -151729,7 +151741,8 @@
     52843335730,
     52843584112,
     52853881099,
-    52854496873
+    52854496873,
+    52855281659
   ],
   "quarantineTracks": {
     "apps/cli-e2e/quarantine.json [\"src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns\",null,null,null] #346 2026-12-25": {

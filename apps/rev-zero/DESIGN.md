@@ -244,7 +244,7 @@ In Rev0:
 - What a row holds follows what is going on. Over the drawn model the top row has the name and what was done, in the room the size and "Place again". Over a conversation, which covers the model, it has the name and one button for all sessions, with a dot when one waits for the person. Undo, redo and the room come back with the model. The bottom row has the composer, and in its place what is heard, what is being done, what the assistant answered or what went wrong.
 - The title of a page in a project is a pill in the middle of the top row (`titlePill`), as high as the buttons: the project's name over the model, over the conversation and in the room, a session's name, and "Threads" (D252). No page writes its title large over its content. A sheet and a panel are not pages, and have plain words.
 - What does not fit goes into the title's menu (`ProjectTitle`). The buttons that stay are those that are pressed often, and the way out.
-- Words in a row are two lines at most, and a tap shows all of them.
+- Words in a row are two lines at most, and a tap shows all of them. For a problem that is the conversation, never an alert: there a card over the bar has the whole sentence and the buttons that put it right (`RemedyCard`, D545). A page without a conversation shows the same card at once.
 
 ### The name
 
@@ -354,7 +354,7 @@ The app's own lines between messages have a form that depends on whose conversat
 | What was done          | Not there. Under Show steps              | "Worked for 8s, 3 steps"                    |
 | Where a session stands | Not there                                | "Desk tidy › Lid"                           |
 
-Work that was left open when the app was closed is "Paused" in the bar, with Go on beside it. A tap opens the conversation at its end, where the pause mark and Go on stand in the place of what goes on now, and the bar is free to write in. No message covers the screen for it.
+Work that was left open when the app was closed is "Paused" in the bar, with Resume beside it. A tap opens the conversation, where a card over the bar says it in full, with Resume, and the bar is free to write in. The same card stands there for whatever else keeps work from going on, and what can go on always has Resume on it (D545). No message covers the screen for it.
 
 Names on one arc belong together, so 4 points lie between them (`SESSIONS_BETWEEN`), and the line beside them is one line without marks where the rows meet. Each name can be tapped over the whole width, 24 points high, which is the least that WCAG 2.2 asks for.
 

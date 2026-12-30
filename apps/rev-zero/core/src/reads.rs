@@ -75,7 +75,7 @@ pub(crate) fn surface(path: &str) -> Option<&'static [u8]> {
         "surfaces/terrazzo.jpg" => Some(include_bytes!("../surfaces/terrazzo.jpg")),
         "workshop/sheet-metal.ts" => Some(include_bytes!("../workshop/sheet-metal.ts")),
         "workshop/hardware.ts" => Some(include_bytes!("../workshop/hardware.ts")),
-        "workshop/materials.ts" => Some(include_bytes!("../workshop/materials.ts")),
+        "workshop/materials.ts" => Some(crate::materials::workshop::script()),
         _ => None,
     }
 }

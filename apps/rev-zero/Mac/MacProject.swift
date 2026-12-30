@@ -33,7 +33,7 @@ struct MacProject: View {
             VStack(spacing: 0) {
                 WholeModelButton(document: document)
                 if let question = document.keeper.question { OtherVersionCard(document: document, question: question).id(question.version) }
-                if offersCheck { CheckRow(check: document.check, trial: canTry ? document.trial : nil) }
+                if showsCheck { CheckRow(check: document.check) }
                 if offersTrial { TrialBar(desk: document.trial) }
                 AgentBar()
             }
@@ -56,6 +56,12 @@ struct MacProject: View {
             app.problem = problem
             document.trial.problem = nil
         }
+        // Not in the row, which is gone when a check ends by itself.
+        .onChange(of: document.check.problem) {
+            guard let problem = document.check.problem else { return }
+            app.problem = problem
+            document.check.problem = nil
+        }
         .alert("Rename project", isPresented: $isRenaming) {
             TextField("Name", text: $name)
             Button("Cancel", role: .cancel) {}
@@ -69,11 +75,10 @@ struct MacProject: View {
     }
 
     /// Over the bar there is one thing at a time, and the way back to the whole model and a question come first.
-    private var offersTrial: Bool { canTry && !offersCheck }
+    private var offersTrial: Bool { canTry && !document.check.isOn }
 
-    /// The same for what an analysis finds. With both there is one row for the two (`CheckRow`).
-    private var offersCheck: Bool {
-        CheckDesk.makeSource != nil && document.hasModel && document.keeper.question == nil && (document.isolated.isEmpty || document.check.isShown)
+    private var showsCheck: Bool {
+        document.check.isOn && document.keeper.question == nil && (document.isolated.isEmpty || document.check.isShown)
     }
 
     private var canTry: Bool {

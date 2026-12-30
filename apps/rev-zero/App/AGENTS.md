@@ -7,6 +7,7 @@ Never pick a font, a weight or a grey. Say where a text stands and what it is fo
 3. **How does it stand now?** Add `.back` for what is done, not begun or said to somebody else, `.problem` for what is wrong or waits for the person, `.filled` on a button filled with ink.
 
 - Corners, lines, fills: `Theme`, from `Corner` and `Shade` there.
+- Glass: `.glass(in:)`. Menus: `MenuButton` and `.holdMenu`, with the glass outside (D579).
 - Where the system draws the text (a `Form` row, a navigation title, a menu), leave it alone.
 - If a result looks wrong, the role is wrong, or a rule is. Change the rule, with its proof, never one view.
 - State changes colour and nothing else, so no line breaks elsewhere. Never say something with colour alone.

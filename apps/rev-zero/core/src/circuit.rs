@@ -16,6 +16,7 @@ use serde_json::Value;
 use crate::engine::{EngineError, ExportFormat, Finish};
 use crate::inspect::{Depth, Measured};
 use crate::kernel::{Identity, Input, Kernel, Part, Plan, Stop};
+use crate::materials::{self, MadeOf};
 use crate::matrix::Matrix;
 use crate::openrscad::{Kept, Subtree};
 use crate::parts::DisplayMode;
@@ -303,7 +304,8 @@ impl<'a> Board<'a> {
         self.items.iter().copied().filter(move |it| kinds.contains(&it.text("type")))
     }
 
-    fn add(&mut self, name: &str, node: Node, transform: Matrix, [r, g, b]: [f32; 3]) {
+    /// `material` is a row of the table, or empty for the body of a component, which is made of many things.
+    fn add(&mut self, name: &str, node: Node, transform: Matrix, [r, g, b]: [f32; 3], material: &str) {
         self.parts.push(Part {
             name: Some(format!("/Circuit/{name}").into()),
             recipe: Arc::new(Subtree::new(node, Arc::clone(self.kept))),
@@ -311,7 +313,7 @@ impl<'a> Board<'a> {
             color: Some([r, g, b, 1.0]),
             finish: if [r, g, b] == GOLD { POLISHED } else { Finish::PLAIN },
             mode: DisplayMode::Solid,
-            made_of: None,
+            made_of: materials::material(material).map(MadeOf::from),
             span: None,
         });
     }
@@ -327,13 +329,13 @@ impl<'a> Board<'a> {
         let mask = paint("solder_mask_color").unwrap_or(GREEN);
         let outlines = Node::Union(boards.iter().map(|board| outline(*board)).collect());
         if let Some(flat) = without(vec![outlines.clone()], holes.iter().cloned()) {
-            self.add("Board", raised(-self.top, thickness, flat), Matrix::IDENTITY, mask);
+            self.add("Board", raised(-self.top, thickness, flat), Matrix::IDENTITY, mask, "fr4");
         }
 
         let plated = &["pcb_plated_hole", "pcb_via"];
         let walls: Vec<Node> = self.of(plated).map(|it| hole(it, 0.0)).collect();
         if let Some(flat) = without(walls, self.of(plated).map(|it| hole(it, PLATING))) {
-            self.add("Plating", raised(-self.top, thickness, flat), Matrix::IDENTITY, GOLD);
+            self.add("Plating", raised(-self.top, thickness, flat), Matrix::IDENTITY, GOLD, "copper-c110");
         }
 
         for (side, word) in [(Side::Top, "top"), (Side::Bottom, "bottom")] {
@@ -362,7 +364,8 @@ impl<'a> Board<'a> {
             ];
             let layers = layers.map(|(name, flat, height, paint)| Some((name, raised(level(height), height, flat?), paint)));
             for (name, node, paint) in layers.into_iter().flatten() {
-                self.add(&format!("{name} {word}"), node, Matrix::IDENTITY, paint);
+                let material = if name == "Markings" { "" } else { "copper-c110" };
+                self.add(&format!("{name} {word}"), node, Matrix::IDENTITY, paint, material);
             }
         }
     }
@@ -387,7 +390,7 @@ impl<'a> Board<'a> {
             let model = models.get(id);
             let paint = model.and_then(|it| color(it.text("color"))).unwrap_or(BODY);
             if let Some((node, transform)) = model.and_then(|it| file(*it, input, name, warnings)) {
-                self.add(name, node, transform, paint);
+                self.add(name, node, transform, paint, "");
                 continue;
             }
             let Some((node, middle)) = body(component, pads.get(id).map_or(&[], Vec::as_slice), model) else { continue };
@@ -397,7 +400,7 @@ impl<'a> Board<'a> {
             let over = if bottom { Matrix::rotate([180.0, 0.0, 0.0]) } else { Matrix::IDENTITY };
             let lift = if bottom { -self.top - COPPER } else { self.top + COPPER };
             let inside = turned.then_inside(&Matrix::translate([middle[0], middle[1], 0.0]));
-            self.add(name, node, Matrix::translate([x, y, lift]).then_inside(&inside).then_inside(&over), paint);
+            self.add(name, node, Matrix::translate([x, y, lift]).then_inside(&inside).then_inside(&over), paint, "");
         }
     }
 }

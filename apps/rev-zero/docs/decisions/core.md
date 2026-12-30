@@ -86,6 +86,10 @@ The words of a name are the eighth (`name_letters` in `literals.rs`). Proved: ev
 
 Whom an agent is told of is the ninth (`briefs.rs`). Proved: the coordinator, itself and all that they can start, directly or through others, and nobody else, for four roles that start each other in any way.
 
+Tau's books are the tenth (`books.rs`). Proved: a balance is told only as it was read, and not at all while a debt stands there that cannot be read. Before, such a debt counted as nothing owed.
+
+What passed between sessions is now proved to the end (`session_meant`, `work_told` and `stands_alone` in `sessions.rs`), so `traffic.rs` is off the list. Proved: a number means the session that has it now, before one that had it once (four sessions, each more repeats the step), every start and every report is told in exactly one sentence, and one that was started is never told of as one that was written to. That last one was wrong when a session had changed its number.
+
 ## D429: What sessions know and say of each other is decided in the core
 
 `protocol/roster.rs` has four rules that were spread over the views' own files, and each is proved for every input it can have.

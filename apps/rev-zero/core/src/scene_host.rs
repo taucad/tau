@@ -9,7 +9,7 @@
 
 mod camera;
 
-pub use camera::{SceneBox, SceneLandmark, SceneSide, SceneSpot};
+pub use camera::{SceneBox, SceneLandmark, SceneSide, SceneSpot, TrialPart};
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
@@ -872,6 +872,12 @@ impl Owner {
     }
 }
 
+/// Whether the scene is one model that stands where its file puts it and looks as that says.
+fn is_as_its_file(page: &Page, items: &[Item]) -> bool {
+    let is_set = |property| page.value(&Register::Property { item: Item::FIRST, property }).is_some();
+    items.len() < 2 && !is_set(Property::Place) && !is_set(Property::Material)
+}
+
 /// Whether a register has this value already. The plain files say `2.5` for `2.50`, which nobody has changed.
 fn holds(register: &Register, held: Option<&Value>, value: &Value) -> bool {
     match (register, held, value) {
@@ -1593,8 +1599,7 @@ impl SceneHost {
             (Arc::new(page), owner.title.clone())
         };
         let items = items(&page.registers());
-        let is_set = |property| page.value(&Register::Property { item: Item::FIRST, property }).is_some();
-        if items.len() < 2 && !is_set(Property::Place) && !is_set(Property::Material) {
+        if is_as_its_file(&page, &items) {
             return Ok(Vec::new());
         }
         let items = items.into_iter().map(|item| (item, values_of(&page, item))).collect();

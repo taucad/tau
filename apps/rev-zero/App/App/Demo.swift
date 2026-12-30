@@ -103,6 +103,26 @@ enum Demo {
             ["name": "The pin turns freely in its hole", "material": "apart", "parts": ["block", "pin"], "gap": "play - 0.02"],
             bar("The axle goes through", "axle"),
         ]]
+        try await show(claims: input, in: app)
+    }
+
+    /// Claims about a pebble that is written as a formula: how far its triangles are off that, and how much they hold.
+    private static func claimsOfShape(in app: AppModel) async throws {
+        try await app.create(named: "Pebble")
+        guard let document = app.document else { return }
+        let next = document.replaced(by: pebble, startingIn: "main.field")
+        document.write(next.files, start: next.start)
+        await document.settled()
+        try await show(claims: ["claims": [
+            ["name": "What is printed is the shape that was meant", "material": "true_shape", "off": "0.2"],
+            ["name": "It is exact to a two-hundredth of a millimetre", "material": "true_shape", "off": "0.005"],
+            ["name": "It takes 9 to 10 cm³ of plastic", "material": "volume", "least": "9000", "most": "10000"],
+        ]], in: app)
+    }
+
+    /// Has the claims checked as when the assistant asks, and opens the drawer of its work.
+    private static func show(claims input: JSONValue, in app: AppModel) async throws {
+        guard let document = app.document else { return }
         var work = TurnWork(base: document.revision)
         let call = ToolCall(id: "demo", name: AgentTool.checkClaims.rawValue, input: input)
         var log = WorkLog(start: .now.addingTimeInterval(-14))
@@ -118,6 +138,13 @@ enum Demo {
         app.drawer = .work(log.closed ?? log)
         try await Task.sleep(for: .seconds(2))
     }
+
+    private static let pebble = """
+    bounds = [[-21, -13, -13], [21, 13, 13]];
+    function large(p) = norm(p - [8, 0, 0]) - 11;
+    function small(p) = norm(p + [8, 0, 0]) - 9;
+    function field(p) = (large(p) + small(p) - sqrt((large(p) - small(p)) * (large(p) - small(p)) + 16)) / 2;
+    """
 
     private static let block = """
     bore = 20; // [16:0.5:24]
@@ -625,6 +652,7 @@ enum Demo {
             case "follow": try await followUp(in: app)
             case "steps-refused": try await refuse(in: app)
             case "claims": try await claims(in: app)
+            case "claims-shape": try await claimsOfShape(in: app)
             case "quick": try await change(in: app)
             case "away": try await goAway(in: app)
             case "paused": try await pause(in: app)

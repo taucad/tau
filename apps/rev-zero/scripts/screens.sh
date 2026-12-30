@@ -377,6 +377,14 @@ said() {
         grep -q "$line" "$log" || { echo "claims: not said: $line"; return 1; }
       done
       ;;
+    # How far the triangles of a formula are off it.
+    claims-shape)
+      grep '^claims: ' "$log" || true
+      local line
+      for line in '^claims: PROVED: What is printed is the shape' '^claims: NOT TRUE: It is exact to a two-hundredth' '^claims: PROVED: It takes'; do
+        grep -q "$line" "$log" || { echo "claims: not said: $line"; return 1; }
+      done
+      ;;
     pictures*)
       grep '^pictures: ' "$log" || true
       grep -Fxq 'pictures: rows of [3, 1], kept 4' "$log" || return 1
@@ -655,11 +663,9 @@ if wants phone; then
   shape= prefix=
 fi
 if wants dark; then views dark pictures pictures-shown pictures-alone pictures-drawing threads-looks; fi
-if wants text; then prefix=large-text- views light pictures pictures-shown pictures-drawing threads-looks; fi
 # What the assistant says about a model, proved or refused.
-if wants phone; then views light claims; fi
-if wants dark; then views dark claims; fi
-if wants text; then prefix=large-text- views light claims; fi
+if wants phone; then views light claims claims-shape; fi
+if wants dark; then views dark claims claims-shape; fi
 # A project picked up from the list, and its picture where the viewer takes over.
 if wants phone; then views light preview-list preview-landed tapped list-tapped turning leaving; fi
 if wants dark; then views dark analysis analysis-cut analysis-heat analysis-results analysis-live; fi
@@ -712,6 +718,8 @@ if wants text; then
   xcrun simctl ui "$device" content_size accessibility-extra-large
   prefix=large-text-
   views light styles
+  views light pictures pictures-shown pictures-drawing threads-looks
+  views light claims
   views light threads-held threads-held-main
   views light formatting formatting-lists formatting-wide
   views light welcome projects examples model composer models quick command away offer reply-parameters talk-working working-conversation working-typing working-waiting follow parameters parts alone-parts conversation settings settings-usage project-setup threads-usage permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"

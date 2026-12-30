@@ -282,13 +282,14 @@ jobs:
       - run: rustup toolchain install 1.98 --profile minimal
       - name: Build the questions
         working-directory: apps/rev-zero/core
-        run: cargo build --locked --release --example promises --example triangles --example claims --example claims_solid
+        run: cargo build --locked --release --example promises --example triangles --example follows --example claims --example claims_solid
       # Lean answered these questions with what it proved, so the checker that ships has to answer them the same.
       - name: Compare the check of claims with Lean
         working-directory: apps/rev-zero/core
         run: |
           cargo run --locked --release --example promises
           cargo run --locked --release --example triangles
+          cargo run --locked --release --example follows
       # A true and a false claim with every step a formula can have. No false one may pass.
       - name: Refuse false claims
         working-directory: apps/rev-zero/core

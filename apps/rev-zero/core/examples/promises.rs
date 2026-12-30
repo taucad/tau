@@ -14,6 +14,8 @@ mod form;
 #[allow(dead_code)]
 #[path = "../src/claims/promise.rs"]
 mod promise;
+#[path = "../src/claims/slopes.rs"]
+mod slopes;
 
 use std::fmt::Write as _;
 
@@ -204,7 +206,16 @@ fn ranges(trace: &mut Trace, chance: &mut Chance) {
             let tape = Tape::new(&all.form, &[id, up, down]);
             let mut bounds = Vec::new();
             tape.bounds(&sides, &mut bounds);
+            let mut sloped = Vec::new();
+            slopes::follow(&tape, &sides, &mut sloped);
             let sides: Vec<String> = sides.iter().map(|b| format!("{} {}", b.lo, b.hi)).collect();
+            let _ = writeln!(trace.asked, "slope {formula} {}", sides.join(" "));
+            let _ = match sloped[tape.roots[0]] {
+                None => writeln!(trace.answered, "none"),
+                Some(slopes::Sloped { range, slope: slopes::Slope { n: [x, y, z], rest } }) => {
+                    writeln!(trace.answered, "{} | {x} {y} {z} | {}", shown(Some(range)), shown(Some(rest)))
+                }
+            };
             let _ = writeln!(trace.asked, "R {formula} {}", sides.join(" "));
             let answer: Vec<String> = tape.roots.iter().map(|root| shown(bounds[*root])).collect();
             let _ = writeln!(trace.answered, "{}", answer.join(" | "));

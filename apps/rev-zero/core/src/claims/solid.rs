@@ -119,7 +119,7 @@ impl Room {
                 let middle = [n[0], n[1], n[2]];
                 Self { zone: Zone { round: [true; 3], lo: middle, hi: middle, r: n[3] + grows }, hole: None }
             }
-            ClaimRegion::Parts { .. } | ClaimRegion::Volume { .. } => return nothing(),
+            ClaimRegion::Parts { .. } | ClaimRegion::Volume { .. } | ClaimRegion::Surface { .. } => return nothing(),
         };
         let Zone { round, lo, hi, r } = room.zone;
         let is_empty = (0..3).any(|axis| !round[axis] && hi[axis] - lo[axis] < 2) || (round.contains(&true) && r < 2);

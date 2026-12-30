@@ -12,7 +12,7 @@ A claim names a region (a box, a rod, a tube or a ball) and says one of three th
 - Skins may touch. A shaft of 20 mm goes through a bore of 20 mm. Whoever wants play claims a larger shaft.
 - A region that might hold nothing at some position is refused, because everything is true of nothing.
 
-For a `.field` file it is about the formula, not about its triangles. How far those are off is a claim of its own (`Represents`), and is not checked yet. For every other model it is about the triangles (D495).
+For a `.field` file it is about the formula, not about its triangles. How far those are off is a claim of its own (D501). For every other model it is about the triangles (D495).
 
 ## D491: Bounds in whole numbers, and no trust in a sine
 
@@ -98,4 +98,33 @@ Not chosen: cutting space into boxes, of which each holds one of the parts at mo
 - It is the volume of the triangles. A round part made of flat pieces has a little less than its formula gives.
 - What two parts of an assembly share would be counted twice. When parts are in the same place, or that was not checked, the claim is left open.
 - Not proved: that this sum is the measure of the set of points that the mesh stands for. That needs integrals, so Mathlib.
-- A `.field` model has no such claim yet, because its claims are about its formula.
+- For a `.field` model it is about its triangles too, as its sliders stand.
+
+## D501: The triangles of a formula are claimed to be the shape itself
+
+“What is printed is the shape that was meant, to 0.2 mm.” A `.field` model is a formula, and what is shown, printed and exported is a mesh that was made from it. The claim says how far the two may be apart: whatever is material in the one has material of the other within that distance, and the same for air (`Represents`). So no wall, hole or gap is lost or made up. Lean proves that what passes is so at every point (`match_sound`), whoever made the evidence.
+
+- Space is cut into cells. In most of them no triangle comes near and the formula has one sign, so all that is left is that both say the same.
+- Where the skin passes, the triangles in a cell lie between two planes, and the formula changes its sign between them. Both sides are then settled at once. Without this every cell along the skin would have to be smaller than the distance.
+- Where neither works, as at a sharp edge, four places within the distance do: material and air of each.
+- One ray tells which side a part of a cell is on. It is handed on from cell to cell through places that two cells share, so few rays are needed.
+- False means a place where the other one has nothing of the kind within the distance (`match_refused`). The search looks there first, because a false claim is worth more than a slow answer.
+- It holds as the sliders stand. Asked for every position, the answer is open, because every position has its own mesh.
+
+With what is claimed about the formula, it says something about the print: a gap that the formula has everywhere is there between the triangles, less twice this distance (`Represents.apart`).
+
+Not chosen: measuring at the corners of the mesh, which says nothing about a wall that the mesh lacks, and trusting the size of the grid that the mesh was made with, because a formula can have a wall that is thinner than that.
+
+## D502: A model with fine detail is claimed one box at a time
+
+A gyroid of 40 mm has so much skin that all of it does not fit in the time a person waits. `true_shape` takes an optional box, and the claim is then about the points in that box (`match_in`). The sentence that the person reads names the box, so a proof about a corner is never read as one about the whole. A false claim is mostly found quickly in all of it, because one place is enough.
+
+## D503: How steep a formula is, is proved too
+
+To see that a formula changes its sign between two planes, its bounds have to follow it as it rises. So every step of a formula carries a slope beside its two bounds: how much it changes along each axis, and what is left over (`F.slope_holds`). A step without a slope of its own, such as a jump, passes its plain bounds on, which is slower and as true. Everything is in whole numbers that are proved to fit in 128 bits (`mix_fits`, `across_fits`).
+
+## D504: That the real numbers fit is shown, not taken for granted
+
+The proofs hold for any numbers that follow a short list of laws about roots, sines, angles, powers of e and logarithms (`Curves`). `mathlib/RealCurves.lean` shows that the real numbers follow all of them, down to how far the start of a series may be off. So “proved” means at every real point and at every real position of the sliders (`kept_real`, `match_real`, `gap_real`). It is checked apart from the app, as D489 says.
+
+`RealRoots.lean` is a file of its own because `Quantity` and `Curves` both call their formulas `F`, and no file can take in both.

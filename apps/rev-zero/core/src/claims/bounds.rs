@@ -104,7 +104,7 @@ pub fn div(a: Bounds, b: Bounds) -> Maybe {
 }
 
 /// The whole root of a number below 2^95, rounded down.
-fn root(v: i128) -> i64 {
+pub fn root(v: i128) -> i64 {
     let mut root = (v as f64).sqrt() as i64;
     let square = |r: i64| i128::from(r) * i128::from(r);
     while square(root) > v {

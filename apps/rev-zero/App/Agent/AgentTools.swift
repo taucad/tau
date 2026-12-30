@@ -282,7 +282,7 @@ enum AgentTool: String, CaseIterable {
                 "type": "object",
                 "properties": [
                     "name": ["type": "string", "description": "What it means to the person, in one short plain sentence without names from the model: “The M5 bolt goes through”."],
-                    "material": ["type": "string", "enum": ["none", "full", "all_within", "apart", "volume"], "description": "none: there is no material in the region, so something of that shape fits. full: the region is material all through. all_within: the whole model is within the region. Touching is allowed. apart: two parts keep a gap everywhere, so they do not touch or run into each other; give parts and gap, and no shape. volume: the material of the whole model comes to between least and most; give those two, and no shape."],
+                    "material": ["type": "string", "enum": ["none", "full", "all_within", "apart", "volume", "true_shape"], "description": "none: there is no material in the region, so something of that shape fits. full: the region is material all through. all_within: the whole model is within the region. Touching is allowed. apart: two parts keep a gap everywhere, so they do not touch or run into each other; give parts and gap, and no shape. volume: the material of the whole model comes to between least and most; give those two, and no shape. true_shape: the triangles that are shown, exported and printed are nowhere farther than off from the exact shape, so no wall, hole or gap is lost or made up; for models in .field files as their sliders are now. Give off and no shape; for a model with very fine detail also give from and to, for one box of it."],
                     "shape": ["type": "string", "enum": ["box", "bar", "ring", "ball"], "description": "bar is round, from one point to another that differs along one axis only. ring is a bar with a hole along it: the wall round a hole."],
                     "from": point, "to": point,
                     "center": ["type": "array", "items": ["type": "string"], "description": "For a ball, in place of from and to."],
@@ -292,6 +292,7 @@ enum AgentTool: String, CaseIterable {
                     "gap": ["type": "string", "description": "For apart: the least distance between them in millimetres, a number or an expression with names from the model."],
                     "least": ["type": "string", "description": "For volume: the least it may be in cubic millimetres."],
                     "most": ["type": "string", "description": "For volume: the most it may be in cubic millimetres."],
+                    "off": ["type": "string", "description": "For true_shape: the farthest it may be off in millimetres, such as 0.2 for a printed part."],
                 ],
                 "required": ["name", "material"], "additionalProperties": false,
             ]

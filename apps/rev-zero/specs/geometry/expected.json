@@ -33,7 +33,10 @@
       "FaceCases",
       "Edges",
       "Around",
-      "FacesAsked"
+      "FacesAsked",
+      "Slopes",
+      "Cells",
+      "Match"
     ],
     "axioms": ["propext", "Quot.sound", "Classical.choice"],
     "oracle": "PromisesOracle.lean"

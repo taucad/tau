@@ -2,12 +2,14 @@ import Promises
 import Wall
 import Gap
 import FacesAsked
+import Match
 /-!
 Answers the questions of a trace with the proved definitions, one line for each. `core/examples/promises.rs` writes the traces
 and compares its own answers with these.
 
 - `F <step> <arguments>`   the next formula: `ax i`, `c n d`, or a step of `F` with the numbers of earlier formulas
 - `R <formula> <lo> <hi> ...`   its bounds over a box: as it stands, and with equal parts cancelled for a bound from above and from below
+- `slope <formula> <lo> <hi> ...`   its bounds again, its slope from the middle of the box, and what is left
 - `P <kind> <field> <six bounds> <region> <sliders> <first tree> <second tree>`   whether the promise passes
 - `B <kind> <field> <six bounds> <region> <sliders> <point>`   whether it is broken there
 
@@ -24,12 +26,22 @@ and compares its own answers with these.
 - `X <gap> <point> <ray>`   whether the point shows them to be in the same place
 
 - `K`, `J`, `E`, `U`   about exact faces and edges, and the space near a triangle: see `FacesAsked.lean`
+- `flats <directions>`   what is about across each of the triangles
+- `across <direction> <corners> <direction> <box>`   between which two all lies that a triangle has of the box, seen across the first
+- `form <field> <six bounds> <box>`   what the formula is in the box: `full`, `air`, `none`, or the direction and ends of its sheet
+- `room <width> <field> <six bounds> <box>`   what is known of a room that is as much larger than the box: `free` with the side of the
+  formula, `crossed`, or its sheet
+- `follows <distance> <field> <six bounds> <box> <cells> <walk>`   whether that shows the mesh to follow the formula in the box
+- `fails <fault> <distance> <field> <six bounds> <point> <ray> <planes>`   whether the point shows that it does not
 
 A zone is which axes are round, as in `110`, its two corners and its radius. `-` for no hole. `half` is the place of the ring's far
 point. A region is `box` and six formulas, `rod axis` and five, `tube axis` and six, or `ball` and four, joined with commas.
 Pairs are `a` with a direction, an end and a width, or `f` or `s` (the first or the second list is cut) with a place and two
 of the same. A walk is steps `s` with a triangle, a point and a ray, or `g` with a triangle. A spot is a triangle and three
-shares. Sliders and points are numbers joined with commas, `-` for none. A tree is `.`, or an axis and two trees.
+shares. Cells are `c`, how much larger the box is whose triangles are kept, an axis and a place, and what is below and above it; or
+`l` and how much larger the room is; or `n`, the same, and four places near the cell: `i` with a part and a point, or `s` with
+a point and a ray, twice, and two points. A part is the number of a cell and `1` above its sheet, else `0`. A walk from part to
+part is `l` with a part, a point and a ray, or `o` with two parts and a point. Sliders and points are numbers joined with commas, `-` for none. A tree is `.`, or an axis and two trees.
 -/
 open Geo
 
@@ -142,6 +154,79 @@ def about (m o : Mesh) (line : String) : Option String :=
       | _, _ => false
   | _ => none
 
+def pointAt : List Int → P × List Int
+  | x :: y :: z :: r => (⟨x, y, z⟩, r)
+  | r => (⟨0, 0, 0⟩, r)
+/-- Whole numbers, and letters as the numbers they have. -/
+def codes (s : String) : List Int := if s == "-" then [] else (s.splitOn ",").map fun w => w.toInt?.getD (Int.ofNat (w.toList.headD ' ').toNat)
+def knownOf : List Int → Known × List Int
+  | 105 :: i :: b :: r => let (p, r) := pointAt r; (.inside i.toNat (b == 1) p, r)
+  | _ :: r => let (p, r) := pointAt r; let (d, r) := pointAt r; (.seen p d, r)
+  | [] => (.seen ⟨0, 0, 0⟩ ⟨0, 0, 0⟩, [])
+partial def cellsOf : List Int → Cells × List Int
+  | 99 :: keep :: a :: k :: r =>
+    let (p, r) := cellsOf r; let (q, r) := cellsOf r
+    (.cut keep (if a == 0 then .x else if a == 1 then .y else .z) k p q, r)
+  | 110 :: wide :: r =>
+    let (a, r) := knownOf r; let (b, r) := knownOf r; let (p, r) := pointAt r; let (q, r) := pointAt r
+    (.leaf wide wide (some ⟨a, b, p, q⟩), r)
+  | _ :: wide :: r => (.leaf wide wide none, r)
+  | r => (.leaf 0 0 none, r)
+partial def passesOf : List Int → List Pass
+  | 108 :: i :: b :: r => let (w, r) := pointAt r; let (e, r) := pointAt r; .look (i.toNat, b == 1) w e :: passesOf r
+  | _ :: i :: b :: j :: c :: r => let (w, r) := pointAt r; .over (i.toNat, b == 1) (j.toNat, c == 1) w :: passesOf r
+  | _ => []
+def crossP (a b : P) : P := ⟨a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x⟩
+/-- Every plane that can part a box from a triangle. -/
+def guideOf (m : Mesh) (flats : List P) : Guide where
+  planes f :=
+    let a := m.corner f.1; let b := m.corner f.2.1; let c := m.corner f.2.2
+    let axes : List P := [⟨1, 0, 0⟩, ⟨0, 1, 0⟩, ⟨0, 0, 1⟩]
+    let all := axes ++ [crossP (b.sub a) (c.sub a)] ++ [b.sub a, c.sub b, a.sub c].flatMap fun e => axes.map (crossP e)
+    all.flatMap fun n => [n, ⟨-n.x, -n.y, -n.z⟩]
+  flat f := ((m.faces.zip flats).lookup f).getD ⟨0, 0, 0⟩
+/-- Whether a mesh follows a formula. `none` when the line asks something else. -/
+def following (g : Array F) (m : Mesh) (flats : List P) (line : String) : Option String :=
+  let model (field bounds : String) : Model :=
+    let e (i : Nat) : F := g.getD ((ints bounds).getD i 0).toNat default
+    ⟨g.getD field.toNat! default, e 0, e 1, e 2, e 3, e 4, e 5⟩
+  match line.splitOn " " with
+  | ["across", n, face, flat, over] =>
+    match pointsOf (ints n), pointsOf (ints face), pointsOf (ints flat), pointsOf (ints over) with
+    | [n], [a, b, c], [flat], [lo, hi] => let r := across n a b c flat ⟨lo, hi⟩; some s!"{r.lo} {r.hi}"
+    | _, _, _, _ => some "none"
+  | ["form", field, bounds, over] =>
+    match pointsOf (ints over) with
+    | [lo, hi] => some <| match (model field bounds).form ((Cell.mk lo hi).box #[]) with
+      | .one b => if b then "full" else "air"
+      | .sheet n low high => s!"{n.x},{n.y},{n.z} {low} {high}"
+      | .unknown => "none"
+    | _ => some "none"
+  | ["room", wide, field, bounds, over] =>
+    match pointsOf (ints over) with
+    | [lo, hi] =>
+      let w := wide.toInt?.getD 0; let room := (Cell.mk lo hi).wider w; let g := guideOf m flats
+      some <| match m.state (model field bounds) #[] g (m.left g room m.faces) room w with
+        | .free (some b) => s!"free some({b})"
+        | .free none => "free none"
+        | .sheet n low high => s!"{n.x},{n.y},{n.z} {low} {high}"
+        | .crossed => "crossed"
+    | _ => some "none"
+  | ["follows", e, field, bounds, over, cells, walk] =>
+    match pointsOf (ints over) with
+    | [lo, hi] =>
+      let c : Cell := ⟨lo, hi⟩; let e := e.toInt?.getD 0; let t := (cellsOf (codes cells)).1; let w := passesOf (codes walk)
+      some <| yes <| if lo == everywhere.lo && hi == everywhere.hi then m.matches (model field bounds) #[] e (guideOf m flats) t w
+        else m.matchesIn (model field bounds) #[] e c (guideOf m flats) t w
+    | _ => some "no"
+  | ["fails", k, e, field, bounds, p, d, planes] =>
+    match pointsOf (ints p), pointsOf (ints d) with
+    | p :: _, d :: _ =>
+      let f : Fault := if k == "extra" then .extra else if k == "lacking" then .lacking else if k == "closed" then .closed else .hollow
+      some (yes (f.at m (model field bounds) #[] (e.toInt?.getD 0) p d (pointsOf (ints planes))))
+    | _, _ => some "no"
+  | _ => none
+
 def answer (g : Array F) (line : String) : Array F × Option String :=
   match line.splitOn " " with
   | "F" :: w => (g.push (step g w), none)
@@ -149,6 +234,11 @@ def answer (g : Array F) (line : String) : Array F × Option String :=
     let e := g.getD f.toNat! default
     let b := (boxOf (box.map fun w => w.toInt?.getD 0)).toArray
     (g, some s!"{show? (e.range b)} | {show? ((e.norm true).range b)} | {show? ((e.norm false).range b)}")
+  | "slope" :: f :: box =>
+    let b := (boxOf (box.map fun w => w.toInt?.getD 0)).toArray
+    (g, some <| match (g.getD f.toNat! default).slope b (Middle.new b) with
+      | none => "none"
+      | some r => s!"{r.range.lo} {r.range.hi} | {r.n.x} {r.n.y} {r.n.z} | {r.rest.lo} {r.rest.hi}")
   | q :: k :: field :: bounds :: r :: sliders :: rest =>
     let b := ((bounds.splitOn ",").map fun w => g.getD w.toNat! default).toArray
     let e (i : Nat) : F := b.getD i default
@@ -166,16 +256,21 @@ def main (args : List String) : IO Unit := do
   let mut g : Array F := #[]
   let mut m : Mesh := default
   let mut o : Mesh := default
+  let mut flats : List P := []
   for line in text.splitOn "\n" do
     if line == "" then
       g := #[]
     else if line.startsWith "M " then
       m := meshOf line
+    else if line.startsWith "flats " then
+      flats := pointsOf (ints (line.drop 6).toString)
     else if line.startsWith "O " then
       o := meshOf line
     else if let some a := aboutFace line then
       IO.println a
     else if let some a := about m o line then
+      IO.println a
+    else if let some a := following g m flats line then
       IO.println a
     else
       let (h, a) := answer g line

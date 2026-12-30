@@ -254,3 +254,49 @@ fn only_an_untouched_part_is_left_out() {
     let tests = &all[..many];
     assert!(is_touched(tests) == tests.iter().any(|(then, now)| *then != Some(*now)));
 }
+
+/// A test that asks less than when the turn began does not pass quietly: whatever else was found, the assistant hears of it
+/// before the turn ends, or the turn ends open. When nothing else is wrong it may stand by it, because the person may have
+/// asked for it.
+#[kani::proof]
+fn an_eased_test_is_never_passed_over() {
+    let (state, eased): (TurnState, usize) = (any_turn(), kani::any());
+    let found = worse_verdict(any_verdict(), eased_verdict(true, eased));
+    let step = turn_checked(state, found, false);
+    if eased > 0 {
+        assert!(matches!(step.decision, TurnDecision::Repair | TurnDecision::FinishFlawed));
+    }
+    let alone = turn_checked(state, eased_verdict(true, eased), false);
+    if alone.decision == TurnDecision::Repair {
+        assert!(turn_step(alone.next, false, false).decision == TurnDecision::Finish);
+    }
+    assert!(eased_verdict(false, eased) == Verdict::Sound);
+}
+
+/// Nothing goes missing without a word while its part is there, and what the app could test it still can.
+#[kani::proof]
+fn only_a_test_that_asks_as_much_is_left_out() {
+    let (part_stays, could, can, is_looser): (bool, bool, Option<bool>, bool) = (kani::any(), kani::any(), kani::any(), kani::any());
+    let is_as_much = match can {
+        None => !part_stays,
+        Some(can) => (can || !could) && !is_looser,
+    };
+    assert!(test_eased(part_stays, could, can, is_looser).is_none() == is_as_much);
+}
+
+fn any_side() -> LimitSide {
+    if kani::any() { LimitSide::Above } else { LimitSide::Below }
+}
+
+/// When a limit does not count as eased, whatever keeps it now would have kept it before.
+#[kani::proof]
+fn what_keeps_a_limit_that_was_not_eased_kept_the_old_one() {
+    let (then, now): ((LimitSide, f64), (LimitSide, f64)) = ((any_side(), kani::any()), (any_side(), kani::any()));
+    let (least, most): (f64, f64) = (kani::any(), kani::any());
+    if !limit_eased(then, Some(now)) && within(least, most, now.0, now.1) == StudyMet::Yes {
+        assert!(within(least, most, then.0, then.1) == StudyMet::Yes);
+    }
+    assert!(limit_eased(then, None));
+    // The same limit is not eased.
+    assert!(then.1.is_nan() || !limit_eased(then, Some(then)));
+}

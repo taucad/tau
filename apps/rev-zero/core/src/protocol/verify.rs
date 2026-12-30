@@ -8,7 +8,7 @@
 //!
 //! `N` is a name: 16 bytes in the app, a small number in the proofs.
 
-use super::{StudyMet, Verdict};
+use super::{LimitSide, StudyMet, Verdict};
 
 /// How a test stands for the model as it is now. That one is running is no state: until it is done, this holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -250,6 +250,48 @@ pub fn worse_verdict(shape: Verdict, tests: Verdict) -> Verdict {
         (Verdict::Doubtful, _) | (_, Verdict::Doubtful) => Verdict::Doubtful,
         (Verdict::Sound, Verdict::Sound) => Verdict::Sound,
     }
+}
+
+/// How a test that a part had when the turn began asks less of it now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+pub enum TestEased {
+    /// It is not there any more, though its part is.
+    Gone,
+    /// The app could test it, and cannot any more.
+    Untestable,
+    /// One of its limits is gone, or lets more pass.
+    Looser,
+}
+
+/// `part_stays` says whether a part that it was about is still there: the tests of a part that was taken out go with it.
+/// `could` says whether the app could test it when the turn began, and `can` whether it can now, `None` when it is gone.
+/// `is_looser` says that [`limit_eased`] holds for one of its limits.
+pub fn test_eased(part_stays: bool, could: bool, can: Option<bool>, is_looser: bool) -> Option<TestEased> {
+    match can {
+        None if part_stays => Some(TestEased::Gone),
+        None => None,
+        Some(false) if could => Some(TestEased::Untestable),
+        Some(_) if is_looser => Some(TestEased::Looser),
+        Some(_) => None,
+    }
+}
+
+/// Whether a limit lets something pass now that it did not let pass before. `now` is `None` when there is no such limit. One
+/// that is no number counts as eased, because nothing can be said of it.
+pub fn limit_eased(then: (LimitSide, f64), now: Option<(LimitSide, f64)>) -> bool {
+    let Some((side, value)) = now else { return true };
+    let is_as_strict = match side {
+        LimitSide::Above => value >= then.1,
+        LimitSide::Below => value <= then.1,
+    };
+    side != then.0 || !is_as_strict
+}
+
+/// What tests that ask less mean for the check that ends a turn. The person may have wanted it, and only the assistant can say,
+/// so it is told once and may stand by it. What was eased is said to the person either way.
+pub fn eased_verdict(changed: bool, eased: usize) -> Verdict {
+    if changed && eased > 0 { Verdict::Doubtful } else { Verdict::Sound }
 }
 
 /// Whether the model is looked at again before the turn ends, because tests have run. What the last check found may be put

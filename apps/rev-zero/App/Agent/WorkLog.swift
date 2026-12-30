@@ -91,8 +91,9 @@ nonisolated struct WorkLog: Codable, Hashable, Sendable {
         let isSound = check.verdict == .sound
         guard !isSound || Date.now.timeIntervalSince(start) >= 0.5 else { return }
         // Nothing is wrong with the shape itself.
-        if check.text.isEmpty, !check.open.isEmpty {
-            return steps.append(WorkStep(words: "Went through the checks, and not all pass", detail: check.open, start: start, end: .now))
+        if check.text.isEmpty, !check.open.isEmpty || !check.eased.isEmpty {
+            let words = check.open.isEmpty ? "Went through the checks, and one asks less than before" : "Went through the checks, and not all pass"
+            return steps.append(WorkStep(words: words, detail: check.problem, start: start, end: .now))
         }
         steps.append(WorkStep(
             words: isSound ? "Checked the model" : "Checked the model and found a fault", detail: isSound ? nil : check.problem,

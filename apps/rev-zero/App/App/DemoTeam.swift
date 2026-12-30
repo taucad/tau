@@ -685,10 +685,10 @@ enum DemoPassing {
 
         func checklist(of now: ModelPage.Reading, on page: ModelPage) async -> Checklist? {
             let read = Data("\(Self.thickness(now))".utf8)
-            return record.checklist(parts: ["Shelf"], tests: [
-                NeededTest(id: "made", title: "Thick enough to make", part: "Shelf", now: read, cost: .quick),
-                NeededTest(id: "holds", title: "Holds a full row of books", part: "Shelf", now: read, cost: .heavy),
-            ])
+            let made = NeededTest(id: "made", title: "Thick enough to make", part: "Shelf", now: read, cost: .quick)
+            let holds = NeededTest(id: "holds", title: "Holds a full row of books", part: "Shelf", now: read, cost: .heavy)
+            // Whoever writes this into the model takes a test away.
+            return record.checklist(parts: ["Shelf"], tests: now.files.values.joined().contains("light use") ? [made] : [made, holds])
         }
 
         func run(_ tests: [NeededTest], of now: ModelPage.Reading, on page: ModelPage) async {
@@ -741,6 +741,12 @@ enum DemoPassing {
         try await play("hopeless", [thick(2, 1), says("Done."), thick(1, 4), says("Done."), thick(4, 5), says("Done."), thick(5, 6), says("Done."), says("Never read")])
         // A turn that changes nothing is not held up by what is open.
         try await play("only asked", [says("It is 6 mm thick.")])
+        // It takes a test away and stands by it. It is told once, and the person reads of it.
+        try await play("eased", [
+            Demo.call("edit_model", ["edits": [["find": "thick = 6", "replace": "thick = 9; // light use"]]]), says("Done."), says("It is for light use now."),
+        ])
+        document.write("thick = 6;\ncube([200, 80, thick]);")
+        await document.settled()
         // What was found before is not worked out again, and tests that never answer hold nobody up.
         bench.isSilent = true
         try await play("silent", [thick(6, 7), says("Done."), says("It is not checked.")])

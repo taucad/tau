@@ -1170,7 +1170,11 @@ final class AgentSession {
                 // The last words come at the same pace.
                 await writing?.value
                 // A model on this device has no room for another round. The app speaks for it.
-                guard lastWords.end(isLast: true) == .asks, !ModelCatalog.isOnDevice(pick.model) else { return }
+                guard lastWords.end(isLast: true) == .asks, !ModelCatalog.isOnDevice(pick.model) else {
+                    // It may stand by a test that asks less, but not without a word.
+                    if !check.eased.isEmpty { problem = check.eased }
+                    return
+                }
                 lastWords.ask()
                 messages.append(answer.message)
                 messages.append(["role": "user", "content": [LastWords.request]])

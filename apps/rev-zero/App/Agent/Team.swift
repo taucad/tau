@@ -621,6 +621,7 @@ final class Team {
         }
         if isHeard, let starter = self.member(tree.agents[parent].id) {
             if outcome == .flawed { words += "\n\nThe app's check: \(member.finding?.words ?? member.plain)" }
+            if outcome == .done, !member.eased.isEmpty { words += "\n\nThe app's check: \(member.eased)" }
             if let question {
                 let isForPerson = question.question?.isWithPerson != false
                 words = [member.said, isForPerson ? question.questionInWords : ""].filter { !$0.isEmpty }.joined(separator: "\n\n")
@@ -649,7 +650,8 @@ final class Team {
     /// For the person, when an agent did not simply finish.
     private static func problem(_ outcome: Outcome, _ member: TeamMember) -> String? {
         switch outcome {
-        case .done, .asked, .stopped: nil
+        case .done: member.eased.isEmpty ? nil : member.eased
+        case .asked, .stopped: nil
         case .flawed: member.plain.isEmpty ? "One thing is still not right." : member.plain
         case .gaveUp: "The assistant could not get this right. Try describing it another way."
         case .failed: "\(member.title.isEmpty ? "The assistant" : member.title) got no answer from its model. Try again."
@@ -723,7 +725,7 @@ final class Team {
             member.work = work
             set(work.view, of: member)
             member.finding = result.verdict == .sound ? nil : result
-            member.plain = result.problem
+            (member.plain, member.eased) = (result.problem, result.eased)
             note(for: member) { $0.checked(since: start, result) }
             step(.checked(agent: seat, ticket: ticket, verdict: result.verdict))
         case .timer:
@@ -1471,7 +1473,10 @@ final class Team {
         let outcome = tree.agents[0].outcome
         let member = member(0)
         switch outcome {
-        case .done, .asked: return
+        case .done:
+            // It may stand by a test that asks less, but not without a word.
+            if let member, let problem = Self.problem(outcome, member) { throw TeamError.ended(problem) }
+        case .asked: return
         case .stopped: throw CancellationError()
         case .flawed, .gaveUp, .declined: throw TeamError.ended(member.flatMap { Self.problem(outcome, $0) } ?? "")
         case .failed: throw member?.failure ?? TeamError.ended("The assistant did not answer. Try again.")

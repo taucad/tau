@@ -51,3 +51,5 @@ The result of every tool that changes the model says how the tests of the change
 ## D570: What stays open is said by the app
 
 When a turn ends with something open, the app names it under the assistant's words, whatever the assistant says: up to three tests by name for each way of being open. It never says that a part is safe. The assistant is told that a limit or a load which the person gave stays as it is. That is an instruction and not a rule: the project does not record yet who set a limit.
+
+A test that asks less than when the turn began is said as well: one that is gone while its part is there, that the app can no longer run, or whose limit lets more pass. The assistant is told once and may stand by it, because the person may have asked for it. The app says what changed and not who was right. Kani proves that the assistant hears of it before such a turn ends, or that the turn ends open. What the rule cannot see is a load or another number of the question that was made smaller.

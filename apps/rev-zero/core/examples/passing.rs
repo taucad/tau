@@ -108,7 +108,7 @@ fn turn(bench: &mut Bench, m: &mut Machine, is_heard: bool, mut next: impl FnMut
         let is_done = matches!(act, Move::Done);
         let mut step = turn_step(state, !is_done, false);
         if step.decision == TurnDecision::Check {
-            let about = |has_waited| TurnAbout { has_changed: changed, has_waited, can_run: true };
+            let about = |has_waited| TurnAbout { has_changed: changed, has_waited, can_run: true, is_leading: false };
             let mut tests = turn_of_tests(Some(before.clone()), bench.list(m), about(false));
             if tests.verdict.is_none() {
                 bench.run(&tests.wait_for)?;
@@ -185,6 +185,28 @@ fn main() -> Result<(), Fault> {
     let end = turn(&mut bench, &mut m, is_heard, |_| script.next().unwrap_or(Move::Done))?;
     assert_eq!(end.decision, TurnDecision::FinishFlawed);
     println!("silent: it ends, and the person reads: {}", end.to_person);
+
+    // A test that is removed, or that the app can no longer run, is told once and named to the person. One goes with its part.
+    let mut bench = fresh("eased")?;
+    let m = [5, 5, 5];
+    bench.run(&needed(&m))?;
+    let whole = bench.list(&m);
+    let about = TurnAbout { has_changed: true, has_waited: true, can_run: true, is_leading: false };
+    let parts = |all: &Checklist| all.parts.iter().filter_map(|part| part.part.clone()).collect::<Vec<_>>();
+    let without = bench.record.checklist(parts(&whole), needed(&m).into_iter().filter(|test| test.id != "holds 1").collect());
+    let end = turn_of_tests(Some(whole.clone()), without.clone(), about);
+    assert!(end.verdict == Some(Verdict::Doubtful) && end.to_person.is_empty() && end.to_assistant.contains("REMOVED"));
+    assert_eq!(end.eased, "This was removed from the checks: “Holds a full shelf: Bracket”.");
+    assert!(tests_after_change(Some(whole.clone()), without).contains("REMOVED in this turn: the test “Holds a full shelf: Bracket”."));
+    let blind = needed(&m).into_iter().map(|test| if test.id == "wall 0" { NeededTest { now: None, ..test } } else { test }).collect();
+    let end = turn_of_tests(Some(whole.clone()), bench.record.checklist(parts(&whole), blind), about);
+    assert_eq!(end.eased, "This can no longer be checked: “Thick enough to print: Shelf”.");
+    let two = bench.record.checklist(parts(&whole)[..2].to_vec(), needed(&m).into_iter().take(4).collect());
+    let end = turn_of_tests(Some(whole.clone()), two, about);
+    assert!(end.verdict == Some(Verdict::Sound) && end.eased.is_empty() && end.to_assistant.is_empty());
+    let same = turn_of_tests(Some(whole.clone()), whole, about);
+    assert!(same.verdict == Some(Verdict::Sound) && same.eased.is_empty());
+    println!("eased: a test that was removed is told once and named, and one goes quietly only with its part");
 
     // Eight copies of a bolt share a test, which runs once and is told once.
     let bench = fresh("copies")?;

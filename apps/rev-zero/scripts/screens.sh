@@ -381,6 +381,7 @@ said() {
         'stubborn: This does not pass: “Thick enough to make”. This has not been checked since the last change: “Holds a full row of books”., left 0, ran ' \
         'hopeless: This has not been checked since the last change: “Holds a full row of books”., left 1, ran made 1, made 4, made 6' \
         'only asked: ends well, left 0, ran ' \
+        'eased: This was removed from the checks: “Holds a full row of books”., left 0, ran made 9' \
         'silent: This has not been checked since the last change: “Thick enough to make”, “Holds a full row of books”., left 0, ran ' \
         'with a worker: ends well, ran made 9, holds 9'; do
         grep -Fxq "passing: $line" "$log" || { echo "passing: not said: $line"; return 1; }

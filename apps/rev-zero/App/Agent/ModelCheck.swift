@@ -118,6 +118,8 @@ struct ModelCheck {
     /// The tests that do not pass, for the assistant and for the person. Both are empty when none is open.
     var tests = ""
     var open = ""
+    /// The tests that ask less than when the turn began. The person reads it however the turn ends.
+    var eased = ""
 
     static let sound = ModelCheck(verdict: .sound)
 
@@ -128,7 +130,7 @@ struct ModelCheck {
     func message(isLeading: Bool) -> JSONValue {
         let correct = isLeading ? "Have what is wrong corrected: write to the one that made that part, or start somebody for it, and wait for the report." : "Correct what is wrong."
         let shape = text.isEmpty ? "" : "The model has these findings:\n\(text)\n\n\(correct) If a finding is exactly what the person asked for, leave it. "
-        let passing = tests.isEmpty ? "" : "What you changed does not pass its tests yet:\n\(tests)\(isLeading ? " \(correct)" : "")\n\n"
+        let passing = tests.isEmpty ? "" : "\(tests)\(isLeading ? " \(correct)" : "")\n\n"
         let note = """
         <automatic_check>
         This is from the app, not from the person. \(passing)\(shape)Then write your reply to the \
@@ -144,8 +146,8 @@ struct ModelCheck {
 
     /// What the person is told when a turn ends with it.
     nonisolated var problem: String {
-        let shape = plain.isEmpty && !open.isEmpty ? "" : "One thing is still not right. \(plain)"
-        return [shape, open].filter { !$0.isEmpty }.joined(separator: " ")
+        let shape = plain.isEmpty && !(open.isEmpty && eased.isEmpty) ? "" : "One thing is still not right. \(plain)"
+        return [shape, open, eased].filter { !$0.isEmpty }.joined(separator: " ")
     }
 }
 
@@ -227,7 +229,8 @@ extension AppModel {
 /// assistant's turn knows of it, so that the turn is the same whoever fills the list and in whatever order tests run.
 @MainActor
 protocol TestBench: AnyObject {
-    /// How the tests of a version stand. It only compares names, so it costs next to nothing. `nil` when the model needs none.
+    /// How the tests of a version stand. It only compares names, so it costs next to nothing. `nil` when
+    /// nothing can be said, as of a model that is empty. One whose last test was removed still has a list, with its parts.
     func checklist(of now: ModelPage.Reading, on page: ModelPage) async -> Checklist?
     /// Run these once each, also those that take long, and keep every whole result. Returns when all are done, or soon after
     /// its task is cancelled. A test that was cut short leaves nothing.
@@ -247,8 +250,8 @@ extension AppModel {
         guard shape.verdict != .broken, tests != nil, let document, let page = await page(for: &work, of: document) else { return shape }
         let now = await page.built()
         guard var list = await tests?.checklist(of: now, on: page) else { return shape }
-        let before = isShared ? nil : work.tests
-        func about(hasWaited: Bool) -> TurnAbout { TurnAbout(hasChanged: isShared || work.changes > 0, hasWaited: hasWaited, canRun: !work.isBrief) }
+        let (before, hasChanged, canRun) = (work.tests, isShared || work.changes > 0, !work.isBrief)
+        func about(hasWaited: Bool) -> TurnAbout { TurnAbout(hasChanged: hasChanged, hasWaited: hasWaited, canRun: canRun, isLeading: isShared) }
         var turn = turnOfTests(before: before, now: list, about: about(hasWaited: false))
         if turn.verdict == nil {
             await run(turn.waitFor, of: now, on: page, for: work, atMost: .seconds(testsWait(isEnd: true)))
@@ -258,7 +261,8 @@ extension AppModel {
         // It has waited, so there is a verdict; that is proved.
         guard let verdict = turn.verdict else { return shape }
         var both = shape
-        (both.verdict, both.tests, both.open) = (worseVerdict(shape: shape.verdict, tests: verdict), turn.toAssistant, turn.toPerson)
+        both.verdict = worseVerdict(shape: shape.verdict, tests: verdict)
+        (both.tests, both.open, both.eased) = (turn.toAssistant, turn.toPerson, turn.eased)
         return both
     }
 
@@ -271,7 +275,7 @@ extension AppModel {
     /// How the tests stand after a change, with the quick ones run. `nil` when there is nothing to say.
     func testsStanding(of now: ModelPage.Reading, on page: ModelPage, _ work: TurnWork) async -> String? {
         guard work.changes > 0, var list = await tests?.checklist(of: now, on: page) else { return nil }
-        let due = turnOfTests(before: work.tests, now: list, about: TurnAbout(hasChanged: true, hasWaited: false, canRun: false)).waitFor
+        let due = turnOfTests(before: work.tests, now: list, about: TurnAbout(hasChanged: true, hasWaited: false, canRun: false, isLeading: false)).waitFor
         if !due.isEmpty {
             await run(due, of: now, on: page, for: work, atMost: .seconds(testsWait(isEnd: false)))
             list = await tests?.checklist(of: now, on: page) ?? list

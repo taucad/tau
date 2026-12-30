@@ -6,7 +6,10 @@
 use std::collections::HashSet;
 
 use super::{Checklist, ListedTest, NeededTest, TestedPart};
-use crate::protocol::{PartStanding, TestCost, TestCount, TestState, Verdict, count_part, count_together, is_touched, standing, tests_verdict};
+use crate::protocol::{
+    PartStanding, TestCost, TestCount, TestEased, TestState, Verdict, count_part, count_together, eased_verdict, is_touched, standing, test_eased,
+    tests_verdict, worse_verdict,
+};
 
 /// Parts that are told one by one, and tests of each. The rest is counted.
 const MOST_PARTS: usize = 12;
@@ -27,6 +30,8 @@ pub struct TurnAbout {
     pub has_waited: bool,
     /// It can ask for heavy tests.
     pub can_run: bool,
+    /// Others changed the model for it, so every part is its work.
+    pub is_leading: bool,
 }
 
 /// How a turn may end, as far as the tests go.
@@ -39,13 +44,15 @@ pub struct TurnOfTests {
     /// Empty when nothing is open.
     pub to_assistant: String,
     pub to_person: String,
+    /// Tests that ask less than when the turn began. The person reads this however the turn ends. Empty when there are none.
+    pub eased: String,
 }
 
 /// `before` is the list when the turn began. The parts that stand as they stood then are not the work of this turn. Without it
-/// every part is.
+/// every part is, and nobody can say what was eased.
 #[uniffi::export]
 pub fn turn_of_tests(before: Option<Checklist>, now: Checklist, about: TurnAbout) -> TurnOfTests {
-    let own = own_parts(before.as_ref(), &now);
+    let own = own_parts(before.as_ref().filter(|_| !about.is_leading), &now);
     let due: Vec<NeededTest> = tests(&own).filter(|one| one.is_due).map(|one| one.test.clone()).collect();
     let count = count_of(&own);
     // A turn that touched no part has nothing to answer for.
@@ -53,24 +60,36 @@ pub fn turn_of_tests(before: Option<Checklist>, now: Checklist, about: TurnAbout
     let quick = u32::try_from(due.len()).unwrap_or(u32::MAX);
     let verdict = tests_verdict(changed, count, quick, about.has_waited);
     let is_open = verdict == Some(Verdict::Broken);
+    let eased = if about.has_changed { eased(before.as_ref(), &now) } else { Vec::new() };
+    let mut told = Vec::new();
+    if is_open {
+        told.push(format!("What you changed does not pass its tests yet:\n{}\n{}", lines(&own), advice(&own, about.can_run)));
+    }
+    if !eased.is_empty() {
+        told.push(format!("{}\nPut back what the person did not ask you to change. The app tells them of it either way.", eased_lines(&eased)));
+    }
     TurnOfTests {
         wait_for: if verdict.is_none() { due } else { Vec::new() },
-        verdict,
-        to_assistant: if is_open { format!("{}\n{}", lines(&own), advice(&own, about.can_run)) } else { String::new() },
+        verdict: verdict.map(|tests| worse_verdict(tests, eased_verdict(about.has_changed, eased.len()))),
+        to_assistant: told.join("\n\n"),
         to_person: if is_open { for_person(&own) } else { String::new() },
+        eased: eased_for_person(&eased),
     }
 }
 
-/// How the tests stand after a change: a count, and a line for each part that is not complete. Empty for a model without tests.
+/// How the tests stand after a change: a count, a line for each part that is not complete, and a line for each test that asks
+/// less than before. Empty for a model without tests.
 #[uniffi::export]
 pub fn tests_after_change(before: Option<Checklist>, now: Checklist) -> String {
     let own = own_parts(before.as_ref(), &now);
+    let eased = eased_lines(&eased(before.as_ref(), &now));
     if tests(&own).next().is_none() {
-        return String::new();
+        return eased;
     }
+    let eased = if eased.is_empty() { eased } else { format!("\n{eased}") };
     let has_heavy = tests(&own).any(is_heavy_due);
     let later = if has_heavy { "\nHeavy tests take long. Run each once, when the shape is settled and no other test fails." } else { "" };
-    format!("{}{later}", lines(&own))
+    format!("{}{eased}{later}", lines(&own))
 }
 
 /// What the assistant asked to run.
@@ -161,6 +180,56 @@ fn own_parts<'a>(before: Option<&Checklist>, now: &'a Checklist) -> Vec<&'a Test
             is_touched(&read)
         })
         .collect()
+}
+
+/// What each test of then asks less now. A test that the person had set aside is not missed.
+fn eased<'a>(before: Option<&'a Checklist>, now: &Checklist) -> Vec<(TestEased, &'a ListedTest)> {
+    let Some(before) = before else { return Vec::new() };
+    let then: Vec<&TestedPart> = before.parts.iter().collect();
+    tests(&then)
+        .filter(|one| one.state != TestState::SetAside)
+        .filter_map(|one| {
+            let was_about = before.parts.iter().filter(|part| part.tests.iter().any(|test| test.test.id == one.test.id));
+            let part_stays = was_about.into_iter().any(|old| old.part.is_none() || now.parts.iter().any(|part| part.part == old.part));
+            let can = now.parts.iter().flat_map(|part| &part.tests).find(|test| test.test.id == one.test.id).map(|test| test.test.now.is_some());
+            test_eased(part_stays, one.test.now.is_some(), can, false).map(|how| (how, one))
+        })
+        .collect()
+}
+
+fn eased_lines(eased: &[(TestEased, &ListedTest)]) -> String {
+    let line = |(how, one): &(TestEased, &ListedTest)| match how {
+        TestEased::Gone => format!("REMOVED in this turn: the test {}.", title(one)),
+        TestEased::Untestable => format!("CANNOT BE TESTED since this turn: {}.", title(one)),
+        TestEased::Looser => format!("EASIER since this turn: the limit of {}.", title(one)),
+    };
+    let mut said: Vec<String> = eased.iter().take(MOST_PARTS).map(line).collect();
+    if eased.len() > MOST_PARTS {
+        said.push(format!("And {} more tests ask less than before.", eased.len() - MOST_PARTS));
+    }
+    said.join("\n")
+}
+
+/// It says what changed and not who was right: a project does not record who set a limit.
+fn eased_for_person(eased: &[(TestEased, &ListedTest)]) -> String {
+    let mut said = Vec::new();
+    for (words, how) in [
+        ("was removed from the checks", TestEased::Gone),
+        ("can no longer be checked", TestEased::Untestable),
+        ("has an easier limit than before", TestEased::Looser),
+    ] {
+        let those: Vec<&ListedTest> = eased.iter().filter(|(is, _)| *is == how).map(|(_, one)| *one).collect();
+        if !those.is_empty() {
+            said.push(format!("This {words}: {}.", named(&those)));
+        }
+    }
+    said.join(" ")
+}
+
+/// The first few by name, and the number of the others.
+fn named(those: &[&ListedTest]) -> String {
+    let names = those.iter().take(MOST_NAMED).map(|one| title(one)).collect::<Vec<_>>().join(", ");
+    if those.len() > MOST_NAMED { format!("{names}, and {} more", those.len() - MOST_NAMED) } else { names }
 }
 
 fn is_heavy_due(one: &ListedTest) -> bool {
@@ -295,17 +364,15 @@ fn for_person(parts: &[&TestedPart]) -> String {
     let bare = count_of(parts).bare;
     let mut said = Vec::new();
     for (words, those) in [
-        ("does not pass", open.iter().filter(|one| one.state == TestState::Failed).collect::<Vec<_>>()),
-        ("is too close to call", open.iter().filter(|one| one.state == TestState::Unclear).collect()),
-        ("has not been checked since the last change", open.iter().filter(|one| matches!(one.state, TestState::Outdated { .. })).collect()),
-        ("has not been checked yet", open.iter().filter(|one| one.state == TestState::NotRun).collect()),
+        ("does not pass", open.iter().copied().filter(|one| one.state == TestState::Failed).collect::<Vec<_>>()),
+        ("is too close to call", open.iter().copied().filter(|one| one.state == TestState::Unclear).collect()),
+        ("has not been checked since the last change", open.iter().copied().filter(|one| matches!(one.state, TestState::Outdated { .. })).collect()),
+        ("has not been checked yet", open.iter().copied().filter(|one| one.state == TestState::NotRun).collect()),
     ] {
         if those.is_empty() {
             continue;
         }
-        let names = those.iter().take(MOST_NAMED).map(|one| title(one)).collect::<Vec<_>>().join(", ");
-        let more = if those.len() > MOST_NAMED { format!(", and {} more", those.len() - MOST_NAMED) } else { String::new() };
-        said.push(format!("This {words}: {names}{more}."));
+        said.push(format!("This {words}: {}.", named(&those)));
     }
     if bare > 0 {
         said.push(if bare == 1 { "Nothing is checked of one part yet.".into() } else { format!("Nothing is checked of {bare} parts yet.") });

@@ -5,6 +5,9 @@ import SwiftUI
 struct MacSidebar: View {
     private enum Place: Hashable { case projects, examples, artifacts, project(UUID) }
 
+    /// As wide as the picture of a project.
+    private let picture: CGFloat = 28
+
     @Environment(AppModel.self) private var app
     @AppStorage("projectOrder") private var order = ProjectOrder.changed
     @AppStorage("projectKind") private var kind = ProjectKind.all
@@ -16,9 +19,9 @@ struct MacSidebar: View {
         List(selection: Binding(get: { here }, set: { if let place = $0 { go(to: place) } })) { // NATIVE
             if wanted.isEmpty {
                 Section {
-                    Label("Projects", systemImage: "square.grid.2x2").systemWords(on: .rows).tag(Place.projects)
-                    Label("Examples", systemImage: "books.vertical").systemWords(on: .rows).tag(Place.examples)
-                    Label("Artifacts", systemImage: "doc.richtext").systemWords(on: .rows).tag(Place.artifacts)
+                    page("Projects", symbol: "square.grid.2x2").tag(Place.projects)
+                    page("Examples", symbol: "books.vertical").tag(Place.examples)
+                    page("Artifacts", symbol: "doc.richtext").tag(Place.artifacts)
                 }
                 let pinned = app.projects.filter(\.isPinned)
                 if !pinned.isEmpty { Section { ForEach(pinned, content: row) } header: { heading("Pinned") } }
@@ -28,6 +31,8 @@ struct MacSidebar: View {
             }
         }
         .listStyle(.sidebar)
+        // The first row and the last keep off the lines above and below the list, also when one is chosen and filled.
+        .contentMargins(.vertical, 8, for: .scrollContent)
         .searchable(text: $words, isPresented: $isSearching, placement: .sidebar, prompt: "Search projects")
         .toolbar {
             ToolbarItem { Button("New project", systemImage: "square.and.pencil") { app.perform(.newProject) }.help(tip(.newProject)) }
@@ -65,19 +70,30 @@ struct MacSidebar: View {
 
     private func heading(_ words: String) -> some View { Text(words).systemWords(on: .rows, as: .detail) }
 
+    /// Its symbol stands in the column of the pictures below, so a wide one keeps as far from its word as a narrow one.
+    private func page(_ title: String, symbol: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: symbol).imageScale(.large).frame(width: picture).accessibilityHidden(true)
+            Text(title)
+        }
+        .systemWords(on: .rows)
+    }
+
     private func row(_ project: Project) -> some View {
         let state = app.activity(in: project.id)?.words ?? (project.isPaused ? "Paused" : nil) ?? app.news(in: project.id)?.words
         return HStack(spacing: 8) {
             StillPicture(piece: .project(project.id), place: .list)
-                .frame(width: 28, height: 28)
+                .frame(width: picture, height: picture)
                 .clipShape(.rect(cornerRadius: Theme.pictureRadius))
-            VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(project.name).lineLimit(1)
                 if let state { Text(state).styled(.detail).surface(.rows).lineLimit(1) }
             }
             Spacer(minLength: 0)
             if app.activity(in: project.id) != nil { ProgressView().controlSize(.mini).accessibilityHidden(true) }
         }
+        // Two lines are higher than the picture, and would reach the rows above and below.
+        .padding(.vertical, state == nil ? 0 : 4)
         .systemWords(on: .rows)
         .tag(Place.project(project.id))
         .contextMenu {

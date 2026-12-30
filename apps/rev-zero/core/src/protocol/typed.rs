@@ -198,3 +198,8 @@ pub fn entered(before: &str, text: &str, now: i64, model: ModelUnit, liked: Mode
         Err(slip) => Entered::Slipped { slip },
     }
 }
+
+/// Whether a text says a unit, which only fits where the model says what a value counts.
+pub fn says_a_unit(text: &str) -> bool {
+    text.chars().any(|c| c.is_alphabetic() || matches!(c, '%' | '°' | '"' | '\'' | '″' | '′' | '”' | '’'))
+}

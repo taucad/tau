@@ -1,9 +1,9 @@
-//! A number of a model as a person sees, types and drags it. The rules are in `protocol/{units,typed,steps}.rs`; this turns
-//! the model's numbers into ticks and back, and has the words.
+//! A number of a model as a person sees, types and drags it. Nothing here decides: the rules are in
+//! `protocol/{units,typed,steps}.rs` and proved there. This turns the model's numbers into ticks and back, and has the words.
 
 use crate::protocol::{
-    steps::{Ends, snapped, usual_ends, usual_step},
-    typed::{Entered, Slip, entered},
+    steps::{Ends, ends_in, snapped, step_in},
+    typed::{Entered, Slip, entered, says_a_unit},
     units::{Quantity, Shown, TICKS, ModelUnit, digits_in_full, tens},
 };
 use crate::source::{Parameter, ParameterControl};
@@ -47,28 +47,15 @@ fn number(ticks: i64) -> f64 {
 /// the slider moves. It is wider only when the value in force, `now`, lies outside.
 #[uniffi::export]
 pub fn value_scale(written: f64, now: f64, unit: Option<ModelUnit>) -> ValueScale {
-    let quantity = unit.map_or(Quantity::Length, ModelUnit::quantity);
-    let ends = match unit {
-        // The ends of these are in their first units, degrees and one.
-        Some(ModelUnit::Radian | ModelUnit::Turn | ModelUnit::Percent) => usual_ends(Quantity::Length, ticks(written)),
-        _ => usual_ends(quantity, ticks(written)),
-    };
-    let step = match unit {
-        Some(ModelUnit::Radian | ModelUnit::Turn) => usual_step(Quantity::Length, ends),
-        _ => usual_step(quantity, ends),
-    };
+    let ends = ends_in(unit, ticks(written));
+    let step = step_in(unit, ends);
     ValueScale { least: number(ends.least).min(now), most: number(ends.most).max(now), step: number(step) }
 }
 
 /// The scale of a value whose model gives its ends. Without a step of the model's, it has a round one.
 #[uniffi::export]
 pub fn value_scale_between(least: f64, most: f64, step: Option<f64>, unit: Option<ModelUnit>) -> ValueScale {
-    let quantity = match unit {
-        // Whole ones of these are too coarse.
-        None | Some(ModelUnit::Radian | ModelUnit::Turn) => Quantity::Length,
-        Some(unit) => unit.quantity(),
-    };
-    let step = step.unwrap_or_else(|| number(usual_step(quantity, Ends { least: ticks(least), most: ticks(most) })));
+    let step = step.unwrap_or_else(|| number(step_in(unit, Ends { least: ticks(least), most: ticks(most) })));
     ValueScale { least, most, step }
 }
 
@@ -98,7 +85,7 @@ pub fn value_words(value: f64, unit: Option<ModelUnit>, least: f64, step: Option
 pub fn value_entered(text: String, before: String, now: f64, unit: Option<ModelUnit>, point: String) -> ValueEntered {
     let slipped = |reason: String| ValueEntered::Slipped { reason };
     let same = |text: &str| text.trim() == before.trim();
-    if unit.is_none() && !same(&text) && text.chars().any(|c| c.is_alphabetic() || matches!(c, '%' | '°' | '"' | '\'' | '″' | '′' | '”' | '’')) {
+    if unit.is_none() && !same(&text) && says_a_unit(&text) {
         return slipped("The model does not say what this counts. Type only the number.".into());
     }
     let model = unit.unwrap_or(ModelUnit::One);

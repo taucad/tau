@@ -89,7 +89,7 @@ extension AppModel {
         case .projects: return await go(to: .projects) ? "Here are your projects." : nil
         case .settings: return await go(to: .settings) ? "The settings are open." : nil
         case .examples:
-            (showsSettings, projectInSettings) = (false, nil)
+            (showsSettings, projectInSettings, reportsInSight) = (false, nil, nil)
             await showExamples(isAsked: true)
             return "Here are the examples."
         case .dark, .light, .system:

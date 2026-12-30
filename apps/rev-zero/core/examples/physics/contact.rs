@@ -1,8 +1,145 @@
 //! How things rest, slide, roll, bounce and stick (C1 to C8).
 
-use crate::run::{Example, Outcome, Report, Run, length, less};
+use std::f64::consts::PI;
 
-pub const EXAMPLES: &[Example] = &[Example { id: "C4", folder: "ramp", entry: "ramp.usda", fails: None, measure: slides }];
+use rev_zero_core::materials::material;
+use rev_zero_core::world::{Pose, World};
+
+use crate::run::{Example, Outcome, Report, Run, Vector, length, less};
+
+pub const EXAMPLES: &[Example] = &[
+    Example { id: "C1", folder: "roly-poly", entry: "roly-poly.usda", fails: None, measure: stands_up },
+    Example {
+        id: "C2",
+        folder: "phone-stand",
+        entry: "phone-stand.usda",
+        fails: Some("the reader takes the stand for its hull, which is full where the phone goes, until it reads hollow parts"),
+        measure: tips,
+    },
+    Example { id: "C3", folder: "stone-arch", entry: "stone-arch.usda", fails: None, measure: stacks },
+    Example { id: "C4", folder: "ramp", entry: "ramp.usda", fails: None, measure: slides },
+    Example { id: "C5", folder: "ball-run", entry: "ball-run.usda", fails: None, measure: rolls },
+    Example { id: "C6", folder: "bouncing-balls", entry: "bouncing-balls.usda", fails: None, measure: bounces },
+    Example { id: "C7", folder: "ball-and-glass", entry: "ball-and-glass.usda", fails: None, measure: stops_what_is_fast },
+    Example { id: "C8", folder: "note-magnet", entry: "note-magnet.usda", fails: None, measure: sticks },
+];
+
+/// What pulls everything down, in metres a second squared.
+const GRAVITY: f64 = 9.81;
+const UP: Vector = [0.0, 0.0, 1.0];
+
+fn density(id: &str) -> Result<f64, String> {
+    material(id).map(|row| row.density).ok_or_else(|| format!("there is no {id}"))
+}
+
+/// A gravity that leans by so many degrees towards y, as if the ground were tilted.
+fn leaning(degrees: f64) -> Vector {
+    let (sin, cos) = degrees.to_radians().sin_cos();
+    [0.0, GRAVITY * sin, -GRAVITY * cos]
+}
+
+/// Its weight is that of its balls and of the slice of brass. Pushed over by 60 degrees, it stands up again.
+fn stands_up(example: &Example, report: &mut Report) -> Outcome {
+    // In metres: the round body, the slice at its bottom, and the head with what the body takes out of it.
+    let (body, slice, head, apart) = (0.040, 0.014, 0.024, 0.055_f64);
+    let ball = |r: f64| 4.0 / 3.0 * PI * r.powi(3);
+    let brass = PI * slice * slice * (3.0 * body - slice) / 3.0;
+    let lens = PI * (body + head - apart).powi(2) * (apart * apart + 2.0 * apart * (body + head) - 3.0 * (body - head).powi(2))
+        / (12.0 * apart);
+    let expected = brass * density("brass-c360")? + (ball(body) - brass) * density("beech")? + (ball(head) - lens) * density("oak")?;
+    let lies_over = |degrees: f64| {
+        move |world: &mut World| {
+            let toy = &mut world.bodies[0];
+            let (sin, cos) = (degrees.to_radians() / 2.0).sin_cos();
+            // About the middle of the round body, so that it still touches the ground.
+            let middle = [0.0, 0.0, body];
+            let turn = Pose { at: middle, turn: [cos, sin, 0.0, 0.0] };
+            toy.place = turn.after(&Pose { at: [0.0, 0.0, -body], ..Pose::HERE }).after(&toy.place);
+        }
+    };
+    let mut run = example.run_with(&[], lies_over(60.0))?;
+    let toy = run.body("Toy")?;
+    report.within("weight, g", run.mass(toy) * 1e3, expected * 1e3, 0.01);
+    // It was already leaning when the run began, so its lean is measured from there.
+    let upright = turned_back(60.0);
+    let mut most = f64::INFINITY;
+    run.each(20.0, |run| {
+        if run.time() > 19.0 {
+            most = most.min(-angle(run.moved(toy).turned(upright), UP));
+        }
+        false
+    })?;
+    report.near("lean at the end, degrees", -most, 0.0, 2.0);
+    Ok(())
+}
+
+/// Which way was up on a thing that leans by so many degrees about x.
+fn turned_back(degrees: f64) -> Vector {
+    let (sin, cos) = degrees.to_radians().sin_cos();
+    [0.0, -sin, cos]
+}
+
+/// Between two directions, in degrees.
+fn angle(a: Vector, b: Vector) -> f64 {
+    let along: f64 = a.iter().zip(b).map(|(a, b)| a * b).sum();
+    (along / (length(a) * length(b))).clamp(-1.0, 1.0).acos().to_degrees()
+}
+
+/// The phone stays on its stand. On a table that leans back, both tip over together once their centre of mass is behind the
+/// edge they stand on.
+fn tips(example: &Example, report: &mut Report) -> Outcome {
+    let mut run = example.run()?;
+    let (stand, phone) = (run.body("Stand")?, run.body("Phone")?);
+    run.go(1.0)?;
+    let before = [run.at(stand), run.at(phone)];
+    run.go(10.0)?;
+    let moved = length(less(run.at(phone), before[1])).max(length(less(run.at(stand), before[0])));
+    report.near("way of phone and stand in 10 s, mm", moved * 1e3, 0.0, 0.5);
+
+    let (one, other) = (run.mass(stand), run.mass(phone));
+    let middle: Vector = std::array::from_fn(|i| (run.at(stand)[i] * one + run.at(phone)[i] * other) / (one + other));
+    // A thing that is dropped onto a slope tips over sooner than one that has come to rest on it.
+    let settled = run.world_now();
+    // The back edge of the foot, in metres.
+    let edge = 0.012;
+    let expected = ((edge - middle[1]) / middle[2]).atan().to_degrees();
+    // Between a slope where it stays and one where it falls.
+    let (mut stays, mut falls) = (expected - 4.0, expected + 4.0);
+    while falls - stays > 0.2 {
+        let slope = (stays + falls) / 2.0;
+        let mut run = Run::of(World { gravity: leaning(slope), ..settled.clone() })?;
+        let has_fallen = run.each(4.0, |run| run.lean(stand, UP) > 10.0)?;
+        if has_fallen { falls = slope } else { stays = slope }
+    }
+    report.near("slope at which it tips over, degrees", (stays + falls) / 2.0, expected, 1.0);
+    Ok(())
+}
+
+/// Lets a body fall through all others, as if it were not there.
+fn leave_out(world: &mut World, name: &str) {
+    let Some(gone) = world.bodies.iter().position(|body| body.name.ends_with(name)) else { return };
+    world.apart.extend((0..world.bodies.len()).filter(|body| *body != gone).map(|body| [body.min(gone), body.max(gone)]));
+}
+
+/// The arch stands without mortar. Without its keystone, the two halves fall against each other.
+fn stacks(example: &Example, report: &mut Report) -> Outcome {
+    let mut run = example.run()?;
+    run.go(1.0)?;
+    let stones: Vec<usize> = (0..run.world.bodies.len()).collect();
+    let before: Vec<_> = stones.iter().map(|stone| run.at(*stone)).collect();
+    run.go(10.0)?;
+    let furthest = stones.iter().map(|stone| length(less(run.at(*stone), before[*stone]))).fold(0.0, f64::max);
+    report.near("furthest that a stone went in 10 s, mm", furthest * 1e3, 0.0, 2.0);
+
+    let mut run = example.run_with(&[], |world| {
+        leave_out(world, "Keystone");
+    })?;
+    let neighbour = run.body("Stone5")?;
+    let height = run.at(neighbour)[2];
+    run.go(2.0)?;
+    report.holds("comes down without its keystone", run.at(neighbour)[2] < height - 0.015);
+    Ok(())
+}
 
 /// What goes faster than this over what it lies on slides, in metres a second.
 const SLIDES: f64 = 0.005;
@@ -36,6 +173,135 @@ fn slides(example: &Example, report: &mut Report) -> Outcome {
     }
     for (name, _, slope, slid) in left {
         report.near(&format!("slope at which {name} slides, degrees"), slid.unwrap_or(f64::NAN), slope, 1.0);
+    }
+    Ok(())
+}
+
+/// On felt a ball loses 5/7 of `b g / r` of its speed each second, where `b` is how far in front of its middle the ground
+/// pushes. On the spot, a ball is taken along by a torque of its weight times the friction of spinning.
+fn rolls(example: &Example, report: &mut Report) -> Outcome {
+    let mut run = example.run()?;
+    let (ball, spinner) = (run.body("Ball")?, run.body("Spinner")?);
+    let shape = |run: &Run, body: usize| run.world.bodies[body].shapes[0].material.clone();
+    let (resists, radius) = (shape(&run, ball).roll.ok_or("nothing says how the ball rolls")?, 0.008);
+    let (spins, across) = (shape(&run, spinner).spin.ok_or("nothing says how the ball spins")?, 0.014);
+
+    // While it still slips on the table that turns beneath it.
+    run.go(0.02)?;
+    let first = run.turning(spinner);
+    run.go(0.2)?;
+    let gain = (run.turning(spinner) - first) / 0.2;
+    report.within("gain in spin, radians/s²", gain, spins * GRAVITY / (0.4 * across * across), 0.1);
+    run.go(2.0)?;
+    report.within("spin in the end, turns/s", run.turning(spinner) / (2.0 * PI), 2.0, 0.02);
+
+    let mut run = example.run()?;
+    if !run.each(5.0, |run| run.at(ball)[0] > 0.02)? {
+        return Err("the ball does not reach the flat".into());
+    }
+    let (start, speed) = (run.at(ball)[0], run.speed(ball)[0]);
+    run.go(8.0)?;
+    let expected = 0.7 * speed * speed * radius / (resists * GRAVITY);
+    report.within("way on the flat, mm", (run.at(ball)[0] - start) * 1e3, expected * 1e3, 0.1);
+    report.near("speed in the end, mm/s", length(run.speed(ball)) * 1e3, 0.0, 1.0);
+    Ok(())
+}
+
+/// A bounce is as high as the square of the share of the speed that is kept. One bounce depends on where in a step of the
+/// solver the ball lands, so each value is the mean over drops from slightly different heights.
+fn bounces(example: &Example, report: &mut Report) -> Outcome {
+    const DROPS: u32 = 16;
+    let first = example.run()?;
+    for name in ["RubberBall", "OakBall", "SteelBall"] {
+        let ball = first.body(name)?;
+        let radius = 0.016;
+        let keeps = first.world.bodies[ball].shapes[0].material.bounce;
+        let mut shares = [0.0; 2];
+        for drop in 0..DROPS {
+            let mut world = first.world.clone();
+            world.bodies[ball].place.at[2] += 0.01 * f64::from(drop) / f64::from(DROPS);
+            let mut run = Run::of(world)?;
+            let mut before = run.at(ball)[2] - radius;
+            for share in &mut shares {
+                run.each(1.0, |run| run.speed(ball)[2] > 0.05)?;
+                let mut top = 0.0;
+                run.each(1.0, |run| {
+                    top = f64::max(top, run.at(ball)[2] - radius);
+                    run.speed(ball)[2] < -0.05
+                })?;
+                *share += top / before / f64::from(DROPS);
+                before = top;
+            }
+        }
+        report.within(&format!("{name}, height of the first bounce over that of the drop"), shares[0], keeps * keeps, 0.1);
+        report.within(&format!("{name}, second bounce over the first"), shares[1], keeps * keeps, 0.1);
+    }
+    Ok(())
+}
+
+/// The spring gives the ball more than 10 m/s, and the glass still stops it.
+fn stops_what_is_fast(example: &Example, report: &mut Report) -> Outcome {
+    let mut run = example.run()?;
+    let ball = run.body("Ball")?;
+    // The middle of the glass, and what of it stands free, in metres.
+    let (middle, side, top) = (0.1215, 0.045, 0.090);
+    let (mut fastest, mut furthest, mut goes_through) = (0.0, f64::NEG_INFINITY, false);
+    let mut before = run.at(ball)[0];
+    run.each(2.0, |run| {
+        let [x, y, z] = run.at(ball);
+        fastest = f64::max(fastest, run.speed(ball)[0]);
+        if run.time() < 0.03 {
+            furthest = f64::max(furthest, x);
+        }
+        // Later it may well fly over the glass or roll past it.
+        goes_through |= (before < middle) != (x < middle) && y.abs() < side && z < top;
+        before = x;
+        false
+    })?;
+    report.holds(&format!("faster than 10 m/s ({fastest:.2})"), fastest > 10.0);
+    // The front of the glass, less the radius of the ball.
+    report.near("furthest place of its middle, mm", furthest * 1e3, 110.0, 3.0);
+    report.holds("does not go through the glass", !goes_through);
+    Ok(())
+}
+
+/// The magnet holds the note, and comes off at the two forces of its data sheet: straight off, and along the steel.
+fn sticks(example: &Example, report: &mut Report) -> Outcome {
+    let mut run = example.run()?;
+    let (magnet, note) = (run.body("Magnet")?, run.body("Note")?);
+    run.go(2.0)?;
+    let before = [run.at(magnet), run.at(note)];
+    run.go(10.0)?;
+    let moved = length(less(run.at(magnet), before[0])).max(length(less(run.at(note), before[1])));
+    report.near("way of magnet and note in 10 s, mm", moved * 1e3, 0.0, 0.5);
+
+    // As the maker measures it: under a sheet of steel, straight down, and on top of one, along it. The hand pulls where the
+    // magnet touches the steel, harder and harder, until the magnet is a millimetre away.
+    let grip = [0.0, 0.0, 0.090];
+    let along = [1.0, 0.0, 0.0];
+    let away = [0.0, -1.0, 0.0];
+    for (what, down, way, expected) in
+        [("force to pull it off, N", away, away, 58.8), ("force to push it along, N", [0.0, 1.0, 0.0], along, 11.8)]
+    {
+        let mut run = example.run_with(&[], |world| {
+            world.gravity = down.map(|part| part * GRAVITY);
+            // Without the note.
+            leave_out(world, "Note");
+        })?;
+        run.go(0.2)?;
+        let start = run.at(magnet);
+        let mut most = 0.0;
+        let comes_off = run.each(4.0, |run| {
+            let far = 0.01 * (run.time() - 0.2);
+            run.hold(magnet, grip, std::array::from_fn(|i| grip[i] + far * way[i]), 2_000.0);
+            most = f64::max(most, run.frame.hand);
+            let gone = less(run.at(magnet), start);
+            gone.iter().zip(way).map(|(gone, way)| gone * way).sum::<f64>() > 1e-3
+        })?;
+        if !comes_off {
+            return Err(format!("it still holds at {most:.1} N").into());
+        }
+        report.within(what, most, expected, 0.1);
     }
     Ok(())
 }

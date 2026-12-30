@@ -140,6 +140,12 @@ struct SessionLabel: View {
 nonisolated extension URL {
     /// `#3`, the number of a session.
     var session: UInt32? { scheme == nil ? fragment().flatMap { UInt32($0) } : nil }
+
+    /// `#report/bracket-check`, the name of a report in this project.
+    var report: String? {
+        guard scheme == nil, let fragment = fragment(), fragment.hasPrefix("report/") else { return nil }
+        return String(fragment.dropFirst("report/".count))
+    }
 }
 
 /// Marks the words that name a session, and the room before and after them.

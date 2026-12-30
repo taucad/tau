@@ -15,8 +15,19 @@
 
 #[path = "../../analysis/src/rules.rs"]
 mod analysis;
+#[path = "../../analysis/src/flow"]
+mod flow {
+    pub mod exchange;
+    pub mod plan;
+    pub mod rules;
+    pub mod water;
+}
 #[path = "../../src/cubes.rs"]
 mod cubes;
+#[path = "../../src/electric/rules.rs"]
+mod electric;
+#[path = "../../src/field_passes.rs"]
+mod field_passes;
 #[path = "../../src/lines.rs"]
 mod lines;
 #[path = "../../src/materials/mod.rs"]
@@ -39,6 +50,7 @@ mod adjust;
 #[cfg(feature = "agents")]
 mod agents;
 mod analysis_proofs;
+mod flow_proofs;
 mod away;
 mod beat;
 mod behind;
@@ -53,6 +65,9 @@ mod credit;
 mod cubes_proofs;
 mod design;
 mod dictate;
+mod electric_proofs;
+mod field_passes_proofs;
+mod field_run;
 mod follow;
 mod gather;
 mod github;
@@ -62,6 +77,7 @@ mod install;
 mod kernel;
 mod link;
 mod linkage;
+mod literals;
 mod listing;
 mod send;
 mod lines_proofs;
@@ -72,6 +88,7 @@ mod merging;
 mod notice;
 mod offer;
 mod opens;
+mod pages;
 mod partners;
 mod physics;
 mod question;
@@ -79,6 +96,7 @@ mod model_memory;
 mod placing;
 mod recall;
 mod refusal;
+mod report;
 mod remember;
 mod replay;
 mod reuse_proofs;
@@ -104,10 +122,12 @@ mod tap;
 mod tendons;
 mod trial;
 mod turns;
+mod usage;
 mod verdict_proofs;
 mod typed;
 mod units;
 mod visit;
+mod weight;
 mod wire;
 
 fn any_below(limit: usize) -> usize {

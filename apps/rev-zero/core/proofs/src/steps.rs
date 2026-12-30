@@ -55,13 +55,13 @@ fn an_end_is_always_a_number() {
 #[kani::proof]
 #[kani::unwind(50)]
 fn usual_ends_hold_the_written_value() {
-    let quantity = any_unit().quantity();
+    let unit = if kani::any() { Some(any_unit()) } else { None };
     let written = i64::from(kani::any::<i32>()) * 1_000;
     // “-3 teeth” is nothing a model has.
-    kani::assume(quantity != Quantity::Count || written >= 0);
-    let ends = usual_ends(quantity, written);
+    kani::assume(unit.is_none_or(|unit| unit.quantity() != Quantity::Count) || written >= 0);
+    let ends = ends_in(unit, written);
     assert!(ends.least <= written && written <= ends.most && ends.least < ends.most);
-    if matches!(quantity, Quantity::Count | Quantity::Angle) {
-        assert!(usual_step(quantity, ends) == TICKS);
+    if matches!(unit, Some(ModelUnit::Degree | ModelUnit::Piece)) {
+        assert!(step_in(unit, ends) == TICKS);
     }
 }

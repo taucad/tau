@@ -1,6 +1,6 @@
 //! Where a slider may stand.
 
-use super::units::{Quantity, TICKS};
+use super::units::{ModelUnit, Quantity, TICKS};
 
 /// As far as a value goes, in ticks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,6 +57,26 @@ pub fn usual_step(quantity: Quantity, ends: Ends) -> i64 {
         power *= 10;
     }
     power
+}
+
+/// The usual ends of a value that the model counts in `unit`.
+pub fn ends_in(unit: Option<ModelUnit>, written: i64) -> Ends {
+    let quantity = match unit {
+        // The ends of these are in their first units, degrees and one.
+        None | Some(ModelUnit::Radian | ModelUnit::Turn | ModelUnit::Percent) => Quantity::Length,
+        Some(unit) => unit.quantity(),
+    };
+    usual_ends(quantity, written)
+}
+
+/// The usual step of a value that the model counts in `unit`.
+pub fn step_in(unit: Option<ModelUnit>, ends: Ends) -> i64 {
+    let quantity = match unit {
+        // Whole ones of these are too coarse.
+        None | Some(ModelUnit::Radian | ModelUnit::Turn) => Quantity::Length,
+        Some(unit) => unit.quantity(),
+    };
+    usual_step(quantity, ends)
 }
 
 /// An end that goes by another value: `times/1000 * other + plus`.

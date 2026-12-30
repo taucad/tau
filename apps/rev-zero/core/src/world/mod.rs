@@ -34,7 +34,7 @@ pub(crate) const MILLIMETRE: f64 = 1e-3;
 const STEP: f64 = 5e-4;
 
 /// Bytes for the pieces of one world.
-const PIECES_BUDGET: usize = 64 << 20;
+pub(crate) const PIECES_BUDGET: usize = 64 << 20;
 
 /// A sheet that hangs down by its own weight within this many metres is a cloth.
 const LIMP: f64 = 0.03;

@@ -87,6 +87,7 @@ mod closing;
 mod columns;
 mod command;
 mod compare;
+mod consent;
 mod context;
 mod credit;
 mod cubes_proofs;

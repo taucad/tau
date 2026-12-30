@@ -368,7 +368,7 @@ private struct ProjectSetup: View {
     /// What the choice above is for.
     private var answers: String {
         let team = project.team ?? app.usualTeam
-        let word = TeamWord(for: team).one
+        let word = TeamWords(for: team).one
         guard team.topology?.isLed == true else { return "Answers here, and in every \(word) started here." }
         return "The usual model and effort of every \(word) here. The assistant can take others for one of them. It leads with this model too, always at low effort."
     }

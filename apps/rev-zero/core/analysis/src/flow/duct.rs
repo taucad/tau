@@ -1,8 +1,8 @@
 //! Air or water through a part: how fast it goes inside, and the pressure it costs.
 
-use super::plan::{self, Ask, Kind, Next, Refused};
+use super::plan::{self, Ask, Choice, Kind, Next, Refused};
 use super::stream::beside;
-use super::{Flow, Fluid, Setup, Side};
+use super::{Batch, Flow, Fluid, Record, Setup, Side};
 use crate::{Grid, Mesh, Refusal, Stop, fill};
 use std::collections::BTreeSet;
 
@@ -52,6 +52,9 @@ pub struct Ducted {
     pub pressure: Vec<f64>,
     pub through: Vec<f64>,
     pub settled: bool,
+    /// How far the flow is from standing still, whoever did the steps: what one more step here changes in the momentum of
+    /// every cube, as a share of what pushes it through, and what comes in but does not go out, as a share of what comes in.
+    pub unaccounted: [f64; 2],
     pub steps: u64,
     /// The channel, with the straight pieces put before and behind it.
     pub grid: Grid,
@@ -227,6 +230,24 @@ impl Duct<'_> {
 
     /// Works it out. It ends as soon as the pressure has settled.
     pub fn run(&self, stop: &Stop) -> Result<Ducted, Refusal> {
+        let mut run = self.begin()?;
+        while let Some(Batch { steps, .. }) = run.next() {
+            for _ in 0..steps {
+                if stop.is_set() {
+                    return Err(Refusal::Stopped);
+                }
+                run.flow.step();
+            }
+            run.done += steps;
+            if run.done == run.stretch {
+                run.look()?;
+            }
+        }
+        run.finish()
+    }
+
+    /// Makes everything ready, for whoever does the steps: see [`Ducting`].
+    pub fn begin(&self) -> Result<Ducting, Refusal> {
         let Fluid { density, viscosity, sound } = self.fluid;
         if ![density, viscosity, sound].iter().all(|x| x.is_finite() && *x > 0.0) {
             return Err(Refusal::Unusable("the fluid"));
@@ -320,7 +341,7 @@ impl Duct<'_> {
             }
             u
         };
-        let mut flow = Flow::new(&Setup {
+        let flow = Flow::new(&Setup {
             size,
             sides,
             fill: Some(&channel.fill),
@@ -332,66 +353,180 @@ impl Duct<'_> {
             start: &|_| [0.0; 3],
         });
 
-        let pressing = density * speed * speed / (mean * mean) / 3.0;
-        // In the opening itself, which lies on the face of a cube, or inside one: between two layers of cubes, as far as it is.
-        let pressure = |flow: &Flow, m: usize| {
-            let (axis, far, mouth) = &channel.mouths[m];
-            let edge = (if *far { high[*axis] } else { low[*axis] } - channel.grid.origin[*axis]) / side - 0.5;
-            let layer = (edge.floor().max(0.0) as usize).min(size[*axis] - 2);
-            let mean = |layer: usize| {
-                let there = |c: &usize| {
-                    let mut p = place(size, *c);
-                    p[*axis] = layer;
-                    p
-                };
-                let sum: f64 = mouth.iter().map(|c| f64::from(flow.moments(there(c)).0)).sum();
-                sum / mouth.len() as f64 * pressing
-            };
-            mean(layer) + (edge - layer as f64) * (mean(layer + 1) - mean(layer))
-        };
-        let through = |flow: &Flow, m: usize| {
-            let (axis, far, mouth) = &channel.mouths[m];
-            let sum: f64 = mouth.iter().map(|c| flow.moments(place(size, *c))).map(|(r, u)| f64::from((1.0 + r) * u[*axis])).sum();
-            sum * side * side / quicker * if *far { -1.0 } else { 1.0 }
-        };
-        let first = self.openings.iter().position(|o| o.pushed.is_some()).unwrap_or(0);
-        let outer = self.openings.iter().position(|o| o.pushed.is_none()).unwrap_or(0);
-        let steps = (2.0 * f64::from(choice.across) / mean) as u32;
-        let (mut cost, mut count) = (0.0, 0);
-        let settled = loop {
-            for _ in 0..steps {
-                if stop.is_set() {
-                    return Err(Refusal::Stopped);
-                }
-                flow.step();
-            }
-            count += 1;
-            let now = pressure(&flow, first) - pressure(&flow, outer);
-            let change = if count == 1 { 1.0 } else { (now - cost) / cost };
-            cost = now;
-            match plan::next(change, 0.002, count, 4, 60) {
-                Next::More => {}
-                Next::Settled => break true,
-                Next::Unsettled if cost.is_finite() => break false,
-                Next::Unsettled => return Err(Refusal::NotSettled(1.0)),
-            }
-        };
-        let faster = (1.0 / quicker) as f32;
-        // The outside is what the open ends have, so that the straight pieces put there cost nothing.
-        let outside = pressure(&flow, outer);
-        let seen = |c: usize| flow.moments(place(size, c));
-        let solid = |c: usize| channel.fill[c] >= 0.5;
-        Ok(Ducted {
-            across: choice.across,
+        let mouths = channel.mouths.into_iter().map(|(axis, far, cubes)| {
+            let edge = (if far { high[axis] } else { low[axis] } - channel.grid.origin[axis]) / side - 0.5;
+            Mouth { axis, far, cubes, edge }
+        });
+        Ok(Ducting {
+            flow,
+            choice,
             reynolds,
-            pressure: (0..self.openings.len()).map(|m| pressure(&flow, m) - outside).collect(),
-            through: (0..self.openings.len()).map(|m| through(&flow, m)).collect(),
-            settled,
-            steps: flow.steps,
-            speeds: (0..cells).map(|c| seen(c).1.map(|x| x * faster)).collect(),
-            pressures: (0..cells).map(|c| if solid(c) { 0.0 } else { (f64::from(seen(c).0) * pressing - outside) as f32 }).collect(),
-            solid: (0..cells).map(solid).collect(),
             grid: channel.grid,
+            fill: channel.fill,
+            mouths: mouths.collect(),
+            first: self.openings.iter().position(|o| o.pushed.is_some()).unwrap_or(0),
+            outer: self.openings.iter().position(|o| o.pushed.is_none()).unwrap_or(0),
+            pressing: density * speed * speed / (mean * mean) / 3.0,
+            quicker,
+            stretch: (2.0 * f64::from(choice.across) / mean) as u32,
+            done: 0,
+            count: 0,
+            cost: 0.0,
+            settled: None,
+        })
+    }
+}
+
+/// The mouth of an opening: the cubes of it in the part itself, and where along its axis it lies, in cubes.
+struct Mouth {
+    axis: usize,
+    far: bool,
+    cubes: Vec<usize>,
+    edge: f64,
+}
+
+/// A flow through a part whose steps are done elsewhere, such as on a graphics processor, a batch at a time, so that nobody
+/// waits.
+///
+/// Send off [`record`](Self::record) once. Then, while [`next`](Self::next) gives a batch, do its steps and call
+/// [`take`](Self::take), which asks for the state when a stretch is over. [`finish`](Self::finish) does one step of its own
+/// and says how much that changes: what another processor made is checked there. To give up, drop it.
+pub struct Ducting {
+    flow: Flow,
+    choice: Choice,
+    reynolds: f64,
+    grid: Grid,
+    fill: Vec<f32>,
+    mouths: Vec<Mouth>,
+    /// The openings between which the cost is measured: one that is pushed and one that is open.
+    first: usize,
+    outer: usize,
+    /// Pascals for each unit of density, and cubes a step for each metre a second.
+    pressing: f64,
+    quicker: f64,
+    /// Steps in one stretch, those done of the one under way, and how many stretches are over.
+    stretch: u32,
+    done: u32,
+    count: u32,
+    /// Pascals, after the last stretch.
+    cost: f64,
+    settled: Option<bool>,
+}
+
+impl Ducting {
+    /// What to do next, or nothing once it is done. Every state is read, so all need single precision.
+    pub fn next(&self) -> Option<Batch> {
+        self.settled.is_none().then(|| Batch { steps: plan::batch(self.stretch, self.done), exact: true })
+    }
+
+    /// The flow at the start, to be copied and stepped elsewhere on this processor.
+    pub fn flow(&self) -> &Flow {
+        &self.flow
+    }
+
+    /// The same for another processor.
+    pub fn record(&self) -> Record<'_> {
+        self.flow.record()
+    }
+
+    /// Takes in the batch that [`next`](Self::next) gave. `now` is asked for the state after it, every number that left a
+    /// cube as [`Record`] counts them, only when a stretch is over.
+    pub fn take(&mut self, steps: u32, now: impl FnOnce() -> Option<Vec<f32>>) -> Result<(), Refusal> {
+        if self.next().map(|b| b.steps) != Some(steps) {
+            return Err(Refusal::Runner("not the batch that was asked for".into()));
+        }
+        self.done += steps;
+        if self.done < self.stretch {
+            return Ok(());
+        }
+        let now = now().ok_or_else(|| Refusal::Runner("no state".into()))?;
+        let force = self.flow.force.clone();
+        if !self.flow.resume(now, u64::from(self.stretch), force) {
+            return Err(Refusal::Runner("a state of another size".into()));
+        }
+        self.look()
+    }
+
+    /// Pascals in the opening itself, which lies on the face of a cube, or inside one: between two layers of cubes, as far
+    /// as it is.
+    fn pressure(&self, m: usize) -> f64 {
+        let Mouth { axis, cubes, edge, .. } = &self.mouths[m];
+        let size = self.grid.cells.map(|n| n as usize);
+        let layer = (edge.floor().max(0.0) as usize).min(size[*axis] - 2);
+        let mean = |layer: usize| {
+            let there = |c: &usize| {
+                let mut p = place(size, *c);
+                p[*axis] = layer;
+                p
+            };
+            let sum: f64 = cubes.iter().map(|c| f64::from(self.flow.moments(there(c)).0)).sum();
+            sum / cubes.len() as f64 * self.pressing
+        };
+        mean(layer) + (edge - layer as f64) * (mean(layer + 1) - mean(layer))
+    }
+
+    /// Cubic metres a second that come in there.
+    fn through(&self, m: usize) -> f64 {
+        let Mouth { axis, far, cubes, .. } = &self.mouths[m];
+        let size = self.grid.cells.map(|n| n as usize);
+        let sum: f64 = cubes.iter().map(|c| self.flow.moments(place(size, *c))).map(|(r, u)| f64::from((1.0 + r) * u[*axis])).sum();
+        sum * self.grid.side * self.grid.side / self.quicker * if *far { -1.0 } else { 1.0 }
+    }
+
+    /// A stretch is over: whether the pressure still changes.
+    fn look(&mut self) -> Result<(), Refusal> {
+        let now = self.pressure(self.first) - self.pressure(self.outer);
+        (self.done, self.count) = (0, self.count + 1);
+        let change = if self.count == 1 { 1.0 } else { (now - self.cost) / self.cost };
+        self.cost = now;
+        match plan::next(change, 0.002, self.count, 4, 60) {
+            Next::More => {}
+            Next::Settled => self.settled = Some(true),
+            Next::Unsettled if now.is_finite() => self.settled = Some(false),
+            Next::Unsettled => return Err(Refusal::NotSettled(1.0)),
+        }
+        Ok(())
+    }
+
+    /// The answer, once [`next`](Self::next) gives nothing more.
+    pub fn finish(mut self) -> Result<Ducted, Refusal> {
+        let Some(settled) = self.settled else { return Err(Refusal::NotSettled(1.0)) };
+        let size = self.grid.cells.map(|n| n as usize);
+        let cells = self.fill.len();
+        let momenta = |flow: &Flow| -> Vec<[f32; 3]> {
+            let of = |(r, u): (f32, [f32; 3])| u.map(|u| (1.0 + r) * u);
+            (0..cells).map(|c| of(flow.moments(place(size, c)))).collect()
+        };
+        let before = momenta(&self.flow);
+        self.flow.step();
+        let changed: f64 = before.iter().flatten().zip(momenta(&self.flow).iter().flatten()).map(|(a, b)| f64::from((a - b).abs())).sum();
+        // A third of the density is the pressure in a cube, and it pushes on every cube of the mouth.
+        let pushing = self.cost / self.pressing / 3.0 * self.mouths[self.first].cubes.len() as f64;
+        let through: Vec<f64> = (0..self.mouths.len()).map(|m| self.through(m)).collect();
+        let lost = through.iter().sum::<f64>() / through.iter().map(|q| q.max(0.0)).sum::<f64>();
+        let unaccounted = [changed / pushing, lost];
+        if !unaccounted.iter().all(|x| x.is_finite()) {
+            return Err(Refusal::NotSettled(1.0));
+        }
+        let faster = (1.0 / self.quicker) as f32;
+        // The outside is what the open ends have, so that the straight pieces put there cost nothing.
+        let outside = self.pressure(self.outer);
+        let seen = |c: usize| self.flow.moments(place(size, c));
+        let solid = |c: usize| self.fill[c] >= 0.5;
+        Ok(Ducted {
+            across: self.choice.across,
+            reynolds: self.reynolds,
+            pressure: (0..self.mouths.len()).map(|m| self.pressure(m) - outside).collect(),
+            through,
+            settled,
+            unaccounted,
+            steps: self.flow.steps,
+            speeds: (0..cells).map(|c| seen(c).1.map(|x| x * faster)).collect(),
+            pressures: (0..cells)
+                .map(|c| if solid(c) { 0.0 } else { (f64::from(seen(c).0) * self.pressing - outside) as f32 })
+                .collect(),
+            solid: (0..cells).map(solid).collect(),
+            grid: self.grid,
         })
     }
 }

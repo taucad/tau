@@ -1,5 +1,5 @@
 // The cup. The origin is in the middle of its bottom.
-// Thickness of its wall
+// Thickness of its wall (mm)
 wall = 3.5; // [2.5:0.5:5]
 /* [Hidden] */
 $fn = 96;

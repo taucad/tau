@@ -2,19 +2,19 @@
 import { drawRectangle, makeCylinder } from 'replicad';
 
 export const defaultParams = {
-  // Across the shaft
+  // Across the shaft (mm)
   width: 100, // [80:1:160]
-  // Along the shaft
+  // Along the shaft (mm)
   depth: 36, // [26:1:60]
-  // Height of the shaft's middle
+  // Height of the shaft's middle (mm)
   axis: 40, // [32:1:70]
-  // Diameter of the bearing's seat
+  // Diameter of the bearing's seat (mm)
   seat: 42, // [22:1:47]
-  // Rounding of the upright edges
+  // Rounding of the upright edges (mm)
   rounding: 6, // [1:0.5:10]
-  // Bevel around the seat
+  // Bevel around the seat (mm)
   bevel: 1.5, // [0.5:0.1:3]
-  // Fillet between the foot and the housing
+  // Fillet between the foot and the housing (mm)
   fillet: 5, // [1:0.5:8]
 };
 

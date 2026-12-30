@@ -1,0 +1,4 @@
+{
+  "kani": "../proofs",
+  "open": "All but src/rules.rs: how a script's steps become the kernel's own, and what is said about a shape. CI builds example models with it and with OpenCascade in the simulator, and compares their volumes (core/examples/kernels.rs)."
+}

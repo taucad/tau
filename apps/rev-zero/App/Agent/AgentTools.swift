@@ -98,7 +98,7 @@ enum AgentTool: String, CaseIterable {
         case .renameProject: "Rename the open project."
         case .pinProject: "Pin a project, which keeps it at the top of the project list, or unpin it."
         case .writeModel: "Write the open project's whole OpenSCAD model and build it. Use it for a new model or a redesign; use edit_model for anything smaller. The result reports measurements, problems and parameters, with a picture."
-        case .writeExactModel: "Write the open project's whole model as exact shapes, in TypeScript with Replicad, and build it. It replaces whatever single model the project had. Use edit_model for anything smaller. The result is the same as for write_model."
+        case .writeExactModel: "Write the open project's whole model as exact shapes, in TypeScript with Replicad, and build it. It replaces whatever single model the project had. Use edit_model for anything smaller. A second kernel, SolidGrad, can build the same text, for testing: only when the person asks for a kernel by name, make the first line `// @kernel solidgrad` or `// @kernel replicad`, in an assembly in the .ts file of each part. With edit_model that line changes the kernel of the open model. Otherwise leave it as it is, or out, and the app puts in what the person chose in the settings. The result is the same as for write_model."
         case .writeAssembly: "Write the open project as an OpenUSD assembly of several models, each in a file of its own, and build it. It turns a single model into an assembly, and later adds, replaces or removes whole files; anything not named stays as it is. Use edit_model for smaller changes. The result is the same as for write_model."
         case .editModel: "Change part of the open model by exact text replacement, then build it. Every `find` must occur exactly once in the current text of its file. Edits apply in order and all together, or not at all. The result is the same as for write_model."
         case .placeBeside: "Put another thing beside the open model, or beside anything else in the scene: a candlestick next to the dollhouse. The app builds it, measures both and works out a free place, so you need no coordinates, and the first model's files stay as they are. Give `file` and `text` for a new thing, written around its own origin; give `real_thing` instead for one the app has at its real size and weight, such as a phone to try in its case or on its stand; leave all three out to move a thing that is there. Use write_assembly instead for the parts of one object. The result says where it stands, with a picture."
@@ -189,7 +189,7 @@ enum AgentTool: String, CaseIterable {
         case .setParameters:
             let value = object([
                 "name": ["type": "string"],
-                "value": ["type": "string", "description": "An OpenSCAD literal: 12.5, true, [10, 20, 5] or \"text\" with its quotes."],
+                "value": ["type": "string", "description": "An OpenSCAD literal: 12.5, true, [10, 20, 5] or \"text\" with its quotes. A number may have a unit, such as 2.5 cm or 1/4 in."],
             ], required: ["name", "value"])
             return object(["values": ["type": "array", "items": value]], required: ["values"])
         case .lookAtModel:
@@ -222,6 +222,7 @@ enum AgentTool: String, CaseIterable {
         case .setChoices:
             return object([
                 "kernel": ["type": "string", "enum": .array(Kernel.allCases.map { .string($0.rawValue) })],
+                "exact_kernel": ["type": "string", "enum": .array(Maker.all.map { .string($0.word) }), "description": "Which kernel builds new models of exact shapes from now on. For one model only, name the kernel in its first line instead."],
                 "design": ["type": "string", "enum": .array(DesignGoal.allCases.map { .string($0.rawValue) }), "description": "What models are designed for: like the real product, for a 3D printer that lays plastic, for one that hardens resin, cut and bent from sheet metal, or cut from a block by a CNC machine."],
                 "model": ["type": "string", "description": "The model's name, such as GPT-6.2 Sol, or Auto, which picks a model for each request."],
                 "effort": ["type": "string", "enum": .array(Effort.allCases.map { .string($0.rawValue) })],
@@ -265,7 +266,10 @@ enum AgentTool: String, CaseIterable {
                 "idea": ["type": "string", "description": "For go_to_idea, use_idea and put_away: its name. The model itself is called Main."],
             ], required: ["do"])
         case .measureModel:
-            return object(["part": ["type": "string", "description": "The name of one part. Leave out for the whole model."]], required: [])
+            return object([
+                "part": ["type": "string", "description": "The name of one part. Leave out for the whole model."],
+                "second_kernel": ["type": "boolean", "description": "Also build an exact model with the other kernel, and compare the volume of every part. It can take a minute, so only when the person wants to be sure of the numbers or a volume looks wrong."],
+            ], required: [])
         case .undo:
             return object([:], required: [])
         case .writeFeatures:
@@ -423,6 +427,7 @@ extension AppModel {
                 choose(model.id, for: session.document?.id)
             }
             if let choice = input["kernel"]?.string.flatMap(Kernel.init(rawValue:)) { kernel = choice }
+            if let choice = input["exact_kernel"]?.string.flatMap(Maker.init(word:)) { exactMaker = choice }
             if let choice = input["design"]?.string.flatMap(DesignGoal.init(rawValue:)) {
                 if let id = session.document?.id { choose(choice, for: id) } else { usualDesign = choice }
             }
@@ -438,7 +443,7 @@ extension AppModel {
             if let github = input["github"]?.bool { turn(.github, on: github) }
             if let grid = input["grid"]?.bool { showsGrid = grid }
             let answers = models.choice(content.pack, in: session.document?.about) == nil ? "the model Auto picks for it" : models.name(of: model)
-            return ToolResult(text: "New models: \(kernel.title). \(design(in: session.document).brief) The next request goes to \(answers) with \(models.effort(in: content.pack, for: model, of: session.document?.project).rawValue) effort. Lines are \(showsLines ? "on" : "off") and the grid is \(showsGrid ? "on" : "off").")
+            return ToolResult(text: "New models: \(kernel.title). New models of exact shapes are built by \(exactMaker.title). \(design(in: session.document).brief) The next request goes to \(answers) with \(models.effort(in: content.pack, for: model, of: session.document?.project).rawValue) effort. Lines are \(showsLines ? "on" : "off") and the grid is \(showsGrid ? "on" : "off").")
         case .setInstructions:
             guard let text = input["text"]?.string, text.count <= Self.longestInstructions else {
                 return .failure("Give the text, in at most \(Self.longestInstructions) characters.")
@@ -494,6 +499,7 @@ extension AppModel {
             }
             var result = await report(on: page, work: &work, withSource: false)
             if let weighing = await page.weigh(now, for: design(in: document).rule) { result.text += "\n\(weighing.report)" }
+            if input["second_kernel"]?.bool == true { result.text += "\n\(await twiceMade(now, on: page))" }
             if let part {
                 let size = zip(part.min, part.max).map { writtenNumber(number: $1 - $0) }.joined(separator: " × ")
                 let words = "\nThe part \(part.name) is \(size) mm, with its lowest corner at (\(part.min.map(writtenNumber).joined(separator: ", ")))."
@@ -530,7 +536,13 @@ extension AppModel {
         if tool == .setParameters {
             var values: [String: String] = [:]
             for value in input["values"]?.array ?? [] {
-                if let name = value["name"]?.string { values[name] = value["value"]?.string ?? value["value"]?.number.map(writtenNumber) }
+                guard let name = value["name"]?.string, let given = value["value"]?.string ?? value["value"]?.number.map(writtenNumber) else { continue }
+                values[name] = given
+                guard let parameter = document.parameters.first(where: { $0.name == name }) else { continue }
+                switch valueTold(parameter: parameter, text: given) {
+                case .taken(let literal): values[name] = literal
+                case .slipped(let reason): return .failure("Nothing was changed. \(name): \(reason)")
+                }
             }
             // A value that nobody has set was read from the files, with what it may be.
             let sources = Set(now.parameters.filter { values[$0.name] != nil && now.project.overrides[$0.name] == nil }.flatMap(\.readFrom))
@@ -816,7 +828,7 @@ extension AppModel {
             guard let path = modelPath(path: named) else { return .failure("\(message(for: AssemblyError.badPath(named))) Nothing was changed.") }
             let text = input["text"]?.string
             guard text != nil || now.files[path] != nil else { return .failure("\(now.noFile(at: path)) Give the text of a new one.") }
-            brought.files = text.map { [ProjectFile(path: path, bytes: Data($0.utf8))] } ?? []
+            brought.files = text.map { [ProjectFile(path: path, bytes: Data(now.asKept($0, at: path, exactMaker: exactMaker).utf8))] } ?? []
             placing = .new(name: name, path: path, files: brought.files, traits: [])
         } else {
             guard let there else { return .failure(now.nothing(called: name)) }
@@ -955,6 +967,19 @@ extension AppModel {
         return .success(part)
     }
 
+    /// What a second kernel makes of the model, in words.
+    private func twiceMade(_ now: ModelPage.Reading, on page: ModelPage) async -> String {
+        do {
+            let opinion = try await Router.answer(within: .seconds(90)) { try await page.secondOpinion(now) }
+            guard let opinion, let opinion else { return "Second kernel: it took too long, so the volumes are not checked." }
+            return opinion.report
+        } catch EngineError.Geometry(let reason) {
+            return "Second kernel: not checked. \(reason)."
+        } catch {
+            return "Second kernel: the volumes could not be checked."
+        }
+    }
+
     /// The model's files as a tool wants them. Nothing is changed yet.
     private func rewritten(
         _ now: ModelPage.Reading, by tool: AgentTool, _ input: JSONValue
@@ -973,12 +998,13 @@ extension AppModel {
         case .writeExactModel:
             guard let source = input["source"]?.string, !source.isEmpty else { return .failure(.init(words: "The model was empty.")) }
             guard !now.project.isAssembly else { return .failure(.init(words: isAnAssembly)) }
-            guard kernel != .openscad || !now.isEmpty else {
+            guard kernel != .openscad || !now.isEmpty || namesMaker(text: source) else {
                 return .failure(.init(words: "The person chose OpenSCAD for new models. Use write_model."))
             }
-            return .success(now.replaced(by: source, startingIn: Project.exactEntry))
+            let before = now.project.isExact && !now.isEmpty ? now.source : nil
+            return .success(now.replaced(by: exactText(text: source, before: before, usual: exactMaker), startingIn: Project.exactEntry))
         case .writeAssembly:
-            do { return .success(try now.assembled(from: input)) } catch {
+            do { return .success(try now.assembled(from: input, exactMaker: exactMaker)) } catch {
                 return .failure(.init(words: "\(message(for: error)) Nothing was changed."))
             }
         default:
@@ -1178,8 +1204,16 @@ extension ModelInWords {
         }
         if project.isExact { lines.append("It is an exact model, written in TypeScript with Replicad. It stays in that language.") }
         if !parameters.isEmpty {
-            lines.append("Parameters: " + parameters.map { "\($0.name) = \(overrides[$0.name] ?? $0.literal)\(overrides[$0.name] == nil ? "" : " (model text says \($0.literal))")" }
+            lines.append("Parameters: " + parameters.map { "\($0.name) = \(valueWithUnit(literal: overrides[$0.name] ?? $0.literal, unit: $0.unit))\(overrides[$0.name] == nil ? "" : " (model text says \($0.literal))")" }
                 .joined(separator: "; "))
+        }
+        if !facts.worked.isEmpty {
+            lines.append("Worked out: " + facts.worked.map { "\($0.name) \(workedWords(worked: $0, point: ".").text)" }.joined(separator: "; "))
+        }
+        // How far each goes while the others stay, so that it need not be tried.
+        lines += facts.rules.map { "\($0.holds ? "Rule that holds" : "PROBLEM, a rule of the model does not hold"): \($0.name)" }
+        if !facts.limits.isEmpty {
+            lines.append("With the other values as they are: " + facts.limits.map { "\($0.parameter) at \($0.isMost ? "most" : "least") \(writtenNumber(number: $0.at))" }.joined(separator: "; "))
         }
         return (lines + told(detail: detail).lines).joined(separator: "\n")
     }
@@ -1240,7 +1274,7 @@ extension ModelInWords {
     }
 
     /// Files to add, replace and remove as one change. A single model becomes an assembly and stays as a file it can use.
-    func assembled(from input: JSONValue) throws -> (files: [String: String], start: String) {
+    func assembled(from input: JSONValue, exactMaker: Maker) throws -> (files: [String: String], start: String) {
         var files = files
         let start = project.isAssembly ? project.start : "assembly.usda"
         if let assembly = input["assembly"]?.string, !assembly.isEmpty {
@@ -1251,7 +1285,7 @@ extension ModelInWords {
         for file in input["files"]?.array ?? [] {
             let named = file["path"]?.string ?? ""
             guard let path = modelPath(path: named), let text = file["text"]?.string else { throw AssemblyError.badPath(named) }
-            files[path] = text
+            files[path] = asKept(text, at: path, exactMaker: exactMaker)
         }
         for named in input["remove"]?.array?.compactMap(\.string) ?? [] {
             guard let path = file(at: named)?.path, path != start else { throw AssemblyError.cannotRemove(named) }
@@ -1260,6 +1294,12 @@ extension ModelInWords {
         // What an empty project began with.
         if files[Project.defaultEntry]?.allSatisfy(\.isWhitespace) == true { files[Project.defaultEntry] = nil }
         return (files, start)
+    }
+
+    /// A file as it is kept. A model of exact shapes says which kernel builds it; a file that others only read does not.
+    func asKept(_ text: String, at path: String, exactMaker: Maker) -> String {
+        guard path.hasSuffix(".ts"), text.contains("export default") else { return text }
+        return exactText(text: text, before: files[path], usual: exactMaker)
     }
 }
 

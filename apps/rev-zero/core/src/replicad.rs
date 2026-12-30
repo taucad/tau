@@ -9,13 +9,14 @@ use std::hash::Hasher as _;
 use std::sync::{Arc, OnceLock};
 
 use openrscad_geom::Mesh;
-use rev_zero_replicad::{self as replicad, Error, Program};
+use rev_zero_replicad::{self as replicad, Program};
 
 use crate::engine::{EngineError, ExportFormat, Finish};
-use crate::contact::{self, Closeness, Faces, Looked, Together};
-use crate::inspect::{self, CONTACT, Depth, LoosePart, MAXIMUM_TRIANGLES, Measured, Place, Surface};
-use crate::protocol::SURE;
+use crate::common::{Common, Shared};
+use crate::contact::{Closeness, Faces, Looked};
 use crate::faces;
+use crate::facts::{Made, Measures};
+use crate::inspect::{self, CONTACT, Depth, LoosePart, MAXIMUM_TRIANGLES, Measured, Place, Surface};
 use crate::kernel::{
     Identity, Input, Kernel, KeyHasher, Part, Plan, Recipe, Region, Shape, ShapeKey, Stop, no_exact_surfaces,
     no_flat_pattern,
@@ -23,21 +24,23 @@ use crate::kernel::{
 use crate::materials::{self, MadeOf};
 use crate::matrix::Matrix;
 use crate::parts::DisplayMode;
-use crate::protocol::FaceStray;
 use crate::reads::Files as _;
-use crate::common::{Common, Shared};
-use crate::source::{self, Parameter};
+use crate::scripted::{self, Maker, failed};
+use crate::second::Volume;
+use crate::source::Parameter;
+use crate::values::ModelFacts;
+use crate::protocol::{FaceStray, SURE};
 
 const IDENTITY: Identity = Identity { id: "replicad", version: "OpenCascade 8.0.2, mended 1" };
 
 /// How closely triangles follow the true surface.
 #[derive(Clone, Copy)]
-struct Fineness {
+pub(crate) struct Fineness {
     /// How far a triangle may stray from it, in millimetres.
-    stray: f64,
+    pub stray: f64,
     /// How far neighbouring triangles may turn, in radians. Less than the crease of `mesh`, so a
     /// round surface looks round.
-    turn: f64,
+    pub turn: f64,
 }
 
 /// The steps that scripts made are kept once for the whole app. A step is named by all that it was made from, so the
@@ -45,16 +48,16 @@ struct Fineness {
 static ENGINE: Common<Arc<replicad::Engine>> = Common::new();
 
 /// For the checks, which measure sizes and contacts and have a budget of triangles.
-const CHECKED: Fineness = Fineness { stray: 0.1, turn: 0.3 };
+pub(crate) const CHECKED: Fineness = Fineness { stray: 0.1, turn: 0.3 };
 /// For parts whose rough triangles are too near to say whether they touch.
 const SURELY: Fineness = Fineness { stray: SURE as f64 / 1e6, turn: 0.3 };
 /// A file strays no further than this, however large the model.
-const EXPORTED: f64 = 0.02;
+pub(crate) const EXPORTED: f64 = 0.02;
 
 /// Tau's `high` quality (`occtTessellationPresets` in `packages/core/occt`) for a whole model of this
 /// diagonal. The distance goes in steps, a fifth finer than Tau's at most, so that a part keeps its
 /// triangles while another one changes the size of the model a little.
-fn high(size: f64) -> Fineness {
+pub(crate) fn high(size: f64) -> Fineness {
     let stray = (size / 8_000.0).clamp(0.001, 50.0);
     Fineness { stray: ((stray.log2() * 4.0).floor() / 4.0).exp2(), turn: 12_f64.to_radians() }
 }
@@ -67,41 +70,6 @@ impl Default for Replicad {
     fn default() -> Self {
         Self { engine: Shared::join(&ENGINE) }
     }
-}
-
-fn failed(error: Error) -> EngineError {
-    match error {
-        Error::Stopped => EngineError::Cancelled,
-        Error::OutOfMemory => EngineError::Internal { reason: "there was not enough memory".to_owned() },
-        Error::Failed(reason) => EngineError::Geometry { reason },
-        Error::Script { path, fault } => EngineError::Geometry { reason: format!("{path}: {}", fault.reason) },
-    }
-}
-
-/// With the line it is about, where that is known.
-fn placed(error: Error, input: &Input<'_>, read: &dyn Fn(&str) -> Option<String>) -> EngineError {
-    match error {
-        Error::Script { path, fault: replicad::Fault { offset: Some(at), reason } } => {
-            let line = source::line_of(&read(&path).unwrap_or_default(), at);
-            if path == input.path {
-                EngineError::Source { line, reason }
-            } else if crate::reads::surface(&path).is_some() {
-                // A file that comes with the app. What it says is about the model and not about a line of its own.
-                EngineError::Geometry { reason }
-            } else {
-                EngineError::Geometry { reason: format!("{path}, line {line}: {reason}") }
-            }
-        }
-        error => failed(error),
-    }
-}
-
-/// A value with the range, choices or description its comments give, written as OpenSCAD's
-/// Customizer has them: `width: 40, // [10:5:80]`.
-fn parameter(value: replicad::Value) -> Option<Parameter> {
-    let replicad::Value { name, value, above, beside } = value;
-    let written = format!("// {above}\n{name} = {value}; // {beside}\n");
-    source::parameters(&written).pop().filter(|found| found.name == name).or_else(|| source::plain(name, &value))
 }
 
 fn mesh(
@@ -150,11 +118,10 @@ fn exact_surface(surface: &replicad::ExactSurface) -> Option<faces::find::Surfac
 
 /// Names for the parts of a script that makes several, as an assembly has them. Each is told from the others, because a
 /// name is how the app finds a part again.
-fn names(parts: &[replicad::Part]) -> Vec<Option<Arc<str>>> {
-    if parts.len() < 2 {
-        return vec![None; parts.len()];
+pub(crate) fn names(mut titles: Vec<String>) -> Vec<Option<Arc<str>>> {
+    if titles.len() < 2 {
+        return vec![None; titles.len()];
     }
-    let mut titles: Vec<String> = parts.iter().map(|part| title(part, "Part")).collect();
     inspect::number_repeats(titles.iter_mut(), " ");
     titles.into_iter().map(|title| Some(format!("/Model/{title}").into())).collect()
 }
@@ -182,7 +149,7 @@ fn pieces(parts: Vec<replicad::Part>) -> Vec<(Vec<replicad::Piece>, Stuff)> {
     parts
         .into_iter()
         .map(|part| {
-            let stuff = Stuff::of(&part);
+            let stuff = Stuff::of(&Said::from(&part));
             let pieces = if part.pieces.iter().any(repeats) { part.pieces } else { vec![part.whole] };
             (pieces, stuff)
         })
@@ -190,18 +157,35 @@ fn pieces(parts: Vec<replicad::Part>) -> Vec<(Vec<replicad::Piece>, Stuff)> {
 }
 
 /// How a part looks and what it is made of.
-struct Stuff {
-    color: Option<[f32; 4]>,
-    finish: Finish,
-    made_of: Option<MadeOf>,
+#[derive(Clone)]
+pub(crate) struct Stuff {
+    pub color: Option<[f32; 4]>,
+    pub finish: Finish,
+    pub made_of: Option<MadeOf>,
+}
+
+/// What a script says about a part beside its shape.
+pub(crate) struct Said<'a> {
+    pub color: Option<[f64; 4]>,
+    pub finish: Option<[f64; 2]>,
+    /// Empty when it names none.
+    pub material: &'a str,
+    /// kg/m³.
+    pub density: Option<f64>,
+}
+
+impl<'a> From<&'a replicad::Part> for Said<'a> {
+    fn from(part: &'a replicad::Part) -> Self {
+        Self { color: part.color, finish: part.finish, material: &part.material, density: part.density }
+    }
 }
 
 impl Stuff {
     /// A part that says what it is made of and gives no colour looks like that material.
-    fn of(part: &replicad::Part) -> Self {
-        let row = materials::material(&part.material);
+    pub fn of(part: &Said<'_>) -> Self {
+        let row = materials::material(part.material);
         let bare = row.filter(|_| part.color.is_none());
-        let name = Some(part.material.as_str()).filter(|name| !name.is_empty());
+        let name = Some(part.material).filter(|name| !name.is_empty());
         Self {
             color: part.color.map(|color| color.map(|channel| channel as f32)).or(bare.map(|row| row.look.shown())),
             finish: part.finish.map_or_else(
@@ -214,11 +198,10 @@ impl Stuff {
 }
 
 /// A name that the table does not have, unless the part gives a density itself.
-fn unknown_materials(parts: &[replicad::Part]) -> Vec<String> {
+pub(crate) fn unknown_materials<'a>(parts: impl Iterator<Item = Said<'a>>) -> Vec<String> {
     let mut names: Vec<_> = parts
-        .iter()
-        .filter(|part| !part.material.is_empty() && part.density.is_none() && materials::material(&part.material).is_none())
-        .map(|part| part.material.as_str())
+        .filter(|part| !part.material.is_empty() && part.density.is_none() && materials::material(part.material).is_none())
+        .map(|part| part.material)
         .collect();
     names.sort_unstable();
     names.dedup();
@@ -227,7 +210,7 @@ fn unknown_materials(parts: &[replicad::Part]) -> Vec<String> {
 }
 
 /// What a script says with `console.warn` is for whoever wrote it, and the rest it writes is not.
-fn told(echoes: Vec<String>) -> (Vec<String>, Vec<String>) {
+pub(crate) fn told(echoes: Vec<String>) -> (Vec<String>, Vec<String>) {
     let (warnings, echoes): (Vec<_>, Vec<_>) = echoes.into_iter().partition(|line| line.starts_with(WARNING));
     (warnings.into_iter().map(|line| line[WARNING.len()..].to_owned()).collect(), echoes)
 }
@@ -237,34 +220,44 @@ fn placed_at(piece: &replicad::Piece) -> Matrix {
     Matrix([x, y, z, [0.0, 0.0, 0.0, 1.0]])
 }
 
-/// The values set by hand as JSON, and which of those were left out.
-fn given(input: &Input<'_>) -> (String, Vec<String>) {
-    let (mut values, mut warnings) = (Vec::new(), Vec::new());
-    for entry in input.overrides {
-        match source::json(&entry.literal) {
-            Some(value) => values.push(format!("{:?}:{value}", entry.name)),
-            None => warnings.push(format!("{} has a value that is not a plain literal", entry.name)),
-        }
-    }
-    (format!("{{{}}}", values.join(",")), warnings)
-}
-
 impl Replicad {
     fn run(&self, input: &Input<'_>, stop: &Stop) -> Result<(replicad::Model, Vec<String>), EngineError> {
-        self.start(input, |program, values| self.engine.run(&program, values, &|| stop.check().is_err()))
+        self.built(input, stop).map(|((model, _), warnings)| (model, warnings))
     }
 
-    /// Runs the model with the person's values, and says which of those were left out.
-    fn start<T>(
-        &self,
-        input: &Input<'_>,
-        run: impl FnOnce(Program, &str) -> Result<T, Error>,
-    ) -> Result<(T, Vec<String>), EngineError> {
-        let read = |path: &str| Some(std::str::from_utf8(&input.files.read(path)?).ok()?.to_owned());
-        let program = Program::load(input.path, &read).map_err(|error| placed(error, input, &read))?;
-        let (values, warnings) = given(input);
-        let made = run(program, &values);
-        Ok((made.map_err(|error| placed(error, input, &read))?, warnings))
+    /// The model with where to ask for its flat patterns, if it may have any. Its wishes can take several builds, and the
+    /// patterns are those of the one that is kept.
+    fn built(&self, input: &Input<'_>, stop: &Stop) -> Result<(Built, Vec<String>), EngineError> {
+        let build = |program: &Program, values: &str| {
+            let model = self.engine.run(program, values, &|| stop.check().is_err())?;
+            let sheets = || Sheets { engine: Arc::clone(&self.engine), program: program.clone(), values: values.to_owned(), sides: OnceLock::new() };
+            Ok((model, program.may_be_flat().then(|| Arc::new(sheets()))))
+        };
+        scripted::run(input, stop, &Maker { build: &build, measure: &|(model, _): &Built| self.made(model, stop) })
+    }
+
+    /// Measured on the triangles that are drawn, as the weight of a part is, so that both say the same.
+    fn made(&self, model: &replicad::Model, stop: &Stop) -> Result<Made, EngineError> {
+        let fineness = self.fineness(model)?;
+        let mut parts = Vec::new();
+        for part in &model.parts {
+            let mesh = mesh(&self.engine, &[&part.shape], fineness, stop)?;
+            let made_of = Stuff::of(&Said::from(part)).made_of;
+            parts.push((title(part, "Part"), Measures::of(&mesh, made_of.map(|made_of| made_of.density))));
+        }
+        Ok(Made { parts })
+    }
+
+    /// The volume of each part, by its exact solids, with the sizes that the model's wishes led to when it was built last.
+    pub fn volumes(&self, input: &Input<'_>, stop: &Stop) -> Result<Vec<Volume>, EngineError> {
+        let model = scripted::settled(input, |program, values| self.engine.run(program, values, &|| stop.check().is_err()))?;
+        let measure = |part: &replicad::Part| {
+            stop.check()?;
+            // With 1e-3 it is still 0.03% off on a lamp shade, and with 1e-7 it says the same as with this one.
+            let (volume, _) = self.engine.volume(&part.shape, 1e-5).map_err(failed)?;
+            Ok(Volume { title: title(part, "Part"), volume })
+        };
+        model.parts.iter().map(measure).collect()
     }
 
     /// For all the parts together, as Tau has it.
@@ -284,29 +277,25 @@ impl Kernel for Replicad {
     }
 
     fn parameters(&self, text: &str) -> Vec<Parameter> {
-        replicad::defaults(text).unwrap_or_default().into_iter().filter_map(parameter).collect()
+        scripted::parameters(text)
+    }
+
+    fn facts(&self, input: &Input<'_>) -> Result<ModelFacts, EngineError> {
+        scripted::facts(input)
     }
 
     fn controls(&self, input: &Input<'_>) -> Result<Vec<Parameter>, EngineError> {
-        let values = replicad::defaults(&input.text()?)
-            .ok_or_else(|| EngineError::Geometry { reason: "The script cannot be read".to_owned() })?;
-        Ok(values.into_iter().filter_map(parameter).collect())
+        scripted::controls(input)
     }
 
     fn plan(&self, input: &Input<'_>, stop: &Stop) -> Result<Plan, EngineError> {
-        let ((mut model, sheets), mut warnings) = self.start(input, |program, values| {
-            let model = self.engine.run(&program, values, &|| stop.check().is_err())?;
-            let (engine, values) = (Arc::clone(&self.engine), values.to_owned());
-            let may_be_flat = program.may_be_flat();
-            let sheets = move || Arc::new(Sheets { engine, program, values, sides: OnceLock::new() });
-            Ok((model, may_be_flat.then(sheets)))
-        })?;
+        let ((mut model, sheets), mut warnings) = self.built(input, stop)?;
         let (said, echoes) = told(std::mem::take(&mut model.echoes));
         warnings.extend(said);
-        warnings.extend(unknown_materials(&model.parts));
+        warnings.extend(unknown_materials(model.parts.iter().map(Said::from)));
         let fineness = self.fineness(&model)?;
         let title = model.parts.first().map(|part| part.title.clone()).unwrap_or_default();
-        let names = names(&model.parts);
+        let names = names(model.parts.iter().map(|part| self::title(part, "Part")).collect());
         let mut parts = Vec::new();
         for (index, ((pieces, Stuff { color, finish, made_of }), name)) in pieces(model.parts).into_iter().zip(names).enumerate() {
             let mut sheet = sheets.clone().map(|sheets| (sheets, index));
@@ -338,9 +327,9 @@ impl Kernel for Replicad {
 
     fn ask(&self, input: &Input<'_>, about: &str, stop: &Stop) -> Result<Vec<String>, EngineError> {
         let read = |path: &str| Some(std::str::from_utf8(&input.files.read(path)?).ok()?.to_owned());
-        let failed = |error| placed(error, input, &read);
+        let failed = |error| scripted::placed(error, input, &read);
         let program = Program::question(input.path, about, &read).map_err(failed)?;
-        let (values, mut lines) = given(input);
+        let (values, mut lines) = scripted::values_of(input, about)?;
         let (answer, printed) = self.engine.ask(&program, &values, &|| stop.check().is_err()).map_err(failed)?;
         lines.extend(printed);
         // It is text in JSON, because only plain letters come through whole.
@@ -350,8 +339,12 @@ impl Kernel for Replicad {
 
     fn export(&self, input: &Input<'_>, format: ExportFormat, stop: &Stop) -> Result<Vec<u8>, EngineError> {
         if format == ExportFormat::Dxf {
-            let flat = |program: Program, values: &str| self.engine.flat(&program, values, &|| stop.check().is_err());
-            return self.start(input, flat).map(|(file, _)| file.into_bytes());
+            let flat = |program: &Program, values: &str| self.engine.flat(program, values, &|| stop.check().is_err());
+            if scripted::has_measure(input)? {
+                // What its wishes lead to is only known once it was built.
+                self.run(input, stop)?;
+            }
+            return scripted::settled(input, flat).map(String::into_bytes);
         }
         let (model, _) = self.run(input, stop)?;
         if format == ExportFormat::Step && !model.parts.is_empty() {
@@ -378,17 +371,8 @@ impl Kernel for Replicad {
     }
 
     fn measure(&self, input: &Input<'_>, depth: Depth, stop: &Stop) -> Result<Measured, EngineError> {
-        let quick = || {
-            let plan = input.planner.plan_within(input.path, input.overrides, input.files, stop)?;
-            let name = |name: Option<&str>| {
-                let title = name.map_or(plan.title.as_str(), |name| name.trim_start_matches("/Model/"));
-                // A script makes a shape over many lines, so there is no one line to point at.
-                Place { name: if title.is_empty() { "Part" } else { title }.to_owned(), line: 1, span: None }
-            };
-            contact::measured(&plan, &input.planner.contacts, Together::Joined, depth, name, stop)
-        };
         if depth == Depth::Quick {
-            return quick();
+            return scripted::quick(input, depth, stop);
         }
         let (model, _) = self.run(input, stop)?;
         let mut measured = Measured::default();
@@ -413,7 +397,7 @@ impl Kernel for Replicad {
             loose.push(LoosePart { place, points, tris: Some(mesh.tris.clone()) });
         }
         if triangles > MAXIMUM_TRIANGLES {
-            return quick();
+            return scripted::quick(input, depth, stop);
         }
         let shapes: Vec<_> = model.parts.iter().map(|part| &part.shape).collect();
         let Mesh { verts, tris } = mesh(&self.engine, &shapes, CHECKED, stop)?.welded(CONTACT);
@@ -428,6 +412,9 @@ impl Kernel for Replicad {
         self.engine.trim(0);
     }
 }
+
+/// A model, and where to ask for its flat patterns.
+type Built = (replicad::Model, Option<Arc<Sheets>>);
 
 /// The flat patterns of one plan's parts. They are measured when the first is asked for.
 struct Sheets {

@@ -598,6 +598,8 @@ if wants work; then
   done
   views light trial-menu
   views light alone-parameters alone-moving
+  # A slider that a rule of the model stops, and a target that is out of reach.
+  views light handle-parameters
   # That button goes from the panel to the bar when the panel closes, and back when it opens.
   cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/way-back-*.jpg "$out/" || failed=1
   grep '^way back' "$out/alone-moving-light.log" || true

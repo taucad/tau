@@ -1,15 +1,18 @@
 // The housing: walls that follow the two wheels at an even distance, blended into a mounting plate.
 import { draw, drawCircle, makeCylinder } from 'replicad';
+import { mm } from '@taucad/params';
 
 export const defaultParams = {
   // Wall thickness
-  wall: 4, // [2.5:0.5:6]
+  wall: mm(4, [2.5, 6], { step: 0.5 }),
   // Height of the walls
-  height: 20, // [17:1:30]
+  height: mm(20, [17, 30], { step: 1 }),
   // Blend between the walls and the plate
-  blend: 3, // [0.5:0.5:4]
+  blend: mm(3, [0.5, 4], { step: 0.5 }),
   // Bevel along the top
-  bevel: 0.8, // [0.3:0.1:1.2]
+  bevel: mm(0.8, [0.3, 1.2], { step: 0.1 }),
+  // Diameter of the two shafts
+  shaft: mm(5.8, [4, 8], { step: 0.1 }),
 };
 
 const distance = 33.4225;
@@ -50,7 +53,7 @@ export default function main(p = defaultParams) {
   for (const x of [-distance / 2, distance / 2]) {
     housing = housing
       .fuse(makeCylinder(6, 1.8, [x, 0, 5], [0, 0, 1]))
-      .fuse(makeCylinder(2.9, 15, [x, 0, 1], [0, 0, 1]));
+      .fuse(makeCylinder(p.shaft / 2, 15, [x, 0, 1], [0, 0, 1]));
   }
   const holes: Array<[number, number]> = [
     [-distance / 2 - 22.3 - p.wall - 8.5, 0],

@@ -1,5 +1,5 @@
 // One finger, closed against its partner at x = 0. It rides on the rail, whose top is at the origin.
-// How far it reaches
+// How far it reaches (mm)
 reach = 34; // [22:1:50]
 /* [Hidden] */
 $fn = 32;

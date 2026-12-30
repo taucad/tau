@@ -170,6 +170,10 @@ final class AppModel {
     var kernel = Kernel(rawValue: UserDefaults.standard.string(forKey: "kernel") ?? "") ?? .auto {
         didSet { UserDefaults.standard.set(kernel.rawValue, forKey: "kernel") }
     }
+    /// Which kernel builds a new model of exact shapes. The model keeps it, whatever is chosen here later.
+    var exactMaker = Maker(word: UserDefaults.standard.string(forKey: "exact-maker") ?? "") ?? .replicad {
+        didSet { UserDefaults.standard.set(exactMaker.word, forKey: "exact-maker") }
+    }
     /// What the person wants the assistant to keep in mind in every project.
     var instructions = UserDefaults.standard.string(forKey: "instructions") ?? "" {
         didSet { UserDefaults.standard.set(instructions, forKey: "instructions") }
@@ -1524,6 +1528,12 @@ final class AppModel {
     /// How a new model is to be written, for whoever writes it. The person's choice comes before what was picked for them.
     func kernelBrief(in session: AgentSession) -> String? { kernel.brief ?? session.making.brief }
 
+    /// Which kernel builds exact shapes, where it is not the usual one: that of the open model, or that of a new one.
+    private func exactBrief(in document: ModelDocument?) -> String? {
+        let made = document.flatMap { $0.isEmpty ? nil : $0.project.isExact ? makerOf(text: $0.source) : .replicad }
+        return (made ?? exactMaker).brief(isOpen: made != nil)
+    }
+
     /// What models are to be designed for, for everyone who works on them. The rules for it are in the content pack.
     func designBrief(in session: AgentSession) -> String {
         let design = design(in: session.document)
@@ -1592,6 +1602,7 @@ final class AppModel {
         }
         // A model on the device has steps of its own and no tool for exact shapes.
         if !isLeading, let brief = ModelCatalog.isOnDevice(pick.model) ? kernel.brief : kernelBrief(in: session) { lines.append(brief) }
+        if !isLeading, !ModelCatalog.isOnDevice(pick.model), let brief = exactBrief(in: document) { lines.append(brief) }
         if !ModelCatalog.isOnDevice(pick.model) { lines.append(designBrief(in: session)) }
         lines.append("The assistant's model is \(models.name(of: pick.model))\(models.choice(content.pack, in: document?.about) == nil ? ", which Auto picked for this request" : ""), with \(pick.effort.title.lowercased()) effort.")
         guard isInSight else { return "<screen>\n\(lines.joined(separator: "\n"))\n</screen>" }

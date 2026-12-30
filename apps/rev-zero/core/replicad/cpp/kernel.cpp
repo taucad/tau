@@ -55,6 +55,7 @@ struct RzEngine {
   Runtime runtime;
   JSContextGroupRef group = JSContextGroupCreate();
   JSStringRef library;
+  RzSolids solids;
   size_t most = size_t(256) << 20;
 };
 struct RzShape { Ref<State> state; };
@@ -64,6 +65,7 @@ struct RzPlan {
   RzError error = RzFine; std::string message, trace, flat;
   std::vector<Part> parts; std::vector<std::string> echoes;
   int looks = 0;
+  RzSolids solids{};
 };
 struct RzMesh { RzError error = RzFine; std::string message; std::vector<double> points; std::vector<uint32_t> triangles, faces; std::vector<RzSurface> surfaces; std::vector<RzSide> sides; std::vector<double> controls; };
 struct RzCorners { RzError error = RzFine; std::string message; Corners found; };
@@ -83,6 +85,14 @@ struct Turn {
     runtime() = &e->runtime; e->runtime.asked = stop.asked; e->runtime.who = stop.who;
   }
   ~Turn() { engine->runtime.asked = nullptr; runtime() = nullptr; }
+};
+
+// While another kernel works, nothing here is in use, and its step can take long. Without this every other model would wait
+// for it. The turn that this one interrupts goes on as it was.
+struct Aside {
+  std::remove_reference_t<decltype(runtime())> mine = runtime(); decltype(RzStop::asked) asked = mine->asked; decltype(RzStop::who) who = mine->who;
+  Aside() { runtime() = nullptr; Turn::lock().unlock(); }
+  ~Aside() { Turn::lock().lock(); runtime() = mine; mine->asked = asked; mine->who = who; }
 };
 
 static JSObjectRef object(Ctx c, Val v) { return JSValueIsObject(c, v) ? const_cast<JSObjectRef>(v) : nullptr; }
@@ -106,6 +116,14 @@ static Val onSpend(Ctx c, JSObjectRef f, JSObjectRef, size_t, const Val*, Val* e
     JSObjectSetProperty(c, JSContextGetGlobalObject(c), Str("__fuel"), JSValueMakeNumber(c, checksEach), 0, nullptr);
   }
   return JSValueMakeUndefined(c);
+}
+
+// One step of another kernel than OpenCascade. Its steps cannot stop halfway, so each looks first.
+static Val onSolid(Ctx c, JSObjectRef f, JSObjectRef, size_t n, const Val* v, Val* ex) {
+  RzPlan* p = planOf(f); std::string asked = n ? text(c, v[0]) : "", answer;
+  if (runtime()->stop()) { p->error = RzStopped; p->message = "Stopped"; *ex = error(c, p->message); return JSValueMakeUndefined(c); }
+  { Aside aside; p->solids.ask(p->solids.who, {asked.data(), asked.size()}, &answer, [](void* to, RzText given) { *static_cast<std::string*>(to) = copy(given); }); }
+  return string(c, answer);
 }
 
 // ---- copies
@@ -190,6 +208,7 @@ static void execute(RzEngine* e, RzPlan* p, const RzModule* modules, size_t coun
   };
   Val ex = nullptr;
   fn("__echo", onEcho); fn("__spend", onSpend);
+  if ((p->solids = e->solids).ask) fn("__solid", onSolid);
   set(g, "__fuel", JSValueMakeNumber(c, checksEach));
   set(g, "__oc", install(c, e->runtime));
   auto run = [&](JSStringRef source, JSStringRef from) { if (!ex) return JSEvaluateScript(c, source, nullptr, from, 1, &ex); return Val(nullptr); };
@@ -371,7 +390,7 @@ template <class T, class F> static T* tried(RzEngine* e, RzStop stop, F work) {
 }
 
 extern "C" {
-RzEngine* rz_open(RzText library) { auto* e = new RzEngine; e->library = JSStringCreateWithUTF8CString(copy(library).c_str()); return e; }
+RzEngine* rz_open(RzText library, RzSolids solids) { auto* e = new RzEngine; e->solids = solids; e->library = JSStringCreateWithUTF8CString(copy(library).c_str()); return e; }
 void rz_close(RzEngine* e) { { Turn t(e, {}); e->runtime.memory.steps.clear(); JSStringRelease(e->library); JSContextGroupRelease(e->group); } delete e; }
 size_t rz_kept(RzEngine* e) { std::lock_guard<std::recursive_mutex> l(Turn::lock()); return *e->runtime.memory.kept; }
 void rz_trim(RzEngine* e, size_t bytes) { Turn t(e, {}); if (bytes) e->most = bytes; e->runtime.memory.forget(bytes); }

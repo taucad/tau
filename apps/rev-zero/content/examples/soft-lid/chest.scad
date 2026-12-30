@@ -1,5 +1,5 @@
 // The chest. The origin is in the middle of its bottom.
-// Thickness of the boards
+// Thickness of the boards (mm)
 board = 16; // [12:1:22]
 /* [Hidden] */
 size = [420, 300, 212];

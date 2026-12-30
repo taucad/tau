@@ -11,7 +11,9 @@ struct RzModule { RzText path, code; };
 // Why a call gave no answer. Memory that ran short says nothing about the model: the next call may do better.
 enum RzError : uint32_t { RzFine = 0, RzFailed = 1, RzStopped = 2, RzMemory = 3 };
 
-RzEngine* rz_open(RzText library);
+// Answers `__solid(text)` of a script with a text, given back through `give`. Null in a library that never asks.
+struct RzSolids { void (*ask)(const void* who, RzText asked, void* to, void (*give)(void* to, RzText answer)); const void* who; };
+RzEngine* rz_open(RzText library, RzSolids);
 void rz_close(RzEngine*);
 // Bytes kept between runs, roughly. `rz_trim` lets go of what is worth least until `bytes` are left.
 size_t rz_kept(RzEngine*);

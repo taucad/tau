@@ -5,6 +5,7 @@
 //! written as JSON ([`json`]) or as a USD layer of its own ([`layer`]), and either gives the other without loss.
 //! [`keep`] finds what has to be solved for it and what is there already.
 
+mod balance;
 mod desk;
 mod equation;
 mod heat;
@@ -16,6 +17,7 @@ mod model;
 mod names;
 mod on_grid;
 mod outcome;
+mod printing;
 mod rules;
 mod script;
 mod seepage;
@@ -225,6 +227,11 @@ pub fn study_problems(study: &Study) -> Vec<String> {
             format!("{name}: nothing is colder than -273.15 °C.")
         });
         check(is_place(&held.on), &|| wrong_place(&name));
+        if matches!(held.how, StudyHold::Floats | StudyHold::Sticks) {
+            check(held.on == StudyPlace::All, &|| format!("{name}: “{}” is for all of it, so leave out “on”.", row.word));
+            check(study.held.len() == 1, &|| format!("“{}” can stand there once.", row.word));
+            check(held.amount.iter().all(|high| *high > 0.0), &|| format!("{name}: “{}” takes more than 0 mm.", row.word));
+        }
     }
     if study.kind == StudyKind::Heat {
         let has = |how| study.held.iter().any(|held| held.how == how);

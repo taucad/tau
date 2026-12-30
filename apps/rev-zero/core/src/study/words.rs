@@ -70,6 +70,10 @@ pub enum StudyHold {
     Radiates,
     /// It is this warm when the time begins.
     Starts,
+    /// It lies in water, and does not stand on a floor.
+    Floats,
+    /// The bed of a printer holds it until it is this high.
+    Sticks,
 }
 
 /// What pulls, warms or pushes.
@@ -120,6 +124,13 @@ pub(crate) const HOLDS: &[Row<StudyHold>] = &[
         "gives off heat rays in a room of this temperature, as this share of a black surface: about 0.9 for plastic, paint, wood and glass, 0.05 to 0.2 for bare metal",
     ),
     row(StudyHold::Starts, "starts", &["°C"], "is this warm at the start, inside too; on a part by its name, or on all of it"),
+    row(StudyHold::Floats, "floats", &[], "lies in water, in place of standing on a floor; on all of it"),
+    row(
+        StudyHold::Sticks,
+        "sticks",
+        &["mm"],
+        "the printer's bed holds it until it is this high; its full height if it stays on to the end. Leave it out unless somebody said so, and both are worked out",
+    ),
 ];
 
 pub(crate) const CAUSES: &[Row<StudyCause>] = &[
@@ -276,8 +287,12 @@ pub(crate) const MEASURES: &[Measure] = &[
     measure("resistance", StudyUnit::Ohm, "its resistance"),
     measure("loss", StudyUnit::Watt, "the heat that the current makes"),
     measure("flux", StudyUnit::Tesla, "the strongest magnetic field"),
-    measure("warp", StudyUnit::Millimetre, "how far it bends when it cools"),
-    measure("tips_at", StudyUnit::Degree, "the slope at which it falls over"),
+    measure("warp", StudyUnit::Millimetre, "how high the edge of its foot lifts off the table when it has cooled"),
+    measure("tips_at", StudyUnit::Degree, "the slope at which it falls over; 0 if it falls on a level floor"),
+    measure("carries", StudyUnit::Times, "how many times its own weight the water can carry; it floats above 1"),
+    measure("draught", StudyUnit::Millimetre, "how deep its lowest point lies in the water"),
+    measure("leans", StudyUnit::Degree, "how far it leans when it is left alone in the water"),
+    measure("comes_back", StudyUnit::Degree, "how far it can be pushed over in water, whichever way, and still come back"),
     measure("highest", StudyUnit::Times, "the highest number of your equation"),
     measure("lowest", StudyUnit::Times, "the lowest number of your equation"),
 ];
@@ -372,8 +387,16 @@ pub(crate) const KINDS: &[KindRow] = &[
         &["safety", "bend", "mass"],
         "the least material that still holds",
     ),
-    kind(StudyKind::Printing, "printing", false, &[], &[], &["warp"], "the warping that printing leaves"),
-    kind(StudyKind::Balance, "balance", false, &[], &[], &["tips_at", "mass"], "balance, floating and tipping"),
+    ready(kind(StudyKind::Printing, "printing", false, &[StudyHold::Sticks], &[], &["warp"], "the warping that printing leaves")),
+    ready(kind(
+        StudyKind::Balance,
+        "balance",
+        false,
+        &[StudyHold::Floats],
+        &[],
+        &["tips_at", "mass", "carries", "draught", "leans", "comes_back"],
+        "what it weighs and when it falls over; or, with “floats”, how it lies in water",
+    )),
     ready(kind(
         StudyKind::Equation,
         "equation",
@@ -448,6 +471,6 @@ const _: () = {
     assert!(StudyUnit::Tesla as usize + 1 == StudyUnit::ALL.len());
     // A name that is one more than the last row would read past the table.
     assert!(StudyKind::Equation as usize + 1 == KINDS.len());
-    assert!(StudyHold::Starts as usize + 1 == HOLDS.len());
+    assert!(StudyHold::Sticks as usize + 1 == HOLDS.len());
     assert!(StudyCause::Source as usize + 1 == CAUSES.len());
 };

@@ -211,7 +211,7 @@ impl<'a> StudyModel<'a> {
 }
 
 /// Puts a surface beside another one.
-fn add(all: &mut Mesh, other: &Mesh) {
+pub(super) fn add(all: &mut Mesh, other: &Mesh) {
     let first = all.points.len() as u32;
     all.points.extend(&other.points);
     all.triangles.extend(other.triangles.iter().map(|t| t.map(|c| c + first)));

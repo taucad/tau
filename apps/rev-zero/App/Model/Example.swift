@@ -112,6 +112,16 @@ nonisolated struct Example: Identifiable, Hashable, Sendable {
             Example("ball-and-glass", "Ball at a pane", "square.split.2x1", "A spring shoots it at 12 metres a second", entry: "ball-and-glass.usda"),
             Example("note-magnet", "Magnet and a note", "note.text", "It holds almost six kilograms", entry: "note-magnet.usda"),
         ]),
+        Group(name: "Things that bend", detail: "Real materials that give way, spring back or stay bent.", examples: [
+            Example("phone-case", "Phone case", "iphone", "Two clips hold a phone", entry: "phone-case.usda"),
+            Example("sagging-shelf", "Sagging shelf", "books.vertical", "An oak board under 6 kg", entry: "sagging-shelf.usda"),
+            Example("pressed-sponge", "Pressed sponge", "square.stack.3d.down.right", "Soft foam under a steel plate", entry: "pressed-sponge.usda"),
+            Example("table-cloth", "Tablecloth", "table.furniture", "Cotton that falls over a table", entry: "table-cloth.usda"),
+            Example("cable-clip", "Cable in a clip", "cable.connector", "It bends under its own weight", entry: "cable-clip.usda"),
+            Example("thumb-in-clay", "Thumb in clay", "hand.point.down", "The dent stays", entry: "thumb-in-clay.usda"),
+            Example("crushed-can", "Crushed can", "arrow.down.to.line", "Thin metal that folds and stays folded", entry: "crushed-can.usda"),
+            Example("bent-metal", "Bent metal", "angle", "It springs back a little, and stays bent", entry: "bent-metal.usda"),
+        ]),
     ]
 
     @concurrent func files() async -> [ProjectFile]? { folder.flatMap { try? ProjectStore.modelFiles(in: $0) } }

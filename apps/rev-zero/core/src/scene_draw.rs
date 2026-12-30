@@ -105,6 +105,8 @@ pub(crate) fn compose(
         let stands = stands(drawing, model);
         let cover = material(&drawing.place.1);
         let is_first = drawing.item == Item::FIRST;
+        // Beside others nobody sees which one the words about a mistake mean. One thing alone keeps its look.
+        let is_older = drawing.trouble.is_some() && drawings.len() > 1;
         // A name is how the app finds a part again, so two items must not have one in common.
         let named = |name: &str| if is_first { name.to_owned() } else { format!("/Item{}{name}", drawing.item.0) };
         build.warnings.extend_from_slice(&model.warnings);
@@ -146,6 +148,7 @@ pub(crate) fn compose(
                     Some(cover) => (Some(cover.color), cover.finish),
                     None => (region.color.or(part.color), part.finish),
                 };
+                let color = if is_older { Some(dimmed(color)) } else { color };
                 let name = part.name.as_deref().map(named);
                 if let Some(name) = &name {
                     names.push(name.clone());
@@ -164,7 +167,7 @@ pub(crate) fn compose(
                     finish,
                     mode,
                     material: part.material.map(str::to_owned),
-                    is_beside: !is_first,
+                    beside: (!is_first).then(|| crate::scene_host::item_text(drawing.item)),
                     // A place in the text is one in the first item's file, which is the one that is open.
                     source_start: part.span.filter(|_| is_first).map(|span| span.0),
                     source_end: part.span.filter(|_| is_first).map(|span| span.1),
@@ -178,6 +181,13 @@ pub(crate) fn compose(
     build.parts = listing::list(names.iter().map(String::as_str).zip(pieces).collect());
     build.bounds = bounds.map(|(min, max): ([f64; 3], [f64; 3])| Bounds { min: min.to_vec(), max: max.to_vec() });
     build
+}
+
+/// The colour of a shape that is not the newest of its item: near to grey, and as dense as before.
+fn dimmed(color: Option<[f32; 4]>) -> [f32; 4] {
+    let [r, g, b, a] = color.unwrap_or([0.6, 0.6, 0.6, 1.0]);
+    let toward = |channel: f32| channel * 0.3 + 0.35;
+    [toward(r), toward(g), toward(b), a]
 }
 
 /// Where an item stands: where it was placed, or where its own file puts it.

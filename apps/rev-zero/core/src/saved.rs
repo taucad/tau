@@ -184,7 +184,7 @@ impl Saved {
                 mode: mode_in(r)?,
                 material: r.option(Reader::text)?,
                 // Only the project's own model is saved so.
-                is_beside: false,
+                beside: None,
                 source_start: r.option(Reader::u32)?,
                 source_end: r.option(Reader::u32)?,
             })

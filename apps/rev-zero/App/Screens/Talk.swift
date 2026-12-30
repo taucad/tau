@@ -149,6 +149,7 @@ struct Talk<Now: View>: View {
                 .filled(Theme.personBubble)
                 .contextMenu { // NATIVE
                     Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = entry.text }
+                    LookBack(entry: entry)
                     if let work = entry.work, !work.steps.isEmpty { Button("Show steps", systemImage: "list.bullet") { app.drawer = .work(work) } }
                 }
                 .placed(isPersons: true)
@@ -274,6 +275,18 @@ struct FoldedWords<Words: View>: View {
     }
 }
 
+/// Shows the model as it was when something was said, where the scene still has that version.
+private struct LookBack: View {
+    let entry: ChatEntry
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        if app.document?.canLook(like: entry) == true {
+            Button("Show the model as it was", systemImage: Panel.history.symbol) { app.look(like: entry) }
+        }
+    }
+}
+
 /// A finished answer, with a bubble for each group of it. A long hold says what wrote it, and copies or reports all of it.
 private struct Answer: View {
     let entry: ChatEntry
@@ -289,9 +302,7 @@ private struct Answer: View {
                     .contextMenu { // NATIVE
                         Section(author) {
                             Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = entry.text.withoutSessionLinks }
-                            if let version = entry.version, app.agent.document?.about.chat.contains(where: { $0.id == entry.id }) == true {
-                                Button("Show the model as it was", systemImage: Panel.history.symbol) { app.look(at: version) }.disabled(app.agent.isAtWork)
-                            }
+                            LookBack(entry: entry)
                             if let work = entry.work, !work.steps.isEmpty { Button("Show steps", systemImage: "list.bullet") { app.drawer = .work(work) } }
                             Button("Report", systemImage: "flag", action: report)
                         }

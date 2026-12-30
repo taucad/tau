@@ -58,10 +58,6 @@ rustix = { version = "1", features = ["fs"] }
 name = "scripts"
 required-features = ["replicad"]
 
-[[example]]
-name = "trial"
-required-features = ["physics"]
-
 [features]
 # Replicad in TypeScript. Off until the owner has tried it (charter D24).
 replicad = ["dep:rev-zero-replicad"]
@@ -70,6 +66,14 @@ physics = ["dep:rev-zero-physics"]
 
 [[example]]
 name = "physics"
+required-features = ["physics"]
+
+[[example]]
+name = "trial"
+required-features = ["physics"]
+
+[[example]]
+name = "attempt"
 required-features = ["physics"]
 
 [profile.release]

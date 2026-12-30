@@ -74,6 +74,10 @@ take() {
   # What an earlier start said is not about this one.
   rm -f "$log"
   started="$(SIMCTL_CHILD_GITHUB_TOKEN="$token" xcrun simctl launch --terminate-running-process --stdout="$PWD/$log" --stderr="$PWD/$log" "$device" "$bundle" --demo "$view" ${shape:+--shape "$shape"})" || return 2
+  if [[ "$view" == title-menu ]]; then
+    xcrun simctl io "$device" recordVideo --codec h264 --force "$out/$prefix$view-$look.mp4" > /dev/null 2>&1 &
+    filming=$!
+  fi
   # The app says when the view is ready, which takes a stalled machine over half a minute. The wait after it is for
   # the transition.
   for _ in $(seq "$patience"); do
@@ -85,6 +89,12 @@ take() {
     sleep 0.5
   done
   ready=$((SECONDS - began))
+  if [[ -n "${filming:-}" ]]; then
+    kill -INT "$filming" || true
+    wait "$filming" || true
+    filming=
+    cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/lift-*.jpg "$out/" || true
+  fi
   sleep 2
   xcrun simctl io "$device" screenshot "$out/$prefix$view-$look.png" > /dev/null || return 2
   echo "$prefix$view ($look): ready after $ready s, photographed after $((SECONDS - began)) s"

@@ -469,6 +469,7 @@ enum Demo {
             case "away": try await goAway(in: app)
             case "paused": try await pause(in: app)
             case "command": try await command(in: app)
+            case "title-menu": await DemoLift.run(in: app)
             case "settings", "settings-usage", "settings-assistant", "settings-models", "settings-account", "settings-privacy", "settings-about", "settings-notifications", "settings-flags", "settings-signatures", "settings-github", "settings-github-new", "settings-github-models":
                 await app.close()
                 if view == "settings-signatures" { try await sign(in: app) }

@@ -63,7 +63,7 @@ fn build(source: &str) -> Value {
     let found = catch_unwind(AssertUnwindSafe(|| {
         engine.set_entry(ENTRY.to_owned());
         engine.set_files(vec![ProjectFile { path: ENTRY.to_owned(), bytes: Some(source.as_bytes().to_vec()) }]);
-        let seen = engine.inspect(source.to_owned(), Vec::new(), None, None).map_err(|error| error.to_string())?;
+        let seen = engine.inspect(source.to_owned(), Vec::new(), None, None, true).map_err(|error| error.to_string())?;
         if seen.parts.is_empty() {
             return Err("The model contains no shape.".to_owned());
         }

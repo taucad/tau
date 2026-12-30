@@ -66,6 +66,7 @@ private struct SentPicture: View {
         }
         .frame(width: side, height: side)
         .clipShape(shape)
+        .opens(name.uuidString, as: picture, cornerRadius: Theme.talk.pictureRadius)
         .overlay { shape.strokeBorder(Theme.line) }
         .contentShape(shape)
         .task(id: name) {

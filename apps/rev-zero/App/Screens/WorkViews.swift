@@ -122,6 +122,8 @@ private struct StepRow: View {
                 } else {
                     title(nil)
                 }
+                // Why something did not work is there without a tap, because that is what somebody comes here for.
+                if leadsOn, let reason = step.reason { Text(reason).styled(.detail).textSelection(.enabled) }
                 if isOpen, let more { detail(more, session) }
                 if !looks.isEmpty { PictureCarousel(looks: looks, all: all, edge: Theme.pad + Theme.talk.markWords) }
             }
@@ -231,7 +233,7 @@ private struct DrawerContent: View {
         .presentationDragIndicator(.visible)
     }
 
-    private var word: TeamWord { app.agent.team?.word ?? .session }
+    private var word: TeamWords { app.agent.team?.word ?? .sessions }
 
     private var title: String {
         switch drawer {

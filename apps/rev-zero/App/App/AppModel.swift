@@ -111,12 +111,18 @@ final class AppModel {
     var reportsInSight: ReportsInSight?
     /// Goes up when a report was written or removed, so that the pages of them read again.
     private(set) var reportChanges = 0
+    /// The artifacts of all projects, as they were read last.
+    var shelf = ArtifactShelf()
     /// Where reports are shown to others. A demo has its own.
     @ObservationIgnored lazy var artifactPlace: any ArtifactPlace = TauCloud(account: account)
     /// What a long hold has picked up.
     private(set) var peek: Peek?
     @ObservationIgnored let places = ProjectPlaces()
     @ObservationIgnored let stills = Stills()
+    @ObservationIgnored let previews = Previews()
+    /// Where the pictures of projects are for other devices. A demo has its own.
+    @ObservationIgnored lazy var previewPlace: any PreviewPlace = TauCloud(account: account)
+    @ObservationIgnored private var previewing: Task<Void, Never>?
     /// Which project is on its way from a tap to the screen. The rule is in the core (`visit`).
     private var visiting = visitInitial()
     /// Those tapped since nothing was on its way. The core knows them by their place here.
@@ -149,7 +155,7 @@ final class AppModel {
     /// Whether the person sees the list now, in either way.
     var isListShown = false
     /// What is on screen while no project is open.
-    private enum Page { case projects, examples, new }
+    private enum Page { case projects, examples, artifacts, new }
     private var page = Page.projects
     /// What the page of projects shows. Not kept for the next start, where projects would seem to be lost.
     var projectKind = ProjectKind.all
@@ -402,7 +408,7 @@ final class AppModel {
     /// Where the picture of a project or an example is, and how often it was written.
     func still(of piece: Piece.ID) -> Stills.Want? {
         switch piece {
-        case .project(let id): Stills.Want(piece: piece, file: store.thumbnail(of: id), version: photos[id, default: 0])
+        case .project(let id): Stills.Want(piece: piece, file: elsewhere[id] == nil ? store.thumbnail(of: id) : previews.picture(of: id), version: photos[id, default: 0])
         case .example(let id): Example.with(id: id)?.picture.map { Stills.Want(piece: piece, file: $0) }
         }
     }
@@ -533,6 +539,15 @@ final class AppModel {
     var isAtProjects: Bool { document == nil && opening == nil && page == .projects && !projects.isEmpty }
     /// The page of finished models is on screen.
     var isAtExamples: Bool { document == nil && opening == nil && page == .examples }
+
+    /// The page of all artifacts is on screen.
+    var isAtArtifacts: Bool { document == nil && opening == nil && page == .artifacts }
+
+    /// Leave the open project for the page of artifacts.
+    func showArtifacts() async {
+        await turn(to: .artifacts)
+        bringBackUnplaced()
+    }
 
     /// Leave the open project for the page of all of them.
     func showProjects() async {
@@ -701,7 +716,26 @@ final class AppModel {
     // MARK: - Other devices
 
     /// The account whose cloud keeps the projects, if the person wants that.
-    private var cloudOwner: String? { flags.contains(.syncing) && account.isSignedIn ? account.id : nil }
+    private var cloudOwner: String? {
+        #if DEBUG
+        if let pretended { return pretended }
+        #endif
+        return flags.contains(.syncing) && account.isSignedIn ? account.id : nil
+    }
+
+    #if DEBUG
+    /// An account for the photographs of CI, where nobody can sign in.
+    @ObservationIgnored private var pretended: String?
+
+    /// What the cloud lists for that account, without asking it. Returns once every picture is where it belongs.
+    func pretend(_ listed: [CloudProject], of owner: String) async {
+        (pretended, cloud) = (owner, listed)
+        await reload()
+        await previewing?.value
+        exchangePreviews()
+        await previewing?.value
+    }
+    #endif
 
     /// Send an open project's versions there and bring in those of other devices.
     private func sync(_ document: ModelDocument) {
@@ -756,7 +790,9 @@ final class AppModel {
     private func lookAround() async {
         guard let owner = cloudOwner else {
             if !elsewhere.isEmpty { await reload() }
-            return
+            previewing?.cancel()
+            await previewing?.value
+            return await previews.forget()
         }
         let tau = TauCloud(account: account)
         guard let listed = try? await tau.projects(), owner == cloudOwner else { return }
@@ -766,6 +802,7 @@ final class AppModel {
             await tellApart(listed, of: owner)
             await reload()
         }
+        exchangePreviews()
         let names = Set(listed.map(\.id))
         // One that is missing there may never have been sent, or be another account's. Only a deletion says that it is one.
         for project in projects where project.cloudAccount == owner && !names.contains(TauPlace.id(of: project)) {
@@ -779,6 +816,20 @@ final class AppModel {
             let keeper = VersionKeeper(of: project.id, in: store)
             keeper.onDeleted = { [weak self] stays in Task { await self?.wasDeleted(project.id, TauPlace.id(of: project), stays: stays) } }
             await keeper.wasDeleted()
+        }
+    }
+
+    /// Send the pictures of this device's projects and get those of the others. One round at a time: what it misses is for
+    /// the next.
+    private func exchangePreviews() {
+        guard previewing == nil, let owner = cloudOwner else { return }
+        let there = Set(cloud.filter(\.isOpen).map(\.id))
+        let own = projects.filter { elsewhere[$0.id] == nil && $0.cloudAccount == owner && there.contains(TauPlace.id(of: $0)) }
+            .map { Previews.Own(name: TauPlace.id(of: $0), picture: store.thumbnail(of: $0.id)) }
+        let others = projects.compactMap { elsewhere[$0.id] }
+        previewing = Task { [weak self, previews, previewPlace] in
+            await previews.exchange(own, others, with: previewPlace, of: owner) { [weak self] id in self?.photos[id, default: 0] += 1 }
+            self?.previewing = nil
         }
     }
 
@@ -863,6 +914,8 @@ final class AppModel {
         guard let there = elsewhere[project.id] else { return project }
         guard let owner = cloudOwner else { throw AccountError.signedOut }
         let project = try await store.download(there, from: place(of: project), of: owner)
+        // Before its place in the list is that of a project that is here, so that its picture never goes.
+        if let picture = await previews.take(there) { try? await store.saveThumbnail(picture, of: project.id) }
         elsewhere[project.id] = nil
         if let index = projects.firstIndex(where: { $0.id == project.id }) { projects[index] = project }
         noteWritten(project.id, since: noteAhead(project.id))
@@ -971,6 +1024,8 @@ final class AppModel {
         photos[document.id, default: 0] += 1
         // In memory too, so that the page has it when it comes.
         if let still = still(of: .project(document.id)) { await stills.load([still]) }
+        await previews.drew(TauPlace.id(of: document.project))
+        exchangePreviews()
     }
 
     private func keep(_ document: ModelDocument) async {
@@ -1455,6 +1510,15 @@ final class AppModel {
         reportsInSight = ReportsInSight(project: project, name: name)
     }
 
+    /// Open one of the list of all artifacts.
+    func show(_ line: ArtifactShelf.Line) {
+        if let report = line.report, let project = line.project {
+            showReports(of: project.id, at: report.name)
+        } else if let shown = line.shown {
+            reportsInSight = ReportsInSight(project: line.project?.id ?? UUID(), shown: shown)
+        }
+    }
+
     func reportsChanged() { reportChanges += 1 }
 
     /// How a new model is to be written, for whoever writes it. The person's choice comes before what was picked for them.
@@ -1491,7 +1555,7 @@ final class AppModel {
             case nil: "the model"
             }
             lines.append("The person has the project “\(document.project.name)” open and sees \(view).")
-            if let session = self.session { lines.append("The \((agent.team?.word ?? .session).one) “\(session.title)” is open beside it.") }
+            if let session = self.session { lines.append("The \((agent.team?.word ?? .sessions).one) “\(session.title)” is open beside it.") }
             if isElsewhere { lines.append("They look at “\(document.idea ?? "Main")” at this moment. You work in “\(now?.idea ?? "Main")”, and what follows is about that one.") }
             if let idea = now == nil ? document.idea : now?.idea { lines.append("This is an idea of theirs, “\(idea)”, beside the main model. What you change is changed in the idea alone.") }
             if isComparing { lines.append("The main model and its open ideas stand side by side, and they can keep one of them.") }
@@ -1514,6 +1578,11 @@ final class AppModel {
             lines.append("The person is on the page of all their projects, each with its picture; none is open. To make something new, create a project first.")
         } else if isAtExamples {
             lines.append("The person is on the page of examples: finished models, each with its picture, of which they can open a copy. No project is open. To make something new, create a project first.")
+        } else if isAtArtifacts {
+            let all = shelf.lines(.all)
+            lines.append("The person is on the page of all artifacts: the reports of all their projects, with who can see each. No project is open. To write a report, change one or share it, open its project first.")
+            let named = all.prefix(30).map { "“\($0.title)”, of the project \($0.place.name)\($0.project.map { " (\($0.id.uuidString))" } ?? ""): \($0.stand.words ?? "only who can open the project")" }
+            lines.append(all.isEmpty ? "There are none yet." : "They see, newest first:\n" + named.joined(separator: "\n"))
         } else {
             lines.append("The person is at the start of something new; no project is open. To make something new, create a project first.")
         }
@@ -1531,7 +1600,9 @@ final class AppModel {
         }
         if showsSettings, settingsPage == .github { lines.append("There they connect their GitHub account and see its repositories. A tap on a repository opens the model in it as a project. Only they can connect it, disconnect it or open one.") }
         if let projectInSettings { lines.append("The settings of the project “\(projectInSettings.name)” are open on top: its name, your instructions and context for it, and what it has used.\(flags.contains(.debugging) ? " Under General is a debug zip of it, which only they can save or share." : "")\(projectInSettings.source == nil ? "" : " It came from GitHub, and under General they send their changes back and share a link to it. Only they can do that.")") }
-        if let reportsInSight, let project = project(reportsInSight.project) {
+        if let shown = reportsInSight?.shown {
+            lines.append("The artifact “\(shown.artifact.title)” of the project “\(shown.project.name)” is open on top, with a switch that lets anyone with the link see it.")
+        } else if let reportsInSight, let project = project(reportsInSight.project) {
             lines.append("The reports of the project “\(project.name)” are open on top\(reportsInSight.name.map { ", at the one called \($0)" } ?? ""): its pictures, its PDF, the files with it, and a switch that lets anyone with the link see it.")
         }
         if showsThings, document != nil { lines.append("The page of real things is open on top: phones, coins, tools and more at their real size, of which a tap puts one beside the model. You can do the same with place_beside.") }

@@ -10,7 +10,7 @@ actor SolverSource: TrialSource {
 
     private let model: @MainActor @Sendable () async -> TrialModel
     private var run: TrialRun?
-    /// The mesh of each part as the scene has it.
+    /// The mesh of each part as the scene has it, or a finer one where the part is soft.
     private var meshes: [GPUMesh?] = []
 
     init(_ model: @escaping @MainActor @Sendable () async -> TrialModel) { self.model = model }
@@ -21,6 +21,10 @@ actor SolverSource: TrialSource {
         let run = try TrialRun(files: model.files, things: model.things, instances: scene.build.instances)
         self.run = run
         meshes = scene.build.instances.map { scene.meshes[$0.meshKey] }
+        for skin in run.takeSkins() {
+            let part = Int(skin.part)
+            meshes[part] = meshes[part].flatMap { GPUMesh(skin.mesh, device: $0.vertices.device) }
+        }
         return TrialReading(isLoose: run.loose())
     }
 
@@ -46,7 +50,7 @@ actor SolverSource: TrialSource {
     }
 
     func kept(in frame: TrialFrame) async -> TrialKept {
-        run?.kept(places: frame.places.withUnsafeBytes { Data($0) }) ?? TrialKept(changes: [], broken: [])
+        run?.kept(places: frame.places.withUnsafeBytes { Data($0) }) ?? TrialKept(changes: [], broken: [], bent: [])
     }
 }
 

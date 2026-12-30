@@ -6,7 +6,7 @@
 use std::borrow::Cow;
 
 use super::*;
-use crate::protocol::softs::{damps_for, kind, kinds_touched, longest_free, weighs};
+use crate::protocol::softs::{damps_for, kind, kinds_touched, longest_free, weighs, yields_at};
 use crate::world::{Soft, SoftForm};
 
 /// A contact with something soft gives way less than others: a sheet is thinner than those let things sink in.
@@ -159,7 +159,8 @@ impl Writer<'_> {
         }
         let more = match soft.form {
             SoftForm::Solid { .. } => {
-                let yields = strain.map_or(String::new(), |strain| format!(" yield=\"{strain}\""));
+                let yields = material.yields.map(|most| yields_at(most, young, poisson));
+                let yields = yields.map_or(String::new(), |strain| format!(" yield=\"{strain}\""));
                 format!("damping=\"0.002\"{yields}")
             }
             SoftForm::Sheet { thickness, .. } => {

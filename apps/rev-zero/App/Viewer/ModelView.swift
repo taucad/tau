@@ -666,9 +666,13 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
     /// How many parts the trial has bent.
     var bent: Int { tried?.shapes.count ?? 0 }
 
-    func pullable() -> CGPoint? {
+    /// Where a finger can take hold of something, or of a part with this in its name.
+    func pullable(_ name: String = "") -> CGPoint? {
         let points = stride(from: 0.25, to: 0.8, by: 0.02).flatMap { y in stride(from: 0.1, to: 0.9, by: 0.04).map { CGPoint(x: bounds.width * $0, y: bounds.height * y) } }
-        return points.first { grip(at: $0) != nil }
+        return points.first { point in
+            guard let part = grip(at: point)?.hand.part else { return false }
+            return name.isEmpty || scene?.build.instances[part].name?.contains(name) == true
+        }
     }
 
     func pull(from start: CGPoint, to finger: CGPoint) {
@@ -694,11 +698,11 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
 
     func drag(to point: CGPoint) {
         guard var grasp else { return }
-        let wasAtLimit = grasp.isAtLimit
-        grasp.follow(SIMD2(Float(point.x), Float(point.y)), camera: camera, size: SIMD2(Float(bounds.width), Float(bounds.height)))
+        let wasAtLimit = grasp.place.isAtLimit
+        grasp.follow(point, camera: camera, size: bounds.size)
         self.grasp = grasp
-        if grasp.isAtLimit, !wasAtLimit { Host.feel(.limit) }
-        onWork(grasp.handle.control, grasp.rounded)
+        if grasp.place.isAtLimit, !wasAtLimit { Host.feel(.limit) }
+        onWork(grasp.handle.control, grasp.place.chosen)
     }
 
     func letGo() {
@@ -1036,5 +1040,26 @@ nonisolated extension ModelScene {
             }
         }
         return nearest
+    }
+}
+
+/// A hand on a part that a joint moves: where it took hold, and where the joint has gone since.
+private nonisolated struct Grasp {
+    let handle: Handle
+    private let point: SIMD3<Float>
+    private(set) var place: GraspPlace
+
+    init?(_ handle: Handle, at point: SIMD3<Float>) {
+        guard let place = graspTaken(handle: handle) else { return nil }
+        (self.handle, self.point, self.place) = (handle, point, place)
+    }
+
+    mutating func follow(_ finger: CGPoint, camera: Camera, size: CGSize) {
+        let matrix = camera.viewProjection(aspect: Float(size.width / max(size.height, 1)))
+        let columns = [matrix.columns.0, matrix.columns.1, matrix.columns.2, matrix.columns.3]
+        place = graspFollowed(
+            handle: handle, point: [Double(point.x), Double(point.y), Double(point.z)], position: place.position, across: finger.x, down: finger.y,
+            view: GraspView(projection: columns.flatMap { [$0.x, $0.y, $0.z, $0.w] }, width: size.width, height: size.height, scale: size.height / Double(2 * camera.distance * camera.rise))
+        )
     }
 }

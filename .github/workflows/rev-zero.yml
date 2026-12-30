@@ -134,9 +134,12 @@ jobs:
     name: Feature lists
     if: github.event_name != 'push'
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     env:
       RUSTUP_TOOLCHAIN: '1.98'
+      # Each example links the whole core. Optimized once more as a whole, as the app is, that takes a minute for each.
+      CARGO_PROFILE_RELEASE_LTO: 'off'
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -148,8 +151,8 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             apps/rev-zero/core/target
-          key: rev-zero-features-${{ runner.os }}-${{ hashFiles('apps/rev-zero/core/**', 'libs/git-engine/**') }}
-          restore-keys: rev-zero-features-${{ runner.os }}-
+          key: rev-zero-examples-${{ runner.os }}-${{ hashFiles('apps/rev-zero/core/**', 'libs/git-engine/**') }}
+          restore-keys: rev-zero-examples-${{ runner.os }}-
       - run: rustup toolchain install 1.98 --profile minimal
       # What a model on the device lists has to build to the size it asks for, and nonsense has to be refused.
       - name: Build what the lists describe
@@ -218,6 +221,10 @@ jobs:
       - name: Compare heat with known answers
         working-directory: apps/rev-zero/core
         run: cargo run --release --example heat && cargo run --release --example heat_studies && cargo run --release --example content_studies -- ../content/examples
+      # Every kind of analysis, asked as the app asks, against an answer that is known (docs/analyses.md).
+      - name: Compare every kind of analysis with its list
+        working-directory: apps/rev-zero/core
+        run: cargo run --release --example analyses
       # Also those that nothing runs in CI.
       - name: Check that every example compiles
         working-directory: apps/rev-zero/core
@@ -230,10 +237,10 @@ jobs:
       - name: Write checks into USD and back
         working-directory: apps/rev-zero/core
         run: cargo run --release --example checks -- ../content/examples/kitchen-scale kitchen-scale.usda
-      # Air and water: pipes, posts, a box in the wind, warm air, a breaking dam and propellers, against formulas and published measurements.
+      # Air and water: pipes, posts, a box in the wind, warm air, a breaking dam and propellers, against formulas and published measurements. Then whole studies of flow.
       - name: Compare flows with known answers
         working-directory: apps/rev-zero/core
-        run: cargo run --locked --release -p rev-zero-analysis --example flow
+        run: cargo run --locked --release -p rev-zero-analysis --example flow && cargo run --locked --release --example flow_studies
       # The core is for every system. Without Replicad, whose script engine is another one on each.
       - name: Check the core for a Mac, Android and Windows
         working-directory: apps/rev-zero/core
@@ -513,7 +520,8 @@ jobs:
     name: Screens (${{ matrix.part }})
     needs: [plan, turn]
     runs-on: xcode-27
-    timeout-minutes: 30
+    # The longest part takes up to 30 on a slow Mac.
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:

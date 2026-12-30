@@ -144,9 +144,13 @@ views() {
   done
 }
 
+# Whoever has the keyboard has the tools (D582).
+opened() { grep -Fxq 'composer: the field has the keyboard: true' "$1" && grep '^composer: focus' "$1" | tail -1 | grep -q 'open true'; }
+
 said() {
   local log="$out/$prefix$1-light.log"
   case "$1" in
+    composer-tapped) opened "$log" ;;
     # What a project's settings add to every request. A model on the device gets the same without the pictures, and
     # the instructions even when there is no room for the rest.
     project-setup)
@@ -169,6 +173,7 @@ said() {
       ;;
     things-turning) grep -Fxq 'things: turns: true, more than files: true' "$log" ;;
     things-open) grep -Fxq 'things: values: Dollhouse , Box , Vase , Vase 2 40, older: Box, problem: none' "$log" || { grep '^things: values' "$log"; return 1; } ;;
+    known-answers) grep -Eq '^demo ready: known-answers, [1-9][0-9]* ready, [0-9]+ not yet, without a model: $' "$log" ;;
     real-things)
       local line
       for line in 'real: phone, there' 'real: “Bank card” stands in front of “Phone stand”, 20 mm away.' \
@@ -435,7 +440,9 @@ said() {
         && grep -Eq '^trial: 16 trials, memory flat: true' "$log"
       ;;
     trial-still) grep -Fxq 'trial: it says that nothing falls: true' "$log" ;;
+    trial-tendon-pulled) grep -Fxq 'trial: a finger pulls a tendon' "$log" ;;
     trial-tendons) grep -Eq '^trial: [1-9][0-9]* parts are bent' "$log" ;;
+    trial-soft) grep -Eq '^trial: [1-9][0-9]* soft parts are bent' "$log" ;;
     # The assistant's own trials: a short stand falls over with the phone, a longer one holds it, and the model stays as it is.
     trial-asked)
       grep '^asked: ' "$log" || true
@@ -445,7 +452,9 @@ said() {
         && grep -q '^asked: longer: IT STAYS: ' "$log" \
         && grep -Eq '^asked: leaning: IT GOES when the ground leans (19|2[0-3])(\.[0-9]+)?° to the front\.' "$log" \
         && grep -Eq '^asked: pulled: IT GOES at [0-9.]+ N on “Phone, 6\.1 inch”, up\.' "$log" \
-        && grep -q '^asked: a wrong name: failed, .*Nothing that moves by itself is called' "$log"
+        && grep -q '^asked: a wrong name: failed, .*Nothing that moves by itself is called' "$log" \
+        && grep -q '^asked: tendons: IT DOES NOT STAY when it is let go: ' "$log" \
+        && grep -Eq '^asked: +SOFT PARTS bend' "$log"
       ;;
     # The value under a finger is the one of the result, another model has none of its colours, and nothing is left behind.
     analysis)
@@ -619,7 +628,7 @@ if wants work; then
   # The shared file, checked by the tool that comes with macOS. For the eye: a runner without it is no failure.
   cp "$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents/shared.usdz" "$out/" || failed=1
   usdchecker --arkit "$out/shared.usdz" 2>&1 | tee "$out/shared-check.txt" || true
-  views light trial-still trial-tendons
+  views light trial-still trial-tendons trial-tendon-pulled trial-soft
 fi
 if wants dark; then
   views dark welcome projects preview sidebar examples examples-held model composer photos models effort kernels quick command away paused offer reply talk parameters parts assembly-parts alone conversation settings settings-usage project-setup threads-usage permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
@@ -649,6 +658,9 @@ if wants dark; then views dark preview-list preview-landed list-tapped turning; 
 # The steps of a model and its ideas.
 if wants phone; then views light history history-look history-picture history-ideas ideas-at-work compare compare-two compare-kept variants-at-work variants-made variants-chosen things things-open things-turning real-things real-things-page; fi
 if wants dark; then views dark history-look compare variants-at-work things things-open real-things-page; fi
+# Every kind of analysis against its known answer.
+if wants phone; then views light known-answers; fi
+if wants dark; then views dark known-answers; fi
 # The search, the filter and the picking of several on the page of projects.
 if wants phone; then views light projects-search projects-nothing projects-filter projects-pick; fi
 if wants dark; then views dark projects-search projects-pick; fi
@@ -681,7 +693,7 @@ if wants phone; then
 fi
 if wants dark; then views dark formatting formatting-lists formatting-wide; fi
 # The choice of what models are designed for.
-if wants phone; then views light designs composer-projects; fi
+if wants phone; then views light designs composer-projects composer-tapped; fi
 if wants dark; then views dark designs composer-projects; fi
 # Every style of text on every surface.
 if wants phone; then views light styles styles-more; fi
@@ -698,6 +710,7 @@ if wants text; then
   views light settings-notifications
   views light things history-look history-ideas compare
   views light real-things-page
+  views light known-answers
   views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-pictures threads-forwarded threads-previous
   views light threads-writing threads-model
   views light threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
@@ -877,7 +890,7 @@ if wants ipad; then
   start iPad Pro
   shown=
   prefix=ipad-
-  views light designs
+  views light designs composer-projects composer-tapped
   views light projects-search projects-pick settings-github
   views light welcome projects examples model composer photos models
   views light kernels reply-parameters parameters parts conversation settings settings-usage settings-assistant settings-models project-setup threads-usage permission credit "${downloads[@]}" assembly-parts alone-parts room room-parameters sidebar sidebar-conversation teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working threads-paused
@@ -902,9 +915,13 @@ if wants ipad; then
   views light parameters sidebar threads-open title-long
   # On its side there is room for the sessions, the model and the open session.
   shape=1194x834 prefix=ipad-sideways-
-  views light threads-conversation threads-open threads-nested
+  views light threads-conversation threads-open threads-nested projects model kernels composer-tapped
   shape=507x900 prefix=ipad-507-
-  views light composer parameters
+  views light composer parameters composer-tapped
+  # In a window of every width. A share of the list has only some of them.
+  for log in "$out"/ipad-*composer-tapped-light.log; do
+    [[ ! -e "$log" ]] || opened "$log" || { echo "$log: the card did not open"; failed=1; }
+  done
   xcrun simctl terminate "$device" "$bundle" || true
 fi
 # What a draft pull request asks for. A name that is in no list would be photographed as the model, so it is a mistake.

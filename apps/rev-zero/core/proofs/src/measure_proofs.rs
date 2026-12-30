@@ -43,3 +43,22 @@ fn a_percentile_is_the_first_place_that_covers_its_share() {
         }
     }
 }
+
+/// A time that is no number, or no wait at all, is never counted, and a stutter is always one that is.
+#[kani::proof]
+fn only_a_real_wait_counts() {
+    let gap: f64 = kani::any();
+    assert!(!is_wait(gap) || (gap.is_finite() && (gap * 1_000_000.0) as u32 <= 60_000_000));
+    assert!(!is_wait(gap) || is_stutter(gap) == (gap > 0.05));
+    assert!(picture_wait(gap, 0).is_none());
+}
+
+/// The newest times are kept: a new one takes the place that was written the longest time ago.
+#[kani::proof]
+fn the_oldest_time_makes_room() {
+    let count: u64 = kani::any();
+    let place = time_place(count);
+    assert!(place < MOST_TIMES);
+    assert!(count >= u64::from(MOST_TIMES) || u64::from(place) == count);
+    assert!(count < u64::from(MOST_TIMES) || time_place(count - u64::from(MOST_TIMES)) == place);
+}

@@ -4,7 +4,7 @@
 
 use rev_zero_analysis::{
     Mesh, Refusal, Stop,
-    flow::{Cut, Propeller, Filled, Pour, WATER, Wet, Gives, Rising, STILL_AIR, AIR, Duct, Flow, Fluid, Opening, Setup, Side, Stream, Streamed, heat::{Heat, Warmth}},
+    flow::{Cut, Propeller, Filled, Pour, WATER, Wet, Gives, Rising, STILL_AIR, AIR, Duct, Flow, Fluid, Opening, Pushed, Setup, Side, Stream, Streamed, heat::{Heat, Warmth}},
 };
 use std::{f64::consts::PI, time::Instant};
 
@@ -220,7 +220,7 @@ fn duct(table: &mut Table) -> Result<(), Refusal> {
     let part = tube(0.03);
     let pushed = 1e-5;
     let ends = [
-        Opening { at: [0.0, 0.0, 0.0], pushed: Some(pushed) },
+        Opening { at: [0.0, 0.0, 0.0], pushed: Some(Pushed::Volume(pushed)) },
         Opening { at: [0.03, 0.0, 0.0], pushed: None },
     ];
     let d = Duct { part: &part, fluid: oil, openings: &ends, cubes: 1_000_000 }.run(&Stop::default())?;

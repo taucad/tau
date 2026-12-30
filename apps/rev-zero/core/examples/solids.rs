@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::Instant;
 
-use rev_zero_core::solids::{Hulls, Shape, Solids};
+use rev_zero_core::solids::{Cut, Hulls, Shape, Solids};
 use rev_zero_core::{Engine, ProjectFile};
 use serde_json::json;
 
@@ -242,11 +242,26 @@ fn main() -> Result<(), Error> {
         [("tube", TUBE, 2.0, 3.0), ("sponge", SPONGE, 5.0, 1.0), ("bracket", BRACKET, 5.0, 0.01), ("mug", MUG, 4.0, 3.0), ("phone case", CASE, 4.0, 3.0)]
     {
         let part = model(source)?;
-        let (made, time) = timed(|| solids.solid(part.key, &part.shape, spacing));
+        let (made, time) = timed(|| solids.solid(part.key, &part.shape, spacing, Cut::Along));
         let made = made?;
         println!("{name} as a soft solid: {} points, {} tetrahedra in {time:.0} ms", made.points.len(), made.tetrahedra.len());
         checks.near("holds the volume", made.volume, part.shape.volume(), band);
         write(to, &format!("{name} solid"), json!({ "points": made.points, "elements": made.tetrahedra, "volume": made.volume }))?;
+    }
+
+    // What takes dents is cut so that it can flow. None of its pieces may lie over another.
+    for (name, source, spacing, band) in [
+        ("clay", "translate([-30, -30, 0]) cube([60, 60, 30]);", 6.0, 0.01),
+        ("clay ball", "$fn = 48; sphere(r = 25);", 5.0, 3.0),
+        ("clay mug", MUG, 4.0, 3.0),
+    ] {
+        let part = model(source)?;
+        let (made, time) = timed(|| solids.solid(part.key, &part.shape, spacing, Cut::Crossed));
+        let made = made?;
+        println!("{name}, crossed: {} points, {} tetrahedra in {time:.0} ms", made.points.len(), made.tetrahedra.len());
+        checks.near("holds the volume", made.volume, part.shape.volume(), band);
+        checks.say("no piece is turned over", made.turned == 0, format!("{} are", made.turned));
+        write(to, &format!("{name} crossed"), json!({ "points": made.points, "elements": made.tetrahedra, "volume": made.volume }))?;
     }
 
     let pi = std::f64::consts::PI;

@@ -306,6 +306,12 @@ enum Demo {
                 } }
                 return print("demo ready: \(view) \(app.document?.selectedTitle ?? "nothing") selected, \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
             }
+            if view == "known-answers" {
+                await app.showExamples()
+                app.showsKnownAnswers = true
+                try await Task.sleep(for: .seconds(1))
+                return print("demo ready: known-answers, \(KnownAnswers.ready.count) ready, \(KnownAnswers.shipped?.waiting.count ?? 0) not yet, without a model: \(KnownAnswers.ready.filter { $0.example.flatMap(Example.with(id:)) == nil }.map(\.id).joined(separator: ", "))") // lint: allow read by CI
+            }
             // One of those in sight without scrolling.
             if view.hasPrefix("examples"), let example = Example.with(id: "gearbox") {
                 await app.showExamples()
@@ -489,6 +495,12 @@ enum Demo {
                 try await Task.sleep(for: .seconds(1))
                 prepared = Composer(draft: "A shelf bracket for a heavy plant")
                 try await Task.sleep(for: .seconds(2))
+            case "composer-tapped":
+                // As a finger does it: the system gives the field the keyboard, and nobody tells the bar.
+                await app.close()
+                _ = await app.go(to: .projects)
+                try await Task.sleep(for: .seconds(1))
+                try await DemoHold.write()
             case "composer-pictures":
                 try await Task.sleep(for: .seconds(1))
                 prepared = Composer(draft: "Make the cup taller, with a rim like the one in these pictures and a foot as wide as the tray", pictures: await photos(of: app, count: 6))

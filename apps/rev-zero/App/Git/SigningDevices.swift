@@ -50,12 +50,13 @@ final class SigningDevices {
         var own = try await Self.work { try SigningKeys.own(for: owner) }
         keys = own
         var devices = try await list()
-        if devices.contains(where: { $0.id == own.device.id() && $0.isRemoved }) {
-            // It was removed from another device and is in use again. The old keys never come back.
+        let join = deviceJoin(standing: Self.standing(of: own, among: devices))
+        if join == .startOver {
+            // It was removed from another device and is in use again.
             own = try await Self.work { try SigningKeys.renew(for: owner) }
             keys = own
         }
-        if !devices.contains(where: { $0.id == own.device.id() }) {
+        if join != .stay {
             let (new, label) = (own, ThisDevice.name)
             let body = try await Self.work { try new.joining(owner, as: label) }
             _ = try await account.answer(to: Self.path, sending: body)
@@ -63,8 +64,8 @@ final class SigningDevices {
         }
         // Someone else may have signed in while this was on its way.
         guard account.id == owner else { throw CancellationError() }
-        isListed = devices.contains { $0.id == own.device.id() && !$0.isRemoved }
-        others = devices.filter { $0.id != own.device.id() && !$0.isRemoved }
+        isListed = Self.standing(of: own, among: devices) == .listed
+        others = otherDevices(list: Self.lines(devices), own: own.device.id()).map { devices[Int($0)] }
         return isListed ? (own, owner) : nil
     }
 
@@ -94,6 +95,12 @@ final class SigningDevices {
             let added = entry["addedAt"]?.string.flatMap { try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse($0) }
             return Device(id: id, name: name, added: added, isRemoved: entry["removedAt"]?.string != nil)
         } ?? []
+    }
+
+    private static func lines(_ devices: [Device]) -> [ListedDevice] { devices.map { ListedDevice(id: $0.id, isRemoved: $0.isRemoved) } }
+
+    private static func standing(of own: SigningKeys, among devices: [Device]) -> DeviceStanding {
+        deviceStanding(list: lines(devices), own: own.device.id())
     }
 
     /// The chip takes its time, and the screen must not wait for it.

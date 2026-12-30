@@ -129,9 +129,9 @@ pub struct Problem {
 
 /// Bytes for a grid with so many nodes that count, see [`Problem::needs`].
 fn needs(nodes: usize, physics: Physics) -> u64 {
-    // Measured at up to 511 and 272. The lists of the fill and an answer to begin from are the caller's.
+    // Measured at up to 591 and 272. The lists of the fill and an answer to begin from are the caller's.
     let each = match physics {
-        Physics::Solid => 560,
+        Physics::Solid => 640,
         Physics::Flux => 300,
     };
     each * nodes as u64 + 100_000

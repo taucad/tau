@@ -26,7 +26,7 @@ impl Mapped {
         Self { grid, fill, region, nodes, corners, layers, held, pull }
     }
 
-    fn region(&self, i: usize) -> usize {
+    pub fn region(&self, i: usize) -> usize {
         self.region.get(i).map_or(0, |r| usize::from(*r))
     }
 
@@ -163,7 +163,12 @@ pub(crate) fn levels(finest: &Mapped, matrices: &[Vec<f64>], values: usize) -> R
 
 /// The nodes of each piece that hangs together.
 fn pieces(map: &Mapped) -> Vec<Vec<u32>> {
-    let mut up: Vec<u32> = (0..map.nodes.len() as u32).collect();
+    joined(map.nodes.len(), map.corners.iter().flat_map(|c| c[1..].iter().map(|b| [c[0], *b])))
+}
+
+/// The groups that so many nodes fall into when the two of each pair belong together.
+pub(crate) fn joined(nodes: usize, pairs: impl Iterator<Item = [u32; 2]>) -> Vec<Vec<u32>> {
+    let mut up: Vec<u32> = (0..nodes as u32).collect();
     fn top(up: &mut [u32], mut n: u32) -> u32 {
         while up[n as usize] != n {
             up[n as usize] = up[up[n as usize] as usize];
@@ -171,18 +176,15 @@ fn pieces(map: &Mapped) -> Vec<Vec<u32>> {
         }
         n
     }
-    for corners in &map.corners {
-        let first = top(&mut up, corners[0]);
-        for c in &corners[1..] {
-            let other = top(&mut up, *c);
-            up[other as usize] = first;
-        }
+    for [a, b] in pairs {
+        let (a, b) = (top(&mut up, a), top(&mut up, b));
+        up[a.max(b) as usize] = a.min(b);
     }
-    let mut pieces = std::collections::BTreeMap::<u32, Vec<u32>>::new();
-    for n in 0..map.nodes.len() as u32 {
-        pieces.entry(top(&mut up, n)).or_default().push(n);
+    let mut groups = std::collections::BTreeMap::<u32, Vec<u32>>::new();
+    for n in 0..nodes as u32 {
+        groups.entry(top(&mut up, n)).or_default().push(n);
     }
-    pieces.into_values().collect()
+    groups.into_values().collect()
 }
 
 /// Where a piece is, counted in cubes, and how far it reaches.
@@ -210,9 +212,7 @@ impl Middle {
         let r: [f64; 3] = std::array::from_fn(|x| (p[x] - self.at[x]) / self.size);
         let mut way = [0.0; 6];
         way[axis] = 1.0;
-        // Turning about x moves y by -z and z by y, and so on round.
-        way[3 + (axis + 1) % 3] = r[(axis + 2) % 3];
-        way[3 + (axis + 2) % 3] = -r[(axis + 1) % 3];
+        way[3..].copy_from_slice(&rules::turned(r, axis));
         way
     }
 

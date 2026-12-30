@@ -337,7 +337,7 @@ impl Search<'_> {
                 list.last_mut().into_iter().flatten().for_each(|v| *v *= long);
             }
         }
-        let tail = Plan { levels: self.plan.levels[at..].to_vec(), smooth: self.plan.smooth.clone(), coarsest: self.plan.coarsest.clone() };
+        let tail = Plan { levels: self.plan.levels[at..].to_vec(), smooth: self.plan.smooth.clone(), coarsest: self.plan.coarsest.clone(), lumps: if at == 0 { self.plan.lumps.clone() } else { None } };
         let mut runner = self.runner.ready(tail)?;
         let mut ways = Ways::default();
         for x in start {

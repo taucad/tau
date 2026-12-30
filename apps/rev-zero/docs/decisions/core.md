@@ -106,3 +106,13 @@ Putting a conversation right and the printing check are off the list too (`seali
 - **The line about a session**: it agrees with the mark beside it. One that failed, stopped or waits for the person never reads as done.
 
 The app keeps the words for each case. The path to a session and the texts that agents read are still in Swift.
+
+## D430: What the agents of a project are called, and what it is doing, is decided in the core
+
+Both were views' own files. `says_threads` and `doing` in `protocol/sessions.rs` are proved: the word follows the person's choice, and a project where nobody works never looks busy. The words are in `traffic.rs`, beside those for what sessions passed on, so no platform writes its own.
+
+The same holds for how a session stands. `may_decide` and `tells_tasks` in `protocol/roster.rs` are proved: a question that the person gives away reaches a thread that can answer it, never the one that asked, and a count of tasks never hides what a session wants of the person. The words for each mark and each line, and a question as agents read it, are in `standing.rs`.
+
+## D431: What one agent reads of the others is put together in the core
+
+`telling.rs` writes the list of sessions, a conversation as another agent reads it, and what the person said since a question was asked. The rules are in `protocol/roster.rs` and proved: words said to a model on this device are read by nobody else, an agent gets at least one message where there is one and never more than twenty, the sessions that are named are those that changed last (four sessions, each more repeats the step), and what was heard stays within twenty messages. What is left out is always counted.

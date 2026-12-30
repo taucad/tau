@@ -72,16 +72,14 @@ nonisolated struct Question: Codable, Hashable, Sendable {
     mutating func renumber(to asker: UInt32) { state.asker = asker }
 
     mutating func hear(_ words: String, to agent: UInt32) {
-        guard !words.isEmpty else { return }
-        let heard = (said ?? []) + [Said(to: agent, words: String(words.prefix(2_000)))]
-        said = Array(heard.suffix(20))
+        let all = heardMore(heard: heard, new: HeardFact(to: agent, words: words))
+        said = all.isEmpty ? nil : all.map { Said(to: $0.to, words: $0.words) }
     }
 
-    /// Whether the person wrote these words to that agent since the question was asked. So an agent that answers for them has
-    /// to show where they said it.
-    func quotes(_ quote: String?, to agent: UInt32) -> Bool {
-        said?.contains { $0.to == agent && Self.holds($0.words, quote) } == true
-    }
+    private var heard: [HeardFact] { (said ?? []).map { HeardFact(to: $0.to, words: $0.words) } }
+
+    /// Whether the person wrote these words to that agent since the question was asked.
+    func quotes(_ quote: String?, to agent: UInt32) -> Bool { heardQuote(heard: heard, quote: quote, agent: agent) }
 
     /// Whether a quote stands in some words, apart from its capitals and points.
     static func holds(_ words: String, _ quote: String?) -> Bool { quote.map { holdsQuote(words: words, quote: $0) } == true }
@@ -102,15 +100,7 @@ nonisolated extension ChatEntry {
     /// A question as other models read it, with what became of it.
     var questionInWords: String {
         guard let question else { return text }
-        let offered = choices.map { "\n(Offered: \($0.map(\.title).joined(separator: "; ")).)" } ?? ""
-        let end = switch question.state.phase {
-        case .open: question.isWithPerson ? "The person has not answered yet." : "“\(question.agent ?? "Somebody else")” has it and has not answered yet."
-        case .byPerson: "The person answered: \(question.answer ?? "")"
-        case .forPerson: "Answered with the person's words: \(question.answer ?? "")"
-        case .byAgent: "“\(question.agent ?? "Somebody else")” answered: \(question.answer ?? "")"
-        case .withdrawn: "It went on without an answer."
-        }
-        return "\(text)\(offered)\n(\(end))"
+        return RevZeroCore.questionInWords(text: text, choices: choices?.map(\.title) ?? [], state: question.state, answer: question.answer, agent: question.agent)
     }
 }
 
@@ -126,6 +116,6 @@ extension Team {
 
     /// To whom the person can give a question to decide. `nil` stands for the main conversation.
     func deciders(for member: TeamMember) -> [TeamMember] {
-        sessions(of: member.starter).filter { $0.role == .thread && $0 !== member && state(of: $0) != .resolved && $0.halt == nil }
+        sessions(of: member.starter).filter { mayDecide(isThread: $0.role == .thread, isAsker: $0 === member, state: state(of: $0), isHalted: $0.halt != nil) }
     }
 }

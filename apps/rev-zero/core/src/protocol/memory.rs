@@ -30,3 +30,14 @@ pub const MAXIMUM_READY: u32 = 12;
 pub fn keeps_ready(count: u32, kept: u64, bytes: u64, budget: u64) -> bool {
     count < MAXIMUM_READY && kept <= budget && bytes <= budget - kept
 }
+
+/// Bytes of an engine's room for what checks found. A check can make again what it lacks, so it never has more than a
+/// third.
+pub fn found_share(room: usize) -> usize {
+    room / 3
+}
+
+/// Bytes that are left for shapes, when what all checks found takes `found`.
+pub fn made_share(room: usize, found: usize) -> usize {
+    room - found.min(found_share(room))
+}

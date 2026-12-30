@@ -7,6 +7,8 @@ import SwiftUI
 /// It is one view everywhere, so asking works the same on the project list, over the parameters, in the room and in a
 /// thread, which is a `recipient` (D251). Whatever is added to the card is there in all of them. At rest it is one short row, which it can share with the screen's own buttons. A tap opens it to a card over the whole
 /// width, with the words on top and one row below them: a menu for pictures, the design, the kernel and the team, then the model, talk and send.
+/// In a wide window the menu and the names stand in the row at rest too, so nothing depends on the focus (D582). What shows
+/// when is the core's `composer_form`.
 struct AgentBar: View {
     /// A button of the screen's own, on the same row while the bar is at rest.
     struct Action: Identifiable {
@@ -63,7 +65,15 @@ struct AgentBar: View {
     @State private var arriving = 0
     @State private var source: Source?
     @State private var chooser: Chooser?
+    /// The list was opened from the open card, which stays beneath it and has the keyboard again after it.
+    @State private var choseWhileOpen = false
+    /// What the app knows of the focus. It can be wrong, so `isWrittenIn` counts as much.
     @FocusState private var isTyping: Bool
+    /// What the system says about the field.
+    @State private var isWrittenIn = false
+    private var isWriting: Bool { isTyping || isWrittenIn }
+    /// The width of the row, at rest and open.
+    @State private var rowWidth: CGFloat = 0
 
     /// What is written and not sent.
     private var draft: String {
@@ -95,23 +105,23 @@ struct AgentBar: View {
                 // The keyboard and the photos take the same place.
                 if isTyping { closeDrawer() }
                 // Blank lines alone would hide the hint and offer to send nothing.
-                if !isTyping, !isReady { draft = "" }
+                if !isWriting, !isReady { draft = "" }
             }
             .onChange(of: draft) { old, new in
                 // A field that grows takes Return as a new line, though the key says Send.
-                guard isTyping, Self.isReturn(from: old, to: new) else { return }
+                guard isWriting, Self.isReturn(from: old, to: new) else { return }
                 draft = new.trimmingCharacters(in: .whitespacesAndNewlines)
                 send()
             }
             .onChange(of: app.document?.failure) { if $1 == nil { seenFailure = nil } }
             .onChange(of: app.asked, initial: true) { if let act = app.asked, answer(act) { app.asked = nil } }
             // A request that began with a tap elsewhere, such as on a starter: the keyboard would hide what is being done.
-            .onChange(of: app.agent.isWorking) { if $1, isMain, !isReady { isTyping = false } }
+            .onChange(of: app.agent.isWorking) { if $1, isMain, !isReady { stopTyping() } }
             // Something that was sent came back, to be changed or sent again.
             .onChange(of: app.agent.returns) { if isMain, !app.agent.needsPermission { isTyping = true } }
             // The closed card has Stop while the assistant works, and no room for this.
             .onChange(of: app.dictation.problem(for: recipient?.id)) { if $1 != nil, isWorking { isTyping = true } }
-            .onChange(of: app.isDrawerOpen) { if $1 { isTyping = false } }
+            .onChange(of: app.isDrawerOpen) { if $1 { stopTyping() } }
             // Something else wants the screen.
             .onChange(of: app.isDrawerOpen || isMain && app.isAtSessions || isBusy || chooser != nil) { if $1 { closeDrawer() } }
             .onChange(of: app.wantsPhotos, initial: true) {
@@ -132,6 +142,10 @@ struct AgentBar: View {
                 if dictation == .listening { app.dictation.stop() } else if dictation == .preparing { app.dictation.cancel() }
             }
             #if DEBUG
+            .onChange(of: form) {
+                guard Demo.view == "composer-tapped" else { return }
+                print("composer: focus \(isTyping), writing \(isWrittenIn), open \(form.isOpen), menu \(form.hasMenu), names \(form.names)") // lint: allow read by CI
+            }
             .task {
                 // For the photographs: the keyboard under what went wrong, the open card over a model, and the two lists.
                 if Demo.view == "no-credit-typing", isMain {
@@ -139,7 +153,7 @@ struct AgentBar: View {
                     return isTyping = true
                 }
                 guard Demo.writes(toSession: !isMain, hasProject: app.document != nil), let wanted = await Demo.composer() else { return }
-                chooser = wanted.chooser
+                if let list = wanted.chooser { choose(list) }
                 draft = wanted.draft
                 for picture in wanted.pictures { keep(await Attachment.make(from: picture)) }
                 isTyping = wanted.chooser == nil && !wanted.showsPhotos
@@ -168,7 +182,8 @@ struct AgentBar: View {
         .padding(.horizontal, isOpen ? 8 : Theme.pad)
         .bottomRow()
         .frame(maxWidth: Theme.barWidth)
-        .animation(Theme.quick, value: isOpen)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { rowWidth = $0 }
+        .animation(Theme.quick, value: form)
         .animation(Theme.quick, value: pictures)
         .animation(Theme.quick, value: arriving)
         .animation(Theme.quick, value: source)
@@ -222,7 +237,7 @@ struct AgentBar: View {
     /// With everything that can open over it.
     private var presenting: some View {
         picking
-            .sheet(isPresented: modelsAsSheet, onDismiss: { isTyping = true }) { models } // NATIVE
+            .sheet(isPresented: modelsAsSheet, onDismiss: goOnTyping) { models } // NATIVE
             .fileImporter(isPresented: isShowing(.files), allowedContentTypes: [.image], allowsMultipleSelection: true, onCompletion: openFiles) // NATIVE
             #if os(iOS)
             .fullScreenCover(isPresented: isShowing(.camera)) {
@@ -234,7 +249,7 @@ struct AgentBar: View {
             }
             #endif
             // All of the question has to be read, and two lines would cut it.
-            .alert(PermissionError.question, isPresented: Binding(get: { isMain && app.agent.needsPermission }, set: { _ in })) { // NATIVE
+            .alert(consentQuestion(), isPresented: Binding(get: { isMain && app.agent.needsPermission }, set: { _ in })) { // NATIVE
                 Button("Not now", role: .cancel) { app.agent.putAway() }
                 if let model = app.agent.standIn {
                     Button("Ask \(app.models.name(of: model)) on this \(ThisDevice.name)") { app.agent.askHere() }
@@ -260,11 +275,7 @@ struct AgentBar: View {
     }
 
     /// What a yes to the question means.
-    private var permission: String {
-        let voice = app.conversation.isAvailable ? [Sending.voice] : []
-        let parts: [String] = [Sending.request(to: app.agent.recipients)] + voice + ["You can change this in Settings, under Privacy."]
-        return parts.joined(separator: "\n\n")
-    }
+    private var permission: String { consentWords(companies: app.agent.recipients, talks: app.conversation.isAvailable) }
 
     /// The screen's own buttons that the row has room for now.
     private var buttons: [Action] {
@@ -283,7 +294,20 @@ struct AgentBar: View {
     /// The assistant's work does not close the card: more can be said while it goes on.
     private var isBusy: Bool { dictation != .idle || isTalking }
     /// A list or a picker takes the keyboard away and must not close the card beneath it.
-    private var isOpen: Bool { !isBusy && !app.agent.isPaused && (isTyping || source != nil || chooser != nil || !pictures.isEmpty || arriving > 0) }
+    private var isOpen: Bool { form.isOpen }
+
+    /// Whether it is open, and what stands in the row while it is not. The core decides.
+    private var form: ComposerForm {
+        composerForm(facts: ComposerFacts(
+            window: UInt32(max(window.width, 0)), row: UInt32(max(rowWidth, 0)), buttons: UInt32(actions.count), names: namesDesign ? 2 : 1,
+            isTextLarge: textSize.isAccessibilitySize, isWorking: isWorking, hasNote: restsWithNote, isTaken: isBusy || app.agent.isPaused,
+            hasFocus: isTyping, isWrittenIn: isWrittenIn, hasPictures: source != nil || !pictures.isEmpty || arriving > 0,
+            isChoosing: chooser != nil, choseWhileOpen: choseWhileOpen
+        ))
+    }
+
+    /// Where a new design begins. In a project it is settled, and waits in the menu (D576).
+    private var namesDesign: Bool { isMain && app.document == nil }
 
     /// What went wrong or stands still, for this card.
     private var matter: Matter? {
@@ -306,15 +330,20 @@ struct AgentBar: View {
     /// In the conversation, or where there is none yet, all of it stands over the bar.
     private var place: TroublePlace { troublePlace(isOpen: !isMain || app.panel == .conversation, hasOne: app.document != nil) }
 
+    private var remedy: Matter? { remedy(whileOpen: isOpen) }
     /// On a phone on its side the keyboard leaves no room for it.
-    private var remedy: Matter? { place == .here && !(isLow && isOpen) ? matter : nil }
+    private func remedy(whileOpen: Bool) -> Matter? { place == .here && !(isLow && whileOpen) ? matter : nil }
 
     /// What there is to say. At rest it takes the place of the hint, because a card above the bar would cover the model.
-    private var note: AgentNote.Content? {
-        if app.agent.needsPermission || remedy != nil { return nil }
+    private var note: AgentNote.Content? { note(whileOpen: isOpen) }
+    /// Whether it has the row while nothing is written. Asked before it is known whether the card is open.
+    private var restsWithNote: Bool { (!isMain || !isWorking) && note(whileOpen: false) != nil }
+
+    private func note(whileOpen: Bool) -> AgentNote.Content? {
+        if app.agent.needsPermission || remedy(whileOpen: whileOpen) != nil { return nil }
         if let matter, place == .here || !matter.isRead {
             return .init(text: matter.headline, matter: matter) {
-                isTyping = false
+                stopTyping()
                 if place == .conversation { app.showReply() }
             }
         }
@@ -341,7 +370,12 @@ struct AgentBar: View {
     private var card: some View {
         let shape = RoundedRectangle(cornerRadius: Theme.cardRadius)
         return Group {
-            if app.agent.isPaused { PausedRow() } else if isTalking { TalkRow() } else if dictation != .idle { listening } else if let note, !isOpen, !isMain || !isWorking { AgentNote(content: note) { dismissNote(forGood: false) } } else { composer }
+            if app.agent.isPaused { PausedRow() } else if isTalking { TalkRow() } else if dictation != .idle { listening } else if let note, !isOpen, !isMain || !isWorking {
+                HStack(spacing: 0) {
+                    if form.hasMenu { addMenu.padding(.leading, Theme.rowInset).padding(.trailing, Theme.rowInset - Theme.pad) }
+                    AgentNote(content: note) { dismissNote(forGood: false) }
+                }
+            } else { composer }
         }
         // At rest a disc stands as far from the end of the card as from its top. Open, the row of controls sees to it.
         .padding(.trailing, isOpen ? 0 : Theme.rowInset)
@@ -360,6 +394,7 @@ struct AgentBar: View {
             if isOpen, let note, note.isProblem { AgentNote(content: note) { dismissNote(forGood: false) } }
             if !pictures.isEmpty || arriving > 0, !isLow { PictureStrip(pictures: strip, arriving: arriving) }
             HStack(spacing: 0) {
+                if form.hasMenu { addMenu.padding(.leading, Theme.rowInset) }
                 if isWorkShown {
                     ProgressView().padding(.leading, 14)
                         .accessibilityLabel(app.agent.activity?.words ?? "Working")
@@ -377,32 +412,36 @@ struct AgentBar: View {
                     .accessibilityLabel(hint)
                     .submitLabel(.send)
                     .onSubmit(send)
-                    .padding(.leading, isWorkShown ? 8 : Theme.pad)
+                    .padding(.leading, isWorkShown ? 8 : form.hasMenu ? Theme.rowInset : Theme.pad)
                     .padding(.trailing, isOpen ? Theme.pad : 0)
                     .padding(.top, isOpen ? isLow ? 10 : 14 : 12)
                     .padding(.bottom, isOpen ? isLow ? 2 : 13 : 12)
                     // Longer words scroll, and there the same drag goes back to their start.
-                    .simultaneousGesture(pullDown, isEnabled: isTyping && draft.count < 150)
+                    .simultaneousGesture(pullDown, isEnabled: isWriting && draft.count < 150)
                 if !isOpen, isWorking {
                     exampleButton
                     stopButton
                 } else if !isOpen {
-                    if isReady { sendButton } else { talk }
+                    restingNames
+                    if isReady { sendButton } else if form.hasTalk { talk }
                     // Where the row is the screen's only one, it has the room.
                     if !isReady, actions.isEmpty, offersTalking { converse }
                 }
             }
-            if isOpen { controls.simultaneousGesture(pullDown, isEnabled: isTyping) }
+            if isOpen { controls.simultaneousGesture(pullDown, isEnabled: isWriting) }
         }
         .contentShape(.rect)
         .onTapGesture { isTyping = true }
+        #if os(iOS)
+        .background { WritingWatch { isWrittenIn = $0 } }
+        #endif
     }
 
     /// Puts the keyboard away, for a screen that has no list to pull down.
     // CUSTOM: the system follows the finger only from inside something that scrolls.
     private var pullDown: some Gesture {
         DragGesture(minimumDistance: 16).onChanged { drag in
-            if drag.translation.height > 24, drag.translation.height > abs(drag.translation.width) { isTyping = false }
+            if drag.translation.height > 24, drag.translation.height > abs(drag.translation.width) { stopTyping() }
         }
     }
 
@@ -447,8 +486,9 @@ struct AgentBar: View {
     }
 
     private var hint: String {
-        if isMain, isWorking { return textSize.isAccessibilitySize && !isOpen ? "Add" : "Add to this" }
-        return textSize.isAccessibilitySize && !isOpen ? isMain ? "Ask" : "Reply" : placeholder
+        let isShort = textSize.isAccessibilitySize && !isOpen || form.isHintShort
+        if isMain, isWorking { return isShort ? "Add" : "Add to this" }
+        return isShort ? isMain ? "Ask" : "Reply" : placeholder
     }
 
     private var controls: some View {
@@ -459,10 +499,8 @@ struct AgentBar: View {
             // They scroll where long names leave no room, so that one more never pushes the buttons at the end away.
             ScrollView(.horizontal) {
                 HStack(spacing: 0) {
-                    pill(ModelScope(app: app, project: app.document?.id, recipient: recipient).title, label: "Model", opens: .model)
-                        .popover(isPresented: modelsAsCard) { models.environment(\.isCard, true).frame(width: CGFloat(modelCard.width), height: CGFloat(modelCard.height)) } // NATIVE
-                    // Where a new design begins. In a project it is settled, and waits in the menu (D576).
-                    if isMain, app.document == nil { pill(app.design.title, label: "Design for", opens: .design) }
+                    modelPill
+                    if namesDesign { designPill }
                     // Automatic goes without saying.
                     if app.kernel != .auto { pill(app.kernel.title, label: "Kernel", opens: .kernel) }
                 }
@@ -482,6 +520,19 @@ struct AgentBar: View {
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 
+    /// The names that the row has room for while nothing is written.
+    @ViewBuilder private var restingNames: some View {
+        if form.names > 0 { AtMost(width: CGFloat(form.nameWidth)) { modelPill }.dynamicTypeSize(...DynamicTypeSize.xxLarge) }
+        if form.names > 1 { AtMost(width: CGFloat(form.nameWidth)) { designPill }.dynamicTypeSize(...DynamicTypeSize.xxLarge) }
+    }
+    private var modelPill: some View {
+        pill(modelName, label: "Model", opens: .model)
+            .popover(isPresented: modelsAsCard) { modelsInCard } // NATIVE
+    }
+    private var designPill: some View { pill(app.design.title, label: "Design for", opens: .design) }
+    private var modelName: String { ModelScope(app: app, project: app.document?.id, recipient: recipient).title }
+    private var modelsInCard: some View { models.environment(\.isCard, true).frame(width: CGFloat(modelCard.width), height: CGFloat(modelCard.height)) }
+
     /// What a menu or a key asks of the bar. False when it is for something else on the screen.
     private func answer(_ act: Act) -> Bool {
         switch act {
@@ -489,18 +540,31 @@ struct AgentBar: View {
         case .photos: openPhotos()
         case .files: source = .files
         case .dictate: listen()
-        case .model: chooser = .model
-        case .kernel: chooser = .kernel
-        case .team: chooser = .team
+        case .model: choose(.model)
+        case .kernel: choose(.kernel)
+        case .team: choose(.team)
         default: return false
         }
         return true
     }
 
-    /// Back to the words, with the card still open.
+    private func choose(_ list: Chooser) {
+        choseWhileOpen = isOpen
+        chooser = list
+    }
+
+    /// Back to the words, with the card still open. A row at rest stays at rest.
     private func closeChooser() {
         chooser = nil
-        isTyping = true
+        goOnTyping()
+    }
+
+    private func goOnTyping() { if choseWhileOpen || !form.hasMenu { isTyping = true } }
+
+    /// Also when the app does not know that the field has the keyboard.
+    private func stopTyping() {
+        isTyping = false
+        if isWrittenIn { Host.endTyping() }
     }
 
     private func takeRoom() {
@@ -524,27 +588,39 @@ struct AgentBar: View {
             Button("Photos", systemImage: "photo", action: openPhotos).disabled(room == 0)
             Button("Files", systemImage: "doc") { source = .files }.disabled(room == 0)
             Divider()
-            Button { chooser = .design } label: {
+            // What the row at rest has no room for.
+            if form.hasMenu, !form.hasTalk {
+                Button("Talk", systemImage: "mic", action: listen).disabled(app.dictation.phase != .idle || app.conversation.isOn)
+            }
+            if form.hasMenu, form.names == 0 {
+                Button { choose(.model) } label: {
+                    Text("Model")
+                    Text(modelName)
+                    Image(systemName: "sparkles")
+                }
+            }
+            Button { choose(.design) } label: {
                 Text("Design for")
                 Text(app.design.title)
                 Image(systemName: app.design.symbol)
             }
-            Button { chooser = .kernel } label: {
+            Button { choose(.kernel) } label: {
                 Text("Kernel")
                 Text(app.kernel.title)
                 Image(systemName: app.kernel.symbol)
             }
-            Button { chooser = .team } label: {
+            Button { choose(.team) } label: {
                 Text("Team")
                 Text(app.team.title)
                 Image(app.team.picture)
             }
         } label: {
-            Chip(symbol: "plus")
+            Chip(symbol: "plus", isQuiet: !isOpen)
         }
         .menuOrder(.fixed)
         // With Button Shapes on, the system puts a grey shape of its own behind a menu that has no style.
         .buttonStyle(.plain)
+        .popover(isPresented: Binding(get: { form.hasMenu && form.names == 0 && modelsAsCard.wrappedValue }, set: { modelsAsCard.wrappedValue = $0 })) { modelsInCard }
         .popover(isPresented: isShowing(.design)) { DesignChooser(done: closeChooser).environment(app) }
         .popover(isPresented: isShowing(.kernel)) { KernelChooser(done: closeChooser).environment(app) }
         .popover(isPresented: isShowing(.team)) { TeamChooser(done: closeChooser).environment(app) }
@@ -553,7 +629,7 @@ struct AgentBar: View {
     }
 
     private func pill(_ title: String, label: String, opens: Chooser) -> some View {
-        Button { chooser = opens } label: {
+        Button { choose(opens) } label: {
             Text(title)
                 .lineLimit(1)
                 .styled(.choice)
@@ -584,7 +660,7 @@ struct AgentBar: View {
 
     private var converse: some View {
         Button {
-            isTyping = false
+            stopTyping()
             app.conversation.press()
         } label: { Chip(symbol: "waveform", isMain: true) }
             .buttonStyle(.plain)
@@ -644,7 +720,7 @@ struct AgentBar: View {
         guard say(draft, with: pictures) else { return }
         draft = ""
         pictures = []
-        isTyping = false
+        stopTyping()
         closeDrawer()
     }
 
@@ -668,7 +744,7 @@ struct AgentBar: View {
             app.panel = nil
             app.wantsPhotos = true
         } else {
-            isTyping = false
+            stopTyping()
             source = .photos
         }
     }
@@ -780,6 +856,20 @@ struct AgentBar: View {
                 .layoutPriority(1)
                 .transition(.opacity)
         }
+    }
+}
+
+/// As wide as what it holds wants to be, up to a limit.
+// CUSTOM: a frame with a greatest width takes all of it.
+private struct AtMost: Layout {
+    let width: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        subviews.first?.sizeThatFits(.init(width: min(proposal.width ?? width, width), height: proposal.height)) ?? .zero
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: .init(bounds.size))
     }
 }
 

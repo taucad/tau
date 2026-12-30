@@ -173,7 +173,7 @@ What Kani cannot see, such as several devices with requests in flight, is specif
 - Builds sign in to Tau's staging service, whose accounts and credit are separate from tau.new. Production comes back before the App Store.
 - An account is deleted on Tau's website, which Settings opens.
 - No real purchase was made yet. The products do not exist in App Store Connect, and until they do the page says that there is nothing to buy. The photographs show made-up prices.
-- The check does not try the sliders of a model that takes over 1.2 seconds to build, and does not measure one above 400,000 triangles. The assistant is told in both cases.
+- The check does not try the sliders of a model that takes over 1.2 seconds to build, and tells the assistant so. For what a printer would have trouble with, it does not join the parts of a model above 400,000 triangles.
 - The check compares whole size and the number of separate bodies with what the assistant said it expected. It knows nothing of strength, wall thickness or whether the shape is what the person had in mind.
 - A model that includes BOSL2 reads the whole library on every change, which takes 0.1 to 0.2 seconds on a server and was not timed on a phone. A model without it takes about a thousandth of a second. Which libraries were left out and why is in [core/libraries](../core/libraries/README.md).
 - A file that is reached with `use` and needs BOSL2 works only if the model's own file includes BOSL2 as well.

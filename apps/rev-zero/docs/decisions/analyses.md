@@ -103,3 +103,17 @@ The shaders themselves are not proved. A wrong correction costs time and not tru
 Stress is given in the middle of a cube, and beside a hole eight cubes across it comes out a quarter too low (12% when carried on to the edge). A curved surface cannot be held at an exact temperature or place yet, only through a film; the values of the nodes nearest to it can. The runner here keeps all its cores busy only when the part is several cubes thick along z.
 
 On the graphics processor: a solid with a film on it goes to the processor. Its buffers, up to 300 bytes for each node, come on top of what a study may use. How much heat gains there has not been measured on a phone.
+
+## D409: One list has every kind of analysis, and a check measures it the way the app asks
+
+`content/analyses.json` names every kind in the charter, what is known of it, its band, and what was measured. `core/examples/analyses` measures it, and fails when the list says something else. So whatever shows the list cannot promise more than was measured, and a kind that is missing says what it waits for.
+
+The question goes through the engine that draws, the study's JSON and the desk, because a check of the solver alone would not see a unit lost on the way. The lanes' own checks stay: they say where a fault is, this one says that there is one. The rule for passing is the one of the [examples of physics](physics-examples.md), which is proved.
+
+## D410: The app shows the list, with what is missing
+
+"Known answers" on the page of examples has each kind of check with the picture of its example, what was worked out, what is known, and how far off it may be. A tap opens the example. The kinds that are missing stand below by name, because a person who looks for one should not have to guess. The numbers come from the list and not from the phone they are read on: they say how good the method is, and an example can be asked again at any time.
+
+## D411: Other programs are referees on a server, by hand, and never in CI
+
+CalculiX and OpenFOAM were asked five questions that have no formula, and [agree with ours within 1%](../analyses.md#asked-of-other-programs) but for one small lift. They stay out of the app and of CI, because they are under the GPL, and because what they say changes only when our method does. So the comparison is made again when the way a solver works changes, and the list keeps to answers that need no other program.

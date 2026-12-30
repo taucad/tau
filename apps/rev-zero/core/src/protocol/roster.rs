@@ -111,3 +111,49 @@ pub fn session_says(is_thread: bool, seat: SessionSeat, question: Option<bool>, 
         Outcome::Done | Outcome::Asked => SessionSays::Done,
     }
 }
+
+/// Whether the person can give a question of one session to this one to decide. Never to the one that asks, and only to a
+/// thread that goes on: one that is resolved, or that they stopped, would never answer.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn may_decide(is_thread: bool, is_asker: bool, state: ThreadState, is_halted: bool) -> bool {
+    is_thread && !is_asker && state != ThreadState::Resolved && !is_halted
+}
+
+/// Whether the line about a session begins with how far its tasks are. While it waits for the person, what it wants of them
+/// is all that counts.
+pub fn tells_tasks(tasks: u32, state: ThreadState) -> bool {
+    tasks > 0 && state != ThreadState::WaitingOnYou
+}
+
+/// How many messages of another conversation an agent reads when it does not say, and at most.
+pub const USUALLY_READ: i64 = 4;
+pub const MOST_READ: i64 = 20;
+
+/// Whether an agent may read a message of another conversation. What was said to a model on this device is for nobody else.
+pub fn others_may_read(stays_here: bool) -> bool {
+    !stays_here
+}
+
+/// How many of the newest messages an agent reads, of `there` that it may, when it asked for so many. It is told of the
+/// rest.
+pub fn read_back(asked: Option<i64>, there: usize) -> usize {
+    (asked.unwrap_or(USUALLY_READ).clamp(1, MOST_READ) as usize).min(there)
+}
+
+/// How many sessions a request names. The rest are one tool away.
+pub const MOST_NAMED: usize = 20;
+
+/// Whether the session at `place` is among the `most` that changed last. Of two that changed together, the first counts as
+/// the newer one.
+pub fn is_among_latest(changed: &[u64], place: usize, most: usize) -> bool {
+    let newer = |other: usize| changed[other] > changed[place] || (changed[other] == changed[place] && other < place);
+    (0..changed.len()).filter(|other| newer(*other)).count() < most
+}
+
+/// How much of what the person wrote to other agents is kept with an open question: the newest so many messages.
+pub const MOST_HEARD: usize = 20;
+
+/// How many of `there` messages make room for one more.
+pub fn heard_room(there: usize) -> usize {
+    (there + 1).saturating_sub(MOST_HEARD)
+}

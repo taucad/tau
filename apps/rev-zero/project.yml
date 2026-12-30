@@ -40,6 +40,8 @@ targets:
         buildPhase: resources
       - path: content/pack.json
         buildPhase: resources
+      - path: content/analyses.json
+        buildPhase: resources
       - path: content/examples
         type: folder
         buildPhase: resources
@@ -121,6 +123,7 @@ targets:
           - Screens/ProjectTitle.swift
           - Screens/SettingsScreen.swift
           - Screens/Slideshow.swift
+          - Screens/SlideshowPage.swift
       - path: Mac
         excludes: ['*.entitlements', Info.plist]
       - path: Icon/AppIcon.icon

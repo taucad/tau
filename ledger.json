@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-30T04:12:35.273Z",
+  "updatedAt": "2026-12-30T04:33:46.211Z",
   "ingested": [
     {
       "run": 49707944738,
@@ -25,32 +25,6 @@
       "artifacts": 20,
       "counted": 3049,
       "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 49716346109,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "c0ac9274b1e5288eec09aef3a1da1c75f5211424",
-      "at": "2026-12-16T04:29:30Z",
-      "conclusion": "success",
-      "artifacts": 1,
-      "counted": 1,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 49716600109,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3774",
-      "sha": "bea5a1c695942f00a54deafe42e241480f9018a1",
-      "at": "2026-12-16T04:32:49Z",
-      "conclusion": "success",
-      "artifacts": 38,
-      "counted": 31138,
-      "replayed": 30038,
       "rejected": 0
     },
     {
@@ -17052,6 +17026,19 @@
       "counted": 1895,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 52678294268,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-4352",
+      "sha": "3ce2f2ca8e1281f05ce1c81ddf2fff54a7846c23",
+      "at": "2026-12-30T04:33:29Z",
+      "conclusion": "success",
+      "artifacts": 2,
+      "counted": 1895,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -18735,25 +18722,25 @@
       }
     },
     "scripts:test": {
-      "executions": 1346,
-      "tests": 2274657,
+      "executions": 1347,
+      "tests": 2276493,
       "failures": 5,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-30T04:12:17Z",
+      "lastSeen": "2026-12-30T04:33:29Z",
       "targets": {
-        "test linux-x64": 1300
+        "test linux-x64": 1301
       }
     },
     "scripts:test:e2e": {
-      "executions": 1421,
-      "tests": 83172,
+      "executions": 1422,
+      "tests": 83231,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-30T04:12:17Z",
+      "lastSeen": "2026-12-30T04:33:29Z",
       "targets": {
-        "test:e2e linux-x64": 1376
+        "test:e2e linux-x64": 1377
       }
     },
     "settings-ui:test": {
@@ -50973,31 +50960,31 @@
       "targetKey": "test",
       "file": "src/flake-regression-workflow.test.ts",
       "firstSeen": "2026-11-25T23:53:17Z",
-      "lastSeen": "2026-12-30T04:12:17Z",
+      "lastSeen": "2026-12-30T04:33:29Z",
       "lastFailure": "2026-11-26T08:08:04Z",
-      "executions": 1306,
+      "executions": 1307,
       "failures": 5,
       "retriedPasses": 0,
-      "passStreak": 1301,
+      "passStreak": 1302,
       "variants": {
         "linux-x64": {
-          "executions": 1306,
+          "executions": 1307,
           "failures": 5,
           "events": 0,
-          "lastSeen": "2026-12-30T04:12:17Z"
+          "lastSeen": "2026-12-30T04:33:29Z"
         }
       },
       "events": [],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 3525049060321111514",
         "linux-x64 8519705552035155395",
         "linux-x64 12206632957572387966",
         "linux-x64 5296208723845625057",
         "linux-x64 12368066837935657843",
         "linux-x64 11687276877339080622",
         "linux-x64 3771467997860118790",
-        "linux-x64 1154155023412426722"
+        "linux-x64 1154155023412426722",
+        "linux-x64 14089036296801190386"
       ],
       "failureShas": [
         "fed01aadc523f2b1064a8638e1ed6403623eee65",
@@ -151474,7 +151461,6 @@
     }
   },
   "shadowTimedRuns": [
-    51682697047,
     51683593601,
     51687472766,
     51688019837,
@@ -151873,7 +151859,8 @@
     52671139318,
     52674197712,
     52674794458,
-    52675515176
+    52675515176,
+    52678294268
   ],
   "quarantineTracks": {
     "apps/cli-e2e/quarantine.json [\"src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns\",null,null,null] #346 2026-12-25": {

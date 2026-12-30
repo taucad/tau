@@ -25,7 +25,7 @@ import { ifNoneMatchSatisfied } from '@taucad/api-projects/publications/publicat
 import type { ProjectId } from '@taucad/project-core/project-id';
 import type { UserId } from '@taucad/types/user-id';
 import { PublishArtifactDto } from '#api/git/artifacts.dto.js';
-import type { ArtifactFiles, ArtifactView, VisitedArtifact } from '#api/git/artifacts.dto.js';
+import type { AccountArtifacts, ArtifactFiles, ArtifactView, VisitedArtifact } from '#api/git/artifacts.dto.js';
 import { ArtifactsService } from '#api/git/artifacts.service.js';
 import type { ArtifactCaller } from '#api/git/artifacts.service.js';
 
@@ -172,6 +172,18 @@ export class ArtifactsController {
     @Req() request: FastifyRequest,
   ): Promise<ArtifactView> {
     return this.artifacts.takeBack(callerOf(projectId, userId, request), artifactId);
+  }
+}
+
+/** `/v1/artifacts`: the artifacts of all projects the caller owns or was invited to, in one answer. */
+@Controller({ path: 'artifacts', version: '1' })
+@UseAuth()
+export class AccountArtifactsController {
+  public constructor(private readonly artifacts: ArtifactsService) {}
+
+  @Get()
+  public async list(@User('id') userId: UserId, @Req() request: FastifyRequest): Promise<AccountArtifacts> {
+    return this.artifacts.listAll({ userId, viaDevice: hostDeviceOf(request.raw)?.deviceId });
   }
 }
 

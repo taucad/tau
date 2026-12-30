@@ -8,7 +8,11 @@ import { ProjectAccessModule } from '@taucad/api-projects/collaboration/project-
 import { DurableEventsModule } from '#api/durable-events/durable-events.module.js';
 import { repositoryStoreKey } from '@taucad/api-git-core/git.constants';
 import { GitBasicAuthMiddleware, registerGitContentTypeParsers } from '#api/git/git-transport.js';
-import { ArtifactVisitsController, ArtifactsController } from '#api/git/artifacts.controller.js';
+import {
+  AccountArtifactsController,
+  ArtifactVisitsController,
+  ArtifactsController,
+} from '#api/git/artifacts.controller.js';
 import { ArtifactsService } from '#api/git/artifacts.service.js';
 import { GitCatalogueController } from '#api/git/catalogue.controller.js';
 import { GitController } from '#api/git/git.controller.js';
@@ -49,6 +53,7 @@ import { S3RepositoryStore } from '@taucad/api-git-core/store/s3-repository-stor
     GitCatalogueController,
     GitPushesController,
     GitVersionsController,
+    AccountArtifactsController,
     ArtifactsController,
     ArtifactVisitsController,
     GitProxyController,

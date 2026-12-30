@@ -1,11 +1,11 @@
 /* oxlint-disable new-cap, @typescript-eslint/consistent-type-imports -- NestJS decorators are factories and DI metadata needs runtime class imports */
 import { createHash, randomBytes } from 'node:crypto';
 import { ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import { DatabaseService } from '@taucad/api-database';
 import type { DatabaseType } from '@taucad/api-database';
 import { assertActiveProjectLocked, assertProjectActive } from '@taucad/api-database/project-lifecycle';
-import { project, projectCollaborator, projectInvitation, user } from '@taucad/api-database/schema';
+import { project, projectCollaborator, projectDeletion, projectInvitation, user } from '@taucad/api-database/schema';
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import type { ProjectId } from '@taucad/project-core/project-id';
 import { readStoredOwnerId } from '@taucad/api-git-core/store/locator';
@@ -78,6 +78,27 @@ const authorizationCacheCapacity = 5000;
 const rank: Record<ProjectRole, number> = { read: 0, write: 1, owner: 2 };
 
 const normalizeEmail = (email: string): string => email.trim().toLowerCase();
+
+/**
+ * What a project's row and the caller's membership in it allow.
+ *
+ * `project.owner_id` references `user.id`, and every user id any build minted is a `UserId` (`authUserIdOf`). A row whose
+ * owner still does not parse grants no access, with a warning, and fails nothing else (OQ-B6).
+ */
+const accessOf = (
+  projectId: ProjectId,
+  userId: UserId,
+  row: { readonly ownerId: string; readonly role: string | undefined },
+): ProjectAccess | undefined => {
+  const ownerId = readStoredOwnerId(row.ownerId, 'project access');
+  return ownerId === undefined
+    ? undefined
+    : row.ownerId === userId
+      ? { projectId, ownerId, role: 'owner' }
+      : row.role === 'write' || row.role === 'read'
+        ? { projectId, ownerId, role: row.role }
+        : undefined;
+};
 
 const hashToken = (token: string): string => createHash('sha256').update(token).digest('hex');
 
@@ -171,16 +192,38 @@ export class ProjectAccessService {
       .where(eq(project.id, projectId))
       .limit(1);
 
-    /* `project.owner_id` references `user.id`, and every user id any build minted is a `UserId` (`authUserIdOf`). A row
-       whose owner still does not parse grants no access, with a warning, and fails nothing else (OQ-B6). */
-    const ownerId = row === undefined ? undefined : readStoredOwnerId(row.ownerId, 'project access');
-    return row === undefined || ownerId === undefined
+    return row === undefined
       ? undefined
-      : row.ownerId === userId
-        ? { projectId, ownerId, role: 'owner' }
-        : row.role === 'write' || row.role === 'read'
-          ? { projectId, ownerId, role: row.role }
-          : undefined;
+      : accessOf(projectId, userId, { ownerId: row.ownerId, role: row.role ?? undefined });
+  }
+
+  /**
+   * Every project the caller may read now, with its name, the last changed first. One that is being deleted is left out,
+   * as {@link authorize} refuses it.
+   *
+   * @param userId - The caller.
+   * @returns The caller's relation to each.
+   */
+  public async readAll(userId: UserId): Promise<ReadonlyArray<ProjectAccess & { readonly name: string }>> {
+    const rows = await this.databaseService.database
+      .select({ id: project.id, name: project.name, ownerId: project.ownerId, role: projectCollaborator.role })
+      .from(project)
+      .leftJoin(
+        projectCollaborator,
+        and(eq(projectCollaborator.projectId, project.id), eq(projectCollaborator.userId, userId)),
+      )
+      .leftJoin(projectDeletion, eq(projectDeletion.projectId, project.id))
+      .where(
+        and(or(eq(project.ownerId, userId), eq(projectCollaborator.userId, userId)), isNull(projectDeletion.projectId)),
+      )
+      .orderBy(desc(project.updatedAt), project.id);
+    return rows.flatMap(({ id, name, ownerId, role }) => {
+      const projectId = projectIdSchema.safeParse(id);
+      const access = projectId.success
+        ? accessOf(projectId.data, userId, { ownerId, role: role ?? undefined })
+        : undefined;
+      return access === undefined ? [] : [{ ...access, name }];
+    });
   }
 
   /**

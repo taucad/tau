@@ -15,4 +15,4 @@ linear_extrude(wide) difference() {
     }
     translate([0, -gap / 2]) offset(r = 1) offset(delta = -1) square([prong + 10, gap]);
 }
-translate([-yoke - stem, 0, wide / 2]) rotate([0, 90, 0]) cylinder(d = wide, h = stem + yoke / 2);
+translate([-yoke - stem, 0, wide / 2]) rotate([0, 90, 0]) cylinder(d = wide - 1, h = stem + yoke / 2);

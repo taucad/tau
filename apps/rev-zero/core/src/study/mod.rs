@@ -20,6 +20,7 @@ mod model;
 mod names;
 mod on_grid;
 mod outcome;
+mod ring;
 mod rules;
 mod script;
 mod seepage;
@@ -39,6 +40,7 @@ pub use layer::{study_from_usd, study_to_usd};
 pub use model::*;
 pub use on_grid::*;
 pub use outcome::*;
+pub use ring::*;
 pub use script::*;
 pub use words::*;
 

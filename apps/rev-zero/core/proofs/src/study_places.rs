@@ -1,4 +1,4 @@
-use crate::study_rules::{self as rules, Has, Takes, Whose};
+use crate::study_rules::{self as rules, Has, Heard, Takes, Whose};
 
 /// At rest there is an answer only when something is kept somewhere.
 #[kani::proof]
@@ -110,4 +110,38 @@ fn a_triangle_closes() {
     let across = (0..3).filter(|i| rules::spans(corners[*i], corners[(*i + 1) % 3], line)).count();
     assert!(across == 0 || across == 2);
     assert!(!rules::is_odd(across));
+}
+
+/// A tone that lasts longer is never heard less, one that is no number is not heard, and a closed hollow rings.
+#[kani::proof]
+fn what_lasts_longer_is_heard_as_well() {
+    let rank = |lasts| match rules::heard(lasts) {
+        Heard::Not => 0,
+        Heard::Fades => 1,
+        Heard::Rings => 2,
+    };
+    let (short, long): (f64, f64) = (kani::any(), kani::any());
+    assert!(rank(None) == 2 && rank(Some(f64::NAN)) == 0);
+    assert!(!(short <= long) || rank(Some(short)) <= rank(Some(long)));
+    assert!((rank(Some(short)) == 0) == !(short >= rules::RINGS));
+}
+
+/// A finer grid is begun only when all of it fits, for any size.
+#[kani::proof]
+fn a_finer_grid_fits() {
+    let (needs, room): (u64, u64) = (kani::any(), kani::any());
+    assert_eq!(rules::has_room_for_finer(needs, room), 8 * u128::from(needs) <= u128::from(room));
+}
+
+/// Tones are settled only when two grids agree on how many there are and the lowest is near enough, which nothing unknown
+/// and no wrong number is. That there are none takes three grids.
+#[kani::proof]
+fn tones_settle_on_two_grids_that_agree() {
+    let (before, now, grids): (Option<usize>, usize, usize) = (kani::any(), kani::any(), kani::any());
+    let (lowest, enough): (Option<f64>, f64) = (kani::any(), kani::any());
+    if rules::is_settled(before, now, lowest, enough, grids) {
+        assert!(before == Some(now));
+        assert!(if now == 0 { grids >= 3 } else { matches!(lowest, Some(off) if off <= enough && !off.is_nan()) });
+    }
+    assert!(now == 0 || !rules::is_settled(before, now, None, enough, grids));
 }

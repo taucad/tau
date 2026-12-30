@@ -49,6 +49,7 @@ fn known() -> Vec<Known> {
     let most = 7.8e-9 * (speed * 100.0).powi(2) / 8.0;
     let (out, round) = (3.3 * most * (1.0 - 0.36), most * (3.3 - 1.9 * 0.36));
     let even = |a: f64, b: f64| (a * a + b * b - a * b).sqrt();
+    let prong = 1.8751f64.powi(2) / (2.0 * PI) * (68.9e9_f64 / (12.0 * 2700.0)).sqrt() * 0.006 / (0.102f64 + 0.42 * 0.006).powi(2);
     vec![
         // An arm of 30 by 5 with an even load, seen from its end.
         Known { mix: Some("books"), ..at("wall-bracket", "full-shelf", "the arm in its middle", "Bracket", [0.0, -60.0, 0.0], (shelf + weight) * 90f64.powi(2) / 2.0 / 125.0) },
@@ -65,6 +66,14 @@ fn known() -> Vec<Known> {
         at("pot-lid", "over-boiling-soup", "the rim", "Lid", [70.0, 0.0, 3.0], lid_rim()),
         at("printed-hook", "lying", "the arm", "Lying", [25.0, 10.0, 6.0], 20.0 * 20.0 / 200.0),
         at("printed-hook", "standing", "the arm", "Standing", [10.0, 66.0, 25.0], 20.0 * 20.0 / 200.0),
+        // A prong held at its end, longer by 0.42 of its thickness, which is what a solid yoke gives way.
+        row("tuning-fork", "when-struck", "lowest_tone", prong, 0.03),
+        // Euler, for a column that is held below and free above.
+        row("side-table", "somebody-sits-on-it", "buckles", PI.powi(3) * 210e3 * 14f64.powi(4) / 256.0 / 480f64.powi(2) / 800.0, 0.03),
+        // A quarter of a wave each, with what swings along above the end of a pipe with a thin wall.
+        row("pan-flute", "blown-across", "lowest_tone", 1046.5, 0.03),
+        row("pan-flute", "blown-across", "second_tone", 1046.5 * 1.25, 0.03),
+        row("pan-flute", "blown-across", "third_tone", 1046.5 * 1.5, 0.03),
     ]
 }
 

@@ -183,3 +183,30 @@ fn a_search_for_modes_ends() {
         assert!(!matches!(rules::hunt(later), Next::Round(_)));
     }
 }
+
+/// Air never gets through a wall at a node: what stays there hangs together by faces, nothing comes in that was not
+/// there, and something stays if anything was there.
+#[kani::proof]
+#[kani::unwind(9)]
+fn what_stays_at_a_node_hangs_together() {
+    let holds: [u8; 8] = kani::any();
+    let holds = holds.map(u32::from);
+    let stays = rules::together(holds);
+    assert!((0..8).all(|c| !stays[c] || holds[c] > 0));
+    assert!((0..8).any(|c| stays[c]) == holds.iter().any(|h| *h > 0));
+    // No way to share them out in two has every face between the two free.
+    let side: [bool; 8] = kani::any();
+    let is_split = (0..8).any(|c| stays[c] && side[c]) && (0..8).any(|c| stays[c] && !side[c]);
+    let touches = (0..8).any(|c| [1, 2, 4].iter().any(|x| stays[c] && stays[c ^ x] && side[c] != side[c ^ x]));
+    assert!(!is_split || touches);
+}
+
+/// What a grid is said to be off by is never more than its last step changed, and never less than half of that. Half is
+/// said only when the step before was three times as large.
+#[kani::proof]
+fn a_grid_is_off_by_what_its_last_step_says() {
+    let (now, before): (f64, f64) = (kani::any(), kani::any());
+    kani::assume(now >= 0.0 && now <= 1e6 && before >= 0.0 && before <= 1e6);
+    let off = rules::still_off(now, if kani::any() { Some(before) } else { None });
+    assert!(off == now || (off == now / 2.0 && before >= 3.0 * now));
+}

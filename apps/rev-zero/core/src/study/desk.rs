@@ -6,8 +6,8 @@
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use super::{
-    Study, StudyBody, StudyElectric, StudyFault, StudyFlow, StudyHeat, StudyKind, StudyModel, StudyOutcome, StudyStrength, equation::equation, kind_row,
-    seepage::seepage, study_problems,
+    Study, StudyBody, StudyElectric, StudyFault, StudyFlow, StudyHeat, StudyKind, StudyModel, StudyOutcome, StudyRing, StudyStrength,
+    equation::equation, kind_row, seepage::seepage, study_problems,
 };
 use crate::PartMesh;
 use crate::analysis::{Cpu, Stop};
@@ -29,6 +29,7 @@ pub struct StudyDesk {
     heat: Mutex<StudyHeat>,
     strength: Mutex<StudyStrength>,
     electric: Mutex<StudyElectric>,
+    ring: Mutex<StudyRing>,
     flow: Mutex<StudyFlow>,
     stop: Mutex<Stop>,
     bytes: u64,
@@ -47,6 +48,7 @@ impl StudyDesk {
             heat: Mutex::new(StudyHeat::new(bytes)),
             strength: Mutex::new(StudyStrength::new(bytes)),
             electric: Mutex::new(StudyElectric::new(bytes)),
+            ring: Mutex::new(StudyRing::new(bytes)),
             flow: Mutex::new(StudyFlow::new(bytes / 2)),
             stop: Mutex::default(),
             bytes,
@@ -78,6 +80,7 @@ impl StudyDesk {
             StudyKind::Magnetism => open(&self.electric).magnetism(&study, &model, &Cpu, &stop),
             StudyKind::Flow => open(&self.flow).answer(&study, &model, &stop),
             StudyKind::Equation => equation(&mut open(&self.heat), &study, &model, &Cpu, &stop),
+            StudyKind::Tones | StudyKind::Sound | StudyKind::Buckling => open(&self.ring).answer(&study, &model, &Cpu, &stop),
             _ => Err(StudyFault::one(format!("The app cannot work out a study of {} yet.", row.word))),
         }
     }
@@ -97,6 +100,9 @@ impl StudyDesk {
         }
         if let Ok(mut electric) = self.electric.try_lock() {
             electric.clear();
+        }
+        if let Ok(mut ring) = self.ring.try_lock() {
+            ring.clear();
         }
         if let Ok(mut flow) = self.flow.try_lock() {
             flow.clear();
@@ -118,6 +124,11 @@ impl StudyDesk {
     /// Grids of charge or current that were solved.
     pub fn electric_count(&self) -> u32 {
         open(&self.electric).solved()
+    }
+
+    /// The same for tones, sound and buckling.
+    pub fn ring_counts(&self) -> (u32, u32) {
+        open(&self.ring).counts()
     }
 
     /// Flows that were worked out.

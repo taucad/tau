@@ -169,6 +169,10 @@ jobs:
         run: |
           cargo run --locked --release -p rev-zero-analysis --example printed
           cargo run --locked --release -p rev-zero-analysis --example balance
+      # Lean answered these questions with what it proved, so the check that ships has to answer them the same.
+      - name: Compare the check of exact faces with Lean
+        working-directory: apps/rev-zero/core
+        run: cargo run --release --example faces
       # The check of an answer counts as its proof counts, and keeps the truth between its bounds when an answer is spoiled.
       - name: Compare the check of an analysis with its proof
         working-directory: apps/rev-zero/core
@@ -198,10 +202,6 @@ jobs:
       - name: Measure the real things
         working-directory: apps/rev-zero/core
         run: cargo run --release --example things -- ../content/things
-      # Lean answered these questions with what it proved, so the check that ships has to answer them the same.
-      - name: Compare the check of exact faces with Lean
-        working-directory: apps/rev-zero/core
-        run: cargo run --release --example faces
       # Counts the solves that each change to a study takes, and compares what was put together with what is solved afresh.
       - name: Spare the solves that nothing asks for
         working-directory: apps/rev-zero/core

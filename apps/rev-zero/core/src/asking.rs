@@ -4,7 +4,7 @@ use std::collections::HashSet;
 
 use serde_json::Value;
 
-use crate::protocol::QuestionKind;
+use crate::protocol::{AskedFlaw, QuestionKind, asked_flaw, choice_place};
 
 /// A question that can be put to somebody.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
@@ -46,21 +46,25 @@ pub fn asking_flaw_words(flaw: AskingFlaw) -> String {
 #[uniffi::export]
 pub fn read_asking(input: &str) -> Result<AskedFact, AskingFlaw> {
     let input: Value = serde_json::from_str(input).unwrap_or(Value::Null);
-    let text = words(&input["question"]).ok_or(AskingFlaw::NoQuestion)?;
+    let text = words(&input["question"]);
     let given = input["choices"].as_array().map_or(&[][..], Vec::as_slice);
-    let mut choices: Vec<AskedChoice> = given.iter().filter_map(choice).collect();
-    let titles: HashSet<&str> = choices.iter().map(|one| one.title.as_str()).collect();
-    if choices.len() != given.len() || titles.len() != choices.len() || !matches!(choices.len(), 0 | 2..=4) {
-        return Err(AskingFlaw::Choices);
+    let read: Vec<AskedChoice> = given.iter().filter_map(choice).collect();
+    let titles: HashSet<&str> = read.iter().map(|one| one.title.as_str()).collect();
+    let advised = read.iter().filter(|one| one.is_advised).count();
+    if let Some(flaw) = asked_flaw(text.is_some(), given.len(), read.len(), titles.len() == read.len(), advised) {
+        return Err(match flaw {
+            AskedFlaw::NoQuestion => AskingFlaw::NoQuestion,
+            AskedFlaw::Choices => AskingFlaw::Choices,
+            AskedFlaw::Advice => AskingFlaw::Advice,
+        });
     }
-    if choices.iter().filter(|one| one.is_advised).count() > 1 {
-        return Err(AskingFlaw::Advice);
-    }
-    // The advised one comes first, and the others keep their order.
-    choices.sort_by_key(|one| !one.is_advised);
+    let first = read.iter().position(|one| one.is_advised);
+    let mut placed: Vec<_> = read.into_iter().enumerate().map(|(place, one)| (choice_place(place, first), one)).collect();
+    placed.sort_by_key(|(place, _)| *place);
+    let choices = placed.into_iter().map(|(_, one)| one).collect();
     // Without a kind the person gets it, who may decide everything.
     let kind = input["kind"].as_str().and_then(kind_named).unwrap_or(QuestionKind::Preference);
-    Ok(AskedFact { text, why: words(&input["why"]), kind, choices })
+    Ok(AskedFact { text: text.unwrap_or_default(), why: words(&input["why"]), kind, choices })
 }
 
 fn choice(value: &Value) -> Option<AskedChoice> {

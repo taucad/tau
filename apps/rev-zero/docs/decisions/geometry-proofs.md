@@ -34,3 +34,12 @@ A turn by a sine has to be rounded. A quaternion of whole numbers gives a turn e
 The numbers have to be small, since a multiple is written as a sum. With squares that add up to 300 at most, neighbouring angles about one axis are at most 7 degrees apart, and finer ones cost time.
 
 A mesh is closed when every side of a triangle is met by as many sides that run the other way. This lets two bodies touch along an edge, and finds a missing triangle and a flipped one. A mesh that is inside out is closed too, and shows by a volume below zero.
+
+## D489: What needs the real numbers is proved in `mathlib/`, with a check of its own
+
+`specs/geometry` proves everything for any numbers that follow a short list of laws. That the real numbers do, that the shapes are the usual ones there and that volume is the usual volume needs Mathlib. So `apps/rev-zero/mathlib` is a project of its own: it reads the files of `specs/geometry`, and nothing there reads it.
+
+- Mathlib's version is pinned to the one made for our Lean, and its prebuilt files are downloaded. That is about 500 MB, and 8 GB on disk.
+- `mathlib/check.sh` checks it, and so does the workflow `rev-zero-reals.yml`, when these files or those of `specs/geometry` change. No check of the app waits for it, and no Mac runs for it.
+- The rules are the same: no `sorry`, no axiom beyond Lean's three, and each theorem in the audit.
+- It also shows that `Represents` is no weaker than the usual words about surfaces: over the real numbers, two solids that represent one another have surfaces that lie near one another (`represents_skins`). The other way round is false.

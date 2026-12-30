@@ -68,7 +68,7 @@ struct ArtifactsPage: View {
     }
 
     private var choices: some View {
-        Menu { // NATIVE
+        MenuButton {
             Picker("Show", selection: $kind) {
                 Text("All artifacts").tag(ArtifactKind.all)
                 Text("With a link").tag(ArtifactKind.linked)
@@ -122,7 +122,7 @@ struct ArtifactsPage: View {
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
         .accessibilityHint("Opens it, with who can see it")
-        .contextMenu { menu(line) } // NATIVE
+        .holdMenu { menu(line) }
     }
 
     @ViewBuilder private func menu(_ line: ArtifactShelf.Line) -> some View {

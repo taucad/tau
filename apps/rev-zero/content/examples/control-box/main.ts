@@ -1,7 +1,7 @@
 import { drawRoundedRectangle } from 'replicad';
 import type { ShapeConfig } from 'replicad';
 import { nut, screw } from './workshop/hardware';
-import { powderCoated, rubber, zincPlated } from './workshop/materials';
+import { powderCoated, rubber, steel, zincPlated } from './workshop/materials';
 import { sheetMetal, slot } from './workshop/sheet-metal';
 
 export const defaultParams = {
@@ -65,7 +65,12 @@ export default function main(p = defaultParams) {
   }
   const foot = 6;
   const parts: ShapeConfig[] = [
-    { shape: tray.shape().translate(0, 0, foot), name: 'Tray', flat: tray, ...powderCoated('#2b2f33') } as ShapeConfig,
+    {
+      shape: tray.shape().translate(0, 0, foot),
+      name: 'Tray',
+      flat: tray,
+      ...powderCoated('#2b2f33', steel),
+    } as ShapeConfig,
     {
       shape: cover
         .shape()
@@ -73,7 +78,7 @@ export default function main(p = defaultParams) {
         .translate(0, 0, foot + p.height + p.lift),
       name: 'Cover',
       flat: cover,
-      ...powderCoated('#d9dcdc'),
+      ...powderCoated('#d9dcdc', steel),
     } as ShapeConfig,
   ];
   const bolt = screw('M3', 8, 'button');

@@ -8,6 +8,7 @@ f = [(r, d) for r, v in ds.items() if "iOS" in r for d in v if d["name"].startsw
 print(sorted(f, key=lambda p: (p[0], "Max" not in p[1]["name"], p[1]["name"]))[-1][1]["udid"])')"
 xcrun simctl bootstatus "$device" -b > /dev/null
 xcrun simctl install "$device" RevZero.app || exit 1
+HOMEBREW_NO_AUTO_UPDATE=1 brew install -q xcodegen > /dev/null
 (cd trial && xcodegen generate)
 xcodebuild build-for-testing -project trial/Trial.xcodeproj -scheme Trial -destination "id=$device" -derivedDataPath trial/build CODE_SIGNING_ALLOWED=NO > trial/out/build.log 2>&1 || { tail -40 trial/out/build.log; exit 1; }
 xcrun simctl io "$device" recordVideo --codec h264 trial/out/video.mp4 &

@@ -64,7 +64,8 @@ shape=
 take() {
   local view="$1" look="$2" log="$out/$prefix$1-$2.log" patience="${3:-240}" token="" started began=$SECONDS ready
   # It times every example and an analysis first, also when a draft names it.
-  [[ "$view" != speed ]] || patience=1200
+  # On a stalled Mac that took nine minutes.
+  [[ "$view" != speed ]] || patience=2000
   # Only a change is worth the second it takes.
   [[ "$look" == "$shown" ]] || xcrun simctl ui "$device" appearance "$look" || return 2
   shown="$look"

@@ -34,7 +34,8 @@ enum DemoPreviews {
         app.previewPlace = shelf
         await app.close()
         await app.pictured()
-        let made = app.projects
+        // Views before this one may have left others, which stay as they are.
+        let made = app.projects.filter { project in Example.all.contains { $0.name == project.name } }
         for project in made { await app.note(project.id) { $0.cloudAccount = "one" } }
         await app.pretend(try made.map { try listed($0.name, as: TauPlace.id(of: $0)) }, of: "one")
         print("previews: sent \(await shelf.kept.count) of \(made.count)") // lint: allow read by CI

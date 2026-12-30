@@ -266,7 +266,7 @@ extension AppModel {
         guard let start = there.firstIndex(of: first), let title = document?.about.name else { return }
         let names = there.map { $0.deletingPathExtension().lastPathComponent }
         await present(names, of: title, from: start) { try await Slideshow.copies(of: there, named: ExportedFile.safe(title)) } onClose: { [weak self] drawn in
-            await self?.attach(drawn.map(\.picture))
+            self?.attach(drawn.map(\.picture))
         }
     }
 

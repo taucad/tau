@@ -184,6 +184,10 @@ jobs:
       - name: Refuse false claims about triangles
         working-directory: apps/rev-zero/core
         run: cargo run --release --example claims_solid
+      # Counts the claims that a change makes due, and compares every answer that was kept with a fresh one.
+      - name: Keep the claims that a change does not touch
+        working-directory: apps/rev-zero/core
+        run: cargo run --release --example claims_stand
       # Counts the solves that each change to a study takes, and compares what was put together with what is solved afresh.
       - name: Spare the solves that nothing asks for
         working-directory: apps/rev-zero/core

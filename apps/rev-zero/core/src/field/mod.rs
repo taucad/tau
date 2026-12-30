@@ -89,6 +89,19 @@ impl Kernel for Fields {
         Ok(claims::check(&mut claimed.form, claimed.model, claims, &claimed.numbers, sliders, most, stop))
     }
 
+    fn name_claims(&self, input: &Input<'_>, claims: &[Claim], sliders: &[Slider], _stop: &Stop) -> Result<Vec<ShapeKey>, EngineError> {
+        let free: Vec<String> = sliders.iter().map(|slider| slider.name.clone()).collect();
+        let reach: Vec<_> = sliders.iter().map(|slider| (slider.from.to_bits(), slider.to.to_bits(), slider.step.map(f64::to_bits))).collect();
+        let name = |claim: &Claim| {
+            // Each by itself: the numbers of the others are steps of the same formula.
+            let program::Claimed { form, model, numbers } = program::claimed(input, &free, &claim.region.numbers())?;
+            // Which region it is: a rod and a tube may have the same numbers. The names of sliders are part of the answer.
+            let formula = (form.steps, form.is_too_long, model.field, model.bounds);
+            Ok(claims::named(&(formula, numbers, claim.kind, std::mem::discriminant(&claim.region), &free, &reach)))
+        };
+        claims.iter().map(name).collect()
+    }
+
     // Nothing is kept between builds.
     fn trim(&self, _bytes: usize) {}
     fn clear(&self) {}

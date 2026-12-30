@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 
+use super::reads::{self, Reads, Tri};
 use super::search::Found;
 use super::triangles::{Evidence, FAR, Mesh, P, TICKS, Zone, shows};
 use super::{ClaimKind, ClaimRegion};
@@ -265,6 +266,29 @@ impl Room {
         p
     }
 
+    /// All that a claim about it reads of the mesh. `None` when no point in it has a ray that can be counted, when its wall is
+    /// too thin, or when nobody wants to know any more.
+    fn reads(&self, mesh: &Mesh, stop: &Stop) -> Option<Reads> {
+        let points = match self.hole {
+            None => self.samples(),
+            Some(hole) => {
+                let (points, half) = self.ring(hole)?;
+                if !reads::goes_round(&self.zone, hole, &points, half) {
+                    return None;
+                }
+                points[..1].to_vec()
+            }
+        };
+        let (at, (way, _)) = points.into_iter().find_map(|p| Some((p, ray(mesh, p)?)))?;
+        let mut looked = 0;
+        let plane = |corners| {
+            looked += 1;
+            // What is left in for want of time only makes the name another one, and the caller asks again whether to go on.
+            if looked % 4096 == 0 && stop.check().is_err() { [0; 3] } else { self.plane(corners).unwrap_or([0; 3]) }
+        };
+        reads::reads(mesh, &self.zone, self.hole, at, way, plane)
+    }
+
     /// Points well inside.
     fn samples(&self) -> Vec<P> {
         let Zone { round, lo, hi, r } = self.zone;
@@ -340,10 +364,7 @@ pub(crate) fn decide(mesh: &Mesh, kind: ClaimKind, region: &ClaimRegion, numbers
         if let Some((depth, at)) = worst.min_by(|a, b| a.0.total_cmp(&b.0)) {
             return Ok(Found::Broken { at: plain(at).map(|x| x / TICKS).to_vec(), by: -depth / TICKS });
         }
-        let ClaimRegion::Tube { from, to, hole, .. } = region else { return Ok(Found::Kept) };
-        // None outside a tube is none outside the rod and none in the hole.
-        let core = ClaimRegion::Rod { from: from.clone(), to: to.clone(), diameter: hole.clone() };
-        let numbers: Vec<f64> = numbers[..6].iter().chain(&numbers[7..]).copied().collect();
+        let Some((core, numbers)) = core_of(region, numbers) else { return Ok(Found::Kept) };
         return decide(mesh, ClaimKind::Free, &core, &numbers, stop, pieces);
     }
     let room = Room::new(region, numbers, -GIVE)?;
@@ -420,16 +441,62 @@ pub(crate) fn decide(mesh: &Mesh, kind: ClaimKind, region: &ClaimRegion, numbers
     Ok(Found::Open)
 }
 
-/// Check that a closed mesh has a volume between the two, in cubic millimetres.
-pub(crate) fn weigh(mesh: &Mesh, [least, most]: [f64; 2]) -> Result<Found, String> {
+/// Everything that the answer to a claim depends on. If it is the same for two models, so is what is true of the claim.
+#[derive(Hash)]
+pub(crate) enum Read {
+    Region { is_full: bool, reads: Reads },
+    Within { zone: Zone, outside: Vec<Tri>, core: Option<Reads> },
+    /// Six times it, and the limits.
+    Volume { least: i128, most: i128, is: i128 },
+    /// Two parts as they stand.
+    Gap { gap: u64, parts: [Vec<Tri>; 2] },
+    /// A region that nothing smaller was found for.
+    Whole { kind: ClaimKind, numbers: Vec<u64>, faces: Vec<Tri> },
+}
+
+/// What [`decide`] reads for the claim. It fails for the reasons that `decide` gives without a look at the mesh.
+pub(crate) fn read_by(mesh: &Mesh, kind: ClaimKind, region: &ClaimRegion, numbers: &[f64], stop: &Stop) -> Result<Read, String> {
+    let whole = || Read::Whole { kind, numbers: numbers.iter().map(|x| x.to_bits()).collect(), faces: reads::all(mesh) };
+    if kind != ClaimKind::Within {
+        let reads = Room::new(region, numbers, -GIVE)?.reads(mesh, stop);
+        return Ok(reads.map_or_else(whole, |reads| Read::Region { is_full: kind == ClaimKind::Solid, reads }));
+    }
+    let Room { zone, .. } = Room::new(region, numbers, GIVE)?;
+    let core = match core_of(region, numbers) {
+        None => None,
+        Some((core, numbers)) => match Room::new(&core, &numbers, -GIVE)?.reads(mesh, stop) {
+            Some(reads) => Some(reads),
+            None => return Ok(whole()),
+        },
+    };
+    Ok(Read::Within { zone, outside: reads::outside(mesh, &zone), core })
+}
+
+/// None outside a tube is none outside the rod and none in the hole. This is the hole.
+fn core_of(region: &ClaimRegion, numbers: &[f64]) -> Option<(ClaimRegion, Vec<f64>)> {
+    let ClaimRegion::Tube { from, to, hole, .. } = region else { return None };
+    let core = ClaimRegion::Rod { from: from.clone(), to: to.clone(), diameter: hole.clone() };
+    Some((core, numbers[..6].iter().chain(&numbers[7..]).copied().collect()))
+}
+
+/// Two volumes in cubic millimetres as [`Mesh::weighs`] takes them.
+pub(crate) fn limits([least, most]: [f64; 2]) -> Result<[i128; 2], String> {
     if !(0.0..=1e12).contains(&least) || !(least..=1e12).contains(&most) {
         return Err("The least and the most have to be volumes, the least first".to_owned());
     }
-    let six = 6.0 * TICKS.powi(3);
-    if mesh.weighs((least * six).floor() as i128, (most * six).ceil() as i128) {
+    Ok([(least * SIX).floor() as i128, (most * SIX).ceil() as i128])
+}
+
+/// Sixths of a cubic tick in a cubic millimetre.
+const SIX: f64 = 6.0 * TICKS * TICKS * TICKS;
+
+/// Check that a closed mesh has a volume between the two, in cubic millimetres.
+pub(crate) fn weigh(mesh: &Mesh, [least, most]: [f64; 2]) -> Result<Found, String> {
+    let [low, high] = limits([least, most])?;
+    if mesh.weighs(low, high) {
         return Ok(Found::Kept);
     }
-    let volume = mesh.volume6() as f64 / six;
+    let volume = mesh.volume6() as f64 / SIX;
     Ok(Found::Broken { at: Vec::new(), by: if volume < least { volume - least } else { volume - most } })
 }
 

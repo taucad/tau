@@ -1,6 +1,7 @@
 import Promises
 import Wall
 import Gap
+import Reads
 /-!
 Answers the questions of a trace with the proved definitions, one line for each. `core/examples/promises.rs` writes the traces
 and compares its own answers with these.
@@ -21,6 +22,10 @@ and compares its own answers with these.
 - `G <gap> <pairs> <walk> <walk>`   whether that shows the gap: what parts the triangles, and a walk over the skin of each
 - `T <gap> <spot> <spot>`   whether two places show it to be too small
 - `X <gap> <point> <ray>`   whether the point shows them to be in the same place
+- `reads <zone> <hole> <planes> <point> <ray>`   what a claim about the zone reads: how often the point is wound round, and the triangles
+  that no plane keeps out; `none` when the ray is not fair, the point not in the zone, or the triangles not closed
+- `ring <zone> <hole> <points> <half>`   whether the points go round the hole
+- `outside <zone>`   the triangles that are not within it
 
 A zone is which axes are round, as in `110`, its two corners and its radius. `-` for no hole. `half` is the place of the ring's far
 point. A region is `box` and six formulas, `rod axis` and five, `tube axis` and six, or `ball` and four, joined with commas.
@@ -102,6 +107,8 @@ def spotOf (s : String) : Spot := match ints s with | [f, s, t, u] => ⟨f.toNat
 def meshOf (line : String) : Mesh :=
   let w := line.splitOn " "
   ⟨(pointsOf (ints (w.getD 1 "-"))).toArray, facesOf (ints (w.getD 2 "-"))⟩
+def told (l : List Tri) : String :=
+  if l.isEmpty then "-" else ",".intercalate <| l.flatMap fun t => [t.1, t.2.1, t.2.2].flatMap fun p => [p.x, p.y, p.z].map toString
 /-- `none` when the line is no question about triangles. -/
 def about (m o : Mesh) (line : String) : Option String :=
   match line.splitOn " " with
@@ -137,6 +144,21 @@ def about (m o : Mesh) (line : String) : Option String :=
         | k :: back => n != 0 && m.wallAt z (axisOf z) h planes g (r.take n) k back full
         | [] => false
       | _, _ => false
+  | ["reads", z, h, planes, w, d] =>
+    match pointsOf (ints w), pointsOf (ints d) with
+    | w :: _, d :: _ => some <| match m.reads (zone z) h.toInt? (pointsOf (ints planes)) w d with
+      | some r => toString r.winds ++ " " ++ told r.faces
+      | none => "none"
+    | _, _ => some "none"
+  | ["ring", z, h, points, half] =>
+    let z := zone z
+    let n := half.toNat?.getD 0
+    some <| yes <| match pointsOf (ints points) with
+      | g :: r => match r.drop (n - 1) with
+        | k :: back => n != 0 && z.ring (axisOf z) (h.toInt?.getD (-1)) g (r.take n) k back
+        | [] => false
+      | [] => false
+  | ["outside", z] => some (told (m.outside (zone z)))
   | _ => none
 
 def answer (g : Array F) (line : String) : Array F × Option String :=

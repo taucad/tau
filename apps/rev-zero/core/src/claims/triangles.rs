@@ -97,7 +97,7 @@ impl Mesh {
 }
 
 /// Each axis is straight, from `lo` to `hi`, or round about `lo`. No round axis is a box, two a rod, three a ball.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Hash)]
 pub struct Zone {
     pub round: [bool; 3],
     pub lo: P,

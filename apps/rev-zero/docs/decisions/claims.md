@@ -99,3 +99,39 @@ Not chosen: cutting space into boxes, of which each holds one of the parts at mo
 - What two parts of an assembly share would be counted twice. When parts are in the same place, or that was not checked, the claim is left open.
 - Not proved: that this sum is the measure of the set of points that the mesh stands for. That needs integrals, so Mathlib.
 - A `.field` model has no such claim yet, because its claims are about its formula.
+
+## D557: A claim about a region reads the faces that reach it, and one count
+
+"There is a wall of 4 mm round this hole" is about one place. What is changed at the other end of the part cannot make it false, so it need not be checked again. `Engine::name_claims` gives each claim a name of 16 bytes for what it reads. An answer that was found under a name is true of every model that gives the claim the same name.
+
+| Claim                               | Its name is made of                                                                                     |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Free or full: a box, a rod, a ball  | The region, the triangles that reach it, a point in it, and how often the skin goes round that point    |
+| Free or full: the wall round a hole | The same. The point is the first of a ring round the hole. What lies in the hole is not read            |
+| Nothing outside a region            | The region, and the triangles that are not within it. For a tube also what a claim about its hole reads |
+| A volume in a range                 | The volume and the range                                                                                |
+| A gap between two parts             | All triangles of both parts, where they stand, and the gap                                              |
+| Any claim about a `.field` model    | The whole formula in its steps, the region and the sliders. Not its text, its names or its remarks      |
+| One that cannot be checked          | The reason                                                                                              |
+
+The version of the core is in every name, so an answer never outlives the code that found it.
+
+The proof is `reads_sound` and `reads_wall` in [specs/geometry](../../specs/geometry/README.md#what-a-claim-reads). Lay one mesh on the other turned inside out: what they share cancels, what is left is closed again, and none of it is in the region. There one ray speaks for every point.
+
+## D558: How often, and not only whether the point is inside
+
+It was planned to read only whether one point of the region is inside. That is not enough. A point can be in two bodies at once, and then the same wall ends in material and not in air. `inside_is_not_enough` is such a pair of models. So the count is read.
+
+## D559: The name may be too careful, and never too lax
+
+Triangles are left out only when a plane shows that they do not reach the region. A plane that was not found leaves one more in. Then the name can change without need, and the claim is checked once more.
+
+This happens: when a hole in a flat face is made wider, the kernel cuts that face into other triangles, and some of those may reach a region whose faces look the same as before. A claim that was kept is seldom touched by it, because mostly no triangle at all reaches its region.
+
+`core/examples/claims_stand.rs` counts it. Of ten claims about a plate with two holes, a wider hole at the other end leaves eight in force, and going back needs no check. The two that are due are the volume and the gap, which read whole parts.
+
+## D560: A name costs a reading of the model
+
+For a mesh of 250,000 triangles it takes about 0.1 s on a server to read and join the triangles, once for all claims that are named together. After that a name costs between nothing and half of the check. So names spare the slow checks and keep answers in force, and for one quick claim there is little gained. Whoever knows that the model did not change at all should not ask for names.
+
+Not done yet: a gap that reads only what is near the other part, and a pair that keeps its name when both are moved together.

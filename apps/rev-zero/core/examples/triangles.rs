@@ -10,6 +10,9 @@
 mod triangles;
 #[path = "../src/claims/gap.rs"]
 mod gap;
+#[allow(dead_code)]
+#[path = "../src/claims/reads.rs"]
+mod reads;
 
 use std::fmt::Write as _;
 
@@ -234,6 +237,30 @@ fn regions(trace: &mut Trace, mesh: &Mesh, chance: &mut Chance) {
     trace.ask(&format!("W {}", written(&zone)), yes(is_within));
     let evidence = Evidence { planes: planes(mesh, &zone, chance), rays: vec![(p, chance.point(4000))], half: 0 };
     shown(trace, mesh, &zone, None, &evidence);
+    read(trace, mesh, &zone, None, &evidence);
+}
+
+fn told_of(faces: &[reads::Tri]) -> String {
+    listed(faces.iter().flatten().flatten().copied())
+}
+
+/// What a claim about the zone reads, with one ray that may be bad, and what is outside.
+fn read(trace: &mut Trace, mesh: &Mesh, zone: &Zone, hole: Option<i64>, evidence: &Evidence) {
+    trace.ask(&format!("outside {}", written(zone)), told_of(&reads::outside(mesh, zone)));
+    // A plane for each triangle is what the app always has.
+    let Some((at, along)) = evidence.rays.first().filter(|_| evidence.planes.len() == mesh.faces.len()) else { return };
+    let mut planes = evidence.planes.iter().copied();
+    let read = Some(mesh).filter(|mesh| mesh.is_closed());
+    let read = read.and_then(|mesh| reads::reads(mesh, zone, hole, *at, *along, |_| planes.next().unwrap_or([0; 3])));
+    let question = format!(
+        "reads {} {} {} {} {}",
+        written(zone),
+        hole.map_or("-".to_owned(), |hole| hole.to_string()),
+        listed(evidence.planes.iter().flatten().copied()),
+        listed(*at),
+        listed(*along)
+    );
+    trace.ask(&question, read.map_or("none".to_owned(), |read| format!("{} {}", read.winds, told_of(&read.faces))));
 }
 
 fn shown(trace: &mut Trace, mesh: &Mesh, zone: &Zone, hole: Option<i64>, evidence: &Evidence) {
@@ -287,6 +314,17 @@ fn walls(trace: &mut Trace, chance: &mut Chance) {
     }
     let evidence = Evidence { planes: planes(&mesh, &zone, chance), rays, half };
     shown(trace, &mesh, &zone, Some(hole), &evidence);
+    read(trace, &mesh, &zone, Some(hole), &evidence);
+    let points: Vec<P> = evidence.rays.iter().map(|(at, _)| *at).collect();
+    // One of them above the rod, which seen along the axis is where it should be.
+    let mut lifted = points.clone();
+    lifted[chance.below(points.len() as u64) as usize][axis] = zone.hi[axis] + chance.between(-1, 1);
+    // A ball has no way through, so a ring in it is not enough.
+    let ball = Zone { round: [true; 3], ..zone };
+    for (zone, hole, points) in [(zone, hole, &points), (zone, -hole, &points), (zone, hole, &lifted), (ball, hole, &points)] {
+        let question = format!("ring {} {hole} {} {}", written(&zone), listed(points.iter().flatten().copied()), evidence.half);
+        trace.ask(&question, yes(reads::goes_round(&zone, hole, points, evidence.half)));
+    }
 }
 
 /// Planes between all pairs, found by trying, where some may be missing.
@@ -524,9 +562,13 @@ fn main() {
         println!("answer {}: here {rust}, in Lean {lean}: {}", at + 1, asked[*at].chars().take(200).collect::<String>());
     }
     println!("{} answers, {} of them different from Lean's", trace.answered.len(), differ.len());
-    for kind in ["C", "V", "N", "I", "W", "S free", "S full", "G", "T", "X"] {
+    for kind in ["C", "V", "N", "I", "W", "S free", "S full", "G", "T", "X", "ring"] {
         let of = || asked.iter().zip(&trace.answered).filter(|(line, _)| line.starts_with(kind)).map(|(_, answer)| answer);
         println!("{kind}: {} asked, {} times yes, {} times no", of().count(), of().filter(|a| *a == "yes").count(), of().filter(|a| *a == "no").count());
     }
+    // How much of a mesh is read, or nothing of it could be.
+    let read: Vec<_> = asked.iter().zip(&trace.answered).filter(|(line, _)| line.starts_with("reads")).map(|(_, answer)| answer).collect();
+    let (none, bare) = (read.iter().filter(|a| *a == &"none").count(), read.iter().filter(|a| a.ends_with(" -")).count());
+    println!("reads: {} asked, {none} without an answer, {bare} without a triangle in the region", read.len());
     std::process::exit(i32::from(!differ.is_empty() || trace.answered.len() != lean.len()));
 }

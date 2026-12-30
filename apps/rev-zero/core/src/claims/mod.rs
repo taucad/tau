@@ -11,13 +11,14 @@ pub(crate) mod form;
 mod gap;
 mod outcome;
 pub(crate) mod promise;
+mod reads;
 pub(crate) mod search;
 mod solid;
 mod triangles;
 mod words;
 
 use crate::inspect::{Measured, Surface, two_parts};
-use crate::kernel::Stop;
+use crate::kernel::{Identity, KeyHasher, ShapeKey, Stop};
 use crate::source::ParameterOverride;
 use bounds::{Bounds, ONE, fit};
 use promise::{Kind, Promise, Region};
@@ -29,7 +30,7 @@ pub(crate) use search::MOST_WORK;
 pub use words::{ClaimsTold, claims_told};
 
 /// What is said about the material in a region.
-#[derive(uniffi::Enum, Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(uniffi::Enum, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ClaimKind {
     /// There is none in it, so something of that shape fits or passes. Touching is allowed.
     Free,
@@ -185,6 +186,59 @@ pub(crate) fn is_around(surface: &Surface, at: [f64; 3]) -> bool {
 /// The assistant's tool never makes such a claim.
 const NOT_A_PAIR: &str = "Two parts can only be apart, and a volume can only be weighed";
 
+fn whole_mesh(measured: &Measured) -> Result<triangles::Mesh, String> {
+    match &measured.fused {
+        Some(surface) => solid::read(&surface.verts, &surface.tris),
+        None => Err("The model has too much detail to be checked".to_owned()),
+    }
+}
+
+/// What the numbers of a claim's region come to.
+fn known_numbers(claim: &Claim, number: &impl Fn(&str) -> Option<f64>) -> Result<Vec<f64>, String> {
+    let known = |text: &String| number(text).ok_or_else(|| unknown(text));
+    let numbers = claim.region.numbers().iter().map(known).collect::<Result<Vec<_>, _>>()?;
+    if numbers.len() == claim.region.count() { Ok(numbers) } else { Err("A point needs three numbers".to_owned()) }
+}
+
+fn counted_once(measured: &Measured) -> Result<(), String> {
+    if measured.clashes.is_empty() && measured.passed_over == 0 {
+        return Ok(());
+    }
+    Err("Some of its parts are in the same place, or may be, and that would be counted twice".to_owned())
+}
+
+/// A name for all that a claim reads, and for the code that checks it.
+pub(crate) fn named(read: &impl std::hash::Hash) -> ShapeKey {
+    let mut hasher = KeyHasher::new(Identity { id: "claim", version: "1" });
+    read.hash(&mut hasher);
+    hasher.key()
+}
+
+/// For each claim a name for what [`check_solid`] reads of the model for it. When it is the same for two models, an answer for
+/// the one is true of the other. A claim that cannot be checked is named by the reason.
+pub(crate) fn name_solid(measured: &Measured, claims: &[Claim], number: impl Fn(&str) -> Option<f64>, stop: &Stop) -> Vec<ShapeKey> {
+    let mesh = whole_mesh(measured);
+    let read = |claim: &Claim| {
+        let mesh = mesh.as_ref().map_err(Clone::clone)?;
+        let numbers = known_numbers(claim, &number)?;
+        match (&claim.region, claim.kind) {
+            (ClaimRegion::Parts { one, other, .. }, ClaimKind::Apart) => {
+                let [one, other] = two_parts(measured, [one, other])?;
+                let parts = [solid::read(&one.verts, &one.tris)?, solid::read(&other.verts, &other.tris)?];
+                Ok(solid::Read::Gap { gap: numbers[0].to_bits(), parts: parts.map(|part| reads::all(&part)) })
+            }
+            (ClaimRegion::Volume { .. }, ClaimKind::Weighs) => {
+                counted_once(measured)?;
+                let [least, most] = solid::limits([numbers[0], numbers[1]])?;
+                Ok(solid::Read::Volume { least, most, is: mesh.volume6() })
+            }
+            (ClaimRegion::Parts { .. } | ClaimRegion::Volume { .. }, _) | (_, ClaimKind::Apart | ClaimKind::Weighs) => Err(NOT_A_PAIR.to_owned()),
+            (region, kind) => solid::read_by(mesh, kind, region, &numbers, stop),
+        }
+    };
+    claims.iter().map(|claim| named(&read(claim))).collect()
+}
+
 /// Check claims about triangles, as they are. `number` says what one of a region's numbers comes to.
 pub(crate) fn check_solid(
     measured: &Measured,
@@ -192,26 +246,17 @@ pub(crate) fn check_solid(
     number: impl Fn(&str) -> Option<f64>,
     stop: &Stop,
 ) -> Vec<CheckedClaim> {
-    let mesh = match &measured.fused {
-        Some(surface) => solid::read(&surface.verts, &surface.tris),
-        None => Err("The model has too much detail to be checked".to_owned()),
-    };
+    let mesh = whole_mesh(measured);
     let one = |claim: &Claim, pieces: &mut usize| {
         let mesh = mesh.as_ref().map_err(Clone::clone)?;
-        let known = |text: &String| number(text).ok_or_else(|| unknown(text));
-        let numbers = claim.region.numbers().iter().map(known).collect::<Result<Vec<_>, _>>()?;
-        if numbers.len() != claim.region.count() {
-            return Err("A point needs three numbers".to_owned());
-        }
+        let numbers = known_numbers(claim, &number)?;
         match (&claim.region, claim.kind) {
             (ClaimRegion::Parts { one, other, .. }, ClaimKind::Apart) => {
                 let [one, other] = two_parts(measured, [one, other])?;
                 between::decide(solid::read(&one.verts, &one.tris)?, solid::read(&other.verts, &other.tris)?, numbers[0], stop, pieces)
             }
             (ClaimRegion::Volume { .. }, ClaimKind::Weighs) => {
-                if !measured.clashes.is_empty() || measured.passed_over > 0 {
-                    return Err("Some of its parts are in the same place, or may be, and that would be counted twice".to_owned());
-                }
+                counted_once(measured)?;
                 *pieces += mesh.faces.len();
                 solid::weigh(mesh, [numbers[0], numbers[1]])
             }

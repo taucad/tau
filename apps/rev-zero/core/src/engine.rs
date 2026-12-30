@@ -716,16 +716,7 @@ impl Engine {
             let input =
                 Input { path: &project.entry, files: &files, overrides: &overrides, planner: &self.planner };
             let kernel = self.planner.kernel(&project.entry)?;
-            let controls = if everywhere { kernel.controls(&input)? } else { Vec::new() };
-            let sliders: Vec<Slider> = controls
-                .into_iter()
-                .filter_map(|control| match control.control {
-                    ParameterControl::Slider { min, max, step } => {
-                        Some(Slider { name: control.name, from: min, to: max, step })
-                    }
-                    _ => None,
-                })
-                .collect();
+            let sliders = if everywhere { sliders(kernel.controls(&input)?) } else { Vec::new() };
             let mut checked = kernel.check(&input, &claims, &sliders, claims::MOST_WORK, &self.stop)?;
             // As they stand now, for whoever reads the answer.
             let controls = kernel.controls(&input)?;
@@ -734,6 +725,31 @@ impl Engine {
                 one.numbers = numbers.into_iter().collect::<Option<_>>().unwrap_or_default();
             }
             Ok(checked)
+        })
+    }
+
+    /// For each claim a name, 16 bytes, for all that [`Engine::check_claims`] would read of the model for it. An answer that was
+    /// found under a name is true of every model that gives the claim this name, so it need not be checked again. A claim
+    /// about a region reads only what reaches the region.
+    pub fn name_claims(
+        &self,
+        source: String,
+        overrides: Vec<ParameterOverride>,
+        claims: Vec<Claim>,
+        everywhere: bool,
+    ) -> Result<Vec<Vec<u8>>, EngineError> {
+        let project = self.snapshot(&source);
+        on_deep_stack(|| {
+            self.stop.check()?;
+            let files = Recorder::new(&(Arc::new(project.files) as Arc<dyn Files>));
+            let input =
+                Input { path: &project.entry, files: &files, overrides: &overrides, planner: &self.planner };
+            let kernel = self.planner.kernel(&project.entry)?;
+            let sliders = if everywhere { sliders(kernel.controls(&input)?) } else { Vec::new() };
+            let names = kernel.name_claims(&input, &claims, &sliders, &self.stop)?;
+            // One that was stopped half-way is no name of what is there.
+            self.stop.check()?;
+            Ok(names.into_iter().map(|name| name.0.to_vec()).collect())
         })
     }
 
@@ -777,6 +793,14 @@ impl Engine {
         *self.lock() = State::default();
         self.planner.clear();
     }
+}
+
+fn sliders(controls: Vec<Parameter>) -> Vec<Slider> {
+    let slider = |control: Parameter| match control.control {
+        ParameterControl::Slider { min, max, step } => Some(Slider { name: control.name, from: min, to: max, step }),
+        _ => None,
+    };
+    controls.into_iter().filter_map(slider).collect()
 }
 
 /// The parameters the source declares, in order.

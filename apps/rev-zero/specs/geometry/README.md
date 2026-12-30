@@ -113,10 +113,25 @@ Any model of the app is triangles in the end. These files say what may be claime
 
 `Cases.lean`, `SettingCases.lean` and `ShapeCases.lean` hold a true case for each check that is accepted, beside a false one that is refused. Most of the false ones are proved false; the others are refused outright, such as a length added to an angle or a mesh with a hole in it.
 
+## What a claim reads
+
+`Reads.lean` says what a claim about a region depends on, so that its answer can be kept when something else is changed. Read `Mesh.reads` and `Mesh.outside`, which are what a name is made of.
+
+| Theorem                    | In plain words                                                                                                     |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `reads_sound`              | Two meshes that read the same for a box, a rod or a ball hold the same points of it, whatever they are elsewhere   |
+| `reads_wall`               | The same for the wall round a hole, whatever is in the hole                                                        |
+| `change_seen`              | When a point of the region is material before and not after, or the other way round, what is read differs          |
+| `free_stays`, `full_stays` | What was proved free or full of the one is so of the other                                                         |
+| `outside_same`             | Two meshes with the same triangles outside a region are both within it, or neither is                              |
+| `inside_is_not_enough`     | The same triangles reach the region and the point is inside both, and yet they differ: so the count has to be read |
+
+That two different things that are read never get one name is not proved. A name has 128 bits, and it is assumed.
+
 ## What is assumed or not proved
 
 - **A proof about a formula is about the formula.** Nothing here says yet that a mesh stands for its formula. `Represents` says what that means, and a check of real meshes has to show it.
-- **The check that ships is Rust, and it is compared, not proved.** It follows `Kind.check` and, for triangles, `Mesh.freeAt`, `fullAt`, `wallAt`, `withinAt` and `gapAt`, and both answer the same made-up questions alike. Kani proves that its numbers are wide enough.
+- **The check that ships is Rust, and it is compared, not proved.** It follows `Kind.check` and, for triangles, `Mesh.freeAt`, `fullAt`, `wallAt`, `withinAt`, `gapAt`, `reads`, `ring` and `outside`, and both answer the same made-up questions alike. Kani proves that its numbers are wide enough.
 - **A claim about triangles is about the triangles**, taken to 2⁻¹⁸ mm. Whether they are the shape that was meant is the business of `Represents`.
 - **`check` for `E` has no counterpart in the app.** The app checks claims with `Kind.check`.
 - **A check of units does not see a wrong meaning**: a radius for a diameter passes. An author's formula is only as good as `agrees` says.

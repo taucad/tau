@@ -1,0 +1,24 @@
+{
+  "study": 1,
+  "name": "Somebody sits on it",
+  "of": "Column",
+  "kind": "buckling",
+  "held": [
+    {
+      "how": "fixed",
+      "on": "Base"
+    }
+  ],
+  "loads": {
+    "person": {
+      "what": "push",
+      "on": "Top",
+      "amount": [0, 0, -800]
+    }
+  },
+  "expect": {
+    "buckles": {
+      "above": 3
+    }
+  }
+}

@@ -680,7 +680,7 @@ impl OnGrid<'_> {
             off: is_proved.then(|| found.iter().map(|found| found.share_off).try_fold(0.0_f64, |most, off| Some(most.max(off?)))).flatten(),
             steps: found.iter().map(|found| found.warm.steps).max().unwrap_or(0),
         };
-        StudyOutcome { study, findings, fields, longest: self.longest(), check, assumed }
+        StudyOutcome { study, findings, fields, longest: self.longest(), check, found: vec![], assumed }
     }
 
     fn field(&self, ready: &Ready, found: &Found, drawn: &[Drawn]) -> StudyField {

@@ -23,6 +23,9 @@ struct CheckFindings: View {
                     } footer: {
                         Text("An estimate worked out on this device. It does not replace a test of the real thing.")
                     }
+                    if !outcome.found.isEmpty {
+                        Section { ForEach(outcome.found, id: \.self) { Text($0).styled(.words) } }
+                    }
                     if !outcome.assumed.isEmpty {
                         Section("Assumed") { ForEach(outcome.assumed, id: \.self) { Text($0).styled(.words) } }
                     }
@@ -128,7 +131,7 @@ extension CheckOutcome {
                 limit: finding.limitWords.map { $0.prefix(1).uppercased() + $0.dropFirst() }, verdict: finding.verdict
             )
         }
-        let words = checkReport(numbers: numbers, assumed: assumed, pictures: pictures.map { ReportPicture(file: $0.file.lastPathComponent, caption: $0.caption) })
+        let words = checkReport(numbers: numbers, found: found, assumed: assumed, pictures: pictures.map { ReportPicture(file: $0.file.lastPathComponent, caption: $0.caption) })
         return ReportDraft(title: reportCaption(words: name), words: words, pictures: try pictures.map { .init(name: $0.file.lastPathComponent, data: try Data(contentsOf: $0.file)) })
     }
 }

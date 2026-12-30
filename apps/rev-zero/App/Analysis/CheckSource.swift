@@ -12,6 +12,8 @@ nonisolated struct CheckOutcome: Sendable {
     /// The parts' meshes as they were looked at, by `meshKey`: with points close enough together for colours and bending.
     /// One that is missing was looked at as the scene has it.
     var meshes: [UInt64: GPUMesh] = [:]
+    /// What came out that no number says, such as that it breaks, a sentence each.
+    var found: [String] = []
     /// What had to be taken for granted, a sentence each.
     var assumed: [String]
 }
@@ -113,6 +115,7 @@ nonisolated extension CheckOutcome {
     init(_ outcome: StudyOutcome, name: String, of scene: ModelScene, looked: [Int]) {
         let instances = scene.build.instances
         self.name = name
+        found = outcome.found
         assumed = outcome.assumed
         findings = outcome.findings.map(CheckFinding.init)
         fields = outcome.fields.map { CheckField($0, instances: instances, looked: looked) }

@@ -261,6 +261,65 @@ theorem last_point (n : Nat) (elements : List Element) (there : ∀ e ∈ elemen
   rw [sumTo_zero n _ balanced] at h
   grind
 
+/-! ## How far off a resistance and a loss can be
+
+The check of an answer says for each place at a voltage how far off the current into it can be, when one place is at 1 V. Volts
+count from the lowest, so none is below 0. -/
+
+/-- A mix of numbers is off by no more than the same mix of what each can be off. Used for `Terminals::into_off`, and once
+more for the watts, which are volts times amperes, added. -/
+theorem mix_off {C : Type} (places : List C) (volts found exact off : C → Rat) (hv : ∀ c, 0 ≤ volts c)
+    (h1 : ∀ c, exact c ≤ found c + off c) (h2 : ∀ c, found c ≤ exact c + off c) :
+    total places (fun c => volts c * exact c) ≤ total places (fun c => volts c * found c) + total places (fun c => volts c * off c) ∧
+    total places (fun c => volts c * found c) ≤ total places (fun c => volts c * exact c) + total places (fun c => volts c * off c) := by
+  induction places with
+  | nil => simp only [total, List.map_nil, List.sum_nil]; constructor <;> grind
+  | cons c rest ih =>
+    have a := Rat.mul_le_mul_of_nonneg_left (h1 c) (hv c)
+    have b := Rat.mul_le_mul_of_nonneg_left (h2 c) (hv c)
+    rw [Rat.mul_add] at a b
+    simp only [total, List.map_cons, List.sum_cons] at *
+    constructor <;> grind
+
+/-- What passes at 1 V is off by a share `p` of itself. Then the resistance, which is one over it, is off by a share `q` with
+`q * (1 - p) = p`, both up and down. The watts of a given current go with the resistance. -/
+theorem turned_off {g g' r r' p q : Rat} (hr : 0 < r) (hr' : 0 < r') (one : r * g = 1) (one' : r' * g' = 1)
+    (hp : 0 ≤ p) (hp1 : p < 1) (hq : q * (1 - p) = p) (low : (1 - p) * g ≤ g') (high : g' ≤ (1 + p) * g) :
+    r' ≤ r * (1 + q) ∧ r * (1 - q) ≤ r' := by
+  have a := Rat.mul_le_mul_of_nonneg_left low (Rat.le_of_lt (Rat.mul_pos hr hr'))
+  have b := Rat.mul_le_mul_of_nonneg_left high (Rat.le_of_lt (Rat.mul_pos hr hr'))
+  have a' : r' * (1 - p) ≤ r := by
+    have e1 : r * r' * ((1 - p) * g) = r' * (1 - p) * (r * g) := by grind
+    have e2 : r * r' * g' = r * (r' * g') := by grind
+    rw [e1, e2, one, one'] at a; grind
+  have b' : r ≤ r' * (1 + p) := by
+    have e1 : r * r' * ((1 + p) * g) = r' * (1 + p) * (r * g) := by grind
+    have e2 : r * r' * g' = r * (r' * g') := by grind
+    rw [e1, e2, one, one'] at b; grind
+  have hq0 : 0 ≤ q := by
+    rcases @Rat.le_total 0 q with h | h
+    · exact h
+    · have s := Rat.mul_le_mul_of_nonneg_right h (show (0 : Rat) ≤ 1 - p by grind)
+      rw [hq, Rat.zero_mul] at s
+      have p0 : p = 0 := by grind
+      subst p0; grind
+  have pq : 0 ≤ p * q := Rat.mul_nonneg hp hq0
+  constructor
+  · have s := Rat.mul_le_mul_of_nonneg_right a' (show (0 : Rat) ≤ 1 + q by grind)
+    have e : r' * (1 - p) * (1 + q) = r' := by
+      have : r' * (1 - p) * (1 + q) = r' * (1 - p + q * (1 - p)) := by grind
+      rw [this, hq]; grind
+    rw [e] at s; exact s
+  · have e : q - p = p * q := by grind
+    have s := Rat.mul_nonneg hq0 (Rat.le_of_lt hr)
+    rcases @Rat.le_total q 1 with h | h
+    · have m := Rat.mul_le_mul_of_nonneg_right b' (show (0 : Rat) ≤ 1 - q by grind)
+      have x : r' * (1 + p) * (1 - q) = r' - r' * (2 * (p * q)) := by grind
+      have y := Rat.mul_nonneg (Rat.le_of_lt hr') pq
+      rw [x] at m; grind
+    · have m := Rat.mul_nonneg (Rat.le_of_lt hr) (show (0 : Rat) ≤ q - 1 by grind)
+      grind
+
 end Electric
 
 #print axioms Electric.inv_pos'
@@ -281,3 +340,5 @@ end Electric
 #print axioms Electric.taken_by
 #print axioms Electric.all_is_paid
 #print axioms Electric.last_point
+#print axioms Electric.mix_off
+#print axioms Electric.turned_off

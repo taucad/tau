@@ -6,9 +6,12 @@
 //! [`keep`] finds what has to be solved for it and what is there already.
 
 mod desk;
+mod electric;
 mod equation;
 mod flow;
 mod heat;
+mod solid;
+mod strength;
 mod json;
 mod keep;
 mod law;
@@ -17,6 +20,7 @@ mod model;
 mod names;
 mod on_grid;
 mod outcome;
+mod ring;
 mod rules;
 mod script;
 mod seepage;
@@ -26,8 +30,10 @@ mod words;
 use std::fmt;
 
 pub use desk::*;
+pub use electric::*;
 pub use flow::StudyFlow;
 pub use heat::*;
+pub use strength::*;
 pub use json::{study_from_json, study_schema, study_to_json};
 pub(crate) use keep::Namer;
 pub use keep::*;
@@ -36,6 +42,7 @@ pub use layer::{study_from_usd, study_to_usd};
 pub use model::*;
 pub use on_grid::*;
 pub use outcome::*;
+pub use ring::*;
 pub use script::*;
 pub(crate) use stand::question_name;
 pub use words::*;

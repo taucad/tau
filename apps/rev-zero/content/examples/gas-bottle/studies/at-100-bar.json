@@ -1,0 +1,26 @@
+{
+  "study": 1,
+  "name": "At 100 bar",
+  "of": "Bottle",
+  "kind": "strength",
+  "held": [
+    {
+      "how": "fixed",
+      "on": {
+        "side": "bottom"
+      }
+    }
+  ],
+  "loads": {
+    "gas": {
+      "what": "pressure",
+      "on": "Gas",
+      "amount": 10
+    }
+  },
+  "expect": {
+    "safety": {
+      "above": 2
+    }
+  }
+}

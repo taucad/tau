@@ -185,7 +185,7 @@ fn main() -> Result<(), Error> {
     study.of = None;
     let found = StudyFinding { name: what, mix: None, value: 60.0, unit: StudyUnit::Celsius, off: StudyOff { solver: Some(0.01), grid: Some(0.04) }, range: None, at: None, limit: None };
     let check = StudyCheck { imbalance: 0.0, residual: 0.0, off: None, steps: 1 };
-    let outcome = StudyOutcome { study: 1, findings: vec![found], longest: 1.0, fields: vec![], check, assumed: vec![] };
+    let outcome = StudyOutcome { study: 1, findings: vec![found], longest: 1.0, fields: vec![], check, found: vec![], assumed: vec![] };
     record.keep("studies/heat-sink.json", vec![7; 16], study_result(&outcome, 1, 900))?;
     for (value, state) in [(70.0, TestState::Passed), (61.0, TestState::Unclear), (50.0, TestState::Failed)] {
         study.expect[0].value = value;

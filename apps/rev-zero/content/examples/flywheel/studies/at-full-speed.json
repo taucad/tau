@@ -1,0 +1,24 @@
+{
+  "study": 1,
+  "name": "At full speed",
+  "kind": "strength",
+  "held": [
+    {
+      "how": "fixed",
+      "on": {
+        "side": "bottom"
+      }
+    }
+  ],
+  "loads": {
+    "turning": {
+      "what": "spin",
+      "amount": [0, 0, 12000]
+    }
+  },
+  "expect": {
+    "safety": {
+      "above": 2
+    }
+  }
+}

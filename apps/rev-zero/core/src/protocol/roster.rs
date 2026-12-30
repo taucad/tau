@@ -1,0 +1,113 @@
+//! What one session can know and say of another: where it stands in the project, who may write to it, which words of the
+//! person's go on to it, and the one line that says what it does.
+
+use crate::protocol::{Outcome, Phase, SessionSeat, ThreadState, thread_state};
+
+/// Whether a session is listed under another one. `of` is that one's number, and 0 is the project's own conversation, which
+/// also has those whose starter is gone for good.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn session_under(id: u32, starter: u32, is_starter_here: bool, of: u32) -> bool {
+    id != 0 && if starter == 0 || is_starter_here { of == starter } else { of == 0 }
+}
+
+/// How a session stands to the one that wants to write to it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub enum Kinship {
+    Itself,
+    /// The writer started it.
+    Below,
+    /// Both were started by the same one.
+    Beside,
+}
+
+/// Whether an agent can write to a session, besides the one that started it. A worker that has finished (`is_aside`) is
+/// started again for that, so it is out of reach for a writer that may not start one (`starts_again`).
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn session_in_reach(kinship: Kinship, are_threads: bool, is_thread: bool, is_aside: bool, starts_again: bool) -> bool {
+    match kinship {
+        Kinship::Itself => false,
+        Kinship::Below => is_thread || !is_aside || starts_again,
+        Kinship::Beside => are_threads && is_thread,
+    }
+}
+
+/// How many messages of the person's go on at once.
+pub const MOST_PASSED_ON: u32 = 5;
+
+/// How many of the person's newest messages an agent passes on, of those it asked for.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn passed_on(asked: i64) -> u32 {
+    asked.clamp(1, i64::from(MOST_PASSED_ON)) as u32
+}
+
+/// Whether a message can be passed on as the person's. `by_agent`: an agent wrote it to another. `is_question`: it stands for
+/// a question of a session. `stays_here`: it was said to a model on this device.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn is_persons_to_pass(by_person: bool, by_agent: bool, is_question: bool, stays_here: bool) -> bool {
+    by_person && !by_agent && !is_question && !stays_here
+}
+
+/// What the line about a session says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+pub enum SessionSays {
+    /// The question it waits with.
+    Question,
+    /// Who has its question.
+    AskedOther,
+    /// The whole of its last answer, which asks the person something.
+    LastWords,
+    WaitsOnPerson,
+    Flawed,
+    GaveUp,
+    NoAnswer,
+    Declined,
+    Stopped,
+    /// How its last answer begins.
+    FirstLine,
+    Done,
+    Paused,
+    /// For which others it waits.
+    WaitsForOthers,
+    TriesAgain,
+    /// What it does at this moment.
+    Progress,
+}
+
+/// `question` is whether the person has the question it waits with, if it waits with one. `is_moving` is false while the
+/// whole project stands still. `has_answer`: it has said something.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn session_says(is_thread: bool, seat: SessionSeat, question: Option<bool>, is_moving: bool, has_answer: bool) -> SessionSays {
+    let state = thread_state(is_thread, seat, question == Some(false));
+    if state == ThreadState::Working {
+        return match seat {
+            _ if !is_moving => SessionSays::Paused,
+            SessionSeat::Taken { phase: Phase::Waiting, .. } => SessionSays::WaitsForOthers,
+            SessionSeat::Taken { phase: Phase::Backoff, .. } => SessionSays::TriesAgain,
+            _ => SessionSays::Progress,
+        };
+    }
+    match question {
+        Some(true) => return SessionSays::Question,
+        Some(false) => return SessionSays::AskedOther,
+        None => {}
+    }
+    if state == ThreadState::WaitingOnYou {
+        return if has_answer { SessionSays::LastWords } else { SessionSays::WaitsOnPerson };
+    }
+    let outcome = match seat {
+        SessionSeat::Taken { outcome, .. } | SessionSeat::Left { outcome, .. } => outcome,
+        SessionSeat::Unknown => Outcome::Done,
+    };
+    match outcome {
+        Outcome::Flawed => SessionSays::Flawed,
+        Outcome::GaveUp => SessionSays::GaveUp,
+        Outcome::Failed => SessionSays::NoAnswer,
+        Outcome::Declined => SessionSays::Declined,
+        Outcome::Stopped => SessionSays::Stopped,
+        Outcome::Done | Outcome::Asked if has_answer => SessionSays::FirstLine,
+        Outcome::Done | Outcome::Asked => SessionSays::Done,
+    }
+}

@@ -1,4 +1,5 @@
 import Foundation
+import RevZeroCore
 
 /// What one agent can know of the others: who there is to write to, how far each is and what was said in it. So work goes to
 /// the session that had it, and no second one is started for it.

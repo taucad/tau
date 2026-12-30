@@ -102,6 +102,8 @@ targets:
         excludes:
           - AGENTS.md
           - RevZero.entitlements
+          # The phone's. Copied in as a file, it reads as a second app inside this one, and Apple refuses that.
+          - Resources/Info.plist
           - AR/**
           - App/Demo*.swift
           - App/DemoCheck.bin

@@ -3,9 +3,10 @@ import RevZeroCore
 import UIKit
 import simd
 
-/// Trials for CI to photograph. `--demo trial`, `trial-pulled` and `trial-stopped` run them.
+/// Trials for CI to photograph. `--demo trial`, `trial-pulled`, `trial-stopped` and `trial-asked` run them.
 enum DemoTrial {
     static func run(_ view: String, in app: AppModel) async throws {
+        if view == "trial-asked" { return try await ask(in: app) }
         // The arm stays as somebody leaves it, and the lid of the box falls shut.
         guard let example = Example.with(id: view == "trial-stopped" ? "keepsake-box" : "robot-arm") else { return }
         try await app.open(example)
@@ -16,6 +17,9 @@ enum DemoTrial {
         guard let document = app.document, let canvas = canvas() else { throw AppError.noExample }
         let desk = document.trial
         switch view {
+        // Where gravity is turned on.
+        case "trial-menu":
+            try await DemoHold.run(on: "title")
         case "trial-pulled":
             desk.start()
             try await reaches(.running, desk)
@@ -51,7 +55,89 @@ enum DemoTrial {
             await document.settled()
             print("trial: kept as one step: \(isKept), one undo: \(document.project.overrides == before)") // lint: allow read by CI
             try await repeats(desk)
-        default: break
+        default:
+            app.perform(.gravity)
+            try await reaches(.running, desk)
+            print("trial: turned on from a menu") // lint: allow read by CI
+        }
+        print("demo ready: \(view)") // lint: allow read by CI
+    }
+
+    /// A stand that leans back, on a foot as deep as is said.
+    private static func stand(depth: Int) -> String {
+        "color(\"#2f6fb5\") {\n  translate([-40, -40, 0]) cube([80, \(depth), 6]);\n  translate([-40, -40, 0]) cube([80, 6, 16]);\n  translate([0, -16, 6]) rotate([-20, 0, 0]) translate([-40, 0, -4]) cube([80, 6, 90]);\n}"
+    }
+
+    /// What the assistant does with a stand for a phone: the first one falls over, and the longer one holds it.
+    private static func ask(in app: AppModel) async throws {
+        try await app.create(named: "Phone stand")
+        guard let document = app.document else { return }
+        document.write(stand(depth: 34))
+        await document.settled()
+        _ = await app.go(to: .model)
+        var work = TurnWork(base: document.revision)
+        let phone: JSONValue = ["real_thing": "phone-6-1", "turned": [70, 0, 0], "at": [0, -23, 7]]
+        func call(_ what: String, _ input: JSONValue) async throws {
+            let result = await app.run(ToolCall(id: "demo", name: AgentTool.tryModel.rawValue, input: input), work: &work, in: app.agent)
+            for (number, line) in result.text.split(separator: "\n").enumerated() {
+                print(number == 0 ? "asked: \(what): \(result.failed ? "failed, " : "")\(line)" : "asked:   \(line)") // lint: allow read by CI
+            }
+            try result.image?.write(to: .documentsDirectory.appending(path: "asked-\(what.replacing(" ", with: "-")).jpg"))
+        }
+        let revision = document.revision
+        try await call("short", ["kind": "stand", "with": [phone], "expecting": "The phone stays on it."])
+        print("asked: nothing changed: \(document.revision == revision && document.items.count == 1 && !document.trial.isOn)") // lint: allow read by CI
+        document.write(stand(depth: 90))
+        await document.settled()
+        try await call("longer", ["kind": "stand", "with": [phone], "expecting": "The phone stays on it."])
+        try await call("leaning", ["kind": "tilt", "towards": "front", "with": [phone], "expecting": "It holds to 15°."])
+        try await call("pulled", ["kind": "pull", "part": "Phone, 6.1 inch", "towards": "up", "most": 5, "with": [phone], "expecting": "It comes off at the phone's weight."])
+        try await call("a wrong name", ["kind": "pull", "part": "Lid", "expecting": ""])
+        try await Task.sleep(for: .seconds(1))
+        print("demo ready: trial-asked") // lint: allow read by CI
+    }
+
+    /// A phone over its stand, on the simulator's table. It falls onto the stand, and a finger lifts it off again.
+    static func inRoom(_ view: String, in app: AppModel) async throws {
+        try await app.create(named: "Phone stand")
+        guard let document = app.document, let phone = RealThing.with(id: "phone-6-1") else { return }
+        document.write(stand(depth: 90))
+        await document.settled()
+        _ = await document.add(phone)
+        await document.settled()
+        guard let item = document.items.last, document.items.count == 2 else { throw AppError.noExample }
+        // Leaning back by 20°, 13 mm over the foot.
+        let (along, up) = (cos(70 * Double.pi / 180), sin(70 * Double.pi / 180))
+        _ = await document.change(item, [.place(rows: [1, 0, 0, 0, 0, along, -up, 10.6, 0, up, along, 87.6])])
+        await document.settled()
+        guard try await Demo.enterRoom(in: app), let visit = RoomVisit.newest, let camera = visit.camera else { return }
+        let desk = document.trial, room = visit.room
+        try await until { room.isPlaced && !visit.needsViewer }
+        // It is on its way down to the table.
+        try await Task.sleep(for: .seconds(1))
+        func height() -> Float { room.trial.places?.last.map { ($0 * SIMD4(0, 0, 0, 1)).z } ?? 0 }
+        desk.start()
+        try await reaches(.running, desk)
+        try await until { room.trial.isOn }
+        let before = height()
+        try await reaches(.resting, desk)
+        let after = height()
+        print("room-tried: the phone came down by \(Int((before - after).rounded())) mm and rests on its stand: \((5...25).contains(before - after))") // lint: allow read by CI
+        if view == "room-tried-pulled" {
+            let middle = camera.middle
+            let points = stride(from: -240.0, to: 160, by: 10).flatMap { y in stride(from: -120.0, to: 120, by: 15).map { CGPoint(x: middle.x + $0, y: middle.y + y) } }
+            guard let start = points.first(where: { room.take(at: $0, with: camera) }) else { throw AppError.noExample }
+            let foot = room.foot
+            for step in 0..<20 {
+                room.trial.pull(to: CGPoint(x: start.x, y: start.y - CGFloat(step) * 4))
+                try await Task.sleep(for: .milliseconds(16))
+            }
+            try await until { desk.pull?.force != nil }
+            try await Task.sleep(for: .seconds(1))
+            print("room-tried: a finger lifts it: \(desk.state.isHeld && height() > after + 5), and the model stands where it stood: \(room.foot == foot)") // lint: allow read by CI
+        } else {
+            // Light and shadow follow what came to rest.
+            try await Task.sleep(for: .seconds(1))
         }
         print("demo ready: \(view)") // lint: allow read by CI
     }

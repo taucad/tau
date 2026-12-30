@@ -2,6 +2,8 @@
 //!
 //! What may happen when is decided by [`crate::protocol::trial`]. This does the work of one run and ends with it.
 
+mod attempt;
+
 use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -17,6 +19,8 @@ use crate::scene_host::{SceneItemChange, SceneTrait, SceneValue};
 use crate::source::{Parameter, ParameterControl, ParameterOverride};
 use crate::usd;
 use crate::world::{Breaks, Hold, Kind, MILLIMETRE, Motion, Pair, Pose, World, mjcf};
+
+pub use attempt::*;
 
 /// For so many seconds nothing may have gone anywhere before it counts as still. A thing on the point of falling over is
 /// slow.
@@ -125,8 +129,9 @@ struct Thing {
     /// Bodies that should have gone where the base went.
     others: Vec<usize>,
     joints: Vec<Slider>,
-    /// Which of the world's ties are its own.
+    /// Which of the world's ties and bodies are its own.
     ties: Range<usize>,
+    bodies: Range<usize>,
 }
 
 /// A joint that has a value of its own in the scene.
@@ -311,6 +316,8 @@ struct Reader<'a> {
     parts: Vec<Drawn>,
     things: Vec<Thing>,
     needs_floor: bool,
+    /// What is wrong with the physics in the files, in sentences.
+    problems: Vec<String>,
 }
 
 /// An item as its files have it.
@@ -353,7 +360,39 @@ impl<'a> Read<'a> {
     }
 }
 
-impl Reader<'_> {
+fn project(files: &[ProjectFile]) -> Arc<dyn Files> {
+    let mut project = ProjectFiles::default();
+    for file in files {
+        if let Some(bytes) = &file.bytes {
+            project.set(&file.path, bytes);
+        }
+    }
+    Arc::new(project)
+}
+
+impl<'a> Reader<'a> {
+    /// All that is drawn, in one world under one floor.
+    fn read(files: Arc<dyn Files>, things: &[TrialThing], instances: &'a [Instance]) -> Result<Self, EngineError> {
+        let mut reader = Self {
+            planner: planner(),
+            files,
+            instances,
+            world: World::default(),
+            parts: Vec::new(),
+            things: Vec::new(),
+            needs_floor: false,
+            problems: Vec::new(),
+        };
+        reader.all(things)?;
+        if reader.world.bodies.is_empty() {
+            return Err(wrong("There is nothing solid here to try"));
+        }
+        if reader.needs_floor {
+            reader.world.floor = crate::world::floor(&reader.world);
+        }
+        Ok(reader)
+    }
+
     fn all(&mut self, things: &[TrialThing]) -> Result<(), EngineError> {
         let recorder = Recorder::new(&self.files);
         let (mut left, mut trouble) = (Vec::new(), None);
@@ -377,7 +416,8 @@ impl Reader<'_> {
 
     fn thing(&mut self, read: &Read<'_>, found: &[(Option<usize>, Matrix)], recorder: &Recorder) -> Result<(), EngineError> {
         let Read { thing, stands, .. } = *read;
-        let (one, _) = usd::world(&self.planner, &self.files, &thing.model, &thing.values, &Stop::default())?;
+        let (one, problems) = usd::world(&self.planner, &self.files, &thing.model, &thing.values, &Stop::default())?;
+        self.problems.extend(problems);
         let place = Pose::of(&read.shift).0;
         let first = self.world.bodies.len();
         let mut owner = HashMap::new();
@@ -414,6 +454,7 @@ impl Reader<'_> {
             others: roots.into_iter().map(|body| body + first).collect(),
             joints,
             ties: self.world.ties.len()..self.world.ties.len() + one.ties.len(),
+            bodies: first..first + one.bodies.len(),
         });
         self.needs_floor |= one.floor.is_some();
         let prefix = if self.things.len() == 1 { String::new() } else { format!("/Item{}", self.things.len()) };
@@ -427,30 +468,10 @@ impl TrialRun {
     /// Read what is drawn and stand it up. `instances` are all parts of the drawing.
     #[uniffi::constructor]
     pub fn new(files: Vec<ProjectFile>, things: Vec<TrialThing>, instances: Vec<Instance>) -> Result<Self, EngineError> {
-        let mut project = ProjectFiles::default();
-        for file in &files {
-            if let Some(bytes) = &file.bytes {
-                project.set(&file.path, bytes);
-            }
-        }
+        let files = project(&files);
         on_deep_stack(move || {
-            let mut reader = Reader {
-                planner: planner(),
-                files: Arc::new(project),
-                instances: &instances,
-                world: World::default(),
-                parts: Vec::new(),
-                things: Vec::new(),
-                needs_floor: false,
-            };
-            reader.all(&things)?;
-            if reader.world.bodies.is_empty() {
-                return Err(wrong("There is nothing solid here to try"));
-            }
-            if reader.needs_floor {
-                reader.world.floor = crate::world::floor(&reader.world);
-            }
-            Self::of(reader.world, reader.parts, reader.things)
+            let read = Reader::read(files, &things, &instances)?;
+            Self::of(&read.world, read.parts, read.things)
         })
     }
 
@@ -482,20 +503,20 @@ impl TrialRun {
 }
 
 impl TrialRun {
-    fn of(world: World, parts: Vec<Drawn>, things: Vec<Thing>) -> Result<Self, EngineError> {
-        let written = mjcf(&world);
+    fn of(world: &World, parts: Vec<Drawn>, things: Vec<Thing>) -> Result<Self, EngineError> {
+        let written = mjcf(world);
         let simulation = Simulation::new(&physics::Mjcf { text: written.text, files: written.files, ties: written.ties })
             .map_err(|refusal| wrong(format!("This cannot be tried: {refusal}")))?;
         let mut known: HashMap<&str, usize> = HashMap::new();
         for (index, name) in simulation.bodies().iter().enumerate().skip(1) {
             known.insert(name, index);
         }
-        let bodies = world.bodies.iter().zip(strengths(&world)).map(|(body, most)| {
+        let bodies = world.bodies.iter().zip(strengths(world)).map(|(body, most)| {
             let index = *known.get(body.name.as_str()).ok_or_else(|| wrong(format!("“{}” is lost to the solver", body.name)))?;
             Ok(Moving { index, start: body.place, rested: body.place, most })
         });
         let bodies = bodies.collect::<Result<Vec<_>, EngineError>>()?;
-        let can_move = can_move(&world);
+        let can_move = can_move(world);
         let loose = parts.iter().map(|part| part.body.is_some_and(|body| can_move[body])).collect();
         let breaks = world.ties.iter().enumerate().filter_map(|(tie, one)| Some(Weak { tie, bears: one.breaks?, holds: true })).collect();
         let run = Run { simulation, frame: Frame::default(), parts, breaks, things, bodies, is_held: false, moved: 0.0 };

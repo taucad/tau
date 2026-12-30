@@ -67,7 +67,7 @@ theorem closed_cancels (m : Mesh) (h : m.closed = true) (g : Edge → Int) (a : 
 def P.sub (a b : P) : P := ⟨a.x - b.x, a.y - b.y, a.z - b.z⟩
 /-- Six times the volume of the corner that `a`, `b` and `c` make with the origin; below zero if they turn with the clock. -/
 def det (a b c : P) : Int := a.x*(b.y*c.z - b.z*c.y) - a.y*(b.x*c.z - b.z*c.x) + a.z*(b.x*c.y - b.y*c.x)
-/-- Six times the volume, added up from the point `o`. -/
+/-- Six times the volume, added up from the point `o`. That it is one: `mesh_volume` in `mathlib/RealInside.lean`. -/
 def Mesh.volume6 (m : Mesh) (o : P) : Int :=
   sumOf (fun f => det ((m.corner f.1).sub o) ((m.corner f.2.1).sub o) ((m.corner f.2.2).sub o)) m.faces
 /-- **The volume of a closed mesh does not depend on where one adds it up from.** Of an open one it does. -/

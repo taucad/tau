@@ -1,5 +1,7 @@
 //! Whether two parts keep their distance, step by step as `specs/geometry/Gap.lean` proves it. Every sum fits in 128 bits:
 //! `Geo.apart_fits`, `Geo.tight_fits`.
+//!
+//! Proved in `specs/geometry/Gap.lean`, and compared by the example `triangles`.
 
 use super::triangles::{FAR, Mesh, P, dot, sub};
 

@@ -41,8 +41,6 @@ struct AgentBar: View {
         case camera, photos, files
         /// All of the system's photos, with its search and its albums.
         case album
-        /// What the camera of the room sees now.
-        case room
     }
 
     var placeholder = "Ask for a change"
@@ -65,8 +63,6 @@ struct AgentBar: View {
     @State private var arriving = 0
     @State private var source: Source?
     @State private var chooser: Chooser?
-    /// Picked in a sheet, and opened when the sheet is gone.
-    @State private var next: Source?
     @FocusState private var isTyping: Bool
 
     /// What is written and not sent.
@@ -108,6 +104,7 @@ struct AgentBar: View {
                 send()
             }
             .onChange(of: app.document?.failure) { if $1 == nil { seenFailure = nil } }
+            .onChange(of: app.asked, initial: true) { if let act = app.asked, answer(act) { app.asked = nil } }
             // A request that began with a tap elsewhere, such as on a starter: the keyboard would hide what is being done.
             .onChange(of: app.agent.isWorking) { if $1, isMain, !isReady { isTyping = false } }
             // Something that was sent came back, to be changed or sent again.
@@ -157,6 +154,12 @@ struct AgentBar: View {
                 .transition(.scale(scale: 0.6).combined(with: .opacity))
             }
             card
+                // From the Finder, or from Files beside the app on an iPad.
+                .dropDestination(for: URL.self) { files, _ in
+                    guard room > 0, !isBusy else { return false }
+                    openFiles(.success(files))
+                    return true
+                }
         }
         .padding(.horizontal, isOpen ? 8 : Theme.pad)
         .bottomRow()
@@ -208,12 +211,9 @@ struct AgentBar: View {
     /// With everything that can open over it.
     private var presenting: some View {
         picking
-            .sheet(isPresented: isShowing(.model), onDismiss: { isTyping = true }) { ModelChooser(project: app.document?.id, recipient: recipient, done: closeChooser).environment(app) } // NATIVE
-            .sheet(isPresented: isShowing(.context), onDismiss: openNext) { // NATIVE
-                ContextSheet(canAdd: room > 0, pick: { next = $0; chooser = nil }, done: closeChooser)
-                    .environment(app)
-            }
+            .sheet(isPresented: modelsAsSheet, onDismiss: { isTyping = true }) { models } // NATIVE
             .fileImporter(isPresented: isShowing(.files), allowedContentTypes: [.image], allowsMultipleSelection: true, onCompletion: openFiles) // NATIVE
+            #if os(iOS)
             .fullScreenCover(isPresented: isShowing(.camera)) {
                 CameraPicker { photo in
                     source = nil
@@ -221,6 +221,7 @@ struct AgentBar: View {
                 }
                 .ignoresSafeArea()
             }
+            #endif
             // All of the question has to be read, and two lines would cut it.
             .alert(PermissionError.question, isPresented: Binding(get: { isMain && app.agent.needsPermission }, set: { _ in })) { // NATIVE
                 Button("Not now", role: .cancel) { app.agent.dismiss() }
@@ -231,6 +232,20 @@ struct AgentBar: View {
             } message: {
                 Text(permission)
             }
+    }
+
+    // MARK: - The models
+
+    private var models: some View { ModelChooser(project: app.document?.id, recipient: recipient, done: closeChooser).environment(app) }
+
+    /// At the button, or over the lower part of a screen that has no room for them there. The core decides.
+    private var isModelCard: Bool {
+        opensAs(what: .pages, width: UInt32(max(window.width, 0)), height: UInt32(max(window.height, 0)), hasWindows: Host.hasWindows) == .popover
+    }
+    private var modelCard: CardSize { pagesCard(height: UInt32(max(window.height, 0))) }
+    private var modelsAsSheet: Binding<Bool> { Binding(get: { chooser == .model && !isModelCard }, set: { if !$0, chooser == .model { chooser = nil } }) }
+    private var modelsAsCard: Binding<Bool> {
+        Binding(get: { chooser == .model && isModelCard }, set: { if !$0, chooser == .model { closeChooser() } })
     }
 
     /// What a yes to the question means.
@@ -257,7 +272,7 @@ struct AgentBar: View {
     /// The assistant's work does not close the card: more can be said while it goes on.
     private var isBusy: Bool { dictation != .idle || isTalking }
     /// A list or a picker takes the keyboard away and must not close the card beneath it.
-    private var isOpen: Bool { !isBusy && !app.agent.isPaused && (isTyping || source != nil || next != nil || chooser != nil || !pictures.isEmpty || arriving > 0) }
+    private var isOpen: Bool { !isBusy && !app.agent.isPaused && (isTyping || source != nil || chooser != nil || !pictures.isEmpty || arriving > 0) }
 
     /// What there is to say. At rest it takes the place of the hint, because a card above the bar would cover the model.
     private var note: AgentNote.Content? {
@@ -410,13 +425,14 @@ struct AgentBar: View {
 
     private var controls: some View {
         HStack(spacing: 0) {
-            addButton
+            addMenu
             // Over the words there is no room for them, and beside them both would be too small.
             if !pictures.isEmpty || arriving > 0, isLow { SmallPictureStrip(pictures: strip, arriving: arriving) }
             // They scroll where long names leave no room, so that one more never pushes the buttons at the end away.
             ScrollView(.horizontal) {
                 HStack(spacing: 0) {
                     pill(ModelScope(app: app, project: app.document?.id, recipient: recipient).title, label: "Model", opens: .model)
+                        .popover(isPresented: modelsAsCard) { models.environment(\.isCard, true).frame(width: CGFloat(modelCard.width), height: CGFloat(modelCard.height)) } // NATIVE
                     // Always there, because it decides more about a model than anything else that is picked here.
                     pill(app.design.title, label: "Design for", opens: .design)
                     // Automatic goes without saying.
@@ -438,16 +454,25 @@ struct AgentBar: View {
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 
+    /// What a menu or a key asks of the bar. False when it is for something else on the screen.
+    private func answer(_ act: Act) -> Bool {
+        switch act {
+        case .write: isTyping = true
+        case .photos: openPhotos()
+        case .files: source = .files
+        case .dictate: listen()
+        case .model: chooser = .model
+        case .kernel: chooser = .kernel
+        case .team: chooser = .team
+        default: return false
+        }
+        return true
+    }
+
     /// Back to the words, with the card still open.
     private func closeChooser() {
         chooser = nil
         isTyping = true
-    }
-
-    private func openNext() {
-        if next == nil { isTyping = true }
-        if next == .room { takeRoom() } else if next == .photos { openPhotos() } else { source = next }
-        next = nil
     }
 
     private func takeRoom() {
@@ -459,20 +484,7 @@ struct AgentBar: View {
         }
     }
 
-    @ViewBuilder private var addButton: some View {
-        if width == .regular {
-            Button { chooser = .context } label: { Chip(symbol: "plus") }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Add context")
-                .accessibilityShowsLargeContentViewer { Label("Add context", systemImage: "plus") }
-                .popover(isPresented: isShowing(.design)) { DesignChooser(done: closeChooser).environment(app) }
-                .popover(isPresented: isShowing(.kernel)) { KernelChooser(done: closeChooser).environment(app) }
-                .popover(isPresented: isShowing(.team)) { TeamChooser(done: closeChooser).environment(app) }
-        } else {
-            addMenu
-        }
-    }
-
+    /// The system's menu at the button, on every screen (`opens_as`).
     private var addMenu: some View {
         Menu { // NATIVE
             // In the room the camera is already at work, and what it sees is the picture.
@@ -621,7 +633,7 @@ struct AgentBar: View {
     private var room: Int { max(0, Attachment.limit - pictures.count - arriving) }
 
     private func openPhotos() {
-        if width == .regular || isLow {
+        if width == .regular || isLow || Host.hasPointer {
             source = .album
         } else if isInSheet {
             // The words are the same in the bar beneath, which takes over.

@@ -1,3 +1,4 @@
+import RevZeroCore
 import simd
 
 /// Where to look from, in words the assistant can use too.
@@ -19,6 +20,30 @@ nonisolated enum ViewDirection: String, CaseIterable, Codable, Sendable {
         case .top, .insideFromTop: (0, .pi / 2 - 0.001)
         case .bottom: (0, -.pi / 2 + 0.001)
         }
+    }
+
+    /// The same in whole hundredths of a degree, as the core counts them.
+    var aim: Aim {
+        let angles = angles
+        func hundredths(_ angle: Float) -> Int32 { Int32((angle * 18_000 / .pi).rounded()) }
+        // Straight down and up, which the angles miss by a hair, so that the camera knows which way is up.
+        let pitch: Int32 = switch self {
+        case .top, .insideFromTop: 9_000
+        case .bottom: -9_000
+        default: hundredths(angles.pitch)
+        }
+        return aimTurned(aim: Aim(yaw: hundredths(angles.yaw), pitch: pitch), right: 0, up: 0)
+    }
+
+    /// The same for the core, which works out where a camera goes.
+    var side: AimSide {
+        let axis: AimAxis? = switch self {
+        case .insideFromFront: .y
+        case .insideFromRight: .x
+        case .insideFromTop: .z
+        case .corner, .front, .back, .left, .right, .top, .bottom: nil
+        }
+        return AimSide(aim: aim, cut: axis)
     }
 
     /// Towards the viewer, for the views that cut the model open.
@@ -48,17 +73,105 @@ nonisolated enum ViewDirection: String, CaseIterable, Codable, Sendable {
     }
 }
 
-/// Where a picture was taken from, and of what: enough to show the same thing again in the viewer.
-nonisolated struct Vantage: Codable, Hashable, Sendable {
+/// Where a picture was taken from, and of what: enough to take it again, to go on from it and to show the same thing in the
+/// viewer.
+nonisolated struct Vantage: Hashable, Sendable {
     /// Of the scene.
     var version: String
-    var direction: ViewDirection
-    /// The box that filled the picture.
-    var low: SIMD3<Float>
-    var high: SIMD3<Float>
-
+    var aim: Aim
+    var target: SIMD3<Float>
+    /// Of the ball around the target that filled the picture.
+    var radius: Float
     /// Normal and offset of the plane whose far side is not drawn.
-    var cut: SIMD4<Float>? { direction.cut.map { SIMD4($0, dot($0, (low + high) / 2)) } }
+    var cut: SIMD4<Float>?
+    /// The part or the thing that the rest was faded for.
+    var focus: String?
+
+    init(version: String, direction: ViewDirection, low: SIMD3<Float>, high: SIMD3<Float>) {
+        self.version = version
+        aim = direction.aim
+        target = (low + high) / 2
+        radius = Self.radius(low, high)
+        cut = direction.cut.map { [target] in SIMD4($0, dot($0, target)) }
+    }
+}
+
+nonisolated extension Vantage {
+    /// What the core worked out for a version.
+    init(_ sight: AimSight, of version: String, focus: String?) {
+        (self.version, self.focus) = (version, focus)
+        aim = sight.aim
+        target = SIMD3(sight.target.x, sight.target.y, sight.target.z)
+        radius = sight.radius
+        cut = sight.cut.map { $0.side ? SIMD4($0.axis.unit, $0.at) : SIMD4(-$0.axis.unit, -$0.at) }
+    }
+
+    var sight: AimSight {
+        AimSight(aim: aim, target: AimPoint(target), radius: radius, cut: cut.map { cut in
+            let axis: AimAxis = abs(cut.x) > 0.5 ? .x : abs(cut.y) > 0.5 ? .y : .z
+            let isPositive = cut.x + cut.y + cut.z > 0
+            return AimCut(axis: axis, side: isPositive, at: isPositive ? cut.w : -cut.w)
+        })
+    }
+
+    /// How wide the picture is at its target, in millimetres.
+    var width: Float { 2 * Camera().facing(aim).framing(target: target, radius: radius, aspect: 1).distance * tan(Camera.fieldOfView / 2) }
+
+    /// The ball that a picture of this width shows whole.
+    static func radius(showing width: Double) -> Double { width / 2 * Double(cos(Camera.fieldOfView / 2) / Camera.room) }
+
+    static func radius(_ low: SIMD3<Float>, _ high: SIMD3<Float>) -> Float { max(length(high - low) / 2, 0.5) }
+
+    /// Where the camera is and which way the axes run in the picture, after the subject of a sentence.
+    var caption: String {
+        let side = ViewDirection.allCases.first { $0.cut == nil && $0.aim == aim }?.caption ?? aimWords(aim: aim)
+        return side + (sight.cut.map(aimCutWords) ?? "")
+    }
+}
+
+nonisolated extension AimPoint {
+    init(_ point: SIMD3<Float>) { self.init(x: point.x, y: point.y, z: point.z) }
+}
+
+nonisolated extension AimAxis {
+    var unit: SIMD3<Float> {
+        switch self {
+        case .x: [1, 0, 0]
+        case .y: [0, 1, 0]
+        case .z: [0, 0, 1]
+        }
+    }
+}
+
+nonisolated extension Vantage: Codable {
+    private enum CodingKeys: CodingKey { case version, yaw, pitch, target, radius, cut, focus, direction, low, high }
+
+    init(from decoder: any Decoder) throws {
+        let kept = try decoder.container(keyedBy: CodingKeys.self)
+        let version = try kept.decode(String.self, forKey: .version)
+        // Before a camera could be moved, a picture kept its side and what filled it.
+        self.init(
+            version: version, direction: try kept.decodeIfPresent(ViewDirection.self, forKey: .direction) ?? .corner,
+            low: try kept.decodeIfPresent(SIMD3<Float>.self, forKey: .low) ?? .zero, high: try kept.decodeIfPresent(SIMD3<Float>.self, forKey: .high) ?? .zero
+        )
+        guard let yaw = try kept.decodeIfPresent(Int32.self, forKey: .yaw) else { return }
+        aim = Aim(yaw: yaw, pitch: try kept.decode(Int32.self, forKey: .pitch))
+        target = try kept.decode(SIMD3<Float>.self, forKey: .target)
+        radius = try kept.decode(Float.self, forKey: .radius)
+        cut = try kept.decodeIfPresent(SIMD4<Float>.self, forKey: .cut)
+        focus = try kept.decodeIfPresent(String.self, forKey: .focus)
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var kept = encoder.container(keyedBy: CodingKeys.self)
+        try kept.encode(version, forKey: .version)
+        try kept.encode(aim.yaw, forKey: .yaw)
+        try kept.encode(aim.pitch, forKey: .pitch)
+        try kept.encode(target, forKey: .target)
+        try kept.encode(radius, forKey: .radius)
+        try kept.encodeIfPresent(cut, forKey: .cut)
+        try kept.encodeIfPresent(focus, forKey: .focus)
+    }
 }
 
 /// A turntable around a point, Z up, as OpenSCAD models are.
@@ -100,19 +213,33 @@ nonisolated struct Camera: Equatable, Sendable {
 
     /// Frame a box from the current direction, with room around it.
     func framing(low: SIMD3<Float>, high: SIMD3<Float>, aspect: Float) -> Camera {
+        framing(target: (low + high) / 2, radius: Vantage.radius(low, high), aspect: aspect)
+    }
+
+    /// How much more than the ball a picture shows.
+    static let room: Float = 1.05
+
+    /// Frame a ball.
+    func framing(target: SIMD3<Float>, radius: Float, aspect: Float) -> Camera {
         var camera = self
-        camera.target = (low + high) / 2
-        let radius = max(length(high - low) / 2, 0.5)
+        camera.target = target
         let half = Self.fieldOfView / 2
         // The narrower side of the view decides.
         let narrow = atan(tan(half) * min(aspect, 1))
-        camera.distance = radius / sin(narrow) * 1.05
+        camera.distance = radius / sin(narrow) * Self.room
         return camera
     }
 
     func facing(_ direction: ViewDirection) -> Camera {
         var camera = self
         (camera.yaw, camera.pitch) = direction.angles
+        return camera
+    }
+
+    func facing(_ aim: Aim) -> Camera {
+        var camera = self
+        camera.yaw = Float(aim.yaw) / 18_000 * .pi
+        camera.pitch = min(max(Float(aim.pitch) / 18_000 * .pi, -.pi / 2 + 0.001), .pi / 2 - 0.001)
         return camera
     }
 

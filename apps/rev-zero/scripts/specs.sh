@@ -36,7 +36,8 @@ while IFS= read -r file; do
     jq -e --arg name "$(basename "$file" .lean)" '.lean | (.modules | index($name)) or .oracle == $name + ".lean"' \
       "$expected" > /dev/null || unchecked "$file" 'is not listed in expected.json.'
   fi
-done < <(find . \( -name target -o -name node_modules -o -name build \) -prune -o \( -name '*.tla' -o -name '*.lean' \) -print | sort)
+# What needs Mathlib is in mathlib/ and has a check of its own, mathlib/check.sh.
+done < <(find . \( -name target -o -name node_modules -o -name build -o -path ./mathlib \) -prune -o \( -name '*.tla' -o -name '*.lean' \) -print | sort)
 [[ "$failed" == 0 ]] || exit 1
 
 # Where a folder writes its configurations from tables, they are what the tables give: a configuration or an

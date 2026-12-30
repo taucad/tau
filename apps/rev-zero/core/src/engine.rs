@@ -11,7 +11,7 @@ use std::time::Instant;
 
 use crate::bulk::Bulk;
 use crate::circuit::Circuit;
-use crate::claims::{self, CheckedClaim, Claim, Slider};
+use crate::claims::{self, CheckedClaim, Claim};
 use crate::field::Fields;
 use crate::inspect::{self, Expectation, Inspection};
 use crate::kernel::{self, Input, Kernel, Plan, Recipe, ShapeKey, Stop};
@@ -24,7 +24,7 @@ use crate::parts::DisplayMode;
 use crate::protocol::{SaveEffect, SaveEvent, SaveState, save_step};
 use crate::reads::{Files, Planner, ProjectFiles, ReadSet, Recorder};
 use crate::saved::{Saved, build_key};
-use crate::source::{self, Parameter, ParameterControl, ParameterOverride};
+use crate::source::{self, Parameter, ParameterOverride};
 use crate::store::{Kind, Store};
 use crate::usd::{self, Usd};
 use crate::weigh::{self, Weighing};
@@ -71,8 +71,8 @@ pub struct Instance {
     pub color: Option<Vec<f32>>,
     pub finish: Finish,
     pub mode: DisplayMode,
-    /// Whether it is of a thing that stands beside the project's own model.
-    pub is_beside: bool,
+    /// The thing it is of, as [`crate::SceneItem::item`] names it. `None` for the project's own model.
+    pub beside: Option<String>,
     /// Byte range of the statement that made the part.
     pub source_start: Option<u32>,
     pub source_end: Option<u32>,
@@ -405,7 +405,7 @@ impl State {
                     color: color.map(Vec::from),
                     finish: part.finish,
                     mode,
-                    is_beside: false,
+                    beside: None,
                     source_start: part.span.map(|s| s.0),
                     source_end: part.span.map(|s| s.1),
                 });
@@ -715,25 +715,7 @@ impl Engine {
             let files = Recorder::new(&(Arc::new(project.files) as Arc<dyn Files>));
             let input =
                 Input { path: &project.entry, files: &files, overrides: &overrides, planner: &self.planner };
-            let kernel = self.planner.kernel(&project.entry)?;
-            let controls = if everywhere { kernel.controls(&input)? } else { Vec::new() };
-            let sliders: Vec<Slider> = controls
-                .into_iter()
-                .filter_map(|control| match control.control {
-                    ParameterControl::Slider { min, max, step } => {
-                        Some(Slider { name: control.name, from: min, to: max, step })
-                    }
-                    _ => None,
-                })
-                .collect();
-            let mut checked = kernel.check(&input, &claims, &sliders, claims::MOST_WORK, &self.stop)?;
-            // As they stand now, for whoever reads the answer.
-            let controls = kernel.controls(&input)?;
-            for one in &mut checked {
-                let numbers = crate::field::numbers(&input, &controls, &one.claim.region.numbers());
-                one.numbers = numbers.into_iter().collect::<Option<_>>().unwrap_or_default();
-            }
-            Ok(checked)
+            claims::of_model(&input, &claims, everywhere, &self.stop)
         })
     }
 

@@ -2,7 +2,7 @@
 
 use rayon::prelude::*;
 
-use crate::{Refusal, Stop, rules};
+use crate::{Refusal, Stop, lumps::Lumps, rules};
 
 /// In a list of nodes: there is none here.
 pub const NONE: u32 = u32::MAX;
@@ -45,6 +45,9 @@ pub struct Plan {
     pub smooth: Vec<Step>,
     /// On the last grid, instead of an exact solution.
     pub coarsest: Vec<Step>,
+    /// Once in each step, right after the trip through the grids: what `Right` still misses with the trip's `Answer` goes to
+    /// the lumps, and their moves are added to `Answer`. Nothing is smoothed after that. It only saves steps.
+    pub lumps: Option<Lumps>,
 }
 
 /// Smoothing goes in steps: `move = keep * move + take * inverse * (right - matrix * answer)`, then `answer += move`.
@@ -150,6 +153,7 @@ impl Ready for OnCpu {
                 return Err(Refusal::Stopped);
             }
             self.trip(0);
+            self.lumps()?;
             // The new way undoes nothing that the last one did.
             let turn = if work > 0.0 { -self.product(Slot::Answer, Slot::Push) / work } else { 0.0 };
             self.add(Slot::Way, turn as f32, 1.0, Slot::Answer);
@@ -183,6 +187,15 @@ impl OnCpu {
         self.trip(level + 1);
         self.up(level);
         self.smooth(level, false);
+    }
+
+    /// Moves and turns whole lumps of the part, after the grids did what they can.
+    fn lumps(&mut self) -> Result<(), Refusal> {
+        let (Some(lumps), of) = (&self.plan.lumps, &self.plan.levels[0]) else { return Ok(()) };
+        let Lists { slots: [right, answer, ..], rest, made, .. } = &mut self.lists[0];
+        of.apply(answer, made);
+        less(rest, right, made);
+        lumps.add(&of.inverse, rest, answer)
     }
 
     /// `to = matrix * from`, and 0 for a value that is held.
@@ -286,7 +299,7 @@ fn less(out: &mut [f32], a: &[f32], b: &[f32]) {
 }
 
 impl Level {
-    fn apply(&self, from: &[f32], to: &mut [f32]) {
+    pub(crate) fn apply(&self, from: &[f32], to: &mut [f32]) {
         let cubes = Cubes { corners: &self.cubes, full: &self.full, region: &self.region, layers: &self.layers };
         cubes.multiply(self.values, &self.matrices, from, to);
         if !self.pull.is_empty() {
@@ -304,7 +317,7 @@ pub(crate) struct Cubes<'a> {
 }
 
 pub(crate) trait Real:
-    Copy + Send + Sync + Default + From<f32> + std::ops::Mul<Output = Self> + std::ops::Add<Output = Self> + std::ops::AddAssign
+    Copy + Send + Sync + Default + From<f32> + std::ops::Mul<Output = Self> + std::ops::Add<Output = Self> + std::ops::Sub<Output = Self> + std::ops::AddAssign
 {
 }
 impl Real for f32 {}
@@ -320,8 +333,27 @@ impl Cubes<'_> {
     }
 
     fn sum<T: Real, const D: usize, const N: usize>(&self, matrices: &[T], from: &[T], to: &mut [T]) {
-        to.par_chunks_mut(CHUNK).for_each(|c| c.fill(T::default()));
         let matrices: &[[[T; N]; N]] = matrices.as_chunks::<N>().0.as_chunks::<N>().0;
+        self.each::<T, D, N>(from, to, |i, values| {
+            let full = T::from(self.full[i]);
+            let mut out = [T::default(); N];
+            // A cube that moves as a whole is not strained, and then nothing at all may come out: what rounding leaves would
+            // be more than what a long thin part pushes back with.
+            for (v, row) in rules::from_first::<T, D, N>(values).iter().zip(&matrices[self.region.get(i).map_or(0, |r| usize::from(*r))]).skip(D) {
+                // The matrix is its own mirror image, so its rows are its columns.
+                let v = full * *v;
+                for (o, m) in out.iter_mut().zip(row) {
+                    *o += *m * v;
+                }
+            }
+            rules::balance::<T, D, N>(&mut out);
+            out
+        });
+    }
+
+    /// Hands each cube the values at its corners, and adds up what the cubes make of them.
+    pub fn each<T: Real, const D: usize, const N: usize>(&self, from: &[T], to: &mut [T], of: impl Fn(usize, &[T; N]) -> [T; N] + Sync) {
+        to.par_chunks_mut(CHUNK).for_each(|c| c.fill(T::default()));
         for odd in 0..2 {
             // Each task gets the nodes at the foot and at the head of its layer, which no other one of its turn has.
             let (mut tasks, mut rest, mut done) = (vec![], &mut *to, 0);
@@ -340,16 +372,7 @@ impl Cubes<'_> {
             tasks.into_par_iter().with_min_len(together).for_each(|(cubes, foot, own)| {
                 for i in cubes {
                     let corners = self.corners[i].map(|n| n as usize * D);
-                    let full = T::from(self.full[i]);
-                    let matrix = &matrices[self.region.get(i).map_or(0, |r| usize::from(*r))];
-                    let mut out = [T::default(); N];
-                    for (q, row) in matrix.iter().enumerate() {
-                        // The matrix is its own mirror image, so its rows are its columns.
-                        let v = full * from[corners[q / D] + q % D];
-                        for (o, m) in out.iter_mut().zip(row) {
-                            *o += *m * v;
-                        }
-                    }
+                    let out = of(i, &std::array::from_fn(|q| from[corners[q / D] + q % D]));
                     for (q, o) in out.iter().enumerate() {
                         own[corners[q / D] + q % D - foot] += *o;
                     }

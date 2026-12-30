@@ -48,6 +48,7 @@ struct RevZeroApp: App {
                     }
                 }
         }
+        .commands { AppMenus(app: app) }
         // The system starts the app when a file of a model has arrived.
         .backgroundTask(.urlSession(ModelDownloads.identifier)) { [app] in await app.deviceModels.catchUp() }
     }

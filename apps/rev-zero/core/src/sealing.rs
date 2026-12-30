@@ -121,21 +121,18 @@ impl<'a> Sealing<'a> {
             blocks.push(block);
         }
         // Suppliers refuse an answer with nothing in it, and OpenAI refuses thoughts that nothing follows.
-        match blocks.iter().rposition(|block| !is_thought(block)) {
-            Some(last) => blocks.truncate(last + 1),
-            None => blocks = vec![said("Done.")],
+        blocks.truncate(replay_ends(blocks.iter().map(is_thought)));
+        if blocks.is_empty() {
+            blocks.push(said("Done."));
         }
         self.spoke = if self.waiting.is_empty() { Spoke::Model } else { Spoke::ModelWaits };
         self.append(Entry { is_answer: true, blocks, is_own, fits });
     }
 
     fn add_words(&mut self, blocks: Vec<Value>) {
-        let (mut results, mut words) = (vec![], vec![]);
-        for mut block in blocks {
-            if kind(&block) != "tool_result" {
-                words.push(block);
-                continue;
-            }
+        let (given, words): (Vec<Value>, Vec<Value>) = blocks.into_iter().partition(|block| kind(block) == "tool_result");
+        let mut results = Vec::with_capacity(given.len());
+        for mut block in given {
             let Some(place) = self.waiting.iter().position(|call| call.name == text(&block["tool_use_id"])) else { continue };
             if !replay_keeps_result(self.stands.get(&self.waiting[place].sent).copied().unwrap_or(CallStands::Unknown)) {
                 continue;
@@ -224,7 +221,7 @@ impl<'a> Sealing<'a> {
                 } else if kind(&block) == "tool_use" {
                     // The mark is Google's, and no other supplier takes it.
                     let is_whole = !text(&block["signature"]).is_empty();
-                    let is_needed = turn.is_none_or(|turn| place > turn) && Some(index) == first;
+                    let is_needed = replay_needs_mark(place, turn, index, first);
                     match if thoughts == ThoughtKind::Marked { replayed(is_whole, is_needed) } else { Replayed::LeftOut } {
                         Replayed::Sent => {}
                         Replayed::LeftOut => remove(&mut block, "signature"),

@@ -407,6 +407,8 @@ pub enum ToolKind {
     CheckClaims,
     /// A picture.
     LookAtModel,
+    /// Numbers from physics, also for a model that cannot see.
+    TryModel,
     WriteModel,
     WriteExactModel,
     WriteAssembly,
@@ -422,6 +424,10 @@ pub enum ToolKind {
     Undo,
     /// Only for a model on the device, which has a list of tools of its own.
     WriteFeatures,
+    /// Write findings down in the project, with a PDF of them.
+    WriteReport,
+    /// Show a report to everybody who has a link, or to nobody any more.
+    ShareReport,
     StartAgent,
     MessageAgent,
     ListAgents,
@@ -443,7 +449,7 @@ pub enum ToolKind {
 pub fn tool_needs(tool: ToolKind) -> u16 {
     match tool {
         ToolKind::CreateProject | ToolKind::OpenProject => MAY_STEER,
-        ToolKind::ReadModel | ToolKind::LookUpLibrary | ToolKind::MeasureModel | ToolKind::CheckClaims => MAY_READ,
+        ToolKind::ReadModel | ToolKind::LookUpLibrary | ToolKind::MeasureModel | ToolKind::CheckClaims | ToolKind::TryModel => MAY_READ,
         ToolKind::LookAtModel => MAY_LOOK,
         ToolKind::WriteModel
         | ToolKind::WriteExactModel
@@ -466,7 +472,9 @@ pub fn tool_needs(tool: ToolKind) -> u16 {
         | ToolKind::Show
         | ToolKind::SetAppearance
         | ToolKind::SetChoices
-        | ToolKind::SetInstructions => MAY_NOTE,
+        | ToolKind::SetInstructions
+        | ToolKind::WriteReport
+        | ToolKind::ShareReport => MAY_NOTE,
     }
 }
 
@@ -480,7 +488,7 @@ pub fn tool_needs(tool: ToolKind) -> u16 {
 /// - The coordinator of a team leaves the change of the model to the others ([`HANDED_ON`]).
 /// - One that is not allowed to change the model finds out and reports ([`only_explores`]), so it changes nothing at all.
 /// - Going to another project takes this one away from everybody, so only the coordinator does it. Only one the person can
-///   write to asks them.
+///   write to asks them. Only the coordinator shows a report to others or takes it back, because it hears what the person wants.
 /// - A model that cannot see gets no pictures, and still measures. The host gives a model on the device a list of its own.
 /// - Only one that is alone goes back in the history and turns to another idea: beside others the newest step may be
 ///   somebody else's, and they all work on the idea that is open. The others take back what they changed themselves.
@@ -512,7 +520,10 @@ pub fn offers(rules: &Rules, role: u8, sees: bool, others: bool, tool: ToolKind)
             | ToolKind::Show
             | ToolKind::SetAppearance
             | ToolKind::SetChoices
-            | ToolKind::SetInstructions => !only_explores(this),
+            | ToolKind::SetInstructions
+            | ToolKind::WriteReport => !only_explores(this),
+            // Only the one the person talks to hears whether they want that.
+            ToolKind::ShareReport => role == 0 && !only_explores(this),
             ToolKind::History => is_alone,
             ToolKind::Undo => !is_alone,
             ToolKind::SetTasks => role != 0,

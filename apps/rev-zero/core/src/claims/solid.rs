@@ -1,5 +1,7 @@
 //! Claims about a model that is triangles, as it stands. Looks for what `triangles.rs` can check: a plane between the region
 //! and each triangle, or a point where the claim is false. Nothing rests on how it looks.
+//!
+//! Nothing here decides: what it finds is judged by the proved `triangles.rs`, and what it misses is said to be open.
 
 use std::collections::HashMap;
 

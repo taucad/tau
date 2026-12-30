@@ -2,7 +2,7 @@
 
 use rayon::prelude::*;
 
-use crate::{Fill, Grid, Refusal, cube, problem::nodes_of, rules, runner::{Level, NONE}};
+use crate::{Fill, Grid, Refusal, cube, problem::nodes_of, rules, runner::{Level, NONE}, small};
 
 /// A grid that is no finer than this is solved by smoothing alone.
 const FEW: usize = 64;
@@ -26,7 +26,7 @@ impl Mapped {
         Self { grid, fill, region, nodes, corners, layers, held, pull }
     }
 
-    fn region(&self, i: usize) -> usize {
+    pub fn region(&self, i: usize) -> usize {
         self.region.get(i).map_or(0, |r| usize::from(*r))
     }
 
@@ -161,9 +161,14 @@ pub(crate) fn levels(finest: &Mapped, matrices: &[Vec<f64>], values: usize) -> R
     Ok((levels, unit))
 }
 
-/// Refuses a piece that could move off, or drift to any temperature.
-pub(crate) fn all_held(map: &Mapped, values: usize) -> Result<(), Refusal> {
-    let mut up: Vec<u32> = (0..map.nodes.len() as u32).collect();
+/// The nodes of each piece that hangs together.
+fn pieces(map: &Mapped) -> Vec<Vec<u32>> {
+    joined(map.nodes.len(), map.corners.iter().flat_map(|c| c[1..].iter().map(|b| [c[0], *b])))
+}
+
+/// The groups that so many nodes fall into when the two of each pair belong together.
+pub(crate) fn joined(nodes: usize, pairs: impl Iterator<Item = [u32; 2]>) -> Vec<Vec<u32>> {
+    let mut up: Vec<u32> = (0..nodes as u32).collect();
     fn top(up: &mut [u32], mut n: u32) -> u32 {
         while up[n as usize] != n {
             up[n as usize] = up[up[n as usize] as usize];
@@ -171,54 +176,115 @@ pub(crate) fn all_held(map: &Mapped, values: usize) -> Result<(), Refusal> {
         }
         n
     }
-    for corners in &map.corners {
-        let first = top(&mut up, corners[0]);
-        for c in &corners[1..] {
-            let other = top(&mut up, *c);
-            up[other as usize] = first;
-        }
+    for [a, b] in pairs {
+        let (a, b) = (top(&mut up, a), top(&mut up, b));
+        up[a.max(b) as usize] = a.min(b);
     }
-    let mut pieces = std::collections::BTreeMap::<u32, Vec<u32>>::new();
-    for n in 0..map.nodes.len() as u32 {
-        pieces.entry(top(&mut up, n)).or_default().push(n);
+    let mut groups = std::collections::BTreeMap::<u32, Vec<u32>>::new();
+    for n in 0..nodes as u32 {
+        groups.entry(top(&mut up, n)).or_default().push(n);
     }
-    let place = |n: u32| map.grid.node_place(map.nodes[n as usize]).map(f64::from);
-    for nodes in pieces.values() {
-        let mut middle = [0.0; 3];
+    groups.into_values().collect()
+}
+
+/// Where a piece is, counted in cubes, and how far it reaches.
+struct Middle {
+    at: [f64; 3],
+    size: f64,
+}
+
+impl Middle {
+    fn new(map: &Mapped, nodes: &[u32]) -> Self {
+        let mut at = [0.0; 3];
         for n in nodes {
-            let p = place(*n);
+            let p = place(map, *n);
             for x in 0..3 {
-                middle[x] += p[x] / nodes.len() as f64;
+                at[x] += p[x] / nodes.len() as f64;
             }
         }
-        let size = nodes.iter().map(|n| (0..3).map(|x| (place(*n)[x] - middle[x]).powi(2)).sum::<f64>()).fold(0.0, f64::max).sqrt();
-        // How much each way of moving as a whole (three ways to go, three to turn) is felt where something holds.
+        let size = nodes.iter().map(|n| (0..3).map(|x| (place(map, *n)[x] - at[x]).powi(2)).sum::<f64>()).fold(0.0, f64::max).sqrt();
+        Self { at, size }
+    }
+
+    /// How far a node goes along `axis` for each way of moving as a whole: three ways to go, three to turn.
+    fn way(&self, map: &Mapped, node: u32, axis: usize) -> [f64; 6] {
+        let p = place(map, node);
+        let r: [f64; 3] = std::array::from_fn(|x| (p[x] - self.at[x]) / self.size);
+        let mut way = [0.0; 6];
+        way[axis] = 1.0;
+        way[3..].copy_from_slice(&rules::turned(r, axis));
+        way
+    }
+
+    /// How much each way of moving is felt where something holds.
+    fn felt(&self, map: &Mapped, nodes: &[u32], values: usize) -> [[f64; 6]; 6] {
         let mut felt = [[0.0; 6]; 6];
         for n in nodes {
             for axis in 0..values {
                 let i = *n as usize * values + axis;
-                if !map.held[i] && map.pull[i] <= 0.0 {
-                    continue;
-                }
-                let p = place(*n);
-                let r: [f64; 3] = std::array::from_fn(|x| (p[x] - middle[x]) / size);
-                let mut way = [0.0; 6];
-                way[axis] = 1.0;
-                // Turning about x moves y by -z and z by y, and so on round.
-                way[3 + (axis + 1) % 3] = r[(axis + 2) % 3];
-                way[3 + (axis + 2) % 3] = -r[(axis + 1) % 3];
-                for a in 0..6 {
-                    for b in 0..6 {
-                        felt[a][b] += way[a] * way[b];
+                if map.held[i] || map.pull[i] > 0.0 {
+                    let way = self.way(map, *n, axis);
+                    for a in 0..6 {
+                        for b in 0..6 {
+                            felt[a][b] += way[a] * way[b];
+                        }
                     }
                 }
             }
         }
+        felt
+    }
+}
+
+fn place(map: &Mapped, n: u32) -> [f64; 3] {
+    map.grid.node_place(map.nodes[n as usize]).map(f64::from)
+}
+
+/// Refuses a piece that could move off, or drift to any temperature.
+pub(crate) fn all_held(map: &Mapped, values: usize) -> Result<(), Refusal> {
+    for nodes in pieces(map) {
+        let middle = Middle::new(map, &nodes);
+        let felt = middle.felt(map, &nodes, values);
         if !(if values == 1 { felt[0][0] > 0.0 } else { all_ways(felt) }) {
-            return Err(Refusal::Loose(std::array::from_fn(|x| map.grid.origin[x] + middle[x] * map.grid.side)));
+            return Err(Refusal::Loose(std::array::from_fn(|x| map.grid.origin[x] + middle.at[x] * map.grid.side)));
         }
     }
     Ok(())
+}
+
+/// No more ways than this for a thing to move without bending: four pieces that nothing holds.
+const MOST_LOOSE: usize = 24;
+
+/// Each way in which a piece can move, or drift, that nothing holds against.
+pub(crate) fn loose(map: &Mapped, values: usize) -> Result<Vec<Vec<f64>>, Refusal> {
+    let mut all = vec![];
+    for nodes in pieces(map) {
+        let middle = Middle::new(map, &nodes);
+        let felt = middle.felt(map, &nodes, values);
+        let free: Vec<[f64; 6]> = if values == 1 {
+            if felt[0][0] > 0.0 { vec![] } else { vec![[1.0, 0.0, 0.0, 0.0, 0.0, 0.0]] }
+        } else {
+            let (sizes, ways) = small::spread_out(&felt.concat(), 6);
+            let most = sizes.iter().copied().fold(0.0, f64::max);
+            (0..6).filter(|i| sizes[*i] <= 1e-9 * most).map(|i| std::array::from_fn(|x| ways[x * 6 + i])).collect()
+        };
+        if all.len() + free.len() > MOST_LOOSE {
+            return Err(Refusal::Loose(std::array::from_fn(|x| map.grid.origin[x] + middle.at[x] * map.grid.side)));
+        }
+        for turn in free {
+            let mut moves = vec![0.0; map.nodes.len() * values];
+            for n in &nodes {
+                for axis in 0..values {
+                    let i = *n as usize * values + axis;
+                    if !map.held[i] {
+                        moves[i] = cube::dot(&middle.way(map, *n, axis), &turn);
+                    }
+                }
+            }
+            all.push(moves);
+        }
+    }
+    Ok(all)
 }
 
 /// Whether no way of moving as a whole goes unfelt, by elimination.

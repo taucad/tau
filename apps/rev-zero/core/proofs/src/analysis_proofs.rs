@@ -1,4 +1,4 @@
-use crate::analysis::{self as rules, Next, Standing};
+use crate::analysis::{self as rules, Hunt, Next, Standing};
 use crate::any_below;
 
 /// Any place whose numbers leave room for one more grid.
@@ -74,6 +74,64 @@ fn down_mirrors_up() {
     assert!(rules::child(parent, step(0) + 3 * step(1) + 9 * step(2)) == Some(fine));
 }
 
+/// A cube of a solid that moves as a whole is not strained: its corners differ from the first one by exactly nothing,
+/// in single precision too.
+#[kani::proof]
+#[kani::unwind(25)]
+fn a_cube_that_moves_as_a_whole_is_not_strained() {
+    let moved: [f32; 3] = kani::any();
+    kani::assume(moved.iter().all(|v| v.is_finite()));
+    let values: [f32; 24] = std::array::from_fn(|q| moved[q % 3]);
+    assert!(rules::from_first::<_, 3, 24>(&values)[any_below(24)] == 0.0);
+}
+
+/// The first corner takes what the others leave, along each axis, so a cube never pushes itself along.
+#[kani::proof]
+#[kani::unwind(25)]
+fn a_cube_does_not_push_itself_along() {
+    let pushes: [i8; 24] = kani::any();
+    let mut pushes = pushes.map(i32::from);
+    let before = pushes;
+    rules::balance::<_, 3, 24>(&mut pushes);
+    let (axis, other) = (any_below(3), 3 + any_below(21));
+    assert!((0..8).map(|c| pushes[3 * c + axis]).sum::<i32>() == 0);
+    assert!(pushes[other] == before[other]);
+}
+
+/// A small turn does not stretch: what a step along one axis moves along another, a step along the other moves back
+/// along the first. That is all that strain is made of, because a turn adds up over the axes. And each turn moves
+/// something.
+#[kani::proof]
+#[kani::unwind(5)]
+fn a_turn_does_not_stretch() {
+    let at: [i16; 3] = kani::any();
+    let at = at.map(i32::from);
+    let (one, other, turn) = (any_below(3), any_below(3), any_below(3));
+    let step = |axis: usize, long: i32| std::array::from_fn::<i32, 3, _>(|x| if x == axis { long } else { 0 });
+    let long = at[0];
+    assert!(rules::turned(step(one, long), other)[turn] == -rules::turned(step(other, long), one)[turn]);
+    assert!(rules::turned(at, one)[turn] == (0..3).map(|x| rules::turned(step(x, at[x]), one)[turn]).sum::<i32>());
+    let next = (turn + 1) % 3;
+    assert!(rules::turned(step(next, long), (turn + 2) % 3)[turn] == long);
+}
+
+/// The pairs of corners are the twelve edges of a cube, each once, so what hangs together is found.
+#[kani::proof]
+#[kani::unwind(5)]
+fn edges_join_corners_side_by_side() {
+    let (i, j) = (any_below(12), any_below(12));
+    let [a, b] = rules::EDGES[i];
+    assert!(b < 8 && a < b && (a ^ b).is_power_of_two());
+    assert!(i == j || rules::EDGES[j][0] != a || rules::EDGES[j][1] != b);
+}
+
+/// Boxes grow until one holds the whole part.
+#[kani::proof]
+fn the_next_box_is_larger() {
+    let size: u32 = kani::any();
+    assert!(size == u32::MAX || rules::larger(size) > size);
+}
+
 fn any_standing() -> Standing {
     Standing { left: kani::any(), before: kani::any(), goal: kani::any(), slow: kani::any(), stop: kani::any() }
 }
@@ -97,5 +155,31 @@ fn a_solve_ends() {
     if let Next::Round(slow) = rules::next(now) {
         assert!(now.left.is_finite() && slow <= rules::PATIENCE && slow >= now.slow);
         assert!(slow > now.slow || now.left <= 0.5 * now.before);
+    }
+}
+
+fn any_hunt() -> Hunt {
+    Hunt { wanted: kani::any(), good: kani::any(), rounds: kani::any(), stop: kani::any() }
+}
+
+/// Modes come out only when each one that was asked for is good, and never after a stop.
+#[kani::proof]
+fn only_good_modes_are_given() {
+    let now = any_hunt();
+    match rules::hunt(now) {
+        Next::Done => assert!(!now.stop && now.good >= now.wanted),
+        Next::Stopped => assert!(now.stop),
+        Next::Round(_) | Next::NotSettled => assert!(!now.stop && now.good < now.wanted),
+    }
+}
+
+/// Every search ends: it goes on only while there are rounds left, and each round uses one up.
+#[kani::proof]
+fn a_search_for_modes_ends() {
+    let now = any_hunt();
+    if let Next::Round(_) = rules::hunt(now) {
+        assert!(now.rounds < rules::LONGEST_HUNT);
+        let later = Hunt { rounds: rules::LONGEST_HUNT, ..now };
+        assert!(!matches!(rules::hunt(later), Next::Round(_)));
     }
 }

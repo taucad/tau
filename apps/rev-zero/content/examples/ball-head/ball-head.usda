@@ -5,9 +5,9 @@
     upAxis = "Z"
 )
 
-# A camera on a ball head. The ball turns every way, until the stem meets the rim of its socket: 33.7 degrees from
-# upright. The opening has a radius of 12 mm, 9 mm above the ball's centre, and the stem has one of 5 mm, so the limit
-# is acos(5 / 15) - atan(9 / 12).
+# A camera on a ball head. The ball turns every way, until just before the stem meets the rim of its socket: 33.65 degrees from
+# upright. The opening has a radius of 12 mm, 9 mm above the ball's centre, and the stem has one of 5 mm, so they
+# meet at acos(5 / 15) - atan(9 / 12), 33.658 degrees.
 
 def Xform "BallHead" (
     kind = "assembly"
@@ -131,7 +131,7 @@ def Xform "BallHead" (
         rel physics:body0 = </BallHead/Socket>
         rel physics:body1 = </BallHead/Head>
         uniform token physics:axis = "Z"
-        float physics:coneAngle0Limit = 33.66
-        float physics:coneAngle1Limit = 33.66
+        float physics:coneAngle0Limit = 33.65
+        float physics:coneAngle1Limit = 33.65
     }
 }

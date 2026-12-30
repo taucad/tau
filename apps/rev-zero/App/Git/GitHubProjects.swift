@@ -192,7 +192,7 @@ final class GitHubProjects {
             // As it is now, with what was brought in.
             guard let project = app.filed(id) else { throw GitHubProjectError.unsettled }
             let changed = ChangedProject(
-                name: project.name, files: try await app.store.files(of: project), entry: project.start,
+                name: project.name, files: try await app.store.files(of: project, withReports: true), entry: project.start,
                 isEntryNew: project.start != source.entry, overrides: project.overrides
             )
             let change = try await Self.make(changed, from: source, onto: tip, at: place, signer: await mark)

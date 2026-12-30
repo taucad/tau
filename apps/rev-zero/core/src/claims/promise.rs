@@ -3,6 +3,8 @@
 //! `specs/geometry/Promises.lean` says what each kind means and proves both answers of [`Promise`]: what passes is true at
 //! every point and every position of the sliders, and what is called broken is false. How the space is cut into pieces is
 //! decided in `search.rs`, and nothing rests on that.
+//!
+//! Proved in `specs/geometry/Promises.lean`, and compared by the example `promises`.
 
 use super::bounds::{Bounds, Maybe, ONE, exactly};
 use super::form::{Form, Id, Step, Tape};

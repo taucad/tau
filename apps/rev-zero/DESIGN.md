@@ -159,6 +159,8 @@ The reasons are rules that hold everywhere, and each is proved for every surface
 | A detail differs from its words in size and in colour      | At the smallest setting the system draws both sizes alike, and the colour still tells them apart |
 | Words are never as small as a mark, and never faint        | 11 points and the faint tone are for arrows, which repeat what the row says                      |
 
+On a Mac the graph and its sizes are the same. The system's own text styles are a third smaller there and do not grow with a setting, so the app draws the sizes of the core's table, and the lists and forms of the system take theirs from it too (`systemWords` on a row, `footnote` under a group). The text also follows the window: a step smaller where that is narrower than 1000 points, and a step larger from 1800 (`setting_in_window`, proved with the rest).
+
 Four tones are enough. Whether they can be read on the canvas, a card and both bubbles, on light and dark, is checked when the core is compiled, so a colour that fails does not build:
 
 | Tone    | What                                                           | Contrast at least | With Increase Contrast |
@@ -267,7 +269,7 @@ In Rev0:
 ### Projects
 
 - The app starts on a page with every project as a picture, pinned ones first. Before the first project it starts at a new one.
-- One list, by name, each with its model turning beside it: pinned ones first, then the latest, with "View all" for the rest. "Projects" at its top leads back to the page, and "Examples" to that of the examples.
+- One list, by name, each with its model turning beside it: pinned ones first, then the latest, with "View all" for the rest. "Projects" at its top leads back to the page, "Examples" to that of the examples, and "Artifacts" to everything that was written down in any project.
 - At the top right of the page are the search and the choice of what is shown, in one capsule. The search puts its field where the bar to ask in was, above the keyboard, and looks through every project whatever is left out otherwise. The choice says which projects are shown and how they are sorted, and its symbol is filled while some are left out.
 - "Select projects" in the same menu marks several, to pin or delete them at once. The row at the bottom then holds what can be done to them, and the way back.
 - A long hold on a project, in the list or on the page, picks its picture up and shows it on a card with what can be done to it. A tap on the card opens the project, and a touch beside it puts the picture back.
@@ -316,7 +318,7 @@ In Rev0:
 - An answer with headings has a bubble for each, so that "Done", "Still working" and "Needs you" are seen before they are read. In a list the words stand in line and the marks beside them.
 - Pictures that were sent stand over the words of their message, large when there are few.
 - What the assistant saw stands in one row that moves under a finger: under the last of the steps that follow one another, and while it works under all of them, with the newest in sight. The next picture is always cut at the edge.
-- A tap on any picture shows it as large as the screen, with the others of its message or work a swipe away (`Slideshow`). This also goes for a message that is still being written, where a picture that was drawn on is changed in its place. The system's viewer zooms, shares and draws on it. What was drawn on goes into the message that is written next, and the original stays as it was. A long hold on what the assistant saw shows the model as it was then.
+- A tap on any picture shows it as large as the screen, with the others of its message or work a swipe away (`Slideshow`). This also goes for a message that is still being written, where a picture that was drawn on is changed in its place. At its top are the way out, the name with "2 of 4" under it, and the pencil and share (D580). It zooms under two fingers, it opens with that row, a tap leaves the picture alone on black, and a swipe down puts the picture back into its place, unless a finger moves or draws on it. What was drawn on goes into the message that is written next, and the original stays as it was. A long hold on what the assistant saw shows the model as it was then.
 - On the way up "Previous message" leads to the start of the message above. On the way down it is gone.
 - Answers are read as Markdown by the system, and `SaidWords` draws all that a model commonly writes: tables, lists in lists, numbers, boxes to tick, quotes, code, lines across, links and words that are struck out. No sign of it is ever seen, also while the answer is still coming in (D235).
 - [A table](#where-things-stand) keeps its short columns whole and breaks the lines of the long ones. One that is still too wide moves under a finger, to the edge of its bubble. VoiceOver hears a row at a time, each value with the name of its column.

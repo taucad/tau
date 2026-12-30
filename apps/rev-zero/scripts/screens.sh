@@ -295,6 +295,11 @@ said() {
       grep '^page: ' "$log" || true
       grep -q '^page: at rest' "$log"
       ;;
+    # Projects of another device, before they are downloaded: each has the picture that was sent, and is asked for once.
+    projects-elsewhere*)
+      grep '^previews: ' "$log" || true
+      grep -Fxq 'previews: sent 6 of 6' "$log" && grep -Fxq 'previews: not here 6, with a picture 6, asked 6' "$log"
+      ;;
     # The model that was touched last turns, and nothing is drawn once the page is covered. A picture
     # may take the main thread no longer than a screen shows it, at 120 a second.
     turning)
@@ -336,6 +341,10 @@ said() {
         && grep -Eq '^beside: moved: “Second candlestick” stands in front of “Candlestick”, 10 mm away\.' "$log" \
         && grep -Fxq 'beside: at the end: 3 and 2 files' "$log"
       ;;
+    room-tried-tendons)
+      grep '^room-tried: ' "$log" || true
+      grep -Eq '^room-tried: [1-9][0-9]* parts are bent$' "$log" && grep -Fxq 'room-tried: after Stop none is' "$log"
+      ;;
     # A phone falls onto its stand on the table, and a finger lifts it off.
     room-tried*)
       grep '^room-tried: ' "$log" || true
@@ -348,6 +357,11 @@ said() {
     threads-silent) grep '^threads: ' "$log" || true; grep -Eq '^threads: answers: ([2-9]), by the app: \1, blank: 0$' "$log" ;;
     threads-gathered | threads-marks | threads-search | threads-failed | threads-stopped | threads-unfinished | threads-news) grep '^threads: ' "$log" || true; grep -Fxq 'threads: messages that went by title: 3' "$log" && grep -Fxq 'threads: their line: 2 threads' "$log" ;;
     threads-lost | threads-steps) grep '^threads: ' "$log" || true; grep -Fxq 'threads: lost: 1, step: A message did not arrive' "$log" ;;
+    # What does not build is refused with the reason, and the model stays.
+    steps-refused)
+      grep '^steps: ' "$log" || true
+      [[ "$(grep -c '^steps: .*: true$' "$log")" == 7 ]] || return 1
+      ;;
     # What was seen stands in rows, opens as large as the screen, and what was drawn on goes into the next message.
     pictures*)
       grep '^pictures: ' "$log" || true
@@ -364,7 +378,7 @@ said() {
     # A long hold on a row of the page shows the system's menu, with the conversation above it.
     threads-held | threads-held-main) grep '^hold: ' "$log" || true; grep -Eq '^hold: (Clasp|Box), menu shown: true$' "$log" ;;
     # A thread is in every place where it can stand.
-    threads-*) grep -Fxq 'threads: Waiting on you: Lid; Working: Clasp; Idle: Base; Resolved: Feet; Memory: Wall and floor' "$log" ;;
+    threads-*) grep -Fxq 'threads: asks_person: Lid; working: Clasp; idle: Base; closed: Feet; Memory: Wall and floor' "$log" ;;
     # What was read in an answer: its bubbles, and in each the blocks with their depth and mark.
     formatting | formatting-lists | formatting-wide)
       grep '^said' "$log" || true
@@ -409,6 +423,8 @@ said() {
         && grep -Fxq 'trial: kept as one step: true, one undo: true' "$log" \
         && grep -Eq '^trial: 16 trials, memory flat: true' "$log"
       ;;
+    trial-still) grep -Fxq 'trial: it says that nothing falls: true' "$log" ;;
+    trial-tendons) grep -Eq '^trial: [1-9][0-9]* parts are bent' "$log" ;;
     # The assistant's own trials: a short stand falls over with the phone, a longer one holds it, and the model stays as it is.
     trial-asked)
       grep '^asked: ' "$log" || true
@@ -513,6 +529,11 @@ said() {
     report | reports) grep '^report: ' "$log" || true; grep -Fxq 'report: the PDF has its words true, and none of their signs true' "$log" ;;
     # A link taken back is gone, the next one is another, and it shows the newest version.
     report-shared) grep '^report: ' "$log" || true; grep -Fxq 'report: shared true, taken back true, again by another link true, at the newest version true' "$log" ;;
+    # Every report is in the list once, with who can see it, also one of a project that only another device has.
+    artifacts*)
+      grep '^report: ' "$log" || true
+      grep -Fxq 'report: artifacts: What fits in the tray, private; Making the desk tidy, linkedOlder; What the hinge holds, linked' "$log"
+      ;;
     link-refused) grep '^link: ' "$log" || true; grep -Fxq 'link: This version is not on GitHub, or its repository is private.' "$log" ;;
     # A repository's models are found and one opens as a project, straight from GitHub. The link to it opens the same.
     repository) grep -E '^(repository|shared): ' "$log" || true; grep -Fxq 'repository: opened Fluted Vase from main, built' "$log" && grep -Fxq 'shared: opened Fluted Vase, built' "$log" ;;
@@ -551,7 +572,7 @@ if wants phone; then
   views light settings-notifications
   views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-pictures threads-forwarded threads-previous
   views light threads-writing threads-model
-  views light threads-hop threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
+  views light steps-refused threads-hop threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
   views light threads-left threads-left-chat threads-left-open
   views light no-credit-chat no-credit-typing threads-no-credit threads-no-credit-open
   views light no-credit-coming no-credit-short no-credit-added no-credit-enough
@@ -592,13 +613,14 @@ if wants work; then
   # The shared file, checked by the tool that comes with macOS. For the eye: a runner without it is no failure.
   cp "$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents/shared.usdz" "$out/" || failed=1
   usdchecker --arkit "$out/shared.usdz" 2>&1 | tee "$out/shared-check.txt" || true
+  views light trial-still trial-tendons
 fi
 if wants dark; then
   views dark welcome projects preview sidebar examples examples-held model composer photos models effort kernels quick command away paused offer reply talk parameters parts assembly-parts alone conversation settings settings-usage project-setup threads-usage permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
   views dark settings-notifications
   views dark composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-pictures threads-forwarded threads-previous
   views dark threads-writing threads-model
-  views dark threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
+  views dark steps-refused threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
   views dark threads-left-chat
   views dark no-credit-chat threads-no-credit
   views dark no-credit-coming no-credit-added no-credit-enough
@@ -606,9 +628,14 @@ if wants dark; then
   views dark working-conversation working-list working-typing working-waiting
 fi
 # What the assistant saw: in the list of its work, as large as the screen, drawn on, and while it works.
-if wants phone; then views light pictures pictures-shown pictures-marked threads-looks; fi
-if wants dark; then views dark pictures pictures-shown threads-looks; fi
-if wants text; then prefix=large-text- views light pictures threads-looks; fi
+if wants phone; then views light pictures pictures-shown pictures-alone pictures-drawing pictures-marked threads-looks; fi
+if wants phone; then
+  shape=sideways prefix=sideways-
+  views light pictures-shown
+  shape= prefix=
+fi
+if wants dark; then views dark pictures pictures-shown pictures-alone pictures-drawing threads-looks; fi
+if wants text; then prefix=large-text- views light pictures pictures-shown pictures-drawing threads-looks; fi
 # A project picked up from the list, and its picture where the viewer takes over.
 if wants phone; then views light preview-list preview-landed tapped list-tapped turning leaving; fi
 if wants dark; then views dark analysis analysis-cut analysis-heat analysis-results analysis-live; fi
@@ -622,6 +649,9 @@ if wants dark; then views dark projects-search projects-pick; fi
 # A project the assistant has just made, while it goes on.
 if wants phone; then views light started; fi
 if wants dark; then views dark started; fi
+# Projects of another device that are not downloaded yet.
+if wants phone; then views light projects-elsewhere projects-elsewhere-list; fi
+if wants dark; then views dark projects-elsewhere projects-elsewhere-list; fi
 # Several projects at work at the same time.
 if wants phone; then views light together projects-working projects-working-list named named-working; fi
 if wants dark; then views dark projects-working projects-working-list; fi
@@ -671,7 +701,7 @@ if wants text; then
   views light working-list projects-working
   views light settings-flags project-zip settings-github project-github
   prefix=
-  prefix=large-text- views light projects-search projects-pick
+  prefix=large-text- views light projects-search projects-pick artifacts
   prefix=large-text- views light alone alone-parameters
   prefix=large-text- views light composer-projects
   prefix=large-text- views light trial trial-menu
@@ -722,8 +752,8 @@ fi
 if wants phone; then views light project-linked; fi
 if wants dark; then views dark project-linked; fi
 # The flag, the row it adds to a project's settings, and what the zip says about itself.
-if wants phone; then views light settings-flags project-debug project-zip project-before project-versions project-question project-brought reports report report-shared settings-github settings-github-new settings-github-models project-github; fi
-if wants dark; then views dark project-zip project-question report-shared settings-github; fi
+if wants phone; then views light settings-flags project-debug project-zip project-before project-versions project-question project-brought reports report report-shared artifacts artifacts-other settings-github settings-github-new settings-github-models project-github; fi
+if wants dark; then views dark project-zip project-question report-shared artifacts settings-github; fi
 # The second page of the model list, and the list for one project.
 if wants phone; then views light more-models models-project; fi
 if wants hard; then
@@ -830,7 +860,7 @@ if wants room; then
   stands 'pinched with the size locked' "$((east + 10)) $((up - 20)) $south" 100
   stands 'hardly pinched' "$((east + 10)) $((up - 20)) $south" 100
   stands pinched "$((east + 10)) $((up - 20)) $south" 200
-  views light room room-bright room-entering room-left room-parameters room-parts room-house room-beside room-tried room-tried-pulled room-gliding room-glided
+  views light room room-bright room-entering room-left room-parameters room-parts room-house room-beside room-tried room-tried-pulled room-tried-tendons room-gliding room-glided
   # Stopped first: a simulator that shuts down takes the graphics away while RealityKit draws, then kills the app for
   # not answering and writes that down as a crash.
   xcrun simctl terminate "$device" "$bundle" || true
@@ -856,6 +886,10 @@ if wants ipad; then
   views light analysis analysis-cut analysis-results analysis-live
   views dark projects sidebar
   views light threads-held threads-held-main
+
+  # The slideshow, where the row at its top has room to spare.
+  views light pictures-shown pictures-drawing
+
   # Beside another app: with room for one column, and as narrow as a phone.
   shape=678x900 prefix=ipad-678-
   views light parameters sidebar threads-open

@@ -1,0 +1,172 @@
+#usda 1.0
+(
+    defaultPrim = "BentMetal"
+    metersPerUnit = 0.001
+    kilogramsPerUnit = 1
+    upAxis = "Z"
+)
+
+# A strip of aluminium and a steel wire, clamped side by side on a small folding bench.
+# The slider turns the leaf, which bends both up. When it turns back they spring back a little and stay bent.
+# The strip springs back by (1.5 - 0.5 x²) x of its bend, where x is the bend at which it starts to yield over the bend it was given.
+# Lengths are millimetres and masses kilograms, so a density is in kg/mm³, and a modulus or a strength in kilopascals.
+
+def Xform "BentMetal" (
+    kind = "assembly"
+)
+{
+    def Scope "Materials"
+    {
+        def Material "Aluminium" (
+            prepend apiSchemas = ["PhysicsMaterialAPI"]
+        )
+        {
+            # 5052-H32, the usual sheet for folding.
+            string tau:material:id = "aluminium-5052-h32"
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.83, 0.84, 0.85)
+                float inputs:metallic = 1
+                float inputs:roughness = 0.38
+                token outputs:surface
+            }
+        }
+
+        def Material "Wire" (
+            prepend apiSchemas = ["PhysicsMaterialAPI"]
+        )
+        {
+            # Drawn mild steel wire, as in a paperclip. Drawing makes it harder than bar steel; this strength is an estimate.
+            float physics:density = 7.85e-06
+            float physics:youngsModulus = 2e+08
+            float physics:poissonsRatio = 0.3
+            float physics:dynamicFriction = 0.2
+            float tau:material:yieldStrength = 500000
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.6, 0.6, 0.62)
+                float inputs:metallic = 1
+                float inputs:roughness = 0.25
+                token outputs:surface
+            }
+        }
+
+        def Material "Steel" (
+            prepend apiSchemas = ["PhysicsMaterialAPI"]
+        )
+        {
+            string tau:material:id = "steel-s235"
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.56, 0.57, 0.58)
+                float inputs:metallic = 1
+                float inputs:roughness = 0.35
+                token outputs:surface
+            }
+        }
+
+        def Material "Base" (
+            prepend apiSchemas = ["PhysicsMaterialAPI"]
+        )
+        {
+            string tau:material:id = "pla"
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.2, 0.21, 0.23)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.6
+                token outputs:surface
+            }
+        }
+    }
+
+    def Xform "Bed" (
+        prepend apiSchemas = ["MaterialBindingAPI", "PhysicsRigidBodyAPI"]
+        prepend payload = @./bed.scad@
+    )
+    {
+        rel material:binding = </BentMetal/Materials/Base>
+        bool physics:kinematicEnabled = true
+    }
+
+    def Xform "Leaf" (
+        prepend apiSchemas = ["MaterialBindingAPI", "PhysicsRigidBodyAPI"]
+        prepend payload = @./leaf.scad@
+    )
+    {
+        rel material:binding = </BentMetal/Materials/Steel>
+        double3 xformOp:translate = (0, 0, 30)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Strip" (
+        prepend apiSchemas = ["MaterialBindingAPI", "PhysicsDeformableBodyAPI"]
+        prepend payload = @./strip.scad@
+    )
+    {
+        rel material:binding = </BentMetal/Materials/Aluminium>
+        token tau:soft:form = "sheet"
+        float[] physics:thicknesses = [1]
+        double3 xformOp:translate = (0, -16, 30.1)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Wire" (
+        prepend apiSchemas = ["MaterialBindingAPI", "PhysicsDeformableBodyAPI"]
+        prepend payload = @./wire.scad@
+    )
+    {
+        rel material:binding = </BentMetal/Materials/Wire>
+        token tau:soft:form = "wire"
+        float[] physics:thicknesses = [1]
+        double3 xformOp:translate = (0, 18, 30.6)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def PhysicsFixedJoint "Strip_held"
+    {
+        rel physics:body0 = </BentMetal/Bed>
+        rel physics:body1 = </BentMetal/Strip>
+    }
+
+    def PhysicsFixedJoint "Wire_held"
+    {
+        rel physics:body0 = </BentMetal/Bed>
+        rel physics:body1 = </BentMetal/Wire>
+    }
+
+    def PhysicsRevoluteJoint "Turn" (
+        prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+    )
+    {
+        rel physics:body0 = </BentMetal/Bed>
+        rel physics:body1 = </BentMetal/Leaf>
+        uniform token physics:axis = "Y"
+        point3f physics:localPos0 = (0, 0, 30)
+        point3f physics:localPos1 = (0, 0, 0)
+        float physics:lowerLimit = -120
+        float physics:upperLimit = 0
+        # Slow enough that the wire is not thrown ahead of the leaf: a full fold takes about a second and a half.
+        float drive:angular:physics:damping = 35000
+    }
+
+    def MjcActuator "Fold"
+    {
+        rel mjc:target = </BentMetal/Turn>
+        double[] mjc:gear = [-1, 0, 0, 0, 0, 0]
+        double mjc:ctrlRange:min = 0
+        double mjc:ctrlRange:max = 6
+    }
+}

@@ -66,3 +66,26 @@ fn a_line_says_what_the_mark_says() {
     assert!(!matches!(says, SessionSays::FirstLine | SessionSays::LastWords) || answered);
     assert!(!is_open || question.is_some());
 }
+
+/// A question that the person gives away reaches somebody who can answer it, and never comes back to the one that asked: the
+/// step that passes it on is always taken.
+#[kani::proof]
+fn a_question_is_given_only_to_who_can_answer() {
+    let (is_thread, is_halted): (bool, bool) = kani::any();
+    let (asker, to, state): (u32, u32, ThreadState) = kani::any();
+    if may_decide(is_thread, asker == to, state, is_halted) {
+        assert!(is_thread && !is_halted && state != ThreadState::Resolved);
+        let asked = question_asked(asker, QuestionKind::Preference, None);
+        let step = question_step(asked, QuestionEvent::Passed { by: QuestionHolder::Person, to: QuestionHolder::Agent { id: to } });
+        assert!(step.effect == QuestionEffect::Show && step.next.holder == QuestionHolder::Agent { id: to });
+    }
+}
+
+/// What a session wants of the person is never hidden behind a count, and nothing is counted where there is nothing.
+#[kani::proof]
+fn a_count_never_hides_a_question() {
+    let (tasks, state): (u32, ThreadState) = kani::any();
+    let tells = tells_tasks(tasks, state);
+    assert!(!tells || tasks > 0);
+    assert!(state != ThreadState::WaitingOnYou || !tells);
+}

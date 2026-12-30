@@ -98,19 +98,22 @@ struct TurningPicture: View {
     let store: ProjectStore
     /// Rises when the pictures are written.
     let version: Int
+    /// Its still picture, for a project that is not on this device yet.
+    let away: Stills.Want?
     /// The open project. Going to another starts the rows again.
     let open: UUID?
 
     private struct Subject: Equatable {
         var project: UUID
         var version: Int
+        var away: Stills.Want?
         var open: UUID?
     }
 
     var body: some View {
-        Turning(subject: Subject(project: project, version: version, open: open)) {
+        Turning(subject: Subject(project: project, version: version, away: away, open: open)) {
             let sides = await Turntable.read(store.turntable(of: project))
-            return (sides, sides.isEmpty ? await Turntable.still(store.thumbnail(of: project)) : nil)
+            return (sides, sides.isEmpty ? await Turntable.still(away?.file ?? store.thumbnail(of: project)) : nil)
         } content: { image, side in
             ZStack {
                 if let image {

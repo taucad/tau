@@ -20,3 +20,13 @@ fn ready_models_stay_within_their_budget() {
     // The one that was left last is kept whenever it fits at all.
     assert!(keeps_ready(0, 0, bytes, budget) == (bytes <= budget));
 }
+
+/// Two engines that share what they keep stay within the room of both, whatever the checks found. `found` is held to the
+/// sum of what each gives to it.
+#[kani::proof]
+fn engines_that_share_stay_within_their_rooms() {
+    let (first, second, found): (usize, usize, usize) = (kani::any(), kani::any(), kani::any());
+    kani::assume(first <= usize::MAX / 4 && second <= usize::MAX / 4);
+    kani::assume(found <= found_share(first) + found_share(second));
+    assert!(found + made_share(first, found) + made_share(second, found) <= first + second);
+}

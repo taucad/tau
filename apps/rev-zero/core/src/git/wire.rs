@@ -34,7 +34,7 @@ pub enum SendAnswer {
 impl Versions {
     /// A request that makes this device's newest version the cloud's. `None` when it is already.
     pub fn send(&self) -> Result<Option<Sending>, HistoryError> {
-        let Some(head) = self.repository.head()? else { return Ok(None) };
+        let head = self.repository.head()?;
         let cloud = self.repository.cloud()?;
         if cloud == Some(head) {
             return Ok(None);
@@ -93,7 +93,7 @@ impl Versions {
     fn asking(&self, what: &str) -> Result<Vec<u8>, HistoryError> {
         let mut body = line(&format!("{what} thin-pack side-band-64k no-progress ofs-delta agent=rev0"));
         body.extend_from_slice(FLUSH.as_bytes());
-        for have in self.repository.cloud()?.into_iter().chain(self.repository.head()?) {
+        for have in self.repository.cloud()?.into_iter().chain(self.own_head()?) {
             body.extend(line(&format!("have {have}")));
         }
         body.extend(line("done"));

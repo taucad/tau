@@ -7,8 +7,8 @@ nonisolated enum SceneAsk: Sendable {
     /// The person's own.
     case change(SceneChange)
     /// An agent's, who was shown this version.
-    /// `reads` are things it goes by and does not change.
-    case write(SceneChange, at: String, reads: [SceneThing] = [], by: SceneAuthor)
+    /// `reads` are things it goes by and does not change. `tested` are the cameras that the change was tried with.
+    case write(SceneChange, at: String, reads: [SceneThing] = [], by: SceneAuthor, tested: SceneTest)
     /// The finger comes down on these, moves them, and lifts.
     case hold([SceneThing]), drag(SceneChange), lift
     /// The app names the version when it presses for the person: at any other the press does nothing.
@@ -65,7 +65,8 @@ nonisolated struct ScenePlacing: Sendable {
 
 /// A change that was measured and has not landed, with what it was worked out from.
 nonisolated struct SceneProposal: Sendable {
-    fileprivate var camera: UInt32
+    /// The cameras that its shape is seen with.
+    fileprivate var tested: SceneTest
     fileprivate(set) var version: String
     fileprivate var read: [SceneThing]
     fileprivate(set) var change: SceneChange
@@ -234,7 +235,8 @@ actor SceneKeeper {
         defer { goOn() }
         return switch ask {
         case .change(let change): try host.change(view: view, change: change)
-        case .write(let change, let version, let reads, let author): try host.propose(by: agent(for: author), view: view, version: version, read: reads, change: change)
+        case .write(let change, let version, let reads, let author, let tested):
+            try host.propose(by: agent(for: author), view: view, version: version, read: reads, change: change, tested: tested)
         case .hold(let things): try host.hold(view: view, things: things)
         case .drag(let change): try host.drag(view: view, change: change)
         case .lift: try host.lift(view: view)
@@ -314,15 +316,23 @@ actor SceneKeeper {
     /// What can be changed in the project's own model in a version, or `nil` when its text cannot be read.
     func controls(of version: String) -> [Parameter]? { host.controlsAt(version: version) }
 
-    /// Measure the project's own model in a version, with other values in place of its own, and judge it for how it is to be
-    /// made. It takes its turn with the jobs.
-    func measure(_ version: String, with values: [ParameterOverride], expected: Expectation?, for goal: DesignGoal?) async throws -> Inspection {
+    /// Measure the project's own model in a version, with other values in place of its own. It takes its turn with the jobs.
+    func measure(_ version: String, with values: [ParameterOverride], expected: Expectation?, for goal: DesignGoal?, joined: Bool) async throws -> Inspection {
         let laid = values.map { SceneValue(name: $0.name, literal: $0.literal) }
         let measured: Inspection? = try await withCheckedThrowingContinuation { continuation in
-            jobs.async { [host] in continuation.resume(with: Result { try host.inspectAt(version: version, values: laid, expected: expected, design: goal?.rule) }) }
+            jobs.async { [host] in continuation.resume(with: Result { try host.inspectAt(version: version, values: laid, expected: expected, design: goal?.rule, joined: joined) }) }
         }
         guard let measured else { throw EngineError.Geometry(reason: "This version is gone.") }
         return measured
+    }
+
+    /// What a question says of the model in a file of a version, which changes nothing. It takes its turn with the jobs.
+    func answer(to question: String, about file: String?, in version: String) async throws -> String {
+        let answer: String? = try await withCheckedThrowingContinuation { continuation in
+            jobs.async { [host] in continuation.resume(with: Result { try host.askAt(version: version, about: file, text: question) }) }
+        }
+        guard let answer else { throw EngineError.Geometry(reason: "This version is gone.") }
+        return answer
     }
 
     /// What the project's own model weighs in a version. `nil` when it does not build. It takes its turn with the jobs.
@@ -389,6 +399,33 @@ actor SceneKeeper {
         }
     }
 
+    // MARK: - Trying
+
+    /// Build the newest version of a view with a change laid over it, where nobody sees it. The scene takes an agent's change
+    /// only with this. What was built stays in the store, so the change is there at once when it lands. `drop` it afterwards.
+    func test(_ change: SceneChange, in view: String) async -> SceneTest {
+        guard let version = host.pageIn(view: view)?.version, let after = await seen(version, with: change) else { return SceneTest(after: nil, before: nil) }
+        return SceneTest(after: after, before: await seenBefore(after, version))
+    }
+
+    func drop(_ test: SceneTest) { for camera in [test.after, test.before].compactMap(\.self) { drop(camera) } }
+
+    /// A camera on a version with something laid over it, once everything it reads has its shape or none.
+    private func seen(_ version: String, with change: SceneChange) async -> UInt32? {
+        cameras += 1
+        let camera = cameras
+        guard !hasLeft, host.openCamera(name: camera, version: version, laid: change) else { return nil }
+        goOn()
+        if host.landmarks(name: camera) == nil { await withCheckedContinuation { waiting[camera] = $0 } }
+        return camera
+    }
+
+    /// One on the same version as it is, where something the other reads has no shape. It may have had none before.
+    private func seenBefore(_ camera: UInt32, _ version: String) async -> UInt32? {
+        guard host.landmarks(name: camera)?.allSatisfy({ $0.trouble == nil && $0.solid != nil }) == false else { return nil }
+        return await seen(version, with: SceneChange(files: [], start: nil, values: [], items: []))
+    }
+
     // MARK: - Placing
 
     /// Build a thing where nobody sees it, and find where it can stand. What is found has to be asked
@@ -415,11 +452,7 @@ actor SceneKeeper {
                 SceneItemChange(item: item, change: .name(name: name)),
             ] + traits.map { SceneItemChange(item: item, change: $0) }
         }
-        cameras += 1
-        let camera = cameras
-        guard host.openCamera(name: camera, version: page.version, laid: change) else { return .impossible }
-        goOn()
-        if host.landmarks(name: camera) == nil { await withCheckedContinuation { waiting[camera] = $0 } }
+        guard let camera = await seen(page.version, with: change) else { return .impossible }
         let spot = host.spot(name: camera, item: item, beside: placing.beside, side: placing.side, gap: placing.gap)
         guard case .here(let rows, let read, let unseen) = spot else {
             drop(camera)
@@ -428,21 +461,22 @@ actor SceneKeeper {
         change.items.append(SceneItemChange(item: item, change: .place(rows: rows)))
         let landmark = host.landmarks(name: camera)?.first { $0.item == item }
         let size = landmark?.solid.map { zip($0.min, $0.max).map { $1 - $0 } } ?? []
+        let tested = SceneTest(after: camera, before: await seenBefore(camera, page.version))
         return .found(
-            SceneProposal(camera: camera, version: page.version, read: read, change: change, item: item, former: former, size: size, wrong: landmark?.wrong ?? [], unseen: unseen)
+            SceneProposal(tested: tested, version: page.version, read: read, change: change, item: item, former: former, size: size, wrong: landmark?.wrong ?? [], unseen: unseen)
         )
     }
 
     /// Its shape is in the store until this is answered, so the thing is there at once in its place.
     private func land(_ proposal: SceneProposal, in view: String, by author: SceneAuthor?) throws -> SceneAnswer {
-        defer { host.closeCamera(name: proposal.camera) }
+        defer { for camera in [proposal.tested.after, proposal.tested.before].compactMap(\.self) { host.closeCamera(name: camera) } }
         return try host.propose(
-            by: author.map(agent(for:)), view: view, version: proposal.version, read: proposal.read, change: proposal.change
+            by: author.map(agent(for:)), view: view, version: proposal.version, read: proposal.read, change: proposal.change, tested: proposal.tested
         )
     }
 
     /// Nobody wants it any more.
-    func drop(_ proposal: SceneProposal) { drop(proposal.camera) }
+    func drop(_ proposal: SceneProposal) { drop(proposal.tested) }
 
     private func drop(_ camera: UInt32) {
         stills.remove(camera)
@@ -651,6 +685,8 @@ final class ModelPage {
         fileprivate(set) var failure: String?
 
         var items: [SceneItem] { plain.items }
+        /// How many parts are drawn.
+        var partCount: UInt32 { UInt32(clamping: build?.instances.count ?? 0) }
         /// Counts the landings in this view.
         var revision: UInt64 { landings.revision }
         /// Which of them last changed each file, by its path, and each value, by its name after a `=`.
@@ -683,6 +719,13 @@ final class ModelPage {
 
         func takes(_ names: some Sequence<String>, seen: [String: UInt64]) -> Bool {
             landingsTake(landings: landings, names: Array(names), seen: seen)
+        }
+
+        /// The same with other files, which are nobody's but the one's who has them as a draft.
+        func with(_ files: [String: String], startingIn start: String) -> Reading {
+            var reading = self
+            (reading.files, reading.project.start) = (files, start)
+            return reading
         }
 
         /// The files with other text for a model that is one file, which may change the language it is in.
@@ -761,9 +804,10 @@ final class ModelPage {
     /// What a trial of a version starts from.
     func tried(_ reading: Reading) async -> TrialModel { await stage.trial(of: reading.plain, names: reading.items.map(reading.title)) }
 
-    /// Measure a version, with other values in place of its own, which nobody else sees.
-    func measure(_ reading: Reading, with values: [ParameterOverride] = [], expected: Expectation? = nil, for goal: DesignGoal? = nil) async throws -> Inspection {
-        try await stage.measure(reading.version, with: values, expected: expected, for: goal)
+    /// Measure a version, with other values in place of its own, which nobody else sees. Only the questions about
+    /// making it, as `goal` says, need all parts joined, which takes long: see `needsJoinedCheck`.
+    func measure(_ reading: Reading, with values: [ParameterOverride] = [], expected: Expectation? = nil, for goal: DesignGoal? = nil, joined: Bool = false) async throws -> Inspection {
+        try await stage.measure(reading.version, with: values, expected: expected, for: goal, joined: joined)
     }
 
     /// What each part of a version weighs, made as `design` says.
@@ -783,9 +827,27 @@ final class ModelPage {
     /// Ask for something in this view: see `ModelDocument.askForAgent`.
     func ask(_ ask: SceneAsk, while isWanted: () -> Bool = { true }) async -> SceneAnswer? { await document?.askForAgent(ask, in: view, while: isWanted) }
 
-    /// An agent's change, which was worked out from a reading. Without an author it is the person's.
+    /// An agent's change, which was worked out from a reading. It is built first, where nobody sees it, and lands only when
+    /// nothing that has a shape loses it.
     func write(_ change: SceneChange, at version: String, reads: [SceneThing] = [], by author: SceneAuthor?, while isWanted: () -> Bool = { true }) async -> SceneAnswer? {
-        await ask(author.map { .write(change, at: version, reads: reads, by: $0) } ?? .change(change), while: isWanted)
+        let author = author ?? SceneAuthor(name: SceneAuthor.assistant, request: UUID())
+        // Something can land while it is built. Its shapes are kept, so to try it again costs little.
+        for _ in 0..<Self.tries {
+            await document?.answered()
+            guard document != nil, isWanted() else { return nil }
+            let tested = await stage.test(change, in: view)
+            let answer = await ask(.write(change, at: version, reads: reads, by: author, tested: tested), while: isWanted)
+            await stage.drop(tested)
+            guard case .untested = answer else { return answer }
+        }
+        return .untested
+    }
+
+    private static let tries = 4
+
+    /// What a question says of the model as it was read. `file` is the one it is about, or `nil` for where the model starts.
+    func answer(to question: String, about file: String?, of reading: Reading) async throws -> String {
+        try await stage.answer(to: question, about: file, in: reading.version)
     }
 
     /// Something was asked for that may have changed this view or ended it. Only the document calls it, after each answer

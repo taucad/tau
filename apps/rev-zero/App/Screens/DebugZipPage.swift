@@ -16,14 +16,14 @@ struct DebugZipPage: View {
                 } header: {
                     Text("In the zip")
                 } footer: {
-                    Text("What you said, wrote and added in this project is in it word for word. Your account, how you sign in and your other projects are not.")
+                    Text("What you said, wrote and added in this project is in it word for word. Your account, how you sign in and your other projects are not.").footnote()
                 }
                 Section {
                     Button("Save or share zip", systemImage: "square.and.arrow.up") { isSharing = true }
                         // NATIVE: the system's own sheet, which can also save it to Files.
                         .sheet(isPresented: $isSharing) { ShareSheet(file: zip.url).environment(app) }
                 } footer: {
-                    Text("\(Int64(zip.bytes).formatted(.byteCount(style: .file))). It leaves this device only when you share it.")
+                    Text("\(Int64(zip.bytes).formatted(.byteCount(style: .file))). It leaves this device only when you share it.").footnote()
                 }
             } else if let problem {
                 Section {

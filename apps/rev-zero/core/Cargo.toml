@@ -41,6 +41,9 @@ similar = { version = "3", default-features = false, features = ["std"] }
 # Signatures on versions and seals. Shared with the Git server.
 tau-git-signing = { path = "../../../libs/git-engine/signing" }
 thiserror = "2"
+# The picture of a project is a PNG here and WebP in Tau Cloud (D491). `png` is the one that openrscad brings.
+png = "0.17"
+image-webp = "0.2"
 # Exact fractions. The same version that manifold-rust brings.
 dashu-ratio = { version = "0.5", default-features = false, features = ["std"] }
 uniffi = "0.33"
@@ -56,6 +59,10 @@ rustix = { version = "1", features = ["fs"] }
 
 [[example]]
 name = "scripts"
+required-features = ["replicad"]
+
+[[example]]
+name = "exact"
 required-features = ["replicad"]
 
 [features]
@@ -92,3 +99,7 @@ opt-level = 2
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }
+
+[[example]]
+name = "tried"
+required-features = ["replicad"]

@@ -1,0 +1,75 @@
+#usda 1.0
+(
+    defaultPrim = "PhoneCase"
+    metersPerUnit = 0.001
+    kilogramsPerUnit = 1
+    upAxis = "Z"
+)
+
+# A hard case of 1.2 mm that clips onto a phone. The two clips reach 0.8 mm over its front edge.
+# The case is bent as a sheet, because it is thin. Push the phone down until both clips let it pass, and pull it up to take it off.
+# Lengths are millimetres and masses kilograms, so a density is in kg/mm³, and a modulus or a strength in kilopascals.
+
+def Xform "PhoneCase" (
+    kind = "assembly"
+)
+{
+    def Scope "Materials"
+    {
+        def Material "Polycarbonate" (
+            prepend apiSchemas = ["PhysicsMaterialAPI"]
+        )
+        {
+            string tau:material:id = "polycarbonate"
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.12, 0.32, 0.42)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.35
+                token outputs:surface
+            }
+        }
+
+        def Material "Phone" (
+            prepend apiSchemas = ["PhysicsMaterialAPI"]
+        )
+        {
+            # The weight of the whole phone, 170 g, spread over its volume.
+            float physics:density = 2.07e-06
+            float physics:dynamicFriction = 0.3
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.05, 0.055, 0.065)
+                float inputs:metallic = 0.1
+                float inputs:roughness = 0.18
+                token outputs:surface
+            }
+        }
+    }
+
+    def Xform "Case" (
+        prepend apiSchemas = ["MaterialBindingAPI", "PhysicsDeformableBodyAPI"]
+        prepend payload = @./case.scad@
+    )
+    {
+        rel material:binding = </PhoneCase/Materials/Polycarbonate>
+        token tau:soft:form = "sheet"
+        float[] physics:thicknesses = [1.2]
+    }
+
+    def Xform "Phone" (
+        prepend apiSchemas = ["MaterialBindingAPI", "PhysicsRigidBodyAPI"]
+        prepend payload = @./phone.scad@
+    )
+    {
+        rel material:binding = </PhoneCase/Materials/Phone>
+        double3 xformOp:translate = (0, 0, 24)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}

@@ -163,8 +163,7 @@ impl Versions {
 
     /// The newest version, when there is more than the start.
     pub fn newest(&self) -> Result<Option<String>, HistoryError> {
-        let head = self.repository.head()?;
-        Ok(head.filter(|id| START.write().is_ok_and(|start| *id != ObjectId::of(Kind::Commit, &start))).map(|id| id.to_string()))
+        Ok(self.own_head()?.map(|id| id.to_string()))
     }
 }
 
@@ -173,17 +172,15 @@ impl Versions {
         self.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    /// The newest version, with its files read into `state`. A new repository gets its start.
+    /// The newest version, when there is more than the start.
+    pub(super) fn own_head(&self) -> Result<Option<ObjectId>, HistoryError> {
+        let (head, start) = (self.repository.head()?, ObjectId::of(Kind::Commit, &START.write()?));
+        Ok(Some(head).filter(|head| *head != start))
+    }
+
+    /// The newest version, with its files read into `state`.
     pub(super) fn catch_up(&self, state: &mut State) -> Result<ObjectId, HistoryError> {
-        let head = match self.repository.head()? {
-            Some(head) => head,
-            None => {
-                self.repository.store(Kind::Tree, &[])?;
-                let start = self.repository.store(Kind::Commit, &START.write()?)?;
-                self.repository.set_head(start)?;
-                start
-            }
-        };
+        let head = self.repository.head()?;
         if state.head != Some(head) {
             let files = self.files_of(head)?;
             (state.head, state.files) = (Some(head), files);
@@ -217,7 +214,7 @@ impl Versions {
     }
 
     /// Every file of the project that a version has, with its content stored.
-    fn look(&self, folder: &Path, path: &mut Vec<u8>, state: &mut State, there: &mut Files) -> Result<(), HistoryError> {
+    pub(super) fn look(&self, folder: &Path, path: &mut Vec<u8>, state: &mut State, there: &mut Files) -> Result<(), HistoryError> {
         for entry in fs::read_dir(folder)? {
             let entry = entry?;
             // Every name on Apple's disks is Unicode.

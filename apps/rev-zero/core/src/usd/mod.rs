@@ -6,15 +6,18 @@
 
 mod coil;
 mod controls;
-mod export;
+pub(crate) mod export;
 mod joints;
 mod look;
 mod mapper;
 mod polygons;
 mod scene;
+mod skin;
 mod stuff;
 mod tendons;
 
+#[cfg(feature = "physics")]
+pub(crate) use tendons::Drawn as DrawnTendon;
 pub(crate) use tendons::is_one as is_tendon;
 
 use std::collections::hash_map::Entry;
@@ -28,7 +31,7 @@ use openusd::vt::Value;
 use openusd_schemas::geom::{self, ImageableExt as _};
 
 use crate::engine::{EngineError, ExportFormat, Finish, Handle, Picture, Texture};
-use crate::inspect::Measured;
+use crate::inspect::{Depth, Measured};
 use crate::kernel::{Identity, Input, Kernel, Part, Plan, Stop};
 use crate::materials::MadeOf;
 use crate::matrix::Matrix;
@@ -37,7 +40,7 @@ use crate::reads::{Files, Kernels, Planner, Recorder};
 use crate::source::{Parameter, ParameterOverride};
 use crate::world::{self, TrialPart, World};
 
-pub(crate) use export::{Placed, fused, measured, package};
+pub(crate) use export::{Placed, fused, measured, package, simulated};
 pub(crate) use look::COVERS as PICTURE_COVERS;
 pub(crate) use scene::{Exported, ItemPrims, Material, Pictured, live, package as package_scene, prims};
 use mapper::{Mapper, PARAMETERS, SOURCE};
@@ -270,6 +273,25 @@ pub(crate) fn world(
     world::read(&stage, &Space::of(&stage)?.to_ours, &parts)
 }
 
+/// The tendons of an assembly that are shown, to be drawn again when things have moved. `bodies` are the paths of what
+/// moves, and a tendon knows each by its place among them.
+#[cfg(feature = "physics")]
+pub(crate) fn drawn_tendons(
+    planner: &Planner,
+    files: &Arc<dyn Files>,
+    entry: &str,
+    overrides: &[ParameterOverride],
+    bodies: &HashMap<String, usize>,
+) -> Result<Vec<(String, tendons::Drawn)>, EngineError> {
+    if !mapper::is_layer(entry) {
+        return Ok(Vec::new());
+    }
+    let (stage, _) = open_set(entry, &Recorder::new(files), &planner.kernels, overrides)?;
+    joints::pose(&stage)?;
+    let body = |path: &openusd::sdf::Path| path.ancestors().find_map(|path| bodies.get(path.as_str()).copied());
+    tendons::drawn(&stage, &Space::of(&stage)?, &body)
+}
+
 impl Kernel for Usd {
     fn identity(&self) -> Identity {
         IDENTITY
@@ -386,8 +408,8 @@ impl Kernel for Usd {
         export::fused(&self.plan(input, stop)?, format, stop)
     }
 
-    fn measure(&self, input: &Input<'_>, most: usize, stop: &Stop) -> Result<Measured, EngineError> {
-        export::measured(&self.plan(input, stop)?, most, stop)
+    fn measure(&self, input: &Input<'_>, depth: Depth, stop: &Stop) -> Result<Measured, EngineError> {
+        export::measured(&*input.planner.plan_within(input.path, input.overrides, input.files, stop)?, &input.planner.contacts, depth, stop)
     }
 
     // Everything an assembly could keep is kept as plans.

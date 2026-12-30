@@ -178,3 +178,24 @@ pub fn choice_place(place: usize, advised: Option<usize>) -> usize {
         _ => place,
     }
 }
+
+/// The kind of a question as an agent puts it. `None`: it names no kind that there is. The person gets that one, who may
+/// decide everything.
+pub fn kind_meant(named: Option<QuestionKind>) -> QuestionKind {
+    named.unwrap_or(QuestionKind::Preference)
+}
+
+/// The longest title of a choice, in characters.
+const TITLE: usize = 60;
+
+/// Whether a choice can be shown.
+pub fn title_fits(characters: usize) -> bool {
+    0 < characters && characters <= TITLE
+}
+
+/// Whether an agent may answer for the person with these words of theirs. `letters`: how many the quote has, with the
+/// spaces between its words. One letter is no quote, because it stands in almost everything. `is_there`: whole words of
+/// the person's are these.
+pub fn is_quote(letters: usize, is_there: bool) -> bool {
+    letters > 1 && is_there
+}

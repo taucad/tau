@@ -49,7 +49,7 @@ What moves freely has its origin at its centre of mass. Around an origin far fro
 
 `core/src/protocol/softs.rs` has the rules for soft and hollow parts. Kani proves that the points of a clamped wire stay in order and never come closer than a twentieth of a piece, for wires of up to six points held in any way, that no free piece of it is longer than the one its damping is worked out from, that a body never touches a soft part that it holds, also with more parts than MuJoCo has kinds, that a solid has at most 48 cells and one along every side, that the points of a grid weigh as much as the part, that the pieces of a hollow part stand off by 0.1 to 0.6 mm, and that damping is never negative. How fine a grid has to be, and MuJoCo's own settings, are measured by the examples instead.
 
-**Sharing.** `mjcf_file` puts everything in one file that needs no other. In a USDZ, both ends of a joint are written, and turned along when the model is stood up, because other programs do not fill in what is missing.
+**Sharing.** `mjcf_file` puts everything in one file that needs no other. The share menu has it as “For robot simulators (MuJoCo)”, for a scene of one model that has not been moved. What could not be taken along, or stands off from the part, is a comment at the top of the file. In a USDZ, both ends of a joint are written, and turned along when the model is stood up, because other programs do not fill in what is missing.
 
 **Soft parts.**
 

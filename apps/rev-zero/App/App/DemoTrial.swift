@@ -3,7 +3,7 @@ import RevZeroCore
 import UIKit
 import simd
 
-/// Trials for CI to photograph. `--demo trial`, `trial-pulled`, `trial-tendons`, `trial-tendon-pulled`, `trial-soft`, `trial-stopped`, `trial-still` and `trial-asked` run them.
+/// Trials for CI to photograph. `--demo trial`, `trial-touched`, `trial-pulled`, `trial-tendons`, `trial-tendon-pulled`, `trial-soft`, `trial-stopped`, `trial-still` and `trial-asked` run them.
 enum DemoTrial {
     static func run(_ view: String, in app: AppModel) async throws {
         if view == "trial-asked" { return try await ask(in: app) }
@@ -18,19 +18,29 @@ enum DemoTrial {
         guard let document = app.document, let canvas = canvas() else { throw AppError.noExample }
         let desk = document.trial
         switch view {
-        // Where gravity is turned on.
+        // Where physics is turned on.
         case "trial-menu":
             try await DemoHold.run(on: "title")
+        case "trial-touched":
+            // What can be pulled answers a finger before that has moved.
+            desk.start()
+            try await reaches(.resting, desk)
+            guard let start = canvas.movable().first else { throw AppError.noExample }
+            canvas.fingerLanded(at: start)
+            print("trial: it answers as the finger lands: \(touchMarks(touch: desk.touch).mark == .answer), and nothing is held yet: \(!desk.state.isHeld)") // lint: allow read by CI
+            try await Task.sleep(for: .milliseconds(400))
+            print("trial: after a rest it is held: \(desk.state.isHeld)") // lint: allow read by CI
         case "trial-pulled":
             desk.start()
             try await reaches(.running, desk)
             try await Task.sleep(for: .milliseconds(600))
-            guard let start = canvas.pullable() else { throw AppError.noExample }
+            guard let start = canvas.movable().first else { throw AppError.noExample }
+            canvas.fingerLanded(at: start)
             for step in 0..<12 {
-                canvas.pull(from: start, to: CGPoint(x: start.x + CGFloat(step) * 3, y: start.y - CGFloat(step) * 4))
+                canvas.fingerMoved(to: CGPoint(x: start.x + CGFloat(step) * 3, y: start.y - CGFloat(step) * 4), at: CACurrentMediaTime())
                 try await Task.sleep(for: .milliseconds(16))
             }
-            try await until { desk.pull?.force != nil }
+            try await until { desk.grip?.force != nil }
             // The arm comes after the finger.
             try await Task.sleep(for: .seconds(1))
             print("trial: \(desk.state.isHeld ? "a finger holds a part" : "nothing is held")") // lint: allow read by CI
@@ -48,12 +58,13 @@ enum DemoTrial {
             // A tendon on the palm's side, and its finger bends.
             desk.start()
             try await reaches(.resting, desk)
-            guard let start = canvas.pullable("deep_flexor") else { throw AppError.noExample }
+            guard let start = canvas.movable("deep_flexor").first else { throw AppError.noExample }
+            canvas.fingerLanded(at: start)
             for step in 0..<12 {
-                canvas.pull(from: start, to: CGPoint(x: start.x + CGFloat(step), y: start.y + CGFloat(step) * 3))
+                canvas.fingerMoved(to: CGPoint(x: start.x + CGFloat(step), y: start.y + CGFloat(step) * 3), at: CACurrentMediaTime())
                 try await Task.sleep(for: .milliseconds(16))
             }
-            try await until { (desk.pull?.force ?? 0) > 1 }
+            try await until { (desk.grip?.force ?? 0) > 1 }
             // The finger comes after the tendon.
             try await Task.sleep(for: .seconds(1))
             print("trial: a finger pulls a tendon") // lint: allow read by CI
@@ -176,7 +187,7 @@ enum DemoTrial {
                 room.trial.pull(to: CGPoint(x: start.x, y: start.y - CGFloat(step) * 4))
                 try await Task.sleep(for: .milliseconds(16))
             }
-            try await until { desk.pull?.force != nil }
+            try await until { desk.grip?.force != nil }
             try await Task.sleep(for: .seconds(1))
             print("room-tried: a finger lifts it: \(desk.state.isHeld && height() > after + 5), and the model stands where it stood: \(room.foot == foot)") // lint: allow read by CI
         } else {

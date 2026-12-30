@@ -10,6 +10,8 @@ nonisolated struct TrialFrame: Sendable {
     var shapes: [Int: GPUMesh] = [:]
     /// How hard the finger pulls, in newtons.
     var force: Double?
+    /// The hardest that it can pull what it holds.
+    var most: Double?
     /// Nothing moves any more.
     var isStill = false
     /// Something has gone anywhere since the start.

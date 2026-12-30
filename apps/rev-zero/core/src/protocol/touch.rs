@@ -127,6 +127,11 @@ pub struct TouchStep {
 }
 
 #[cfg_attr(not(kani), uniffi::export)]
+pub fn touch_rest() -> u32 {
+    TOUCH_REST
+}
+
+#[cfg_attr(not(kani), uniffi::export)]
 pub fn touch_initial() -> TouchState {
     TouchState { stage: TouchStage::Rest, part: 0, can_move: false, physics: false, touch: 0, is_at_end: false, has_moved: false }
 }
@@ -283,6 +288,13 @@ pub fn touch_line(length: u32) -> bool {
 /// In tenths of a point.
 pub const TOUCH_LINE_LEAST: u32 = 80;
 
+/// Whether a joint in a hand is at an end. One that was at an end when it was taken, as a shut lid is, is there only once
+/// the finger asks for more and the line to it is seen. Otherwise every lid would knock as soon as it is touched.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn touch_at_end(is_at_limit: bool, has_left: bool, line: u32) -> bool {
+    is_at_limit && (has_left || touch_line(line))
+}
+
 /// Whether a pull is as hard as it gets. It arrives at 98 of 100 parts of the most and leaves below 90, so a force that
 /// trembles at the top is one end and not many. On something soft the force builds up while the finger stands still and
 /// drops at once when the part runs free. A force or a most that is no number is no end.
@@ -293,4 +305,82 @@ pub fn touch_at_most(force: f32, most: f32, was: bool) -> bool {
     }
     let force = force.abs();
     if was { force >= most * 0.9 } else { force >= most * 0.98 }
+}
+
+/// How a part lights up while it answers and nobody has it yet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub enum TouchGlow {
+    /// A finger rests on it, and has it when the glow is whole.
+    Growing,
+    /// A pointer is above it, or the first move already pulls.
+    Whole,
+    /// A finger went over it and turns the view.
+    Passing,
+    /// Physics was turned on, and this is what can be pulled.
+    Once,
+}
+
+/// How long a glow that ends by itself is seen, in milliseconds.
+pub const GLOW_PASSES: u32 = 350;
+pub const GLOW_ONCE: u32 = 1_000;
+/// How long the one of physics takes to come, and to go.
+const GLOW_COMES: u32 = 200;
+const GLOW_GOES: u32 = 500;
+
+const _: () = assert!(GLOW_COMES + GLOW_GOES <= GLOW_ONCE);
+
+/// How bright a glow is, `since` milliseconds after it began: 1000 is whole, and `None` is over. `is_calm` is for people
+/// who asked for less motion. For them what lights up by itself stands still for as long, and goes.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn touch_glow(glow: TouchGlow, since: u32, is_calm: bool) -> Option<u32> {
+    match glow {
+        TouchGlow::Growing if since < TOUCH_REST => Some(since * 1_000 / TOUCH_REST),
+        TouchGlow::Growing | TouchGlow::Whole => Some(1_000),
+        TouchGlow::Passing => (since < GLOW_PASSES).then(|| (GLOW_PASSES - since) * 1_000 / GLOW_PASSES),
+        TouchGlow::Once if since >= GLOW_ONCE => None,
+        TouchGlow::Once if is_calm => Some(1_000),
+        TouchGlow::Once if since < GLOW_COMES => Some(since * 1_000 / GLOW_COMES),
+        TouchGlow::Once => Some(((GLOW_ONCE - since) * 1_000 / GLOW_GOES).min(1_000)),
+    }
+}
+
+/// Whether to say "Hold a part to move it" now: a finger went over something that a rest would have taken, and nobody
+/// has held a part yet.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn touch_teaches(act: TouchAct, has_held: bool) -> bool {
+    !has_held && act == TouchAct::Turn { passed: true }
+}
+
+/// Where the name and the value of what is held stand, by their middle. All in tenths of a point, from the top left.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Record))]
+pub struct TouchSpot {
+    pub across: i32,
+    pub down: i32,
+}
+
+/// From the middle of the finger to the nearest edge of the words. A fingertip hides less than this.
+pub const CHIP_CLEAR: i32 = 380;
+/// From the words to the edge of the view.
+pub const CHIP_EDGE: i32 = 80;
+
+/// Above the finger, which hides what is under it and the hand what is below. Where the top row leaves no room there,
+/// beside it on the side with more room, and where that is too narrow, below it. `top` is where the top row ends.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn touch_chip(finger: TouchSpot, width: i32, height: i32, view_width: i32, view_height: i32, top: i32) -> TouchSpot {
+    let (half, tall) = (width / 2, height / 2);
+    let least = half + CHIP_EDGE;
+    let within = |across: i32| across.min(view_width - least).max(least);
+    let above = finger.down - CHIP_CLEAR - tall;
+    if above - tall >= top {
+        return TouchSpot { across: within(finger.across), down: above.min(view_height - tall) };
+    }
+    let is_left = finger.across * 2 > view_width;
+    let beside = if is_left { finger.across - CHIP_CLEAR - half } else { finger.across + CHIP_CLEAR + half };
+    if within(beside) == beside {
+        return TouchSpot { across: beside, down: finger.down.min(view_height - tall).max(top + tall) };
+    }
+    TouchSpot { across: within(finger.across), down: (finger.down + CHIP_CLEAR + tall).max(top + tall) }
 }

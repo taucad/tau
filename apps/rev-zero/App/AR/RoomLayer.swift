@@ -34,7 +34,6 @@ struct RoomLayer: View {
         .onChange(of: document.parts) { show() }
         .onChange(of: document.isolated) { show() }
         .sensoryFeedback(.impact, trigger: room.phase) { $1 == .standing && $0 != .held }
-        .sensoryFeedback(.impact(weight: .light), trigger: isPulling) { $1 }
         .sensoryFeedback(.selection, trigger: room.percent == 100) { $1 && !room.holdsSize }
     }
 
@@ -65,7 +64,7 @@ struct RoomLayer: View {
                 .accessibilityHint(gestureHint)
                 .accessibilityAction { if !room.isPlaced { room.setDown(with: camera) } }
             // Over a camera's picture all controls are dark.
-            TrialForce(desk: document.trial).environment(\.colorScheme, .dark).allowsHitTesting(false)
+            HandWords(desk: document.trial).environment(\.colorScheme, .dark).allowsHitTesting(false)
         }
         .ignoresSafeArea()
     }

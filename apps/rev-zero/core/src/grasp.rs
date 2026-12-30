@@ -51,8 +51,7 @@ pub fn grasp_followed(handle: Handle, point: Vec<f64>, position: f64, across: f6
     }
     let arm = minus(point, pivot);
     let seen = |position: f64| {
-        let moved = (position - handle.position) * handle.ratio;
-        let place = if handle.turns { plus(pivot, turned(arm, axis, moved.to_radians())) } else { plus(point, times(axis, moved)) };
+        let place = carried(&handle, point, pivot, axis, position);
         let row = |row: usize| {
             let part = |column: usize| f64::from(view.projection[column * 4 + row]);
             part(0) * place[0] + part(1) * place[1] + part(2) * place[2] + part(3)
@@ -72,6 +71,30 @@ pub fn grasp_followed(handle: Handle, point: Vec<f64>, position: f64, across: f6
         now = joint_moved(now, step, handle.min, handle.max);
     }
     placed(&handle, now)
+}
+
+/// Where the point that was taken hold of is with the joint at this position.
+#[uniffi::export]
+pub fn grasp_point(handle: Handle, point: Vec<f64>, position: f64) -> Vec<f64> {
+    let (Some(at), Some(pivot), Some(axis)) = (vector(&point), vector(&handle.pivot), vector(&handle.axis)) else { return point };
+    carried(&handle, at, pivot, axis, position).to_vec()
+}
+
+/// The value of the joint for the eye, with its unit where the parameter has the joint's own.
+#[uniffi::export]
+pub fn grasp_words(handle: Handle, place: GraspPlace) -> String {
+    let number = crate::names::written_number(place.chosen);
+    match (handle.turns, (0.99..=1.01).contains(&handle.ratio.abs())) {
+        (true, true) => format!("{number}°"),
+        (false, true) => format!("{number} mm"),
+        _ => number,
+    }
+}
+
+/// A point that the joint moves, from where it is at the handle's own position.
+fn carried(handle: &Handle, point: V, pivot: V, axis: V, position: f64) -> V {
+    let moved = (position - handle.position) * handle.ratio;
+    if handle.turns { plus(pivot, turned(minus(point, pivot), axis, moved.to_radians())) } else { plus(point, times(axis, moved)) }
 }
 
 fn placed(handle: &Handle, position: f64) -> GraspPlace {

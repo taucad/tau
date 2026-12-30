@@ -129,6 +129,12 @@ final class RoomTrial {
     func take(_ hit: (index: Int, at: SIMD3<Float>), in scene: UUID, under place: CGPoint, depth: Float) -> Bool {
         guard let places, places.indices.contains(hit.index), desk?.canPull(hit.index, of: scene) == true else { return false }
         let own = (places[hit.index].inverse * SIMD4(hit.at, 1)).direction
+        desk?.landed(on: TouchPick(isOn: true, part: UInt32(hit.index), canMove: true)) { [weak self] in
+            if case .release = $0 { self?.finger = nil }
+        }
+        // The system calls it a drag from here on, which is further than a pull needs.
+        desk?.touched(.moved(far: 80))
+        guard desk?.touch.stage == .held else { return false }
         finger = Finger(hand: TrialHand(part: hit.index, point: own, target: hit.at), place: place, depth: depth)
         return true
     }
@@ -138,16 +144,18 @@ final class RoomTrial {
     func letGo() {
         guard finger != nil else { return }
         finger = nil
-        desk?.letGo()
+        desk?.touched(.lifted)
+        desk?.touched(.cleared)
     }
 
     /// The finger rests on the glass and the phone moves, so where it pulls to is asked again for each picture.
-    func pull(with camera: RoomCamera, into model: (SIMD3<Float>) -> SIMD3<Float>) {
+    func pull(with camera: RoomCamera, name: (Int) -> String?, into model: (SIMD3<Float>) -> SIMD3<Float>) {
         guard var finger, let sight = camera.sight, let ray = camera.ray(at: finger.place) else { return }
         let along = simd_dot(ray.direction, sight.forward)
         guard along > 0.01 else { return }
         finger.hand.target = model(ray.origin + ray.direction * (finger.depth / along))
         self.finger = finger
-        desk?.hold(finger.hand, finger: finger.place)
+        desk?.pull(finger.hand)
+        desk?.show(TrialDesk.Grip(finger: finger.place, name: name(finger.hand.part), top: 0))
     }
 }

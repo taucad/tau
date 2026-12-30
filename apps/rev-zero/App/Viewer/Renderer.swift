@@ -20,13 +20,41 @@ nonisolated struct FrameUniforms {
     var grid: SIMD4<Float>
     /// Normal and offset of the plane whose far side is not drawn; no normal, no cut.
     var cut = SIMD4<Float>(0, 0, 0, 1)
+    /// How bright a part glows that answers a finger. The other three are not used.
+    var glow = SIMD4<Float>.zero
+}
+
+/// Laid out like `Mark` in Hand.metal: what is in a hand. In pixels, from the top left.
+nonisolated struct HandUniforms {
+    var ring: SIMD2<Float>
+    var finger: SIMD2<Float>
+    var viewport: SIMD2<Float> = .zero
+    var radius: Float = 9
+    var width: Float = 2.5
+    var color = SIMD4<Float>.zero
+    var halo = SIMD4<Float>.zero
+    var hasLine: UInt32
+    var isAtEnd: UInt32
+
+    /// In points, until the size of a point is known.
+    init(ring: SIMD2<Float>, finger: SIMD2<Float>, hasLine: Bool, isAtEnd: Bool) {
+        (self.ring, self.finger, self.hasLine, self.isAtEnd) = (ring, finger, hasLine ? 1 : 0, isAtEnd ? 1 : 0)
+    }
+
+    func scaled(by scale: Float, viewport: SIMD2<Float>, palette: Renderer.Palette) -> Self {
+        var one = self
+        (one.ring, one.finger, one.viewport, one.radius, one.width) = (ring * scale, finger * scale, viewport, radius * scale, width * scale)
+        (one.color, one.halo) = (palette.accent, SIMD4(palette.background.direction, 0.85))
+        return one
+    }
 }
 
 /// Laid out like `Instance` in Shaders.metal.
 nonisolated struct InstanceUniforms {
     var transform: simd_float4x4
     var color: SIMD4<Float>
-    /// Selected, metalness, roughness and whether there is a picture.
+    /// How it is marked, metalness, roughness and whether there is a picture. 1 is selected and 2 in a hand. One that
+    /// answers a finger is below zero, -1 or, when it is selected too, -2, and is as bright as the frame says.
     var look: SIMD4<Float>
     /// How a picture is laid on: across for s and t, then up for s and t.
     var laid: SIMD4<Float>
@@ -130,8 +158,11 @@ final class Renderer {
     /// Finds how far each point of a new mesh is from where it was drawn.
     private let bend: any MTLComputePipelineState
     private let ground: any MTLRenderPipelineState
+    /// The ring and the line of what is in a hand, over everything.
+    private let hand: any MTLRenderPipelineState
     private let writesDepth: any MTLDepthStencilState
     private let readsDepth: any MTLDepthStencilState
+    private let ignoresDepth: any MTLDepthStencilState
     /// Bound where a part has no picture.
     private let blank: any MTLTexture
 
@@ -195,16 +226,17 @@ final class Renderer {
             }
             return try? device.makeRenderPipelineState(descriptor: descriptor)
         }
-        func depth(writes: Bool) -> (any MTLDepthStencilState)? {
+        func depth(writes: Bool, compares: MTLCompareFunction = .greaterEqual) -> (any MTLDepthStencilState)? {
             let descriptor = MTLDepthStencilDescriptor()
-            descriptor.depthCompareFunction = .greaterEqual
+            descriptor.depthCompareFunction = compares
             descriptor.isDepthWriteEnabled = writes
             return device.makeDepthStencilState(descriptor: descriptor)
         }
         guard let surface = pipeline("surface"), let fading = pipeline("surface", fragment: "fading_fragment"),
               let bend = library.makeFunction(name: "bend").flatMap({ try? device.makeComputePipelineState(function: $0) }), let edge = pipeline("edge"), let ground = pipeline("ground"),
-              let painted = pipeline("painted"), let slice = pipeline("slice"),
+              let painted = pipeline("painted"), let slice = pipeline("slice"), let hand = pipeline("hand"),
               let writesDepth = depth(writes: true), let readsDepth = depth(writes: false),
+              let ignoresDepth = depth(writes: false, compares: .always),
               let blank = device.makeTexture(descriptor: .texture2DDescriptor(pixelFormat: .bgra8Unorm_srgb, width: 1, height: 1, mipmapped: false))
         else { return nil }
         self.surface = surface
@@ -214,6 +246,8 @@ final class Renderer {
         self.ground = ground
         self.painted = painted
         self.slice = slice
+        self.hand = hand
+        self.ignoresDepth = ignoresDepth
         self.writesDepth = writesDepth
         self.readsDepth = readsDepth
         self.blank = blank
@@ -232,11 +266,11 @@ final class Renderer {
         static func < (one: Kind, other: Kind) -> Bool { (one.mesh, one.picture, one.painted ?? -1) < (other.mesh, other.picture, other.painted ?? -1) }
     }
 
-    /// `held` are the names of parts in a hand. `focus` keeps one part solid and fades the others. With `motion` the
+    /// `held` are the parts in a hand and `answering` those that answer a finger, by their places in the scene. `focus` keeps one part solid and fades the others. With `motion` the
     /// parts are on their way, and `only` leaves out the rest. `paint` colours the solid parts by a field, bent `bending`
     /// times as far as they are.
     func drawing(
-        of scene: ModelScene?, selection: Range<UInt32>?, parts: Set<String> = [], held: Set<String> = [], palette: Palette, focus: Focus? = nil,
+        of scene: ModelScene?, selection: Range<UInt32>?, parts: Set<String> = [], held: Set<Int> = [], answering: Set<Int> = [], palette: Palette, focus: Focus? = nil,
         motion: Motion? = nil, only: Set<Int>? = nil, paint: FieldPaint? = nil, bending: Float = 0
     ) -> Drawing {
         guard let scene else { return Drawing() }
@@ -246,11 +280,12 @@ final class Renderer {
             guard let mesh = scene.meshes[instance.meshKey] else { continue }
             // One that could not be read counts as none.
             let texture = instance.finish.texture.flatMap { scene.pictures[$0.key] == nil ? nil : $0 }
-            let isMarked = instance.isSelected(by: selection, parts: parts) || instance.name.map(held.contains) == true
+            let isSelected = instance.isSelected(by: selection, parts: parts)
+            let mark: Float = held.contains(index) ? 2 : answering.contains(index) ? (isSelected ? -2 : -1) : isSelected ? 1 : 0
             var uniforms = InstanceUniforms(
                 transform: simd_float4x4(columnMajor: instance.transform),
                 color: Self.color(of: instance, palette: palette),
-                look: [isMarked ? 1 : 0, instance.finish.metalness, instance.finish.roughness, texture == nil ? 0 : 1],
+                look: [mark, instance.finish.metalness, instance.finish.roughness, texture == nil ? 0 : 1],
                 laid: texture.map { SIMD4($0.acrossS, $0.acrossT, $0.upS, $0.upT) } ?? .zero
             )
             if let focus, !focus.includes(instance) { uniforms.color.w = min(uniforms.color.w, 0.1) }
@@ -291,6 +326,16 @@ final class Renderer {
             drawing.high = high
         }
         return drawing
+    }
+
+    /// Where a part of the scene is drawn now.
+    func place(of part: Int, in drawing: Drawing) -> simd_float4x4? {
+        if let places = drawing.trial?.places, places.indices.contains(part) { return places[part] }
+        guard let place = drawing.parts.firstIndex(of: part) else { return nil }
+        if let shares = drawing.motion?.shares, let path = drawing.paths.first(where: { $0.place == place })?.path {
+            return path.transform(offset: shares.offset, speed: shares.speed)
+        }
+        return drawing.uniforms[place].transform
     }
 
     /// What to draw one after the other. A part that a trial has bent has a mesh of its own.
@@ -367,7 +412,7 @@ final class Renderer {
     func draw(
         _ drawing: Drawing, leaving: Drawing? = nil, camera: Camera, palette: Palette, scale: Float, targets: Targets,
         into texture: any MTLTexture, presenting drawable: (any MTLDrawable)? = nil, isOpaque: Bool = true, cut: SIMD4<Float>? = nil,
-        lines: Bool = true, grid: Bool = true, onFinish: (@MainActor @Sendable (_ milliseconds: Double) -> Void)? = nil
+        lines: Bool = true, grid: Bool = true, glow: Float = 0, held mark: HandUniforms? = nil, onFinish: (@MainActor @Sendable (_ milliseconds: Double) -> Void)? = nil
     ) -> (any MTLCommandBuffer)? {
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = targets.color
@@ -403,6 +448,7 @@ final class Renderer {
             grid: SIMD4(center.x, center.y, drawing.motion?.foot(drawing.foot) ?? drawing.foot, extent * 1.6)
         )
         if let cut { frame.cut = cut }
+        frame.glow.x = glow
         encoder.setVertexBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 2)
         encoder.setFragmentBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 2)
         let layers: [(Drawing, [Batch], (any MTLBuffer)?, Bool)] = [(drawing, batches(of: drawing), placed(drawing), false)]
@@ -478,6 +524,14 @@ final class Renderer {
                     )
                 }
             }
+        }
+        if let mark {
+            var mark = mark.scaled(by: scale, viewport: size, palette: palette)
+            encoder.setDepthStencilState(ignoresDepth)
+            encoder.setRenderPipelineState(hand)
+            encoder.setVertexBytes(&mark, length: MemoryLayout<HandUniforms>.stride, index: 0)
+            encoder.setFragmentBytes(&mark, length: MemoryLayout<HandUniforms>.stride, index: 0)
+            encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
         }
         encoder.endEncoding()
         if let drawable { commands.present(drawable) }

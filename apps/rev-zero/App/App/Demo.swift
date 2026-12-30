@@ -339,6 +339,7 @@ enum Demo {
                 await app.document?.settled()
                 _ = await app.go(to: view == "arm-parameters" ? .parameters : .model)
                 if view == "arm-hand" { try await workByHand(in: app) }
+                if view == "arm-passed" { try await passOver(in: app) }
                 if view == "box-shared" { try await showShared(in: app) }
                 if view == "arm-broken" { try await breakOff(in: app) }
                 return print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
@@ -1239,6 +1240,25 @@ enum Demo {
         try await Task.sleep(for: .seconds(1))
     }
 
+    /// A finger goes over the forearm without resting there. That turns the view, and says how to move the part instead.
+    private static func passOver(in app: AppModel) async throws {
+        try await Task.sleep(for: .seconds(1))
+        TrialDesk.forgetHands()
+        guard let document = app.document, let canvas = DemoTrial.canvas(), let start = canvas.movable().first else {
+            return print("hand: found nothing that moves") // lint: allow read by CI
+        }
+        let before = canvas.camera
+        canvas.fingerLanded(at: start)
+        for step in 1...12 {
+            canvas.fingerMoved(to: CGPoint(x: start.x + CGFloat(step) * 4, y: start.y), at: CACurrentMediaTime())
+            try await Task.sleep(for: .milliseconds(8))
+        }
+        canvas.fingerLifted(at: CACurrentMediaTime())
+        canvas.fingersLeft()
+        try await Task.sleep(for: .seconds(1))
+        print("hand: a finger that passes turns the view: \(canvas.camera != before), changes nothing: \(document.project.overrides.isEmpty), and is told to hold: \(document.trial.teaches)") // lint: allow read by CI
+    }
+
     /// Take hold of the forearm and pull it, as a finger would, then undo and redo. The hand stays on it for the photograph.
     private static func workByHand(in app: AppModel) async throws {
         // The view appears first and finds its size.
@@ -1250,16 +1270,14 @@ enum Demo {
         guard let document = app.document, let window = scene?.keyWindow, let canvas = canvas(in: window) else {
             return print("hand: no view") // lint: allow read by CI
         }
-        let size = canvas.bounds.size
-        let points = stride(from: 0.2, to: 0.8, by: 0.01).flatMap { y in stride(from: 0.1, to: 0.9, by: 0.02).map { (x: $0, y: y) } }
-        let forearm = points.map { CGPoint(x: size.width * $0.x, y: size.height * $0.y) }.filter {
-            canvas.takeHold(at: $0) && canvas.control == "Elbow.position"
-        }
+        let forearm = canvas.movable().filter { canvas.control(at: $0) == "Elbow.position" }
         func position() -> String { document.project.overrides["Elbow.position"] ?? "as written" }
         func pull(from start: CGPoint) async throws {
-            guard canvas.takeHold(at: start) else { return }
+            canvas.fingerLanded(at: start)
+            // It rests there until it has the part.
+            for _ in 0..<40 where canvas.control == nil { try await Task.sleep(for: .milliseconds(25)) }
             for step in 1...12 {
-                canvas.drag(to: CGPoint(x: start.x - CGFloat(step) * 4, y: start.y - CGFloat(step) * 7))
+                canvas.fingerMoved(to: CGPoint(x: start.x - CGFloat(step) * 4, y: start.y - CGFloat(step) * 7), at: CACurrentMediaTime())
                 try await Task.sleep(for: .milliseconds(16))
             }
         }
@@ -1267,7 +1285,8 @@ enum Demo {
         let far = forearm.sorted { $0.x < $1.x }.suffix(forearm.count / 3).sorted { $0.y < $1.y }
         guard let start = far.isEmpty ? nil : far[far.count / 2] else { return print("hand: found no forearm") } // lint: allow read by CI
         try await pull(from: start)
-        canvas.letGo()
+        canvas.fingerLifted(at: CACurrentMediaTime())
+        canvas.fingersLeft()
         let pulled = position()
         await document.undo()
         let undone = position()

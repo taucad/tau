@@ -107,6 +107,8 @@ pub struct TrialMoment {
     pub shapes: Vec<TrialShape>,
     /// How hard the finger pulls, in newtons. `None` while there is none.
     pub force: Option<f64>,
+    /// The hardest that it can pull what it holds, in newtons.
+    pub most: Option<f64>,
     /// Nothing moves any more.
     pub is_still: bool,
     /// Something is, or was at some time, where it did not begin.
@@ -143,7 +145,8 @@ struct Run {
     breaks: Vec<Weak>,
     things: Vec<Thing>,
     bodies: Vec<Moving>,
-    is_held: bool,
+    /// The most that what is held can be pulled with, while something is.
+    most: Option<f64>,
     /// What the finger has of something soft: the part, the point of it, and where that is in the solver.
     pinch: Option<(usize, [f64; 3], Grip)>,
     tug: Option<Tug>,
@@ -684,7 +687,7 @@ impl TrialRun {
         });
         let softs = softs.collect::<Result<Vec<_>, EngineError>>()?;
         let breaks = world.ties.iter().enumerate().filter_map(|(tie, one)| Some(Weak { tie, bears: one.breaks?, holds: true })).collect();
-        let run = Run { simulation, frame: Frame::default(), parts, cords, softs, leads, breaks, things, bodies, is_held: false, pinch: None, tug: None, moved: 0.0, has_moved: false };
+        let run = Run { simulation, frame: Frame::default(), parts, cords, softs, leads, breaks, things, bodies, most: None, pinch: None, tug: None, moved: 0.0, has_moved: false };
         Ok(Self { loose, skins: Mutex::default(), run: Mutex::new(run) })
     }
 
@@ -720,8 +723,8 @@ impl Run {
         }
         let shapes = self.shapes(&bodies);
         let force = self.tug.as_ref().map_or(self.frame.hand, |tug| self.frame.pulls.get(tug.lead.pull).map_or(0.0, |pull| pull.abs()));
-        let force = self.is_held.then_some(force);
-        Ok(TrialMoment { places, shapes, force, is_still: !self.is_held && self.frame.time - self.moved >= STILL, has_moved: self.has_moved })
+        let force = self.most.map(|_| force);
+        Ok(TrialMoment { places, shapes, force, most: self.most, is_still: self.most.is_none() && self.frame.time - self.moved >= STILL, has_moved: self.has_moved })
     }
 
     /// The tendons, round where the bodies are now. A pull stretches one by a hundredth at most, which nobody sees.
@@ -799,14 +802,14 @@ impl Run {
             let Some(grip) = known.or_else(found) else { return };
             let to = [a, b, c].map(|value| value * MILLIMETRE);
             self.simulation.hold(Some(Hand { grip, to, stiffness: STIFFNESS, most: soft.most }));
-            (self.is_held, self.pinch) = (true, Some((index, [x, y, z], grip)));
+            (self.most, self.pinch) = (Some(soft.most), Some((index, [x, y, z], grip)));
             return;
         }
         let Some(body) = part.body.map(|body| &self.bodies[body]) else { return };
         let grip = Grip::Body { body: body.index, at: part.place.apply([x, y, z]).map(|value| value * MILLIMETRE) };
         let to = [a, b, c].map(|value| value * MILLIMETRE);
         self.simulation.hold(Some(Hand { grip, to, stiffness: STIFFNESS, most: body.most }));
-        self.is_held = true;
+        self.most = Some(body.most);
     }
 
     fn tug(&mut self, part: usize, lead: Lead, to: [f64; 3]) {
@@ -820,7 +823,7 @@ impl Run {
         // Before the first frame no length is known.
         let amount = if reach > 0.0 { trial_tendon_pull(lead.most as f32, moved as f32, reach as f32) } else { 0.0 };
         self.simulation.pull(lead.pull, f64::from(amount));
-        self.is_held = true;
+        self.most = Some(lead.most.abs());
     }
 
     fn let_go(&mut self) {
@@ -828,7 +831,7 @@ impl Run {
             self.simulation.pull(tug.lead.pull, 0.0);
         }
         self.simulation.hold(None);
-        (self.is_held, self.pinch) = (false, None);
+        (self.most, self.pinch) = (None, None);
     }
 
     /// The frame that was on the screen, which can be a little older than the solver's last.

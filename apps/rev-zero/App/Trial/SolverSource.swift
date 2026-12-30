@@ -40,7 +40,7 @@ actor SolverSource: TrialSource {
             let part = Int(shape.part)
             shapes[part] = meshes[part].flatMap { GPUMesh($0, vertices: shape.vertices, edges: shape.edges) }
         }
-        return TrialFrame(places: places, shapes: shapes, force: moment.force, isStill: moment.isStill, hasMoved: moment.hasMoved)
+        return TrialFrame(places: places, shapes: shapes, force: moment.force, most: moment.most, isStill: moment.isStill, hasMoved: moment.hasMoved)
     }
 
     func hold(_ hand: TrialHand?) async {

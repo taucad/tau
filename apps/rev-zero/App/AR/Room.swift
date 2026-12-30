@@ -466,7 +466,7 @@ final class Room {
     func update(with camera: RoomCamera, after time: TimeInterval) {
         sinceScene += time
         follow(after: time)
-        trial.pull(with: camera) { [model] in model.convert(position: $0, from: nil) }
+        trial.pull(with: camera, name: { [scene] in scene?.title(of: $0) }) { [model] in model.convert(position: $0, from: nil) }
         glideOn(after: time)
         // Until ARKit knows where the phone is again, the model would be drawn in a wrong place.
         let isKnown = !isPlaced || camera.sense != .lost

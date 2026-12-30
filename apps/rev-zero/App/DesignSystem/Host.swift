@@ -161,17 +161,32 @@ enum Host {
     }
 
     /// What is felt under the finger.
-    enum Touch { case held, limit }
+    enum Touch { case held, limit, set }
     static func feel(_ touch: Touch) {
         #if os(iOS)
         switch touch {
-        case .held: UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-        case .limit: UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
+        case .held: medium.impactOccurred()
+        case .limit: rigid.impactOccurred()
+        case .set: light.impactOccurred()
         }
         #else
         if touch == .limit { NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .default) }
         #endif
     }
+
+    /// Wakes the motor, which takes a moment, so that what is felt next is felt on time.
+    static func readyToFeel() {
+        #if os(iOS)
+        medium.prepare()
+        rigid.prepare()
+        #endif
+    }
+    #if os(iOS)
+    // Kept, because a new one has to wake the motor first.
+    private static let medium = UIImpactFeedbackGenerator(style: .medium)
+    private static let rigid = UIImpactFeedbackGenerator(style: .rigid)
+    private static let light = UIImpactFeedbackGenerator(style: .light)
+    #endif
 }
 
 extension Color {

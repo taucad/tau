@@ -3,34 +3,46 @@ import Observation
 import RevZeroCore
 import simd
 
-/// One project's trials. The core says what may happen when (`core/src/protocol/trial.rs`), and this does it.
+/// One project's trials, and the finger on its model. The core says what may happen when (`core/src/protocol/hand.rs`, which
+/// keeps `touch.rs` and `trial.rs` in step), and this does it.
 ///
 /// It holds no more than a few frames, and nothing at all while no trial runs.
 @Observable
 final class TrialDesk {
     /// Every step of a slider changes it, so a view reads `stage` and `isFree` instead.
-    @ObservationIgnored private(set) var state = trialInitial(drawing: 0) {
+    @ObservationIgnored private(set) var hand = Hand(touch: touchInitial(), trial: trialInitial(drawing: 0)) {
         didSet {
             if stage != state.stage { stage = state.stage }
             if isFree != trialCanBeKept(trial: state) { isFree.toggle() }
         }
     }
+    var state: TrialState { hand.trial }
     private(set) var stage = TrialStage.off
     /// The core would let it be kept.
     private var isFree = false
     /// The model moves slower than life.
     private(set) var isSlowed = false
-    /// The finger, in the points of the viewer, and how hard it pulls.
-    private(set) var pull: Pull?
+    /// What is in a hand, beside the finger. It stays for a moment after a joint was let go somewhere new.
+    private(set) var grip: Grip?
+    /// Somebody's finger went over a part that a rest would have taken, and nobody has held one yet.
+    private(set) var teaches = false
     private var hasMoved = false
-    /// Somebody has pulled at something since gravity was turned on.
+    /// Physics was turned on, and what can be pulled has not been shown yet.
+    @ObservationIgnored private var isNews = false
+    /// Somebody has pulled at something since physics was turned on.
     private var hasPulled = false
     /// Why the last trial ended by itself, until it has been said.
     var problem: String?
 
-    struct Pull: Equatable {
+    /// The name and the value of what is held, and where the finger is.
+    struct Grip: Equatable {
         var finger: CGPoint
+        var name: String?
+        /// The value of a joint. A pull has a force instead.
+        var value: String?
         var force: Double?
+        /// Where the top row ends, in the points of the view.
+        var top: CGFloat
     }
 
     /// What the scene had when the trial began. Keep is refused once it has something else.
@@ -48,6 +60,10 @@ final class TrialDesk {
     @ObservationIgnored weak var document: ModelDocument?
     /// The viewer sleeps while nothing moves.
     @ObservationIgnored var wake: () -> Void = {}
+    /// Whoever has the finger, the viewer or the room, does what the rule says. The last that a finger landed on.
+    @ObservationIgnored private var act: (TouchAct) -> Void = { _ in }
+    @ObservationIgnored private var resting: Task<Void, Never>?
+    @ObservationIgnored private var fading: Task<Void, Never>?
     @ObservationIgnored private var source: (any TrialSource)?
     @ObservationIgnored private var reading: TrialReading?
     /// The scene whose parts the frames are about.
@@ -74,35 +90,115 @@ final class TrialDesk {
 
     func start() {
         hasPulled = false
+        isNews = true
         send(.try)
     }
     func again() { send(.again) }
     func stop() { send(.stop) }
     func keep() { send(.keep) }
 
-    /// The finger takes hold, or moves on.
-    func hold(_ hand: TrialHand, finger: CGPoint) {
-        if !state.isHeld { send(.took) }
+    // MARK: - A finger
+
+    /// What a finger does now, and how that is marked.
+    var touch: TouchState { hand.touch }
+    /// Whether a finger pulls at the parts as physics has them.
+    var pulls: Bool { trialPulls(trial: state) }
+
+    /// A finger lands. From here on `act` is told what to do, also when physics ends while the finger is down.
+    func landed(on part: TouchPick, act: @escaping (TouchAct) -> Void) {
+        self.act = act
+        touched(.landed(part: part.part, canMove: part.canMove, physics: pulls))
+    }
+
+    /// Anything else that a finger does.
+    func touched(_ event: TouchEvent) { step(.touch(event: event)) }
+
+    /// Where the finger is with what it has, and how a joint stands.
+    func show(_ grip: Grip) {
+        fading?.cancel()
+        var grip = grip
+        if touch.physics { grip.force = self.grip?.force }
+        if grip != self.grip { self.grip = grip }
+    }
+
+    /// Where the finger pulls to.
+    func pull(_ hand: TrialHand) {
         guard state.isHeld else { return }
-        if !hasPulled { hasPulled = true }
-        pull = Pull(finger: finger, force: pull?.force)
         tell(hand)
     }
 
-    func letGo() {
-        guard state.isHeld else { return }
-        pull = nil
-        send(.letGo)
-        tell(nil)
+    private func feel(_ feel: TouchFeel) {
+        switch feel {
+        case .none: break
+        case .took: Host.feel(.held)
+        case .end: Host.feel(.limit)
+        case .set: Host.feel(.set)
+        }
     }
 
-    /// Whether a finger on this part moves it, and not the camera.
-    func canPull(_ part: Int, of scene: UUID) -> Bool { trialIsShown(trial: state) && state.stage != .keeping && isLoose(part, of: scene) }
+    private func follow(_ step: HandStep) {
+        switch step.act {
+        case .none, .tap: break
+        case .wait(let touch):
+            Host.readyToFeel()
+            resting?.cancel()
+            resting = Task { [weak self] in
+                do { try await Task.sleep(for: .milliseconds(Int(touchRest()))) } catch { return }
+                self?.touched(.rested(touch: touch))
+            }
+        case .take:
+            resting?.cancel()
+            if step.hand.touch.physics { hasPulled = true }
+            Self.hasHeld = true
+            if teaches { teaches = false }
+        case .release:
+            tell(nil)
+            fade(after: step.feel == .set ? .seconds(1) : .zero)
+        case .turn:
+            resting?.cancel()
+            guard touchTeaches(act: step.act, hasHeld: Self.hasHeld) else { break }
+            teaches = true
+            fade(after: .seconds(4))
+        }
+    }
+
+    /// Takes the words away after a while. For the eye a value that stays is what `Set` is for the hand.
+    private func fade(after time: Duration) {
+        fading?.cancel()
+        guard time > .zero else {
+            if grip != nil { grip = nil }
+            return
+        }
+        fading = Task { [weak self] in
+            do { try await Task.sleep(for: time) } catch { return }
+            guard let self else { return }
+            if touch.stage != .held, grip != nil { grip = nil }
+            if teaches { teaches = false }
+        }
+    }
+
+    /// Somebody has held a part at some time, on this device.
+    private static var hasHeld: Bool {
+        get { UserDefaults.standard.bool(forKey: "hasHeldPart") }
+        set { if newValue != hasHeld { UserDefaults.standard.set(newValue, forKey: "hasHeldPart") } }
+    }
+
+    /// All that can be pulled, once after physics was turned on.
+    func takeNews(of scene: UUID) -> Set<Int>? {
+        guard isNews, scene == self.scene, let reading else { return nil }
+        isNews = false
+        return Set(reading.isLoose.indices.filter { reading.isLoose[$0] })
+    }
 
     /// Whether the trial can move this part.
     func isLoose(_ part: Int, of scene: UUID) -> Bool {
         scene == self.scene && reading?.isLoose.indices.contains(part) == true && reading?.isLoose[part] == true
     }
+
+    #if DEBUG
+    /// For CI, whose devices have been used before.
+    static func forgetHands() { hasHeld = false }
+    #endif
 
     // MARK: - What happens elsewhere
 
@@ -128,7 +224,11 @@ final class TrialDesk {
                 let frame = frames[passed - 1]
                 frames.removeFirst(passed)
                 shown = frame
-                if let pull, pull.force != frame.force { self.pull?.force = frame.force }
+                if touch.stage == .held, touch.physics {
+                    if let grip, grip.force != frame.force { self.grip?.force = frame.force }
+                    let isAtEnd = touchAtMost(force: Float(frame.force ?? 0), most: Float(frame.most ?? 0), was: touch.isAtEnd)
+                    if isAtEnd != touch.isAtEnd { touched(.followed(isAtEnd: isAtEnd, hasMoved: true)) }
+                }
                 if hasMoved != frame.hasMoved { hasMoved = frame.hasMoved }
                 if frame.isStill { send(.still(run: state.run)) }
             }
@@ -139,10 +239,20 @@ final class TrialDesk {
 
     // MARK: - The rule and its effects
 
-    private func send(_ event: TrialEvent) {
-        let step = trialStep(trial: state, event: event)
-        if step.trial != state { state = step.trial }
-        switch step.effect {
+    private func send(_ event: TrialEvent) { step(.trial(event: event)) }
+
+    private func step(_ event: HandEvent) {
+        let step = handStep(hand: hand, event: event)
+        if step.hand != hand { hand = step.hand }
+        feel(step.feel)
+        follow(step)
+        carry(step.effect)
+        // Last, because it may ask for the next step.
+        if step.act != .none { act(step.act) }
+    }
+
+    private func carry(_ effect: TrialEffect) {
+        switch effect {
         case .none: break
         case .prepare(let run, _): prepare(run)
         case .work:
@@ -171,7 +281,6 @@ final class TrialDesk {
         pace = trialPace()
         isMaking = false
         if isSlowed { isSlowed = false }
-        if pull != nil { pull = nil }
         if hasMoved { hasMoved = false }
     }
 

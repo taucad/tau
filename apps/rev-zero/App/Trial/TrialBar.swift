@@ -11,6 +11,7 @@ struct TrialBar: View {
     var body: some View {
         VStack(spacing: 8) {
             if desk.isOn, !(isLow && isTyping), let words { note(words) }
+            if !desk.isOn, desk.teaches { note("Hold a part to move it") }
             if desk.isOn, desk.isSlowed { note("Slowed down") }
             if desk.isOn, !(isLow && isTyping) {
                 // The largest letters have no room beside each other.
@@ -24,9 +25,10 @@ struct TrialBar: View {
             }
         }
         .surface(.bar)
-        .padding(.top, desk.isOn ? Theme.gap : 0)
+        .padding(.top, desk.isOn || desk.teaches ? Theme.gap : 0)
         .animation(Theme.quick, value: desk.isOn)
         .animation(Theme.quick, value: desk.isSlowed)
+        .animation(Theme.quick, value: desk.teaches)
         .animation(Theme.quick, value: desk.hint)
         #if os(iOS)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in isTyping = true }
@@ -84,21 +86,45 @@ private struct TrialButton: View {
     }
 }
 
-/// How hard the finger pulls, beside it.
-struct TrialForce: View {
+/// The name and the value of what is in a hand, beside the finger.
+struct HandWords: View {
     let desk: TrialDesk
+    @State private var size = CGSize.zero
 
     var body: some View {
-        if let pull = desk.pull, let force = pull.force {
-            Text("\(force, format: .number.precision(.significantDigits(2))) N")
-                .styled(.count)
-                .padding(.horizontal, 10)
-                .frame(minHeight: Theme.chip)
-                .glass(in: .capsule)
-                .fixedSize()
-                // Above the finger, which would hide it.
-                .position(x: pull.finger.x, y: max(pull.finger.y - 56, 24))
-                .accessibilityLabel("Pulls with \(force, format: .number.precision(.significantDigits(2))) newtons")
+        GeometryReader { view in
+            if let grip = desk.grip, let words = Self.words(of: grip) {
+                Text(words)
+                    .styled(.choice)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: Theme.chip)
+                    .glass(in: .capsule)
+                    .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
+                    .frame(maxWidth: max(view.size.width - 2 * Theme.pad, 0))
+                    .position(place(of: grip, in: view.size))
+                    .transition(.opacity)
+            }
         }
+        .surface(.bar)
+        .animation(Theme.quick, value: desk.grip == nil)
+        .accessibilityHidden(true)
+    }
+
+    /// Never under the finger, off the screen or under the top row (`touch_chip`).
+    private func place(of grip: TrialDesk.Grip, in view: CGSize) -> CGPoint {
+        func tenths(_ length: CGFloat) -> Int32 { Int32(clamping: Int((length * 10).rounded())) }
+        let at = touchChip(
+            finger: TouchSpot(across: tenths(grip.finger.x), down: tenths(grip.finger.y)), width: tenths(size.width), height: tenths(size.height),
+            viewWidth: tenths(view.width), viewHeight: tenths(view.height), top: tenths(grip.top)
+        )
+        return CGPoint(x: CGFloat(at.across) / 10, y: CGFloat(at.down) / 10)
+    }
+
+    private static func words(of grip: TrialDesk.Grip) -> String? {
+        let value = grip.value ?? grip.force.map { "\($0.formatted(.number.precision(.significantDigits(2)))) N" }
+        let words = [grip.name, value].compactMap(\.self)
+        return words.isEmpty ? nil : words.joined(separator: " · ")
     }
 }

@@ -439,6 +439,15 @@ said() {
         && grep -Fxq 'trial: kept as one step: true, one undo: true' "$log" \
         && grep -Eq '^trial: 16 trials, memory flat: true' "$log"
       ;;
+    trial-touched)
+      grep '^trial: ' "$log" || true
+      grep -Fxq 'trial: it answers as the finger lands: true, and nothing is held yet: true' "$log" && grep -Fxq 'trial: after a rest it is held: true' "$log"
+      ;;
+    # Whoever looks at a model changes nothing.
+    arm-passed)
+      grep '^hand: ' "$log" || true
+      grep -Fxq 'hand: a finger that passes turns the view: true, changes nothing: true, and is told to hold: true' "$log"
+      ;;
     trial-still) grep -Fxq 'trial: it says that nothing falls: true' "$log" ;;
     trial-tendon-pulled) grep -Fxq 'trial: a finger pulls a tendon' "$log" ;;
     trial-tendons) grep -Eq '^trial: [1-9][0-9]* parts are bent' "$log" ;;
@@ -628,7 +637,7 @@ if wants work; then
   # The shared file, checked by the tool that comes with macOS. For the eye: a runner without it is no failure.
   cp "$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents/shared.usdz" "$out/" || failed=1
   usdchecker --arkit "$out/shared.usdz" 2>&1 | tee "$out/shared-check.txt" || true
-  views light trial-still trial-tendons trial-tendon-pulled trial-soft
+  views light trial-still trial-tendons trial-tendon-pulled trial-soft trial-touched arm-passed
 fi
 if wants dark; then
   views dark welcome projects preview sidebar examples examples-held model composer photos models effort kernels quick command away paused offer reply talk parameters parts assembly-parts alone conversation settings settings-usage project-setup threads-usage permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"

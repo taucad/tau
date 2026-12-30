@@ -167,15 +167,31 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
     }
     private var spin = SIMD2<Float>.zero
     private var isTouched = false
+    /// Where the finger landed.
+    private var touchStart: CGPoint?
+    private var marked = TouchMark.none
+    /// Something still grows or fades.
+    private var isGlowing = false
     private var taps = TapStage.rest
     /// Undoes what the last tap selected.
     private var takeBack: (() -> Void)?
     #if os(iOS)
     private let tick = UISelectionFeedbackGenerator()
+    private weak var fingers: FingerRecognizer?
     #endif
+    /// What the finger landed on, for as long as it is down.
+    private var landing: Landing?
     /// The hand on a part that a joint moves.
     private var grasp: Grasp?
-    /// The model with gravity on, when somebody tries it.
+    /// How a finger's drag turns the view: where it was last, when, and how fast it went. `nil` while it does not.
+    private var turning: (last: CGPoint, time: TimeInterval, speed: CGPoint)?
+    /// Another finger is or was beside the first.
+    private var isJoined = false
+    /// The parts that answer, and since when.
+    private var glow: (kind: TouchGlow, since: CFTimeInterval, parts: Set<Int>)?
+    /// The finger on the model, where no desk follows it because nothing can be moved here.
+    private var alone = touchInitial()
+    /// The model with physics on, when somebody tries it, and whatever a finger does with its parts.
     weak var trial: TrialDesk? {
         didSet { trial?.wake = { [weak self] in self?.redraw() } }
     }
@@ -191,7 +207,6 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
     private var markSeen: (at: CFTimeInterval, spot: FieldPaint.Spot?, isHidden: Bool) = (0, nil, false)
     /// How the trial had the parts in the last picture. The scene has them itself while there is none.
     private var tried: TrialFrame?
-    private var held: Tug?
     private var hasFramed = false
     /// Width by height when last drawn, and 1 for anything wider than high.
     private var framedShape: Float?
@@ -260,7 +275,9 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
         delegate = nil
         scene = nil
         motion = nil
-        (tried, held) = (nil, nil)
+        // The window of the finger is gone.
+        if touchStart != nil { fingersLeft(isLost: true) }
+        (tried, glow) = (nil, nil)
         leaving = nil
         waiting = nil
         drawing = Renderer.Drawing()
@@ -331,9 +348,10 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
             motion = nil
         }
         // A trial that is kept has the parts where this scene has them. After any other they start anew.
-        if tried != nil { (motion, tried, held) = (nil, nil, nil) }
+        if tried != nil { (motion, tried) = (nil, nil) }
         leaving = motion?.leaving.map { renderer.drawing(of: $0.scene, selection: nil, palette: palette, motion: $0.motion, only: $0.parts) }
         lastScene = now
+        relocate(in: scene)
         self.scene = scene
     }
 
@@ -356,7 +374,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
         if now == nil, let last = tried, let scene {
             // The next scene is on its way here. To go back in this one would be a jump on the way to it.
             guard trial?.isNewest(scene.id) != false else { return }
-            (tried, held) = (nil, nil)
+            tried = nil
             motion = Host.isCalm ? nil : Motion(backTo: scene, from: last, palette: palette, device: renderer.device)
             leaving = nil
             compose()
@@ -366,12 +384,16 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
             if motion != nil { arrive() }
             tried = now
             drawing.trial = now
+            if let scene, let loose = trial?.takeNews(of: scene.id), !loose.isEmpty {
+                glow = (.once, CACurrentMediaTime(), loose)
+                compose()
+            }
         }
     }
 
     private func compose() {
         defer { drawing.trial = tried }
-        drawing = renderer.drawing(of: scene, selection: selection, parts: parts, held: Set(grasp?.handle.parts ?? []), palette: palette, motion: motion, paint: paint, bending: bending)
+        drawing = renderer.drawing(of: scene, selection: selection, parts: parts, held: inHand, answering: glow?.parts ?? [], palette: palette, motion: motion, paint: paint, bending: bending)
     }
 
     private var aspect: Float { Float(bounds.width / max(bounds.height, 1)) }
@@ -463,7 +485,8 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
         follow(trial?.frame(of: scene?.id, after: passed))
         rise = abs(goalRise - rise) < 0.002 ? goalRise : rise + (goalRise - rise) * (1 - exp(-12 * elapsed))
         lift = abs(goalLift - lift) < 0.002 ? goalLift : lift + (goalLift - lift) * (1 - exp(-12 * elapsed))
-        let isResting = !isTouched && trial?.isMoving != true && spin == .zero && shownCamera == goal && isWidened
+        let brightness = brighten()
+        let isResting = !isTouched && !isGlowing && trial?.isMoving != true && spin == .zero && shownCamera == goal && isWidened
 
         // Asking for a drawable while the GPU is behind would block every tap and slider until it catches up.
         // The next tick tries again.
@@ -488,7 +511,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
         drawable.whenShown { [onShow, run, rate = preferredFramesPerSecond] in onShow($0, run, rate) }
         let commands = renderer.draw(
             drawing, leaving: leaving, camera: camera, palette: palette, scale: Float(density), targets: targets,
-            into: drawable.texture, presenting: drawable, cut: cut ?? sight?.cut, lines: lines, grid: grid,
+            into: drawable.texture, presenting: drawable, cut: cut ?? sight?.cut, lines: lines, grid: grid, glow: brightness, held: marksInHand(),
             onFinish: { [weak self, onDrawn, hasModel = !drawing.isEmpty] in
                 self?.underway -= 1
                 onDrawn($0)
@@ -541,9 +564,6 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
         onLead?(goal)
     }
 
-    /// A finger or the main button lands. The system counts those that follow each other closely.
-    private func landed(count: Int) { taps = tapStep(stage: taps, event: .landed(count: UInt32(clamping: count))).stage }
-
     /// The first tap or click selects at once. When a second follows, it takes that back and shows the whole model.
     private func tapped(at point: CGPoint) {
         let step = tapStep(stage: taps, event: .tapped)
@@ -575,14 +595,6 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
         if hit != nil { tick.selectionChanged() }
         #endif
         takeBack = onSelect(hit)
-    }
-
-    /// The hand has the part from here on.
-    private func beginWork() {
-        spin = .zero
-        Host.feel(.held)
-        compose()
-        redraw()
     }
 
     /// The camera as drawn, with the model centred above the floating controls.
@@ -630,34 +642,305 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
         redraw()
     }
 
-    // MARK: - A trial
+    // MARK: - A finger
 
-    private static let tugName = "tug"
-
-    /// A finger on a part of a trial.
-    private struct Tug {
-        var hand: TrialHand
-        /// How far from the eye it took hold. The finger moves it across the view and never towards the eye.
-        var depth: Float
+    /// What a finger is on, and where it has it.
+    private struct Landing {
+        /// Its place in the scene's list of parts.
+        var part: Int
+        /// Where it landed, in the view's points, and how far that is beside the point it has.
+        var start: CGPoint
+        var slip = CGVector.zero
+        var finger: CGPoint
+        /// The point it has, in the part's own millimetres, and the corner next to it where the part bends.
+        var own: SIMD3<Float>
+        var corner: Int?
+        /// How far from the eye the part was taken. The finger moves it across the view and never towards the eye.
+        var depth: Float = 0
     }
 
-    private func grip(at point: CGPoint) -> Tug? {
-        guard let tried, let trial, let scene else { return nil }
-        let ray = ray(at: point)
-        guard let hit = scene.nearest(origin: ray.origin, direction: ray.direction, tried: tried), trial.canPull(hit.index, of: scene.id) else { return nil }
-        let spot = ray.origin + ray.direction * hit.distance
-        let own = (tried.places[hit.index].inverse * SIMD4(spot, 1)).direction
-        return Tug(hand: TrialHand(part: hit.index, point: own, target: spot), depth: dot(spot - camera.position, camera.forward))
+    /// The stage that the core has the finger in.
+    var touch: TouchState { trial?.touch ?? alone }
+
+    private func touched(_ event: TouchEvent) {
+        if let trial {
+            trial.touched(event)
+        } else {
+            let step = touchStep(touch: alone, event: event)
+            alone = step.touch
+            if step.act != .none { carry(step.act) }
+        }
+        remark()
     }
 
-    private func pull(to finger: CGPoint) {
-        guard var tug = held, let trial else { return }
-        let ray = ray(at: finger)
-        let along = dot(ray.direction, camera.forward)
-        guard along > 0.01 else { return }
-        tug.hand.target = ray.origin + ray.direction * (tug.depth / along)
-        held = tug
-        trial.hold(tug.hand, finger: finger)
+    /// A finger or the main button lands. `radius` is how wide the screen says a finger is, 0 for a pointer. The system
+    /// counts the landings that follow each other closely.
+    func fingerLanded(at point: CGPoint, radius: CGFloat = 0, count: Int = 1) {
+        endWriting()
+        taps = tapStep(stage: taps, event: .landed(count: UInt32(clamping: count))).stage
+        #if os(iOS)
+        tick.prepare()
+        #endif
+        (isJoined, turning, landing) = (false, nil, nil)
+        let found = find(at: point, radius: radius)
+        if found.pick.canMove, let spot = found.spot { landing = land(on: Int(found.pick.part), spot: spot, at: point) }
+        let pick = TouchPick(isOn: found.pick.isOn, part: found.pick.part, canMove: landing != nil)
+        if let trial {
+            trial.landed(on: pick) { [weak self] in self?.carry($0) }
+        } else {
+            alone = touchStep(touch: alone, event: .landed(part: pick.part, canMove: false, physics: false)).touch
+        }
+        remark()
+    }
+
+    func fingerJoined() {
+        isJoined = true
+        if turning != nil {
+            turning = nil
+            isTouched = false
+        }
+        touched(.joined)
+    }
+
+    func fingerMoved(to point: CGPoint, at time: TimeInterval) {
+        guard let start = landing?.start ?? touchStart else { return }
+        landing?.finger = point
+        if var turning {
+            let by = CGPoint(x: point.x - turning.last.x, y: point.y - turning.last.y), seconds = max(time - turning.time, 0.001)
+            // The last few moves together, because one alone is as much noise as speed.
+            turning.speed = CGPoint(x: (turning.speed.x + by.x / seconds) / 2, y: (turning.speed.y + by.y / seconds) / 2)
+            (turning.last, turning.time) = (point, time)
+            self.turning = turning
+            goal.orbit(by: SIMD2(Float(by.x), Float(by.y)) * Self.perPoint)
+            onLead?(goal)
+            return wake()
+        }
+        if touch.stage == .down {
+            touched(.moved(far: UInt32(clamping: Int(hypot(point.x - start.x, point.y - start.y) * 10))))
+            // From here on it turns, and not from where it landed, which would be a jump.
+            if turning != nil { turning = (point, time, .zero) }
+        }
+        if touch.stage == .held { follow() }
+    }
+
+    func fingerLifted(at time: TimeInterval) {
+        // At rest before it was let go, it stays where it is.
+        if let turning, time - turning.time < 0.05 { coast(at: turning.speed) }
+        turning = nil
+        touched(.lifted)
+    }
+
+    /// The system took the finger away.
+    func fingerLost() {
+        turning = nil
+        touched(.lost)
+    }
+
+    /// The finger does something of its own here, so nothing else may do anything with it.
+    var isHandling: Bool { turning != nil || touch.stage == .held }
+
+    /// No finger is on the model any more.
+    func fingersLeft(isLost: Bool = false) {
+        turning = nil
+        if isLost { touched(.lost) }
+        touched(.cleared)
+        (landing, touchStart, isTouched, isJoined) = (nil, nil, false, false)
+    }
+
+    /// The rule has decided something.
+    private func carry(_ act: TouchAct) {
+        switch act {
+        case .none, .wait: break
+        case .take: begin()
+        case .release(let putBack): end(putBack: putBack)
+        case .turn(let passed):
+            if passed, let landing { glow = (.passing, CACurrentMediaTime(), alike(landing.part)) }
+            guard !isJoined else { break }
+            take()
+            turning = (landing?.finger ?? touchStart ?? .zero, CACurrentMediaTime(), .zero)
+        case .tap: if let place = touchStart { tapped(at: place) }
+        }
+        remark()
+        #if os(iOS)
+        fingers?.settle()
+        #endif
+    }
+
+    /// The finger has the part from here on.
+    private func begin() {
+        spin = .zero
+        guard var landing, let at = place(of: landing) else { return }
+        landing.depth = dot(at - camera.position, camera.forward)
+        if let seen = place(of: at) { landing.slip = CGVector(dx: landing.start.x - seen.x, dy: landing.start.y - seen.y) }
+        self.landing = landing
+        if !touch.physics, let scene, let handle = scene.handle(of: landing.part) { grasp = Grasp(handle, at: at) }
+        follow()
+        redraw()
+    }
+
+    private func end(putBack: Bool) {
+        if let grasp {
+            if putBack { onWork(grasp.handle.control, grasp.handle.position) }
+            self.grasp = nil
+            onLetGo()
+        }
+        redraw()
+    }
+
+    /// The part goes after the finger.
+    private func follow() {
+        guard let landing, touch.stage == .held else { return }
+        let finger = CGPoint(x: landing.finger.x - landing.slip.dx, y: landing.finger.y - landing.slip.dy)
+        var value: String?
+        if touch.physics {
+            let ray = ray(at: finger), along = dot(ray.direction, camera.forward)
+            guard along > 0.01 else { return }
+            trial?.pull(TrialHand(part: landing.part, point: landing.own, target: ray.origin + ray.direction * (landing.depth / along)))
+        } else if var grasp {
+            let before = grasp.place.chosen
+            grasp.follow(finger, camera: camera, size: bounds.size)
+            self.grasp = grasp
+            value = graspWords(handle: grasp.handle, place: grasp.place)
+            if grasp.place.chosen != before { onWork(grasp.handle.control, grasp.place.chosen) }
+            // From where the joint puts the point, and not from where the picture has it, which comes a moment later.
+            let gap = place(of: grasp.point).map { hypot($0.x - finger.x, $0.y - finger.y) } ?? 0
+            let isAtEnd = touchAtEnd(isAtLimit: grasp.place.isAtLimit, hasLeft: grasp.hasLeft, line: UInt32(clamping: Int(gap * 10)))
+            self.grasp?.gap = gap
+            touched(.followed(isAtEnd: isAtEnd, hasMoved: grasp.hasMoved))
+        }
+        trial?.show(TrialDesk.Grip(finger: landing.finger, name: scene?.title(of: landing.part), value: value, top: above + Theme.target + 10))
+        redraw()
+    }
+
+    // MARK: What it is on
+
+    /// Whether a finger moves a part now.
+    private func movable() -> (Int) -> Bool {
+        guard let scene, !isOnlyTurned, let trial else { return { _ in false } }
+        let physics = trial.pulls
+        // Physics has begun, and no picture shows it yet.
+        if physics, tried == nil { return { _ in false } }
+        let isLocked = trial.document?.isFixed != false || paint != nil
+        let worked = physics ? [] : Set(scene.build.handles.filter { graspTaken(handle: $0) != nil }.flatMap(\.parts))
+        return { part in
+            touchCanMove(facts: TouchFacts(
+                physics: physics, isLoose: trial.isLoose(part, of: scene.id),
+                hasJoint: scene.build.instances[part].name.map(worked.contains) == true, isLocked: isLocked
+            ))
+        }
+    }
+
+    /// What is under a finger, which is as wide as a finger, and where.
+    private func find(at point: CGPoint, radius: CGFloat) -> (pick: TouchPick, spot: SIMD3<Float>?) {
+        touchStart = point
+        let nothing = TouchPick(isOn: false, part: 0, canMove: false)
+        guard let scene, bounds.width > 0, bounds.height > 0 else { return (nothing, nil) }
+        let ray = ray(at: point), canMove = movable()
+        let hit = scene.nearest(origin: ray.origin, direction: ray.direction, tried: tried)
+        let under = hit.map { TouchPick(isOn: true, part: UInt32($0.index), canMove: canMove($0.index)) } ?? nothing
+        let wide = UInt32(clamping: Int(radius * 10))
+        let near = under.canMove ? nil : scene.beside(
+            SIMD2(Float(point.x), Float(point.y)), within: Float(touchNear(radius: wide)) / 10, seen: camera.viewProjection(aspect: aspect),
+            size: SIMD2(Float(bounds.width), Float(bounds.height)), from: ray.origin, tried: tried, where: canMove
+        )
+        let beside = near.map { TouchPick(isOn: true, part: UInt32($0.index), canMove: true) } ?? nothing
+        let pick = touchPick(under: under, beside: beside, off: near.map { UInt32(clamping: Int($0.off * 10)) } ?? .max, radius: wide)
+        if pick == beside, let near { return (pick, near.spot) }
+        return (pick, hit.map { ray.origin + ray.direction * $0.distance })
+    }
+
+    private func land(on part: Int, spot: SIMD3<Float>, at point: CGPoint) -> Landing? {
+        guard let place = placeInScene(of: part) else { return nil }
+        let own = (place.inverse * SIMD4(spot, 1)).direction
+        return Landing(part: part, start: point, finger: point, own: own, corner: tried?.shapes[part]?.corner(nextTo: own))
+    }
+
+    /// Where a part is, on its way or not.
+    private func placeInScene(of part: Int) -> simd_float4x4? {
+        if let places = tried?.places { return places.indices.contains(part) ? places[part] : nil }
+        return (scene?.build.instances).flatMap { $0.indices.contains(part) ? simd_float4x4(columnMajor: $0[part].transform) : nil }
+    }
+
+    /// Where the point is that the finger has. On something that bends it is a corner of it, because no other point stays.
+    private func place(of landing: Landing, isDrawn: Bool = false) -> SIMD3<Float>? {
+        guard let place = isDrawn ? renderer.place(of: landing.part, in: drawing) : placeInScene(of: landing.part) else { return nil }
+        let own = landing.corner.flatMap { tried?.shapes[landing.part]?.point($0) } ?? landing.own
+        return (place * SIMD4(own, 1)).direction
+    }
+
+    /// The part has another place in the list of a new scene, or none.
+    private func relocate(in next: ModelScene?) {
+        guard var landing, !touch.physics, touch.stage == .down || touch.stage == .held, let old = scene?.build.instances, old.indices.contains(landing.part) else { return }
+        let was = old[landing.part]
+        let parts = next?.build.instances ?? []
+        let isThere = parts.indices.contains(landing.part) && parts[landing.part].name == was.name && parts[landing.part].beside == was.beside
+        if let now = isThere ? landing.part : parts.firstIndex(where: { $0.name == was.name && $0.beside == was.beside }) {
+            landing.part = now
+            self.landing = landing
+        } else {
+            touched(.lost)
+        }
+    }
+
+    // MARK: What is marked
+
+    /// All that is one part with this one: a part can be drawn in several pieces.
+    private func alike(_ part: Int) -> Set<Int> {
+        guard let all = scene?.build.instances, all.indices.contains(part) else { return [] }
+        guard let name = all[part].name else { return [part] }
+        return Set(all.indices.filter { all[$0].name == name && all[$0].beside == all[part].beside })
+    }
+
+    /// What is drawn as held: for a joint every part that it moves.
+    private var inHand: Set<Int> {
+        guard touch.stage == .held, let landing else { return [] }
+        guard let names = grasp.map({ Set($0.handle.parts) }), let all = scene?.build.instances else { return alike(landing.part) }
+        return Set(all.indices.filter { all[$0].name.map(names.contains) == true })
+    }
+
+    /// The marks follow the state, whatever changed it.
+    private func remark() {
+        let marks = touchMarks(touch: touch)
+        let before = glow, wasHeld = marked == .held
+        switch marks.mark {
+        case .answer:
+            let kind = marks.isWhole ? TouchGlow.whole : .growing, parts = alike(Int(marks.part))
+            if glow?.kind != kind || glow?.parts != parts { glow = (kind, CACurrentMediaTime(), parts) }
+        case .held: glow = nil
+        case .none: if glow?.kind == .whole || glow?.kind == .growing { glow = nil }
+        }
+        marked = marks.mark
+        let isHeld = marked == .held
+        guard before?.kind != glow?.kind || before?.parts != glow?.parts || wasHeld != isHeld else { return }
+        if before?.parts != glow?.parts || wasHeld != isHeld { compose() }
+        redraw()
+    }
+
+    /// How bright what answers is now. A glow that is over is taken off.
+    private func brighten() -> Float {
+        guard let glow else {
+            isGlowing = false
+            return 0
+        }
+        let since = UInt32(clamping: Int((CACurrentMediaTime() - glow.since) * 1_000))
+        if let bright = touchGlow(glow: glow.kind, since: since, isCalm: Host.isCalm) {
+            isGlowing = glow.kind == .passing || glow.kind == .once || bright < 1_000
+            return Float(bright) / 1_000
+        }
+        (self.glow, isGlowing, isStale) = (nil, false, true)
+        compose()
+        return 0
+    }
+
+    /// The ring where the part was taken, and the line from there to the finger.
+    private func marksInHand() -> HandUniforms? {
+        guard touch.stage == .held, let landing, let at = place(of: landing, isDrawn: true), let ring = place(of: at) else { return nil }
+        let finger = CGPoint(x: landing.finger.x - landing.slip.dx, y: landing.finger.y - landing.slip.dy)
+        let gap = grasp?.gap ?? hypot(ring.x - finger.x, ring.y - finger.y)
+        return HandUniforms(
+            ring: SIMD2(Float(ring.x), Float(ring.y)), finger: SIMD2(Float(finger.x), Float(finger.y)),
+            hasLine: touchLine(length: UInt32(clamping: Int(gap * 10))), isAtEnd: touchMarks(touch: touch).isAtEnd
+        )
     }
 
     #if DEBUG
@@ -665,53 +948,27 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
     var isTried: Bool { tried != nil }
     /// How many parts the trial has bent.
     var bent: Int { tried?.shapes.count ?? 0 }
-
-    /// Where a finger can take hold of something, or of a part with this in its name.
-    func pullable(_ name: String = "") -> CGPoint? {
-        let points = stride(from: 0.25, to: 0.8, by: 0.02).flatMap { y in stride(from: 0.1, to: 0.9, by: 0.04).map { CGPoint(x: bounds.width * $0, y: bounds.height * y) } }
-        return points.first { point in
-            guard let part = grip(at: point)?.hand.part else { return false }
-            return name.isEmpty || scene?.build.instances[part].name?.contains(name) == true
-        }
-    }
-
-    func pull(from start: CGPoint, to finger: CGPoint) {
-        if held == nil { held = grip(at: start) }
-        pull(to: finger)
-    }
-    #endif
-
-    // MARK: - Joints
-
     /// The parameter that the hand works.
     var control: String? { grasp?.handle.control }
 
-    /// Take hold of whatever is under a point of the view. False when no joint moves it.
-    func takeHold(at point: CGPoint) -> Bool {
-        let ray = ray(at: point)
-        grasp = scene?.nearest(origin: ray.origin, direction: ray.direction).flatMap { hit in
-            guard let name = hit.instance.name, let handle = scene?.build.handles.first(where: { $0.parts.contains(name) }) else { return nil }
-            return Grasp(handle, at: ray.origin + ray.direction * hit.distance)
+    /// Where a finger can take hold of something, or of a part with this in its name.
+    func movable(_ name: String = "", from part: CGRect = CGRect(x: 0.1, y: 0.2, width: 0.8, height: 0.6)) -> [CGPoint] {
+        guard touch.stage == .rest, let scene else { return [] }
+        let canMove = movable()
+        let points = stride(from: part.minY, to: part.maxY, by: 0.01).flatMap { y in stride(from: part.minX, to: part.maxX, by: 0.02).map { CGPoint(x: bounds.width * $0, y: bounds.height * y) } }
+        return points.filter { point in
+            let ray = ray(at: point)
+            guard let hit = scene.nearest(origin: ray.origin, direction: ray.direction, tried: tried), canMove(hit.index) else { return false }
+            return name.isEmpty || hit.instance.name?.contains(name) == true
         }
-        return grasp != nil
     }
 
-    func drag(to point: CGPoint) {
-        guard var grasp else { return }
-        let wasAtLimit = grasp.place.isAtLimit
-        grasp.follow(point, camera: camera, size: bounds.size)
-        self.grasp = grasp
-        if grasp.place.isAtLimit, !wasAtLimit { Host.feel(.limit) }
-        onWork(grasp.handle.control, grasp.place.chosen)
+    /// Which parameter a finger here would work.
+    func control(at point: CGPoint) -> String? {
+        let ray = ray(at: point)
+        return scene.flatMap { scene in scene.nearest(origin: ray.origin, direction: ray.direction).flatMap { scene.handle(of: $0.index)?.control } }
     }
-
-    func letGo() {
-        guard grasp != nil else { return }
-        grasp = nil
-        onLetGo()
-        compose()
-        redraw()
-    }
+    #endif
 
     // MARK: - The system
 
@@ -743,20 +1000,13 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
             },
         ]
 
-        let orbit = UIPanGestureRecognizer(target: self, action: #selector(orbit(_:)))
-        orbit.maximumNumberOfTouches = 1
-        let tug = UIPanGestureRecognizer(target: self, action: #selector(tug(_:)))
-        tug.name = Self.tugName
-        tug.maximumNumberOfTouches = 1
+        // CUSTOM: one for a tap, a hold, a pull and a turn, because one rule in the core tells them apart.
+        let finger = FingerRecognizer(on: self)
+        fingers = finger
         let pan = UIPanGestureRecognizer(target: self, action: #selector(pan(_:)))
         pan.minimumNumberOfTouches = 2
         let pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinch(_:)))
-        // One for both taps. A second recognizer would hold every tap back until no other can follow it.
-        let tap = UITapGestureRecognizer(target: self, action: #selector(tap(_:)))
-        // NATIVE: hold, then drag, as the system does wherever a plain drag already means something else.
-        let work = UILongPressGestureRecognizer(target: self, action: #selector(work(_:)))
-        work.minimumPressDuration = 0.2
-        for recognizer in [orbit, tug, pan, pinch, tap, work] {
+        for recognizer in [finger, pan, pinch] {
             recognizer.delegate = self
             addGestureRecognizer(recognizer)
         }
@@ -781,14 +1031,6 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
         }
     }
 
-    @objc private func orbit(_ recognizer: UIPanGestureRecognizer) {
-        track(recognizer)
-        let moved = recognizer.translation(in: self)
-        recognizer.setTranslation(.zero, in: self)
-        goal.orbit(by: SIMD2(Float(moved.x), Float(moved.y)) * Self.perPoint)
-        if recognizer.state == .ended { coast(at: recognizer.velocity(in: self)) }
-    }
-
     @objc private func pan(_ recognizer: UIPanGestureRecognizer) {
         track(recognizer)
         let moved = recognizer.translation(in: self)
@@ -802,59 +1044,14 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
         recognizer.scale = 1
     }
 
-    /// The keyboard goes, and the composer closes, as the finger lands.
-    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        super.touchesBegan(touches, with: event)
-        endWriting()
-        // NATIVE: the system knows which touches follow each other closely enough for a double tap.
-        landed(count: touches.first?.tapCount ?? 1)
-        tick.prepare()
-    }
-
-    @objc private func tap(_ recognizer: UITapGestureRecognizer) { tapped(at: recognizer.location(in: self)) }
-
-    @objc private func tug(_ recognizer: UIPanGestureRecognizer) {
-        switch recognizer.state {
-        case .began, .changed:
-            if recognizer.state == .began, held != nil { Host.feel(.held) }
-            pull(to: recognizer.location(in: self))
-        case .ended, .cancelled, .failed:
-            held = nil
-            trial?.letGo()
-        default: break
-        }
-    }
-
-    /// A hold begins only on something that moves. Anywhere else the finger turns the model as ever.
+    /// Two fingers move the view, but not while one of them has a part.
     override func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
-        if let drag = recognizer as? UIPanGestureRecognizer, drag.maximumNumberOfTouches == 1 {
-            // One finger pulls a part of a trial, and turns the model everywhere else.
-            let moved = drag.translation(in: self), now = drag.location(in: self)
-            let grip = grip(at: CGPoint(x: now.x - moved.x, y: now.y - moved.y))
-            guard drag.name == Self.tugName else { return grip == nil }
-            held = grip
-            return grip != nil
-        }
-        guard recognizer is UILongPressGestureRecognizer else { return super.gestureRecognizerShouldBegin(recognizer) }
-        // The sliders of the joints wait while the trial moves them.
-        guard tried == nil, !isOnlyTurned else { return false }
-        return takeHold(at: recognizer.location(in: self))
-    }
-
-    @objc private func work(_ recognizer: UILongPressGestureRecognizer) {
-        switch recognizer.state {
-        case .began: beginWork()
-        case .changed: drag(to: recognizer.location(in: self))
-        case .ended, .cancelled, .failed: letGo()
-        default: break
-        }
+        if recognizer is UIPinchGestureRecognizer || recognizer is UIPanGestureRecognizer { return touch.stage != .held }
+        return super.gestureRecognizerShouldBegin(recognizer)
     }
     #else
-    /// What the pointer does since its button went down. The rule is in the core (`pointer_drag`).
-    private var grab: (act: PointerAct, last: CGPoint, moved: CGFloat, speed: CGPoint, time: TimeInterval)?
-    /// Turns a press on a joint into a hold, when the pointer rests there for a moment.
-    private var holding: Task<Void, Never>?
-
+    /// What the pointer does since another button went down, or the main one with a key. The rule is in the core (`pointer_drag`).
+    private var grab: (act: PointerAct, last: CGPoint)?
     private var above: CGFloat { safeAreaInsets.top }
     private var density: CGFloat { window?.backingScaleFactor ?? 2 }
     private func endWriting() { window?.makeFirstResponder(self) }
@@ -906,74 +1103,41 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
     }
 
     private func press(_ button: PointerButton, _ event: NSEvent) {
+        let point = place(of: event), keys = keys(of: event)
+        // The main button goes the way of a finger.
+        if pointerTouches(button: button, keys: keys) { return fingerLanded(at: point, count: event.clickCount) }
         take()
-        let point = place(of: event)
-        grab = (pointerDrag(button: button, keys: keys(of: event), onJoint: false), point, 0, .zero, event.timestamp)
-        guard button == .main else { return }
-        let keys = keys(of: event)
-        // The main button pulls a part of a trial, and turns the model everywhere else.
-        if !keys.shift, !keys.command, let tug = grip(at: point) {
-            grab = nil
-            held = tug
-            return
-        }
-        // The sliders of the joints wait while the trial moves them.
-        guard tried == nil, !isOnlyTurned else { return }
-        holding = Task { [weak self] in
-            do { try await Task.sleep(for: .seconds(0.2)) } catch { return }
-            guard let self, let grab, grab.moved < 3, takeHold(at: point) else { return }
-            self.grab?.act = pointerDrag(button: button, keys: keys, onJoint: true)
-            if self.grab?.act == .work { beginWork() } else { letGo() }
-        }
+        grab = (pointerDrag(button: button, keys: keys), point)
     }
 
     private func move(_ event: NSEvent) {
         let point = place(of: event)
-        if held != nil { return pull(to: point) }
-        guard var grab else { return }
-        let by = CGPoint(x: point.x - grab.last.x, y: point.y - grab.last.y)
-        let seconds = max(event.timestamp - grab.time, 0.001)
-        grab.speed = CGPoint(x: by.x / seconds, y: by.y / seconds)
-        grab.moved += hypot(by.x, by.y)
-        (grab.last, grab.time) = (point, event.timestamp)
-        self.grab = grab
-        follow(grab.act, by: by, to: point)
+        guard let grab else { return fingerMoved(to: point, at: event.timestamp) }
+        self.grab?.last = point
+        follow(grab.act, by: CGPoint(x: point.x - grab.last.x, y: point.y - grab.last.y))
     }
 
-    private func follow(_ act: PointerAct, by: CGPoint, to point: CGPoint) {
+    private func follow(_ act: PointerAct, by: CGPoint) {
         switch act {
         case .orbit: goal.orbit(by: SIMD2(Float(by.x), Float(by.y)) * Self.perPoint)
         case .pan: goal.pan(by: SIMD2(Float(by.x), Float(by.y)), height: Float(bounds.height))
         case .zoom: goal.zoom(by: pointerZoom(distance: Float(-by.y), isSmooth: true))
-        case .work: drag(to: point)
         }
         onLead?(goal)
         wake()
     }
 
     private func release(_ event: NSEvent) {
-        holding?.cancel()
-        (holding, isTouched) = (nil, false)
-        if held != nil {
-            held = nil
-            trial?.letGo()
+        if grab == nil {
+            fingerLifted(at: event.timestamp)
+            fingersLeft()
         }
-        guard let grab else { return }
-        self.grab = nil
-        if grab.act == .work { return letGo() }
-        // At rest before it was let go, it stays where it is.
-        if grab.act == .orbit, grab.moved > 3, event.timestamp - grab.time < 0.05 { coast(at: grab.speed) }
+        (grab, isTouched) = (nil, false)
     }
 
-    override func mouseDown(with event: NSEvent) {
-        landed(count: event.clickCount)
-        press(.main, event)
-    }
+    override func mouseDown(with event: NSEvent) { press(.main, event) }
     override func mouseDragged(with event: NSEvent) { move(event) }
-    override func mouseUp(with event: NSEvent) {
-        if let grab, grab.moved < 3, grab.act != .work { tapped(at: place(of: event)) }
-        release(event)
-    }
+    override func mouseUp(with event: NSEvent) { release(event) }
     override func rightMouseDown(with event: NSEvent) { press(.second, event) }
     override func rightMouseDragged(with event: NSEvent) { move(event) }
     override func rightMouseUp(with event: NSEvent) { release(event) }
@@ -993,7 +1157,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
         } else {
             // A step of a wheel is a few points.
             let step: CGFloat = event.hasPreciseScrollingDeltas ? 1 : 10
-            follow(act, by: CGPoint(x: by.x * step, y: by.y * step), to: place(of: event))
+            follow(act, by: CGPoint(x: by.x * step, y: by.y * step))
         }
     }
 
@@ -1011,7 +1175,8 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
 #if os(iOS)
 extension ModelCanvas: UIGestureRecognizerDelegate {
     func gestureRecognizer(_ one: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
-        one is UIPinchGestureRecognizer || other is UIPinchGestureRecognizer
+        one is UIPinchGestureRecognizer || other is UIPinchGestureRecognizer || one is FingerRecognizer && other.view === self
+            || other is FingerRecognizer && one.view === self
     }
 }
 #endif
@@ -1041,25 +1206,69 @@ nonisolated extension ModelScene {
         }
         return nearest
     }
+
+    /// What people call a part.
+    func title(of part: Int) -> String? {
+        guard build.instances.indices.contains(part) else { return nil }
+        return build.instances[part].name.map { partPlace(name: $0).title ?? nameWords(name: $0) }
+    }
+
+    /// The first joint that a hand can work and that moves this part.
+    func handle(of part: Int) -> Handle? {
+        guard build.instances.indices.contains(part), let name = build.instances[part].name else { return nil }
+        return build.handles.first { $0.parts.contains(name) && graspTaken(handle: $0) != nil }
+    }
+
+    /// The nearest part beside a point of the picture that `can` be moved and is seen there: where it is nearest, and how far
+    /// off in the picture's points. `seen` leads from the scene to the picture, which is as large as `size`.
+    func beside(
+        _ point: SIMD2<Float>, within: Float, seen: simd_float4x4, size: SIMD2<Float>, from eye: SIMD3<Float>, tried: TrialFrame?, where can: (Int) -> Bool
+    ) -> (index: Int, spot: SIMD3<Float>, off: Float)? {
+        var found: [(index: Int, spot: SIMD3<Float>, off: Float)] = []
+        for (index, instance) in build.instances.enumerated() where instance.mode != .background && can(index) {
+            guard let mesh = tried?.shapes[index] ?? meshes[instance.meshKey] else { continue }
+            let place = (tried?.places).flatMap { $0.indices.contains(index) ? $0[index] : nil } ?? simd_float4x4(columnMajor: instance.transform)
+            guard let near = mesh.beside(point, within: within, seen: seen * place, size: size) else { continue }
+            found.append((index, (place * SIMD4(near.point, 1)).direction, near.off))
+        }
+        // What is behind something else is not what a finger is on.
+        return found.sorted { $0.off < $1.off }.prefix(4).first { one in
+            let way = one.spot - eye, far = length(way)
+            guard far > 0, let hit = nearest(origin: eye, direction: way / far, tried: tried) else { return true }
+            return hit.index == one.index || hit.distance > far * 0.998
+        }
+    }
 }
 
 /// A hand on a part that a joint moves: where it took hold, and where the joint has gone since.
 private nonisolated struct Grasp {
     let handle: Handle
-    private let point: SIMD3<Float>
+    private let start: SIMD3<Float>
+    private let first: Double
     private(set) var place: GraspPlace
+    /// It was somewhere else than at an end since it was taken.
+    private(set) var hasLeft: Bool
+    /// From where the joint puts the point to the finger, in the view's points.
+    var gap: CGFloat = 0
+    var hasMoved: Bool { place.chosen != first }
+    /// Where the joint puts the point that was taken.
+    var point: SIMD3<Float> {
+        let at = graspPoint(handle: handle, point: [Double(start.x), Double(start.y), Double(start.z)], position: place.position)
+        return at.count == 3 ? SIMD3(Float(at[0]), Float(at[1]), Float(at[2])) : start
+    }
 
     init?(_ handle: Handle, at point: SIMD3<Float>) {
         guard let place = graspTaken(handle: handle) else { return nil }
-        (self.handle, self.point, self.place) = (handle, point, place)
+        (self.handle, start, first, self.place, hasLeft) = (handle, point, place.chosen, place, !place.isAtLimit)
     }
 
     mutating func follow(_ finger: CGPoint, camera: Camera, size: CGSize) {
         let matrix = camera.viewProjection(aspect: Float(size.width / max(size.height, 1)))
         let columns = [matrix.columns.0, matrix.columns.1, matrix.columns.2, matrix.columns.3]
         place = graspFollowed(
-            handle: handle, point: [Double(point.x), Double(point.y), Double(point.z)], position: place.position, across: finger.x, down: finger.y,
+            handle: handle, point: [Double(start.x), Double(start.y), Double(start.z)], position: place.position, across: finger.x, down: finger.y,
             view: GraspView(projection: columns.flatMap { [$0.x, $0.y, $0.z, $0.w] }, width: size.width, height: size.height, scale: size.height / Double(2 * camera.distance * camera.rise))
         )
+        if !place.isAtLimit { hasLeft = true }
     }
 }

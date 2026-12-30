@@ -1,4 +1,4 @@
-//! Runs five worlds and says what it measures and how long a step takes. It fails when a value is outside its band.
+//! Runs six worlds and says what it measures and how long a step takes. It fails when a value is outside its band.
 //! With a number behind it, it also hands the solver that many broken worlds, and none may end the program.
 //!
 //! Given files, it runs each for 0.4 seconds, while its first pull grows to the number behind the name, and says how
@@ -13,6 +13,7 @@ use rev_zero_physics::{Frame, Grip, Hand, Health, Mjcf, Refusal, Simulation};
 
 const FINGER: &str = include_str!("../worlds/finger.xml");
 const CLAY: &str = include_str!("../worlds/clay.xml");
+const CUBE: &str = include_str!("../worlds/cube.xml");
 const HOOK: &str = include_str!("../worlds/hook.xml");
 const DIVIDED: &str = include_str!("../worlds/divided.xml");
 const CASE: &str = include_str!("../worlds/case.xml");
@@ -25,6 +26,7 @@ fn main() -> ExitCode {
         let told = |outcome: Outcome| outcome.map_err(|error| error.to_string());
         told(finger())?;
         told(clay())?;
+        told(cube())?;
         told(hook())?;
         told(divided())?;
         told(case())?;
@@ -139,6 +141,41 @@ fn clay() -> Outcome {
     }
     println!("  {:.0} µs a step", clock.elapsed().as_secs_f64() * 1e6 / f64::from(steps));
     near("height afterwards, mm", tall(&clay, &mut frame), 38.35, 0.05)
+}
+
+/// Between smooth plates every piece has the same stress, so the force is the yield stress times the cube's area, however flat
+/// it is. As MuJoCo comes, it would be less than half of that at the end: `mujoco/yield.patch` changes this.
+fn cube() -> Outcome {
+    println!("A cube that keeps its strength while it is squeezed flat");
+    let mut cube = world(CUBE)?;
+    let mut frame = Frame::default();
+    let (side, yields) = (0.03_f64, 50_000.0);
+    let mut half = None;
+    // It is measured on the way down: once the plate stops, it springs back by a little, and a little is all of the strain.
+    for (from, to) in [(0.0, 0.006), (0.006, 0.012)] {
+        let (steps, last) = (600, 100);
+        let mut stress = 0.0;
+        for step in 0..steps {
+            cube.pull(0, -(from + (to - from) * f64::from(step) / f64::from(steps)));
+            run(&mut cube, 0.001)?;
+            if step >= steps - last {
+                cube.frame(&mut frame);
+                stress += -frame.pulls[0] * (side + frame.bodies[1].at[2] - 0.035) / side.powi(3) / f64::from(last);
+            }
+        }
+        near(&format!("stress with {:.0}% of its height, kPa", 100.0 * (1.0 - to / side)), stress / 1000.0, yields / 1000.0, 2.5)?;
+        half = half.or_else(|| Some(cube.save()));
+    }
+    // What has flowed is part of what is saved, so going back and on again gives the very same.
+    let half = half.ok_or("nothing was saved")?;
+    let mut ends = [(); 2].map(|()| Vec::new());
+    for end in &mut ends {
+        cube.restore(&half);
+        run(&mut cube, 0.1)?;
+        cube.frame(&mut frame);
+        end.clone_from(&frame.points);
+    }
+    if ends[0] == ends[1] { Ok(()) } else { Err("going back and on again does not give the same shape".into()) }
 }
 
 fn divided() -> Outcome {
@@ -271,7 +308,7 @@ fn broken(count: u64, first: u64) {
             state ^= state << 17;
             (state % below as u64) as usize
         };
-        let mut text = [FINGER, CLAY, HOOK][next(3)].to_owned();
+        let mut text = [FINGER, CLAY, HOOK, CUBE][next(4)].to_owned();
         for _ in 0..=next(3) {
             // Between two marks, so that a whole value or a whole tag goes.
             let marks: Vec<usize> = text.char_indices().filter(|(_, c)| matches!(c, '"' | '<' | '>' | ' ')).map(|(at, _)| at).collect();

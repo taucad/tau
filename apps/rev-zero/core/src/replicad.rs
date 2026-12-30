@@ -9,7 +9,8 @@ use std::hash::Hasher as _;
 use std::sync::Arc;
 
 use openrscad_geom::Mesh;
-use rev_zero_replicad::{self as replicad, Error, Program};
+use rev_zero_analysis as analysis;
+use rev_zero_replicad::{self as replicad, Error, Program, Why};
 
 use crate::engine::{EngineError, ExportFormat, Finish};
 use crate::inspect::{self, CONTACT, Measured, MeasuredPart, Place, Surface};
@@ -46,6 +47,23 @@ const EXPORTED: f64 = 0.02;
 fn high(size: f64) -> Fineness {
     let stray = (size / 8_000.0).clamp(0.001, 50.0);
     Fineness { stray: ((stray.log2() * 4.0).floor() / 4.0).exp2(), turn: 12_f64.to_radians() }
+}
+
+/// How the surface of a part moves with a slider, for the questions about its strength. The reasons are for a reader.
+pub fn surface_moves(moves: replicad::Moves) -> analysis::Moves {
+    let side = |side: Result<replicad::Speeds, Why>| match side {
+        Ok(replicad::Speeds { speed, holds }) => Ok(analysis::Speeds { speed, holds }),
+        Err(why) => Err(match why {
+            Why::Faces => "the part gets other faces as soon as this changes",
+            Why::Fails => "the model does not build beside this value",
+            Why::End => "the slider ends here",
+            Why::Jumps => "the part jumps when this changes",
+            Why::Counts => "this counts something, and there is nothing between one number and the next",
+            Why::Volume => "how the surface moves could not be measured",
+        }
+        .to_owned()),
+    };
+    analysis::Moves { below: side(moves.below), above: side(moves.above) }
 }
 
 #[derive(Default)]

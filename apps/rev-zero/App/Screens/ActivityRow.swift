@@ -32,29 +32,3 @@ struct ActivityRow: View {
         .onDisappear { app.isActivityInSight = false }
     }
 }
-
-/// The last line of the conversation when the app was closed while the assistant worked. It stands where the work would.
-struct StandstillRow: View {
-    /// As a sign it is the mark alone. VoiceOver still hears what happened.
-    let form: LineForm
-    @Environment(AppModel.self) private var app
-    /// The words begin where those of `Marked` do. In the middle here, because the button is higher than a line.
-    @ScaledMetric(relativeTo: .callout) private var side = Theme.talk.mark
-
-    var body: some View {
-        HStack(spacing: Theme.talk.markWords) {
-            Image(systemName: "pause.fill")
-                .mark(beside: .words)
-                .frame(width: side, height: side)
-                .accessibilityLabel(app.agent.problem ?? "Paused")
-            if form == .words { Text("Paused").styled(.words, .back).accessibilityHidden(true) }
-            Button("Go on") { app.agent.goOn() }
-                .styled(.action)
-                .buttonStyle(.bordered) // NATIVE
-                .buttonBorderShape(.capsule)
-                .frame(minHeight: Theme.target)
-            Spacer(minLength: 0)
-        }
-        .surface(.talk)
-    }
-}

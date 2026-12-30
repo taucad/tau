@@ -354,7 +354,7 @@ it('should refuse a secret companion field even when its choice field is ordinar
             ...properties,
             publish_note: {
               type: 'string',
-              _meta: { codex: { questionId: 'publish', isOtherAnswer: true, isSecret: true } },
+              _meta: { codex: { questionId: 'publish', role: 'user_note', isSecret: true } },
             },
           },
         },

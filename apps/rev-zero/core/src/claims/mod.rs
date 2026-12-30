@@ -218,7 +218,7 @@ pub(crate) fn check_solid(
     number: impl Fn(&str) -> Option<f64>,
     stop: &Stop,
 ) -> Vec<CheckedClaim> {
-    let whole = measured.claimed.as_ref().ok_or("The model has too much detail to be checked".to_owned());
+    let whole = measured.claimed.as_ref().ok_or("The model has too much detail, or parts that cannot be joined, so it cannot be checked".to_owned());
     let mesh = whole.clone().and_then(|whole| solid::read(&whole.mesh.verts, &whole.mesh.tris));
     let one = |claim: &Claim, pieces: &mut usize| {
         let mesh = mesh.as_ref().map_err(Clone::clone)?;

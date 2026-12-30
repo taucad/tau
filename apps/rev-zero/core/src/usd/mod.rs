@@ -6,6 +6,7 @@
 
 mod coil;
 mod controls;
+mod driven;
 pub(crate) mod export;
 mod joints;
 mod look;
@@ -34,6 +35,7 @@ use crate::materials::MadeOf;
 use crate::matrix::Matrix;
 use crate::parts::DisplayMode;
 use crate::reads::{Files, Kernels, Planner, Recorder};
+use crate::values::ModelFacts;
 use crate::source::{Parameter, ParameterOverride};
 use crate::world::{self, TrialPart, World};
 
@@ -100,6 +102,7 @@ fn open_set(
 ) -> Result<(Stage, Vec<String>), EngineError> {
     let Chosen { stage, given, mut problems, .. } = open_chosen(path, files, kernels, overrides)?;
     problems.extend(controls::apply(&stage, &given)?);
+    problems.extend(driven::work_out(&stage)?);
     Ok((stage, problems))
 }
 
@@ -288,6 +291,17 @@ impl Kernel for Usd {
         let Chosen { stage, written, .. } =
             open_chosen(input.path, input.files, &input.planner.kernels, input.overrides)?;
         controls::list(&stage, input.files, &input.planner.kernels, &written)
+    }
+
+    fn facts(&self, input: &Input<'_>) -> Result<ModelFacts, EngineError> {
+        // This is asked with every step of a drag, and most assemblies say nothing.
+        if !driven::is_said(&input.text()?) {
+            return Ok(ModelFacts::default());
+        }
+        let Chosen { stage, written, given, .. } = open_chosen(input.path, input.files, &input.planner.kernels, input.overrides)?;
+        let offered = controls::list(&stage, input.files, &input.planner.kernels, &written)?;
+        let taken = controls::taken(&stage, input.files, &input.planner.kernels)?;
+        driven::facts(&stage, &offered, &taken, &given)
     }
 
     fn plan(&self, input: &Input<'_>, stop: &Stop) -> Result<Plan, EngineError> {

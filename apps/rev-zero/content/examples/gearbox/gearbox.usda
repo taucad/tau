@@ -9,8 +9,39 @@
 
 def Xform "Gearbox" (
     kind = "assembly"
+    customData = {
+        dictionary tau = {
+            dictionary rules = {
+                string "The wheels have play on their shafts" = "fit >= 0.2"
+            }
+        }
+    }
 )
 {
+    # The housing and both wheels go by these two.
+    custom double tau:part:params:shaft = 5.8 (
+        doc = "Diameter of both shafts"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                double least = 4
+                double most = 8
+                double step = 0.1
+            }
+        }
+    )
+    custom double tau:part:params:fit = 0.4 (
+        doc = "How much wider the holes in the wheels are"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                double least = 0.1
+                double most = 0.8
+                double step = 0.05
+            }
+        }
+    )
+
     def Scope "Looks"
     {
         def Material "Aluminium" (
@@ -39,6 +70,13 @@ def Xform "Gearbox" (
     {
         double tau:part:params:height = 20
         double tau:part:params:blend = 3
+        double tau:part:params:shaft = 5.8 (
+            customData = {
+                dictionary tau = {
+                    string is = "shaft"
+                }
+            }
+        )
         rel material:binding = </Gearbox/Looks/Aluminium>
     }
 
@@ -47,6 +85,13 @@ def Xform "Gearbox" (
         prepend payload = @./pinion.scad@
     )
     {
+        double tau:part:params:bore = 6.2 (
+            customData = {
+                dictionary tau = {
+                    string is = "shaft + fit"
+                }
+            }
+        )
         rel material:binding = </Gearbox/Looks/Brass>
         double3 xformOp:translate = (16.7112, 0, 7)
         uniform token[] xformOpOrder = ["xformOp:translate"]
@@ -57,6 +102,13 @@ def Xform "Gearbox" (
         prepend payload = @./wheel.scad@
     )
     {
+        double tau:part:params:bore = 6.2 (
+            customData = {
+                dictionary tau = {
+                    string is = "shaft + fit"
+                }
+            }
+        )
         rel material:binding = </Gearbox/Looks/Steel>
         double3 xformOp:translate = (-16.7112, 0, 7)
         uniform token[] xformOpOrder = ["xformOp:translate"]

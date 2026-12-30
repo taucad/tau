@@ -121,6 +121,13 @@ private struct ProjectGeneral: View {
     @State private var isDeleting = false
     @FocusState private var isNaming: Bool
 
+    /// The kernel that a model of exact shapes names in its first line.
+    private var maker: Maker? {
+        guard project.isExact else { return nil }
+        let text = app.session(of: project.id)?.document?.source ?? (try? String(contentsOf: app.store.folder(project.id).appending(path: project.start), encoding: .utf8))
+        return text.flatMap { makerOf(text: $0) }
+    }
+
     var body: some View {
         if let source = project.source { GitHubSection(project: project, source: source) }
         if project.source == nil, project.cloudAccount != nil { LinkSection(project: project) }
@@ -145,7 +152,7 @@ private struct ProjectGeneral: View {
             Text("Keeps it at the top of your projects.").footnote()
         }
         Section {
-            LabeledContent("Made with", value: project.isAssembly ? "Several models, put together" : project.kernel?.title ?? "A finished file")
+            LabeledContent("Made with", value: project.isAssembly ? "Several models, put together" : maker?.title ?? project.kernel?.title ?? "A finished file")
             LabeledContent("Started") { Text(project.createdAt, format: .dateTime.day().month().year()) }
             LabeledContent("Last changed") { Text(project.updatedAt, format: .relative(presentation: .named)) }
         } footer: {

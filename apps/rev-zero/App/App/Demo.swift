@@ -384,6 +384,15 @@ enum Demo {
                 if view == "arm-broken" { try await breakOff(in: app) }
                 return print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
             }
+            if view == "handle-parameters", let example = Example.with(id: "grab-handle") {
+                try await app.open(example)
+                await app.document?.settled()
+                // The bar stands where a rule stops it, and the bends have no room any more.
+                _ = app.document?.set(["bar": "20.5", "Room for the hand": "25", "bend": "28"])
+                await app.document?.settled()
+                _ = await app.go(to: .parameters)
+                return print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
+            }
             if view.hasPrefix("trial") { return try await DemoTrial.run(view, in: app) }
             if view.hasPrefix("analysis") { return try await DemoCheck.run(view, in: app) }
             if view.hasPrefix("device-models") { return try await showDeviceModels(in: app) }
@@ -2232,16 +2241,16 @@ enum Demo {
     static let name = "Desk tidy"
     static let source = """
     /* [Cup] */
-    // How tall the pen cup is
+    // How tall the pen cup is (mm)
     cup_height = 80; // [40:1:140]
-    // Across the outside of the cup
+    // Across the outside of the cup (mm)
     cup_width = 64; // [40:1:100]
     /* [Tray] */
-    // Length of the tray
+    // Length of the tray (mm)
     tray_length = 120; // [80:1:200]
     // Show the divider
     divider = true;
-    // Wall thickness everywhere
+    // Wall thickness everywhere (mm)
     wall = 2.4; // [1.2:0.2:5]
     /* [Hidden] */
     $fn = 72;

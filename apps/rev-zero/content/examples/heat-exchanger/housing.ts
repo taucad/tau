@@ -5,7 +5,7 @@ import { drawCircle, drawRectangle, drawRoundedRectangle, makeCylinder } from 'r
 export const defaultParams = {
   // Take a quarter away to see the core
   cutaway: false,
-  // Fillet between the tube, the flanges and the ports
+  // Fillet between the tube, the flanges and the ports (mm)
   blend: 3, // [0.5:0.5:4]
 };
 

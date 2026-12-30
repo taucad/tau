@@ -26,7 +26,7 @@ enum KernelChoice {
         if let scripted = Demo.nextPick(among: options) { return RevZeroCore.making(solids: scripted == 0 ? 1_000 : 0, exact: scripted == 1 ? 1_000 : 0) }
         #endif
         // Who names a kernel has chosen, and the assistant reads the same words.
-        guard !["openscad", "replicad"].contains(where: words.lowercased().contains) else { return .either }
+        guard !["openscad", "replicad", "solidgrad"].contains(where: words.lowercased().contains) else { return .either }
         // iOS ends an app that uses the graphics processor from the background.
         guard Host.isActive else { return .either }
         let clock = ContinuousClock()
@@ -59,7 +59,7 @@ nonisolated extension Making {
         switch self {
         case .either: nil
         case .solids: "Rev0 picked OpenSCAD for the new model they ask for: write it with write_model, and the parts of an assembly as .scad files."
-        case .exact: "Rev0 picked exact shapes, Replicad, for the new model they ask for: write it with write_exact_model, and the parts of an assembly as .ts files."
+        case .exact: "Rev0 picked exact shapes for the new model they ask for: write it with write_exact_model, and the parts of an assembly as .ts files."
         }
     }
 }

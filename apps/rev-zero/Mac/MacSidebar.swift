@@ -22,17 +22,15 @@ struct MacSidebar: View {
                     page("Projects", symbol: "square.grid.2x2").tag(Place.projects)
                     page("Examples", symbol: "books.vertical").tag(Place.examples)
                     page("Artifacts", symbol: "doc.richtext").tag(Place.artifacts)
-                }
+                } header: { gap }
                 let pinned = app.projects.filter(\.isPinned)
                 if !pinned.isEmpty { Section { ForEach(pinned, content: row) } header: { heading("Pinned") } }
                 Section { ForEach(order.sorted(app.projects.filter { !$0.isPinned && kind.holds($0) }), content: row) } header: { heading("Recents") }
             } else {
-                ForEach(app.projects.named(wanted), content: row)
+                Section { ForEach(app.projects.named(wanted), content: row) } header: { gap }
             }
         }
         .listStyle(.sidebar)
-        // The first row and the last keep off the lines above and below the list, also when one is chosen and filled.
-        .contentMargins(.vertical, 8, for: .scrollContent)
         .searchable(text: $words, isPresented: $isSearching, placement: .sidebar, prompt: "Search projects")
         .toolbar {
             ToolbarItem { Button("New project", systemImage: "square.and.pencil") { app.perform(.newProject) }.help(tip(.newProject)) }
@@ -67,6 +65,10 @@ struct MacSidebar: View {
         case .project(let id): if let project = app.projects.first(where: { $0.id == id }) { app.choose(.project(project)) }
         }
     }
+
+    /// Keeps the first row off the line under the field to search in, by as much as the system leaves for a heading. Margins of
+    /// the list do nothing on a Mac, and room outside it takes the line along.
+    private var gap: some View { Color.clear.frame(height: 1).accessibilityHidden(true) }
 
     private func heading(_ words: String) -> some View { Text(words).systemWords(on: .rows, as: .detail) }
 

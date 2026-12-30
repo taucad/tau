@@ -78,6 +78,13 @@ enum Tour {
         for view in NSApp.windows.compactMap(\.contentView) { scrollToEnd(in: view) }
         await rest(1)
         await show("projects-end")
+        // What a search finds.
+        app.asked = .findProject
+        await rest(1)
+        write("b")
+        await rest(1)
+        await show("projects-found")
+        write("")
         for page in [SettingsPage.account, .models, .appearance] {
             app.settingsPage = page
             if page == .account { app.perform(.settings) }
@@ -114,6 +121,12 @@ enum Tour {
             list.reflectScrolledClipView(clip)
         }
         for part in view.subviews { scrollToEnd(in: part) }
+    }
+
+    /// In place of what the field with the cursor holds.
+    private static func write(_ words: String) {
+        guard let field = NSApp.keyWindow?.firstResponder as? NSTextView else { return say("tour-problem no field to write in") }
+        field.insertText(words, replacementRange: NSRange(location: 0, length: field.string.utf16.count))
     }
 
     private static func rest(_ seconds: Double) async { try? await Task.sleep(for: .seconds(seconds)) }

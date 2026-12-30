@@ -26,6 +26,8 @@ The names on screen are Auto, Solo, Workers and Threads. The person's choice of 
 
 ## D199: What one agent learns, the others can read in the project memory
 
+_Changed by [D577](saving.md): there is no limit to how long an entry is or how many there are._
+
 A project has one memory of at most 32 entries of 600 characters, saved with the tree. Every turn names their titles, and an agent reads them when it needs one, so they cost little in requests that do not. An entry with the same title is replaced. The person finds the memory under the list of sessions and can delete what is in it.
 
 It was called shared notes at first. What was saved then is read as before, and older conversations that call `write_note` and `read_notes` reach the same tools. Every agent has it, whatever its role and whatever the team (D240).
@@ -249,6 +251,8 @@ The notices are made on the device and pass no server. That also means that ther
 iOS lets an app show quiet notices without asking first, so nothing interrupts the first request. The settings have a switch, and a button to have them on the Lock Screen too, which is when the system asks.
 
 ## D287: The project memory says what it drops, and an entry can be pinned
+
+_Changed by [D577](saving.md): nothing makes room any more, and nothing is refused. A pin now keeps an entry among those that every agent is told of._
 
 This adds to D199. When the memory was full, its oldest entry went without a word, and that is often the choice everything else stands on. Now the agent that writes is told which entry made room and what it said, so that it can save it again, and the person sees it among the steps. An entry can be pinned, by the person on the page of threads or by an agent for what the whole project goes by. The oldest entry without a pin makes room, and when all 32 are pinned a new one is refused with words that say what to do (`memory_room`, proved). Only the person takes a pin away, but an agent can still take a whole entry out, because it has to be able to correct what is wrong.
 

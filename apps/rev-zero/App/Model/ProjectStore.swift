@@ -12,6 +12,11 @@ actor ProjectStore {
     let root: URL
     let log = Logger(subsystem: "com.taucad.revzero", category: "store")
 
+    /// What the disk has not taken yet, by what it is.
+    private var unwritten: [Saved: Unwritten] = [:]
+    /// Those whose agents are in a file that could not be read. It is set aside before another is written.
+    var unread: Set<UUID> = []
+
     init(root: URL = .documentsDirectory.appending(path: "Projects", directoryHint: .isDirectory)) {
         self.root = root
     }
@@ -108,8 +113,11 @@ actor ProjectStore {
 
     func all() -> [Project] {
         let folders = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
-        return folders.compactMap { folder in
+        // One that is new may not even have a folder yet.
+        let new = unwritten.keys.compactMap { name in if case .project(let id) = name, !folders.contains(where: { $0.lastPathComponent == id.uuidString }) { unwrittenProject(id)?.project } else { nil } }
+        return (new + folders.compactMap { folder in
             finishLanding(folder)
+            if let id = UUID(uuidString: folder.lastPathComponent), let newest = unwrittenProject(id) { return newest.project }
             do {
                 return try ProjectParts.read(folder)
             } catch {
@@ -117,13 +125,17 @@ actor ProjectStore {
                 log.error("Skipped \(folder.lastPathComponent, privacy: .public): \(error, privacy: .public)")
                 return nil
             }
-        }
+        })
         .sorted { $0.updatedAt > $1.updatedAt }
     }
 
     /// The model's files: the one it starts in and those it may use.
     func files(of project: Project, withReports: Bool = false) throws -> [ProjectFile] {
-        let files = try Self.modelFiles(in: folder(project.id), withReports: withReports)
+        var files = try Self.modelFiles(in: folder(project.id), withReports: withReports)
+        if let newest = unwrittenProject(project.id) {
+            files.removeAll { newest.files.keys.contains($0.path) }
+            files += newest.files.compactMap { path, bytes in bytes.map { ProjectFile(path: path, bytes: $0) } }.sorted { $0.path < $1.path }
+        }
         // Opened without its text, the model would be saved as an empty one.
         guard let start = files.first(where: { $0.path == project.start })?.bytes, String(data: start, encoding: .utf8) != nil
         else { throw CocoaError(.fileReadCorruptFile) }
@@ -148,7 +160,7 @@ actor ProjectStore {
     func add(_ project: Project, from folder: URL) throws {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         try FileManager.default.copyItem(at: folder, to: self.folder(project.id))
-        try save(project, writing: [:], removing: [])
+        try write(project, [:])
     }
 
     /// Start a project from files that came from elsewhere. Their paths come from `VersionReader`, so they stay in the
@@ -161,7 +173,7 @@ actor ProjectStore {
                 try FileManager.default.createDirectory(at: place.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try file.bytes?.write(to: place)
             }
-            try save(project, writing: [:], removing: [])
+            try write(project, [:])
         } catch {
             // Half a project is none.
             try? FileManager.default.removeItem(at: folder)
@@ -171,8 +183,17 @@ actor ProjectStore {
 
     /// Write what changed. The paths come from `modelPath`, so they stay in the project's folder.
     ///
-    /// `nextPart` gives the order, so that stopping in between leaves a file too many and never one too few.
+    /// When this throws, the project is not lost: the store holds it, gives it to whoever reads it, and tries again by itself.
     func save(_ project: Project, writing files: [String: Data], removing gone: [String]) throws {
+        var all: [String: Data?] = files.mapValues { $0 }
+        for path in gone { all.updateValue(nil, forKey: path) }
+        try keep(.project(project, all), as: .project(project.id))
+    }
+
+    /// `nextPart` gives the order, so that stopping in between leaves a file too many and never one too few. A file without
+    /// bytes is removed.
+    private func write(_ project: Project, _ all: [String: Data?]) throws {
+        let files = all.compactMapValues { $0 }, gone = all.filter { $0.value == nil }.map(\.key)
         let folder = folder(project.id)
         let parts = ProjectParts(project, in: folder)
         var part = nextPart(after: nil)
@@ -234,6 +255,106 @@ actor ProjectStore {
 
     func delete(_ id: UUID) throws {
         try FileManager.default.removeItem(at: folder(id))
+        // Or a later try would bring it back.
+        for name in [Saved.project(id), .agents(id), .pictures(id)] { try? take(.gone, of: name) }
+    }
+
+    // MARK: - What the disk does not take
+
+    /// One thing that is saved whole.
+    enum Saved: Hashable { case project(UUID), agents(UUID), pictures(UUID) }
+
+    /// What is to be written of it.
+    enum Writing {
+        /// Its files that changed, and those that go, without bytes.
+        case project(Project, [String: Data?])
+        case agents(TeamRecord)
+        /// That the person sent.
+        case pictures([UUID: Data])
+
+        /// With what an earlier one still had to write. The newer wins.
+        func after(_ earlier: Writing) -> Writing {
+            switch (earlier, self) {
+            case (.project(_, let old), .project(let project, let new)): .project(project, old.merging(new) { $1 })
+            case (.pictures(let old), .pictures(let new)): .pictures(old.merging(new) { $1 })
+            default: self
+            }
+        }
+    }
+
+    private struct Unwritten {
+        var state = keepInitial()
+        var writing: Writing
+        var timer: Task<Void, Never>?
+        /// Those who go on when it is written.
+        var waiting: [CheckedContinuation<Void, Never>] = []
+    }
+
+    /// Save something. When this throws, it is held here until the disk takes it (`keep_step`, D578).
+    func keep(_ writing: Writing, as name: Saved) throws {
+        if let earlier = unwritten[name] { unwritten[name]?.writing = writing.after(earlier.writing) } else { unwritten[name] = Unwritten(writing: writing) }
+        try take(.asked, of: name)
+    }
+
+    private func take(_ first: KeepEvent, of name: Saved) throws {
+        var event = first, refusal: (any Error)?
+        while let held = unwritten[name] {
+            let step = keepStep(state: held.state, event: event)
+            unwritten[name]?.state = step.next
+            switch step.effect {
+            case .letGo:
+                held.timer?.cancel()
+                unwritten[name] = nil
+                for continuation in held.waiting { continuation.resume() }
+            case .write:
+                do {
+                    try write(held.writing, as: name)
+                    event = .written
+                } catch {
+                    log.error("Not written yet: \(error, privacy: .public)")
+                    (event, refusal) = (.refused, error)
+                }
+            case .wait(let seconds):
+                held.timer?.cancel()
+                unwritten[name]?.timer = Task { [weak self] in
+                    do { try await Task.sleep(for: .seconds(seconds)) } catch { return }
+                    try? await self?.take(.again, of: name)
+                }
+                if let refusal { throw refusal }
+                return
+            }
+        }
+    }
+
+    private func write(_ writing: Writing, as name: Saved) throws {
+        switch (writing, name) {
+        case (.project(let project, let files), _): try write(project, files)
+        case (.agents(let record), .agents(let id)): try write(record, of: id)
+        case (.pictures(let pictures), .pictures(let id)): try write(sent: pictures, of: id)
+        default: break
+        }
+    }
+
+    /// Try everything again now, because the app may not be there when the time comes.
+    func tryAgain() { for name in unwritten.keys { try? take(.again, of: name) } }
+
+    /// Whether the disk has not taken the newest of it yet.
+    func isUnwritten(_ name: Saved) -> Bool { unwritten[name] != nil }
+
+    /// Returns when it is on the disk, or deleted.
+    func written(_ name: Saved) async {
+        guard unwritten[name] != nil else { return }
+        await withCheckedContinuation { unwritten[name]?.waiting.append($0) }
+    }
+
+    func unwrittenProject(_ id: UUID) -> (project: Project, files: [String: Data?])? {
+        guard case .project(let project, let files) = unwritten[.project(id)]?.writing else { return nil }
+        return (project, files)
+    }
+
+    func unwrittenAgents(_ id: UUID) -> TeamRecord? {
+        guard case .agents(let record) = unwritten[.agents(id)]?.writing else { return nil }
+        return record
     }
 
     nonisolated func folder(_ id: UUID) -> URL { root.appending(path: id.uuidString, directoryHint: .isDirectory) }

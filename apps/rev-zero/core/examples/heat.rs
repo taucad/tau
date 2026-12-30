@@ -189,6 +189,37 @@ fn heat_sink(table: &mut Table, side: f64, band: f64) -> Done {
     Ok(())
 }
 
+/// Wood that is warmed at one end and cooled all round, with its grain at a slant to the grid: the bound for a material that
+/// conducts better one way than another, against a much better answer.
+fn slanted(table: &mut Table, times: f64) -> Done {
+    let mesh = bar(0.03, 0.02, 0.01);
+    let mut p = of(&mesh, 0.001, 1.0)?;
+    // Across the grain 0.15 W/(m K), and `times` as much along it, which runs up from one corner to the other.
+    let across = 0.15;
+    let more = across * (times - 1.0) / 3.0;
+    p.material = vec![Values::Flux(std::array::from_fn(|i| std::array::from_fn(|j| if i == j { across + more } else { more })))];
+    p.loads = heat::warmed(&shares(&p, &on(&mesh, |q| q[0] < 1e-9))?, 0.2);
+    p.film = heat::films(&shares(&p, &mesh)?, 10.0, 20.0);
+    table.must("a material that conducts better along its grain has no bound over time", heat::bound(&p, table.work(1e-7))?.is_none());
+    let mut limits = heat::bound_at_rest(&p, table.work(1e-7))?.ok_or(Refusal::Empty)?;
+    let nodes = p.nodes();
+    let acts: Vec<f64> = p.loads_on(&nodes)?.iter().zip(p.films_on(&nodes)?.1).map(|(l, f)| l + f).collect();
+    let best = heat::steady(&p, None, table.work(1e-11))?;
+    let mut spoiled = best.clone();
+    spoiled.field[1000] += 0.5;
+    for (what, a) in [("a good answer", heat::steady(&p, None, table.work(1e-7))?), ("a rough one", heat::steady(&p, None, table.work(1e-2))?), ("a spoiled one", spoiled)] {
+        let off = limits.off(&acts, &a, table.work(1e-2))?;
+        let real: Vec<f64> = a.field.iter().zip(&best.field).map(|(a, b)| (a - b).abs()).collect();
+        let most = |v: &[f64]| v.iter().copied().fold(0.0, f64::max);
+        let line = format!("    {times} times as well along the grain: {what} is off by {:.1e} K, and by {:.1e} K at most", most(&real), most(&off));
+        table.must(&line, off.iter().zip(&real).all(|(o, r)| r <= o));
+    }
+    // A law that costs nothing one way has none.
+    p.material = vec![Values::Flux([[1.0, 1.0, 0.0], [1.0, 1.0, 0.0], [0.0, 0.0, 1.0]])];
+    table.must("    a law that costs nothing one way has no bound", !matches!(heat::bound_at_rest(&p, table.work(1e-7)), Ok(Some(_))));
+    Ok(())
+}
+
 /// H1. The wall of a pipe with both of its round faces kept at a temperature. Q6 is the same sum: water that seeps out
 /// of a well.
 fn pipe_kept(table: &mut Table, side: f64, band: f64) -> Done {
@@ -387,6 +418,8 @@ fn main() -> Done {
     pipe_kept(&mut table, 0.002, 0.04)?;
     pipe_kept(&mut table, 0.001, 0.03)?;
     pipe_kept(&mut table, 0.0005, 0.01)?;
+    slanted(&mut table, 3.0)?;
+    slanted(&mut table, 20.0)?;
     for thick in [0.0008, 0.001, 0.0015, 0.002, 0.0025, 0.003, 0.0047] {
         thin(&mut table, thick)?;
     }

@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-30T03:45:12.812Z",
+  "updatedAt": "2026-12-30T04:07:23.200Z",
   "ingested": [
     {
       "run": 49707944738,
@@ -15,18 +15,6 @@
       "rejected": 0
     },
     {
-      "run": 49711278463,
-      "attempt": 1,
-      "event": "workflow_run",
-      "sha": "f3fd98eb1f797eb4db473751079e52b27bfa2b78",
-      "at": "2026-12-16T04:02:01Z",
-      "conclusion": "cancelled",
-      "artifacts": 4,
-      "counted": 265,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
       "run": 49713268511,
       "attempt": 1,
       "event": "merge_group",
@@ -37,19 +25,6 @@
       "artifacts": 30,
       "counted": 32566,
       "replayed": 1319,
-      "rejected": 0
-    },
-    {
-      "run": 49713725228,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3774",
-      "sha": "5b94d2c3011127de04a9bd57716e19200a81c004",
-      "at": "2026-12-16T04:01:12Z",
-      "conclusion": "cancelled",
-      "artifacts": 21,
-      "counted": 31058,
-      "replayed": 0,
       "rejected": 0
     },
     {
@@ -17049,6 +17024,19 @@
       "conclusion": "success",
       "artifacts": 2,
       "counted": 1896,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 52674197712,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-4378",
+      "sha": "97d7249c3ec2f621a5670539eb3dc3ab6dc552f9",
+      "at": "2026-12-30T04:07:05Z",
+      "conclusion": "success",
+      "artifacts": 0,
+      "counted": 0,
       "replayed": 0,
       "rejected": 0
     }
@@ -151473,7 +151461,6 @@
     }
   },
   "shadowTimedRuns": [
-    51679629964,
     51681658282,
     51682594607,
     51682697047,
@@ -151872,7 +151859,8 @@
     52658763101,
     52664005386,
     52667344463,
-    52671139318
+    52671139318,
+    52674197712
   ],
   "quarantineTracks": {
     "apps/cli-e2e/quarantine.json [\"src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns\",null,null,null] #346 2026-12-25": {

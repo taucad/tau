@@ -16,8 +16,9 @@ final class FieldWatch {
     private(set) var time = 0.0
     private(set) var steps = 0
 
-    init() {
-        run = fieldRunInitial(isAway: Host.isInBackground, isHot: Self.isHot)
+    /// With `hasOther` somebody else can go on with the work, so it is given up where it would have to wait.
+    init(hasOther: Bool) {
+        run = fieldRunInitial(isAway: Host.isInBackground, isHot: Self.isHot, hasOther: hasOther)
         #if os(iOS)
         listen(to: UIApplication.didEnterBackgroundNotification) { .away(isAway: true) }
         listen(to: UIApplication.willEnterForegroundNotification) { .away(isAway: false) }

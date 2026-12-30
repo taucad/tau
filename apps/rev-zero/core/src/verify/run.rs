@@ -18,7 +18,7 @@ use crate::matrix::Matrix;
 use crate::memo::Memo;
 use crate::mesh::PartMesh;
 use crate::printing::troubles;
-use crate::protocol::{StudyMet, TestAgainst, TestBox, in_steps, does_clash, in_one_piece, judged, may_clash, reach};
+use crate::protocol::{StudyMet, TestAgainst, TestBox, in_steps, does_clash, in_one_piece, judged, may_clash};
 use crate::study::{StudyOutcome, study_title};
 
 /// A piece of the drawing with its mesh.
@@ -270,10 +270,7 @@ pub fn study_result(outcome: &StudyOutcome, when: u64, took_milliseconds: u32) -
         .findings
         .iter()
         .map(|found| {
-            let whole = found.off.whole().filter(|off| *off >= 0.0);
-            let ends = found.range.map_or((found.value, found.value), |range| (range.lowest, range.highest));
-            let between = whole.map(|off| (reach(ends.0, ends.0.abs() * off).0, reach(ends.1, ends.1.abs() * off).1));
-            let (least, most) = between.unzip();
+            let (least, most) = found.sure.map(|sure| (sure.lowest, sure.highest)).unzip();
             TestNumber { name: study_title(&found.name, found.mix.clone()), value: found.value, unit: found.unit.sign().to_owned(), least, most, limit: None }
         })
         .collect();

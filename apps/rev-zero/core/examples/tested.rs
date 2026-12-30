@@ -8,8 +8,8 @@ use std::path::Path;
 use std::time::Instant;
 
 use rev_zero_core::{
-    AskedStudy, Build, Checklist, Design, DrawnPiece, Engine, ExportFormat, LimitSide, PartMesh, PartStanding, ProjectFile, StudyBound, StudyCheck, StudyFinding,
-    StudyOff, StudyOutcome, StudyUnit, TestPiece, TestRecord, TestState, checks_by_name, checks_from_usd, checks_over_model, checks_report, mesh_name, needed_tests, study_from_json, study_result, tested_parts,
+    AskedStudy, Build, Checklist, Design, DrawnPiece, Engine, ExportFormat, LimitSide, PartMesh, PartStanding, ProjectFile, StudyBound, StudyCheck, StudyDesk, StudyFinding, StudyMet,
+    StudyOff, StudyOutcome, StudyPlacedPart, StudyRange, StudyUnit, TestPiece, TestRecord, TestState, checks_by_name, checks_from_usd, checks_over_model, checks_report, mesh_name, needed_tests, study_from_json, study_result, tested_parts,
 };
 
 type Error = Box<dyn std::error::Error>;
@@ -183,7 +183,7 @@ fn main() -> Result<(), Error> {
     study.expect.retain(|limit| limit.bound == StudyBound::Below);
     let asked = |study: &rev_zero_core::Study| needed_tests(&[], false, Design::Realistic, &[AskedStudy { file: "studies/heat-sink.json".into(), study: study.clone(), reads: Some(vec![7; 16]) }]);
     study.of = None;
-    let found = StudyFinding { name: what, mix: None, value: 60.0, unit: StudyUnit::Celsius, off: StudyOff { solver: Some(0.01), grid: Some(0.04) }, range: None, at: None, limit: None };
+    let found = StudyFinding { name: what, mix: None, value: 60.0, unit: StudyUnit::Celsius, off: StudyOff { solver: Some(0.01), grid: Some(0.04) }, range: None, sure: Some(StudyRange { lowest: 57.0, highest: 63.0 }), at: None, limit: None };
     let check = StudyCheck { imbalance: 0.0, residual: 0.0, off: None, steps: 1 };
     let outcome = StudyOutcome { study: 1, findings: vec![found], longest: 1.0, fields: vec![], check, found: vec![], assumed: vec![] };
     record.keep("studies/heat-sink.json", vec![7; 16], study_result(&outcome, 1, 900))?;
@@ -196,6 +196,42 @@ fn main() -> Result<(), Error> {
     study.expect.clear();
     let list = record.checklist(vec![], asked(&study));
     assert!(list.questions.len() == 1 && list.questions[0].state == TestState::Unclear && list.standing == PartStanding::Open);
+    answered(&kept)?;
     std::fs::remove_dir_all(&kept)?;
+    Ok(())
+}
+
+/// Studies whose engines know how sure an answer is in ways of their own. The list has to come to the engine's verdict, and to
+/// that of another limit without asking the engine again.
+fn answered(kept: &Path) -> Result<(), Error> {
+    let desk = StudyDesk::new(400_000_000);
+    let mut engine = Engine::new(64 << 20, None);
+    let studies = [
+        ("warp", "cube([60, 12, 6]);", r#"{ "name": "Warps", "kind": "printing", "expect": { "warp": { "below": 50 } }, "grid": 1 }"#),
+        ("bend", "cube([60, 12, 6]);", r#"{ "name": "Bends", "kind": "strength", "held": [{ "how": "fixed", "on": { "side": "left" } }], "loads": { "hand": { "what": "push", "on": { "side": "right" }, "amount": [0, 0, -5] } }, "expect": { "bend": { "below": 50 } }, "accuracy": 0.2, "grid": 1 }"#),
+    ];
+    for (what, model, text) in studies {
+        let build = engine.build(model.to_owned(), vec![], vec![])?;
+        let one = build.instances.into_iter().next().ok_or("nothing is drawn")?;
+        let mesh = engine.take_mesh(one.mesh_key).ok_or("a mesh is missing")?;
+        let parts = vec![StudyPlacedPart { mesh, transform: one.transform, name: Some("Bar".into()), material: Some("pla".into()) }];
+        let mut study = study_from_json(text.to_owned())?;
+        let read = desk.reads(study.clone(), parts.clone()).ok_or("the study cannot be asked")?;
+        let started = Instant::now();
+        let outcome = desk.answer_of(study.clone(), parts.clone(), read.clone())?;
+        let met = outcome.findings.iter().find(|one| one.name == what).and_then(|one| one.limit).ok_or("the limit was not looked at")?.met;
+        assert_eq!(met, StudyMet::Yes, "{what}");
+        let record = TestRecord::new(kept.join(what).to_string_lossy().into_owned())?;
+        let file = format!("studies/{what}.json");
+        record.keep(&file, read.clone(), study_result(&outcome, 1, 1))?;
+        for (value, state) in [(50.0, TestState::Passed), (1e-9, TestState::Failed)] {
+            study.expect[0].value = value;
+            assert_eq!(desk.reads(study.clone(), parts.clone()), Some(read.clone()), "a limit is in the name");
+            let list = record.checklist(vec![], needed_tests(&[], false, Design::Realistic, &[AskedStudy { file: file.clone(), study: study.clone(), reads: Some(read.clone()) }]));
+            let one = &list.parts[0].tests[0];
+            assert!(one.state == state, "{what} below {value}: {:?}", one.state);
+        }
+        println!("{what}: {} in {:?}, and the list says the same as the engine", study_result(&outcome, 1, 1).words, started.elapsed());
+    }
     Ok(())
 }

@@ -148,3 +148,58 @@ pub fn has_room_for_finer(needs: u64, room: u64) -> bool {
 pub fn is_settled(before: Option<usize>, now: usize, lowest: Option<f64>, enough: f64, grids: usize) -> bool {
     before == Some(now) && if now == 0 { grids >= 3 } else { lowest.is_some_and(|off| off <= enough) }
 }
+
+/// Whether parts that are weighed one by one would weigh some place twice, because they reach into each other. Both are
+/// volumes. What is no number is taken for yes, and then the parts are weighed on the grid, where a place counts once.
+pub fn counts_twice(apart: f64, together: f64) -> bool {
+    !(apart - together <= together / 512.0)
+}
+
+/// Whether water turns something back that leans. `arm` is how far to the side it pushes up, more than 0 when that turns it
+/// back, and `None` when it sinks or water runs in. Rounding leaves up to `least` of an arm that is none.
+pub fn turns_back(arm: Option<f64>, least: f64) -> bool {
+    arm.is_some_and(|arm| arm > least)
+}
+
+/// Degrees between two angles that are tried, and how closely the last one is found.
+const LEANS_BY: f64 = 10.0;
+const LEANS_WITHIN: f64 = 0.5;
+
+/// The next angle to try, when it comes back from every one tried up to `back`, and not from `lost`. `None` when they are
+/// close enough, or when it comes back from upside down.
+pub fn next_lean(back: f64, lost: Option<f64>) -> Option<f64> {
+    match lost {
+        None if back >= 180.0 => None,
+        None => Some((back + LEANS_BY).min(180.0)),
+        Some(lost) if lost - back <= LEANS_WITHIN => None,
+        Some(lost) => Some((back + lost) / 2.0),
+    }
+}
+
+/// How high a print is when it comes off the bed too soon, in metres, when nobody says: 2 mm, a tenth of a tall one, or half
+/// of a thin one.
+pub fn loose_at(high: f64) -> f64 {
+    (high / 10.0).max(2e-3).min(high / 2.0)
+}
+
+/// How many layers of cubes a print has when it comes off the bed. `many` is how many cubes it would have with four, and
+/// `most` how many are solved for. Four are good, two are rough, and one gives no estimate of how far off it is.
+pub fn layers_until_loose(many: f64, most: f64) -> u32 {
+    match () {
+        () if many <= most => 4,
+        () if many / 8.0 <= most => 2,
+        () => 1,
+    }
+}
+
+/// How many layers of cubes a print grows by at a time, so that it takes no more than `most` steps. The step to the height
+/// at which it comes off the bed is one more.
+pub fn grows_by(layers: u32, most: u32) -> u32 {
+    layers.div_ceil(most.max(1)).max(1)
+}
+
+/// How much of the change from layers twice as thick is still to come, when the layers were `thick` and a printer's are
+/// `real`. The change is even: half as thick, half as much.
+pub fn still_to_come(thick: f64, real: f64) -> f64 {
+    if thick > real { (thick - real) / thick } else { 0.0 }
+}

@@ -11,12 +11,12 @@ use openrscad_geom::Kernel as _;
 use super::keep::Namer;
 use super::on_grid::{bounds, empty_places, places_on, study_surface};
 use super::rules::{self, BLENDS};
-use super::{Study, StudyAgainst, StudyBound, StudyFault, StudyLimit, StudyName, StudyNamed, StudyPlace, StudyShape, StudySurfaceCut};
+use super::{Study, StudyAgainst, StudyBound, StudyFault, StudyLimit, StudyName, StudyNamed, StudyPlace, StudyRange, StudyShape, StudySurfaceCut};
 use crate::analysis::{Fill, Grid, Mesh, Physics, Refusal, fill, join, within};
 use crate::kernel::Stop;
 use crate::materials::{Fluid, Material, fluid, material};
 use crate::memo::Memo;
-use crate::protocol::{LimitSide, met};
+use crate::protocol::{LimitSide, met, reach};
 use crate::{PartMesh, fine_mesh};
 
 /// A placed part of the model.
@@ -284,6 +284,12 @@ pub(super) fn add(all: &mut Mesh, other: &Mesh) {
     let first = all.points.len() as u32;
     all.points.extend(&other.points);
     all.triangles.extend(other.triangles.iter().map(|t| t.map(|c| c + first)));
+}
+
+/// Between which two numbers the truth is, when `value` is off by the share `off` at most.
+pub fn study_sure(value: f64, off: Option<f64>) -> Option<StudyRange> {
+    let (lowest, highest) = reach(value, value.abs() * off.filter(|off| *off >= 0.0)?);
+    Some(StudyRange { lowest, highest })
 }
 
 /// A limit, and whether a number keeps it that can be off by this share of itself. Without a share nobody can say.

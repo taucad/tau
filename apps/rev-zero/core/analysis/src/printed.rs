@@ -26,7 +26,8 @@ pub struct Printing {
 /// What came off the printer.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Printed {
-    /// How far each place is from where it was laid down, once off the bed. Three nodes of the lowest layer stay put.
+    /// How far each place is from where it was laid down, once off the bed, when the part lies as flat as it can: the
+    /// lowest place of its foot is at 0.
     pub moved: Answer,
     /// For each cube of the fill, the stress left in its middle, in pascals (xx, yy, zz, yz, zx, xy).
     pub stress: Vec<[f64; 6]>,
@@ -122,7 +123,7 @@ pub fn printed(grid: Grid, fill: &Fill, how: &Printing, good: f64, runner: &dyn 
         let at = grid.cube_place(fill.cubes[i]);
         return Err(Refusal::Loose(std::array::from_fn(|x| grid.origin[x] + (f64::from(at[x]) + 0.5) * grid.side)));
     }
-    let warp = warp(&grid, &foot, &moved);
+    let warp = level(&grid, &foot, &mut moved);
     Ok(Printed { moved, stress, warp })
 }
 
@@ -167,8 +168,9 @@ fn three(grid: &Grid, foot: &[u32]) -> Result<Vec<Held>, Refusal> {
     Ok(vec![hold(first, 0), hold(first, 1), hold(first, 2), hold(second, across), hold(second, 2), hold(third, 2)])
 }
 
-/// How far the foot is from flat: what is left of its heights beside the plane that is nearest to them all.
-fn warp(grid: &Grid, foot: &[u32], moved: &Answer) -> f64 {
+/// Lays the part down so that the plane nearest to all of its foot is level and the lowest place of the foot is at 0. Gives
+/// how high the highest one is then, which is how far the foot is from flat.
+fn level(grid: &Grid, foot: &[u32], moved: &mut Answer) -> f64 {
     let points: Vec<[f64; 3]> = foot
         .iter()
         .filter_map(|n| {
@@ -185,5 +187,13 @@ fn warp(grid: &Grid, foot: &[u32], moved: &Answer) -> f64 {
     let (a, b) = ((xz * yy - yz * xy) / all, (yz * xx - xz * xy) / all);
     let left = points.iter().map(|p| p[2] - mean[2] - a * (p[0] - mean[0]) - b * (p[1] - mean[1]));
     let (low, high) = left.fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), v| (l.min(v), h.max(v)));
+    let bottom = foot.first().map_or(0.0, |n| grid.at(*n)[2]);
+    // A turn this small moves a place sideways by how high it is, as much as it lifts it by how far out it is.
+    for (n, [x, y, z]) in moved.nodes.iter().zip(moved.field.as_chunks_mut::<3>().0) {
+        let at = grid.at(*n);
+        *x += a * (at[2] - bottom);
+        *y += b * (at[2] - bottom);
+        *z -= mean[2] + a * (at[0] - mean[0]) + b * (at[1] - mean[1]) + low;
+    }
     high - low
 }

@@ -521,8 +521,7 @@ final class AgentSession {
 
     /// The question names every company that a request can go to now, so that a yes is asked for once.
     private func ask(for company: String) {
-        let voice = app.conversation.isAvailable ? [Sending.voiceRecipient] : []
-        recipients = Set(app.models.recipients + voice + [company]).sorted()
+        recipients = companiesToAsk(wanted: company, listed: app.models.recipients, talks: app.conversation.isAvailable)
         needsPermission = true
     }
 
@@ -530,7 +529,7 @@ final class AgentSession {
     func askPermission(for company: String) {
         guard !isWorking else { return }
         dismiss()
-        problem = PermissionError.question
+        problem = consentQuestion()
         ask(for: company)
     }
 
@@ -1454,8 +1453,7 @@ final class AgentSession {
         _ messages: [JSONValue], to pick: ModelPick, as system: [JSONValue], with tools: JSONValue, by agent: UInt32 = 0, atMost limit: Int? = nil,
         onText: @escaping @MainActor @Sendable (String) -> Void
     ) async throws -> Reply {
-        guard let company = app.models.recipient(of: pick.model) else { throw PermissionError.unnamed }
-        guard app.models.allowed.contains(company) else { throw PermissionError.missing(company) }
+        try PermissionError.check(app.models.recipient(of: pick.model), allowed: app.models.allowed)
         let body: JSONValue = [
             "model": .string(pick.model),
             "max_tokens": .number(Double(limit ?? app.content.pack.maximumTokens)),
@@ -1638,5 +1636,23 @@ private extension [JSONValue] {
         }
         last["content"] = .array(said + blocks)
         self[count - 1] = .object(last)
+    }
+}
+
+/// What the assistant is doing now. There is one for each project, and every place that shows it reads the same: the
+/// conversation, the project's row in the list, the bar, and the Lock Screen through `AwayWork`.
+struct Activity: Equatable {
+    /// In the person's words, such as “Building the model”.
+    let words: String
+    /// When the request began.
+    let start: Date
+}
+
+extension AgentSession {
+    /// Nothing while nobody has asked for anything.
+    var activity: Activity? {
+        guard let began else { return nil }
+        let now = doing(isAtWork: isAtWork, isAnswering: isWorking, isOpen: app.agent === self, isLoading: app.language.isLoading, isTold: !progress.isEmpty)
+        return doingWords(doing: now, words: team?.word ?? .sessions, told: progress).map { Activity(words: $0, start: began) }
     }
 }

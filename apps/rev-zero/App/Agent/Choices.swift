@@ -137,18 +137,16 @@ final class ModelCatalog {
     /// so. Before the first list arrives, the id begins with it.
     func recipient(of id: String) -> String? {
         if let model = models.first(where: { $0.id == id }) { return model.provider.name }
-        return Self.companies[String(id.prefix { $0 != "-" })]
+        return companyById(model: id)
     }
-    private static let companies = ["anthropic": "Anthropic", "openai": "OpenAI", "google": "Google", "together": "Together AI", "xai": "xAI"]
 
     /// Every company that a request can go to now.
     var recipients: [String] { Set(models.map(\.provider.name)).sorted() }
 
     /// Auto passes over a company that was not allowed. While none is, the first request asks.
     func mayReceive(_ id: String) -> Bool {
-        if Self.isOnDevice(id) { return true }
-        guard let company = recipient(of: id) else { return false }
-        return allowed.isEmpty || allowed.contains(company)
+        let company = recipient(of: id)
+        return autoTakes(isOnDevice: Self.isOnDevice(id), isNamed: company != nil, isAllowed: company.map(allowed.contains) == true, allowsAny: !allowed.isEmpty)
     }
 
     /// The person's own choice, while it can answer. `nil` is Auto. A choice that is gone or paused gives way to Auto, so
@@ -229,7 +227,9 @@ final class ModelCatalog {
     /// the first of the pack's quick ones may not get a request: this never asks for permission.
     func pickForAside(_ pack: ContentPack, in project: Project?) -> ModelPick? {
         var pick = substitute(for: .quick, pack, in: project)
-        guard !Self.isOnDevice(pick.model), let company = recipient(of: pick.model), allowed.contains(company), trouble(with: pick.model, pack) == nil
+        let company = recipient(of: pick.model)
+        guard !Self.isOnDevice(pick.model), requestGoes(isNamed: company != nil, isAllowed: company.map(allowed.contains) == true) == .goes,
+              trouble(with: pick.model, pack) == nil
         else { return nil }
         pick.effort = levels(of: pick.model).first ?? .low
         return pick

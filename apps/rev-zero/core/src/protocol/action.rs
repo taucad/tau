@@ -14,6 +14,7 @@ pub enum Act {
     FindProject,
     Projects,
     Examples,
+    Artifacts,
     /// The list of projects beside what is open.
     List,
     Settings,
@@ -53,10 +54,11 @@ pub enum Act {
 }
 
 /// In the order of the menus.
-pub const ACTS: [Act; 33] = [
+pub const ACTS: [Act; 34] = [
     Act::NewProject,
     Act::Projects,
     Act::Examples,
+    Act::Artifacts,
     Act::Rename,
     Act::ProjectSettings,
     Act::Share,
@@ -223,7 +225,7 @@ pub fn act_stands(act: Act, facts: ActFacts) -> ActStands {
         // The page of checks has every study, and there is one way to it.
         Act::Check if f.device.checks => ActStands::Absent,
 
-        Act::NewProject | Act::Examples | Act::Settings | Act::Write | Act::Model | Act::Kernel | Act::Team => ActStands::Offered,
+        Act::NewProject | Act::Examples | Act::Artifacts | Act::Settings | Act::Write | Act::Model | Act::Kernel | Act::Team => ActStands::Offered,
         Act::Projects | Act::FindProject => lacks(&[(f.has_projects, NoProjects)]),
         Act::List => lacks(&[(f.fits_list, NoRoomForList)]),
 
@@ -275,7 +277,7 @@ pub fn act_menu(act: Act) -> ActMenu {
     use Act::*;
     match act {
         Settings => ActMenu::App,
-        NewProject | Projects | Examples | Rename | ProjectSettings | Share => ActMenu::File,
+        NewProject | Projects | Examples | Artifacts | Rename | ProjectSettings | Share => ActMenu::File,
         Undo | Redo | FindProject => ActMenu::Edit,
         List | Parameters | Parts | Conversation | History | Checks | Check | Room | Fit | Whole | Lines | Grid | Gravity | ResetParameters => ActMenu::View,
         Write | Photos | Files | Dictate | Talk | Stop | Model | Kernel | Team => ActMenu::Assistant,
@@ -316,7 +318,7 @@ pub fn act_shortcut(act: Act) -> Option<Shortcut> {
         Act::Stop => plain(b'.'),
         Act::Model => shift(b'm'),
         Act::Kernel => shift(b'k'),
-        Act::Examples | Act::Rename | Act::Gravity | Act::Check | Act::ResetParameters | Act::Team => None,
+        Act::Examples | Act::Artifacts | Act::Rename | Act::Gravity | Act::Check | Act::ResetParameters | Act::Team => None,
     }
 }
 
@@ -367,6 +369,7 @@ pub fn act_title(act: Act) -> String {
         Act::FindProject => "Search projects",
         Act::Projects => "Projects",
         Act::Examples => "Examples",
+        Act::Artifacts => "Artifacts",
         Act::List => "Project list",
         Act::Settings => "Settings",
         Act::Undo => "Undo",

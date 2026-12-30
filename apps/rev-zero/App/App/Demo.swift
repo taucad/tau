@@ -367,6 +367,7 @@ enum Demo {
             if view.hasPrefix("questions-") { return try await DemoTeam.showQuestions(view, in: app) }
             if view.hasPrefix("threads-") { return try await DemoTeam.show(view, in: app) }
             if ["projects", "sidebar", "preview", "tapped", "list-tapped", "turning", "leaving"].contains(where: view.hasPrefix) { try await fillList(in: app) }
+            if DemoPreviews.views.contains(view) { return try await DemoPreviews.run(view, in: app) }
             if view == "room-check" { return try await standInRoom(in: app) }
             if ["room", "room-bright", "room-entering", "room-left"].contains(view), let example = Example.with(id: "robot-arm") {
                 try await app.open(example)
@@ -602,7 +603,7 @@ enum Demo {
                 print("link: \(named?.host == .tau && named?.repository == TauPlace.id(of: document.project) ? "names the project" : "none")") // lint: allow read by CI
                 app.projectInSettings = app.project(document.id)
                 try await Task.sleep(for: .seconds(2))
-            case "reports", "report", "report-shared": try await DemoReports.show(view, in: app)
+            case "reports", "report", "report-shared", "artifacts", "artifacts-other": try await DemoReports.show(view, in: app)
             case "project-debug":
                 app.projectInSettings = app.document?.project
                 try await Task.sleep(for: .seconds(1))

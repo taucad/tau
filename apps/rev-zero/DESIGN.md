@@ -270,7 +270,7 @@ In Rev0:
 ### Projects
 
 - The app starts on a page with every project as a picture, pinned ones first. Before the first project it starts at a new one.
-- One list, by name, each with its model turning beside it: pinned ones first, then the latest, with "View all" for the rest. "Projects" at its top leads back to the page, and "Examples" to that of the examples.
+- One list, by name, each with its model turning beside it: pinned ones first, then the latest, with "View all" for the rest. "Projects" at its top leads back to the page, "Examples" to that of the examples, and "Artifacts" to everything that was written down in any project.
 - At the top right of the page are the search and the choice of what is shown, in one capsule. The search puts its field where the bar to ask in was, above the keyboard, and looks through every project whatever is left out otherwise. The choice says which projects are shown and how they are sorted, and its symbol is filled while some are left out.
 - "Select projects" in the same menu marks several, to pin or delete them at once. The row at the bottom then holds what can be done to them, and the way back.
 - A long hold on a project, in the list or on the page, picks its picture up and shows it on a card with what can be done to it. A tap on the card opens the project, and a touch beside it puts the picture back.

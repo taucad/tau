@@ -1650,3 +1650,19 @@ nonisolated enum TeamError: LocalizedError {
         }
     }
 }
+
+extension Team {
+    /// What this project calls its agents, one word everywhere.
+    var word: TeamWords { TeamWords(for: choice, hasThreads: members.contains { $0.role == .thread }) }
+}
+
+nonisolated extension TeamWords {
+    /// Where there is no team.
+    static let sessions = teamWords(chosenThreads: false, hasThreads: false)
+
+    init(for choice: TeamChoice, hasThreads: Bool = false) {
+        self = teamWords(chosenThreads: choice == .auto ? nil : choice == .threaded, hasThreads: hasThreads)
+    }
+
+    func count(_ number: Int) -> String { teamCount(words: self, number: UInt32(clamping: number)) }
+}

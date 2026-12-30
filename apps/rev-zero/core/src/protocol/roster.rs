@@ -111,3 +111,16 @@ pub fn session_says(is_thread: bool, seat: SessionSeat, question: Option<bool>, 
         Outcome::Done | Outcome::Asked => SessionSays::Done,
     }
 }
+
+/// Whether the person can give a question of one session to this one to decide. Never to the one that asks, and only to a
+/// thread that goes on: one that is resolved, or that they stopped, would never answer.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn may_decide(is_thread: bool, is_asker: bool, state: ThreadState, is_halted: bool) -> bool {
+    is_thread && !is_asker && state != ThreadState::Resolved && !is_halted
+}
+
+/// Whether the line about a session begins with how far its tasks are. While it waits for the person, what it wants of them
+/// is all that counts.
+pub fn tells_tasks(tasks: u32, state: ThreadState) -> bool {
+    tasks > 0 && state != ThreadState::WaitingOnYou
+}

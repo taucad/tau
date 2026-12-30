@@ -607,8 +607,8 @@ enum DemoTeam {
         app.agent.send("It needs a lid and a clasp", pictures: pictures)
         guard let team = app.agent.team else { return print("demo failed: no team") } // lint: allow read by CI
         for _ in 0..<100 where app.agent.reply.isEmpty && view != "threads-asked" || !team.threads.contains(where: { team.state(of: $0) == .waitingOnYou }) { try await Task.sleep(for: .milliseconds(50)) }
-        print("threads: " + ThreadState.allCases.map { state in // lint: allow read by CI
-            "\(state.title): \(team.threads.filter { team.state(of: $0) == state }.map(\.title).joined(separator: ", "))"
+        print("threads: " + threadStates().map { state in // lint: allow read by CI
+            "\(state.name): \(team.threads.filter { team.state(of: $0) == state }.map(\.title).joined(separator: ", "))"
         }.joined(separator: "; ") + "; Memory: \(team.memory.map(\.title).joined(separator: ", "))")
         app.panel = .conversation
         try await Task.sleep(for: .seconds(1))
@@ -794,9 +794,10 @@ enum DemoPassing {
         }
 
         func checklist(of now: ModelPage.Reading, on page: ModelPage) async -> Checklist? {
-            let read = Data("\(Self.thickness(now))".utf8)
-            let made = NeededTest(id: "made", title: "Thick enough to make", part: "Shelf", asks: .claim(file: "checks/shelf.json"), limits: [], asked: nil, now: read, cost: .quick)
-            let holds = NeededTest(id: "holds", title: "Holds a full row of books", part: "Shelf", asks: .claim(file: "checks/shelf.json"), limits: [], asked: nil, now: read, cost: .heavy)
+            // A result is found by what its test read, so the question is a part of the name.
+            func read(_ question: String) -> Data { Data("\(question) \(Self.thickness(now))".utf8) }
+            let made = NeededTest(id: "made", title: "Thick enough to make", part: "Shelf", asks: .claim(file: "checks/shelf.json"), limits: [], asked: nil, now: read("made"), cost: .quick)
+            let holds = NeededTest(id: "holds", title: "Holds a full row of books", part: "Shelf", asks: .claim(file: "checks/shelf.json"), limits: [], asked: nil, now: read("holds"), cost: .heavy)
             // Whoever writes this into the model takes a test away.
             return record.checklist(parts: ["Shelf"], tests: now.files.values.joined().contains("light use") ? [made] : [made, holds])
         }

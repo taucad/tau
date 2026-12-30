@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Every project by name, as a list of the system's: arrow keys go through it, and a right click says what can be done.
 struct MacSidebar: View {
-    private enum Place: Hashable { case projects, examples, project(UUID) }
+    private enum Place: Hashable { case projects, examples, artifacts, project(UUID) }
 
     @Environment(AppModel.self) private var app
     @AppStorage("projectOrder") private var order = ProjectOrder.changed
@@ -18,6 +18,7 @@ struct MacSidebar: View {
                 Section {
                     Label("Projects", systemImage: "square.grid.2x2").systemWords(on: .rows).tag(Place.projects)
                     Label("Examples", systemImage: "books.vertical").systemWords(on: .rows).tag(Place.examples)
+                    Label("Artifacts", systemImage: "doc.richtext").systemWords(on: .rows).tag(Place.artifacts)
                 }
                 let pinned = app.projects.filter(\.isPinned)
                 if !pinned.isEmpty { Section { ForEach(pinned, content: row) } header: { heading("Pinned") } }
@@ -49,7 +50,7 @@ struct MacSidebar: View {
 
     private var here: Place? {
         if let project = app.goal { return .project(project) }
-        return app.isAtProjects ? .projects : app.isAtExamples ? .examples : nil
+        return app.isAtProjects ? .projects : app.isAtExamples ? .examples : app.isAtArtifacts ? .artifacts : nil
     }
 
     private func go(to place: Place) {
@@ -57,6 +58,7 @@ struct MacSidebar: View {
         switch place {
         case .projects: app.perform(.projects)
         case .examples: app.perform(.examples)
+        case .artifacts: app.perform(.artifacts)
         case .project(let id): if let project = app.projects.first(where: { $0.id == id }) { app.choose(.project(project)) }
         }
     }

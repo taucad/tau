@@ -110,7 +110,7 @@ struct ArtifactsPage: View {
                     Text(line.title).styled(.name).lineLimit(2)
                     Text(namesPlace ? "\(line.place.name) · \(line.date.formatted(date: .abbreviated, time: .omitted))" : line.date.formatted(date: .abbreviated, time: .omitted)).styled(.detail).lineLimit(2)
                     if let words = line.stand.words {
-                        Label(words, systemImage: line.stand == .notKnown ? "questionmark.circle" : "link").styled(.detail)
+                        Text("\(Image(systemName: line.stand == .notKnown ? "questionmark.circle" : "link")) \(words)").styled(.detail).accessibilityLabel(words)
                     }
                 }
                 Spacer(minLength: 0)

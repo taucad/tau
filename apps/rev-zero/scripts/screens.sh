@@ -565,7 +565,7 @@ if wants phone; then
   views light settings-notifications
   views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-pictures threads-forwarded threads-previous
   views light threads-writing threads-model
-  views light threads-hop threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
+  views light steps-refused threads-hop threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
   views light threads-left threads-left-chat threads-left-open
   views light no-credit-chat no-credit-typing threads-no-credit threads-no-credit-open
   views light no-credit-coming no-credit-short no-credit-added no-credit-enough
@@ -607,7 +607,7 @@ if wants dark; then
   views dark settings-notifications
   views dark composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-pictures threads-forwarded threads-previous
   views dark threads-writing threads-model
-  views dark threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
+  views dark steps-refused threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
   views dark threads-left-chat
   views dark no-credit-chat threads-no-credit
   views dark no-credit-coming no-credit-added no-credit-enough
@@ -615,8 +615,8 @@ if wants dark; then
   views dark working-conversation working-list working-typing working-waiting
 fi
 # What the assistant saw: in the list of its work, as large as the screen, drawn on, and while it works.
-if wants phone; then views light pictures pictures-shown pictures-marked threads-looks steps-refused claims; fi
-if wants dark; then views dark pictures pictures-shown threads-looks steps-refused claims; fi
+if wants phone; then views light pictures pictures-shown pictures-marked threads-looks claims; fi
+if wants dark; then views dark pictures pictures-shown threads-looks claims; fi
 if wants text; then prefix=large-text- views light pictures threads-looks claims; fi
 # A project picked up from the list, and its picture where the viewer takes over.
 if wants phone; then views light preview-list preview-landed tapped list-tapped turning leaving; fi

@@ -175,6 +175,8 @@ pub enum ExportFormat {
     Dxf,
     /// Apple's viewers, AR and any OpenUSD program. Keeps parts, names, materials and physics.
     Usdz,
+    /// How the model moves, bends and touches, for MuJoCo and whatever else reads its files.
+    Mjcf,
 }
 
 /// One coloured region of a built shape. Its mesh is in `State::meshes` or with the host.
@@ -754,8 +756,10 @@ impl Engine {
         let project = self.snapshot(&source);
         on_deep_stack(|| {
             let files: Arc<dyn Files> = Arc::new(project.files);
-            if format == ExportFormat::Usdz {
-                return usd::package(&self.planner, &files, &project.entry, &overrides, &self.stop);
+            match format {
+                ExportFormat::Usdz => return usd::package(&self.planner, &files, &project.entry, &overrides, &self.stop),
+                ExportFormat::Mjcf => return usd::simulated(&self.planner, &files, &project.entry, &overrides, &self.stop),
+                _ => {}
             }
             let files = Recorder::new(&files);
             let input =

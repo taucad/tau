@@ -71,3 +71,8 @@ pub fn name_letters<Letter: Copy>(
         before = this;
     }
 }
+
+/// Whether the places of a part's copies are only counted. Two of them can still be read.
+pub fn counts_places(places: usize) -> bool {
+    places > 2
+}

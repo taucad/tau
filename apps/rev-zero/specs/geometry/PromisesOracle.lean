@@ -1,6 +1,7 @@
 import Promises
 import Wall
 import Gap
+import FacesAsked
 /-!
 Answers the questions of a trace with the proved definitions, one line for each. `core/examples/promises.rs` writes the traces
 and compares its own answers with these.
@@ -21,6 +22,8 @@ and compares its own answers with these.
 - `G <gap> <pairs> <walk> <walk>`   whether that shows the gap: what parts the triangles, and a walk over the skin of each
 - `T <gap> <spot> <spot>`   whether two places show it to be too small
 - `X <gap> <point> <ray>`   whether the point shows them to be in the same place
+
+- `K`, `J`, `E`, `U`   about exact faces and edges, and the space near a triangle: see `FacesAsked.lean`
 
 A zone is which axes are round, as in `110`, its two corners and its radius. `-` for no hole. `half` is the place of the ring's far
 point. A region is `box` and six formulas, `rod axis` and five, `tube axis` and six, or `ball` and four, joined with commas.
@@ -170,6 +173,8 @@ def main (args : List String) : IO Unit := do
       m := meshOf line
     else if line.startsWith "O " then
       o := meshOf line
+    else if let some a := aboutFace line then
+      IO.println a
     else if let some a := about m o line then
       IO.println a
     else

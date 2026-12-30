@@ -71,3 +71,70 @@ fn a_thought_is_never_shown() {
         assert!(heard == Heard::All);
     }
 }
+
+/// An answer that was once cut off or taken away never becomes a finished one, so its calls never run, whatever follows.
+/// What a supplier said is never forgotten, and nothing ends before it says so.
+#[kani::proof]
+fn a_cut_answer_stays_cut() {
+    let (before, told): (Option<Ended>, Option<Ended>) = kani::any();
+    let then = ended_so_far(before, told);
+    let is_cut = |ended| matches!(ended, Some(Ended::CutOff | Ended::Filtered));
+    assert!(is_cut(then) == (is_cut(before) || is_cut(told)));
+    assert!(then.is_some() == (before.is_some() || told.is_some()));
+    if let Some(ended) = then {
+        let calls = why_stopped(ended, true, false) == Stopped::ToolUse;
+        assert!(calls == !(is_cut(before) || is_cut(told)));
+    }
+}
+
+/// A call runs only with an input that is whole, or with none where none was written.
+#[kani::proof]
+fn half_an_input_never_runs() {
+    let (has_words, is_whole): (bool, bool) = kani::any();
+    let given = given_input(has_words, is_whole);
+    assert!((given == GivenInput::Broken) == (has_words && !is_whole));
+    assert!((given == GivenInput::AsWritten) == (has_words && is_whole));
+}
+
+/// The same for OpenAI: no call and no thought is left out, and an empty message never goes back.
+#[kani::proof]
+fn a_call_to_openai_always_goes_back() {
+    let (kind, has_words): (ItemKind, bool) = kani::any();
+    let is_kept = item_keeps(kind, has_words).is_some();
+    assert!(is_kept == (kind != ItemKind::Unknown && (kind != ItemKind::Message || has_words)));
+}
+
+/// Missing credit is always named, and a reason that came is told in every other case.
+#[kani::proof]
+fn missing_credit_is_always_named() {
+    let (status, has_reason): (u16, bool) = kani::any();
+    let told = gateway_told(status, has_reason);
+    assert!((told == GatewayTold::NoCredit) == (status == 402));
+    assert!((told == GatewayTold::Reason) == (status != 402 && has_reason));
+    assert!(told != GatewayTold::TooMany || status == 429);
+}
+
+/// Each supplier gets the limit under a name of its own form, and is never asked for marks in a form that has none.
+#[kani::proof]
+fn a_request_is_in_one_form() {
+    let supplier: Supplier = kani::any();
+    let (wire, limit) = (wire_for(supplier), limit_name(supplier));
+    let fits = match wire {
+        Wire::Messages => limit == LimitName::Plain,
+        Wire::Responses => limit == LimitName::Output,
+        Wire::Completions => limit != LimitName::Output,
+    };
+    assert!(fits);
+    assert!(!is_asked_to_mark(supplier) || wire == Wire::Completions);
+}
+
+/// A thought goes back out of its place only to a supplier whose thoughts are tied to nothing, and that takes chat
+/// completions. Whoever is asked to mark its thoughts gets the marks back.
+#[kani::proof]
+fn a_sealed_thought_is_never_taken_for_a_loose_one() {
+    let supplier: Supplier = kani::any();
+    let kind = keeps_thoughts(Some(supplier));
+    assert!((kind == ThoughtKind::Bound) == (wire_for(supplier) != Wire::Completions));
+    assert!((kind == ThoughtKind::Marked) == is_asked_to_mark(supplier));
+    assert!(keeps_thoughts(None) == ThoughtKind::Bound);
+}

@@ -30,6 +30,8 @@ A proof is worth as much as the definitions it speaks of. These are the ones to 
 | `Turn`, `E.turned`                                       | A turn by four whole numbers, and the turned shape as a formula                                                      |
 | `Mesh.closed`, `Mesh.volume6`, `Mesh.solid`              | When a mesh is closed, six times its volume, and the points it stands for                                            |
 | `Fits`, `Together`                                       | An assembly: parts that keep a distance, and all of them as one set                                                  |
+| `Exact.on`                                               | Which points are on an exact face: a plane, a cylinder, a cone, a ball or a torus                                    |
+| `Near f e a b c`                                         | Every point of the triangle `a b c` has a point of the face within `e`                                               |
 
 ## What holds
 
@@ -58,21 +60,28 @@ A proof is worth as much as the definitions it speaks of. These are the ones to 
 | `air`, `full`                                                    | One ray shows that such a region holds nothing, or is all material                                                                                                      |
 | `fits_carries`, `together_represents`                            | What fits as shapes fits as meshes, less twice what each may be off. With more than four times that between the parts, the meshes together stand for the parts together |
 | `two_builds`, `two_builds_near`, `jump_shows`                    | Two builds beside a value give the rate of what moves evenly and bends with the square, and of anything else to twelve times what is left over; a jump shows            |
+| `near_sound`                                                     | A distance that passes is true: no point of the triangle is further from its exact face                                                                                 |
+| `far_sound`                                                      | A distance that is refused with a place on the triangle is really too small                                                                                             |
+| `side_near`, `side_fits`                                         | An edge whose control points are near the side of a triangle is as near all along, whatever its form, and the sums for it fit as well                                   |
+| `near_fits`, `far_fits`                                          | What the program asks of the numbers first is enough for every sum to fit in 128 bits                                                                                   |
+| `moved_same`, `agree`                                            | A skin that is moved goes round the same places, but for those it may have passed. So where no triangle is near, a mesh and its exact solid agree on what is material   |
+| `round_sides`, `round_fits`                                      | The sums for the space near a triangle fit in 128 bits                                                                                                                  |
 
 ## What holds in ordinary space
 
 These need the real numbers, areas and volumes, so they are in [mathlib](../../mathlib), about the same definitions. Why they are put this way: [the decisions](../../docs/decisions/deep-geometry.md).
 
-| Theorem                             | In plain words                                                                                                                                  | What rests on it                                                                  |
-| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `real_measure`                      | Mathlib's volume is a volume as `Content` asks                                                                                                  | `volume_sound`                                                                    |
-| `formula_rate`, `volume_rate`       | Turning a slider, a volume changes as fast as its skin moves, added up over the skin                                                            | Rates of a volume that a kernel works out from the faces                          |
-| `amount_rate`                       | The same of a mass, or of anything with a density                                                                                               | Rates of a mass and of a balance point                                            |
-| `area_formula`, `face_integral`     | The area of a curved face, and what adds up over it, from the slopes of the face                                                                | The two rates above                                                               |
-| `formula_structure`, `Alike.pieces` | While the slope does not vanish on the skin, no hole opens or closes and no piece comes or goes                                                 | "Keeps its structure" over a range of sliders, as `features_sound` does for boxes |
-| `winds_share`, `winds_volume`       | What is added up over the triangles is the volume of what they go round                                                                         | `Mesh.volume6`                                                                    |
-| `mesh_skin`, `far_air`              | The triangles of a closed mesh part inside from outside, and far away is air                                                                    | `Mesh.solid`                                                                      |
-| `mesh_volume`, `bulges_volume`      | The volume of the solid is what is added up, if the mesh goes round no place twice; for a mesh without a dent a check in whole ticks shows that | `Mesh.volume6`, `Mesh.weighs`                                                     |
+| Theorem                             | In plain words                                                                                                                                                      | What rests on it                                                                  |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `real_measure`                      | Mathlib's volume is a volume as `Content` asks                                                                                                                      | `volume_sound`                                                                    |
+| `formula_rate`, `volume_rate`       | Turning a slider, a volume changes as fast as its skin moves, added up over the skin                                                                                | Rates of a volume that a kernel works out from the faces                          |
+| `amount_rate`                       | The same of a mass, or of anything with a density                                                                                                                   | Rates of a mass and of a balance point                                            |
+| `area_formula`, `face_integral`     | The area of a curved face, and what adds up over it, from the slopes of the face                                                                                    | The two rates above                                                               |
+| `formula_structure`, `Alike.pieces` | While the slope does not vanish on the skin, no hole opens or closes and no piece comes or goes                                                                     | "Keeps its structure" over a range of sliders, as `features_sound` does for boxes |
+| `winds_share`, `winds_volume`       | What is added up over the triangles is the volume of what they go round                                                                                             | `Mesh.volume6`                                                                    |
+| `mesh_skin`, `far_air`              | The triangles of a closed mesh part inside from outside, and far away is air                                                                                        | `Mesh.solid`                                                                      |
+| `mesh_volume`, `bulges_volume`      | The volume of the solid is what is added up, if the mesh goes round no place twice; for a mesh without a dent a check in whole ticks shows that                     | `Mesh.volume6`, `Mesh.weighs`                                                     |
+| `about_volume`, `exact_volume`      | The space near a triangle is no more than its area on both sides, its sides and its corners; so the volume of an exact solid lies between two numbers from its mesh | `core/src/faces/around.rs`                                                        |
 
 Two laws look right and are false. Lean has the counterexamples. Meshes that are good for two parts are not always good for the two joined, because a gap between them can close (`join_not_enough`). And surfaces that lie near one another do not make two solids alike: one can have a hollow where the other is full (`skins_not_enough`).
 
@@ -129,7 +138,7 @@ Any model of the app is triangles in the end. These files say what may be claime
 
 `Meet.lean` shows that a point in both of two parts leads to a place where the skin of the one is in the other: the first skin that a ray from there meets. So it is enough to keep the skins apart and to look from one point of each connected piece, which `Gap.lean` does.
 
-`Cases.lean`, `SettingCases.lean` and `ShapeCases.lean` hold a true case for each check that is accepted, beside a false one that is refused. Most of the false ones are proved false; the others are refused outright, such as a length added to an angle or a mesh with a hole in it.
+`Cases.lean`, `SettingCases.lean`, `ShapeCases.lean`, `FaceCases.lean` and the ends of `Edges.lean` and `Around.lean` hold a true case for each check that is accepted, beside a false one that is refused. Most of the false ones are proved false; the others are refused outright, such as a length added to an angle or a mesh with a hole in it.
 
 ## What is assumed or not proved
 
@@ -137,6 +146,9 @@ Any model of the app is triangles in the end. These files say what may be claime
 - **The check that ships is Rust, and it is compared, not proved.** It follows `Kind.check` and, for triangles, `Mesh.freeAt`, `fullAt`, `wallAt`, `withinAt` and `gapAt`, and both answer the same made-up questions alike. Kani proves that its numbers are wide enough.
 - **A claim about triangles is about the triangles**, taken to 2⁻¹⁸ mm. Whether they are the shape that was meant is the business of `Represents`.
 - **`check` for `E` has no counterpart in the app.** The app checks claims with `Kind.check`.
+- **The checks of faces, edges and the space near a triangle are Rust in the app too.** `near.rs`, `edge.rs` and `around.rs` in `core/src/faces/` answer 27,000 questions, and `PromisesOracle.lean` answers the same with what is proved (`corpus/faces.expected`). `core/examples/faces.rs` compares them.
+- **A face is a plane, a cylinder and so on without an end**, so `Near` says that the triangles are near the surface, and not that they cover the face. `side_near` says that their sides stay by its edges. That both together leave no part of the face out is by our own reasoning. It is what `Stands` asks for: the exact skin is the skin of the mesh, with no point of a triangle moved further than its number.
+- **An exact face in whole numbers is a rounded one.** By our own sums, not in Lean, rounding moves a corner and a face by less than 8 ticks of 2⁻¹⁸ mm together, and the app adds as much. That OpenCascade says truly which face a triangle is on is trusted.
 - **A check of units does not see a wrong meaning**: a radius for a diameter passes. An author's formula is only as good as `agrees` says.
 - **What a turn measures in degrees** is not known here, only that its cosine and sine belong together, or that four whole numbers give it.
 - **That a slope does not vanish** is what `formula_structure` and `formula_rate` ask for, and no check finds it yet.

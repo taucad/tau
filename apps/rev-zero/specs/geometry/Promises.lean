@@ -170,9 +170,9 @@ theorem about_holds {w : Box} {c r : F} {i : I} (d : about w c r = some i) (p : 
   have := l.1; have := l.2; have := m.2
   constructor <;> simp only [cast_sub, cast_add] <;> grind
 /-- The three sides of space hold the point. -/
-def Around (l : List I) (p : Nat → K) : Prop := ∃ a b c, l = [a, b, c] ∧ a.holds (p 0) ∧ b.holds (p 1) ∧ c.holds (p 2)
+def Boxed (l : List I) (p : Nat → K) : Prop := ∃ a b c, l = [a, b, c] ∧ a.holds (p 0) ∧ b.holds (p 1) ∧ c.holds (p 2)
 theorem three_around {d : Nat} {l u v : I} {p : Nat → K} (hd : l.holds (p d)) (d3 : d < 3) (hu : u.holds (p (across1 d))) (hv : v.holds (p (across2 d))) :
-    Around (three d l u v) p := by
+    Boxed (three d l u v) p := by
   have : d = 0 ∨ d = 1 ∨ d = 2 := by omega
   rcases this with rfl | rfl | rfl
   · exact ⟨_, _, _, rfl, hd, hu, hv⟩
@@ -183,7 +183,7 @@ def Region.sane : Region → Prop
   | .rod d .. | .tube d .. => d < 3
   | _ => True
 theorem around_holds {r : Region} (z : r.sane) {w : Box} {l : List I} (d : r.around w = some l) (p : Nat → K) (h : w.holds p)
-    (q : r.form.eval p < 0) : Around l p := by
+    (q : r.form.eval p < 0) : Boxed l p := by
   cases r with
   | box x0 x1 y0 y1 z0 z1 =>
     simp only [Region.around, Option.bind_eq_some_iff, Option.map_eq_some_iff] at d
@@ -231,7 +231,7 @@ theorem at_three (a b c : I) (s : Box) (i : Nat) :
   | 2 => simp [Array.getElem?_append]
   | i + 3 => simp [Array.getElem?_append, show ¬ i + 3 < 3 by omega]
 /-- A point that three sides hold, at a position the sliders may be in, is in the box that is cut into pieces. -/
-theorem placed {l : List I} {s : Box} {p : Nat → K} (h : Around l p) (w : (world s).holds p) : Box.holds (l.toArray ++ s) p := by
+theorem placed {l : List I} {s : Box} {p : Nat → K} (h : Boxed l p) (w : (world s).holds p) : Box.holds (l.toArray ++ s) p := by
   obtain ⟨a, b, c, rfl, ha, hb, hc⟩ := h
   intro i; have := w i; unfold world at this
   rw [show (#[⟨-reach, reach⟩, ⟨-reach, reach⟩, ⟨-reach, reach⟩] : Box) = [⟨-reach, reach⟩, ⟨-reach, reach⟩, ⟨-reach, reach⟩].toArray from rfl, at_three] at this
@@ -252,11 +252,11 @@ theorem meet_one {i j : I} {x : K} (h : i.holds x) (g : j.holds x) : I.holds ⟨
   · rcases Int.le_total i.hi j.hi with q | q
     · rw [Int.min_eq_left q]; assumption
     · rw [Int.min_eq_right q]; assumption
-theorem meet_around {l m : List I} {p : Nat → K} (h : Around l p) (g : Around m p) : Around (meetAll l m) p := by
+theorem meet_around {l m : List I} {p : Nat → K} (h : Boxed l p) (g : Boxed m p) : Boxed (meetAll l m) p := by
   obtain ⟨a, b, c, rfl, ha, hb, hc⟩ := h; obtain ⟨a', b', c', rfl, ha', hb', hc'⟩ := g
   exact ⟨_, _, _, rfl, meet_one ha ha', meet_one hb hb', meet_one hc hc'⟩
 
-theorem not_hollow {l : List I} {p : Nat → K} (h : Around l p) : ¬ hollow l = true := by
+theorem not_hollow {l : List I} {p : Nat → K} (h : Boxed l p) : ¬ hollow l = true := by
   obtain ⟨a, b, c, rfl, ha, hb, hc⟩ := h
   have := holds_order ha; have := holds_order hb; have := holds_order hc
   simp [hollow]; omega

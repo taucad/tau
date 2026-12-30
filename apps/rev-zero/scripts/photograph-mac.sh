@@ -21,7 +21,7 @@ for look in light dark; do
   "$app/Contents/MacOS/Rev0" -tour YES -appearance "$look" -AppleInterfaceStyle "$style" > "$log" 2>&1 &
   running=$!
   shown=0
-  for _ in $(seq 180); do
+  for _ in $(seq 300); do
     if ! kill -0 "$running" 2> /dev/null; then
       echo "The app closed by itself:"
       cut -c1-300 "$log" | tail -40

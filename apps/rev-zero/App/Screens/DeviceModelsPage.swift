@@ -111,7 +111,7 @@ private struct DeviceModelSection: View {
             .accessibilityHint("Shows its text")
         } footer: {
             if row.share != nil {
-                Text("It keeps downloading while you use other apps. If you close Rev0 from the app switcher, it pauses.")
+                Text("It keeps downloading while you use other apps. If you close Rev0 from the app switcher, it pauses.").footnote()
             }
         }
     }

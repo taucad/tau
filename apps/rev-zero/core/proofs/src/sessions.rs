@@ -138,3 +138,41 @@ fn nothing_unresolved_is_passed_over() {
     let most = most_unresolved(&marks).unwrap();
     assert!(marks.contains(&most) && marks.iter().all(|&mark| mark <= most));
 }
+
+/// Over an answer stands each session once, every one that something came in from does, and none that it started. For up to
+/// four that it tells of; each more repeats the same step.
+#[kani::proof]
+#[kani::unwind(6)]
+fn an_answer_stands_on_each_session_once() {
+    let told: [Told; 4] = kani::any();
+    let count: usize = kani::any_where(|count| *count <= 4);
+    let told = &told[..count];
+    let (one, other): (usize, usize) = kani::any();
+    kani::assume(one < other && other < count);
+    assert!(told[one].number != told[other].number || !stands_over(told, one) || !stands_over(told, other));
+    assert!(!told[one].was_started || !stands_over(told, one));
+    // Its first place is the one that stands, when anything came in, or when it is named and has not been written to.
+    let mut first = other;
+    for place in (0..other).rev() {
+        if told[place].number == told[other].number {
+            first = place;
+        }
+    }
+    // The app looks up by the number whether it was started.
+    kani::assume(told[first].was_started == told[other].was_started);
+    if !told[other].was_started && (told[one].came_in || told[other].came_in || !told[other].was_sent) {
+        assert!(stands_over(told, first));
+    }
+    kani::cover!(!stands_over(told, one) && !told[one].was_started);
+}
+
+/// “Both” and “All of them” are never said while one is still at work.
+#[kani::proof]
+fn all_have_finished_only_when_all_have() {
+    let (started, finished): (usize, usize) = kani::any();
+    kani::assume(finished >= 1 && finished <= started);
+    let form = finished_form(started, finished);
+    assert!((form == FinishedForm::Names) == (finished < started));
+    assert!((form == FinishedForm::It) == (started == 1));
+    assert!(form != FinishedForm::Both || started == 2);
+}

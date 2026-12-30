@@ -12,7 +12,7 @@ use std::{
 
 mod parts;
 use parts::{Table, bar, blank, block, circle, clamp, grid, on, ring};
-use rev_zero_analysis::{Answer, Case, Cpu, Film, Grid, Held, Load, Physics, Prepared, Problem, Refusal, Runner, Stop, Values, Warmth, fill, grows, inside, join, rings, solve, spread, warmth, within};
+use rev_zero_analysis::{Answer, Case, Cpu, Fill, Film, Grid, Held, Load, Physics, Prepared, Problem, Refusal, Runner, Stop, Values, Warmth, fill, grows, inside, join, rings, solve, spread, warmth, within};
 
 /// Counts what is in use, and the most that ever was.
 struct Counted;
@@ -59,7 +59,35 @@ fn bending(table: &mut Table, thick: u32) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// The same bar lying askew to the grid, so that every cube on its surface is cut.
+/// Long thin parts of steel in cubes of 1 mm, held at one end and loaded at the other. Bending is nearly all they do, and the
+/// coarser grids are bad at it: before parts were also moved in lumps, the arms took 2,197 steps and the rod was refused.
+fn thin(table: &mut Table) -> Result<(), Refusal> {
+    for (what, cells, gap, thick) in [
+        ("bending a rod 75 times as long as thick", [300, 4, 4], None, 4.0),
+        ("bending a strap 3 cubes thick", [120, 16, 3], None, 3.0),
+        ("bending two arms with a gap of one cube", [120, 12, 7], Some(3), 3.0),
+    ] {
+        let grid = Grid { cells, side: 0.001, origin: [0.0; 3] };
+        let is_there = |c: &u32| gap.is_none_or(|gap| c % cells[0] < 8 || c / (cells[0] * cells[1]) != gap);
+        let cubes: Vec<u32> = (0..cells.iter().product()).filter(is_there).collect();
+        let mut p = blank(grid, Fill { full: vec![1.0; cubes.len()], cubes }, Physics::Solid, Values::stiff(STEEL.0, STEEL.1));
+        p.held = clamp(&p, |at| at[0] < 1e-9);
+        let long = f64::from(cells[0]) * 0.001;
+        let end: Vec<u32> = p.nodes().into_iter().filter(|n| grid.at(*n)[0] > long - 1e-9).collect();
+        p.loads = end.iter().map(|n| Load { node: *n, axis: 2, amount: -1.0 / end.len() as f64 }).collect();
+        let answer = solve(&p, None, 1e-6, &Cpu, &Stop::default())?;
+        let sinks = -end.iter().filter_map(|n| answer.at(*n)).map(|v| v[2]).sum::<f64>() / end.len() as f64;
+        // Two arms share the load, from where they begin on. Up to there the part is one, and as thick as the grid.
+        let stiff = |thick: f64| STEEL.0 * f64::from(cells[1]) * 0.001 * (thick * 0.001).powi(3) / 12.0;
+        let (arms, free) = if gap.is_some() { (2.0, long - 0.008) } else { (1.0, long) };
+        let known = free.powi(3) / (3.0 * arms * stiff(thick)) + (long.powi(3) - free.powi(3)) / (3.0 * stiff(f64::from(cells[2])));
+        table.row(&format!("{what}, {} steps", answer.steps), sinks * 1e3, known * 1e3, "mm", 0.03);
+        table.must("    in at most 45 steps", answer.steps <= 45);
+    }
+    Ok(())
+}
+
+/// The bar of [`bending`], lying askew to the grid, so that every cube on its surface is cut.
 fn askew(table: &mut Table, side: f64) -> Result<(), Refusal> {
     let (sin, cos) = 0.35f64.sin_cos();
     let turn = |p: [f64; 3]| [cos * p[0] - sin * p[2], p[1], sin * p[0] + cos * p[2]];
@@ -328,6 +356,7 @@ fn main() -> Result<(), Refusal> {
     for thick in [1, 2, 4, 8] {
         bending(&mut table, thick)?;
     }
+    thin(&mut table)?;
     for side in [0.002, 0.001] {
         askew(&mut table, side)?;
     }

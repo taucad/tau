@@ -24,10 +24,6 @@ mod flow {
 }
 #[path = "../../src/cubes.rs"]
 mod cubes;
-#[path = "../../src/faces/around.rs"]
-mod around;
-#[path = "../../src/faces/edge.rs"]
-mod edge;
 #[path = "../../src/electric/rules.rs"]
 mod electric;
 #[path = "../../src/field_passes.rs"]
@@ -44,6 +40,10 @@ mod materials;
 mod measure;
 #[path = "../../replicad/src/moves_rules.rs"]
 mod moves;
+#[path = "../../src/faces/around.rs"]
+mod around;
+#[path = "../../src/faces/edge.rs"]
+mod edge;
 #[path = "../../src/faces/near.rs"]
 mod near;
 #[path = "../../physics/src/rules.rs"]

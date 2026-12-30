@@ -12,7 +12,7 @@
 
 use super::spacing::{MARGIN, ROW_INSET, TARGET, WITHIN};
 
-/// Two buttons in one capsule.
+/// Two buttons in one capsule, as wide as it gets: with the largest letters. At the usual size it is 12 narrower.
 pub const BAR_PAIR: u32 = 116;
 /// The button for the sessions, whose symbol is wider than others.
 pub const BAR_WIDE: u32 = 58;

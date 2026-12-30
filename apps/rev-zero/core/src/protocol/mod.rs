@@ -76,6 +76,7 @@ mod shade;
 mod sharpness;
 mod strength;
 mod sign_in;
+pub(crate) mod softs;
 mod spacing;
 mod spin;
 mod storage;

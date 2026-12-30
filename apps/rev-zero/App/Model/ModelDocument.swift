@@ -886,11 +886,11 @@ final class ModelDocument: Identifiable, ModelInWords {
 
     /// Weigh the model as it is once nothing moves. An answer that nobody waits for any more is thrown away, since the model
     /// may have changed since.
-    func weigh() async {
+    func weigh(for design: Design) async {
         await atRest()
         guard !Task.isCancelled else { return }
         let asked = revision
-        let found = isEmpty || failure != nil ? nil : try? await engine.weigh(source: source, overrides: overrideList)
+        let found = isEmpty || failure != nil ? nil : try? await engine.weigh(source: source, overrides: overrideList, design: design)
         if !Task.isCancelled, revision == asked { weighing = found }
     }
 

@@ -136,8 +136,10 @@ actor EngineHost {
         try engine.inspect(source: source, overrides: overrides, expected: expected, design: goal?.rule)
     }
 
-    /// What each part weighs. Nothing on screen changes.
-    func weigh(source: String, overrides: [ParameterOverride]) throws -> Weighing { try engine.weigh(source: source, overrides: overrides) }
+    /// What each part weighs, and how much material it takes when it is made as `design` says. Nothing on screen changes.
+    func weigh(source: String, overrides: [ParameterOverride], design: Design) throws -> Weighing {
+        try engine.weigh(source: source, overrides: overrides, design: design)
+    }
 
     /// End the running build and refuse later ones. It does not wait its turn behind that build.
     nonisolated func stop() { engine.stop() }

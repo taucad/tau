@@ -702,13 +702,14 @@ impl Engine {
     }
 
     /// What each part weighs, and all of them. Like [`Engine::inspect`], never part of a build. It fails when
-    /// some of the model could not be made, since a part that is wrong on screen has no weight worth telling.
-    pub fn weigh(&self, source: String, overrides: Vec<ParameterOverride>) -> Result<Weighing, EngineError> {
+    /// some of the model could not be made, since a part that is wrong on screen has no weight worth telling. The `design`
+    /// says how its parts are made, and with that how much of their material goes in.
+    pub fn weigh(&self, source: String, overrides: Vec<ParameterOverride>, design: Design) -> Result<Weighing, EngineError> {
         let project = self.snapshot(&source);
         on_deep_stack(|| {
             let files: Arc<dyn Files> = Arc::new(project.files);
             let planned = self.planner.plan(&project.entry, &overrides, &files, &self.stop)?;
-            let weighing = weigh::weigh(&planned.plan, self.store.as_ref(), &self.stop);
+            let weighing = weigh::weigh(&planned.plan, self.store.as_ref(), design, &self.stop);
             // As after a build, or every place that a slider rested at would leave a plan behind.
             self.planner.end_build();
             self.planner.trim(self.cache_bytes.saturating_sub(self.lock().trim()));

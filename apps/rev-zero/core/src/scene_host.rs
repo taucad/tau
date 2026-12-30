@@ -1541,10 +1541,10 @@ impl SceneHost {
     }
 
     /// What each part of the first item of `version` weighs. `None` when there is no such version.
-    pub fn weigh_at(&self, version: String) -> Result<Option<Weighing>, EngineError> {
+    pub fn weigh_at(&self, version: String, design: Design) -> Result<Option<Weighing>, EngineError> {
         let nothing = SceneChange { files: Vec::new(), start: None, values: Vec::new(), items: Vec::new() };
         let Some(page) = self.owner().laid_over(&version, nothing).map(Arc::new) else { return Ok(None) };
-        self.engine.weigh(&(page as Arc<dyn Reading>), Item::FIRST).map(Some)
+        self.engine.weigh(&(page as Arc<dyn Reading>), Item::FIRST, design).map(Some)
     }
 
     /// What can be changed in the first item of `version`. `None` when its text cannot be read or there is no such version.

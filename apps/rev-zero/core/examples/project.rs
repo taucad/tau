@@ -90,13 +90,14 @@ fn main() -> Result<(), Error> {
             }
             if arguments.iter().any(|a| a == "--weigh") {
                 let started = std::time::Instant::now();
-                let found = engine.weigh(text.clone(), set.clone())?;
+                let found = engine.weigh(text.clone(), set.clone(), design.unwrap_or(Design::Realistic))?;
                 for part in &found.parts {
                     let name = part.name.as_deref().unwrap_or("the model");
                     let material = part.material.as_deref().unwrap_or("no material");
-                    println!("  {name}: {material}, {:?} {}", part.weight, part.gap.map(|gap| format!("{gap:?}")).unwrap_or_default());
+                    println!("  {name}: {material}, {:?}, takes {:?} {}", part.weight, part.taken, part.gap.map(|gap| format!("{gap:?}")).unwrap_or_default());
                 }
                 println!("weight: {:?}, {:?}, in {:?}", found.whole, weight_claim(found.whole), started.elapsed());
+                println!("takes: {:?}", found.taken);
             }
             if trials {
                 let controls = engine.controls(text.clone(), Vec::new()).unwrap_or_default();

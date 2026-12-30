@@ -122,3 +122,14 @@ fn a_large_weight_is_shown_as_it_is() {
         assert!(count == whole + 1 && (COARSE - rest) * 2 <= COARSE);
     }
 }
+
+/// A part is never more than its shape full of material, nor more than was taken for it, whatever the estimates say.
+/// Without an estimate it is its shape.
+#[kani::proof]
+fn a_part_takes_at_least_what_is_in_it() {
+    let (solid, in_part, bought) = (kani::any(), kani::any(), kani::any());
+    let (made, taken) = weighed(solid, in_part, bought);
+    assert!(made <= solid && made <= taken);
+    assert!(in_part.is_some() || made == solid);
+    assert!(bought.is_some() || taken == made);
+}

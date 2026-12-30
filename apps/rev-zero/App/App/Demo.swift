@@ -201,9 +201,11 @@ enum Demo {
                 await app.document?.settled()
                 // One bolt touched in the model, which shows it among its copies.
                 if view == "assembly-copies" { app.document?.select(app.document?.scene?.build.instances.first { $0.name?.hasSuffix("Bottom/Bolts/Bolt_2") == true }) }
-                _ = await app.go(to: view == "assembly-parts" || view == "assembly-copies" ? .parts : view == "assembly-parameters" ? .parameters : .model)
-                if view == "assembly-parts" {
-                    await app.document?.weigh()
+                // The same, to be cut from blocks, which takes more than what is left of them.
+                if view == "assembly-made" { app.design = .machining }
+                _ = await app.go(to: ["assembly-parts", "assembly-copies", "assembly-made"].contains(view) ? .parts : view == "assembly-parameters" ? .parameters : .model)
+                if view == "assembly-parts" || view == "assembly-made" {
+                    await app.document?.weigh(for: app.design.rule)
                     print("weight: \(app.document?.weighing?.report ?? "none")") // lint: allow read by CI
                 }
                 if view == "assembly-shared" { try await showShared(in: app) }

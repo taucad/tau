@@ -23,8 +23,22 @@ struct WeightRow: View {
 
 extension View {
     /// Weighs the model while its parts are in sight, and again after every change.
-    func weighs(_ document: ModelDocument) -> some View {
-        task(id: document.scene?.id) { await document.weigh() }
+    func weighs(_ document: ModelDocument) -> some View { modifier(Weighs(document: document)) }
+}
+
+private struct Weighs: ViewModifier {
+    @Environment(AppModel.self) private var app
+    let document: ModelDocument
+
+    /// What a weight depends on.
+    private struct Asked: Equatable {
+        let scene: UUID?
+        let design: Design
+    }
+
+    func body(content: Content) -> some View {
+        let design = app.design(in: document).rule
+        content.task(id: Asked(scene: document.scene?.id, design: design)) { await document.weigh(for: design) }
     }
 }
 
@@ -48,7 +62,7 @@ nonisolated enum Weight {
         }
     }
 
-    private static func number(_ value: Double) -> String { value.formatted(.number.precision(.fractionLength(0...2))) }
+    static func number(_ value: Double) -> String { value.formatted(.number.precision(.fractionLength(0...2))) }
 }
 
 nonisolated extension Weighing {
@@ -66,7 +80,15 @@ nonisolated extension Weighing {
                 said.append("\(count(whole.unknown)) not counted, because \(why).")
             }
         }
-        if whole.assumed > 0 { said.append("The material of \(whole.assumed == 1 ? "one part" : "\(whole.assumed) parts") is assumed.") }
+        let printed = parts.count { $0.isPrinted }
+        if printed > 0 {
+            let (filling, some) = (usualFilling(), printed == parts.count ? "Printed" : printed == 1 ? "One part is printed" : "\(printed) parts are printed")
+            said.append("\(some) with walls of \(Weight.number(Double(filling.walls) / 1000)) mm and \(filling.infill)% inside.")
+        }
+        // Of a print the filling is assumed, and that has been said.
+        let guessed = parts.count { if case .assumed = $0.weight { !$0.isPrinted } else { false } }
+        if guessed > 0 { said.append("The material of \(guessed == 1 ? "one part" : "\(guessed) parts") is assumed.") }
+        if taken.micrograms > whole.micrograms, let words = Weight.words(taken) { said.append("Making it takes \(words) of material.") }
         return said.isEmpty ? nil : said.joined(separator: " ")
     }
 

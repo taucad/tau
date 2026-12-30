@@ -326,9 +326,9 @@ actor SceneKeeper {
     }
 
     /// What the project's own model weighs in a version. `nil` when it does not build. It takes its turn with the jobs.
-    func weigh(_ version: String) async -> Weighing? {
+    func weigh(_ version: String, for design: Design) async -> Weighing? {
         await withCheckedContinuation { continuation in
-            jobs.async { [host] in continuation.resume(returning: (try? host.weighAt(version: version)) ?? nil) }
+            jobs.async { [host] in continuation.resume(returning: (try? host.weighAt(version: version, design: design)) ?? nil) }
         }
     }
 
@@ -766,8 +766,8 @@ final class ModelPage {
         try await stage.measure(reading.version, with: values, expected: expected, for: goal)
     }
 
-    /// What each part of a version weighs.
-    func weigh(_ reading: Reading) async -> Weighing? { reading.isEmpty ? nil : await stage.weigh(reading.version) }
+    /// What each part of a version weighs, made as `design` says.
+    func weigh(_ reading: Reading, for design: Design) async -> Weighing? { reading.isEmpty ? nil : await stage.weigh(reading.version, for: design) }
 
     /// What can be changed in one thing of a version that is not the first.
     func controls(of item: SceneItem, in reading: Reading) async -> [Parameter] { await stage.controls(of: reading.version, item: item.item) }

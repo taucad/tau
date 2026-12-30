@@ -644,7 +644,7 @@ fn sealed(bodies: &[Body], advice: &str) -> Vec<(usize, String)> {
 }
 
 /// Whether a part's name says that it is bought and not made, as the names in `workshop/hardware` do.
-fn is_standard(name: &str) -> bool {
+pub(crate) fn is_standard(name: &str) -> bool {
     const BOUGHT: [&str; 9] = ["screw", "bolt", "nut", "washer", "bearing", "insert", "o-ring", "spring", "magnet"];
     let name = name.to_lowercase();
     // The last word says what it is: a bearing block is no bearing. Sizes and numbers say nothing.

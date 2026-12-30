@@ -14,6 +14,8 @@ pub(crate) mod usd;
 pub use fluid::{Fluid, fluid, fluids};
 pub(crate) use made_of::MadeOf;
 
+use crate::protocol::Design;
+
 /// A material as it can be bought, in the condition its name states.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Material {
@@ -143,6 +145,20 @@ pub struct Grain {
 
 pub fn material(id: &str) -> Option<&'static Material> {
     table::MATERIALS.iter().find(|material| material.id == id)
+}
+
+/// Whether a part of this material is made in the way of a `design`. In a project for printing, a brass insert is still
+/// bought.
+pub(crate) fn is_made_by(design: Design, row: &Material) -> bool {
+    match design {
+        Design::Realistic => false,
+        Design::Printing => {
+            matches!(row.id, "pla" | "petg" | "abs" | "nylon-6" | "nylon-12" | "polycarbonate" | "polypropylene" | "tpu-95a")
+        }
+        Design::Resin => row.id == "resin",
+        Design::SheetMetal => matches!(row.family, Family::Metal),
+        Design::Machining => matches!(row.family, Family::Metal | Family::Plastic | Family::Wood) && row.id != "resin",
+    }
 }
 
 /// All there are, in the order a person should see them.

@@ -831,7 +831,7 @@ impl SceneEngine {
     }
 
     /// What each part of an item's model weighs, and all of them ([`crate::Engine::weigh`]).
-    pub fn weigh(&self, reading: &Arc<dyn Reading>, item: Item) -> Result<Weighing, EngineError> {
+    pub fn weigh(&self, reading: &Arc<dyn Reading>, item: Item, design: Design) -> Result<Weighing, EngineError> {
         let looked = look(self, &Version { engine: self, reading }, &Key::Item(item));
         let Some(Body::Item(look)) = looked.as_ref().and_then(|looked| looked.value.body.as_deref()) else {
             return Err(EngineError::Internal { reason: TOO_DEEP.to_owned() });
@@ -841,7 +841,7 @@ impl SceneEngine {
         }
         let weighed = self.reads_files(reading, |files| {
             let plan = self.planner.plan_within(&look.file, &look.values, files, &self.stop)?;
-            weigh::weigh(&plan, self.store.as_ref(), &self.stop)
+            weigh::weigh(&plan, self.store.as_ref(), design, &self.stop)
         });
         self.planner.end_build();
         weighed

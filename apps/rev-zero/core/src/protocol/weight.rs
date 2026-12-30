@@ -12,7 +12,7 @@
 pub enum PartWeight {
     /// Its author said what it is made of.
     Stated { micrograms: u64 },
-    /// Nobody said, and Rev0 took what is usual.
+    /// Nobody said what it is made of or how full it is printed, and Rev0 took what is usual.
     Assumed { micrograms: u64 },
     /// It has a weight, and nobody can say which.
     Unknown,
@@ -55,6 +55,14 @@ pub fn micrograms(volume: f64, density: f64) -> Option<u64> {
     }
     let weight = volume * density;
     (weight >= 1.0).then_some((weight + 0.5) as u64)
+}
+
+/// What a part weighs once it is made, and what has to be there to make it, both in micrograms. `solid` is its shape full
+/// of its material. The estimates of [`material_needed`](super::material_needed) are in whole cubic millimetres, and must
+/// not say through that rounding that a part is more than its shape, or more than was taken for it.
+pub fn weighed(solid: u64, in_part: Option<u64>, bought: Option<u64>) -> (u64, u64) {
+    let in_part = in_part.map_or(solid, |in_part| in_part.min(solid));
+    (in_part, bought.map_or(in_part, |bought| bought.max(in_part)))
 }
 
 impl WeightSum {

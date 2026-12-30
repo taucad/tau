@@ -248,7 +248,6 @@ jobs:
         working-directory: apps/rev-zero/core
         run: cargo run --release --example solids
 
-  # For the eye, and quick to fail: what needs a Mac but no build.
   # What is claimed about a model. On its own, because the feature lists fill their time already.
   claims:
     name: Claims
@@ -292,6 +291,7 @@ jobs:
         working-directory: apps/rev-zero/core
         run: cargo run --locked --release --example claims_solid
 
+  # For the eye, and quick to fail: what needs a Mac but no build.
   looks:
     name: Icon and phone code
     needs: plan

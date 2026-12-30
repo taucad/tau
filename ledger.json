@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-30T01:30:03.383Z",
+  "updatedAt": "2026-12-30T01:39:27.192Z",
   "ingested": [
     {
       "run": 49683766048,
@@ -15,18 +15,6 @@
       "rejected": 0
     },
     {
-      "run": 49689832524,
-      "attempt": 1,
-      "event": "workflow_run",
-      "sha": "4a4aed83ce4b575f417929bb58003ad36bb492f9",
-      "at": "2026-12-16T01:35:55Z",
-      "conclusion": "cancelled",
-      "artifacts": 0,
-      "counted": 0,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
       "run": 49691765564,
       "attempt": 1,
       "event": "push",
@@ -36,19 +24,6 @@
       "conclusion": "failure",
       "artifacts": 31,
       "counted": 9300,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 49691765731,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "c489b83bdd390de83b32109a0051fb225ec238be",
-      "at": "2026-12-16T01:35:52Z",
-      "conclusion": "success",
-      "artifacts": 1,
-      "counted": 1,
       "replayed": 0,
       "rejected": 0
     },
@@ -17355,6 +17330,19 @@
       "lineage": "pr-4360",
       "sha": "84588993b64d4fef13c8142008f51174fbc09d3e",
       "at": "2026-12-30T01:29:46Z",
+      "conclusion": "success",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 52654826179,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-4374",
+      "sha": "e2ef427e5c1da71befe313a2691ed42524866c0c",
+      "at": "2026-12-30T01:39:08Z",
       "conclusion": "success",
       "artifacts": 0,
       "counted": 0,
@@ -152052,7 +152040,6 @@
     }
   },
   "shadowTimedRuns": [
-    51674129108,
     51676263555,
     51676494092,
     51677156192,
@@ -152451,7 +152438,8 @@
     52649890495,
     52650017027,
     52651685003,
-    52652614305
+    52652614305,
+    52654826179
   ],
   "quarantineTracks": {
     "apps/cli-e2e/quarantine.json [\"src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns\",null,null,null] #346 2026-12-25": {

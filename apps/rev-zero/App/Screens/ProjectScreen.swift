@@ -266,7 +266,7 @@ struct ProjectScreen: View {
                     app.projectInSettings = document.about
                 },
                 export: export,
-                exportChecked: document.checks.isCurrent && document.checks.answer?.list.parts.contains { !$0.tests.isEmpty } == true ? exportChecked : nil,
+                exportChecked: exportChecked,
                 turnOnGravity: turnOnGravity,
                 check: check
             )
@@ -327,8 +327,10 @@ struct ProjectScreen: View {
         export { try await ExportedFile.write(data: document.export(format), name: document.about.name, format: format) }
     }
 
-    private func exportChecked() {
-        export { try await ExportedFile.checked(document) }
+    /// The model with its checks. `nil` while the list is of another model or empty.
+    private var exportChecked: (() -> Void)? {
+        guard document.checks.isCurrent, let list = document.checks.answer?.list, list.parts.contains(where: { !$0.tests.isEmpty }) else { return nil }
+        return { export { try await ExportedFile.checked(document) } }
     }
 
     private func export(_ write: @escaping () async throws -> ExportedFile) {

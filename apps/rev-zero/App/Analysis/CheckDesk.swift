@@ -35,6 +35,11 @@ final class CheckDesk {
     /// The result in pictures, from when somebody first looks at the results.
     private(set) var pictures: [CheckPicture] = []
     private(set) var isPicturing = false
+    /// The report that was written of this result, by its folder.
+    private(set) var report: String?
+    private(set) var isWriting = false
+    /// Its page is open over the results.
+    var openedReport: String?
     /// Why the last check ended by itself, until it has been said.
     var problem: String?
 
@@ -75,19 +80,48 @@ final class CheckDesk {
 
     /// Draws the pictures once for each result.
     func takePictures(with renderer: Renderer?) async {
-        guard picturing == nil, let renderer, let outcome, let scene = document?.scene else { return }
-        isPicturing = true
+        if let picturing { return await picturing.value }
+        guard let renderer, let outcome, let scene = document?.scene else { return }
+        (pictures, isPicturing) = ([], true)
         let task = Task { [weak self, run = state.run] in
             do {
                 try await CheckPictures.make(of: outcome, on: scene, renderer: renderer) { picture in
                     guard let self, self.state.run == run, self.isShown else { return }
                     self.pictures.append(picture)
                 }
-            } catch is CancellationError { return } catch { self?.problem = "The pictures could not be drawn." }
+            } catch is CancellationError { return } catch {
+                guard let self, state.run == run else { return }
+                // Asked for again, they are drawn again.
+                (problem, picturing) = ("The pictures could not be drawn.", nil)
+            }
             if let self, state.run == run { isPicturing = false }
         }
         picturing = task
         await task.value
+    }
+
+    /// Writes the result down in the project: its numbers, its pictures and what was assumed. Once for each result, unless
+    /// somebody has deleted the report since.
+    func writeReport(in app: AppModel) async {
+        guard !isWriting, let document, let outcome else { return }
+        if let report {
+            if await app.store.reports(of: document.id).contains(where: { $0.name == report }) { return }
+            (self.report, openedReport) = (nil, nil)
+        }
+        let run = state.run
+        isWriting = true
+        defer { if state.run == run { isWriting = false } }
+        do {
+            if !fields.isEmpty {
+                await takePictures(with: app.renderer)
+                // A report without a picture that belongs in it would look whole. What went wrong is said already.
+                guard state.run == run, picturing != nil else { return }
+            }
+            let written = try await app.write(outcome.report(with: pictures), in: document).report
+            if state.run == run { report = written.name }
+        } catch {
+            if state.run == run { problem = message(for: error) }
+        }
     }
 
     // MARK: - What the viewer asks
@@ -144,6 +178,7 @@ final class CheckDesk {
         picturing?.cancel()
         if !pictures.isEmpty { CheckPictures.forget() }
         (picturing, pictures, isPicturing) = (nil, [], false)
+        (report, openedReport, isWriting) = (nil, nil, false)
         (work, coloring, outcome, paint, tapped, markPlace) = (nil, nil, nil, nil, nil, nil)
         (look, showsFindings) = (checkLookInitial(), false)
     }

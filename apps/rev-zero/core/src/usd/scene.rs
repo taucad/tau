@@ -219,6 +219,45 @@ pub(crate) fn live(
     Ok(ours)
 }
 
+/// How the parts of one item are called in the live layer.
+pub(crate) enum ItemPrims {
+    /// There is no such layer, so they are called as in the item's own file.
+    Own,
+    /// One model is one prim, however many shapes it has.
+    Model(String),
+    /// What is inside `top` of its file is inside `prim`.
+    Assembly { top: String, prim: String },
+    /// Its file cannot be read.
+    Lost,
+}
+
+impl ItemPrims {
+    pub fn of(&self, name: Option<&str>) -> Option<String> {
+        match self {
+            ItemPrims::Own => name.map(str::to_owned),
+            ItemPrims::Model(prim) => Some(prim.clone()),
+            ItemPrims::Assembly { top, prim } => {
+                let rest = name?.strip_prefix(top.as_str()).filter(|rest| rest.is_empty() || rest.starts_with('/'))?;
+                Some(format!("{prim}{rest}"))
+            }
+            ItemPrims::Lost => None,
+        }
+    }
+}
+
+/// `index` counts the items as [`live`] is given them.
+pub(crate) fn prims(planner: &Planner, files: &Arc<dyn Files>, index: usize, file: &str, is_alone: bool) -> ItemPrims {
+    if is_alone {
+        return ItemPrims::Own;
+    }
+    let prim = format!("/{SCENE}/{}", prim_name(index));
+    if !mapper::is_layer(file) {
+        return ItemPrims::Model(prim);
+    }
+    let top = open(file, &Recorder::new(files), &planner.kernels).ok().and_then(|stage| controls::top(&stage));
+    top.map_or(ItemPrims::Lost, |top| ItemPrims::Assembly { top: top.as_str().to_owned(), prim })
+}
+
 /// A layer over the file of an assembly, with the values that its item has for it. A reference inside a file sees only that
 /// file's own layers, so an opinion from outside would not reach a part that is there twice.
 fn small(planner: &Planner, files: &Arc<dyn Files>, item: &Exported) -> Result<ItemLayer, EngineError> {

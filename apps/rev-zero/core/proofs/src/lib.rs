@@ -32,6 +32,8 @@ mod field_passes;
 mod flow_places;
 #[path = "../../src/lines.rs"]
 mod lines;
+#[path = "../../analysis/src/look.rs"]
+mod look;
 #[path = "../../src/materials/mod.rs"]
 mod materials;
 #[path = "../../src/measure.rs"]
@@ -96,6 +98,7 @@ mod send;
 mod lines_proofs;
 mod materials_proofs;
 mod measure_proofs;
+mod look_proofs;
 mod memory;
 mod merging;
 mod notice;
@@ -115,6 +118,7 @@ mod remember;
 mod replay;
 mod reuse_proofs;
 mod room;
+mod roster;
 mod said;
 mod saving;
 #[cfg(feature = "scene")]
@@ -127,6 +131,7 @@ mod solids_proofs;
 mod spacing;
 mod spin;
 mod storage;
+mod strength;
 mod study;
 mod style;
 mod table;

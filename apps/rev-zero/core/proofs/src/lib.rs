@@ -118,6 +118,7 @@ mod halves_proofs;
 mod legend;
 mod lift;
 mod limits;
+mod lineage;
 mod link;
 mod linkage;
 mod literals;

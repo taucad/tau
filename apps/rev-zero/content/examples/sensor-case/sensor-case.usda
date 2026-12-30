@@ -5,7 +5,7 @@
     upAxis = "Z"
 )
 
-# A circuit board in a case. The case is exact, the lid and its screws are plain solids, and the board is the file
+# A circuit board in a case. The case and its lid are exact, the screws are plain solids, and the board is the file
 # its own editor saved. The lid slides up to show the inside.
 
 def Xform "SensorCase" (
@@ -49,6 +49,12 @@ def Xform "SensorCase" (
         color3f[] primvars:displayColor = [(0.09, 0.11, 0.14)]
     }
 
+    # What makes a lid of the case's own model.
+    class "Lid_part"
+    {
+        string tau:part:params:part = "lid"
+    }
+
     def Xform "Board" (
         prepend apiSchemas = ["MaterialBindingAPI"]
         prepend payload = @./board.circuit.json@
@@ -59,15 +65,27 @@ def Xform "SensorCase" (
         uniform token[] xformOpOrder = ["xformOp:translate"]
     }
 
+    # It refers to the case, so each size that is set there is the lid's too.
     def Xform "Lid" (
         prepend apiSchemas = ["MaterialBindingAPI"]
-        prepend payload = @./lid.scad@
+        prepend inherits = </SensorCase/Lid_part>
+        prepend references = </SensorCase/Case>
     )
     {
         bool tau:part:params:vents = 1
         rel material:binding = </SensorCase/Looks/Aluminium>
+        rel material:binding:physics = </SensorCase/Looks/Aluminium>
         double3 xformOp:translate = (0, 0, 20)
         uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "Screws" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+            prepend payload = @./screws.scad@
+        )
+        {
+            rel material:binding = </SensorCase/Looks/BlackOxide>
+            rel material:binding:physics = </SensorCase/Looks/BlackOxide>
+        }
     }
 
     def PhysicsPrismaticJoint "Open"

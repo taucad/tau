@@ -163,6 +163,10 @@ jobs:
       - name: Compare analyses with known answers
         working-directory: apps/rev-zero/core
         run: cargo run --locked --release -p rev-zero-analysis --example known
+      # Tones, buckling, shaking and knocks, in the same way.
+      - name: Compare tones and buckling with known answers
+        working-directory: apps/rev-zero/core
+        run: cargo run --locked --release -p rev-zero-analysis --example rings
       # The same for charge, current, magnets and circuits.
       - name: Compare electricity with known answers
         working-directory: apps/rev-zero/core
@@ -231,7 +235,7 @@ jobs:
         run: |
           for sdk in iphoneos iphonesimulator; do
             suffix="$([[ "$sdk" == iphonesimulator ]] && echo -simulator || true)"
-            for file in App/Viewer/Shaders.metal App/AR/Room.metal App/AR/RoomFrame.metal; do
+            for file in App/Viewer/Shaders.metal App/AR/Room.metal App/AR/RoomFrame.metal App/Analysis/Metal/*.metal; do
               xcrun --sdk "$sdk" metal -target "air64-apple-ios26.0$suffix" -Wall -c "$file" -o /dev/null
             done
           done

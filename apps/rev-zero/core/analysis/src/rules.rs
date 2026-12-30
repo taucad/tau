@@ -93,3 +93,30 @@ pub fn next(now: Standing) -> Next {
     let slow = if now.left <= 0.5 * now.before { now.slow } else { now.slow.saturating_add(1) };
     if slow > PATIENCE { Next::NotSettled } else { Next::Round(slow) }
 }
+
+/// How often all shapes of a search for modes are made better together before it is given up.
+pub const LONGEST_HUNT: u32 = 60;
+
+/// Where a search for the lowest modes stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Hunt {
+    pub wanted: u32,
+    /// How many of the lowest are good, up to the first one that is not.
+    pub good: u32,
+    /// How often they were made better.
+    pub rounds: u32,
+    pub stop: bool,
+}
+
+/// Whether to go on. The lowest modes come out only all together, so that none is missing between two others.
+pub fn hunt(now: Hunt) -> Next {
+    if now.stop {
+        Next::Stopped
+    } else if now.good >= now.wanted {
+        Next::Done
+    } else if now.rounds >= LONGEST_HUNT {
+        Next::NotSettled
+    } else {
+        Next::Round(now.rounds)
+    }
+}

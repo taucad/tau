@@ -7,7 +7,7 @@ use std::f64::consts::PI;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use super::{Reader, Run, STILL, TrialRun, TrialThing, apart, on_deep_stack, project, wrong};
+use super::{Reader, Run, STILL, TrialRun, TrialShape, TrialThing, apart, on_deep_stack, project, wrong};
 use crate::engine::{Bounds, EngineError, Instance, ProjectFile, planner};
 use crate::kernel::Stop;
 use crate::matrix::Matrix;
@@ -71,6 +71,8 @@ pub struct AttemptAnswer {
     pub report: String,
     /// All parts of the drawing where they were at the end, and the box around those that are still near.
     pub instances: Vec<Instance>,
+    /// The parts among them that were bent then, such as tendons.
+    pub shapes: Vec<TrialShape>,
     pub bounds: Bounds,
 }
 
@@ -106,6 +108,7 @@ struct Work {
     /// Seconds in which everything settled.
     settled: f64,
     places: Vec<u8>,
+    shapes: Vec<TrialShape>,
     spent: Duration,
     /// Why the solver gave up.
     lost: Option<String>,
@@ -219,6 +222,17 @@ fn corners_under(body: &Body, at: &Pose, height: f64) -> Option<[[f64; 3]; 2]> {
     found
 }
 
+/// The same for a bent part, whose points are in millimetres and in columns of its own.
+fn reach(shape: &TrialShape, place: &[f32]) -> Option<[[f64; 3]; 2]> {
+    let number = |four: &[u8]| f64::from(f32::from_le_bytes([four[0], four[1], four[2], four[3]]));
+    shape.vertices.chunks_exact(24).fold(None, |found, vertex| {
+        let point: [f64; 3] = std::array::from_fn(|axis| number(&vertex[axis * 4..axis * 4 + 4]));
+        let column = |i: usize, axis: usize| f64::from(place[i * 4 + axis]);
+        let there = std::array::from_fn(|axis| (0..3).map(|i| column(i, axis) * point[i]).sum::<f64>() + column(3, axis));
+        around(found, Some([there.map(|part| part * MILLIMETRE); 2]))
+    })
+}
+
 fn around(one: Option<[[f64; 3]; 2]>, other: Option<[[f64; 3]; 2]>) -> Option<[[f64; 3]; 2]> {
     let (Some([low, high]), Some([least, most])) = (one, other) else { return one.or(other) };
     Some([std::array::from_fn(|i| low[i].min(least[i])), std::array::from_fn(|i| high[i].max(most[i]))])
@@ -314,6 +328,7 @@ impl Attempt {
                 furthest: (0.0, 0.0),
                 settled: 0.0,
                 places,
+                shapes: Vec::new(),
                 spent: Duration::ZERO,
                 lost: None,
                 unsure,
@@ -395,7 +410,7 @@ impl Work {
             if way.0.is_nan() || way.1.is_nan() { (f64::NAN, f64::NAN) } else { (most.0.max(way.0), most.1.max(way.1)) }
         });
         let way: AttemptWay = attempt_way(self.state.stage, self.furthest.0, self.furthest.1);
-        self.places = moment.places;
+        (self.places, self.shapes) = (moment.places, moment.shapes);
         let before = self.state.stage;
         // A finger may move again, so a part that is held is never at rest for the person's trial. This hand only pulls.
         let is_still = self.run.frame.time - self.run.moved >= STILL;
@@ -438,7 +453,7 @@ impl Work {
     fn answer(&self) -> AttemptAnswer {
         let end = self.state.end.unwrap_or(AttemptEnd::Unknown);
         let (instances, bounds) = self.picture();
-        AttemptAnswer { end, report: self.report(end), instances, bounds }
+        AttemptAnswer { end, report: self.report(end), instances, shapes: self.shapes.clone(), bounds }
     }
 
     fn picture(&self) -> (Vec<Instance>, Bounds) {
@@ -450,7 +465,8 @@ impl Work {
         let start = bodies().map(|body| corners(body, &body.place)).fold(None, around).unwrap_or_default();
         let size = start[1].iter().zip(start[0]).map(|(high, low)| (high - low).powi(2)).sum::<f64>().sqrt();
         let is_near = |[low, high]: &[[f64; 3]; 2]| (0..3).all(|i| low[i] >= start[0][i] - NEARBY * size && high[i] <= start[1][i] + NEARBY * size);
-        let ends: Vec<_> = bodies().zip(self.poses()).map(|(body, at)| corners(body, &at)).collect();
+        let bent = self.shapes.iter().map(|shape| reach(shape, &instances[shape.part as usize].transform));
+        let ends: Vec<_> = bodies().zip(self.poses()).map(|(body, at)| corners(body, &at)).chain(bent).collect();
         let near = ends.iter().map(|end| end.filter(is_near)).fold(None, around);
         // Where all have slid away together, the picture goes after them.
         let [low, high] = near.or_else(|| ends.iter().copied().fold(None, around)).unwrap_or(start).map(|corner| corner.map(|part| part / MILLIMETRE));

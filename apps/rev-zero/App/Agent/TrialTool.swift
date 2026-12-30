@@ -132,6 +132,16 @@ extension AppModel {
         guard sees, !Host.isInBackground else { return result }
         var end = scene
         (end.id, end.build.instances, end.build.bounds) = (UUID(), answer.instances, answer.bounds)
+        // A bent part has a mesh of its own, with a key that no part had before.
+        for shape in answer.shapes {
+            let part = Int(shape.part)
+            guard end.build.instances.indices.contains(part),
+                  let bent = end.meshes[end.build.instances[part].meshKey].flatMap({ GPUMesh($0, vertices: shape.vertices, edges: shape.edges) }) else { continue }
+            var key = UInt64(part)
+            while end.meshes[key] != nil { key += 1 }
+            end.meshes[key] = bent
+            end.build.instances[part].meshKey = key
+        }
         // What fell far away is not in the box.
         guard let low = SIMD3<Float>(answer.bounds.min), let high = SIMD3<Float>(answer.bounds.max) else { return result }
         let sight = Vantage(version: "", direction: .corner, low: low, high: high)

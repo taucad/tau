@@ -104,6 +104,13 @@ enum DemoTrial {
         try await call("leaning", ["kind": "tilt", "towards": "front", "with": [phone], "expecting": "It holds to 15°."])
         try await call("pulled", ["kind": "pull", "part": "Phone, 6.1 inch", "towards": "up", "most": 5, "with": [phone], "expecting": "It comes off at the phone's weight."])
         try await call("a wrong name", ["kind": "pull", "part": "Lid", "expecting": ""])
+        // The tendons in the picture go where the forearm went.
+        guard let elbow = Example.with(id: "elbow") else { throw AppError.noExample }
+        try await app.open(elbow)
+        await app.document?.settled()
+        _ = await app.go(to: .model)
+        work = TurnWork(base: app.document?.revision ?? 0)
+        try await call("tendons", ["kind": "stand", "expecting": "The forearm stays."])
         try await Task.sleep(for: .seconds(1))
         print("demo ready: trial-asked") // lint: allow read by CI
     }

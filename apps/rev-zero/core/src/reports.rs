@@ -3,7 +3,10 @@
 use std::collections::HashSet;
 
 use crate::names::name_words;
-use crate::protocol::{FolderName, REPORT_PDF, REPORT_WORDS, ReportFault, folder_name_step, free_number, is_report_file, picture_line, report_fault};
+use crate::protocol::{
+    ArtifactKind, ArtifactStand, ArtifactWord, FolderName, LimitsSaid, PlainPlace, PlainSign, REPORT_PDF, REPORT_WORDS, ReportFault, StudyMet, artifact_line, artifact_stand, caption_sign,
+    folder_name_step, free_number, is_on_shelf, is_report_file, limits_said, picture_line, plain_sign, report_fault,
+};
 
 const FOLDER: &str = "reports";
 /// Goes before the number of a picture, in the place where it stood. No keyboard has it.
@@ -138,4 +141,132 @@ pub fn report_files(all: Vec<String>, pictures: Vec<String>) -> Vec<String> {
 #[uniffi::export]
 pub fn report_title(folder: &str) -> String {
     name_words(&folder.replace('-', "_"))
+}
+
+/// A report in a project on this device.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct KeptArtifact {
+    /// The same as Tau has for it.
+    pub id: String,
+    /// In seconds.
+    pub written: f64,
+    pub word: ArtifactWord,
+}
+
+/// What Tau shows of a project, to its members or to anyone.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct ShownArtifact {
+    pub id: String,
+    pub published: f64,
+    pub has_link: bool,
+}
+
+/// One line of the list of all artifacts. The numbers are places in the two lists it was made of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct ShelfPlace {
+    pub kept: Option<u32>,
+    pub shown: Option<u32>,
+    pub stand: ArtifactStand,
+}
+
+/// All artifacts of a person, the newest first.
+#[uniffi::export]
+pub fn artifact_shelf(kept: Vec<KeptArtifact>, shown: Vec<ShownArtifact>, kind: ArtifactKind) -> Vec<ShelfPlace> {
+    let mine: Vec<&str> = kept.iter().map(|report| report.id.as_str()).collect();
+    let theirs: Vec<&str> = shown.iter().map(|artifact| artifact.id.as_str()).collect();
+    let mut lines: Vec<(f64, &str, ShelfPlace)> = (0..mine.len() + theirs.len())
+        .filter_map(|place| {
+            let line = artifact_line(&mine, &theirs, place)?;
+            let (time, id, word) = match (line.kept, line.shown) {
+                (Some(place), _) => (kept[place].written, mine[place], kept[place].word),
+                (None, Some(place)) if shown[place].has_link => (shown[place].published, theirs[place], ArtifactWord::Link { is_newest: None }),
+                (None, Some(place)) => (shown[place].published, theirs[place], ArtifactWord::NoLink),
+                (None, None) => return None,
+            };
+            let stand = artifact_stand(word);
+            is_on_shelf(kind, stand).then_some((time, id, ShelfPlace { kept: line.kept.map(|place| place as u32), shown: line.shown.map(|place| place as u32), stand }))
+        })
+        .collect();
+    lines.sort_by(|one, other| other.0.total_cmp(&one.0).then(one.1.cmp(other.1)));
+    lines.into_iter().map(|(_, _, place)| place).collect()
+}
+
+/// Words that come from somewhere else, so that Markdown shows them as they are, on one line.
+fn plain(words: &str) -> String {
+    let (mut place, mut plain) = (PlainPlace::default(), String::new());
+    for letter in words.chars() {
+        // Letters beyond ASCII are to the rule what the first byte of them is.
+        let (next, how) = plain_sign(place, u8::try_from(letter).unwrap_or(u8::MAX));
+        place = next;
+        match how {
+            PlainSign::AsItIs => plain.push(letter),
+            PlainSign::AfterBackslash => plain.extend(['\\', letter]),
+            PlainSign::Space => plain.push(' '),
+            PlainSign::Nothing => {}
+        }
+    }
+    plain
+}
+
+/// The caption of a picture as it can stand in its line.
+#[uniffi::export]
+pub fn report_caption(words: &str) -> String {
+    words.chars().map(|letter| if letter.is_ascii() { char::from(caption_sign(letter as u8)) } else { letter }).collect()
+}
+
+/// One number of an analysis as a report has it, in the person's way to write numbers.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct CheckedNumber {
+    pub name: String,
+    /// With its unit.
+    pub amount: String,
+    /// How far it can be off.
+    pub off: String,
+    /// `At most 10 MPa`.
+    pub limit: Option<String>,
+    pub verdict: Option<StudyMet>,
+}
+
+/// An analysis in the words of a report: the limits first, then every number, the pictures, and what was assumed.
+#[uniffi::export]
+pub fn check_report(numbers: Vec<CheckedNumber>, assumed: Vec<String>, pictures: Vec<ReportPicture>) -> String {
+    let limits = match limits_said(&numbers.iter().map(|number| number.verdict).collect::<Vec<_>>()) {
+        LimitsSaid::NoLimit => "No limit was set, so this only says what was found.".into(),
+        LimitsSaid::AllKept { all: 1 } => "The limit is kept.".into(),
+        LimitsSaid::AllKept { all } => format!("All {all} limits are kept."),
+        LimitsSaid::Close { all: 1, .. } => "Whether the limit is kept is too close to say.".into(),
+        LimitsSaid::Close { close, all } => format!("No limit is broken, but {close} of {all} {} too close to say.", are(close)),
+        LimitsSaid::Broken { all: 1, .. } => "The limit is broken.".into(),
+        LimitsSaid::Broken { broken, close: 0, all } => format!("{broken} of {all} limits {} broken.", are(broken)),
+        LimitsSaid::Broken { broken, close, all } => format!("{broken} of {all} limits {} broken, and {close} {} too close to say.", are(broken), are(close)),
+    };
+    let mut words = format!("{limits} The numbers are estimates that the app worked out. They do not replace a test of the real thing.\n\n## What was found\n\n");
+    words.push_str("| | Found | Can be off by | Limit | |\n|:--|:--|:--|:--|:--|\n");
+    for number in &numbers {
+        let verdict = match number.verdict {
+            Some(StudyMet::Yes) => "Kept",
+            Some(StudyMet::No) => "Broken",
+            Some(StudyMet::TooClose) => "Too close to say",
+            None => "",
+        };
+        let limit = number.limit.as_deref().map_or("None".into(), plain);
+        words.push_str(&format!("| {} | {} | {} | {limit} | {verdict} |\n", plain(&number.name), plain(&number.amount), plain(&number.off)));
+    }
+    if !pictures.is_empty() {
+        words.push_str("\n## Pictures\n");
+        for picture in &pictures {
+            words.push_str(&format!("\n![{}]({})\n", report_caption(&picture.caption), picture.file));
+        }
+    }
+    if !assumed.is_empty() {
+        words.push_str("\n## What was assumed\n\n");
+        for sentence in &assumed {
+            words.push_str(&format!("- {}\n", plain(sentence)));
+        }
+    }
+    words
+}
+
+fn are(count: usize) -> &'static str {
+    if count == 1 { "is" } else { "are" }
 }

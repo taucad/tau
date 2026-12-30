@@ -35,8 +35,10 @@ final class AgentSession {
     var page: ModelPage? { self.document?.openPage(in: view) }
 
     private(set) var isWorking = false
-    /// When the request under way began.
-    private(set) var began: Date?
+    /// When the request under way was asked for.
+    private var askedAt: Date?
+    /// When what is done now began. How long the whole request took is said when it is over.
+    var began: Date? { log?.since ?? askedAt }
     /// What it is doing, in a few words. Screens show it through `activity`.
     private(set) var progress = "" {
         didSet { if progress != oldValue { away.say(progress) } }
@@ -146,6 +148,8 @@ final class AgentSession {
         var step: (command: Command, project: UUID, revision: UInt64, version: String)?
     }
     private var obeyed: Obeyed?
+    /// What it wrote last that does not build, for the next turn to go on from.
+    private var unbuilt: ModelDraft?
 
     /// An example that already is what was asked for, and the request it was found for.
     private var offer: (example: Example, request: UInt64)?
@@ -517,8 +521,7 @@ final class AgentSession {
 
     /// The question names every company that a request can go to now, so that a yes is asked for once.
     private func ask(for company: String) {
-        let voice = app.conversation.isAvailable ? [Sending.voiceRecipient] : []
-        recipients = Set(app.models.recipients + voice + [company]).sorted()
+        recipients = companiesToAsk(wanted: company, listed: app.models.recipients, talks: app.conversation.isAvailable)
         needsPermission = true
     }
 
@@ -526,7 +529,7 @@ final class AgentSession {
     func askPermission(for company: String) {
         guard !isWorking else { return }
         dismiss()
-        problem = PermissionError.question
+        problem = consentQuestion()
         ask(for: company)
     }
 
@@ -534,10 +537,10 @@ final class AgentSession {
     var trouble: Trouble? {
         guard !isWorking, !isPaused, problem != nil || canResume else { return nil }
         let (cause, isCleared): (TroubleCause, Bool) = needsSignIn ? (.signedOut, app.account.isSignedIn)
-            : needsCredit ? (.noCredit, app.credit.added != nil)
+            : needsCredit ? (.noCredit, app.credit.topUp == .enough)
             : problem == nil || wasLeftOpen ? (.paused, false)
             : canResume ? (.noAnswer, false) : (.told, false)
-        return Trouble(cause: cause, waits: canResume, isShared: team?.isPaused == true, isCleared: isCleared, hasOther: alternative != nil)
+        return Trouble(cause: cause, waits: canResume, isShared: team?.isPaused == true, isCleared: isCleared, isComing: needsCredit && app.credit.topUp == .coming, hasOther: alternative != nil)
     }
 
     /// Go on with a request that did not come to its end. It can cost credit, so only the person's tap does this.
@@ -607,7 +610,8 @@ final class AgentSession {
         // Without its pictures it would be another request.
         guard pictures.count == asked.pictures ?? 0 else { return }
         problem = last.text
-        needsCredit = last.text == message(for: GatewayError.status(402, nil))
+        needsCredit = last.text == message(for: GatewayError.credit(needs: nil))
+        if needsCredit { app.credit.recallRefusal() }
         unanswered = Request(words: asked.text, pictures: pictures, answers: asked.answers, isSaid: true, isForAssistant: true)
         // It is no news, so it waits in the conversation.
         isPutAway = true
@@ -665,11 +669,11 @@ final class AgentSession {
             return
         }
         isWorking = true
-        began = .now
+        askedAt = .now
         // An agent that was woken by a report may have begun already.
         if log == nil || request.team == .new { log = WorkLog() }
         needsSignIn = false
-        needsCredit = false
+        forgetCredit()
         needsPermission = false
         canGoOn = false
         wasCutShort = false
@@ -941,6 +945,14 @@ final class AgentSession {
         log = new
     }
 
+    /// A tool has taken a picture and goes on.
+    func see(_ taken: TakenPicture, in call: String) async {
+        guard log?.isAt(call) == true, let project = document?.id, let name = await app.store.keep(picture: taken.data, of: project) else { return }
+        // It may have been stopped meanwhile.
+        guard log?.isAt(call) == true else { return }
+        note { $0.see(WorkPicture(name: name, title: taken.title, words: taken.words), in: call) }
+    }
+
     /// The coordinator has read what the person wrote in a session, with nobody waiting for it here. The conversation says
     /// so only when it did something about it.
     func endAside(_ words: String, otherwise: String, by model: String?, changed: Bool) {
@@ -959,9 +971,9 @@ final class AgentSession {
         problem = message(for: error)
         if case AccountError.signedOut = error { needsSignIn = true }
         if case PermissionError.missing(let company) = error { ask(for: company) }
-        if case GatewayError.status(402, _) = error {
+        if case GatewayError.credit(let needs) = error {
             needsCredit = true
-            app.credit.forgetAdded()
+            app.credit.refused(needs: needs)
         }
     }
 
@@ -1081,7 +1093,7 @@ final class AgentSession {
 
     /// Whether Tau could not answer at all: offline, signed out, without credit or permission, or down.
     private static func isOutOfReach(_ error: any Error) -> Bool {
-        if case GatewayError.status(402, _) = error { return true }
+        if case GatewayError.credit = error { return true }
         return error is URLError || error is AccountError || error is PermissionError || isFailure(of: error)
     }
 
@@ -1135,6 +1147,14 @@ final class AgentSession {
         isPutAway = true
     }
 
+    /// There is enough credit again. That is news, also to somebody who put the refusal away.
+    func creditArrived() { if needsCredit { isPutAway = false } }
+
+    private func forgetCredit() {
+        if needsCredit { app.credit.settled() }
+        needsCredit = false
+    }
+
     /// The person signed in, so that is no longer in the way.
     func signedIn() { if !canResume { dismiss() } }
 
@@ -1142,7 +1162,7 @@ final class AgentSession {
         clearReply()
         problem = nil
         needsSignIn = false
-        needsCredit = false
+        forgetCredit()
         needsPermission = false
         canGoOn = false
         alternative = nil
@@ -1158,13 +1178,16 @@ final class AgentSession {
         let earlier = messages.count
         let isBrief = ModelCatalog.isOnDevice(pick.model) && pack.profile(for: pick.model)?.pictures == false
         var work = TurnWork(base: 0, isBrief: isBrief)
+        // “Go on” begins another turn, and the text that did not build is nowhere else.
+        defer { unbuilt = work.draft }
         work.view = view ?? ""
         // It is told what is recorded, never what a hand still holds.
         let now = await reading(for: &work)
         view = now?.view
         let resumed = request.isResumed ? "\n\n(You were stopped while you worked on this, so some of it may be done. Look at the model before you change it.)" : ""
         let team = isLeading(topology, request) ? topology.rules : nil
-        let words: JSONValue = ["type": "text", "text": .string(app.screenDescription(for: pick, in: self, on: now, isLeading: team != nil) + "\n\n" + request.words + resumed)]
+        let left = now.flatMap { now in unbuilt.flatMap { work.goesOn(from: $0, over: now) } }.map { "\n\n(\($0))" } ?? ""
+        let words: JSONValue = ["type": "text", "text": .string(app.screenDescription(for: pick, in: self, on: now, isLeading: team != nil) + "\n\n" + request.words + resumed + left)]
         let memory = ModelCatalog.isOnDevice(pick.model) ? [] : [self.team?.memoryTitles].compactMap(\.self)
         // Another model may have heard some of it already, and not have answered.
         messages.append(["role": "user", "content": .array([words] + memory + request.pictures.map(\.block) + heard.flatMap(\.blocks))])
@@ -1260,17 +1283,18 @@ final class AgentSession {
                 progress = tool?.progress ?? "Working"
                 // What is no tool of ours did nothing, so there is nothing to tell.
                 if let tool { note { $0.begin(tool.progress, tool.detail(of: call.input), isCode: tool.showsCode, call: call.id) } }
-                let before = (project: self.document?.id, changes: work.changes)
+                let before = (project: self.document?.id, changes: work.changes, drafts: work.drafts)
+                work.see = { [weak self] in await self?.see($0, in: call.id) }
                 let result = await app.run(call, work: &work, in: self)
                 // Asked without a project, and this made or opened one: its conversation begins with the request.
                 sayUnsaid()
                 if self.document != nil { view = work.view }
                 let changed = self.document != nil && self.document?.id == before.project && work.changes != before.changes
                 if changed { lastWords.hasChanged = true }
-                state = turnToolResult(state: state, failed: result.failed, changed: changed)
+                state = turnToolResult(state: state, failed: result.failed, changed: changed || work.drafts != before.drafts)
                 var picture: UUID?
-                if let image = result.image, let id = self.document?.id { picture = await app.store.keep(picture: image, of: id) }
-                if let tool { note { $0.finish(call: call.id, as: result.failed ? "\(tool.progress) did not work" : tool.done, failed: result.failed, picture: picture, sight: result.sight) } }
+                if let image = result.image, log?.hasSeen(in: call.id) != true, let id = self.document?.id { picture = await app.store.keep(picture: image, of: id) }
+                if let tool, case let end = result.end(of: tool) { note { $0.finish(call: call.id, as: end.words, end.how, picture: picture, sight: result.sight, detail: result.told?.words) } }
                 results.append(result.message(for: call))
             }
             guard asking == nil else {
@@ -1289,7 +1313,7 @@ final class AgentSession {
         func words(failed: Bool = false) -> String { tool.words(for: call.input, as: team.word, about: nil, failed: failed) ?? "" }
         note { $0.begin(words(), tool.detail(of: call.input), call: call.id) }
         let result = team.useMemory(tool, call.input ?? [:])
-        note { $0.finish(call: call.id, as: words(failed: result.failed), failed: result.failed) }
+        note { $0.finish(call: call.id, as: words(failed: result.failed), result.failed ? .failed(result.text) : .done) }
         return result
     }
 
@@ -1382,7 +1406,7 @@ final class AgentSession {
         leading team: Topology?
     ) async throws -> Reply {
         #if DEBUG
-        if ["talk-working", "offer", "working", "working-conversation", "working-list", "working-parameters", "working-typing", "working-waiting"].contains(Demo.view) { try await Task.sleep(for: .seconds(600)) }
+        if ["talk-working", "offer", "working", "working-conversation", "working-list", "working-parameters", "working-typing", "working-waiting", "analysis-live"].contains(Demo.view) { try await Task.sleep(for: .seconds(600)) }
         try Demo.breakLine(of: away)
         try await Demo.linger { clearReply(); write($0) }
         if let scripted = try await DemoTogether.nextReply(in: document?.project.name) {
@@ -1393,7 +1417,7 @@ final class AgentSession {
             reply = scripted.text
             return scripted
         }
-        if Demo.view?.hasPrefix("no-credit") == true { throw GatewayError.status(402, nil) }
+        if Demo.view?.hasPrefix("no-credit") == true { throw GatewayError.credit(needs: Demo.price) }
         #endif
         // Only the newest reply is shown; what came before a tool call was a step, not the answer.
         clearReply()
@@ -1424,8 +1448,7 @@ final class AgentSession {
         _ messages: [JSONValue], to pick: ModelPick, as system: [JSONValue], with tools: JSONValue, by agent: UInt32 = 0, atMost limit: Int? = nil,
         onText: @escaping @MainActor @Sendable (String) -> Void
     ) async throws -> Reply {
-        guard let company = app.models.recipient(of: pick.model) else { throw PermissionError.unnamed }
-        guard app.models.allowed.contains(company) else { throw PermissionError.missing(company) }
+        try PermissionError.check(app.models.recipient(of: pick.model), allowed: app.models.allowed)
         let body: JSONValue = [
             "model": .string(pick.model),
             "max_tokens": .number(Double(limit ?? app.content.pack.maximumTokens)),
@@ -1608,5 +1631,23 @@ private extension [JSONValue] {
         }
         last["content"] = .array(said + blocks)
         self[count - 1] = .object(last)
+    }
+}
+
+/// What the assistant is doing now. There is one for each project, and every place that shows it reads the same: the
+/// conversation, the project's row in the list, the bar, and the Lock Screen through `AwayWork`.
+struct Activity: Equatable {
+    /// In the person's words, such as “Building the model”.
+    let words: String
+    /// When the request began.
+    let start: Date
+}
+
+extension AgentSession {
+    /// Nothing while nobody has asked for anything.
+    var activity: Activity? {
+        guard let began else { return nil }
+        let now = doing(isAtWork: isAtWork, isAnswering: isWorking, isOpen: app.agent === self, isLoading: app.language.isLoading, isTold: !progress.isEmpty)
+        return doingWords(doing: now, words: team?.word ?? .sessions, told: progress).map { Activity(words: $0, start: began) }
     }
 }

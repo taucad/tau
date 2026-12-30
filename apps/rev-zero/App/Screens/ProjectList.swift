@@ -25,6 +25,7 @@ struct ProjectList: View {
             if wanted.isEmpty {
                 home
                 examples
+                artifacts
                 pinned
                 recents
             } else {
@@ -140,6 +141,11 @@ struct ProjectList: View {
         place("Examples", symbol: "books.vertical", isOpen: app.isAtExamples) { Task { await app.showExamples() } }
     }
 
+    /// The page of everything that was written down in any project, and who can see it.
+    private var artifacts: some View {
+        place("Artifacts", symbol: "doc.richtext", isOpen: app.isAtArtifacts) { Task { await app.showArtifacts() } }
+    }
+
     private func place(_ title: String, symbol: String, isOpen: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: Theme.gap) {
@@ -189,7 +195,7 @@ struct ProjectList: View {
         HStack {
             Text("Recents").accessibilityAddTraits(.isHeader)
             Spacer()
-            Menu { // NATIVE
+            MenuButton {
                 Picker("Sort by", selection: $order) { ForEach(ProjectOrder.allCases) { Text($0.title).tag($0) } }
                 Picker("Show", selection: $kind) { ForEach(ProjectKind.inList) { Text($0.title).tag($0) } }
             } label: {
@@ -246,7 +252,7 @@ struct ProjectList: View {
         let state = activity?.words ?? (project.isPaused ? "Paused" : nil) ?? app.news(in: project.id)?.words ?? (isArriving ? "Downloading" : nil)
         return Button { app.choose(.project(project)) } label: {
             HStack(spacing: Theme.gap) {
-                TurningPicture(project: project.id, store: app.store, version: app.pictures[project.id, default: 0], open: app.document?.id)
+                TurningPicture(project: project.id, store: app.store, version: app.pictures[project.id, default: 0], away: app.elsewhere[project.id] == nil ? nil : app.still(of: .project(project.id)), open: app.document?.id)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(project.name).styled(.name).lineLimit(state == nil ? 2 : 1)
                     if let state {

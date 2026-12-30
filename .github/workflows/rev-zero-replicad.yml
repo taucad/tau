@@ -8,10 +8,20 @@ on:
     branches: [rev-zero]
     paths:
       - apps/rev-zero/core/replicad/**
+      - apps/rev-zero/core/solidgrad/**
       - apps/rev-zero/core/src/replicad.rs
+      - apps/rev-zero/core/src/solidgrad.rs
+      - apps/rev-zero/core/src/exact.rs
+      - apps/rev-zero/core/src/protocol/maker.rs
+      - apps/rev-zero/core/src/protocol/agree.rs
+      - apps/rev-zero/core/src/second.rs
+      - apps/rev-zero/core/examples/kernels.rs
       - apps/rev-zero/core/src/study/script.rs
       - apps/rev-zero/core/examples/scripts.rs
+      - apps/rev-zero/core/examples/exact.rs
+      - apps/rev-zero/core/src/faces/**
       - apps/rev-zero/core/examples/study-scripts/**
+      - apps/rev-zero/core/examples/tried.rs
       - apps/rev-zero/core/examples/sizes.rs
       - apps/rev-zero/core/examples/size-models/**
       - apps/rev-zero/core/analysis/src/size.rs
@@ -76,8 +86,9 @@ jobs:
           retention-days: 90
           compression-level: 0
           overwrite: true
+      # Only the examples that run below: each one is a program of its own, and takes minutes.
       - name: Build the kernel
-        run: cargo +1.98 build --locked --release --manifest-path core/Cargo.toml --target ${{ matrix.triple }} -p rev-zero-core -p rev-zero-replicad --features rev-zero-core/replicad --lib --example run --example moves --example scripts --example sizes
+        run: cargo +1.98 build --locked --release --manifest-path core/Cargo.toml --target ${{ matrix.triple }} -p rev-zero-core -p rev-zero-replicad --features rev-zero-core/replicad --lib --example run --example exact --example moves --example scripts --example kernels --example sizes
       - name: Run models in the simulator
         if: matrix.target == 'simulator'
         run: |
@@ -96,8 +107,17 @@ jobs:
           echo "$(sysctl -n hw.ncpu) processors, load $(sysctl -n vm.loadavg)"
           run="$PWD/core/target/${{ matrix.triple }}/release/examples/run"
           xcrun simctl spawn "$device" "$run" "${models[@]}"
+          # How far their triangles are from the exact faces, as a proved number.
+          xcrun simctl spawn "$device" "$PWD/core/target/${{ matrix.triple }}/release/examples/exact" "${models[@]}"
           scripts="$PWD/core/target/${{ matrix.triple }}/release/examples/scripts"
           xcrun simctl spawn "$device" "$scripts" "$PWD/core/examples/study-scripts"
+          # Models built by both kernels: do they say the same volumes?
+          kernels="$PWD/core/target/${{ matrix.triple }}/release/examples/kernels"
+          both=()
+          for name in bearing-block grab-handle control-box v8-engine copper-lamp dive-light duct; do
+            both+=("$PWD/content/examples/$name/main.ts")
+          done
+          SIMCTL_CHILD_JSC_useJIT=0 xcrun simctl spawn "$device" "$kernels" "${both[@]}"
           # How fast every surface moves with every slider, held against builds of their own.
           moves="$PWD/core/target/${{ matrix.triple }}/release/examples/moves"
           sliders=()
@@ -109,4 +129,9 @@ jobs:
           xcrun simctl spawn "$device" "$PWD/core/target/${{ matrix.triple }}/release/examples/sizes"
           # An iPhone runs an app's scripts without compiling them.
           SIMCTL_CHILD_JSC_useJIT=0 xcrun simctl spawn "$device" "$run" "${models[@]}"
+          # What this crate mends in the library, and that nothing takes a model away.
+          cargo +1.98 build --locked --release --manifest-path core/Cargo.toml --target ${{ matrix.triple }} -p rev-zero-core -p rev-zero-replicad --features rev-zero-core/replicad --example mends --example tried
+          for example in mends tried; do
+            xcrun simctl spawn "$device" "$PWD/core/target/${{ matrix.triple }}/release/examples/$example"
+          done
           xcrun simctl shutdown "$device"

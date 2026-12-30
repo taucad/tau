@@ -21,7 +21,7 @@ struct SignaturesPage: View {
             } header: {
                 Text("This \(ThisDevice.name)")
             } footer: {
-                Text("With its keys Rev0 can sign the versions of your projects, so that a change by anyone else shows. A project is also sealed in a way that quantum computers can’t forge. The keys never leave this \(ThisDevice.name).")
+                Text("With its keys Rev0 can sign the versions of your projects, so that a change by anyone else shows. A project is also sealed in a way that quantum computers can’t forge. The keys never leave this \(ThisDevice.name).").footnote()
             }
             others
             if !app.account.isSignedIn {
@@ -70,7 +70,7 @@ struct SignaturesPage: View {
             } header: {
                 Text("Your other devices")
             } footer: {
-                Text("Remove one that you lost or gave away.")
+                Text("Remove one that you lost or gave away.").footnote()
             }
         }
     }

@@ -13,6 +13,10 @@
 #![cfg(kani)]
 #![allow(dead_code)]
 
+#[path = "../../src/claims/bounds.rs"]
+mod claims_bounds;
+#[path = "../../src/claims/outcome.rs"]
+mod claims_outcome;
 #[path = "../../analysis/src/rules.rs"]
 mod analysis;
 #[path = "../../analysis/src/flow"]
@@ -24,6 +28,10 @@ mod flow {
 }
 #[path = "../../src/cubes.rs"]
 mod cubes;
+#[path = "../../src/heat/rules.rs"]
+mod heat_rules;
+#[path = "../../src/study/rules.rs"]
+mod study_rules;
 #[path = "../../src/electric/rules.rs"]
 mod electric;
 #[path = "../../src/field_passes.rs"]
@@ -38,12 +46,23 @@ mod look;
 mod materials;
 #[path = "../../src/measure.rs"]
 mod measure;
+#[path = "../../solidgrad/src/rules.rs"]
+mod solidgrad_kept;
+mod solidgrad_rules;
 #[path = "../../replicad/src/moves_rules.rs"]
 mod moves;
+#[path = "../../src/faces/around.rs"]
+mod around;
+#[path = "../../src/faces/edge.rs"]
+mod edge;
+#[path = "../../src/faces/near.rs"]
+mod near;
 #[path = "../../physics/src/rules.rs"]
 mod physics_rules;
 #[path = "../../src/protocol/mod.rs"]
 mod protocol;
+#[path = "../../src/usd/skin.rs"]
+mod skin;
 #[path = "../../examples/physics/verdict.rs"]
 mod verdict;
 #[path = "../../src/reuse.rs"]
@@ -56,8 +75,10 @@ mod adjust;
 #[cfg(feature = "agents")]
 mod agents;
 mod aim;
+mod arrive;
 mod analysis_proofs;
 mod flow_proofs;
+mod artifacts;
 mod away;
 mod attempt;
 mod beat;
@@ -68,30 +89,37 @@ mod builds;
 mod check;
 mod check_look;
 mod check_row;
+mod checks_file;
 mod choice;
+mod claims;
 mod closing;
 mod columns;
 mod command;
 mod compare;
+mod consent;
 mod context;
 mod credit;
 mod cubes_proofs;
 mod design;
 mod dictate;
 mod electric_proofs;
+mod faces;
 mod field_passes_proofs;
 mod field_run;
 mod flow_places_proofs;
 mod follow;
+mod formulas;
 mod gather;
 mod github;
 mod glide;
 mod glow;
+mod heat;
 mod install;
 mod kernel;
 mod landings;
 mod fine;
 mod legend;
+mod lift;
 mod limits;
 mod link;
 mod linkage;
@@ -99,6 +127,8 @@ mod literals;
 mod listing;
 mod send;
 mod lines_proofs;
+mod agree;
+mod maker;
 mod materials_proofs;
 mod measure_proofs;
 mod look_proofs;
@@ -115,6 +145,7 @@ mod model_memory;
 mod moves_proofs;
 mod placing;
 mod pointer;
+mod previews;
 mod recall;
 mod refusal;
 mod remedy;
@@ -132,13 +163,20 @@ mod sessions;
 mod shade;
 mod sharpness;
 mod sign_in;
+mod skin_proofs;
 mod softs;
 mod solids_proofs;
 mod spacing;
 mod spin;
+mod contact;
+mod whole;
+mod why;
+mod seek;
+mod steps;
 mod storage;
 mod strength;
 mod study;
+mod study_places;
 mod style;
 mod table;
 mod talk;
@@ -148,6 +186,8 @@ mod trial;
 mod turns;
 mod usage;
 mod verdict_proofs;
+mod typed;
+mod units;
 mod verify;
 mod visit;
 mod weight;

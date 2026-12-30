@@ -181,6 +181,10 @@ jobs:
       - name: Compare analyses with known answers
         working-directory: apps/rev-zero/core
         run: cargo run --locked --release -p rev-zero-analysis --example known
+      # Lean answered these questions with what it proved, so the check that ships has to answer them the same.
+      - name: Compare the check of exact faces with Lean
+        working-directory: apps/rev-zero/core
+        run: cargo run --release --example faces
       # Tones, buckling, shaking and knocks, in the same way.
       - name: Compare tones and buckling with known answers
         working-directory: apps/rev-zero/core
@@ -192,6 +196,10 @@ jobs:
       - name: Refuse the broken ones
         working-directory: apps/rev-zero/core
         run: cargo run --release --example features -- --refused ../content/features/refused.jsonl
+      # Over stock Git, on devices that never had the project.
+      - name: Open projects of another device
+        working-directory: apps/rev-zero/core
+        run: cargo run --locked --release --example arrive -- "$RUNNER_TEMP/arrive"
       # The stress at the hardest place, then when a part gives way there.
       - name: Compare strength with known answers
         working-directory: apps/rev-zero/core
@@ -202,14 +210,40 @@ jobs:
       - name: Measure the real things
         working-directory: apps/rev-zero/core
         run: cargo run --release --example things -- ../content/things
+      # Lean answered these questions with what it proved, so the checker that ships has to answer them the same.
+      - name: Compare the check of claims with Lean
+        working-directory: apps/rev-zero/core
+        run: |
+          cargo run --release --example promises
+          cargo run --release --example triangles
+      # A true and a false claim with every step a formula can have. No false one may pass.
+      - name: Refuse false claims
+        working-directory: apps/rev-zero/core
+        run: cargo run --release --example claims
+      # The same for models of the other kernels, which are checked by their triangles.
+      - name: Refuse false claims about triangles
+        working-directory: apps/rev-zero/core
+        run: cargo run --release --example claims_solid
       # Counts the solves that each change to a study takes, and compares what was put together with what is solved afresh.
       - name: Spare the solves that nothing asks for
         working-directory: apps/rev-zero/core
         run: cargo run --release --example studies -- examples/study-files
+      # Fins, pipes, radiation, ice and seepage against formulas, and whole studies of parts as the app draws them.
+      - name: Compare heat with known answers
+        working-directory: apps/rev-zero/core
+        run: cargo run --release --example heat && cargo run --release --example heat_studies && cargo run --release --example content_studies -- ../content/examples
+      # Also those that nothing runs in CI.
+      - name: Check that every example compiles
+        working-directory: apps/rev-zero/core
+        run: cargo check --locked --release --examples
       # Counts what runs again when a made-up machine changes, and compares each list with one worked out from nothing.
       - name: Test nothing twice
         working-directory: apps/rev-zero/core
         run: cargo run --release --example checklist
+      # The checks of a model as USD and as JSON: neither may lose anything, and a file that says "passed" may pass nothing.
+      - name: Write checks into USD and back
+        working-directory: apps/rev-zero/core
+        run: cargo run --release --example checks -- ../content/examples/kitchen-scale kitchen-scale.usda
       # Air and water: pipes, posts, a box in the wind, warm air, a breaking dam and propellers, against formulas and published measurements.
       - name: Compare flows with known answers
         working-directory: apps/rev-zero/core

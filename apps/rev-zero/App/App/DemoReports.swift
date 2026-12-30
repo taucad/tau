@@ -53,7 +53,7 @@ enum DemoReports {
         ])
         guard !written.failed, let report = await app.store.reports(of: document.id).first else { return say("not written: \(written.text)") }
         say(written.text)
-        try await keepPages(of: report)
+        try keepPages(of: report, with: "Print upright")
         if view == "reports" {
             _ = try await app.write(ReportDraft(title: "What fits in the tray", words: "The divider makes two halves of 56 × 65 mm. Both are 20 mm deep."), in: document)
             app.showReports(of: document.id)
@@ -72,12 +72,29 @@ enum DemoReports {
                 let shown = await place.shown.first
                 say("shared \(link(first) != nil), taken back \(!gone.failed && link(gone) == nil), again by another link \(link(second) != nil && link(first) != link(second)), at the newest version \(shown?.commit == newest)")
             }
-            app.showReports(of: document.id, at: report.name)
+            if view.hasPrefix("artifacts") { try await list(report, in: document, at: place, app) } else { app.showReports(of: document.id, at: report.name) }
         }
         try await Task.sleep(for: .seconds(3))
     }
 
-    private static func keepPages(of report: WrittenReport) async throws {
+    /// The page of all artifacts, with one of a project that only another device has.
+    private static func list(_ report: WrittenReport, in document: ModelDocument, at place: DemoArtifacts, _ app: AppModel) async throws {
+        let other = "proj_\(String(repeating: "h", count: 21))", id = String(repeating: "e", count: 32)
+        await place.name(other, "Cabinet hinge")
+        _ = try await place.publish(id, of: other, title: "What the hinge holds", path: "reports/what-the-hinge-holds", commit: String(repeating: "c", count: 40), replaces: nil)
+        _ = try await place.share(id, of: other, true)
+        _ = try await app.share(report, of: document.project)
+        // The link still shows what it said before this.
+        _ = try await app.write(ReportDraft(name: report.name, title: report.title, words: words.replacing("80 mm", with: "82 mm"), pictures: report.pictures.map { .init(name: $0.file.lastPathComponent, data: try Data(contentsOf: $0.file)) }), in: document)
+        _ = try await app.write(ReportDraft(title: "What fits in the tray", words: "The divider makes two halves of 56 × 65 mm. Both are 20 mm deep."), in: document)
+        await app.showArtifacts()
+        await app.lookAtArtifacts()
+        let all = app.shelf.lines(.all)
+        say("artifacts: \(all.map { "\($0.title), \($0.stand)" }.joined(separator: "; "))")
+        if Demo.view == "artifacts-other", let line = all.first(where: { $0.report == nil }) { app.show(line) }
+    }
+
+    static func keepPages(of report: WrittenReport, with words: String) throws {
         guard let pdf = PDFDocument(data: try Data(contentsOf: report.pdf)) else { return say("no PDF") }
         for number in 0..<pdf.pageCount {
             guard let page = pdf.page(at: number) else { continue }
@@ -86,7 +103,7 @@ enum DemoReports {
             try image.pngData()?.write(to: .documentsDirectory.appending(path: "report-page-\(number + 1).png"))
         }
         let text = pdf.string ?? ""
-        say("the PDF has its words \(text.contains("Print upright")), and none of their signs \(!text.contains("**") && !text.contains("!["))")
+        say("the PDF has its words \(text.contains(words)), and none of their signs \(!text.contains("**") && !text.contains("!["))")
     }
 
     private static func say(_ words: String) { print("report: \(words)") } // lint: allow read by CI
@@ -95,6 +112,14 @@ enum DemoReports {
 /// Tau as far as reports need it, with links that nobody can open.
 private actor DemoArtifacts: ArtifactPlace {
     private(set) var shown: [CloudArtifact] = []
+    private var projects: [String: String] = [:]
+    private var names: [String: String] = [:]
+
+    func name(_ project: String, _ name: String) { names[project] = name }
+
+    func allArtifacts() -> CloudArtifacts {
+        CloudArtifacts(artifacts: shown.map { PlacedArtifact($0, of: .init(id: projects[$0.id] ?? "", name: names[projects[$0.id] ?? ""] ?? "")) }, unread: [])
+    }
 
     func artifacts(of project: String) -> [CloudArtifact] { shown }
 
@@ -104,6 +129,7 @@ private actor DemoArtifacts: ArtifactPlace {
         let next = CloudArtifact(id: id, title: title, path: path, commit: commit, number: (replaces ?? 0) + 1, publishedAt: Date.now.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true)), link: before?.link)
         shown.removeAll { $0.id == id }
         shown.append(next)
+        projects[id] = project
         return next
     }
 

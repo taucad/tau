@@ -11,6 +11,14 @@ struct ToolResult {
     /// What was measured for it, which its agent recalls in later turns.
     var measured: Measured?
     var failed = false
+    /// What came of it, for the person, when that is more than the tool was asked for.
+    var told: (title: String, words: String)?
+
+    /// How the step ends that it is the result of, in the words of the tool.
+    func end(of tool: AgentTool) -> (words: String, how: StepEnd) {
+        guard failed else { return (told?.title ?? tool.done, .done) }
+        return tool == .askModel ? ("Asked the model and got no answer", .noAnswer(text)) : ("\(tool.progress) did not work", .failed(text))
+    }
 
     static func failure(_ text: String) -> ToolResult { ToolResult(text: text, failed: true) }
 
@@ -41,8 +49,10 @@ enum AgentTool: String, CaseIterable {
     case setParameters = "set_parameters"
     case readModel = "read_model"
     case measureModel = "measure_model"
+    case checkClaims = "check_claims"
     case lookAtModel = "look_at_model"
     case tryModel = "try_model"
+    case askModel = "ask_model"
     case history
     case undo
     case show
@@ -68,10 +78,12 @@ enum AgentTool: String, CaseIterable {
         case .editModel: "Changing the model"
         case .lookUpLibrary: "Looking up how to make it"
         case .setParameters: "Adjusting sizes"
-        case .readModel: "Checking the model"
+        case .readModel: "Reading the model"
         case .measureModel: "Measuring the model"
+        case .checkClaims: "Checking what it says about the model"
         case .lookAtModel: "Looking at the model"
         case .tryModel: "Trying the model"
+        case .askModel: "Working something out from the model"
         case .history: "Going through the history"
         case .undo: "Taking back a change"
         case .show: "Moving to another view"
@@ -90,17 +102,19 @@ enum AgentTool: String, CaseIterable {
         case .renameProject: "Rename the open project."
         case .pinProject: "Pin a project, which keeps it at the top of the project list, or unpin it."
         case .writeModel: "Write the open project's whole OpenSCAD model and build it. Use it for a new model or a redesign; use edit_model for anything smaller. The result reports measurements, problems and parameters, with a picture."
-        case .writeExactModel: "Write the open project's whole model as exact shapes, in TypeScript with Replicad, and build it. It replaces whatever single model the project had. Use edit_model for anything smaller. The result is the same as for write_model."
+        case .writeExactModel: "Write the open project's whole model as exact shapes, in TypeScript with Replicad, and build it. It replaces whatever single model the project had. Use edit_model for anything smaller. A second kernel, SolidGrad, can build the same text, for testing: only when the person asks for a kernel by name, make the first line `// @kernel solidgrad` or `// @kernel replicad`, in an assembly in the .ts file of each part. With edit_model that line changes the kernel of the open model. Otherwise leave it as it is, or out, and the app puts in what the person chose in the settings. The result is the same as for write_model."
         case .writeAssembly: "Write the open project as an OpenUSD assembly of several models, each in a file of its own, and build it. It turns a single model into an assembly, and later adds, replaces or removes whole files; anything not named stays as it is. Use edit_model for smaller changes. The result is the same as for write_model."
         case .editModel: "Change part of the open model by exact text replacement, then build it. Every `find` must occur exactly once in the current text of its file. Edits apply in order and all together, or not at all. The result is the same as for write_model."
         case .placeBeside: "Put another thing beside the open model, or beside anything else in the scene: a candlestick next to the dollhouse. The app builds it, measures both and works out a free place, so you need no coordinates, and the first model's files stay as they are. Give `file` and `text` for a new thing, written around its own origin; give `real_thing` instead for one the app has at its real size and weight, such as a phone to try in its case or on its stand; leave all three out to move a thing that is there. Use write_assembly instead for the parts of one object. The result says where it stands, with a picture."
         case .changeThing: "Give a whole thing in the scene one colour or finish, another name, or take it away: the candlestick in brass. Its file is not changed. To colour only a part of a thing, change its text with edit_model."
         case .lookUpLibrary: "Read how to use a module or function of the BOSL2 library, or find the ones that fit a word or two, such as “gear” or “threaded rod”. It works at once and changes nothing."
         case .setParameters: "Set values of the open model's existing parameters, exactly as if the person had moved the sliders. Prefer it whenever a parameter already covers the request."
-        case .readModel: "Read the open model's current text, parameter values and build result, or one file of an assembly."
+        case .readModel: "Read the open model's current text, parameter values and build result, or one file: of an assembly, or of those that come with every project, such as workshop/hardware.ts, to see how to use them."
         case .measureModel: "Measure the open model as it is now: its size, how many separate objects it is, whether it stands, what it and each part weigh where they say what they are made of, and every fault the app finds. Name a part for the size and place of that part too. It is exact where a picture is not, and changes nothing."
+        case .checkClaims: "Prove what you are about to say about the open model, or find where it is false: that a bolt, a shaft or a phone fits, that nothing stands in the way of a movement, that a wall round a hole is solid, that a hinge, a lid or a wheel has its play and is not joined to what holds it, that everything stays within a printer's size. Use it before you tell the person that something fits or holds; a picture or a measurement cannot show it. Each claim is about the material in one simple region, or about the gap between two parts as they stand. The answer is proved, not true with a place where it is false, or not decided, which is no pass. It changes nothing. A round hole made of flat pieces is a little narrower than its size, so claim a part with the play it needs, such as 19.8 for a shaft in a bore of 20."
         case .lookAtModel: "See the open model from another side, close up on one part, or cut open. Use it for what the picture you already have cannot show: a hidden side, a small feature, a wall or hollow inside. Every picture has a number. To go on from one, give its number in `like` and only what is to change: turn, come closer, or move the cut."
         case .tryModel: Self.trySummary
+        case .askModel: Self.askSummary
         case .history: "The steps of the open model and its ideas. An idea is a copy under a name of its own, in which you change what you like while the model it was started from stays as it is. Start one for each when the person wants several versions to compare or wants to try something, and otherwise change the model itself. What you do next lands in the idea you are in, which is also what the person sees, so say in your answer which one that is. Use an idea or put one away only when the person chose. `list` says what there is and changes nothing. To take back the last change, list the steps and go back to the one before it."
         case .undo: "Take back the last change to the model that you made yourself. It is refused when somebody has changed the same since."
         case .show: "Take the person to a view: the model, its parameters, its parts, the conversation, the room (augmented reality), the list of their projects, the app's settings, the settings of the open project, its reports, or compare: the main model and every open idea side by side, where the person can keep one."
@@ -180,7 +194,7 @@ enum AgentTool: String, CaseIterable {
         case .setParameters:
             let value = object([
                 "name": ["type": "string"],
-                "value": ["type": "string", "description": "An OpenSCAD literal: 12.5, true, [10, 20, 5] or \"text\" with its quotes."],
+                "value": ["type": "string", "description": "An OpenSCAD literal: 12.5, true, [10, 20, 5] or \"text\" with its quotes. A number may have a unit, such as 2.5 cm or 1/4 in."],
             ], required: ["name", "value"])
             return object(["values": ["type": "array", "items": value]], required: ["values"])
         case .lookAtModel:
@@ -200,6 +214,7 @@ enum AgentTool: String, CaseIterable {
                 "expecting": ["type": "string", "description": "What this picture shows if the model is right."],
             ], required: ["expecting"])
         case .tryModel: return Self.tryInput
+        case .askModel: return Self.askInput
         case .show:
             let views = JSONValue.array(Destination.allCases.map { .string($0.rawValue) })
             return object([
@@ -212,6 +227,7 @@ enum AgentTool: String, CaseIterable {
         case .setChoices:
             return object([
                 "kernel": ["type": "string", "enum": .array(Kernel.allCases.map { .string($0.rawValue) })],
+                "exact_kernel": ["type": "string", "enum": .array(Maker.all.map { .string($0.word) }), "description": "Which kernel builds new models of exact shapes from now on. For one model only, name the kernel in its first line instead."],
                 "design": ["type": "string", "enum": .array(DesignGoal.allCases.map { .string($0.rawValue) }), "description": "What models are designed for: like the real product, for a 3D printer that lays plastic, for one that hardens resin, cut and bent from sheet metal, or cut from a block by a CNC machine."],
                 "model": ["type": "string", "description": "The model's name, such as GPT-6.2 Sol, or Auto, which picks a model for each request."],
                 "effort": ["type": "string", "enum": .array(Effort.allCases.map { .string($0.rawValue) })],
@@ -246,7 +262,7 @@ enum AgentTool: String, CaseIterable {
                 "shared": ["type": "boolean", "description": "true for a link that anyone can open, false to take it back."],
             ], required: ["report", "shared"])
         case .readModel:
-            return object(["file": ["type": "string", "description": "The path of one file of an assembly, for its text alone."]], required: [])
+            return object(["file": ["type": "string", "description": "The path of one file, for its text alone."]], required: [])
         case .history:
             return object([
                 "do": ["type": "string", "enum": .array(HistoryDeed.allCases.map { .string($0.rawValue) }), "description": "go_back makes the model what it was at a step. use_idea takes an idea into what it was started from."],
@@ -255,7 +271,38 @@ enum AgentTool: String, CaseIterable {
                 "idea": ["type": "string", "description": "For go_to_idea, use_idea and put_away: its name. The model itself is called Main."],
             ], required: ["do"])
         case .measureModel:
-            return object(["part": ["type": "string", "description": "The name of one part. Leave out for the whole model."]], required: [])
+            return object([
+                "part": ["type": "string", "description": "The name of one part. Leave out for the whole model."],
+                "second_kernel": ["type": "boolean", "description": "Also build an exact model with the other kernel, and compare the volume of every part. It can take a minute, so only when the person wants to be sure of the numbers or a volume looks wrong."],
+            ], required: [])
+        case .checkClaims:
+            let point: JSONValue = ["type": "array", "items": ["type": "string"], "description": "X, Y and Z, each a number in millimetres or an expression with names from the model, such as bore / 2 + 4."]
+            let size: JSONValue = ["type": "string", "description": "A number in millimetres or an expression with names from the model."]
+            let claim: JSONValue = [
+                "type": "object",
+                "properties": [
+                    "name": ["type": "string", "description": "What it means to the person, in one short plain sentence without names from the model: “The M5 bolt goes through”."],
+                    "material": ["type": "string", "enum": ["none", "full", "all_within", "apart", "volume"], "description": "none: there is no material in the region, so something of that shape fits. full: the region is material all through. all_within: the whole model is within the region. Touching is allowed. apart: two parts keep a gap everywhere, so they do not touch or run into each other; give parts and gap, and no shape. volume: the material of the whole model comes to between least and most; give those two, and no shape."],
+                    "shape": ["type": "string", "enum": ["box", "bar", "ring", "ball"], "description": "bar is round, from one point to another that differs along one axis only. ring is a bar with a hole along it: the wall round a hole."],
+                    "from": point, "to": point,
+                    "center": ["type": "array", "items": ["type": "string"], "description": "For a ball, in place of from and to."],
+                    "diameter": size,
+                    "hole": ["type": "string", "description": "For a ring: how wide its hole is."],
+                    "parts": ["type": "array", "items": ["type": "string"], "description": "For apart: the names of the two parts, as measure_model gives them. What is joined to a part goes with it."],
+                    "gap": ["type": "string", "description": "For apart: the least distance between them in millimetres, a number or an expression with names from the model."],
+                    "least": ["type": "string", "description": "For volume: the least it may be in cubic millimetres."],
+                    "most": ["type": "string", "description": "For volume: the most it may be in cubic millimetres."],
+                ],
+                "required": ["name", "material"], "additionalProperties": false,
+            ]
+            return [
+                "type": "object",
+                "properties": [
+                    "claims": ["type": "array", "items": claim, "description": "At most 8."],
+                    "every_position": ["type": "boolean", "description": "Prove it for every position of all sliders at once, which works for models in .field files only. Leave out for the sliders as they are now."],
+                ],
+                "required": ["claims"], "additionalProperties": false,
+            ]
         case .undo:
             return object([:], required: [])
         case .writeFeatures:
@@ -311,6 +358,9 @@ extension SceneAnswer? {
         case .held: "The person is changing the same thing at this moment. Nothing was changed. Try it again."
         case .outOfDate: "The model was changed at this moment. Nothing was changed. Read it and try again."
         case .closed: "What is open now was used or put away, so nothing can be changed in it. Nothing was changed. Go to another idea or to Main first."
+        case .untested: "The model kept changing while this was tried, so nothing was changed. Try it again."
+        case .worse(_, let why):
+            why.map { "It does not build with this, so the model stayed as it was: \($0)" } ?? "Nothing solid is left with this, so the model stayed as it was."
         case .conflict, .refused, nil: "That could not be done, and nothing was changed."
         }
     }
@@ -410,6 +460,7 @@ extension AppModel {
                 choose(model.id, for: session.document?.id)
             }
             if let choice = input["kernel"]?.string.flatMap(Kernel.init(rawValue:)) { kernel = choice }
+            if let choice = input["exact_kernel"]?.string.flatMap(Maker.init(word:)) { exactMaker = choice }
             if let choice = input["design"]?.string.flatMap(DesignGoal.init(rawValue:)) {
                 if let id = session.document?.id { choose(choice, for: id) } else { usualDesign = choice }
             }
@@ -425,7 +476,7 @@ extension AppModel {
             if let github = input["github"]?.bool { turn(.github, on: github) }
             if let grid = input["grid"]?.bool { showsGrid = grid }
             let answers = models.choice(content.pack, in: session.document?.about) == nil ? "the model Auto picks for it" : models.name(of: model)
-            return ToolResult(text: "New models: \(kernel.title). \(design(in: session.document).brief) The next request goes to \(answers) with \(models.effort(in: content.pack, for: model, of: session.document?.project).rawValue) effort. Lines are \(showsLines ? "on" : "off") and the grid is \(showsGrid ? "on" : "off").")
+            return ToolResult(text: "New models: \(kernel.title). New models of exact shapes are built by \(exactMaker.title). \(design(in: session.document).brief) The next request goes to \(answers) with \(models.effort(in: content.pack, for: model, of: session.document?.project).rawValue) effort. Lines are \(showsLines ? "on" : "off") and the grid is \(showsGrid ? "on" : "off").")
         case .setInstructions:
             guard let text = input["text"]?.string, text.count <= Self.longestInstructions else {
                 return .failure("Give the text, in at most \(Self.longestInstructions) characters.")
@@ -448,6 +499,7 @@ extension AppModel {
         let (former, began) = (work.view, work.base)
         guard let page = await page(for: &work, of: document) else { return .failure("The project was closed.") }
         let now = await page.read()
+        work.recalls(now)
         // It was made after the assistant was told that there is none. An empty model has nothing to overlook.
         if began == 0, now.isEmpty { work.saw(now) }
         if !former.isEmpty, former != work.view {
@@ -459,7 +511,13 @@ extension AppModel {
             return ToolResult(text: "The project is now called \(document.project.name).")
         case .readModel:
             guard let named = input["file"]?.string, !named.isEmpty else { return await report(on: page, work: &work, withSource: true) }
-            guard let file = now.file(at: named) else { return .failure(now.noFile(at: named)) }
+            if let draft = work.draft?.over(now)?.file(at: named), draft.text != now.file(at: named)?.text {
+                return ToolResult(text: "This is your draft, which the model does not have yet, because it does not build.\n<file path=\"\(draft.path)\">\n\(draft.text)\n</file>")
+            }
+            guard let file = now.file(at: named) else {
+                guard let text = libraryFile(path: named) else { return .failure(now.noFile(at: named)) }
+                return ToolResult(text: "This file comes with every project. Import from it; it needs no change.\n<file path=\"\(named)\">\n\(text)\n</file>")
+            }
             work.seen?[file.path] = now.versions[file.path]
             work.texts?[file.path] = file.text
             work.unread.remove(file.path)
@@ -474,6 +532,7 @@ extension AppModel {
             }
             var result = await report(on: page, work: &work, withSource: false)
             if let weighing = await page.weigh(now) { result.text += "\n\(weighing.report)" }
+            if input["second_kernel"]?.bool == true { result.text += "\n\(await twiceMade(now, on: page))" }
             if let part {
                 let size = zip(part.min, part.max).map { writtenNumber(number: $1 - $0) }.joined(separator: " × ")
                 let words = "\nThe part \(part.name) is \(size) mm, with its lowest corner at (\(part.min.map(writtenNumber).joined(separator: ", ")))."
@@ -488,11 +547,13 @@ extension AppModel {
                     ?? .failure("There is nothing to look at yet.")
             case .failure(let refusal): return .failure(refusal.words)
             }
+        case .checkClaims: return await checkClaims(input, on: page)
         case .placeBeside: return await place(input, in: document, on: page, now, work: &work)
         case .changeThing: return await changeThing(input, on: page, now, work: &work)
         case .history: return await goThroughHistory(input, in: document, now, work: &work)
         case .undo: return await takeBack(in: document, on: page, work: &work)
         case .tryModel: return await tryModel(input, on: page, work: work)
+        case .askModel: return await askModel(input, on: page, now)
         case .writeReport: return await writeReport(input, in: document, on: page, now, work: work)
         case .shareReport: return await shareReport(input, in: document)
         default: break
@@ -509,7 +570,13 @@ extension AppModel {
         if tool == .setParameters {
             var values: [String: String] = [:]
             for value in input["values"]?.array ?? [] {
-                if let name = value["name"]?.string { values[name] = value["value"]?.string ?? value["value"]?.number.map(writtenNumber) }
+                guard let name = value["name"]?.string, let given = value["value"]?.string ?? value["value"]?.number.map(writtenNumber) else { continue }
+                values[name] = given
+                guard let parameter = document.parameters.first(where: { $0.name == name }) else { continue }
+                switch valueTold(parameter: parameter, text: given) {
+                case .taken(let literal): values[name] = literal
+                case .slipped(let reason): return .failure("Nothing was changed. \(name): \(reason)")
+                }
             }
             // A value that nobody has set was read from the files, with what it may be.
             let sources = Set(now.parameters.filter { values[$0.name] != nil && now.project.overrides[$0.name] == nil }.flatMap(\.readFrom))
@@ -529,7 +596,8 @@ extension AppModel {
             reads = now.variants.map { .value(name: $0) } + sources.map { .file(path: $0) }
         } else {
             let next: (files: [String: String], start: String)
-            switch rewritten(now, by: tool, input) {
+            // What did not build is not in the model, and a correction of it is about that text.
+            switch rewritten(tool == .editModel ? work.draft?.over(now) ?? now : now, by: tool, input) {
             case .success(let files): next = files
             case .failure(let refusal): return .failure(refusal.words)
             }
@@ -588,10 +656,35 @@ extension AppModel {
         let answer = await page.write(change, at: now.version, reads: reads, by: work.author, while: { [work] in !work.isStopped })
         if answer == nil, work.isStopped { return .failure(AgentTool.stopped) }
         if case .outOfDate = answer { return await refused("the model was changed at this moment", on: page, work: &work) }
+        if case .worse = answer, let why = answer.refusal {
+            guard !change.files.isEmpty else { return .failure(why) }
+            work.keep(ModelDraft(change, over: now, why: why))
+            guard !work.isBrief else { return .failure(why) }
+            return .failure(why + "\nWhat you wrote is kept as a draft that only you have. Correct it with edit_model, which goes on from the draft, or write the model anew.")
+        }
         if let why = answer.refusal { return .failure(why) }
+        if !change.files.isEmpty { work.dropDraft() }
         work.landed(answer, change, on: now.version, of: page, undoneBy: now.inverse(of: change))
         if case .landed(_, let version, _) = answer { work.expectedAt = page.revision(of: version) }
         return nil
+    }
+
+    /// The assistant says what it means to be true, and the core proves or refuses it (D490 to D497). The person reads what was
+    /// looked at beside the assistant's own words for it.
+    private func checkClaims(_ input: JSONValue, on page: ModelPage) async -> ToolResult {
+        switch claimsAsked(input: input.text) {
+        case .unclear(let reason): return .failure(reason)
+        case .asked(let claims, let everywhere):
+            let now = await page.built()
+            guard !now.isEmpty else { return .failure("There is no model to check yet.") }
+            guard now.failure == nil else { return .failure("The model does not build, so nothing can be said about it.") }
+            do {
+                let told = claimsTold(checked: try await page.check(now, claims, everywhere: everywhere))
+                return ToolResult(text: told.agent, told: (told.title, told.person))
+            } catch {
+                return .failure("It could not be checked. \(message(for: error))")
+            }
+        }
     }
 
     /// The model is not what whoever asked had read. They get it as it is now.
@@ -607,7 +700,7 @@ extension AppModel {
     private func takeBack(in document: ModelDocument, on page: ModelPage, work: inout TurnWork) async -> ToolResult {
         work.own.removeAll { !$0.isOf(document) }
         guard let last = work.own.last, let author = work.author else {
-            guard work.isAlone else { return .failure("None of your own changes is left to take back, and the newest change may be another agent's. Change back what is meant by yourself, or say in your report what to take back.") }
+            guard work.isAlone else { return .failure("None of your own changes is left to take back, and the newest change may be another agent's.\nChange back what is meant by yourself, or say in your report what to take back.") }
             // Nobody else is at work, so the newest change of all is the one that is meant.
             let steps = await document.past(of: page.view).steps
             let before = steps.indices.filter { steps[$0].counts }.dropFirst().first
@@ -726,7 +819,7 @@ extension AppModel {
             done = "The idea “\(name)” is open now, and what you do next lands in it."
         case .goToIdea:
             guard let idea else { return .failure("Say which idea.\n\(list())") }
-            guard idea.end == nil else { return .failure("“\(title(idea))” was used or put away, so it cannot be changed. To go on from it, the person can open it in the history and start an idea there.") }
+            guard idea.end == nil else { return .failure("“\(title(idea))” was used or put away, so it cannot be changed.\nTo go on from it, the person can open it in the history and start an idea there.") }
             work.moves(to: idea.view)
             answer = .done
             done = "“\(title(idea))” is open now, and what you do next lands in it."
@@ -745,7 +838,7 @@ extension AppModel {
         case .landed: work.changes += 1
         case .unchanged, .started, .done: break
         case .conflict(let things):
-            return .failure("Nothing was done: \(now.words(for: things)) changed in the idea and in what it was started from. Ask the person which one to keep. They can choose the idea's in the history, with “Use this idea”.")
+            return .failure("Nothing was done: \(now.words(for: things)) changed in the idea and in what it was started from.\nAsk the person which one to keep. They can choose the idea's in the history, with “Use this idea”.")
         case .held: return .failure("The person is changing the model at this moment. Nothing was done. Try it again.")
         case .outOfDate:
             var result = await report(on: page, work: &work, withSource: true)
@@ -753,7 +846,7 @@ extension AppModel {
             result.failed = true
             return result
         case nil where work.isStopped: return .failure(AgentTool.stopped)
-        case .closed, .refused, nil: return .failure("That could not be done, and nothing was changed.")
+        case .closed, .refused, .untested, .worse, nil: return .failure("That could not be done, and nothing was changed.")
         }
         if isWatched, work.view != document.view, await document.handLifted(before: .now + .seconds(20)) { await document.show(work.view) }
         work.expectation = nil
@@ -787,7 +880,7 @@ extension AppModel {
             guard let path = modelPath(path: named) else { return .failure("\(message(for: AssemblyError.badPath(named))) Nothing was changed.") }
             let text = input["text"]?.string
             guard text != nil || now.files[path] != nil else { return .failure("\(now.noFile(at: path)) Give the text of a new one.") }
-            brought.files = text.map { [ProjectFile(path: path, bytes: Data($0.utf8))] } ?? []
+            brought.files = text.map { [ProjectFile(path: path, bytes: Data(now.asKept($0, at: path, exactMaker: exactMaker).utf8))] } ?? []
             placing = .new(name: name, path: path, files: brought.files, traits: [])
         } else {
             guard let there else { return .failure(now.nothing(called: name)) }
@@ -799,7 +892,7 @@ extension AppModel {
         switch await document.place(ScenePlacing(thing: placing, beside: other.item, side: side.side, gap: gap), in: page.view, by: work.author, while: { [work] in !work.isStopped }) {
         case .notWanted: return .failure(AgentTool.stopped)
         case .nowhere(.tooNarrow(let item, let lacks)):
-            return .failure("It does not fit there: “\(title(item))” is in the way, and \(writtenNumber(number: lacks)) mm are missing. Nothing was changed. Take another side or a smaller gap, or move that thing first.")
+            return .failure("It does not fit there: “\(title(item))” is in the way, and \(writtenNumber(number: lacks)) mm are missing. Nothing was changed.\nTake another side or a smaller gap, or move that thing first.")
         case .nowhere(.noBox(let item, let trouble)):
             return .failure("“\(title(item))” \(trouble.map { "does not build. \($0)" } ?? "has nothing solid in it.")\nNothing was changed.")
         case .nowhere: return .failure("One of the two is gone. Nothing was changed.")
@@ -907,7 +1000,7 @@ extension AppModel {
             result.failed = true
             return result
         case nil where work.isStopped: return .failure(AgentTool.stopped)
-        case .done, .started, .closed, .conflict, .refused, nil: return .failure("That could not be done, and nothing was changed.")
+        case .done, .started, .closed, .conflict, .refused, .untested, .worse, nil: return .failure(answer.refusal ?? "That could not be done, and nothing was changed.")
         }
         var result = await report(on: page, work: &work, withSource: !work.hasSeenAll(of: page.now))
         result.text = (done + [result.text]).joined(separator: "\n")
@@ -921,9 +1014,22 @@ extension AppModel {
         guard let name, !name.isEmpty else { return .success(nil) }
         let parts = (try? await page.measure(now))?.parts ?? []
         guard let part = parts.first(where: { $0.name == name }) ?? InspectedPart(statement: name, in: parts) else {
-            return .failure(.init(words: "No part is called \(name). The parts are: \(parts.prefix(40).map(\.name).joined(separator: ", "))."))
+            return .failure(.init(words: "No part is called \(name). The parts are: \(parts.prefix(40).map(\.name).joined(separator: ", ")). Name one of these, or ask for a body inside one with ask_model."))
         }
         return .success(part)
+    }
+
+    /// What a second kernel makes of the model, in words.
+    private func twiceMade(_ now: ModelPage.Reading, on page: ModelPage) async -> String {
+        do {
+            let opinion = try await Router.answer(within: .seconds(90)) { try await page.secondOpinion(now) }
+            guard let opinion, let opinion else { return "Second kernel: it took too long, so the volumes are not checked." }
+            return opinion.report
+        } catch EngineError.Geometry(let reason) {
+            return "Second kernel: not checked. \(reason)."
+        } catch {
+            return "Second kernel: the volumes could not be checked."
+        }
     }
 
     /// The model's files as a tool wants them. Nothing is changed yet.
@@ -944,12 +1050,13 @@ extension AppModel {
         case .writeExactModel:
             guard let source = input["source"]?.string, !source.isEmpty else { return .failure(.init(words: "The model was empty.")) }
             guard !now.project.isAssembly else { return .failure(.init(words: isAnAssembly)) }
-            guard kernel != .openscad || !now.isEmpty else {
+            guard kernel != .openscad || !now.isEmpty || namesMaker(text: source) else {
                 return .failure(.init(words: "The person chose OpenSCAD for new models. Use write_model."))
             }
-            return .success(now.replaced(by: source, startingIn: Project.exactEntry))
+            let before = now.project.isExact && !now.isEmpty ? now.source : nil
+            return .success(now.replaced(by: exactText(text: source, before: before, usual: exactMaker), startingIn: Project.exactEntry))
         case .writeAssembly:
-            do { return .success(try now.assembled(from: input)) } catch {
+            do { return .success(try now.assembled(from: input, exactMaker: exactMaker)) } catch {
                 return .failure(.init(words: "\(message(for: error)) Nothing was changed."))
             }
         default:
@@ -982,7 +1089,9 @@ extension AppModel {
         var result = ToolResult(text: now.summary(isWhole ? .source : .values), failed: now.failure != nil)
         guard !result.failed, !now.isEmpty else { return result }
         do {
-            let found = try await page.measure(now, expected: work.expected(at: now.revision), for: now.project.design ?? usualDesign).report
+            let design = now.project.design ?? usualDesign
+            let joined = needsJoinedCheck(design: design.rule, parts: now.partCount, isLast: false)
+            let found = try await page.measure(now, expected: work.expected(at: now.revision), for: design, joined: joined).report
             result.text += "\n" + found
             result.measured = Measured(text: found, before: now.stamp, after: now.stamp)
             if (now.build?.milliseconds ?? 0) >= Self.slowBuild {
@@ -1147,8 +1256,16 @@ extension ModelInWords {
         }
         if project.isExact { lines.append("It is an exact model, written in TypeScript with Replicad. It stays in that language.") }
         if !parameters.isEmpty {
-            lines.append("Parameters: " + parameters.map { "\($0.name) = \(overrides[$0.name] ?? $0.literal)\(overrides[$0.name] == nil ? "" : " (model text says \($0.literal))")" }
+            lines.append("Parameters: " + parameters.map { "\($0.name) = \(valueWithUnit(literal: overrides[$0.name] ?? $0.literal, unit: $0.unit))\(overrides[$0.name] == nil ? "" : " (model text says \($0.literal))")" }
                 .joined(separator: "; "))
+        }
+        if !facts.worked.isEmpty {
+            lines.append("Worked out: " + facts.worked.map { "\($0.name) \(workedWords(worked: $0, point: ".").text)" }.joined(separator: "; "))
+        }
+        // How far each goes while the others stay, so that it need not be tried.
+        lines += facts.rules.map { "\($0.holds ? "Rule that holds" : "PROBLEM, a rule of the model does not hold"): \($0.name)" }
+        if !facts.limits.isEmpty {
+            lines.append("With the other values as they are: " + facts.limits.map { "\($0.parameter) at \($0.isMost ? "most" : "least") \(writtenNumber(number: $0.at))" }.joined(separator: "; "))
         }
         return (lines + told(detail: detail).lines).joined(separator: "\n")
     }
@@ -1205,11 +1322,11 @@ extension ModelInWords {
     }
 
     func noFile(at path: String) -> String {
-        "There is no file \(path). The files are: \(files.keys.sorted().joined(separator: ", "))."
+        "There is no file \(path). The files are: \(files.keys.sorted().joined(separator: ", ")). These come with every project: \(libraryFiles().joined(separator: ", "))."
     }
 
     /// Files to add, replace and remove as one change. A single model becomes an assembly and stays as a file it can use.
-    func assembled(from input: JSONValue) throws -> (files: [String: String], start: String) {
+    func assembled(from input: JSONValue, exactMaker: Maker) throws -> (files: [String: String], start: String) {
         var files = files
         let start = project.isAssembly ? project.start : "assembly.usda"
         if let assembly = input["assembly"]?.string, !assembly.isEmpty {
@@ -1220,7 +1337,7 @@ extension ModelInWords {
         for file in input["files"]?.array ?? [] {
             let named = file["path"]?.string ?? ""
             guard let path = modelPath(path: named), let text = file["text"]?.string else { throw AssemblyError.badPath(named) }
-            files[path] = text
+            files[path] = asKept(text, at: path, exactMaker: exactMaker)
         }
         for named in input["remove"]?.array?.compactMap(\.string) ?? [] {
             guard let path = file(at: named)?.path, path != start else { throw AssemblyError.cannotRemove(named) }
@@ -1229,6 +1346,12 @@ extension ModelInWords {
         // What an empty project began with.
         if files[Project.defaultEntry]?.allSatisfy(\.isWhitespace) == true { files[Project.defaultEntry] = nil }
         return (files, start)
+    }
+
+    /// A file as it is kept. A model of exact shapes says which kernel builds it; a file that others only read does not.
+    func asKept(_ text: String, at path: String, exactMaker: Maker) -> String {
+        guard path.hasSuffix(".ts"), text.contains("export default") else { return text }
+        return exactText(text: text, before: files[path], usual: exactMaker)
     }
 }
 
@@ -1271,6 +1394,45 @@ nonisolated enum AssemblyError: LocalizedError {
         case .noAssembly: "The project is not an assembly yet, so `assembly` is needed: the USDA text that places the parts."
         case .badPath(let path): "“\(path)” cannot be a file here. Use letters, digits, - and _, with the ending .scad, .field, .ts or .usda, and give its text."
         case .cannotRemove(let path): "“\(path)” cannot be removed: it is not there, or the model starts in it."
+        }
+    }
+}
+
+// MARK: - Asking the model
+
+/// `ask_model`: the assistant works something out from its own model with a script that is kept nowhere (D608). Without it the
+/// only way to a number was to put a script in the model's place that stopped with that number as its error.
+extension AgentTool {
+    static let askSummary = "Work out numbers from the open model with a short script, which stands beside the model for the moment and is kept nowhere. The model stays exactly as it is, and so does what the person sees. Use it whenever you want to know something that no result has told you: where a face or an edge is, how large a gap is at each end of a slider, whether two parts overlap, or which step of a shape fails. Never put a script that prints or throws into the model itself. For an exact model it is TypeScript with a default export: a function of the values now in force and of `model`, which makes the model again with the values you give it, such as `import { measureVolume } from 'replicad'; export default (values, model) => [1, 2, 3].map((wall) => measureVolume(model({ wall })));`. It can import from the model's files, as in './main', and from 'replicad'. What it returns and what it writes with console.log is the answer; of a solid that is its size, its lowest corner and its volume. For an OpenSCAD model it is OpenSCAD that comes after the model's own text and answers with echo()."
+
+    static let askInput: JSONValue = [
+        "type": "object",
+        "properties": [
+            "about": ["type": "string", "description": "What you want to know, in a few plain words that the person can read."],
+            "script": ["type": "string", "description": "The complete script."],
+            "file": ["type": "string", "description": "In an assembly: the file of the part it is about, which also says the language. Leave out for a model that is one file."],
+        ],
+        "required": ["about", "script"], "additionalProperties": false,
+    ]
+}
+
+extension AppModel {
+    /// Nothing here can change the model: the scene has no place to record a question.
+    func askModel(_ input: JSONValue, on page: ModelPage, _ now: ModelPage.Reading) async -> ToolResult {
+        guard !now.isEmpty else { return .failure("There is no model to ask yet.") }
+        guard let script = input["script"]?.string, !script.allSatisfy(\.isWhitespace) else { return .failure("Give the script.") }
+        var file: String?
+        if let named = input["file"]?.string, !named.isEmpty {
+            guard let found = now.file(at: named) else { return .failure(now.noFile(at: named)) }
+            file = found.path
+        } else if now.project.isAssembly {
+            return .failure("Say which part it is about, with `file`.\nThe files are: \(now.files.keys.filter { $0 != now.project.start }.sorted().joined(separator: ", ")).")
+        }
+        do {
+            let answer = try await page.answer(to: script, about: file, of: now)
+            return ToolResult(text: answer.isEmpty ? "The script ran and gave nothing. Return a value, or write it out." : answer)
+        } catch {
+            return .failure("\(message(for: error))\nThis is about the script. The model was not touched.")
         }
     }
 }

@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Every project by name, as a list of the system's: arrow keys go through it, and a right click says what can be done.
 struct MacSidebar: View {
-    private enum Place: Hashable { case projects, examples, project(UUID) }
+    private enum Place: Hashable { case projects, examples, artifacts, project(UUID) }
 
     @Environment(AppModel.self) private var app
     @AppStorage("projectOrder") private var order = ProjectOrder.changed
@@ -16,12 +16,13 @@ struct MacSidebar: View {
         List(selection: Binding(get: { here }, set: { if let place = $0 { go(to: place) } })) { // NATIVE
             if wanted.isEmpty {
                 Section {
-                    Label("Projects", systemImage: "square.grid.2x2").tag(Place.projects)
-                    Label("Examples", systemImage: "books.vertical").tag(Place.examples)
+                    Label("Projects", systemImage: "square.grid.2x2").systemWords(on: .rows).tag(Place.projects)
+                    Label("Examples", systemImage: "books.vertical").systemWords(on: .rows).tag(Place.examples)
+                    Label("Artifacts", systemImage: "doc.richtext").systemWords(on: .rows).tag(Place.artifacts)
                 }
                 let pinned = app.projects.filter(\.isPinned)
-                if !pinned.isEmpty { Section("Pinned") { ForEach(pinned, content: row) } }
-                Section("Recents") { ForEach(order.sorted(app.projects.filter { !$0.isPinned && kind.holds($0) }), content: row) }
+                if !pinned.isEmpty { Section { ForEach(pinned, content: row) } header: { heading("Pinned") } }
+                Section { ForEach(order.sorted(app.projects.filter { !$0.isPinned && kind.holds($0) }), content: row) } header: { heading("Recents") }
             } else {
                 ForEach(app.projects.named(wanted), content: row)
             }
@@ -31,11 +32,12 @@ struct MacSidebar: View {
         .toolbar {
             ToolbarItem { Button("New project", systemImage: "square.and.pencil") { app.perform(.newProject) }.help(tip(.newProject)) }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+        .safeAreaBar(edge: .bottom, spacing: 0) {
             Button { app.perform(.settings) } label: { AccountLabel().contentShape(.rect) }
                 .buttonStyle(.plain)
                 .padding(8)
                 .help(tip(.settings))
+                .overPaper()
         }
         .deletesProject($doomed)
         .onChange(of: app.asked, initial: true) {
@@ -48,7 +50,7 @@ struct MacSidebar: View {
 
     private var here: Place? {
         if let project = app.goal { return .project(project) }
-        return app.isAtProjects ? .projects : app.isAtExamples ? .examples : nil
+        return app.isAtProjects ? .projects : app.isAtExamples ? .examples : app.isAtArtifacts ? .artifacts : nil
     }
 
     private func go(to place: Place) {
@@ -56,9 +58,12 @@ struct MacSidebar: View {
         switch place {
         case .projects: app.perform(.projects)
         case .examples: app.perform(.examples)
+        case .artifacts: app.perform(.artifacts)
         case .project(let id): if let project = app.projects.first(where: { $0.id == id }) { app.choose(.project(project)) }
         }
     }
+
+    private func heading(_ words: String) -> some View { Text(words).systemWords(on: .rows, as: .detail) }
 
     private func row(_ project: Project) -> some View {
         let state = app.activity(in: project.id)?.words ?? (project.isPaused ? "Paused" : nil) ?? app.news(in: project.id)?.words
@@ -73,6 +78,7 @@ struct MacSidebar: View {
             Spacer(minLength: 0)
             if app.activity(in: project.id) != nil { ProgressView().controlSize(.mini).accessibilityHidden(true) }
         }
+        .systemWords(on: .rows)
         .tag(Place.project(project.id))
         .contextMenu {
             PinButton(project: project)

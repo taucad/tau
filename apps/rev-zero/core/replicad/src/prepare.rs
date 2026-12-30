@@ -13,6 +13,9 @@ use oxc::semantic::SemanticBuilder;
 use oxc::span::{GetSpan, SourceType, Span};
 use oxc::transformer::{TransformOptions, Transformer};
 
+use crate::params::Reader;
+use crate::terms::Said;
+
 /// A script that cannot run, and where the trouble starts.
 #[derive(Debug)]
 pub struct Fault {
@@ -156,6 +159,11 @@ impl Links<'_> {
         Ok(format!("__import({path:?})"))
     }
 
+    /// For names that have to be there. Using one that is not says so, where `undefined` says nothing.
+    fn names(from: &str) -> String {
+        format!("__import.names({from})")
+    }
+
     /// Keep a whole module under a name of ours.
     fn hold(&mut self, span: Span, from: &str) -> String {
         self.count += 1;
@@ -183,7 +191,7 @@ impl Links<'_> {
                         }
                     }
                 }
-                let named = if named.is_empty() { String::new() } else { format!("const {{{}}}={from};", named.join(",")) };
+                let named = if named.is_empty() { String::new() } else { format!("const {{{}}}={};", named.join(","), Self::names(&from)) };
                 let bare = if whole.is_empty() && named.is_empty() { format!("{from};") } else { String::new() };
                 self.edits.replace(it.span, whole + &named + &bare);
             }
@@ -206,7 +214,7 @@ impl Links<'_> {
             }
             Statement::ExportFromDeclaration(it) => {
                 let from = self.import(&it.source)?;
-                let name = self.hold(it.span, &from);
+                let name = self.hold(it.span, &Self::names(&from));
                 let of = |one: &ExportSpecifier<'_>| (text(&one.exported), format!("{name}[{:?}]", text(&one.local)));
                 self.exports.extend(it.specifiers.iter().map(of));
             }
@@ -254,6 +262,10 @@ pub struct Value {
     /// The `//` comment on the line above, and the one after it on its own line. Empty without one.
     pub above: String,
     pub beside: String,
+    /// The heading it stands under, `/* [Look] */`.
+    pub group: String,
+    /// What the function round it says: `mm(100, [80, 160])`.
+    pub said: Said,
 }
 
 /// The plain values in a module's `export const defaultParams = { … }`. A value that has to be worked
@@ -264,52 +276,34 @@ pub fn defaults(source: &str) -> Option<Vec<Value>> {
     if !parsed.diagnostics.is_empty() {
         return None;
     }
-    let exported = parsed.program.body.iter().filter_map(|statement| match statement {
-        Statement::ExportDeclaration(it) => match &it.declaration {
-            Declaration::VariableDeclaration(it) => Some(&it.declarations),
-            _ => None,
-        },
-        Statement::VariableDeclaration(it) => Some(&it.declarations),
-        _ => None,
-    });
-    let named = |it: &&VariableDeclarator<'_>| it.id.get_identifier_name().is_some_and(|name| name == "defaultParams");
-    let Some(found) = exported.flatten().find(named).and_then(|it| it.init.as_ref()) else { return Some(Vec::new()) };
-    let Expression::ObjectExpression(object) = found.get_inner_expression() else { return Some(Vec::new()) };
-    let properties = object.properties.iter().filter_map(|it| match it {
-        ObjectPropertyKind::ObjectProperty(it) => {
-            let (name, value) = (it.key.static_name()?.as_str()?.to_owned(), json(it.value.get_inner_expression())?);
-            let (from, to) = (it.span.start as usize, it.span.end as usize);
-            let after = source[to..].lines().next().unwrap_or_default().trim_start_matches([',', ' ', '\t']);
-            let mut before = source[..from].lines().rev();
-            // What comes before the property on its own line, unless it starts the line.
-            let own = if source[..from].ends_with('\n') { "" } else { before.next().unwrap_or_default() };
-            let above = before.next().filter(|_| own.trim().is_empty()).unwrap_or_default().trim_start();
-            let comment = |text: &str| text.strip_prefix("//").unwrap_or_default().trim().to_owned();
-            Some(Value { name, value, above: comment(above), beside: comment(after) })
+    let mut reader = Reader::new(&parsed.program);
+    let Some(object) = reader.object("defaultParams") else { return Some(Vec::new()) };
+    let mut found = Vec::new();
+    let mut group = String::new();
+    for property in &object.properties {
+        let ObjectPropertyKind::ObjectProperty(it) = property else { continue };
+        let (from, to) = (it.span.start as usize, it.span.end as usize);
+        let after = source[to..].lines().next().unwrap_or_default().trim_start_matches([',', ' ', '\t']);
+        let mut before = source[..from].lines().rev();
+        // What comes before the property on its own line, unless it starts the line.
+        let own = if source[..from].ends_with('\n') { "" } else { before.next().unwrap_or_default() };
+        let mut above = before.next().filter(|_| own.trim().is_empty()).unwrap_or_default().trim();
+        let mut description = "";
+        if let Some(text) = above.strip_prefix("//") {
+            description = text.trim();
+            above = before.next().unwrap_or_default().trim();
         }
-        _ => None,
-    });
-    Some(properties.collect())
-}
-
-fn json(value: &Expression<'_>) -> Option<String> {
-    match value {
-        Expression::NumericLiteral(it) => Some(it.value.to_string()),
-        Expression::BooleanLiteral(it) => Some(it.value.to_string()),
-        Expression::StringLiteral(it) => {
-            let text = it.value.as_str().filter(|text| !text.contains(char::is_control))?;
-            Some(format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\"")))
+        if let Some(heading) = above.strip_prefix("/*").and_then(|text| text.strip_suffix("*/")).map(str::trim)
+            && let Some(heading) = heading.strip_prefix('[').and_then(|text| text.strip_suffix(']'))
+        {
+            group = heading.trim().to_owned();
         }
-        Expression::UnaryExpression(it) if it.operator == UnaryOperator::UnaryNegation => match &it.argument {
-            Expression::NumericLiteral(it) => Some((-it.value).to_string()),
-            _ => None,
-        },
-        Expression::ArrayExpression(it) => {
-            let items: Option<Vec<_>> = it.elements.iter().map(|it| json(it.as_expression()?)).collect();
-            Some(format!("[{}]", items?.join(", ")))
-        }
-        _ => None,
+        let Some(name) = it.key.static_name().and_then(|name| name.as_str().map(str::to_owned)) else { continue };
+        let Some((value, said)) = reader.value(&name, &it.value, source) else { continue };
+        let beside = after.strip_prefix("//").unwrap_or_default().trim().to_owned();
+        found.push(Value { name, value, above: description.to_owned(), beside, group: group.clone(), said });
     }
+    Some(found)
 }
 
 /// A module, ready to run.

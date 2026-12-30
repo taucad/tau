@@ -11,8 +11,9 @@ use std::time::Instant;
 
 use crate::bulk::Bulk;
 use crate::circuit::Circuit;
+use crate::claims::{self, CheckedClaim, Claim};
 use crate::field::Fields;
-use crate::inspect::{self, Expectation, Inspection};
+use crate::inspect::{self, Depth, Expectation, Inspection};
 use crate::kernel::{self, Input, Kernel, Plan, Recipe, ShapeKey, Stop};
 use crate::listing::{self, ListedPart, Look};
 use crate::materials::Material;
@@ -27,7 +28,9 @@ use crate::saved::{Saved, build_key};
 use crate::source::{self, Parameter, ParameterOverride};
 use crate::store::{Kind, Store};
 use crate::usd::{self, Usd};
+use crate::second::SecondOpinion;
 use crate::weigh::{self, Weighing};
+use crate::values::ModelFacts;
 
 /// Placed parts before a model is refused, so a runaway loop cannot fill the draw list.
 pub(crate) const MAXIMUM_PARTS: usize = 20_000;
@@ -36,7 +39,7 @@ const STACK_BYTES: usize = 64 << 20;
 /// Builds a mesh stays resident after its last use, so scrubbing back is instant.
 const MESH_LIFETIME: u64 = 8;
 /// The file a project starts in.
-const ENTRY: &str = "main.scad";
+pub(crate) const ENTRY: &str = "main.scad";
 
 #[derive(uniffi::Error, thiserror::Error, Clone, Debug, PartialEq)]
 pub enum EngineError {
@@ -71,6 +74,8 @@ pub struct Instance {
     pub color: Option<Vec<f32>>,
     pub finish: Finish,
     pub mode: DisplayMode,
+    /// What it is made of, as an id of the materials table. `None` when nobody has said, or for one that is not in it.
+    pub material: Option<String>,
     /// The thing it is of, as [`crate::SceneItem::item`] names it. `None` for the project's own model.
     pub beside: Option<String>,
     /// Byte range of the statement that made the part.
@@ -174,6 +179,8 @@ pub enum ExportFormat {
     Dxf,
     /// Apple's viewers, AR and any OpenUSD program. Keeps parts, names, materials and physics.
     Usdz,
+    /// How the model moves, bends and touches, for MuJoCo and whatever else reads its files.
+    Mjcf,
 }
 
 /// One coloured region of a built shape. Its mesh is in `State::meshes` or with the host.
@@ -410,6 +417,7 @@ impl State {
                     color: color.map(Vec::from),
                     finish: part.finish,
                     mode,
+                    material: part.made_of.as_ref().and_then(|made_of| made_of.id).map(str::to_owned),
                     beside: None,
                     source_start: part.span.map(|s| s.0),
                     source_end: part.span.map(|s| s.1),
@@ -470,7 +478,7 @@ pub(crate) fn planner() -> Planner {
         Box::new(Fields),
         Box::new(Usd),
         #[cfg(feature = "replicad")]
-        Box::new(crate::replicad::Replicad::default()),
+        Box::new(crate::exact::Exact::default()),
     ])
 }
 
@@ -568,6 +576,18 @@ impl Engine {
             self.planner.kernel(&project.entry)?.controls(&input)
         })
         .ok()
+    }
+
+    /// What the model says of itself besides its values: amounts it works out, rules, and how far these let each value go.
+    /// Empty when the text cannot be read, or says nothing.
+    pub fn facts(&self, source: String, overrides: Vec<ParameterOverride>) -> ModelFacts {
+        let project = self.snapshot(&source);
+        on_deep_stack(|| {
+            let files = Recorder::new(&(Arc::new(project.files) as Arc<dyn Files>));
+            let input = Input { path: &project.entry, files: &files, overrides: &overrides, planner: &self.planner };
+            self.planner.kernel(&project.entry)?.facts(&input)
+        })
+        .unwrap_or_default()
     }
 
     /// Build the model, reusing every part whose shape did not change. `held`
@@ -684,16 +704,18 @@ impl Engine {
         files.read(&path).map(|bytes| bytes.to_vec())
     }
 
-    /// Measure the model as it would be exported and report what looks wrong. Never part of a
-    /// build: it fuses every part, which dragging a slider must not wait for. With a `design` it also says what would
-    /// go wrong when the model is made that way.
+    /// Measure the model and report what looks wrong. It costs about as much as what changed since the last time.
+    /// `joined` also says how much material it is, and what would go wrong when it is made by the `design`: that can take as
+    /// long as an export, so ask for it once, at the end.
     pub fn inspect(
         &self,
         source: String,
         overrides: Vec<ParameterOverride>,
         expected: Option<Expectation>,
         design: Option<Design>,
+        joined: bool,
     ) -> Result<Inspection, EngineError> {
+        let depth = if joined { Depth::Full(design) } else { Depth::Quick };
         let project = self.snapshot(&source);
         on_deep_stack(|| {
             self.stop.check()?;
@@ -701,9 +723,28 @@ impl Engine {
             let input =
                 Input { path: &project.entry, files: &files, overrides: &overrides, planner: &self.planner };
             let measured =
-                self.planner.kernel(&project.entry)?.measure(&input, inspect::MAXIMUM_TRIANGLES, &self.stop);
+                self.planner.kernel(&project.entry)?.measure(&input, depth, &self.stop);
             self.planner.trim(self.cache_bytes.saturating_sub(self.lock().trim()));
-            Ok(inspect::inspect(measured?, expected.as_ref(), design))
+            Ok(inspect::inspect(measured?, expected.as_ref()))
+        })
+    }
+
+    /// Prove or refuse claims about the model: with the sliders as they are, or, with `everywhere`, for every position of
+    /// all of them. A claim that is refused comes with a place where it is false.
+    pub fn check_claims(
+        &self,
+        source: String,
+        overrides: Vec<ParameterOverride>,
+        claims: Vec<Claim>,
+        everywhere: bool,
+    ) -> Result<Vec<CheckedClaim>, EngineError> {
+        let project = self.snapshot(&source);
+        on_deep_stack(|| {
+            self.stop.check()?;
+            let files = Recorder::new(&(Arc::new(project.files) as Arc<dyn Files>));
+            let input =
+                Input { path: &project.entry, files: &files, overrides: &overrides, planner: &self.planner };
+            claims::of_model(&input, &claims, everywhere, &self.stop)
         })
     }
 
@@ -722,6 +763,19 @@ impl Engine {
         })
     }
 
+    /// The volumes of the parts by two kernels ([`SecondOpinion`]). Never part of a build.
+    pub fn second_opinion(&self, source: String, overrides: Vec<ParameterOverride>) -> Result<SecondOpinion, EngineError> {
+        let project = self.snapshot(&source);
+        on_deep_stack(|| {
+            let files = Recorder::new(&(Arc::new(project.files) as Arc<dyn Files>));
+            let input =
+                Input { path: &project.entry, files: &files, overrides: &overrides, planner: &self.planner };
+            let made = self.planner.kernel(&project.entry)?.second_opinion(&input, &self.stop);
+            self.planner.trim(self.cache_bytes.saturating_sub(self.lock().trim()));
+            made
+        })
+    }
+
     /// One watertight file of the whole model, fused.
     pub fn export(
         &self,
@@ -732,8 +786,10 @@ impl Engine {
         let project = self.snapshot(&source);
         on_deep_stack(|| {
             let files: Arc<dyn Files> = Arc::new(project.files);
-            if format == ExportFormat::Usdz {
-                return usd::package(&self.planner, &files, &project.entry, &overrides, &self.stop);
+            match format {
+                ExportFormat::Usdz => return usd::package(&self.planner, &files, &project.entry, &overrides, &self.stop),
+                ExportFormat::Mjcf => return usd::simulated(&self.planner, &files, &project.entry, &overrides, &self.stop),
+                _ => {}
             }
             let files = Recorder::new(&files);
             let input =

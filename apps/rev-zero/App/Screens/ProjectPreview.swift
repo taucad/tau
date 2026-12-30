@@ -81,7 +81,8 @@ struct StillPicture: View {
         if app.document?.id == project, app.document?.isMain == true, let scene = app.document?.scene, let now = await app.renderer?.still(of: scene, size: 512) {
             return now
         }
-        return await Stills.image(in: app.store.thumbnail(of: project))
+        guard let still = app.still(of: piece) else { return nil }
+        return await Stills.image(in: still.file)
     }
 }
 
@@ -198,7 +199,7 @@ private struct PicksUp: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .contextMenu {
+            .holdMenu {
                 if isEnabled, let shown = app.piece(piece) {
                     Button("Open", systemImage: "arrow.up.forward.square") { app.choose(shown) }
                     if case .project(let project) = shown {

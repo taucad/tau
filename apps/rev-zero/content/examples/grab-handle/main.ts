@@ -1,24 +1,34 @@
 // A grab handle: a round bar swept along a bent path, blended into its two feet.
 import { draw, drawCircle, makeCylinder } from 'replicad';
+import { mm, solve } from '@taucad/params';
+
+const thick = 7;
 
 export const defaultParams = {
   // Distance between the screws
-  length: 160, // [90:1:300]
-  // Room for the hand
-  reach: 45, // [30:1:80]
+  length: mm(160, [90, 300], { step: 1 }),
+  // Height of the bar over the surface, to its middle
+  reach: mm(45, [30, 80]),
   // Thickness of the bar
-  bar: 14, // [8:0.5:22]
+  bar: mm(14, [8, 22], { step: 0.5 }),
   // Radius of the bends
-  bend: 20, // [12:1:28]
+  bend: mm(20, [12, 28], { step: 1 }),
   // Width of the feet
-  foot: 34, // [28:1:50]
+  foot: mm(34, [28, 50], { step: 1 }),
   // Blend between the bar and the feet
-  blend: 3, // [0.5:0.5:5]
+  blend: mm(3, [0.5, 5], { step: 0.5 }),
 };
+
+export const facts = (p = defaultParams) => ({
+  // A thicker bar stands higher, so that the hand still fits.
+  'Room for the hand': solve(p.reach, p.reach - p.bar / 2, mm(38, [25, 70])),
+  'Whole length': p.length + p.foot,
+  'The blend stays on the foot': p.blend <= (p.foot - p.bar) / 4 - 0.3,
+  'The bends end above the feet': p.bend <= p.reach - thick - p.blend - 1,
+});
 
 export default function main(p = defaultParams) {
   const half = p.length / 2;
-  const thick = 7;
   // The bends, the blends and the feet all need their own room.
   const blend = Math.min(p.blend, (p.foot - p.bar) / 4 - 0.3);
   const bend = Math.min(p.bend, p.reach - thick - blend - 1);

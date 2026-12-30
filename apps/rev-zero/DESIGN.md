@@ -159,6 +159,8 @@ The reasons are rules that hold everywhere, and each is proved for every surface
 | A detail differs from its words in size and in colour      | At the smallest setting the system draws both sizes alike, and the colour still tells them apart |
 | Words are never as small as a mark, and never faint        | 11 points and the faint tone are for arrows, which repeat what the row says                      |
 
+On a Mac the graph and its sizes are the same. The system's own text styles are a third smaller there and do not grow with a setting, so the app draws the sizes of the core's table, and the lists and forms of the system take theirs from it too (`systemWords` on a row, `footnote` under a group). The text also follows the window: a step smaller where that is narrower than 1000 points, and a step larger from 1800 (`setting_in_window`, proved with the rest).
+
 Four tones are enough. Whether they can be read on the canvas, a card and both bubbles, on light and dark, is checked when the core is compiled, so a colour that fails does not build:
 
 | Tone    | What                                                           | Contrast at least | With Increase Contrast |
@@ -218,9 +220,10 @@ In Rev0:
 - What changes in a panel changes in the model at the same moment, and in the room.
 - What closes a sheet or a panel is a cross at its top left, everywhere (D233). A sheet gets it from `.closes`, and a panel beside the model from `PanelHeader`. `scripts/lint.sh` refuses one drawn by hand. A row at the bottom, such as the search, still ends with its way out.
 - What acts on everything in a panel is a button at its top right, such as "Reset all" for the parameters. It is pale while there is nothing to do, and asks first if something would be lost.
+- A size stands with its unit, `80 mm` or `60°`, when the model says what it counts, and bare when it does not. A person may type any unit of the same kind. What cannot be meant stays in the field with the reason under it, and nothing changes (D472).
 - Touching a part in the model marks its row in the list, and touching the row selects it too. The parts of an assembly each turn beside their name, as the projects do in their list.
 - "Turn on gravity" is in the menu under the name, and in the menu bar of a Mac and an iPad. It never stands on the model's own screen, because it is wanted now and then and not all the time. While it is on, Start over, Put back and Keep stand over the bar, one finger on a part pulls it with the force beside the finger, and one finger anywhere else turns the model. They give way to "Show whole model" and to a question (D335).
-- "Check it" stands over the bar, and with a result on the model a finger reads a value and selects nothing. The scale stands over the row, with its unit, and says how many times larger bending is drawn. Results opens every number with its limit and what was assumed. No result says "safe" (D373 to D376).
+- "Check it" is in the menu under the project's name. With a result on the model a finger reads a value and selects nothing. The scale stands over the row, with its unit, and says how many times larger bending is drawn. Results opens every number with its limit and what was assumed. No result says "safe" (D373 to D376). What the assistant sees of a simulation stands in its step as it is taken, with a few words under each picture (D415).
 - A tap on a part in the list shows it alone, as large as fits, and "Show whole model" leads back, as does a second tap on the row. While a panel is open that is a small button at its top right. When the panel closes it grows into one with words over the bar, and it shrinks back when a panel opens. The rest fades and nothing jumps. A tap in the model only selects.
 - A tap in the model selects as the finger leaves, and never waits to see if a second one follows. Two taps show the whole model and leave what was selected before.
 - A part that is there several times is one row with its number at the end, as in "Bolt × 8". A tap shows all of them, and the arrow beside the number lists each. A new list of things that repeat does the same.
@@ -244,8 +247,9 @@ In Rev0:
 - Between the two rows there is only the model. Nothing is stacked below the top row or above the bottom one: no hint, no second row of buttons, no card. The one exception is the way back from a part shown alone (`WholeModelButton`), because without it the rest of the model would seem lost.
 - What a row holds follows what is going on. Over the drawn model the top row has the name and what was done, in the room the size and "Place again". Over a conversation, which covers the model, it has the name and one button for all sessions, with a dot when one waits for the person. Undo, redo and the room come back with the model. The bottom row has the composer, and in its place what is heard, what is being done, what the assistant answered or what went wrong.
 - The title of a page in a project is a pill in the middle of the top row (`titlePill`), as high as the buttons: the project's name over the model, over the conversation and in the room, a session's name, and "Threads" (D252). No page writes its title large over its content. A sheet and a panel are not pages, and have plain words.
+- A button on glass that opens a menu is a `MenuButton` with `.glass(in:)` on the outside. The system cuts a picture of the button when the menu closes, and glass in it would lose its edge (D579). What a long hold opens a menu on takes `.holdMenu`.
 - What does not fit goes into the title's menu (`ProjectTitle`). The buttons that stay are those that are pressed often, and the way out.
-- Words in a row are two lines at most, and a tap shows all of them. For a problem that is the conversation, never an alert: there a card over the bar has the whole sentence and the buttons that put it right (`RemedyCard`, D545). A page without a conversation shows the same card at once.
+- Words in a row are two lines at most, and a tap shows all of them. For a problem that is the conversation, never an alert: there a card over the bar has the whole sentence and the buttons that put it right (`RemedyCard`, D545). A page without a conversation shows the same card at once. While credit is coming in it says how far that is, and it says with a tick when there is enough (D581).
 
 ### The name
 
@@ -266,7 +270,7 @@ In Rev0:
 ### Projects
 
 - The app starts on a page with every project as a picture, pinned ones first. Before the first project it starts at a new one.
-- One list, by name, each with its model turning beside it: pinned ones first, then the latest, with "View all" for the rest. "Projects" at its top leads back to the page, and "Examples" to that of the examples.
+- One list, by name, each with its model turning beside it: pinned ones first, then the latest, with "View all" for the rest. "Projects" at its top leads back to the page, "Examples" to that of the examples, and "Artifacts" to everything that was written down in any project.
 - At the top right of the page are the search and the choice of what is shown, in one capsule. The search puts its field where the bar to ask in was, above the keyboard, and looks through every project whatever is left out otherwise. The choice says which projects are shown and how they are sorted, and its symbol is filled while some are left out.
 - "Select projects" in the same menu marks several, to pin or delete them at once. The row at the bottom then holds what can be done to them, and the way back.
 - A long hold on a project, in the list or on the page, picks its picture up and shows it on a card with what can be done to it. A tap on the card opens the project, and a touch beside it puts the picture back.

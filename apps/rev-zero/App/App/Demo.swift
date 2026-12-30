@@ -76,13 +76,128 @@ enum Demo {
             var picture: UUID?
             if let direction, let data = await closeUp(in: app, from: direction) { picture = await app.store.keep(picture: data, of: project) }
             log.begin(words, call: words)
-            log.finish(call: words, as: words, failed: false, picture: picture)
+            log.finish(call: words, as: words, picture: picture)
         }
         await add(AgentTool.readModel.done)
         for direction in [ViewDirection.front, .corner, .top] { await add(AgentTool.lookAtModel.done, direction) }
         await add(AgentTool.setParameters.done)
         await add(AgentTool.lookAtModel.done, .right)
         return isOver ? log.closed : log
+    }
+
+    /// Claims about a block with a bore and a loose pin, asked as the assistant asks them: some that hold, a shaft that is too thick, and one that
+    /// cannot be answered. The person reads them in the drawer of its work.
+    private static func claims(in app: AppModel) async throws {
+        try await app.create(named: "Bearing block")
+        guard let document = app.document else { return }
+        document.write(block)
+        await document.settled()
+        func bar(_ name: String, _ diameter: String) -> JSONValue {
+            ["name": .string(name), "material": "none", "shape": "bar", "from": ["0", "-20", "high / 2"], "to": ["0", "20", "high / 2"], "diameter": .string(diameter)]
+        }
+        let input: JSONValue = ["claims": [
+            bar("The 20 mm shaft goes through with a little play", "bore - 0.1"),
+            bar("A 20.5 mm shaft goes through", "20.5"),
+            ["name": "There is a wall of 3 mm all round the bore", "material": "full", "shape": "ring", "from": ["0", "-6", "high / 2"], "to": ["0", "6", "high / 2"], "diameter": "bore + 6", "hole": "bore + 0.1"],
+            ["name": "It fits a printer of 180 mm", "material": "all_within", "shape": "box", "from": ["-90", "-90", "0"], "to": ["90", "90", "180"]],
+            ["name": "The pin turns freely in its hole", "material": "apart", "parts": ["block", "pin"], "gap": "play - 0.02"],
+            bar("The axle goes through", "axle"),
+        ]]
+        var work = TurnWork(base: document.revision)
+        let call = ToolCall(id: "demo", name: AgentTool.checkClaims.rawValue, input: input)
+        var log = WorkLog(start: .now.addingTimeInterval(-14))
+        log.begin(AgentTool.readModel.done, call: "read")
+        log.finish(call: "read", as: AgentTool.readModel.done)
+        log.begin(AgentTool.checkClaims.progress, AgentTool.checkClaims.detail(of: input), call: call.id)
+        let result = await app.run(call, work: &work, in: app.agent)
+        let end = result.end(of: .checkClaims)
+        log.finish(call: call.id, as: end.words, end.how, detail: result.told?.words)
+        for line in result.text.split(separator: "\n") { print("claims: \(line)") } // lint: allow read by CI
+        app.panel = .conversation
+        try await Task.sleep(for: .seconds(1))
+        app.drawer = .work(log.closed ?? log)
+        try await Task.sleep(for: .seconds(2))
+    }
+
+    private static let block = """
+    bore = 20; // [16:0.5:24]
+    thick = 12; // [8:1:16]
+    play = 0.2; // [0.1:0.05:0.5]
+    /* [Hidden] */
+    high = bore + 16;
+    $fn = 96;
+    module block() difference() {
+      translate([-40, -thick / 2, 0]) cube([80, thick, high]);
+      translate([0, 0, high / 2]) rotate([90, 0, 0]) cylinder(d = bore, h = 2 * thick, center = true);
+      translate([28, 0, -1]) cylinder(d = 6 + 2 * play, h = high + 2);
+    }
+    module pin() translate([28, 0, 0]) cylinder(d = 6, h = high + 10);
+    block();
+    pin();
+    """
+
+    /// The assistant writes what does not build, asks its model something, and corrects what it wrote. The model is there all
+    /// the time, and the step that failed says why.
+    private static func refuse(in app: AppModel) async throws {
+        guard let document = app.document else { return }
+        await document.settled()
+        var work = TurnWork(base: document.revision), log = WorkLog(start: .now.addingTimeInterval(-40))
+        func call(_ tool: AgentTool, _ input: JSONValue) async -> ToolResult {
+            log.begin(tool.progress, tool.detail(of: input), isCode: tool.showsCode, call: tool.rawValue)
+            let result = await app.run(ToolCall(id: tool.rawValue, name: tool.rawValue, input: input), work: &work, in: app.agent)
+            let end = result.end(of: tool)
+            log.finish(call: tool.rawValue, as: end.words, end.how)
+            return result
+        }
+        func says(_ what: String, _ isSo: Bool) { print("steps: \(what): \(isSo)") } // lint: allow read by CI
+        _ = await call(.readModel, [:])
+        let (version, source) = (document.version, document.source)
+        let expect: JSONValue = ["size": [120, 80, 80], "bodies": 1, "look": "The pen cup on its tray."]
+        let broken = await call(.editModel, ["edits": [["find": "module pen_cup() {", "replace": "rim = 3;\nmodule pen_cup() {{"]], "expect": expect])
+        await document.settled()
+        says("what does not build is refused, and the model stays", broken.failed && document.version == version && document.source == source && document.failure == nil)
+        let check = await app.check(&work, of: document)
+        says("the turn does not end quietly on it", check.verdict == .doubtful)
+        let asked = await call(.askModel, ["about": "How wide the cup is inside", "script": "echo(inside = cup_width - wall * 2);"])
+        says("a question has an answer, and the model stays", asked.text == "inside = 59.2" && document.version == version)
+        _ = await call(.askModel, ["about": "How thick the rim is", "script": "echo("])
+        let hardware = await call(.readModel, ["file": "workshop/hardware.ts"])
+        says("a file that every project has can be read", !hardware.failed && hardware.text.contains("screwHole"))
+        let mended = await call(.editModel, ["edits": [["find": "module pen_cup() {{", "replace": "module pen_cup() {"]], "expect": expect])
+        await document.settled()
+        says("a correction goes on from the draft and lands", !mended.failed && document.source.contains("rim = 3;") && document.failure == nil)
+        try await comeBack(to: document, in: app, says: says)
+        app.panel = .conversation
+        try await Task.sleep(for: .seconds(1))
+        if let log = log.closed { app.drawer = .work(log) }
+        try await Task.sleep(for: .seconds(2))
+    }
+
+    /// The project is closed while one of its agents is at work, and opened again. It goes on with what it had read, and what
+    /// somebody has changed meanwhile it has to read first.
+    private static func comeBack(to former: ModelDocument, in app: AppModel, says: (String, Bool) -> Void) async throws {
+        guard let read = await former.page(in: former.view)?.now else { return }
+        var work = TurnWork(base: 0, seen: [:])
+        work.saw(read)
+        guard let known = work.known(in: read) else { return says("what an agent had read is kept", false) }
+        let kept = try JSONDecoder().decode(Known.self, from: JSONEncoder().encode(known))
+        await app.close()
+        try await app.open(former.project)
+        guard let document = app.document, document !== former else { return says("the project is open again", false) }
+        await document.settled()
+        func edit(_ find: String, _ replace: String) async -> ToolResult {
+            var work = TurnWork(base: 0, isBrief: true, seen: [:])
+            (work.view, work.author) = (document.view, SceneAuthor(name: "Rim", request: UUID(), number: 1))
+            work.wakes(knowing: kept)
+            let input: JSONValue = ["edits": [["find": .string(find), "replace": .string(replace)]], "expect": ["size": [120, 80, 80], "bodies": 1, "look": "The cup."]]
+            return await app.run(ToolCall(id: "edit", name: AgentTool.editModel.rawValue, input: input), work: &work, in: app.agent)
+        }
+        let first = await edit("rim = 3;", "rim = 4;")
+        await document.settled()
+        says("after the project was closed an agent goes on where it was", !first.failed && document.source.contains("rim = 4;"))
+        let second = await edit("rim = 4;", "rim = 5;")
+        await document.settled()
+        says("what was changed meanwhile it has to read first", second.failed && document.source.contains("rim = 4;"))
     }
 
     /// The pictures of the work in their rows, then as large as the screen, and one that was drawn on in the next message.
@@ -92,7 +207,7 @@ enum Demo {
         try await Task.sleep(for: .seconds(1))
         app.drawer = .work(log)
         try await Task.sleep(for: .seconds(2))
-        let files = log.looks.compactMap(\.picture).map { app.store.seenPicture($0, of: project) }
+        let files = log.looks.map { app.store.seenPicture($0.name, of: project) }
         print("pictures: rows of \(log.steps.indices.map { log.looks(under: $0).count }.filter { $0 > 0 }), kept \(await app.store.there(files).count)") // lint: allow read by CI
         guard view != "pictures" else { return }
         await app.show(files, from: files[1])
@@ -269,6 +384,15 @@ enum Demo {
                 if view == "arm-broken" { try await breakOff(in: app) }
                 return print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
             }
+            if view == "handle-parameters", let example = Example.with(id: "grab-handle") {
+                try await app.open(example)
+                await app.document?.settled()
+                // The bar stands where a rule stops it, and the bends have no room any more.
+                _ = app.document?.set(["bar": "20.5", "Room for the hand": "25", "bend": "28"])
+                await app.document?.settled()
+                _ = await app.go(to: .parameters)
+                return print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
+            }
             if view.hasPrefix("trial") { return try await DemoTrial.run(view, in: app) }
             if view.hasPrefix("analysis") { return try await DemoCheck.run(view, in: app) }
             if view.hasPrefix("device-models") { return try await showDeviceModels(in: app) }
@@ -301,6 +425,7 @@ enum Demo {
             if view.hasPrefix("questions-") { return try await DemoTeam.showQuestions(view, in: app) }
             if view.hasPrefix("threads-") { return try await DemoTeam.show(view, in: app) }
             if ["projects", "sidebar", "preview", "tapped", "list-tapped", "turning", "leaving"].contains(where: view.hasPrefix) { try await fillList(in: app) }
+            if DemoPreviews.views.contains(view) { return try await DemoPreviews.run(view, in: app) }
             if view == "room-check" { return try await standInRoom(in: app) }
             if ["room", "room-bright", "room-entering", "room-left"].contains(view), let example = Example.with(id: "robot-arm") {
                 try await app.open(example)
@@ -446,6 +571,7 @@ enum Demo {
                 app.showReply()
                 try await Task.sleep(for: .seconds(2))
             case "pictures", "pictures-shown", "pictures-marked": try await lookThrough(in: app)
+            case "claims": try await claims(in: app)
             case "talk", "talk-working": try await talk(in: app)
             case "working", "working-conversation", "working-list", "working-parameters":
                 app.agent.send("Round every edge that a hand touches")
@@ -474,9 +600,11 @@ enum Demo {
                 present(UIHostingController(rootView: Specimen(surfaces: view == "styles" ? [.bar, .rows] : [.talk, .page])))
                 Specimen.measure()
             case "follow": try await followUp(in: app)
+            case "steps-refused": try await refuse(in: app)
             case "quick": try await change(in: app)
             case "away": try await goAway(in: app)
             case "paused": try await pause(in: app)
+            case "title-menu": try await DemoHold.closeTitleMenu()
             case "command": try await command(in: app)
             case "settings", "settings-usage", "settings-assistant", "settings-models", "settings-account", "settings-privacy", "settings-about", "settings-notifications", "settings-flags", "settings-signatures", "settings-github", "settings-github-new", "settings-github-models":
                 await app.close()
@@ -534,7 +662,7 @@ enum Demo {
                 print("link: \(named?.host == .tau && named?.repository == TauPlace.id(of: document.project) ? "names the project" : "none")") // lint: allow read by CI
                 app.projectInSettings = app.project(document.id)
                 try await Task.sleep(for: .seconds(2))
-            case "reports", "report", "report-shared": try await DemoReports.show(view, in: app)
+            case "reports", "report", "report-shared", "artifacts", "artifacts-other": try await DemoReports.show(view, in: app)
             case "project-debug":
                 app.projectInSettings = app.document?.project
                 try await Task.sleep(for: .seconds(1))
@@ -565,6 +693,8 @@ enum Demo {
                     prepared = Composer()
                     try await Task.sleep(for: .seconds(2))
                 }
+            case "no-credit-coming", "no-credit-short", "no-credit-added", "no-credit-enough":
+                try await topUp(view, in: app)
             case "refused":
                 app.agent.send("Make a silencer for my rifle")
                 await app.agent.finished()
@@ -607,7 +737,10 @@ enum Demo {
         guard let document = app.document else { return }
         func said(_ text: String, _ values: [String: String]) async {
             document.say(ChatEntry(role: .person, text: text))
-            _ = document.set(values, by: document.newestRequest.map { SceneAuthor(name: SceneAuthor.assistant, request: $0) })
+            guard let page = await document.page(in: document.view) else { return }
+            let now = await page.read()
+            guard let change = now.change(overrides: now.project.overrides.merging(values) { $1 }) else { return }
+            _ = await page.write(change, at: now.version, by: document.newestRequest.map { SceneAuthor(name: SceneAuthor.assistant, request: $0) })
             await document.settled()
         }
         await said("Make the cup taller", ["cup_height": "110"])
@@ -1817,6 +1950,7 @@ enum Demo {
 
     /// Tau's books in the form Tau sends them, for the pages that show them. Nobody is signed in here.
     static func answer(to path: String, _ query: [String: String]) -> JSONValue? {
+        if path == "v1/billing/credits", let balance { return ["balance": ["eligibleAvailableCreditAtoms": .string("\(balance)"), "debtCreditAtoms": "0"]] }
         if view?.hasPrefix("settings-github") == true || view == "repository" || view == "link-private" { return gitHub(path, query) }
         guard ["settings-usage", "project-usage", "threads-usage", "threads-usage-list"].contains(view) else { return nil }
         func model(_ id: String, _ name: String, _ atoms: String) -> JSONValue {
@@ -1909,6 +2043,40 @@ enum Demo {
             return ["totalCount": 1, "repositories": [repository(21, "bench-fixtures", of: "north-workshop", "Clamps and jigs", access: "read")]]
         default: return nil
         }
+    }
+
+    /// What a request sets aside, and what the account has, in the demonstrations of a request that was refused.
+    static let price: Int64 = 1_200_000
+    private static var balance: Int64?
+
+    /// Credit comes in after a request was refused: from the web, or bought here. The simulator has no store, so Apple's part
+    /// is only said. The balance is read, and the state found, as always.
+    private static func topUp(_ view: String, in app: AppModel) async throws {
+        func reach(_ wanted: TopUp) async throws {
+            for _ in 0..<120 where app.credit.topUp != wanted { try await Task.sleep(for: .milliseconds(100)) }
+            print("top-up: \(app.credit.topUp), \(app.agent.trouble.map { "\(remedy(trouble: $0).first.map { "\($0)" } ?? "nothing")" } ?? "no trouble") first") // lint: allow read by CI
+        }
+        balance = 0
+        try await play("Make the cup taller", in: app)
+        // Also a request that was refused before the app was closed.
+        guard let document = app.agent.document else { return }
+        await app.agent.leave()
+        await app.agent.meet(document)
+        try await reach(.missing)
+        if view == "no-credit-enough" {
+            // From the web, with the conversation closed and the refusal put away.
+            app.panel = nil
+            balance = 5_400_000
+            return try await reach(.enough)
+        }
+        app.showReply()
+        app.credit.pretend(paid: true)
+        try await reach(.coming)
+        if view == "no-credit-coming" { return }
+        let isShort = view == "no-credit-short"
+        balance = isShort ? 600_000 : 5_400_000
+        app.credit.pretend(paid: false, added: isShort ? 600_000 : 5_000_000)
+        try await reach(isShort ? .short : .enough)
     }
 
     /// What the App Store would offer. The simulator has no products.
@@ -2074,16 +2242,16 @@ enum Demo {
     static let name = "Desk tidy"
     static let source = """
     /* [Cup] */
-    // How tall the pen cup is
+    // How tall the pen cup is (mm)
     cup_height = 80; // [40:1:140]
-    // Across the outside of the cup
+    // Across the outside of the cup (mm)
     cup_width = 64; // [40:1:100]
     /* [Tray] */
-    // Length of the tray
+    // Length of the tray (mm)
     tray_length = 120; // [80:1:200]
     // Show the divider
     divider = true;
-    // Wall thickness everywhere
+    // Wall thickness everywhere (mm)
     wall = 2.4; // [1.2:0.2:5]
     /* [Hidden] */
     $fn = 72;

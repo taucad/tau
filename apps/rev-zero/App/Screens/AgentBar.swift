@@ -198,7 +198,7 @@ struct AgentBar: View {
             if source == .photos { Color.clear.frame(height: PhotoDrawer.low(in: window)) }
         }
         .animation(Theme.quick, value: source)
-        .animation(Theme.quick, value: remedy?.words)
+        .animation(Theme.quick, value: remedy?.headline)
         .onChange(of: source) { old, new in
             if new == .photos {
                 withAnimation(Theme.quick) { app.photoTray = tray }
@@ -234,7 +234,7 @@ struct AgentBar: View {
             }
             #endif
             // All of the question has to be read, and two lines would cut it.
-            .alert(PermissionError.question, isPresented: Binding(get: { isMain && app.agent.needsPermission }, set: { _ in })) { // NATIVE
+            .alert(consentQuestion(), isPresented: Binding(get: { isMain && app.agent.needsPermission }, set: { _ in })) { // NATIVE
                 Button("Not now", role: .cancel) { app.agent.putAway() }
                 if let model = app.agent.standIn {
                     Button("Ask \(app.models.name(of: model)) on this \(ThisDevice.name)") { app.agent.askHere() }
@@ -260,11 +260,7 @@ struct AgentBar: View {
     }
 
     /// What a yes to the question means.
-    private var permission: String {
-        let voice = app.conversation.isAvailable ? [Sending.voice] : []
-        let parts: [String] = [Sending.request(to: app.agent.recipients)] + voice + ["You can change this in Settings, under Privacy."]
-        return parts.joined(separator: "\n\n")
-    }
+    private var permission: String { consentWords(companies: app.agent.recipients, talks: app.conversation.isAvailable) }
 
     /// The screen's own buttons that the row has room for now.
     private var buttons: [Action] {
@@ -293,14 +289,14 @@ struct AgentBar: View {
         if let problem = app.dictation.problem(for: recipient?.id) { return .told(problem) }
         if isMain, let problem = app.conversation.problem {
             guard app.conversation.needsCredit else { return .told(problem) }
-            return Matter(words: problem, trouble: Trouble(cause: .noCredit, waits: false, isShared: false, isCleared: app.credit.added != nil, hasOther: false))
+            return Matter(words: problem, trouble: Trouble(cause: .noCredit, waits: false, isShared: false, isCleared: app.credit.topUp == .enough, isComing: app.credit.topUp == .coming, hasOther: false), topUp: TopUpWords(app.credit))
         }
         // Beside the model the assistant's own bar says what stopped them all.
         guard isMain || !isPanelBeside else { return nil }
         if let matter = Matter.agent(of: app) { return matter }
         // The rest is about a request that is over.
         guard isMain, !app.agent.isWorking, let failure = app.document?.failure, failure != seenFailure else { return nil }
-        return Matter(words: failure, trouble: Trouble(cause: .notBuilt, waits: false, isShared: false, isCleared: false, hasOther: false))
+        return Matter(words: failure, trouble: Trouble(cause: .notBuilt, waits: false, isShared: false, isCleared: false, isComing: false, hasOther: false))
     }
 
     /// In the conversation, or where there is none yet, all of it stands over the bar.
@@ -313,7 +309,7 @@ struct AgentBar: View {
     private var note: AgentNote.Content? {
         if app.agent.needsPermission || remedy != nil { return nil }
         if let matter, place == .here || !matter.isRead {
-            return .init(text: matter.isPause ? "Paused" : matter.words, matter: matter) {
+            return .init(text: matter.headline, matter: matter) {
                 isTyping = false
                 if place == .conversation { app.showReply() }
             }
@@ -330,6 +326,7 @@ struct AgentBar: View {
         guard isMain || !hasSaid else { return }
         if isMain {
             app.agent.dismissObjection()
+            if app.conversation.needsCredit, !app.agent.needsCredit { app.credit.settled() }
             app.conversation.problem = nil
         }
         guard !app.agent.isWorking else { return }
@@ -513,7 +510,7 @@ struct AgentBar: View {
 
     /// The system's menu at the button, on every screen (`opens_as`).
     private var addMenu: some View {
-        Menu { // NATIVE
+        MenuButton {
             // In the room the camera is already at work, and what it sees is the picture.
             if app.roomPicture != nil {
                 Button("What you see now", systemImage: "camera.viewfinder", action: takeRoom).disabled(room == 0)
@@ -836,7 +833,7 @@ struct AgentNote: View {
         /// Go to where all of it stands.
         var open: (() -> Void)?
 
-        var isProblem: Bool { matter.map { !$0.isPause } ?? false }
+        var isProblem: Bool { matter?.sign == .problem }
     }
 
     let content: Content
@@ -853,8 +850,8 @@ struct AgentNote: View {
                     // In large text it would take the room of the words.
                     .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                     .accessibilityLabel("Problem")
-            } else if content.matter != nil {
-                Image(systemName: "pause.fill").mark(beside: .choice).padding(.trailing, 8).accessibilityHidden(true)
+            } else if let sign = content.matter?.sign {
+                sign.mark(beside: .choice).padding(.trailing, 8).dynamicTypeSize(...DynamicTypeSize.xxLarge)
             }
             Text(LocalizedStringKey(content.text.replacing(/\s*\n\s*/, with: " ")))
                 .styled(.choice)
@@ -865,7 +862,7 @@ struct AgentNote: View {
                 .frame(maxWidth: .infinity, minHeight: Theme.target, alignment: .leading)
                 .contentShape(.rect)
                 .onTapGesture(perform: open)
-                .accessibilityLabel(Text(LocalizedStringKey(content.matter?.words ?? content.text)))
+                .accessibilityLabel(Text(LocalizedStringKey(content.matter?.whole ?? content.text)))
                 .accessibilityAddTraits(.isButton)
                 .accessibilityHint(content.open != nil ? "Opens the conversation" : "Shows all of it")
                 .accessibilityAction(.default, open)
@@ -894,7 +891,8 @@ struct AgentNote: View {
     @ViewBuilder private var help: some View {
         if let matter = content.matter {
             if matter.remedy.first == .resume {
-                Button("Resume") { app.agent.goOn() }
+                // Never broken in two, in large text either.
+                Button { app.agent.goOn() } label: { Text("Resume").lineLimit(1).fixedSize() }
             } else if matter.remedy.first != nil {
                 Image(systemName: "chevron.right").mark(beside: .choice).accessibilityHidden(true)
             }

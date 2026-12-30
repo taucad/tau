@@ -1,0 +1,17 @@
+{
+  "study": 1,
+  "name": "Ice after two hours",
+  "kind": "heat",
+  "seconds": 7200,
+  "accuracy": 0.1,
+  "held": [
+    {
+      "how": "starts",
+      "amount": 15
+    },
+    {
+      "how": "film",
+      "amount": [-18, 12]
+    }
+  ]
+}

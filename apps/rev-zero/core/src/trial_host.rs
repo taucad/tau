@@ -6,19 +6,21 @@ mod attempt;
 
 use std::collections::HashMap;
 use std::ops::Range;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 
 use crate::engine::{EngineError, Instance, ProjectFile, on_deep_stack, planner};
 use crate::kernel::{Input, Plan, Stop};
 use crate::matrix::Matrix;
+use crate::mesh::{CREASE_COSINE, Supple};
 use crate::parts::DisplayMode;
 use crate::physics::{self, Frame, Grip, Hand, Health, Simulation};
 use crate::protocol::{TRIAL_FRAME, trial_joint_holds};
 use crate::reads::{Files, Planner, ProjectFiles, Recorder};
 use crate::scene_host::{SceneItemChange, SceneTrait, SceneValue};
+use crate::solids::Solids;
 use crate::source::{Parameter, ParameterControl, ParameterOverride};
 use crate::usd;
-use crate::world::{Breaks, Hold, Kind, MILLIMETRE, Motion, Pair, Pose, World, mjcf};
+use crate::world::{Breaks, GuideKind, Hold, Kind, MILLIMETRE, Motion, Pair, Pose, PullOn, Route, World, mjcf};
 
 pub use attempt::*;
 
@@ -37,8 +39,16 @@ const STRENGTH: f64 = 20.0;
 const LIFTS: f64 = 3.0;
 /// How often in a frame the ties that can break are looked at. A blow is over in less than a frame.
 const LOOKS: u32 = 8;
+/// From where on people see that something has moved: metres, and half an angle in radians. Things settle by less.
+const SEEN: (f64, f64) = (1e-3, 1e-2);
 /// What still counts as the same place when a trial is kept: metres, and half an angle in radians.
 const NEAR: (f64, f64) = (5e-4, 5e-3);
+
+/// Bytes. What the parts are cut into so that they can be hollow, for the next time.
+const PIECES: usize = 32 << 20;
+
+/// The pieces of what was tried, for all trials of the app.
+static SOLIDS: LazyLock<Solids> = LazyLock::new(|| Solids::new(PIECES));
 
 /// One thing in the scene and what it is made from.
 #[derive(uniffi::Record, Clone, Debug, PartialEq)]
@@ -53,15 +63,29 @@ pub struct TrialThing {
     pub place: Option<Vec<f64>>,
 }
 
+/// How a part of the drawing is bent. Its triangles join the same vertices as ever.
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct TrialShape {
+    /// Its place among the parts of the drawing.
+    pub part: u32,
+    /// Laid out as in `PartMesh`, in the part's own millimetres.
+    pub vertices: Vec<u8>,
+    pub edges: Vec<u8>,
+}
+
 /// Where everything is after a frame.
 #[derive(uniffi::Record, Clone, Debug, PartialEq)]
 pub struct TrialMoment {
     /// For each part of the drawing sixteen numbers of 32 bits, column after column: where it stands, in millimetres.
     pub places: Vec<u8>,
+    /// The parts that are not only moved but bent.
+    pub shapes: Vec<TrialShape>,
     /// How hard the finger pulls, in newtons. `None` while there is none.
     pub force: Option<f64>,
     /// Nothing moves any more.
     pub is_still: bool,
+    /// Something is, or was at some time, where it did not begin.
+    pub has_moved: bool,
 }
 
 /// What the scene has to be told so that it looks as the trial left it.
@@ -84,12 +108,15 @@ struct Run {
     simulation: Simulation,
     frame: Frame,
     parts: Vec<Drawn>,
+    cords: Vec<Cord>,
     breaks: Vec<Weak>,
     things: Vec<Thing>,
     bodies: Vec<Moving>,
     is_held: bool,
     /// When something last went anywhere, in the run's own time.
     moved: f64,
+    /// Something has gone as far from its start as people see.
+    has_moved: bool,
 }
 
 /// A tie that can break.
@@ -105,6 +132,16 @@ struct Drawn {
     body: Option<usize>,
     /// Where it is on its body, or in the scene when it has none. In millimetres.
     place: Matrix,
+}
+
+/// A tendon of the drawing.
+struct Cord {
+    drawn: usd::DrawnTendon,
+    /// Its regions, each with the part of the drawing that it is.
+    skins: Vec<(usize, Supple)>,
+    /// From where its item's file has things to where they were when the trial began, in millimetres, and back.
+    shift: Matrix,
+    back: Matrix,
 }
 
 /// A body of the world.
@@ -221,6 +258,37 @@ fn join(all: &mut World, mut one: World, place: &Pose, prefix: &str) {
             }
         }
     }
+    let shifted = |body: &mut Option<usize>| *body = body.map(|body| body + bodies);
+    for tendon in &mut one.tendons {
+        named(&mut tendon.name);
+        match &mut tendon.route {
+            Route::Winds(on) => on.iter_mut().for_each(|(joint, _)| *joint += joints),
+            Route::Through(strands) => {
+                for guide in strands.iter_mut().flat_map(|strand| &mut strand.guides) {
+                    shifted(&mut guide.body);
+                    match &mut guide.kind {
+                        GuideKind::Point(at) => *at = place.apply(*at),
+                        GuideKind::Round { place: stands, side, .. } => {
+                            *stands = place.after(stands);
+                            if let Some(side) = side {
+                                shifted(&mut side.body);
+                                side.at = place.apply(side.at);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    for pull in &mut one.pulls {
+        named(&mut pull.name);
+        match &mut pull.on {
+            PullOn::Tendon(on) => *on += all.tendons.len(),
+            PullOn::Joint(on) => *on += joints,
+        }
+    }
+    all.tendons.append(&mut one.tendons);
+    all.pulls.append(&mut one.pulls);
     all.bodies.append(&mut one.bodies);
     all.joints.append(&mut one.joints);
     all.ties.append(&mut one.ties);
@@ -314,6 +382,7 @@ struct Reader<'a> {
     instances: &'a [Instance],
     world: World,
     parts: Vec<Drawn>,
+    cords: Vec<Cord>,
     things: Vec<Thing>,
     needs_floor: bool,
     /// What is wrong with the physics in the files, in sentences.
@@ -379,6 +448,7 @@ impl<'a> Reader<'a> {
             instances,
             world: World::default(),
             parts: Vec::new(),
+            cords: Vec::new(),
             things: Vec::new(),
             needs_floor: false,
             problems: Vec::new(),
@@ -390,6 +460,8 @@ impl<'a> Reader<'a> {
         if reader.needs_floor {
             reader.world.floor = crate::world::floor(&reader.world);
         }
+        // Without this a stand is as if filled, and throws out what stands in it.
+        reader.problems.extend(crate::world::fit(&mut reader.world, &SOLIDS));
         Ok(reader)
     }
 
@@ -424,12 +496,15 @@ impl<'a> Reader<'a> {
         for (index, body) in one.bodies.iter().enumerate() {
             owner.extend(body.parts.iter().map(|part| (*part, index)));
         }
+        let shown = self.parts.len();
         for (solid, at) in found {
             let body = solid.and_then(|solid| owner.get(&solid).copied());
             let back = body.and_then(|body| matrix(&place.after(&one.bodies[body].place)).inverse());
             let place = back.map_or(*at, |back| back.then_inside(at));
             self.parts.push(Drawn { body: body.map(|body| body + first), place });
         }
+
+        self.cords(read, &one, found, shown, first)?;
 
         let input = Input { path: &thing.model, files: recorder, overrides: &thing.values, planner: &self.planner };
         let controls = self.planner.kernel(&thing.model)?.controls(&input).unwrap_or_default();
@@ -461,6 +536,20 @@ impl<'a> Reader<'a> {
         join(&mut self.world, one, &place, &prefix);
         Ok(())
     }
+
+    /// The tendons of an item. `shown` and `first` are the first of its parts and of its bodies.
+    fn cords(&mut self, read: &Read<'_>, one: &World, found: &[(Option<usize>, Matrix)], shown: usize, first: usize) -> Result<(), EngineError> {
+        let Some(back) = read.shift.inverse().filter(|_| !one.tendons.is_empty()) else { return Ok(()) };
+        let bodies = one.bodies.iter().enumerate().map(|(index, body)| (body.name.clone(), index + first)).collect();
+        let names = read.plan.parts.iter().filter(|part| part.mode != DisplayMode::Background).map(|part| part.name.as_deref());
+        for (name, drawn) in usd::drawn_tendons(&self.planner, &self.files, &read.thing.model, &read.thing.values, &bodies)? {
+            let Some(solid) = names.clone().position(|own| own == Some(name.as_str())) else { continue };
+            let regions = found.iter().enumerate().filter(|(_, (own, _))| *own == Some(solid)).map(|(index, _)| shown + index);
+            let skins = regions.zip(drawn.at_rest()).map(|(part, mesh)| (part, Supple::new(&mesh, CREASE_COSINE))).collect();
+            self.cords.push(Cord { drawn, skins, shift: read.shift, back });
+        }
+        Ok(())
+    }
 }
 
 #[uniffi::export]
@@ -471,7 +560,7 @@ impl TrialRun {
         let files = project(&files);
         on_deep_stack(move || {
             let read = Reader::read(files, &things, &instances)?;
-            Self::of(&read.world, read.parts, read.things)
+            Self::of(&read.world, read.parts, read.cords, read.things)
         })
     }
 
@@ -503,7 +592,7 @@ impl TrialRun {
 }
 
 impl TrialRun {
-    fn of(world: &World, parts: Vec<Drawn>, things: Vec<Thing>) -> Result<Self, EngineError> {
+    fn of(world: &World, parts: Vec<Drawn>, cords: Vec<Cord>, things: Vec<Thing>) -> Result<Self, EngineError> {
         let written = mjcf(world);
         let simulation = Simulation::new(&physics::Mjcf { text: written.text, files: written.files, ties: written.ties })
             .map_err(|refusal| wrong(format!("This cannot be tried: {refusal}")))?;
@@ -519,7 +608,7 @@ impl TrialRun {
         let can_move = can_move(world);
         let loose = parts.iter().map(|part| part.body.is_some_and(|body| can_move[body])).collect();
         let breaks = world.ties.iter().enumerate().filter_map(|(tie, one)| Some(Weak { tie, bears: one.breaks?, holds: true })).collect();
-        let run = Run { simulation, frame: Frame::default(), parts, breaks, things, bodies, is_held: false, moved: 0.0 };
+        let run = Run { simulation, frame: Frame::default(), parts, cords, breaks, things, bodies, is_held: false, moved: 0.0, has_moved: false };
         Ok(Self { loose, run: Mutex::new(run) })
     }
 
@@ -553,8 +642,28 @@ impl Run {
             let place = part.body.map_or(part.place, |body| bodies[body].then_inside(&part.place));
             place.to_columns_f32().iter().for_each(|value| places.extend_from_slice(&value.to_le_bytes()));
         }
+        let shapes = self.shapes(&bodies);
         let force = self.is_held.then_some(self.frame.hand);
-        Ok(TrialMoment { places, force, is_still: !self.is_held && self.frame.time - self.moved >= STILL })
+        Ok(TrialMoment { places, shapes, force, is_still: !self.is_held && self.frame.time - self.moved >= STILL, has_moved: self.has_moved })
+    }
+
+    /// The tendons, round where the bodies are now. A pull stretches one by a hundredth at most, which nobody sees.
+    fn shapes(&self, bodies: &[Matrix]) -> Vec<TrialShape> {
+        let gone: Vec<Matrix> = self
+            .bodies
+            .iter()
+            .zip(bodies)
+            .map(|(body, now)| matrix(&body.start).inverse().map_or(Matrix::IDENTITY, |start| now.then_inside(&start)))
+            .collect();
+        let mut shapes = Vec::new();
+        for cord in &self.cords {
+            let regions = cord.drawn.follow(|body| cord.back.then_inside(&gone[body]).then_inside(&cord.shift), 0.0);
+            for ((part, skin), points) in cord.skins.iter().zip(&regions) {
+                let (vertices, edges) = skin.at(points);
+                shapes.push(TrialShape { part: *part as u32, vertices, edges });
+            }
+        }
+        shapes
     }
 
     /// Notes who went anywhere.
@@ -562,7 +671,9 @@ impl Run {
         for index in 0..self.bodies.len() {
             let now = self.pose(&self.bodies[index]);
             let body = &mut self.bodies[index];
-            if apart(&now, &body.start).0 > GONE {
+            let gone = apart(&now, &body.start);
+            self.has_moved |= gone.0 > SEEN.0 || gone.1 > SEEN.1;
+            if gone.0 > GONE {
                 return Err(wrong("Something shot away, so the trial has ended. Parts that stand inside each other push each other out"));
             }
             let (way, turn) = apart(&now, &body.rested);

@@ -21,6 +21,7 @@ mod grid;
 mod levels;
 mod lumps;
 mod modes;
+mod near;
 mod problem;
 pub mod recount;
 mod response;
@@ -31,6 +32,7 @@ mod solve;
 
 pub use check::{Check, check, reading};
 pub use grid::{Fill, Grid, Mesh, SLIVER, Share, fill, join, spread};
+pub use near::{near, under};
 pub use modes::{Mass, Mode, Modes, buckles, rings};
 pub use problem::{Case, Film, Held, Load, Physics, Problem, Values, Warmth, grows, warmth, within};
 pub use lumps::Lumps;

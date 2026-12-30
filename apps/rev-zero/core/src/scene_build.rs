@@ -18,12 +18,13 @@ use std::time::UNIX_EPOCH;
 
 use sha2::{Digest as _, Sha256};
 
+use crate::claims::{self, CheckedClaim, Claim};
 use crate::codec::{Reader, Writer};
 use crate::engine::{
     EngineError, ExportFormat, Finish as PartFinish, Handle, MAXIMUM_PARTS, Picture as PartPicture, on_deep_stack,
     planner,
 };
-use crate::inspect::{self, Expectation, Inspection};
+use crate::inspect::{self, Depth, Expectation, Inspection};
 use crate::kernel::{Identity, Input, KeyHasher, Plan, Shape as BuiltShape, ShapeKey, Stop};
 use crate::matrix::Matrix;
 use crate::parts::DisplayMode;
@@ -35,7 +36,9 @@ use crate::saved::{
     color_in, finish_in, finish_out, handle_in, handle_out, mode_in, mode_out, picture_in, picture_out,
 };
 use crate::source::{Parameter, ParameterOverride};
+use crate::values::ModelFacts;
 use crate::store::{Kind, Store};
+use crate::second::SecondOpinion;
 use crate::weigh::{self, Weighing};
 use crate::usd::{Exported, ItemPrims, Material, Pictured, live, package_scene, prims};
 
@@ -98,6 +101,8 @@ pub struct ModelPart {
     pub color: Option<[f32; 4]>,
     pub finish: PartFinish,
     pub mode: DisplayMode,
+    /// What it is made of, as an id of the materials table.
+    pub material: Option<&'static str>,
     /// Where it is in an assembly.
     pub name: Option<Arc<str>>,
     /// The bytes of the statement that made it, in the model's own file.
@@ -146,6 +151,7 @@ impl Model {
             color: part.color,
             finish: part.finish,
             mode: part.mode,
+            material: part.made_of.as_ref().and_then(|made_of| made_of.id),
             name: part.name.clone(),
             span: part.span,
         });
@@ -167,6 +173,7 @@ impl Model {
             w.option(&part.color, |w, color| color.iter().for_each(|value| w.f32(*value)));
             finish_out(w, &part.finish);
             mode_out(w, part.mode);
+            w.option(&part.material, |w, id| w.bytes(id.as_bytes()));
             w.option(&part.name, |w, name| w.bytes(name.as_bytes()));
             w.option(&part.span, |w, (start, end)| {
                 w.u32(*start);
@@ -190,6 +197,7 @@ impl Model {
                     color: r.option(color_in)?,
                     finish: finish_in(r)?,
                     mode: mode_in(r)?,
+                    material: r.option(Reader::text)?.and_then(|id| crate::materials::known_id(&id)),
                     name: r.option(Reader::text)?.map(Arc::from),
                     span: r.option(|r| Some((r.u32()?, r.u32()?)))?,
                 })
@@ -829,14 +837,25 @@ impl SceneEngine {
         Ok(controls)
     }
 
-    /// Measures an item's model as it would be exported, and says what looks wrong with it.
+    /// What a model file says of itself for `values`: amounts it works out, rules, and how far these let each value go.
+    pub fn facts(&self, reading: &Arc<dyn Reading>, file: &str, values: &[ParameterOverride]) -> Result<ModelFacts, EngineError> {
+        self.reads_files(reading, |files| {
+            let input = Input { path: file, files, overrides: values, planner: &self.planner };
+            self.planner.kernel(file)?.facts(&input)
+        })
+    }
+
+    /// Measures an item's model as it would be exported, and says what looks wrong with it. `joined` as in
+    /// [`crate::Engine::inspect`].
     pub fn inspect(
         &self,
         reading: &Arc<dyn Reading>,
         item: Item,
         expected: Option<&Expectation>,
         design: Option<Design>,
+        joined: bool,
     ) -> Result<Inspection, EngineError> {
+        let depth = if joined { Depth::Full(design) } else { Depth::Quick };
         let looked = look(self, &Version { engine: self, reading }, &Key::Item(item));
         let Some(Body::Item(look)) = looked.as_ref().and_then(|looked| looked.value.body.as_deref()) else {
             return Err(EngineError::Internal { reason: TOO_DEEP.to_owned() });
@@ -846,10 +865,37 @@ impl SceneEngine {
         }
         let measured = self.reads_files(reading, |files| {
             let input = Input { path: &look.file, files, overrides: &look.values, planner: &self.planner };
-            self.planner.kernel(&look.file)?.measure(&input, inspect::MAXIMUM_TRIANGLES, &self.stop)
+            self.planner.kernel(&look.file)?.measure(&input, depth, &self.stop)
         });
         self.planner.end_build();
-        Ok(inspect::inspect(measured?, expected, design))
+        self.planner.trim(usize::try_from(self.cache_bytes.saturating_sub(self.in_memory())).unwrap_or(usize::MAX));
+        Ok(inspect::inspect(measured?, expected))
+    }
+
+    /// Runs a question about a model of a version ([`crate::kernel::Kernel::ask`]).
+    pub fn ask(&self, reading: &Arc<dyn Reading>, question: &str, about: &str, values: &[ParameterOverride]) -> Result<Vec<String>, EngineError> {
+        let answer = self.reads_files(reading, |files| {
+            let input = Input { path: question, files, overrides: values, planner: &self.planner };
+            self.planner.kernel(about)?.ask(&input, about, &self.stop)
+        });
+        self.planner.end_build();
+        answer
+    }
+
+    /// Proves or refuses claims about an item's model ([`crate::Engine::check_claims`]).
+    pub fn check_claims(&self, reading: &Arc<dyn Reading>, item: Item, claims: &[Claim], everywhere: bool) -> Result<Vec<CheckedClaim>, EngineError> {
+        let looked = look(self, &Version { engine: self, reading }, &Key::Item(item));
+        let Some(Body::Item(look)) = looked.as_ref().and_then(|looked| looked.value.body.as_deref()) else {
+            return Err(EngineError::Internal { reason: TOO_DEEP.to_owned() });
+        };
+        if let Err(reason) = &look.model {
+            return Err(EngineError::Geometry { reason: reason.clone() });
+        }
+        let checked = self.reads_files(reading, |files| {
+            claims::of_model(&Input { path: &look.file, files, overrides: &look.values, planner: &self.planner }, claims, everywhere, &self.stop)
+        });
+        self.planner.end_build();
+        checked
     }
 
     /// What each part of an item's model weighs, and all of them ([`crate::Engine::weigh`]).
@@ -867,6 +913,23 @@ impl SceneEngine {
         });
         self.planner.end_build();
         weighed
+    }
+
+    /// The volumes of an item's parts by two kernels ([`SecondOpinion`]).
+    pub fn second_opinion(&self, reading: &Arc<dyn Reading>, item: Item) -> Result<SecondOpinion, EngineError> {
+        let looked = look(self, &Version { engine: self, reading }, &Key::Item(item));
+        let Some(Body::Item(look)) = looked.as_ref().and_then(|looked| looked.value.body.as_deref()) else {
+            return Err(EngineError::Internal { reason: TOO_DEEP.to_owned() });
+        };
+        if let Err(reason) = &look.model {
+            return Err(EngineError::Geometry { reason: reason.clone() });
+        }
+        let made = self.reads_files(reading, |files| {
+            let input = Input { path: &look.file, files, overrides: &look.values, planner: &self.planner };
+            self.planner.kernel(&look.file)?.second_opinion(&input, &self.stop)
+        });
+        self.planner.end_build();
+        made
     }
 
     /// Runs a kernel over the files of a version for an answer that is not kept.
@@ -915,7 +978,7 @@ impl SceneEngine {
 
     /// Names the facts about a key: one project's, made by this build of the app.
     fn key_of(&self, key: &Key) -> ShapeKey {
-        let mut hasher = KeyHasher::new(Identity { id: "scene fact", version: "1" });
+        let mut hasher = KeyHasher::new(Identity { id: "scene fact", version: "2" });
         for kernel in self.planner.kernels.iter() {
             let identity = kernel.identity();
             (identity.id, identity.version).hash(&mut hasher);

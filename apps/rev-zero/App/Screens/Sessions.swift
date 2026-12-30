@@ -227,7 +227,7 @@ struct SessionTalk: View {
                     SessionSymbol(team: team, session: session)
                 } words: {
                     Text(team.status(of: session)).styled(.words, .back).contentTransition(.opacity)
-                    if let start = session.log?.start, team.isMoving(session) {
+                    if let start = session.log?.since, team.isMoving(session) {
                         Text(start, style: .timer).monospacedDigit().styled(.words, .back)
                     }
                 }
@@ -359,7 +359,7 @@ struct SessionsColumn: View {
                             .labelStyle(.iconOnly)
                             .foregroundStyle(.primary)
                             .frame(width: Theme.target, height: Theme.target)
-                            .glassEffect(.regular.interactive(), in: .circle) // NATIVE: Liquid Glass
+                            .glass(.regular.interactive(), in: .circle)
                     }
                 }
                 .padding(.top, 8).padding(.bottom, Theme.gap)

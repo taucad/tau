@@ -17,9 +17,25 @@
       "Assembly",
       "ShapeCases",
       "Air",
-      "Moves"
+      "Moves",
+      "Reach",
+      "Wall",
+      "Meet",
+      "Gap",
+      "Curves",
+      "Bounds",
+      "Waves",
+      "Fields",
+      "Steps",
+      "Promises",
+      "Moved",
+      "Faces",
+      "FaceCases",
+      "Edges",
+      "Around",
+      "FacesAsked"
     ],
     "axioms": ["propext", "Quot.sound", "Classical.choice"],
-    "oracle": ""
+    "oracle": "PromisesOracle.lean"
   }
 }

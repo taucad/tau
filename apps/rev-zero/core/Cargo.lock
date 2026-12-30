@@ -218,6 +218,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "34fb07aac3b9f547c7af8dc897dfe73c10847b6c71130c364bdd7891d979c816"
 
 [[package]]
+name = "byteorder-lite"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8f1fe948ff07f4bd06c30984e69f5b4899c516a3ef74f34df92a2df2ab535495"
+
+[[package]]
 name = "bytes"
 version = "1.12.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -948,6 +954,16 @@ name = "icu_segmenter_data"
 version = "2.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "913a7d294ad056474749152107309fdee3ec17d2482d1ab70fdc61a81c64b9a3"
+
+[[package]]
+name = "image-webp"
+version = "0.2.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7c8d2831f3eb9706eeac62164959a288f12c047a3c53b353c6c00d5d60eb5c7f"
+dependencies = [
+ "byteorder-lite",
+ "quick-error",
+]
 
 [[package]]
 name = "indexmap"
@@ -1839,6 +1855,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "quick-error"
+version = "2.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a993555f31e5a609f617c12db6250dedcac1b0a85076912c436e6fc9b2c8e6a3"
+
+[[package]]
 name = "quote"
 version = "1.0.47"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1909,6 +1931,7 @@ name = "rev-zero-core"
 version = "0.1.0"
 dependencies = [
  "dashu-ratio",
+ "image-webp",
  "manifold-rust",
  "openrscad-eval",
  "openrscad-geom",
@@ -1916,9 +1939,11 @@ dependencies = [
  "openrscad-syntax",
  "openusd",
  "openusd-schemas",
+ "png",
  "rev-zero-analysis",
  "rev-zero-physics",
  "rev-zero-replicad",
+ "rev-zero-solidgrad",
  "rustix",
  "serde_json",
  "sha2 0.10.9",
@@ -1944,6 +1969,15 @@ dependencies = [
  "cc",
  "oxc",
  "pkg-config",
+]
+
+[[package]]
+name = "rev-zero-solidgrad"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "sha2 0.10.9",
+ "solidgrad-kernel",
 ]
 
 [[package]]
@@ -2209,6 +2243,10 @@ name = "smawk"
 version = "0.3.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e8e2fb0f499abb4d162f2bedad68f5ef91a1682b5a03596ddb67efd37768d100"
+
+[[package]]
+name = "solidgrad-kernel"
+version = "0.11.0"
 
 [[package]]
 name = "spade"

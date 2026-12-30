@@ -675,7 +675,13 @@ final class Team {
 
     private var record: TeamRecord {
         if let view = session.view, session.document?.id == project { member(0)?.view = view }
-        return TeamRecord(tree: tree, topology: topology, members: members.map(\.record), notes: memory)
+        return TeamRecord(tree: tree, topology: topology, members: members.map { $0.record(in: reading(of: $0)) }, notes: memory)
+    }
+
+    /// The view that an agent works in as it stands. `nil` when it has read nothing of it, or the project was closed.
+    private func reading(of member: TeamMember) -> ModelPage.Reading? {
+        guard !member.messages.isEmpty, let document = session.document, document.id == project else { return nil }
+        return document.openPage(in: view(of: member))?.now
     }
 
     /// The one place where work begins.
@@ -872,7 +878,7 @@ final class Team {
         switch error {
         case is CancellationError: failed(.transient)
         case AccountError.signedOut: pause(.signedOut, for: error)
-        case GatewayError.status(402, _): pause(.noCredit, for: error)
+        case GatewayError.credit: pause(.noCredit, for: error)
         case is PermissionError: pause(.modelPaused, for: error)
         case GatewayError.status(let code, _):
             guard code == 404 || code == 429 || code >= 500 else { return failed(.rejected) }
@@ -909,7 +915,7 @@ final class Team {
     private func runTools(of member: TeamMember, _ seat: UInt8, _ ticket: UInt32) async {
         let calls = member.answer?.calls ?? []
         for call in calls where member.results[call.id] == nil {
-            let before = member.work.changes
+            let before = (changes: member.work.changes, drafts: member.work.drafts)
             let result: ToolResult
             if let tool = TeamTool(calledAs: call.name) {
                 await placeIsFree(for: tool, call.input ?? [:], by: member, seat, ticket)
@@ -921,7 +927,7 @@ final class Team {
                 result = tool == .chooseVariant ? await choose(call.input ?? [:], by: member, seat, ticket) : run(tool, call.input ?? [:], by: member, seat, ticket)
                 if let words = tool.words(for: call.input, as: word, about: other, failed: result.failed) {
                     let started = tool == .startAgent && !result.failed ? members.last?.id : nil
-                    note(for: member) { $0.finish(call: call.id, as: words, failed: result.failed, session: started) }
+                    note(for: member) { $0.finish(call: call.id, as: words, result.failed ? .failed(result.text) : .done, session: started) }
                 }
                 if tool == .messageAgent, result.failed, let detail, named !== member {
                     note(for: member) { $0.pass(Passed(kind: .lost, isSent: true, other: named?.id ?? .max, title: named?.title ?? "", text: detail)) }
@@ -933,8 +939,8 @@ final class Team {
                 guard let ran = await run(call, by: member, seat, ticket) else { return }
                 result = ran
             }
-            if member.work.changes != before { member.lastWords.hasChanged = true }
-            step(.toolResult(agent: seat, ticket: ticket, failed: result.failed, changed: member.work.changes != before))
+            if member.work.changes != before.changes { member.lastWords.hasChanged = true }
+            step(.toolResult(agent: seat, ticket: ticket, failed: result.failed, changed: (member.work.changes, member.work.drafts) != before))
         }
         guard isCurrent(seat, ticket) else { return }
         var results = calls.map { (member.results[$0.id] ?? .failure("It did not run.")).message(for: $0) }
@@ -974,12 +980,16 @@ final class Team {
             guard let self else { return true }
             return !treeAllows(topology: topology, tree: tree, agent: seat, ticket: ticket, needs: toolNeeds(tool: tool.kind))
         }
+        let see: @MainActor (TakenPicture) async -> Void = { [weak self, weak member] taken in
+            if let self, let member { await self.see(taken, in: call.id, by: member) }
+        }
         let task = member.running[call.id] ?? Task {
             let began = member.work
             var work = began
             if work.view.isEmpty { work.view = view(of: member) }
             work.author = author(for: member)
             work.isPutDown = isPutDown
+            work.see = see
             work.isAlone = !members.contains { $0.id != member.id && isAtWork($0.id) }
             let result = await run(call, tool, by: member, work: &work)
             // An agent that was stopped and asked something new meanwhile was shown the model anew. This saw another one.
@@ -993,8 +1003,9 @@ final class Team {
                 member.recollection.take(result, work, since: began, in: now)
             }
             var picture: UUID?
-            if let image = result.image { picture = await app.store.keep(picture: image, of: project) }
-            note(for: member) { $0.finish(call: call.id, as: result.failed ? "\(tool.progress) did not work" : tool.done, failed: result.failed, picture: picture, sight: result.sight) }
+            if let image = result.image, log(of: member)?.hasSeen(in: call.id) != true { picture = await app.store.keep(picture: image, of: project) }
+            let end = result.end(of: tool)
+            note(for: member) { $0.finish(call: call.id, as: end.words, end.how, picture: picture, sight: result.sight, detail: result.told?.words) }
             return keep(result, of: call, for: member)
         }
         member.running[call.id] = task
@@ -1046,6 +1057,12 @@ final class Team {
             count += 1
             name = "\(member.title) \(count)"
         }
+        // After the app was closed it knows no version, but what it had read by itself.
+        var known: Known?
+        if work.version.isEmpty, let before = await document.page(in: work.view)?.read() {
+            work.recalls(before)
+            known = work.known(in: before)
+        }
         // The assistant is the one that may start ideas. The thread may change this one alone.
         let assistant = SceneAuthor(name: SceneAuthor.assistant, request: request)
         guard let view = await document.fork(work.view, named: name, from: work.version.isEmpty ? nil : work.version, by: assistant) else { return nil }
@@ -1054,7 +1071,12 @@ final class Team {
         set(view, of: member)
         change()
         guard let page = await document.page(in: view) else { return nil }
-        work.goesOn(in: await page.read())
+        let now = await page.read()
+        work.goesOn(in: now)
+        if let known {
+            work.wakes(knowing: known.moved(to: view))
+            work.recalls(now)
+        }
         return name
     }
 
@@ -1109,7 +1131,7 @@ final class Team {
         /// So that words for somebody who is not found can be sent again to the right one.
         var nobody: ToolResult {
             let known = reach(of: member).map { "\($0.id) “\($0.title)”" }.joined(separator: ", ")
-            return .failure("\(Denial.noSuchAgent.words) Nothing was delivered. " + (known.isEmpty ? "You have started nobody yet." : "You can write to: \(known). Send it again to the right one, also when that one has finished: it goes on with it."))
+            return .failure("\(Denial.noSuchAgent.words) Nothing was delivered.\n" + (known.isEmpty ? "You have started nobody yet." : "You can write to: \(known). Send it again to the right one, also when that one has finished: it goes on with it."))
         }
         guard TeamTool.offered(to: member.role, in: topology, others: hasThreads).contains(tool),
               treeAllows(topology: topology, tree: tree, agent: seat, ticket: ticket, needs: toolNeeds(tool: tool.kind))
@@ -1117,7 +1139,7 @@ final class Team {
         switch tool {
         case .wait:
             // One that waits for nobody would ask its model again at once, for as long as there is credit.
-            guard treeWaitEnds(tree: tree, seat: seat) else { return .failure("Nobody at work reports to you, so nothing will arrive. Go on by yourself, or finish. To hear from a thread that works for the person, write to it.") }
+            guard treeWaitEnds(tree: tree, seat: seat) else { return .failure("Nobody at work reports to you, so nothing will arrive.\nGo on by yourself, or finish. To hear from a thread that works for the person, write to it.") }
             return ToolResult(text: "Whatever arrived follows.")
         case .startAgent:
             guard let role = input["role"]?.string.flatMap(AgentRole.init(name:)), let task = input["task"]?.string, !task.isEmpty else {
@@ -1132,7 +1154,7 @@ final class Team {
             // A second one for the same work would know nothing of the first, and the person would see both.
             if let same = namesake(of: title, role, startedBy: member) {
                 if same.halt == .fresh { return .failure(Self.halted(same)) }
-                return .failure("You already have “\(same.title)”, number \(same.id). Write to it with message_agent, and it goes on from what it knows. If this is other work, give the new one another title.")
+                return .failure("You already have “\(same.title)”, number \(same.id).\nWrite to it with message_agent, and it goes on from what it knows. If this is other work, give the new one another title.")
             }
             let forwards = input["forward"]?.number.flatMap { Int(exactly: $0) } ?? 0
             let passedOn = forwards > 0 ? forwarding(forwards, from: member, to: nil) : []
@@ -1376,12 +1398,12 @@ final class Team {
             let words = "“\(old.title)” made room in the project memory"
             let tell: (inout WorkLog) -> Void = { log in
                 log.begin(words, old.text, call: old.title)
-                log.finish(call: old.title, as: words, failed: false)
+                log.finish(call: old.title, as: words)
             }
             if let member { note(for: member, tell) } else { session.note(tell) }
             return ToolResult(text: "Kept. The memory was full, so its oldest entry made room and is gone: “\(old.title)”: \(old.text)\nIf that still matters, save it again and take away something that does not.")
         case .full:
-            return .failure("Nothing was saved. The memory has \(mostRemembered()) entries, and all of them are always kept. Take one away that no longer matters, by writing it without text, or add this to an entry about the same thing.")
+            return .failure("Nothing was saved. The memory has \(mostRemembered()) entries, and all of them are always kept.\nTake one away that no longer matters, by writing it without text, or add this to an entry about the same thing.")
         }
     }
 
@@ -1391,6 +1413,15 @@ final class Team {
         var log = member.log ?? WorkLog()
         change(&log)
         member.log = log
+    }
+
+    private func log(of member: TeamMember) -> WorkLog? { member.id == 0 ? session.log : member.log }
+
+    private func see(_ taken: TakenPicture, in call: String, by member: TeamMember) async {
+        guard log(of: member)?.isAt(call) == true, let name = await app.store.keep(picture: taken.data, of: project) else { return }
+        // It may have been stopped meanwhile.
+        guard log(of: member)?.isAt(call) == true else { return }
+        note(for: member) { $0.see(WorkPicture(name: name, title: taken.title, words: taken.words), in: call) }
     }
 
     private func pass(_ kind: Passed.Kind, from member: TeamMember, to id: UInt32) {
@@ -1607,4 +1638,20 @@ nonisolated enum TeamError: LocalizedError {
         case .ended(let words): words
         }
     }
+}
+
+extension Team {
+    /// What this project calls its agents, one word everywhere.
+    var word: TeamWords { TeamWords(for: choice, hasThreads: members.contains { $0.role == .thread }) }
+}
+
+nonisolated extension TeamWords {
+    /// Where there is no team.
+    static let sessions = teamWords(chosenThreads: false, hasThreads: false)
+
+    init(for choice: TeamChoice, hasThreads: Bool = false) {
+        self = teamWords(chosenThreads: choice == .auto ? nil : choice == .threaded, hasThreads: hasThreads)
+    }
+
+    func count(_ number: Int) -> String { teamCount(words: self, number: UInt32(clamping: number)) }
 }

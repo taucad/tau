@@ -90,6 +90,12 @@ Tau's books are the tenth (`books.rs`). Proved: a balance is told only as it was
 
 What passed between sessions is now proved to the end (`session_meant`, `work_told` and `stands_alone` in `sessions.rs`), so `traffic.rs` is off the list. Proved: a number means the session that has it now, before one that had it once (four sessions, each more repeats the step), every start and every report is told in exactly one sentence, and one that was started is never told of as one that was written to. That last one was wrong when a session had changed its number.
 
+Reading a reply and a question is proved to the end (`wire.rs` and `question.rs`), so `reply.rs` and `asking.rs` are off the list. Proved: an answer that was cut off or taken away stays that, also when "done" follows, so its calls never run (before, the last word counted), a call runs only with a whole input, no call or thought is left out of what goes back to OpenAI, missing credit is always named, a question of an unknown kind goes to the person, and an agent never answers for them without words of theirs. Assumed, not proved: that `serde_json` reads JSON as it is, and that Unicode's small letters are right.
+
+So are writing a request and naming what a model holds: `wire.rs` and `names.rs` are off the list. Proved: each supplier gets the limit of an answer under a name of its own form, only Google is asked to mark its thoughts, and the places of copies are counted from three on. The spelling of each form's members is read from the supplier's documents and not proved.
+
+Putting a conversation right and the printing check are off the list too (`sealing.rs`, `printing.rs`). Proved: a thought goes back out of its place only to a supplier whose thoughts are tied to nothing, a supplier that nobody knows is treated as the strictest, only a face that looks down needs holding, a ledge is no bridge, and a body lies on its lowest point. Not proved: the geometry that measures the mesh. With this, every rule that moved from Swift so far has a proof.
+
 ## D429: What sessions know and say of each other is decided in the core
 
 `protocol/roster.rs` has four rules that were spread over the views' own files, and each is proved for every input it can have.
@@ -100,3 +106,9 @@ What passed between sessions is now proved to the end (`session_meant`, `work_to
 - **The line about a session**: it agrees with the mark beside it. One that failed, stopped or waits for the person never reads as done.
 
 The app keeps the words for each case. The path to a session and the texts that agents read are still in Swift.
+
+## D430: What the agents of a project are called, and what it is doing, is decided in the core
+
+Both were views' own files. `says_threads` and `doing` in `protocol/sessions.rs` are proved: the word follows the person's choice, and a project where nobody works never looks busy. The words are in `traffic.rs`, beside those for what sessions passed on, so no platform writes its own.
+
+The same holds for how a session stands. `may_decide` and `tells_tasks` in `protocol/roster.rs` are proved: a question that the person gives away reaches a thread that can answer it, never the one that asked, and a count of tasks never hides what a session wants of the person. The words for each mark and each line, and a question as agents read it, are in `standing.rs`.

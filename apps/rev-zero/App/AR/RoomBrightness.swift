@@ -32,7 +32,7 @@ struct RoomBrightness: View {
         }
         .surface(.bar)
         .padding(.horizontal, 4)
-        .glassEffect(.regular, in: .capsule) // NATIVE: Liquid Glass
+        .glass(in: .capsule)
         .frame(maxWidth: Theme.panelWidth)
         .padding(.horizontal, Theme.pad)
         .padding(.top, Theme.gap)

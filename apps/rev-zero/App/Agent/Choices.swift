@@ -137,18 +137,16 @@ final class ModelCatalog {
     /// so. Before the first list arrives, the id begins with it.
     func recipient(of id: String) -> String? {
         if let model = models.first(where: { $0.id == id }) { return model.provider.name }
-        return Self.companies[String(id.prefix { $0 != "-" })]
+        return companyById(model: id)
     }
-    private static let companies = ["anthropic": "Anthropic", "openai": "OpenAI", "google": "Google", "together": "Together AI", "xai": "xAI"]
 
     /// Every company that a request can go to now.
     var recipients: [String] { Set(models.map(\.provider.name)).sorted() }
 
     /// Auto passes over a company that was not allowed. While none is, the first request asks.
     func mayReceive(_ id: String) -> Bool {
-        if Self.isOnDevice(id) { return true }
-        guard let company = recipient(of: id) else { return false }
-        return allowed.isEmpty || allowed.contains(company)
+        let company = recipient(of: id)
+        return autoTakes(isOnDevice: Self.isOnDevice(id), isNamed: company != nil, isAllowed: company.map(allowed.contains) == true, allowsAny: !allowed.isEmpty)
     }
 
     /// The person's own choice, while it can answer. `nil` is Auto. A choice that is gone or paused gives way to Auto, so
@@ -229,7 +227,9 @@ final class ModelCatalog {
     /// the first of the pack's quick ones may not get a request: this never asks for permission.
     func pickForAside(_ pack: ContentPack, in project: Project?) -> ModelPick? {
         var pick = substitute(for: .quick, pack, in: project)
-        guard !Self.isOnDevice(pick.model), let company = recipient(of: pick.model), allowed.contains(company), trouble(with: pick.model, pack) == nil
+        let company = recipient(of: pick.model)
+        guard !Self.isOnDevice(pick.model), requestGoes(isNamed: company != nil, isAllowed: company.map(allowed.contains) == true) == .goes,
+              trouble(with: pick.model, pack) == nil
         else { return nil }
         pick.effort = levels(of: pick.model).first ?? .low
         return pick
@@ -369,6 +369,44 @@ nonisolated enum DesignGoal: String, CaseIterable, Codable, Identifiable, Sendab
     }
 }
 
+/// The kernels for exact shapes. Which one builds a model is written in its first line.
+nonisolated extension Maker {
+    static let all: [Maker] = [.replicad, .solidGrad]
+
+    init?(word: String) {
+        guard let maker = Self.all.first(where: { $0.word == word }) else { return nil }
+        self = maker
+    }
+
+    var word: String {
+        switch self {
+        case .replicad: "replicad"
+        case .solidGrad: "solidgrad"
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .replicad: "Replicad"
+        case .solidGrad: "SolidGrad"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .replicad: "The usual kernel, and the one that can do the most"
+        case .solidGrad: "For testing. It builds the same models, slower, and says so when it cannot do a step"
+        }
+    }
+
+    /// For the assistant, where it is not the usual kernel.
+    func brief(isOpen: Bool) -> String? {
+        guard self == .solidGrad else { return nil }
+        let who = isOpen ? "The open model is built by SolidGrad" : "The person chose SolidGrad to build new models of exact shapes"
+        return "\(who), a second kernel beside Replicad that is being tested. It runs the same TypeScript from 'replicad', without text, offsets of faces and solids made from faces. When it refuses a step, make the shape another way, or tell the person which step it was. Go to Replicad only when they agree."
+    }
+}
+
 /// How new models are made. A model that exists keeps the kernel it is written in.
 nonisolated enum Kernel: String, CaseIterable, Identifiable, Sendable {
     case auto, openscad, replicad
@@ -405,6 +443,26 @@ nonisolated enum Kernel: String, CaseIterable, Identifiable, Sendable {
         case .auto: nil
         case .openscad: "The person chose OpenSCAD for new models: write a new model with write_model, and the parts of a new assembly as .scad files."
         case .replicad: "The person chose exact models, Replicad, for new models: write a new model with write_exact_model, and the parts of a new assembly as .ts files."
+        }
+    }
+}
+
+nonisolated extension SecondOpinion {
+    /// For the assistant.
+    var report: String {
+        let start = "Second kernel: \(second.title) built the model too, beside \(first.title)."
+        if let gap { return "Second kernel: \(second.title) could not check the volumes. \(gap). That says nothing against the model." }
+        let most = 20
+        let doubtful = parts.filter { $0.agreement != .same }
+        let lines = doubtful.prefix(most).map { part in
+            let share = writtenNumber(number: abs(part.first - part.second) / max(part.first, part.second) * 100)
+            let apart = part.agreement == .different ? ", \(share)% apart" : ""
+            return "- \(part.title): \(writtenNumber(number: part.first)) mm³ by \(first.title), \(writtenNumber(number: part.second)) mm³ by \(second.title)\(apart)"
+        } + (doubtful.count > most ? ["- and \(doubtful.count - most) more"] : [])
+        switch whole {
+        case .same: return "\(start) \(parts.count == 1 ? "The volume is" : "The volumes of all \(parts.count) parts are") the same, to 0.05%."
+        case .different: return (["\(start) These parts differ, so one of the two may not have made them as the script says:"] + lines).joined(separator: "\n")
+        case .notKnown: return (["\(start) These parts have no volume that can be compared:"] + lines).joined(separator: "\n")
         }
     }
 }

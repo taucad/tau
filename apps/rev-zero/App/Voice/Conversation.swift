@@ -52,7 +52,8 @@ final class Conversation {
 
     /// Start, or hang up.
     func press() {
-        guard isOn || app.models.allowed.contains(Sending.voiceRecipient) else { return app.agent.askPermission(for: Sending.voiceRecipient) }
+        let company = voiceRecipient()
+        guard isOn || requestGoes(isNamed: true, isAllowed: app.models.allowed.contains(company)) == .goes else { return app.agent.askPermission(for: company) }
         step(.pressed)
     }
 
@@ -130,6 +131,7 @@ final class Conversation {
                 if !Task.isCancelled {
                     log.error("Conversation stopped: \(error, privacy: .public)")
                     problem = message(for: error)
+                    if needsCredit { app.credit.refused(needs: nil) }
                 }
             }
             listening?.cancel()

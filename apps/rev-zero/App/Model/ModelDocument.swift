@@ -12,6 +12,8 @@ protocol ModelInWords {
     var source: String { get }
     var items: [SceneItem] { get }
     var parameters: [Parameter] { get }
+    /// What the model says follows from its values, and the rules it has for them.
+    var facts: ModelFacts { get }
     var build: Build? { get }
     /// Why it does not build.
     var failure: String? { get }
@@ -54,6 +56,8 @@ final class ModelDocument: Identifiable, ModelInWords {
     private(set) var files: [String: String]
     /// While the newest text cannot be read these are the last that could be, like the geometry on screen.
     private(set) var parameters: [Parameter] = []
+    /// What the model says follows from them, and the rules it has for them.
+    private(set) var facts = ModelFacts(worked: [], rules: [], limits: [])
     /// What stands in the scene. The first is the model that the project starts with.
     private(set) var items: [SceneItem]
     private(set) var outline: [OutlineNode] = []
@@ -404,9 +408,9 @@ final class ModelDocument: Identifiable, ModelInWords {
         change(overrides: overrides, gesture: gesture)
     }
 
-    /// Several values at once, from the assistant. Returns the names the model does not have, and what comes of the others.
+    /// Several values at once. Returns the names the model does not have, and what comes of the others.
     @discardableResult
-    func set(_ values: [String: String], by author: SceneAuthor? = nil) -> (unknown: [String], answer: Task<SceneAnswer?, Never>?) {
+    func set(_ values: [String: String]) -> (unknown: [String], answer: Task<SceneAnswer?, Never>?) {
         var overrides = project.overrides
         var unknown: [String] = []
         for (name, literal) in values.sorted(by: { $0.key < $1.key }) {
@@ -416,8 +420,7 @@ final class ModelDocument: Identifiable, ModelInWords {
                 unknown.append(name)
             }
         }
-        // Another choice can give the same name another value, or none, so what is set goes by all of them.
-        return (unknown, change(overrides: overrides, by: author, reads: variants.map { .value(name: $0) }))
+        return (unknown, change(overrides: overrides))
     }
 
     // MARK: Of one thing in the scene
@@ -481,9 +484,9 @@ final class ModelDocument: Identifiable, ModelInWords {
     /// Replace the model's files, and say which one it starts in. A value whose parameter is gone does nothing, and counts
     /// again when that comes back.
     @discardableResult
-    func write(_ files: [String: String], start: String, by author: SceneAuthor? = nil) -> Task<SceneAnswer?, Never>? {
+    func write(_ files: [String: String], start: String) -> Task<SceneAnswer?, Never>? {
         guard !isFixed else { return closed }
-        return change(files: files, start: start, by: author)
+        return change(files: files, start: start)
     }
 
     /// Take back the last step, whatever made it. The model is the earlier one when this returns. A press that the app makes
@@ -668,8 +671,8 @@ final class ModelDocument: Identifiable, ModelInWords {
                 switch answer {
                 case .landed, .unchanged: return .done(proposal, answer)
                 case .held: guard await handLifted(before: end) else { return .held }
-                case .outOfDate: continue
-                case .done, .started, .closed, .conflict, .refused, nil: return .impossible
+                case .outOfDate, .untested: continue
+                case .done, .started, .closed, .conflict, .refused, .worse, nil: return .impossible
                 }
             }
         }
@@ -713,7 +716,7 @@ final class ModelDocument: Identifiable, ModelInWords {
         hasOtherPage = true
         return switch await ask(.change(SceneChange(files: [], start: nil, values: [], items: changes))).value {
         case .landed, .unchanged: true
-        case .done, .started, .closed, .conflict, .outOfDate, .held, .refused, nil: false
+        case .done, .started, .closed, .conflict, .outOfDate, .held, .refused, .untested, .worse, nil: false
         }
     }
 
@@ -924,23 +927,16 @@ final class ModelDocument: Identifiable, ModelInWords {
     /// The answer where nothing can be changed. It is not the same as a change that changes nothing.
     private var closed: Task<SceneAnswer?, Never> { Task { .closed } }
 
-    /// What is left out stays as it is. An agent has seen the version that is shown, which [`caughtUp`] makes sure of.
+    /// The person's own. What is left out stays as it is. An agent's change goes through `ModelPage.write`, which builds it first.
     @discardableResult
     private func change(
-        files: [String: String]? = nil, start: String? = nil, overrides: [String: String]? = nil, gesture: String? = nil, by author: SceneAuthor? = nil,
-        reads: [SceneThing] = []
+        files: [String: String]? = nil, start: String? = nil, overrides: [String: String]? = nil, gesture: String? = nil
     ) -> Task<SceneAnswer?, Never>? {
         guard !isFixed else { return closed }
         let step = Snapshot(files: files ?? self.files, start: start ?? project.start, overrides: overrides ?? project.overrides)
         guard step.files != self.files || step.start != project.start || step.overrides != project.overrides else { return nil }
         let things = Self.differences(step, snapshot)
         let change = Self.change(from: snapshot, to: step)
-        if let author {
-            // What the person holds stays in their hand, and the scene answers whether this can land beside it.
-            let answer = ask(.write(change, at: version, reads: reads, by: author))
-            apply(step)
-            return answer
-        }
         let answer: Task<SceneAnswer?, Never>
         if let gesture {
             if gesture != self.gesture {
@@ -979,7 +975,7 @@ final class ModelDocument: Identifiable, ModelInWords {
             let page = await stage.plain()
             let isKept = switch answer {
             case .landed, .unchanged, .done, .started: true
-            case .closed, .conflict, .outOfDate, .held, .refused, nil: false
+            case .closed, .conflict, .outOfDate, .held, .refused, .untested, .worse, nil: false
             }
             self?.heard(page, after: ask, number: number, isKept: isKept, isForAgent: isForAgent, problem: problem)
             return answer
@@ -1067,16 +1063,23 @@ final class ModelDocument: Identifiable, ModelInWords {
         } else if isOther {
             readControls()
         }
+        if !textChanged { readFacts() }
         save()
     }
 
     private func readSource() {
         readControls()
+        readFacts()
         outline = project.hasOutline ? modelOutline(source: source) : []
     }
 
     private func readControls() {
         if let readable = engine.controls(source: source, overrides: project.overrideList) { parameters = readable }
+    }
+
+    /// With every step of a drag, as a rule can move the end of another slider.
+    private func readFacts() {
+        settle(\.facts, at: engine.facts(source: source, overrides: project.overrideList))
     }
 
     // MARK: - Builds
@@ -1111,7 +1114,11 @@ final class ModelDocument: Identifiable, ModelInWords {
     }
 
     private func hear(_ news: SceneNews) {
-        if let scene = news.scene, scene.id != self.scene?.id { take(scene) }
+        if let scene = news.scene, scene.id != self.scene?.id {
+            take(scene)
+            // Some amounts are measured on the finished model.
+            if project.isExact { readFacts() }
+        }
         settle(\.failure, at: news.failure)
         settle(\.older, at: news.older)
         guard news.isSettled, news.asks == asks, isBuilding else { return }

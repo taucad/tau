@@ -75,7 +75,7 @@ struct HomeScreen: View {
         .sheet(item: $app.projectInSettings) { ProjectSettings(id: $0.id).environment(app) }
         .sheet(item: $app.reportsInSight) { ReportsSheet(place: $0).environment(app) }
         .modifier(RenamesSession())
-        .problemAlert(isOn: !app.showsSettings && app.projectInSettings == nil && app.reportsInSight == nil && !app.isComparing)
+        .problemAlert(isOn: !app.showsSettings && app.projectInSettings == nil && app.reportsInSight == nil && app.document?.check.showsFindings != true && !app.isComparing)
     }
 
     private var screen: some View {
@@ -90,6 +90,8 @@ struct HomeScreen: View {
                     ProjectsPage(isBesideList: isWide && showsList)
                 } else if app.isAtExamples {
                     ExamplesPage()
+                } else if app.isAtArtifacts {
+                    ArtifactsPage()
                 } else {
                     // Another start of something new is another bar, with nothing of the one before.
                     NewProject().id(ObjectIdentifier(app.agent))

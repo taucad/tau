@@ -50,7 +50,8 @@ struct LiveWork<Now: View>: View {
     var body: some View {
         // The one that goes on is what `now` says.
         let steps = log?.steps.filter { $0.end != nil } ?? []
-        if let log, !steps.isEmpty {
+        // What it sees is there as soon as it was taken, also in the first step.
+        if let log, !steps.isEmpty || !log.looks.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 if steps.count > Self.most {
                     Button { app.drawer = .work(log) } label: {
@@ -94,12 +95,14 @@ struct LiveWork<Now: View>: View {
 /// exactly was said, saved or written, which nobody has to read past to see the next step.
 private struct StepRow: View {
     let step: WorkStep
-    var looks: [WorkStep] = []
+    var looks: [WorkPicture] = []
     /// Everything that was seen in the same work.
-    var all: [WorkStep] = []
+    var all: [WorkPicture] = []
     var leadsOn = false
     @Environment(AppModel.self) private var app
-    @State private var isOpen = false
+    /// `nil` until the person has opened or closed it.
+    @State private var opened: Bool?
+    private var isOpen: Bool { opened ?? (step.isResult == true) }
 
     var body: some View {
         let session = leadsOn ? session : nil
@@ -111,7 +114,7 @@ private struct StepRow: View {
         } words: {
             VStack(alignment: .leading, spacing: 6) {
                 if more != nil {
-                    Button { withAnimation(Theme.quick) { isOpen.toggle() } } label: { title("chevron.right", turned: isOpen) }
+                    Button { withAnimation(Theme.quick) { opened = !isOpen } } label: { title("chevron.right", turned: isOpen) }
                         .buttonStyle(.plain)
                         .accessibilityValue(isOpen ? "Open" : "Closed")
                 } else if let session {
@@ -121,6 +124,8 @@ private struct StepRow: View {
                 } else {
                     title(nil)
                 }
+                // Why something did not work is there without a tap, because that is what somebody comes here for.
+                if leadsOn, let reason = step.reason { Text(reason).styled(.detail).textSelection(.enabled) }
                 if isOpen, let more { detail(more, session) }
                 if !looks.isEmpty { PictureCarousel(looks: looks, all: all, edge: Theme.pad + Theme.talk.markWords) }
             }
@@ -230,7 +235,7 @@ private struct DrawerContent: View {
         .presentationDragIndicator(.visible)
     }
 
-    private var word: TeamWord { app.agent.team?.word ?? .session }
+    private var word: TeamWords { app.agent.team?.word ?? .sessions }
 
     private var title: String {
         switch drawer {

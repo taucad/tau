@@ -26,7 +26,7 @@ enum DemoTeam {
         if member.id == 0, results.contains(where: { $0["text"]?.string?.contains(" mm") == true }) { hasMeasured = true }
         let told = member.messages.flatMap { $0["content"]?.array ?? [] }.compactMap { $0["text"]?.string }
         if member.title == "Lid", let words = told.last(where: { $0.hasPrefix("<your_earlier_work>") }) { recalled = words }
-        if unpaid.contains(member.title) { throw GatewayError.status(402, nil) }
+        if unpaid.contains(member.title) { throw GatewayError.credit(needs: Demo.price) }
         // It is seen after its first step.
         if held.contains(member.title), member.title.isEmpty ? script[""]?.count == 1 : member.messages.count > 1 { try await Task.sleep(for: .seconds(3_600)) }
         while let gate = gates[member.title], script[member.title]?.count == gate { try await Task.sleep(for: .milliseconds(50)) }
@@ -228,7 +228,8 @@ enum DemoTeam {
             return said.sorted().joined(separator: ", ")
         }
         app.agent.send("Show me two ways to make the foot")
-        try await become { names.allSatisfy { height(session($0)?.variant?.view) != "none" } }
+        // A new version starts as a copy, 6 mm thick, so it is there before its change is.
+        try await become { names.map { height(session($0)?.variant?.view) } == ["10", "3"] }
         func atWork() -> [String] { names.filter { name in session(name)?.variant?.view.map { app.agent.workers(in: $0) == [name] } == true } }
         try await become { atWork() == names }
         print("variants: at once: \(await ideas()), at work: \(atWork().joined(separator: ", ")), problem: \(app.agent.problem ?? "none")") // lint: allow read by CI
@@ -606,8 +607,8 @@ enum DemoTeam {
         app.agent.send("It needs a lid and a clasp", pictures: pictures)
         guard let team = app.agent.team else { return print("demo failed: no team") } // lint: allow read by CI
         for _ in 0..<100 where app.agent.reply.isEmpty && view != "threads-asked" || !team.threads.contains(where: { team.state(of: $0) == .waitingOnYou }) { try await Task.sleep(for: .milliseconds(50)) }
-        print("threads: " + ThreadState.allCases.map { state in // lint: allow read by CI
-            "\(state.title): \(team.threads.filter { team.state(of: $0) == state }.map(\.title).joined(separator: ", "))"
+        print("threads: " + threadStates().map { state in // lint: allow read by CI
+            "\(state.name): \(team.threads.filter { team.state(of: $0) == state }.map(\.title).joined(separator: ", "))"
         }.joined(separator: "; ") + "; Memory: \(team.memory.map(\.title).joined(separator: ", "))")
         app.panel = .conversation
         try await Task.sleep(for: .seconds(1))

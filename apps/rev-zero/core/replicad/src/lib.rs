@@ -7,17 +7,23 @@
 mod ffi;
 mod moves;
 mod moves_rules;
+mod params;
 mod prepare;
+#[path = "../../src/terms.rs"]
+pub mod terms;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-pub use ffi::{Mesh, Shape};
+pub use ffi::{ExactSurface, Mesh, Shape, Side, Solids};
 pub use moves::{Moves, Slider, Speeds, Surface, Why};
+pub use params::{Read, facts};
 use prepare::Script;
 pub use prepare::{Fault, Value, defaults};
 
 /// Replicad itself and the script side of this crate.
 const LIBRARY: &str = include_str!("../native/replicad.js");
+/// The same words for scripts, built by another kernel through [`Solids`].
+const OTHER: &str = include_str!("../native/solidgrad.js");
 const FONT: &str = include_str!("../native/font.txt");
 const ENDINGS: [&str; 2] = ["ts", "js"];
 /// What a script can import by a bare name besides Replicad. The second is the app's side of a study.
@@ -94,7 +100,7 @@ impl Program {
             let mut wanted = Vec::new();
             let mut find = |name: &str| {
                 if !name.starts_with('.') {
-                    let is_known = name == "replicad" || MODULES.iter().any(|(known, _)| *known == name);
+                    let is_known = name == "replicad" || name == params::MODULE || MODULES.iter().any(|(known, _)| *known == name);
                     return if is_known { Ok(name.to_owned()) } else { Err(format!("“{name}” is not available")) };
                 }
                 let found = locate(&path, name, read).ok_or_else(|| format!("There is no file for “{name}”"))?;
@@ -110,6 +116,13 @@ impl Program {
             let script = prepare::prepare(source, "study.ts", &mut |name| Ok(name.to_owned()));
             modules.insert(name.to_owned(), script.map_err(|fault| Error::Script { path: name.to_owned(), fault })?);
         }
+        let has_units = modules.values().any(|script: &Script| script.code.contains(&format!("__import({:?}", params::MODULE)));
+        if has_units {
+            let script = prepare::prepare(&params::module(), "params.ts", &mut |name| Ok(name.to_owned()));
+            let path = params::MODULE.to_owned();
+            let script = script.map_err(|fault| Error::Script { path: path.clone(), fault })?;
+            modules.insert(path, script);
+        }
         Ok(Self { entry: entry.to_owned(), modules })
     }
 
@@ -119,6 +132,17 @@ impl Program {
             "import {{ written, measured }} from 'rev0/ask';\nimport study from {:?};\n\
              export default ({{ asked }}) => (asked ? measured(asked) : written(study));\n",
             format!("./{entry}")
+        );
+        Self::load(ASKS, &|path| if path == ASKS { Some(ask.clone()) } else { read(path) })
+    }
+
+    /// The module at `entry` as a question about the one at `about`. Its run gives text and no shapes ([`Engine::ask`]).
+    pub fn question(entry: &str, about: &str, read: &dyn Fn(&str) -> Option<String>) -> Result<Self, Error> {
+        let ask = format!(
+            "import {{ answered }} from 'rev0/ask';\nimport * as question from {:?};\nimport * as model from {:?};\n\
+             export default ({{ asked }}) => answered(question, model, asked);\n",
+            format!("./{entry}"),
+            format!("./{about}")
         );
         Self::load(ASKS, &|path| if path == ASKS { Some(ask.clone()) } else { read(path) })
     }
@@ -148,7 +172,7 @@ impl Program {
 
 /// Whether a module is a file of the project and not one of ours.
 fn is_file(path: &str) -> bool {
-    path != ASKS && MODULES.iter().all(|(known, _)| *known != path)
+    path != ASKS && path != params::MODULE && MODULES.iter().all(|(known, _)| *known != path)
 }
 
 /// The file `name` means in the module at `from`: as written, with an ending, or as a folder.
@@ -176,7 +200,25 @@ pub struct Engine(ffi::Engine);
 
 impl Default for Engine {
     fn default() -> Self {
-        Self(ffi::Engine::new(LIBRARY))
+        Self(ffi::Engine::new(LIBRARY, None))
+    }
+}
+
+/// Runs the same scripts and makes no shapes itself.
+pub struct Scripts(ffi::Engine);
+
+impl Scripts {
+    pub fn new(solids: Solids) -> Self {
+        Self(ffi::Engine::new(OTHER, Some(solids)))
+    }
+
+    /// The parts of the model as JSON, with the names that the other kernel gave their shapes, and what the script printed.
+    pub fn run(&self, program: &Program, values: &str, stop: Asked<'_>) -> Result<(String, Vec<String>), Error> {
+        self.0.run(program, values, "", true, stop).map(|model| (model.flat, model.echoes))
+    }
+
+    pub fn trim(&self, bytes: usize) {
+        self.0.trim(bytes);
     }
 }
 
@@ -198,8 +240,8 @@ impl Engine {
         self.0.run(program, values, if writes { FONT } else { "" }, flat, stop)
     }
 
-    /// Runs a study ([`Program::study`]). `asked` is JSON: what its measures should look at, or `null` for the study
-    /// itself. Gives the answer as JSON, and what the script printed.
+    /// Runs a study ([`Program::study`]) or a question ([`Program::question`]). `asked` is JSON: what the study's measures
+    /// should look at, or `null` for the study itself, and for a question the values set by hand. Gives the answer as JSON, and what the script printed.
     pub fn ask(&self, program: &Program, asked: &str, stop: Asked<'_>) -> Result<(String, Vec<String>), Error> {
         let model = self.run(program, &format!("{{\"asked\":{asked}}}"), stop)?;
         let (mut answer, mut printed) = (String::new(), Vec::new());
@@ -218,10 +260,16 @@ impl Engine {
         self.0.size(shapes)
     }
 
-    /// The outer surface of some shapes, fused when there are several. No triangle strays from the
-    /// true surface by more than `tolerance` mm, or turns by more than `angle` radians.
+    /// The outer surface of some shapes, fused when there are several. OpenCascade aims to keep
+    /// triangles within `tolerance` mm of the true surface and to turn by no more than `angle` radians from one to the next. It
+    /// does not always: some were four times as far off. `faces` in the core shows how far they are.
     pub fn mesh(&self, shapes: &[&Shape], tolerance: f64, angle: f64, stop: Asked<'_>) -> Result<Mesh, Error> {
-        self.0.mesh(shapes, tolerance, angle, stop)
+        self.0.mesh(shapes, tolerance, angle, false, stop)
+    }
+
+    /// The same with the exact edges that the sides of the triangles follow.
+    pub fn mesh_with_edges(&self, shapes: &[&Shape], tolerance: f64, angle: f64, stop: Asked<'_>) -> Result<Mesh, Error> {
+        self.0.mesh(shapes, tolerance, angle, true, stop)
     }
 
     /// The volume of a shape in mm³ and its centre, from the exact surfaces, to a share of `accuracy`.
@@ -234,7 +282,7 @@ impl Engine {
         self.0.step(parts, stop)
     }
 
-    /// Lets go of the oldest work until about `bytes` are left. Returns what is.
+    /// Lets go of the work that is worth least until about `bytes` are left. Returns what is.
     pub fn trim(&self, bytes: usize) -> usize {
         self.0.trim(bytes)
     }

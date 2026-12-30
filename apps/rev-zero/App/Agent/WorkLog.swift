@@ -1,6 +1,26 @@
 import Foundation
 import RevZeroCore
 
+/// One picture that an agent saw: see `ProjectStore.picture(_:of:)`.
+nonisolated struct WorkPicture: Codable, Hashable, Identifiable, Sendable {
+    var name: UUID
+    /// A few words to stand under it. Missing when the step says it all.
+    var title: String?
+    /// The same in a sentence, for who cannot see it.
+    var words: String?
+    var sight: Vantage?
+
+    var id: UUID { name }
+}
+
+/// A picture that a tool has just taken, for the person who follows it.
+struct TakenPicture {
+    /// A JPEG. The upper square of it is what a row of pictures has room for.
+    var data: Data
+    var title: String?
+    var words: String?
+}
+
 /// One thing an agent did while it worked on a request. The app writes it down by itself, so nothing depends on what a
 /// model says about its own work.
 nonisolated struct WorkStep: Codable, Hashable, Identifiable, Sendable {
@@ -12,16 +32,25 @@ nonisolated struct WorkStep: Codable, Hashable, Identifiable, Sendable {
     var start: Date
     var end: Date?
     var failed: Bool?
+    /// Why it did not work, or gave no answer. Missing in what is older than this.
+    var reason: String?
     /// What it saw: see `ProjectStore.picture(_:of:)`.
     var picture: UUID?
     /// Where the picture was taken from. Missing in what is older than the scene.
     var sight: Vantage?
+    /// What it was shown on the way, the oldest first. `picture` is then the first of them.
+    var seen: [WorkPicture]?
     /// The call of the tool, until it has ended.
     var call: String?
     /// The session it is about, which a tap opens.
     var session: UInt32?
     /// `detail` is a piece of a model, and not a sentence.
     var isCode: Bool?
+    /// `detail` says what came of it, so it is read without a tap.
+    var isResult: Bool?
+
+    /// Every picture of it.
+    var looks: [WorkPicture] { seen ?? picture.map { [WorkPicture(name: $0, sight: sight)] } ?? [] }
 
     /// `words` as the app says it now. What was written down earlier had other words, and kept a title in `detail`.
     var title: String {
@@ -61,6 +90,14 @@ nonisolated struct Passed: Codable, Hashable, Identifiable, Sendable {
     var at: Date? = .now
 }
 
+/// How a step ended. One that failed says why: there is no other way to write down a failure.
+nonisolated enum StepEnd: Sendable {
+    case done
+    /// A question that the assistant asked itself had no answer. The model is as it was, so this is nothing to warn of.
+    case noAnswer(String)
+    case failed(String)
+}
+
 /// Everything that was done for one request.
 nonisolated struct WorkLog: Codable, Hashable, Sendable {
     var start = Date.now
@@ -78,22 +115,44 @@ nonisolated struct WorkLog: Codable, Hashable, Sendable {
         steps.removeFirst(max(0, steps.count - Self.limit))
     }
 
-    mutating func finish(call: String, as words: String, failed: Bool, picture: UUID? = nil, sight: Vantage? = nil, session: UInt32? = nil) {
+    mutating func finish(call: String, as words: String, _ how: StepEnd = .done, picture: UUID? = nil, sight: Vantage? = nil, detail: String? = nil, session: UInt32? = nil) {
         guard let place = steps.lastIndex(where: { $0.call == call }) else { return }
-        (steps[place].words, steps[place].end, steps[place].picture, steps[place].call) = (words, .now, picture, nil)
-        steps[place].sight = picture == nil ? nil : sight
-        if failed { steps[place].failed = true }
+        (steps[place].words, steps[place].end, steps[place].call) = (words, .now, nil)
+        // What was seen on the way has the one that the agent was shown.
+        if steps[place].seen == nil { (steps[place].picture, steps[place].sight) = (picture, picture == nil ? nil : sight) }
+        switch how {
+        case .done: break
+        case .noAnswer(let why): steps[place].reason = stepReason(text: why)
+        case .failed(let why): (steps[place].failed, steps[place].reason) = (true, stepReason(text: why))
+        }
+        if let detail { (steps[place].detail, steps[place].isResult) = (detail, true) }
         if let session { steps[place].session = session }
+    }
+
+    func isAt(_ call: String) -> Bool { steps.contains { $0.call == call } }
+
+    /// Whether the tool has shown pictures itself, so that the one in its result is among them.
+    func hasSeen(in call: String) -> Bool { steps.contains { $0.call == call && $0.seen != nil } }
+
+    /// A tool that goes on has taken a picture.
+    mutating func see(_ picture: WorkPicture, in call: String) {
+        guard let place = steps.lastIndex(where: { $0.call == call }) else { return }
+        steps[place].seen = (steps[place].seen ?? []) + [picture]
+        if steps[place].picture == nil { steps[place].picture = picture.name }
     }
 
     /// The app looked at the model by itself. A look that found nothing and took no time is not worth a line.
     mutating func checked(since start: Date, _ check: ModelCheck) {
         let isSound = check.verdict == .sound
         guard !isSound || Date.now.timeIntervalSince(start) >= 0.5 else { return }
-        steps.append(WorkStep(
-            words: isSound ? "Checked the model" : "Checked the model and found a fault", detail: isSound ? nil : check.plain,
-            start: start, end: .now, failed: isSound ? nil : true
-        ))
+        // Only what is broken is a fault. The rest is a doubt, or was not looked at.
+        let words = switch check.verdict {
+        case .sound: "Checked the model"
+        case .broken: "Checked the model and found a fault"
+        case .doubtful: "Checked the model and had a doubt"
+        case .unchecked: "Could not check all of the model"
+        }
+        steps.append(WorkStep(words: words, start: start, end: .now, failed: check.verdict == .broken ? true : nil, reason: isSound ? nil : stepReason(text: check.plain)))
     }
 
     /// Words that arrive on the second try were not lost.
@@ -102,13 +161,17 @@ nonisolated struct WorkLog: Codable, Hashable, Sendable {
         passed = (passed ?? []).filter { !(isArrival && $0.kind == .lost && $0.text == new.text) } + [new]
     }
 
-    /// The steps in which something was seen.
-    var looks: [WorkStep] { steps.filter { $0.picture != nil } }
+    /// When what it does now began: the step that is open, or the end of the last one while it thinks. A clock that counts
+    /// from here says how long this has taken, and not how long the whole request has.
+    var since: Date { steps.last { $0.end == nil }?.start ?? steps.compactMap(\.end).max() ?? start }
+
+    /// Everything that was seen.
+    var looks: [WorkPicture] { steps.flatMap(\.looks) }
 
     /// What was seen in steps that follow one another stands in one row, under the last of them. Empty for every other step.
-    func looks(under place: Int) -> [WorkStep] {
+    func looks(under place: Int) -> [WorkPicture] {
         guard steps[place].picture != nil, place + 1 == steps.count || steps[place + 1].picture == nil else { return [] }
-        return steps[...place].reversed().prefix { $0.picture != nil }.reversed()
+        return steps[...place].reversed().prefix { $0.picture != nil }.reversed().flatMap(\.looks)
     }
 
     /// This and what was done after it, as one.
@@ -127,6 +190,7 @@ nonisolated struct WorkLog: Codable, Hashable, Sendable {
         log.end = .now
         for place in log.steps.indices where log.steps[place].end == nil {
             (log.steps[place].end, log.steps[place].failed, log.steps[place].call) = (.now, true, nil)
+            log.steps[place].reason = "It was stopped before it was done."
         }
         return log
     }
@@ -159,8 +223,10 @@ extension AgentTool {
         case .setParameters: "Adjusted sizes"
         case .readModel: "Read the model"
         case .measureModel: "Measured the model"
+        case .checkClaims: "Checked what it says about the model"
         case .lookAtModel: "Looked at the model"
         case .tryModel: "Tried the model"
+        case .askModel: "Worked something out from the model"
         case .history: "Went through the history"
         case .undo: "Took back a change"
         case .show: "Moved to another view"
@@ -176,7 +242,7 @@ extension AgentTool {
     var showsCode: Bool {
         switch self {
         case .writeModel, .writeExactModel, .editModel, .setParameters: true
-        case .writeAssembly, .writeFeatures, .placeBeside, .changeThing, .history, .undo, .lookUpLibrary, .readModel, .measureModel, .lookAtModel, .tryModel, .createProject, .openProject, .renameProject, .pinProject, .show, .setAppearance, .setChoices, .setInstructions, .writeReport, .shareReport: false
+        case .writeAssembly, .writeFeatures, .placeBeside, .changeThing, .history, .undo, .lookUpLibrary, .readModel, .measureModel, .checkClaims, .lookAtModel, .tryModel, .askModel, .createProject, .openProject, .renameProject, .pinProject, .show, .setAppearance, .setChoices, .setInstructions, .writeReport, .shareReport: false
         }
     }
 
@@ -199,6 +265,8 @@ extension AgentTool {
         case .lookUpLibrary: input["query"]?.string
         case .readModel: input["file"]?.string
         case .measureModel: input["part"]?.string
+        case .checkClaims: input["claims"]?.array?.compactMap { $0["name"]?.string }.joined(separator: "\n")
+        case .askModel: input["about"]?.string
         case .lookAtModel, .tryModel: input["expecting"]?.string
         case .writeReport: input["title"]?.string
         // What they did says it all.
@@ -212,7 +280,7 @@ extension AgentTool {
 extension ProjectStore {
     private static let pictures = "\(agents)/pictures"
     /// The oldest make room. One is about a hundred kilobytes.
-    private static let mostPictures = 40
+    private static let mostPictures = 120
     /// What the person sent, apart from what agents saw, so that neither takes the other's room.
     static let sent = "\(agents)/sent"
     /// One is about three hundred kilobytes.

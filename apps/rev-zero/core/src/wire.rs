@@ -116,17 +116,14 @@ fn response_items(mut message: Value) -> Vec<Value> {
         Some(picture) => json!({ "type": "input_image", "image_url": picture }),
         None => json!({ "type": "input_text", "text": block.get("text").map_or("", text) }),
     };
-    let (mut sent, mut words) = (vec![], vec![]);
-    for block in &blocks {
-        if kind(block) == "tool_result" {
-            let output: Value = block["content"].as_array().into_iter().flatten().map(part).collect();
-            sent.push(json!({ "type": "function_call_output", "call_id": block["tool_use_id"], "output": output }));
-        } else {
-            words.push(part(block));
-        }
-    }
+    let (results, words): (Vec<Value>, Vec<Value>) = blocks.into_iter().partition(|block| kind(block) == "tool_result");
+    let sent = results.iter().map(|block| {
+        let output: Value = block["content"].as_array().into_iter().flatten().map(part).collect();
+        json!({ "type": "function_call_output", "call_id": block["tool_use_id"], "output": output })
+    });
+    let mut sent: Vec<Value> = sent.collect();
     if !words.is_empty() {
-        sent.push(json!({ "role": "user", "content": words }));
+        sent.push(json!({ "role": "user", "content": words.iter().map(part).collect::<Value>() }));
     }
     sent
 }
@@ -171,12 +168,10 @@ fn completion_messages(mut message: Value) -> Vec<Value> {
         None => said(block.get("text").map_or("", text)),
     };
     // A result can only hold words here, so its pictures follow in a message of their own.
-    let (mut sent, mut pictures, mut words) = (vec![], vec![], vec![]);
-    for block in &blocks {
-        if kind(block) != "tool_result" {
-            words.push(part(block));
-            continue;
-        }
+    let (results, words): (Vec<Value>, Vec<Value>) = blocks.into_iter().partition(|block| kind(block) == "tool_result");
+    let mut words: Vec<Value> = words.iter().map(part).collect();
+    let (mut sent, mut pictures) = (vec![], vec![]);
+    for block in &results {
         let content = block["content"].as_array().map_or(&[][..], Vec::as_slice);
         let texts: Vec<&str> = content.iter().filter_map(|block| block.get("text")?.as_str()).collect();
         sent.push(json!({ "role": "tool", "tool_call_id": block["tool_use_id"], "content": texts.join("\n") }));

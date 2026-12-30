@@ -55,6 +55,7 @@ mod away;
 mod beat;
 mod behind;
 mod books;
+mod briefs;
 mod builds;
 mod check;
 mod check_look;

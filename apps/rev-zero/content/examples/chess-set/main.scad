@@ -1,5 +1,6 @@
 /* [Hidden] */
 $fn = 32;
+material = "resin";
 
 square_size = 28;
 play_size = square_size * 8;

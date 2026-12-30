@@ -19,6 +19,8 @@ struct ProjectTitle: View {
     let export: (ExportFormat) -> Void
     /// Nothing while the model on the screen cannot be tried.
     var turnOnGravity: (() -> Void)?
+    /// Works out how the model does. None while there is nothing to check.
+    var check: (() -> Void)?
     @Environment(AppModel.self) private var app
 
     var body: some View {
@@ -28,6 +30,9 @@ struct ProjectTitle: View {
             if let visit { roomItems(visit.room) } else { viewerItems }
             Section {
                 Button(Act.gravity.title, systemImage: "arrow.down.to.line") { turnOnGravity?() }.disabled(turnOnGravity == nil)
+                if visit == nil, document.checks.isOffered, document.hasModel {
+                    checksItem
+                } else if let check { Button(CheckRow.title(for: document.check), systemImage: CheckRow.symbol, action: check) }
             }
             projectItems
         } label: {
@@ -99,6 +104,15 @@ struct ProjectTitle: View {
             Toggle("Grid", systemImage: "grid", isOn: $app.showsGrid)
         }
         .menuActionDismissBehavior(.disabled)
+    }
+
+    /// The page of all checks, with how they stand under its name.
+    private var checksItem: some View {
+        Button { document.checks.open() } label: {
+            Text("Checks")
+            Text(document.checks.said.words)
+            Image(systemName: CheckRow.symbol)
+        }
     }
 
     private var projectItems: some View {

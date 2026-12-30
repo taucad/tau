@@ -10,12 +10,15 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
 
+use super::TestAsks;
+use super::file::hex;
+use super::run::judge;
 use crate::codec::{Reader, Writer};
 use crate::engine::EngineError;
 use crate::kernel::{Identity, KeyHasher, ShapeKey};
 use crate::protocol::{
     LimitSide, PartStanding, StudyMet, TestAsker, TestCost, TestCount, TestKnown, TestState, count_part, count_together, is_due,
-    may_set_aside, result_stays, standing, test_state,
+    may_set_aside, own_state, result_stays, standing, test_state,
 };
 use crate::store::{Kind, Store};
 
@@ -28,10 +31,24 @@ pub struct NeededTest {
     pub title: String,
     /// The part it is about. `None` for the whole model.
     pub part: Option<String>,
+    pub asks: TestAsks,
+    /// What the numbers of a result have to keep. They are put beside kept numbers, so another limit needs no new run.
+    pub limits: Vec<NeededLimit>,
+    /// Stands for the question without its limits and without the model: loads, material, measures. A smaller load is seen by
+    /// it. `None` when the question cannot be edited.
+    pub asked: Option<Vec<u8>>,
     /// Stands for all that it reads of the model now, with the version of the code that works it out. `None` when the app has
     /// no way to test this yet.
     pub now: Option<Vec<u8>>,
     pub cost: TestCost,
+}
+
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct NeededLimit {
+    /// The number it is on, by [`TestNumber::name`]. With several mixes of loads it holds for each of them.
+    pub what: String,
+    pub side: LimitSide,
+    pub value: f64,
 }
 
 /// What a whole run found. A run that was stopped finds nothing.
@@ -70,6 +87,8 @@ pub struct ListedTest {
     pub state: TestState,
     /// Of the model as it is when the test passed, failed or is not clear, and of an older one when it is out of date.
     pub result: Option<TestResult>,
+    /// The name that the result was worked out from.
+    pub read: Option<Vec<u8>>,
     /// It would run now, asked or not.
     pub is_due: bool,
     /// It would run if somebody asked.
@@ -89,6 +108,8 @@ pub struct TestedPart {
 pub struct Checklist {
     /// Every part in the order it was given, and then the whole if it has tests of its own.
     pub parts: Vec<TestedPart>,
+    /// Studies without a limit. They have an answer and nothing to pass, so no count has them.
+    pub questions: Vec<ListedTest>,
     pub count: TestCount,
     pub standing: PartStanding,
 }
@@ -104,6 +125,8 @@ pub struct TestRecord {
 /// Raise it when the layout of a file changes. Older files read as no results.
 const LAYOUT: u8 = 1;
 const ID: Identity = Identity { id: "tested", version: "1" };
+/// Results by the name of what they read.
+const READ: Identity = Identity { id: "tested-read", version: "1" };
 
 #[derive(Default)]
 struct Kept {
@@ -123,6 +146,7 @@ impl TestRecord {
 
     /// Keeps what a whole run found. `read` is the name of the test when the run began, and not when it ended.
     pub fn keep(&self, id: &str, read: Vec<u8>, result: TestResult) -> Result<(), EngineError> {
+        self.keep_found(&read, &result)?;
         self.change(id, |kept| {
             let older = std::mem::take(&mut kept.results);
             let stay = older.into_iter().enumerate().filter(|(place, (name, _))| result_stays(name, *place, &read)).map(|(_, one)| one);
@@ -141,6 +165,8 @@ impl TestRecord {
 
     /// How a model stands. `parts` are the names of all its parts, so that one without any test shows as well.
     pub fn checklist(&self, parts: Vec<String>, tests: Vec<NeededTest>) -> Checklist {
+        let (questions, tests): (Vec<_>, Vec<_>) =
+            tests.into_iter().partition(|test| test.limits.is_empty() && matches!(test.asks, TestAsks::Study { .. }));
         let mut whole = tests.iter().any(|test| test.part.as_ref().is_none_or(|part| !parts.contains(part)));
         // A model that is one shape has no named parts, and what is asked is asked of the whole.
         whole |= parts.is_empty();
@@ -162,7 +188,10 @@ impl TestRecord {
             let bare = row.count.bare;
             count_together(count, TestCount { bare, ..count_part(&own) })
         });
-        Checklist { parts: rows, count, standing: standing(count) }
+        // A question about a part that is there eight times is one question.
+        let mut asked = HashSet::new();
+        let questions = questions.into_iter().filter(|test| asked.insert(test.id.clone())).map(|test| self.listed(test)).collect();
+        Checklist { parts: rows, questions, count, standing: standing(count) }
     }
 }
 
@@ -175,36 +204,59 @@ fn tested(part: Option<String>, tests: Vec<ListedTest>) -> TestedPart {
 impl TestRecord {
     fn listed(&self, test: NeededTest) -> ListedTest {
         let mut kept = self.read(&test.id);
+        // Another test may have asked the same: a copy that is a part of its own now, or one with another name.
+        if let Some(now) = test.now.as_ref().filter(|now| kept.results.iter().all(|(name, _)| name != *now)) {
+            kept.results.extend(self.found(now).map(|result| (now.clone(), result)));
+        }
+        kept.results.iter_mut().for_each(|(_, result)| judge(&test, result));
         let known = TestKnown { now: test.now.as_deref(), is_set_aside: kept.is_set_aside };
         let named: Vec<(&[u8], StudyMet)> = kept.results.iter().map(|(name, result)| (name.as_slice(), result.met)).collect();
         let state = test_state(&known, &named);
+        let state = if test.asks == TestAsks::Rule { own_state(state) } else { state };
         // The result that the state speaks of: the one of the model as it is, or else the newest.
         let at = named.iter().position(|(name, _)| Some(*name) == known.now).unwrap_or(0);
-        let result = (at < kept.results.len()).then(|| kept.results.swap_remove(at).1);
+        let (read, result) = (at < kept.results.len()).then(|| kept.results.swap_remove(at)).unzip();
         ListedTest {
             state,
             result,
+            read,
             is_due: is_due(state, test.cost, false),
             is_due_when_asked: is_due(state, test.cost, true),
             test,
         }
     }
 
+    /// What anybody found under this name, whichever test it was for: a name has all that was read and how it was worked out.
+    pub(super) fn found(&self, read: &[u8]) -> Option<TestResult> {
+        let id = hex(read);
+        self.store.read(Kind::Tested, key(READ, &id), |bytes| decode(&id, bytes))?.results.pop().map(|(_, result)| result)
+    }
+
+    pub(super) fn keep_found(&self, read: &[u8], result: &TestResult) -> Result<(), EngineError> {
+        let id = hex(read);
+        let kept = Kept { is_set_aside: false, results: vec![(read.to_vec(), result.clone())] };
+        self.write(READ, &id, &kept)
+    }
+
+    fn write(&self, by: Identity, id: &str, kept: &Kept) -> Result<(), EngineError> {
+        self.store.write(Kind::Tested, key(by, id), &encode(id, kept)).map_err(|e| EngineError::Internal { reason: e.to_string() })
+    }
+
     fn change(&self, id: &str, how: impl FnOnce(&mut Kept)) -> Result<(), EngineError> {
         let _turn = self.turn.lock().unwrap_or_else(PoisonError::into_inner);
         let mut kept = self.read(id);
         how(&mut kept);
-        self.store.write(Kind::Tested, key(id), &encode(id, &kept)).map_err(|e| EngineError::Internal { reason: e.to_string() })
+        self.write(ID, id, &kept)
     }
 
     fn read(&self, id: &str) -> Kept {
-        self.store.read(Kind::Tested, key(id), |bytes| decode(id, bytes)).unwrap_or_default()
+        self.store.read(Kind::Tested, key(ID, id), |bytes| decode(id, bytes)).unwrap_or_default()
     }
 }
 
-fn key(id: &str) -> ShapeKey {
+fn key(by: Identity, id: &str) -> ShapeKey {
     use std::hash::Hash as _;
-    let mut hasher = KeyHasher::new(ID);
+    let mut hasher = KeyHasher::new(by);
     id.hash(&mut hasher);
     hasher.key()
 }

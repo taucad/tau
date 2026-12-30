@@ -941,6 +941,14 @@ final class AgentSession {
         log = new
     }
 
+    /// A tool has taken a picture and goes on.
+    func see(_ taken: TakenPicture, in call: String) async {
+        guard log?.isAt(call) == true, let project = document?.id, let name = await app.store.keep(picture: taken.data, of: project) else { return }
+        // It may have been stopped meanwhile.
+        guard log?.isAt(call) == true else { return }
+        note { $0.see(WorkPicture(name: name, title: taken.title, words: taken.words), in: call) }
+    }
+
     /// The coordinator has read what the person wrote in a session, with nobody waiting for it here. The conversation says
     /// so only when it did something about it.
     func endAside(_ words: String, otherwise: String, by model: String?, changed: Bool) {
@@ -1219,14 +1227,18 @@ final class AgentSession {
                 // The last words come at the same pace.
                 await writing?.value
                 // A model on this device has no room for another round. The app speaks for it.
-                guard lastWords.end(isLast: true) == .asks, !ModelCatalog.isOnDevice(pick.model) else { return }
+                guard lastWords.end(isLast: true) == .asks, !ModelCatalog.isOnDevice(pick.model) else {
+                    // It may stand by a test that asks less, but not without a word.
+                    if !check.eased.isEmpty { problem = check.eased }
+                    return
+                }
                 lastWords.ask()
                 messages.append(answer.message)
                 messages.append(["role": "user", "content": [LastWords.request]])
                 progress = "Thinking"
                 continue
             case .finishFlawed:
-                problem = "One thing is still not right. \(check.plain)"
+                problem = check.problem
                 return
             case .repair:
                 messages.append(answer.message)
@@ -1252,7 +1264,7 @@ final class AgentSession {
                     continue
                 }
                 let tool = AgentTool(rawValue: call.name)
-                if let team, let tool, !AgentTool.offered(to: .coordinator, in: team).contains(tool) {
+                if let team, let tool, !AgentTool.offered(to: .coordinator, in: team, tests: app.tests != nil).contains(tool) {
                     results.append(ToolResult.failure(Denial.notPermitted.words).message(for: call))
                     state = turnToolResult(state: state, failed: true, changed: false)
                     continue
@@ -1261,15 +1273,17 @@ final class AgentSession {
                 // What is no tool of ours did nothing, so there is nothing to tell.
                 if let tool { note { $0.begin(tool.progress, tool.detail(of: call.input), isCode: tool.showsCode, call: call.id) } }
                 let before = (project: self.document?.id, changes: work.changes)
+                work.see = { [weak self] in await self?.see($0, in: call.id) }
                 let result = await app.run(call, work: &work, in: self)
                 // Asked without a project, and this made or opened one: its conversation begins with the request.
                 sayUnsaid()
                 if self.document != nil { view = work.view }
                 let changed = self.document != nil && self.document?.id == before.project && work.changes != before.changes
                 if changed { lastWords.hasChanged = true }
-                state = turnToolResult(state: state, failed: result.failed, changed: changed)
+                // Tests that ran may have put right what the last check found.
+                state = turnToolResult(state: state, failed: result.failed, changed: changed || result.ranTests && testsReopen(verdict: state.verdict))
                 var picture: UUID?
-                if let image = result.image, let id = self.document?.id { picture = await app.store.keep(picture: image, of: id) }
+                if let image = result.image, log?.hasSeen(in: call.id) != true, let id = self.document?.id { picture = await app.store.keep(picture: image, of: id) }
                 if let tool { note { $0.finish(call: call.id, as: result.failed ? "\(tool.progress) did not work" : tool.done, failed: result.failed, picture: picture, sight: result.sight) } }
                 results.append(result.message(for: call))
             }
@@ -1382,7 +1396,7 @@ final class AgentSession {
         leading team: Topology?
     ) async throws -> Reply {
         #if DEBUG
-        if ["talk-working", "offer", "working", "working-conversation", "working-list", "working-parameters", "working-typing", "working-waiting"].contains(Demo.view) { try await Task.sleep(for: .seconds(600)) }
+        if ["talk-working", "offer", "working", "working-conversation", "working-list", "working-parameters", "working-typing", "working-waiting", "analysis-live"].contains(Demo.view) { try await Task.sleep(for: .seconds(600)) }
         try Demo.breakLine(of: away)
         try await Demo.linger { clearReply(); write($0) }
         if let scripted = try await DemoTogether.nextReply(in: document?.project.name) {
@@ -1405,7 +1419,7 @@ final class AgentSession {
             return try await app.reply(to: ask, from: pick, pack, in: self) { [weak self] text in self?.write(text) }
         }
         let canSee = app.models.canSee(pick.model)
-        let tools = AgentTool.offered(to: .coordinator, in: team ?? AgentTopology.solo.rules, sees: canSee)
+        let tools = AgentTool.offered(to: .coordinator, in: team ?? AgentTopology.solo.rules, sees: canSee, tests: app.tests != nil)
         let variants = app.makesVariants(in: document)
         if let team {
             return try await send(
@@ -1483,7 +1497,7 @@ final class AgentSession {
         }
         #endif
         let pack = app.content.pack
-        let tools = AgentTool.offered(to: member.role, in: topology, sees: app.models.canSee(member.pick.model), others: team?.hasOthers == true)
+        let tools = AgentTool.offered(to: member.role, in: topology, sees: app.models.canSee(member.pick.model), others: team?.hasOthers == true, tests: app.tests != nil)
         if member.added == nil { member.added = await context(of: self.document?.project).blocks }
         let words = words(for: member.role, in: topology, pack)
         let (variants, isStarter) = (app.makesVariants(in: self.document), member.role.starts(in: topology).contains(.thread))

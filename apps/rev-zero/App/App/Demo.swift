@@ -92,7 +92,7 @@ enum Demo {
         try await Task.sleep(for: .seconds(1))
         app.drawer = .work(log)
         try await Task.sleep(for: .seconds(2))
-        let files = log.looks.compactMap(\.picture).map { app.store.seenPicture($0, of: project) }
+        let files = log.looks.map { app.store.seenPicture($0.name, of: project) }
         print("pictures: rows of \(log.steps.indices.map { log.looks(under: $0).count }.filter { $0 > 0 }), kept \(await app.store.there(files).count)") // lint: allow read by CI
         guard view != "pictures" else { return }
         await app.show(files, from: files[1])
@@ -270,6 +270,8 @@ enum Demo {
                 return print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
             }
             if view.hasPrefix("trial") { return try await DemoTrial.run(view, in: app) }
+            if view == "passing" { return try await DemoPassing.run(in: app) }
+            if view.hasPrefix("checks") { return try await DemoChecks.run(view, in: app) }
             if view.hasPrefix("analysis") { return try await DemoCheck.run(view, in: app) }
             if view.hasPrefix("device-models") { return try await showDeviceModels(in: app) }
             if view == "check" { return try await check(in: app) }

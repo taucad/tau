@@ -58,7 +58,7 @@ final class ModelDocument: Identifiable, ModelInWords {
     private(set) var items: [SceneItem]
     private(set) var outline: [OutlineNode] = []
     private(set) var scene: ModelScene? {
-        didSet { if scene?.id != oldValue?.id { check.drew() } }
+        didSet { if scene?.id != oldValue?.id { check.drew(); checks.drew() } }
     }
     /// What its parts weigh, as it last was at rest. `nil` until somebody asks.
     private(set) var weighing: Weighing?
@@ -83,6 +83,8 @@ final class ModelDocument: Identifiable, ModelInWords {
     let trial = TrialDesk()
     /// What an analysis found, and its colours on the model.
     let check = CheckDesk()
+    /// Every check of its parts, and how each stands.
+    let checks = ChecksDesk()
     /// The names of those parts. Empty while the whole model is shown.
     private(set) var isolated: Set<String> = []
     /// Why the newest text did not build. The last good geometry stays on screen.
@@ -211,6 +213,7 @@ final class ModelDocument: Identifiable, ModelInWords {
         }
         trial.document = self
         check.document = self
+        checks.document = self
     }
 
     /// Anything else in the folder is for the engine to read, and stays as it is.
@@ -1294,6 +1297,7 @@ final class ModelDocument: Identifiable, ModelInWords {
         resting?.cancel()
         trial.stop()
         check.close()
+        checks.leave()
         isLeaving = true
         keeper.stop()
         engine.stop()

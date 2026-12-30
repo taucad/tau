@@ -11,7 +11,9 @@ enum DemoHold {
         // A busy machine is still placing the rows when the page is there, so it looks again for up to ten seconds.
         var under = "nothing"
         for _ in 0..<40 {
-            if let place = places[name], let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first {
+            if let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first,
+               // With large text a row can reach below the screen.
+               let place = places[name]?.intersection(window.bounds), !place.isEmpty {
                 let point = CGPoint(x: place.midX, y: place.midY)
                 var view = window.hitTest(point, with: nil)
                 under = "\(view.map { String(describing: type(of: $0)) } ?? "no view") at \(point)"

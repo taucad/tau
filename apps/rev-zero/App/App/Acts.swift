@@ -7,7 +7,7 @@ extension AppModel {
     var actFacts: ActFacts {
         let document = document
         return ActFacts(
-            device: ActDevice(seesRoom: RoomCamera.isSupported, hears: true),
+            device: ActDevice(seesRoom: RoomCamera.isSupported, hears: true, checks: ChecksDesk.makeSource != nil),
             hasProjects: !projects.isEmpty,
             hasProject: document != nil,
             hasModel: document?.hasModel == true,
@@ -48,6 +48,7 @@ extension AppModel {
         case .parts: toggle(.parts)
         case .conversation: toggle(.conversation)
         case .history: toggle(.history)
+        case .checks: document?.checks.open()
         case .room: isInRoom.toggle()
         case .whole: document?.showWhole()
         case .lines: showsLines.toggle()

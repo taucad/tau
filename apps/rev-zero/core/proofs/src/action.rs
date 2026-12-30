@@ -53,6 +53,7 @@ fn what_is_offered_can_be_done() {
         Act::ResetParameters => assert!(facts.has_parameters && facts.has_changed_parameters),
         Act::Share => assert!(facts.has_model && !facts.is_building && !facts.is_sharing),
         Act::Room => assert!(facts.device.sees_room && (facts.has_model || facts.is_in_room)),
+        Act::Checks => assert!(facts.device.checks && facts.has_model && !facts.is_in_room),
         Act::Fit | Act::Lines | Act::Grid => assert!(facts.has_model && !facts.is_in_room),
         Act::Whole => assert!(facts.is_apart),
         Act::Gravity => assert!(facts.has_model && !facts.is_in_room && !facts.is_apart && !facts.is_fixed && !facts.is_falling),

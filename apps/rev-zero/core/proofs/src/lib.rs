@@ -24,6 +24,10 @@ mod flow {
 }
 #[path = "../../src/cubes.rs"]
 mod cubes;
+#[path = "../../src/heat/rules.rs"]
+mod heat_rules;
+#[path = "../../src/study/rules.rs"]
+mod study_rules;
 #[path = "../../src/electric/rules.rs"]
 mod electric;
 #[path = "../../src/field_passes.rs"]
@@ -68,6 +72,7 @@ mod builds;
 mod check;
 mod check_look;
 mod check_row;
+mod checks_file;
 mod choice;
 mod closing;
 mod columns;
@@ -87,6 +92,7 @@ mod gather;
 mod github;
 mod glide;
 mod glow;
+mod heat;
 mod install;
 mod kernel;
 mod landings;
@@ -139,6 +145,7 @@ mod spin;
 mod storage;
 mod strength;
 mod study;
+mod study_places;
 mod style;
 mod table;
 mod talk;
@@ -149,6 +156,7 @@ mod turns;
 mod usage;
 mod verdict_proofs;
 mod verify;
+mod verify_page;
 mod visit;
 mod weight;
 mod wire;

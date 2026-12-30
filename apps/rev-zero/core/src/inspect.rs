@@ -617,18 +617,22 @@ pub(crate) fn inspect(measured: Measured, expected: Option<&Expectation>, design
     Inspection { volume: Some(volume), making, ..Inspection::new(findings, inspected, count, rows.join("\n")) }
 }
 
+/// What to do about a sealed hollow, in resin and in a block.
+pub(crate) const RESIN_STAYS: &str = "Liquid resin stays in there and breaks the print later. Give it two holes of 3 mm or wider, or make it solid.";
+pub(crate) const NO_CUTTER: &str = "No cutter gets in there. Make it in two parts, or fill it.";
+
 /// What would go wrong with each body when it is printed in resin or cut from a block.
 fn one_by_one(design: Design, mesh: &Surface, owner: &[usize], bodies: &[Body], is_bought: impl Fn(usize) -> bool) -> Vec<(usize, String)> {
     if design == Design::Resin {
-        return sealed(bodies, "Liquid resin stays in there and breaks the print later. Give it two holes of 3 mm or wider, or make it solid.");
+        return sealed(bodies, RESIN_STAYS);
     }
-    let mut found = sealed(bodies, "No cutter gets in there. Make it in two parts, or fill it.");
+    let mut found = sealed(bodies, NO_CUTTER);
     found.extend(machining::troubles(mesh, owner, bodies, is_bought));
     found
 }
 
 /// Hollows that nothing leads into. Each is a surface of its own, wound inwards, in the smallest body around it.
-fn sealed(bodies: &[Body], advice: &str) -> Vec<(usize, String)> {
+pub(crate) fn sealed(bodies: &[Body], advice: &str) -> Vec<(usize, String)> {
     let hollows = bodies.iter().filter(|body| body.volume < -1.0).take(5);
     let around = |hollow: &Body| {
         let holds = |b: &Body| b.volume > 0.0 && (0..3).all(|a| b.min[a] <= hollow.min[a] && b.max[a] >= hollow.max[a]);
@@ -644,7 +648,7 @@ fn sealed(bodies: &[Body], advice: &str) -> Vec<(usize, String)> {
 }
 
 /// Whether a part's name says that it is bought and not made, as the names in `workshop/hardware` do.
-fn is_standard(name: &str) -> bool {
+pub(crate) fn is_standard(name: &str) -> bool {
     const BOUGHT: [&str; 9] = ["screw", "bolt", "nut", "washer", "bearing", "insert", "o-ring", "spring", "magnet"];
     let name = name.to_lowercase();
     // The last word says what it is: a bearing block is no bearing. Sizes and numbers say nothing.

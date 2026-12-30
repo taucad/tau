@@ -66,6 +66,8 @@ struct ProjectScreen: View {
         }
         // One sheet for every panel, so its buttons change what is in it and it stays up.
         .sheet(isPresented: Binding(get: { isCovered }, set: { if !$0, isCovered { app.panel = nil } })) { PanelSheet(document: document).environment(app).environment(\.isInPanelSheet, true).preferredColorScheme(isRoomOpen ? .dark : app.appearance.scheme) }
+        .showsChecks(of: document, here: !isCovered)
+        .followsChecks(of: document)
         .sheet(item: $exported) { ShareSheet(file: $0.url) }
         .toolbarColorScheme(scheme, for: .navigationBar)
         .onChange(of: wayBack) { old, new in
@@ -86,6 +88,12 @@ struct ProjectScreen: View {
             guard let problem = document.trial.problem else { return }
             app.problem = problem
             document.trial.problem = nil
+        }
+        // Not in the row, which is gone when a check ends by itself.
+        .onChange(of: document.check.problem) {
+            guard let problem = document.check.problem else { return }
+            app.problem = problem
+            document.check.problem = nil
         }
         .onChange(of: visit?.room.problem) { if let problem = visit?.room.problem { app.problem = problem } }
         .onDisappear { app.roomPicture = nil }
@@ -179,19 +187,28 @@ struct ProjectScreen: View {
             if !isTalking, !app.isInRoom, let question = document.keeper.question {
                 OtherVersionCard(document: document, question: question).id(question.version)
             }
-            if offersCheck { CheckRow(check: document.check, trial: canTry ? document.trial : nil) }
+            if showsCheck { CheckRow(check: document.check) }
             if offersTrial { TrialBar(desk: document.trial) }
             AgentBar(placeholder: document.isEmpty ? "Describe it" : "Ask for a change", actions: AgentBar.panels(of: app))
         }
     }
 
     /// Over the bar there is one thing at a time, and the way back to the whole model and a question come first.
-    private var offersTrial: Bool { canTry && !offersCheck }
+    private var offersTrial: Bool { canTry && !document.check.isOn }
 
-    /// The same for what an analysis finds. With both there is one row for the two (`CheckRow`).
+    private var showsCheck: Bool {
+        document.check.isOn && document.keeper.question == nil && !isTalking && !app.isInRoom && (document.isolated.isEmpty || document.check.isShown)
+    }
+
+    /// In the menu under the name.
     private var offersCheck: Bool {
-        CheckDesk.makeSource != nil && document.hasModel && document.keeper.question == nil && !isTalking && !app.isInRoom
-            && (document.isolated.isEmpty || document.check.isShown)
+        CheckDesk.makeSource != nil && !document.check.isOn && !document.trial.isOn && document.hasModel && document.keeper.question == nil
+            && !isTalking && !app.isInRoom && document.isolated.isEmpty
+    }
+
+    private var check: (() -> Void)? {
+        guard offersCheck else { return nil }
+        return { document.check.ask() }
     }
 
     private var canTry: Bool {
@@ -249,7 +266,8 @@ struct ProjectScreen: View {
                     app.projectInSettings = document.about
                 },
                 export: export,
-                turnOnGravity: turnOnGravity
+                turnOnGravity: turnOnGravity,
+                check: check
             )
             .environment(app)
             .environment(\.colorScheme, scheme)
@@ -384,6 +402,7 @@ struct PanelSheet: View {
                 stays: { if app.wayBack.isPanelLeaving { app.wayBack.isPanelLeaving = false } }
             )
         }
+        .showsChecks(of: document)
         .onChange(of: app.panel, initial: true) { last = panel }
         // Pulled up it hides the model, and with it the part that was tapped.
         .onChange(of: document.isolated) { if !document.isolated.isEmpty { height = .medium } }

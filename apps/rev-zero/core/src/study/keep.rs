@@ -68,9 +68,10 @@ pub enum StudySolve {
 pub struct StudySolved<A> {
     pub answer: A,
     pub bytes: u64,
-    /// How far off it can be: the root of the energy of its error, as its check bounds it.
+    /// How far off it can be, as its check bounds it: the root of the energy of its error, or another measure for which a
+    /// sum is never more than its parts together, such as the largest error anywhere.
     pub off: f64,
-    /// The root of its own energy.
+    /// The same of the answer itself.
     pub size: f64,
 }
 
@@ -89,7 +90,7 @@ pub trait StudySolver {
         from: Option<&Self::Answer>,
         good: f64,
     ) -> Result<StudySolved<Self::Answer>, Self::Error>;
-    /// Each answer times its number, all added, and the root of the energy of that.
+    /// Each answer times its number, all added, and the size of that.
     fn add(&self, ready: &Self::Ready, parts: &[(&Self::Answer, f64)]) -> Result<(Self::Answer, f64), Self::Error>;
 }
 
@@ -149,44 +150,55 @@ const MOST_ROUNDS: u32 = 3;
 const IDENTITY: Identity = Identity { id: "study", version: "1" };
 
 /// A hash that every device agrees on, over numbers and texts with their lengths.
-pub(super) struct Namer(KeyHasher);
+pub(crate) struct Namer(KeyHasher);
 
 impl Namer {
-    pub(super) fn new(what: &str) -> Self {
+    pub(crate) fn new(what: &str) -> Self {
         Self(KeyHasher::new(IDENTITY)).text(what)
     }
 
-    pub(super) fn text(mut self, text: &str) -> Self {
+    pub(crate) fn bytes(mut self, bytes: &[u8]) -> Self {
+        self.0.write_usize(bytes.len());
+        self.0.write(bytes);
+        self
+    }
+
+    pub(crate) fn whole(mut self, value: i64) -> Self {
+        self.0.write_u64(value as u64);
+        self
+    }
+
+    pub(crate) fn text(mut self, text: &str) -> Self {
         self.0.write_usize(text.len());
         self.0.write(text.as_bytes());
         self
     }
 
-    fn numbers(mut self, values: &[f64]) -> Self {
+    pub(super) fn numbers(mut self, values: &[f64]) -> Self {
         self.0.write_usize(values.len());
         // There is one zero.
         values.iter().for_each(|value| self.0.write_u64((value + 0.0).to_bits()));
         self
     }
 
-    fn name(mut self, name: &StudyName) -> Self {
+    pub(super) fn name(mut self, name: &StudyName) -> Self {
         self.0.write(name);
         self
     }
 
-    pub(super) fn count(mut self, count: usize) -> Self {
+    pub(crate) fn count(mut self, count: usize) -> Self {
         self.0.write_usize(count);
         self
     }
 
-    fn maybe<T>(self, value: Option<T>, with: impl FnOnce(Self, T) -> Self) -> Self {
+    pub(super) fn maybe<T>(self, value: Option<T>, with: impl FnOnce(Self, T) -> Self) -> Self {
         match value {
             Some(value) => with(self.count(1), value),
             None => self.count(0),
         }
     }
 
-    pub(super) fn done(self) -> StudyName {
+    pub(crate) fn done(self) -> StudyName {
         self.0.key().0
     }
 }
@@ -207,6 +219,8 @@ fn name_place(namer: Namer, place: &StudyPlace, came_to: Option<&StudyName>) -> 
 fn split(held: &StudyHeld) -> (&[f64], &[f64]) {
     match held.how {
         // The heat that a film takes away for each degree is in the matrix. Its temperature is not.
+        // What a surface radiates is in every round of its solve.
+        StudyHold::Radiates => (&held.amount, &[]),
         StudyHold::Film => held.amount.split_at_checked(1).map_or((&[], &[]), |(degrees, rest)| (rest, degrees)),
         _ => (&[], &held.amount),
     }
@@ -227,14 +241,25 @@ fn sized(load: &StudyLoad) -> (f64, Vec<f64>) {
 /// What has to be solved for a study of this part, and under which names. `study` is one that
 /// [`super::study_problems`] finds nothing wrong with.
 pub fn study_plan(study: &Study, part: &StudyPart) -> StudyPlan {
+    plan(study, part, true)
+}
+
+/// The same for a part whose material makes twice the load not twice the answer, such as water that freezes.
+pub fn study_plan_whole(study: &Study, part: &StudyPart) -> StudyPlan {
+    plan(study, part, false)
+}
+
+fn plan(study: &Study, part: &StudyPart, may_add: bool) -> StudyPlan {
     // Every field is named, so that a new one cannot be forgotten here. Whatever a solver sees is in a name below.
     // The material, a law of the study's own and the grid are in `part`, as they turned out.
     let Study { name, of, kind, material: _, law: _, held, loads, mixes, own, expect, accuracy, grid: _, seconds, pictures } = study;
     let StudyPart { shape, grid, stuff, places, judged_by, scripts, rest } = part;
     let row = kind_row(*kind);
     let has_film = held.iter().any(|held| held.how == StudyHold::Film);
+    // Twice as warm is sixteen times the radiation.
+    let is_linear = may_add && row.is_linear && held.iter().all(|held| held.how != StudyHold::Radiates);
     // Over time the material also has to warm up, which does not grow with what it conducts.
-    let divides = study_size_divides(row.is_linear && seconds.is_none(), has_film);
+    let divides = study_size_divides(is_linear && seconds.is_none(), has_film);
     let first = stuff.first();
     let size = first.map_or(1.0, |stuff| stuff.size);
     let density = first.map_or(1.0, |stuff| stuff.density);
@@ -323,7 +348,7 @@ pub fn study_plan(study: &Study, part: &StudyPart) -> StudyPlan {
     };
     let alike = |load: &str| Namer::new("alike").text(row.word).maybe(of.as_deref(), Namer::text).text(load).done();
     plan.alike = loads.iter().map(|load| alike(&load.name)).collect();
-    if row.is_linear {
+    if is_linear {
         for (mix, times) in taken {
             let parts = times.iter().zip(&factors).map(|(times, factor)| times * factor);
             // What is imposed is there once, whatever the material.
@@ -356,6 +381,13 @@ pub fn study_plan(study: &Study, part: &StudyPart) -> StudyPlan {
 }
 
 impl StudyPlan {
+    /// Asks for sums that are better than the study says, for a solver that also has a grid to answer for. It is
+    /// no other question, so [`StudyPlan::name`] stays.
+    pub fn be_within(&mut self, accuracy: f64) {
+        self.accuracy = accuracy;
+        self.enough = accuracy / (1.0 + accuracy);
+    }
+
     /// The name of all that decides the result, for [`crate::StudyRun`].
     pub fn name(&self) -> u64 {
         // Every field is named, so that a new one cannot be forgotten here.
@@ -432,7 +464,8 @@ impl<R, A> StudyKeep<R, A> {
         }
     }
 
-    fn prepared<S>(&mut self, plan: &StudyPlan, solver: &S) -> Result<Arc<R>, S::Error>
+    /// The part on its grid, prepared for this plan unless it is already.
+    pub fn prepared<S>(&mut self, plan: &StudyPlan, solver: &S) -> Result<Arc<R>, S::Error>
     where
         S: StudySolver<Ready = R, Answer = A>,
     {

@@ -23,6 +23,8 @@ pub enum Act {
     Parts,
     Conversation,
     History,
+    /// Every test of the model, on one page.
+    Checks,
     Room,
     /// All of the model at once, in the middle.
     Fit,
@@ -49,7 +51,7 @@ pub enum Act {
 }
 
 /// In the order of the menus.
-pub const ACTS: [Act; 31] = [
+pub const ACTS: [Act; 32] = [
     Act::NewProject,
     Act::Projects,
     Act::Examples,
@@ -65,6 +67,7 @@ pub const ACTS: [Act; 31] = [
     Act::Parts,
     Act::Conversation,
     Act::History,
+    Act::Checks,
     Act::Room,
     Act::Fit,
     Act::Whole,
@@ -151,6 +154,8 @@ pub struct ActDevice {
     pub sees_room: bool,
     /// It has a microphone and can turn speech into words.
     pub hears: bool,
+    /// It can work out how a model does.
+    pub checks: bool,
 }
 
 /// Why something is off now.
@@ -205,6 +210,7 @@ pub fn act_stands(act: Act, facts: ActFacts) -> ActStands {
     match act {
         Act::Room if !f.device.sees_room => ActStands::Absent,
         Act::Dictate | Act::Talk if !f.device.hears => ActStands::Absent,
+        Act::Checks if !f.device.checks => ActStands::Absent,
 
         Act::NewProject | Act::Examples | Act::Settings | Act::Write | Act::Model | Act::Kernel | Act::Team => ActStands::Offered,
         Act::Projects | Act::FindProject => lacks(&[(f.has_projects, NoProjects)]),
@@ -221,7 +227,7 @@ pub fn act_stands(act: Act, facts: ActFacts) -> ActStands {
         Act::Room if f.is_in_room => ActStands::Offered,
         Act::Room => lacks(&[(f.has_project, NoProject), (f.has_model, NoModel)]),
         // In the room the person walks around the model.
-        Act::Fit | Act::Lines | Act::Grid => lacks(&[(f.has_project, NoProject), (f.has_model, NoModel), (!f.is_in_room, InRoom)]),
+        Act::Fit | Act::Lines | Act::Grid | Act::Checks => lacks(&[(f.has_project, NoProject), (f.has_model, NoModel), (!f.is_in_room, InRoom)]),
         Act::Whole => lacks(&[(f.has_project, NoProject), (f.has_model, NoModel), (f.is_apart, AllShown)]),
         Act::Gravity => lacks(&[
             (f.has_project, NoProject),
@@ -250,7 +256,7 @@ pub fn act_menu(act: Act) -> ActMenu {
         Settings => ActMenu::App,
         NewProject | Projects | Examples | Rename | ProjectSettings | Share => ActMenu::File,
         Undo | Redo | FindProject => ActMenu::Edit,
-        List | Parameters | Parts | Conversation | History | Room | Fit | Whole | Lines | Grid | Gravity | ResetParameters => ActMenu::View,
+        List | Parameters | Parts | Conversation | History | Checks | Room | Fit | Whole | Lines | Grid | Gravity | ResetParameters => ActMenu::View,
         Write | Photos | Files | Dictate | Talk | Stop | Model | Kernel | Team => ActMenu::Assistant,
     }
 }
@@ -275,6 +281,7 @@ pub fn act_shortcut(act: Act) -> Option<Shortcut> {
         Act::Parts => plain(b'2'),
         Act::Conversation => plain(b'3'),
         Act::History => plain(b'4'),
+        Act::Checks => plain(b'5'),
         Act::Room => shift(b'r'),
         Act::Fit => plain(b'9'),
         Act::Whole => option(b'9'),
@@ -347,6 +354,7 @@ pub fn act_title(act: Act) -> String {
         Act::Parts => "Parts",
         Act::Conversation => "Conversation",
         Act::History => "History and ideas",
+        Act::Checks => "Checks",
         Act::Room => "See it in the room",
         Act::Fit => "Fit to window",
         Act::Whole => "Show whole model",

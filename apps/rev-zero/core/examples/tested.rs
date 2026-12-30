@@ -1,0 +1,187 @@
+//! Tests every part of an example as the app does: builds it, makes the list, runs what is due and changes one part. Then only
+//! what reads that part may run again.
+//!
+//! `cargo run --release --example tested -- ../content/examples [name]`
+
+use std::collections::{BTreeMap, HashMap};
+use std::path::Path;
+use std::time::Instant;
+
+use rev_zero_core::{
+    AskedStudy, Build, Checklist, Design, DrawnPiece, Engine, LimitSide, PartMesh, PartStanding, ProjectFile, StudyBound, StudyCheck, StudyFinding,
+    StudyOff, StudyOutcome, StudyUnit, TestPiece, TestRecord, TestState, mesh_name, needed_tests, study_from_json, study_result, tested_parts,
+};
+
+type Error = Box<dyn std::error::Error>;
+
+fn read(root: &Path, folder: &Path, out: &mut BTreeMap<String, Vec<u8>>) -> Result<(), Error> {
+    for entry in std::fs::read_dir(folder)? {
+        let path = entry?.path();
+        if path.is_dir() {
+            read(root, &path, out)?;
+        } else {
+            out.insert(path.strip_prefix(root)?.to_string_lossy().into_owned(), std::fs::read(&path)?);
+        }
+    }
+    Ok(())
+}
+
+struct Bench {
+    engine: Engine,
+    entry: String,
+    text: String,
+    meshes: HashMap<u64, PartMesh>,
+    record: TestRecord,
+    /// Its parts are joined, and all the same it is asked which are in each other: many pairs to try the names on.
+    is_strict: bool,
+    design: Design,
+}
+
+impl Bench {
+    fn build(&mut self) -> Result<Vec<DrawnPiece>, Error> {
+        let Build { instances, .. } = self.engine.build(self.text.clone(), vec![], self.meshes.keys().copied().collect())?;
+        for one in &instances {
+            if let Some(mesh) = self.engine.take_mesh(one.mesh_key) {
+                self.meshes.insert(one.mesh_key, mesh);
+            }
+        }
+        let own = instances.into_iter().filter(|one| one.beside.is_none());
+        own.map(|one| {
+            let mesh = self.meshes.get(&one.mesh_key).ok_or("a mesh is missing")?.clone();
+            Ok(DrawnPiece { piece: TestPiece { part: one.name, mesh: mesh_name(mesh.clone()), transform: one.transform }, mesh })
+        })
+        .collect()
+    }
+
+    fn list(&self, drawn: &[DrawnPiece]) -> Checklist {
+        let pieces: Vec<TestPiece> = drawn.iter().map(|one| one.piece.clone()).collect();
+        let mut parts: Vec<String> = Vec::new();
+        for name in pieces.iter().filter_map(|piece| piece.part.clone()) {
+            if !parts.contains(&name) {
+                parts.push(name);
+            }
+        }
+        self.record.checklist(parts, needed_tests(&pieces, self.entry.ends_with(".usda") || self.is_strict, self.design, &[]))
+    }
+
+    /// Runs what is due, and says which.
+    fn work(&self, drawn: &[DrawnPiece]) -> Result<Vec<String>, Error> {
+        let pieces: Vec<TestPiece> = drawn.iter().map(|one| one.piece.clone()).collect();
+        let mut run: Vec<String> = Vec::new();
+        for one in self.list(drawn).parts.iter().flat_map(|part| &part.tests).filter(|one| one.is_due) {
+            if run.contains(&one.test.id) {
+                continue;
+            }
+            let looks = tested_parts(&one.test, &pieces);
+            let handed: Vec<DrawnPiece> = drawn.iter().filter(|one| looks.contains(&one.piece.part)).cloned().collect();
+            self.record.run_rule(&one.test, &handed, 1)?;
+            run.push(one.test.id.clone());
+        }
+        Ok(run)
+    }
+}
+
+fn main() -> Result<(), Error> {
+    let mut arguments = std::env::args().skip(1);
+    let root = arguments.next().ok_or("name the folder of the examples")?;
+    let only = arguments.next();
+    let kept = std::env::temp_dir().join(format!("rev0-tested-{}", std::process::id()));
+    let entries = [("gearbox", "gearbox.usda"), ("phone-stand", "phone-stand.usda"), ("quadcopter", "main.scad"), ("heat-exchanger", "heat-exchanger.usda")];
+    for (name, entry) in entries.into_iter().filter(|(name, _)| only.as_deref().is_none_or(|only| only == *name)) {
+        let folder = Path::new(&root).join(name);
+        let mut files = BTreeMap::new();
+        read(&folder, &folder, &mut files)?;
+        let text = String::from_utf8(files.get(entry).ok_or("the entry file is missing")?.clone())?;
+        let mut bench = Bench {
+            engine: Engine::new(256 << 20, None),
+            entry: entry.to_owned(),
+            text,
+            meshes: HashMap::new(),
+            record: TestRecord::new(kept.join(name).to_string_lossy().into_owned())?,
+            is_strict: name == "quadcopter",
+            design: Design::Printing,
+        };
+        bench.engine.set_entry(bench.entry.clone());
+        bench.engine.set_files(files.iter().map(|(path, bytes)| ProjectFile { path: path.clone(), bytes: Some(bytes.clone()) }).collect());
+        let drawn = bench.build()?;
+        let started = Instant::now();
+        let first = bench.work(&drawn)?;
+        let took = started.elapsed();
+        let list = bench.list(&drawn);
+        println!("{name}: {} parts, {} tests run in {took:?}, {:?}", list.parts.len(), first.len(), list.standing);
+        let open = list.parts.iter().flat_map(|part| &part.tests).filter(|one| one.state != TestState::Passed);
+        for one in open.take(4) {
+            println!("  {:?} {}: {}", one.state, one.test.id, one.result.as_ref().map_or("", |result| &result.words));
+        }
+        assert!(bench.work(&drawn)?.is_empty(), "something runs twice");
+
+        // Designed for another way of making it, only the question about that way is new.
+        for (design, rule) in [(Design::Resin, "resin/"), (Design::Machining, "cut/")] {
+            bench.design = design;
+            let started = Instant::now();
+            let run = bench.work(&drawn)?;
+            println!("  {design:?}: {} tests run in {:?}", run.len(), started.elapsed());
+            assert!(!run.is_empty() && run.iter().all(|id| id.starts_with(rule)), "{run:?}");
+            let list = bench.list(&drawn);
+            for one in list.parts.iter().flat_map(|part| &part.tests).filter(|one| one.test.id.starts_with(rule)).take(3) {
+                println!("    {:?} {}: {}", one.state, one.test.id, one.result.as_ref().map_or("", |result| &result.words));
+            }
+        }
+        bench.design = Design::Printing;
+        assert!(bench.work(&drawn)?.is_empty(), "the first design runs something again");
+
+        // Carried across the room, which no test reads.
+        let mut away = drawn.clone();
+        for one in &mut away {
+            one.piece.transform.iter_mut().skip(12).zip([250.0, -125.0, 64.0]).for_each(|(at, by)| *at += by);
+        }
+        let again = bench.work(&away)?;
+        println!("  all of it moved: {} of {} run again", again.len(), first.len());
+        // Only the noise of a place can do that, and only between parts.
+        assert!(again.len() * 20 <= first.len() && again.iter().all(|id| id.starts_with("clear/")), "{again:?}");
+
+        // Handed another model than its name is of, such as after a change in between, a test keeps nothing.
+        let list = bench.list(&drawn);
+        let parts_of = |one: &DrawnPiece| one.piece.part.clone();
+        for one in list.parts.iter().flat_map(|part| &part.tests).filter(|one| one.test.now.is_some()).take(12) {
+            let mut other = drawn.clone();
+            let own = other.iter_mut().find(|piece| parts_of(piece) == one.test.part).ok_or("a test of no part")?;
+            own.mesh.vertices[0] ^= 1;
+            assert!(bench.record.run_rule(&one.test, &other, 1).is_err(), "{} took a mesh that is not named", one.test.id);
+            let own = other.iter_mut().find(|piece| parts_of(piece) == one.test.part).ok_or("a test of no part")?;
+            own.piece.mesh = mesh_name(own.mesh.clone());
+            assert!(bench.record.run_rule(&one.test, &other, 1).is_err(), "{} kept a result of another part", one.test.id);
+        }
+
+        // The first part alone moves up a hair: its shape was tested, so only what is about its neighbours can run.
+        let mut lifted = drawn.clone();
+        let moved = lifted.first().ok_or("nothing is drawn")?.piece.part.clone();
+        lifted.iter_mut().filter(|one| one.piece.part == moved).for_each(|one| one.piece.transform[14] += 0.02);
+        let again = bench.work(&lifted)?;
+        println!("  one part moved: {} of {} run again", again.len(), first.len());
+        assert!(again.iter().all(|id| id.starts_with("clear/")), "{again:?}");
+        assert!(bench.work(&drawn)?.is_empty(), "an undo runs something");
+    }
+    // A limit that changed is put beside the numbers that are there.
+    let record = TestRecord::new(kept.join("studies").to_string_lossy().into_owned())?;
+    let mut study = study_from_json(include_str!("study-files/heat-sink.json").to_owned())?;
+    let what = study.expect.first().ok_or("the study has no limit")?.what.clone();
+    study.expect.retain(|limit| limit.bound == StudyBound::Below);
+    let asked = |study: &rev_zero_core::Study| needed_tests(&[], false, Design::Realistic, &[AskedStudy { file: "studies/heat-sink.json".into(), study: study.clone(), reads: Some(vec![7; 16]) }]);
+    study.of = None;
+    let found = StudyFinding { name: what, mix: None, value: 60.0, unit: StudyUnit::Celsius, off: StudyOff { solver: Some(0.01), grid: Some(0.04) }, range: None, at: None, limit: None };
+    let check = StudyCheck { imbalance: 0.0, residual: 0.0, off: None, steps: 1 };
+    let outcome = StudyOutcome { study: 1, findings: vec![found], longest: 1.0, fields: vec![], check, assumed: vec![] };
+    record.keep("studies/heat-sink.json", vec![7; 16], study_result(&outcome, 1, 900))?;
+    for (value, state) in [(70.0, TestState::Passed), (61.0, TestState::Unclear), (50.0, TestState::Failed)] {
+        study.expect[0].value = value;
+        let list = record.checklist(vec![], asked(&study));
+        let one = &list.parts[0].tests[0];
+        assert!(one.state == state && !one.is_due_when_asked && one.test.limits[0].side == LimitSide::Below, "{:?} for {value}", one.state);
+    }
+    study.expect.clear();
+    let list = record.checklist(vec![], asked(&study));
+    assert!(list.questions.len() == 1 && list.questions[0].state == TestState::Unclear && list.standing == PartStanding::Open);
+    std::fs::remove_dir_all(&kept)?;
+    Ok(())
+}

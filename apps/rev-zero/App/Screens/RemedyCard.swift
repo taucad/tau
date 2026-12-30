@@ -80,7 +80,7 @@ struct TopUpWords {
             detail = credit.owed > 0 ? "\(Text.credits(credit.owed)) credits are still owed."
                 : [has, refusal.needs.map { "To go on, \(Text.credits($0)) are needed." }].compactMap(\.self).joined(separator: " ")
         case .enough:
-            (heading, sign) = (refusal.added > 0 ? "\(Text.credits(refusal.added)) credits added" : "Credit has arrived", .done)
+            (heading, sign) = (refusal.added > 0 ? "\(Text.credits(refusal.added)) credits added" : "Credit added", .done)
             detail = has ?? ""
         }
     }

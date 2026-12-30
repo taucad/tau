@@ -895,7 +895,8 @@ struct AgentNote: View {
     @ViewBuilder private var help: some View {
         if let matter = content.matter {
             if matter.remedy.first == .resume {
-                Button("Resume") { app.agent.goOn() }
+                // Never broken in two, in large text either.
+                Button { app.agent.goOn() } label: { Text("Resume").lineLimit(1).fixedSize() }
             } else if matter.remedy.first != nil {
                 Image(systemName: "chevron.right").mark(beside: .choice).accessibilityHidden(true)
             }

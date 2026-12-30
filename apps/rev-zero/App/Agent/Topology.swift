@@ -124,6 +124,7 @@ extension AgentTool {
         case .changeThing: .changeThing
         case .readModel: .readModel
         case .measureModel: .measureModel
+        case .checkClaims: .checkClaims
         case .lookAtModel: .lookAtModel
         case .tryModel: .tryModel
         case .askModel: .askModel

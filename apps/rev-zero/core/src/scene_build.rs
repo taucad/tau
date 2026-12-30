@@ -18,6 +18,7 @@ use std::time::UNIX_EPOCH;
 
 use sha2::{Digest as _, Sha256};
 
+use crate::claims::{self, CheckedClaim, Claim};
 use crate::codec::{Reader, Writer};
 use crate::engine::{
     EngineError, ExportFormat, Finish as PartFinish, Handle, MAXIMUM_PARTS, Picture as PartPicture, on_deep_stack,
@@ -879,6 +880,22 @@ impl SceneEngine {
         });
         self.planner.end_build();
         answer
+    }
+
+    /// Proves or refuses claims about an item's model ([`crate::Engine::check_claims`]).
+    pub fn check_claims(&self, reading: &Arc<dyn Reading>, item: Item, claims: &[Claim], everywhere: bool) -> Result<Vec<CheckedClaim>, EngineError> {
+        let looked = look(self, &Version { engine: self, reading }, &Key::Item(item));
+        let Some(Body::Item(look)) = looked.as_ref().and_then(|looked| looked.value.body.as_deref()) else {
+            return Err(EngineError::Internal { reason: TOO_DEEP.to_owned() });
+        };
+        if let Err(reason) = &look.model {
+            return Err(EngineError::Geometry { reason: reason.clone() });
+        }
+        let checked = self.reads_files(reading, |files| {
+            claims::of_model(&Input { path: &look.file, files, overrides: &look.values, planner: &self.planner }, claims, everywhere, &self.stop)
+        });
+        self.planner.end_build();
+        checked
     }
 
     /// What each part of an item's model weighs, and all of them ([`crate::Engine::weigh`]).

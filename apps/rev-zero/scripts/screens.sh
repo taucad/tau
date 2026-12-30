@@ -363,6 +363,15 @@ said() {
       [[ "$(grep -c '^steps: .*: true$' "$log")" == 7 ]] || return 1
       ;;
     # What was seen stands in rows, opens as large as the screen, and what was drawn on goes into the next message.
+    # What the assistant claims about a model, as the app proved or refused it.
+    claims)
+      grep '^claims: ' "$log" || true
+      local line
+      for line in '^claims: PROVED: The 20 mm shaft goes through' '^claims: NOT TRUE: A 20.5 mm shaft goes through' '^claims: PROVED: There is a wall' \
+        '^claims: PROVED: It fits a printer' '^claims: PROVED: The pin turns freely' '^claims: NOT DECIDED: The axle goes through'; do
+        grep -q "$line" "$log" || { echo "claims: not said: $line"; return 1; }
+      done
+      ;;
     pictures*)
       grep '^pictures: ' "$log" || true
       grep -Fxq 'pictures: rows of [3, 1], kept 4' "$log" || return 1
@@ -638,6 +647,10 @@ if wants phone; then
 fi
 if wants dark; then views dark pictures pictures-shown pictures-alone pictures-drawing threads-looks; fi
 if wants text; then prefix=large-text- views light pictures pictures-shown pictures-drawing threads-looks; fi
+# What the assistant says about a model, proved or refused.
+if wants phone; then views light claims; fi
+if wants dark; then views dark claims; fi
+if wants text; then prefix=large-text- views light claims; fi
 # A project picked up from the list, and its picture where the viewer takes over.
 if wants phone; then views light preview-list preview-landed tapped list-tapped turning leaving; fi
 if wants dark; then views dark analysis analysis-cut analysis-heat analysis-results analysis-live; fi

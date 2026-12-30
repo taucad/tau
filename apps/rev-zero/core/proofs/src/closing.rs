@@ -17,11 +17,16 @@ fn agrees(state: Untold, seen: Seen) -> bool {
 }
 
 fn step(state: Untold, seen: Seen) -> (Untold, Seen) {
-    match kani::any::<u8>() % 5 {
+    match kani::any::<u8>() % 6 {
         0 => (untold_request(), Seen { silent: true, unread: false }),
         1 => (untold_wake(), Seen { silent: false, unread: true }),
         2 => (untold_news(state), Seen { unread: true, ..seen }),
         3 => (untold_asked(state), seen),
+        // Whoever only waits has told what there was, or the app did, before the work stood still.
+        4 => {
+            let is_at_work = kani::any();
+            (untold_resumed(state, is_at_work), if is_at_work { seen } else { Seen { silent: false, unread: false } })
+        }
         _ => {
             let (has_words, does): (bool, TurnDoes) = kani::any();
             let seen = if tells(has_words, does) { Seen { silent: false, unread: false } } else { Seen { silent: seen.silent || does == TurnDoes::Acts, ..seen } };
@@ -74,4 +79,13 @@ fn the_model_is_asked_once() {
 fn a_report_in_between_may_stay_quiet() {
     assert!(closing(untold_answer(untold_wake(), false, TurnDoes::Rests), false) == Closing::Ends);
     assert!(closing(untold_answer(untold_wake(), false, TurnDoes::Rests), true) == Closing::Asks);
+}
+
+/// To let work go on is no question. Nobody is told "I did nothing" for it, and a turn that was under way still ends with
+/// words.
+#[kani::proof]
+fn going_on_asks_nothing() {
+    let (state, is_last): (Untold, bool) = kani::any();
+    assert!(closing(untold_resumed(state, false), is_last) == Closing::Ends);
+    assert!(untold_resumed(state, true) == state);
 }

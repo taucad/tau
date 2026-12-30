@@ -284,6 +284,6 @@ extension ListedTest {
                 limit: number.limitWords.map { $0.prefix(1).uppercased() + $0.dropFirst() }, verdict: number.verdict
             )
         }
-        return ReportDraft(title: reportCaption(words: test.title), words: checkReport(numbers: numbers, assumed: [], pictures: []))
+        return ReportDraft(title: reportCaption(words: test.title), words: checkReport(numbers: numbers, found: [], assumed: [], pictures: []))
     }
 }

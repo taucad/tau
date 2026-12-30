@@ -9,7 +9,7 @@ use super::columns::{MODEL, PANEL};
 use super::spacing::{MARGIN, ROW, ROW_GAP, ROW_INSET, TARGET};
 
 /// As wide as a window that has a panel beside the model. A narrower one, such as a phone, has a quiet row at rest.
-pub const WIDE: u32 = PANEL + MODEL;
+pub const COMPOSER_WIDE: u32 = PANEL + MODEL;
 /// The most that a name takes in the row at rest, such as that of the assistant's model, with the room around it.
 pub const NAME: u32 = 120;
 /// What the hint keeps when all else has its place: a word or two beside the microphone.
@@ -88,7 +88,7 @@ pub fn composer_form(facts: ComposerFacts) -> ComposerForm {
     let card = card_width(facts.row, facts.buttons);
     // Two lines of a note need the room of a long hint. In less it stands alone, and putting it away brings the menu.
     let has_room = !facts.has_note || hint_width(card, facts.buttons, 0, true) >= HINT_LONG;
-    let has_place = facts.window >= WIDE && has_room;
+    let has_place = facts.window >= COMPOSER_WIDE && has_room;
     // A list that was opened from the row at rest leaves it at rest. Without the menu there, its button is in the open card.
     let opens_for_choice = facts.is_choosing && (facts.chose_while_open || !has_place);
     let is_open = !facts.is_taken && (facts.has_focus || facts.is_written_in || facts.has_pictures || opens_for_choice);

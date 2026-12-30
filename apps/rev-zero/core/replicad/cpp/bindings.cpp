@@ -1,6 +1,7 @@
 // The part of OpenCascade that Replicad uses. A script that needs more is refused with the name of
 // what is missing. `const` marks what a call only reads (see bind.hpp).
 #include "occt.hpp"
+#include "simplify.hpp"
 #include <BRepAdaptor_CompCurve.hxx>
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
@@ -82,10 +83,9 @@ NAMES(ChFi3d_FilletShape, E(ChFi3d_Rational), E(ChFi3d_QuasiAngular), E(ChFi3d_P
 NAMES(Extrema_ExtAlgo, E(Extrema_ExtAlgo_Grad), E(Extrema_ExtAlgo_Tree))
 
 // Replicad's own batch boolean: one general fuse for many shapes, then merged faces.
-struct BatchResult { TopoDS_Shape shape; bool done = false, errors = false; std::string message; };
 struct Batch {};
 template <class Op> BatchResult batch(const Shapes& args, const Shapes& tools, int glue, bool simplify, double angular, double fuzzy) {
-  Op op;
+  Kept<Op> op;
   op.SetArguments(args); op.SetTools(tools);
   op.SetGlue(static_cast<BOPAlgo_GlueEnum>(glue)); op.SetFuzzyValue(fuzzy); op.SetRunParallel(true); op.SetNonDestructive(true);
   watched([&](const Message_ProgressRange& r) { op.Build(r); });
@@ -191,7 +191,7 @@ void js::declare() {
       .s("Fuse", [](const Shapes& a, bool, int g, bool s, double ang, double f) { Shapes x, y; split(a, x, y);
         // A plain fuse refuses shapes of mixed dimensions; the general one accepts them.
         auto r = batch<BRepAlgoAPI_Fuse>(x, y, g, s, ang, f); if (!r.errors) return r;
-        BRepAlgoAPI_BuilderAlgo op; op.SetArguments(a); op.SetGlue(static_cast<BOPAlgo_GlueEnum>(g)); op.SetFuzzyValue(f); op.SetRunParallel(true); op.SetNonDestructive(true);
+        Kept<BRepAlgoAPI_BuilderAlgo> op; op.SetArguments(a); op.SetGlue(static_cast<BOPAlgo_GlueEnum>(g)); op.SetFuzzyValue(f); op.SetRunParallel(true); op.SetNonDestructive(true);
         watched([&](const Message_ProgressRange& r) { op.Build(r); });
         if (s && op.IsDone()) op.SimplifyResult(true, true, ang);
         BatchResult q; q.done = op.IsDone(); q.errors = op.HasErrors(); if (q.done) q.shape = op.Shape(); return q; })

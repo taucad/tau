@@ -13,7 +13,7 @@ enum RzError : uint32_t { RzFine = 0, RzFailed = 1, RzStopped = 2, RzMemory = 3 
 
 RzEngine* rz_open(RzText library);
 void rz_close(RzEngine*);
-// Bytes kept between runs, roughly. `rz_trim` lets go of the oldest until `bytes` are left.
+// Bytes kept between runs, roughly. `rz_trim` lets go of what is worth least until `bytes` are left.
 size_t rz_kept(RzEngine*);
 void rz_trim(RzEngine*, size_t bytes);
 

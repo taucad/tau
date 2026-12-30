@@ -30,6 +30,19 @@ pub fn landing_takes(things: &[(Option<u64>, Option<u64>)]) -> bool {
     true
 }
 
+/// What an agent goes by for one thing after the app was closed and opened. Landings are counted anew then, so what is kept is
+/// the stamp of what it had read there, and nothing for what was not there. `stamp` is that of what is there at present and
+/// `now` the landing that it goes by. As long as the two are the same it has read it, and otherwise it goes by a landing
+/// that this is not.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn landing_seen_again(kept: Option<u64>, stamp: Option<u64>, now: Option<u64>) -> Option<u64> {
+    match (kept, stamp) {
+        (None, None) => now,
+        (Some(kept), Some(stamp)) if kept == stamp => now,
+        _ => Some(number(now) ^ 1),
+    }
+}
+
 /// Landings count from 1.
 fn number(landing: Option<u64>) -> u64 {
     match landing {

@@ -8,6 +8,8 @@ struct SaidTableView: View {
     let table: SaidTable
     /// It goes on at the right.
     @State private var hasMore = false
+    @Environment(\.textPoints) private var points
+    @Environment(\.displayScale) private var scale
 
     var body: some View {
         // The first that fits: what the columns ask for at least is the ideal width of the first.
@@ -36,7 +38,9 @@ struct SaidTableView: View {
         TableLayout(sides: table.sides, rows: table.rows.count + 1, isMoved: isMoved) {
             ForEach(table.sides.indices, id: \.self) { column in
                 // Every word of the column in a line of its own, which is as wide as the longest.
-                Text(words(of: column)).styled(.heading).fixedSize().hidden().accessibilityHidden(true)
+                Text(words(of: column)).styled(.heading).fixedSize()
+                    .frame(minWidth: formulas(in: column), alignment: .leading)
+                    .hidden().accessibilityHidden(true)
             }
             ForEach(0...table.rows.count, id: \.self) { row in
                 Color.clear
@@ -60,9 +64,16 @@ struct SaidTableView: View {
     private func cells(_ row: Int) -> [AttributedString] { row == 0 ? table.header : table.rows[row - 1] }
     private func hasLinks(_ row: Int) -> Bool { cells(row).contains { $0.runs.contains { $0.link != nil } } }
 
+    /// The widest piece of a formula.
+    private func formulas(in column: Int) -> CGFloat {
+        (0...table.rows.count).flatMap { Formulas.pieces(cells($0)[column], points: points, scale: scale) }.max() ?? 0
+    }
+
     private func words(of column: Int) -> String {
         (0...table.rows.count).flatMap { row -> [String] in
-            let cell = cells(row)[column]
+            var cell = cells(row)[column]
+            // A formula is measured as it is drawn.
+            for place in cell.runs[FormulaMark.Key.self].filter({ $0.0 != nil }).map(\.1).reversed() { cell.replaceSubrange(place, with: AttributedString(" ")) }
             // The label of a session has room at both ends, which does not break.
             let said = cell.runs[\.link].map { link, place in
                 let words = String(cell[place].characters)

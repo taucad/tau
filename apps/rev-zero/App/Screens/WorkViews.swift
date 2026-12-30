@@ -146,7 +146,7 @@ private struct StepRow: View {
             if step.isCode == true {
                 Text(more).monospaced().styled(.detail)
             } else {
-                Text(more.withoutSessionLinks).styled(.detail)
+                SaidLine(words: .written(more.withoutSessionLinks)).styled(.detail)
             }
             if let session {
                 Button("Open \(session.title)") { app.open(session) }

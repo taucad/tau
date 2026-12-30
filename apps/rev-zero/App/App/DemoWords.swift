@@ -8,6 +8,8 @@ enum DemoWords {
         switch view {
         case "formatting-lists": lists
         case "formatting-wide": wide
+        case "formatting-formulas": formulas
+        case "formatting-formulas-more": moreFormulas
         default: table
         }
     }
@@ -20,7 +22,7 @@ enum DemoWords {
         // Whatever part of an answer is there, no sign of a table is ever seen as words.
         let answer = answer(for: view)
         let broken = answer.indices.filter { end in
-            SaidGroup.all(in: saidSoFar(words: String(answer[..<end]))).contains { $0.lines.contains { $0.words?.characters.contains("|") == true } }
+            SaidGroup.all(in: saidSoFar(words: String(answer[..<end]))).contains { $0.lines.contains { $0.words?.characters.contains { "|\\".contains($0) } == true } }
         }
         print("said: \(broken.count) of \(answer.count) beginnings show a sign") // lint: allow read by CI
         print("said aloud: \(saidAloud(words: answer).replacing("\n", with: " / "))") // lint: allow read by CI
@@ -35,6 +37,7 @@ enum DemoWords {
         }
         let content = switch line.content {
         case .words(let words): "\(words.characters.count)"
+        case .formula(_, let spoken): "formula(\(spoken))"
         case .code(let code): "code\(code.split(separator: "\n").count)"
         case .table(let table): "table\(table.sides.count)x\(table.rows.count)"
         case .quote(let lines): "quote(\(lines.map(outline).joined(separator: " ")))"
@@ -58,6 +61,37 @@ enum DemoWords {
         **Changed from before**
         - The column keeps its 62° angle.
         """
+
+    /// The answer that the owner sent a picture of, when formulas were still seen as they are written.
+    static let weighed = #"""
+        I calculated them rather than measuring the forces directly: the 25.4 g lid weighs \(0.0254 \times 9.81 \approx 0.249\ \text{N}\). Assuming 30 strands at 45° share that load equally, each carries \(0.249 \div (30 \sin 45^\circ) \approx 0.0117\ \text{N}\) axially; uneven loading could make some forces higher.
+        """#
+
+    private static let formulas = weighed + "\n\n" + #"""
+        ### Will a strand buckle?
+        By Euler's formula it holds
+        \[
+        F_{\text{crit}} = \frac{\pi^2 E I}{(K L)^2}, \qquad I = \frac{\pi d^4}{64}
+        \]
+        with \(K = 1\), so a strand costs $5 to $10 less than a rod.
+
+        | Strand | \(\sigma = \frac{F}{A}\) | Limit |
+        |---|--:|---|
+        | Sleeve | \(0.0149\,\text{MPa}\) | \(\le 40\,\text{MPa}\) |
+        | Cap | \(3.2 \times 10^{-3}\,\text{MPa}\) | \(\sqrt{\sigma_x^2 + 3\tau^2}\) |
+        """#
+
+    private static let moreFormulas = #"""
+        - The deflection is \(\delta = \frac{F L^3}{3 E I}\), and **the area** \(A = \pi r^2\).
+        - Over the whole length:
+          $$\int_0^L w(x)\,dx = \sum_{i=1}^{n} F_i$$
+
+        > In a quote: \(\color{red}{\sigma} > \color{green}{40}\)
+
+        \[ \sigma_v = \sqrt{\tfrac{1}{2}\left[(\sigma_1 - \sigma_2)^2 + (\sigma_2 - \sigma_3)^2 + (\sigma_3 - \sigma_1)^2\right]} \le \frac{R_{p0.2}}{S} \]
+
+        \[ \begin{pmatrix} x' \\ y' \end{pmatrix} = \begin{pmatrix} \cos\theta & -\sin\theta \\ \sin\theta & \cos\theta \end{pmatrix} \begin{pmatrix} x \\ y \end{pmatrix} \]
+        """#
 
     private static let lists = """
         ### Print it
@@ -363,6 +397,7 @@ nonisolated enum OldNew {
         let mark = switch line.mark { case nil: ""; case .dot(let sign), .number(let sign): sign; case .task(let isDone): "\(isDone)" }
         let content = switch line.content {
         case .words(let said): words(said)
+        case .formula(_, let spoken): "formula \(spoken)"
         case .code(let code): "code \(code)"
         case .table(let table): "table \(([table.header] + table.rows).map { $0.map(words).joined(separator: ";") }.joined(separator: "/"))"
         case .quote(let lines): "quote(\(lines.map(new).joined(separator: " ")))"

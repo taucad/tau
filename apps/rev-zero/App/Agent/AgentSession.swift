@@ -45,7 +45,9 @@ final class AgentSession {
     private(set) var log: WorkLog?
     /// The reply as it arrives, and the last one until it is dismissed.
     private(set) var reply = ""
-    private(set) var problem: String?
+    private(set) var problem: String? { didSet { isPutAway = false } }
+    /// The person put `problem` away over the model. The conversation keeps it, with what can be done about it.
+    private(set) var isPutAway = false
     /// `problem` is only that the app was closed while agents were at work.
     var wasLeftOpen: Bool { problem == TeamError.leftOpen.errorDescription }
     /// True when `problem` is that nobody is signed in.
@@ -58,8 +60,10 @@ final class AgentSession {
     private(set) var recipients: [String] = []
     /// True when `problem` is that the request ended while the person was in another app.
     private(set) var canGoOn = false
-    /// The work that was left open stands still until the person lets it go on, or writes something else.
-    var waitsToGoOn: Bool { wasLeftOpen && canGoOn && !isWorking && !isPaused }
+    /// There is a request that did not come to its end, whatever kept it from that.
+    private(set) var canResume = false
+    /// Work stands still until the person lets it go on, or writes something else.
+    var waitsToGoOn: Bool { canResume && !isWorking && !isPaused }
     /// How the device would make what this request asks for. `either` when it is no new model, or is not clear.
     private(set) var making = Making.either
 
@@ -169,7 +173,7 @@ final class AgentSession {
     @ObservationIgnored private var wasHeld = false
     private var away: AwayWork { app.away }
     /// What to ask again with `alternative` or `standIn`, after it was cut short, or once there is credit or permission.
-    @ObservationIgnored private var unanswered: Request?
+    @ObservationIgnored private var unanswered: Request? { didSet { canResume = unanswered != nil } }
     @ObservationIgnored private var task: Task<Void, Never>?
     /// What went in during this request.
     @ObservationIgnored private var heard: [FollowUp] = []
@@ -526,15 +530,19 @@ final class AgentSession {
         ask(for: company)
     }
 
-    /// Ask again after credit was added. It costs some, so only the person's tap does this.
-    func askAgain() {
-        guard needsCredit, let unanswered, !isWorking else { return }
-        start(unanswered)
+    /// What is in the way, and what can be done about it. The core says which buttons that makes (`remedy`).
+    var trouble: Trouble? {
+        guard !isWorking, !isPaused, problem != nil || canResume else { return nil }
+        let (cause, isCleared): (TroubleCause, Bool) = needsSignIn ? (.signedOut, app.account.isSignedIn)
+            : needsCredit ? (.noCredit, app.credit.added != nil)
+            : problem == nil || wasLeftOpen ? (.paused, false)
+            : canResume ? (.noAnswer, false) : (.told, false)
+        return Trouble(cause: cause, waits: canResume, isShared: team?.isPaused == true, isCleared: isCleared, hasOther: alternative != nil)
     }
 
-    /// Go on with a request that ended while the person was away.
+    /// Go on with a request that did not come to its end. It can cost credit, so only the person's tap does this.
     func goOn() {
-        guard canGoOn, var request = unanswered, !isWorking else { return }
+        guard var request = unanswered, !isWorking else { return }
         // Not a quick change: that could be made twice.
         (request.isForAssistant, request.isResumed) = (true, true)
         start(request)
@@ -577,6 +585,7 @@ final class AgentSession {
         team.onRead = { [weak self] isAnswered in self?.handedAreRead(after: isAnswered) }
         if isPaused { team.hold() }
         guard !isWorking else { return }
+        if team.isIdle, !isPaused, !canResume { recallFailure(in: document) }
         if isPaused, let words = document.project.pause?.request, team.isIdle, !canGoOn {
             // What the assistant alone was asked before the person paused it.
             canGoOn = true
@@ -588,6 +597,24 @@ final class AgentSession {
         if problem == nil { problem = message(for: TeamError.leftOpen) }
         hold()
     }
+
+    /// The last thing in the conversation is that a request failed, and the app was closed since. It can still go on.
+    private func recallFailure(in document: ModelDocument) {
+        let chat = document.project.chat
+        guard problem == nil, let last = chat.last, last.role == .problem, !last.text.isEmpty, last.text != Self.declined,
+              let asked = chat.last(where: { $0.role == .person }) else { return }
+        let pictures = (asked.shown ?? []).compactMap { team?.sentPicture($0) }.map { Attachment(data: $0, preview: $0) }
+        // Without its pictures it would be another request.
+        guard pictures.count == asked.pictures ?? 0 else { return }
+        problem = last.text
+        needsCredit = last.text == message(for: GatewayError.status(402, nil))
+        unanswered = Request(words: asked.text, pictures: pictures, answers: asked.answers, isSaid: true, isForAssistant: true)
+        // It is no news, so it waits in the conversation.
+        isPutAway = true
+    }
+
+    /// The person asked for something that no other try would change.
+    private static let declined = "The assistant declined this request."
 
     /// The person can let the agents of the project go on. Buying credit and giving permission have a button of their own.
     private func hold() {
@@ -611,7 +638,15 @@ final class AgentSession {
         await finished()
         guard !isPaused else { return }
         team?.letGo()
-        goOn()
+        if canGoOn { goOn() } else { keepInReach() }
+    }
+
+    /// Agents that stand still can always go on, whatever was said, asked or put away since.
+    private func keepInReach() {
+        guard !isWorking, !isPaused, unanswered == nil, team?.isPaused == true else { return }
+        hold()
+        // Over the model it would take the place of what was just said.
+        if problem == nil { isPutAway = true }
     }
 
     /// Agents stand still because the person paused the project, with nobody waiting for the coordinator.
@@ -764,7 +799,7 @@ final class AgentSession {
             }
             sayUnsaid()
             unsaid = []
-            if alternative != nil || standIn != nil || needsCredit || needsPermission || canGoOn {
+            if problem != nil && problem != Self.declined || needsPermission || canGoOn {
                 unanswered = request
                 unanswered?.isSaid = request.isSaid || self.document != nil
                 unanswered?.take(in: heard)
@@ -805,6 +840,7 @@ final class AgentSession {
             }
             isWorking = false
             progress = ""
+            keepInReach()
             team?.passOnCopies()
             app.cameToRest(self)
         }
@@ -1098,6 +1134,18 @@ final class AgentSession {
         reply = ""
     }
 
+    /// The person has read it. What can still go on stays in the conversation.
+    func putAway() {
+        guard canResume, !isWorking else { return dismiss() }
+        clearReply()
+        needsPermission = false
+        obeyed = nil
+        isPutAway = true
+    }
+
+    /// The person signed in, so that is no longer in the way.
+    func signedIn() { if !canResume { dismiss() } }
+
     func dismiss() {
         clearReply()
         problem = nil
@@ -1109,6 +1157,7 @@ final class AgentSession {
         standIn = nil
         unanswered = nil
         obeyed = nil
+        keepInReach()
     }
 
     private func turn(_ request: Request, with pick: ModelPick, _ topology: AgentTopology) async throws {
@@ -1162,7 +1211,7 @@ final class AgentSession {
             app.models.answered(pick.model)
             try Task.checkCancellation()
             if answer.stopReason == "max_tokens" { throw GatewayError.stream("That was too much for one go. Ask for a smaller step.") }
-            if answer.stopReason == "refusal" { throw GatewayError.stream("The assistant declined this request.") }
+            if answer.stopReason == "refusal" { throw GatewayError.stream(Self.declined) }
             var step = turnStep(state: state, wantsTools: answer.stopReason == "tool_use", stopped: Task.isCancelled)
             if step.decision == .check {
                 progress = "Checking the model"
@@ -1353,7 +1402,7 @@ final class AgentSession {
             reply = scripted.text
             return scripted
         }
-        if Demo.view == "no-credit" { throw GatewayError.status(402, nil) }
+        if Demo.view?.hasPrefix("no-credit") == true { throw GatewayError.status(402, nil) }
         #endif
         // Only the newest reply is shown; what came before a tool call was a step, not the answer.
         clearReply()

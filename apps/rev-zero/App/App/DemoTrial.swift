@@ -45,7 +45,7 @@ enum DemoTrial {
             try await reaches(.resting, desk)
             guard let start = canvas.pullable("deep_flexor") else { throw AppError.noExample }
             for step in 0..<12 {
-                canvas.pull(from: start, to: CGPoint(x: start.x + CGFloat(step) * 2, y: start.y + CGFloat(step) * 4))
+                canvas.pull(from: start, to: CGPoint(x: start.x + CGFloat(step), y: start.y + CGFloat(step) * 3))
                 try await Task.sleep(for: .milliseconds(16))
             }
             try await until { (desk.pull?.force ?? 0) > 1 }

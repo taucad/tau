@@ -39,6 +39,6 @@ Muscles lie on the bone, as soft things do, and their simple shape runs a little
 
 ## A finger pulls a tendon
 
-While gravity is on, a finger takes hold of a tendon or a muscle as it does of a part, and its joints move. A tendon can only pull, so the way the finger goes does not matter, only how far: three tenths of the tendon's length pulls with all that the tendon can take. `trial_tendon_pull` decides it, and is proved never to pull harder, or the other way. The number at the finger is the pull on the bone. A cord that nothing in the file pulls, such as a rope between two parts, cannot be taken hold of.
+While gravity is on, a finger takes hold of a tendon or a muscle as it does of a part, and its joints move. A tendon can only pull, so the way the finger goes does not matter, only how far: three tenths of the tendon's length pull with all that the tendon can take, and half as far with a quarter of it. A few newtons bend a finger. Many more bend the wrist too, because these tendons pass it and nothing else holds it. `trial_tendon_pull` decides it, and is proved never to pull harder, or the other way. The number at the finger is the pull on the bone. A cord that nothing in the file pulls, such as a rope between two parts, cannot be taken hold of.
 
-Measured with the real solver: each of the 36 tendons of the hand moves the joints anatomy says, and the muscles of the elbow bend or stretch it. At 15 mm the deep flexor of the index finger bends it all the way.
+Measured with the real solver: each of the 36 tendons of the hand moves the joints anatomy says, and the muscles of the elbow bend or stretch it. At 20 mm the deep flexor of the index finger pulls with 5 N and bends it all the way, and the wrist by 9°.

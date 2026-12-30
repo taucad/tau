@@ -951,7 +951,9 @@ struct AgentNote: View {
                 .styled(.choice)
                 .lineLimit(2)
                 // Beside two buttons and one of its own there is no room for a long word in large text.
-                .minimumScaleFactor(textSize.isAccessibilitySize ? 0.7 : 1)
+                // A formula does not shrink with the words around it, so the largest text is not used with one.
+                .minimumScaleFactor(textSize.isAccessibilitySize && formula == nil ? 0.7 : 1)
+                .dynamicTypeSize(...(formula == nil ? DynamicTypeSize.accessibility5 : .accessibility2))
                 .padding(.vertical, 4)
                 .frame(maxWidth: .infinity, minHeight: Theme.target, alignment: .leading)
                 .contentShape(.rect)

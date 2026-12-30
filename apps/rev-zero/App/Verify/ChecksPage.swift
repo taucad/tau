@@ -120,7 +120,7 @@ private struct TestRow: View {
                 CheckMarkSign(sign: desk.sign(of: test, isCurrent: desk.isCurrent)).frame(width: signWidth)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(test.test.title).styled(.name)
-                    Text(sentence).styled(.detail)
+                    if let sentence { Text(sentence).styled(.detail) }
                     if let sure = test.result?.sure { Text(sure).styled(.detail) }
                 }
                 Spacer(minLength: 0)
@@ -135,9 +135,11 @@ private struct TestRow: View {
         .holdMenu { TestActions(desk: desk, test: test) }
     }
 
-    /// A result that no longer stands is said as one.
-    private var sentence: String {
+    /// A result that no longer stands is said as one. One that passes without numbers would only repeat the title, and its own
+    /// page has the words.
+    private var sentence: String? {
         let state = desk.sign(of: test, isCurrent: true)
+        if state == .passes, test.result?.numbers.isEmpty == true { return nil }
         guard let result = test.result, state != .setAside else { return state?.words ?? "Answered" }
         return state == .outdated ? "Out of date. Before the change: \(result.words)" : result.words
     }

@@ -13,6 +13,7 @@ use super::{NeededLimit, NeededTest, TestAsks};
 use crate::inspect::is_standard;
 use crate::matrix::Matrix;
 use crate::mesh::PartMesh;
+use crate::names::name_words;
 use crate::protocol::{Design, LimitSide, TestBox, TestCost, in_steps, may_clash};
 use crate::study::{Namer, Study, StudyBound, question_name, study_title};
 
@@ -216,6 +217,13 @@ pub(super) fn rule_name(rule: &str, part: &Whole<'_>, pairs: &[Pair<'_, '_>]) ->
     Some(namer.done().to_vec())
 }
 
+/// `Top/Cap` as “Cap (Top)”, in the words that a part has everywhere in the app.
+fn called(end: &str) -> String {
+    let mut names: Vec<String> = end.split('/').map(name_words).collect();
+    let name = names.pop().unwrap_or_default();
+    if names.is_empty() { name } else { format!("{name} ({})", names.join(", ")) }
+}
+
 /// The shortest end of a part's name that none of its copies has. `None` when it has no copies.
 fn told_apart<'a>(wholes: &[Whole<'a>], at: usize) -> Option<&'a str> {
     let name = wholes[at].name?;
@@ -313,7 +321,7 @@ pub fn needed_tests(pieces: &[TestPiece], is_assembly: bool, design: Design, stu
         }
         if !pairs.is_empty() {
             // Copies stand in one group, so each says which one it is.
-            let title = told_apart(&wholes, at).map_or("It is not inside another part".to_owned(), |name| format!("{name} is not inside another part"));
+            let title = told_apart(&wholes, at).map_or("It is not inside another part".to_owned(), |name| format!("{} is not inside another part", called(name)));
             rule(CLEAR, part.name, &title, named(CLEAR));
         }
     }

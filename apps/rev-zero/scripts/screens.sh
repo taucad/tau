@@ -677,9 +677,14 @@ if wants dark; then
   views dark working-conversation working-list working-typing working-waiting
 fi
 # What the assistant saw: in the list of its work, as large as the screen, drawn on, and while it works.
-if wants phone; then views light pictures pictures-shown pictures-marked threads-looks; fi
-if wants dark; then views dark pictures pictures-shown threads-looks; fi
-if wants text; then prefix=large-text- views light pictures threads-looks; fi
+if wants phone; then views light pictures pictures-shown pictures-alone pictures-drawing pictures-marked threads-looks; fi
+if wants phone; then
+  shape=sideways prefix=sideways-
+  views light pictures-shown
+  shape= prefix=
+fi
+if wants dark; then views dark pictures pictures-shown pictures-alone pictures-drawing threads-looks; fi
+if wants text; then prefix=large-text- views light pictures pictures-shown pictures-drawing threads-looks; fi
 # A project picked up from the list, and its picture where the viewer takes over.
 if wants phone; then views light preview-list preview-landed tapped list-tapped turning leaving; fi
 if wants dark; then views dark analysis analysis-cut analysis-heat analysis-results analysis-live; fi
@@ -935,6 +940,10 @@ if wants ipad; then
   views light checks checks-part checks-test checks-parts
   views dark projects sidebar
   views light threads-held threads-held-main
+
+  # The slideshow, where the row at its top has room to spare.
+  views light pictures-shown pictures-drawing
+
   # Beside another app: with room for one column, and as narrow as a phone.
   shape=678x900 prefix=ipad-678-
   views light parameters sidebar threads-open

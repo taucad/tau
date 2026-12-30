@@ -82,7 +82,7 @@ private struct SeenPicture: View {
         }
         .frame(width: side, height: side)
         .clipShape(shape)
-        .opens(name, as: picture, cornerRadius: Theme.pictureRadius)
+        .opens(name?.uuidString, as: picture, cornerRadius: Theme.pictureRadius)
         // Its ground is that of the page, so without a line nobody sees where it ends.
         .overlay { shape.strokeBorder(Theme.line) }
         .contentShape(shape)

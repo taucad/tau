@@ -505,9 +505,9 @@ if wants dark; then
   views dark working-conversation working-list working-typing working-waiting
 fi
 # What the assistant saw: in the list of its work, as large as the screen, drawn on, and while it works.
-if wants phone; then views light pictures pictures-shown pictures-marked threads-looks; fi
-if wants dark; then views dark pictures pictures-shown threads-looks; fi
-if wants text; then prefix=large-text- views light pictures threads-looks; fi
+if wants phone; then views light pictures pictures-shown pictures-drawing pictures-marked threads-looks; fi
+if wants dark; then views dark pictures pictures-shown pictures-drawing threads-looks; fi
+if wants text; then prefix=large-text- views light pictures pictures-shown pictures-drawing threads-looks; fi
 # A project picked up from the list, and its picture where the viewer takes over.
 if wants phone; then views light preview-list preview-landed tapped list-tapped turning leaving; fi
 if wants dark; then views dark analysis analysis-cut analysis-heat analysis-results; fi
@@ -528,7 +528,7 @@ if wants phone; then
   # A phone on its side, where there is hardly any height.
   shape=sideways prefix=sideways-
   views light welcome composer photos parameters sidebar-conversation
-  views light composer-pictures threads-status threads-draft threads-pictures
+  views light composer-pictures threads-status threads-draft threads-pictures pictures-shown
   views light threads-writing threads-model
   shape= prefix=
 fi
@@ -746,7 +746,7 @@ if wants ipad; then
   views light questions-open questions-answered questions-own
   views light projects-working list-tapped formatting formatting-wide
   views light things real-things real-things-page history-ideas
-  views light analysis analysis-cut analysis-results
+  views light analysis analysis-cut analysis-results pictures-shown pictures-drawing
   views dark projects sidebar
   views light threads-held threads-held-main
   # Beside another app: with room for one column, and as narrow as a phone.

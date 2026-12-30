@@ -41,7 +41,7 @@ enum DemoCheck {
             try await DemoTrial.until { AppModel.slideshow != nil }
             try await Task.sleep(for: .seconds(3))
             guard let show = AppModel.slideshow else { break }
-            print("analysis: shown \(show.currentPreviewItemIndex + 1) of \(show.numberOfPreviewItems(in: show))") // lint: allow read by CI
+            print("analysis: shown \(show.slides.place + 1) of \(show.slides.count)") // lint: allow read by CI
         case "analysis-again": try await again(document)
         default: break
         }

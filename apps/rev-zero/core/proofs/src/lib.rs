@@ -120,6 +120,7 @@ mod sessions;
 mod shade;
 mod sharpness;
 mod sign_in;
+mod slideshow;
 mod solids_proofs;
 mod spacing;
 mod spin;

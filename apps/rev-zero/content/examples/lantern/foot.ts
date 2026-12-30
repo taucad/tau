@@ -2,9 +2,9 @@
 import { draw, makeCylinder } from 'replicad';
 
 export const defaultParams = {
-  // Rounding at the bottom
+  // Rounding at the bottom (mm)
   rounding: 4, // [1:0.5:6]
-  // Width of the foot
+  // Width of the foot (mm)
   width: 84, // [70:1:110]
 };
 

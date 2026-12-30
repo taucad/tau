@@ -13,13 +13,13 @@ import {
 } from 'replicad';
 
 export const defaultParams = {
-  // How far the jaws are open
+  // How far the jaws are open (mm)
   opening: 55, // [0:1:100]
-  // Width of the jaws
+  // Width of the jaws (mm)
   jawWidth: 125, // [100:1:150]
-  // Slide the handle
+  // Slide the handle (mm)
   handleOffset: 0, // [-60:1:60]
-  // Play between the guides and their bushes
+  // Play between the guides and their bushes (mm)
   guideClearance: 0.1, // [0.05:0.01:0.25]
   // What to show
   component: 'Assembly', // [Assembly:Whole vise, Frame, Carriage, Spindle, Drive nut]

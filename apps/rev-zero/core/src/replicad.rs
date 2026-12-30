@@ -9,9 +9,10 @@ use std::hash::Hasher as _;
 use std::sync::Arc;
 
 use openrscad_geom::Mesh;
-use rev_zero_replicad::{self as replicad, Error, Program};
+use rev_zero_replicad::{self as replicad, Program};
 
 use crate::engine::{EngineError, ExportFormat, Finish};
+use crate::facts::{Made, Measures};
 use crate::inspect::{self, CONTACT, Measured, MeasuredPart, Place, Surface};
 use crate::kernel::{
     Identity, Input, Kernel, KeyHasher, Part, Plan, Recipe, Region, Shape, ShapeKey, Stop, no_exact_surfaces,
@@ -20,9 +21,10 @@ use crate::kernel::{
 use crate::materials::{self, MadeOf};
 use crate::matrix::Matrix;
 use crate::parts::DisplayMode;
-use crate::reads::Files as _;
+use crate::scripted::{self, Maker, failed};
 use crate::second::Volume;
-use crate::source::{self, Parameter};
+use crate::source::Parameter;
+use crate::values::ModelFacts;
 
 const IDENTITY: Identity = Identity { id: "replicad", version: "OpenCascade 8.0.2" };
 
@@ -52,41 +54,6 @@ pub(crate) fn high(size: f64) -> Fineness {
 #[derive(Default)]
 pub(crate) struct Replicad {
     engine: Arc<replicad::Engine>,
-}
-
-fn failed(error: Error) -> EngineError {
-    match error {
-        Error::Stopped => EngineError::Cancelled,
-        Error::OutOfMemory => EngineError::Internal { reason: "there was not enough memory".to_owned() },
-        Error::Failed(reason) => EngineError::Geometry { reason },
-        Error::Script { path, fault } => EngineError::Geometry { reason: format!("{path}: {}", fault.reason) },
-    }
-}
-
-/// With the line it is about, where that is known.
-fn placed(error: Error, input: &Input<'_>, read: &dyn Fn(&str) -> Option<String>) -> EngineError {
-    match error {
-        Error::Script { path, fault: replicad::Fault { offset: Some(at), reason } } => {
-            let line = source::line_of(&read(&path).unwrap_or_default(), at);
-            if path == input.path {
-                EngineError::Source { line, reason }
-            } else if crate::reads::surface(&path).is_some() {
-                // A file that comes with the app. What it says is about the model and not about a line of its own.
-                EngineError::Geometry { reason }
-            } else {
-                EngineError::Geometry { reason: format!("{path}, line {line}: {reason}") }
-            }
-        }
-        error => failed(error),
-    }
-}
-
-/// A value with the range, choices or description its comments give, written as OpenSCAD's
-/// Customizer has them: `width: 40, // [10:5:80]`.
-pub(crate) fn parameter(value: replicad::Value) -> Option<Parameter> {
-    let replicad::Value { name, value, above, beside } = value;
-    let written = format!("// {above}\n{name} = {value}; // {beside}\n");
-    source::parameters(&written).pop().filter(|found| found.name == name).or_else(|| source::plain(name, &value))
 }
 
 fn mesh(
@@ -203,46 +170,34 @@ fn placed_at(piece: &replicad::Piece) -> Matrix {
     Matrix([x, y, z, [0.0, 0.0, 0.0, 1.0]])
 }
 
-/// Runs the model with the person's values, and says which of those were left out.
-pub(crate) fn start<T>(
-    input: &Input<'_>,
-    run: impl FnOnce(&Program, &str) -> Result<T, Error>,
-) -> Result<(T, Vec<String>), EngineError> {
-    let read = |path: &str| Some(std::str::from_utf8(&input.files.read(path)?).ok()?.to_owned());
-    let program = Program::load(input.path, &read).map_err(|error| placed(error, input, &read))?;
-    let mut warnings = Vec::new();
-    let mut values = Vec::new();
-    for entry in input.overrides {
-        match source::json(&entry.literal) {
-            Some(value) => values.push(format!("{:?}:{value}", entry.name)),
-            None => warnings.push(format!("{} has a value that is not a plain literal", entry.name)),
-        }
-    }
-    let made = run(&program, &format!("{{{}}}", values.join(",")));
-    Ok((made.map_err(|error| placed(error, input, &read))?, warnings))
-}
-
-/// The controls of a script, which do not depend on the kernel that builds it.
-pub(crate) fn controls(input: &Input<'_>) -> Result<Vec<Parameter>, EngineError> {
-    let values = replicad::defaults(&input.text()?)
-        .ok_or_else(|| EngineError::Geometry { reason: "The script cannot be read".to_owned() })?;
-    Ok(values.into_iter().filter_map(parameter).collect())
-}
-
 impl Replicad {
     fn run(&self, input: &Input<'_>, stop: &Stop) -> Result<(replicad::Model, Vec<String>), EngineError> {
-        start(input, |program, values| self.engine.run(program, values, &|| stop.check().is_err()))
+        let build = |program: &Program, values: &str| self.engine.run(program, values, &|| stop.check().is_err());
+        scripted::run(input, stop, &Maker { build: &build, measure: &|model| self.made(model, stop) })
     }
 
-    /// The volume of each part, by its exact solids.
+    /// Measured on the triangles that are drawn, as the weight of a part is, so that both say the same.
+    fn made(&self, model: &replicad::Model, stop: &Stop) -> Result<Made, EngineError> {
+        let fineness = self.fineness(model)?;
+        let mut parts = Vec::new();
+        for part in &model.parts {
+            let mesh = mesh(&self.engine, &[&part.shape], fineness, stop)?;
+            let made_of = Stuff::of(&Said::from(part)).made_of;
+            parts.push((title(part, "Part"), Measures::of(&mesh, made_of.map(|made_of| made_of.density))));
+        }
+        Ok(Made { parts })
+    }
+
+    /// The volume of each part, by its exact solids, with the sizes that the model's wishes led to when it was built last.
     pub fn volumes(&self, input: &Input<'_>, stop: &Stop) -> Result<Vec<Volume>, EngineError> {
+        let model = scripted::settled(input, |program, values| self.engine.run(program, values, &|| stop.check().is_err()))?;
         let measure = |part: &replicad::Part| {
             stop.check()?;
             // With 1e-3 it is still 0.03% off on a lamp shade, and with 1e-7 it says the same as with this one.
             let (volume, _) = self.engine.volume(&part.shape, 1e-5).map_err(failed)?;
             Ok(Volume { title: title(part, "Part"), volume })
         };
-        self.run(input, stop)?.0.parts.iter().map(measure).collect()
+        model.parts.iter().map(measure).collect()
     }
 
     /// For all the parts together, as Tau has it.
@@ -262,11 +217,15 @@ impl Kernel for Replicad {
     }
 
     fn parameters(&self, text: &str) -> Vec<Parameter> {
-        replicad::defaults(text).unwrap_or_default().into_iter().filter_map(parameter).collect()
+        scripted::parameters(text)
+    }
+
+    fn facts(&self, input: &Input<'_>) -> Result<ModelFacts, EngineError> {
+        scripted::facts(input)
     }
 
     fn controls(&self, input: &Input<'_>) -> Result<Vec<Parameter>, EngineError> {
-        controls(input)
+        scripted::controls(input)
     }
 
     fn plan(&self, input: &Input<'_>, stop: &Stop) -> Result<Plan, EngineError> {
@@ -305,7 +264,11 @@ impl Kernel for Replicad {
     fn export(&self, input: &Input<'_>, format: ExportFormat, stop: &Stop) -> Result<Vec<u8>, EngineError> {
         if format == ExportFormat::Dxf {
             let flat = |program: &Program, values: &str| self.engine.flat(program, values, &|| stop.check().is_err());
-            return start(input, flat).map(|(file, _)| file.into_bytes());
+            if scripted::has_measure(input)? {
+                // What its wishes lead to is only known once it was built.
+                self.run(input, stop)?;
+            }
+            return scripted::settled(input, flat).map(String::into_bytes);
         }
         let (model, _) = self.run(input, stop)?;
         if format == ExportFormat::Step && !model.parts.is_empty() {

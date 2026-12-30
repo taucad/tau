@@ -180,7 +180,7 @@ enum AgentTool: String, CaseIterable {
         case .setParameters:
             let value = object([
                 "name": ["type": "string"],
-                "value": ["type": "string", "description": "An OpenSCAD literal: 12.5, true, [10, 20, 5] or \"text\" with its quotes."],
+                "value": ["type": "string", "description": "An OpenSCAD literal: 12.5, true, [10, 20, 5] or \"text\" with its quotes. A number may have a unit, such as 2.5 cm or 1/4 in."],
             ], required: ["name", "value"])
             return object(["values": ["type": "array", "items": value]], required: ["values"])
         case .lookAtModel:
@@ -515,7 +515,13 @@ extension AppModel {
         if tool == .setParameters {
             var values: [String: String] = [:]
             for value in input["values"]?.array ?? [] {
-                if let name = value["name"]?.string { values[name] = value["value"]?.string ?? value["value"]?.number.map(writtenNumber) }
+                guard let name = value["name"]?.string, let given = value["value"]?.string ?? value["value"]?.number.map(writtenNumber) else { continue }
+                values[name] = given
+                guard let parameter = document.parameters.first(where: { $0.name == name }) else { continue }
+                switch valueTold(parameter: parameter, text: given) {
+                case .taken(let literal): values[name] = literal
+                case .slipped(let reason): return .failure("Nothing was changed. \(name): \(reason)")
+                }
             }
             // A value that nobody has set was read from the files, with what it may be.
             let sources = Set(now.parameters.filter { values[$0.name] != nil && now.project.overrides[$0.name] == nil }.flatMap(\.readFrom))
@@ -1167,8 +1173,16 @@ extension ModelInWords {
         }
         if project.isExact { lines.append("It is an exact model, written in TypeScript with Replicad. It stays in that language.") }
         if !parameters.isEmpty {
-            lines.append("Parameters: " + parameters.map { "\($0.name) = \(overrides[$0.name] ?? $0.literal)\(overrides[$0.name] == nil ? "" : " (model text says \($0.literal))")" }
+            lines.append("Parameters: " + parameters.map { "\($0.name) = \(valueWithUnit(literal: overrides[$0.name] ?? $0.literal, unit: $0.unit))\(overrides[$0.name] == nil ? "" : " (model text says \($0.literal))")" }
                 .joined(separator: "; "))
+        }
+        if !facts.worked.isEmpty {
+            lines.append("Worked out: " + facts.worked.map { "\($0.name) \(workedWords(worked: $0, point: ".").text)" }.joined(separator: "; "))
+        }
+        // How far each goes while the others stay, so that it need not be tried.
+        lines += facts.rules.map { "\($0.holds ? "Rule that holds" : "PROBLEM, a rule of the model does not hold"): \($0.name)" }
+        if !facts.limits.isEmpty {
+            lines.append("With the other values as they are: " + facts.limits.map { "\($0.parameter) at \($0.isMost ? "most" : "least") \(writtenNumber(number: $0.at))" }.joined(separator: "; "))
         }
         return (lines + told(detail: detail).lines).joined(separator: "\n")
     }

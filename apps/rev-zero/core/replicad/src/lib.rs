@@ -7,12 +7,16 @@
 mod ffi;
 mod moves;
 mod moves_rules;
+mod params;
 mod prepare;
+#[path = "../../src/terms.rs"]
+pub mod terms;
 
 use std::collections::{BTreeMap, BTreeSet};
 
 pub use ffi::{Mesh, Shape, Solids};
 pub use moves::{Moves, Slider, Speeds, Surface, Why};
+pub use params::{Read, facts};
 use prepare::Script;
 pub use prepare::{Fault, Value, defaults};
 
@@ -96,7 +100,7 @@ impl Program {
             let mut wanted = Vec::new();
             let mut find = |name: &str| {
                 if !name.starts_with('.') {
-                    let is_known = name == "replicad" || MODULES.iter().any(|(known, _)| *known == name);
+                    let is_known = name == "replicad" || name == params::MODULE || MODULES.iter().any(|(known, _)| *known == name);
                     return if is_known { Ok(name.to_owned()) } else { Err(format!("“{name}” is not available")) };
                 }
                 let found = locate(&path, name, read).ok_or_else(|| format!("There is no file for “{name}”"))?;
@@ -111,6 +115,13 @@ impl Program {
         for (name, source) in MODULES.into_iter().filter(|_| is_study) {
             let script = prepare::prepare(source, "study.ts", &mut |name| Ok(name.to_owned()));
             modules.insert(name.to_owned(), script.map_err(|fault| Error::Script { path: name.to_owned(), fault })?);
+        }
+        let has_units = modules.values().any(|script: &Script| script.code.contains(&format!("__import({:?}", params::MODULE)));
+        if has_units {
+            let script = prepare::prepare(&params::module(), "params.ts", &mut |name| Ok(name.to_owned()));
+            let path = params::MODULE.to_owned();
+            let script = script.map_err(|fault| Error::Script { path: path.clone(), fault })?;
+            modules.insert(path, script);
         }
         Ok(Self { entry: entry.to_owned(), modules })
     }
@@ -150,7 +161,7 @@ impl Program {
 
 /// Whether a module is a file of the project and not one of ours.
 fn is_file(path: &str) -> bool {
-    path != ASKS && MODULES.iter().all(|(known, _)| *known != path)
+    path != ASKS && path != params::MODULE && MODULES.iter().all(|(known, _)| *known != path)
 }
 
 /// The file `name` means in the module at `from`: as written, with an ending, or as a folder.

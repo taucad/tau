@@ -316,6 +316,9 @@ actor SceneKeeper {
     /// What can be changed in the project's own model in a version, or `nil` when its text cannot be read.
     func controls(of version: String) -> [Parameter]? { host.controlsAt(version: version) }
 
+    /// What the project's own model says of itself in a version.
+    func facts(of version: String) -> ModelFacts { host.factsAt(version: version) }
+
     /// Measure the project's own model in a version, with other values in place of its own, and judge it for how it is to be
     /// made. It takes its turn with the jobs.
     func measure(_ version: String, with values: [ParameterOverride], expected: Expectation?, for goal: DesignGoal?) async throws -> Inspection {
@@ -654,6 +657,8 @@ final class ModelPage {
         fileprivate(set) var project: Project
         fileprivate(set) var files: [String: String]
         fileprivate(set) var parameters: [Parameter]
+        /// Missing in `now`, which waits for nobody.
+        fileprivate(set) var facts = ModelFacts(worked: [], rules: [], limits: [])
         fileprivate(set) var plain: ScenePlain
         fileprivate(set) var landings: Landings
         /// Both are missing as long as nobody has waited for it: see `built`.
@@ -743,7 +748,9 @@ final class ModelPage {
     /// The same once everything that was asked for before is in it.
     func read() async -> Reading {
         await document?.answered()
-        return now
+        var reading = now
+        reading.facts = await stage.facts(of: reading.version)
+        return reading
     }
 
     /// The same once its shapes are there, or it is known why one is not. What the person does meanwhile holds nothing up.

@@ -6,9 +6,9 @@ import type { Plane, Point, Sketch, Shape3D } from 'replicad';
 import { draw, drawRoundedRectangle, drawCircle, makeSolid, assembleWire, makeFace, EdgeFinder } from 'replicad';
 
 export const defaultParams = {
-  // Width in grid squares of 42 mm
+  // Width in grid squares of 42 mm (count)
   xSize: 2, // [1:1:4]
-  // Depth in grid squares of 42 mm
+  // Depth in grid squares of 42 mm (count)
   ySize: 1, // [1:1:4]
   // Height in units of 42 mm
   height: 0.5, // [0.3:0.1:2]
@@ -16,15 +16,15 @@ export const defaultParams = {
   enableMagnet: false,
   // Holes for screws
   enableScrew: false,
-  // Radius of the magnets
+  // Radius of the magnets (mm)
   magnetRadius: 3.25, // [2:0.05:4]
-  // Depth of the magnets
+  // Depth of the magnets (mm)
   magnetHeight: 2, // [1:0.1:3]
-  // Radius of the screws
+  // Radius of the screws (mm)
   screwRadius: 1.5, // [1:0.1:2]
   // Leave it solid
   keepFull: false,
-  // Wall thickness
+  // Wall thickness (mm)
   wallThickness: 1.2, // [0.8:0.1:2.4]
 };
 

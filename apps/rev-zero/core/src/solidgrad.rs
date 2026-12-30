@@ -7,20 +7,23 @@ use std::hash::Hasher as _;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use openrscad_geom::Mesh;
-use rev_zero_replicad::Scripts;
+use rev_zero_replicad::{Error, Program, Scripts};
 use rev_zero_solidgrad::{Session, Shape as Solid};
 use serde_json::Value;
 
 use crate::engine::{EngineError, ExportFormat};
+use crate::facts::{Made, Measures};
 use crate::inspect::{CONTACT, Measured, MeasuredPart, Place, Surface};
 use crate::kernel::{
     Identity, Input, Kernel, KeyHasher, Part, Plan, Recipe, Region, Shape, ShapeKey, Stop, no_flat_pattern,
 };
 use crate::matrix::Matrix;
 use crate::parts::DisplayMode;
-use crate::replicad::{CHECKED, EXPORTED, Fineness, Said, Stuff, controls, high, names, parameter, start, told, unknown_materials};
+use crate::replicad::{CHECKED, EXPORTED, Fineness, Said, Stuff, high, names, told, unknown_materials};
+use crate::scripted::{self, Maker};
 use crate::second::Volume;
 use crate::source::Parameter;
+use crate::values::ModelFacts;
 
 const IDENTITY: Identity = Identity { id: "solidgrad", version: "SolidGrad 0.11.0, 3d8de71" };
 
@@ -40,14 +43,14 @@ impl Default for SolidGrad {
 }
 
 /// One part of a model: its solids, which stay what they are.
-struct Made {
+struct OnePart {
     solids: Vec<Arc<Solid>>,
     title: String,
     stuff: Stuff,
 }
 
 struct Model {
-    parts: Vec<Made>,
+    parts: Vec<OnePart>,
     warnings: Vec<String>,
     echoes: Vec<String>,
 }
@@ -104,41 +107,58 @@ impl SolidGrad {
     fn run(&self, input: &Input<'_>, stop: &Stop) -> Result<Model, EngineError> {
         let _turn = self.turn.lock().unwrap_or_else(PoisonError::into_inner);
         stop.check()?;
+        let build = |program: &Program, values: &str| self.build(program, values, stop);
+        let (mut model, mut warnings) = scripted::run(input, stop, &Maker { build: &build, measure: &|model| model.made(stop) })?;
+        warnings.append(&mut model.warnings);
+        Ok(Model { warnings, ..model })
+    }
+
+    fn build(&self, program: &Program, values: &str, stop: &Stop) -> Result<Model, Error> {
         self.session.begin();
-        let ((parts, echoes), mut warnings) =
-            start(input, |program, values| self.scripts.run(program, values, &|| stop.check().is_err()))?;
-        let (warned, echoes) = told(echoes);
-        warnings.extend(warned);
-        let lost = || EngineError::Internal { reason: "the parts of the model were lost".to_owned() };
+        let (parts, echoes) = self.scripts.run(program, values, &|| stop.check().is_err())?;
+        let (mut warnings, echoes) = told(echoes);
+        let lost = || Error::Failed("The parts of the model were lost".to_owned());
         let parts: Vec<Value> = serde_json::from_str(&parts).map_err(|_| lost())?;
         warnings.extend(unknown_materials(parts.iter().map(said)));
         let read = |part: &Value| {
             let shape = &part["shape"];
             let names = shape.as_array().map_or(std::slice::from_ref(shape), Vec::as_slice);
             let solids = names.iter().map(|name| name.as_str().and_then(|name| self.session.shape(name)).ok_or_else(lost));
-            Ok(Made {
-                solids: solids.collect::<Result<_, EngineError>>()?,
+            Ok(OnePart {
+                solids: solids.collect::<Result<_, Error>>()?,
                 title: part["name"].as_str().filter(|title| !title.is_empty()).unwrap_or("Part").to_owned(),
                 stuff: Stuff::of(&said(part)),
             })
         };
-        Ok(Model { parts: parts.iter().map(read).collect::<Result<_, EngineError>>()?, warnings, echoes })
+        Ok(Model { parts: parts.iter().map(read).collect::<Result<_, Error>>()?, warnings, echoes })
     }
 
-    /// The volume of each part, by its exact solids.
+    /// The volume of each part, by its exact solids, with the sizes that the model's wishes led to when it was built last.
     pub fn volumes(&self, input: &Input<'_>, stop: &Stop) -> Result<Vec<Volume>, EngineError> {
-        let measure = |part: Made| {
+        let _turn = self.turn.lock().unwrap_or_else(PoisonError::into_inner);
+        let model = scripted::settled(input, |program, values| self.build(program, values, stop))?;
+        let measure = |part: OnePart| {
             stop.check()?;
             let volume = part.solids.iter().map(|solid| solid.volume()).sum::<Result<f64, String>>().map_err(failed)?;
             Ok(Volume { title: part.title, volume })
         };
-        self.run(input, stop)?.parts.into_iter().map(measure).collect()
+        model.parts.into_iter().map(measure).collect()
     }
 }
 
 impl Model {
     fn solids(&self) -> Vec<Arc<Solid>> {
         self.parts.iter().flat_map(|part| part.solids.iter().cloned()).collect()
+    }
+
+    /// Measured on the triangles that are drawn, as with Replicad.
+    fn made(&self, stop: &Stop) -> Result<Made, EngineError> {
+        let fineness = self.fineness();
+        let measure = |part: &OnePart| {
+            let density = part.stuff.made_of.as_ref().map(|made_of| made_of.density);
+            Ok((part.title.clone(), Measures::of(&together(&part.solids, fineness, stop)?, density)))
+        };
+        Ok(Made { parts: self.parts.iter().map(measure).collect::<Result<_, EngineError>>()? })
     }
 
     /// For all the parts together, as with Replicad.
@@ -165,11 +185,15 @@ impl Kernel for SolidGrad {
     }
 
     fn parameters(&self, text: &str) -> Vec<Parameter> {
-        rev_zero_replicad::defaults(text).unwrap_or_default().into_iter().filter_map(parameter).collect()
+        scripted::parameters(text)
+    }
+
+    fn facts(&self, input: &Input<'_>) -> Result<ModelFacts, EngineError> {
+        scripted::facts(input)
     }
 
     fn controls(&self, input: &Input<'_>) -> Result<Vec<Parameter>, EngineError> {
-        controls(input)
+        scripted::controls(input)
     }
 
     fn plan(&self, input: &Input<'_>, stop: &Stop) -> Result<Plan, EngineError> {

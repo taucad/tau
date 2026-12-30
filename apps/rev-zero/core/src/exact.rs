@@ -9,8 +9,10 @@ use crate::kernel::{Identity, Input, Kernel, Plan, Stop};
 use crate::protocol::maker::{Maker, named};
 use crate::second::{self, PATIENCE, SecondOpinion, Volume};
 use crate::replicad::Replicad;
+use crate::scripted;
 use crate::solidgrad::SolidGrad;
 use crate::source::Parameter;
+use crate::values::ModelFacts;
 
 #[derive(Default)]
 pub(crate) struct Exact {
@@ -60,6 +62,10 @@ impl Kernel for Exact {
         self.replicad.controls(input)
     }
 
+    fn facts(&self, input: &Input<'_>) -> Result<ModelFacts, EngineError> {
+        self.maker(input)?.facts(input)
+    }
+
     fn plan(&self, input: &Input<'_>, stop: &Stop) -> Result<Plan, EngineError> {
         self.maker(input)?.plan(input, stop)
     }
@@ -78,6 +84,10 @@ impl Kernel for Exact {
             Maker::Replicad => Maker::SolidGrad,
             Maker::SolidGrad => Maker::Replicad,
         };
+        if scripted::has_measure(input)? {
+            // Both build the sizes that its wishes led to, and those are only known once it was built.
+            self.maker(input)?.plan(input, stop)?;
+        }
         let usual = self.volumes(first, input, stop)?;
         let other = match self.volumes(second, input, &stop.within(PATIENCE)) {
             Err(EngineError::Cancelled) => {

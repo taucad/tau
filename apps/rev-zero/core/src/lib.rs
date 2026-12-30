@@ -28,6 +28,9 @@ mod cubes;
 /// Charge, current, magnets and circuits (D396).
 pub mod electric;
 mod engine;
+// Wishes are only read from scripts.
+#[cfg_attr(not(feature = "replicad"), allow(dead_code))]
+mod facts;
 mod features;
 mod field;
 mod fine;
@@ -35,6 +38,7 @@ mod field_passes;
 mod field_work;
 mod flow_places;
 mod flow_work;
+mod formula;
 mod git;
 mod inspect;
 mod kernel;
@@ -62,6 +66,8 @@ mod reads;
 mod exact;
 #[cfg(feature = "replicad")]
 mod replicad;
+#[cfg(feature = "replicad")]
+mod scripted;
 #[cfg(feature = "replicad")]
 mod solidgrad;
 mod refusal;
@@ -92,7 +98,13 @@ mod token_use;
 mod traffic;
 #[cfg(feature = "physics")]
 mod trial_host;
+#[cfg(not(feature = "replicad"))]
+#[allow(dead_code)]
+mod terms;
+#[cfg(feature = "replicad")]
+use rev_zero_replicad::terms;
 mod usd;
+mod values;
 mod verify;
 mod version;
 mod weigh;
@@ -140,6 +152,7 @@ pub use sealing::*;
 pub use shared::*;
 pub use sights::*;
 pub use signing::*;
+pub use protocol::units::ModelUnit;
 pub use source::{Parameter, ParameterChoice, ParameterControl, ParameterOverride};
 pub use spoken::*;
 pub use study::*;
@@ -149,6 +162,7 @@ pub use token_use::*;
 pub use traffic::*;
 #[cfg(feature = "physics")]
 pub use trial_host::*;
+pub use values::*;
 pub use verify::*;
 pub use version::*;
 pub use weigh::*;

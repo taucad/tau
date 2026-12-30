@@ -10,7 +10,7 @@ enum Glides {
     private static let changes = [
         (example: "bearing-block", name: "axis", values: ["62", "48"]),
         (example: "bearing-block", name: "width", values: ["150", "120"]),
-        (example: "grab-handle", name: "reach", values: ["75", "35"]),
+        (example: "grab-handle", name: "Room for the hand", values: ["68", "28"]),
         (example: "copper-lamp", name: "height", values: ["", ""]),
         (example: "keepsake-box", name: "Opening.position", values: ["-90", "-20"]),
         (example: "twisted-vase", name: "sidesCount", values: ["8", "10"]),
@@ -34,7 +34,7 @@ enum Glides {
                 if let scene = document.scene { scenes.append(scene) }
             }
             if scenes.count == 3 {
-                passed = try await film(scenes, as: "\(change.example)-\(change.name)", with: renderer) && passed
+                passed = try await film(scenes, as: "\(change.example)-\(change.name.replacing(" ", with: "-"))", with: renderer) && passed
             } else {
                 print("glide: \(change.example) did not build") // lint: allow read by CI
                 passed = false

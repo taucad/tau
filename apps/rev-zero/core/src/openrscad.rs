@@ -11,6 +11,8 @@ use openrscad_ir::Node;
 use openrscad_syntax::Program;
 
 use crate::engine::{EngineError, ExportFormat, Finish};
+use crate::facts;
+use crate::formula;
 use crate::inspect::{CONTACT, Measured, MeasuredPart, Place, Surface};
 use crate::kernel::{Identity, Input, Kernel, KeyHasher, Part, Plan, Recipe, Region, Shape, ShapeKey, Stop, no_exact_surfaces, no_flat_pattern};
 use crate::libraries;
@@ -21,6 +23,7 @@ use crate::outline::{OutlineKind, OutlineNode};
 use crate::parts::{self, DisplayMode};
 use crate::reads::{Files, folder, resolve};
 use crate::source::{self, Parameter, Stated};
+use crate::values::ModelFacts;
 
 /// Evaluation steps before a model is refused. The evaluator cannot be interrupted.
 const EVALUATION_BUDGET: u64 = 200_000_000;
@@ -149,6 +152,12 @@ impl Kernel for OpenRscad {
 
     fn parameters(&self, text: &str) -> Vec<Parameter> {
         source::parameters(text)
+    }
+
+    fn facts(&self, input: &Input<'_>) -> Result<ModelFacts, EngineError> {
+        let text = input.text()?;
+        let values = source::parameters(&text);
+        Ok(facts::now(&formula::rules(&text, &values), &values, input.overrides))
     }
 
     fn plan(&self, input: &Input<'_>, stop: &Stop) -> Result<Plan, EngineError> {

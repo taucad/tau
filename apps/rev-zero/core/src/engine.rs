@@ -29,6 +29,7 @@ use crate::store::{Kind, Store};
 use crate::usd::{self, Usd};
 use crate::second::SecondOpinion;
 use crate::weigh::{self, Weighing};
+use crate::values::ModelFacts;
 
 /// Placed parts before a model is refused, so a runaway loop cannot fill the draw list.
 pub(crate) const MAXIMUM_PARTS: usize = 20_000;
@@ -569,6 +570,18 @@ impl Engine {
             self.planner.kernel(&project.entry)?.controls(&input)
         })
         .ok()
+    }
+
+    /// What the model says of itself besides its values: amounts it works out, rules, and how far these let each value go.
+    /// Empty when the text cannot be read, or says nothing.
+    pub fn facts(&self, source: String, overrides: Vec<ParameterOverride>) -> ModelFacts {
+        let project = self.snapshot(&source);
+        on_deep_stack(|| {
+            let files = Recorder::new(&(Arc::new(project.files) as Arc<dyn Files>));
+            let input = Input { path: &project.entry, files: &files, overrides: &overrides, planner: &self.planner };
+            self.planner.kernel(&project.entry)?.facts(&input)
+        })
+        .unwrap_or_default()
     }
 
     /// Build the model, reusing every part whose shape did not change. `held`

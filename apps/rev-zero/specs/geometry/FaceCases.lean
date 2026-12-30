@@ -7,17 +7,17 @@ attribute [local instance] Ring.intCast
 variable {K : Type} [Number K]
 
 /-! ## A plane, seen from the side by a corner that stands two ticks above it -/
-def table : Exact := .plane ⟨0, 0, 0⟩ ⟨0, 3, 4⟩
-theorem plane_near : Near table ((2 : Int) : K) ⟨0, 0, 0⟩ ⟨50, 0, 0⟩ ⟨0, 2, 1⟩ :=
+def tabletop : Exact := .plane ⟨0, 0, 0⟩ ⟨0, 3, 4⟩
+theorem plane_near : Near tabletop ((2 : Int) : K) ⟨0, 0, 0⟩ ⟨50, 0, 0⟩ ⟨0, 2, 1⟩ :=
   near_sound _ _ ⟨⟨⟨0, 0, 0⟩, 0, (0, 0, 0), (0, 0, 0)⟩, 5, 0, (0, 0), 1⟩ _ _ _ (by decide +kernel)
-theorem plane_not_as_near : ¬ Near table ((1 : Int) : K) ⟨0, 0, 0⟩ ⟨50, 0, 0⟩ ⟨0, 2, 1⟩ :=
+theorem plane_not_as_near : ¬ Near tabletop ((1 : Int) : K) ⟨0, 0, 0⟩ ⟨50, 0, 0⟩ ⟨0, 2, 1⟩ :=
   far_sound _ _ ⟨0, 0, 8, 5, 0, 0, 0, 0⟩ _ _ _ (by decide +kernel)
 
 /-! ## A cylinder a million ticks in radius. The corners are on it, and the side between two of them cuts through it -/
-def rod : Exact := .cylinder ⟨0, 0, 0⟩ ⟨0, 0, 1⟩ 1000000
-theorem cylinder_near : Near rod ((10051 : Int) : K) ⟨1000000, 0, 0⟩ ⟨960000, 280000, 0⟩ ⟨1000000, 0, 500000⟩ :=
+def shaft : Exact := .cylinder ⟨0, 0, 0⟩ ⟨0, 0, 1⟩ 1000000
+theorem cylinder_near : Near shaft ((10051 : Int) : K) ⟨1000000, 0, 0⟩ ⟨960000, 280000, 0⟩ ⟨1000000, 0, 500000⟩ :=
   near_sound _ _ ⟨⟨⟨151850025, -1062950174, 0⟩, 1073741824, (989949, 989949, 989949), (1000000, 1000000, 1000000)⟩, 1, 0, (0, 0), 1⟩ _ _ _ (by decide +kernel)
-theorem cylinder_not_as_near : ¬ Near rod ((10050 : Int) : K) ⟨1000000, 0, 0⟩ ⟨960000, 280000, 0⟩ ⟨1000000, 0, 500000⟩ :=
+theorem cylinder_not_as_near : ¬ Near shaft ((10050 : Int) : K) ⟨1000000, 0, 0⟩ ⟨960000, 280000, 0⟩ ⟨1000000, 0, 500000⟩ :=
   far_sound _ _ ⟨0, 4, 4, 1, 0, 7919595, 7919596, 0⟩ _ _ _ (by decide +kernel)
 
 /-! ## A cone that gets three wider for every four up -/

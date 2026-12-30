@@ -91,7 +91,9 @@ enum DemoScroll {
             var said: Double = 0
             for word in 0..<8 { said = max(said, await stall(300) { app.document?.note { $0.chat[$0.chat.count - 1].text += " more \(word)" } }) }
             var scrolled: Double = 0
+            Ruler.isHeld = true
             for _ in 0..<30 { scrolled = max(scrolled, await stall(30) { list.contentOffset.y -= 40 }) }
+            Ruler.isHeld = false
             // Up to the first part that is drawn. There more come, and what is in sight stays.
             await go(list, to: nil, by: 60)
             // Out of the hand it comes to rest.

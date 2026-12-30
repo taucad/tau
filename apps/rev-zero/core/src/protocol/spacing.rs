@@ -265,10 +265,11 @@ pub fn moved_by(moved: i32, step: i32) -> i32 {
 
 /// Whether the conversation stays at its end when more is said. It does for whoever is there, and for nobody else.
 /// `followed` is what this said last. `below` is how far the end is below what is seen, less than zero when there is empty
-/// room under it. Only a `step` up ends it: the end also moves away from someone who has not moved.
+/// room under it. Only a `step` up in a hand ends it: the end also moves away from someone who has not moved, and the system
+/// moves a list by itself when a bar or a page over it comes.
 #[cfg_attr(not(kani), uniffi::export)]
-pub fn follows_end(followed: bool, below: i32, step: i32) -> bool {
-    below <= 1 || (followed && step >= 0)
+pub fn follows_end(followed: bool, below: i32, step: i32, is_held: bool) -> bool {
+    below <= 1 || (followed && !(step < 0 && is_held))
 }
 
 /// Whether the list has to be brought to its end: it moved away from someone who `follows` it, or it got lower and left

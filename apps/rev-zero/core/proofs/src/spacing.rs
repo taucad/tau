@@ -145,14 +145,15 @@ fn nobody_is_pulled_down() {
     let (next, is_held, can_go_up): (i32, bool, bool) = kani::any();
     kani::assume(below > 1);
     // One step of their own up, and it no longer follows.
-    assert!(step >= 0 || !follows_end(followed, below, step));
+    assert!(step >= 0 || !follows_end(followed, below, step, true));
     // From then on no new words bring it back, as long as the end is out of sight.
-    let follows = follows_end(false, below, step);
+    let follows = follows_end(false, below, step, is_held);
     assert!(!follows && !goes_to_end(follows, below, is_held, can_go_up));
     // It follows again once they are at the end, and stays there when more is said.
-    assert!(follows_end(false, 0, step));
+    assert!(follows_end(false, 0, step, is_held));
+    // Nothing but a hand takes them away from it, whatever the list does by itself.
     if next > 1 {
-        assert!(goes_to_end(follows_end(true, next, 0), next, false, can_go_up));
+        assert!(goes_to_end(follows_end(true, next, step, false), next, false, can_go_up));
     }
 }
 

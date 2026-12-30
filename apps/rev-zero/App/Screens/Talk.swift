@@ -137,10 +137,10 @@ struct Talk<Now: View>: View {
     /// The list moved, or its height did. The core says how much of that the person did, whether the end is left, and when the
     /// way to the start before is offered.
     private func turn(from before: Stand, to stand: Stand, in list: ScrollViewProxy) {
-        // In hundredths a slow finger is seen too. A list puts its place right by itself when it changes its size or a bar does,
-        // such as the one below when a card comes in it.
+        // In hundredths a slow finger is seen too. What the list does by itself is nobody going up: when it changes
+        // its size, when a card comes in the bar below, or when a page opens over it.
         let isResized = (before.height, before.room, before.top, before.bottom) != (stand.height, stand.room, stand.top, stand.bottom)
-        let step = isResized || isGrowing ? 0 : Int32(clamping: Int((stand.place - before.place) * 100))
+        let step = isResized || isGrowing || !(isTheirs || ends.isSent) ? 0 : Int32(clamping: Int((stand.place - before.place) * 100))
         ends.top = stand.place + stand.top
         ends.moved = movedBy(moved: ends.moved, step: step)
         let below = whole(stand.below)
@@ -157,12 +157,15 @@ struct Talk<Now: View>: View {
         if previous != nil, now == nil { ends.moved = 0 }
         #if DEBUG
         let starts = parts.indices.compactMap { place in ends.starts[parts[place].id].map { "\(place):\(Int($0 - ends.top))" } }
-        Ruler.moved("\(Int(stand.place)),\(Int(stand.height)),\(below),\(ends.moved / 100),\(now == nil ? 0 : 1),\(isFar ? 1 : 0),\(Int(stand.room)),\(Int(stand.top)),\(Int(stand.bottom)),\(starts.joined(separator: "/"))")
+        Ruler.moved("\(Int(stand.place)),\(Int(stand.height)),\(below),\(ends.moved / 100),\(now == nil ? 0 : 1),\(isFar ? 1 : 0),\(Int(stand.room)),\(Int(stand.top)),\(Int(stand.bottom)),\(starts.joined(separator: "/"))", in: column)
         #endif
         if now != previous { previous = now }
         if isFar != isBehind { isBehind = isFar }
-        ends.isFollowed = followsEnd(followed: ends.isFollowed && !ends.isSent, below: below, step: step)
+        ends.isFollowed = followsEnd(followed: ends.isFollowed && !ends.isSent, below: below, step: step, isHeld: isTheirs)
         ends.stand = stand
+        #if DEBUG
+        Ruler.rests[column] = (stand.below, ends.isFollowed)
+        #endif
         follow(in: list)
         drawEarlier()
     }
@@ -172,6 +175,15 @@ struct Talk<Now: View>: View {
         return ends.isMoving || Ruler.isHeld
         #else
         return ends.isMoving
+        #endif
+    }
+
+    /// Whether a step of the list is somebody's. A Mac may not tell of the wheel of a mouse, so there every step is.
+    private var isTheirs: Bool {
+        #if os(macOS)
+        return true
+        #else
+        return isHeld
         #endif
     }
 

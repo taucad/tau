@@ -60,6 +60,7 @@ mod adjust;
 #[cfg(feature = "agents")]
 mod agents;
 mod aim;
+mod arrive;
 mod analysis_proofs;
 mod flow_proofs;
 mod away;

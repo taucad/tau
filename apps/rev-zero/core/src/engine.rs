@@ -37,7 +37,7 @@ const STACK_BYTES: usize = 64 << 20;
 /// Builds a mesh stays resident after its last use, so scrubbing back is instant.
 const MESH_LIFETIME: u64 = 8;
 /// The file a project starts in.
-const ENTRY: &str = "main.scad";
+pub(crate) const ENTRY: &str = "main.scad";
 
 #[derive(uniffi::Error, thiserror::Error, Clone, Debug, PartialEq)]
 pub enum EngineError {

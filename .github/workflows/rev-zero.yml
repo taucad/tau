@@ -192,6 +192,10 @@ jobs:
       - name: Refuse the broken ones
         working-directory: apps/rev-zero/core
         run: cargo run --release --example features -- --refused ../content/features/refused.jsonl
+      # Over stock Git, on devices that never had the project.
+      - name: Open projects of another device
+        working-directory: apps/rev-zero/core
+        run: cargo run --locked --release --example arrive -- "$RUNNER_TEMP/arrive"
       # The stress at the hardest place, then when a part gives way there.
       - name: Compare strength with known answers
         working-directory: apps/rev-zero/core

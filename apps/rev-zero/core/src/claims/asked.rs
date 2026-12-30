@@ -104,6 +104,9 @@ fn claim(input: &Value) -> Result<Claim, &'static str> {
         };
         return Ok(Claim { name, kind: ClaimKind::Made, region });
     }
+    if input["material"].is_null() {
+        return Err("needs one of “material”, “motion” and “made”");
+    }
     let region = match input["shape"].as_str() {
         Some("box") => ClaimRegion::Box { from: from()?, to: to()? },
         Some("bar") => ClaimRegion::Rod { from: from()?, to: to()?, diameter: diameter()? },

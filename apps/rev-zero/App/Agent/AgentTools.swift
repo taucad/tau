@@ -97,7 +97,7 @@ enum AgentTool: String, CaseIterable {
         case .setParameters: "Set values of the open model's existing parameters, exactly as if the person had moved the sliders. Prefer it whenever a parameter already covers the request."
         case .readModel: "Read the open model's current text, parameter values and build result, or one file of an assembly."
         case .measureModel: "Measure the open model as it is now: its size, how many separate objects it is, whether it stands, what it and each part weigh where they say what they are made of, and every fault the app finds. Name a part for the size and place of that part too. It is exact where a picture is not, and changes nothing."
-        case .checkClaims: "Prove what you are about to say about the open model, or find where it is false: that a bolt, a shaft or a phone fits, that nothing stands in the way of a movement, that a wall round a hole is solid, that a hinge, a lid or a wheel has its play and is not joined to what holds it, that everything stays within a printer's size. Use it before you tell the person that something fits or holds; a picture or a measurement cannot show it. Each claim is about the material in one simple region, or about the gap between two parts as they stand. The answer is proved, not true with a place where it is false, or not decided, which is no pass. It changes nothing. A round hole made of flat pieces is a little narrower than its size, so claim a part with the play it needs, such as 19.8 for a shaft in a bore of 20."
+        case .checkClaims: "Prove what you are about to say about the open model, or find where it is false: that a bolt, a shaft or a phone fits, that nothing stands in the way of a movement, that a wall round a hole is solid, that a hinge, a lid or a wheel has its play and is not joined to what holds it, that everything stays within a printer's size, that a door or a drawer never collides on its whole way, that parts can be put together, that a tool gets to where it has to cut, that no wall is too thin, that it prints without support. Use it before you tell the person that something fits or holds; a picture or a measurement cannot show it. Each claim is about the material in one simple region, about the gap between two parts as they stand, about a motion, or about how it is made. The answer is proved, not true with a place where it is false, or not decided, which is no pass. It changes nothing. A round hole made of flat pieces is a little narrower than its size, so claim a part with the play it needs, such as 19.8 for a shaft in a bore of 20."
         case .lookAtModel: "See the open model from another side, close up on one part, or cut open. Use it for what the picture you already have cannot show: a hidden side, a small feature, a wall or hollow inside."
         case .history: "The steps of the open model and its ideas. An idea is a copy under a name of its own, in which you change what you like while the model it was started from stays as it is. Start one for each when the person wants several versions to compare or wants to try something, and otherwise change the model itself. What you do next lands in the idea you are in, which is also what the person sees, so say in your answer which one that is. Use an idea or put one away only when the person chose. `list` says what there is and changes nothing. To take back the last change, list the steps and go back to the one before it."
         case .undo: "Take back the last change to the model that you made yourself. It is refused when somebody has changed the same since."
@@ -224,22 +224,31 @@ enum AgentTool: String, CaseIterable {
         case .checkClaims:
             let point: JSONValue = ["type": "array", "items": ["type": "string"], "description": "X, Y and Z, each a number in millimetres or an expression with names from the model, such as bore / 2 + 4."]
             let size: JSONValue = ["type": "string", "description": "A number in millimetres or an expression with names from the model."]
+            let motion: JSONValue = ["type": "string", "enum": ["turns", "slides", "comes_out", "goes_together", "tool_reaches"], "description": "In place of material, for something that moves. turns: the second of parts turns about the line from one point to another, by the right hand, from start to end, and keeps gap from the first on the whole way; with the line exactly in the axis of its pin. slides: the second of parts goes straight along by, and keeps gap from the first. comes_out: part leaves straight along toward and keeps gap from everything else, so it also goes in that way. goes_together: every part has a straight way in past those before it, with gap; the answer gives the order. tool_reaches: a round tool of diameter, which stands length out of its holder, gets to the point at from the side that toward points to, and touches nothing."]
+            let made: JSONValue = ["type": "string", "enum": ["walls", "printed"], "description": "In place of material, for how it is made. walls: no wall or edge is thinner than least; an edge sharper than 60 degrees counts as thin. printed: with up on top nothing leans out by more than angle, so it needs no support; a bridge counts as leaning out. Give part to ask it of one part alone."]
+            let angle: JSONValue = ["type": "string", "description": "Degrees, a number or an expression with names from the model."]
+            let direction: JSONValue = ["type": "array", "items": ["type": "string"], "description": "X, Y and Z of a direction, such as 0, 0, 1 for up."]
             let claim: JSONValue = [
                 "type": "object",
                 "properties": [
                     "name": ["type": "string", "description": "What it means to the person, in one short plain sentence without names from the model: “The M5 bolt goes through”."],
                     "material": ["type": "string", "enum": ["none", "full", "all_within", "apart", "volume"], "description": "none: there is no material in the region, so something of that shape fits. full: the region is material all through. all_within: the whole model is within the region. Touching is allowed. apart: two parts keep a gap everywhere, so they do not touch or run into each other; give parts and gap, and no shape. volume: the material of the whole model comes to between least and most; give those two, and no shape."],
+                    "motion": motion, "made": made,
                     "shape": ["type": "string", "enum": ["box", "bar", "ring", "ball"], "description": "bar is round, from one point to another that differs along one axis only. ring is a bar with a hole along it: the wall round a hole."],
                     "from": point, "to": point,
                     "center": ["type": "array", "items": ["type": "string"], "description": "For a ball, in place of from and to."],
                     "diameter": size,
                     "hole": ["type": "string", "description": "For a ring: how wide its hole is."],
-                    "parts": ["type": "array", "items": ["type": "string"], "description": "For apart: the names of the two parts, as measure_model gives them. What is joined to a part goes with it."],
-                    "gap": ["type": "string", "description": "For apart: the least distance between them in millimetres, a number or an expression with names from the model."],
-                    "least": ["type": "string", "description": "For volume: the least it may be in cubic millimetres."],
+                    "parts": ["type": "array", "items": ["type": "string"], "description": "For apart, turns and slides: the names of the two parts, the one that moves last, as measure_model gives them. What is joined to a part goes with it."],
+                    "part": ["type": "string", "description": "For comes_out, walls and printed: the name of one part."],
+                    "start": angle, "end": angle, "angle": angle,
+                    "by": point, "at": point, "toward": direction, "up": direction,
+                    "length": size, "holder": size,
+                    "gap": ["type": "string", "description": "For apart and for motion: the least distance between them in millimetres, a number or an expression with names from the model."],
+                    "least": ["type": "string", "description": "For volume: the least it may be in cubic millimetres. For walls: the thinnest a wall may be in millimetres."],
                     "most": ["type": "string", "description": "For volume: the most it may be in cubic millimetres."],
                 ],
-                "required": ["name", "material"], "additionalProperties": false,
+                "required": ["name"], "additionalProperties": false,
             ]
             return [
                 "type": "object",

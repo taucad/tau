@@ -103,6 +103,30 @@ enum Demo {
             ["name": "The pin turns freely in its hole", "material": "apart", "parts": ["block", "pin"], "gap": "play - 0.02"],
             bar("The axle goes through", "axle"),
         ]]
+        try await show(claims: input, in: app)
+    }
+
+    /// Claims about a door on its pin: how it opens, how it is put together and how it prints.
+    private static func claimsOfMotion(in app: AppModel) async throws {
+        try await app.create(named: "Small door")
+        guard let document = app.document else { return }
+        document.write(door)
+        await document.settled()
+        func opens(_ name: String, _ end: String) -> JSONValue {
+            ["name": .string(name), "motion": "turns", "parts": ["frame", "door"], "from": ["-34", "-9", "0"], "to": ["-34", "-9", "1"], "start": "0", "end": .string(end), "gap": "0.3"]
+        }
+        try await show(claims: ["claims": [
+            opens("The door opens by a right angle", "-90"),
+            opens("It opens all the way round to the back", "-270"),
+            ["name": "The door lifts off its pin", "motion": "comes_out", "part": "door", "toward": ["0", "0", "1"], "gap": "0.1"],
+            ["name": "No wall of the door is thinner than 2 mm", "made": "walls", "part": "door", "least": "2"],
+            ["name": "The door prints as it stands", "made": "printed", "part": "door"],
+        ]], in: app)
+    }
+
+    /// Has the claims checked as when the assistant asks, and opens the drawer of its work.
+    private static func show(claims input: JSONValue, in app: AppModel) async throws {
+        guard let document = app.document else { return }
         var work = TurnWork(base: document.revision)
         let call = ToolCall(id: "demo", name: AgentTool.checkClaims.rawValue, input: input)
         var log = WorkLog(start: .now.addingTimeInterval(-14))
@@ -117,6 +141,29 @@ enum Demo {
         app.drawer = .work(log.closed ?? log)
         try await Task.sleep(for: .seconds(2))
     }
+
+    private static let door = """
+    play = 0.4; // [0.2:0.1:1]
+    /* [Hidden] */
+    $fn = 64;
+    module frame() {
+      difference() {
+        translate([-46, -5, 0]) cube([92, 10, 74]);
+        translate([-40, -6, 4]) cube([80, 12, 66]);
+      }
+      translate([-34, -9, 2]) cylinder(d = 5, h = 70);
+      for (z = [0, 70]) translate([-37, -12, z]) cube([6, 8, 4]);
+    }
+    module door() difference() {
+      union() {
+        translate([-34, -11, 5]) cube([72, 4, 64]);
+        translate([-34, -9, 5]) cylinder(d = 10, h = 64);
+      }
+      translate([-34, -9, 4]) cylinder(d = 5 + 2 * play, h = 66);
+    }
+    frame();
+    door();
+    """
 
     private static let block = """
     bore = 20; // [16:0.5:24]
@@ -488,6 +535,7 @@ enum Demo {
                 try await Task.sleep(for: .seconds(2))
             case "pictures", "pictures-shown", "pictures-marked": try await lookThrough(in: app)
             case "claims": try await claims(in: app)
+            case "claims-motion": try await claimsOfMotion(in: app)
             case "talk", "talk-working": try await talk(in: app)
             case "working", "working-conversation", "working-list", "working-parameters":
                 app.agent.send("Round every edge that a hand touches")

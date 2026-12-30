@@ -285,6 +285,15 @@ said() {
         grep -q "$line" "$log" || { echo "claims: not said: $line"; return 1; }
       done
       ;;
+    # How a door opens, comes off and prints.
+    claims-motion)
+      grep '^claims: ' "$log" || true
+      local line
+      for line in '^claims: PROVED: The door opens by' '^claims: NOT TRUE: It opens all the way round' '^claims: NOT TRUE: The door lifts off' \
+        '^claims: PROVED: No wall of the door' '^claims: PROVED: The door prints'; do
+        grep -q "$line" "$log" || { echo "claims: not said: $line"; return 1; }
+      done
+      ;;
     pictures*)
       grep '^pictures: ' "$log" || true
       grep -Fxq 'pictures: rows of [3, 1], kept 4' "$log" || return 1
@@ -485,8 +494,8 @@ if wants dark; then
   views dark working-conversation working-list working-typing working-waiting
 fi
 # What the assistant saw: in the list of its work, as large as the screen, drawn on, and while it works.
-if wants phone; then views light pictures pictures-shown pictures-marked threads-looks claims; fi
-if wants dark; then views dark pictures pictures-shown threads-looks claims; fi
+if wants phone; then views light pictures pictures-shown pictures-marked threads-looks claims claims-motion; fi
+if wants dark; then views dark pictures pictures-shown threads-looks claims claims-motion; fi
 if wants text; then prefix=large-text- views light pictures threads-looks claims; fi
 # A project picked up from the list, and its picture where the viewer takes over.
 if wants phone; then views light preview-list preview-landed tapped list-tapped turning leaving; fi

@@ -146,7 +146,7 @@ extension AppModel {
         let report = try await store.keep(draft, pdf: pdf, in: document.id)
         document.keeper.edited()
         await document.saveNow()
-        // Last, because whether a link shows the newest one is looked up in the versions.
+        // Last, because whether a link shows the newest one is looked up in the files.
         reportsChanged()
         return (report, pages)
     }
@@ -172,8 +172,6 @@ extension AppModel {
     /// Whether the link shows a report as it is now. `nil` when this device does not have the version that it shows.
     func isNewest(_ shown: CloudArtifact, of report: WrittenReport, in project: Project) async -> Bool? {
         guard shown.title == report.title else { return false }
-        // A version is taken a few seconds after a change, and this may be asked at once.
-        await session(of: project.id)?.document?.keeper.record()
         return await store.hasSame(report.path, in: project.id, as: shown.commit)
     }
 
@@ -370,11 +368,9 @@ nonisolated enum ReportError: LocalizedError, Equatable {
 }
 
 extension ProjectStore {
-    /// Whether a folder of a project is in its newest version as it is in another. `nil` when that one is not on this device,
-    /// and while something is in the files that no version has.
+    /// Whether a folder of a project is now as it is in a version. `nil` when that version is not on this device.
     func hasSame(_ folder: String, in id: UUID, as version: String) -> Bool? {
-        guard has(id), let versions = try? versions(of: id), (try? hasChanges(versions)) == false else { return nil }
-        return try? versions.hasSame(folder: folder, version: version)
+        has(id) ? try? versions(of: id).hasSame(folder: folder, version: version) : nil
     }
 
     /// The newest version of a project that is not open, if Tau Cloud has all of it.

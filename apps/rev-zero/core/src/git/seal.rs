@@ -8,6 +8,7 @@ use tau_git_rules::seal_due;
 use tau_git_signing::seal::{LONGEST_SECONDS, QUIET_SECONDS};
 
 use super::HistoryError;
+use super::merge::Files;
 use super::record::Versions;
 use super::wire::Sending;
 
@@ -66,16 +67,19 @@ impl Versions {
         Ok(self.shared_head()?.map(|head| head.to_string()))
     }
 
-    /// Whether a folder has the same files in a version as in the newest one. An error when the version is not on this device.
+    /// Whether a folder of the project has the same files as in a version. An error when the version is not on this device.
+    /// The files on the disk count, because the newest version may not have the last change yet.
     pub fn has_same(&self, folder: &str, version: &str) -> Result<bool, HistoryError> {
-        let Some(head) = self.repository.head()? else { return Ok(false) };
-        let version = super::wire::id(version)?;
-        if version == head {
-            return Ok(true);
+        let version = self.files_of(super::wire::id(version)?)?;
+        let (mut state, mut there) = (self.state(), Files::new());
+        self.catch_up(&mut state)?;
+        let place = self.project.join(folder);
+        if place.is_dir() {
+            self.look(&place, &mut folder.as_bytes().to_vec(), &mut state, &mut there)?;
         }
         let within = format!("{folder}/").into_bytes();
-        let of = |version| -> Result<Vec<_>, HistoryError> { Ok(self.files_of(version)?.into_iter().filter(|(path, _)| path.starts_with(&within)).map(|(path, side)| (path, side.id)).collect()) };
-        Ok(of(version)? == of(head)?)
+        let before = version.iter().filter(|(path, _)| path.starts_with(&within)).map(|(path, side)| (path, side.id));
+        Ok(before.eq(there.iter().map(|(path, side)| (path, side.id))))
     }
 
     /// Keep a signed seal as the device's newest.

@@ -50,4 +50,4 @@ A report that was never shared and is only in a project of another device is not
 
 ## Whether a link shows the newest is read from the versions (D468)
 
-The app compares the files of the report in the version that the link shows with those in the newest version. The time a file was written says nothing about that, because a project that was just downloaded has new files with old words. A change that no version has yet gets one first. When this device does not have the version that the link shows, the app claims nothing. For a report that is the same, turning the link on again needs no new version, so it also works for a project that is not open.
+The app compares the files of the report in the version that the link shows with those that are there now. The time a file was written says nothing about that, because a project that was just downloaded has new files with old words. When this device does not have the version that the link shows, the app claims nothing. For a report that is the same, turning the link on again needs no new version, so it also works for a project that is not open.

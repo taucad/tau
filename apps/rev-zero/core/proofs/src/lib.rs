@@ -13,6 +13,10 @@
 #![cfg(kani)]
 #![allow(dead_code)]
 
+#[path = "../../src/claims/bounds.rs"]
+mod claims_bounds;
+#[path = "../../src/claims/outcome.rs"]
+mod claims_outcome;
 #[path = "../../analysis/src/rules.rs"]
 mod analysis;
 #[path = "../../analysis/src/flow"]
@@ -77,6 +81,7 @@ mod check_look;
 mod check_row;
 mod checks_file;
 mod choice;
+mod claims;
 mod closing;
 mod columns;
 mod command;

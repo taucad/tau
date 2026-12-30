@@ -15,6 +15,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use crate::claims::{CheckedClaim, Claim};
 use crate::engine::{Build, EngineError, ExportFormat, ProjectFile};
 use crate::inspect::{Expectation, Inspection};
 use crate::kernel::{Shape as BuiltShape, ShapeKey};
@@ -1608,6 +1609,14 @@ impl SceneHost {
         let Some(page) = self.owner().laid_over(&version, laid).map(Arc::new) else { return Ok(None) };
         let lines = self.engine.ask(&(page as Arc<dyn Reading>), &path, &about, &values)?;
         Ok(Some(capped(&lines.join("\n"), ANSWER)))
+    }
+
+    /// Proves or refuses claims about the first item of `version` ([`crate::Engine::check_claims`]). `None` when there is no such
+    /// version.
+    pub fn check_claims_at(&self, version: String, claims: Vec<Claim>, everywhere: bool) -> Result<Option<Vec<CheckedClaim>>, EngineError> {
+        let nothing = SceneChange { files: Vec::new(), start: None, values: Vec::new(), items: Vec::new() };
+        let Some(page) = self.owner().laid_over(&version, nothing).map(Arc::new) else { return Ok(None) };
+        self.engine.check_claims(&(page as Arc<dyn Reading>), Item::FIRST, &claims, everywhere).map(Some)
     }
 
     /// What each part of the first item of `version` weighs. `None` when there is no such version.

@@ -14,11 +14,14 @@
 //! They are left out.
 
 mod program;
+
+pub(crate) use program::numbers;
 mod surface;
 
 use std::hash::Hash as _;
 use std::sync::Arc;
 
+use crate::claims::{self, CheckedClaim, Claim, Slider};
 use crate::engine::{EngineError, ExportFormat, Finish};
 use crate::inspect::{Depth, Measured};
 use crate::kernel::{Identity, Input, Kernel, KeyHasher, Part, Plan, Recipe, Region, Shape, ShapeKey, Stop};
@@ -72,6 +75,20 @@ impl Kernel for Fields {
 
     fn measure(&self, input: &Input<'_>, depth: Depth, stop: &Stop) -> Result<Measured, EngineError> {
         crate::usd::measured(&*input.planner.plan_within(input.path, input.overrides, input.files, stop)?, &input.planner.contacts, depth, stop)
+    }
+
+    fn check(
+        &self,
+        input: &Input<'_>,
+        claims: &[Claim],
+        sliders: &[Slider],
+        most: usize,
+        stop: &Stop,
+    ) -> Result<Vec<CheckedClaim>, EngineError> {
+        let numbers: Vec<String> = claims.iter().flat_map(|claim| claim.region.numbers()).collect();
+        let free: Vec<String> = sliders.iter().map(|slider| slider.name.clone()).collect();
+        let mut claimed = program::claimed(input, &free, &numbers)?;
+        Ok(claims::check(&mut claimed.form, claimed.model, claims, &claimed.numbers, sliders, most, stop))
     }
 
     // Nothing is kept between builds.

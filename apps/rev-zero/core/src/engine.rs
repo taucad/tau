@@ -11,6 +11,7 @@ use std::time::Instant;
 
 use crate::bulk::Bulk;
 use crate::circuit::Circuit;
+use crate::claims::{self, CheckedClaim, Claim};
 use crate::field::Fields;
 use crate::inspect::{self, Depth, Expectation, Inspection};
 use crate::kernel::{self, Input, Kernel, Plan, Recipe, ShapeKey, Stop};
@@ -708,6 +709,25 @@ impl Engine {
                 self.planner.kernel(&project.entry)?.measure(&input, depth, &self.stop);
             self.planner.trim(self.cache_bytes.saturating_sub(self.lock().trim()));
             Ok(inspect::inspect(measured?, expected.as_ref()))
+        })
+    }
+
+    /// Prove or refuse claims about the model: with the sliders as they are, or, with `everywhere`, for every position of
+    /// all of them. A claim that is refused comes with a place where it is false.
+    pub fn check_claims(
+        &self,
+        source: String,
+        overrides: Vec<ParameterOverride>,
+        claims: Vec<Claim>,
+        everywhere: bool,
+    ) -> Result<Vec<CheckedClaim>, EngineError> {
+        let project = self.snapshot(&source);
+        on_deep_stack(|| {
+            self.stop.check()?;
+            let files = Recorder::new(&(Arc::new(project.files) as Arc<dyn Files>));
+            let input =
+                Input { path: &project.entry, files: &files, overrides: &overrides, planner: &self.planner };
+            claims::of_model(&input, &claims, everywhere, &self.stop)
         })
     }
 

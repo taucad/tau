@@ -8,6 +8,7 @@
 //! Plans compose. One plan may hold recipes from several kernels, which is how an assembly
 //! mixes them. Every kernel answers in millimetres with Z up.
 
+use std::collections::HashMap;
 use std::fmt;
 use std::hash::Hasher;
 use std::sync::Arc;
@@ -17,6 +18,7 @@ use openrscad_geom::Mesh;
 use sha2::{Digest, Sha256};
 
 use crate::bulk::Bulk;
+use crate::claims::{CheckedClaim, Claim, ClaimAnswer, Slider};
 use crate::engine::{EngineError, ExportFormat, Finish, Handle, Picture};
 use crate::contact::Looked;
 use crate::inspect::{Depth, Measured};
@@ -179,6 +181,29 @@ pub(crate) trait Kernel: Send + Sync {
     /// thing. No shape comes of it, and nothing is kept.
     fn ask(&self, _input: &Input<'_>, _about: &str, _stop: &Stop) -> Result<Vec<String>, EngineError> {
         Err(EngineError::Geometry { reason: "A model in this language cannot be asked. Ask about one of its parts".to_owned() })
+    }
+
+    /// Prove or refuse claims about the model. One that is a formula is checked for every position of `sliders`, looking at no
+    /// more than `most` pieces of space for each claim.
+    fn check(
+        &self,
+        input: &Input<'_>,
+        claims: &[Claim],
+        sliders: &[Slider],
+        _most: usize,
+        stop: &Stop,
+    ) -> Result<Vec<CheckedClaim>, EngineError> {
+        // A model that is triangles is checked as it stands.
+        let measured = self.measure(input, Depth::Claims, stop)?;
+        let texts: Vec<String> = claims.iter().flat_map(|claim| claim.region.numbers()).collect();
+        let numbers: HashMap<&String, Option<f64>> = texts.iter().zip(crate::field::numbers(input, &self.controls(input)?, &texts)).collect();
+        let mut checked = crate::claims::check_solid(&measured, claims, |text| numbers.get(&text.to_owned()).copied().flatten(), stop);
+        // One position was looked at. A fault in it is a fault, but it says nothing good about the others.
+        for one in checked.iter_mut().filter(|one| !sliders.is_empty() && one.answer == ClaimAnswer::Kept) {
+            let reason = "It holds as the sliders stand, and the other positions cannot be looked at in a model of this kind";
+            one.answer = ClaimAnswer::Open { reason: reason.to_owned() };
+        }
+        Ok(checked)
     }
 
     // What a kernel keeps between builds to speed up the next one is its own affair, within

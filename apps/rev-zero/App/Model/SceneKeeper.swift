@@ -326,6 +326,15 @@ actor SceneKeeper {
         return measured
     }
 
+    /// Prove or refuse what is said about the project's own model in a version. It takes its turn with the jobs.
+    func check(_ version: String, _ claims: [Claim], everywhere: Bool) async throws -> [CheckedClaim] {
+        let checked: [CheckedClaim]? = try await withCheckedThrowingContinuation { continuation in
+            jobs.async { [host] in continuation.resume(with: Result { try host.checkClaimsAt(version: version, claims: claims, everywhere: everywhere) }) }
+        }
+        guard let checked else { throw EngineError.Geometry(reason: "This version is gone.") }
+        return checked
+    }
+
     /// What a question says of the model in a file of a version, which changes nothing. It takes its turn with the jobs.
     func answer(to question: String, about file: String?, in version: String) async throws -> String {
         let answer: String? = try await withCheckedThrowingContinuation { continuation in
@@ -808,6 +817,11 @@ final class ModelPage {
     /// making it, as `goal` says, need all parts joined, which takes long: see `needsJoinedCheck`.
     func measure(_ reading: Reading, with values: [ParameterOverride] = [], expected: Expectation? = nil, for goal: DesignGoal? = nil, joined: Bool = false) async throws -> Inspection {
         try await stage.measure(reading.version, with: values, expected: expected, for: goal, joined: joined)
+    }
+
+    /// Prove or refuse what is said about a version. With `everywhere`, for every position of its sliders.
+    func check(_ reading: Reading, _ claims: [Claim], everywhere: Bool) async throws -> [CheckedClaim] {
+        try await stage.check(reading.version, claims, everywhere: everywhere)
     }
 
     /// What each part of a version weighs.

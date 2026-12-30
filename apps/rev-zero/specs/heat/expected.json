@@ -1,6 +1,6 @@
 {
   "lean": {
-    "modules": ["Warm"],
+    "modules": ["Warm", "Weaker"],
     "axioms": ["propext", "Quot.sound", "Classical.choice"],
     "oracle": ""
   }

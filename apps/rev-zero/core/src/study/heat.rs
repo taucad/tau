@@ -197,7 +197,9 @@ impl StudyHeat {
         let sides = match study.grid {
             Some(side) => vec![side / 250.0, side / 500.0, side / 1e3],
             None => {
-                let finest = model.finest(Physics::Flux, self.bytes).map_err(|refusal| study_refused(&refusal))?;
+                // The bound for a law that differs by direction needs a second part on the same grid.
+                let share = if study_flux_law(study).is_none_or(|law| heat::rules::is_alike(&law)) { 1 } else { 2 };
+                let finest = model.finest(Physics::Flux, self.bytes / share).map_err(|refusal| study_refused(&refusal))?;
                 (0..LEVELS).rev().map(|level| finest * f64::from(1 << level)).collect()
             }
         };
@@ -644,7 +646,7 @@ impl OnGrid<'_> {
     }
 
     fn outcome(&self, study: u64, (ready, drawn, found): OneGrid, moved: Option<Vec<Moved>>, assumed: Vec<String>) -> StudyOutcome {
-        // A surface that radiates, or a law that differs by direction, has no proved bound.
+        // A surface that radiates has no proved bound, and neither has a law that differs by direction over time.
         let is_proved = found.iter().all(|found| found.warm.is_proved);
         let (mut findings, mut fields) = (vec![], vec![]);
         for (i, found) in found.iter().enumerate() {
@@ -760,7 +762,7 @@ impl StudySolver for OnGrid<'_> {
             films.push(first..problem.film.len());
         }
         let is_steady = self.study.seconds.is_none() && radiating.is_empty();
-        let limits = if is_steady { heat::bound(&problem, self.work(1e-3))? } else { None };
+        let limits = if is_steady { heat::bound_at_rest(&problem, self.work(1e-3))? } else { None };
         let nodes = problem.nodes();
         Ok(Ready { problem, made_of: gridded.made_of, stores, nodes, films, radiating, kept, limits: Mutex::new(limits) })
     }

@@ -1,0 +1,31 @@
+{
+  "study": 1,
+  "name": "Pressed open again and again",
+  "kind": "strength",
+  "held": [
+    {
+      "how": "fixed",
+      "on": {
+        "side": "left"
+      }
+    }
+  ],
+  "loads": {
+    "thumb": {
+      "what": "push",
+      "on": {
+        "side": "right"
+      },
+      "amount": [
+        0,
+        -7,
+        0
+      ]
+    }
+  },
+  "expect": {
+    "bend": {
+      "above": 0.8
+    }
+  }
+}

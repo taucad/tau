@@ -5,7 +5,7 @@
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use super::{Study, StudyBody, StudyFault, StudyHeat, StudyKind, StudyModel, StudyOutcome, equation::equation, kind_row, seepage::seepage, study_problems};
+use super::{Study, StudyBody, StudyFault, StudyHeat, StudyKind, StudyModel, StudyOutcome, StudyStrength, equation::equation, kind_row, seepage::seepage, study_problems};
 use crate::PartMesh;
 use crate::analysis::{Cpu, Stop};
 
@@ -24,6 +24,7 @@ pub struct StudyPlacedPart {
 #[derive(uniffi::Object)]
 pub struct StudyDesk {
     heat: Mutex<StudyHeat>,
+    strength: Mutex<StudyStrength>,
     stop: Mutex<Stop>,
     bytes: u64,
 }
@@ -37,7 +38,7 @@ impl StudyDesk {
     /// `bytes` is what it may use, from `memory_plan`.
     #[uniffi::constructor]
     pub fn new(bytes: u64) -> Self {
-        Self { heat: Mutex::new(StudyHeat::new(bytes)), stop: Mutex::default(), bytes }
+        Self { heat: Mutex::new(StudyHeat::new(bytes)), strength: Mutex::new(StudyStrength::new(bytes)), stop: Mutex::default(), bytes }
     }
 
     /// Works a study out, which can take seconds, so never on the main thread. Fields are in the order of `parts`. One
@@ -58,6 +59,7 @@ impl StudyDesk {
         let model = StudyModel::new(&bodies, &study)?;
         match study.kind {
             StudyKind::Heat => open(&self.heat).answer(&study, &model, &Cpu, &stop),
+            StudyKind::Strength => open(&self.strength).answer(&study, &model, &mut open(&self.heat), &Cpu, &stop),
             StudyKind::Seepage => seepage(&mut open(&self.heat), self.bytes / 2, &study, &model, &Cpu, &stop),
             StudyKind::Equation => equation(&mut open(&self.heat), &study, &model, &Cpu, &stop),
             _ => Err(StudyFault::one(format!("The app cannot work out a study of {} yet.", row.word))),
@@ -74,6 +76,9 @@ impl StudyDesk {
         if let Ok(mut heat) = self.heat.try_lock() {
             heat.clear();
         }
+        if let Ok(mut strength) = self.strength.try_lock() {
+            strength.clear();
+        }
     }
 }
 
@@ -81,5 +86,10 @@ impl StudyDesk {
     /// Solves of heat that were done, and answers that were added up from kept ones.
     pub fn heat_counts(&self) -> (u32, u32) {
         open(&self.heat).counts()
+    }
+
+    /// The same for strength.
+    pub fn strength_counts(&self) -> (u32, u32) {
+        open(&self.strength).counts()
     }
 }

@@ -1,0 +1,26 @@
+{
+  "study": 1,
+  "name": "A thumb that leans on a bar",
+  "kind": "strength",
+  "held": [
+    {
+      "how": "fixed",
+      "on": {
+        "side": "left"
+      }
+    }
+  ],
+  "loads": {
+    "thumbs": {
+      "what": "push",
+      "on": {
+        "side": "right"
+      },
+      "amount": [
+        0,
+        0,
+        -2
+      ]
+    }
+  }
+}

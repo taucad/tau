@@ -15,6 +15,8 @@ pub struct StudyOutcome {
     pub longest: f64,
     pub fields: Vec<StudyField>,
     pub check: StudyCheck,
+    /// What came out that no number says, in sentences: it breaks, or how often it can be loaded.
+    pub found: Vec<String>,
     /// What was taken for granted, in sentences: a material nobody chose, a load that is spread evenly.
     pub assumed: Vec<String>,
 }

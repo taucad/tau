@@ -60,7 +60,7 @@ enum Ruler {
             (seen, still) = (moves, moves == seen ? still + 1 : 0)
         }
         #if os(iOS)
-        var (count, faults) = (0, DemoHold.faults)
+        var (count, faults) = (0, DemoHold.faults + DemoBar.faults)
         #else
         var (count, faults) = (0, [String]())
         #endif

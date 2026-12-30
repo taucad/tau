@@ -72,6 +72,7 @@ mod arrive;
 mod analysis_proofs;
 mod flow_proofs;
 mod away;
+mod bar;
 mod attempt;
 mod beat;
 mod behind;

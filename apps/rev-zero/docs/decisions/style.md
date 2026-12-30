@@ -39,4 +39,10 @@ The system shows a picture of a menu's button while the menu opens and closes, a
 - **Proved** (`core/proofs/src/lift.rs`): nothing of a thing is cut, however large it is and wherever the system cuts, as long as its words are kept. With the glass inside, every cut that ends before the glass does would spoil it. The title's words fit into the 36 points at every size of text the top row allows.
 - **Not proved, but measured:** that the system keeps those 36 points, and that SwiftUI draws in the order it is told. `--demo title-menu` opens and closes the real menu and fails when less is kept or glass is in the button. Every other photographed screen is searched for a menu's button with glass in it.
 
+**A long name slid beneath the buttons at both sides** for some hours after that. In the top row a menu's button is as wide as its words, whatever width it is offered. The limit had been on the words, and moved to the outside with the glass, where it only changed how much room the page thought the title took.
+
+- **The words keep to their room, and a page cannot leave that out.** `barTitle(between:and:)` is the one way to put a title of our own into the system's bar, and `scripts/lint.sh` refuses the other. A page says which buttons stand beside its title, `title_room` in `core/src/protocol/bar.rs` says how much they leave, and a longer name ends in dots there.
+- **Proved** (`core/proofs/src/bar.rs`): in a row of any width, with any buttons and any name, a title that keeps to its room is clear of the buttons at both sides. One that is wider than what they leave would be covered wherever it was put. In a window 320 points wide every page still has a name that a finger finds.
+- **Not proved, but measured:** the sizes of the system's buttons, and where it puts a title between them. Every photographed screen is searched for a title beneath a button, and `title-long` and `threads-long` do it with a very long name, also in large text and in a narrow window on an iPad.
+
 A button style that draws the glass was tried too. In the top row the system leaves its glass out.

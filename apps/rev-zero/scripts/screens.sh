@@ -139,12 +139,13 @@ views() {
         mv "$file" "$out/$prefix$look-$view-page-${file##*-}" || failed=1
       done
     fi
-    if [[ "$look" == light && -z "$prefix" ]]; then said "$view" || { echo "$view did not say what it has to"; failed=1; }; fi
+    # The room for a title changes with the size of its letters and the shape of the screen.
+    if [[ "$look" == light && (-z "$prefix" || "$view" == *-long*) ]]; then said "$view" || { echo "$view did not say what it has to"; failed=1; }; fi
   done
 }
 
 said() {
-  local log="$out/$1-light.log"
+  local log="$out/$prefix$1-light.log"
   case "$1" in
     # What a project's settings add to every request. A model on the device gets the same without the pictures, and
     # the instructions even when there is no room for the rest.
@@ -233,6 +234,13 @@ said() {
       cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/title-menu-*.jpg "$out/" || return 1
       grep -Eq '^title menu: [0-9]+ points are kept, enough: true, glass under it is 44 high, in it: false$' "$log" \
         && grep -Fxq 'title menu: open: true' "$log" && grep -Fxq 'title menu: closed: true' "$log"
+      ;;
+    # A name longer than its room ends in dots, clear of the buttons at both sides (D579).
+    title-long | title-long-conversation | threads-long)
+      grep '^title: ' "$log" || true
+      grep -Eq '^title: from .*, clear of them: true$' "$log" && ! grep -Eq '^title: from .*, clear of them: false$' "$log" || return 1
+      # Over a conversation without sessions the right side is free.
+      [[ "$1" == title-long-conversation ]] || grep -Eq '^title: from .*, buttons at the left: true, at the right: true,' "$log"
       ;;
     # What the app answers and does by itself.
     command)
@@ -563,7 +571,7 @@ if wants phone; then
   views light no-credit-coming no-credit-short no-credit-added no-credit-enough
   views light questions-open questions-answered questions-opened questions-agent questions-forwarded questions-passed questions-own
   views light working-list
-  views light title-menu
+  views light title-menu title-long title-long-conversation threads-long
 fi
 if wants work; then
   views light assembly assembly-parameters assembly-parts assembly-copies assembly-shared alone alone-parts alone-copy alone-script engine-parts chess-parts chess-copies chess-steps quadcopter-parts arm arm-moved arm-parameters arm-broken arm-hand trial trial-pulled trial-stopped trial-asked analysis analysis-offered analysis-bending analysis-cut analysis-heat analysis-flow analysis-results analysis-slideshow analysis-report analysis-live analysis-steps analysis-again box box-shared vase-shared link link-refused link-private repository
@@ -658,6 +666,7 @@ if wants text; then
   prefix=large-text-
   views light styles
   views light threads-held threads-held-main
+  views light title-long title-long-conversation threads-long
   views light formatting formatting-lists formatting-wide
   views light welcome projects examples model composer models quick command away offer reply-parameters talk-working working-conversation working-typing working-waiting follow parameters parts alone-parts conversation settings settings-usage project-setup threads-usage permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
   views light settings-notifications
@@ -860,7 +869,7 @@ if wants ipad; then
   views light threads-held threads-held-main
   # Beside another app: with room for one column, and as narrow as a phone.
   shape=678x900 prefix=ipad-678-
-  views light parameters sidebar threads-open
+  views light parameters sidebar threads-open title-long
   # On its side there is room for the sessions, the model and the open session.
   shape=1194x834 prefix=ipad-sideways-
   views light threads-conversation threads-open threads-nested

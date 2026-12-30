@@ -667,6 +667,11 @@ enum DemoTeam {
             await Demo.tellUse(of: id, in: app)
             app.projectInSettings = app.project(id)
         case "threads-open": open("Lid")
+        case "threads-long":
+            if let lid = team.members.first(where: { $0.title == "Lid" }) { team.rename(lid, to: Demo.longName) }
+            open(Demo.longName)
+            try await Task.sleep(for: .seconds(2))
+            DemoBar.report()
         case "threads-working": open("Clasp")
         case "threads-looks":
             open("Clasp")

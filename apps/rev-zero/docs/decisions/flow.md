@@ -30,6 +30,7 @@ The two fast rows rest on one shape each. A box in the wind came out 3 to 12% be
 - Where a part is its own mirror image and the stream is slow, half or a quarter of the box is worked out.
 - The steps can be done elsewhere, a batch at a time (`Stream::begin`). Only what counts towards the answer needs single precision; before that half will do. The last step and the count of what is unaccounted for are always done here, so a graphics processor is checked and not trusted.
 - A flow through a part goes the same way (`Duct::begin`). It is steady at the end, so it has to stand still: one step here may change the momentum of its cubes by next to nothing beside what pushes it (`Ducted::unaccounted`). A pipe gives 0.06%; steps done for oil that is a tenth thicker give 38%.
+- Studies ask the graphics processor for both (`core/src/field_help.rs`). What it gives up, or what does not add up to 2%, is done again on the processor. With the shaders compiled for a processor, a ball in oil, a box in the wind and oil through a tube come within 0.1% of what the processor alone gives.
 - Faster than three tenths of the speed of sound is refused.
 - A perfectly even stream can go round a part alike on all sides for ever, with a fifth too little drag. So a stream fast enough for whirls begins slightly uneven.
 
@@ -81,4 +82,4 @@ Seven numbers in a cube carry the warmth, the flow takes them along, and they li
 
 How near a flow on a grid is to the true one is not proved, and no text may say so.
 
-**Not there yet:** the graphics processor, radiated heat, fast flow through a duct, the ground under a car, a finer grid only near the part, surface tension, a propeller near a body, pumps.
+**Not there yet:** radiated heat, fast flow through a duct, the ground under a car, a finer grid only near the part, surface tension, a propeller near a body, pumps.

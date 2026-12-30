@@ -244,7 +244,7 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
         case .askPerson: "Ask one question and rest until the answer comes, which begins your next turn. Ask early, before you build on a guess, and only when the answer changes the result. What the model, the memory or the conversation shows, find out by yourself; what is easy to change later, decide by yourself and say so. The person sees your question on a card and may have read nothing else, so it has to make sense alone. When you can name the likely answers, give them as choices to tap; they can always write something else. Say what kind of question it is: a preference or a permission goes to the person, and a fact or an approach first to the agent that started you, if there is one. Never ask for passwords or other secrets."
         case .answerQuestion: "Answer the open question of another agent, which goes on with it at once. Only when you know it from the conversation, the model or the memory, not to be helpful with a guess. What is the person's to decide you can answer only with their own words, given as quote."
         case .passQuestion: "Give a question you were asked to somebody who knows the answer: another thread, the main conversation, which is 0, or the person."
-        case .writeMemory: "Save something in the project memory, for every agent of this project, also later ones: a size that has to fit, a choice the person made, what was tried and did not work. An entry with the same title is replaced, and one without text is taken away. When it is full, the oldest entry that is not always kept makes room, and you are told which. Not for reports or for what the model shows by itself."
+        case .writeMemory: "Save something in the project memory, for every agent of this project, also later ones: a size that has to fit, a choice the person made, what was tried and did not work. An entry with the same title is replaced, and one without text is taken away. Every agent is told the titles of the newest, and older ones can still be read. Not for reports or for what the model shows by itself."
         case .readMemory: "Read the project memory: what the agents of this project have saved for each other."
         case .setTasks: "Keep the list of your tasks, which the person watches. Give the whole list each time: it replaces the one before. Call it in the same answer as your next other tool, so that it costs no time."
         }
@@ -319,10 +319,11 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
         case .writeMemory:
             return object([
                 "title": ["type": "string", "description": "What it is about, in a few words. Every agent sees the titles."],
-                "text": ["type": "string", "description": .string("At most \(MemoryEntry.longest) characters.")],
-                "keep": ["type": "boolean", "description": "True only for what the whole project goes by for good, such as a choice of the person's: it never makes room for a newer entry. Leave out for everything else."],
+                "text": ["type": "string", "description": "What to remember, short and complete, best under 600 characters. A longer one is saved as well. An empty text takes the entry away."],
+                "keep": ["type": "boolean", "description": "True only for what the whole project goes by for good, such as a choice of the person's: every agent is always told of it. Leave out for everything else."],
             ], ["title", "text"])
-        case .readMemory: return object([:], [])
+        case .readMemory:
+            return object(["title": ["type": "string", "description": "Read only what is about this: a title, or words of an entry. Leave out to read the memory from its newest entry back."]], [])
         case .setTasks:
             let task = object([
                 "title": ["type": "string", "description": "What is done when it is done, in a few words, such as: Add hinges to the doors."],
@@ -345,8 +346,9 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
 
     static let memory = [writeMemory, readMemory]
 
-    /// What the assistant is offered beside its own tools while the project has no sessions, and before there is a project.
-    static let alone = ([askPerson] + memory).map { $0.definition() }
+    /// What the assistant is offered beside its own tools while the project has no sessions. The memory is kept with a project,
+    /// so before there is one nothing can be asked to go into it.
+    static func alone(hasProject: Bool) -> [JSONValue] { ([askPerson] + (hasProject ? memory : [])).map { $0.definition() } }
 
     /// As it is sent to a model.
     func definition(_ starts: [AgentRole] = [], _ models: [ContentPack.Route] = [], variants: Bool = true) -> JSONValue {

@@ -338,6 +338,7 @@ impl Kernel for Usd {
         let (grips, problems) = joints::pose(&stage)?;
         plan.warnings.extend(problems);
         let space = Space::of(&stage)?;
+        let millimetres = space.to_ours.determinant().abs().cbrt();
         let mut places = geom::XformCache::default();
         let density_unit = stuff::density_unit(&stage, space.to_ours.determinant().abs()).map_err(failed)?;
         if let Some(top) = controls::top(&stage) {
@@ -355,7 +356,7 @@ impl Kernel for Usd {
             let prim = prim.map_err(failed)?;
             if tendons::is_one(&prim)? {
                 if shown(&prim)? {
-                    match tendons::recipe(&stage, &prim, &space, &mut places)? {
+                    match tendons::recipe(&stage, &prim, &space.to_ours, millimetres, &mut places)? {
                         Ok(cord) => {
                             let look = look::of(&prim, input.files).map_err(failed)?;
                             plan.show(&look);
@@ -378,7 +379,7 @@ impl Kernel for Usd {
             }
             let source = source_of(&prim.attribute(SOURCE));
             let drawn = source.is_some() || prim.is_a("Gprim").map_err(failed)?;
-            if !drawn || !shown(&prim)? {
+            if !drawn || !shown(&prim)? || tendons::is_drawing(prim.path()) {
                 continue;
             }
             let world = matrix(places.local_to_world_transform(&prim).map_err(failed)?);

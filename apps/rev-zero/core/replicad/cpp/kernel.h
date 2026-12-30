@@ -4,7 +4,7 @@
 #include <cstdint>
 
 extern "C" {
-struct RzEngine; struct RzPlan; struct RzShape; struct RzMesh; struct RzFile;
+struct RzEngine; struct RzPlan; struct RzShape; struct RzMesh; struct RzCorners; struct RzGaps; struct RzFile;
 struct RzStop { bool (*asked)(const void*); const void* who; };
 struct RzText { const char* at; size_t length; };
 struct RzModule { RzText path, code; };
@@ -27,6 +27,8 @@ size_t rz_plan_parts(const RzPlan*);
 const RzShape* rz_plan_part(const RzPlan*, size_t, uint8_t name[16], double color[4], bool* painted, double finish[2], bool* finished, RzText* title);
 // What a part is a copy of. Copies of one shape have one name, wherever they are.
 struct RzPiece { const RzShape* shape; uint8_t name[16]; double move[12]; };  // `move` is three rows of four
+// Its density in kg/m³, or 0 when the model gives none.
+double rz_plan_made_of(const RzPlan*, size_t part, RzText* material);
 RzPiece rz_plan_whole(const RzPlan*, size_t part);
 // The same for each shape that was put into the part, if it is a compound that a script made.
 size_t rz_plan_pieces(const RzPlan*, size_t part);
@@ -47,7 +49,27 @@ RzMesh* rz_mesh(RzEngine*, const RzShape* const* shapes, size_t count, double to
 RzError rz_mesh_error(const RzMesh*, RzText* message);
 const double* rz_mesh_points(const RzMesh*, size_t* count);
 const uint32_t* rz_mesh_triangles(const RzMesh*, size_t* count);
+// For each triangle the number of its face, as a `TopExp_Explorer` counts them from 0. A face without triangles counts.
+const uint32_t* rz_mesh_faces(const RzMesh*);
 void rz_mesh_free(RzMesh*);
+
+// The corners of the triangles of `rz_mesh`, found on the exact surfaces of their shape.
+RzCorners* rz_corners(RzEngine*, const RzShape*, const double* points, const uint32_t* triangles, const uint32_t* faces, size_t count, RzStop);
+RzError rz_corners_error(const RzCorners*, RzText* message);
+// The area of each triangle, as seen along the outward normals of its corners.
+const double* rz_corners_areas(const RzCorners*);
+void rz_corners_free(RzCorners*);
+// How far the surface of another build lies outside of each corner of each triangle, along the outward normal in mm. No
+// numbers when it has no face near one of the triangles.
+RzGaps* rz_gaps(RzEngine*, const RzCorners* from, const RzShape* to, RzStop);
+RzError rz_gaps_error(const RzGaps*, RzText* message);
+const double* rz_gaps_corners(const RzGaps*, size_t* count);
+void rz_gaps_free(RzGaps*);
+// The same for two shapes whose faces, edges and corners hang together in the same way.
+RzError rz_structure(RzEngine*, const RzShape*, uint64_t* number);
+
+// The volume in mm³ and its centre, from the exact surfaces, to a share of `accuracy`.
+RzError rz_volume(RzEngine*, const RzShape*, double accuracy, double volume[4]);
 
 // The shapes as a STEP file, each a product with the title beside it. Exact, in millimetres.
 RzFile* rz_step(RzEngine*, const RzShape* const* shapes, const RzText* titles, size_t count, RzStop);

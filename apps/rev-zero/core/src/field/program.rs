@@ -15,8 +15,9 @@ use openrscad_syntax::{
 use super::Grid;
 use crate::engine::EngineError;
 use crate::kernel::{Input, Stop};
+use crate::materials::Material;
 use crate::reads::{Files as _, folder, resolve};
-use crate::source;
+use crate::source::{self, Stated};
 
 /// Steps before a formula is refused.
 const MAXIMUM_NODES: usize = 20_000;
@@ -138,6 +139,8 @@ pub(super) struct Program {
     pub nodes: Vec<Node>,
     pub bounds: [[f64; 3]; 2],
     pub step: Option<f64>,
+    /// What the file says it is made of.
+    pub material: Option<&'static Material>,
 }
 
 /// Points measured at a time away from the grid. Few enough to stay in the processor's cache.
@@ -678,6 +681,7 @@ pub(super) fn compile(input: &Input<'_>) -> Result<(Program, Vec<String>), Engin
     let mut program = openrscad_syntax::parse(&text)
         .map_err(|e| EngineError::Source { line: source::line_of(&text, e.span.start), reason: e.message })?;
     let mut warnings = source::apply_overrides(&mut program, input.overrides);
+    let material = Stated::by(&program).of(None);
     let mut declared = Declared::default();
     declared.gather(program, input.path, Some(&text), true, input, 0)?;
     warnings.append(&mut declared.warnings);
@@ -723,5 +727,5 @@ pub(super) fn compile(input: &Input<'_>) -> Result<(Program, Vec<String>), Engin
             _ => Err("“field” must answer with a number".to_owned()),
         })
         .map_err(|reason| at(*line, reason))?;
-    Ok((Program { nodes: compiler.finish(answer), bounds: [low, high], step }, warnings))
+    Ok((Program { nodes: compiler.finish(answer), bounds: [low, high], step, material }, warnings))
 }

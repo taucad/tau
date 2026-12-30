@@ -339,6 +339,12 @@ final class ModelDocument: Identifiable, ModelInWords {
         isolate(names)
     }
 
+    /// The colours of a check belong to the model at rest.
+    func turnOnGravity() {
+        check.close()
+        trial.start()
+    }
+
     /// Back to the whole model. One of the parts that was tapped in the picture meanwhile stays selected.
     func showWhole() {
         if isolated.isEmpty || parts == isolated { (selection, parts) = (nil, []) }
@@ -1081,6 +1087,12 @@ final class ModelDocument: Identifiable, ModelInWords {
         _ = await asking?.value
         guard isBuilding else { return }
         await withCheckedContinuation { waiting.append($0) }
+    }
+
+    /// Any version there is, as it is recorded, to draw it by itself.
+    func still(of version: String) async -> SceneStill? {
+        await caughtUp()
+        return await stage.still(of: version)
     }
 
     /// The values that the model has a parameter for.

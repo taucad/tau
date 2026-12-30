@@ -26,7 +26,9 @@ struct ProjectTitle: View {
         Menu {
             if let failure = document.failure { Section("Not built") { Text(failure) } }
             if let visit { roomItems(visit.room) } else { viewerItems }
-            if let check { Section { Button(CheckRow.title(for: document.check), systemImage: CheckRow.symbol, action: check) } }
+            if visit == nil, document.checks.isOffered, document.hasModel {
+                Section { checksItem }
+            } else if let check { Section { Button(CheckRow.title(for: document.check), systemImage: CheckRow.symbol, action: check) } }
             projectItems
         } label: {
             HStack(spacing: 6) {
@@ -93,6 +95,15 @@ struct ProjectTitle: View {
             Toggle("Grid", systemImage: "grid", isOn: $app.showsGrid)
         }
         .menuActionDismissBehavior(.disabled)
+    }
+
+    /// The page of all checks, with how they stand under its name.
+    private var checksItem: some View {
+        Button { document.checks.open() } label: {
+            Text("Checks")
+            Text(document.checks.said.words)
+            Image(systemName: CheckRow.symbol)
+        }
     }
 
     private var projectItems: some View {

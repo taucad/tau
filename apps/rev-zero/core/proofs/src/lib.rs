@@ -143,6 +143,7 @@ mod turns;
 mod usage;
 mod verdict_proofs;
 mod verify;
+mod verify_page;
 mod visit;
 mod weight;
 mod wire;

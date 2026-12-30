@@ -1505,6 +1505,9 @@ final class AppModel {
             lines.append("The reports of the project “\(project.name)” are open on top\(reportsInSight.name.map { ", at the one called \($0)" } ?? ""): its pictures, its PDF, the files with it, and a switch that lets anyone with the link see it.")
         }
         if showsThings, document != nil { lines.append("The page of real things is open on top: phones, coins, tools and more at their real size, of which a tap puts one beside the model. You can do the same with place_beside.") }
+        if let checks = document?.checks, checks.opened != nil {
+            lines.append("The page of the model's checks is open on top: \(checks.said.words). It has each check with its number, its limit and when it ran. Only they can set a check aside.")
+        }
         if showsCredit { lines.append("The page where they buy credit is open on top. Only they can buy; you cannot do it for them.") }
         return "<screen>\n\(lines.joined(separator: "\n"))\n</screen>"
     }

@@ -388,6 +388,32 @@ said() {
       (("$(grep -c '^analysis: picture: ' "$log")" == 3)) \
         && grep -Fxq 'analysis: picture: Stress with 300 N on the front of the shelf. The most is 11.5 MPa. Bending is drawn 200 times larger.' "$log"
       ;;
+    # The page of checks. The core counts them, runs only what is due, and gives an undo its results back.
+    checks)
+      grep '^checks: ' "$log" || true
+      grep -Eq '^checks: 5 of 10 checks pass\. 1 fails, ' "$log"
+      ;;
+    checks-parts)
+      grep '^checks: ' "$log" || true
+      for line in 'Housing: Passes' 'Bolt: Fails' 'Core: Not complete' 'Cap: Passes so far'; do
+        grep -Fxq "checks: $line" "$log" || { echo "checks: not said: $line"; return 1; }
+      done
+      ;;
+    checks-held) grep -Fxq 'hold: Keeps 6 bar inside, menu shown: true' "$log" ;;
+    checks-ran)
+      grep '^checks: ' "$log" || true
+      grep -Eq '^checks: ran 2, ' "$log" && grep -Eq '^checks: after a change of the bolts: bolts-hold, bolts-reach, drop, weight, ' "$log" \
+        && grep -Eq '^checks: after an undo: .*, ran 2$' "$log"
+      ;;
+    checks-shown)
+      grep '^checks: ' "$log" || true
+      grep -Fxq 'checks: on the model: 300 N on the front of the shelf, the page is closed' "$log"
+      ;;
+    # Shared twice, and there is one report of it.
+    checks-shared)
+      grep '^checks: ' "$log" || true
+      grep -Fxq 'checks: reports: 300 N on the front of the shelf, 3 pictures, open: true' "$log"
+      ;;
     # The result as a report: every picture is in it, one limit is kept and one broken, and a second tap writes no second one.
     analysis-report)
       grep -E '^(analysis|report): ' "$log" || true
@@ -556,6 +582,9 @@ if wants phone; then views light preview-list preview-landed tapped list-tapped 
 if wants dark; then views dark analysis analysis-cut analysis-heat analysis-results analysis-live; fi
 if wants dark; then views dark preview-list preview-landed list-tapped turning; fi
 # The steps of a model and its ideas.
+# Every check of a model, and the signs in its list of parts.
+if wants phone; then views light checks checks-part checks-test checks-held checks-parts checks-ran checks-shown checks-shared checks-none; fi
+if wants dark; then views dark checks checks-test checks-held checks-parts; fi
 if wants phone; then views light history history-look history-picture history-ideas ideas-at-work things things-open things-turning real-things real-things-page; fi
 if wants dark; then views dark history-look things things-open real-things-page; fi
 # The search, the filter and the picking of several on the page of projects.
@@ -614,6 +643,7 @@ if wants text; then
   prefix=large-text- views light projects-search projects-pick
   prefix=large-text- views light alone alone-parameters
   prefix=large-text- views light analysis analysis-cut analysis-results analysis-live
+  prefix=large-text- views light checks checks-test checks-parts
   xcrun simctl ui "$device" content_size large
   # Button Shapes, where the system draws a shape of its own behind a button that has no style.
   xcrun simctl spawn "$device" defaults write com.apple.Accessibility ButtonShapesEnabled -bool true
@@ -790,6 +820,7 @@ if wants ipad; then
   views light projects-working list-tapped formatting formatting-wide
   views light things-open real-things real-things-page history-ideas
   views light analysis analysis-cut analysis-results analysis-live
+  views light checks checks-part checks-test checks-parts
   views dark projects sidebar
   views light threads-held threads-held-main
   # Beside another app: with room for one column, and as narrow as a phone.

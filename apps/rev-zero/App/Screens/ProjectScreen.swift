@@ -66,6 +66,8 @@ struct ProjectScreen: View {
         }
         // One sheet for every panel, so its buttons change what is in it and it stays up.
         .sheet(isPresented: Binding(get: { isCovered }, set: { if !$0, isCovered { app.panel = nil } })) { PanelSheet(document: document).environment(app).environment(\.isInPanelSheet, true).preferredColorScheme(isRoomOpen ? .dark : app.appearance.scheme) }
+        .showsChecks(of: document, here: !isCovered)
+        .followsChecks(of: document)
         .sheet(item: $exported) { ShareSheet(file: $0.url) }
         .toolbarColorScheme(scheme, for: .navigationBar)
         .onChange(of: wayBack) { old, new in
@@ -393,6 +395,7 @@ struct PanelSheet: View {
                 stays: { if app.wayBack.isPanelLeaving { app.wayBack.isPanelLeaving = false } }
             )
         }
+        .showsChecks(of: document)
         .onChange(of: app.panel, initial: true) { last = panel }
         // Pulled up it hides the model, and with it the part that was tapped.
         .onChange(of: document.isolated) { if !document.isolated.isEmpty { height = .medium } }

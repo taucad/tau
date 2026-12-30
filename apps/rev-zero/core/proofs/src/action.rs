@@ -11,7 +11,7 @@ fn any_facts() -> ActFacts {
 
 /// The list that menus are drawn from has every entry, and each once.
 #[kani::proof]
-#[kani::unwind(32)]
+#[kani::unwind(33)]
 fn every_entry_is_in_the_menus_once() {
     let act: Act = kani::any();
     assert!(ACTS.iter().filter(|other| **other == act).count() == 1);
@@ -53,6 +53,7 @@ fn what_is_offered_can_be_done() {
         Act::ResetParameters => assert!(facts.has_parameters && facts.has_changed_parameters),
         Act::Share => assert!(facts.has_model && !facts.is_building && !facts.is_sharing),
         Act::Room => assert!(facts.device.sees_room && (facts.has_model || facts.is_in_room)),
+        Act::Checks => assert!(facts.device.checks && facts.has_model && !facts.is_in_room),
         Act::Fit | Act::Lines | Act::Grid => assert!(facts.has_model && !facts.is_in_room),
         Act::Whole => assert!(facts.is_apart),
         Act::Rename | Act::ProjectSettings | Act::Conversation | Act::History | Act::Parts => assert!(facts.has_project),

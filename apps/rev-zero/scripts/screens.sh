@@ -261,6 +261,15 @@ said() {
     threads-left | threads-left-chat | threads-left-open) grep -Fxq 'left: waits to go on: true' "$log" ;;
     # Every session stands still while the project is paused, and goes on from there.
     no-credit-chat | no-credit-typing) grep -Fxq 'credit: opened again, waits to go on: true, needs credit: true' "$log" ;;
+    # Credit that comes in is seen, also from the web, and only then is resuming the main button.
+    no-credit-coming | no-credit-short | no-credit-added | no-credit-enough)
+      grep '^top-up: ' "$log" || true
+      grep -Fxq 'top-up: missing, addCredit first' "$log" && case "$view" in
+        no-credit-coming) grep -Fxq 'top-up: coming, checkCredit first' "$log" ;;
+        no-credit-short) grep -Fxq 'top-up: short, addCredit first' "$log" ;;
+        *) grep -Fxq 'top-up: enough, resume first' "$log" ;;
+      esac
+      ;;
     # Out of credit in the middle of it, put away, and resumed: the threads go on.
     threads-no-credit*)
       grep '^credit: ' "$log" || true
@@ -532,6 +541,7 @@ if wants phone; then
   views light threads-hop threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
   views light threads-left threads-left-chat threads-left-open
   views light no-credit-chat no-credit-typing threads-no-credit threads-no-credit-open
+  views light no-credit-coming no-credit-short no-credit-added no-credit-enough
   views light questions-open questions-answered questions-opened questions-agent questions-forwarded questions-passed questions-own
   views light working-list
   views light title-menu
@@ -573,6 +583,7 @@ if wants dark; then
   views dark threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
   views dark threads-left-chat
   views dark no-credit-chat threads-no-credit
+  views dark no-credit-coming no-credit-added no-credit-enough
   views dark questions-open questions-answered questions-own
   views dark working-conversation working-list working-typing working-waiting
 fi
@@ -637,6 +648,7 @@ if wants text; then
   views light threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
   views light threads-left-chat
   views light no-credit-chat no-credit-typing threads-no-credit threads-no-credit-open
+  views light no-credit-coming no-credit-short no-credit-added no-credit-enough
   views light questions-open questions-answered questions-own
   views light working-list projects-working
   views light settings-flags project-zip settings-github project-github
@@ -819,6 +831,7 @@ if wants ipad; then
   views light threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
   views light threads-left threads-left-chat threads-left-open
   views light no-credit-chat no-credit-typing threads-no-credit threads-no-credit-open
+  views light no-credit-coming no-credit-short no-credit-added no-credit-enough
   views light questions-open questions-answered questions-own
   views light projects-working list-tapped formatting formatting-wide
   views light things things-open real-things real-things-page history-ideas compare

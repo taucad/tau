@@ -7,6 +7,8 @@
 
 use std::ops::Range;
 
+use super::StudyMet;
+
 /// What Tau takes for one link, the words and the PDF among them.
 pub const REPORT_FILES: usize = 200;
 pub const REPORT_BYTES: u64 = 50_000_000;
@@ -129,5 +131,76 @@ pub fn report_link(is_from_elsewhere: bool, is_kept: bool, is_signed_in: bool, i
         (_, _, false, _) => ReportLink::SignIn,
         (_, _, _, false) => ReportLink::Syncing,
         _ => ReportLink::Elsewhere,
+    }
+}
+
+// MARK: - Somebody else's words in a report
+
+/// Where in words that go into a report a sign stands.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PlainPlace {
+    #[default]
+    Start,
+    /// After nothing but digits, where a dot would begin a list.
+    Number,
+    Within,
+}
+
+/// How a sign is written.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlainSign {
+    AsItIs,
+    AfterBackslash,
+    Space,
+    Nothing,
+}
+
+/// The next sign of words that are read in Markdown as they stand here: no sign begins a list, ends a cell or makes a link.
+/// They stay on one line. Letters beyond ASCII have no meaning in Markdown.
+pub fn plain_sign(place: PlainPlace, sign: u8) -> (PlainPlace, PlainSign) {
+    match sign {
+        // Room at the start would make code of what follows.
+        b' ' | 0..=31 | 127 if place == PlainPlace::Start => (place, PlainSign::Nothing),
+        b' ' | 0..=31 | 127 => (PlainPlace::Within, PlainSign::Space),
+        b'\\' | b'`' | b'*' | b'_' | b'~' | b'[' | b']' | b'<' | b'>' | b'|' | b'#' | b'&' | b'$' => (PlainPlace::Within, PlainSign::AfterBackslash),
+        b'-' | b'+' | b'=' if place == PlainPlace::Start => (PlainPlace::Within, PlainSign::AfterBackslash),
+        b'.' | b')' if place == PlainPlace::Number => (PlainPlace::Within, PlainSign::AfterBackslash),
+        b'0'..=b'9' if place != PlainPlace::Within => (PlainPlace::Number, PlainSign::AsItIs),
+        _ => (PlainPlace::Within, PlainSign::AsItIs),
+    }
+}
+
+/// A sign of a picture's caption, which is shown without being read as Markdown. What would end it early is another sign.
+pub fn caption_sign(sign: u8) -> u8 {
+    match sign {
+        b'[' => b'(',
+        b']' => b')',
+        b'\\' => b'/',
+        0..=31 | 127 => b' ',
+        sign => sign,
+    }
+}
+
+/// What a report says first about the limits of an analysis.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LimitsSaid {
+    /// There was none.
+    NoLimit,
+    AllKept { all: usize },
+    Broken { broken: usize, close: usize, all: usize },
+    /// None is broken, and these are too close to say.
+    Close { close: usize, all: usize },
+}
+
+/// `verdicts` has one for each number that was found, and none for a number without a limit.
+pub fn limits_said(verdicts: &[Option<StudyMet>]) -> LimitsSaid {
+    let count = |wanted: StudyMet| verdicts.iter().filter(|verdict| **verdict == Some(wanted)).count();
+    let (kept, broken, close) = (count(StudyMet::Yes), count(StudyMet::No), count(StudyMet::TooClose));
+    let all = kept + broken + close;
+    match (all, broken, close) {
+        (0, ..) => LimitsSaid::NoLimit,
+        (_, 0, 0) => LimitsSaid::AllKept { all },
+        (_, 0, _) => LimitsSaid::Close { close, all },
+        _ => LimitsSaid::Broken { broken, close, all },
     }
 }

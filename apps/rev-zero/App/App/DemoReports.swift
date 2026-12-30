@@ -53,7 +53,7 @@ enum DemoReports {
         ])
         guard !written.failed, let report = await app.store.reports(of: document.id).first else { return say("not written: \(written.text)") }
         say(written.text)
-        try await keepPages(of: report)
+        try keepPages(of: report, with: "Print upright")
         if view == "reports" {
             _ = try await app.write(ReportDraft(title: "What fits in the tray", words: "The divider makes two halves of 56 × 65 mm. Both are 20 mm deep."), in: document)
             app.showReports(of: document.id)
@@ -94,7 +94,7 @@ enum DemoReports {
         if Demo.view == "artifacts-other", let line = all.first(where: { $0.report == nil }) { app.show(line) }
     }
 
-    private static func keepPages(of report: WrittenReport) async throws {
+    static func keepPages(of report: WrittenReport, with words: String) throws {
         guard let pdf = PDFDocument(data: try Data(contentsOf: report.pdf)) else { return say("no PDF") }
         for number in 0..<pdf.pageCount {
             guard let page = pdf.page(at: number) else { continue }
@@ -103,7 +103,7 @@ enum DemoReports {
             try image.pngData()?.write(to: .documentsDirectory.appending(path: "report-page-\(number + 1).png"))
         }
         let text = pdf.string ?? ""
-        say("the PDF has its words \(text.contains("Print upright")), and none of their signs \(!text.contains("**") && !text.contains("!["))")
+        say("the PDF has its words \(text.contains(words)), and none of their signs \(!text.contains("**") && !text.contains("!["))")
     }
 
     private static func say(_ words: String) { print("report: \(words)") } // lint: allow read by CI

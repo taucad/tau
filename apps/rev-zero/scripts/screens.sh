@@ -134,9 +134,9 @@ views() {
       done
     fi
     # The pages of the PDF, as they would be printed.
-    if [[ "$view" == report ]]; then
+    if [[ "$view" == report || "$view" == analysis-report ]]; then
       for file in "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/report-page-*.png; do
-        mv "$file" "$out/$prefix$look-${file##*/}" || failed=1
+        mv "$file" "$out/$prefix$look-$view-page-${file##*-}" || failed=1
       done
     fi
     if [[ "$look" == light && -z "$prefix" ]]; then said "$view" || { echo "$view did not say what it has to"; failed=1; }; fi
@@ -261,6 +261,15 @@ said() {
     threads-left | threads-left-chat | threads-left-open) grep -Fxq 'left: waits to go on: true' "$log" ;;
     # Every session stands still while the project is paused, and goes on from there.
     no-credit-chat | no-credit-typing) grep -Fxq 'credit: opened again, waits to go on: true, needs credit: true' "$log" ;;
+    # Credit that comes in is seen, also from the web, and only then is resuming the main button.
+    no-credit-coming | no-credit-short | no-credit-added | no-credit-enough)
+      grep '^top-up: ' "$log" || true
+      grep -Fxq 'top-up: missing, addCredit first' "$log" && case "$view" in
+        no-credit-coming) grep -Fxq 'top-up: coming, checkCredit first' "$log" ;;
+        no-credit-short) grep -Fxq 'top-up: short, addCredit first' "$log" ;;
+        *) grep -Fxq 'top-up: enough, resume first' "$log" ;;
+      esac
+      ;;
     # Out of credit in the middle of it, put away, and resumed: the threads go on.
     threads-no-credit*)
       grep '^credit: ' "$log" || true
@@ -424,7 +433,20 @@ said() {
       (("$(grep -c '^analysis: picture: ' "$log")" == 3)) \
         && grep -Fxq 'analysis: picture: Stress with 300 N on the front of the shelf. The most is 11.5 MPa. Bending is drawn 200 times larger.' "$log"
       ;;
+    # The result as a report: every picture is in it, one limit is kept and one broken, and a second tap writes no second one.
+    analysis-report)
+      grep -E '^(analysis|report): ' "$log" || true
+      grep -Fxq 'analysis: the report “300 N on the front of the shelf” has 3 pictures, and there is one of it: true' "$log" \
+        && grep -Fxq 'report: the PDF has its words true, and none of their signs true' "$log"
+      ;;
     analysis-slideshow) grep -Fxq 'analysis: shown 3 of 3' "$log" ;;
+    # Each picture is in the step as soon as it was taken, and is not kept a second time.
+    analysis-live | analysis-steps)
+      grep -E '^(analysis|check): ' "$log" || true
+      grep -Fxq 'analysis: while it works: [1, 2, 3], the assistant got the first: true, kept apart: true' "$log" \
+        && grep -Fxq 'analysis: seen: Stress, at most 11.5 MPa / Stress with 300 N on the front of the shelf. The most is 11.5 MPa. Bending is drawn 200 times larger.' "$log" || return 1
+      [[ "$1" != analysis-steps ]] || grep -Eq '^analysis: in the steps: \["Stress, at most 11.5 MPa", .*, .*\]$' "$log"
+      ;;
     analysis-again)
       grep '^analysis: ' "$log" || true
       grep -Eq '^analysis: 12 checks, memory flat: true' "$log" \
@@ -537,12 +559,13 @@ if wants phone; then
   views light threads-hop threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
   views light threads-left threads-left-chat threads-left-open
   views light no-credit-chat no-credit-typing threads-no-credit threads-no-credit-open
+  views light no-credit-coming no-credit-short no-credit-added no-credit-enough
   views light questions-open questions-answered questions-opened questions-agent questions-forwarded questions-passed questions-own
   views light working-list
   views light title-menu
 fi
 if wants work; then
-  views light assembly assembly-parameters assembly-parts assembly-copies assembly-shared alone alone-parts alone-copy alone-script engine-parts chess-parts chess-copies chess-steps quadcopter-parts arm arm-moved arm-parameters arm-broken arm-hand trial trial-pulled trial-stopped trial-asked analysis analysis-offered analysis-bending analysis-cut analysis-heat analysis-flow analysis-results analysis-slideshow analysis-again box box-shared vase-shared link link-refused link-private repository
+  views light assembly assembly-parameters assembly-parts assembly-copies assembly-shared alone alone-parts alone-copy alone-script engine-parts chess-parts chess-copies chess-steps quadcopter-parts arm arm-moved arm-parameters arm-broken arm-hand trial trial-pulled trial-stopped trial-asked analysis analysis-offered analysis-bending analysis-cut analysis-heat analysis-flow analysis-results analysis-slideshow analysis-report analysis-live analysis-steps analysis-again box box-shared vase-shared link link-refused link-private repository
   # Copies of a part are one row with their number, from an assembly and from a script.
   grep -Fq 'Parts: Cap × 2, Bolt × 8, Housing, Core.' "$out/assembly-parts-light.log" || failed=1
   # Every part of it says what it is made of, so its weight has no reservation (D338).
@@ -578,6 +601,7 @@ if wants dark; then
   views dark threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
   views dark threads-left-chat
   views dark no-credit-chat threads-no-credit
+  views dark no-credit-coming no-credit-added no-credit-enough
   views dark questions-open questions-answered questions-own
   views dark working-conversation working-list working-typing working-waiting
 fi
@@ -587,7 +611,7 @@ if wants dark; then views dark pictures pictures-shown threads-looks; fi
 if wants text; then prefix=large-text- views light pictures threads-looks; fi
 # A project picked up from the list, and its picture where the viewer takes over.
 if wants phone; then views light preview-list preview-landed tapped list-tapped turning leaving; fi
-if wants dark; then views dark analysis analysis-cut analysis-heat analysis-results; fi
+if wants dark; then views dark analysis analysis-cut analysis-heat analysis-results analysis-live; fi
 if wants dark; then views dark preview-list preview-landed list-tapped turning; fi
 # The steps of a model and its ideas.
 if wants phone; then views light history history-look history-picture history-ideas ideas-at-work compare compare-two compare-kept variants-at-work variants-made variants-chosen things things-open things-turning real-things real-things-page; fi
@@ -642,6 +666,7 @@ if wants text; then
   views light threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
   views light threads-left-chat
   views light no-credit-chat no-credit-typing threads-no-credit threads-no-credit-open
+  views light no-credit-coming no-credit-short no-credit-added no-credit-enough
   views light questions-open questions-answered questions-own
   views light working-list projects-working
   views light settings-flags project-zip settings-github project-github
@@ -650,7 +675,7 @@ if wants text; then
   prefix=large-text- views light alone alone-parameters
   prefix=large-text- views light composer-projects
   prefix=large-text- views light trial trial-menu
-  prefix=large-text- views light analysis analysis-cut analysis-results
+  prefix=large-text- views light analysis analysis-cut analysis-results analysis-live
   xcrun simctl ui "$device" content_size large
   # Button Shapes, where the system draws a shape of its own behind a button that has no style.
   xcrun simctl spawn "$device" defaults write com.apple.Accessibility ButtonShapesEnabled -bool true
@@ -824,10 +849,11 @@ if wants ipad; then
   views light threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
   views light threads-left threads-left-chat threads-left-open
   views light no-credit-chat no-credit-typing threads-no-credit threads-no-credit-open
+  views light no-credit-coming no-credit-short no-credit-added no-credit-enough
   views light questions-open questions-answered questions-own
   views light projects-working list-tapped formatting formatting-wide
   views light things things-open real-things real-things-page history-ideas compare
-  views light analysis analysis-cut analysis-results
+  views light analysis analysis-cut analysis-results analysis-live
   views dark projects sidebar
   views light threads-held threads-held-main
   # Beside another app: with room for one column, and as narrow as a phone.

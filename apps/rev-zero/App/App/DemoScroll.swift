@@ -100,7 +100,7 @@ enum DemoScroll {
             await pause(1_500)
             eye.close()
             let more = list.contentSize.height - height
-            print("scroll: earlier words: \(Int(more)) higher, \(Int(eye.moved)) moved, \(Int(list.contentOffset.y - eye.start)) down, steady: \(eye.moved <= 2 && (more > 0 || turns == 30))") // lint: allow read by CI
+            print("scroll: earlier words: \(Int(more)) higher, \(Int(eye.moved)) moved, \(Int(list.contentOffset.y - eye.start)) down, way \(eye.way.map { String(Int($0)) }.joined(separator: " ")), steady: \(eye.moved <= 2 && (more > 0 || turns == 30))") // lint: allow read by CI
             print("long: \(turns) turns, \(Int(list.contentSize.height)) high: opened \(Int(opened)) ms, a word \(Int(said)) ms, a step \(Int(scrolled)) ms") // lint: allow read by CI
         }
     }
@@ -110,6 +110,8 @@ enum DemoScroll {
         let list: UIScrollView
         let start, end: CGFloat
         private(set) var moved: CGFloat = 0
+        /// Where it stood, each time it was elsewhere than before.
+        private(set) var way: [CGFloat] = []
         private var link: CADisplayLink?
 
         init(of list: UIScrollView) {
@@ -121,7 +123,11 @@ enum DemoScroll {
             link?.add(to: .main, forMode: .common)
         }
 
-        @objc private func look() { moved = max(moved, abs(list.contentSize.height - list.contentOffset.y - end)) }
+        @objc private func look() {
+            let now = list.contentSize.height - list.contentOffset.y - end
+            moved = max(moved, abs(now))
+            if way.last != now, way.count < 40 { way.append(now) }
+        }
         func close() { link?.invalidate() }
     }
 

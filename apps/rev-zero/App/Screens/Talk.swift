@@ -33,7 +33,6 @@ struct Talk<Now: View>: View {
             // reads further up. So it does not follow the end by itself: `turn` does. A short one stands at the bottom.
             .scrollPosition($position)
             .defaultScrollAnchor(.bottom, for: .alignment)
-            .defaultScrollAnchor(TalkTrial.isAnchored && isGrowing ? .bottom : nil, for: .sizeChanges)
             .onChange(of: parts.count, initial: true) { first = parts.isEmpty ? nil : parts[begins(keeps: isBehind)].id }
             .onScrollGeometryChange(for: Stand.self) { Stand($0) } action: { turn(from: $0, to: $1, in: list) }
             .onScrollPhaseChange {
@@ -113,7 +112,13 @@ struct Talk<Now: View>: View {
     /// Draws the part at `place` and some before it, and leaves what is in sight where it is.
     private func draw(from place: Int) async {
         isGrowing = true
+        let (old, top) = (begins(keeps: true), ends.top)
         first = parts[Int(earlierDrawn(first: UInt32(place)))].id
+        if TalkTrial.isById, old + 1 < parts.count, let next = ends.starts[parts[old + 1].id], let room = ends.stand?.room {
+            let begin = Theme.talk.margin
+            let height = next - TalkPart.space(parts[old], parts[old + 1]) - begin
+            position.scrollTo(id: parts[old].id, anchor: UnitPoint(x: 0.5, y: (begin - top) / (room - height)))
+        }
         try? await Task.sleep(for: .milliseconds(150))
         isGrowing = false
     }
@@ -144,7 +149,7 @@ struct Talk<Now: View>: View {
         ends.top = stand.place + stand.top
         ends.moved = movedBy(moved: ends.moved, step: step)
         let below = whole(stand.below)
-        if isGrowing, !TalkTrial.isAnchored, before.height != stand.height {
+        if isGrowing, !TalkTrial.isById, before.height != stand.height {
             // What is in sight stays as far from the end as it was.
             position.scrollTo(y: stand.place + stand.top + stand.below - before.below)
         }
@@ -256,8 +261,8 @@ struct Talk<Now: View>: View {
 
 private nonisolated enum TalkEnd { case end }
 
-/// For one trial: whether the system or `turn` holds the place while earlier parts are drawn.
-private enum TalkTrial { static let isAnchored = Demo.view == "long-anchor" }
+/// For one trial: whether a part or `turn` holds the place while earlier parts are drawn.
+private enum TalkTrial { static let isById = Demo.view == "talk-long-id" }
 
 /// Where a list stands, how high it and its room are, and how much of that room the bars above and below it cover.
 private nonisolated struct Stand: Equatable {

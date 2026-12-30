@@ -432,7 +432,7 @@ enum Demo {
                 try await Task.sleep(for: .seconds(1))
                 DemoWords.report(view)
             case "scrolling": try await DemoScroll.run(in: app)
-            case "long", "long-anchor": await DemoScroll.time(in: app)
+            case "talk-long", "talk-long-id": await DemoScroll.time(in: app)
             case "formatting-half":
                 // In the middle of a row.
                 half = (String(DemoWords.answer(for: view).prefix { $0 != "D" }) + "Diff_lo", {})

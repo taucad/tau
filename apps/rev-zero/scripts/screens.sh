@@ -316,7 +316,7 @@ said() {
     # pull anyone down, and at its end it stays there, also when the phone goes dark or light.
     scrolling) grep '^scroll: ' "$log" || true; [[ "$(grep -c '^scroll: .*, steady: true$' "$log")" == 7 ]] ;;
     # Of a long conversation the last parts are drawn. The earlier ones come above what is in sight and do not move it.
-    long | long-anchor) grep '^scroll: ' "$log" || true; [[ "$(grep -c '^scroll: earlier words: .*, steady: true$' "$log")" == 3 ]] ;;
+    talk-long | talk-long-id) grep '^scroll: ' "$log" || true; [[ "$(grep -c '^scroll: earlier words: .*, steady: true$' "$log")" == 3 ]] ;;
     # What was read in an answer: its bubbles, and in each the blocks with their depth and mark.
     formatting | formatting-lists | formatting-wide)
       grep '^said' "$log" || true
@@ -553,7 +553,7 @@ if wants phone; then views light threads-held threads-held-main; fi
 if wants dark; then views dark threads-held threads-held-main; fi
 # Tables, lists and all else that an answer can have in it, also in a session and before all of it is there.
 if wants phone; then
-  views light formatting formatting-lists formatting-wide formatting-half threads-table scrolling long long-anchor
+  views light formatting formatting-lists formatting-wide formatting-half threads-table scrolling talk-long talk-long-id
   shape=sideways prefix=sideways-
   views light formatting-wide
   shape= prefix=

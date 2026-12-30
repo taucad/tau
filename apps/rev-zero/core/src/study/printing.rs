@@ -180,7 +180,7 @@ pub(super) fn printing(bytes: u64, study: &Study, model: &StudyModel, runner: &d
         off: None,
         steps: fine.prints.iter().map(|print| print.moved.steps).max().unwrap_or(0),
     };
-    Ok(StudyOutcome { study: study_plan_whole(study, &part).name(), findings, longest, fields, check, assumed })
+    Ok(StudyOutcome { study: study_plan_whole(study, &part).name(), findings, longest, fields, check, found: vec![], assumed })
 }
 
 fn made_of(study: &Study, model: &StudyModel, assumed: &mut Vec<String>) -> Result<&'static Material, StudyFault> {

@@ -5,11 +5,11 @@
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use super::{
-    Study, StudyBody, StudyFault, StudyFlow, StudyHeat, StudyKind, StudyModel, StudyOutcome, balance::balance, equation::equation, kind_row, printing::printing, seepage::seepage, study_problems,
-};
+use super::{Study, StudyBody, StudyFault, StudyFlow, StudyHeat, StudyKind, StudyModel, StudyOutcome, equation::equation, kind_row, seepage::seepage, study_problems};
 use crate::PartMesh;
 use crate::analysis::{Cpu, Stop};
+// In a line of its own, so that lanes that add a kind do not clash.
+use super::{balance::balance, printing::printing};
 
 /// A placed part of the drawing.
 #[derive(uniffi::Record, Clone, Debug, PartialEq)]

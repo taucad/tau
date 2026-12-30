@@ -68,12 +68,12 @@ pub enum StudyHold {
     Value,
     /// It gives off heat rays, and gets some back.
     Radiates,
-    /// It is this warm when the time begins.
-    Starts,
     /// It lies in water, and does not stand on a floor.
     Floats,
     /// The bed of a printer holds it until it is this high.
     Sticks,
+    /// It is this warm when the time begins.
+    Starts,
 }
 
 /// What pulls, warms or pushes.
@@ -123,7 +123,6 @@ pub(crate) const HOLDS: &[Row<StudyHold>] = &[
         &["°C", "×"],
         "gives off heat rays in a room of this temperature, as this share of a black surface: about 0.9 for plastic, paint, wood and glass, 0.05 to 0.2 for bare metal",
     ),
-    row(StudyHold::Starts, "starts", &["°C"], "is this warm at the start, inside too; on a part by its name, or on all of it"),
     row(StudyHold::Floats, "floats", &[], "lies in water, in place of standing on a floor; on all of it"),
     row(
         StudyHold::Sticks,
@@ -131,6 +130,7 @@ pub(crate) const HOLDS: &[Row<StudyHold>] = &[
         &["mm"],
         "the printer's bed holds it until it is this high; its full height if it stays on to the end. Leave it out unless somebody said so, and both are worked out",
     ),
+    row(StudyHold::Starts, "starts", &["°C"], "is this warm at the start, inside too; on a part by its name, or on all of it"),
 ];
 
 pub(crate) const CAUSES: &[Row<StudyCause>] = &[
@@ -471,6 +471,6 @@ const _: () = {
     assert!(StudyUnit::Tesla as usize + 1 == StudyUnit::ALL.len());
     // A name that is one more than the last row would read past the table.
     assert!(StudyKind::Equation as usize + 1 == KINDS.len());
-    assert!(StudyHold::Sticks as usize + 1 == HOLDS.len());
+    assert!(StudyHold::Starts as usize + 1 == HOLDS.len());
     assert!(StudyCause::Source as usize + 1 == CAUSES.len());
 };

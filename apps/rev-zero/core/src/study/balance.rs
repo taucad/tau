@@ -76,6 +76,7 @@ pub(super) fn balance(study: &Study, model: &StudyModel) -> Result<StudyOutcome,
         longest: long * 1e3,
         fields: vec![],
         check: StudyCheck { imbalance: 0.0, residual: 0.0, off: None, steps: 0 },
+        found: vec![],
         assumed,
     })
 }

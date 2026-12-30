@@ -100,10 +100,14 @@ enum Demo {
         var front = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }.first
         while let next = front?.presentedViewController { front = next }
         guard let show = front as? Slideshow else { return print("pictures: no slideshow") } // lint: allow read by CI
-        print("pictures: shown \(show.currentPreviewItemIndex + 1) of \(show.numberOfPreviewItems(in: show))") // lint: allow read by CI
-        guard view == "pictures-marked", let item = show.currentPreviewItem else { return }
-        // As the system does it once somebody has drawn on a slide. That it was closed the system says by itself.
-        show.previewController(show, didUpdateContentsOf: item)
+        print("pictures: shown \(show.slides.place + 1) of \(show.slides.count)") // lint: allow read by CI
+        guard view != "pictures-shown" else { return }
+        guard view != "pictures-alone" else { return show.tap() }
+        // As with a finger.
+        show.pencil()
+        show.drawRing()
+        guard view == "pictures-marked" else { return }
+        try await Task.sleep(for: .seconds(1))
         show.dismiss(animated: true)
         for _ in 0..<40 where app.agent.draft.pictures.isEmpty { try await Task.sleep(for: .milliseconds(500)) }
         // Time for a second one, which there must not be.
@@ -301,6 +305,7 @@ enum Demo {
             if view.hasPrefix("questions-") { return try await DemoTeam.showQuestions(view, in: app) }
             if view.hasPrefix("threads-") { return try await DemoTeam.show(view, in: app) }
             if ["projects", "sidebar", "preview", "tapped", "list-tapped", "turning", "leaving"].contains(where: view.hasPrefix) { try await fillList(in: app) }
+            if DemoPreviews.views.contains(view) { return try await DemoPreviews.run(view, in: app) }
             if view == "room-check" { return try await standInRoom(in: app) }
             if ["room", "room-bright", "room-entering", "room-left"].contains(view), let example = Example.with(id: "robot-arm") {
                 try await app.open(example)
@@ -445,7 +450,7 @@ enum Demo {
                 app.agent.send("Which sliders are there?")
                 app.showReply()
                 try await Task.sleep(for: .seconds(2))
-            case "pictures", "pictures-shown", "pictures-marked": try await lookThrough(in: app)
+            case "pictures", "pictures-shown", "pictures-alone", "pictures-drawing", "pictures-marked": try await lookThrough(in: app)
             case "talk", "talk-working": try await talk(in: app)
             case "working", "working-conversation", "working-list", "working-parameters":
                 app.agent.send("Round every edge that a hand touches")
@@ -535,7 +540,7 @@ enum Demo {
                 print("link: \(named?.host == .tau && named?.repository == TauPlace.id(of: document.project) ? "names the project" : "none")") // lint: allow read by CI
                 app.projectInSettings = app.project(document.id)
                 try await Task.sleep(for: .seconds(2))
-            case "reports", "report", "report-shared": try await DemoReports.show(view, in: app)
+            case "reports", "report", "report-shared", "artifacts", "artifacts-other": try await DemoReports.show(view, in: app)
             case "project-debug":
                 app.projectInSettings = app.document?.project
                 try await Task.sleep(for: .seconds(1))

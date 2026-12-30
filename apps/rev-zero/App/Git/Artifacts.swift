@@ -22,9 +22,34 @@ nonisolated struct CloudArtifact: Decodable, Equatable, Sendable {
     }
 }
 
+/// An artifact with the project it belongs to, which need not be on this device.
+nonisolated struct PlacedArtifact: Decodable, Equatable, Sendable {
+    struct Place: Decodable, Hashable, Sendable { var id: String, name: String }
+
+    var artifact: CloudArtifact
+    var project: Place
+
+    init(_ artifact: CloudArtifact, of project: Place) { (self.artifact, self.project) = (artifact, project) }
+
+    /// Tau writes both in one.
+    init(from decoder: any Decoder) throws {
+        enum Key: CodingKey { case project }
+        artifact = try CloudArtifact(from: decoder)
+        project = try decoder.container(keyedBy: Key.self).decode(Place.self, forKey: .project)
+    }
+}
+
+/// What Tau has of all projects of the account.
+nonisolated struct CloudArtifacts: Decodable, Equatable, Sendable {
+    var artifacts: [PlacedArtifact]
+    /// Projects that Tau could not look into now.
+    var unread: [PlacedArtifact.Place]
+}
+
 /// Where reports are shown to others.
 nonisolated protocol ArtifactPlace: Sendable {
     func artifacts(of project: String) async throws -> [CloudArtifact]
+    func allArtifacts() async throws -> CloudArtifacts
     /// `replaces` is the number of the one there is. Only the first is without. A new one is private.
     func publish(_ id: String, of project: String, title: String, path: String, commit: String, replaces: Int?) async throws -> CloudArtifact
     /// Taken back, a link is gone for good. The next one is another.
@@ -36,6 +61,10 @@ nonisolated extension TauCloud: ArtifactPlace {
     func artifacts(of project: String) async throws -> [CloudArtifact] {
         struct Answer: Decodable { var artifacts: [CloudArtifact] }
         return try JSONDecoder().decode(Answer.self, from: await request("v1/projects/\(project)/artifacts", method: "GET") ?? Data(#"{"artifacts":[]}"#.utf8)).artifacts
+    }
+
+    func allArtifacts() async throws -> CloudArtifacts {
+        try JSONDecoder().decode(CloudArtifacts.self, from: await request("v1/artifacts", method: "GET") ?? Data())
     }
 
     func publish(_ id: String, of project: String, title: String, path: String, commit: String, replaces: Int?) async throws -> CloudArtifact {
@@ -58,7 +87,50 @@ struct ReportsInSight: Identifiable, Equatable {
     var project: UUID
     /// One of them, or the list.
     var name: String?
-    var id: String { "\(project) \(name ?? "")" }
+    /// One that this device knows from Tau only, in place of a report.
+    var shown: PlacedArtifact?
+    var id: String { "\(project) \(shown?.artifact.id ?? name ?? "")" }
+}
+
+/// All artifacts of the person: the reports in the projects on this device, and what Tau shows of any project.
+struct ArtifactShelf {
+    struct Line: Identifiable {
+        let id: String
+        let title: String
+        let date: Date
+        /// The name of its project.
+        let place: PlacedArtifact.Place
+        let stand: ArtifactStand
+        var report: WrittenReport?
+        /// Where that is on this device or another one. `nil` for a project that was made in Tau.
+        var project: Project?
+        var shown: PlacedArtifact?
+    }
+
+    fileprivate struct Kept {
+        var report: WrittenReport
+        var project: Project
+        var entry: KeptArtifact
+    }
+
+    fileprivate var kept: [Kept] = []
+    fileprivate var shown: [(artifact: PlacedArtifact, project: Project?)] = []
+    /// Why Tau did not say who can see them, or of how many projects it could not.
+    fileprivate(set) var trouble: String?
+    fileprivate(set) var isLooking = true
+
+    func lines(_ kind: ArtifactKind) -> [Line] {
+        let entries = shown.map { ShownArtifact(id: $0.artifact.artifact.id, published: $0.artifact.artifact.published.timeIntervalSince1970, hasLink: $0.artifact.artifact.link != nil) }
+        return artifactShelf(kept: kept.map(\.entry), shown: entries, kind: kind).compactMap { place in
+            let theirs = place.shown.map { shown[Int($0)] }
+            if let mine = place.kept.map({ kept[Int($0)] }) {
+                return Line(id: mine.entry.id, title: mine.report.title, date: mine.report.written, place: .init(id: TauPlace.id(of: mine.project), name: mine.project.name), stand: place.stand, report: mine.report, project: mine.project, shown: theirs?.artifact)
+            }
+            guard let theirs else { return nil }
+            let artifact = theirs.artifact.artifact
+            return Line(id: artifact.id, title: artifact.title, date: artifact.published, place: .init(id: theirs.artifact.project.id, name: theirs.project?.name ?? theirs.artifact.project.name), stand: place.stand, project: theirs.project, shown: theirs.artifact)
+        }
+    }
 }
 
 extension AppModel {
@@ -72,9 +144,10 @@ extension AppModel {
         if let trouble = draft.trouble { throw ReportError.trouble(trouble) }
         let (pdf, pages) = try await ReportPages.pdf(of: draft, project: document.project.name)
         let report = try await store.keep(draft, pdf: pdf, in: document.id)
-        reportsChanged()
         document.keeper.edited()
         await document.saveNow()
+        // Last, because whether a link shows the newest one is looked up in the files.
+        reportsChanged()
         return (report, pages)
     }
 
@@ -96,15 +169,81 @@ extension AppModel {
         return try await artifactPlace.artifacts(of: place).first { $0.id == id }
     }
 
+    /// Whether the link shows a report as it is now. `nil` when this device does not have the version that it shows.
+    func isNewest(_ shown: CloudArtifact, of report: WrittenReport, in project: Project) async -> Bool? {
+        guard shown.title == report.title else { return false }
+        return await store.hasSame(report.path, in: project.id, as: shown.commit)
+    }
+
+    /// Read all artifacts. First what is on this device, and then with what Tau says about it.
+    func lookAtArtifacts() async {
+        var next = ArtifactShelf()
+        for project in projects where elsewhere[project.id] == nil {
+            let place = TauPlace.id(of: project), word = linkWay(of: project) == .ready ? ArtifactWord.notKnown : .noCloud
+            for report in await store.reports(of: project.id) {
+                next.kept.append(.init(report: report, project: project, entry: KeptArtifact(id: CloudArtifact.id(of: report.path, in: place), written: report.written.timeIntervalSince1970, word: word)))
+            }
+        }
+        guard !Task.isCancelled else { return }
+        // What Tau said before stays in sight while it is asked again.
+        if shelf.kept.isEmpty, shelf.shown.isEmpty { shelf = next }
+        shelf.isLooking = true
+        defer { shelf.isLooking = false }
+        // Without an account there is nothing to ask for, unless a project is kept in one.
+        if account.isSignedIn || next.kept.contains(where: { $0.entry.word == .notKnown }) {
+            do {
+                let all = try await artifactPlace.allArtifacts()
+                let unread = Set(all.unread.map(\.id))
+                let known = Dictionary(all.artifacts.map { ($0.artifact.id, $0.artifact) }) { first, _ in first }
+                for index in next.kept.indices where next.kept[index].entry.word == .notKnown {
+                    let (report, project) = (next.kept[index].report, next.kept[index].project)
+                    guard !unread.contains(TauPlace.id(of: project)) else { continue }
+                    let artifact = known[next.kept[index].entry.id]
+                    next.kept[index].entry.word = if let artifact, artifact.link != nil { .link(isNewest: await isNewest(artifact, of: report, in: project)) } else { .noLink }
+                }
+                let places = Dictionary(projects.map { (TauPlace.id(of: $0), $0) }) { first, _ in first }
+                next.shown = all.artifacts.map { ($0, places[$0.project.id]) }
+                if let one = all.unread.first {
+                    next.trouble = all.unread.count == 1 ? "Tau Cloud could not look into “\(one.name)” now, so a link in it may be missing here." : "Tau Cloud could not look into \(all.unread.count) projects now, so links in them may be missing here."
+                }
+            } catch {
+                guard !Task.isCancelled else { return }
+                next.trouble = "Who can see them is not known now. \(message(for: error))"
+            }
+        }
+        guard !Task.isCancelled else { return }
+        shelf = next
+    }
+
+    /// Change an artifact that Tau has, without its report: let anyone with the link see it again, or take the link back.
+    func share(_ shown: PlacedArtifact, _ isShared: Bool) async throws -> PlacedArtifact {
+        defer { reportsChanged() }
+        return PlacedArtifact(try await artifactPlace.share(shown.artifact.id, of: shown.project.id, isShared), of: shown.project)
+    }
+
+    /// Take an artifact off Tau, and its link with it. The files stay in the project.
+    func remove(_ shown: PlacedArtifact) async throws {
+        try await artifactPlace.remove(shown.artifact.id, of: shown.project.id)
+        reportsChanged()
+    }
+
     /// Let anyone with the link see a report as it is now. A link that is there already goes on and shows this from now on.
     func share(_ report: WrittenReport, of project: Project) async throws -> CloudArtifact {
-        guard let document = session(of: project.id)?.document else { throw ShareError.closed }
-        await document.saveNow()
-        // Nobody could open what Tau does not have yet.
-        guard let version = await document.keeper.cloudVersion() else { throw ShareError.notSent(document.keeper.trouble?.words) }
         let place = TauPlace.id(of: project), id = CloudArtifact.id(of: report.path, in: place)
         let before = try await artifactPlace.artifacts(of: place).first { $0.id == id }
-        if before == nil || before?.commit != version || before?.title != report.title {
+        let document = session(of: project.id)?.document
+        await document?.saveNow()
+        let isThere = if let before { await isNewest(before, of: report, in: project) == true } else { false }
+        if !isThere {
+            // Nobody could open what Tau does not have yet.
+            let version: String
+            if let document {
+                guard let sent = await document.keeper.cloudVersion() else { throw ShareError.notSent(document.keeper.trouble?.words) }
+                version = sent
+            } else {
+                guard let sent = try await store.cloudVersion(of: project.id) else { throw ShareError.closed }
+                version = sent
+            }
             _ = try await artifactPlace.publish(id, of: place, title: report.title, path: report.path, commit: version, replaces: before?.number)
         }
         return try await artifactPlace.share(id, of: place, true)
@@ -122,7 +261,7 @@ nonisolated enum ShareError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .closed: "Open the project first, so that its newest version can be sent."
+        case .closed: "Open the project once, so that its newest version is sent to Tau Cloud. Then this works from here."
         case .notSent(let trouble): trouble ?? "Tau Cloud does not have everything you changed yet. Try again in a moment."
         }
     }
@@ -229,6 +368,14 @@ nonisolated enum ReportError: LocalizedError, Equatable {
 }
 
 extension ProjectStore {
+    /// Whether a folder of a project is now as it is in a version. `nil` when that version is not on this device.
+    func hasSame(_ folder: String, in id: UUID, as version: String) -> Bool? {
+        has(id) ? try? versions(of: id).hasSame(folder: folder, version: version) : nil
+    }
+
+    /// The newest version of a project that is not open, if Tau Cloud has all of it.
+    func cloudVersion(of id: UUID) throws -> String? { has(id) ? try cloudVersion(versions(of: id)) : nil }
+
     /// The newest first.
     func reports(of id: UUID) -> [WrittenReport] {
         let folders = (try? FileManager.default.contentsOfDirectory(at: folder(id).appending(path: WrittenReport.folder), includingPropertiesForKeys: nil)) ?? []

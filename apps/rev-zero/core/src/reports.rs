@@ -4,8 +4,8 @@ use std::collections::HashSet;
 
 use crate::names::name_words;
 use crate::protocol::{
-    FolderName, LimitsSaid, PlainPlace, PlainSign, REPORT_PDF, REPORT_WORDS, ReportFault, StudyMet, caption_sign, folder_name_step, free_number, is_report_file, limits_said, picture_line, plain_sign,
-    report_fault,
+    ArtifactKind, ArtifactStand, ArtifactWord, FolderName, LimitsSaid, PlainPlace, PlainSign, REPORT_PDF, REPORT_WORDS, ReportFault, StudyMet, artifact_line, artifact_stand, caption_sign,
+    folder_name_step, free_number, is_on_shelf, is_report_file, limits_said, picture_line, plain_sign, report_fault,
 };
 
 const FOLDER: &str = "reports";
@@ -141,6 +141,54 @@ pub fn report_files(all: Vec<String>, pictures: Vec<String>) -> Vec<String> {
 #[uniffi::export]
 pub fn report_title(folder: &str) -> String {
     name_words(&folder.replace('-', "_"))
+}
+
+/// A report in a project on this device.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct KeptArtifact {
+    /// The same as Tau has for it.
+    pub id: String,
+    /// In seconds.
+    pub written: f64,
+    pub word: ArtifactWord,
+}
+
+/// What Tau shows of a project, to its members or to anyone.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct ShownArtifact {
+    pub id: String,
+    pub published: f64,
+    pub has_link: bool,
+}
+
+/// One line of the list of all artifacts. The numbers are places in the two lists it was made of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct ShelfPlace {
+    pub kept: Option<u32>,
+    pub shown: Option<u32>,
+    pub stand: ArtifactStand,
+}
+
+/// All artifacts of a person, the newest first.
+#[uniffi::export]
+pub fn artifact_shelf(kept: Vec<KeptArtifact>, shown: Vec<ShownArtifact>, kind: ArtifactKind) -> Vec<ShelfPlace> {
+    let mine: Vec<&str> = kept.iter().map(|report| report.id.as_str()).collect();
+    let theirs: Vec<&str> = shown.iter().map(|artifact| artifact.id.as_str()).collect();
+    let mut lines: Vec<(f64, &str, ShelfPlace)> = (0..mine.len() + theirs.len())
+        .filter_map(|place| {
+            let line = artifact_line(&mine, &theirs, place)?;
+            let (time, id, word) = match (line.kept, line.shown) {
+                (Some(place), _) => (kept[place].written, mine[place], kept[place].word),
+                (None, Some(place)) if shown[place].has_link => (shown[place].published, theirs[place], ArtifactWord::Link { is_newest: None }),
+                (None, Some(place)) => (shown[place].published, theirs[place], ArtifactWord::NoLink),
+                (None, None) => return None,
+            };
+            let stand = artifact_stand(word);
+            is_on_shelf(kind, stand).then_some((time, id, ShelfPlace { kept: line.kept.map(|place| place as u32), shown: line.shown.map(|place| place as u32), stand }))
+        })
+        .collect();
+    lines.sort_by(|one, other| other.0.total_cmp(&one.0).then(one.1.cmp(other.1)));
+    lines.into_iter().map(|(_, _, place)| place).collect()
 }
 
 /// Words that come from somewhere else, so that Markdown shows them as they are, on one line.

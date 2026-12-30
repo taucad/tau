@@ -325,12 +325,12 @@ def Xform "ScissorLift" (
         float tau:tendon:area = 3
     }
 
-    # Newtons in the cable.
+    # Newtons in the cable. At its lowest, where the arms are flattest, the load asks for 406.
     def MjcActuator "Winch"
     {
         rel mjc:target = </ScissorLift/Cable>
         uniform double mjc:ctrlRange:min = 0
-        uniform double mjc:ctrlRange:max = 400
+        uniform double mjc:ctrlRange:max = 450
         uniform double[] mjc:gear = [-1, 0, 0, 0, 0, 0]
     }
 }

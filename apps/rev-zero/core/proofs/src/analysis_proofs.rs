@@ -1,4 +1,4 @@
-use crate::analysis::{self as rules, Next, Standing};
+use crate::analysis::{self as rules, Hunt, Next, Standing};
 use crate::any_below;
 
 /// Any place whose numbers leave room for one more grid.
@@ -97,5 +97,31 @@ fn a_solve_ends() {
     if let Next::Round(slow) = rules::next(now) {
         assert!(now.left.is_finite() && slow <= rules::PATIENCE && slow >= now.slow);
         assert!(slow > now.slow || now.left <= 0.5 * now.before);
+    }
+}
+
+fn any_hunt() -> Hunt {
+    Hunt { wanted: kani::any(), good: kani::any(), rounds: kani::any(), stop: kani::any() }
+}
+
+/// Modes come out only when each one that was asked for is good, and never after a stop.
+#[kani::proof]
+fn only_good_modes_are_given() {
+    let now = any_hunt();
+    match rules::hunt(now) {
+        Next::Done => assert!(!now.stop && now.good >= now.wanted),
+        Next::Stopped => assert!(now.stop),
+        Next::Round(_) | Next::NotSettled => assert!(!now.stop && now.good < now.wanted),
+    }
+}
+
+/// Every search ends: it goes on only while there are rounds left, and each round uses one up.
+#[kani::proof]
+fn a_search_for_modes_ends() {
+    let now = any_hunt();
+    if let Next::Round(_) = rules::hunt(now) {
+        assert!(now.rounds < rules::LONGEST_HUNT);
+        let later = Hunt { rounds: rules::LONGEST_HUNT, ..now };
+        assert!(!matches!(rules::hunt(later), Next::Round(_)));
     }
 }

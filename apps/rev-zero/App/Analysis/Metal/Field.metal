@@ -15,8 +15,9 @@ static Value pushed(device const Kept* p, device const uint* around, device cons
         if (which == NONE) continue;
         device const Cube& cube = cubes[which];
         constant Matrix* row = matrices + (cube.region * 8 + c) * 8;
-        Value part = Value(0);
-        for (uint b = 0; b < 8; b++) part += row[b] * Value(p[cube.corners[b]]);
+        // A cube that moves as a whole pushes back with nothing. Taken from its first corner that is so in single precision too.
+        Value from = Value(p[cube.corners[0]]), part = Value(0);
+        for (uint b = 1; b < 8; b++) part += row[b] * (Value(p[cube.corners[b]]) - from);
         sum += cube.full * part;
     }
     return sum;
@@ -163,6 +164,28 @@ template <typename Kept, typename Value>
         tally.missing = sum.x;
         tally.steps += 1;
     }
+}
+
+/// What is missing on each lump of a solid, along x, y and z and round them. The threads are the lumps.
+[[kernel]] void collect(
+    device const uint* order [[buffer(0)]], device const uint* starts [[buffer(1)]], device const packed_float3* r [[buffer(3)]],
+    device const packed_float3* away [[buffer(4)]], device packed_float3* moves [[buffer(8)]], uint n [[thread_position_in_grid]]) {
+    float3 push = float3(0), turn = float3(0);
+    for (uint i = starts[n]; i < starts[n + 1]; i++) {
+        float3 mine = float3(r[order[i]]);
+        push += mine;
+        turn += cross(float3(away[order[i]]), mine);
+    }
+    moves[2 * n] = packed_float3(push);
+    moves[2 * n + 1] = packed_float3(turn);
+}
+
+/// Moves and turns each lump as the core says.
+[[kernel]] void shift(
+    device const uint* of [[buffer(0)]], device const packed_float3* inverse [[buffer(3)]], device const packed_float3* away [[buffer(4)]],
+    device packed_float3* x [[buffer(5)]], device const packed_float3* moves [[buffer(8)]], uint n [[thread_position_in_grid]]) {
+    float3 move = float3(moves[2 * of[n]]) + cross(float3(moves[2 * of[n] + 1]), float3(away[n]));
+    x[n] = packed_float3(float3(x[n]) + select(float3(0), move, float3(inverse[n]) != 0));
 }
 
 #ifdef __METAL_VERSION__

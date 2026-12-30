@@ -537,7 +537,7 @@ enum Demo {
                 try await Task.sleep(for: .seconds(2))
             case "speed":
                 try await measure(in: app)
-                present(UIHostingController(rootView: NavigationStack { SettingsPage.speed.content.page("Speed") }.environment(app)))
+                present(UIHostingController(rootView: NavigationStack { SettingsPage.speed.content.page("Speed") }.environment(app).tint(Theme.accent)))
             case "credit":
                 await app.close()
                 present(UIHostingController(rootView: NavigationStack { SettingsPage.credit.content.page("Credit") }.environment(app)))

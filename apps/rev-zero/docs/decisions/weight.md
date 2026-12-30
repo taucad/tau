@@ -27,8 +27,8 @@ A print is mostly air, and a milled part leaves most of its block on the floor. 
 
 - **3D printing:** the part weighs what its walls and its filling weigh, 1.2 mm and 15% unless somebody says otherwise. The filling is assumed, so the weight is "about" so much.
 - **Resin printing** takes a fifth more, for supports, and **CNC machining** the block around the part, 3 mm larger on each side. The block lies along the part's own axes, so a copy that stands askew takes no larger one. The finished part weighs what it did.
-- **Sheet metal** takes what is in the part. What is cut away beside it is not counted yet, because nothing hands out the size of the flat pattern for each part.
+- **Sheet metal** takes the rectangle around the part laid flat. The core measures that when somebody asks, by running the model once more. A part that cannot be laid flat takes what is in it. Where a whole model is placed as one part, its sheets are added up, but not the screws in it.
 
 Only parts that are made in the project's way count so. In a project for printing, a steel pin or an aluminium lid is as heavy as it is, and a part whose name says screw, nut, bearing or the like is bought in every project. A material that only the project knows is taken to be what the project is made of.
 
-Checked by hand with cubes of 20 mm: PLA weighs 9.92 g full and 4.52 g printed, resin takes 10.94 g for 9.12 g, and aluminium 47.5 g for 21.6 g, turned or not. Kani proves that a part is never heavier than its shape full of material, nor than what was taken for it.
+Checked by hand with cubes of 20 mm: PLA weighs 9.92 g full and 4.52 g printed, resin takes 10.94 g for 9.12 g, and aluminium 47.5 g for 21.6 g, turned or not. The two sheets of the control box, in aluminium, take 276.0 g. Kani proves that a part is never heavier than its shape full of material, nor than what was taken for it.

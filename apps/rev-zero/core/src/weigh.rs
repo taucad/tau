@@ -127,7 +127,8 @@ pub(crate) fn weigh(plan: &Plan, store: Option<&Store>, design: Design, stop: &S
         // What the project alone knows is taken to be what the project is made of.
         let is_made = row.map_or(design != Design::Realistic, |row| materials::is_made_by(design, row));
         let is_made = is_made && !name.as_deref().is_some_and(inspect::is_standard);
-        let needed = solid.ok().filter(|_| is_made).and_then(|solid| needed(design, &solid));
+        let cut = if is_made && design == Design::SheetMetal { sheets(&group, stop)? } else { Vec::new() };
+        let needed = solid.ok().filter(|_| is_made).and_then(|solid| needed(design, &solid, &cut));
         let is_printed = design == Design::Printing && needed.is_some();
         let full = solid.ok().and_then(|solid| micrograms(solid.volume, made_of.density));
         let (weight, taken) = full.map_or((PartWeight::Unknown, PartWeight::Unknown), |full| {
@@ -163,13 +164,40 @@ struct Solid {
     sides: [f64; 3],
 }
 
+/// The sheets that a part is cut from, as large as the part is placed: several where a whole model is one part of another,
+/// and none for what cannot be laid flat.
+fn sheets(group: &[&Part], stop: &Stop) -> Result<Vec<[f64; 3]>, EngineError> {
+    let mut sheets = Vec::new();
+    for part in group {
+        let sides = part.recipe.sheet(stop);
+        stop.check()?;
+        // What a part weighs is known without its pattern, so one that fails does not take that away.
+        if let Ok(Some(sides)) = sides {
+            let scale = part.transform.determinant().abs().cbrt();
+            sheets.push(sides.map(|side| side * scale));
+        }
+    }
+    Ok(sheets)
+}
+
 /// `None` for what is too small or too large to be counted in whole cubic millimetres.
-fn needed(design: Design, solid: &Solid) -> Option<MaterialNeeded> {
+fn needed(design: Design, solid: &Solid, sheets: &[[f64; 3]]) -> Option<MaterialNeeded> {
     let whole = |value: f64| (value >= 1.0 && value < f64::from(u32::MAX)).then(|| value.round() as u32);
-    let [x, y, z] = solid.sides.map(|side| whole(side * 100.0));
-    // Nothing hands out the box around a flat pattern yet. Without one a sheet takes what is in it.
-    let sides = if design == Design::SheetMetal { Sides { x: 0, y: 0, z: 0 } } else { Sides { x: x?, y: y?, z: z? } };
-    Some(material_needed(design, whole(solid.volume)?, whole(solid.area)?, sides, usual_filling()))
+    let (volume, area) = (whole(solid.volume)?, whole(solid.area)?);
+    let from = |sides: [f64; 3]| {
+        let [x, y, z] = sides.map(|side| whole(side * 100.0));
+        Some(material_needed(design, volume, area, Sides { x: x?, y: y?, z: z? }, usual_filling()))
+    };
+    if design != Design::SheetMetal {
+        return from(solid.sides);
+    }
+    // A volume of nothing, because each sheet would else count as no less than the whole part.
+    let cut = |sides: &[f64; 3]| {
+        let [x, y, z] = sides.map(|side| whole(side * 100.0));
+        Some(material_needed(design, 0, 0, Sides { x: x?, y: y?, z: z? }, usual_filling()).bought)
+    };
+    let (in_part, cut) = (u64::from(volume), sheets.iter().filter_map(cut).sum::<u64>());
+    Some(MaterialNeeded { in_part, bought: cut.max(in_part) })
 }
 
 /// Where the three axes of a part point, each one long.

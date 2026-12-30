@@ -225,7 +225,7 @@ struct Talk<Now: View>: View {
         case .question(let entry, let place): QuestionCard(entry: entry, team: team, place: place)
         case .answer(let words):
             VStack(alignment: .leading, spacing: Theme.talk.within) {
-                let groups = SaidGroup.all(in: words.asFarAsGiven)
+                let groups = SaidGroup.all(in: saidSoFar(words: words))
                 ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
                     SaidWords(group: group, isOneOfSeveral: groups.count > 1).bubble(Theme.assistantBubble)
                 }

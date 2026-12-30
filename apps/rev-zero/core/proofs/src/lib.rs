@@ -200,6 +200,7 @@ mod verify_page;
 mod visit;
 mod weight;
 mod wire;
+mod bubbles;
 mod signatures;
 mod excerpt;
 mod forward;

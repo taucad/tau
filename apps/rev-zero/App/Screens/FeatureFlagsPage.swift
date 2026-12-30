@@ -11,7 +11,7 @@ struct FeatureFlagsPage: View {
                     Toggle(flag.title, isOn: Binding(get: { app.flags.contains(flag) }, set: { app.turn(flag, on: $0) }))
                         .tint(Theme.switchOn)
                 } footer: {
-                    Text(flag.detail)
+                    Text(flag.detail).footnote()
                 }
             }
         }

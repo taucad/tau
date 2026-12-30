@@ -27,6 +27,8 @@ size_t rz_plan_parts(const RzPlan*);
 const RzShape* rz_plan_part(const RzPlan*, size_t, uint8_t name[16], double color[4], bool* painted, double finish[2], bool* finished, RzText* title);
 // What a part is a copy of. Copies of one shape have one name, wherever they are.
 struct RzPiece { const RzShape* shape; uint8_t name[16]; double move[12]; };  // `move` is three rows of four
+// Its density in kg/m³, or 0 when the model gives none.
+double rz_plan_made_of(const RzPlan*, size_t part, RzText* material);
 RzPiece rz_plan_whole(const RzPlan*, size_t part);
 // The same for each shape that was put into the part, if it is a compound that a script made.
 size_t rz_plan_pieces(const RzPlan*, size_t part);

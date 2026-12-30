@@ -18,6 +18,7 @@ flutes = 7; // [3:1:14]
 twist = 90; // [-180:5:180]
 
 /* [Hidden] */
+material = "petg";
 // Mesh resolution parameters
 M_out = 80;  // outer wall slices
 M_rim = 12;  // rounded rim slices

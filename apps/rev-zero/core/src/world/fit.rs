@@ -1,4 +1,7 @@
 //! Lets hollow things be hollow: cuts what collides into convex pieces, because a solver takes every mesh for its hull.
+//!
+//! Nothing here decides: how close the pieces have to be, and what needs none, is in `protocol/softs.rs`, how a shape is cut is
+//! in `solids`, and this takes the shapes there and back.
 
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -8,17 +11,11 @@ use openrscad_geom::{Kernel as _, Mesh};
 
 use super::pose::{Vector, bounds, length, less};
 use super::{Form, MILLIMETRE, Surface, World};
+use crate::protocol::softs::{is_close, is_full, stands_off};
 use crate::solids::{Hull, Shape as Outline, Solids, Unfit};
 
-/// The share of a part's size that its pieces may stand off from it, and the least and the most of that in millimetres. It
-/// has to be less than the play between things that go into each other.
-const OFF: f64 = 0.02;
-const LEAST: f64 = 0.1;
-const MOST: f64 = 0.6;
 /// The most pieces to a part. More cost more at every step.
 const PIECES: usize = 64;
-/// A part that fills this much of its hull is as good as its hull.
-const FULL: f64 = 0.9;
 
 /// Cuts the parts of a world that are hollow. A single body touches nothing but the floor, which only meets its hull, so it
 /// stays whole: put all that is tried together into one world first. `solids` keeps the pieces for the next time, and
@@ -40,14 +37,13 @@ pub fn fit(world: &mut World, solids: &Solids) -> Vec<String> {
         }
         let points = surface.points.iter().map(|point| point.map(|c| c / MILLIMETRE)).collect();
         let outline = Outline { points, triangles: surface.triangles.clone() };
-        if is_full(&outline) {
+        if fills_its_hull(&outline) {
             continue;
         }
-        let long = size(&outline.points);
-        let within = (long * OFF).clamp(LEAST, MOST);
+        let within = stands_off(size(&outline.points));
         match solids.hulls(key(surface), &outline, within, PIECES) {
             Ok(hulls) => {
-                if hulls.within > within * 1.001 {
+                if !is_close(hulls.within, within) {
                     problems.push(format!("{}: it is touched up to {:.1} mm away from where it is", shape.name, hulls.within));
                 }
                 if hulls.pieces.len() > 1 {
@@ -63,12 +59,12 @@ pub fn fit(world: &mut World, solids: &Solids) -> Vec<String> {
 }
 
 /// Whether a part has next to nothing hollow.
-fn is_full(outline: &Outline) -> bool {
+fn fills_its_hull(outline: &Outline) -> bool {
     let mut mesh = Mesh::new();
     mesh.verts.clone_from(&outline.points);
     mesh.tris.clone_from(&outline.triangles);
     let hull = openrscad_geom::RustManifoldKernel::new().hull(vec![mesh]);
-    hull.is_ok_and(|hull| outline.volume() > FULL * hull.volume())
+    hull.is_ok_and(|hull| is_full(outline.volume(), hull.volume()))
 }
 
 /// From corner to corner of the box around it.

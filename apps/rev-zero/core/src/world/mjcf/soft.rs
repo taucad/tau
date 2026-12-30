@@ -1,8 +1,12 @@
 //! Writes soft parts as MuJoCo's flexes.
+//!
+//! Nothing here decides: which kinds touch, what points weigh, which piece of a wire swings and how it is damped is in
+//! `protocol/softs.rs`. The rest are MuJoCo's own words and settings, which the examples of physics measure.
 
 use std::borrow::Cow;
 
 use super::*;
+use crate::protocol::softs::{damps_for, kind, kinds_touched, longest_free, weighs};
 use crate::world::{Soft, SoftForm};
 
 /// A contact with something soft gives way less than others: a sheet is thinner than those let things sink in.
@@ -16,8 +20,6 @@ const FLAT_YIELDS: f64 = 1.5;
 const ROUND_YIELDS: f64 = 1.7;
 /// How far from its shape a body touches a sheet that folds, in metres.
 const SKIN: f64 = 5e-5;
-/// MuJoCo's kinds of contact are bits, and the first is for all that is rigid.
-const KINDS: usize = 30;
 
 impl Writer<'_> {
     /// How the solver steps. What is soft needs one that looks ahead at how hard it pushes back.
@@ -33,9 +35,9 @@ impl Writer<'_> {
 
     /// The soft parts that a body can touch: all but those that it holds. Those start inside it.
     fn soft_kinds(&self, body: Option<usize>, is_wanted: impl Fn(&Soft) -> bool) -> u32 {
-        let is_held = |soft: &Soft| soft.held.iter().any(|held| Some(held.body) == body);
-        let softs = self.world.softs.iter().enumerate().filter(|(_, soft)| !is_held(soft) && is_wanted(soft));
-        softs.fold(0, |kinds, (index, _)| kinds | kind(index))
+        let softs = &self.world.softs;
+        let is_held = |soft: usize| softs[soft].held.iter().any(|held| Some(held.body) == body);
+        kinds_touched(softs.len(), is_held, |soft| is_wanted(&softs[soft]))
     }
 
     /// What a rigid shape touches itself.
@@ -143,7 +145,7 @@ impl Writer<'_> {
             (SoftForm::Solid { .. }, _) => format!("selfcollide=\"none\" {FIRM_SOLID}"),
             _ => format!("selfcollide=\"none\" {FIRM}"),
         };
-        let all = (0..self.world.softs.len()).fold(0, |all, other| all | kind(other));
+        let all = kinds_touched(self.world.softs.len(), |_| false, |_| true);
         self.line(
             depth,
             &format!(
@@ -208,9 +210,9 @@ impl Soft {
             return if free == 0 { 1.0 } else { loose / all * self.points.len() as f64 / free as f64 };
         }
         let (SoftForm::Solid { cells: Some(cells), .. }, Some(held)) = (&self.form, self.held.first()) else { return 1.0 };
-        let [x, y, z] = cells.map(|count| 2 * count + 1);
-        let weight = |at: u32, count: u32| if at % 2 == 1 { 4.0 } else if at == 0 || at + 1 == count { 1.0 } else { 2.0 };
-        let share = |point: &u32| weight(point / (y * z), x) * weight(point / z % y, y) * weight(point % z, z);
+        let [_, y, z] = cells.map(|count| 2 * count + 1);
+        let along = |at: [u32; 3]| (0..3).map(|axis| f64::from(weighs(at[axis], cells[axis]))).product::<f64>();
+        let share = |point: &u32| along([point / (y * z), point / z % y, point % z]);
         let whole = cells.iter().map(|count| f64::from(6 * count)).product::<f64>();
         1.0 - held.points.iter().map(share).sum::<f64>() / whole
     }
@@ -227,29 +229,14 @@ impl Soft {
         let pinned = self.pinned();
         let mut held = pinned.clone();
         self.held.iter().flat_map(|held| &held.points).for_each(|point| held[*point as usize] = true);
-        let (mut all, mut loose, mut longest) = (0.0, 0.0, (0.0, false));
-        let (mut run, mut begins_held) = (0.0, held.first() == Some(&true));
-        for end in 1..self.points.len() {
-            let piece = length(less(self.points[end], self.points[end - 1]));
-            all += piece;
-            if !(pinned[end] && pinned[end - 1]) {
-                loose += piece;
-            }
-            if !(held[end] && held[end - 1]) {
-                run += piece;
-            }
-            if held[end] || end + 1 == self.points.len() {
-                if run > longest.0 {
-                    longest = (run, begins_held && held[end]);
-                }
-                (run, begins_held) = (0.0, held[end]);
-            }
-        }
-        (all, loose, longest)
+        let piece = |from: usize| length(less(self.points[from + 1], self.points[from]));
+        let pieces = 1..self.points.len();
+        let all = pieces.clone().map(|end| piece(end - 1)).sum();
+        let loose = pieces.filter(|end| !(pinned[*end] && pinned[end - 1])).map(|end| piece(end - 1)).sum();
+        (all, loose, longest_free(self.points.len(), 0.0, |point| held[point], piece))
     }
 
-    /// MuJoCo damps by a time, which it multiplies the stiffness with. This one gives the slowest bend of a wire the share of
-    /// damping that its material has.
+    /// The damping that gives the slowest bend of a wire the share that its material has.
     fn swings_out(&self) -> f64 {
         let (SoftForm::Wire { radius }, Some(young)) = (&self.form, self.material.young) else { return 0.0 };
         let (all, _, (free, is_held_twice)) = self.lengths();
@@ -257,8 +244,7 @@ impl Soft {
         let shape = if is_held_twice { 22.37 } else { 3.516 };
         let stiffness = young * std::f64::consts::PI * radius.powi(4) / 4.0;
         let slowest = shape * (stiffness * all / self.mass).sqrt() / (free * free);
-        let damping = 2.0 * self.material.damping / slowest;
-        if damping.is_finite() { damping } else { 0.0 }
+        damps_for(self.material.damping, slowest)
     }
 }
 
@@ -274,10 +260,6 @@ fn outside(form: &Form) -> Option<Cow<'_, Surface>> {
         }
         _ => None,
     }
-}
-
-fn kind(soft: usize) -> u32 {
-    2 << (soft % KINDS)
 }
 
 fn whole(values: &[u32]) -> String {

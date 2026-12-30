@@ -1,8 +1,12 @@
 //! Reads the parts that bend, squeeze or stretch, and gives each the grid its form needs.
+//!
+//! Nothing here decides: where a wire is clamped and how a solid is divided is in `protocol/softs.rs`, and what is limp or folds
+//! is in `world`. The rest is geometry and how fine the solver needs it, which the examples of physics measure.
 
 use openrscad_geom::Kernel as _;
 
 use super::*;
+use crate::protocol::softs::{PIECE, cells, clamped};
 use crate::solids::{self, Solids};
 use crate::world::Held;
 
@@ -16,10 +20,6 @@ const TAKES_DENTS: f64 = 1e8;
 /// Wires and crumpling need shorter ones than the rest.
 const SOFT_STEP: f64 = 2e-3;
 const FINE_STEP: f64 = 1e-3;
-/// How far behind the place where a body lets go of a wire it holds it a second time, as a share of a piece.
-const BEHIND: f64 = 0.05;
-/// The most cells of a solid that bends as a whole.
-const CELLS: u32 = 48;
 
 impl Reader<'_> {
     /// The soft part that a prim is or is in, unless a body in between owns it.
@@ -141,7 +141,7 @@ impl Reader<'_> {
                 let spacing = if takes_dents { (thin / 5.0).max(long / 25.0) } else { (thin / 2.0).max(long / 20.0) };
                 match solids.solid(key, &shape, spacing) {
                     Ok(solid) => {
-                        let cells = (!takes_dents).then(|| cells(size, thin));
+                        let cells = (!takes_dents).then(|| cells(size.map(|long| (long * 1e3).round() as u32)));
                         (metres(&solid.points), SoftForm::Solid { tetrahedra: solid.tetrahedra.clone(), cells })
                     }
                     Err(problem) => return Ok(Err(problem.to_string())),
@@ -196,51 +196,30 @@ impl Reader<'_> {
         body.shapes.iter().any(|shape| within(&shape.form, shape.place.inverse().apply(point), near))
     }
 
-    /// Gives a wire a point right where a body lets go of it, and one close behind. MuJoCo spreads the bend at a point over
-    /// half of the pieces on both sides of it, and the piece inside the body does not bend.
+    /// Gives a wire a point right where a body lets go of it, and one close behind.
     fn clamp(&self, soft: &mut Soft, body: usize) {
         let points = std::mem::take(&mut soft.points);
         let is_held: Vec<bool> = points.iter().map(|point| self.holds(soft, body, *point)).collect();
-        // From a point that is held to a free one: where it lets go, and whether each of the two is far enough from
-        // there to stay.
-        let leaves = |held: Vector, free: Vector| {
-            let along = |share: f64| add(held, times(less(free, held), share));
-            let (mut inside, mut outside) = (0.0, 1.0);
-            for _ in 0..30 {
-                let middle = (inside + outside) / 2.0;
-                if self.holds(soft, body, along(middle)) { inside = middle } else { outside = middle }
+        let along = |from: usize, to: usize, share: f64| add(points[from], times(less(points[to], points[from]), share));
+        // For each piece that begins at a point: how much of it the body holds, if that ends in it.
+        let reaches = (1..points.len()).map(|end| {
+            let (held, free) = if is_held[end] { (end, end - 1) } else { (end - 1, end) };
+            if is_held[end] == is_held[end - 1] {
+                return 0;
             }
-            ([along(inside - BEHIND), along(inside)], inside > BEHIND, inside < 0.5)
-        };
+            let (mut inside, mut outside) = (0, PIECE);
+            while outside - inside > 1 {
+                let middle = (inside + outside) / 2;
+                let is_inside = self.holds(soft, body, along(held, free, f64::from(middle) / f64::from(PIECE)));
+                *if is_inside { &mut inside } else { &mut outside } = middle;
+            }
+            inside
+        });
+        let reaches: Vec<u32> = reaches.collect();
         let mut made = Vec::with_capacity(points.len() + 4);
-        let mut is_dropped = vec![false; points.len()];
-        let mut between = vec![Vec::new(); points.len()];
-        for index in 1..points.len() {
-            let (one, other) = (index - 1, index);
-            // A short free piece would need short steps, so it becomes one with the next. The last point has none.
-            let is_inner = |point: usize| point > 0 && point + 1 < points.len();
-            match (is_held[one], is_held[other]) {
-                (true, false) => {
-                    let (at, stays_held, stays) = leaves(points[one], points[other]);
-                    is_dropped[one] |= !stays_held;
-                    between[index] = at.to_vec();
-                    is_dropped[other] |= !stays && is_inner(other);
-                }
-                (false, true) => {
-                    let ([behind, edge], stays_held, stays) = leaves(points[other], points[one]);
-                    is_dropped[other] |= !stays_held;
-                    between[index] = vec![edge, behind];
-                    is_dropped[one] |= !stays && is_inner(one);
-                }
-                _ => {}
-            }
-        }
-        for (index, point) in points.into_iter().enumerate() {
-            made.append(&mut between[index]);
-            if !is_dropped[index] {
-                made.push(point);
-            }
-        }
+        clamped(points.len(), |point| is_held[point], |one, other| reaches[one.min(other)], |place| {
+            made.push(along(place.from, place.to, f64::from(place.share) / f64::from(PIECE)));
+        });
         soft.points = made;
     }
 }
@@ -262,18 +241,6 @@ fn joined(parts: &[TrialPart], pieces: &[usize]) -> Option<Option<TrialPart>> {
     });
     let mesh = openrscad_geom::RustManifoldKernel::new().union(meshes.collect()).ok()?;
     Some(Some(TrialPart { name: Arc::clone(&first.name), mesh: Arc::new(mesh), place: first.place }))
-}
-
-/// How to divide a box so that each cell is about twice as long as the box is thin.
-fn cells(size: Vector, thin: f64) -> [u32; 3] {
-    let mut cell = 2.0 * thin;
-    loop {
-        let cells = size.map(|length| (length / cell).round().clamp(1.0, 1e3) as u32);
-        if cells.iter().product::<u32>() <= CELLS {
-            return cells;
-        }
-        cell *= 1.1;
-    }
 }
 
 impl Soft {

@@ -27,7 +27,7 @@ struct ReportsPage: View {
     var body: some View {
         Form { // NATIVE
             ForEach(reports ?? []) { report in
-                NavigationLink { WrittenReportPage(project: project, name: report.name) } label: {
+                NavigationLink { WrittenReportPage(project: project, name: report.name, isFirst: false) } label: {
                     HStack(spacing: Theme.gap) {
                         ReportPicture(file: report.pictures.first?.file, side: 128)
                             .frame(width: 56, height: 56)
@@ -55,6 +55,8 @@ struct ReportsPage: View {
 struct WrittenReportPage: View {
     let project: UUID
     let name: String
+    /// Whether there is no page before it to go back to.
+    var isFirst = true
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var report: WrittenReport?
@@ -94,7 +96,7 @@ struct WrittenReportPage: View {
             }
         }
         .overlay { if isRead, report == nil { ContentUnavailableView("This report is gone", systemImage: "doc.richtext") } } // NATIVE
-        .page(report?.title ?? "Report")
+        .page(report?.title ?? "Report", isFirst: isFirst)
         // NATIVE: pictures as large as the screen, one after the other, and the PDF.
         .quickLookPreview($opened, in: opened == report?.pdf ? [report?.pdf].compactMap(\.self) : report?.pictures.map(\.file) ?? [])
         .task(id: app.reportChanges) {
@@ -124,18 +126,17 @@ private struct ReportPictures: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            #if os(iOS)
             TabView(selection: Binding(get: { shown ?? pictures.first?.file }, set: { shown = $0 })) { // NATIVE
-                ForEach(pictures) { picture in
-                    Button { open(picture.file) } label: { ReportPicture(file: picture.file, side: 1_200) }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(picture.caption.isEmpty ? "Picture" : picture.caption)
-                        .accessibilityHint("Shows it larger")
-                        .tag(Optional(picture.file))
-                }
+                ForEach(pictures) { large($0).tag(Optional($0.file)) }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
             .aspectRatio(1, contentMode: .fit)
             .frame(maxHeight: 420)
+            #else
+            // A Mac has no pages to swipe through. The buttons below go on.
+            large(pictures[place]).id(pictures[place].file).aspectRatio(1, contentMode: .fit).frame(maxHeight: 420)
+            #endif
             HStack(spacing: Theme.gap) {
                 if pictures.count > 1 { step("Previous picture", "chevron.left", by: -1) }
                 VStack(spacing: 2) {
@@ -149,6 +150,13 @@ private struct ReportPictures: View {
             .padding(.horizontal, Theme.pad)
             .padding(.vertical, Theme.gap)
         }
+    }
+
+    private func large(_ picture: WrittenReport.Picture) -> some View {
+        Button { open(picture.file) } label: { ReportPicture(file: picture.file, side: 1_200) }
+            .buttonStyle(.plain)
+            .accessibilityLabel(picture.caption.isEmpty ? "Picture" : picture.caption)
+            .accessibilityHint("Shows it larger")
     }
 
     private func step(_ title: String, _ symbol: String, by step: Int) -> some View {

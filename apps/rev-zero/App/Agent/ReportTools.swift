@@ -1,6 +1,8 @@
 import Foundation
 import RevZeroCore
+#if os(iOS)
 import UIKit
+#endif
 
 /// How the assistant writes reports and shows them to others, on the same paths as the person's own taps.
 extension AppModel {
@@ -21,7 +23,9 @@ extension AppModel {
             guard !document.isEmpty, let (still, _) = await document.still(), let scene = still.scene, let renderer else { return .failure("There is no model to take pictures of. Make it first, or write the report without pictures.") }
             guard still.missing.isEmpty else { return .failure("There are no pictures, because something does not build: \(still.missing.joined(separator: " ")) Correct it first.") }
             // The system takes the GPU away from an app that has left the screen.
+            #if os(iOS)
             guard UIApplication.shared.applicationState != .background else { return .failure("There are no pictures while the person is in another app. Nothing was written. Try again later, or write it without pictures.") }
+            #endif
             let shown = ReportText(words).pictures.map(\.file)
             for picture in asked {
                 guard let name = picture["name"]?.string, name.wholeMatch(of: /[A-Za-z0-9][A-Za-z0-9-]{0,60}/) != nil else { return .failure("Each picture needs a name of letters, digits and -. Nothing was written.") }

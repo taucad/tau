@@ -74,6 +74,10 @@ private struct Paint {
     var swatch: UIImage {
         let parts = finish.colour.map { CGFloat($0) }
         let colour = UIColor(red: parts[0], green: parts[1], blue: parts[2], alpha: 1)
+        #if os(iOS)
         return UIImage(systemName: "circle.fill")?.withTintColor(colour, renderingMode: .alwaysOriginal) ?? UIImage()
+        #else
+        return NSImage(systemSymbolName: "circle.fill", accessibilityDescription: nil)?.withSymbolConfiguration(.init(paletteColors: [colour])) ?? NSImage()
+        #endif
     }
 }

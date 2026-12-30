@@ -88,7 +88,7 @@ theorem below {Free : V → Prop} {load : V → Rat} {u x : V} (h : Solves E Fre
 
 /-- The load handed on through the pieces of a part. `share y` is the work of all those forces on `y`. On whatever is free they
 add up to the load; where a value is given they may leave a rest, whose work on the true answer, `rest`, is known because that
-value is. `paid` is what each kind of piece proves for itself (`Elastic.paid`, `Cube.paid`), added up over the pieces. -/
+value is. `paid` is what each kind of piece proves for itself (`Kind.paid`, `Cube.film_paid`), added up over the pieces. -/
 structure Handed (load : V → Rat) (u : V) where
   share : V → Rat
   cost : Rat
@@ -134,6 +134,30 @@ theorem off_at (scale : Rat → V → V) (scalel : ∀ c x z, E.a (scale c x) z 
     have r : E.a e e * ((E.a e e)⁻¹ * probe e * ((E.a e e)⁻¹ * probe e * E.a e e) + c) = probe e ^ 2 + c * E.a e e := by grind
     rw [l, r] at h'; grind
 
+/-- One single reading, such as how far a corner moves: `probe` reads it off any set of values. Take `probe` as if it were a load,
+and let `w` be the true answer to it, with zero wherever a value is given. A check of that second problem gives a number `c` that
+its value is never over. Then the square of the reading's error is at most `c` times the energy of the error. -/
+theorem reading {Free : V → Prop} {probe : V → Rat} {w e : V} (scale : Rat → V → V)
+    (scalel : ∀ c x z, E.a (scale c x) z = c * E.a x z) (h : Solves E Free probe w) (hw : Free w) (he : Free e) {c : Rat}
+    (most : value E probe w ≤ c) : probe e ^ 2 ≤ c * E.a e e := by
+  have own := h.answers w hw
+  have at_e := h.answers e he
+  have size : E.a w w ≤ c := by simp only [value] at most; grind
+  have key := off_at E scale scalel (probe := fun y => E.a w y)
+    (fun t x => by show E.a w (scale t x) = _; rw [E.symm, scalel, E.symm]) (c := E.a w w)
+    (fun y => by
+      have h1 := E.nonneg (E.sub w y)
+      have h2 := E.sub_left w y (E.sub w y)
+      have h3 := E.symm w (E.sub w y)
+      have h4 := E.symm y (E.sub w y)
+      have h5 := E.sub_left w y w
+      have h6 := E.sub_left w y y
+      have h7 := E.symm w y
+      show 2 * E.a w y ≤ _
+      grind) e
+  have more := Rat.mul_le_mul_of_nonneg_right size (E.nonneg e)
+  rw [← at_e]; exact Rat.le_trans key more
+
 end Analysis
 
 #print axioms Analysis.gap
@@ -145,3 +169,4 @@ end Analysis
 #print axioms Analysis.above
 #print axioms Analysis.off
 #print axioms Analysis.off_at
+#print axioms Analysis.reading

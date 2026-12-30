@@ -1,6 +1,8 @@
 import Foundation
 import RevZeroCore
+#if os(iOS)
 import UIKit
+#endif
 
 /// Asks the core before every batch what the graphics processor may do next (`field_run`, proved in `core/proofs`), and
 /// tells it when the app goes away, the phone gets too hot or the work is no longer wanted.
@@ -15,9 +17,11 @@ final class FieldWatch {
     private(set) var steps = 0
 
     init() {
-        run = fieldRunInitial(isAway: UIApplication.shared.applicationState == .background, isHot: Self.isHot)
+        run = fieldRunInitial(isAway: Host.isInBackground, isHot: Self.isHot)
+        #if os(iOS)
         listen(to: UIApplication.didEnterBackgroundNotification) { .away(isAway: true) }
         listen(to: UIApplication.willEnterForegroundNotification) { .away(isAway: false) }
+        #endif
         listen(to: ProcessInfo.thermalStateDidChangeNotification) { .hot(isHot: Self.isHot) }
     }
 

@@ -26,27 +26,36 @@ struct CheckFindings: View {
                     if !outcome.assumed.isEmpty {
                         Section("Assumed") { ForEach(outcome.assumed, id: \.self) { Text($0).styled(.words) } }
                     }
+                    #if os(macOS)
+                    // A sheet on a Mac has no bar for it.
+                    Section { reportButton }
+                    #endif
                 }
             }
+            .formStyle(.grouped)
             .surface(.page)
-            .navigationTitle("Results")
-            .navigationBarTitleDisplayMode(.inline)
+            .titled("Results")
+            #if os(iOS)
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { reportButton } }
+            #endif
             .closes { desk.showsFindings = false }
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    if desk.isWriting { ProgressView().accessibilityLabel("Writing the report") } else {
-                        Button(desk.report == nil ? "Make a report" : "Open the report", action: report)
-                            .accessibilityHint("The numbers and pictures as a PDF to keep or to send")
-                    }
-                }
-            }
             .navigationDestination(item: Binding(get: { desk.openedReport }, set: { desk.openedReport = $0 })) { name in // NATIVE
-                if let project = desk.document?.id { WrittenReportPage(project: project, name: name) }
+                if let project = desk.document?.id { WrittenReportPage(project: project, name: name, isFirst: false) }
             }
         }
         .problemAlert()
         .presentationDetents([.medium, .large], selection: $size)
+        #if os(macOS)
+        .frame(minWidth: 520, minHeight: 560)
+        #endif
         .onChange(of: desk.openedReport) { if $1 != nil { size = .large } }
+    }
+
+    @ViewBuilder private var reportButton: some View {
+        if desk.isWriting { ProgressView().accessibilityLabel("Writing the report") } else {
+            Button(desk.report == nil ? "Make a report" : "Open the report", action: report)
+                .accessibilityHint("The numbers and pictures as a PDF to keep or to send")
+        }
     }
 
     private func report() {

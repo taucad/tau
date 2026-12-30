@@ -28,10 +28,12 @@ actor TalkAudio {
 
     /// Switch the microphone on. What it hears comes out in small pieces, silence included.
     func start() throws -> AsyncStream<Data> {
+        #if os(iOS)
         let session = AVAudioSession.sharedInstance()
         try session.setCategory(.playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, .allowBluetoothHFP])
         try session.setPreferredIOBufferDuration(0.01)
         try session.setActive(true)
+        #endif
         isOn = true
         try engine.inputNode.setVoiceProcessingEnabled(true)
         engine.attach(player)
@@ -113,7 +115,9 @@ actor TalkAudio {
         engine.inputNode.removeTap(onBus: 0)
         player.stop()
         engine.stop()
+        #if os(iOS)
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        #endif
         levels.finish()
     }
 

@@ -63,7 +63,7 @@ fn what_is_offered_can_be_done() {
         Act::Stop => assert!(facts.is_working),
         Act::Projects | Act::FindProject => assert!(facts.has_projects),
         Act::List => assert!(facts.fits_list),
-        Act::NewProject | Act::Examples | Act::Settings | Act::Write | Act::Model | Act::Kernel | Act::Team => {}
+        Act::NewProject | Act::Examples | Act::Artifacts | Act::Settings | Act::Write | Act::Model | Act::Kernel | Act::Team => {}
     }
 }
 

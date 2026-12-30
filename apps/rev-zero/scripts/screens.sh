@@ -295,6 +295,11 @@ said() {
       grep '^page: ' "$log" || true
       grep -q '^page: at rest' "$log"
       ;;
+    # Projects of another device, before they are downloaded: each has the picture that was sent, and is asked for once.
+    projects-elsewhere*)
+      grep '^previews: ' "$log" || true
+      grep -Fxq 'previews: sent 6 of 6' "$log" && grep -Fxq 'previews: not here 6, with a picture 6, asked 6' "$log"
+      ;;
     # The model that was touched last turns, and nothing is drawn once the page is covered. A picture
     # may take the main thread no longer than a screen shows it, at 120 a second.
     turning)
@@ -368,7 +373,7 @@ said() {
     # A long hold on a row of the page shows the system's menu, with the conversation above it.
     threads-held | threads-held-main) grep '^hold: ' "$log" || true; grep -Eq '^hold: (Clasp|Box), menu shown: true$' "$log" ;;
     # A thread is in every place where it can stand.
-    threads-*) grep -Fxq 'threads: Waiting on you: Lid; Working: Clasp; Idle: Base; Resolved: Feet; Memory: Wall and floor' "$log" ;;
+    threads-*) grep -Fxq 'threads: asks_person: Lid; working: Clasp; idle: Base; closed: Feet; Memory: Wall and floor' "$log" ;;
     # What was read in an answer: its bubbles, and in each the blocks with their depth and mark.
     formatting | formatting-lists | formatting-wide)
       grep '^said' "$log" || true
@@ -519,6 +524,11 @@ said() {
     report | reports) grep '^report: ' "$log" || true; grep -Fxq 'report: the PDF has its words true, and none of their signs true' "$log" ;;
     # A link taken back is gone, the next one is another, and it shows the newest version.
     report-shared) grep '^report: ' "$log" || true; grep -Fxq 'report: shared true, taken back true, again by another link true, at the newest version true' "$log" ;;
+    # Every report is in the list once, with who can see it, also one of a project that only another device has.
+    artifacts*)
+      grep '^report: ' "$log" || true
+      grep -Fxq 'report: artifacts: What fits in the tray, private; Making the desk tidy, linkedOlder; What the hinge holds, linked' "$log"
+      ;;
     link-refused) grep '^link: ' "$log" || true; grep -Fxq 'link: This version is not on GitHub, or its repository is private.' "$log" ;;
     # A repository's models are found and one opens as a project, straight from GitHub. The link to it opens the same.
     repository) grep -E '^(repository|shared): ' "$log" || true; grep -Fxq 'repository: opened Fluted Vase from main, built' "$log" && grep -Fxq 'shared: opened Fluted Vase, built' "$log" ;;
@@ -624,6 +634,9 @@ if wants dark; then views dark projects-search projects-pick; fi
 # A project the assistant has just made, while it goes on.
 if wants phone; then views light started; fi
 if wants dark; then views dark started; fi
+# Projects of another device that are not downloaded yet.
+if wants phone; then views light projects-elsewhere projects-elsewhere-list; fi
+if wants dark; then views dark projects-elsewhere projects-elsewhere-list; fi
 # Several projects at work at the same time.
 if wants phone; then views light together projects-working projects-working-list named named-working; fi
 if wants dark; then views dark projects-working projects-working-list; fi
@@ -673,7 +686,7 @@ if wants text; then
   views light working-list projects-working
   views light settings-flags project-zip settings-github project-github
   prefix=
-  prefix=large-text- views light projects-search projects-pick
+  prefix=large-text- views light projects-search projects-pick artifacts
   prefix=large-text- views light alone alone-parameters
   prefix=large-text- views light composer-projects
   prefix=large-text- views light trial trial-menu
@@ -724,8 +737,8 @@ fi
 if wants phone; then views light project-linked; fi
 if wants dark; then views dark project-linked; fi
 # The flag, the row it adds to a project's settings, and what the zip says about itself.
-if wants phone; then views light settings-flags project-debug project-zip project-before project-versions project-question project-brought reports report report-shared settings-github settings-github-new settings-github-models project-github; fi
-if wants dark; then views dark project-zip project-question report-shared settings-github; fi
+if wants phone; then views light settings-flags project-debug project-zip project-before project-versions project-question project-brought reports report report-shared artifacts artifacts-other settings-github settings-github-new settings-github-models project-github; fi
+if wants dark; then views dark project-zip project-question report-shared artifacts settings-github; fi
 # The second page of the model list, and the list for one project.
 if wants phone; then views light more-models models-project; fi
 if wants hard; then

@@ -5,11 +5,14 @@
 //! went in, so a call that was made before gives its earlier answer (`cpp/bind.hpp`).
 
 mod ffi;
+mod moves;
+mod moves_rules;
 mod prepare;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-pub use ffi::{Mesh, Shape, Side, Surface};
+pub use ffi::{ExactSurface, Mesh, Shape, Side};
+pub use moves::{Moves, Slider, Speeds, Surface, Why};
 use prepare::Script;
 pub use prepare::{Fault, Value, defaults};
 
@@ -221,6 +224,11 @@ impl Engine {
     /// The same with the exact edges that the sides of the triangles follow.
     pub fn mesh_with_edges(&self, shapes: &[&Shape], tolerance: f64, angle: f64, stop: Asked<'_>) -> Result<Mesh, Error> {
         self.0.mesh(shapes, tolerance, angle, true, stop)
+    }
+
+    /// The volume of a shape in mm³ and its centre, from the exact surfaces, to a share of `accuracy`.
+    pub fn volume(&self, shape: &Shape, accuracy: f64) -> Result<(f64, [f64; 3]), Error> {
+        self.0.volume(shape, accuracy)
     }
 
     /// The parts as a STEP file: exact surfaces, in millimetres, each under its title.

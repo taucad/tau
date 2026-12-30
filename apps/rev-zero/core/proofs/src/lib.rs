@@ -36,10 +36,14 @@ mod field_passes;
 mod flow_places;
 #[path = "../../src/lines.rs"]
 mod lines;
+#[path = "../../analysis/src/look.rs"]
+mod look;
 #[path = "../../src/materials/mod.rs"]
 mod materials;
 #[path = "../../src/measure.rs"]
 mod measure;
+#[path = "../../replicad/src/moves_rules.rs"]
+mod moves;
 #[path = "../../src/faces/near.rs"]
 mod near;
 #[path = "../../physics/src/rules.rs"]
@@ -57,9 +61,11 @@ mod action;
 mod adjust;
 #[cfg(feature = "agents")]
 mod agents;
+mod aim;
 mod analysis_proofs;
 mod flow_proofs;
 mod away;
+mod attempt;
 mod beat;
 mod behind;
 mod books;
@@ -89,6 +95,7 @@ mod glide;
 mod glow;
 mod install;
 mod kernel;
+mod landings;
 mod fine;
 mod legend;
 mod limits;
@@ -100,6 +107,7 @@ mod send;
 mod lines_proofs;
 mod materials_proofs;
 mod measure_proofs;
+mod look_proofs;
 mod memory;
 mod merging;
 mod notice;
@@ -110,15 +118,18 @@ mod partners;
 mod physics;
 mod question;
 mod model_memory;
+mod moves_proofs;
 mod placing;
 mod pointer;
 mod recall;
 mod refusal;
+mod remedy;
 mod report;
 mod remember;
 mod replay;
 mod reuse_proofs;
 mod room;
+mod roster;
 mod said;
 mod saving;
 #[cfg(feature = "scene")]
@@ -131,6 +142,7 @@ mod solids_proofs;
 mod spacing;
 mod spin;
 mod storage;
+mod strength;
 mod study;
 mod style;
 mod table;
@@ -141,6 +153,7 @@ mod trial;
 mod turns;
 mod usage;
 mod verdict_proofs;
+mod verify;
 mod visit;
 mod weight;
 mod wire;

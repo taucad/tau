@@ -1,6 +1,7 @@
 // Runs a model and gives its shapes to Rust.
 #include "kernel.h"
 #include "bind.hpp"
+#include "gaps.hpp"
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_BuilderAlgo.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
@@ -69,6 +70,8 @@ struct RzPlan {
   int looks = 0;
 };
 struct RzMesh { RzError error = RzFine; std::string message; std::vector<double> points; std::vector<uint32_t> triangles, faces; std::vector<RzSurface> surfaces; std::vector<RzSide> sides; std::vector<double> controls; };
+struct RzCorners { RzError error = RzFine; std::string message; Corners found; };
+struct RzGaps { RzError error = RzFine; std::string message; std::vector<double> found; };
 
 struct RzFile { RzError error = RzFine; std::string message, text; };
 
@@ -362,6 +365,18 @@ static void step(RzFile& out, const RzShape* const* shapes, const RzText* titles
   out.text = std::move(text).str();
 }
 
+// Runs what may fail, and keeps why it did.
+template <class T, class F> static T* tried(RzEngine* e, RzStop stop, F work) {
+  auto* o = new T; Turn t(e, stop);
+  try { guarded([&] { work(*o, [] { if (runtime()->stop()) throw Stopped(); }); }); }
+  catch (const Stopped&) { o->error = RzStopped; }
+  catch (const Standard_OutOfMemory&) { o->error = RzMemory; }
+  catch (const std::bad_alloc&) { o->error = RzMemory; }
+  catch (const Standard_Failure& x) { o->error = RzFailed; o->message = std::string(x.ExceptionType()) + " " + x.what(); }
+  catch (const std::exception& x) { o->error = RzFailed; o->message = x.what(); }
+  return o;
+}
+
 extern "C" {
 RzEngine* rz_open(RzText library) { auto* e = new RzEngine; e->library = JSStringCreateWithUTF8CString(copy(library).c_str()); return e; }
 void rz_close(RzEngine* e) { { Turn t(e, {}); e->runtime.memory.steps.clear(); JSStringRelease(e->library); JSContextGroupRelease(e->group); } delete e; }
@@ -428,6 +443,34 @@ const RzSurface* rz_mesh_surfaces(const RzMesh* m, size_t* n) { *n = m->surfaces
 const RzSide* rz_mesh_sides(const RzMesh* m, size_t* n) { *n = m->sides.size(); return m->sides.data(); }
 const double* rz_mesh_controls(const RzMesh* m, size_t* n) { *n = m->controls.size() / 3; return m->controls.data(); }
 void rz_mesh_free(RzMesh* m) { delete m; }
+RzCorners* rz_corners(RzEngine* e, const RzShape* shape, const double* points, const uint32_t* triangles, const uint32_t* faces, size_t count, RzStop stop) {
+  return tried<RzCorners>(e, stop, [&](RzCorners& o, auto check) { o.found = corners(shapeOf(shape), points, triangles, faces, count, check); });
+}
+RzError rz_corners_error(const RzCorners* c, RzText* t) { *t = view(c->message); return c->error; }
+const double* rz_corners_areas(const RzCorners* c) { return c->found.areas.data(); }
+void rz_corners_free(RzCorners* c) { std::lock_guard<std::recursive_mutex> l(Turn::lock()); delete c; }
+RzGaps* rz_gaps(RzEngine* e, const RzCorners* from, const RzShape* to, RzStop stop) {
+  return tried<RzGaps>(e, stop, [&](RzGaps& o, auto check) { o.found = gaps(from->found, shapeOf(to), check); });
+}
+RzError rz_gaps_error(const RzGaps* g, RzText* t) { *t = view(g->message); return g->error; }
+const double* rz_gaps_corners(const RzGaps* g, size_t* n) { *n = g->found.size(); return g->found.data(); }
+void rz_gaps_free(RzGaps* g) { delete g; }
+RzError rz_structure(RzEngine* e, const RzShape* shape, uint64_t* number) {
+  Turn t(e, {});
+  try { guarded([&] { *number = structure(shapeOf(shape)); }); return RzFine; }
+  catch (const Standard_OutOfMemory&) { return RzMemory; }
+  catch (const std::bad_alloc&) { return RzMemory; }
+  catch (const Standard_Failure&) { return RzFailed; }
+  catch (const std::exception&) { return RzFailed; }
+}
+RzError rz_volume(RzEngine* e, const RzShape* shape, double accuracy, double volume[4]) {
+  Turn t(e, {});
+  try { guarded([&] { measure(shapeOf(shape), accuracy, volume); }); return RzFine; }
+  catch (const Standard_OutOfMemory&) { return RzMemory; }
+  catch (const std::bad_alloc&) { return RzMemory; }
+  catch (const Standard_Failure&) { return RzFailed; }
+  catch (const std::exception&) { return RzFailed; }
+}
 RzFile* rz_step(RzEngine* e, const RzShape* const* shapes, const RzText* titles, size_t count, RzStop stop) {
   auto* f = new RzFile; Turn t(e, stop);
   try { guarded([&] { step(*f, shapes, titles, count); }); }

@@ -76,7 +76,7 @@ jobs:
           compression-level: 0
           overwrite: true
       - name: Build the kernel
-        run: cargo +1.98 build --locked --release --manifest-path core/Cargo.toml --target ${{ matrix.triple }} -p rev-zero-core -p rev-zero-replicad --features rev-zero-core/replicad --lib --example run --example exact --example scripts
+        run: cargo +1.98 build --locked --release --manifest-path core/Cargo.toml --target ${{ matrix.triple }} -p rev-zero-core -p rev-zero-replicad --features rev-zero-core/replicad --lib --example run --example exact --example moves --example scripts
       - name: Run models in the simulator
         if: matrix.target == 'simulator'
         run: |
@@ -99,6 +99,13 @@ jobs:
           xcrun simctl spawn "$device" "$PWD/core/target/${{ matrix.triple }}/release/examples/exact" "${models[@]}"
           scripts="$PWD/core/target/${{ matrix.triple }}/release/examples/scripts"
           xcrun simctl spawn "$device" "$scripts" "$PWD/core/examples/study-scripts"
+          # How fast every surface moves with every slider, held against builds of their own.
+          moves="$PWD/core/target/${{ matrix.triple }}/release/examples/moves"
+          sliders=()
+          for name in table lego hex-screwdriver rao-nozzle; do
+            sliders+=("$GITHUB_WORKSPACE/libs/tau-examples/src/kernels/replicad/$name/main.ts")
+          done
+          xcrun simctl spawn "$device" "$moves" "${sliders[@]}"
           # An iPhone runs an app's scripts without compiling them.
           SIMCTL_CHILD_JSC_useJIT=0 xcrun simctl spawn "$device" "$run" "${models[@]}"
           xcrun simctl shutdown "$device"

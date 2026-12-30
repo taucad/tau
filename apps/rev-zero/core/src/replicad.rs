@@ -121,15 +121,15 @@ pub fn exact_volume(mesh: &replicad::Mesh) -> Option<[f64; 2]> {
     faces::volume(&mesh.points, &mesh.triangles, &mesh.faces, &skin_stray(mesh))
 }
 
-fn exact_surface(surface: &replicad::Surface) -> Option<faces::find::Surface> {
+fn exact_surface(surface: &replicad::ExactSurface) -> Option<faces::find::Surface> {
     use faces::find::Surface;
     Some(match *surface {
-        replicad::Surface::Plane { at, along } => Surface::Plane { at, along },
-        replicad::Surface::Cylinder { at, along, radius } => Surface::Cylinder { at, along, radius },
-        replicad::Surface::Cone { at, along, radius, growth } => Surface::Cone { at, along, radius, growth },
-        replicad::Surface::Ball { at, radius } => Surface::Ball { at, radius },
-        replicad::Surface::Torus { at, along, ring, tube } => Surface::Torus { at, along, ring, tube },
-        replicad::Surface::Free => return None,
+        replicad::ExactSurface::Plane { at, along } => Surface::Plane { at, along },
+        replicad::ExactSurface::Cylinder { at, along, radius } => Surface::Cylinder { at, along, radius },
+        replicad::ExactSurface::Cone { at, along, radius, growth } => Surface::Cone { at, along, radius, growth },
+        replicad::ExactSurface::Ball { at, radius } => Surface::Ball { at, radius },
+        replicad::ExactSurface::Torus { at, along, ring, tube } => Surface::Torus { at, along, ring, tube },
+        replicad::ExactSurface::Free => return None,
     })
 }
 

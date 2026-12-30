@@ -27,7 +27,7 @@ struct PartsPanel: View {
                 } else {
                     steps
                 }
-                ThingsRow(document: document)
+                AddThingRow(document: document)
             }
             .listStyle(.plain)
             .finds(partsOf: document, shown: $shown, in: reader)

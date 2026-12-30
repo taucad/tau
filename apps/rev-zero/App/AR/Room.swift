@@ -176,20 +176,22 @@ final class Room {
 
     /// The parts are where the trial has them, and go back to where they belong when it is over.
     private func follow(after time: TimeInterval) {
-        let wasOn = trial.isOn, last = trial.places
+        let last = trial.frame, bent = trial.bent
         if let now = trial.go(on: scene?.id, after: time) {
-            if !wasOn {
+            if last == nil || trial.bent != bent {
                 // The way to the scene is cut short, because the trial began where it ends.
                 if gliding != nil { arrive() }
                 fill()
             }
-            for (part, index) in zip(shown, Self.places(in: scene)) where now.indices.contains(index) && trial.moves(index, of: scene?.id) {
-                part.entity?.transform = Transform(matrix: now[index])
+            trial.bend()
+            for (part, index) in zip(shown, Self.places(in: scene)) where now.places.indices.contains(index) && trial.moves(index, of: scene?.id) {
+                part.entity?.transform = Transform(matrix: now.places[index])
             }
             if light?.isBusy == false, trial.wantsLight() { relight() }
         } else if let last, let scene, trial.isNewest(scene.id) {
-            trial.end()
+            // Before the trial lets go of its meshes: a part tells the next one from its last by where it is in memory.
             gliding = UIAccessibility.isReduceMotionEnabled ? nil : RoomGlide(backTo: scene, from: last)
+            trial.end()
             settle()
             fill()
             glideOn(after: 0)
@@ -205,7 +207,7 @@ final class Room {
             return light.light(shown.compactMap { part in scene.meshes[part.instance.meshKey].map { (part.instance, $0) } }, low: low, high: high)
         }
         let parts = zip(shown, Self.places(in: scene)).compactMap { part, index -> (instance: Instance, place: simd_float4x4, mesh: GPUMesh)? in
-            guard let mesh = scene.meshes[part.instance.meshKey], places.indices.contains(index) else { return nil }
+            guard let mesh = trial.frame?.shapes[index] ?? scene.meshes[part.instance.meshKey], places.indices.contains(index) else { return nil }
             var instance = part.instance
             instance.transform = places[index].numbers
             return (instance, places[index], mesh)
@@ -253,20 +255,23 @@ final class Room {
             let isSelected = instance.isSelected(by: selection, parts: parts)
             let old = index < shown.count ? shown[index] : nil
             let bend = gliding?.motion.bends[places[index]]
-            let bending = bend.map(ObjectIdentifier.init)
             if old?.instance != instance { isChanged = true }
             if isTogether?[index] == true {
                 old?.entity?.removeFromParent()
                 put(Shown(instance: instance, isSelected: isSelected), at: index)
                 continue
             }
-            if let old, old.entity != nil, old.instance == instance, old.isSelected == isSelected, old.bend == bending, !looksAnew { continue }
             do {
+                let skin = try trial.skin(places[index], reach: scene.map(RoomGlide.extent) ?? 0)
+                let bending = bend.map(ObjectIdentifier.init) ?? skin.map(ObjectIdentifier.init)
+                if let old, old.entity != nil, old.instance == instance, old.isSelected == isSelected, old.bend == bending, !looksAnew { continue }
                 let entity = old?.entity ?? ModelEntity()
                 if old?.entity == nil || old?.instance.meshKey != instance.meshKey || old?.bend != bending {
                     let mesh: MeshResource
                     if let bend, let bent = try gliding?.mesh(for: bend, of: source) {
                         mesh = bent
+                    } else if let skin {
+                        mesh = skin.resource
                     } else {
                         mesh = try resource(for: instance.meshKey, of: source)
                     }
@@ -369,7 +374,7 @@ final class Room {
     }
 
     private func hit(origin: SIMD3<Float>, direction: SIMD3<Float>) -> (instance: Instance, index: Int, distance: Float)? {
-        scene?.nearest(origin: model.convert(position: origin, from: nil), direction: model.convert(direction: direction, from: nil), places: trial.places)
+        scene?.nearest(origin: model.convert(position: origin, from: nil), direction: model.convert(direction: direction, from: nil), tried: trial.frame)
     }
 
     // MARK: - A finger on a trial

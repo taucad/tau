@@ -321,7 +321,7 @@ impl Attempt {
                      that begin inside that skin are thrown out."
                 ));
             }
-            let run = TrialRun::of(&read.world, read.parts, read.things)?.run.into_inner().unwrap_or_else(PoisonError::into_inner);
+            let run = TrialRun::of(&read.world, read.parts, read.cords, read.things)?.run.into_inner().unwrap_or_else(PoisonError::into_inner);
             let began = run.bodies.iter().map(|body| body.start).collect();
             let places = instances.iter().flat_map(|instance| &instance.transform).flat_map(|value| value.to_le_bytes()).collect();
             let work = Work {

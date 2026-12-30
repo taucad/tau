@@ -18,6 +18,8 @@ The solver makes frames of a sixtieth of a second, one after the other, and leav
 
 When everything lies still the solver waits and nothing is drawn, until a finger takes hold. Still means that for three quarters of a second nothing went further than a quarter of a millimetre. Things at rest creep a little in any solver, so asking for no speed at all would have some of them run for ever.
 
+A tendon is drawn again in every frame, along the bodies as they are then (D344). Its triangles stay: `Supple` in `core/src/mesh.rs` gives new places and normals to the vertices that the graphics card already has indices for. `cargo run --release --features physics --example trial` holds what it drew last against what the files draw with the joints as they were kept. For the hand and the elbow no point is further off than 0.11 mm.
+
 What stands inside something else is pushed out, sometimes at the speed of a rocket. A trial ends with a sentence when a part is a kilometre away.
 
 ## D335: "Turn on gravity" is in the menu under the name, and has a row only while it is on
@@ -26,6 +28,7 @@ It was called "Try it" and stood over the bar with every model. The owner met it
 
 - **It is in the menu under the project's name**, in the room's own menu too, and in the View menu of a Mac and an iPad (`Act::Gravity`). It is there for every model, and grey with a reason while it cannot be used.
 - **The name says what happens.** Again and Stop became Start over and Put back.
+- **A line over the buttons says what is going on**, until somebody has pulled at something: "Gravity is on. Pull a part with a finger.", and "Nothing falls. Pull a part with a finger." when everything only stands there. `trial_hint` decides which, and `a_trial_says_what_it_is` proves that a trial is never on without a word before the first pull.
 - **While it is on, its three buttons stand over the bar**, where "Show whole model" stands, and give way to that one. On a phone on its side the row goes while the keyboard is up. Afterwards nothing is left of it.
 
 A result of a check is closed when gravity is turned on, because its colours belong to the model at rest.

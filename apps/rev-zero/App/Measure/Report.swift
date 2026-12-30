@@ -35,6 +35,7 @@ struct Report {
             sections.append((["Models on the device, in ms: times, usual, slowest in 20, longest"] + rows(log.models) + speeds).joined(separator: "\n"))
         }
         if let trial = log.trial, !trial.rows.isEmpty { sections.append(examples(trial)) }
+        if let analysis = log.analysis, !analysis.isEmpty { sections.append((["An analysis"] + analysis).joined(separator: "\n")) }
         return sections.joined(separator: "\n\n")
     }
 
@@ -85,9 +86,9 @@ struct Report {
     }
 
     /// The same digits wherever the phone is from.
-    static func one(_ value: Double) -> String { number(value, digits: 1) }
-    static func whole(_ value: Double) -> String { number(value, digits: 0) }
-    private static func number(_ value: Double, digits: Int) -> String {
+    nonisolated static func one(_ value: Double) -> String { number(value, digits: 1) }
+    nonisolated static func whole(_ value: Double) -> String { number(value, digits: 0) }
+    private nonisolated static func number(_ value: Double, digits: Int) -> String {
         value.formatted(.number.precision(.fractionLength(digits)).grouping(.never).locale(Locale(identifier: "en_US_POSIX")))
     }
 }

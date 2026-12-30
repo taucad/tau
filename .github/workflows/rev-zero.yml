@@ -155,10 +155,6 @@ jobs:
       - name: Build what the lists describe
         working-directory: apps/rev-zero/core
         run: cargo run --release --example features -- --check ../content/features/*.json
-      # Bending, stress and heat, from surfaces of triangles, against formulas. Each has a band that it may not leave.
-      - name: Compare analyses with known answers
-        working-directory: apps/rev-zero/core
-        run: cargo run --locked --release -p rev-zero-analysis --example known
       # The least material that still carries a load, against a published beam and against every shape of a tiny part.
       - name: Compare lighter shapes with known answers
         working-directory: apps/rev-zero/core
@@ -173,6 +169,14 @@ jobs:
         run: |
           cargo run --locked --release -p rev-zero-analysis --example printed
           cargo run --locked --release -p rev-zero-analysis --example balance
+      # Bending, stress and heat, from surfaces of triangles, against formulas. Each has a band that it may not leave.
+      - name: Compare analyses with known answers
+        working-directory: apps/rev-zero/core
+        run: cargo run --locked --release -p rev-zero-analysis --example known
+      # Tones, buckling, shaking and knocks, in the same way.
+      - name: Compare tones and buckling with known answers
+        working-directory: apps/rev-zero/core
+        run: cargo run --locked --release -p rev-zero-analysis --example rings
       # The same for charge, current, magnets and circuits.
       - name: Compare electricity with known answers
         working-directory: apps/rev-zero/core
@@ -241,7 +245,7 @@ jobs:
         run: |
           for sdk in iphoneos iphonesimulator; do
             suffix="$([[ "$sdk" == iphonesimulator ]] && echo -simulator || true)"
-            for file in App/Viewer/Shaders.metal App/AR/Room.metal App/AR/RoomFrame.metal; do
+            for file in App/Viewer/Shaders.metal App/AR/Room.metal App/AR/RoomFrame.metal App/Analysis/Metal/*.metal; do
               xcrun --sdk "$sdk" metal -target "air64-apple-ios26.0$suffix" -Wall -c "$file" -o /dev/null
             done
           done

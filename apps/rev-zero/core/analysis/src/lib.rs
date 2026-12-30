@@ -14,28 +14,35 @@
 //! An answer is an estimate. How far it is from the truth on this grid is for a check to say that trusts neither
 //! this crate nor a runner.
 
-pub mod balance;
-mod bars;
 pub mod cube;
-pub mod fits;
 pub mod flow;
 mod grid;
 mod levels;
+mod modes;
+mod problem;
+mod response;
+pub mod rules;
+mod runner;
+mod small;
+mod solve;
+
+pub use grid::{Fill, Grid, Mesh, SLIVER, Share, fill, join, spread};
+pub use modes::{Mass, Mode, Modes, buckles, rings};
+pub use problem::{Case, Film, Held, Load, Physics, Problem, Values, Warmth, grows, warmth, within};
+pub use runner::{Cpu, Level, NONE, Plan, Ready, Runner, Step};
+pub use solve::{Answer, Prepared, Solve, Stop, inside, solve};
+
+// How a part is best made.
+pub mod balance;
+mod bars;
+pub mod fits;
 mod lighter;
 pub mod lighter_rules;
 pub mod printed;
 mod printed_rules;
-mod problem;
-pub mod rules;
-mod runner;
-mod solve;
 
 pub use bars::{Bar, Bars, Laid, bars};
-pub use grid::{Fill, Grid, Mesh, SLIVER, Share, fill, join, spread};
 pub use lighter::{Light, Lighter, lighter};
-pub use problem::{Case, Film, Held, Load, Physics, Problem, Values, Warmth, grows, warmth, within};
-pub use runner::{Cpu, Level, NONE, Plan, Ready, Runner, Step};
-pub use solve::{Answer, Prepared, Solve, Stop, inside, solve};
 
 /// Why there is no answer. Whoever shows it to a person finds the words.
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]

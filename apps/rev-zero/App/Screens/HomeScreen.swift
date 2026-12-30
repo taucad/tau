@@ -48,6 +48,11 @@ struct HomeScreen: View {
         .environment(\.window, room)
         .environment(\.isAtTop, isAtTop)
         .environment(\.isPanelBeside, shares.isPanelBeside)
+        .onChange(of: app.asked) {
+            guard app.asked == .list else { return }
+            app.asked = nil
+            if app.isDrawerOpen { app.isDrawerOpen = false } else if showsList { app.showsProjects = false } else { showList() }
+        }
         // Never with a fade: the photos would take no touch.
         .overlay { if let tray = app.photoTray { PhotoDrawer(tray: tray).transition(.move(edge: .bottom)) } }
         .overlay { ProjectFlight(side: isWide && showsList ? Theme.sideWidth + 1 : 0) }
@@ -68,8 +73,9 @@ struct HomeScreen: View {
         // On a Mac a sheet is built before it is given what is around it, so each is handed the app (DESIGN.md).
         .sheet(isPresented: $app.showsSettings, onDismiss: { app.settingsPage = nil }) { SettingsScreen(isWide: isWide).environment(app) }
         .sheet(item: $app.projectInSettings) { ProjectSettings(id: $0.id).environment(app) }
+        .sheet(item: $app.reportsInSight) { ReportsSheet(place: $0).environment(app) }
         .modifier(RenamesSession())
-        .problemAlert(isOn: !app.showsSettings && app.projectInSettings == nil)
+        .problemAlert(isOn: !app.showsSettings && app.projectInSettings == nil && app.reportsInSight == nil && app.document?.check.showsFindings != true && !app.isComparing)
     }
 
     private var screen: some View {
@@ -121,81 +127,5 @@ struct HomeScreen: View {
             if app.panel != .conversation { app.panel = nil }
         }
         if isWide { app.showsProjects = true } else { app.isDrawerOpen = true }
-    }
-}
-
-/// Over what was open, while the project that a link names is on its way.
-private struct ReadingLink: View {
-    @Environment(AppModel.self) private var app
-
-    // CUSTOM: the system's alert has no sign of progress, and one that closes by itself can take the next one with it.
-    var body: some View {
-        VStack(spacing: Theme.gap) {
-            ProgressView("Opening the link") // NATIVE
-            Button("Cancel") { app.links.cancel() }.frame(minWidth: Theme.target, minHeight: Theme.target)
-        }
-        .padding(Theme.pad)
-        .glassEffect(.regular, in: .rect(cornerRadius: Theme.cardRadius)) // NATIVE: Liquid Glass
-        .accessibilityElement(children: .contain)
-        .accessibilityAddTraits(.isModal)
-    }
-}
-
-/// VoiceOver reads an answer when it comes, wherever it is on the screen. In a conversation the voice says it.
-private struct SaysAnswers: ViewModifier {
-    @Environment(AppModel.self) private var app
-
-    func body(content: Content) -> some View {
-        content.onChange(of: said) { if let said { AccessibilityNotification.Announcement(said).post() } }
-    }
-
-    private var said: String? {
-        guard !app.agent.isWorking, !app.conversation.isOn, !app.agent.needsPermission else { return nil }
-        let words = app.agent.problem ?? app.agent.reply.spoken
-        return words.isEmpty ? nil : words
-    }
-}
-
-/// The start of something new, and all there is before the first project: the name, a few things to ask for and the bar
-/// to ask in.
-struct NewProject: View {
-    @Environment(AppModel.self) private var app
-    @Environment(\.dynamicTypeSize) private var textSize
-    @Environment(\.isLow) private var isLow
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Theme.gap) {
-                // At its own size, where every pixel of it is two points, or at half of it. It is this screen's title.
-                Wordmark(height: isLow ? Wordmark.large / 2 : Wordmark.large)
-                    .padding(.bottom, Theme.gap)
-                Text("Describe a thing. Get a model you can turn, resize and print.")
-                    .styled(.title)
-                    .padding(.bottom, Theme.gap)
-                starters
-            }
-            .padding(Theme.pad)
-            .frame(maxWidth: 560)
-            // One column in the middle of a wide screen.
-            .frame(maxWidth: .infinity)
-        }
-        .scrollDismissesKeyboard(.interactively)
-        .background(Theme.canvas)
-        .navigationTitle("")
-        .toolbarTitleDisplayMode(.inline)
-        .safeAreaBar(edge: .bottom) { AgentBar(placeholder: textSize.isAccessibilitySize ? "Describe it" : "What do you want to make?") }
-    }
-
-    private var starters: some View {
-        ForEach(app.content.pack.starters) { starter in
-            Button { app.agent.send(starter.prompt) } label: {
-                Label(starter.title, systemImage: starter.symbol)
-                    .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
-                    .padding(Theme.pad)
-                    .background(Theme.card, in: .rect(cornerRadius: Theme.cardRadius))
-            }
-            .buttonStyle(.plain)
-            .disabled(app.agent.isWorking)
-        }
     }
 }

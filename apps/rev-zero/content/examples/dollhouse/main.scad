@@ -12,6 +12,9 @@ use <lib/door.scad>
 use <lib/roof.scad>
 use <lib/chimney.scad>
 
+// What it is made of
+material = "birch";
+
 dollhouse();
 
 module dollhouse() {

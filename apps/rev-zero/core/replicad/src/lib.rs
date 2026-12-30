@@ -5,11 +5,14 @@
 //! went in, so a call that was made before gives its earlier answer (`cpp/bind.hpp`).
 
 mod ffi;
+mod moves;
+mod moves_rules;
 mod prepare;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-pub use ffi::{Mesh, Shape};
+pub use ffi::{ExactSurface, Mesh, Shape, Side};
+pub use moves::{Moves, Slider, Speeds, Surface, Why};
 use prepare::Script;
 pub use prepare::{Fault, Value, defaults};
 
@@ -42,8 +45,14 @@ pub struct Part {
     pub name: [u8; 16],
     /// Red, green, blue and opacity as the screen shows them, from 0 to 1.
     pub color: Option<[f64; 4]>,
+    /// How metallic and how rough it is, from 0 to 1.
+    pub finish: Option<[f64; 2]>,
     /// What the model calls it. Empty when it does not.
     pub title: String,
+    /// What it is made of, as the model names it. Empty when it does not.
+    pub material: String,
+    /// kg/m³, if the model gives one.
+    pub density: Option<f64>,
     /// The shape it is a copy of.
     pub whole: Piece,
     /// If it is a compound, each shape that the script put into it. Otherwise empty.
@@ -63,6 +72,7 @@ pub struct Piece {
 pub struct Model {
     pub parts: Vec<Part>,
     pub echoes: Vec<String>,
+    flat: String,
 }
 
 /// A model's modules, ready to run.
@@ -173,9 +183,19 @@ impl Default for Engine {
 impl Engine {
     /// `values` is a JSON object that replaces the model's own default values.
     pub fn run(&self, program: &Program, values: &str, stop: Asked<'_>) -> Result<Model, Error> {
+        self.start(program, values, false, stop)
+    }
+
+    /// The flat patterns of the model's sheet metal as a DXF file, in millimetres: what is cut, and each bend on a layer
+    /// of its own.
+    pub fn flat(&self, program: &Program, values: &str, stop: Asked<'_>) -> Result<String, Error> {
+        self.start(program, values, true, stop).map(|model| model.flat)
+    }
+
+    fn start(&self, program: &Program, values: &str, flat: bool, stop: Asked<'_>) -> Result<Model, Error> {
         // Every function of Replicad that writes text has the word in its name.
         let writes = program.modules.values().any(|it| it.code.contains("text") || it.code.contains("Text"));
-        self.0.run(program, values, if writes { FONT } else { "" }, stop)
+        self.0.run(program, values, if writes { FONT } else { "" }, flat, stop)
     }
 
     /// Runs a study ([`Program::study`]). `asked` is JSON: what its measures should look at, or `null` for the study
@@ -198,10 +218,21 @@ impl Engine {
         self.0.size(shapes)
     }
 
-    /// The outer surface of some shapes, fused when there are several. No triangle strays from the
-    /// true surface by more than `tolerance` mm, or turns by more than `angle` radians.
+    /// The outer surface of some shapes, fused when there are several. OpenCascade aims to keep
+    /// triangles within `tolerance` mm of the true surface and to turn by no more than `angle` radians from one to the next. It
+    /// does not always: some were four times as far off. `faces` in the core shows how far they are.
     pub fn mesh(&self, shapes: &[&Shape], tolerance: f64, angle: f64, stop: Asked<'_>) -> Result<Mesh, Error> {
-        self.0.mesh(shapes, tolerance, angle, stop)
+        self.0.mesh(shapes, tolerance, angle, false, stop)
+    }
+
+    /// The same with the exact edges that the sides of the triangles follow.
+    pub fn mesh_with_edges(&self, shapes: &[&Shape], tolerance: f64, angle: f64, stop: Asked<'_>) -> Result<Mesh, Error> {
+        self.0.mesh(shapes, tolerance, angle, true, stop)
+    }
+
+    /// The volume of a shape in mm³ and its centre, from the exact surfaces, to a share of `accuracy`.
+    pub fn volume(&self, shape: &Shape, accuracy: f64) -> Result<(f64, [f64; 3]), Error> {
+        self.0.volume(shape, accuracy)
     }
 
     /// The parts as a STEP file: exact surfaces, in millimetres, each under its title.

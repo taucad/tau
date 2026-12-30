@@ -19,7 +19,7 @@ struct WholeModelButton: View {
                         .contentShape(.capsule)
                 }
                 .buttonStyle(.plain)
-                .glassEffect(.regular.interactive(), in: .capsule) // NATIVE: Liquid Glass
+                .glass(.regular.interactive(), in: .capsule)
                 .background { SpotMark(spot: app.wayBack.bar) }
                 .opacity(app.wayBack.isFlying ? 0 : 1)
                 // The panel's own animation would fade it, so that it is seen in both places.
@@ -58,6 +58,7 @@ private struct WholeModelWords: View {
     var body: some View { Text(WholeModelButton.title).styled(.action).surface(.bar) }
 }
 
+#if os(iOS)
 /// Turns the button in one place into the one in the other when a panel comes or goes.
 // CUSTOM: a sheet is a presentation of its own, and neither `matchedGeometryEffect` nor `glassEffectID` reaches from one
 // into another. So a drawn copy goes from place to place above both, and the two buttons are hidden for that moment.
@@ -228,7 +229,7 @@ private struct Flyer: View {
             }
             .frame(width: point.frame.width, height: point.frame.height)
             .clipShape(.capsule)
-            .glassEffect(.regular, in: .capsule) // NATIVE: Liquid Glass
+            .glass(in: .capsule)
             .position(x: point.frame.midX, y: point.frame.midY)
         }
         .ignoresSafeArea()
@@ -286,3 +287,16 @@ struct Departure: UIViewControllerRepresentable {
         }
     }
 }
+#else
+/// Beside a panel that stands still nothing has to travel.
+final class WayBack {
+    let bar: Void = (), panel: Void = ()
+    let isFlying = false
+    func land() {}
+}
+
+private struct SpotMark: View {
+    let spot: Void
+    var body: some View { Color.clear }
+}
+#endif

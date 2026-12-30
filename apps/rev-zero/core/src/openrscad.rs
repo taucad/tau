@@ -12,14 +12,15 @@ use openrscad_syntax::Program;
 
 use crate::engine::{EngineError, ExportFormat, Finish};
 use crate::inspect::{CONTACT, Measured, MeasuredPart, Place, Surface};
-use crate::kernel::{Identity, Input, Kernel, KeyHasher, Part, Plan, Recipe, Region, Shape, ShapeKey, Stop, no_exact_surfaces};
+use crate::kernel::{Identity, Input, Kernel, KeyHasher, Part, Plan, Recipe, Region, Shape, ShapeKey, Stop, no_exact_surfaces, no_flat_pattern};
 use crate::libraries;
+use crate::materials::MadeOf;
 use crate::memo::{Memo, Steps};
 use crate::modules::Modules;
 use crate::outline::{OutlineKind, OutlineNode};
 use crate::parts::{self, DisplayMode};
 use crate::reads::{Files, folder, resolve};
-use crate::source::{self, Parameter};
+use crate::source::{self, Parameter, Stated};
 
 /// Evaluation steps before a model is refused. The evaluator cannot be interrupted.
 const EVALUATION_BUDGET: u64 = 200_000_000;
@@ -154,16 +155,19 @@ impl Kernel for OpenRscad {
         let (output, program, warnings) = evaluate(input)?;
         stop.check()?;
         let names = Modules::of(&program).names(&output.node);
+        let stated = Stated::by(&program);
         let parts = parts::split(output.node)
             .into_iter()
             .zip(names)
-            .map(|(piece, name)| Part {
+            .map(|(piece, name)| (stated.of(name.as_deref()), piece, name))
+            .map(|(row, piece, name)| Part {
                 name,
                 recipe: Arc::new(Subtree::new(piece.node, Arc::clone(&self.kept))),
                 transform: piece.transform,
-                color: piece.color,
-                finish: Finish::PLAIN,
+                color: piece.color.or(row.map(|row| row.look.shown())),
+                finish: if piece.color.is_some() { Finish::PLAIN } else { Finish::of(row) },
                 mode: piece.mode,
+                made_of: row.map(MadeOf::from),
                 span: piece.span,
             })
             .collect();
@@ -187,7 +191,10 @@ impl Kernel for OpenRscad {
             ExportFormat::ThreeMf => mesh.to_3mf(),
             ExportFormat::Obj => mesh.to_obj().into_bytes(),
             ExportFormat::Step => return Err(no_exact_surfaces()),
-            ExportFormat::Usdz => return Err(EngineError::Internal { reason: "USDZ is packaged from the plan".to_owned() }),
+            ExportFormat::Dxf => return Err(no_flat_pattern()),
+            ExportFormat::Usdz | ExportFormat::Mjcf => {
+                return Err(EngineError::Internal { reason: "It is written from the plan".to_owned() });
+            }
         })
     }
 
@@ -215,6 +222,7 @@ impl Kernel for OpenRscad {
             triangles += mesh.tris.len();
             measured.parts.push(MeasuredPart {
                 own: None,
+                tris: None,
                 place: places.at(piece.span),
                 points: mesh.verts.iter().map(|v| piece.transform.apply(*v)).collect(),
             });

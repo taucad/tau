@@ -15,17 +15,19 @@ use crate::field::Fields;
 use crate::inspect::{self, Expectation, Inspection};
 use crate::kernel::{self, Input, Kernel, Plan, Recipe, ShapeKey, Stop};
 use crate::listing::{self, ListedPart, Look};
+use crate::materials::Material;
 use crate::matrix::Matrix;
 use crate::mesh::PartMesh;
 use crate::openrscad::OpenRscad;
 use crate::outline::{OutlineNode, outline};
 use crate::parts::DisplayMode;
-use crate::protocol::{SaveEffect, SaveEvent, SaveState, save_step};
+use crate::protocol::{Design, SaveEffect, SaveEvent, SaveState, save_step};
 use crate::reads::{Files, Planner, ProjectFiles, ReadSet, Recorder};
 use crate::saved::{Saved, build_key};
 use crate::source::{self, Parameter, ParameterOverride};
 use crate::store::{Kind, Store};
 use crate::usd::{self, Usd};
+use crate::weigh::{self, Weighing};
 
 /// Placed parts before a model is refused, so a runaway loop cannot fill the draw list.
 pub(crate) const MAXIMUM_PARTS: usize = 20_000;
@@ -34,7 +36,7 @@ const STACK_BYTES: usize = 64 << 20;
 /// Builds a mesh stays resident after its last use, so scrubbing back is instant.
 const MESH_LIFETIME: u64 = 8;
 /// The file a project starts in.
-const ENTRY: &str = "main.scad";
+pub(crate) const ENTRY: &str = "main.scad";
 
 #[derive(uniffi::Error, thiserror::Error, Clone, Debug, PartialEq)]
 pub enum EngineError {
@@ -69,8 +71,10 @@ pub struct Instance {
     pub color: Option<Vec<f32>>,
     pub finish: Finish,
     pub mode: DisplayMode,
-    /// Whether it is of a thing that stands beside the project's own model.
-    pub is_beside: bool,
+    /// What it is made of, as an id of the materials table. `None` when nobody has said, or for one that is not in it.
+    pub material: Option<String>,
+    /// The thing it is of, as [`crate::SceneItem::item`] names it. `None` for the project's own model.
+    pub beside: Option<String>,
     /// Byte range of the statement that made the part.
     pub source_start: Option<u32>,
     pub source_end: Option<u32>,
@@ -127,6 +131,11 @@ pub struct Handle {
 impl Finish {
     /// Satin plastic, for whatever says nothing about its material.
     pub(crate) const PLAIN: Self = Self { metalness: 0.0, roughness: 0.5, texture: None };
+
+    /// That of a material, or the usual one. A grain needs a picture, which only an assembly brings along.
+    pub(crate) fn of(row: Option<&Material>) -> Self {
+        row.map_or(Self::PLAIN, |row| Self { metalness: row.look.metalness, roughness: row.look.roughness, texture: None })
+    }
 }
 
 /// A finished build. Meshes are fetched separately, by key, so an unchanged part
@@ -163,8 +172,12 @@ pub enum ExportFormat {
     Obj,
     /// Exact surfaces for other CAD programs. Only for a model whose kernel has them.
     Step,
+    /// The flat patterns of sheet metal, for a laser cutter and a press brake.
+    Dxf,
     /// Apple's viewers, AR and any OpenUSD program. Keeps parts, names, materials and physics.
     Usdz,
+    /// How the model moves, bends and touches, for MuJoCo and whatever else reads its files.
+    Mjcf,
 }
 
 /// One coloured region of a built shape. Its mesh is in `State::meshes` or with the host.
@@ -401,7 +414,8 @@ impl State {
                     color: color.map(Vec::from),
                     finish: part.finish,
                     mode,
-                    is_beside: false,
+                    material: part.made_of.as_ref().and_then(|made_of| made_of.id).map(str::to_owned),
+                    beside: None,
                     source_start: part.span.map(|s| s.0),
                     source_end: part.span.map(|s| s.1),
                 });
@@ -676,12 +690,14 @@ impl Engine {
     }
 
     /// Measure the model as it would be exported and report what looks wrong. Never part of a
-    /// build: it fuses every part, which dragging a slider must not wait for.
+    /// build: it fuses every part, which dragging a slider must not wait for. With a `design` it also says what would
+    /// go wrong when the model is made that way.
     pub fn inspect(
         &self,
         source: String,
         overrides: Vec<ParameterOverride>,
         expected: Option<Expectation>,
+        design: Option<Design>,
     ) -> Result<Inspection, EngineError> {
         let project = self.snapshot(&source);
         on_deep_stack(|| {
@@ -692,7 +708,22 @@ impl Engine {
             let measured =
                 self.planner.kernel(&project.entry)?.measure(&input, inspect::MAXIMUM_TRIANGLES, &self.stop);
             self.planner.trim(self.cache_bytes.saturating_sub(self.lock().trim()));
-            Ok(inspect::inspect(measured?, expected.as_ref()))
+            Ok(inspect::inspect(measured?, expected.as_ref(), design))
+        })
+    }
+
+    /// What each part weighs, and all of them. Like [`Engine::inspect`], never part of a build. It fails when
+    /// some of the model could not be made, since a part that is wrong on screen has no weight worth telling.
+    pub fn weigh(&self, source: String, overrides: Vec<ParameterOverride>) -> Result<Weighing, EngineError> {
+        let project = self.snapshot(&source);
+        on_deep_stack(|| {
+            let files: Arc<dyn Files> = Arc::new(project.files);
+            let planned = self.planner.plan(&project.entry, &overrides, &files, &self.stop)?;
+            let weighing = weigh::weigh(&planned.plan, self.store.as_ref(), &self.stop);
+            // As after a build, or every place that a slider rested at would leave a plan behind.
+            self.planner.end_build();
+            self.planner.trim(self.cache_bytes.saturating_sub(self.lock().trim()));
+            weighing
         })
     }
 
@@ -706,8 +737,10 @@ impl Engine {
         let project = self.snapshot(&source);
         on_deep_stack(|| {
             let files: Arc<dyn Files> = Arc::new(project.files);
-            if format == ExportFormat::Usdz {
-                return usd::package(&self.planner, &files, &project.entry, &overrides, &self.stop);
+            match format {
+                ExportFormat::Usdz => return usd::package(&self.planner, &files, &project.entry, &overrides, &self.stop),
+                ExportFormat::Mjcf => return usd::simulated(&self.planner, &files, &project.entry, &overrides, &self.stop),
+                _ => {}
             }
             let files = Recorder::new(&files);
             let input =

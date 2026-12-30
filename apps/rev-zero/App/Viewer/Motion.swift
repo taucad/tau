@@ -318,18 +318,25 @@ final class Motion {
     }
 
     /// Back to the scene from where a trial had its parts. `nil` when nothing was moved.
-    init?(backTo scene: ModelScene, from places: [simd_float4x4], palette: Renderer.Palette) {
+    init?(backTo scene: ModelScene, from trial: TrialFrame, palette: Renderer.Palette, device: any MTLDevice) {
+        let places = trial.places
         // As long as after a single change.
         glide = glideStart(gap: .max)
         shares = glideShares(glide: glide)
         guard places.count == scene.build.instances.count else { return nil }
         for (index, instance) in scene.build.instances.enumerated() {
             let end = simd_float4x4(columnMajor: instance.transform)
+            if let old = trial.shapes[index], let new = scene.meshes[instance.meshKey],
+               let offsets = device.makeBuffer(length: new.vertices.length / GPUMesh.vertexStride * 36, options: .storageModePrivate) {
+                let bend = Bend(offsets: offsets, passage: nil, edges: nil)
+                bends[index] = bend
+                steps.append(Step(bend: bend, new: new, old: old, earlier: nil, shares: shares))
+            }
             guard places[index] != end else { continue }
             let color = Renderer.color(of: instance, palette: palette)
             paths[index] = GlidePath(from: places[index], before: places[index], seconds: 1, to: end, color: color, endColor: color)
         }
-        guard !paths.isEmpty else { return nil }
+        guard !paths.isEmpty || !bends.isEmpty else { return nil }
     }
 
     /// False once the picture is the scene itself.

@@ -21,6 +21,10 @@ use crate::source::ParameterOverride;
 /// Where the files are that one export needs and the project does not have. No project has a folder of this name.
 const OURS: &str = "#scene";
 const SCENE: &str = "Scene";
+/// Where the live layer is in a project, and the way back up from there. No file of a model can be in it, because no name
+/// of one begins with a dot.
+const LIVE: &str = ".tau/scene";
+const UP: &str = "../../";
 
 pub(crate) struct Exported {
     /// What people call it, also in an error.
@@ -109,19 +113,26 @@ pub(crate) fn package(
         }
     }
     if let [only] = items
-        && only.place.is_none()
-        && only.material.is_none()
+        // Where a sheet stands does not matter to its flat pattern, nor a finish to how a thing moves.
+        && (format == ExportFormat::Dxf
+            || (only.place.is_none() && (only.material.is_none() || format == ExportFormat::Mjcf)))
     {
-        if format == ExportFormat::Usdz {
-            return export::package(planner, files, &only.file, &only.values, stop);
+        match format {
+            ExportFormat::Usdz => return export::package(planner, files, &only.file, &only.values, stop),
+            ExportFormat::Mjcf => return export::simulated(planner, files, &only.file, &only.values, stop),
+            _ => {}
         }
         let files = Recorder::new(files);
         let input = Input { path: &only.file, files: &files, overrides: &only.values, planner };
         return planner.kernel(&only.file)?.export(&input, format, stop);
     }
-    if format == ExportFormat::Step {
-        let reason = "Only a single exact model that has not been moved can be shared as STEP".to_owned();
-        return Err(EngineError::Geometry { reason });
+    let alone = match format {
+        ExportFormat::Step => Some("Only a single exact model that has not been moved can be shared as STEP"),
+        ExportFormat::Mjcf => Some("Only a single model that has not been moved can be shared for MuJoCo"),
+        _ => None,
+    };
+    if let Some(reason) = alone {
+        return Err(EngineError::Geometry { reason: reason.to_owned() });
     }
     if format != ExportFormat::Usdz {
         return export::fused(&whole, format, stop);
@@ -132,7 +143,159 @@ pub(crate) fn package(
     composed(planner, files, &solid, stop)
 }
 
-/// A scene whose items are payloads, as the live scene has them, flattened and with its geometry.
+fn prim_name(index: usize) -> String {
+    format!("Item_{index}")
+}
+
+/// The root of the scene as text: a prim for each item, whose file hangs under it as a payload.
+#[derive(Default)]
+struct Root {
+    prims: String,
+    looks: String,
+}
+
+impl Root {
+    /// `values` are lines for the prim. A picture of its material goes into `folder`, among `ours`.
+    fn item(
+        &mut self,
+        index: usize,
+        item: &Exported,
+        payload: &str,
+        op: Option<&Matrix>,
+        values: &str,
+        folder: &str,
+        ours: &mut BTreeMap<String, Arc<[u8]>>,
+    ) {
+        let (prims, name) = (&mut self.prims, prim_name(index));
+        // Writing to a string cannot fail.
+        let _ = writeln!(prims, "    def Xform \"{name}\" (\n        displayName = {}", quoted(&item.name));
+        if item.material.is_some() {
+            let _ = writeln!(prims, "        prepend apiSchemas = [\"MaterialBindingAPI\"]");
+        }
+        let _ = writeln!(prims, "        prepend payload = @{payload}@\n    )\n    {{");
+        if let Some(op) = op {
+            let _ = writeln!(prims, "        matrix4d xformOp:transform = {}", rows(op));
+            let _ = writeln!(prims, "        uniform token[] xformOpOrder = [\"xformOp:transform\"]");
+        }
+        prims.push_str(values);
+        if let Some(material) = &item.material {
+            let _ = writeln!(
+                prims,
+                "        rel material:binding = </{SCENE}/Looks/Look_{index}> (\n            \
+                 bindMaterialAs = \"strongerThanDescendants\"\n        )"
+            );
+            self.looks.push_str(&described(material, index, folder, ours));
+        }
+        prims.push_str("    }\n");
+    }
+
+    fn text(self) -> String {
+        let Root { mut prims, looks } = self;
+        if !looks.is_empty() {
+            prims = format!("{prims}    def Scope \"Looks\"\n    {{\n{looks}    }}\n");
+        }
+        format!(
+            "#usda 1.0\n(\n    defaultPrim = \"{SCENE}\"\n    metersPerUnit = 0.001\n    upAxis = \"Z\"\n)\n\n\
+             def Xform \"{SCENE}\" (\n    kind = \"assembly\"\n)\n{{\n{prims}}}\n"
+        )
+    }
+}
+
+/// The live layer: the scene as a stage of files that hang together, for other programs and for people who read it. It is
+/// written into the project and never read back. A path in it is relative to where it lies, `folder`, as deep as [`LIVE`].
+pub(crate) fn live(
+    planner: &Planner,
+    files: &Arc<dyn Files>,
+    items: &[Exported],
+) -> Result<BTreeMap<String, Arc<[u8]>>, EngineError> {
+    let (mut ours, mut root) = (BTreeMap::new(), Root::default());
+    for (index, item) in items.iter().enumerate() {
+        let file = format!("{UP}{}", item.file);
+        if !mapper::is_layer(&item.file) {
+            let values = item.values.iter().filter_map(|entry| mapper::declaration(&entry.name, &entry.literal));
+            let values: String = values.map(|line| format!("        {line}\n")).collect();
+            root.item(index, item, &file, item.place.as_ref(), &values, LIVE, &mut ours);
+            continue;
+        }
+        let (name, layer) = (format!("item-{index}.usda"), small(planner, files, item).map_err(of_item(&item.name))?);
+        let op = item.place.map_or(layer.placed, |place| place.then_inside(&layer.space.to_ours));
+        ours.insert(format!("{LIVE}/{name}"), layer.bytes.into());
+        root.item(index, item, &format!("./{name}"), Some(&op), "", LIVE, &mut ours);
+    }
+    ours.insert(format!("{LIVE}/scene.usda"), root.text().into_bytes().into());
+    Ok(ours)
+}
+
+/// How the parts of one item are called in the live layer.
+pub(crate) enum ItemPrims {
+    /// There is no such layer, so they are called as in the item's own file.
+    Own,
+    /// One model is one prim, however many shapes it has.
+    Model(String),
+    /// What is inside `top` of its file is inside `prim`.
+    Assembly { top: String, prim: String },
+    /// Its file cannot be read.
+    Lost,
+}
+
+impl ItemPrims {
+    pub fn of(&self, name: Option<&str>) -> Option<String> {
+        match self {
+            ItemPrims::Own => name.map(str::to_owned),
+            ItemPrims::Model(prim) => Some(prim.clone()),
+            ItemPrims::Assembly { top, prim } => {
+                let rest = name?.strip_prefix(top.as_str()).filter(|rest| rest.is_empty() || rest.starts_with('/'))?;
+                Some(format!("{prim}{rest}"))
+            }
+            ItemPrims::Lost => None,
+        }
+    }
+}
+
+/// `index` counts the items as [`live`] is given them.
+pub(crate) fn prims(planner: &Planner, files: &Arc<dyn Files>, index: usize, file: &str, is_alone: bool) -> ItemPrims {
+    if is_alone {
+        return ItemPrims::Own;
+    }
+    let prim = format!("/{SCENE}/{}", prim_name(index));
+    if !mapper::is_layer(file) {
+        return ItemPrims::Model(prim);
+    }
+    let top = open(file, &Recorder::new(files), &planner.kernels).ok().and_then(|stage| controls::top(&stage));
+    top.map_or(ItemPrims::Lost, |top| ItemPrims::Assembly { top: top.as_str().to_owned(), prim })
+}
+
+/// A layer over the file of an assembly, with the values that its item has for it. A reference inside a file sees only that
+/// file's own layers, so an opinion from outside would not reach a part that is there twice.
+fn small(planner: &Planner, files: &Arc<dyn Files>, item: &Exported) -> Result<ItemLayer, EngineError> {
+    let stage = open(&item.file, &Recorder::new(files), &planner.kernels)?;
+    let space = Space::of(&stage)?;
+    let top = controls::top(&stage).ok_or_else(|| failed("there is nothing in it"))?;
+    let units = openusd_schemas::geom::stage_meters_per_unit(&stage).map_err(failed)?;
+    let axis = match openusd_schemas::geom::stage_up_axis(&stage).map_err(failed)? {
+        openusd_schemas::geom::UpAxis::Z => "Z",
+        _ => "Y",
+    };
+    let text = format!(
+        "#usda 1.0\n(\n    defaultPrim = \"{}\"\n    metersPerUnit = {units}\n    upAxis = \"{axis}\"\n    \
+         subLayers = [@{UP}{}@]\n)\n",
+        top.name().unwrap_or_default(),
+        item.file,
+    );
+    let entry = format!("{LIVE}/item.usda");
+    let ours = BTreeMap::from([(entry.clone(), text.into_bytes().into())]);
+    let with = Arc::new(With { files: Arc::clone(files), ours }) as Arc<dyn Files>;
+    // What is set by hand is written into the layer in front, which is this one.
+    let (stage, _) = open_set(&entry, &Recorder::new(&with), &planner.kernels, &item.values)?;
+    let world = openusd_schemas::geom::XformCache::default()
+        .local_to_world_transform(&stage.prim(top).map_err(failed)?)
+        .map_err(failed)?;
+    let placed = space.to_ours.then_inside(&super::matrix(world));
+    let bytes = stage.root_layer().export_to_string().map_err(failed)?.into_bytes();
+    Ok(ItemLayer { bytes, space, placed })
+}
+
+/// A scene whose items are payloads, as the live layer has them, flattened and with its geometry.
 fn composed(
     planner: &Planner,
     files: &Arc<dyn Files>,
@@ -141,7 +304,7 @@ fn composed(
 ) -> Result<Vec<u8>, EngineError> {
     let mut ours = BTreeMap::new();
     let mut spaces = Spaces { all: Matrix::IDENTITY, items: Vec::new() };
-    let (mut prims, mut looks) = (String::new(), String::new());
+    let mut root = Root::default();
     for (index, (item, drawn)) in items.iter().enumerate() {
         stop.check()?;
         let (payload, op, from_ours, values) = if mapper::is_layer(&item.file) {
@@ -157,36 +320,11 @@ fn composed(
             let op = item.place.unwrap_or(Matrix::IDENTITY);
             (item.file.clone(), op, Matrix::IDENTITY, Some(item.values.clone()))
         };
-        let name = format!("Item_{index}");
-        let prim = openusd::sdf::Path::new(&format!("/{SCENE}/{name}")).map_err(failed)?;
-        let covered = item.material.is_some();
-        spaces.items.push(ItemPrim { prim, from_ours, values, covered });
-
-        // Writing to a string cannot fail.
-        let _ = writeln!(prims, "    def Xform \"{name}\" (\n        displayName = {}", quoted(&item.name));
-        if covered {
-            let _ = writeln!(prims, "        prepend apiSchemas = [\"MaterialBindingAPI\"]");
-        }
-        let _ = writeln!(prims, "        prepend payload = @/{payload}@\n    )\n    {{");
-        let _ = writeln!(prims, "        matrix4d xformOp:transform = {}", rows(&op));
-        let _ = writeln!(prims, "        uniform token[] xformOpOrder = [\"xformOp:transform\"]");
-        if let Some(material) = &item.material {
-            let _ = writeln!(
-                prims,
-                "        rel material:binding = </{SCENE}/Looks/Look_{index}> (\n            \
-                 bindMaterialAs = \"strongerThanDescendants\"\n        )"
-            );
-            looks.push_str(&described(material, index, &mut ours));
-        }
-        prims.push_str("    }\n");
+        let prim = openusd::sdf::Path::new(&format!("/{SCENE}/{}", prim_name(index))).map_err(failed)?;
+        spaces.items.push(ItemPrim { prim, from_ours, values, covered: item.material.is_some() });
+        root.item(index, item, &format!("/{payload}"), Some(&op), "", OURS, &mut ours);
     }
-    if !looks.is_empty() {
-        prims = format!("{prims}    def Scope \"Looks\"\n    {{\n{looks}    }}\n");
-    }
-    let text = format!(
-        "#usda 1.0\n(\n    defaultPrim = \"{SCENE}\"\n    metersPerUnit = 0.001\n    upAxis = \"Z\"\n)\n\n\
-         def Xform \"{SCENE}\" (\n    kind = \"assembly\"\n)\n{{\n{prims}}}\n"
-    );
+    let text = root.text();
     let entry = format!("{OURS}/scene.usda");
     ours.insert(entry.clone(), text.into_bytes().into());
     let files = Recorder::new(&(Arc::new(With { files: Arc::clone(files), ours }) as Arc<dyn Files>));
@@ -279,7 +417,7 @@ fn rows(matrix: &Matrix) -> String {
     format!("( {}, {}, {}, {} )", row(0), row(1), row(2), row(3))
 }
 
-fn described(material: &Material, index: usize, ours: &mut BTreeMap<String, Arc<[u8]>>) -> String {
+fn described(material: &Material, index: usize, folder: &str, ours: &mut BTreeMap<String, Arc<[u8]>>) -> String {
     let [r, g, b] = look::light([material.color[0] as f32, material.color[1] as f32, material.color[2] as f32, 1.0]);
     let at = format!("/{SCENE}/Looks/Look_{index}");
     let mut out = format!(
@@ -296,15 +434,15 @@ fn described(material: &Material, index: usize, ours: &mut BTreeMap<String, Arc<
         return out;
     };
     let ending = if picture.bytes.starts_with(b"\x89PNG") { "png" } else { "jpg" };
-    let file = format!("{OURS}/picture-{index}.{ending}");
-    ours.insert(file.clone(), Arc::clone(&picture.bytes));
+    let name = format!("picture-{index}.{ending}");
+    ours.insert(format!("{folder}/{name}"), Arc::clone(&picture.bytes));
     let _ = write!(
         out,
         "                color3f inputs:diffuseColor.connect = <{at}/Picture.outputs:rgb>\n                \
          token outputs:surface\n            }}\n            \
          def Shader \"Picture\"\n            {{\n                \
          uniform token info:id = \"UsdUVTexture\"\n                \
-         asset inputs:file = @/{file}@\n                \
+         asset inputs:file = @./{name}@\n                \
          float4 inputs:scale = ({r}, {g}, {b}, 1)\n                \
          token inputs:wrapS = \"repeat\"\n                token inputs:wrapT = \"repeat\"\n                \
          float2 inputs:st.connect = <{at}/Placed.outputs:result>\n                \

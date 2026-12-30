@@ -21,18 +21,19 @@ use openusd::vt::{Dictionary, Value};
 use openusd_schemas::geom::XformCache;
 
 use super::mapper::{self, PARAMETERS, SOURCE};
-use super::{Space, failed, joints, look, open_set};
+use super::{Space, failed, joints, look, open_set, stuff};
 use crate::engine::{EngineError, ExportFormat};
 use crate::inspect::{Clash, Measured, MeasuredPart, Place, Point, Surface};
-use crate::kernel::{Part, Plan, Region, ShapeKey, Stop, no_exact_surfaces};
-use crate::materials;
+use crate::kernel::{Part, Plan, Region, Shape, ShapeKey, Stop, no_exact_surfaces, no_flat_pattern};
 use crate::matrix::Matrix;
 use crate::memo::{Memo, Steps};
 use crate::mesh::PartMesh;
 use crate::parts::DisplayMode;
 use crate::reads::{Digest, Files, Planner, Recorder};
+use crate::solids::Solids;
 use crate::source::ParameterOverride;
-use crate::world::names;
+use crate::store::{Kind, Store};
+use crate::world::{PIECES_BUDGET, fit, mjcf_file, names};
 
 /// The assembly written around a model that is not one.
 const WRAPPER: &str = "#export.usda";
@@ -95,6 +96,8 @@ struct Writer<'a> {
     pictured: HashSet<Path>,
     /// The colour each prim has from its author, from a material or without one.
     colors: HashMap<Path, [f32; 4]>,
+    /// What a cube of the unit of length weighs, for each prim that stands for a model and says what it is made of.
+    densities: HashMap<Path, f64>,
     bodies: BTreeMap<Path, Body>,
 }
 
@@ -128,6 +131,22 @@ pub(crate) fn package(
         joints::pose(&stage)?;
     }
     write(planner, files, &stage, Spaces::one(Space::of(&stage)?.from_ours), stop)
+}
+
+/// The model as a file for MuJoCo, with its hollow parts hollow. What is left out is said at the top of it.
+pub(crate) fn simulated(
+    planner: &Planner,
+    files: &Arc<dyn Files>,
+    entry: &str,
+    overrides: &[ParameterOverride],
+    stop: &Stop,
+) -> Result<Vec<u8>, EngineError> {
+    let (mut world, mut problems) = super::world(planner, files, entry, overrides, stop)?;
+    stop.check()?;
+    problems.extend(fit(&mut world, &Solids::new(PIECES_BUDGET)));
+    // Two dashes in a row would end a comment.
+    let said = problems.iter().map(|problem| format!("<!-- {} -->\n", problem.replace('-', "\u{2010}")));
+    Ok((said.collect::<String>() + &mjcf_file(&world)).into_bytes())
 }
 
 /// Where geometry in millimetres with Z up goes in the units of the file around it. A scene has files that measure
@@ -170,6 +189,7 @@ pub(super) fn write(
     stop: &Stop,
 ) -> Result<Vec<u8>, EngineError> {
     let (mut places, mut pictured, mut colors) = (HashMap::new(), HashSet::new(), HashMap::new());
+    let mut densities = HashMap::new();
     let mut known = XformCache::default();
     for prim in stage.prim("/").map_err(failed)?.filtered_descendants(PrimPredicate::DEFAULT).map_err(failed)? {
         let prim = prim.map_err(failed)?;
@@ -179,6 +199,13 @@ pub(super) fn write(
         }
         if let Some(color) = look.color {
             colors.insert(prim.path().clone(), color);
+        }
+        if super::source_of(&prim.attribute(SOURCE)).is_some() {
+            let cube = spaces.from_ours(prim.path()).determinant().abs().recip();
+            let unit = stuff::density_unit(stage, cube).map_err(failed)?;
+            if let Some(made_of) = stuff::of(&prim, unit).map_err(failed)? {
+                densities.insert(prim.path().clone(), made_of.density * unit);
+            }
         }
         places.insert(prim.path().clone(), known.local_to_world_transform(&prim).map_err(failed)?);
     }
@@ -200,6 +227,7 @@ pub(super) fn write(
         places,
         pictured,
         colors,
+        densities,
         bodies: BTreeMap::new(),
     };
     writer.fill()?;
@@ -526,7 +554,7 @@ impl Writer<'_> {
             }
         }
         if let Some(body) = body {
-            let mass = self.density(prim).map(|density| density * volume);
+            let mass = self.densities.get(prim).map(|density| density * volume);
             if let Some(known) = self.bodies.get_mut(&body) {
                 known.mass = known.mass.zip(mass).map(|(known, mass)| known + mass);
             }
@@ -590,34 +618,6 @@ impl Writer<'_> {
                 && !path.name().is_some_and(|name| name.starts_with(COLLIDER))
                 && self.applies(path, "PhysicsCollisionAPI")
         })
-    }
-
-    /// What the material of a prim says it weighs, in the assembly's own units.
-    fn density(&self, prim: &Path) -> Option<f64> {
-        let mut at = Some(prim.clone());
-        while let Some(path) = at {
-            for name in ["material:binding:physics", "material:binding"] {
-                let binding = path.append_property(name).ok()?;
-                if let Some(Value::PathListOp(targets)) = self.data.spec(&binding).and_then(|spec| spec.get("targetPaths")) {
-                    let material = targets.explicit_items().first().or(targets.prepended_items().first())?;
-                    let value = |name: &str| {
-                        let path = material.append_property(name).ok()?;
-                        self.data.spec(&path)?.get("default").cloned()
-                    };
-                    return match (value("physics:density"), value(materials::usd::ID)) {
-                        (Some(Value::Float(density)), _) if density > 0.0 => Some(f64::from(density)),
-                        // The table has it for a cubic metre.
-                        (_, Some(Value::String(id))) => {
-                            let cubic_millimetre = self.spaces.from_ours(prim).determinant().abs();
-                            materials::material(&id).map(|known| known.density * 1e-9 / cubic_millimetre)
-                        }
-                        _ => None,
-                    };
-                }
-            }
-            at = path.parent();
-        }
-        None
     }
 
     /// Put one piece inside the box of its body, and give it a box of its own unless the author made colliders.
@@ -867,16 +867,25 @@ pub(super) fn whole(regions: &[Region]) -> Mesh {
 
 /// The surfaces of the parts, each shape built once.
 #[derive(Default)]
-struct Placed(HashMap<ShapeKey, (Vec<Mesh>, Vec<String>)>);
+pub(crate) struct Placed<'a> {
+    known: HashMap<ShapeKey, (Vec<Mesh>, Vec<String>)>,
+    store: Option<&'a Store>,
+}
 
-impl Placed {
+impl<'a> Placed<'a> {
+    /// Shapes that an earlier build left on disk are taken from there.
+    pub fn from(store: Option<&'a Store>) -> Self {
+        Self { known: HashMap::new(), store }
+    }
+
     /// A part where it stands, and what went wrong in making it.
-    fn part(&mut self, part: &Part, stop: &Stop) -> Result<(Mesh, &[String]), EngineError> {
-        let (meshes, errors) = match self.0.entry(part.recipe.key()) {
+    pub fn part(&mut self, part: &Part, stop: &Stop) -> Result<(Mesh, &[String]), EngineError> {
+        let (meshes, errors) = match self.known.entry(part.recipe.key()) {
             Entry::Occupied(known) => known.into_mut(),
             Entry::Vacant(place) => {
                 stop.check()?;
-                let shape = part.recipe.build(stop)?;
+                let kept = self.store.and_then(|store| store.read(Kind::Shape, part.recipe.key(), Shape::decode));
+                let shape = kept.map_or_else(|| part.recipe.build(stop), Ok)?;
                 let regions = shape.regions.iter().filter(|region| is_solid(region));
                 place.insert((regions.map(|region| solid(&region.mesh)).collect(), shape.errors))
             }
@@ -921,7 +930,8 @@ pub(crate) fn fused(plan: &Plan, format: ExportFormat, stop: &Stop) -> Result<Ve
         ExportFormat::ThreeMf => Ok(whole.to_3mf()),
         ExportFormat::Obj => Ok(whole.to_obj().into_bytes()),
         ExportFormat::Step => Err(no_exact_surfaces()),
-        ExportFormat::Usdz => Err(failed("it is packaged another way")),
+        ExportFormat::Dxf => Err(no_flat_pattern()),
+        ExportFormat::Usdz | ExportFormat::Mjcf => Err(failed("it is packaged another way")),
     }
 }
 
@@ -961,7 +971,7 @@ pub(crate) fn measured(plan: &Plan, most: usize, stop: &Stop) -> Result<Measured
         });
         let start = whole.verts.len();
         let own = Some(start..start + mesh.verts.len());
-        measured.parts.push(MeasuredPart { place, points: mesh.verts.clone(), own });
+        measured.parts.push(MeasuredPart { place, points: mesh.verts.clone(), own, tris: None });
         append(&mut whole, mesh.clone());
         solids.push(mesh);
     }

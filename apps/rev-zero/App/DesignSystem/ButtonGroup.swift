@@ -8,7 +8,7 @@ struct ButtonGroup<Buttons: View>: View {
 
     var body: some View {
         HStack(spacing: 0) { buttons }
-            .glassEffect(.regular.interactive(), in: .capsule) // NATIVE: Liquid Glass
+            .glass(.regular.interactive(), in: .capsule)
     }
 }
 
@@ -44,5 +44,6 @@ struct GroupButton: View {
         .accessibilityLabel(title)
         .accessibilityAddTraits(isOn ? .isSelected : [])
         .accessibilityShowsLargeContentViewer { Label(title, systemImage: symbol) }
+        .help(title)
     }
 }

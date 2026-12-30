@@ -16,7 +16,7 @@ struct AccountPage: View {
                     // Tau's own page confirms the deletion and says what goes with it.
                     Link("Delete account", destination: Self.deletion)
                 } footer: {
-                    Text("Opens Tau’s website, which asks once more. Your projects stay on this device.")
+                    Text("Opens Tau’s website, which asks once more. Your projects stay on this device.").footnote()
                 }
             } else {
                 Section {
@@ -57,7 +57,12 @@ struct AssistantPage: View {
                 .buttonStyle(.plain)
                 Picker("Kernel for new models", selection: $app.kernel) { ForEach(Kernel.allCases) { Text($0.title).tag($0) } }
             } footer: {
-                Text("\(app.kernel.detail). A project keeps the kernel it is made with.")
+                Text("\(app.kernel.detail). A project keeps the kernel it is made with.").footnote()
+            }
+            Section {
+                Picker("Design for", selection: $app.usualDesign) { ForEach(DesignGoal.allCases) { Text($0.title).tag($0) } }
+            } footer: {
+                Text("\(app.usualDesign.detail). A project can have its own.").footnote()
             }
             Section {
                 NavigationLink {
@@ -66,18 +71,29 @@ struct AssistantPage: View {
                     LabeledContent("Team") { Text(app.usualTeam.title) }
                 }
             } footer: {
-                Text("\(app.usualTeam.detail).")
+                Text("\(app.usualTeam.detail).").footnote()
+            }
+            Section {
+                Toggle("Variants", isOn: $app.usualVariants).tint(Theme.switchOn)
+            } footer: {
+                Text(variantsDetail(app.usualVariants)).footnote()
             }
             Section {
                 InstructionsField(hint: "For example: my printer has a 0.4 mm nozzle, and I use M3 screws", words: app.instructions) { app.instructions = $0 }
             } header: {
                 Text("Instructions for every project")
             } footer: {
-                Text("The assistant reads them with every request.")
+                Text("The assistant reads them with every request.").footnote()
             }
         }
         .sheet(isPresented: $isChoosing) { ModelChooser(project: nil) { isChoosing = false }.environment(app) } // NATIVE
     }
+}
+
+/// What the choice about variants means, in the settings and in a project's.
+func variantsDetail(_ isOn: Bool) -> String {
+    isOn ? "When you ask for several versions, or say yes to an offer, the assistant makes each beside your model. You compare them and keep one."
+        : "The assistant works on one model and makes no versions beside it. Those you have stay, to compare and to keep."
 }
 
 /// Words the assistant keeps in mind. They are saved while they are typed.
@@ -142,18 +158,18 @@ struct NotificationsPage: View {
             Section {
                 Toggle("Tell me while I am away", isOn: $notices.isOn).tint(Theme.switchOn)
             } footer: {
-                Text("When the work in a project is done, when it stands still, and when a question waits for you. They are made on this \(ThisDevice.name) and go nowhere else.")
+                Text("When the work in a project is done, when it stands still, and when a question waits for you. They are made on this \(ThisDevice.name) and go nowhere else.").footnote()
             }
             if notices.isOn {
                 switch notices.reach {
                 case .full: EmptyView()
                 case .quiet, .unknown:
                     Section { Button("Show them on the Lock Screen") { Task { await notices.askForMore() } } } footer: {
-                        Text("Now they come without a sound and wait in Notification Center.")
+                        Text("Now they come without a sound and wait in Notification Center.").footnote()
                     }
                 case .none:
-                    Section { Button("Open Settings") { if let settings = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(settings) } } } footer: {
-                        Text("Notifications from Rev0 are off in the settings of this \(ThisDevice.name).")
+                    Section { Button("Open Settings") { if let settings = URL(string: Host.notificationSettings) { openURL(settings) } } } footer: {
+                        Text("Notifications from Rev0 are off in the settings of this \(ThisDevice.name).").footnote()
                     }
                 }
             }
@@ -211,7 +227,7 @@ struct AboutPage: View {
                 LabeledContent("Assistant", value: "\(app.content.pack.version)")
                 if TauService.current == .staging { LabeledContent("Service", value: "Tau staging") }
             } footer: {
-                Text("The assistant updates by itself.")
+                Text("The assistant updates by itself.").footnote()
             }
             if let mail = Self.mail(subject: "Rev0 \(Self.version)", body: "") {
                 Section {
@@ -220,7 +236,7 @@ struct AboutPage: View {
                         Link("Report an answer", destination: report)
                     }
                 } footer: {
-                    Text("Both write to \(Self.address). Hold an answer in the conversation to report it with its words filled in.")
+                    Text("Both write to \(Self.address). \(ThisDevice.hold) an answer in the conversation to report it with its words filled in.").footnote()
                 }
             }
             Section { NavigationLink("Licences") { LicencesScreen() } }

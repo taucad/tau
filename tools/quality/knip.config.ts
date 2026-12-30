@@ -13,8 +13,8 @@ const config: KnipConfig = {
   // fields into `dist/`, so a built tree reports every emitted file and export
   // as unused (~970 phantom issues locally). CI checks out fresh and never
   // builds before the knip job, so this only ever bit local runs.
-  // `apps/rev-zero/content` holds models the app opens at run time; nothing here imports them. The Rust core reads the
-  // scripts below `apps/rev-zero/core` the same way.
+  // `apps/rev-zero/content` holds models the app opens at run time, and `core/workshop` files those import; nothing here
+  // imports them. The Rust core reads the scripts below `apps/rev-zero/core` the same way.
   ignore: [
     '**/dist/**',
     '**/build/**',
@@ -24,6 +24,7 @@ const config: KnipConfig = {
     'apps/rev-zero/content/**',
     'apps/rev-zero/core/examples/**',
     'apps/rev-zero/core/replicad/js/{ask,study}.ts',
+    'apps/rev-zero/core/workshop/**',
   ],
 
   rules: {
@@ -141,6 +142,7 @@ const config: KnipConfig = {
         'apps/desktop-e2e/scripts/run-completed-artifact.mts',
         'apps/react-e2e/scripts/benchmark-bundler-products.mts',
         'apps/ui-e2e/scripts/verify-safari-remote-host.mts',
+        'apps/rev-zero/mathlib/audit.ts',
         // `benchmark-bundler-products.mts` builds with this file as Vite's `configFile`.
         'apps/react-e2e/vite.bundler-products.config.ts',
         // `global-setup.ts` boots it for snapshot runs; `browser-command.ts` and

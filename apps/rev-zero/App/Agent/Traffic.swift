@@ -5,7 +5,7 @@ import RevZeroCore
 ///
 /// Sessions stand below the one that started them. Those that were started have their names on an arc over the answer
 /// that tells of them, with those the answer rests on, each session only once. Everything else that passed is summed up in a line.
-/// The core has the table (`passed_place`).
+/// The core says which is which (`traffic`).
 struct Traffic {
     /// Came from sessions below, each once.
     var from: [Passed] = []
@@ -18,43 +18,26 @@ struct Traffic {
 }
 
 extension Team {
-    /// `id` is the session whose conversation it is, `0` the project's own.
-    func traffic(_ passed: [Passed]?, of id: UInt32) -> Traffic {
-        var traffic = Traffic()
-        for item in passed ?? [] {
-            let isSame: (Passed) -> Bool = { [self] in number($0.other) == number(item.other) }
-            switch passedPlace(kind: item.kind.inCore, isSent: item.isSent, isBelow: isBelow(item, id)) {
-            case .started: if !traffic.started.contains(where: isSame) { traffic.started.append(item) }
-            case .source: if !traffic.from.contains(where: isSame) { traffic.from.append(item) }
-            case .summed: traffic.beside.append(item)
-            }
-        }
-        let started = Set(traffic.started.map { number($0.other) })
-        traffic.from.removeAll { started.contains(number($0.other)) }
-        return traffic
+    /// `id` is the session whose conversation it is, `0` the project's own. `words` is an answer that says something, and
+    /// `earlier` came in before it, when nothing was said about that.
+    func traffic(_ passed: [Passed]?, of id: UInt32, saying words: String? = nil, after earlier: [Passed] = []) -> Traffic {
+        let passed = passed ?? []
+        let answer = words.map { AnswerFact(words: $0, earlier: earlier.map(\.fact)) }
+        let places = RevZeroCore.traffic(passed: passed.map(\.fact), sessions: facts, of: id, answer: answer)
+        return Traffic(
+            from: places.from.compactMap { source in
+                switch source {
+                case .passed(let place): passed[Int(place)]
+                case .earlier(let place): earlier[Int(place)]
+                case .named(let number): member(number).map { Passed(kind: .report, isSent: false, other: $0.id, title: $0.title, at: nil) }
+                }
+            },
+            started: places.started.map { passed[Int($0)] }, beside: places.beside.map { passed[Int($0)] }
+        )
     }
 
-    /// The same for an answer that says something. It rests on what came in for it, also `earlier`, when nothing was said
-    /// about that, and on the sessions it names. They all stand over it together, with those it started, which
-    /// are named. One that only names those it has just written to rests on nothing yet.
-    func traffic(_ passed: [Passed]?, of id: UInt32, saying words: String, after earlier: [Passed]) -> Traffic {
-        var traffic = traffic(passed, of: id)
-        let heard = traffic.from + self.traffic(earlier.filter { !$0.isSent }, of: id).from
-        let above = once(heard + named(in: words, of: id, isReport: !heard.isEmpty))
-        let sent = Set((passed ?? []).filter(\.isSent).map { number($0.other) })
-        guard !heard.isEmpty || above.contains(where: { !sent.contains(number($0.other)) }) else { return traffic }
-        let started = Set(traffic.started.map { number($0.other) })
-        traffic.from = above.filter { !started.contains(number($0.other)) }
-        return traffic
-    }
-
-    /// The sessions below that an answer names with a link. A model may forget the links, so in the answer to a report
-    /// their titles count too.
-    private func named(in words: String, of id: UInt32, isReport: Bool) -> [Passed] {
-        let links = words.utf8.contains(UInt8(ascii: "#")) ? words.matches(of: /\]\(#(\d+)\)/).compactMap { UInt32($0.output.1) } : []
-        let found = links.isEmpty && isReport ? members.filter { words.hasWords($0.title) } : links.compactMap { session(numbered: $0) }
-        return found.map { Passed(kind: .report, isSent: false, other: $0.id, title: $0.title, at: nil) }.filter { isBelow($0, id) }
-    }
+    /// What the core needs to know of the sessions, to tell what passed between them.
+    var facts: [SessionFact] { members.map { SessionFact(number: $0.id, former: $0.former, starter: $0.starter, title: $0.title) } }
 
     /// What came in for each answer before it, since the last time something was said. What came in after the last answer is
     /// under `TalkPart.live`.
@@ -69,10 +52,7 @@ extension Team {
     }
 
     /// Each session once, by the first thing that passed.
-    func once(_ passed: [Passed]) -> [Passed] {
-        var seen: Set<UInt32> = []
-        return passed.filter { seen.insert(number($0.other)).inserted }
-    }
+    func once(_ passed: [Passed]) -> [Passed] { passedOnce(passed: passed.map(\.fact), sessions: facts).map { passed[Int($0)] } }
 
     /// What is written down in a session as said to it by another one.
     func passed(_ entry: ChatEntry, isTask: Bool) -> Passed? {
@@ -100,15 +80,9 @@ extension Team {
 
     /// The number it has now.
     private func number(_ id: UInt32) -> UInt32 { session(numbered: id)?.id ?? id }
-
-    private func isBelow(_ item: Passed, _ id: UInt32) -> Bool {
-        guard item.other != 0 else { return false }
-        // Everything is below the project's own conversation, also what is gone.
-        return id == 0 || session(numbered: item.other)?.starter == id
-    }
 }
 
-private extension Passed.Kind {
+private nonisolated extension Passed.Kind {
     var inCore: PassedKind {
         switch self {
         case .task: .task
@@ -122,15 +96,11 @@ private extension Passed.Kind {
     }
 }
 
+nonisolated extension Passed {
+    var fact: PassedFact { PassedFact(kind: kind.inCore, isSent: isSent, other: other, title: title) }
+}
+
 nonisolated extension String {
     /// The assistant names a session as a link to its number, `[Lid](#3)`. Where nothing can be tapped, its name is left.
-    var withoutSessionLinks: String { replacing(/\[([^\]]+)\]\(#\d+\)/) { String($0.output.1) } }
-
-    /// Whether `title` stands in it as words of its own, written the same way.
-    fileprivate func hasWords(_ title: String) -> Bool {
-        !title.isEmpty && ranges(of: title).contains { place in
-            let (before, after) = (self[..<place.lowerBound].last, self[place.upperBound...].first)
-            return ![before, after].contains { $0?.isLetter == true || $0?.isNumber == true }
-        }
-    }
+    var withoutSessionLinks: String { RevZeroCore.withoutSessionLinks(words: self) }
 }

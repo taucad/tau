@@ -62,6 +62,9 @@ final class VersionKeeper {
     @ObservationIgnored private var seals: String?
     @ObservationIgnored private var sealing: Task<Void, Never>?
     @ObservationIgnored private var sendingSeals: Task<Void, Never>?
+    /// How many wait for a version to show to others. The assistant can ask for one in the middle of its work, when nothing
+    /// is recorded by itself. Nothing is brought in for it.
+    @ObservationIgnored private var askers = 0
     /// Saves on their way to the disk.
     @ObservationIgnored private var saves = 0
     /// While files of another version are written and shown. A save then would undo them.
@@ -153,10 +156,23 @@ final class VersionKeeper {
 
     /// What a link calls the project as it is now, once every change is sent. `nil` when some are not.
     func linkName() async -> String? {
+        guard let versions = await sent() else { return nil }
+        return try? await store.linkName(versions)
+    }
+
+    /// The version in Tau Cloud that has the project as it is now, once every change is sent. `nil` when some are not.
+    func cloudVersion() async -> String? {
+        askers += 1
+        defer { askers -= 1 }
+        guard let versions = await sent() else { return nil }
+        return try? await store.cloudVersion(versions)
+    }
+
+    /// Send what there is to send. `nil` while something newer is not saved.
+    private func sent() async -> Versions? {
         await record()
         await run(sends: true)
-        guard edits == saved, let versions else { return nil }
-        return try? await store.linkName(versions)
+        return edits == saved ? versions : nil
     }
 
     /// Bring in what others changed in a repository elsewhere. Every device of the person hears of it like of any version.
@@ -221,8 +237,10 @@ final class VersionKeeper {
     /// Do the next thing. Returns whether there may be another.
     private func step(sends: Bool) async throws -> Bool {
         guard let work, let versions else { return false }
-        switch work.after(event: isBusy() ? .busyBegan : .busyEnded) {
+        let isBusy = isBusy()
+        switch work.after(event: isBusy && askers == 0 ? .busyBegan : .busyEnded) {
         case .nothing: return false
+        case .noteTarget where isBusy, .writeFiles where isBusy: return false
         case .record:
             let edit = edits
             if try await store.record(in: versions, by: author(), signing: signer(), answering: answered) { recorded() }
@@ -298,6 +316,8 @@ final class VersionKeeper {
             case .notAllowed(let words): pause(.notAllowed(words))
             case .unknown: pause(.apart)
             case .deleted: await wasDeleted()
+            // Only said of what is shown to others.
+            case .refused: tryAgain(after: .seconds(30))
             // No connection, or an answer that makes no sense.
             case nil:
                 log.notice("Not exchanged: \(error, privacy: .public)")
@@ -560,6 +580,8 @@ extension ProjectStore {
     /// `nil` as well while something is in the files that no version has.
     func linkName(_ versions: Versions) throws -> String? { try hasChanges(versions) ? nil : versions.linkName() }
 
+    func cloudVersion(_ versions: Versions) throws -> String? { try hasChanges(versions) ? nil : versions.cloudVersion() }
+
     /// The project and its files as they are on the disk.
     func again(_ id: UUID) throws -> (Project, [ProjectFile]) {
         let project = try ProjectParts.read(folder(id))
@@ -589,12 +611,12 @@ extension ProjectStore {
 
     private func arrive(_ project: CloudProject, _ versions: Versions, of account: String) throws -> Project {
         let folder = folder(project.here)
-        // Nothing of its own is here yet, so it becomes the cloud's newest.
-        if try versions.isBehind() { try versions.note(merge: nil) }
-        _ = try versions.land()
-        guard let manifest = (try? Data(contentsOf: folder.appending(path: ProjectParts.manifest))).flatMap({ readManifest(bytes: $0) }) else { throw DownloadError.notForRev0 }
-        var record = Project(name: manifest.name, entry: manifest.start)
-        guard record.isAssembly || record.isExact || record.hasOutline else { throw DownloadError.notForRev0 }
+        // The core writes the files before it says anything about them.
+        var record: Project
+        switch try versions.arrive() {
+        case .opens(let name, let start): record = Project(name: name, entry: start)
+        case .refused(let file, let fault): throw DownloadError.refused(file, fault)
+        }
         record.id = project.here
         (record.createdAt, record.updatedAt) = (project.changed, project.changed)
         (record.cloudAccount, record.cloudProject) = (account, project.id)
@@ -606,12 +628,14 @@ extension ProjectStore {
 }
 
 nonisolated enum DownloadError: LocalizedError {
-    case empty, notForRev0
+    case empty, refused(String, ArrivalFault)
 
     var errorDescription: String? {
         switch self {
         case .empty: "Nothing of this project has been sent yet. Open it once on the device it was made on."
-        case .notForRev0: "This project is of a kind that Rev0 cannot open yet. You can open it on tau.new."
+        case .refused(let file, .foreign): "This project now starts in “\(file)”, which is not a model that Rev0 can open. You can choose another start on tau.new."
+        case .refused(let file, .missing): "This project was sent without a file that it needs: \(file)."
+        case .refused(let file, .unreadable): "A file of this project cannot be read: \(file)."
         }
     }
 }

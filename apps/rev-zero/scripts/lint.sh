@@ -31,7 +31,7 @@ forbid '(^|[^A-Za-z])print\(|NSLog' 'Use Logger.' "${swift[@]}"
 forbid 'import (XCTest|Testing)' 'No unit tests: prove the rule in core/proofs (AGENTS.md).' "${swift[@]}"
 forbid '#\[(cfg\(test\)|test)\]' 'No unit tests: prove the rule in core/proofs (AGENTS.md).' "${rust[@]}" core/proofs/src
 forbid '\.unwrap\(\)|\.expect\(|panic!|todo!' 'The core returns errors; it does not panic.' "${rust[@]}"
-forbid 'v1/llm|SealedRequest\(' 'Every conversation goes out through Gateway.reply, which puts it right first (App/Agent/SealedRequest.swift).' "${swift[@]}" --exclude=Gateway.swift --exclude=SealedRequest.swift
+forbid 'v1/llm|sealRequest\(' 'Every conversation goes out through Gateway.reply, where the core puts it right first (core/src/sealing.rs).' "${swift[@]}" --exclude=Gateway.swift
 forbid 'content": \.array\((answer|reply)\.content' 'An answer goes into the conversation as Reply.message, which says what it was made under.' "${swift[@]}"
 forbid 'import (WebKit|JavaScriptCore)' 'Native only: no web view and no JavaScript.' "${swift[@]}"
 forbid '[^A-Za-z]Button\(.*systemImage: "xmark"|RoundButton\(.*symbol: "xmark"|placement: \.(confirmationAction|cancellationAction)' 'The way out of a sheet or panel is at its top left: use .closes or PanelHeader (App/DesignSystem/Closing.swift).' "${swift[@]}"
@@ -40,6 +40,10 @@ forbid '(document|document\?)\.project\.' 'Every step of a slider changes the pr
 forbid 'in: [a-z.]*document\?\.project\)' 'Views ask this too, and would follow every step of a slider: take document.about.' "${swift[@]}"
 forbid 'quietLine\(\)|ActivityRow\(|LiveWork\(' 'A line of the app between messages is a TalkPart with a TalkLine, and line_form in the core says whether it may have words (DESIGN.md, Marks and lines of sessions).' "${swift[@]}" --exclude=Talk.swift --exclude=TrafficViews.swift --exclude=WorkViews.swift --exclude=ConversationPanel.swift --exclude=Sessions.swift
 forbid 'Rev[ ]Zero' 'The name is written Rev0.' App content project.yml docs README.md AGENTS.md
+
+# What the system lifts to open a menu is cut to a picture, and glass in that loses its edge (D579).
+forbid 'glassEffect\(|GlassEffectContainer|buttonStyle\(\.glass|GlassButtonStyle' 'Glass is drawn with .glass(in:), which keeps it out of what a menu lifts (App/DesignSystem/Lifted.swift).' "${swift[@]}" --exclude=Lifted.swift
+forbid '(^|[^A-Za-z.])Menu *(\{|\(content|$)|\.contextMenu *(\{|\()|configuration\.label.*\.glass\(' 'A menu opens from a MenuButton or .holdMenu, whose face is lifted without glass (App/DesignSystem/Lifted.swift).' "${swift[@]}" --exclude=Lifted.swift
 
 # A text says what it is for, and the core picks its size, weight and colour.
 styled=()
@@ -60,6 +64,69 @@ for pair in Canvas:Canvas Card:Card Person:PersonBubble Assistant:AssistantBubbl
     failed=1
   fi
 done
+
+# Every decision is made in the core (D300). A file that draws nothing and speaks to no service of the system can only
+# decide something, so there is no new one. scripts/logic.txt names those from before; it only gets shorter.
+shell='^import (struct |class |enum |func )?(SwiftUI|UIKit|AppKit|QuartzCore|Metal|MetalKit|RealityKit|ARKit|AVFoundation|Speech|PhotosUI|QuickLook|PDFKit|ImageIO|CoreGraphics|CoreVideo|CryptoKit|Security|AuthenticationServices|StoreKit|BackgroundTasks|UserNotifications|Network|FoundationModels|MLX[A-Za-z]*|Decider|DeviceModels|Darwin|UniformTypeIdentifiers|Combine|WidgetKit|ActivityKit|AppIntents)'
+now="$(grep -rLE "$shell" --include=*.swift App | sort)"
+known="$(grep -v '^#' scripts/logic.txt | sort)"
+new="$(comm -23 <(echo "$now") <(echo "$known"))"
+gone="$(comm -13 <(echo "$now") <(echo "$known"))"
+if [[ -n "$new" ]]; then
+  printf 'A decision belongs in core/src/protocol, with its proof (AGENTS.md). These files hold nothing but decisions:\n%s\n\n' "$new"
+  failed=1
+fi
+if [[ -n "$gone" ]]; then
+  printf 'These hold no decisions any more, so take them out of scripts/logic.txt:\n%s\n\n' "$gone"
+  failed=1
+fi
+# CI has the commit before, and with it the list as it was.
+if before="$(git show HEAD^1:./scripts/logic.txt 2> /dev/null)"; then
+  added="$(comm -13 <(grep -v '^#' <<< "$before" | sort) <(echo "$known"))"
+  # One that was there before, and has given up its last service of the system, was never seen to decide until now.
+  added="$(while IFS= read -r file; do [[ -z "$file" ]] || git cat-file -e "HEAD^1:./$file" 2> /dev/null || echo "$file"; done <<< "$added")"
+  if [[ -n "$added" ]]; then
+    printf 'scripts/logic.txt only gets shorter. These are new in it:\n%s\n\n' "$added"
+    failed=1
+  fi
+fi
+
+# A rule without a proof is an opinion. Its proofs are in a file of the same name, or its own first lines say where.
+while IFS= read -r file; do
+  grep -qs 'kani::proof' "core/proofs/src/$file" && continue
+  place="$(sed -n '/^\/\/!/!q;p' "core/src/protocol/$file" | grep -oE 'Proved in `[^`]+`' | cut -d'`' -f2 || true)"
+  [[ -n "$place" && -e "core/$place" ]] && continue
+  printf 'core/src/protocol/%s has no proofs in core/proofs/src/%s.\n\n' "$file" "$file"
+  failed=1
+done < <(cd core/src/protocol && find . -name '*.rs' ! -name mod.rs | sed 's|^\./||' | sort)
+
+# Elsewhere in the core a rule can hide in what reads, writes or asks. A new file there is read by the proofs too, or says in
+# its first lines why there is nothing to prove. core/proofs/unproved.txt names those from before; it only gets shorter.
+proved="$(grep -oE 'path = "\.\./\.\./src/[^"]+' core/proofs/src/lib.rs | sed 's|.*src/||')"
+loose="$(cd core/src && find . -name '*.rs' ! -path './protocol/*' ! -name lib.rs | sed 's|^\./||' | sort | while IFS= read -r file; do
+  grep -qxF "$file" <<< "$proved" && continue
+  grep -qxF "${file%%/*}/mod.rs" <<< "$proved" && continue
+  sed -n '/^\/\/!/!q;p' "$file" | grep -q 'Nothing here decides' && continue
+  echo "$file"
+done)"
+listed="$(sed '/^#/d' core/proofs/unproved.txt | sort)"
+new="$(comm -23 <(sort <<< "$loose") <(echo "$listed"))"
+gone="$(comm -13 <(sort <<< "$loose") <(echo "$listed"))"
+if [[ -n "$new" ]]; then
+  printf 'New logic arrives with its proof (AGENTS.md). Put the rule in core/src/protocol, let core/proofs read the file, or say “Nothing here decides” and why in its first lines:\n%s\n\n' "$new"
+  failed=1
+fi
+if [[ -n "$gone" ]]; then
+  printf 'These are proved, gone or decide nothing, so take them out of core/proofs/unproved.txt:\n%s\n\n' "$gone"
+  failed=1
+fi
+if before="$(git show HEAD^1:./core/proofs/unproved.txt 2> /dev/null)"; then
+  added="$(comm -13 <(grep -v '^#' <<< "$before" | sort) <(echo "$listed"))"
+  if [[ -n "$added" ]]; then
+    printf 'core/proofs/unproved.txt only gets shorter. These are new in it:\n%s\n\n' "$added"
+    failed=1
+  fi
+fi
 
 # The proofs of the tree of agents run again only when it or the rules of a turn changed
 # (.github/workflows/rev-zero-agents.yml), so it reads nothing else.

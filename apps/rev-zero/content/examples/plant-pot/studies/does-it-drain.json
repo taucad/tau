@@ -1,0 +1,30 @@
+{
+  "study": 1,
+  "name": "Watering the cactus",
+  "kind": "seepage",
+  "of": "Sand",
+  "law": [1.577e-7, 0, 0, 0, 1.577e-7, 0, 0, 0, 1.577e-7],
+  "held": [
+    {
+      "how": "open",
+      "on": {
+        "near": [0, 0, 4],
+        "within": 9
+      }
+    }
+  ],
+  "loads": {
+    "water": {
+      "what": "stream",
+      "on": {
+        "side": "top"
+      },
+      "amount": [0, 0, -0.0003]
+    }
+  },
+  "expect": {
+    "pressure_loss": {
+      "below": 920
+    }
+  }
+}

@@ -82,6 +82,10 @@ struct RawShape([u8; 0]);
 #[repr(C)]
 struct RawMesh([u8; 0]);
 #[repr(C)]
+struct RawGaps([u8; 0]);
+#[repr(C)]
+struct RawCorners([u8; 0]);
+#[repr(C)]
 struct RawFile([u8; 0]);
 
 unsafe extern "C" {
@@ -96,6 +100,7 @@ unsafe extern "C" {
         entry: Text,
         values: Text,
         font: Text,
+        flat: bool,
         stop: StopCall,
     ) -> *mut RawPlan;
     fn rz_plan_error(plan: *const RawPlan, message: *mut Text, trace: *mut Text) -> u32;
@@ -106,13 +111,17 @@ unsafe extern "C" {
         name: *mut u8,
         color: *mut f64,
         painted: *mut bool,
+        finish: *mut f64,
+        finished: *mut bool,
         title: *mut Text,
     ) -> *const RawShape;
+    fn rz_plan_made_of(plan: *const RawPlan, part: usize, material: *mut Text) -> f64;
     fn rz_plan_whole(plan: *const RawPlan, part: usize) -> RawPiece;
     fn rz_plan_pieces(plan: *const RawPlan, part: usize) -> usize;
     fn rz_plan_piece(plan: *const RawPlan, part: usize, index: usize) -> RawPiece;
     fn rz_plan_echoes(plan: *const RawPlan) -> usize;
     fn rz_plan_echo(plan: *const RawPlan, index: usize) -> Text;
+    fn rz_plan_flat(plan: *const RawPlan) -> Text;
     fn rz_plan_free(plan: *mut RawPlan);
     fn rz_shape_share(shape: *const RawShape) -> *mut RawShape;
     fn rz_shape_free(shape: *mut RawShape);
@@ -123,12 +132,35 @@ unsafe extern "C" {
         count: usize,
         tolerance: f64,
         angle: f64,
+        edges: bool,
         stop: StopCall,
     ) -> *mut RawMesh;
     fn rz_mesh_error(mesh: *const RawMesh, message: *mut Text) -> u32;
     fn rz_mesh_points(mesh: *const RawMesh, count: *mut usize) -> *const f64;
     fn rz_mesh_triangles(mesh: *const RawMesh, count: *mut usize) -> *const u32;
+    fn rz_mesh_faces(mesh: *const RawMesh, count: *mut usize) -> *const u32;
+    fn rz_mesh_sides(mesh: *const RawMesh, count: *mut usize) -> *const RawSide;
+    fn rz_mesh_controls(mesh: *const RawMesh, count: *mut usize) -> *const f64;
+    fn rz_mesh_surfaces(mesh: *const RawMesh, count: *mut usize) -> *const RawSurface;
     fn rz_mesh_free(mesh: *mut RawMesh);
+    fn rz_corners(
+        engine: *mut RawEngine,
+        shape: *const RawShape,
+        points: *const f64,
+        triangles: *const u32,
+        faces: *const u32,
+        count: usize,
+        stop: StopCall,
+    ) -> *mut RawCorners;
+    fn rz_corners_error(corners: *const RawCorners, message: *mut Text) -> u32;
+    fn rz_corners_areas(corners: *const RawCorners) -> *const f64;
+    fn rz_corners_free(corners: *mut RawCorners);
+    fn rz_gaps(engine: *mut RawEngine, from: *const RawCorners, to: *const RawShape, stop: StopCall) -> *mut RawGaps;
+    fn rz_gaps_error(gaps: *const RawGaps, message: *mut Text) -> u32;
+    fn rz_gaps_corners(gaps: *const RawGaps, count: *mut usize) -> *const f64;
+    fn rz_structure(engine: *mut RawEngine, shape: *const RawShape, number: *mut u64) -> u32;
+    fn rz_gaps_free(gaps: *mut RawGaps);
+    fn rz_volume(engine: *mut RawEngine, shape: *const RawShape, accuracy: f64, volume: *mut f64) -> u32;
     fn rz_step(
         engine: *mut RawEngine,
         shapes: *const *const RawShape,
@@ -164,10 +196,78 @@ unsafe impl<T> Sync for Owned<T> {}
 /// A solid or a surface. It stays usable after the engine is gone.
 pub struct Shape(Owned<RawShape>);
 
+/// The corners of a shape's triangles, found on its exact surfaces.
+pub(crate) struct Corners(Owned<RawCorners>);
+
 #[derive(Default)]
 pub struct Mesh {
     pub points: Vec<[f64; 3]>,
     pub triangles: Vec<[u32; 3]>,
+    /// For each triangle the number of the face it is on, counted from 0 in the order OpenCascade walks through them.
+    pub faces: Vec<u32>,
+    /// The exact surface of each face.
+    pub surfaces: Vec<ExactSurface>,
+    /// The sides of triangles that follow an exact edge, when they were asked for.
+    pub sides: Vec<Side>,
+}
+
+/// A side of a triangle that follows an exact edge, from the corner `a` to the corner `b`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Side {
+    pub a: u32,
+    pub b: u32,
+    pub face: u32,
+    /// The edge lies between these points, which are in the order of the way. There are none when it is of a kind that has no
+    /// exact ones.
+    pub controls: Vec<[f64; 3]>,
+    /// By how much the model leaves open where the edge is, in millimetres.
+    pub tolerance: f64,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct RawSide {
+    a: u32,
+    b: u32,
+    face: u32,
+    controls: u32,
+    tolerance: f64,
+}
+
+/// An exact surface, in millimetres. `along` has length one.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ExactSurface {
+    Plane { at: [f64; 3], along: [f64; 3] },
+    Cylinder { at: [f64; 3], along: [f64; 3], radius: f64 },
+    /// `radius` is that at `at`, and it changes by `growth` with each millimetre along the axis.
+    Cone { at: [f64; 3], along: [f64; 3], radius: f64, growth: f64 },
+    Ball { at: [f64; 3], radius: f64 },
+    /// `ring` is the radius of the circle in the middle of the tube.
+    Torus { at: [f64; 3], along: [f64; 3], ring: f64, tube: f64 },
+    /// Free-form, and all else that has no name here.
+    Free,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct RawSurface {
+    at: [f64; 3],
+    along: [f64; 3],
+    sizes: [f64; 2],
+    kind: u32,
+}
+
+impl From<RawSurface> for ExactSurface {
+    fn from(RawSurface { at, along, sizes: [first, second], kind }: RawSurface) -> Self {
+        match kind {
+            1 => Self::Plane { at, along },
+            2 => Self::Cylinder { at, along, radius: first },
+            3 => Self::Cone { at, along, radius: first, growth: second },
+            4 => Self::Ball { at, radius: first },
+            5 => Self::Torus { at, along, ring: first, tube: second },
+            _ => Self::Free,
+        }
+    }
 }
 
 pub(crate) struct Engine(Option<Owned<RawEngine>>);
@@ -192,7 +292,14 @@ impl Engine {
         self.0.as_ref().map(|engine| engine.0.as_ptr()).ok_or(Error::OutOfMemory)
     }
 
-    pub fn run(&self, program: &Program, values: &str, font: &str, stop: Asked<'_>) -> Result<Model, Error> {
+    pub fn run(
+        &self,
+        program: &Program,
+        values: &str,
+        font: &str,
+        flat: bool,
+        stop: Asked<'_>,
+    ) -> Result<Model, Error> {
         let modules = program.modules.iter();
         let modules: Vec<Module> =
             modules.map(|(path, script)| Module { path: Text::of(path), code: Text::of(&script.code) }).collect();
@@ -205,6 +312,7 @@ impl Engine {
                 Text::of(&program.entry),
                 Text::of(values),
                 Text::of(font),
+                flat,
                 StopCall::new(&stop),
             );
             let plan = Owned::new(made, rz_plan_free)?;
@@ -214,23 +322,30 @@ impl Engine {
             outcome(code, message).map_err(|error| program.place(error, &trace.read()))?;
             let parts = (0..rz_plan_parts(raw)).map(|index| {
                 let (mut name, mut color, mut painted, mut title) = ([0; 16], [0.0; 4], false, Text::EMPTY);
+                let (mut finish, mut finished) = ([0.0; 2], false);
                 let shape = rz_plan_part(
                     raw,
                     index,
                     name.as_mut_ptr(),
                     color.as_mut_ptr(),
                     &raw mut painted,
+                    finish.as_mut_ptr(),
+                    &raw mut finished,
                     &raw mut title,
                 );
                 let shape = Shape(Owned::new(rz_shape_share(shape), rz_shape_free)?);
                 let whole = rz_plan_whole(raw, index).share()?;
                 let pieces = (0..rz_plan_pieces(raw, index)).map(|piece| rz_plan_piece(raw, index, piece).share());
                 let pieces = pieces.collect::<Result<_, Error>>()?;
-                Ok(Part { shape, name, color: painted.then_some(color), title: title.read(), whole, pieces })
+                let mut material = Text::EMPTY;
+                let density = rz_plan_made_of(raw, index, &raw mut material);
+                let (color, finish) = (painted.then_some(color), finished.then_some(finish));
+                Ok(Part { shape, name, color, finish, title: title.read(), material: material.read(), density: (density > 0.0).then_some(density), whole, pieces })
             });
             Ok(Model {
                 parts: parts.collect::<Result<_, Error>>()?,
                 echoes: (0..rz_plan_echoes(raw)).map(|index| rz_plan_echo(raw, index).read()).collect(),
+                flat: rz_plan_flat(raw).read(),
             })
         }
     }
@@ -247,7 +362,7 @@ impl Engine {
         }
     }
 
-    pub fn mesh(&self, shapes: &[&Shape], tolerance: f64, angle: f64, stop: Asked<'_>) -> Result<Mesh, Error> {
+    pub fn mesh(&self, shapes: &[&Shape], tolerance: f64, angle: f64, with_edges: bool, stop: Asked<'_>) -> Result<Mesh, Error> {
         if shapes.is_empty() {
             return Ok(Mesh::default());
         }
@@ -255,7 +370,7 @@ impl Engine {
         // SAFETY: as in `run`. The counts are of triples.
         unsafe {
             let made =
-                rz_mesh(self.raw()?, shapes.as_ptr(), shapes.len(), tolerance, angle, StopCall::new(&stop));
+                rz_mesh(self.raw()?, shapes.as_ptr(), shapes.len(), tolerance, angle, with_edges, StopCall::new(&stop));
             let mesh = Owned::new(made, rz_mesh_free)?;
             let raw = mesh.0.as_ptr();
             let mut message = Text::EMPTY;
@@ -265,10 +380,89 @@ impl Engine {
             if points == 0 || triangles == 0 {
                 return Ok(Mesh::default());
             }
+            let (mut each, mut all) = (0, 0);
+            let (faces, surfaces) = (rz_mesh_faces(raw, &raw mut each), rz_mesh_surfaces(raw, &raw mut all));
+            let (mut follow, mut hold) = (0, 0);
+            let (sides, controls) = (rz_mesh_sides(raw, &raw mut follow), rz_mesh_controls(raw, &raw mut hold));
+            let mut controls = if hold == 0 { &[] } else { slice::from_raw_parts(controls.cast::<[f64; 3]>(), hold) };
+            let sides = if follow == 0 { &[] } else { slice::from_raw_parts(sides, follow) };
+            let sides = sides.iter().map(|&RawSide { a, b, face, controls: count, tolerance }| {
+                let (own, rest) = controls.split_at((count as usize).min(controls.len()));
+                controls = rest;
+                Side { a, b, face, controls: own.to_vec(), tolerance }
+            });
             Ok(Mesh {
+                sides: sides.collect(),
                 points: slice::from_raw_parts(at.cast::<[f64; 3]>(), points).to_vec(),
                 triangles: slice::from_raw_parts(corners.cast::<[u32; 3]>(), triangles).to_vec(),
+                faces: slice::from_raw_parts(faces, each).to_vec(),
+                surfaces: slice::from_raw_parts(surfaces, all).iter().map(|&surface| surface.into()).collect(),
             })
+        }
+    }
+
+    /// Also gives the area of each triangle, as seen along the outward normals of its corners.
+    pub fn corners(&self, shape: &Shape, mesh: &Mesh, stop: Asked<'_>) -> Result<(Corners, Vec<f64>), Error> {
+        let Mesh { points, triangles, faces, .. } = mesh;
+        let count = u32::try_from(points.len()).unwrap_or(u32::MAX);
+        if faces.len() != triangles.len() || triangles.iter().flatten().any(|corner| *corner >= count) {
+            return Err(Error::Failed("The triangles do not belong together".to_owned()));
+        }
+        // SAFETY: as in `run`. Every corner names a point, and there is a face for each triangle.
+        unsafe {
+            let made = rz_corners(
+                self.raw()?,
+                shape.0.0.as_ptr(),
+                points.as_ptr().cast(),
+                triangles.as_ptr().cast(),
+                faces.as_ptr(),
+                triangles.len(),
+                StopCall::new(&stop),
+            );
+            let corners = Owned::new(made, rz_corners_free)?;
+            let mut message = Text::EMPTY;
+            outcome(rz_corners_error(corners.0.as_ptr(), &raw mut message), message)?;
+            let areas = match triangles.len() {
+                0 => Vec::new(),
+                count => slice::from_raw_parts(rz_corners_areas(corners.0.as_ptr()), count).to_vec(),
+            };
+            Ok((Corners(corners), areas))
+        }
+    }
+
+    /// How far another build lies outside of each corner of each triangle. `None` when it has no face near one of them.
+    pub fn gaps(&self, from: &Corners, to: &Shape, stop: Asked<'_>) -> Result<Option<Vec<[f64; 3]>>, Error> {
+        // SAFETY: as in `run`. The count is of numbers, three for each triangle.
+        unsafe {
+            let made = rz_gaps(self.raw()?, from.0.0.as_ptr(), to.0.0.as_ptr(), StopCall::new(&stop));
+            let gaps = Owned::new(made, rz_gaps_free)?;
+            let raw = gaps.0.as_ptr();
+            let mut message = Text::EMPTY;
+            outcome(rz_gaps_error(raw, &raw mut message), message)?;
+            let mut count = 0;
+            let corners = rz_gaps_corners(raw, &raw mut count);
+            Ok((count > 0).then(|| slice::from_raw_parts(corners.cast::<[f64; 3]>(), count / 3).to_vec()))
+        }
+    }
+
+    /// The same number for shapes whose faces, edges and corners hang together in the same way.
+    pub fn structure(&self, shape: &Shape) -> Result<u64, Error> {
+        let mut number = 0;
+        // SAFETY: as in `run`.
+        match unsafe { rz_structure(self.raw()?, shape.0.0.as_ptr(), &raw mut number) } {
+            FINE => Ok(number),
+            OUT_OF_MEMORY => Err(Error::OutOfMemory),
+            _ => Err(Error::Failed("The faces could not be read".to_owned())),
+        }
+    }
+
+    pub fn volume(&self, shape: &Shape, accuracy: f64) -> Result<(f64, [f64; 3]), Error> {
+        let mut found = [0.0; 4];
+        // SAFETY: as in `run`. Four numbers are written.
+        match unsafe { rz_volume(self.raw()?, shape.0.0.as_ptr(), accuracy, found.as_mut_ptr()) } {
+            FINE => Ok((found[0], [found[1], found[2], found[3]])),
+            OUT_OF_MEMORY => Err(Error::OutOfMemory),
+            _ => Err(Error::Failed("The volume could not be measured".to_owned())),
         }
     }
 

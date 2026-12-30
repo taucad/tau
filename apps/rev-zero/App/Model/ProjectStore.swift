@@ -34,8 +34,49 @@ actor ProjectStore {
         for name in try inside(folder) where name != Self.scene && !left.contains(name) {
             try files.copyItem(at: folder.appending(path: name), to: place.appending(path: name))
         }
+        if !left.contains(Self.scene) { try copyScene(of: id, to: place) }
+    }
+
+    /// Every picture that an agent took is one line of this file, which is only ever added to.
+    private nonisolated func captures(of id: UUID) -> URL { scene(of: id).appending(path: "captures") }
+
+    /// Write down a picture. It gets the next number, or none when it could not be written.
+    func record(_ capture: Capture, of id: UUID) -> Int? {
+        let place = captures(of: id)
+        var kept = Data()
+        do { kept = try Data(contentsOf: place) } catch CocoaError.fileReadNoSuchFile {} catch { return nil }
+        var capture = capture
+        capture.number = (Self.lines(kept).last?.number ?? 0) + 1
+        guard var line = try? JSONEncoder.line.encode(capture) else { return nil }
+        // The app may have ended in the middle of the last one.
+        if let last = kept.last, last != UInt8(ascii: "\n") { line.insert(UInt8(ascii: "\n"), at: 0) }
+        line.append(UInt8(ascii: "\n"))
+        do {
+            if kept.isEmpty { try line.write(to: place) } else {
+                let file = try FileHandle(forWritingTo: place)
+                defer { try? file.close() }
+                try file.seekToEnd()
+                try file.write(contentsOf: line)
+            }
+        } catch { return nil }
+        return capture.number
+    }
+
+    /// The picture with this number.
+    func capture(_ number: Int, of id: UUID) -> Capture? {
+        (try? Data(contentsOf: captures(of: id))).flatMap { Self.lines($0).last { $0.number == number } }
+    }
+
+    private static func lines(_ data: Data) -> [Capture] {
+        data.split(separator: UInt8(ascii: "\n")).compactMap { try? JSONDecoder().decode(Capture.self, from: $0) }
+    }
+
+    /// Copy only the scene of a project, into the folder `place`.
+    func copyScene(of id: UUID, to place: URL) throws {
+        let files = FileManager.default
+        func inside(_ folder: URL) throws -> [String] { try files.contentsOfDirectory(atPath: folder.path(percentEncoded: false)) }
         let scene = scene(of: id)
-        guard !left.contains(Self.scene), files.fileExists(atPath: scene.path(percentEncoded: false)) else { return }
+        guard files.fileExists(atPath: scene.path(percentEncoded: false)) else { return }
         let contents = "contents"
         try files.createDirectory(at: place.appending(path: "\(Self.scene)/\(contents)"), withIntermediateDirectories: true)
         for name in try inside(scene) where name != contents && !name.hasSuffix(".part") {
@@ -81,8 +122,8 @@ actor ProjectStore {
     }
 
     /// The model's files: the one it starts in and those it may use.
-    func files(of project: Project) throws -> [ProjectFile] {
-        let files = try Self.modelFiles(in: folder(project.id))
+    func files(of project: Project, withReports: Bool = false) throws -> [ProjectFile] {
+        let files = try Self.modelFiles(in: folder(project.id), withReports: withReports)
         // Opened without its text, the model would be saved as an empty one.
         guard let start = files.first(where: { $0.path == project.start })?.bytes, String(data: start, encoding: .utf8) != nil
         else { throw CocoaError(.fileReadCorruptFile) }
@@ -90,14 +131,15 @@ actor ProjectStore {
     }
 
     /// Those in a project's folder that are not the app's own.
-    static func modelFiles(in folder: URL) throws -> [ProjectFile] {
+    /// Reports belong to the project and not to the model, so they are left out unless they are asked for.
+    static func modelFiles(in folder: URL, withReports: Bool = false) throws -> [ProjectFile] {
         // The list comes back with links resolved, so the folder's own path must be too.
         let root = folder.resolvingSymlinksInPath().path(percentEncoded: false)
         let found = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.isRegularFileKey])
         return try (found?.compactMap { $0 as? URL } ?? []).compactMap { url in
             guard try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else { return nil }
             let path = String(url.resolvingSymlinksInPath().path(percentEncoded: false).dropFirst(root.count).drop { $0 == "/" })
-            guard ![ProjectParts.former, ProjectParts.manifest, "thumbnail.png", "turntable.plist", "tile.plist"].contains(path), !path.hasPrefix("\(ContextItem.folder)/"), !path.hasPrefix(".") else { return nil }
+            guard ![ProjectParts.former, ProjectParts.manifest, "thumbnail.png", "turntable.plist", "tile.plist"].contains(path), !path.hasPrefix("\(ContextItem.folder)/"), !path.hasPrefix("."), withReports || !WrittenReport.holds(path, in: folder) else { return nil }
             return ProjectFile(path: path, bytes: try Data(contentsOf: url))
         }
     }
@@ -144,6 +186,20 @@ actor ProjectStore {
         }
     }
 
+    /// Write the scene as USD beside the values, for other programs and for who reads the project's folder. Nothing reads it
+    /// back. What an earlier save wrote there and this one does not is gone.
+    func saveLayer(_ files: [ProjectFile], of id: UUID) throws {
+        let folder = folder(id)
+        let place = folder.appending(path: ".tau/scene", directoryHint: .isDirectory)
+        for file in files { if let bytes = file.bytes { try ProjectParts.write(bytes, to: folder.appending(path: file.path)) } }
+        guard FileManager.default.fileExists(atPath: place.path(percentEncoded: false)) else { return }
+        guard !files.isEmpty else { return try FileManager.default.removeItem(at: place) }
+        let names = Set(files.map { URL(filePath: $0.path).lastPathComponent })
+        for name in try FileManager.default.contentsOfDirectory(atPath: place.path(percentEncoded: false)) where !names.contains(name) {
+            try FileManager.default.removeItem(at: place.appending(path: name))
+        }
+    }
+
     func saveThumbnail(_ png: Data, of id: UUID) throws {
         try png.write(to: thumbnail(of: id), options: .atomic)
     }
@@ -183,7 +239,25 @@ actor ProjectStore {
     nonisolated func folder(_ id: UUID) -> URL { root.appending(path: id.uuidString, directoryHint: .isDirectory) }
 }
 
+/// One picture that an agent took of a scene. The scene keeps its versions, so this is enough to take it again.
+nonisolated struct Capture: Codable, Sendable {
+    var number = 0
+    var view: String
+    var sight: Vantage
+    /// What the agent asked for, in its own words. Missing for a picture that comes with a change.
+    var asked: JSONValue?
+    /// Who asked, and for which message.
+    var by: String?
+    var request: UUID?
+    /// SHA-256 of the picture.
+    var content: String
+    var date = Date()
+}
+
 nonisolated extension JSONEncoder {
+    /// On one line, which none of its texts can break.
+    static var line: JSONEncoder { JSONEncoder() }
+
     /// Sorted and indented, so the same project is the same bytes and a later Git diff reads well.
     static var project: JSONEncoder {
         let encoder = JSONEncoder()

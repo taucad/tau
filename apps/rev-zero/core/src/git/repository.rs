@@ -5,11 +5,12 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{PoisonError, RwLock};
 
-use rustix::fs::fsync;
 use tau_git_engine::pack::{Pack, Packs};
 use tau_git_engine::{Kind, Level, Limits, Object, ObjectId, Objects, loose};
 
 use super::HistoryError;
+use super::disk::hand_over;
+use super::record::START;
 
 pub(super) const BRANCH: &str = "refs/heads/main";
 /// What the cloud's branch was when it was last heard of. Everything it holds is stored here.
@@ -36,19 +37,19 @@ impl Repository {
             // Last: with it, this is a repository.
             write_whole(&folder.join("HEAD"), format!("ref: {BRANCH}\n").as_bytes())?;
         }
-        let mut packs = Vec::new();
-        for entry in fs::read_dir(folder.join("objects/pack")).into_iter().flatten() {
-            let index = entry?.path();
-            if index.extension().is_some_and(|kind| kind == "idx") {
-                packs.push(Pack::open(fs::read(index.with_extension("pack"))?, fs::read(&index)?, Limits::default())?);
-            }
+        let repository = Self { packs: RwLock::new(Packs(packs(&folder)?)), folder };
+        // Whoever has a repository has a newest version in it.
+        if repository.reference(BRANCH)?.is_none() {
+            repository.store(Kind::Tree, &[])?;
+            let start = repository.store(Kind::Commit, &START.write()?)?;
+            repository.set_head(start)?;
         }
-        Ok(Self { folder, packs: RwLock::new(Packs(packs)) })
+        Ok(repository)
     }
 
-    /// The newest version.
-    pub fn head(&self) -> Result<Option<ObjectId>, HistoryError> {
-        self.reference(BRANCH)
+    /// The newest version. There is always one, if only the start, so nobody has to say what follows from none.
+    pub fn head(&self) -> Result<ObjectId, HistoryError> {
+        self.reference(BRANCH)?.ok_or_else(|| HistoryError::Damaged("the newest version has no name any more".into()))
     }
 
     pub fn cloud(&self) -> Result<Option<ObjectId>, HistoryError> {
@@ -146,9 +147,20 @@ impl Objects for Repository {
     }
 }
 
+fn packs(folder: &Path) -> Result<Vec<Pack<Vec<u8>>>, HistoryError> {
+    let mut packs = Vec::new();
+    for entry in fs::read_dir(folder.join("objects/pack")).into_iter().flatten() {
+        let index = entry?.path();
+        if index.extension().is_some_and(|kind| kind == "idx") {
+            packs.push(Pack::open(fs::read(index.with_extension("pack"))?, fs::read(&index)?, Limits::default())?);
+        }
+    }
+    Ok(packs)
+}
+
 /// The next version noted or finished has it on the disk for good.
 pub(super) fn write_new(place: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    write(place, bytes, |file| Ok(fsync(file)?))
+    write(place, bytes, hand_over)
 }
 
 /// This and all that was written before is on the disk for good, before the file has its name.

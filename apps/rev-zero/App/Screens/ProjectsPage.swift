@@ -48,6 +48,14 @@ struct ProjectsPage: View {
             }
         }
         .onChange(of: app.isDrawerOpen) { if $1 { isTyping = false } }
+        #if os(iOS)
+        // A Mac searches in its sidebar.
+        .onChange(of: app.asked, initial: true) {
+            guard app.asked == .findProject else { return }
+            app.asked = nil
+            if !isSearching { search() }
+        }
+        #endif
         #if DEBUG
         .task { await Demo.arrange(search: { isSearching = true; words = $0 }, pick: { picked = Set(projects.prefix($0).map(\.id)) }) }
         #endif
@@ -55,7 +63,7 @@ struct ProjectsPage: View {
 
     private var choices: some View {
         @Bindable var app = app
-        return Menu { // NATIVE
+        return MenuButton {
             Picker("Show", selection: $app.projectKind) {
                 ForEach(ProjectKind.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
             }
@@ -92,7 +100,7 @@ struct ProjectsPage: View {
             if !wanted.isEmpty {
                 Text("No project is called that.")
             } else {
-                Text(app.projectKind == .pinned ? "Nothing is pinned. Hold a project to pin it." : "None of this kind.")
+                Text(app.projectKind == .pinned ? "Nothing is pinned. \(ThisDevice.hold) a project to pin it." : "None of this kind.")
                 Button("Show all projects") { app.projectKind = .all }.styled(.action).frame(minHeight: Theme.target)
             }
         }

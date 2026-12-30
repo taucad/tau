@@ -1,0 +1,13 @@
+{
+  "study": 1,
+  "name": "The door is shut",
+  "kind": "magnetism",
+  "grid": 0.5,
+  "loads": {
+    "magnet": {
+      "what": "magnet",
+      "on": "Magnet",
+      "amount": [0, 0, 1]
+    }
+  }
+}

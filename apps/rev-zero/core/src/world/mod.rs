@@ -5,6 +5,7 @@
 //!
 //! The bodies stand as the model is posed: a joint that is set to 20° starts there.
 
+mod fit;
 mod mass;
 mod mjcf;
 pub(crate) mod names;
@@ -13,6 +14,7 @@ mod read;
 
 use std::sync::Arc;
 
+pub use fit::fit;
 pub use mass::Mass;
 pub use mjcf::{Mjcf, mjcf, mjcf_file};
 pub use pose::Pose;
@@ -21,6 +23,7 @@ pub(crate) use read::{floor, loose, read};
 use crate::engine::{EngineError, ProjectFile, on_deep_stack, planner};
 use crate::kernel::Stop;
 use crate::reads::{Files, ProjectFiles};
+use crate::solids::Solids;
 use crate::source::ParameterOverride;
 use crate::usd;
 
@@ -30,11 +33,20 @@ pub(crate) const MILLIMETRE: f64 = 1e-3;
 /// sink into each other, so small things need short ones.
 const STEP: f64 = 5e-4;
 
+/// Bytes for the pieces of one world.
+pub(crate) const PIECES_BUDGET: usize = 64 << 20;
+
+/// A sheet that hangs down by its own weight within this many metres is a cloth.
+const LIMP: f64 = 0.03;
+/// A sheet that is thinner than this and can keep a set crumples onto itself.
+const CRUMPLES: f64 = 3e-4;
+
 #[derive(Clone, Debug, Default)]
 pub struct World {
     pub bodies: Vec<Body>,
     /// Never a loop: every body is moved by one joint at most, and what closes a loop is among the ties.
     pub joints: Vec<Joint>,
+    pub softs: Vec<Soft>,
     pub tendons: Vec<Tendon>,
     /// What a person or an assistant can pull, in the order of the file.
     pub pulls: Vec<Pull>,
@@ -78,6 +90,10 @@ pub struct Shape {
     pub material: MaterialValues,
     /// How hard each place where it touches something can be pulled before it lets go, in newtons.
     pub sticks: f64,
+    /// The author wants it to be touched as its hull.
+    pub is_filled: bool,
+    /// The convex pieces that a mesh collides as, in the same coordinates ([`fit`]). None: it collides as its hull.
+    pub pieces: Vec<Arc<Surface>>,
 }
 
 #[derive(Clone, Debug)]
@@ -92,12 +108,12 @@ pub enum Form {
     Capsule(f64, f64),
     /// Z is up from it, and it never ends.
     Plane,
-    /// It collides as its convex hull.
+    /// It collides as its pieces ([`Shape::pieces`]).
     Mesh(Arc<Surface>),
 }
 
 /// Triangles in metres.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Surface {
     pub points: Vec<[f64; 3]>,
     pub triangles: Vec<[u32; 3]>,
@@ -117,6 +133,81 @@ pub struct MaterialValues {
     pub roll: Option<f64>,
     /// Share of the speed that is kept in a bounce.
     pub bounce: f64,
+    /// Young's modulus in pascals: how hard it is to stretch.
+    pub young: Option<f64>,
+    /// How much thinner it gets for each part that it gets longer.
+    pub poisson: Option<f64>,
+    /// The stress in pascals that it keeps a set from.
+    pub yields: Option<f64>,
+    /// How soon it stops to swing: the share of the damping with which it would not swing at all.
+    pub damping: f64,
+}
+
+/// A part that bends, squeezes or stretches.
+#[derive(Clone, Debug)]
+pub struct Soft {
+    /// The path of its prim.
+    pub name: String,
+    /// Which of the parts that were given it is made of.
+    pub parts: Vec<usize>,
+    /// Where it is at the start.
+    pub place: Pose,
+    /// Its grid, in its own coordinates.
+    pub points: Vec<[f64; 3]>,
+    pub form: SoftForm,
+    /// Kilograms.
+    pub mass: f64,
+    pub material: MaterialValues,
+    pub held: Vec<Held>,
+}
+
+#[derive(Clone, Debug)]
+pub enum SoftForm {
+    /// With `cells` it bends as a whole, through a coarse grid over the box around it with so many cells along each side. A
+    /// cell has a point at every corner and half-way between them. Without, every point goes its own way, as a dent needs.
+    Solid { tetrahedra: Vec<[u32; 4]>, cells: Option<[u32; 3]> },
+    /// Triangles half-way through it.
+    Sheet { triangles: Vec<[u32; 3]>, thickness: f64 },
+    /// A line of points along its middle.
+    Wire { radius: f64 },
+}
+
+impl Soft {
+    /// Whether it hangs like a cloth.
+    pub(crate) fn is_limp(&self) -> bool {
+        matches!(self.form, SoftForm::Sheet { thickness, .. } if self.material.is_limp(thickness))
+    }
+
+    /// Whether it needs contacts that let nothing pass, which cost more.
+    pub(crate) fn folds(&self) -> bool {
+        let is_thin = matches!(self.form, SoftForm::Sheet { thickness, .. } if thickness < CRUMPLES);
+        self.is_limp() || (is_thin && self.material.yields.is_some())
+    }
+
+    pub(crate) fn poisson(&self) -> f64 {
+        self.material.solid_poisson()
+    }
+}
+
+impl MaterialValues {
+    /// Whether a sheet of it that is so many metres thick hangs like a cloth.
+    fn is_limp(&self, thickness: f64) -> bool {
+        let stiffness = self.young.unwrap_or(0.0) * thickness.powi(3) / 12.0 / (1.0 - self.solid_poisson().powi(2));
+        (stiffness / (self.density * thickness * 9.81)).cbrt() < LIMP
+    }
+
+    /// A solver cannot take what keeps its volume altogether.
+    fn solid_poisson(&self) -> f64 {
+        self.poisson.unwrap_or(0.3).min(0.49)
+    }
+}
+
+/// Points of a soft part that go where a body goes.
+#[derive(Clone, Debug)]
+pub struct Held {
+    pub body: usize,
+    /// By their place in `Soft::points`. Where there are cells, by their place in the coarse grid, with Z counting fastest.
+    pub points: Vec<u32>,
 }
 
 /// Lets one body move against another in one way.
@@ -324,5 +415,7 @@ pub fn world(
         }
     }
     let files: Arc<dyn Files> = Arc::new(project);
-    on_deep_stack(|| usd::world(&planner(), &files, entry, overrides, &Stop::default()))
+    let (mut world, mut problems) = on_deep_stack(|| usd::world(&planner(), &files, entry, overrides, &Stop::default()))?;
+    problems.extend(fit(&mut world, &Solids::new(PIECES_BUDGET)));
+    Ok((world, problems))
 }

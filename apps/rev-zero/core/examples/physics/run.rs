@@ -38,9 +38,20 @@ impl Example {
 
     /// Runs it with other values of its sliders, and with the world changed: a slope is a gravity that leans.
     pub fn run_with(&self, values: &[(&str, f64)], change: impl FnOnce(&mut World)) -> Result<Run, Box<dyn Error>> {
+        self.run_of(|_| {}, values, change)
+    }
+
+    /// The same with its files changed first, for a part whose kernel is not here.
+    pub fn run_of(
+        &self,
+        replace: impl FnOnce(&mut BTreeMap<String, Vec<u8>>),
+        values: &[(&str, f64)],
+        change: impl FnOnce(&mut World),
+    ) -> Result<Run, Box<dyn Error>> {
         let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../content/examples").join(self.folder);
         let mut files = BTreeMap::new();
         read(&folder, &folder, &mut files)?;
+        replace(&mut files);
         let files = files.into_iter().map(|(path, bytes)| ProjectFile { path, bytes: Some(bytes) }).collect();
         let values: Vec<_> =
             values.iter().map(|(name, value)| ParameterOverride { name: (*name).to_owned(), literal: value.to_string() }).collect();
@@ -283,6 +294,16 @@ impl Run {
         Ok(if matches!(self.world.joints[index].motion, Motion::Slide { .. }) { value } else { value.to_degrees() })
     }
 
+    /// A part that bends, by the end of its path.
+    pub fn soft(&self, name: &str) -> Result<usize, Box<dyn Error>> {
+        find("soft part", self.simulation.softs().iter().map(|soft| &*soft.name), name)
+    }
+
+    /// Where the points of its grid are now.
+    pub fn points(&self, soft: usize) -> &[Vector] {
+        &self.frame.points[self.simulation.softs()[soft].points.clone()]
+    }
+
     /// Pulls with so many newtons, or newton metres.
     pub fn pull(&mut self, name: &str, amount: f64) -> Outcome {
         let index = find("pull", self.simulation.pulls().iter().map(|name| &**name), name)?;
@@ -312,6 +333,13 @@ impl Run {
         let at = self.world.bodies[body].place.inverse().apply(at);
         let grip = Grip::Body { body: self.bodies[body], at };
         self.simulation.hold(Some(Hand { grip, to, stiffness, most: 1e4 }));
+    }
+
+    /// Pushes a body at its centre of mass with a force that stays as it is: a very soft spring to a place far away.
+    pub fn push(&mut self, body: usize, force: Vector) {
+        let at = self.at(body);
+        let start = self.moved(body).inverse().apply(at);
+        self.hold(body, start, std::array::from_fn(|i| at[i] + force[i]), 1.0);
     }
 
     pub fn let_go(&mut self) {

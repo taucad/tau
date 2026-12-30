@@ -130,6 +130,13 @@ def rests(run):
     yield "greatest speed at rest", max(fastest), 0, 1e-4
 
 
+def cup(run):
+    start = run.at("Box")[2]
+    run.go(3)
+    yield "height of the cube, mm", run.at("Cube")[2], 8, 0.1
+    yield "drop of the box, mm", start - run.at("Box")[2], 0, 0.1
+
+
 def distance(run):
     run.go(3)
     yield "depth, mm", -numpy.linalg.norm(run.at("Block")), -100, 0.2
@@ -265,6 +272,85 @@ def sticks(run):
         run.data.xfrc_applied[ball][2] = -pull
         run.go(0.01)
     yield "force that pulls the light one off, N", pull + 0.2 * G, 5, 0.5
+
+
+def soft(run, name):
+    """The points of a soft part, in metres, and which of them can move."""
+    index = mujoco.mj_name2id(run.model, mujoco.mjtObj.mjOBJ_FLEX, f"/World/{name}")
+    first = run.model.flex_vertadr[index]
+    span = slice(first, first + run.model.flex_vertnum[index])
+    return run.data.flexvert_xpos[span], run.model.flex_vertbodyid[span]
+
+
+def tip(points, bodies, start, model):
+    """How much higher the free end is than at the start, in metres, and how far it is from the last point that is held."""
+    end = start[:, 0] > start[:, 0].max() - 1e-6
+    held = [x for x, body in zip(start[:, 0], bodies) if body >= 0 and not model.body_dofnum[body]]
+    return (points[end, 2] - start[end, 2]).mean(), start[:, 0].max() - (max(held) if held else 0)
+
+
+def sags(run):
+    starts = {name: soft(run, name)[0].copy() for name in ("Bar", "Strip", "Wire")}
+    run.go(1.5)
+    for name, high, young, shape in (("Bar", 10, 2e8, 1), ("Strip", 1, 2e9, 1), ("Wire", 1, 2e9, 0.75)):
+        # The weight of a metre over the stiffness, which is 12 / (E h²) for a bar and 16 / (E d²) for a rod.
+        ratio = 1200 * G * 12 / (young * (high * 1e-3) ** 2) / shape
+        down, length = tip(*soft(run, name), starts[name], run.model)
+        wanted = ratio * length**4 / 8 * 1e3
+        yield f"how far the end of the {name.lower()} sags, mm", -down * 1e3, wanted, 0.08 * wanted
+
+    points, _ = soft(run, "Span")
+    # Held at both ends, 83.3 mm apart.
+    wanted = 1200 * G * 16 / (2e9 * 1e-3**2) * 0.0833**4 / 384 * 1e3
+    yield "how far the wire between two posts sags, mm", (0.1 - points[:, 2].min()) * 1e3, wanted, 0.08 * wanted
+
+
+def creases(run):
+    points, bodies = soft(run, "Strip")
+    start = points.copy()
+    end = bodies[start[:, 0] > start[:, 0].max() - 1e-6]
+    began, lead, forces = run.data.time, 300, []
+
+    def bend():
+        """Pulls the end down with a spring for 0.8 s, and lets go."""
+        time = run.data.time - began
+        high, _ = tip(points, bodies, start, run.model)
+        push = lead * (-0.06 * min(1, time / 0.5) - high) - 0.1 * run.data.cvel[end, 5].mean() if time < 0.8 else 0
+        run.data.xfrc_applied[end, 2] = push / len(end)
+        forces.append(-push)
+
+    run.go(0.8, bend)
+    held, length = tip(points, bodies, start, run.model)
+    force = forces[-10]
+    run.go(0.8, bend)
+    left, _ = tip(points, bodies, start, run.model)
+    back = force * length**3 / (3 * 7e10 * 20e-3 * 1e-9 / 12) * 1e3
+    yield "how far it springs back, mm", (left - held) * 1e3, back, 0.15 * back
+    yield "it stays bent, by mm", -left * 1e3, -held * 1e3 - back, 0.15 * back
+
+
+def squeezed(run):
+    points, _ = soft(run, "Foam")
+    top, bottom = points[:, 2] > points[:, 2].max() - 1e-6, points[:, 2] < points[:, 2].min() + 1e-6
+    heights, sinks = [], []
+
+    def watch():
+        sinks.append(-points[bottom, 2].mean() * 1e3)
+        heights.append(points[top, 2].mean() * 1e3 + sinks[-1])
+
+    run.go(1)
+    run.go(0.5, watch)
+    wanted = 120 * 80 * 13 * 7.85e-6 * G * 0.03 / (4e4 * 0.1 * 0.06) * 1e3
+    yield "how much thinner the foam is, mm", 30 - numpy.mean(heights), wanted, 0.08 * wanted
+    yield "how far it is in the ground, mm", numpy.mean(sinks), 0, 0.05
+
+
+def stands(run):
+    points, _ = soft(run, "Foil")
+    run.go(0.3)
+    middle = run.at("Block")
+    under = numpy.abs(points[:, :2] * 1e3 - middle[:2]).max(axis=1) < 10
+    yield "height of the block over the foil under it, mm", middle[2] - 5 - points[under, 2].mean() * 1e3, 0.05, 0.15
 
 
 def shared(out):

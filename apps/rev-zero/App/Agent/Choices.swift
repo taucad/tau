@@ -301,6 +301,74 @@ private extension Demand {
     }
 }
 
+/// What a project's models are designed for.
+nonisolated enum DesignGoal: String, CaseIterable, Codable, Identifiable, Sendable {
+    case realistic
+    case printing = "3d-printing"
+    case resin = "resin-printing"
+    case sheetMetal = "sheet-metal"
+    case machining = "cnc-machining"
+
+    /// A project may come from a newer app that knows more of them.
+    init(from decoder: any Decoder) throws {
+        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .realistic
+    }
+
+    var id: String { rawValue }
+
+    /// As the core's rules know it.
+    var rule: Design {
+        switch self {
+        case .realistic: .realistic
+        case .printing: .printing
+        case .resin: .resin
+        case .sheetMetal: .sheetMetal
+        case .machining: .machining
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .realistic: "Realistic"
+        case .printing: "3D printing"
+        case .resin: "Resin printing"
+        case .sheetMetal: "Sheet metal"
+        case .machining: "CNC machining"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .realistic: "Like the real product, in its real materials"
+        case .printing: "Prints in layers of plastic: walls, overhangs and fits"
+        case .resin: "Fine detail, with drains and room for supports"
+        case .sheetMetal: "Cut from one sheet and bent, with its flat pattern"
+        case .machining: "Cut from a block, where a cutter can reach"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .realistic: "camera.aperture"
+        case .printing: "square.3.layers.3d"
+        case .resin: "drop"
+        case .sheetMetal: "angle"
+        case .machining: "cube"
+        }
+    }
+
+    /// For the assistant, beside what the person sees.
+    var brief: String {
+        switch self {
+        case .realistic: "Models here are designed to be realistic: like the real product, made as that is made."
+        case .printing: "Models here are designed for 3D printing, in layers of melted plastic."
+        case .resin: "Models here are designed for resin printing: liquid resin hardened by light."
+        case .sheetMetal: "Models here are designed for sheet metal: cut from flat sheet and bent."
+        case .machining: "Models here are designed for CNC machining: cut from a block or a bar."
+        }
+    }
+}
+
 /// How new models are made. A model that exists keeps the kernel it is written in.
 nonisolated enum Kernel: String, CaseIterable, Identifiable, Sendable {
     case auto, openscad, replicad

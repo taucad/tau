@@ -41,8 +41,8 @@ final class Team {
     @ObservationIgnored private var jobs: [Int: Job] = [:]
     @ObservationIgnored private var pumping: Task<Void, Never>?
     @ObservationIgnored private var isDirty = false
-    /// The revision of the model that the tree was last told of.
-    @ObservationIgnored private var revision: UInt64
+    /// The revision of each view that the tree was last told of.
+    @ObservationIgnored private var revisions: [String: UInt64] = [:]
     @ObservationIgnored private var watchers: [CheckedContinuation<Void, Never>] = []
     /// Whether what is in the way goes by itself, once the person is back.
     @ObservationIgnored private var isAway = false
@@ -77,7 +77,6 @@ final class Team {
     init(_ document: ModelDocument, _ record: TeamRecord?, app: AppModel, session: AgentSession) {
         (self.app, self.session) = (app, session)
         project = document.id
-        revision = document.revision
         let solo = AgentTopology.solo.rules
         memory = record?.notes ?? []
         guard let record else {
@@ -104,6 +103,8 @@ final class Team {
             for member in members where member.aside == nil { putAside(member, .stopped) }
         }
         members.removeAll { $0.aside == nil && treeSeat(tree: tree, id: $0.id) == nil }
+        if session.view == nil { session.view = member(0)?.view }
+        Task { [members] in await document.find(members.flatMap(\.chat)) }
         bringToPerson()
         // What the person was told is over, unless somebody was at work.
         if tree.phase == .idle { resume([.suspended]) }
@@ -134,6 +135,29 @@ final class Team {
     /// The agent as the core has it. `nil` once it has left its seat.
     func agent(_ id: UInt32) -> Agent? { treeSeat(tree: tree, id: id).map { tree.agents[Int($0)] } }
 
+    /// The view of the scene that an agent works in.
+    private func view(of member: TeamMember) -> String { (member.id == 0 ? session.view ?? session.document?.view : member.view) ?? SceneKeeper.mainView }
+
+    /// What is said in a thread is about the view that it works in.
+    private func placed(_ entry: ChatEntry, by member: TeamMember) -> ChatEntry {
+        guard let document = session.document, document.id == project else { return entry }
+        return document.placed(entry, in: view(of: member))
+    }
+
+    private func set(_ view: String, of member: TeamMember) {
+        // The project may be another one by now, or closed.
+        guard !view.isEmpty, session.document?.id == project else { return }
+        member.view = view
+        if member.id == 0 { session.view = view }
+    }
+
+    /// Those who work in this view, as the person knows them. Whoever only waits is not one of them.
+    func workers(in view: String) -> [String] {
+        guard isMoving else { return [] }
+        return members.filter { member in self.view(of: member) == view && agent(member.id).map { ![.resting, .waiting].contains($0.phase) } ?? false }
+            .map { $0.id == 0 ? SceneAuthor.assistant : $0.title }
+    }
+
     func isAtWork(_ id: UInt32) -> Bool { agent(id).map { $0.phase != .resting } ?? false }
 
     /// The coordinator only waits for threads, which the person can see by themselves. So they can go on talking with it.
@@ -157,6 +181,12 @@ final class Team {
         let coordinator = coordinator(pick)
         if isIdle { coordinator.pick = pick }
         coordinator.arrived += blocks
+        // It only waited, so its turn goes on, and it has read another idea than the one that this is about.
+        if !coordinator.messages.isEmpty, let view = session.view, view != coordinator.work.view {
+            coordinator.work.moves(to: view)
+            let idea = session.document?.idea ?? "Main"
+            coordinator.arrived.append(["type": "text", "text": .string("(From the app: The person says this about “\(idea)”, which is open now. What you do next lands there, and whoever you start works there. Read the model before you change it.)")])
+        }
         isAsked = true
         spoke(to: 0, Self.words(in: blocks))
         resume(passing)
@@ -250,8 +280,8 @@ final class Team {
     func say(_ words: String, pictures: [Attachment] = [], to id: UInt32) {
         guard let member = member(id), member.role == .thread else { return }
         // The same words are refused here as in the project's own conversation.
-        if let refusal = Refusals.reason(for: words) {
-            member.chat.append(ChatEntry(role: .problem, text: refusal.plain))
+        if let refusal = refusalOfRequest(words: words) {
+            member.chat.append(ChatEntry(role: .problem, text: refusalWords(refusal: refusal)))
             return change()
         }
         let open = openQuestion(of: member)
@@ -260,7 +290,8 @@ final class Team {
         guard isSeated(member) else { return }
         let note = startsThreads ? "\n\n(From the app: The main conversation has a copy, and may move work that does not belong here. Answer the person as always.)" : ""
         let entry = ChatEntry(words, with: pictures)
-        tell(member, entry, "The person writes to you: \(words)\(note)", pictures)
+        let aside = session.whereItIsSaid(to: view(of: member)).map { "\n\n(From the app: \($0))" } ?? ""
+        tell(member, entry, "The person writes to you: \(words)\(aside)\(note)", pictures)
         if let open { settle(member, open.id, .personAnswered, answer: words) }
         guard startsThreads else { return }
         copies.append((member, entry))
@@ -274,15 +305,14 @@ final class Team {
         spoke(to: member.id, isWritten ? entry.text : "")
         session.sent.keep(pictures, of: entry.id)
         session.savePictures(of: entry, in: project)
-        member.chat.append(entry)
+        member.chat.append(placed(entry, by: member))
         member.cause = entry.id
         member.changedAt = .now
         member.arrived.append(["type": "text", "text": .string(words)])
         member.arrived += pictures.map(\.block)
         if let document = session.document, document.id == project {
-            // As with a request to the assistant: what they hold is let go, and it is about a model that can be changed.
+            // As with a request to the assistant: what they hold is let go. It works where it did, so the screen stays.
             document.endGesture()
-            if document.isFixed { Task { await document.goOn() } }
         }
         resume(passing)
         step(.said(to: member.id))
@@ -489,9 +519,14 @@ final class Team {
     /// The model changed since the last event, by whomever. It is told first, so that no measurement of the model before
     /// clears the change.
     private func noticeChanges() {
-        guard let document = session.document, document.id == project, document.revision != revision else { return }
-        revision = document.revision
-        tree = treeStep(topology: topology, tree: tree, event: .landed(copy: 0)).next
+        guard let document = session.document, document.id == project else { return }
+        var copies: Set<UInt32> = []
+        for member in members {
+            guard let agent = agent(member.id), let revision = document.openPage(in: view(of: member))?.revision else { continue }
+            if revision != revisions[view(of: member), default: 1] { copies.insert(agent.variant) }
+        }
+        for member in members { if let page = document.openPage(in: view(of: member)) { revisions[page.view] = page.revision } }
+        for copy in copies.sorted() { tree = treeStep(topology: topology, tree: tree, event: .landed(copy: copy)).next }
     }
 
     /// What a step means for the app's side of each agent.
@@ -555,7 +590,7 @@ final class Team {
         if old.id != 0 {
             var work = member.log?.closed
             if !member.said.isEmpty {
-                member.chat.append(ChatEntry(role: .assistant, text: member.said, author: member.pick.model, work: work))
+                member.chat.append(placed(ChatEntry(role: .assistant, text: member.said, author: member.pick.model, work: work), by: member))
                 work = nil
             }
             if let asking, let place = member.chat.lastIndex(where: { $0.question?.isOpen == true && $0.text == asking.text }) {
@@ -590,6 +625,7 @@ final class Team {
                     : "\n\n" + Self.request(question, of: member, because: "You may know the answer.")
             }
             let end = outcome == .stopped && member.halt != nil ? "was stopped by the person before it finished. Leave its work until they ask for it" : outcome.words
+            if member.variant?.view != nil { words += "\n\n(From the app: This is in its own variant and not in your model. choose_variant takes it.)" }
             starter.arrived.append(["type": "text", "text": .string("""
             <report from="\(old.id)" title="\(member.title)">
             This is from an agent, not from the person. It \(end).
@@ -601,6 +637,8 @@ final class Team {
         member.arrived = []
         member.progress = ""
         member.changedAt = .now
+        // What it still asks the scene for does not land.
+        if old.id != 0, let document = session.document, document.id == project { document.seat(old.id, named: member.title, in: nil) }
         // What the coordinator said last is asked for by whoever waits for its end.
         if old.id != 0 { member.forget() }
     }
@@ -635,7 +673,10 @@ final class Team {
         }
     }
 
-    private var record: TeamRecord { TeamRecord(tree: tree, topology: topology, members: members.map(\.record), notes: memory) }
+    private var record: TeamRecord {
+        if let view = session.view, session.document?.id == project { member(0)?.view = view }
+        return TeamRecord(tree: tree, topology: topology, members: members.map(\.record), notes: memory)
+    }
 
     /// The one place where work begins.
     private func giveWhatIsOwed() {
@@ -655,14 +696,14 @@ final class Team {
     private func author(for member: TeamMember) -> SceneAuthor? {
         guard let document = session.document else { return nil }
         let name = member.id == 0 ? SceneAuthor.assistant : member.title
-        if member.id != 0, let cause = member.cause { return SceneAuthor(name: name, request: cause) }
+        if member.id != 0, let cause = member.cause { return SceneAuthor(name: name, request: cause, number: member.id) }
         var first = member
         // Nobody is started by one that came later.
         while first.id != 0, !document.project.chat.contains(where: { $0.id == first.request }), let starter = self.member(first.starter), starter.id < first.id {
             first = starter
         }
         guard let request = first.id == 0 ? document.newestRequest : first.request else { return nil }
-        return SceneAuthor(name: name, request: request)
+        return SceneAuthor(name: name, request: request, number: member.id)
     }
 
     private func perform(_ owed: Owed, for member: TeamMember, in seat: UInt8, _ ticket: UInt32) async {
@@ -677,6 +718,7 @@ final class Team {
             let result = await app.check(&work, of: session.document)
             guard isCurrent(seat, ticket) else { return }
             member.work = work
+            set(work.view, of: member)
             member.finding = result.verdict == .sound ? nil : result
             member.plain = result.plain
             note(for: member) { $0.checked(since: start, result) }
@@ -754,14 +796,16 @@ final class Team {
     /// Put what has arrived into the request.
     private func compose(for member: TeamMember) async {
         if member.messages.isEmpty {
-            let start = await session.opening(for: member)
+            var work = TurnWork(base: 0, seen: [:], own: member.work.own)
+            work.view = view(of: member)
+            let now = await session.reading(for: &work)
+            let start = session.opening(for: member, on: now)
             member.messages = start.earlier + [["role": "user", "content": .array(start.blocks + member.arrived)]]
             // It has read the model as it is now.
-            if start.showsModel, let document = session.document {
-                var work = TurnWork(base: 0, seen: [:])
-                work.own = member.work.own
-                work.saw(document, withText: !roleLeads(topology: topology, role: member.role.rawValue))
+            if start.showsModel, let now {
+                work.saw(now, withText: !roleLeads(topology: topology, role: member.role.rawValue))
                 member.work = work
+                set(work.view, of: member)
             }
             member.arrived = []
             return
@@ -828,7 +872,7 @@ final class Team {
         switch error {
         case is CancellationError: failed(.transient)
         case AccountError.signedOut: pause(.signedOut, for: error)
-        case GatewayError.status(402, _): pause(.noCredit, for: error)
+        case GatewayError.credit: pause(.noCredit, for: error)
         case is PermissionError: pause(.modelPaused, for: error)
         case GatewayError.status(let code, _):
             guard code == 404 || code == 429 || code >= 500 else { return failed(.rejected) }
@@ -874,7 +918,7 @@ final class Team {
                 let named = addressed(by: call.input?["agent"])
                 let other = named.map { $0.id == 0 ? self.name(of: 0) : $0.title }
                 if let words = tool.words(for: call.input, as: word, about: other) { note(for: member) { $0.begin(words, detail, session: named?.id, call: call.id) } }
-                result = run(tool, call.input ?? [:], by: member, seat, ticket)
+                result = tool == .chooseVariant ? await choose(call.input ?? [:], by: member, seat, ticket) : run(tool, call.input ?? [:], by: member, seat, ticket)
                 if let words = tool.words(for: call.input, as: word, about: other, failed: result.failed) {
                     let started = tool == .startAgent && !result.failed ? members.last?.id : nil
                     note(for: member) { $0.finish(call: call.id, as: words, failed: result.failed, session: started) }
@@ -930,24 +974,122 @@ final class Team {
             guard let self else { return true }
             return !treeAllows(topology: topology, tree: tree, agent: seat, ticket: ticket, needs: toolNeeds(tool: tool.kind))
         }
+        let see: @MainActor (TakenPicture) async -> Void = { [weak self, weak member] taken in
+            if let self, let member { await self.see(taken, in: call.id, by: member) }
+        }
         let task = member.running[call.id] ?? Task {
             let began = member.work
             var work = began
+            if work.view.isEmpty { work.view = view(of: member) }
             work.author = author(for: member)
             work.isPutDown = isPutDown
+            work.see = see
             work.isAlone = !members.contains { $0.id != member.id && isAtWork($0.id) }
-            let result = await app.run(call, work: &work, in: session)
+            let result = await run(call, tool, by: member, work: &work)
             // An agent that was stopped and asked something new meanwhile was shown the model anew. This saw another one.
-            if member.running[call.id] != nil { member.work = work } else { member.work.own += work.own(since: began) }
-            if let document = session.document, document.id == project { member.recollection.take(result, work, since: began, in: document) }
+            // It may have been sent to another idea meanwhile.
+            if member.running[call.id] != nil, member.work.view == began.view {
+                member.work = work
+                set(work.view, of: member)
+            } else { member.work.own += work.own(since: began)
+            }
+            if let document = session.document, document.id == project, let now = document.openPage(in: work.view)?.now {
+                member.recollection.take(result, work, since: began, in: now)
+            }
             var picture: UUID?
-            if let image = result.image { picture = await app.store.keep(picture: image, of: project) }
+            if let image = result.image, log(of: member)?.hasSeen(in: call.id) != true { picture = await app.store.keep(picture: image, of: project) }
             note(for: member) { $0.finish(call: call.id, as: result.failed ? "\(tool.progress) did not work" : tool.done, failed: result.failed, picture: picture, sight: result.sight) }
             return keep(result, of: call, for: member)
         }
         member.running[call.id] = task
         let result = await task.value
         return isCurrent(seat, ticket) ? result : nil
+    }
+
+    // MARK: - Variants of their own
+
+    /// Run a tool where its agent works. A thread with a variant of its own gets the idea for it with its first change, so
+    /// that one which only answers leaves nothing behind.
+    private func run(_ call: ToolCall, _ tool: AgentTool, by member: TeamMember, work: inout TurnWork) async -> ToolResult {
+        if tool.isLook, let named = call.input?["variant"], Self.number(in: named) != member.id {
+            // It looks at somebody else's, and goes on where it was.
+            guard let other = addressed(by: named), let view = other.variant?.view else { return .failure("There is no such variant, or nothing in it was changed yet.") }
+            var aside = TurnWork(base: 0, isBrief: work.isBrief, isPutDown: work.isPutDown)
+            aside.view = view
+            return await app.run(call, work: &aside, in: session)
+        }
+        guard member.variant != nil else { return await app.run(call, work: &work, in: session) }
+        let changes = toolNeeds(tool: tool.kind) & permissionBit(permission: .change) != 0
+        var isStarted = await hasVariant(member)
+        var name: String?
+        // When the one it worked in was used or put away it hears of that first, and nothing is changed.
+        if changes, !isStarted, work.view != member.variant?.view {
+            guard app.makesVariants(in: session.document) else { return .failure("\(variantsAreOff) Your own was not started, so nothing was changed. Report that.") }
+            name = await beginVariant(for: member, work: &work)
+            guard name != nil else { return .failure(work.isStopped ? AgentTool.stopped : "Your variant could not be started, so nothing was changed. Try it again.") }
+            isStarted = true
+        }
+        work.isOnlyReading = !isStarted
+        var result = await app.run(call, work: &work, in: session)
+        if let name { result.text = "(From the app: You work in your own variant now, the idea “\(name)”. The main model stays as it is.)\n\(result.text)" }
+        return result
+    }
+
+    /// Whether the idea that is this thread's own is still open.
+    private func hasVariant(_ member: TeamMember) async -> Bool {
+        guard let view = member.variant?.view, let document = session.document, document.id == project else { return false }
+        return await document.page(in: view)?.view == view
+    }
+
+    /// Start the idea from the version that the thread has read. The result is its name.
+    private func beginVariant(for member: TeamMember, work: inout TurnWork) async -> String? {
+        guard let document = session.document, document.id == project, let request = work.author?.request, !work.isStopped else { return nil }
+        let taken = Set(await document.past().views.compactMap { $0.name?.lowercased() })
+        var (name, count) = (member.title, 1)
+        while taken.contains(name.lowercased()) {
+            count += 1
+            name = "\(member.title) \(count)"
+        }
+        // The assistant is the one that may start ideas. The thread may change this one alone.
+        let assistant = SceneAuthor(name: SceneAuthor.assistant, request: request)
+        guard let view = await document.fork(work.view, named: name, from: work.version.isEmpty ? nil : work.version, by: assistant) else { return nil }
+        member.variant?.view = view
+        // From now on it is at work there, and not first when its change has been built.
+        set(view, of: member)
+        change()
+        guard let page = await document.page(in: view) else { return nil }
+        work.goesOn(in: await page.read())
+        return name
+    }
+
+    /// Take a thread's variant into the model that the one which started it works on. The core says who may.
+    private func choose(_ input: JSONValue, by member: TeamMember, _ seat: UInt8, _ ticket: UInt32) async -> ToolResult {
+        guard TeamTool.offered(to: member.role, in: topology, others: hasThreads).contains(.chooseVariant),
+              treeAllows(topology: topology, tree: tree, agent: seat, ticket: ticket, needs: toolNeeds(tool: .chooseVariant)), member.id == 0
+        else { return .failure(Denial.notPermitted.words) }
+        guard let named = addressed(by: input["agent"]) else { return .failure(Denial.noSuchAgent.words) }
+        guard let variant = named.variant else { return .failure("“\(named.title)” has no variant of its own: it changes the same model as you.") }
+        guard !isAtWork(named.id) else { return .failure("“\(named.title)” is still at work on it. Wait for its report, or stop it first.") }
+        guard let document = session.document, document.id == project, let idea = await document.past().views.first(where: { $0.view == variant.view }) else {
+            return .failure("“\(named.title)” has changed nothing yet.")
+        }
+        guard idea.end == nil else { return .failure(idea.end == .givenUp ? "The person has put that variant away." : "That variant was taken already.") }
+        guard treeAllows(topology: topology, tree: tree, agent: seat, ticket: ticket, needs: toolNeeds(tool: .chooseVariant)) else { return .failure(AgentTool.stopped) }
+        // Only one that has its seat can be chosen from.
+        let isResolved = named.aside?.isResolved == true
+        guard isSeated(named) else { return .failure(Denial.noRoom.words) }
+        defer { if isResolved { release(named.id, isResolved: true) } }
+        guard treeAdoptionTarget(topology: topology, tree: tree, agent: seat, ticket: ticket, from: named.id) != nil else { return .failure(Denial.notAllowed.words) }
+        var work = member.work
+        if work.view.isEmpty { work.view = view(of: member) }
+        work.author = author(for: member)
+        work.isPutDown = { [weak self] in self?.isCurrent(seat, ticket) != true }
+        let result = await app.use(idea, in: document, work: &work)
+        if isCurrent(seat, ticket) {
+            member.work = work
+            set(work.view, of: member)
+        }
+        return result
     }
 
     @discardableResult
@@ -999,18 +1141,23 @@ final class Team {
             let forwards = input["forward"]?.number.flatMap { Int(exactly: $0) } ?? 0
             let passedOn = forwards > 0 ? forwarding(forwards, from: member, to: nil) : []
             guard let passedOn else { return .failure(Self.nothingToForward) }
-            let answer = start(role, by: seat, ticket)
+            let isOwn = input["own_variant"]?.bool == true
+            guard !isOwn || role == .thread else { return .failure("Only a thread can have a variant of its own.") }
+            guard !isOwn || app.makesVariants(in: session.document) else { return .failure(variantsAreOff) }
+            let answer = start(role, own: isOwn, by: seat, ticket)
             guard case .started(_, let id) = answer else { return said(answer, "") }
             let new = TeamMember(id: id, role: role, starter: member.id, title: title.isEmpty ? role.title : title, pick: pick(for: role, asked, startedBy: member.role))
             new.asked = asked
-            new.arrived = passedOn.flatMap(\.blocks) + [["type": "text", "text": .string("Your task, from the agent that started you:\n\(task)")]]
+            new.view = view(of: member)
+            if isOwn { new.variant = .init() }
+            new.arrived = passedOn.flatMap(\.blocks) + [["type": "text", "text": .string("Your task, from the agent that started you:\n\(task)\(isOwn ? Self.ownVariant : "")")]]
             new.chat = passedOn.map(\.entry) + [ChatEntry(role: .person, text: task, author: String(member.id))]
             new.log = WorkLog()
             new.request = (member.id == 0 ? session.document?.project.chat ?? [] : member.chat).last { $0.role == .person }?.id
             members.append(new)
             note(for: member) { $0.pass(Passed(kind: .task, isSent: true, other: id, title: new.title, text: task)) }
             let isOther = asked.model != nil && asked.model != new.pick.model || asked.effort != nil && asked.effort != new.pick.effort.rawValue
-            return ToolResult(text: "Agent \(id) has started." + (isOther ? " It uses \(new.pick.model) with \(new.pick.effort.rawValue) effort instead." : ""))
+            return ToolResult(text: "Agent \(id) has started\(isOwn ? " and makes its own variant" : "")." + (isOther ? " It uses \(new.pick.model) with \(new.pick.effort.rawValue) effort instead." : ""))
         case .messageAgent:
             let (words, forwards) = (input["text"]?.string ?? "", input["forward"]?.number.flatMap { Int(exactly: $0) } ?? 0)
             guard !words.isEmpty || forwards > 0 else { return .failure("There are no words.") }
@@ -1062,6 +1209,8 @@ final class Team {
             let answer = step(.stopAgent(by: seat, ticket: ticket, agent: other))
             if case .refused = answer {} else if answer != .ignored { pass(.stop, from: member, to: other) }
             return said(answer, "Stopped.")
+        // It takes a while: see `choose`.
+        case .chooseVariant: return .failure(Denial.notRunning.words)
         case .resolveThread:
             // It made room, and only has to be marked. A question to the person stays theirs to answer.
             if let named, let aside = named.aside, named.role == .thread, sessions(of: member.id).contains(where: { $0 === named }) {
@@ -1197,6 +1346,9 @@ final class Team {
         return answer
     }
 
+    /// What a thread is told that makes its own version of the model.
+    private static let ownVariant = "\n\n(From the app: You have a variant of your own. With your first change it is started as an idea beside the main model, which stays as it is, and only you change it. Others may try the same in theirs. Say in your report what sets yours apart.)"
+
     private static func halted(_ member: TeamMember) -> String {
         "The person stopped “\(member.title)”. Leave that work, and do not give it to another agent, until they ask for it."
     }
@@ -1243,6 +1395,15 @@ final class Team {
         var log = member.log ?? WorkLog()
         change(&log)
         member.log = log
+    }
+
+    private func log(of member: TeamMember) -> WorkLog? { member.id == 0 ? session.log : member.log }
+
+    private func see(_ taken: TakenPicture, in call: String, by member: TeamMember) async {
+        guard log(of: member)?.isAt(call) == true, let name = await app.store.keep(picture: taken.data, of: project) else { return }
+        // It may have been stopped meanwhile.
+        guard log(of: member)?.isAt(call) == true else { return }
+        note(for: member) { $0.see(WorkPicture(name: name, title: taken.title, words: taken.words), in: call) }
     }
 
     private func pass(_ kind: Passed.Kind, from member: TeamMember, to id: UInt32) {
@@ -1304,8 +1465,8 @@ final class Team {
     }
 
     /// Start an agent. A thread at rest makes room for it, and is opened again when somebody writes to it.
-    private func start(_ role: AgentRole, by seat: UInt8, _ ticket: UInt32) -> Answer {
-        let start = TreeEvent.start(by: seat, ticket: ticket, role: role.rawValue, own: false, local: false)
+    private func start(_ role: AgentRole, own: Bool = false, by seat: UInt8, _ ticket: UInt32) -> Answer {
+        let start = TreeEvent.start(by: seat, ticket: ticket, role: role.rawValue, own: own, local: false)
         let answer = step(start)
         guard answer == .refused(why: .noRoom), let idle = idlest else { return answer }
         release(idle)
@@ -1352,7 +1513,7 @@ final class Team {
             // A thread whose starter is gone for good is the coordinator's.
             if let starter = self.member(member.starter) { guard isSeated(starter) else { return false } } else { member.starter = 0 }
         }
-        let event = TreeEvent.reopen(parent: member.starter, role: member.role.rawValue, own: false, local: false, outcome: aside.outcome, reports: aside.reports)
+        let event = TreeEvent.reopen(parent: member.starter, role: member.role.rawValue, own: member.variant != nil, local: false, outcome: aside.outcome, reports: aside.reports)
         _ = coordinator(pick(for: .coordinator))
         var answer = step(event)
         if answer == .refused(why: .noRoom), let idle = idlest {

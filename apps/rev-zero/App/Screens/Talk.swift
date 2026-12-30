@@ -23,23 +23,8 @@ struct Talk<Now: View>: View {
     var body: some View {
         ScrollViewReader { list in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(parts.enumerated()), id: \.element.id) { place, part in
-                        view(of: part)
-                            .ruled(part, in: column)
-                            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { ends.starts[part.id] = $0 }
-                            .onDisappear { ends.starts[part.id] = nil }
-                            .padding(.top, place == 0 ? 0 : TalkPart.space(parts[place - 1], part))
-                    }
-                }
-                .styled(.words)
-                .surface(.talk)
-                .padding(Theme.talk.margin)
-                // A line of words stays short enough to read on an iPad.
-                .frame(maxWidth: Theme.barWidth)
-                .frame(maxWidth: .infinity)
-                .id(TalkEnd.end)
-                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { ends.said = $0; look() }
+                lines
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { ends.said = $0; look() }
             }
             .defaultScrollAnchor(.bottom)
             .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { before, now in turn(by: now - before) }
@@ -74,6 +59,25 @@ struct Talk<Now: View>: View {
                 message.wrappedValue = nil
             }
         }
+    }
+
+    private var lines: some View {
+        LazyVStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(parts.enumerated()), id: \.element.id) { place, part in
+                view(of: part)
+                    .ruled(part, in: column)
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { ends.starts[part.id] = $0 }
+                    .onDisappear { ends.starts[part.id] = nil }
+                    .padding(.top, place == 0 ? 0 : TalkPart.space(parts[place - 1], part))
+            }
+        }
+        .styled(.words)
+        .surface(.talk)
+        .padding(Theme.talk.margin)
+        // A line of words stays short enough to read on an iPad.
+        .frame(maxWidth: Theme.barWidth)
+        .frame(maxWidth: .infinity)
+        .id(TalkEnd.end)
     }
 
     private func go(to part: TalkPart.ID, in list: ScrollViewProxy, isShown: Bool = true) async {
@@ -147,8 +151,9 @@ struct Talk<Now: View>: View {
         case .person:
             FoldedWords(lines: Int(Theme.talk.foldPerson)) { Text(entry.text) }
                 .filled(Theme.personBubble)
-                .contextMenu { // NATIVE
-                    Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = entry.text }
+                .holdMenu(in: .rect(cornerRadius: Theme.talk.bubbleRadius)) {
+                    Button("Copy", systemImage: "doc.on.doc") { Host.copy(entry.text) }
+                    LookBack(entry: entry)
                     if let work = entry.work, !work.steps.isEmpty { Button("Show steps", systemImage: "list.bullet") { app.drawer = .work(work) } }
                 }
                 .placed(isPersons: true)
@@ -175,7 +180,7 @@ private struct PreviousButton: View {
                 .contentShape(.capsule)
         }
         .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: .capsule) // NATIVE: Liquid Glass
+        .glass(.regular.interactive(), in: .capsule)
         .surface(.bar)
     }
 }
@@ -211,7 +216,7 @@ extension View {
             .background(colour)
             // A wide table goes to the very edge.
             .clipShape(.rect(cornerRadius: Theme.talk.bubbleRadius))
-            .contentShape([.interaction, .contextMenuPreview], .rect(cornerRadius: Theme.talk.bubbleRadius))
+            .contentShape(.rect(cornerRadius: Theme.talk.bubbleRadius))
     }
 
     func placed(isPersons: Bool = false) -> some View {
@@ -274,6 +279,18 @@ struct FoldedWords<Words: View>: View {
     }
 }
 
+/// Shows the model as it was when something was said, where the scene still has that version.
+private struct LookBack: View {
+    let entry: ChatEntry
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        if app.document?.canLook(like: entry) == true {
+            Button("Show the model as it was", systemImage: Panel.history.symbol) { app.look(like: entry) }
+        }
+    }
+}
+
 /// A finished answer, with a bubble for each group of it. A long hold says what wrote it, and copies or reports all of it.
 private struct Answer: View {
     let entry: ChatEntry
@@ -286,12 +303,10 @@ private struct Answer: View {
             ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
                 SaidWords(group: group, isOneOfSeveral: groups.count > 1)
                     .filled(Theme.assistantBubble)
-                    .contextMenu { // NATIVE
+                    .holdMenu(in: .rect(cornerRadius: Theme.talk.bubbleRadius)) {
                         Section(author) {
-                            Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = entry.text.withoutSessionLinks }
-                            if let version = entry.version, app.agent.document?.about.chat.contains(where: { $0.id == entry.id }) == true {
-                                Button("Show the model as it was", systemImage: Panel.history.symbol) { app.look(at: version) }.disabled(app.agent.isAtWork)
-                            }
+                            Button("Copy", systemImage: "doc.on.doc") { Host.copy(entry.text.withoutSessionLinks) }
+                            LookBack(entry: entry)
                             if let work = entry.work, !work.steps.isEmpty { Button("Show steps", systemImage: "list.bullet") { app.drawer = .work(work) } }
                             Button("Report", systemImage: "flag", action: report)
                         }

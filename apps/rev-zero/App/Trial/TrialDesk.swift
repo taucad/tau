@@ -22,6 +22,9 @@ final class TrialDesk {
     private(set) var isSlowed = false
     /// The finger, in the points of the viewer, and how hard it pulls.
     private(set) var pull: Pull?
+    private var hasMoved = false
+    /// Somebody has pulled at something since gravity was turned on.
+    private var hasPulled = false
     /// Why the last trial ended by itself, until it has been said.
     var problem: String?
 
@@ -59,6 +62,8 @@ final class TrialDesk {
     @ObservationIgnored private var holding: Task<Void, Never>?
 
     var isOn: Bool { stage != .off }
+    /// What there is to say about it now.
+    var hint: TrialHint { trialHint(stage: stage, hasMoved: hasMoved, hasPulled: hasPulled) }
     var isPreparing: Bool { stage == .preparing }
     /// Not in a look at an earlier version, which cannot be changed.
     var canKeep: Bool { isFree && document?.isFixed == false }
@@ -67,7 +72,10 @@ final class TrialDesk {
 
     // MARK: - What the person does
 
-    func start() { send(.try) }
+    func start() {
+        hasPulled = false
+        send(.try)
+    }
     func again() { send(.again) }
     func stop() { send(.stop) }
     func keep() { send(.keep) }
@@ -76,6 +84,7 @@ final class TrialDesk {
     func hold(_ hand: TrialHand, finger: CGPoint) {
         if !state.isHeld { send(.took) }
         guard state.isHeld else { return }
+        if !hasPulled { hasPulled = true }
         pull = Pull(finger: finger, force: pull?.force)
         tell(hand)
     }
@@ -88,8 +97,11 @@ final class TrialDesk {
     }
 
     /// Whether a finger on this part moves it, and not the camera.
-    func canPull(_ part: Int, of scene: UUID) -> Bool {
-        trialIsShown(trial: state) && state.stage != .keeping && scene == self.scene && reading?.isLoose.indices.contains(part) == true && reading?.isLoose[part] == true
+    func canPull(_ part: Int, of scene: UUID) -> Bool { trialIsShown(trial: state) && state.stage != .keeping && isLoose(part, of: scene) }
+
+    /// Whether the trial can move this part.
+    func isLoose(_ part: Int, of scene: UUID) -> Bool {
+        scene == self.scene && reading?.isLoose.indices.contains(part) == true && reading?.isLoose[part] == true
     }
 
     // MARK: - What happens elsewhere
@@ -105,7 +117,7 @@ final class TrialDesk {
     func isNewest(_ scene: UUID) -> Bool { document?.shown?.id == scene }
 
     /// Time went by. Where the parts of this scene are now, or `nil` where the scene has them itself.
-    func places(of scene: UUID?, after seconds: Double) -> [simd_float4x4]? {
+    func frame(of scene: UUID?, after seconds: Double) -> TrialFrame? {
         guard trialIsShown(trial: state), let scene, scene == self.scene else { return nil }
         if state.stage == .running {
             let tick = trialTick(pace: pace, by: UInt32(min(max(seconds, 0), 1) * 1_000_000))
@@ -117,11 +129,12 @@ final class TrialDesk {
                 frames.removeFirst(passed)
                 shown = frame
                 if let pull, pull.force != frame.force { self.pull?.force = frame.force }
+                if hasMoved != frame.hasMoved { hasMoved = frame.hasMoved }
                 if frame.isStill { send(.still(run: state.run)) }
             }
             makeFrames()
         }
-        return shown?.places
+        return shown
     }
 
     // MARK: - The rule and its effects
@@ -157,6 +170,7 @@ final class TrialDesk {
         isMaking = false
         if isSlowed { isSlowed = false }
         if pull != nil { pull = nil }
+        if hasMoved { hasMoved = false }
     }
 
     private func prepare(_ run: UInt32) {
@@ -166,11 +180,15 @@ final class TrialDesk {
         let source = SolverSource { [weak document] in await document?.tried() ?? TrialModel(files: [], things: []) }
         problem = nil
         basis = Basis(document)
-        work = Task { [weak self] in
+        work = Task { [weak self, asks = document.asks] in
             do {
                 let reading = try await source.read(scene)
+                // The drawing of a change can be here before its items are. What is asked for later is no part of this drawing.
+                await document.answered()
+                let settled = document.asks == asks ? Basis(document) : nil
                 guard let self, !Task.isCancelled, state.run == run else { return }
                 (self.source, self.reading, self.scene) = (source, reading, scene.id)
+                if let settled { basis = settled }
                 shown = TrialFrame(places: scene.build.instances.map { simd_float4x4(columnMajor: $0.transform) })
                 send(.ready(run: run))
             } catch {

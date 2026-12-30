@@ -25,10 +25,11 @@ struct RoundButton: View {
         }
         .buttonStyle(.plain)
         // On is the button turned inside out: with one colour, a tinted symbol would not show.
-        .glassEffect(isOn ? .regular.tint(Theme.accent).interactive() : .regular.interactive(), in: .circle) // NATIVE: Liquid Glass
+        .glass(isOn ? .regular.tint(Theme.accent).interactive() : .regular.interactive(), in: .circle)
         .accessibilityLabel(title)
         .accessibilityAddTraits(isOn ? .isSelected : [])
         .accessibilityShowsLargeContentViewer { Label(title, systemImage: symbol) }
+        .help(title)
     }
 }
 
@@ -72,10 +73,14 @@ extension View {
     func problemAlert(isOn: Bool = true) -> some View { modifier(ProblemAlert(isOn: isOn)) }
 
     /// A page of rows on the app's own paper.
-    func page(_ title: String) -> some View {
+    func page(_ title: String, isFirst: Bool = true) -> some View {
         scrollContentBackground(.hidden)
             .background(Theme.canvas)
-            .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
+            .titled(title, isFirst: isFirst)
+            #if os(macOS)
+            // What iOS does by itself. A sheet does not take it over from the window.
+            .formStyle(.grouped)
+            .textFieldStyle(.plain)
+            #endif
     }
 }

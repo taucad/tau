@@ -4,6 +4,7 @@
 //! reads it, so one assembly can hold a printed core from one kernel and a machined housing from
 //! another. [`mapper`] is what lets a USD reference name a model file directly.
 
+mod coil;
 mod controls;
 mod export;
 mod joints;
@@ -11,8 +12,12 @@ mod look;
 mod mapper;
 mod polygons;
 mod scene;
+mod skin;
+mod stuff;
 mod tendons;
 
+#[cfg(feature = "physics")]
+pub(crate) use tendons::Drawn as DrawnTendon;
 pub(crate) use tendons::is_one as is_tendon;
 
 use std::collections::hash_map::Entry;
@@ -28,15 +33,16 @@ use openusd_schemas::geom::{self, ImageableExt as _};
 use crate::engine::{EngineError, ExportFormat, Finish, Handle, Picture, Texture};
 use crate::inspect::Measured;
 use crate::kernel::{Identity, Input, Kernel, Part, Plan, Stop};
+use crate::materials::MadeOf;
 use crate::matrix::Matrix;
 use crate::parts::DisplayMode;
 use crate::reads::{Files, Kernels, Planner, Recorder};
 use crate::source::{Parameter, ParameterOverride};
 use crate::world::{self, TrialPart, World};
 
-pub(crate) use export::{fused, measured, package};
+pub(crate) use export::{Placed, fused, measured, package, simulated};
 pub(crate) use look::COVERS as PICTURE_COVERS;
-pub(crate) use scene::{Exported, Material, Pictured, package as package_scene};
+pub(crate) use scene::{Exported, ItemPrims, Material, Pictured, live, package as package_scene, prims};
 use mapper::{Mapper, PARAMETERS, SOURCE};
 
 const IDENTITY: Identity = Identity { id: "usd", version: "2" };
@@ -158,6 +164,7 @@ impl Usd {
         prim: &Prim,
         source: &str,
         at: &Matrix,
+        made_of: Option<MadeOf>,
         input: &Input<'_>,
         stop: &Stop,
         plan: &mut Plan,
@@ -207,7 +214,9 @@ impl Usd {
             name: Some(Arc::clone(&name)),
             transform: at.then_inside(&part.transform),
             color: look.color.or(part.color),
-            finish: look.finish,
+            // What the assembly says about it wins, and what it leaves open is the part's own.
+            finish: if look.color.is_some() { look.finish } else { part.finish },
+            made_of: made_of.clone().or_else(|| part.made_of.clone()),
             // Spans are of the entry file, and this part's statement is in another.
             span: None,
             ..part.clone()
@@ -264,6 +273,25 @@ pub(crate) fn world(
     world::read(&stage, &Space::of(&stage)?.to_ours, &parts)
 }
 
+/// The tendons of an assembly that are shown, to be drawn again when things have moved. `bodies` are the paths of what
+/// moves, and a tendon knows each by its place among them.
+#[cfg(feature = "physics")]
+pub(crate) fn drawn_tendons(
+    planner: &Planner,
+    files: &Arc<dyn Files>,
+    entry: &str,
+    overrides: &[ParameterOverride],
+    bodies: &HashMap<String, usize>,
+) -> Result<Vec<(String, tendons::Drawn)>, EngineError> {
+    if !mapper::is_layer(entry) {
+        return Ok(Vec::new());
+    }
+    let (stage, _) = open_set(entry, &Recorder::new(files), &planner.kernels, overrides)?;
+    joints::pose(&stage)?;
+    let body = |path: &openusd::sdf::Path| path.ancestors().find_map(|path| bodies.get(path.as_str()).copied());
+    tendons::drawn(&stage, &Space::of(&stage)?, &body)
+}
+
 impl Kernel for Usd {
     fn identity(&self) -> Identity {
         IDENTITY
@@ -294,6 +322,7 @@ impl Kernel for Usd {
         plan.warnings.extend(problems);
         let space = Space::of(&stage)?;
         let mut places = geom::XformCache::default();
+        let density_unit = stuff::density_unit(&stage, space.to_ours.determinant().abs()).map_err(failed)?;
         if let Some(top) = controls::top(&stage) {
             let top = stage.prim(top).map_err(failed)?;
             let world = matrix(places.local_to_world_transform(&top).map_err(failed)?);
@@ -320,6 +349,7 @@ impl Kernel for Usd {
                                 color: look.color,
                                 finish: look.finish,
                                 mode: DisplayMode::Solid,
+                                made_of: stuff::of(&prim, density_unit).map_err(failed)?,
                                 span: None,
                             });
                         }
@@ -335,9 +365,10 @@ impl Kernel for Usd {
             }
             let world = matrix(places.local_to_world_transform(&prim).map_err(failed)?);
             let placed = space.to_ours.then_inside(&world);
+            let made_of = stuff::of(&prim, density_unit).map_err(failed)?;
             match source {
                 Some(source) => {
-                    Self::part(&prim, &source, &placed.then_inside(&space.from_ours), input, stop, &mut plan)?;
+                    Self::part(&prim, &source, &placed.then_inside(&space.from_ours), made_of, input, stop, &mut plan)?;
                 }
                 None => match polygons::recipe(&prim).map_err(failed)? {
                     Some(recipe) => {
@@ -359,6 +390,7 @@ impl Kernel for Usd {
                             color: look.color,
                             finish: Finish { texture, ..look.finish },
                             mode: DisplayMode::Solid,
+                            made_of,
                             span: None,
                         });
                     }

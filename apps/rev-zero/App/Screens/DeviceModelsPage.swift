@@ -43,8 +43,7 @@ struct DeviceModelsPage: View {
         }
         .scrollContentBackground(.hidden)
         .background(Theme.canvas)
-        .navigationTitle("Models on this device")
-        .navigationBarTitleDisplayMode(.inline)
+        .titled("Models on this device", isFirst: false)
         .confirmationDialog( // NATIVE
             "Delete \(doomed?.entry.name ?? "")?", isPresented: Binding(get: { doomed != nil }, set: { if !$0 { doomed = nil } }),
             titleVisibility: .visible, presenting: doomed
@@ -112,7 +111,7 @@ private struct DeviceModelSection: View {
             .accessibilityHint("Shows its text")
         } footer: {
             if row.share != nil {
-                Text("It keeps downloading while you use other apps. If you close Rev0 from the app switcher, it pauses.")
+                Text("It keeps downloading while you use other apps. If you close Rev0 from the app switcher, it pauses.").footnote()
             }
         }
     }
@@ -155,8 +154,7 @@ struct ModelLicence: View {
             .padding()
         }
         .background(Theme.canvas)
-        .navigationTitle(entry.name)
-        .navigationBarTitleDisplayMode(.inline)
+        .titled(entry.name)
         .task {
             text = await app.deviceModels.licence(of: entry)
             isMissing = text == nil

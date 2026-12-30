@@ -5,21 +5,34 @@
 //! written as JSON ([`json`]) or as a USD layer of its own ([`layer`]), and either gives the other without loss.
 //! [`keep`] finds what has to be solved for it and what is there already.
 
+mod desk;
+mod electric;
+mod equation;
+mod heat;
 mod json;
 mod keep;
 mod law;
-mod layer;
+pub(crate) mod layer;
+mod model;
 mod names;
+mod on_grid;
 mod outcome;
+mod rules;
 mod script;
+mod seepage;
 mod words;
 
 use std::fmt;
 
+pub use desk::*;
+pub use electric::*;
+pub use heat::*;
 pub use json::{study_from_json, study_schema, study_to_json};
 pub use keep::*;
 pub use law::*;
 pub use layer::{study_from_usd, study_to_usd};
+pub use model::*;
+pub use on_grid::*;
 pub use outcome::*;
 pub use script::*;
 pub use words::*;
@@ -206,7 +219,23 @@ pub fn study_problems(study: &Study) -> Vec<String> {
         check(held.how != StudyHold::Film || held.amount.get(1).is_none_or(|heat| *heat > 0.0), &|| {
             format!("{name}: a film takes away more than 0 W/(m²·K).")
         });
+        check(held.how != StudyHold::Radiates || held.amount.get(1).is_none_or(|share| *share > 0.0 && *share <= 1.0), &|| {
+            format!("{name}: “radiates” takes a share above 0 and up to 1, such as 0.9 for paint.")
+        });
+        let is_warm = matches!(held.how, StudyHold::Temperature | StudyHold::Film | StudyHold::Radiates | StudyHold::Starts);
+        check(!is_warm || held.amount.first().is_none_or(|degrees| *degrees > -273.15), &|| {
+            format!("{name}: nothing is colder than -273.15 °C.")
+        });
         check(is_place(&held.on), &|| wrong_place(&name));
+    }
+    if study.kind == StudyKind::Heat {
+        let has = |how| study.held.iter().any(|held| held.how == how);
+        check(study.seconds.is_some() || !has(StudyHold::Starts), &|| {
+            "“starts” needs “seconds”: how long to follow it from there.".into()
+        });
+        check(study.seconds.is_none() || !has(StudyHold::Radiates), &|| {
+            "“radiates” works only without “seconds”. With them, let a film take away about 6 W/(m²·K) more.".into()
+        });
     }
     for (index, load) in study.loads.iter().enumerate() {
         let row = cause_row(load.what);

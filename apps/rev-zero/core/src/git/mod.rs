@@ -4,6 +4,7 @@
 //! and the disk.
 
 mod bring;
+mod disk;
 mod merge;
 mod question;
 mod record;
@@ -12,7 +13,7 @@ mod seal;
 mod wire;
 mod work;
 
-pub use bring::{Elsewhere, Found, Landed, Meeting};
+pub use bring::{Arrival, Elsewhere, Found, Landed, Meeting};
 pub use merge::{SetAside, bring_text};
 pub use question::{OtherFile, OtherVersion};
 pub use record::{Change, Prepared, VersionAuthor, Versions};

@@ -1,5 +1,7 @@
 //! Writes a world as MuJoCo's own format, for our solver and for anybody else's.
 
+mod soft;
+
 use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::sync::Arc;
@@ -15,7 +17,7 @@ use super::{
 /// A world as text, and the meshes it names.
 #[derive(Clone, Debug, Default)]
 pub struct Mjcf {
-    /// Bodies, joints and tendons have the names they have in the world.
+    /// Bodies, joints and tendons have the names they have in the world. So have the flexes that soft parts become.
     pub text: String,
     /// The files the text names, in MuJoCo's binary format for meshes.
     pub files: Vec<(String, Vec<u8>)>,
@@ -30,6 +32,9 @@ const SWING: f64 = 0.3;
 const HARD: f64 = 0.99;
 /// The same where two things only just touch. Were that as hard, a box that bounces would rock from corner to corner for ever.
 const YIELDING: f64 = 0.5;
+/// How much of what pushes against a limit it takes up. By MuJoCo's own value a light part goes far past its limit: a jaw of
+/// a clothes peg that its spring presses shut went 1.4 degrees too far.
+const RIGID: f64 = 0.9999;
 /// How many steps the solver takes to put right what a limit or a tie is off by. Two is the least it can.
 const STEPS_TO_SETTLE: f64 = 4.0;
 /// Half the distance between the two points that make a hinge of a tie, in metres.
@@ -197,6 +202,17 @@ fn write(world: &World, is_alone: bool) -> Mjcf {
     writer.out
 }
 
+impl Shape {
+    /// The meshes that it collides as.
+    fn meshes(&self) -> &[Arc<Surface>] {
+        match &self.form {
+            Form::Mesh(surface) if self.pieces.is_empty() => std::slice::from_ref(surface),
+            Form::Mesh(_) => &self.pieces,
+            _ => &[],
+        }
+    }
+}
+
 impl Writer<'_> {
     fn line(&mut self, depth: usize, text: &str) {
         self.out.text.push_str(&"  ".repeat(depth));
@@ -209,12 +225,12 @@ impl Writer<'_> {
         let tendons = self.tendons();
         self.line(0, "<mujoco model=\"Rev0\">");
         self.line(1, "<compiler angle=\"radian\" balanceinertia=\"true\" boundinertia=\"1e-14\"/>");
-        let (step, gravity) = (world.step, list(&world.gravity));
+        let (step, gravity, solver) = (world.step, list(&world.gravity), self.solver());
         self.line(
             1,
             &format!(
-                "<option timestep=\"{step}\" gravity=\"{gravity}\" integrator=\"implicitfast\" cone=\"elliptic\" \
-                 impratio=\"100\" fricmix=\"geometric\">"
+                "<option timestep=\"{step}\" gravity=\"{gravity}\" {solver} cone=\"elliptic\" impratio=\"100\" \
+                 fricmix=\"geometric\">"
             ),
         );
         // Bodies on a joint do collide where the author wants it. The others are left out one by one below.
@@ -224,10 +240,11 @@ impl Writer<'_> {
         self.line(1, "<default>");
         self.line(2, &format!("<geom solimp=\"{YIELDING} {HARD} 0.001\"/>"));
         // Dry friction holds as hard as a contact. By its own values a joint at rest would creep.
+        let stop = format!("solreflimit=\"{settle} 1\" solimplimit=\"{RIGID} {RIGID} 0.001\"");
         let grip = format!("solreffriction=\"{settle} 1\" solimpfriction=\"{HARD} {HARD} 0.001\"");
-        self.line(2, &format!("<joint solreflimit=\"{settle} 1\" {grip}/>"));
+        self.line(2, &format!("<joint {stop} {grip}/>"));
         self.line(2, &format!("<equality solref=\"{settle} 1\"/>"));
-        self.line(2, &format!("<tendon solreflimit=\"{settle} 1\" {grip}/>"));
+        self.line(2, &format!("<tendon {stop} {grip}/>"));
         // What stands on it says how it slides and bounces, as if the floor were of the same material.
         self.line(2, "<default class=\"floor\"><geom type=\"plane\" size=\"0 0 1\" priority=\"-1\"/></default>");
         // Tendons run over it, and nothing touches it.
@@ -237,9 +254,11 @@ impl Writer<'_> {
         self.assets();
         self.line(1, "<worldbody>");
         if let Some(height) = world.floor {
-            self.line(2, &format!("<geom name=\"floor\" class=\"floor\" pos=\"0 0 {height}\"/>"));
+            let touches = self.touches(None, &Form::Plane);
+            self.line(2, &format!("<geom name=\"floor\" class=\"floor\" pos=\"0 0 {height}\"{touches}/>"));
         }
         self.points(world.bodies.len(), 2);
+        self.softs(None, 2);
         for body in 0..world.bodies.len() {
             if self.hangs[body].is_none_or(|joint| joint.carrier.is_none()) {
                 self.body(body, &Pose::HERE, 2);
@@ -248,7 +267,8 @@ impl Writer<'_> {
         self.line(1, "</worldbody>");
         self.contacts();
         self.section("tendon", &tendons);
-        let ties = self.ties();
+        let mut ties = self.ties();
+        ties.extend(self.held_twice());
         self.section("equality", &ties);
         // The pulls come first, so that a pull has the same number here as in the world.
         let mut motors: Vec<String> = world.pulls.iter().map(|pull| self.pull(pull)).collect();
@@ -271,9 +291,11 @@ impl Writer<'_> {
     fn assets(&mut self) {
         let mut lines = Vec::new();
         for shape in self.world.bodies.iter().flat_map(|body| &body.shapes) {
-            let Form::Mesh(surface) = &shape.form else { continue };
-            let next = self.meshes.len();
-            if *self.meshes.entry(Arc::as_ptr(surface)).or_insert(next) == next {
+            for surface in shape.meshes() {
+                let next = self.meshes.len();
+                if *self.meshes.entry(Arc::as_ptr(surface)).or_insert(next) != next {
+                    continue;
+                }
                 if self.is_alone {
                     lines.push(format!("<mesh name=\"shape-{next}\" inertia=\"convex\" {}/>", written(surface)));
                     continue;
@@ -314,10 +336,13 @@ impl Writer<'_> {
             self.line(depth, &format!("<inertial mass=\"{kilograms}\" pos=\"{center}\" fullinertia=\"{inertia}\"/>"));
         }
         for shape in &body.shapes {
-            let line = self.shape(shape);
-            self.line(depth, &line);
+            for line in self.shape(shape, index) {
+                self.line(depth, &line);
+            }
         }
+        self.skin(index, depth);
         self.points(index, depth);
+        self.softs(Some(index), depth);
         for other in std::mem::take(&mut self.carried[index]) {
             self.body(other, &body.place, depth);
         }
@@ -363,14 +388,22 @@ impl Writer<'_> {
             Form::Cylinder(radius, half) => ("cylinder", list(&[*radius, *half])),
             Form::Capsule(radius, half) => ("capsule", list(&[*radius, *half])),
             Form::Plane => ("plane", "0 0 1".to_owned()),
-            Form::Mesh(surface) => ("mesh", self.meshes.get(&Arc::as_ptr(surface)).map_or(0, |index| *index).to_string()),
+            Form::Mesh(surface) => return ("mesh", self.mesh(surface)),
         };
-        let size = if kind == "mesh" { format!("mesh=\"shape-{size}\"") } else { format!("size=\"{size}\"") };
-        (kind, size)
+        (kind, format!("size=\"{size}\""))
     }
 
-    fn shape(&self, shape: &Shape) -> String {
-        let (kind, size) = self.form(&shape.form);
+    fn mesh(&self, surface: &Arc<Surface>) -> String {
+        format!("mesh=\"shape-{}\"", self.meshes.get(&Arc::as_ptr(surface)).map_or(0, |index| *index))
+    }
+
+    /// A line for each piece of it.
+    fn shape(&self, shape: &Shape, body: usize) -> Vec<String> {
+        let sizes = if shape.pieces.is_empty() {
+            vec![self.form(&shape.form)]
+        } else {
+            shape.pieces.iter().map(|piece| ("mesh", self.mesh(piece))).collect()
+        };
         let (at, turn) = (list(&shape.place.at), list(&shape.place.turn));
         let material = &shape.material;
         // MuJoCo's own values for the two that nobody stated. It looks at them only when asked to.
@@ -381,8 +414,12 @@ impl Writer<'_> {
             (None, None) => "",
         };
         let sticks = if shape.sticks > 0.0 { format!(" adhesion=\"{}\" gap=\"{LETS_GO}\"", shape.sticks) } else { String::new() };
+        let touches = self.touches(Some(body), &shape.form);
         let (settle, damping) = contact(material.bounce, self.world.step);
-        format!("<geom type=\"{kind}\" {size} pos=\"{at}\" quat=\"{turn}\" friction=\"{friction}\"{ways}{sticks} solref=\"{settle} {damping}\"/>")
+        let line = |(kind, size): (&str, String)| {
+            format!("<geom type=\"{kind}\" {size} pos=\"{at}\" quat=\"{turn}\" friction=\"{friction}\"{ways}{sticks}{touches} solref=\"{settle} {damping}\"/>")
+        };
+        sizes.into_iter().map(line).collect()
     }
 
     fn contacts(&mut self) {

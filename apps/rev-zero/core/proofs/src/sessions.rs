@@ -98,3 +98,122 @@ fn work_and_messages_never_go_unseen() {
     assert!(line_form(TalkLine::Now, is_led) != LineForm::Nothing);
     assert!(line_form(TalkLine::Messages, is_led) != LineForm::Nothing);
 }
+
+/// A session waits for the person exactly when it asked them, nobody else has the question and it is not done with. It
+/// never looks at rest while it has work.
+#[kani::proof]
+fn a_session_waits_only_for_the_person() {
+    let (is_thread, seat, has_other): (bool, SessionSeat, bool) = kani::any();
+    let state = thread_state(is_thread, seat, has_other);
+    let asked = match seat {
+        SessionSeat::Unknown => false,
+        SessionSeat::Taken { phase, outcome } => phase == Phase::Resting && outcome == Outcome::Asked,
+        SessionSeat::Left { outcome, is_resolved } => is_thread && !is_resolved && outcome == Outcome::Asked,
+    };
+    assert!((state == ThreadState::WaitingOnYou) == (asked && !has_other));
+    if let SessionSeat::Taken { phase, .. } = seat {
+        assert!((state == ThreadState::Working) == (phase != Phase::Resting));
+    }
+}
+
+/// The mark and the words of a session never say different things, and work that went wrong is seen, also a worker's.
+#[kani::proof]
+fn how_it_stands_is_what_is_said_of_it() {
+    let (is_thread, seat, has_other): (bool, SessionSeat, bool) = kani::any();
+    let state = thread_state(is_thread, seat, has_other);
+    let stands = session_stands(is_thread, seat, has_other);
+    assert!((stands == SessionStands::Asks) == (state == ThreadState::WaitingOnYou));
+    assert!((stands == SessionStands::AtWork) == (state == ThreadState::Working));
+    assert!((stands == SessionStands::Resolved) == (state == ThreadState::Resolved && is_thread));
+    if let SessionSeat::Left { outcome: Outcome::Failed, is_resolved: false } = seat {
+        assert!(stands == SessionStands::Failed);
+    }
+}
+
+/// Of several, none is more unresolved than the one that is found.
+#[kani::proof]
+#[kani::unwind(4)]
+fn nothing_unresolved_is_passed_over() {
+    let marks: [SessionMark; 3] = kani::any();
+    let most = most_unresolved(&marks).unwrap();
+    assert!(marks.contains(&most) && marks.iter().all(|&mark| mark <= most));
+}
+
+/// Over an answer stands each session once, every one that something came in from does, and none that it started. For up to
+/// four that it tells of; each more repeats the same step.
+#[kani::proof]
+#[kani::unwind(6)]
+fn an_answer_stands_on_each_session_once() {
+    let told: [Told; 4] = kani::any();
+    let count: usize = kani::any_where(|count| *count <= 4);
+    let told = &told[..count];
+    let (one, other): (usize, usize) = kani::any();
+    kani::assume(one < other && other < count);
+    assert!(told[one].number != told[other].number || !stands_over(told, one) || !stands_over(told, other));
+    assert!(!told[one].was_started || !stands_over(told, one));
+    // Its first place is the one that stands, when anything came in, or when it is named and has not been written to.
+    let mut first = other;
+    for place in (0..other).rev() {
+        if told[place].number == told[other].number {
+            first = place;
+        }
+    }
+    // The app looks up by the number whether it was started.
+    kani::assume(told[first].was_started == told[other].was_started);
+    if !told[other].was_started && (told[one].came_in || told[other].came_in || !told[other].was_sent) {
+        assert!(stands_over(told, first));
+    }
+    kani::cover!(!stands_over(told, one) && !told[one].was_started);
+}
+
+/// “Both” and “All of them” are never said while one is still at work.
+#[kani::proof]
+fn all_have_finished_only_when_all_have() {
+    let (started, finished): (usize, usize) = kani::any();
+    kani::assume(finished >= 1 && finished <= started);
+    let form = finished_form(started, finished);
+    assert!((form == FinishedForm::Names) == (finished < started));
+    assert!((form == FinishedForm::It) == (started == 1));
+    assert!(form != FinishedForm::Both || started == 2);
+}
+
+/// A number that a session has now always means that session, also when another one had it before. For up to four
+/// sessions; each more repeats the same step.
+#[kani::proof]
+#[kani::unwind(6)]
+fn a_number_means_the_session_that_has_it() {
+    let (now, had): ([u32; 4], [bool; 4]) = kani::any();
+    let count: usize = kani::any_where(|count| *count <= 4);
+    let number: u32 = kani::any();
+    let meant = session_meant(number, count, |place| now[place], |place| had[place]);
+    let (mut has, mut before) = (false, false);
+    for place in 0..count {
+        has |= now[place] == number;
+        before |= had[place];
+    }
+    assert!(meant.is_some() == (number != 0 && (has || before)));
+    if let Some(place) = meant {
+        assert!(place < count && if has { now[place] == number } else { had[place] });
+    }
+}
+
+/// Every start and every report is told, each in one sentence. A session that was started is never told of as one that was
+/// written to, and nothing that came in is told as if it had gone out.
+#[kani::proof]
+fn what_was_done_is_told_once() {
+    let (kind, sent, main, started): (PassedKind, bool, bool, bool) = kani::any();
+    let told = work_told(kind, sent, main, started);
+    assert!((told == WorkTold::Started) == (sent && kind == PassedKind::Task));
+    let reported = matches!(told, WorkTold::Finished | WorkTold::Reported);
+    assert!(reported == (!sent && kind == PassedKind::Report));
+    assert!(told != WorkTold::Finished || started);
+    assert!(told != WorkTold::Reported || !started);
+    assert!(told != WorkTold::Wrote || (sent && !started && !main));
+}
+
+/// "Lid" is not found in "Lids" or in "Eyelid".
+#[kani::proof]
+fn a_title_is_not_part_of_a_word() {
+    let (before, after): (Option<bool>, Option<bool>) = kani::any();
+    assert!(stands_alone(before, after) == !(before.unwrap_or(false) || after.unwrap_or(false)));
+}

@@ -36,8 +36,6 @@ serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
 # Shared with the Git server.
 tau-git-engine = { path = "../../../libs/git-engine/core" }
 tau-git-rules = { path = "../../../libs/git-engine/rules" }
-# Tells the disk to finish writing. Rust's own way makes Apple's drives empty all they hold, for every single file.
-rustix = { version = "1", features = ["fs"] }
 # Finds the lines that differ between two texts, for merging them.
 similar = { version = "3", default-features = false, features = ["std"] }
 # Signatures on versions and seals. Shared with the Git server.
@@ -52,8 +50,16 @@ rev-zero-analysis = { path = "analysis" }
 # MuJoCo, which works out how things move, fall and bend (D324).
 rev-zero-physics = { path = "physics", optional = true }
 
+# Tells the disk to finish writing. Rust's own way makes Apple's drives empty all they hold, for every single file.
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["fs"] }
+
 [[example]]
 name = "scripts"
+required-features = ["replicad"]
+
+[[example]]
+name = "exact"
 required-features = ["replicad"]
 
 [features]
@@ -66,6 +72,14 @@ physics = ["dep:rev-zero-physics"]
 name = "physics"
 required-features = ["physics"]
 
+[[example]]
+name = "trial"
+required-features = ["physics"]
+
+[[example]]
+name = "attempt"
+required-features = ["physics"]
+
 [profile.release]
 opt-level = 3
 lto = "thin"
@@ -74,6 +88,10 @@ strip = "debuginfo"
 
 # Booleans are unusably slow unoptimised, even in a debug app.
 [profile.dev.package."*"]
+opt-level = 2
+
+# An analysis is nothing but sums, and twenty times slower unoptimised.
+[profile.dev.package.rev-zero-analysis]
 opt-level = 2
 
 [lints.rust]

@@ -66,6 +66,10 @@ pub enum StudyHold {
     Open,
     /// The number of an equation of one's own is kept at this.
     Value,
+    /// It gives off heat rays, and gets some back.
+    Radiates,
+    /// It is this warm when the time begins.
+    Starts,
 }
 
 /// What pulls, warms or pushes.
@@ -81,6 +85,8 @@ pub enum StudyCause {
     Stream,
     /// What an equation of one's own gets here.
     Source,
+    /// Which way a magnet's north looks.
+    Magnet,
 }
 
 /// How many numbers something takes, and what they are.
@@ -109,6 +115,13 @@ pub(crate) const HOLDS: &[Row<StudyHold>] = &[
     row(StudyHold::Voltage, "voltage", &["V"], "is kept at this voltage"),
     row(StudyHold::Open, "open", &[], "fluid can leave or enter here"),
     row(StudyHold::Value, "value", &["×"], "the number of your equation is kept at this"),
+    row(
+        StudyHold::Radiates,
+        "radiates",
+        &["°C", "×"],
+        "gives off heat rays in a room of this temperature, as this share of a black surface: about 0.9 for plastic, paint, wood and glass, 0.05 to 0.2 for bare metal",
+    ),
+    row(StudyHold::Starts, "starts", &["°C"], "is this warm at the start, inside too; on a part by its name, or on all of it"),
 ];
 
 pub(crate) const CAUSES: &[Row<StudyCause>] = &[
@@ -122,10 +135,16 @@ pub(crate) const CAUSES: &[Row<StudyCause>] = &[
         &["1/min", "1/min", "1/min"],
         "turns this fast about x, y and z, through the middle of the place or, without one, of the part",
     ),
-    row(StudyCause::Warmth, "warmth", &["W"], "heat that goes in here"),
+    row(StudyCause::Warmth, "warmth", &["W"], "heat that goes in here; on a part by its name, or on all of it, it is made inside"),
     row(StudyCause::Amperes, "current", &["A"], "current that goes in here"),
     towards(StudyCause::Stream, "stream", &["m/s", "m/s", "m/s"], "fluid that comes in here, or at the part from far away"),
     row(StudyCause::Source, "source", &["×"], "how much of what your equation moves goes in here"),
+    towards(
+        StudyCause::Magnet,
+        "magnet",
+        &["×", "×", "×"],
+        "the way that the north of this magnet looks, on a part by its name; how strong it is comes from its material",
+    ),
 ];
 
 /// Something a study can put a limit on.
@@ -231,6 +250,16 @@ pub fn study_unit_sign(unit: StudyUnit) -> String {
     unit.sign().to_owned()
 }
 
+/// What a word such as `lowest_tone` is called on the screen. A finding and its field get the same name, which is how the
+/// worst spot finds its field.
+#[uniffi::export]
+pub fn study_title(word: &str, mix: Option<String>) -> String {
+    let words = if word == "bend" { "bending".to_owned() } else { word.replace('_', " ") };
+    let mut letters = words.chars();
+    let title: String = letters.next().into_iter().flat_map(char::to_uppercase).chain(letters).collect();
+    mix.map_or(title.clone(), |mix| format!("{title}, {mix}"))
+}
+
 const fn measure(word: &'static str, unit: StudyUnit, about: &'static str) -> Measure {
     Measure { word, unit, about }
 }
@@ -244,14 +273,20 @@ pub(crate) const MEASURES: &[Measure] = &[
     measure("lowest_tone", StudyUnit::Hertz, "the lowest tone it rings at"),
     measure("hottest", StudyUnit::Celsius, "the highest temperature in it"),
     measure("coldest", StudyUnit::Celsius, "the lowest temperature in it"),
+    measure("frozen", StudyUnit::Times, "the share of the water in it that is ice; 1 is all of it"),
+    measure("gives_off", StudyUnit::Watt, "the heat that leaves it"),
     measure("drag", StudyUnit::Newton, "the push of the stream along its own way"),
     measure("lift", StudyUnit::Newton, "the push of the stream across its way"),
     measure("pressure_loss", StudyUnit::Pascal, "the pressure that the way through costs"),
     measure("fastest", StudyUnit::MetrePerSecond, "the highest speed of the fluid"),
     measure("capacity", StudyUnit::Picofarad, "the charge it holds for each volt"),
     measure("field", StudyUnit::VoltPerMillimetre, "the strongest electric field"),
+    measure("sparks_at", StudyUnit::Times, "at how many times these volts a spark goes through"),
     measure("resistance", StudyUnit::Ohm, "its resistance"),
     measure("loss", StudyUnit::Watt, "the heat that the current makes"),
+    measure("drop", StudyUnit::Volt, "the volts that the current costs on its way"),
+    measure("density", StudyUnit::AmperePerSquareMillimetre, "the most current for its area at any place"),
+    measure("pull", StudyUnit::Newton, "how hard the magnet is pulled that the first load names"),
     measure("flux", StudyUnit::Tesla, "the strongest magnetic field"),
     measure("warp", StudyUnit::Millimetre, "how far it bends when it cools"),
     measure("tips_at", StudyUnit::Degree, "the slope at which it falls over"),
@@ -274,6 +309,12 @@ const fn kind(
     KindRow { kind, word, about, is_ready: false, is_linear, holds, causes, measures }
 }
 
+/// The app can work it out ([`super::StudyDesk`]).
+const fn ready(mut row: KindRow) -> KindRow {
+    row.is_ready = true;
+    row
+}
+
 /// In the order a person should see them.
 pub(crate) const KINDS: &[KindRow] = &[
     kind(
@@ -288,15 +329,15 @@ pub(crate) const KINDS: &[KindRow] = &[
     kind(StudyKind::Buckling, "buckling", false, SOLID, PULLS, &["buckles"], "when a slender part gives way sideways"),
     kind(StudyKind::Tones, "tones", false, SOLID, &[], &["lowest_tone"], "the tones it rings at"),
     kind(StudyKind::Sound, "sound", false, &[StudyHold::Open], &[], &["lowest_tone"], "the tones of the air inside it"),
-    kind(
+    ready(kind(
         StudyKind::Heat,
         "heat",
         true,
-        &[StudyHold::Temperature, StudyHold::Film],
+        &[StudyHold::Temperature, StudyHold::Film, StudyHold::Radiates, StudyHold::Starts],
         &[StudyCause::Warmth],
-        &["hottest", "coldest"],
-        "how hot it gets",
-    ),
+        &["hottest", "coldest", "gives_off", "frozen"],
+        "how hot it gets, in the end or after “seconds”",
+    )),
     kind(
         StudyKind::Flow,
         "flow",
@@ -306,7 +347,7 @@ pub(crate) const KINDS: &[KindRow] = &[
         &["drag", "lift", "pressure_loss", "fastest"],
         "air or water that flows through or round it",
     ),
-    kind(
+    ready(kind(
         StudyKind::Seepage,
         "seepage",
         true,
@@ -314,26 +355,34 @@ pub(crate) const KINDS: &[KindRow] = &[
         &[StudyCause::Stream],
         &["pressure_loss"],
         "water that seeps through sand, foam or a filter",
-    ),
-    kind(
+    )),
+    ready(kind(
         StudyKind::Charge,
         "charge",
         true,
         &[StudyHold::Voltage],
         &[],
-        &["capacity", "field"],
-        "charge and voltage between conductors",
-    ),
-    kind(
+        &["capacity", "field", "sparks_at"],
+        "charge and voltage between conductors; “voltage” is on a whole part, by its name",
+    )),
+    ready(kind(
         StudyKind::Current,
         "current",
         true,
         &[StudyHold::Voltage],
         &[StudyCause::Amperes],
-        &["resistance", "loss"],
-        "current through a solid, and what is lost of it",
-    ),
-    kind(StudyKind::Magnetism, "magnetism", false, &[], &[], &["flux"], "magnets and coils at rest"),
+        &["resistance", "loss", "drop", "density"],
+        "current through a solid, and what is lost of it; keep the place where it leaves at 0 V",
+    )),
+    ready(kind(
+        StudyKind::Magnetism,
+        "magnetism",
+        false,
+        &[],
+        &[StudyCause::Magnet],
+        &["pull", "flux"],
+        "magnets, and the steel round them, at rest; a load “magnet” for each magnet",
+    )),
     kind(
         StudyKind::Lightest,
         "lightest",
@@ -345,7 +394,7 @@ pub(crate) const KINDS: &[KindRow] = &[
     ),
     kind(StudyKind::Printing, "printing", false, &[], &[], &["warp"], "the warping that printing leaves"),
     kind(StudyKind::Balance, "balance", false, &[], &[], &["tips_at", "mass"], "balance, floating and tipping"),
-    kind(
+    ready(kind(
         StudyKind::Equation,
         "equation",
         true,
@@ -353,7 +402,7 @@ pub(crate) const KINDS: &[KindRow] = &[
         &[StudyCause::Source],
         &["highest", "lowest"],
         "an equation of your own, for something that flows from high to low; it needs “law”",
-    ),
+    )),
 ];
 
 pub(crate) fn kind_row(kind: StudyKind) -> &'static KindRow {
@@ -419,6 +468,6 @@ const _: () = {
     assert!(StudyUnit::Tesla as usize + 1 == StudyUnit::ALL.len());
     // A name that is one more than the last row would read past the table.
     assert!(StudyKind::Equation as usize + 1 == KINDS.len());
-    assert!(StudyHold::Value as usize + 1 == HOLDS.len());
-    assert!(StudyCause::Source as usize + 1 == CAUSES.len());
+    assert!(StudyHold::Starts as usize + 1 == HOLDS.len());
+    assert!(StudyCause::Magnet as usize + 1 == CAUSES.len());
 };

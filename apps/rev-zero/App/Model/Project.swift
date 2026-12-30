@@ -29,10 +29,14 @@ nonisolated struct Project: Codable, Identifiable, Hashable, Sendable {
     var context: [ContextItem]?
     /// How the assistant shares out its work here. Missing means as in the settings.
     var team: TeamChoice?
+    /// Whether the assistant may make versions beside the model here. Missing means as in the settings.
+    var variants: Bool?
     /// The model that answers here, or `ModelCatalog.auto`. Missing means as in the settings.
     var model: String?
     /// How hard it thinks here, or `ModelCatalog.usual`. Missing means as in the settings.
     var effort: String?
+    /// What its models are designed for. Missing means as in the settings.
+    var design: DesignGoal?
     /// Where it came from on GitHub, and where its changes go.
     var source: GitHubSource?
     /// Whether its scene has more than its files say: something beside the model, or a place or finish of its own. Missing means no.
@@ -92,8 +96,11 @@ nonisolated struct ChatEntry: Codable, Identifiable, Hashable, Sendable {
     var author: String?
     /// What was done before this was said.
     var work: WorkLog?
-    /// The version of the scene that an answer was about. Missing in what is older than the scene.
+    /// The version of the scene that an answer was about, and for what the person said the one before anything was done
+    /// about it. Missing in what is older than the scene.
     var version: String?
+    /// The view of the scene that this was in.
+    var view: String?
     /// Answers to a question that the person can tap.
     var choices: [Choice]?
     /// Set when this is a question to be answered, and what became of it.

@@ -1,0 +1,108 @@
+# Decisions: one core
+
+## D300: Every decision is made in the core, and a search refuses one made elsewhere
+
+The owner asked for one core with everything that is decided, proved by machine, and for each platform a small interface that shows its facts and passes on what the person does. So a new rule goes into `core/src/protocol/` with its proofs, whatever screen needs it.
+
+`scripts/lint.sh` holds to this what a search can:
+
+- **No new Swift file of decisions.** A file that imports neither an interface framework nor a service of the system draws nothing and carries nothing out, so all it can do is decide. Those that were there before are in `scripts/logic.txt`. The list only gets shorter: CI compares it with the commit before.
+- **No rule without a proof.** Its proofs are in a file of the same name, or its first lines name the place.
+- **No new file of the core that no proof reads** (D428). It is read by `core/proofs`, or its first lines say “Nothing here decides” and why. Those from before are in `core/proofs/unproved.txt`, which only gets shorter.
+
+A search cannot see a decision inside a view. Whoever reads a change looks for that: an `if` over the state of the work, rather than over what is drawn, belongs in the core.
+
+What a shell keeps: views, input, and what carries out an effect, such as the network, the disk, keys, sound and the graphics processor. It reports what came of it and draws no conclusion.
+
+## D301: The core compiles for every system in every change
+
+A Mac, Android and Windows, without Replicad, which needs a script engine for each. It is a check of a few minutes on Linux, so a call that only one system has is found on the day it is written. Two are needed and stand alone in `core/src/git/disk.rs`.
+
+## D302: Everything a person can do is in one list, and every door leads to it
+
+`Act` in `core/src/protocol/action.rs` has each thing a person can do, with its name, its menu, its key and how it stands now: offered, off with a reason, or not there. The menu bar and its keys on a Mac and an iPad are drawn from it, and a button, a tooltip or a spoken word for the same thing asks it too. Before, each screen decided for itself when its button was off, and none could say why.
+
+Proved for every state: a key does one thing and never one of the system's; what is offered can be done; a reason that is given is true; only the device decides whether something is there at all, so a menu keeps its shape; and work can always be stopped and the room always left.
+
+## D303: How a thing opens goes by the room there is, and choices open at their button
+
+`opens_as` in `core/src/protocol/opens.rs`. The owner tried the iPad app on a Mac, where the plus button opened a sheet in the middle of the window. Things to do are the system's menu, a short choice is a card at its button, and a list with pages is one too wherever a panel would stand beside the model. A place of its own, such as the settings, has a window where the system keeps windows for that. Proved: no choice takes the screen of a wide window, a card is never put where it does not fit, and a window that grows never turns a card into a sheet.
+
+## D304: The core reads what Tau's books say
+
+`books.rs` reads the answers about usage, credit and what is for sale, and says what is left and how an amount is written. The app sends the question and draws the answer. Amounts stay in Tau's own unit, ten thousand to a credit, so nothing is rounded before it is shown. The words of a refusal, and which words of a tool's input are read for one, are beside the lists they belong to in `refusal.rs`. Proved: whoever owes something is not told of credit to spend, a little is never written as nothing, and what is written is off by half a credit at most.
+
+A project's use is read in `token_use.rs`: it adds up the pages of Tau's record by kind of token and by agent, counts a helper for the session it helped, and ranks the sessions. On 6,000 made-up records it gave the same as the Swift code before it.
+
+## D305: The core writes each request and reads each reply
+
+The app composes every request in one form, Anthropic's. `seal_request` puts the conversation right (D242), writes it the way the model's supplier takes it, and says where it goes and with what headers. Nothing else in the core can make a request, so none skips the rules. `ReplyReader` takes the lines that arrive and gives back new words and, at the end, one reply in the one form. The app holds the connection and nothing more, so an app for another system needs only that.
+
+Proved in `wire.rs`: a stream that broke off is never a whole reply, only a finished answer runs its calls, two calls are never put together, and a thought is never shown. What Swift did before was compared with this on 24,000 made-up conversations and streams, and nothing differed.
+
+## D306: The core has the words for a model's names and values
+
+`names.rs` turns a name in a model's text into words, says what a step or an argument is called, and reads and writes the literals that a control changes. The symbol beside a step stays in the app, because it is a name in Apple's library. Compared with the Swift code before it on 20,000 made-up texts, one thing differs: a tiny negative number is written as 0 and not as -0.
+
+## D307: The core keeps what was said aloud
+
+`TalkedWords` takes the pieces of a conversation by voice and says what is being said now, what the person's newest words are, and what of it all becomes the request. The app holds the sound and the connection. Proved in `said.rs`: no word is lost or written down as somebody else's, and an empty piece never cuts in two what the other one says. On 20,000 made-up conversations it gave the same as the Swift code before it.
+
+## D308: The core tells an agent who does what
+
+`role_brief` writes it from the topology, which also decides which tools each role has. It gave the same words as the Swift code before it for every role in 960 topologies, the three that ship among them.
+
+## D309: The core says what an answer rests on, and tells of work that ended without a word
+
+`traffic` sorts what passed between sessions into what an answer rests on, what it started and what is summed up. `work_in_words` is what the app itself says when a turn ends without words. Both gave the same as the Swift code before them for 30,000 made-up teams, apart from a session's name that is written with separate accents in one place and joined ones in the other: it no longer counts as the same name.
+
+## D420: The core reads a question that an agent puts, and what its answer has to quote
+
+`read_asking` takes the tool's input apart or says what is wrong with it, and `holds_quote` says whether the person wrote what an agent quotes in their name. `question_step` keeps the proved rule of who may answer. Both gave the same as the Swift code before them for 20,000 made-up questions and quotes.
+
+## D421: Where a session stands is proved
+
+`thread_state` and `session_stands` say from a session's seat, its outcome and its question whether it waits for the person, works, rests or is resolved. The proofs hold that it waits for the person exactly when it asked them and nobody else has the question, and that its mark never says something else than its words. All 256 cases gave the same as the Swift code before them.
+
+## D428: What a project has used is proved, and so is what comes next
+
+The first pieces moved from Swift were compared with it on thousands of made-up inputs. That shows that nothing changed, and not that it was right. So the rules in them move into `core/src/protocol/` one after another, and what stays around them only reads and writes.
+
+Usage is the first (`usage.rs`). Proved: a line of the books adds exactly the numbers Tau knows, and is told apart as unknown when it was charged and one is missing. Use goes to the main conversation or to a session that leads, never to a helper, also when a damaged file has helpers in a circle (three agents; each more repeats the step). Each session has a row or is among the others, once and never both (eight sessions, the same). Two sums that could have begun again at nothing now stop at the largest number.
+
+Speech is the second (`said.rs`). Proved: what the person says is always kept and never in a line of the voice, the newest words begin after the last whole line that they answered (six lines, each more repeats the step), and a caption has the words of one speaker, for any times.
+
+What an answer rests on is the third (`stands_over` in `sessions.rs`). Proved: over an answer stands each session once, every one that something came in from does, and none that the answer itself started (four that it tells of, each more repeats the step). “Both” and “All of them” have finished only when they have. How a title is found in its words is still to be proved, so `traffic.rs` stays on the list.
+
+Reading and writing words with marks is the fourth (`literals.rs`). Proved: words that are written between quotes in a model read back as they were, and no quote in them ends them early (four letters, each more repeats the step). A link to a session leads to the number it says, or nowhere when that is too large.
+
+What an agent may ask is the fifth (`asked_flaw` and `choice_place` in `question.rs`). Proved: a question that is put to somebody has words, and no choices or two to four that differ, one of them advised at most. The advised one comes first, none is lost, and the others keep their order.
+
+Replies are the sixth (`piece_place` and `block_keeps` in `wire.rs`). Proved: a piece of a call goes on only with the newest call of its own index, two calls with an id each are never put together (four calls, each more repeats the step), a call always goes back with the conversation, and an empty text never does.
+
+What a sealed answer keeps is the seventh (`replay_ends` and `replay_needs_mark` in `replay.rs`). Proved: an answer never ends in a thought and loses nothing else (six blocks, each more repeats the step), and in the turn that goes on, exactly the first call of an answer needs Google's mark.
+
+The words of a name are the eighth (`name_letters` in `literals.rs`). Proved: every letter is said once and in its order, and a space stands exactly where a mark was or a capital follows a letter with a case (six letters, each more repeats the step). Which letters are capitals is left to Rust's own tables.
+
+Whom an agent is told of is the ninth (`briefs.rs`). Proved: the coordinator, itself and all that they can start, directly or through others, and nobody else, for four roles that start each other in any way.
+
+Tau's books are the tenth (`books.rs`). Proved: a balance is told only as it was read, and not at all while a debt stands there that cannot be read. Before, such a debt counted as nothing owed.
+
+What passed between sessions is now proved to the end (`session_meant`, `work_told` and `stands_alone` in `sessions.rs`), so `traffic.rs` is off the list. Proved: a number means the session that has it now, before one that had it once (four sessions, each more repeats the step), every start and every report is told in exactly one sentence, and one that was started is never told of as one that was written to. That last one was wrong when a session had changed its number.
+
+Reading a reply and a question is proved to the end (`wire.rs` and `question.rs`), so `reply.rs` and `asking.rs` are off the list. Proved: an answer that was cut off or taken away stays that, also when "done" follows, so its calls never run (before, the last word counted), a call runs only with a whole input, no call or thought is left out of what goes back to OpenAI, missing credit is always named, a question of an unknown kind goes to the person, and an agent never answers for them without words of theirs. Assumed, not proved: that `serde_json` reads JSON as it is, and that Unicode's small letters are right.
+
+So are writing a request and naming what a model holds: `wire.rs` and `names.rs` are off the list. Proved: each supplier gets the limit of an answer under a name of its own form, only Google is asked to mark its thoughts, and the places of copies are counted from three on. The spelling of each form's members is read from the supplier's documents and not proved.
+
+Putting a conversation right and the printing check are off the list too (`sealing.rs`, `printing.rs`). Proved: a thought goes back out of its place only to a supplier whose thoughts are tied to nothing, a supplier that nobody knows is treated as the strictest, only a face that looks down needs holding, a ledge is no bridge, and a body lies on its lowest point. Not proved: the geometry that measures the mesh. With this, every rule that moved from Swift so far has a proof.
+
+## D429: What sessions know and say of each other is decided in the core
+
+`protocol/roster.rs` has four rules that were spread over the views' own files, and each is proved for every input it can have.
+
+- **Where a session is listed**: in exactly one place, under the one that started it, or in the main conversation when that one is gone.
+- **Who may write to whom**: never to itself, a worker only to those it started, and to one that has finished only when it may start it again.
+- **What goes on in the person's name**: only what they wrote themselves, never what was said to a model on this device, and one to five messages at once.
+- **The line about a session**: it agrees with the mark beside it. One that failed, stopped or waits for the person never reads as done.
+
+The app keeps the words for each case. The path to a session and the texts that agents read are still in Swift.

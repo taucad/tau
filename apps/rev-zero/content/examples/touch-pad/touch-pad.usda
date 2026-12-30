@@ -1,0 +1,72 @@
+#usda 1.0
+(
+    defaultPrim = "TouchPad"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# A round key that feels a finger: a copper disc in a grounded ring, under a clear cover. studies/ asks how much charge it holds.
+
+def Xform "TouchPad" (
+    kind = "assembly"
+)
+{
+    def Scope "Looks"
+    {
+        def Material "Copper" (
+            prepend references = @./surfaces/materials.usda@</Materials/Copper>
+        )
+        {
+        }
+
+        def Material "FR4" (
+            prepend references = @./surfaces/materials.usda@</Materials/FR4>
+        )
+        {
+        }
+
+        def Material "Polycarbonate" (
+            prepend references = @./surfaces/materials.usda@</Materials/Polycarbonate>
+        )
+        {
+        }
+    }
+
+    def Xform "Board" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./board.scad@
+    )
+    {
+        rel material:binding = </TouchPad/Looks/FR4>
+    }
+
+    def Xform "Key" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./key.scad@
+    )
+    {
+        rel material:binding = </TouchPad/Looks/Copper>
+        double3 xformOp:translate = (0, 0, 1.5)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Ring" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./ring.scad@
+    )
+    {
+        rel material:binding = </TouchPad/Looks/Copper>
+        double3 xformOp:translate = (0, 0, 1.5)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Cover" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./cover.scad@
+    )
+    {
+        rel material:binding = </TouchPad/Looks/Polycarbonate>
+        double3 xformOp:translate = (0, 0, 2.5)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}

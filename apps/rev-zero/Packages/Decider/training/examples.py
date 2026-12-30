@@ -15,6 +15,10 @@ SAID={
 "light-bracket":"lightweight bracket|lattice bracket|bracket with a lattice inside|light shelf bracket|strong but light shelf bracket|shelf bracket with an infill",
 "desk-lamp":"desk lamp|table lamp|bedside lamp|study lamp|reading lamp|lamp for my desk|desk light|lamp with a tilting shade",
 "keepsake-box":"keepsake box|jewellery box|jewelry box|memory box|trinket box|box for rings with a hinged lid|small wooden box with a hinge|treasure box with a lid",
+"dive-light":"dive light|diving torch|underwater torch|underwater flashlight|dive torch|torch for scuba diving|waterproof flashlight for diving",
+"bike-stem":"bike stem|bicycle stem|handlebar stem|handlebar clamp for a bike|stem for a mountain bike|bike handlebar mount|milled bicycle stem",
+"keycaps":"moon keycap|keycap|keyboard key|key for a mechanical keyboard|artisan keycap|custom keycap|resin keycap",
+"control-box":"control box|metal box for electronics|sheet metal enclosure|metal enclosure for electronics|electronics enclosure in sheet metal|steel case for electronics|metal instrument case",
 "bearing-block":"bearing block|pillow block|plummer block|bearing housing|bearing mount|block that holds a bearing|bearing holder|mount for a shaft bearing",
 "duct":"duct|duct adapter|square to round duct|vent adapter|air duct transition|rectangular to round adapter|duct transition|vent to hose adapter",
 "grab-handle":"grab handle|grab bar|pull handle|handle bar|bent handle|bar handle|door pull|handle to hold on to",
@@ -44,7 +48,13 @@ SAID={
 "breakaway-clip":"breakaway clip|safety clip for a lanyard|lanyard clip|quick release clip for a lanyard|clip that lets go|breakaway buckle",
 "robot-arm":"robot arm|robotic arm|robot arm with a gripper|mechanical arm|articulated robot arm|robotic gripper arm|desktop robot arm",
 "hand":"human hand|hand skeleton|skeleton hand|anatomical hand|bones of a hand|hand with tendons|hand with all its tendons|anatomy model of a hand",
-"elbow":"human elbow|elbow joint|anatomical elbow|elbow with biceps and triceps|bones and muscles of an arm|anatomy model of an elbow|arm muscles"}
+"elbow":"human elbow|elbow joint|anatomical elbow|elbow with biceps and triceps|bones and muscles of an arm|anatomy model of an elbow|arm muscles",
+"kitchen-scale":"kitchen scale|kitchen scales|weighing scale|spring scale|scale to weigh food|scale with a dial|baking scale",
+"clothes-peg":"clothes peg|clothespin|clothes pin|washing line peg|wooden peg|laundry peg|peg for laundry",
+"overstretched-spring":"overstretched spring|stretched spring|spring that is pulled too far|coil spring beside a ruler|spring tester|worn-out spring",
+"block-and-tackle":"block and tackle|pulley system|pulleys and a rope|hoist with pulleys|rope hoist|pulley hoist|set of pulleys",
+"rope-on-a-bollard":"rope on a bollard|bollard with a rope|mooring post|boat tied to a bollard|mooring bollard|boat at a quay",
+"catapult":"catapult|toy catapult|small catapult|catapult that throws a ball|ball launcher|onager|desktop catapult"}
 SAID={k:v.split("|") for k,v in SAID.items()}
 # What could be two of them. Only one of the two is among the options then.
 PLAIN={"vase":["twisted-vase","fluted-vase"],"flower vase":["twisted-vase","fluted-vase"],"circuit board":["led-board","two-sided-board"],"PCB":["led-board","two-sided-board"],"lamp":["desk-lamp","copper-lamp"],"light":["desk-lamp","copper-lamp","lantern"],"box with a lid":["keepsake-box"],"gear":["helical-gear","gears-and-screws"],"shelf bracket":["light-bracket"],"box":["storage-box","keepsake-box"],"handle":["grab-handle"],"engine":["v8-engine"],"tube":["lattice-tube"]}

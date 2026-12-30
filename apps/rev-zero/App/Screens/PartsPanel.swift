@@ -16,20 +16,22 @@ struct PartsPanel: View {
         ScrollViewReader { reader in
             List { // NATIVE
                 ThingRows(document: document)
+                if document.hasModel { WeightRow(document: document) }
                 if hasCopies {
                     Section {
                         if !hidesParts { PartRows(document: document, shown: $shown) }
                     } header: { partsHeader }
-                    Section("Steps") { steps }
+                    Section { steps } header: { Text("Steps").systemWords(on: .page, as: .detail) }
                 } else if document.items.count > 1 {
-                    Section("Steps") { steps }
+                    Section { steps } header: { Text("Steps").systemWords(on: .page, as: .detail) }
                 } else {
                     steps
                 }
-                ThingsRow(document: document)
+                AddThingRow(document: document)
             }
             .listStyle(.plain)
             .finds(partsOf: document, shown: $shown, in: reader)
+            .weighs(document)
             .onChange(of: document.selection, initial: true) {
                 guard let index = selected, index != opened else { return }
                 withAnimation(Theme.quick) {
@@ -63,7 +65,7 @@ struct PartsPanel: View {
     private var partsHeader: some View {
         Button { withAnimation(Theme.quick) { hidesParts.toggle() } } label: {
             HStack {
-                Text("Parts")
+                Text("Parts").systemWords(on: .page, as: .detail)
                 Spacer()
                 Image(systemName: "chevron.right").mark(beside: .name).rotationEffect(.degrees(hidesParts ? 0 : 90))
             }
@@ -75,12 +77,12 @@ struct PartsPanel: View {
     }
 
     @ViewBuilder private func row(_ index: Int, _ node: OutlineNode) -> some View {
-        let naming = Naming.operation(node)
+        let title = operationTitle(name: node.name)
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: Theme.gap) {
-                Image(systemName: naming.symbol).styled(.words, node.kind == .control ? .back : .usual).frame(width: symbolWidth)
+                Image(systemName: node.symbol).styled(.words, node.kind == .control ? .back : .usual).frame(width: symbolWidth)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(naming.title)
+                    Text(title)
                     if opened != index, let digest = digest(of: node) {
                         Text(digest).monospacedDigit().styled(.detail).lineLimit(1)
                     }
@@ -102,7 +104,7 @@ struct PartsPanel: View {
             .contentShape(.rect)
             .onTapGesture { withAnimation(Theme.quick) { tap(index, node) } }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(naming.title)
+            .accessibilityLabel(title)
             .accessibilityValue(digest(of: node) ?? "")
             .accessibilityAddTraits(opened == index ? [.isButton, .isSelected] : .isButton)
             .accessibilityAction { tap(index, node) }
@@ -116,13 +118,14 @@ struct PartsPanel: View {
                     .padding(.leading, symbolWidth + Theme.gap)
             }
         }
+        .systemWords(on: .page)
         .padding(.leading, CGFloat(min(node.depth, 8)) * 14)
         .listRowBackground(opened == index ? Theme.accent.opacity(0.08) : Color.clear)
         .id(index)
     }
 
     @ViewBuilder private func value(node: Int, argument: Int, _ shown: OutlineArgument) -> some View {
-        let title = Naming.argument(shown.name)
+        let title = argumentTitle(name: shown.name)
         if shown.editable {
             ValueControl(
                 title: title, control: Self.control(for: shown.text), literal: shown.text, original: shown.text,
@@ -144,7 +147,7 @@ struct PartsPanel: View {
     private static func control(for literal: String) -> ParameterControl {
         if literal == "true" || literal == "false" { return .toggle }
         if literal.hasPrefix("\"") { return .text(maxLength: nil) }
-        if let vector = Literal.vector(literal) { return .vector(length: UInt32(vector.count)) }
+        if let vector = literalNumbers(literal: literal) { return .vector(length: UInt32(vector.count)) }
         return .number
     }
 
@@ -203,10 +206,41 @@ struct PartsPanel: View {
         let values = node.arguments.compactMap { argument -> String? in
             let text = argument.editable ? argument.text : document.parameters.first { $0.name == argument.text }.map(document.literal(of:))
             guard let text, !argument.name.hasPrefix("$"), text != "true", text != "false" else { return nil }
-            if let vector = Literal.vector(text) { return vector.map(Literal.format).joined(separator: " × ") }
-            if let number = Literal.number(text) { return "\(Naming.argument(argument.name)) \(Literal.format(number))" }
-            return Literal.text(text)
+            if let vector = literalNumbers(literal: text) { return vector.map(writtenNumber).joined(separator: " × ") }
+            if let number = literalNumber(literal: text) { return "\(argumentTitle(name: argument.name)) \(writtenNumber(number: number))" }
+            return literalText(literal: text)
         }
         return values.isEmpty ? nil : values.joined(separator: ", ")
+    }
+}
+
+private extension OutlineNode {
+    /// The system's symbol for what this step does.
+    var symbol: String {
+        switch name {
+        case "cube": "cube"
+        case "sphere": "circle.fill"
+        case "cylinder": "cylinder"
+        case "polyhedron": "diamond"
+        case "square": "rectangle"
+        case "circle": "circle"
+        case "polygon": "pentagon"
+        case "text": "textformat"
+        case "union": "square.on.square"
+        case "difference": "square.on.square.dashed"
+        case "intersection": "square.on.square.intersection.dashed"
+        case "translate": "arrow.up.and.down.and.arrow.left.and.right"
+        case "rotate": "rotate.3d"
+        case "scale", "resize": "arrow.up.left.and.arrow.down.right"
+        case "mirror": "arrow.left.and.right.righttriangle.left.righttriangle.right"
+        case "color": "paintpalette"
+        case "linear_extrude": "square.stack.3d.up"
+        case "rotate_extrude": "arrow.triangle.2.circlepath"
+        case "hull": "seal"
+        case "minkowski", "offset": "app"
+        case "for", "intersection_for": "repeat"
+        case "if", "else": "arrow.triangle.branch"
+        default: kind == .definition ? "puzzlepiece" : "shippingbox"
+        }
     }
 }

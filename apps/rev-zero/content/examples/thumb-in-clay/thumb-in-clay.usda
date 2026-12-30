@@ -1,0 +1,136 @@
+#usda 1.0
+(
+    defaultPrim = "ThumbInClay"
+    metersPerUnit = 0.001
+    kilogramsPerUnit = 1
+    upAxis = "Z"
+)
+
+# A round tip pressed into modelling clay. The slider pushes it with up to 40 N, and a spring lifts it again.
+# Most of the dent stays. Only the elastic part comes back.
+# The dent here is about 40% shallower than in real clay, because the clay is divided into coarse pieces.
+# Lengths are millimetres and masses kilograms, so a density is in kg/mm³, and a modulus or a strength in kilopascals.
+
+def Xform "ThumbInClay" (
+    kind = "assembly"
+)
+{
+    def Scope "Materials"
+    {
+        def Material "Clay" (
+            prepend apiSchemas = ["PhysicsMaterialAPI"]
+        )
+        {
+            # Modelling clay differs a lot from one make to the next. These are round numbers.
+            float physics:density = 1.75e-06
+            float physics:youngsModulus = 5000
+            float physics:poissonsRatio = 0.3
+            float physics:dynamicFriction = 0.3
+            float tau:material:yieldStrength = 50
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.76, 0.38, 0.22)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.95
+                token outputs:surface
+            }
+        }
+
+        def Material "Tip" (
+            prepend apiSchemas = ["PhysicsMaterialAPI"]
+        )
+        {
+            string tau:material:id = "pla"
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.85, 0.86, 0.87)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.4
+                token outputs:surface
+            }
+        }
+
+        def Material "Base" (
+            prepend apiSchemas = ["PhysicsMaterialAPI"]
+        )
+        {
+            string tau:material:id = "pla"
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.2, 0.21, 0.23)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.6
+                token outputs:surface
+            }
+        }
+    }
+
+    def Xform "Frame" (
+        prepend apiSchemas = ["MaterialBindingAPI", "PhysicsRigidBodyAPI"]
+        prepend payload = @./frame.scad@
+    )
+    {
+        rel material:binding = </ThumbInClay/Materials/Base>
+        bool physics:kinematicEnabled = true
+    }
+
+    def Xform "Clay" (
+        prepend apiSchemas = ["MaterialBindingAPI", "PhysicsDeformableBodyAPI"]
+        prepend payload = @./clay.scad@
+    )
+    {
+        rel material:binding = </ThumbInClay/Materials/Clay>
+        token tau:soft:form = "solid"
+        double3 xformOp:translate = (0, 0, 6)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Thumb" (
+        prepend apiSchemas = ["MaterialBindingAPI", "PhysicsRigidBodyAPI"]
+        prepend payload = @./thumb.scad@
+    )
+    {
+        rel material:binding = </ThumbInClay/Materials/Tip>
+        double3 xformOp:translate = (0, 0, 37)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def PhysicsFixedJoint "Bed"
+    {
+        rel physics:body0 = </ThumbInClay/Frame>
+        rel physics:body1 = </ThumbInClay/Clay>
+    }
+
+    def PhysicsPrismaticJoint "Press_joint" (
+        prepend apiSchemas = ["PhysicsDriveAPI:linear"]
+    )
+    {
+        rel physics:body0 = </ThumbInClay/Frame>
+        rel physics:body1 = </ThumbInClay/Thumb>
+        uniform token physics:axis = "Z"
+        point3f physics:localPos0 = (0, 0, 37)
+        point3f physics:localPos1 = (0, 0, 0)
+        float physics:lowerLimit = -16
+        float physics:upperLimit = 0
+        float drive:linear:physics:stiffness = 500
+        float drive:linear:physics:damping = 20
+        float drive:linear:physics:targetPosition = 0
+    }
+
+    def MjcActuator "Press"
+    {
+        rel mjc:target = </ThumbInClay/Press_joint>
+        double[] mjc:gear = [-1, 0, 0, 0, 0, 0]
+        double mjc:ctrlRange:min = 0
+        double mjc:ctrlRange:max = 40
+    }
+}

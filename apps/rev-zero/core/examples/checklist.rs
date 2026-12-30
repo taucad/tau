@@ -7,7 +7,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
-use rev_zero_core::{LimitSide, NeededTest, PartStanding, StudyMet, TestAsker, TestCost, TestLimit, TestNumber, TestRecord, TestResult, TestState};
+use rev_zero_core::{LimitSide, NeededTest, PartStanding, StudyMet, TestAsker, TestAsks, TestCost, TestLimit, TestNumber, TestRecord, TestResult, TestState};
 
 const PARTS: usize = 12;
 const STEPS: usize = 400;
@@ -38,7 +38,7 @@ fn part(at: usize) -> String {
 /// What a machine needs, and what each test reads.
 fn needed(m: &Machine) -> Vec<NeededTest> {
     let mut tests = Vec::new();
-    let mut add = |id: String, part: Option<String>, now: Vec<u8>, cost| tests.push(NeededTest { title: id.clone(), id, part, now: Some(now), cost });
+    let mut add = |id: String, part: Option<String>, now: Vec<u8>, cost| tests.push(NeededTest { title: id.clone(), id, part, asks: TestAsks::Rule, now: Some(now), cost });
     for at in 0..PARTS {
         add(format!("closed {at}"), Some(part(at)), vec![m.shape[at]], TestCost::Quick);
         add(format!("holds {at}"), Some(part(at)), vec![m.shape[at], m.stuff[at]], TestCost::Heavy);
@@ -132,7 +132,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     // Two copies of a part share a test, which is counted once and makes neither bare.
-    let wheel = |part: &str| NeededTest { id: "wheel".into(), title: "Holds".into(), part: Some(part.into()), now: Some(vec![1]), cost: TestCost::Quick };
+    let wheel = |part: &str| NeededTest { id: "wheel".into(), title: "Holds".into(), part: Some(part.into()), asks: TestAsks::Rule, now: Some(vec![1]), cost: TestCost::Quick };
     let twice = record.checklist(vec!["/A".into(), "/B".into()], vec![wheel("/A"), wheel("/B")]);
     assert!(twice.count.not_run == 1 && twice.count.bare == 0 && twice.parts.iter().all(|part| part.tests.len() == 1));
 

@@ -20,6 +20,7 @@ extension View {
             .overPaper()
         }
         .environment(\.isCard, true)
+        .systemWordsInside(on: .page)
         .presentationBackground(Theme.canvas)
         #else
         toolbar {

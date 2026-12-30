@@ -33,7 +33,7 @@ struct RevZeroApp: App {
                         app.agent.team?.resolveUnused()
                         app.language.enterForeground()
                         app.measurements.resume()
-                        Task { await app.credit.offerOpen() }
+                        Task { await app.credit.returned() }
                         Task {
                             await app.content.refresh()
                             await app.models.refresh()

@@ -1,5 +1,7 @@
 //! What a supplier's stream means, whichever form it comes in.
 
+use crate::protocol::ThoughtKind;
+
 /// The forms a request can take. Tau has one for each kind of supplier.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(not(kani), derive(uniffi::Enum))]
@@ -122,5 +124,131 @@ pub fn hears(thinks: Thinks, marked: bool, opens: bool, closes: bool) -> (Thinks
         // Only what is marked is a thought of Gemini's, also when it never closed the last one.
         Thinks::Marked if !marked => (Thinks::No, Heard::All),
         _ => (thinks, Heard::Nothing),
+    }
+}
+
+/// How the reply stands once a piece says why the model stopped. A supplier may say it more than once. An answer that was
+/// cut off or taken away stays that, also when "done" follows.
+pub fn ended_so_far(before: Option<Ended>, told: Option<Ended>) -> Option<Ended> {
+    match (before, told) {
+        (Some(Ended::CutOff | Ended::Filtered), Some(Ended::Done)) | (_, None) => before,
+        _ => told,
+    }
+}
+
+/// What the written input of a call is worth.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GivenInput {
+    /// Nothing was written, so nothing is asked for: the call runs with an empty input.
+    Empty,
+    AsWritten,
+    /// It broke off. The call cannot run.
+    Broken,
+}
+
+pub fn given_input(has_words: bool, is_whole: bool) -> GivenInput {
+    match (has_words, is_whole) {
+        (false, _) => GivenInput::Empty,
+        (true, true) => GivenInput::AsWritten,
+        (true, false) => GivenInput::Broken,
+    }
+}
+
+/// The kinds of item that an answer of OpenAI's is made of, as far as the app knows them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub enum ItemKind {
+    Reasoning,
+    Call,
+    Message,
+    Unknown,
+}
+
+/// The members of a finished item that go back with the conversation, and `None` where the item does not.
+pub fn item_keeps(kind: ItemKind, has_words: bool) -> Option<&'static [&'static str]> {
+    match kind {
+        ItemKind::Reasoning => Some(&["type", "id", "summary", "encrypted_content"]),
+        ItemKind::Call => Some(&["call_id", "name", "arguments"]),
+        ItemKind::Message => has_words.then_some(&["content"]),
+        ItemKind::Unknown => None,
+    }
+}
+
+/// What the person is told when Tau answers with an error.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GatewayTold {
+    NoCredit,
+    /// The reason that came with it.
+    Reason,
+    TooMany,
+    /// Only its number is known.
+    Number,
+}
+
+/// Missing credit is always told in the same words, because the person can do something about it.
+pub fn gateway_told(status: u16, has_reason: bool) -> GatewayTold {
+    match status {
+        402 => GatewayTold::NoCredit,
+        _ if has_reason => GatewayTold::Reason,
+        429 => GatewayTold::TooMany,
+        _ => GatewayTold::Number,
+    }
+}
+
+/// The suppliers that Tau passes a request on to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub enum Supplier {
+    Anthropic,
+    OpenAi,
+    Xai,
+    Google,
+    Together,
+    Moonshot,
+    Cerebras,
+    Morph,
+}
+
+/// The form that a supplier's models take a request in.
+pub fn wire_for(supplier: Supplier) -> Wire {
+    match supplier {
+        Supplier::Anthropic => Wire::Messages,
+        Supplier::OpenAi | Supplier::Xai => Wire::Responses,
+        Supplier::Google | Supplier::Together | Supplier::Moonshot | Supplier::Cerebras | Supplier::Morph => Wire::Completions,
+    }
+}
+
+/// The names that the limit of an answer goes by.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LimitName {
+    /// `max_tokens`.
+    Plain,
+    /// `max_output_tokens`.
+    Output,
+    /// `max_completion_tokens`.
+    Completion,
+}
+
+/// The one name that a supplier knows the limit by.
+pub fn limit_name(supplier: Supplier) -> LimitName {
+    match supplier {
+        Supplier::Anthropic | Supplier::Together | Supplier::Moonshot => LimitName::Plain,
+        Supplier::OpenAi | Supplier::Xai => LimitName::Output,
+        Supplier::Google | Supplier::Cerebras | Supplier::Morph => LimitName::Completion,
+    }
+}
+
+/// Whether a supplier has to be asked to send what its model thinks, and to mark it. Without the marks it would be shown as
+/// a part of the answer.
+pub fn is_asked_to_mark(supplier: Supplier) -> bool {
+    supplier == Supplier::Google
+}
+
+/// How a supplier keeps what its model thought. One that is not known is treated as the strictest.
+pub fn keeps_thoughts(supplier: Option<Supplier>) -> ThoughtKind {
+    match supplier {
+        Some(Supplier::Google) => ThoughtKind::Marked,
+        Some(Supplier::Together | Supplier::Moonshot | Supplier::Cerebras | Supplier::Morph) => ThoughtKind::Plain,
+        Some(Supplier::Anthropic | Supplier::OpenAi | Supplier::Xai) | None => ThoughtKind::Bound,
     }
 }

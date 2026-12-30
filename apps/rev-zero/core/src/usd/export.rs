@@ -30,9 +30,10 @@ use crate::memo::{Memo, Steps};
 use crate::mesh::PartMesh;
 use crate::parts::DisplayMode;
 use crate::reads::{Digest, Files, Planner, Recorder};
+use crate::solids::Solids;
 use crate::source::ParameterOverride;
 use crate::store::{Kind, Store};
-use crate::world::names;
+use crate::world::{PIECES_BUDGET, fit, mjcf_file, names};
 
 /// The assembly written around a model that is not one.
 const WRAPPER: &str = "#export.usda";
@@ -130,6 +131,22 @@ pub(crate) fn package(
         joints::pose(&stage)?;
     }
     write(planner, files, &stage, Spaces::one(Space::of(&stage)?.from_ours), stop)
+}
+
+/// The model as a file for MuJoCo, with its hollow parts hollow. What is left out is said at the top of it.
+pub(crate) fn simulated(
+    planner: &Planner,
+    files: &Arc<dyn Files>,
+    entry: &str,
+    overrides: &[ParameterOverride],
+    stop: &Stop,
+) -> Result<Vec<u8>, EngineError> {
+    let (mut world, mut problems) = super::world(planner, files, entry, overrides, stop)?;
+    stop.check()?;
+    problems.extend(fit(&mut world, &Solids::new(PIECES_BUDGET)));
+    // Two dashes in a row would end a comment.
+    let said = problems.iter().map(|problem| format!("<!-- {} -->\n", problem.replace('-', "\u{2010}")));
+    Ok((said.collect::<String>() + &mjcf_file(&world)).into_bytes())
 }
 
 /// Where geometry in millimetres with Z up goes in the units of the file around it. A scene has files that measure
@@ -914,7 +931,7 @@ pub(crate) fn fused(plan: &Plan, format: ExportFormat, stop: &Stop) -> Result<Ve
         ExportFormat::Obj => Ok(whole.to_obj().into_bytes()),
         ExportFormat::Step => Err(no_exact_surfaces()),
         ExportFormat::Dxf => Err(no_flat_pattern()),
-        ExportFormat::Usdz => Err(failed("it is packaged another way")),
+        ExportFormat::Usdz | ExportFormat::Mjcf => Err(failed("it is packaged another way")),
     }
 }
 

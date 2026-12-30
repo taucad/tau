@@ -1,0 +1,59 @@
+#usda 1.0
+(
+    defaultPrim = "PlantPot"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# A pot with one hole, full of sand for a cactus. studies/ asks whether water seeps away as fast as it is poured.
+# The sand has grains of 0.4 mm and is 40% open. Kozeny and Carman's formula turns that into the study's law.
+
+def Xform "PlantPot" (
+    kind = "assembly"
+)
+{
+    def Scope "Looks"
+    {
+        def Material "Terracotta"
+        {
+            token outputs:surface.connect = </PlantPot/Looks/Terracotta/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.72, 0.33, 0.2)
+                float inputs:roughness = 0.9
+                token outputs:surface
+            }
+        }
+
+        def Material "Sand"
+        {
+            token outputs:surface.connect = </PlantPot/Looks/Sand/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.8, 0.68, 0.47)
+                float inputs:roughness = 0.9
+                token outputs:surface
+            }
+        }
+    }
+
+    def Xform "Pot" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./pot.scad@
+    )
+    {
+        rel material:binding = </PlantPot/Looks/Terracotta>
+    }
+
+    def Xform "Sand" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./sand.scad@
+    )
+    {
+        rel material:binding = </PlantPot/Looks/Sand>
+    }
+}

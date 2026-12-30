@@ -27,7 +27,7 @@ struct ReportsPage: View {
     var body: some View {
         Form { // NATIVE
             ForEach(reports ?? []) { report in
-                NavigationLink { WrittenReportPage(project: project, name: report.name) } label: {
+                NavigationLink { WrittenReportPage(project: project, name: report.name, isFirst: false) } label: {
                     HStack(spacing: Theme.gap) {
                         ReportPicture(file: report.pictures.first?.file, side: 128)
                             .frame(width: 56, height: 56)
@@ -55,6 +55,8 @@ struct ReportsPage: View {
 struct WrittenReportPage: View {
     let project: UUID
     let name: String
+    /// Whether there is no page before it to go back to.
+    var isFirst = true
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var report: WrittenReport?
@@ -73,7 +75,7 @@ struct WrittenReportPage: View {
                     Button { opened = report.pdf } label: { Label("Read the report", systemImage: "doc.richtext").contentShape(.rect) }
                     ShareLink(item: report.pdf) { Label("Share as a PDF", systemImage: "square.and.arrow.up") } // NATIVE
                 } footer: {
-                    Text("Written \(report.written.formatted(date: .long, time: .omitted)).")
+                    Text("Written \(report.written.formatted(date: .long, time: .omitted)).").footnote()
                 }
                 if let project = app.project(project) { ReportLinkSection(report: report, project: project) }
                 if !report.files.isEmpty {
@@ -94,7 +96,7 @@ struct WrittenReportPage: View {
             }
         }
         .overlay { if isRead, report == nil { ContentUnavailableView("This report is gone", systemImage: "doc.richtext") } } // NATIVE
-        .page(report?.title ?? "Report")
+        .page(report?.title ?? "Report", isFirst: isFirst)
         // NATIVE: pictures as large as the screen, one after the other, and the PDF.
         .quickLookPreview($opened, in: opened == report?.pdf ? [report?.pdf].compactMap(\.self) : report?.pictures.map(\.file) ?? [])
         .task(id: app.reportChanges) {
@@ -221,7 +223,7 @@ private struct ReportLinkSection: View {
         } header: {
             Text("Link")
         } footer: {
-            Text(hint(way))
+            Text(hint(way)).footnote()
         }
         .task(id: "\(way) \(app.reportChanges)") {
             guard way == .ready else { return }

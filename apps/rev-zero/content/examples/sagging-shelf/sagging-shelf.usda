@@ -1,0 +1,106 @@
+#usda 1.0
+(
+    defaultPrim = "SaggingShelf"
+    metersPerUnit = 0.001
+    kilogramsPerUnit = 1
+    upAxis = "Z"
+)
+
+# An oak board held at one end, with 6 kg near its front edge.
+# It sags by P a² (3 L - a) / 6 E I at the front, which is about 0.9 mm here: the board is 300 long, and the weight stands at 260.
+# Lengths are millimetres and masses kilograms, so a density is in kg/mm³, and a modulus or a strength in kilopascals.
+
+def Xform "SaggingShelf" (
+    kind = "assembly"
+)
+{
+    def Scope "Materials"
+    {
+        def Material "Oak" (
+            prepend apiSchemas = ["PhysicsMaterialAPI"]
+        )
+        {
+            string tau:material:id = "oak"
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.62, 0.44, 0.26)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.6
+                token outputs:surface
+            }
+        }
+
+        def Material "Steel" (
+            prepend apiSchemas = ["PhysicsMaterialAPI"]
+        )
+        {
+            string tau:material:id = "steel-s235"
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.56, 0.57, 0.58)
+                float inputs:metallic = 1
+                float inputs:roughness = 0.35
+                token outputs:surface
+            }
+        }
+
+        def Material "Wall" (
+            prepend apiSchemas = ["PhysicsMaterialAPI"]
+        )
+        {
+            float physics:density = 2e-06
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.86, 0.85, 0.82)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.9
+                token outputs:surface
+            }
+        }
+    }
+
+    def Xform "Wall" (
+        prepend apiSchemas = ["MaterialBindingAPI", "PhysicsRigidBodyAPI"]
+        prepend payload = @./wall.scad@
+    )
+    {
+        rel material:binding = </SaggingShelf/Materials/Wall>
+        bool physics:kinematicEnabled = true
+    }
+
+    def Xform "Board" (
+        prepend apiSchemas = ["MaterialBindingAPI", "PhysicsDeformableBodyAPI"]
+        prepend payload = @./board.scad@
+    )
+    {
+        rel material:binding = </SaggingShelf/Materials/Oak>
+        token tau:soft:form = "solid"
+        double3 xformOp:translate = (0, 0, 150)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Weight" (
+        prepend apiSchemas = ["MaterialBindingAPI", "PhysicsRigidBodyAPI"]
+        prepend payload = @./weight.scad@
+    )
+    {
+        rel material:binding = </SaggingShelf/Materials/Steel>
+        double3 xformOp:translate = (260, 0, 168)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def PhysicsFixedJoint "Held"
+    {
+        rel physics:body0 = </SaggingShelf/Wall>
+        rel physics:body1 = </SaggingShelf/Board>
+    }
+}

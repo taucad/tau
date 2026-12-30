@@ -28,6 +28,8 @@ mod cubes;
 /// Charge, current, magnets and circuits (D396).
 pub mod electric;
 mod engine;
+#[cfg(feature = "replicad")]
+mod faces;
 mod features;
 mod field;
 mod fine;
@@ -36,6 +38,7 @@ mod field_work;
 mod flow_places;
 mod flow_work;
 mod git;
+pub mod heat;
 mod inspect;
 mod kernel;
 mod landings;
@@ -137,6 +140,8 @@ pub use signing::*;
 pub use source::{Parameter, ParameterChoice, ParameterControl, ParameterOverride};
 pub use spoken::*;
 pub use study::*;
+#[cfg(feature = "replicad")]
+pub use replicad::{exact_volume, face_stray, skin_stray};
 pub use repository::*;
 pub use talked::*;
 pub use token_use::*;

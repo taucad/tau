@@ -74,6 +74,7 @@ fn main() -> Result<(), Error> {
             if let Some(file) = &export {
                 let format = match file.rsplit_once('.').map(|(_, ending)| ending) {
                     Some("usdz") => ExportFormat::Usdz,
+                    Some("xml") => ExportFormat::Mjcf,
                     Some("3mf") => ExportFormat::ThreeMf,
                     Some("obj") => ExportFormat::Obj,
                     Some("step" | "stp") => ExportFormat::Step,

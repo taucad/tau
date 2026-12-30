@@ -57,16 +57,16 @@ pub(super) fn same(study: &Study, read: Result<Study, StudyFault>) -> Result<(),
     }
 }
 
-fn token(text: &str) -> Value {
+pub(crate) fn token(text: &str) -> Value {
     Value::Token(Token::from(text))
 }
 
-struct Writer {
-    data: Data,
+pub(crate) struct Writer {
+    pub(crate) data: Data,
 }
 
 impl Writer {
-    fn list(&mut self, owner: &Path, field: &str, name: &str) {
+    pub(crate) fn list(&mut self, owner: &Path, field: &str, name: &str) {
         let Some(spec) = self.data.spec_mut(owner) else { return };
         let mut names = match spec.get(field) {
             Some(Value::TokenVec(names)) => names.clone(),
@@ -76,14 +76,14 @@ impl Writer {
         spec.add(field, Value::TokenVec(names));
     }
 
-    fn prim(&mut self, parent: &Path, name: &str) -> Result<Path, StudyFault> {
+    pub(crate) fn prim(&mut self, parent: &Path, name: &str) -> Result<Path, StudyFault> {
         let path = parent.append_child(name).map_err(StudyFault::one)?;
         self.data.create_spec(path.clone(), SpecType::Prim).add("specifier", Value::Specifier(Specifier::Def));
         self.list(parent, ChildrenKey::PrimChildren.as_ref(), name);
         Ok(path)
     }
 
-    fn put(&mut self, prim: &Path, name: &str, kind: &str, value: Value) -> Result<(), StudyFault> {
+    pub(crate) fn put(&mut self, prim: &Path, name: &str, kind: &str, value: Value) -> Result<(), StudyFault> {
         let path = prim.append_property(name).map_err(StudyFault::one)?;
         let spec = self.data.create_spec(path, SpecType::Attribute);
         spec.add("custom", Value::Bool(true));
@@ -96,14 +96,18 @@ impl Writer {
     }
 
     /// Something the model has: a relationship if its name is a path, and otherwise the name.
-    fn refer(&mut self, prim: &Path, link: &str, text: &str, name: &str) -> Result<(), StudyFault> {
+    pub(crate) fn refer(&mut self, prim: &Path, link: &str, text: &str, name: &str) -> Result<(), StudyFault> {
         let Some(target) = target(name) else { return self.put(prim, text, "string", Value::String(name.into())) };
-        let path = prim.append_property(link).map_err(StudyFault::one)?;
+        self.link(prim, link, vec![target])
+    }
+
+    pub(crate) fn link(&mut self, prim: &Path, name: &str, targets: Vec<Path>) -> Result<(), StudyFault> {
+        let path = prim.append_property(name).map_err(StudyFault::one)?;
         let spec = self.data.create_spec(path, SpecType::Relationship);
         spec.add("custom", Value::Bool(true));
         spec.add("variability", Value::Variability(Variability::Uniform));
-        spec.add("targetPaths", Value::PathListOp(ListOp::explicit(vec![target])));
-        self.list(prim, ChildrenKey::PropertyChildren.as_ref(), link);
+        spec.add("targetPaths", Value::PathListOp(ListOp::explicit(targets)));
+        self.list(prim, ChildrenKey::PropertyChildren.as_ref(), name);
         Ok(())
     }
 
@@ -128,7 +132,7 @@ impl Writer {
 }
 
 /// A prim by its whole path, written the way USD writes it.
-fn target(name: &str) -> Option<Path> {
+pub(crate) fn target(name: &str) -> Option<Path> {
     let path = Path::new(name).ok()?;
     (path.is_abs() && path.is_prim() && !path.has_variant_selection() && path.as_str() == name).then_some(path)
 }
@@ -199,8 +203,8 @@ fn written(study: &Study) -> Result<Data, StudyFault> {
     Ok(out.data)
 }
 
-struct Reader<'a> {
-    data: &'a Data,
+pub(crate) struct Reader<'a> {
+    pub(crate) data: &'a Data,
 }
 
 fn wrong(prim: &Path, name: &str, form: &str) -> StudyFault {
@@ -208,11 +212,11 @@ fn wrong(prim: &Path, name: &str, form: &str) -> StudyFault {
 }
 
 impl Reader<'_> {
-    fn value(&self, prim: &Path, name: &str) -> Option<&Value> {
+    pub(crate) fn value(&self, prim: &Path, name: &str) -> Option<&Value> {
         self.data.spec(&prim.append_property(name).ok()?)?.get("default")
     }
 
-    fn text(&self, prim: &Path, name: &str) -> Result<Option<String>, StudyFault> {
+    pub(crate) fn text(&self, prim: &Path, name: &str) -> Result<Option<String>, StudyFault> {
         match self.value(prim, name) {
             None => Ok(None),
             Some(Value::String(text)) => Ok(Some(text.clone())),
@@ -221,7 +225,7 @@ impl Reader<'_> {
         }
     }
 
-    fn number(&self, prim: &Path, name: &str) -> Result<Option<f64>, StudyFault> {
+    pub(crate) fn number(&self, prim: &Path, name: &str) -> Result<Option<f64>, StudyFault> {
         Ok(match self.value(prim, name) {
             None => None,
             // There is one zero, or two names for the same load.
@@ -240,7 +244,7 @@ impl Reader<'_> {
         }
     }
 
-    fn texts(&self, prim: &Path, name: &str) -> Result<Vec<String>, StudyFault> {
+    pub(crate) fn texts(&self, prim: &Path, name: &str) -> Result<Vec<String>, StudyFault> {
         match self.value(prim, name) {
             None => Ok(Vec::new()),
             Some(Value::StringVec(values)) => Ok(values.clone()),
@@ -259,14 +263,19 @@ impl Reader<'_> {
         found.map(|(is, _)| is).ok_or_else(|| StudyFault::one(format!("{prim}: this app does not know “{text}”.")))
     }
 
-    fn referred(&self, prim: &Path, link: &str, text: &str) -> Result<Option<String>, StudyFault> {
-        let link = prim.append_property(link).ok().and_then(|path| self.data.spec(&path));
-        match link.and_then(|spec| spec.get("targetPaths")) {
-            Some(Value::PathListOp(paths)) => match paths.iter().collect::<Vec<_>>().as_slice() {
-                [one] => Ok(Some(one.as_str().to_owned())),
-                _ => Err(StudyFault::one(format!("{prim}: it has to name one part."))),
-            },
-            _ => self.text(prim, text),
+    pub(crate) fn referred(&self, prim: &Path, link: &str, text: &str) -> Result<Option<String>, StudyFault> {
+        match self.links(prim, link).as_deref() {
+            Some([one]) => Ok(Some(one.as_str().to_owned())),
+            Some(_) => Err(StudyFault::one(format!("{prim}: it has to name one part."))),
+            None => self.text(prim, text),
+        }
+    }
+
+    /// What a relationship leads to. `None` when there is no such relationship.
+    pub(crate) fn links(&self, prim: &Path, name: &str) -> Option<Vec<Path>> {
+        match self.data.spec(&prim.append_property(name).ok()?)?.get("targetPaths")? {
+            Value::PathListOp(paths) => Some(paths.iter().cloned().collect()),
+            _ => None,
         }
     }
 
@@ -290,7 +299,7 @@ impl Reader<'_> {
     }
 
     /// The prims below the study with this beginning of a name, in the order the layer has them.
-    fn below(&self, top: &Path, start: &str) -> Vec<Path> {
+    pub(crate) fn below(&self, top: &Path, start: &str) -> Vec<Path> {
         let names = self.data.spec(top).and_then(|spec| spec.get(ChildrenKey::PrimChildren.as_ref()));
         let Some(Value::TokenVec(names)) = names else { return Vec::new() };
         let names = names.iter().map(|name| name.as_str()).filter(|name| name.starts_with(start));

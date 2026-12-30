@@ -250,6 +250,7 @@ export default function main(chosen = defaultParams): ShapeConfig[] {
       color: '#8C9BAB',
       metalness: 0.5,
       roughness: 0.25,
+      material: 'steel-s235',
     },
   ];
 }

@@ -14,6 +14,7 @@ cell = 14; // [10:0.5:24]
 // Wall thickness (mm)
 wall = 3; // [2:0.1:5]
 /* [Hidden] */
+material = "pla";
 step = 1.1;
 reach = width / 2 + swell + 1;
 bounds = [[-reach, -reach, 0], [reach, reach, height]];

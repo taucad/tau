@@ -14,7 +14,7 @@ export const defaultParams = {
   thickness: 30, // [24:1:50]
 };
 
-export default function main(p = defaultParams): Shape3D {
+export default function main(p = defaultParams) {
   let shape = draw([-p.width / 2, 0])
     .vLine(-p.thickness / 4)
     .threePointsArc(p.width, 0, p.width / 2, -p.thickness / 4)
@@ -54,5 +54,5 @@ export default function main(p = defaultParams): Shape3D {
 
   const thread = baseThreadSketch.loftWith(topThreadSketch);
 
-  return shape.fuse(thread);
+  return { shape: shape.fuse(thread), name: 'Bottle', material: 'hdpe' };
 }

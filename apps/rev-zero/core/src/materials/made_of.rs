@@ -14,6 +14,12 @@ pub(crate) struct MadeOf {
     pub density: f64,
 }
 
+impl From<&'static Material> for MadeOf {
+    fn from(row: &'static Material) -> Self {
+        Self { id: Some(row.id), name: Some(row.name.into()), density: row.density }
+    }
+}
+
 impl MadeOf {
     /// `None` when neither says what it weighs.
     pub fn new(row: Option<&'static Material>, name: Option<&str>, stated: Option<f64>) -> Option<Self> {

@@ -20,6 +20,7 @@ export default function main(chosen = defaultParams): Model {
   const radius = p.diameter / 2;
   const neck = 20;
   const copper: Material = {
+    id: 'copper-c110',
     name: 'Brushed copper',
     pbrMetallicRoughness: {
       baseColorFactor: [0.955, 0.638, 0.538, 1],
@@ -115,6 +116,7 @@ export default function main(chosen = defaultParams): Model {
         name: 'Porcelain socket',
         shape: socket,
         material: {
+          id: 'porcelain',
           name: 'Glazed porcelain',
           pbrMetallicRoughness: {
             baseColorFactor: [0.82, 0.79, 0.72, 1],
@@ -151,6 +153,7 @@ export default function main(chosen = defaultParams): Model {
         name: 'Hollow glass globe',
         shape: glass,
         material: {
+          id: 'glass-borosilicate',
           name: 'Clear warm glass',
           pbrMetallicRoughness: {
             baseColorFactor: [1, 1, 1, 1],
@@ -173,6 +176,7 @@ export default function main(chosen = defaultParams): Model {
         name: 'Bulb cap',
         shape: bulbCap,
         material: {
+          id: 'brass-c360',
           name: 'Nickel cap',
           pbrMetallicRoughness: {
             baseColorFactor: [0.58, 0.56, 0.5, 1],

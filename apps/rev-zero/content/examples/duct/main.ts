@@ -46,5 +46,5 @@ export default function main(p = defaultParams) {
       );
     }
   }
-  return { shape: duct, name: 'Duct', color: '#c9ced6' };
+  return { shape: duct, name: 'Duct', color: '#c9ced6', material: 'abs' };
 }

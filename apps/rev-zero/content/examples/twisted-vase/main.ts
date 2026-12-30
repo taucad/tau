@@ -3,7 +3,6 @@
  * A vase with adjustable dimensions and wavy edges.
  */
 import { drawCircle, drawPolysides, polysideInnerRadius } from 'replicad';
-import type { Shape3D } from 'replicad';
 
 export const defaultParams = {
   // Height of the vase (mm)
@@ -28,7 +27,7 @@ export const defaultParams = {
   wallThickness: 2, // [1.2:0.1:4]
 };
 
-export default function main(p = defaultParams): Shape3D {
+export default function main(p = defaultParams) {
   const extrusionProfile = p.endFactor
     ? Object.freeze({
         profile: 's-curve',
@@ -73,5 +72,5 @@ export default function main(p = defaultParams): Shape3D {
     shape = shape.fillet(p.topFillet, (edgeFinder) => edgeFinder.inPlane('XY', p.height));
   }
 
-  return shape;
+  return { shape, name: 'Vase', material: 'pla' };
 }

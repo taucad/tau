@@ -11,6 +11,7 @@ small_teeth = 12; // [9:1:20]
 turn = 0; // [0:1:360]
 /* [Hidden] */
 $fn = 48;
+material = "acetal";
 pitch = 5;
 distance = gear_dist(circ_pitch = pitch, teeth1 = teeth, teeth2 = small_teeth);
 

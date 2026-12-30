@@ -31,7 +31,7 @@ fn main() -> Result<(), Error> {
     } else {
         println!("cargo::rustc-link-lib=framework=JavaScriptCore");
     }
-    build.file("cpp/bindings.cpp").file("cpp/kernel.cpp").file("cpp/shapes.cpp").compile("rev_zero_replicad");
+    build.file("cpp/bindings.cpp").file("cpp/gaps.cpp").file("cpp/kernel.cpp").file("cpp/shapes.cpp").compile("rev_zero_replicad");
 
     println!("cargo::rustc-link-search=native={}", native.join("lib").display());
     let mut libraries: Vec<String> = fs::read_dir(native.join("lib"))?

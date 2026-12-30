@@ -104,7 +104,7 @@ export default function main(input: Partial<typeof defaultParams> = defaultParam
   const turn = (shape: Shape3D, angle: number) => shape.rotate(angle, [0, 0, 50], [1, 0, 0]);
   const clock = (shape: Shape3D) => slide(turn(shape, 90 * (g - 55)));
   const parts: ShapeConfig[] = [];
-  const add = (name: string, color: string, build: () => Shape3D, metalness = 0.75) => {
+  const add = (name: string, [color, material]: string[], build: () => Shape3D, metalness = 0.75) => {
     if (p.component === 'Assembly' || p.component === name) {
       parts.push({
         name,
@@ -112,13 +112,15 @@ export default function main(input: Partial<typeof defaultParams> = defaultParam
         color,
         metalness,
         roughness: metalness < 0.5 ? 0.32 : 0.27,
-      });
+        material,
+      } as ShapeConfig);
     }
   };
-  const blue = '#245B79',
-    steel = '#B7C4CE',
-    dark = '#424C56',
-    bronze = '#BA8746';
+  // A colour, and what is under it.
+  const blue = ['#245B79', 'cast-iron-gjl-250'],
+    steel = ['#B7C4CE', 'steel-s235'],
+    dark = ['#424C56', 'steel-s235'],
+    bronze = ['#BA8746', 'bronze-c932'];
 
   add(
     'Frame',

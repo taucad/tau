@@ -3,6 +3,8 @@
 //! A claim is checked against the formula of the model, for the sliders as they stand or for every position of them. The
 //! answer is never a guess. `Kept` and `Broken` are each proved in `specs/geometry/Promises.lean` to mean what they say;
 //! what is neither is said to be open.
+//!
+//! Nothing here decides: it hands the model and the numbers to the proved checks in `promise.rs`, `triangles.rs` and `gap.rs`.
 
 mod asked;
 mod between;
@@ -18,15 +20,16 @@ mod triangles;
 mod words;
 
 use crate::inspect::{Measured, Surface, two_parts};
-use crate::kernel::{Identity, KeyHasher, ShapeKey, Stop};
-use crate::source::ParameterOverride;
+use crate::engine::EngineError;
+use crate::kernel::{Identity, Input, KeyHasher, ShapeKey, Stop};
+use crate::source::{Parameter, ParameterControl, ParameterOverride};
 use bounds::{Bounds, ONE, fit};
 use promise::{Kind, Promise, Region};
 use search::Found;
 
 pub use asked::{ClaimsAsked, claims_asked};
 pub use outcome::ClaimsOutcome;
-pub(crate) use search::MOST_WORK;
+use search::MOST_WORK;
 pub use words::{ClaimsTold, claims_told};
 
 /// What is said about the material in a region.
@@ -170,6 +173,39 @@ impl ClaimRegion {
             Self::Volume { .. } => return Err("The volume of a model that is a formula cannot be proved yet".to_owned()),
         })
     }
+}
+
+/// Prove or refuse claims about the model of a file: with the sliders as they are, or, with `everywhere`, for every position of
+/// all of them.
+pub(crate) fn of_model(input: &Input, claims: &[Claim], everywhere: bool, stop: &Stop) -> Result<Vec<CheckedClaim>, EngineError> {
+    let kernel = input.planner.kernel(input.path)?;
+    // As they stand now, for whoever reads the answer too.
+    let controls = kernel.controls(input)?;
+    let sliders = if everywhere { sliders(&controls) } else { Vec::new() };
+    let mut checked = kernel.check(input, claims, &sliders, MOST_WORK, stop)?;
+    for one in &mut checked {
+        let numbers = crate::field::numbers(input, &controls, &one.claim.region.numbers());
+        one.numbers = numbers.into_iter().collect::<Option<_>>().unwrap_or_default();
+    }
+    Ok(checked)
+}
+
+/// For each claim a name for all that [`of_model`] would read of the model for it.
+pub(crate) fn names_of_model(input: &Input, claims: &[Claim], everywhere: bool, stop: &Stop) -> Result<Vec<ShapeKey>, EngineError> {
+    let kernel = input.planner.kernel(input.path)?;
+    let sliders = if everywhere { sliders(&kernel.controls(input)?) } else { Vec::new() };
+    let names = kernel.name_claims(input, claims, &sliders, stop)?;
+    // One that was stopped half-way is no name of what is there.
+    stop.check()?;
+    Ok(names)
+}
+
+fn sliders(controls: &[Parameter]) -> Vec<Slider> {
+    let slider = |control: &Parameter| match control.control {
+        ParameterControl::Slider { min, max, step } => Some(Slider { name: control.name.clone(), from: min, to: max, step }),
+        _ => None,
+    };
+    controls.iter().filter_map(slider).collect()
 }
 
 /// Half a diameter is spoken of as the diameter that was written.

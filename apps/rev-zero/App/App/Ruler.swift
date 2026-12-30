@@ -26,21 +26,6 @@ extension View {
     }
 }
 
-extension View {
-    /// Lets CI count how often the ways up and down come and go while a list is scrolled.
-    func ruled(wayUp: Bool, wayDown: Bool) -> some View {
-        #if DEBUG
-        return onChange(of: wayUp) { Ruler.turns.up += 1 }
-            .onChange(of: wayDown, initial: true) {
-                if $0 != $1 { Ruler.turns.down += 1 }
-                Ruler.isWayDownOffered = $1
-            }
-        #else
-        return self
-        #endif
-    }
-}
-
 #if DEBUG
 /// Holds what was drawn against the core's rules (D230): the proofs are about the numbers, and this is about the screen.
 enum Ruler {
@@ -53,30 +38,27 @@ enum Ruler {
     /// Of what can be seen of each conversation.
     static var heights: [UUID: CGFloat] = [:]
 
+    /// Grows with everything that moves, comes or goes.
+    private static var moves = 0
+
     static func keep(_ frame: CGRect, of part: TalkPart, in column: UUID) {
+        moves += 1
         columns[column, default: [:]][part.id] = frame
     }
 
     static func notice(_ part: TalkPart, in column: UUID, isSeen: Bool) {
+        moves += 1
         if isSeen { gone[column]?.remove(part.id) } else { gone[column, default: []].insert(part.id) }
     }
 
-    /// How often each way came or went, and where the list stood at every step.
-    static var turns = (up: 0, down: 0)
-    static var isWayDownOffered = false
-    /// The check scrolls from code, where the system knows of no finger. This stands for it.
-    static var isHeld = false
-    static var steps: [String] = []
-
-    /// `step`, kept with its time in milliseconds, is the place and height of the list, how far below its end is, how far the
-    /// person moved it since they turned round, whether the ways up and down are offered, its room and what the bars cover
-    /// of it, and where each part that is drawn begins on the screen.
-    static func moved(_ step: @autoclosure () -> String) {
-        if view == "scrolling" || view == "threads-left-chat" { steps.append("\(Int(CACurrentMediaTime() * 1000) % 1_000_000),\(step())") }
-    }
-    private static let view = Demo.view
-
-    static func report() {
+    /// Waits until nothing has moved for a second, because the rules are about where a part comes to stand and not about its
+    /// way there. On a busy Mac that way is long. What still moves after 15 seconds is measured as it is.
+    static func report() async {
+        var (seen, still) = (moves, 0)
+        for _ in 0 ..< 60 where still < 4 && !columns.isEmpty {
+            try? await Task.sleep(for: .milliseconds(250))
+            (seen, still) = (moves, moves == seen ? still + 1 : 0)
+        }
         var (count, faults) = (0, [String]())
         for (id, column) in columns where !covered.contains(id) {
             // A part that is out of sight, above or below, may keep the place it had before the list moved.

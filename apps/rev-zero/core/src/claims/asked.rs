@@ -1,5 +1,7 @@
 //! What the assistant asks to have proved, read from the input of its tool. A claim that is not complete is refused as a
 //! whole with what is missing, so that nothing else than what was meant is ever proved.
+//!
+//! Nothing here decides whether a claim holds: it reads names and numbers, and `promise.rs`, `triangles.rs` and `gap.rs` judge.
 
 use serde_json::Value;
 

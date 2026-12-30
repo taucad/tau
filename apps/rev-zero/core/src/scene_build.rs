@@ -18,6 +18,7 @@ use std::time::UNIX_EPOCH;
 
 use sha2::{Digest as _, Sha256};
 
+use crate::claims::{self, CheckedClaim, Claim};
 use crate::codec::{Reader, Writer};
 use crate::engine::{
     EngineError, ExportFormat, Finish as PartFinish, Handle, MAXIMUM_PARTS, Picture as PartPicture, on_deep_stack,
@@ -36,7 +37,8 @@ use crate::saved::{
 };
 use crate::source::{Parameter, ParameterOverride};
 use crate::store::{Kind, Store};
-use crate::usd::{Exported, Material, Pictured, package_scene};
+use crate::weigh::{self, Weighing};
+use crate::usd::{Exported, Material, Pictured, live, package_scene};
 
 /// Facts that are kept about one key. Undo of a change to a file that many read finds the older one.
 const FACTS_FOR_A_KEY: usize = 8;
@@ -709,20 +711,57 @@ impl SceneEngine {
         done
     }
 
+    /// The files of the live layer, by their paths in the project. It runs no model, only reads what the scene says.
+    pub fn live(
+        &self,
+        reading: &Arc<dyn Reading>,
+        items: Vec<(Item, Vec<ParameterOverride>)>,
+        title: &str,
+    ) -> Result<std::collections::BTreeMap<String, Arc<[u8]>>, EngineError> {
+        on_deep_stack(|| {
+            let said = items.into_iter().filter_map(|(item, values)| {
+                let file = match item {
+                    Item::FIRST => Register::Start,
+                    item => Register::Property { item, property: Property::Model },
+                };
+                let Some(Value::Text(file)) = reading.value(&file) else { return None };
+                Some(self.said_of(reading, item, title, file, values))
+            });
+            let said = said.collect::<Result<Vec<Exported>, EngineError>>()?;
+            let version = Arc::new(VersionFiles { reading: Arc::clone(reading), lost: AtomicBool::new(false) });
+            let files = Arc::clone(&version) as Arc<dyn Files>;
+            let layer = live(&self.planner, &files, &said);
+            if version.lost.load(Ordering::Relaxed) { Err(unreadable()) } else { layer }
+        })
+    }
+
     fn exported(&self, reading: &Arc<dyn Reading>, item: Item, title: &str) -> Result<Exported, EngineError> {
-        let property = |property| reading.value(&Register::Property { item, property });
         let looked = look(self, &Version { engine: self, reading }, &Key::Item(item));
         let Some(Body::Item(look)) = looked.as_ref().and_then(|looked| looked.value.body.as_deref()) else {
             return Err(EngineError::Internal { reason: TOO_DEEP.to_owned() });
         };
+        let said = self.said_of(reading, item, title, look.file.clone(), look.values.clone())?;
+        if let Err(reason) = &look.model {
+            return Err(EngineError::Geometry { reason: format!("“{}”: {reason}", said.name) });
+        }
+        Ok(said)
+    }
+
+    /// What the scene says of an item that shows `file`.
+    fn said_of(
+        &self,
+        reading: &Arc<dyn Reading>,
+        item: Item,
+        title: &str,
+        file: String,
+        values: Vec<ParameterOverride>,
+    ) -> Result<Exported, EngineError> {
+        let property = |property| reading.value(&Register::Property { item, property });
         let name = match property(Property::Name) {
             Some(Value::Text(name)) => name,
             _ if item == Item::FIRST && !title.is_empty() => title.to_owned(),
-            _ => look.file.rsplit('/').next().unwrap_or_default().to_owned(),
+            _ => file.rsplit('/').next().unwrap_or_default().to_owned(),
         };
-        if let Err(reason) = &look.model {
-            return Err(EngineError::Geometry { reason: format!("“{name}”: {reason}") });
-        }
         let place = match property(Property::Place) {
             Some(Value::Place(rows)) => {
                 let mut matrix = Matrix::IDENTITY;
@@ -747,7 +786,7 @@ impl SceneEngine {
             }),
             _ => None,
         };
-        Ok(Exported { name, file: look.file.clone(), values: look.values.clone(), place, material })
+        Ok(Exported { name, file, values, place, material })
     }
 
     /// What a person can change in a model file, with the ends and choices of each. Of `values` only those count that
@@ -758,10 +797,15 @@ impl SceneEngine {
         file: &str,
         values: &[ParameterOverride],
     ) -> Result<Vec<Parameter>, EngineError> {
-        self.reads_files(reading, |files| {
+        let mut controls = self.reads_files(reading, |files| {
             let input = Input { path: file, files, overrides: values, planner: &self.planner };
             self.planner.kernel(file)?.controls(&input)
-        })
+        })?;
+        // A kernel of one text does not know what file that is.
+        for control in controls.iter_mut().filter(|control| control.read_from.is_empty()) {
+            control.read_from.push(file.to_owned());
+        }
+        Ok(controls)
     }
 
     /// Measures an item's model as it would be exported, and says what looks wrong with it.
@@ -784,6 +828,39 @@ impl SceneEngine {
         });
         self.planner.end_build();
         Ok(inspect::inspect(measured?, expected))
+    }
+
+    /// Proves or refuses claims about an item's model ([`crate::Engine::check_claims`]).
+    pub fn check_claims(&self, reading: &Arc<dyn Reading>, item: Item, claims: &[Claim], everywhere: bool) -> Result<Vec<CheckedClaim>, EngineError> {
+        let looked = look(self, &Version { engine: self, reading }, &Key::Item(item));
+        let Some(Body::Item(look)) = looked.as_ref().and_then(|looked| looked.value.body.as_deref()) else {
+            return Err(EngineError::Internal { reason: TOO_DEEP.to_owned() });
+        };
+        if let Err(reason) = &look.model {
+            return Err(EngineError::Geometry { reason: reason.clone() });
+        }
+        let checked = self.reads_files(reading, |files| {
+            claims::of_model(&Input { path: &look.file, files, overrides: &look.values, planner: &self.planner }, claims, everywhere, &self.stop)
+        });
+        self.planner.end_build();
+        checked
+    }
+
+    /// What each part of an item's model weighs, and all of them ([`crate::Engine::weigh`]).
+    pub fn weigh(&self, reading: &Arc<dyn Reading>, item: Item) -> Result<Weighing, EngineError> {
+        let looked = look(self, &Version { engine: self, reading }, &Key::Item(item));
+        let Some(Body::Item(look)) = looked.as_ref().and_then(|looked| looked.value.body.as_deref()) else {
+            return Err(EngineError::Internal { reason: TOO_DEEP.to_owned() });
+        };
+        if let Err(reason) = &look.model {
+            return Err(EngineError::Geometry { reason: reason.clone() });
+        }
+        let weighed = self.reads_files(reading, |files| {
+            let plan = self.planner.plan_within(&look.file, &look.values, files, &self.stop)?;
+            weigh::weigh(&plan, self.store.as_ref(), &self.stop)
+        });
+        self.planner.end_build();
+        weighed
     }
 
     /// Runs a kernel over the files of a version for an answer that is not kept.

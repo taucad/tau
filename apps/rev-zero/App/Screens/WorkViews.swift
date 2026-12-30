@@ -225,8 +225,7 @@ private struct DrawerContent: View {
                 }
             }
             .background(Theme.canvas)
-            .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
+            .titled(title)
             .closes { dismiss() }
         }
         .presentationDetents([.medium, .large])

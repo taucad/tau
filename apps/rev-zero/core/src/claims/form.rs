@@ -2,6 +2,8 @@
 //!
 //! `specs/geometry` proves the same steps on a tree. Here equal parts are one step, which changes no answer and saves
 //! nearly all of the work.
+//!
+//! Proved in `specs/geometry/Steps.lean`, and compared by the example `promises`.
 
 use std::collections::HashMap;
 use std::rc::Rc;

@@ -118,7 +118,7 @@ impl Kept {
 fn main() {
     let engine = Engine::new(256 << 20, None);
     let mut wrong = 0;
-    let mut expect = |what: &str, due: &[String], wanted: &[&str]| {
+    let expect = |what: &str, due: &[String], wanted: &[&str]| {
         let is_right = due == wanted;
         println!("{} {what}: checked {due:?}", if is_right { "ok   " } else { "WRONG" });
         if !is_right {

@@ -5,7 +5,7 @@ import PackageDescription
 // `scripts/build-core.sh` from the Rust crate in `core/`; neither is committed.
 let package = Package(
     name: "RevZeroCore",
-    platforms: [.iOS(.v26)],
+    platforms: [.iOS(.v26), .macOS(.v26)],
     products: [.library(name: "RevZeroCore", targets: ["RevZeroCore"])],
     targets: [
         .binaryTarget(name: "RevZeroCoreFFI", path: "RevZeroCoreFFI.xcframework"),

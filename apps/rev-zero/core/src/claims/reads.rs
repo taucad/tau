@@ -1,6 +1,8 @@
 //! What a claim about a region reads of a mesh, step by step as `specs/geometry/Reads.lean` proves it: the triangles that reach
 //! the region, and how often one point of it is wound round. Two meshes that read the same hold the same points of the region,
 //! so an answer for the one is an answer for the other, whatever was changed elsewhere (`Geo.reads_sound`, `Geo.reads_wall`).
+//!
+//! Proved in `specs/geometry/Reads.lean`, and compared by the example `triangles`.
 
 use super::triangles::{Mesh, P, Zone, is_ring};
 

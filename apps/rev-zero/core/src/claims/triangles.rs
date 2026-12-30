@@ -1,5 +1,7 @@
 //! What may be said of a region from the triangles of a model, step by step as `specs/geometry/Reach.lean` and `Wall.lean`
 //! prove it. Everything is in whole ticks, and every sum fits in 128 bits: `Geo.det_fits`, `Geo.beyond_fits`, `Geo.ring_fits`.
+//!
+//! Proved in `specs/geometry/Reach.lean`, and compared by the example `triangles`.
 
 use std::collections::HashMap;
 

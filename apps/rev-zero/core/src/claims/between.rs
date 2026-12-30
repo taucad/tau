@@ -1,5 +1,7 @@
 //! Looks for what `gap.rs` can check about two parts: planes between their triangles and a walk over the skin of each, or the
 //! place where they are too close. Nothing rests on how it looks.
+//!
+//! Nothing here decides: what it finds is judged by the proved `gap.rs`, and what it misses is said to be open.
 
 use super::gap::{LONGEST, Pairs, Spot, WHOLE, Walk, is_shared, is_tight, keeps};
 use super::search::Found;

@@ -17,6 +17,8 @@ struct ProjectTitle: View {
     let rename: () -> Void
     let showSettings: () -> Void
     let export: (ExportFormat) -> Void
+    /// Nothing while the model on the screen cannot be tried.
+    var turnOnGravity: (() -> Void)?
     /// Works out how the model does. None while there is nothing to check.
     var check: (() -> Void)?
     @Environment(AppModel.self) private var app
@@ -26,7 +28,10 @@ struct ProjectTitle: View {
         Menu {
             if let failure = document.failure { Section("Not built") { Text(failure) } }
             if let visit { roomItems(visit.room) } else { viewerItems }
-            if let check { Section { Button(CheckRow.title(for: document.check), systemImage: CheckRow.symbol, action: check) } }
+            Section {
+                Button(Act.gravity.title, systemImage: "arrow.down.to.line") { turnOnGravity?() }.disabled(turnOnGravity == nil)
+                if let check { Button(CheckRow.title(for: document.check), systemImage: CheckRow.symbol, action: check) }
+            }
             projectItems
         } label: {
             HStack(spacing: 6) {
@@ -54,6 +59,10 @@ struct ProjectTitle: View {
         .animation(Theme.quick, value: title)
         .accessibilityHint(visit == nil ? "Project and viewer settings" : "Size and project settings")
         .accessibilityShowsLargeContentViewer { Text(title) }
+        #if DEBUG
+        // It is empty for a moment while the system makes the bar.
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { if !$0.isEmpty { DemoHold.places["title"] = $0 } }
+        #endif
     }
 
     private var title: String {

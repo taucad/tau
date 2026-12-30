@@ -19,6 +19,8 @@ extension AppModel {
             hasChangedParameters: document?.hasChangedParameters == true,
             isApart: document?.isolated.isEmpty == false,
             isInRoom: isInRoom,
+            isFixed: document?.isFixed == true || document?.keeper.question != nil,
+            isFalling: document?.trial.isOn == true,
             fitsList: true,
             picturesLeft: UInt32(max(0, Attachment.limit - agent.draft.pictures.count)),
             isWorking: agent.isWorking,
@@ -50,6 +52,10 @@ extension AppModel {
         case .whole: document?.showWhole()
         case .lines: showsLines.toggle()
         case .grid: showsGrid.toggle()
+        case .gravity:
+            // The conversation covers the model.
+            if panel == .conversation { panel = nil }
+            document?.turnOnGravity()
         case .projectSettings: projectInSettings = document?.about
         case .talk: conversation.press()
         case .stop: agent.stop()

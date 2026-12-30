@@ -19,7 +19,9 @@ use openusd_schemas::geom::XformCache;
 
 use super::coil::Coil;
 use super::skin::{self, SIDES};
-use super::{Space, failed, matrix};
+#[cfg(feature = "physics")]
+use super::Space;
+use super::{failed, matrix};
 use crate::engine::EngineError;
 use crate::kernel::{Identity, KeyHasher, Recipe, Region, Shape, ShapeKey, Stop};
 use crate::matrix::Matrix;
@@ -412,6 +414,14 @@ fn indices(prim: &Prim, name: &str) -> Result<Option<Vec<i32>>, EngineError> {
     })
 }
 
+/// What an export calls the shape that it gives a tendon, before the tendon's own name.
+pub(super) const DRAWN: &str = "GeneratedTendon_";
+
+/// Whether this is the shape that an export gave a tendon. The tendon is there too, and is drawn from its path.
+pub(super) fn is_drawing(prim: &Path) -> bool {
+    prim.ancestors().any(|path| path.name().is_some_and(|name| name.starts_with(DRAWN)))
+}
+
 /// Whether this is a tendon that runs through space. One that only ties joints together has no path to show.
 pub(crate) fn is_one(prim: &Prim) -> Result<bool, EngineError> {
     let named = prim.type_name().map_err(failed)?.is_some_and(|name| name.as_str() == "MjcTendon");
@@ -419,14 +429,16 @@ pub(crate) fn is_one(prim: &Prim) -> Result<bool, EngineError> {
     Ok(named && !fixed)
 }
 
-/// The shape of a tendon where the joints of the stage have put its path. The error is what is wrong with it, in words.
+/// The shape of a tendon where the joints of the stage have put its path. `to_ours` leads from the stage to millimetres,
+/// and `millimetres` is the unit that its file measures itself in, which differs in a scene of files. The error is what is wrong with it, in words.
 pub(super) fn recipe(
     stage: &Stage,
     prim: &Prim,
-    space: &Space,
+    to_ours: &Matrix,
+    millimetres: f64,
     places: &mut XformCache,
 ) -> Result<Result<Cord, String>, EngineError> {
-    let drawn = match read(stage, prim, space, places, &|_| None)? {
+    let drawn = match read(stage, prim, to_ours, millimetres, places, &|_| None)? {
         Ok(drawn) => drawn,
         Err(problem) => return Ok(Err(problem)),
     };
@@ -447,6 +459,7 @@ pub(crate) fn drawn(
     space: &Space,
     body: &dyn Fn(&Path) -> Option<usize>,
 ) -> Result<Vec<(String, Drawn)>, EngineError> {
+    let millimetres = space.to_ours.determinant().abs().cbrt();
     let mut places = XformCache::default();
     let mut tendons = Vec::new();
     let top = stage.prim("/").map_err(failed)?;
@@ -454,7 +467,7 @@ pub(crate) fn drawn(
         let prim = prim.map_err(failed)?;
         if is_one(&prim)?
             && super::shown(&prim)?
-            && let Ok(tendon) = read(stage, &prim, space, &mut places, body)?
+            && let Ok(tendon) = read(stage, &prim, &space.to_ours, millimetres, &mut places, body)?
         {
             tendons.push((prim.path().to_string(), tendon));
         }
@@ -465,11 +478,11 @@ pub(crate) fn drawn(
 fn read(
     stage: &Stage,
     prim: &Prim,
-    space: &Space,
+    to_ours: &Matrix,
+    millimetres: f64,
     places: &mut XformCache,
     body: &dyn Fn(&Path) -> Option<usize>,
 ) -> Result<Result<Drawn, String>, EngineError> {
-    let millimetres = space.to_ours.determinant().abs().cbrt();
     let Some(area) = number(prim, AREA)? else { return Ok(Err(format!("it needs {AREA} to be shown"))) };
     let targets = |name: &str| prim.relationship(name).targets().map_err(failed);
     let (points, sides) = (targets("mjc:path")?, targets("mjc:sideSites")?);
@@ -481,7 +494,7 @@ fn read(
             return Ok(None);
         }
         let world = matrix(places.local_to_world_transform(&prim).map_err(failed)?);
-        Ok(Some((prim, space.to_ours.then_inside(&world))))
+        Ok(Some((prim, to_ours.then_inside(&world))))
     };
     let mut path = Vec::with_capacity(order.len());
     for (index, target) in order.iter().enumerate() {

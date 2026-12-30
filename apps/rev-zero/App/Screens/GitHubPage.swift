@@ -186,6 +186,7 @@ private struct ModelsInRepository: View {
                                 Spacer(minLength: 0)
                                 if picked == model, projects.opening != nil { ProgressView().accessibilityLabel("Opening") }
                             }
+                            .systemWords(on: .page)
                             .contentShape(.rect)
                         }
                         .buttonStyle(.plain)

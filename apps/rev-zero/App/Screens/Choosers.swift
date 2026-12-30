@@ -90,11 +90,12 @@ struct ModelChooser: View {
                                 if scope.effort == app.models.usualEffort(app.content.pack) { Badge("Recommended") }
                                 Text(scope.effort.title).styled(.words, .back)
                             }
+                            .systemWords(on: .page)
                         }
                     }
                 }
                 if !others.isEmpty {
-                    Section { NavigationLink("More models", value: Page.more) }
+                    Section { NavigationLink("More models", value: Page.more).systemWords(on: .page) }
                 }
                 if recipient == nil { DeviceModelGroup(project: project, done: done, open: showDevice) }
             }
@@ -148,7 +149,7 @@ private struct ModelRows: View {
 
     var body: some View {
         ForEach(makers(first: scope.inUse), id: \.self) { maker in
-            Section(maker) {
+            Section {
                 ForEach(models.filter { $0.provider.name == maker }) { model in
                     let pause = app.content.pack.pause(of: model.id)
                     ChoiceRow(title: model.name, detail: pause?.reason ?? model.line, isOn: scope.isOwn && model.id == scope.choice, isPaused: pause != nil) {
@@ -157,6 +158,8 @@ private struct ModelRows: View {
                     }
                     .listRowInsets(EdgeInsets())
                 }
+            } header: {
+                Text(maker).systemWords(on: .page, as: .detail)
             }
         }
     }
@@ -197,6 +200,7 @@ private struct EffortChooser: View {
                             Spacer()
                             if level == scope.effort { Image(systemName: "checkmark").styled(.action) }
                         }
+                        .systemWords(on: .page)
                         .contentShape(.rect)
                     }
                     .buttonStyle(.plain)

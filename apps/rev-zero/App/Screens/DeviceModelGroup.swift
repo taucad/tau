@@ -28,9 +28,9 @@ struct DeviceModelGroup: View {
                 .listRowInsets(EdgeInsets())
             }
         } header: {
-            Text("On this device")
+            Text("On this device").systemWords(on: .page, as: .detail)
         } footer: {
-            Text(DeviceModelsPage.about)
+            Text(DeviceModelsPage.about).systemWords(on: .page, as: .detail)
         }
     }
 

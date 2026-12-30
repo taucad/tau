@@ -167,20 +167,31 @@ extension TextSize {
     #endif
 }
 
+extension View {
+    /// The size of what the system draws in here: that of our own words on such a surface, or of those with another role. A
+    /// phone's lists and forms have that size by themselves. A Mac's list gives its rows a font of its own, so there it
+    /// stands on each row and not on the list.
+    func systemWords(on surface: TextPlace, as role: TextRole = .words) -> some View {
+        #if os(macOS)
+        modifier(SystemWords(surface: surface, role: role))
+        #else
+        self
+        #endif
+    }
+}
+
 #if os(macOS)
 extension View {
-    /// The size of what the system draws in here, such as the rows of a list: that of our own words on such a surface.
-    func systemWords(on surface: TextPlace) -> some View { modifier(SystemWords(surface: surface)) }
-
     /// The size of text in a window, which follows its width and what the person set. For the whole window.
     func textFits(_ width: CGFloat) -> some View { modifier(TextFits(width: width)) }
 }
 
 private struct SystemWords: ViewModifier {
     let surface: TextPlace
+    let role: TextRole
     @Environment(\.dynamicTypeSize) private var setting
 
-    func body(content: Content) -> some View { content.font(Styles.of(.words, on: surface, .usual).size.font(at: setting)) }
+    func body(content: Content) -> some View { content.font(Styles.of(role, on: surface, .usual).size.font(at: setting)) }
 }
 
 private struct TextFits: ViewModifier {

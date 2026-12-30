@@ -353,6 +353,7 @@ struct PassedList: View {
                     .lineLimit(1)
                     Spacer(minLength: 0)
                 }
+                .systemWords(on: .page)
                 .frame(minHeight: Theme.target)
                 .contentShape(.rect)
             }

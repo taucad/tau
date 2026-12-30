@@ -11,13 +11,14 @@ struct MacHome: View {
         @Bindable var app = app
         NavigationSplitView(columnVisibility: Binding(get: { app.showsProjects ? .all : .detailOnly }, set: { app.showsProjects = $0 != .detailOnly })) { // NATIVE
             MacSidebar()
-                .systemWords(on: .rows)
                 .scrollEdgeEffectStyle(.soft, for: .all)
                 .navigationSplitViewColumnWidth(min: 200, ideal: 250, max: 360)
         } detail: {
             NavigationStack { screen.fadesAtHead().toolbarBackgroundVisibility(.hidden, for: .windowToolbar) } // NATIVE
+                .systemWords(on: .page)
         }
-        .systemWords(on: .page)
+        // The field to search in belongs to the window, and stands over the rows of the sidebar.
+        .systemWords(on: .rows)
         .textFits(room.width)
         .environment(\.window, room)
         .environment(\.isPanelBeside, true)
@@ -70,16 +71,15 @@ struct MacSettings: View {
         @Bindable var app = app
         NavigationSplitView { // NATIVE
             List(selection: Binding(get: { app.settingsPage ?? .account }, set: { app.settingsPage = $0 })) {
-                Label("Account", systemImage: SettingsPage.account.symbol).tag(SettingsPage.account)
+                Label("Account", systemImage: SettingsPage.account.symbol).systemWords(on: .rows).tag(SettingsPage.account)
                 ForEach(SettingsPage.groups(in: app), id: \.self) { group in
-                    Section { ForEach(group) { Label($0.title, systemImage: $0.symbol).tag($0) } }
+                    Section { ForEach(group) { Label($0.title, systemImage: $0.symbol).systemWords(on: .rows).tag($0) } }
                 }
             }
             // The window of the settings does not ask for the width of a column.
             .frame(minWidth: 210)
             .navigationSplitViewColumnWidth(min: 210, ideal: 220, max: 280)
             .toolbar(removing: .sidebarToggle)
-            .systemWords(on: .rows)
         } detail: {
             let open = app.settingsPage ?? .account
             NavigationStack { open.content.page(open.title).fadesAtHead() }.id(open)

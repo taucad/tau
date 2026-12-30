@@ -16,12 +16,12 @@ struct MacSidebar: View {
         List(selection: Binding(get: { here }, set: { if let place = $0 { go(to: place) } })) { // NATIVE
             if wanted.isEmpty {
                 Section {
-                    Label("Projects", systemImage: "square.grid.2x2").tag(Place.projects)
-                    Label("Examples", systemImage: "books.vertical").tag(Place.examples)
+                    Label("Projects", systemImage: "square.grid.2x2").systemWords(on: .rows).tag(Place.projects)
+                    Label("Examples", systemImage: "books.vertical").systemWords(on: .rows).tag(Place.examples)
                 }
                 let pinned = app.projects.filter(\.isPinned)
-                if !pinned.isEmpty { Section("Pinned") { ForEach(pinned, content: row) } }
-                Section("Recents") { ForEach(order.sorted(app.projects.filter { !$0.isPinned && kind.holds($0) }), content: row) }
+                if !pinned.isEmpty { Section { ForEach(pinned, content: row) } header: { heading("Pinned") } }
+                Section { ForEach(order.sorted(app.projects.filter { !$0.isPinned && kind.holds($0) }), content: row) } header: { heading("Recents") }
             } else {
                 ForEach(app.projects.named(wanted), content: row)
             }
@@ -61,6 +61,8 @@ struct MacSidebar: View {
         }
     }
 
+    private func heading(_ words: String) -> some View { Text(words).systemWords(on: .rows, as: .detail) }
+
     private func row(_ project: Project) -> some View {
         let state = app.activity(in: project.id)?.words ?? (project.isPaused ? "Paused" : nil) ?? app.news(in: project.id)?.words
         return HStack(spacing: 8) {
@@ -74,6 +76,7 @@ struct MacSidebar: View {
             Spacer(minLength: 0)
             if app.activity(in: project.id) != nil { ProgressView().controlSize(.mini).accessibilityHidden(true) }
         }
+        .systemWords(on: .rows)
         .tag(Place.project(project.id))
         .contextMenu {
             PinButton(project: project)

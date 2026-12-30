@@ -5,7 +5,10 @@
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use super::{Study, StudyBody, StudyFault, StudyFlow, StudyHeat, StudyKind, StudyModel, StudyOutcome, StudyRing, StudyStrength, equation::equation, kind_row, seepage::seepage, study_problems};
+use super::{
+    Study, StudyBody, StudyFault, StudyFlow, StudyHeat, StudyKind, StudyModel, StudyOutcome, StudyRing, StudyStrength, equation::equation, kind_row,
+    seepage::seepage, study_problems,
+};
 use crate::PartMesh;
 use crate::analysis::{Cpu, Stop};
 

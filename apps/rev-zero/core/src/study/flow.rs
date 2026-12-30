@@ -135,6 +135,7 @@ impl StudyFlow {
             longest,
             fields: vec![],
             check: StudyCheck { imbalance: 0.0, residual: 0.0, off: None, steps: 0 },
+            found: vec![],
             assumed,
         };
         for one in answers {

@@ -6,6 +6,7 @@
 //! The folder is the app's own and no part of the project. The assistant and other programs can write the files of a project,
 //! and whoever can write a result can write a pass.
 
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
 
@@ -21,7 +22,7 @@ use crate::store::{Kind, Store};
 /// A test that a model needs, as it is now.
 #[derive(uniffi::Record, Clone, Debug, PartialEq)]
 pub struct NeededTest {
-    /// Stays the same however the model changes, such as `studies/shelf.json`.
+    /// Stays the same however the model changes, such as `studies/shelf.json`. Copies of one part share a test by its id.
     pub id: String,
     /// In the person's words: "Holds a full shelf".
     pub title: String,
@@ -153,7 +154,14 @@ impl TestRecord {
         if whole {
             rows.push(tested(None, listed));
         }
-        let count = rows.iter().fold(TestCount::default(), |count, row| count_together(count, row.count));
+        // A part that is there eight times has the same test eight times, and the whole counts it once.
+        let mut seen = HashSet::new();
+        let count = rows.iter().fold(TestCount::default(), |count, row| {
+            let own: Vec<TestState> = row.tests.iter().filter(|one| seen.insert(one.test.id.as_str())).map(|one| one.state).collect();
+            // A row is bare only when it has no test at all.
+            let bare = row.count.bare;
+            count_together(count, TestCount { bare, ..count_part(&own) })
+        });
         Checklist { parts: rows, count, standing: standing(count) }
     }
 }

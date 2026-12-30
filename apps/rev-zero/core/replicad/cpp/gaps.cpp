@@ -8,6 +8,7 @@
 #include <BRepBndLib.hxx>
 #include <BRepClass_FaceClassifier.hxx>
 #include <BRepGProp.hxx>
+#include <BRepTools.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
 #include <GProp_GProps.hxx>
@@ -84,6 +85,8 @@ struct Place { gp_Pnt at; gp_Vec u, v, normal; bool clear; };
 struct Skin {
   TopoDS_Face face; BRepAdaptor_Surface surface; double outward;
   opencascade::handle<Geom_Surface> placed; std::unique_ptr<ShapeAnalysis_Surface> finder;
+  struct Sample { gp_Pnt at; double u, v; }; std::vector<Sample> samples; size_t across = 0;
+  std::vector<double> away; std::vector<size_t> starts;
   explicit Skin(const TopoDS_Face& f) : face(f), surface(f, false), outward(f.Orientation() == TopAbs_REVERSED ? -1 : 1), placed(BRep_Tool::Surface(f)) {
     // A mirrored place turns the surface inside out, and with it which side is outward.
     if (surface.Trsf().IsNegative()) outward = -outward;
@@ -101,14 +104,54 @@ struct Skin {
       if (!s.clear) return false;
       gp_Vec to(s.at, p);
       double uu = s.u.SquareMagnitude(), uv = s.u.Dot(s.v), vv = s.v.SquareMagnitude(), a = to.Dot(s.u), b = to.Dot(s.v), all = uu * vv - uv * uv;
+      // From far off a tight round these steps come nearer only slowly, and those that know the bend do not.
+      if (i > 3) {
+        gp_Pnt q; gp_Vec du1, dv1, u2, v2, w; surface.D2(u, v, q, du1, dv1, u2, v2, w);
+        double bu = uu - to.Dot(u2), bw = uv - to.Dot(w), bv = vv - to.Dot(v2), bent = bu * bv - bw * bw;
+        if (bent > 1e-6 * all && bu > 0) { uu = bu; uv = bw; vv = bv; all = bent; }
+      }
       double du = (a * vv - b * uv) / all, dv = (b * uu - a * uv) / all;
       if (gp_Vec(s.u * du + s.v * dv).Magnitude() < 1e-10) return true;
       u += du; v += dv;
     }
     return false;
   }
-  bool find(const gp_Pnt& p, double& u, double& v, Place& s) {
-    TopLoc_Location none;
+  // Places spread over the face, for a surface that no formula answers for. OpenCascade would go through its own for
+  // every point again, which takes minutes on a vase.
+  void sample() {
+    double u0, u1, v0, v1; BRepTools::UVBounds(face, u0, u1, v0, v1);
+    auto many = [](int spans) { return std::clamp(4 * spans, 16, 96); };
+    int nu = many(surface.NbUIntervals(GeomAbs_C2)), nv = many(surface.NbVIntervals(GeomAbs_C2));
+    across = nv;
+    // Between the edges, because an edge can be a single point with no direction.
+    for (int i = 0; i < nu; i++) for (int k = 0; k < nv; k++) {
+      double u = u0 + (u1 - u0) * (i + 0.5) / nu, v = v0 + (v1 - v0) * (k + 0.5) / nv;
+      samples.push_back({surface.Value(u, v), u, v});
+    }
+  }
+  bool find(const gp_Pnt& p, double& u, double& v, Place& s, bool surely = false) {
+    if (surface.GetType() > GeomAbs_Torus) {
+      if (samples.empty()) sample();
+      // From each sample that is nearer than those beside it, the nearest first. A surface can come by more than once.
+      away.resize(samples.size()); starts.clear();
+      for (size_t i = 0; i < samples.size(); i++) away[i] = samples[i].at.SquareDistance(p);
+      size_t rows = samples.size() / across;
+      for (size_t i = 0; i < samples.size(); i++) {
+        size_t row = i / across, place = i % across;
+        if ((row > 0 && away[i - across] < away[i]) || (row + 1 < rows && away[i + across] < away[i]) || (place > 0 && away[i - 1] < away[i]) || (place + 1 < across && away[i + 1] < away[i])) continue;
+        starts.push_back(i);
+      }
+      size_t few = std::min<size_t>(starts.size(), 6);
+      std::partial_sort(starts.begin(), starts.begin() + few, starts.end(), [&](size_t a, size_t b) { return away[a] < away[b]; });
+      double least = away[starts[0]] + 1e-12; bool found = false;
+      for (size_t i = 0; i < few; i++) {
+        double a = samples[starts[i]].u, b = samples[starts[i]].v; Place other;
+        if (!settle(p, a, b, other) || other.at.SquareDistance(p) > least) continue;
+        least = other.at.SquareDistance(p); u = a; v = b; s = other; found = true;
+      }
+      if (found) return true;
+      if (!surely) return false;
+    }
     if (!finder) finder = std::make_unique<ShapeAnalysis_Surface>(placed);
     gp_Pnt2d guess = finder->ValueOfUV(p, 1e-7); u = guess.X(); v = guess.Y();
     return settle(p, u, v, s);
@@ -143,7 +186,7 @@ Corners corners(const TopoDS_Shape& shape, const double* points, const uint32_t*
           // At the tip of a cone there is no outward direction, and a little way into the triangle there is.
           Corners::Spot spot; Place place; bool found = false;
           for (double way : {0.0, 1e-3, 1e-2, 0.1, 0.5}) {
-            if ((found = skin.find(point(t[k]).XYZ() * (1 - way) + middle * way, spot.u, spot.v, place))) break;
+            if ((found = skin.find(point(t[k]).XYZ() * (1 - way) + middle * way, spot.u, spot.v, place, true))) break;
           }
           if (!found) throw std::runtime_error("A surface has no direction at a corner");
           spot.at = place.at; spot.normal = place.normal;
@@ -181,6 +224,17 @@ static bool pair(const Corners& from, Skins& others, std::vector<uint32_t>& to, 
     auto kind = BRepAdaptor_Surface(from.faces[face], false).GetType();
     std::vector<uint32_t> near;
     for (uint32_t k = 0; k < others.faces.size(); k++) if (!own.IsOut(others.boxes[k]) && others[k].surface.GetType() == kind) near.push_back(k);
+    struct Way { bool good; double away, gap; };
+    std::unordered_map<uint64_t, Way> known;  // triangles share their corners
+    auto way = [&](uint32_t spot, uint32_t k) {
+      auto [at, fresh] = known.try_emplace(uint64_t{spot} << 32 | k);
+      if (fresh) {
+        const Corners::Spot& s = from.spots[spot]; double u, v; Place there;
+        bool good = nearest(others[k], s, u, v, there) && there.normal.Dot(s.normal) > 0.9;
+        at->second = good ? Way{true, there.at.Distance(s.at), gp_Vec(s.at, there.at).Dot(s.normal)} : Way{};
+      }
+      return at->second;
+    };
     for (; i < from.face.size() && from.face[i] == face; i++) {
       // The middle of the triangle, on the surface.
       const Corners::Spot *a = &from.spots[from.of[3 * i]], *b = &from.spots[from.of[3 * i + 1]], *c = &from.spots[from.of[3 * i + 2]];
@@ -192,13 +246,11 @@ static bool pair(const Corners& from, Skins& others, std::vector<uint32_t>& to, 
         if (mine.IsOut(others.boxes[k])) continue;
         // Every corner has to be near, or a surface that only crosses here would do.
         double most = 0, gaps[3]; int n = 0; bool good = true;
-        for (const Corners::Spot* s : {a, b, c}) {
-          double u, v; Place there;
-          good = good && nearest(others[k], *s, u, v, there) && there.normal.Dot(s->normal) > 0.9;
-          if (!good) break;
-          most = std::max(most, there.at.Distance(s->at)); gaps[n++] = gp_Vec(s->at, there.at).Dot(s->normal);
+        for (; good && n < 3; n++) {
+          Way one = way(from.of[3 * i + n], k);
+          good = one.good && one.away <= reach; most = std::max(most, one.away); gaps[n] = one.gap;
         }
-        if (!good || most > reach) continue;
+        if (!good) continue;
         Corners::Spot middle{gp_Pnt((a->at.XYZ() + b->at.XYZ() + c->at.XYZ()) / 3), a->normal, a->u, a->v};
         Place there; double u, v;
         if (nearest(others[k], middle, u, v, there)) found.push_back({most, k, u, v, {gaps[0], gaps[1], gaps[2]}});

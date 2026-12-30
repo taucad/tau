@@ -9,6 +9,7 @@ Tau has rates of volume and balance from a trace: it follows a parameter through
 - It needs no rule for any operation. Fillets, lofts and cuts have rates as well, wherever the faces stay the same.
 - Two builds leave out what bends with the square, so the rate is as good as the surface: `specs/geometry/Moves.lean` proves how far it can be off.
 - It costs about six builds a side, and up to ten where the first steps are too long. A trace costs one.
+- On a surface without a formula, the nearest place is looked for from places spread over the face once. OpenCascade's own search starts again for every point: ten minutes and more for a lampshade that now takes one.
 - It is measured. It is an estimate for whoever looks for a better shape, and no claim is ever proved with it.
 
 ## D536: Each side of a value answers for itself, and a side without a rate says why

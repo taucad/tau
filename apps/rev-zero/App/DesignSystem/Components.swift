@@ -25,7 +25,7 @@ struct RoundButton: View {
         }
         .buttonStyle(.plain)
         // On is the button turned inside out: with one colour, a tinted symbol would not show.
-        .glassEffect(isOn ? .regular.tint(Theme.accent).interactive() : .regular.interactive(), in: .circle) // NATIVE: Liquid Glass
+        .glass(isOn ? .regular.tint(Theme.accent).interactive() : .regular.interactive(), in: .circle)
         .accessibilityLabel(title)
         .accessibilityAddTraits(isOn ? .isSelected : [])
         .accessibilityShowsLargeContentViewer { Label(title, systemImage: symbol) }

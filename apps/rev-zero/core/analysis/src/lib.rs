@@ -95,6 +95,9 @@ mod lighter;
 pub mod lighter_rules;
 pub mod printed;
 mod printed_rules;
+mod size;
+mod size_rules;
 
 pub use bars::{Bar, Bars, Laid, bars};
 pub use lighter::{Light, Lighter, lighter};
+pub use size::{Moves, Speeds, Tried, next_size, work_rate};

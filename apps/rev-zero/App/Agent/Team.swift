@@ -1215,7 +1215,7 @@ final class Team {
             guard member.id == 0 || reach(of: member).contains(where: { $0 === named }) || path(to: named).contains(where: { $0 === member }) else {
                 return .failure(Denial.notAllowed.words)
             }
-            return ToolResult(text: transcript(of: named, last: input["last"]?.number.flatMap { Int(exactly: $0) } ?? Self.usuallyRead))
+            return ToolResult(text: transcript(of: named, last: input["last"]?.number.flatMap { Int(exactly: $0) }))
         case .renameAgent:
             guard let named else { return .failure(Denial.noSuchAgent.words) }
             guard sessions(of: member.id).contains(where: { $0 === named }) else { return .failure(Denial.notAllowed.words) }

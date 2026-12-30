@@ -135,3 +135,20 @@ fn what_was_heard_stays_small() {
     assert!(there - room + 1 <= MOST_HEARD);
     assert!((room > 0) == (there == MOST_HEARD));
 }
+
+/// Work goes on in a session of the same title when there is one, and in none that was started before another such one. Four
+/// sessions, each more repeats the step.
+#[kani::proof]
+#[kani::unwind(6)]
+fn work_goes_on_in_the_newest_namesake() {
+    let all: [bool; 4] = kani::any();
+    let there: usize = kani::any();
+    kani::assume(there <= all.len());
+    let alike = &all[..there];
+    let probe: usize = kani::any();
+    kani::assume(probe < all.len());
+    match last_alike(alike) {
+        Some(place) => assert!(alike[place] && (probe <= place || probe >= there || !alike[probe])),
+        None => assert!(probe >= there || !alike[probe]),
+    }
+}

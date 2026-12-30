@@ -143,3 +143,11 @@ The words around a message that is passed on, or that comes while an agent works
 `protocol/bubbles.rs` is proved: only lines across at the edges of a bubble are left out (four blocks, each more repeats the step), a heading in a list or a quote begins no bubble, a numbered item keeps its number, and no sign for bold words or code waits for its partner, and an address ends before the mark that ends its sentence (four letters, each more repeats the step). `addresses.rs` finds addresses without a sign of their own, as GitHub does. Not proved: that the crate reads Markdown as it is meant.
 
 Two faults are gone. A heading in a quote is bold, as one in a list was. A `•` in code stays what it is.
+
+## D435: What stands in a conversation, and in which order, is decided in the core
+
+`protocol/rows.rs` lists the parts of a message from the top, those of the answer that is being given, and what hangs on an arc under a message. `talk_rows.rs` does that for a whole conversation. The app only fills each place with its content. So a conversation reads the same on every platform.
+
+It is proved for every input: everything a message has is shown exactly once, words are missing only where the card of a question shows them, the names of sessions stand at the words, sessions that were just started do not move when the answer comes, and what came in never hangs as if it had been sent. The rules before gave the same parts in all 896 cases, and the same rows for 200,000 made-up conversations.
+
+Who said something and which session goes on with work of the same title (`last_alike`, proved) are in the core too, with the words for it.

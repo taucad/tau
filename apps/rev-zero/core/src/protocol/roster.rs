@@ -156,3 +156,8 @@ pub const MOST_HEARD: usize = 20;
 pub fn heard_room(there: usize) -> usize {
     (there + 1).saturating_sub(MOST_HEARD)
 }
+
+/// Which session goes on with work that is asked for again: of those with the same title (`alike`), the one started last.
+pub fn last_alike(alike: &[bool]) -> Option<usize> {
+    alike.iter().rposition(|is_alike| *is_alike)
+}

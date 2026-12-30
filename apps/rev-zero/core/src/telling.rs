@@ -3,7 +3,7 @@
 //! Nothing here decides: `protocol/roster.rs` says which messages may be read, how many, and which sessions are named.
 
 use crate::asking::holds_quote;
-use crate::protocol::{MOST_NAMED, MOST_READ, USUALLY_READ, heard_room, is_among_latest, others_may_read, read_back};
+use crate::protocol::{MOST_NAMED, MOST_READ, USUALLY_READ, heard_room, is_among_latest, last_alike, others_may_read, read_back};
 
 /// The longest part of one message that another agent reads, and that is kept of what the person wrote, in characters.
 const LONGEST: usize = 3_000;
@@ -67,10 +67,48 @@ pub fn roster_words(sessions: Vec<NamedFact>) -> Option<String> {
     Some(format!("<sessions>\n{}{more}\n</sessions>", lines.join("\n")))
 }
 
+/// Who said something, for an agent that reads it elsewhere.
+#[derive(Clone, Debug, PartialEq, uniffi::Enum)]
+pub enum ToldBy {
+    /// The agent whose conversation it is.
+    Itself,
+    App,
+    Person,
+    Main,
+    Session { title: String },
+}
+
+impl std::fmt::Display for ToldBy {
+    fn fmt(&self, to: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Itself => to.write_str("It"),
+            Self::App => to.write_str("The app"),
+            Self::Person => to.write_str("The person"),
+            Self::Main => to.write_str("The main conversation"),
+            Self::Session { title } => write!(to, "“{title}”"),
+        }
+    }
+}
+
+/// A question of another session, where an agent reads it in this conversation.
+#[uniffi::export]
+pub fn asked_elsewhere(title: String, question: String) -> String {
+    format!("(From the app: “{title}” asked: {question})")
+}
+
+/// The one that was started last for the same work, going by its title. `titles` are those of the same role that the agent
+/// started, in their order.
+#[uniffi::export]
+pub fn namesake(title: String, titles: Vec<String>) -> Option<u32> {
+    let title = title.trim().to_lowercase();
+    let alike: Vec<bool> = titles.iter().map(|one| one.to_lowercase() == title).collect();
+    last_alike(&alike).and_then(|place| u32::try_from(place).ok())
+}
+
 /// A message of a conversation, as another agent is told of it.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct ToldFact {
-    pub speaker: String,
+    pub speaker: ToldBy,
     pub words: String,
     /// It was said to a model on this device.
     pub stays_here: bool,

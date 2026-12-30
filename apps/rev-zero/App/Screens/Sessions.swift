@@ -251,7 +251,7 @@ struct SessionTalk: View {
             // The list of tasks moves down here with the first change in this turn.
             parts.add(team.traffic(session.log?.passed, of: session.id), answer: "", isWorking: true, tasks: session.tasksPlace == nil ? session.tasks : [], isMoving: team.isMoving(session))
         }
-        return parts.joined
+        return parts.rows(isLed: false)
     }
 
     /// Who said that it is done with.

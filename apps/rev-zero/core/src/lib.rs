@@ -94,6 +94,7 @@ mod source;
 mod spoken;
 mod standing;
 mod store;
+mod talk_rows;
 pub mod strength;
 mod study;
 mod talked;

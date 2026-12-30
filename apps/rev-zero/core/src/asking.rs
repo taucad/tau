@@ -1,10 +1,13 @@
-//! A question as an agent puts it, and what its answer has to show. `question_step` has the rules of who may answer it.
+//! A question as an agent puts it, and what its answer has to show.
+//!
+//! Nothing here decides: `protocol/question.rs` says what can be put, to whom, and which quote counts. This reads the
+//! input of the tool and compares words.
 
 use std::collections::HashSet;
 
 use serde_json::Value;
 
-use crate::protocol::{AskedFlaw, QuestionKind, asked_flaw, choice_place};
+use crate::protocol::{AskedFlaw, QuestionKind, asked_flaw, choice_place, is_quote, kind_meant, title_fits};
 
 /// A question that can be put to somebody.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
@@ -35,8 +38,6 @@ pub enum AskingFlaw {
     Advice,
 }
 
-const TITLE: usize = 60;
-
 #[uniffi::export]
 pub fn asking_flaw_words(flaw: AskingFlaw) -> String {
     flaw.to_string()
@@ -62,13 +63,12 @@ pub fn read_asking(input: &str) -> Result<AskedFact, AskingFlaw> {
     let mut placed: Vec<_> = read.into_iter().enumerate().map(|(place, one)| (choice_place(place, first), one)).collect();
     placed.sort_by_key(|(place, _)| *place);
     let choices = placed.into_iter().map(|(_, one)| one).collect();
-    // Without a kind the person gets it, who may decide everything.
-    let kind = input["kind"].as_str().and_then(kind_named).unwrap_or(QuestionKind::Preference);
+    let kind = kind_meant(input["kind"].as_str().and_then(kind_named));
     Ok(AskedFact { text: text.unwrap_or_default(), why: words(&input["why"]), kind, choices })
 }
 
 fn choice(value: &Value) -> Option<AskedChoice> {
-    let title = words(&value["title"]).filter(|title| title.chars().count() <= TITLE)?;
+    let title = words(&value["title"]).filter(|title| title_fits(title.chars().count()))?;
     Some(AskedChoice { title, detail: words(&value["detail"]), is_advised: value["advised"] == true })
 }
 
@@ -103,8 +103,9 @@ fn kind_named(words: &str) -> Option<QuestionKind> {
 #[uniffi::export]
 pub fn holds_quote(words: &str, quote: &str) -> bool {
     let quote = plain(quote);
-    // One letter is no quote.
-    quote.chars().filter(|&one| !is_accent(one)).count() > 3 && plain(words).contains(&quote)
+    // Without the two spaces around it.
+    let letters = quote.trim().chars().filter(|&one| !is_accent(one)).count();
+    is_quote(letters, plain(words).contains(&quote))
 }
 
 /// Its words in small letters, with one space around each.

@@ -127,7 +127,7 @@ final class RoomTrial {
 
     /// Take hold of what a finger is on. False when nothing there can be pulled.
     func take(_ hit: (index: Int, at: SIMD3<Float>), in scene: UUID, under place: CGPoint, depth: Float) -> Bool {
-        guard let places, places.indices.contains(hit.index), desk?.canPull(hit.index, of: scene) == true else { return false }
+        guard let places, places.indices.contains(hit.index), desk?.pulls == true, desk?.isLoose(hit.index, of: scene) == true else { return false }
         let own = (places[hit.index].inverse * SIMD4(hit.at, 1)).direction
         desk?.landed(on: TouchPick(isOn: true, part: UInt32(hit.index), canMove: true)) { [weak self] in
             if case .release = $0 { self?.finger = nil }

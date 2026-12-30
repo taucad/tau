@@ -207,9 +207,9 @@ private nonisolated struct SessionLabels: TextRenderer {
 // MARK: - From the core
 
 /// A part of an answer that has a bubble of its own, as the core reads it (`saidBubbles`), with words the system can show.
-nonisolated struct SaidGroup {
+nonisolated struct SaidGroup: Sendable {
     /// One block of it, below the one before.
-    struct Line {
+    struct Line: Sendable {
         /// Before the first block of an item in a list.
         var mark: SaidSign?
         /// How many lists it stands in.
@@ -231,7 +231,7 @@ nonisolated struct SaidGroup {
         }
     }
 
-    enum Content {
+    enum Content: Sendable {
         case words(AttributedString)
         case code(String)
         case table(SaidTable)
@@ -258,7 +258,7 @@ nonisolated struct SaidGroup {
     private static let known = Mutex<[String: [SaidGroup]]>([:])
 }
 
-nonisolated struct SaidTable {
+nonisolated struct SaidTable: Sendable {
     var sides: [SaidSide]
     var header: [AttributedString]
     var rows: [[AttributedString]]

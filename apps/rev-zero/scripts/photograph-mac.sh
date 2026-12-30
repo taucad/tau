@@ -15,7 +15,7 @@ codesign --display --entitlements - --xml "$app" > "$rights"
 plutil -remove 'com\.apple\.developer\.associated-domains' "$rights"
 codesign --force --sign - --entitlements "$rights" "$app"
 
-for run in light:0 light:1 light:2 light:3 light:4 light:5 light:6 light:7 dark:2; do
+for run in light:0 light:1 light:2 light:3 light:4 light:5 light:6 light:7; do
   look="${run%:*}"
   way="${run#*:}"
   log="$folder/$look-$way.log"

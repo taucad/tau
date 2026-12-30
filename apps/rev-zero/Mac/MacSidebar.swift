@@ -18,14 +18,20 @@ struct MacSidebar: View {
 
     var body: some View {
         List(selection: Binding(get: { here }, set: { if let place = $0 { go(to: place) } })) { // NATIVE
-            if way == 5 { Color.clear.frame(height: 8).listRowInsets(EdgeInsets()).selectionDisabled() }
+            if way == 3 { Color.clear.frame(height: 8).listRowInsets(EdgeInsets()).selectionDisabled() }
             if wanted.isEmpty {
                 Section {
                     page("Projects", symbol: "square.grid.2x2").tag(Place.projects)
                     page("Examples", symbol: "books.vertical").tag(Place.examples)
                     page("Artifacts", symbol: "doc.richtext").tag(Place.artifacts)
                 } header: {
-                    if way == 4 { Color.clear.frame(height: 1) }
+                    switch way {
+                    case 1: Color.clear.frame(height: 1).listRowInsets(EdgeInsets())
+                    case 2: Color.clear.frame(height: 1).padding(.vertical, -5)
+                    case 4: Color.clear.frame(height: 1)
+                    case 7: Color.clear.frame(height: 8).listRowInsets(EdgeInsets())
+                    default: EmptyView()
+                    }
                 }
                 let pinned = app.projects.filter(\.isPinned)
                 if !pinned.isEmpty { Section { ForEach(pinned, content: row) } header: { heading("Pinned") } }
@@ -41,7 +47,7 @@ struct MacSidebar: View {
         .toolbar {
             ToolbarItem { Button("New project", systemImage: "square.and.pencil") { app.perform(.newProject) }.help(tip(.newProject)) }
         }
-        .safeAreaBar(edge: .bottom, spacing: way >= 2 ? 8 : 0) {
+        .safeAreaBar(edge: .bottom, spacing: 0) {
             VStack(spacing: 0) {
                 // As under the field to search in: the list ends here, and nothing of it shows behind the account.
                 Divider() // NATIVE
@@ -118,11 +124,10 @@ private struct Inset: ViewModifier {
 
     func body(content: Content) -> some View {
         switch way {
-        case 1: content.contentMargins(.vertical, 8, for: .scrollContent)
-        case 2: content.safeAreaInset(edge: .top, spacing: 0) { Color.clear.frame(height: 8) }
-        case 3: content.safeAreaBar(edge: .top, spacing: 0) { Color.clear.frame(height: 8) }
-        case 6: content.safeAreaPadding(.top, 8)
-        case 7: content.contentMargins(.top, 8)
+        case 3: content.environment(\.defaultMinListRowHeight, 1)
+        case 4, 7: content.environment(\.defaultMinListHeaderHeight, 1)
+        case 5: content.safeAreaPadding(.top, 8).scrollEdgeEffectStyle(.soft, for: .top)
+        case 6: content.safeAreaInset(edge: .top, spacing: 0) { Divider().frame(height: 8, alignment: .top) }.scrollEdgeEffectStyle(.soft, for: .top)
         default: content
         }
     }

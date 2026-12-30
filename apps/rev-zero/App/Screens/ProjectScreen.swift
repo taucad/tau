@@ -104,6 +104,7 @@ struct ProjectScreen: View {
 
     private func enterRoom() {
         document.trial.stop()
+        document.check.close()
         document.measurements.began("going to the room")
         if let visit { return visit.comeBack() }
         let visit = RoomVisit(viewpoint: viewpoint, isStill: isStill, measurements: document.measurements)
@@ -142,6 +143,7 @@ struct ProjectScreen: View {
                     viewpoint: viewpoint, onSight: { [document] in document.isInSight = true }, bottomInset: covered
                 )
                 .overlay { TrialForce(desk: document.trial).allowsHitTesting(false) }
+                .overlay { CheckMark(desk: document.check).allowsHitTesting(false) }
                 .ignoresSafeArea()
                 .opacity(viewerOpacity)
                 .animation(isLeaving ? Theme.quick : nil, value: isLeaving)
@@ -176,13 +178,22 @@ struct ProjectScreen: View {
             if !isTalking, !app.isInRoom, let question = document.keeper.question {
                 OtherVersionCard(document: document, question: question).id(question.version)
             }
+            if offersCheck { CheckRow(check: document.check, trial: canTry ? document.trial : nil) }
             if offersTrial { TrialBar(desk: document.trial) }
             AgentBar(placeholder: document.isEmpty ? "Describe it" : "Ask for a change", actions: AgentBar.panels(of: app))
         }
     }
 
     /// Over the bar there is one thing at a time, and the way back to the whole model and a question come first.
-    private var offersTrial: Bool {
+    private var offersTrial: Bool { canTry && !offersCheck }
+
+    /// The same for what an analysis finds. With both there is one row for the two (`CheckRow`).
+    private var offersCheck: Bool {
+        CheckDesk.makeSource != nil && document.hasModel && document.keeper.question == nil && !isTalking && !app.isInRoom
+            && (document.isolated.isEmpty || document.check.isShown)
+    }
+
+    private var canTry: Bool {
         document.hasModel && document.isolated.isEmpty && document.keeper.question == nil
             && !isTalking && (!app.isInRoom || isRoomReady) && (document.trial.isOn || !document.isFixed)
     }
@@ -192,7 +203,7 @@ struct ProjectScreen: View {
 
     /// Controls float over a camera picture in the room, whatever the phone's own appearance.
     private var scheme: ColorScheme { isRoomOpen ? .dark : colorScheme }
-    private var covered: CGFloat { isCovered ? size.height * 0.45 : ModelView.restInset }
+    private var covered: CGFloat { isCovered ? size.height * 0.45 : ModelView.restInset + (document.check.isShown ? CheckRow.height : 0) }
     private var viewerOpacity: Double {
         #if DEBUG
         if isRoomOpen, Demo.view == "room-entering" { return 0.5 }

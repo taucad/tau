@@ -83,6 +83,8 @@ nonisolated struct Example: Identifiable, Hashable, Sendable {
             Example("heat-sink", "Heat sink", "fan", "Fins that keep a chip cool", is: "cooling fins for a computer chip", entry: "heat-sink.usda"),
             Example("tea-mug", "Glass of tea", "cup.and.saucer", "When it has cooled enough to drink", is: "a glass mug with hot tea", entry: "tea-mug.usda"),
             Example("stove-shield", "Stove shield", "flame", "A sheet that keeps heat from a wooden wall", is: "a heat shield behind a stove", entry: "stove-shield.usda"),
+            Example("toy-boat", "Toy boat", "sailboat", "How it lies in water, and how far it can heel", is: "a wooden toy boat", entry: "toy-boat.usda"),
+            Example("door-sign", "Door sign", "signpost.right", "How far a flat print warps as it cools", is: "a printed sign for a door", entry: "main.scad"),
             Example("ice-tray", "Ice tray", "snowflake", "Whether the water has frozen through", is: "a tray for ice cubes", entry: "ice-tray.usda"),
             Example("bus-bar", "Bus bar", "bolt", "What 400 A cost on their way through copper", is: "a copper bar for a strong current", entry: "bus-bar.usda"),
             Example("touch-pad", "Touch pad", "hand.tap", "How much charge the key holds before a finger comes near", is: "a touch key on a small circuit board", entry: "touch-pad.usda"),

@@ -172,6 +172,10 @@ jobs:
         run: |
           cargo run --locked --release -p rev-zero-analysis --example printed
           cargo run --locked --release -p rev-zero-analysis --example balance
+      # The same asked as studies, of parts as the app draws them.
+      - name: Compare studies of balance, floating and printing with known answers
+        working-directory: apps/rev-zero/core
+        run: cargo run --release --example making_studies
       # What a thicker rib does, from one answer, against the difference of two.
       - name: Compare the effect of a size with two solves
         working-directory: apps/rev-zero/core

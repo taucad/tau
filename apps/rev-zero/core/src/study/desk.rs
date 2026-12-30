@@ -11,6 +11,8 @@ use super::{
 };
 use crate::analysis::{Cpu, Runner, Stop};
 use crate::{FieldHelp, Helped, PartMesh};
+// In a line of its own, so that lanes that add a kind do not clash.
+use super::{balance::balance, printing::printing};
 
 /// A placed part of the drawing.
 #[derive(uniffi::Record, Clone, Debug, PartialEq)]
@@ -92,6 +94,8 @@ impl StudyDesk {
             StudyKind::Flow => open(&self.flow).answer(&study, &model, &stop),
             StudyKind::Equation => equation(&mut open(&self.heat), &study, &model, runner, &stop),
             StudyKind::Tones | StudyKind::Sound | StudyKind::Buckling => open(&self.ring).answer(&study, &model, runner, &stop),
+            StudyKind::Balance => balance(&study, &model),
+            StudyKind::Printing => printing(self.bytes, &study, &model, runner, &stop),
             _ => Err(StudyFault::one(format!("The app cannot work out a study of {} yet.", row.word))),
         }
     }

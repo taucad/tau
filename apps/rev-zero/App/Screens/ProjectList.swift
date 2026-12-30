@@ -25,6 +25,7 @@ struct ProjectList: View {
             if wanted.isEmpty {
                 home
                 examples
+                artifacts
                 pinned
                 recents
             } else {
@@ -138,6 +139,11 @@ struct ProjectList: View {
     /// The page of finished models.
     private var examples: some View {
         place("Examples", symbol: "books.vertical", isOpen: app.isAtExamples) { Task { await app.showExamples() } }
+    }
+
+    /// The page of everything that was written down in any project, and who can see it.
+    private var artifacts: some View {
+        place("Artifacts", symbol: "doc.richtext", isOpen: app.isAtArtifacts) { Task { await app.showArtifacts() } }
     }
 
     private func place(_ title: String, symbol: String, isOpen: Bool = false, action: @escaping () -> Void) -> some View {

@@ -111,6 +111,8 @@ final class AppModel {
     var reportsInSight: ReportsInSight?
     /// Goes up when a report was written or removed, so that the pages of them read again.
     private(set) var reportChanges = 0
+    /// The artifacts of all projects, as they were read last.
+    var shelf = ArtifactShelf()
     /// Where reports are shown to others. A demo has its own.
     @ObservationIgnored lazy var artifactPlace: any ArtifactPlace = TauCloud(account: account)
     /// What a long hold has picked up.
@@ -149,7 +151,7 @@ final class AppModel {
     /// Whether the person sees the list now, in either way.
     var isListShown = false
     /// What is on screen while no project is open.
-    private enum Page { case projects, examples, new }
+    private enum Page { case projects, examples, artifacts, new }
     private var page = Page.projects
     /// What the page of projects shows. Not kept for the next start, where projects would seem to be lost.
     var projectKind = ProjectKind.all
@@ -533,6 +535,15 @@ final class AppModel {
     var isAtProjects: Bool { document == nil && opening == nil && page == .projects && !projects.isEmpty }
     /// The page of finished models is on screen.
     var isAtExamples: Bool { document == nil && opening == nil && page == .examples }
+
+    /// The page of all artifacts is on screen.
+    var isAtArtifacts: Bool { document == nil && opening == nil && page == .artifacts }
+
+    /// Leave the open project for the page of artifacts.
+    func showArtifacts() async {
+        await turn(to: .artifacts)
+        bringBackUnplaced()
+    }
 
     /// Leave the open project for the page of all of them.
     func showProjects() async {
@@ -1455,6 +1466,15 @@ final class AppModel {
         reportsInSight = ReportsInSight(project: project, name: name)
     }
 
+    /// Open one of the list of all artifacts.
+    func show(_ line: ArtifactShelf.Line) {
+        if let report = line.report, let project = line.project {
+            showReports(of: project.id, at: report.name)
+        } else if let shown = line.shown {
+            reportsInSight = ReportsInSight(project: line.project?.id ?? UUID(), shown: shown)
+        }
+    }
+
     func reportsChanged() { reportChanges += 1 }
 
     /// How a new model is to be written, for whoever writes it. The person's choice comes before what was picked for them.
@@ -1514,6 +1534,11 @@ final class AppModel {
             lines.append("The person is on the page of all their projects, each with its picture; none is open. To make something new, create a project first.")
         } else if isAtExamples {
             lines.append("The person is on the page of examples: finished models, each with its picture, of which they can open a copy. No project is open. To make something new, create a project first.")
+        } else if isAtArtifacts {
+            let all = shelf.lines(.all)
+            lines.append("The person is on the page of all artifacts: the reports of all their projects, with who can see each. No project is open. To write a report, change one or share it, open its project first.")
+            let named = all.prefix(30).map { "“\($0.title)”, of the project \($0.place.name)\($0.project.map { " (\($0.id.uuidString))" } ?? ""): \($0.stand.words ?? "only who can open the project")" }
+            lines.append(all.isEmpty ? "There are none yet." : "They see, newest first:\n" + named.joined(separator: "\n"))
         } else {
             lines.append("The person is at the start of something new; no project is open. To make something new, create a project first.")
         }
@@ -1531,7 +1556,9 @@ final class AppModel {
         }
         if showsSettings, settingsPage == .github { lines.append("There they connect their GitHub account and see its repositories. A tap on a repository opens the model in it as a project. Only they can connect it, disconnect it or open one.") }
         if let projectInSettings { lines.append("The settings of the project “\(projectInSettings.name)” are open on top: its name, your instructions and context for it, and what it has used.\(flags.contains(.debugging) ? " Under General is a debug zip of it, which only they can save or share." : "")\(projectInSettings.source == nil ? "" : " It came from GitHub, and under General they send their changes back and share a link to it. Only they can do that.")") }
-        if let reportsInSight, let project = project(reportsInSight.project) {
+        if let shown = reportsInSight?.shown {
+            lines.append("The artifact “\(shown.artifact.title)” of the project “\(shown.project.name)” is open on top, with a switch that lets anyone with the link see it.")
+        } else if let reportsInSight, let project = project(reportsInSight.project) {
             lines.append("The reports of the project “\(project.name)” are open on top\(reportsInSight.name.map { ", at the one called \($0)" } ?? ""): its pictures, its PDF, the files with it, and a switch that lets anyone with the link see it.")
         }
         if showsThings, document != nil { lines.append("The page of real things is open on top: phones, coins, tools and more at their real size, of which a tap puts one beside the model. You can do the same with place_beside.") }

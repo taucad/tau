@@ -70,6 +70,7 @@ mod builds;
 mod check;
 mod check_look;
 mod check_row;
+mod checks_file;
 mod choice;
 mod closing;
 mod columns;

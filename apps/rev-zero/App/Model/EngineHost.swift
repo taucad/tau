@@ -131,9 +131,9 @@ actor EngineHost {
     nonisolated func controls(source: String, overrides: [ParameterOverride] = []) -> [Parameter]? { engine.controls(source: source, overrides: overrides) }
 
     /// Measure the model. Meshes stay in the engine, so nothing on screen changes. With its parts joined, no matter is
-    /// counted twice where they run into each other.
-    func inspect(source: String, overrides: [ParameterOverride], expected: Expectation?, joined: Bool) throws -> Inspection {
-        try engine.inspect(source: source, overrides: overrides, expected: expected, joined: joined)
+    /// counted twice where they run into each other, and `goal` adds what would go wrong when it is made that way.
+    func inspect(source: String, overrides: [ParameterOverride], expected: Expectation?, for goal: DesignGoal? = nil, joined: Bool) throws -> Inspection {
+        try engine.inspect(source: source, overrides: overrides, expected: expected, design: goal?.rule, joined: joined)
     }
 
     /// What each part weighs. Nothing on screen changes.

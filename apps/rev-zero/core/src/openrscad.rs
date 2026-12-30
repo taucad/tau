@@ -194,7 +194,7 @@ impl Kernel for OpenRscad {
         })
     }
 
-    fn measure(&self, input: &Input<'_>, _: Depth, stop: &Stop) -> Result<Measured, EngineError> {
+    fn measure(&self, input: &Input<'_>, depth: Depth, stop: &Stop) -> Result<Measured, EngineError> {
         let (output, ..) = evaluate(input)?;
         stop.check()?;
         let text = &*input.text()?;
@@ -217,6 +217,7 @@ impl Kernel for OpenRscad {
             }
             triangles += mesh.tris.len();
             loose.push(LoosePart {
+                tris: None,
                 place: places.at(piece.span),
                 points: mesh.verts.iter().map(|v| piece.transform.apply(*v)).collect(),
             });
@@ -231,7 +232,7 @@ impl Kernel for OpenRscad {
             drop(cache);
             let plan = input.planner.plan_within(input.path, input.overrides, input.files, stop)?;
             let place = |_: Option<&str>| Place { name: "Part".to_owned(), line: 1, span: None };
-            let found = contact::measured(&plan, &input.planner.contacts, Together::Joined, Depth::Quick, place, stop)?;
+            let found = contact::measured(&plan, &input.planner.contacts, Together::Joined, depth, place, stop)?;
             return Ok(Measured { is_flat: measured.is_flat, empty: measured.empty, ..found });
         }
         stop.check()?;
@@ -245,7 +246,7 @@ impl Kernel for OpenRscad {
         stop.check()?;
         measured.missed_cuts =
             cuts.missed.into_iter().filter(|(_, missed)| *missed).map(|(span, _)| places.at(Some(span))).collect();
-        Ok(measured.fused(loose, &surface))
+        Ok(measured.fused(loose, &surface, depth))
     }
 
     fn trim(&self, bytes: usize) {

@@ -315,10 +315,10 @@ actor SceneKeeper {
     func controls(of version: String) -> [Parameter]? { host.controlsAt(version: version) }
 
     /// Measure the project's own model in a version, with other values in place of its own. It takes its turn with the jobs.
-    func measure(_ version: String, with values: [ParameterOverride], expected: Expectation?, joined: Bool) async throws -> Inspection {
+    func measure(_ version: String, with values: [ParameterOverride], expected: Expectation?, for goal: DesignGoal?, joined: Bool) async throws -> Inspection {
         let laid = values.map { SceneValue(name: $0.name, literal: $0.literal) }
         let measured: Inspection? = try await withCheckedThrowingContinuation { continuation in
-            jobs.async { [host] in continuation.resume(with: Result { try host.inspectAt(version: version, values: laid, expected: expected, joined: joined) }) }
+            jobs.async { [host] in continuation.resume(with: Result { try host.inspectAt(version: version, values: laid, expected: expected, design: goal?.rule, joined: joined) }) }
         }
         guard let measured else { throw EngineError.Geometry(reason: "This version is gone.") }
         return measured
@@ -762,10 +762,10 @@ final class ModelPage {
     /// What a trial of a version starts from.
     func tried(_ reading: Reading) async -> TrialModel { await stage.trial(of: reading.plain, names: reading.items.map(reading.title)) }
 
-    /// Measure a version, with other values in place of its own, which nobody else sees. Only the questions about printing
-    /// need all parts joined, which takes long: see `needsJoinedCheck`.
-    func measure(_ reading: Reading, with values: [ParameterOverride] = [], expected: Expectation? = nil, joined: Bool = false) async throws -> Inspection {
-        try await stage.measure(reading.version, with: values, expected: expected, joined: joined)
+    /// Measure a version, with other values in place of its own, which nobody else sees. Only the questions about
+    /// making it, as `goal` says, need all parts joined, which takes long: see `needsJoinedCheck`.
+    func measure(_ reading: Reading, with values: [ParameterOverride] = [], expected: Expectation? = nil, for goal: DesignGoal? = nil, joined: Bool = false) async throws -> Inspection {
+        try await stage.measure(reading.version, with: values, expected: expected, for: goal, joined: joined)
     }
 
     /// What each part of a version weighs.

@@ -9,11 +9,12 @@ use openrscad_geom::{Kernel as _, Mesh};
 
 use super::{Closeness, Contacts, Faces, Looked, Lump, Meeting, Overlap, Standing, Stood, beside};
 use crate::engine::EngineError;
-use crate::inspect::{self, Body, CONTACT, Clash, Depth, MAXIMUM_TRIANGLES, Measured, MeasuredPart, Place, Point, STANDS, Surface, Whole};
+use crate::inspect::{self, Body, CONTACT, Clash, Depth, MAXIMUM_TRIANGLES, Measured, MeasuredPart, Of, Place, Point, STANDS, Surface, Whole};
 use crate::kernel::{Plan, Recipe, ShapeKey, Stop};
 use crate::matrix::Matrix;
 use crate::memo::Memo;
 use crate::parts::DisplayMode;
+use crate::protocol::Design;
 use crate::usd::drawn;
 
 /// A shape whose drawn triangles are what it is.
@@ -43,6 +44,8 @@ pub(crate) enum Together {
 const COMBINED: usize = 60_000;
 /// Clashes that are looked at closely. More are not told apart by anybody.
 const MOST_CLASHES: usize = 12;
+/// Pairs of bodies whose common space is added up for one clash.
+const MOST_OF_ONE: usize = 24;
 /// How far two parts may be in each other and still count as touching, in millimetres.
 const CLEARANCE: f64 = 0.05;
 
@@ -115,11 +118,23 @@ pub(crate) fn measured(
     // With one body in each piece nothing is counted twice.
     let mut is_sum = whole.len() < groups.len();
     let triangles = bodies.iter().map(|body| body.fact().triangles).sum::<usize>();
-    if is_sum && depth == Depth::Full && triangles <= MAXIMUM_TRIANGLES {
-        is_sum = !join(&bodies, &groups, contacts, &mut whole, &mut hollows, stop)?;
+    let judged = depth.judged().filter(|_| stand.open.is_none());
+    let (mut making, mut is_unjudged) = (Vec::new(), false);
+    if depth != Depth::Quick && (is_sum || judged.is_some()) {
+        if triangles <= MAXIMUM_TRIANGLES {
+            let mut bought = vec![true; whole.len()];
+            for part in &measured.parts {
+                part.bodies.iter().for_each(|group| bought[*group] &= inspect::is_standard(&part.place.name));
+            }
+            let joined = join(&bodies, &groups, contacts, (&mut whole, &mut hollows), judged.map(|design| (design, &*bought)), stop)?;
+            is_sum = !joined.is_all;
+            making = joined.making;
+        } else {
+            is_unjudged = judged.is_some();
+        }
     }
     whole.extend(hollows.into_iter().map(|(_, hollow)| hollow));
-    measured.whole = Some(Whole { bodies: whole, open: stand.open, printing: None, unknown, is_sum });
+    measured.whole = Some(Whole { bodies: whole, open: stand.open, making, is_unjudged, unknown, is_sum });
     Ok(measured)
 }
 
@@ -127,15 +142,22 @@ fn hollow(min: Point, max: Point, volume: f64) -> Body {
     Body { min, max, volume, moment: [0.0; 3], low: Vec::new(), parts: Vec::new() }
 }
 
-/// Joins the bodies of each piece that has several, so that what they share counts once. Says whether all could be.
+struct Joined {
+    /// Every piece could be joined, so nothing in the volumes counts twice.
+    is_all: bool,
+    making: Vec<(Of, String)>,
+}
+
+/// Joins the bodies of each piece that has several, so that what they share counts once. With a design, and which pieces are
+/// bought, it also says what would go wrong with each piece when it is made that way.
 fn join(
     bodies: &[Stood],
     groups: &[usize],
     contacts: &Contacts,
-    whole: &mut [Body],
-    hollows: &mut Vec<(usize, Body)>,
+    (whole, hollows): (&mut [Body], &mut Vec<(usize, Body)>),
+    judged: Option<(Design, &[bool])>,
     stop: &Stop,
-) -> Result<bool, EngineError> {
+) -> Result<Joined, EngineError> {
     let memo = Memo::default();
     let steps = memo.until(stop);
     let mut members: Vec<Vec<&Stood>> = whole.iter().map(|_| Vec::new()).collect();
@@ -143,34 +165,56 @@ fn join(
         members[*group].push(body);
     }
     let mut is_all = true;
-    for (group, members) in members.into_iter().enumerate().filter(|(_, members)| members.len() > 1) {
+    // All pieces side by side, and the piece of each corner.
+    let (mut side_by_side, mut piece_of) = (Surface { verts: Vec::new(), tris: Vec::new() }, Vec::new());
+    for (group, members) in members.into_iter().enumerate().filter(|(_, members)| judged.is_some() || members.len() > 1) {
         stop.check()?;
         let mut meshes = Vec::with_capacity(members.len());
         for body in members {
             let solid = contacts.solid(body.shape.as_ref(), Closeness::Near, stop)?;
             meshes.push(body.mesh(&solid.0[body.lump]));
         }
-        let joined = steps.union(meshes);
+        let is_one = meshes.len() == 1;
+        let joined = if is_one { meshes.pop() } else { steps.union(meshes).ok() };
         stop.check()?;
-        let Some(Mesh { verts, tris }) = joined.ok().map(|mesh| mesh.welded(CONTACT)).filter(|mesh| !mesh.is_empty()) else {
+        let Some(Mesh { verts, tris }) = joined.map(|mesh| mesh.welded(CONTACT)).filter(|mesh| !mesh.is_empty()) else {
             is_all = false;
             continue;
         };
-        let (pieces, _) = inspect::pieces(&Surface { verts, tris });
-        hollows.retain(|(of, _)| *of != group);
-        (whole[group].volume, whole[group].moment) = (0.0, [0.0; 3]);
-        for piece in pieces {
-            if piece.volume < 0.0 {
-                hollows.push((group, hollow(piece.min, piece.max, piece.volume)));
-                continue;
-            }
-            whole[group].volume += piece.volume;
-            for axis in 0..3 {
-                whole[group].moment[axis] += piece.moment[axis];
+        let surface = Surface { verts, tris };
+        if !is_one {
+            let (pieces, _) = inspect::pieces(&surface);
+            hollows.retain(|(of, _)| *of != group);
+            (whole[group].volume, whole[group].moment) = (0.0, [0.0; 3]);
+            for piece in pieces {
+                if piece.volume < 0.0 {
+                    hollows.push((group, hollow(piece.min, piece.max, piece.volume)));
+                    continue;
+                }
+                whole[group].volume += piece.volume;
+                for axis in 0..3 {
+                    whole[group].moment[axis] += piece.moment[axis];
+                }
             }
         }
+        if judged.is_some() {
+            let start = side_by_side.verts.len() as u32;
+            piece_of.resize(piece_of.len() + surface.verts.len(), group);
+            side_by_side.verts.extend(surface.verts);
+            side_by_side.tris.extend(surface.tris.into_iter().map(|t| t.map(|v| v + start)));
+        }
     }
-    Ok(is_all)
+    let mut making = Vec::new();
+    if let Some((design, bought)) = judged {
+        let (pieces, owner) = inspect::pieces(&side_by_side);
+        let mut group_of = vec![0; pieces.len()];
+        for (id, group) in owner.iter().zip(&piece_of).filter(|(id, _)| **id != usize::MAX) {
+            group_of[*id] = *group;
+        }
+        let found = inspect::troubles(design, &side_by_side, &owner, &pieces, |id| bought[group_of[id]]);
+        making.extend(found.into_iter().map(|(id, text)| (Of::Body(group_of[id]), text)));
+    }
+    Ok(Joined { is_all, making })
 }
 
 /// Finds the parts that are in the same place, which two real parts cannot be.
@@ -188,20 +232,29 @@ fn clashes(
         .collect();
     let memo = Memo::default();
     let steps = memo.until(stop);
-    let mut found: Vec<([usize; 2], Clash)> = Vec::new();
+    let mut found: Vec<([usize; 2], Clash, usize)> = Vec::new();
     for ((a, b), meeting) in near.iter().zip(contacts.meetings(bodies, &near, stop)?) {
         stop.check()?;
         let (a, b) = (&bodies[*a], &bodies[*b]);
         let parts = [a.part, b.part];
-        if meeting == Meeting::Apart || found.iter().any(|(known, _)| *known == parts) {
+        if meeting == Meeting::Apart {
             continue;
         }
+        let known = found.iter().position(|(known, ..)| *known == parts);
         if meeting == Meeting::Unknown {
-            measured.passed_over += 1;
+            measured.passed_over += usize::from(known.is_none());
             continue;
+        }
+        if let Some((_, clash, count)) = known.map(|known| &mut found[known]) {
+            *count += 1;
+            // More of the same is said without a number.
+            if *count > MOST_OF_ONE || clash.volume.is_none() {
+                clash.volume = None;
+                continue;
+            }
         }
         let names = || parts.map(|part| places[part].name.clone());
-        let is_small = a.fact().triangles + b.fact().triangles <= COMBINED && found.len() < MOST_CLASHES;
+        let is_small = a.fact().triangles + b.fact().triangles <= COMBINED && (known.is_some() || found.len() < MOST_CLASHES);
         let shared = contacts.overlap(a, b, is_small, || {
             let solid = |one: &Stood| contacts.solid(one.shape.as_ref(), Closeness::Near, stop);
             let (first, second) = (solid(a)?, solid(b)?);
@@ -218,10 +271,18 @@ fn clashes(
             Ok::<Overlap, _>(deep.map(|(min, max)| (None, min, max)))
         })?;
         if let Some((volume, min, max)) = shared {
-            found.push((parts, Clash { parts: names(), volume, min, max }));
+            let Some((_, clash, _)) = known.map(|known| &mut found[known]) else {
+                found.push((parts, Clash { parts: names(), volume, min, max }, 1));
+                continue;
+            };
+            clash.volume = clash.volume.zip(volume).map(|(so_far, volume)| so_far + volume);
+            for axis in 0..3 {
+                clash.min[axis] = clash.min[axis].min(min[axis]);
+                clash.max[axis] = clash.max[axis].max(max[axis]);
+            }
         }
     }
-    measured.clashes = found.into_iter().map(|(_, clash)| clash).collect();
+    measured.clashes = found.into_iter().map(|(_, clash, _)| clash).collect();
     Ok(())
 }
 

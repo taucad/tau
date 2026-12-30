@@ -290,7 +290,7 @@ impl Kernel for Replicad {
                 // A script makes a shape over many lines, so there is no one line to point at.
                 Place { name: if title.is_empty() { "Part" } else { title }.to_owned(), line: 1, span: None }
             };
-            contact::measured(&plan, &input.planner.contacts, Together::Joined, Depth::Quick, name, stop)
+            contact::measured(&plan, &input.planner.contacts, Together::Joined, depth, name, stop)
         };
         if depth == Depth::Quick {
             return quick();
@@ -306,7 +306,7 @@ impl Kernel for Replicad {
             let origin = &part.whole;
             let mesh = match meshes.entry(origin.name) {
                 Entry::Occupied(known) => known.into_mut(),
-                Entry::Vacant(new) => new.insert(mesh(&self.engine, &[&origin.shape], CHECKED, stop)?),
+                Entry::Vacant(new) => new.insert(mesh(&self.engine, &[&origin.shape], CHECKED, stop)?.welded(CONTACT)),
             };
             if mesh.is_empty() {
                 measured.empty.push(place);
@@ -315,14 +315,14 @@ impl Kernel for Replicad {
             triangles += mesh.tris.len();
             let to = placed_at(origin);
             let points = mesh.verts.iter().map(|point| to.apply(*point)).collect();
-            loose.push(LoosePart { place, points });
+            loose.push(LoosePart { place, points, tris: Some(mesh.tris.clone()) });
         }
         if triangles > MAXIMUM_TRIANGLES {
             return quick();
         }
         let shapes: Vec<_> = model.parts.iter().map(|part| &part.shape).collect();
         let Mesh { verts, tris } = mesh(&self.engine, &shapes, CHECKED, stop)?.welded(CONTACT);
-        Ok(measured.fused(loose, &Surface { verts, tris }))
+        Ok(measured.fused(loose, &Surface { verts, tris }, depth))
     }
 
     fn trim(&self, bytes: usize) {

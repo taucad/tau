@@ -40,11 +40,11 @@ Each picture can be read alone. It has what was asked, the scale with its unit, 
 
 A check is worth most when it can be asked after every change. On a large model of 533 parts, each question used to make the whole model again and then join all of it. On the machine that measured it, a question about an unchanged model took 9 seconds, and a remark in one file 25. Now they take 0.02 and 0.2. The first look at that model still takes half a minute, and most of that is its own scripts. `examples/edits.rs` measures it for any folder.
 
-## D600: Parts are compared, and joined only for printing
+## D600: Parts are compared, and joined only to judge how they are made
 
 A check looks at each different shape once, in the space it was made in, as triangles in a tree of boxes. Then it compares only the bodies whose boxes are near each other. That says which bodies hold together and which are in the same place. Triangles stray a little from a round surface, so an answer is given only when it holds for the surfaces too, and otherwise those two get finer triangles. No model is too large for this. Where there was no room to look at two parts, the check says so.
 
-What a printer would have trouble with needs one closed surface, so there the parts are joined, which can take ten times as long. `needs_joined_check` allows that for a printed model of up to 8 parts after a change, and for a larger one once, before the work ends. Whoever asks how much material it takes gets it too.
+What would go wrong when a model is printed or milled needs closed surfaces, so there the parts are joined, which can take ten times as long. `needs_joined_check` allows that for a model designed for one of these ways, after a change if it has up to 8 parts, and otherwise once, before the work ends. Whoever asks how much material it takes gets it too.
 
 It runs on the cores of the processor. The work is many short and uneven walks through trees that end at the first contact, which a graphics processor does badly. The analyses of `core/analysis` are the other way round.
 

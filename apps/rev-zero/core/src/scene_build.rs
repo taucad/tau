@@ -28,7 +28,7 @@ use crate::kernel::{Identity, Input, KeyHasher, Plan, Shape as BuiltShape, Shape
 use crate::matrix::Matrix;
 use crate::parts::DisplayMode;
 use crate::protocol::scene::*;
-use crate::protocol::storage_budget;
+use crate::protocol::{Design, storage_budget};
 use crate::reads::{Digest, Files, Planner, Recorder, surface};
 use crate::scene_draw::picture_path;
 use crate::saved::{
@@ -814,9 +814,10 @@ impl SceneEngine {
         reading: &Arc<dyn Reading>,
         item: Item,
         expected: Option<&Expectation>,
+        design: Option<Design>,
         joined: bool,
     ) -> Result<Inspection, EngineError> {
-        let depth = if joined { Depth::Full } else { Depth::Quick };
+        let depth = if joined { Depth::Full(design) } else { Depth::Quick };
         let looked = look(self, &Version { engine: self, reading }, &Key::Item(item));
         let Some(Body::Item(look)) = looked.as_ref().and_then(|looked| looked.value.body.as_deref()) else {
             return Err(EngineError::Internal { reason: TOO_DEEP.to_owned() });

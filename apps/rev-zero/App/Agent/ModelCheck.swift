@@ -137,8 +137,8 @@ struct ModelCheck {
 }
 
 extension Inspection {
-    /// Lines for the assistant, worst first. What a printer would have trouble with is only for a model made for one.
-    func report(for design: DesignGoal) -> String {
+    /// Lines for the assistant, worst first.
+    var report: String {
         let lines = findings.map { finding in
             switch finding.weight {
             case .broken: "BROKEN: \(finding.text)"
@@ -146,8 +146,7 @@ extension Inspection {
             case .sound: "Note: \(finding.text)"
             }
         }
-        let prints = design == .printing ? printing.map { "CHECK THIS: \($0)" } : []
-        return ([summary] + lines + prints).filter { !$0.isEmpty }.joined(separator: "\n")
+        return ([summary] + lines + making.map { "CHECK THIS: \($0)" }).filter { !$0.isEmpty }.joined(separator: "\n")
     }
 }
 
@@ -167,17 +166,17 @@ extension AppModel {
         }
         let measured: Inspection
         // What takes long is done once, for the text that the work ends with.
-        let (isPrinted, isNew) = ((now.project.design ?? usualDesign) == .printing, work.tried != now.files)
-        let joined = isNew && needsJoinedCheck(isPrinted: isPrinted, parts: now.partCount, isLast: true)
+        let (design, isNew) = (now.project.design ?? usualDesign, work.tried != now.files)
+        let joined = isNew && needsJoinedCheck(design: design.rule, parts: now.partCount, isLast: true)
         do {
-            measured = try await page.measure(now, expected: work.expected(at: now.revision), joined: joined)
+            measured = try await page.measure(now, expected: work.expected(at: now.revision), for: design, joined: joined)
         } catch {
             return ModelCheck(verdict: .broken, text: "It could not be measured. \(message(for: error))", plain: "The shape could not be checked.")
         }
         var findings = measured.findings.filter { $0.weight != .sound }
-        if joined, !needsJoinedCheck(isPrinted: isPrinted, parts: now.partCount, isLast: false) {
+        if joined, !needsJoinedCheck(design: design.rule, parts: now.partCount, isLast: false) {
             // No report of a change had these.
-            findings += measured.printing.map { Finding(weight: .doubtful, text: $0, plain: "Some of it is hard to print.") }
+            findings += measured.making.map { Finding(weight: .doubtful, text: $0, plain: "Some of it is hard to make.") }
         }
         if measured.verdict != .broken, isNew, (now.build?.milliseconds ?? 0) < Self.slowBuild {
             work.tried = now.files

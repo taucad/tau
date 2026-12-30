@@ -37,7 +37,7 @@ fn check(folder: &Path, thing: &Value) -> Result<(String, Vec<String>), Error> {
     engine.set_entry(entry.to_owned());
     engine.set_files(files);
     let build = engine.build(text.clone(), Vec::new(), Vec::new())?;
-    let seen = engine.inspect(text.clone(), Vec::new(), None, true)?;
+    let seen = engine.inspect(text.clone(), Vec::new(), None, None, true)?;
 
     let mut wrong: Vec<String> = build.warnings.iter().chain(&build.degradations).cloned().collect();
     let edge = |upper: bool, axis: usize| {

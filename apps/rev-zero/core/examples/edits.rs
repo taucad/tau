@@ -41,7 +41,7 @@ fn main() -> Result<(), Error> {
     engine.set_files(files.iter().map(|(path, bytes)| ProjectFile { path: path.clone(), bytes: Some(bytes.clone()) }).collect());
     let ask = |what: &str, files: &[(String, Vec<u8>)]| -> Result<(), Error> {
         let started = Instant::now();
-        engine.inspect(text(files)?, Vec::new(), None, false)?;
+        engine.inspect(text(files)?, Vec::new(), None, None, false)?;
         println!("{:9.1} ms  {what}", started.elapsed().as_secs_f64() * 1e3);
         Ok(())
     };

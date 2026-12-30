@@ -2,6 +2,8 @@
 //!
 //! Lengths are whole nanometres, so every sum is exact.
 
+use super::{Design, design_is_judged};
+
 /// Parts this near count as one body. A gap made on purpose is wider.
 pub const TOUCHING: u64 = 50_000;
 
@@ -48,9 +50,9 @@ pub fn spend(left: u64, wanted: u64) -> Option<u64> {
 /// Parts up to which joining them for a check takes no longer than people wait anyway.
 pub const JOINED_AT_ONCE: u32 = 8;
 
-/// Whether a check joins all parts into one surface, which only the questions about printing need. It takes many times as
+/// Whether a check joins all parts into one surface, which only the questions about making it need. It takes many times as
 /// long as looking at the parts, so a model of many parts gets it once, before the work ends, and never for each change.
 #[cfg_attr(not(kani), uniffi::export)]
-pub fn needs_joined_check(is_printed: bool, parts: u32, is_last: bool) -> bool {
-    is_printed && (parts <= JOINED_AT_ONCE || is_last)
+pub fn needs_joined_check(design: Design, parts: u32, is_last: bool) -> bool {
+    design_is_judged(design) && (parts <= JOINED_AT_ONCE || is_last)
 }

@@ -20,7 +20,7 @@ use crate::mesh::PartMesh;
 use crate::openrscad::OpenRscad;
 use crate::outline::{OutlineNode, outline};
 use crate::parts::DisplayMode;
-use crate::protocol::{SaveEffect, SaveEvent, SaveState, save_step};
+use crate::protocol::{Design, SaveEffect, SaveEvent, SaveState, save_step};
 use crate::reads::{Files, Planner, ProjectFiles, ReadSet, Recorder};
 use crate::saved::{Saved, build_key};
 use crate::source::{self, Parameter, ParameterOverride};
@@ -679,16 +679,17 @@ impl Engine {
     }
 
     /// Measure the model and report what looks wrong. It costs about as much as what changed since the last time.
-    /// `joined` also looks for what a 3D printer would have trouble with, and says how much material it is: that can take
-    /// as long as an export, so ask for it once, at the end.
+    /// `joined` also says how much material it is, and what would go wrong when it is made by the `design`: that can take as
+    /// long as an export, so ask for it once, at the end.
     pub fn inspect(
         &self,
         source: String,
         overrides: Vec<ParameterOverride>,
         expected: Option<Expectation>,
+        design: Option<Design>,
         joined: bool,
     ) -> Result<Inspection, EngineError> {
-        let depth = if joined { Depth::Full } else { Depth::Quick };
+        let depth = if joined { Depth::Full(design) } else { Depth::Quick };
         let project = self.snapshot(&source);
         on_deep_stack(|| {
             self.stop.check()?;

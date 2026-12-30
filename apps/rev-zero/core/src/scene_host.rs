@@ -19,6 +19,7 @@ use crate::engine::{Build, EngineError, ExportFormat, ProjectFile};
 use crate::inspect::{Expectation, Inspection};
 use crate::kernel::{Shape as BuiltShape, ShapeKey};
 use crate::mesh::PartMesh;
+use crate::protocol::Design;
 use crate::protocol::scene::*;
 use crate::reads::surface;
 use crate::scene_build::{Mended, Model, Reading, SceneEngine};
@@ -1515,28 +1516,29 @@ impl SceneHost {
     /// Measures the first item as it would be exported. It takes as long as a build, and belongs where the jobs run.
     pub fn inspect(&self, expected: Option<Expectation>) -> Result<Inspection, EngineError> {
         let page = Arc::clone(&self.owner().page);
-        self.engine.inspect(&(page as Arc<dyn Reading>), Item::FIRST, expected.as_ref(), false)
+        self.engine.inspect(&(page as Arc<dyn Reading>), Item::FIRST, expected.as_ref(), None, false)
     }
 
     /// The same for the model that a surface shows. `None` without the surface.
     pub fn inspect_on(&self, name: u32, expected: Option<Expectation>) -> Result<Option<Inspection>, EngineError> {
         let Some(page) = self.owner().page_on(name).cloned() else { return Ok(None) };
-        self.engine.inspect(&(page as Arc<dyn Reading>), Item::FIRST, expected.as_ref(), false).map(Some)
+        self.engine.inspect(&(page as Arc<dyn Reading>), Item::FIRST, expected.as_ref(), None, false).map(Some)
     }
 
     /// The same for the first item of `version` with other values laid over it, which are recorded nowhere. What the person
     /// does meanwhile is not in it. `None` when there is no such version. [`crate::protocol::needs_joined_check`] says whether
-    /// the parts are `joined`.
+    /// the parts are `joined`, which judging it for its `design` needs.
     pub fn inspect_at(
         &self,
         version: String,
         values: Vec<SceneValue>,
         expected: Option<Expectation>,
+        design: Option<Design>,
         joined: bool,
     ) -> Result<Option<Inspection>, EngineError> {
         let laid = SceneChange { files: Vec::new(), start: None, values, items: Vec::new() };
         let Some(page) = self.owner().laid_over(&version, laid).map(Arc::new) else { return Ok(None) };
-        self.engine.inspect(&(page as Arc<dyn Reading>), Item::FIRST, expected.as_ref(), joined).map(Some)
+        self.engine.inspect(&(page as Arc<dyn Reading>), Item::FIRST, expected.as_ref(), design, joined).map(Some)
     }
 
     /// What each part of the first item of `version` weighs. `None` when there is no such version.

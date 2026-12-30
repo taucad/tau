@@ -12,8 +12,8 @@
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 
-use crate::printing;
-use crate::protocol::Verdict;
+use crate::protocol::{Design, Verdict, design_is_judged};
+use crate::{machining, printing};
 use crate::source::{Parameter, ParameterControl, ParameterOverride};
 
 /// Above this, fusing would hold a phone up for too long.
@@ -22,6 +22,8 @@ pub(crate) const MAXIMUM_TRIANGLES: usize = 400_000;
 const MAXIMUM_TRIALS: usize = 24;
 /// Bodies and parts described one by one before the rest are only counted.
 const MAXIMUM_ROWS: usize = 24;
+/// Troubles in making it that are named for one model.
+const MOST_TROUBLES: usize = 8;
 /// Points closer than this are one point.
 pub(crate) const CONTACT: f64 = 1e-6;
 
@@ -63,8 +65,8 @@ pub struct Inspection {
     pub bodies: u32,
     /// Of all bodies, without sealed hollows, in cubic millimetres. `None` when it was not measured.
     pub volume: Option<f64>,
-    /// What would go wrong on a 3D printer, for a model that is meant for one. No verdict counts it.
-    pub printing: Vec<String>,
+    /// What would go wrong when it is made in the way it is designed for. No verdict counts it.
+    pub making: Vec<String>,
     /// The measurements, one a line.
     pub summary: String,
 }
@@ -106,6 +108,14 @@ pub(crate) struct MeasuredPart {
 pub(crate) struct LoosePart {
     pub place: Place,
     pub points: Vec<Point>,
+    /// Its triangles over `points`, when it is made as a part of its own and the whole joins what only touches.
+    pub tris: Option<Vec<[u32; 3]>>,
+}
+
+/// Whose trouble it is: of a body of [`Whole`], or of one part.
+pub(crate) enum Of {
+    Body(usize),
+    Part(usize),
 }
 
 /// What the parts are together.
@@ -114,8 +124,10 @@ pub(crate) struct Whole {
     pub bodies: Vec<Body>,
     /// Edges that do not close, and the box around them.
     pub open: Option<(usize, Point, Point)>,
-    /// What a printer would have trouble with, and the body that has it. `None` when nobody asked, or it was too much.
-    pub printing: Option<Vec<(usize, String)>>,
+    /// What would go wrong when it is made in the way that was asked about.
+    pub making: Vec<(Of, String)>,
+    /// Somebody asked about that, and there was too much to look at.
+    pub is_unjudged: bool,
     /// Pairs of bodies that there was no room to compare.
     pub unknown: usize,
     /// Volumes are those of the parts added up, so what two of them share counts twice.
@@ -127,8 +139,18 @@ pub(crate) struct Whole {
 pub(crate) enum Depth {
     /// Sizes, bodies and faults. It costs about as much as what changed since the last time.
     Quick,
-    /// Also what a printer would have trouble with, and how much material it is. All parts are fused for that.
-    Full,
+    /// Also how much material it is, and what would go wrong when it is made by the design. All parts are fused for that.
+    Full(Option<Design>),
+}
+
+impl Depth {
+    /// The way of making it that it is judged for.
+    pub fn judged(self) -> Option<Design> {
+        match self {
+            Self::Quick => None,
+            Self::Full(design) => design.filter(|design| design_is_judged(*design)),
+        }
+    }
 }
 
 /// Two parts that are in the same place.
@@ -179,7 +201,7 @@ pub(crate) const STANDS: f64 = 0.05;
 
 impl Measured {
     /// Puts parts and the one surface that they make together. Every part is in the bodies that have a corner of it.
-    pub fn fused(mut self, parts: Vec<LoosePart>, mesh: &Surface) -> Self {
+    pub fn fused(mut self, parts: Vec<LoosePart>, mesh: &Surface, depth: Depth) -> Self {
         let cell = |p: &Point| p.map(|c| (c * 1_000.0).round() as i64);
         let mut places: HashMap<[i64; 3], usize> = HashMap::new();
         let open = open_edges(mesh);
@@ -191,8 +213,11 @@ impl Measured {
                 all[*id].low.push([vertex[0], vertex[1]]);
             }
         }
-        let printing = Some(if open.is_some() { Vec::new() } else { printing::troubles(mesh, &owner, &all) });
-        for LoosePart { place, points } in parts {
+        let judged = depth.judged().filter(|_| open.is_none());
+        // Parts that touch are one body in the whole, but for these each is made by itself.
+        let is_apart = matches!(judged, Some(Design::Resin | Design::Machining)) && parts.iter().all(|part| part.tris.is_some());
+        let mut making = Vec::new();
+        for LoosePart { place, points, tris } in parts {
             let Some(first) = points.first() else { continue };
             let (mut min, mut max) = (*first, *first);
             for p in &points {
@@ -211,9 +236,25 @@ impl Measured {
                     (0..all.len()).filter(|i| holds(&all[*i])).min_by(|a, b| all[*a].volume.total_cmp(&all[*b].volume)),
                 );
             }
+            if let Some((design, tris)) = judged.zip(tris).filter(|_| is_apart && making.len() < MOST_TROUBLES) {
+                let mesh = Surface { verts: points, tris };
+                let (bodies, owner) = pieces(&mesh);
+                let is_bought = is_standard(&place.name);
+                let found = troubles(design, &mesh, &owner, &bodies, |_| is_bought);
+                making.extend(found.into_iter().map(|(_, text)| (Of::Part(self.parts.len()), text)));
+                making.truncate(MOST_TROUBLES);
+            }
             self.parts.push(MeasuredPart { place, min, max, bodies });
         }
-        self.whole = Some(Whole { bodies: all, open, printing, unknown: 0, is_sum: false });
+        if let Some(design) = judged.filter(|_| !is_apart) {
+            let is_bought = |id: usize| {
+                let mut own = self.parts.iter().filter(|part| part.bodies.contains(&id)).peekable();
+                own.peek().is_some() && own.all(|part| is_standard(&part.place.name))
+            };
+            let found = troubles(design, mesh, &owner, &all, is_bought);
+            making.extend(found.into_iter().map(|(body, text)| (Of::Body(body), text)));
+        }
+        self.whole = Some(Whole { bodies: all, open, making, is_unjudged: false, unknown: 0, is_sum: false });
         self
     }
 }
@@ -226,7 +267,7 @@ impl Inspection {
             Verdict::Unchecked | Verdict::Sound => 2,
         });
         let verdict = findings.first().map_or(Verdict::Sound, |f| f.weight);
-        Self { verdict, findings, parts, bodies, volume: None, printing: Vec::new(), summary }
+        Self { verdict, findings, parts, bodies, volume: None, making: Vec::new(), summary }
     }
 }
 
@@ -411,7 +452,7 @@ pub(crate) fn inspect(measured: Measured, expected: Option<&Expectation>) -> Ins
         note(Verdict::Broken, "The model builds but contains no shape.".to_owned(), "There is nothing to show yet.");
         return Inspection::new(findings, inspected, 0, String::new());
     }
-    let Some(Whole { mut bodies, open, printing, unknown, is_sum }) = measured.whole else {
+    let Some(Whole { mut bodies, open, making, is_unjudged, unknown, is_sum }) = measured.whole else {
         return Inspection::new(findings, inspected, 0, String::new());
     };
     if measured.is_flat {
@@ -457,7 +498,7 @@ pub(crate) fn inspect(measured: Measured, expected: Option<&Expectation>) -> Ins
             format!(
                 "{a} and {b} run into each other: they share {} between ({}) and ({}). Parts may touch, but not be in \
                  the same place.",
-                clash.volume.map_or_else(|| "space".to_owned(), |volume| format!("{} mm³", number(volume))),
+                clash.volume.map_or_else(|| "space".to_owned(), |volume| format!("about {} mm³", number(volume))),
                 triple(clash.min),
                 triple(clash.max)
             ),
@@ -475,6 +516,11 @@ pub(crate) fn inspect(measured: Measured, expected: Option<&Expectation>) -> Ins
         note(Verdict::Sound, text, "Not all of it was checked, because it is too detailed.");
     }
 
+    if is_unjudged {
+        let text = "NOT CHECKED: what would go wrong when it is made, because it is too detailed for that.".to_owned();
+        note(Verdict::Sound, text, "Not all of it was checked, because it is too detailed.");
+    }
+
     // Bodies: what would come apart in the hand.
     for (index, part) in measured.parts.iter().enumerate() {
         for id in &part.bodies {
@@ -488,8 +534,11 @@ pub(crate) fn inspect(measured: Measured, expected: Option<&Expectation>) -> Ins
         let list = if names.is_empty() { "a loose piece".to_owned() } else { names.join(" + ") };
         if more > 0 { format!("{list} and {more} more") } else { list }
     };
-    let printing = printing.unwrap_or_default();
-    let printing: Vec<String> = printing.into_iter().map(|(body, text)| format!("{} {text}", names(&bodies[body]))).collect();
+    let making = making.into_iter().map(|(of, text)| match of {
+        Of::Body(body) => format!("{} {text}", names(&bodies[body])),
+        Of::Part(part) => format!("{} {text}", inspected[part].name),
+    });
+    let making: Vec<String> = making.collect();
     let (mut solids, hollows): (Vec<Body>, Vec<Body>) = bodies.into_iter().partition(|b| b.volume > 0.0);
     if solids.is_empty() && !measured.is_flat {
         note(
@@ -625,7 +674,54 @@ pub(crate) fn inspect(measured: Measured, expected: Option<&Expectation>) -> Ins
     let count = solids.len() as u32;
     // A hollow is wound inwards, so its volume is negative.
     let volume = solids.iter().chain(&hollows).map(|body| body.volume).sum();
-    Inspection { volume: (!is_sum).then_some(volume), printing, ..Inspection::new(findings, inspected, count, rows.join("\n")) }
+    Inspection { volume: (!is_sum).then_some(volume), making, ..Inspection::new(findings, inspected, count, rows.join("\n")) }
+}
+
+/// What would go wrong with each body when it is made by the design. `is_bought` passes over screws and the like.
+pub(crate) fn troubles(
+    design: Design,
+    mesh: &Surface,
+    owner: &[usize],
+    bodies: &[Body],
+    is_bought: impl Fn(usize) -> bool,
+) -> Vec<(usize, String)> {
+    match design {
+        Design::Printing => printing::troubles(mesh, owner, bodies),
+        Design::Resin => {
+            sealed(bodies, "Liquid resin stays in there and breaks the print later. Give it two holes of 3 mm or wider, or make it solid.")
+        }
+        Design::Machining => {
+            let mut found = sealed(bodies, "No cutter gets in there. Make it in two parts, or fill it.");
+            found.extend(machining::troubles(mesh, owner, bodies, is_bought));
+            found
+        }
+        Design::Realistic | Design::SheetMetal => Vec::new(),
+    }
+}
+
+/// Hollows that nothing leads into. Each is a surface of its own, wound inwards, in the smallest body around it.
+fn sealed(bodies: &[Body], advice: &str) -> Vec<(usize, String)> {
+    let hollows = bodies.iter().filter(|body| body.volume < -1.0).take(5);
+    let around = |hollow: &Body| {
+        let holds = |b: &Body| b.volume > 0.0 && (0..3).all(|a| b.min[a] <= hollow.min[a] && b.max[a] >= hollow.max[a]);
+        (0..bodies.len()).filter(|id| holds(&bodies[*id])).min_by(|a, b| bodies[*a].volume.total_cmp(&bodies[*b].volume))
+    };
+    hollows
+        .filter_map(|hollow| {
+            let (low, high) = (triple(hollow.min), triple(hollow.max));
+            let text = format!("has a sealed hollow of {:.0} mm³ between ({low}) and ({high}). {advice}", -hollow.volume);
+            Some((around(hollow)?, text))
+        })
+        .collect()
+}
+
+/// Whether a part's name says that it is bought and not made, as the names in `workshop/hardware` do.
+pub(crate) fn is_standard(name: &str) -> bool {
+    const BOUGHT: [&str; 9] = ["screw", "bolt", "nut", "washer", "bearing", "insert", "o-ring", "spring", "magnet"];
+    let name = name.to_lowercase();
+    // The last word says what it is: a bearing block is no bearing. Sizes and numbers say nothing.
+    let mut words = name.split(|c: char| !c.is_alphanumeric() && c != '-').filter(|word| !word.is_empty());
+    words.rfind(|word| !word.contains(|c: char| c.is_ascii_digit())).is_some_and(|word| BOUGHT.contains(&word.trim_end_matches('s')))
 }
 
 /// Four parts called `leg` become `leg 1` to `leg 4`.

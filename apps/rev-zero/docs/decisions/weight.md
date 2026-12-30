@@ -19,7 +19,7 @@ A total that quietly skips a part is worse than none. So a weight is stated, ass
 
 Up to 100 g a weight has one decimal, up to a kilogram none, and above it is in kilograms with two. Grams and kilograms everywhere, as sizes are in millimetres everywhere.
 
-Rev0 assumes no material yet, so a part that names none is not counted. There are no prices.
+A part that names no material is taken to be of the usual one of its project's design goal (D357), and its line says "assumed". A realistic design could be anything, so there it is not counted. There are no prices.
 
 ## D358: The design goal decides how much material a part takes
 

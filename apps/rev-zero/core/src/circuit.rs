@@ -23,6 +23,8 @@ use crate::parts::DisplayMode;
 use crate::reads::{Files as _, folder, resolve};
 use crate::source::Parameter;
 
+/// What the name of each part of a board begins with.
+pub(crate) const ROOT: &str = "/Circuit/";
 const IDENTITY: Identity = Identity { id: "circuit", version: "1" };
 const COPPER: f64 = 0.035;
 const INK: f64 = 0.012;
@@ -307,7 +309,7 @@ impl<'a> Board<'a> {
     /// `material` is a row of the table, or empty for the body of a component, which is made of many things.
     fn add(&mut self, name: &str, node: Node, transform: Matrix, [r, g, b]: [f32; 3], material: &str) {
         self.parts.push(Part {
-            name: Some(format!("/Circuit/{name}").into()),
+            name: Some(format!("{ROOT}{name}").into()),
             recipe: Arc::new(Subtree::new(node, Arc::clone(self.kept))),
             transform,
             color: Some([r, g, b, 1.0]),

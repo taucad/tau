@@ -65,6 +65,11 @@ nonisolated enum Weight {
     static func number(_ value: Double) -> String { value.formatted(.number.precision(.fractionLength(0...2))) }
 }
 
+nonisolated extension WeighedPart {
+    /// What it is made of, and whether that is only what is usual: "PLA, assumed".
+    var said: String? { material.map { isGuessed ? "\($0), assumed" : $0 } }
+}
+
 nonisolated extension Weighing {
     var words: String { Weight.words(whole).map { $0.prefix(1).uppercased() + $0.dropFirst() } ?? "Not known" }
 
@@ -85,9 +90,12 @@ nonisolated extension Weighing {
             let (filling, some) = (usualFilling(), printed == parts.count ? "Printed" : printed == 1 ? "One part is printed" : "\(printed) parts are printed")
             said.append("\(some) with walls of \(Weight.number(Double(filling.walls) / 1000)) mm and \(filling.infill)% inside.")
         }
-        // Of a print the filling is assumed, and that has been said.
-        let guessed = parts.count { if case .assumed = $0.weight { !$0.isPrinted } else { false } }
-        if guessed > 0 { said.append("The material of \(guessed == 1 ? "one part" : "\(guessed) parts") is assumed.") }
+        // Of a print the filling is assumed too, and that has been said.
+        let guessed = parts.count { $0.isGuessed }
+        if guessed > 0 {
+            let whose = guessed == parts.count ? "The material" : "The material of \(guessed == 1 ? "one part" : "\(guessed) parts")"
+            said.append("\(whose) is assumed.")
+        }
         if taken.micrograms > whole.micrograms, let words = Weight.words(taken) { said.append("Making it takes \(words) of material.") }
         return said.isEmpty ? nil : said.joined(separator: " ")
     }
@@ -103,7 +111,7 @@ nonisolated extension Weighing {
     func line(of names: [String], in named: [String: WeighedPart]) -> String? {
         let found = names.compactMap { named[$0] }
         guard let first = found.first else { return nil }
-        let material = found.allSatisfy { $0.material == first.material } ? first.material : nil
+        let material = found.allSatisfy { $0.said == first.said } ? first.said : nil
         let sum = weightTogether(parts: found.map(\.weight))
         guard let all = Weight.words(sum) else {
             // Where nothing at all is known, the row for the whole says so once.
@@ -121,7 +129,7 @@ nonisolated extension Weighing {
             let most = 40
             lines += parts.prefix(most).map { part in
                 let weight = Weight.words(weightTogether(parts: [part.weight])) ?? "weight not known"
-                return "- \(part.name ?? "The model"): \(part.material ?? "no material given"), \(weight)"
+                return "- \(part.name ?? "The model"): \(part.said ?? "no material given"), \(weight)"
             }
             if parts.count > most { lines.append("- and \(parts.count - most) more") }
         }

@@ -11,10 +11,11 @@ use std::collections::hash_map::Entry;
 
 use openrscad_geom::{Kernel as _, Mesh};
 
+use crate::circuit;
 use crate::engine::EngineError;
 use crate::inspect::{self, CONTACT, MAXIMUM_TRIANGLES, Surface};
 use crate::kernel::{Part, Plan, ShapeKey, Stop};
-use crate::materials;
+use crate::materials::{self, MadeOf};
 use crate::matrix::Matrix;
 use crate::memo::{Memo, Steps};
 use crate::parts::DisplayMode;
@@ -31,6 +32,8 @@ pub struct WeighedPart {
     pub name: Option<String>,
     /// What it is made of, as a person reads it.
     pub material: Option<String>,
+    /// Whether nobody said so, and it is what things in this project are usually made of.
+    pub is_guessed: bool,
     /// As it is once made. A print is not full.
     pub weight: PartWeight,
     /// What has to be there to make it: with its supports, or the block it is cut from.
@@ -87,10 +90,14 @@ pub(crate) fn weigh(plan: &Plan, store: Option<&Store>, design: Design, stop: &S
         // One name for pieces of two materials would be wrong for one of them.
         let made_of = first.filter(|made_of| group.iter().all(|part| part.made_of.as_ref() == Some(made_of)));
         let name = group.first().and_then(|part| part.name.as_deref()).map(str::to_owned);
+        let is_open = group.iter().all(|part| part.made_of.is_none());
+        let usual = if is_open { usual(design, name.as_deref()) } else { None };
+        let is_guessed = usual.is_some();
         // Without a material there is nothing to work out, and uniting pieces can take seconds.
-        let Some(made_of) = made_of else {
+        let Some(made_of) = made_of.or(usual.as_ref()) else {
             let (weight, taken) = (PartWeight::Unknown, PartWeight::Unknown);
-            parts.push(WeighedPart { name, material: None, weight, taken, is_printed: false, gap: Some(WeightGap::NoMaterial) });
+            let gap = Some(WeightGap::NoMaterial);
+            parts.push(WeighedPart { name, material: None, is_guessed, weight, taken, is_printed: false, gap });
             continue;
         };
         let alone = match group.as_slice() {
@@ -137,12 +144,16 @@ pub(crate) fn weigh(plan: &Plan, store: Option<&Store>, design: Design, stop: &S
             // Rounded to whole cubic millimetres, so only where it says something of its own.
             let bought = needed.filter(|needed| needed.bought > needed.in_part).and_then(|needed| of(needed.bought));
             let (in_part, taken) = weighed(full, in_part, bought);
-            let sure = |micrograms, is_sure| if is_sure { PartWeight::Stated { micrograms } } else { PartWeight::Assumed { micrograms } };
+            let sure = |micrograms, is_sure| match is_sure && !is_guessed {
+                true => PartWeight::Stated { micrograms },
+                false => PartWeight::Assumed { micrograms },
+            };
             (sure(in_part, !is_printed), sure(taken, !is_printed && bought.is_none()))
         });
         parts.push(WeighedPart {
             name,
             material: made_of.name.as_deref().map(str::to_owned),
+            is_guessed,
             weight,
             taken,
             is_printed,
@@ -152,6 +163,13 @@ pub(crate) fn weigh(plan: &Plan, store: Option<&Store>, design: Design, stop: &S
     let whole = parts.iter().fold(WeightSum::default(), |sum, part| sum.with(part.weight));
     let taken = parts.iter().fold(WeightSum::default(), |sum, part| sum.with(part.taken));
     Ok(Weighing { parts, whole, taken })
+}
+
+/// What a part is taken to be made of when nobody said. A screw is not printed because its project is, and the body of an
+/// electronic component is many things.
+fn usual(design: Design, name: Option<&str>) -> Option<MadeOf> {
+    let is_bought = name.is_some_and(|name| inspect::is_standard(name) || name.starts_with(circuit::ROOT));
+    materials::usual(design).filter(|_| !is_bought).map(MadeOf::from)
 }
 
 /// What a part measures, in millimetres.

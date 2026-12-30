@@ -175,6 +175,18 @@ pub(crate) fn is_made_by(design: Design, row: &Material) -> bool {
     }
 }
 
+/// What a part of a project for a `design` is made of when nobody says. The assistant is told the same materials. `None`
+/// where it could be anything.
+pub(crate) fn usual(design: Design) -> Option<&'static Material> {
+    material(match design {
+        Design::Realistic => return None,
+        Design::Printing => "pla",
+        Design::Resin => "resin",
+        Design::SheetMetal => "steel-s235",
+        Design::Machining => "aluminium-6061-t6",
+    })
+}
+
 /// All there are, in the order a person should see them.
 pub fn materials() -> &'static [Material] {
     table::MATERIALS

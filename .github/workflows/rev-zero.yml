@@ -202,6 +202,10 @@ jobs:
       - name: Spare the solves that nothing asks for
         working-directory: apps/rev-zero/core
         run: cargo run --release --example studies -- examples/study-files
+      # Counts what runs again when a made-up machine changes, and compares each list with one worked out from nothing.
+      - name: Test nothing twice
+        working-directory: apps/rev-zero/core
+        run: cargo run --release --example checklist
       # Air and water: pipes, posts, a box in the wind, warm air, a breaking dam and propellers, against formulas and published measurements.
       - name: Compare flows with known answers
         working-directory: apps/rev-zero/core

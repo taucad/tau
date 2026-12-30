@@ -191,7 +191,7 @@ enum DemoTeam {
         await document.show(main)
         _ = await app.go(to: .history)
         try await Task.sleep(for: .seconds(1))
-        Ruler.report()
+        await Ruler.report()
         print("demo ready: ideas-at-work") // lint: allow read by CI
     }
 
@@ -394,7 +394,7 @@ enum DemoTeam {
         }
         app.panel = .conversation
         try await Task.sleep(for: .seconds(1))
-        Ruler.report()
+        await Ruler.report()
         print("demo ready: \(view)") // lint: allow read by CI
     }
 
@@ -467,7 +467,7 @@ enum DemoTeam {
         default: break
         }
         try await Task.sleep(for: .seconds(1))
-        Ruler.report()
+        await Ruler.report()
         print("demo ready: \(view)") // lint: allow read by CI
     }
 
@@ -603,7 +603,7 @@ enum DemoTeam {
         default: break
         }
         try await Task.sleep(for: .seconds(1))
-        Ruler.report()
+        await Ruler.report()
         print("demo ready: \(view)") // lint: allow read by CI
     }
 

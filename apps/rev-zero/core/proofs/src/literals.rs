@@ -63,3 +63,32 @@ fn a_link_leads_where_it_says() {
         assert!(number.map(u64::from) == (says <= u64::from(u32::MAX)).then_some(says));
     }
 }
+
+/// Every letter of a name is said once and in its order, and a space stands exactly where a mark was or a capital follows a
+/// letter that has a case. For names of up to six letters; each more repeats the same step.
+#[kani::proof]
+#[kani::unwind(8)]
+fn a_name_keeps_its_letters() {
+    let kinds: [NameLetter; 6] = kani::any();
+    let count: usize = kani::any_where(|count| *count <= 6);
+    // The next letter that has to come, and whether its space came.
+    let (mut next, mut spaced) = (0, false);
+    name_letters(0..count, |place| kinds[place], |said| {
+        assert!(next < count);
+        let is_break = kinds[next] == NameLetter::Break;
+        let meets = kinds[next] == NameLetter::Capital
+            && next > 0
+            && matches!(kinds[next - 1], NameLetter::Small | NameLetter::Capital);
+        match said {
+            None => {
+                assert!(!spaced && (is_break || meets));
+                if is_break { next += 1 } else { spaced = true }
+            }
+            Some(place) => {
+                assert!(place == next && !is_break && spaced == meets);
+                (next, spaced) = (next + 1, false);
+            }
+        }
+    });
+    assert!(next == count && !spaced);
+}

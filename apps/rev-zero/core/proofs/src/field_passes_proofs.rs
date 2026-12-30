@@ -9,6 +9,8 @@ struct Buffers {
     left: [bool; GRIDS as usize],
     answers: [bool; GRIDS as usize],
     sums: u8,
+    /// What is missing on the lumps is known, and nothing has moved since.
+    collected: bool,
 }
 
 impl Buffers {
@@ -43,8 +45,16 @@ impl Buffers {
                 self.last[at] = Some(false);
                 self.left[at] = false;
             }
+            Kernel::Collect => {
+                assert!(at == 0 && self.left[0] && self.answers[0], "the lumps get what is really missing");
+                self.collected = true;
+            }
+            Kernel::Shift => {
+                assert!(at == 0 && self.collected && self.answers[0], "the lumps move once, by what was missing on them");
+                (self.collected, self.left[0]) = (false, false);
+            }
             Kernel::Weigh | Kernel::Aim | Kernel::Across | Kernel::Go => {
-                assert!(at == 0 && self.answers[0], "the search uses the finest grid's answer");
+                assert!(at == 0 && self.answers[0] && !self.collected, "the search uses the finest grid's answer");
                 // The kernel leaves what is missing for the next step.
                 if pass.kernel == Kernel::Go {
                     self.left[0] = true;
@@ -61,10 +71,11 @@ impl Buffers {
 /// For every plan that may run: every pass reads only what an earlier one wrote, each move is taken out of what is
 /// missing exactly once, and a step leaves the buffers as the next one needs them.
 fn finds_what_it_reads(from: u8, to: u8) {
+    let lumps = kani::any();
     for levels in from..=to {
-        let mut buffers = Buffers { last: [None; GRIDS as usize], left: [false; GRIDS as usize], answers: [false; GRIDS as usize], sums: 0 };
+        let mut buffers = Buffers { last: [None; GRIDS as usize], left: [false; GRIDS as usize], answers: [false; GRIDS as usize], sums: 0, collected: false };
         buffers.left[0] = true;
-        passes(levels, SIDE, BOTTOM, |pass| buffers.take(pass, levels, BOTTOM, SIDE));
+        passes(levels, SIDE, BOTTOM, lumps, |pass| buffers.take(pass, levels, BOTTOM, SIDE));
         assert!(buffers.sums == 3 && buffers.left[0]);
     }
 }
@@ -105,4 +116,22 @@ fn a_list_that_passes_stays_within() {
     if all_within(&list, count, may) {
         assert!((list[which] as usize) < count || (may && list[which] == NOWHERE));
     }
+}
+
+/// For any four points in three lumps, some of which may be empty: a point is listed once, among those of its own lump, and nothing else is.
+#[kani::proof]
+#[kani::unwind(6)]
+fn a_lump_gets_its_own_points() {
+    let of: [u32; 4] = kani::any();
+    kani::assume(all_within(&of, 3, false));
+    let (mut order, mut starts) = ([0; 4], [0; 4]);
+    by_lump(&of, &mut order, &mut starts);
+    assert!(starts[0] == 0 && starts[3] as usize == of.len());
+    let point: usize = kani::any();
+    kani::assume(point < of.len());
+    assert!(order.iter().filter(|p| **p as usize == point).count() == 1);
+    let place: usize = kani::any();
+    kani::assume(place < order.len());
+    let lump = of[order[place] as usize] as usize;
+    assert!(starts[lump] as usize <= place && place < starts[lump + 1] as usize);
 }

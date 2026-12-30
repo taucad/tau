@@ -3,7 +3,9 @@ import Foundation
 import Metal
 import RevZeroCore
 import simd
+#if os(iOS)
 import UIKit
+#endif
 
 /// Laid out like `Frame` in Shaders.metal.
 nonisolated struct FrameUniforms {

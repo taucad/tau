@@ -1,6 +1,8 @@
 import Foundation
 import RevZeroCore
+#if os(iOS)
 import UIKit
+#endif
 
 /// `try_model`: the assistant asks physics about its own model, and corrects it (D353, D354).
 ///
@@ -127,7 +129,7 @@ extension AppModel {
         if !expecting.isEmpty { result.text += "\nYou expected: \(expecting)" }
         result.text += "\nIf that is not what came of it, change the model and try again before you say that it is done."
         // The system takes the GPU away from an app that has left the screen.
-        guard sees, UIApplication.shared.applicationState != .background else { return result }
+        guard sees, !Host.isInBackground else { return result }
         var end = scene
         (end.id, end.build.instances, end.build.bounds) = (UUID(), answer.instances, answer.bounds)
         // What fell far away is not in the box.

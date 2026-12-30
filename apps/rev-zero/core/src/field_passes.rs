@@ -16,6 +16,9 @@ pub enum Kernel {
     Across,
     Go,
     Total,
+    /// What is missing on each lump. Then the core works out how the lumps move.
+    Collect,
+    Shift,
 }
 
 /// Smoothing on a grid writes each move into the one of two buffers that the last move is not in, because a point reads
@@ -48,9 +51,10 @@ pub fn is_proved(levels: u8, smooth: u8, coarsest: u8) -> bool {
     (1..=GRIDS).contains(&levels) && smooth == SIDE && coarsest == BOTTOM
 }
 
-/// One step: down to the coarsest grid and back, smoothing `smooth` times on each side and `coarsest` times there, then
+/// One step: down to the coarsest grid and back, smoothing `smooth` times on each side and `coarsest` times there, then, with
+/// `lumps`, moves whole lumps of the part, and goes
 /// as far along the new direction as is best. Hands each pass to `out`.
-pub fn passes(levels: u8, smooth: u8, coarsest: u8, mut out: impl FnMut(Pass)) {
+pub fn passes(levels: u8, smooth: u8, coarsest: u8, lumps: bool, mut out: impl FnMut(Pass)) {
     let last = levels.saturating_sub(1);
     let smoothing = |out: &mut dyn FnMut(Pass), level, times: u8, is_fresh| {
         out(Pass { is_fresh, ..Pass::new(Kernel::First, level) });
@@ -69,6 +73,11 @@ pub fn passes(levels: u8, smooth: u8, coarsest: u8, mut out: impl FnMut(Pass)) {
         out(Pass::new(Kernel::Rest, level));
         smoothing(&mut out, level, smooth, false);
     }
+    if lumps {
+        out(Pass { is_swapped: (if last == 0 { coarsest } else { smooth }).is_multiple_of(2), ..Pass::new(Kernel::Rest, 0) });
+        out(Pass::new(Kernel::Collect, 0));
+        out(Pass::new(Kernel::Shift, 0));
+    }
     out(Pass::new(Kernel::Weigh, 0));
     out(Pass::new(Kernel::Total, 0));
     out(Pass::new(Kernel::Aim, 0));
@@ -76,6 +85,25 @@ pub fn passes(levels: u8, smooth: u8, coarsest: u8, mut out: impl FnMut(Pass)) {
     out(Pass { step: 1, ..Pass::new(Kernel::Total, 0) });
     out(Pass::new(Kernel::Go, 0));
     out(Pass { step: 2, ..Pass::new(Kernel::Total, 0) });
+}
+
+/// Writes the points into `order`, lump by lump, and into `starts` where each lump begins, with the end. `of` says the lump of
+/// each point. `starts` holds zeros, one more than there are lumps.
+pub fn by_lump(of: &[u32], order: &mut [u32], starts: &mut [u32]) {
+    for lump in of {
+        starts[*lump as usize] += 1;
+    }
+    // Each says where its lump ends, until its points are put in from the last on.
+    let mut end = 0;
+    for start in starts.iter_mut() {
+        end += *start;
+        *start = end;
+    }
+    for (point, lump) in of.iter().enumerate().rev() {
+        let place = &mut starts[*lump as usize];
+        *place -= 1;
+        order[*place as usize] = point as u32;
+    }
 }
 
 /// In a list of places: there is none here.

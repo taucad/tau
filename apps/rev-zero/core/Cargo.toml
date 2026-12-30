@@ -86,5 +86,9 @@ strip = "debuginfo"
 [profile.dev.package."*"]
 opt-level = 2
 
+# An analysis is nothing but sums, and twenty times slower unoptimised.
+[profile.dev.package.rev-zero-analysis]
+opt-level = 2
+
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }

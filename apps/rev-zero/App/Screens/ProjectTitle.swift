@@ -17,6 +17,8 @@ struct ProjectTitle: View {
     let rename: () -> Void
     let showSettings: () -> Void
     let export: (ExportFormat) -> Void
+    /// Works out how the model does. None while there is nothing to check.
+    var check: (() -> Void)?
     @Environment(AppModel.self) private var app
 
     var body: some View {
@@ -24,6 +26,7 @@ struct ProjectTitle: View {
         Menu {
             if let failure = document.failure { Section("Not built") { Text(failure) } }
             if let visit { roomItems(visit.room) } else { viewerItems }
+            if let check { Section { Button(CheckRow.title(for: document.check), systemImage: CheckRow.symbol, action: check) } }
             projectItems
         } label: {
             HStack(spacing: 6) {

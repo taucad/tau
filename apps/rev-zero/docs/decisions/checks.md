@@ -2,11 +2,11 @@
 
 A check asks how a model does under load, heat or flow, and shows the answer on the model. The app's half is `App/Analysis/`, its drawing is in `App/Viewer/`, and its rules are `check.rs`, `check_look.rs`, `check_row.rs`, `legend.rs`, `limits.rs` and `fine.rs` in `core/src/protocol/`, with their proofs. The engines are not in the app yet. Until one is, `CheckDesk.makeSource` is empty and nobody is offered a check. The views for CI show three results of the engine that was tried for the charter.
 
-## D373: "Check it" stands beside "Try it", and a result belongs to one drawing
+## D373: "Check it" is in the menu under the project's name, and a result belongs to one drawing
 
-Both ask something of the model, so they share the row over the bar. While one of them is on it has the row to itself. A check runs only when a person asks: it takes battery, and an answer nobody asked for is in the way.
+Nothing of it stands over the model until somebody asks. Few models are checked, and few of those often, so a button on the main screen would be in the way of everybody else. While a check is on, a row over the bar has its controls, and it goes with the result. A check runs only when a person asks: it takes battery, and an answer nobody asked for is in the way.
 
-A result says something about each point of one drawing. When the model changes its colours go at once, and the button says "Check again". `check.rs` proves that a result is never shown on another drawing, and that an answer which comes too late changes nothing. Stop works at every moment. Nothing is held in memory once the result is closed.
+A result says something about each point of one drawing. When the model changes its colours go at once, and the menu says "Check again". `check.rs` proves that a result is never shown on another drawing, and that an answer which comes too late changes nothing. Stop works at every moment. Nothing is held in memory once the result is closed.
 
 With a result on the model a finger reads the value under it. Without a finger the worst spot is marked, and when it is out of sight the mark says that it is behind.
 

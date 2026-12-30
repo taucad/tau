@@ -9,7 +9,7 @@ use openrscad_geom::{Kernel as _, Mesh};
 
 use super::{Closeness, Contacts, Faces, Looked, Lump, Meeting, Overlap, Standing, Stood, beside};
 use crate::engine::EngineError;
-use crate::inspect::{Body, Clash, Measured, MeasuredPart, Place, Point, STANDS, Whole};
+use crate::inspect::{self, Body, CONTACT, Clash, Depth, MAXIMUM_TRIANGLES, Measured, MeasuredPart, Place, Point, STANDS, Surface, Whole};
 use crate::kernel::{Plan, Recipe, ShapeKey, Stop};
 use crate::matrix::Matrix;
 use crate::memo::Memo;
@@ -50,6 +50,7 @@ pub(crate) fn measured(
     plan: &Plan,
     contacts: &Contacts,
     together: Together,
+    depth: Depth,
     name: impl Fn(Option<&str>) -> Place,
     stop: &Stop,
 ) -> Result<Measured, EngineError> {
@@ -94,14 +95,7 @@ pub(crate) fn measured(
             own.1[axis] = own.1[axis].max(body.max[axis]);
         }
         owned[body.part].push(*group);
-        hollows.extend(body.fact().hollows.iter().map(|volume| Body {
-            min: body.min,
-            max: body.max,
-            volume: *volume,
-            moment: [0.0; 3],
-            low: Vec::new(),
-            parts: Vec::new(),
-        }));
+        hollows.extend(body.fact().hollows.iter().map(|volume| (*group, hollow(body.min, body.max, *volume))));
     }
     for (body, group) in bodies.iter().zip(&groups).filter(|_| !is_assembly) {
         let ground = whole[*group].min[2] + STANDS;
@@ -118,11 +112,65 @@ pub(crate) fn measured(
         own.dedup();
         measured.parts.push(MeasuredPart { place, min, max, bodies: own });
     }
-    whole.extend(hollows);
     // With one body in each piece nothing is counted twice.
-    let is_sum = groups.iter().max().is_some_and(|most| most + 1 < groups.len());
+    let mut is_sum = whole.len() < groups.len();
+    let triangles = bodies.iter().map(|body| body.fact().triangles).sum::<usize>();
+    if is_sum && depth == Depth::Full && triangles <= MAXIMUM_TRIANGLES {
+        is_sum = !join(&bodies, &groups, contacts, &mut whole, &mut hollows, stop)?;
+    }
+    whole.extend(hollows.into_iter().map(|(_, hollow)| hollow));
     measured.whole = Some(Whole { bodies: whole, open: stand.open, printing: None, unknown, is_sum });
     Ok(measured)
+}
+
+fn hollow(min: Point, max: Point, volume: f64) -> Body {
+    Body { min, max, volume, moment: [0.0; 3], low: Vec::new(), parts: Vec::new() }
+}
+
+/// Joins the bodies of each piece that has several, so that what they share counts once. Says whether all could be.
+fn join(
+    bodies: &[Stood],
+    groups: &[usize],
+    contacts: &Contacts,
+    whole: &mut [Body],
+    hollows: &mut Vec<(usize, Body)>,
+    stop: &Stop,
+) -> Result<bool, EngineError> {
+    let memo = Memo::default();
+    let steps = memo.until(stop);
+    let mut members: Vec<Vec<&Stood>> = whole.iter().map(|_| Vec::new()).collect();
+    for (body, group) in bodies.iter().zip(groups) {
+        members[*group].push(body);
+    }
+    let mut is_all = true;
+    for (group, members) in members.into_iter().enumerate().filter(|(_, members)| members.len() > 1) {
+        stop.check()?;
+        let mut meshes = Vec::with_capacity(members.len());
+        for body in members {
+            let solid = contacts.solid(body.shape.as_ref(), Closeness::Near, stop)?;
+            meshes.push(body.mesh(&solid.0[body.lump]));
+        }
+        let joined = steps.union(meshes);
+        stop.check()?;
+        let Some(Mesh { verts, tris }) = joined.ok().map(|mesh| mesh.welded(CONTACT)).filter(|mesh| !mesh.is_empty()) else {
+            is_all = false;
+            continue;
+        };
+        let (pieces, _) = inspect::pieces(&Surface { verts, tris });
+        hollows.retain(|(of, _)| *of != group);
+        (whole[group].volume, whole[group].moment) = (0.0, [0.0; 3]);
+        for piece in pieces {
+            if piece.volume < 0.0 {
+                hollows.push((group, hollow(piece.min, piece.max, piece.volume)));
+                continue;
+            }
+            whole[group].volume += piece.volume;
+            for axis in 0..3 {
+                whole[group].moment[axis] += piece.moment[axis];
+            }
+        }
+    }
+    Ok(is_all)
 }
 
 /// Finds the parts that are in the same place, which two real parts cannot be.

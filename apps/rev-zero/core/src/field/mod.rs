@@ -68,8 +68,8 @@ impl Kernel for Fields {
         crate::usd::fused(&self.plan(input, stop)?, format, stop)
     }
 
-    fn measure(&self, input: &Input<'_>, _: Depth, stop: &Stop) -> Result<Measured, EngineError> {
-        crate::usd::measured(&*input.planner.plan_within(input.path, input.overrides, input.files, stop)?, &input.planner.contacts, stop)
+    fn measure(&self, input: &Input<'_>, depth: Depth, stop: &Stop) -> Result<Measured, EngineError> {
+        crate::usd::measured(&*input.planner.plan_within(input.path, input.overrides, input.files, stop)?, &input.planner.contacts, depth, stop)
     }
 
     // Nothing is kept between builds.

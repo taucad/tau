@@ -24,7 +24,7 @@ use super::mapper::{self, PARAMETERS, SOURCE};
 use super::{Space, failed, joints, look, open_set, stuff};
 use crate::engine::{EngineError, ExportFormat};
 use crate::contact::{self, Contacts, Together};
-use crate::inspect::{Measured, Place, Point};
+use crate::inspect::{Depth, Measured, Place, Point};
 use crate::kernel::{Part, Plan, Region, Shape, ShapeKey, Stop, no_exact_surfaces, no_flat_pattern};
 use crate::matrix::Matrix;
 use crate::mesh::PartMesh;
@@ -919,9 +919,9 @@ pub(crate) fn fused(plan: &Plan, format: ExportFormat, stop: &Stop) -> Result<Ve
 }
 
 /// An assembly for the check of a finished model. Parts that touch stay separate bodies, as they are in the hand.
-pub(crate) fn measured(plan: &Plan, contacts: &Contacts, stop: &Stop) -> Result<Measured, EngineError> {
+pub(crate) fn measured(plan: &Plan, contacts: &Contacts, depth: Depth, stop: &Stop) -> Result<Measured, EngineError> {
     let place = |name: Option<&str>| Place { name: name.map_or("Model", within).to_owned(), line: 0, span: None };
-    contact::measured(plan, contacts, Together::Assembled, place, stop)
+    contact::measured(plan, contacts, Together::Assembled, depth, place, stop)
 }
 
 /// The solid triangles of a shape, and what went wrong in making it.

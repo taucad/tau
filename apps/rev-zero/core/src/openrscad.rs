@@ -231,7 +231,7 @@ impl Kernel for OpenRscad {
             drop(cache);
             let plan = input.planner.plan_within(input.path, input.overrides, input.files, stop)?;
             let place = |_: Option<&str>| Place { name: "Part".to_owned(), line: 1, span: None };
-            let found = contact::measured(&plan, &input.planner.contacts, Together::Joined, place, stop)?;
+            let found = contact::measured(&plan, &input.planner.contacts, Together::Joined, Depth::Quick, place, stop)?;
             return Ok(Measured { is_flat: measured.is_flat, empty: measured.empty, ..found });
         }
         stop.check()?;

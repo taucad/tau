@@ -386,8 +386,8 @@ impl Kernel for Usd {
         export::fused(&self.plan(input, stop)?, format, stop)
     }
 
-    fn measure(&self, input: &Input<'_>, _: Depth, stop: &Stop) -> Result<Measured, EngineError> {
-        export::measured(&*input.planner.plan_within(input.path, input.overrides, input.files, stop)?, &input.planner.contacts, stop)
+    fn measure(&self, input: &Input<'_>, depth: Depth, stop: &Stop) -> Result<Measured, EngineError> {
+        export::measured(&*input.planner.plan_within(input.path, input.overrides, input.files, stop)?, &input.planner.contacts, depth, stop)
     }
 
     // Everything an assembly could keep is kept as plans.

@@ -290,7 +290,7 @@ impl Kernel for Replicad {
                 // A script makes a shape over many lines, so there is no one line to point at.
                 Place { name: if title.is_empty() { "Part" } else { title }.to_owned(), line: 1, span: None }
             };
-            contact::measured(&plan, &input.planner.contacts, Together::Joined, name, stop)
+            contact::measured(&plan, &input.planner.contacts, Together::Joined, Depth::Quick, name, stop)
         };
         if depth == Depth::Quick {
             return quick();

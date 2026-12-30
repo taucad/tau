@@ -25,29 +25,48 @@ struct SpeedPage: View {
                     }
                     Button("Stop") { measurements.stopTrial() }
                 } else if let renderer = app.renderer {
-                    Button("Time every example") { measurements.startTrial(renderer: renderer) }
+                    Button("Time every example") { measurements.startTrial(renderer: renderer) }.disabled(measurements.fieldTask != nil)
                 }
             } footer: {
                 Text(trialNote(log.trial))
             }
             Section {
+                if measurements.fieldTask != nil {
+                    LabeledContent("Timing an analysis") { ProgressView() } // NATIVE
+                    Button("Stop") { measurements.stopFieldTrial() }
+                } else if let renderer = app.renderer {
+                    Button("Time an analysis") { measurements.startFieldTrial(renderer: renderer) }.disabled(measurements.trial != nil)
+                }
+            } footer: {
+                Text(analysisNote)
+            }
+            Section {
                 // NATIVE: the system's own sheet, so it can go to any app.
                 ShareLink("Share report", item: Report(log: log).text)
-                    .disabled(measurements.trial != nil)
+                    .disabled(isTiming)
                 NavigationLink("Read report") { ReportPage() }
             } footer: {
                 Text("It holds times and sizes, and nothing you said or made. It leaves this device only when you share it.")
             }
             Section {
-                Button("Start again") { measurements.startAgain() }.disabled(measurements.trial != nil)
+                Button("Start again") { measurements.startAgain() }.disabled(isTiming)
             } footer: {
                 Text("Forgets these figures and counts from now.")
             }
         }
         .onAppear { measurements.noteHeat() }
         // A long run, and nobody touches the screen meanwhile.
-        .onChange(of: measurements.trial != nil, initial: true) { Host.isKeptAwake = $1 }
+        .onChange(of: isTiming, initial: true) { Host.isKeptAwake = $1 }
         .onDisappear { Host.isKeptAwake = false }
+    }
+
+    private var isTiming: Bool { app.measurements.trial != nil || app.measurements.fieldTask != nil }
+
+    private var analysisNote: String {
+        guard app.measurements.fieldTask == nil, let lines = app.measurements.log.analysis, !lines.isEmpty else {
+            return "Works out how far a bracket bends, again and again for about a minute. Keep Rev0 open."
+        }
+        return lines.contains { $0.hasPrefix("Failed") } ? "It did not work. The report says why." : "Done. The report has the times."
     }
 
     /// `nil` before anything moved.

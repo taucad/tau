@@ -1,5 +1,8 @@
 // Flat outlines: a pen like Replicad's, and what can be done to a drawing before it becomes a solid.
 /* oxlint-disable typescript/no-unsafe-argument, typescript/no-unsafe-assignment, typescript/no-unsafe-call, typescript/no-unsafe-member-access, typescript/no-unsafe-return, typescript/restrict-plus-operands -- Models have no types here. */
+/* oxlint-disable eslint/no-restricted-imports -- Both become one script, and the folder is no package. */
+/* oxlint-disable eslint/max-params -- The order of arguments is Replicad's, and a point beside a point reads best so. */
+/* oxlint-disable unicorn/no-array-reduce -- Several solids become one, step by step. */
 import { ask } from './ask.js';
 import { makePlane } from './vectors.js';
 
@@ -20,7 +23,8 @@ export const isSame = (a, b) => size(minus(a, b)) < 1e-9 * Math.max(1, size(a));
 const bezier = (points, share) => {
   let row = points;
   while (row.length > 1) {
-    row = row.slice(1).map((point, i) => add([row[i][0] * (1 - share), row[i][1] * (1 - share)], point, share));
+    const from = row;
+    row = from.slice(1).map((point, i) => add([from[i][0] * (1 - share), from[i][1] * (1 - share)], point, share));
   }
   return row[0];
 };
@@ -90,31 +94,35 @@ const movedSide = (side, { at, isMirror = false, by = 1, turn = (angle) => angle
   ...(side.t && { t: side.t.map(at) }),
 });
 
-const arc = (s, middle, e) => {
-  const [u, v] = [minus(middle, s), minus(e, s)];
+/** A curve through or beside points, which has no centre. */
+const isFree = (side) => Boolean(side.p) || Boolean(side.t);
+const isBent = (side) => Boolean(side.c) || isFree(side);
+
+const arc = (s, middle, end) => {
+  const [u, v] = [minus(middle, s), minus(end, s)];
   const twice = 2 * cross(u, v);
   if (Math.abs(twice) < 1e-12 * size(u) * size(v)) {
     throw new Error('The three points of an arc lie on one line');
   }
   const [a, b] = [dot(u, u), dot(v, v)];
   const c = add(s, [(v[1] * a - u[1] * b) / twice, (u[0] * b - v[0] * a) / twice]);
-  return { s, e, c, ccw: twice > 0 };
+  return { s, e: end, c, ccw: twice > 0 };
 };
-const tangentArc = (s, way, e) => {
-  const chord = minus(e, s);
+const tangentArc = (s, way, end) => {
+  const chord = minus(end, s);
   const normal = [-way[1], way[0]];
   const down = 2 * dot(normal, chord);
   if (Math.abs(down) < 1e-12 * size(chord)) {
-    return { s, e };
+    return { s, e: end };
   }
   const by = dot(chord, chord) / down;
-  return { s, e, c: add(s, normal, by), ccw: by > 0 };
+  return { s, e: end, c: add(s, normal, by), ccw: by > 0 };
 };
 
 /** Where two sides cross when each is moved to its left by `by`. Only straight lines and arcs. */
 const crossings = (first, second, by) => {
   const moved = (side) => {
-    if (side.p || side.t || side.r) {
+    if (isFree(side) || side.r) {
       throw new Error('SolidGrad rounds only corners between straight lines and arcs');
     }
     if (side.c) {
@@ -284,9 +292,7 @@ const cornered = (ring, radius, isRound, finder) => {
 };
 const areaOf = (ring) => {
   const points = ring.flatMap((side) =>
-    Array.from({ length: side.c || side.p || side.t ? 16 : 1 }, (_, i, n = side.c || side.p || side.t ? 16 : 1) =>
-      pointOf(side, i / n),
-    ),
+    Array.from({ length: isBent(side) ? 16 : 1 }, (_, i) => pointOf(side, isBent(side) ? i / 16 : i)),
   );
   return points.reduce((sum, point, i) => sum + cross(point, points[(i + 1) % points.length]) / 2, 0);
 };
@@ -296,7 +302,7 @@ const offsetRing = (ring, by) => {
   const left = isAgainst ? -by : by;
   const joined = [];
   const moved = ring.map((side) => {
-    if (side.p || side.t || side.r) {
+    if (isFree(side) || side.r) {
       throw new Error('SolidGrad moves only outlines of straight lines and arcs outwards or inwards');
     }
     if (side.c) {
@@ -435,7 +441,7 @@ export class Drawing {
               .map((i) => add(side.c, polar(long, (i * Math.PI) / 2)))
               .filter((point) => holds(side, point)),
           );
-        } else if (side.c || side.p || side.t) {
+        } else if (isBent(side)) {
           extremes.push(...Array.from({ length: 65 }, (_, i) => pointOf(side, i / 64)));
         }
         return [side.s, side.e, ...extremes];
@@ -478,17 +484,17 @@ const shares = (config) => {
 };
 
 /** The centre form of an arc of an ellipse that is given by its ends, as an SVG has it. */
-const ellipse = (s, e, [rx, ry], a, isLong, isAgainst) => {
+const ellipse = (s, end, [rx, ry], a, isLong, isAgainst) => {
   const [c, n] = [Math.cos(a), Math.sin(a)];
-  const half = [(s[0] - e[0]) / 2, (s[1] - e[1]) / 2];
+  const half = [(s[0] - end[0]) / 2, (s[1] - end[1]) / 2];
   const [x, y] = [half[0] * c + half[1] * n, half[1] * c - half[0] * n];
-  const over = Math.sqrt((x / rx) ** 2 + (y / ry) ** 2);
+  const over = Math.hypot(x / rx, y / ry);
   const [u, v] = over > 1 ? [rx * over, ry * over] : [rx, ry];
   const sum = (u * y) ** 2 + (v * x) ** 2;
   const by = (isLong === isAgainst ? -1 : 1) * Math.sqrt(Math.max(0, ((u * v) ** 2 - sum) / sum));
   const [p, q] = [(by * u * y) / v, (-by * v * x) / u];
-  const center = [p * c - q * n + (s[0] + e[0]) / 2, p * n + q * c + (s[1] + e[1]) / 2];
-  return { s, e, c: center, r: [u, v], a, ccw: isAgainst };
+  const center = [p * c - q * n + (s[0] + end[0]) / 2, p * n + q * c + (s[1] + end[1]) / 2];
+  return { s, e: end, c: center, r: [u, v], a, ccw: isAgainst };
 };
 
 export class DrawingPen {
@@ -517,7 +523,7 @@ export class DrawingPen {
     return wayOf(last, true);
   }
   #add(side) {
-    if (![...side.s, ...side.e].every(Number.isFinite)) {
+    if (![...side.s, ...side.e].every((it) => Number.isFinite(it))) {
       throw new TypeError('A drawing needs numbers');
     }
     this.at = side.e;

@@ -38,6 +38,9 @@ mod look;
 mod materials;
 #[path = "../../src/measure.rs"]
 mod measure;
+#[path = "../../solidgrad/src/rules.rs"]
+mod solidgrad_kept;
+mod solidgrad_rules;
 #[path = "../../physics/src/rules.rs"]
 mod physics_rules;
 #[path = "../../src/protocol/mod.rs"]

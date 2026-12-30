@@ -6,6 +6,7 @@
 
 mod describe;
 mod read;
+mod rules;
 mod steps;
 
 use std::collections::HashMap;
@@ -148,8 +149,8 @@ impl Session {
     pub fn begin(&self) {
         let mut kept = self.kept();
         kept.run += 1;
-        let oldest = kept.run.saturating_sub(2);
-        kept.shapes.retain(|_, (_, used)| *used >= oldest);
+        let run = kept.run;
+        kept.shapes.retain(|_, (_, used)| rules::stays(*used, run));
     }
 
     pub fn clear(&self) {

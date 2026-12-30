@@ -1,5 +1,6 @@
 // Points, directions, planes and moves, with the names Replicad has for them.
 /* oxlint-disable typescript/no-unsafe-argument, typescript/no-unsafe-assignment, typescript/no-unsafe-call, typescript/no-unsafe-member-access, typescript/no-unsafe-return, typescript/restrict-plus-operands -- Models have no types here. */
+/* oxlint-disable eslint/max-params -- The order of arguments is Replicad's, and a point beside a point reads best so. */
 
 const radians = Math.PI / 180;
 export const DEG2RAD = radians;
@@ -20,6 +21,11 @@ export const unit = (a) => {
 const axes = { X: [1, 0, 0], Y: [0, 1, 0], Z: [0, 0, 1], '-X': [-1, 0, 0], '-Y': [0, -1, 0], '-Z': [0, 0, -1] };
 
 /** Three numbers from anything Replicad takes as a point or a direction. */
+/** Nothing at all is no point either, and is refused with the same words. */
+const points = (from) => {
+  const { x, y, z } = from ?? {};
+  return [x, y, z];
+};
 export const tuple = (from = [0, 0, 0]) => {
   if (from instanceof Vector) {
     return from.toTuple();
@@ -27,8 +33,8 @@ export const tuple = (from = [0, 0, 0]) => {
   if (typeof from === 'string' && axes[from.toUpperCase()]) {
     return axes[from.toUpperCase()];
   }
-  const [x, y, z = 0] = Array.isArray(from) ? from : [from?.x, from?.y, from?.z];
-  if (![x, y, z].every(Number.isFinite)) {
+  const [x, y, z = 0] = Array.isArray(from) ? from : points(from);
+  if (![x, y, z].every((it) => Number.isFinite(it))) {
     throw new TypeError('A point needs two or three numbers');
   }
   return [x, y, z];
@@ -251,9 +257,9 @@ export const move = {
       : undefined;
     const [c, s] = exact ?? [Math.cos(angle * radians), Math.sin(angle * radians)];
     const k = unit(way);
-    const columns = [axes.X, axes.Y, axes.Z].map((e) => {
-      const side = cross(k, e);
-      return e.map((value, i) => value * c + side[i] * s + k[i] * dot(k, e) * (1 - c));
+    const columns = [axes.X, axes.Y, axes.Z].map((axis) => {
+      const side = cross(k, axis);
+      return axis.map((value, i) => value * c + side[i] * s + k[i] * dot(k, axis) * (1 - c));
     });
     return [0, 1, 2].map((row) => {
       const turning = columns.map((column) => column[row]);

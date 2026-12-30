@@ -1,6 +1,10 @@
 // What a script imports as `replicad` when SolidGrad builds its shapes. The names, the order of arguments and which side
 // things go to are Replicad's. What SolidGrad cannot do says so when it is called.
 /* oxlint-disable typescript/no-unsafe-argument, typescript/no-unsafe-assignment, typescript/no-unsafe-call, typescript/no-unsafe-member-access, typescript/no-unsafe-return, typescript/restrict-plus-operands -- Models have no types here. */
+/* oxlint-disable eslint/no-restricted-imports -- Both become one script, and the folder is no package. */
+/* oxlint-disable no-barrel-files/no-barrel-files -- This is the package `replicad` to a script, so it has every name. */
+/* oxlint-disable eslint/max-params -- The order of arguments is Replicad's, and a point beside a point reads best so. */
+/* oxlint-disable unicorn/no-array-reduce -- Several solids become one, step by step. */
 import { ask } from './ask.js';
 import {
   Drawing,
@@ -29,13 +33,13 @@ export {
   drawPointsInterpolation,
   drawPolysides,
   drawRoundedRectangle,
+  drawRoundedRectangle as drawRectangle,
+  drawCircle as drawSingleCircle,
+  drawEllipse as drawSingleEllipse,
 } from './drawings.js';
 export { DEG2RAD, Plane, RAD2DEG, Vector, createNamedPlane, makePlane } from './vectors.js';
 
 const radians = Math.PI / 180;
-export const drawRectangle = drawRoundedRectangle;
-export const drawSingleCircle = drawCircle;
-export const drawSingleEllipse = drawEllipse;
 /** The host calls these two. There is nothing to prepare. */
 export const setOC = () => undefined;
 export const loadFont = () => undefined;
@@ -72,9 +76,10 @@ const spot = (piece, share) => {
   if (piece.p) {
     let row = [piece.a, ...piece.p, piece.b];
     while (row.length > 1) {
-      row = row.slice(1).map((point, i) =>
+      const from = row;
+      row = from.slice(1).map((point, i) =>
         add(
-          row[i].map((it) => it * (1 - share)),
+          from[i].map((it) => it * (1 - share)),
           point,
           share,
         ),
@@ -210,7 +215,7 @@ export const assembleWire = (list) => {
     const end = joined.at(-1).b;
     const start = joined[0].a;
     const next = rest.findIndex(({ a, b }) => [a, b].some((point) => meets(point, end) || meets(point, start)));
-    if (next < 0) {
+    if (next === -1) {
       throw new Error('The edges of a wire have to meet');
     }
     const [piece] = rest.splice(next, 1);
@@ -235,7 +240,7 @@ const raise = (ring, plane) =>
     const piece = { a: at(side.s), b: at(side.e) };
     if (side.p) {
       piece.p = side.p.map(at);
-    } else if (side.t || side.r) {
+    } else if (side.t ?? side.r) {
       piece.at = (share) => at(pointOf(side, share));
     } else if (side.c) {
       piece.m = at(pointOf(side, 0.5));
@@ -380,7 +385,7 @@ export class Sketch {
     return new Solid(ask({ op: 'place', shape: flat, to: move.onto(plane) }));
   }
   loftWith(others, { ruled = true, startPoint, endPoint } = {}) {
-    if (startPoint || endPoint) {
+    if (startPoint ?? endPoint) {
       return without('lofts to a point')();
     }
     const sections = [this, others]
@@ -427,7 +432,7 @@ export const genericSweep = (
   { frenet = false, auxiliarySpine, law, transitionMode = 'right' } = {},
   isShell = false,
 ) => {
-  if (auxiliarySpine || law || isShell || transitionMode === 'round') {
+  if (isShell || Boolean(auxiliarySpine ?? law) || transitionMode === 'round') {
     return without('this kind of sweep')();
   }
   const { drawing, plane } = (profile.sketch ?? new Sketch(profile)).flat;
@@ -624,7 +629,8 @@ const standard = { XY: 'Z', XZ: 'Y', YZ: 'X' };
 class Finder {
   filters = [];
   clone() {
-    const copy = new this.constructor();
+    const Finder = this.constructor;
+    const copy = new Finder();
     copy.filters = [...this.filters];
     return copy;
   }
@@ -642,13 +648,15 @@ class Finder {
     return this;
   }
   not(build) {
-    const inner = new this.constructor();
+    const Finder = this.constructor;
+    const inner = new Finder();
     build(inner);
     return this.when(({ element }) => !inner.shouldKeep(element));
   }
   either(builds) {
     const all = builds.map((build) => {
-      const inner = new this.constructor();
+      const Finder = this.constructor;
+      const inner = new Finder();
       build(inner);
       return inner;
     });
@@ -821,7 +829,8 @@ export class Solid {
   rotate(angle, at = [0, 0, 0], way = [0, 0, 1]) {
     return this.#moved(move.turn(angle, tuple(at), tuple(way)));
   }
-  mirror(plane = 'YZ', origin = undefined) {
+  mirror(...given) {
+    const [plane = 'YZ', origin] = given;
     if (typeof plane === 'string' || plane instanceof Plane) {
       const flat = makePlane(plane, origin);
       return this.#moved(move.mirror(tuple(origin ?? flat.origin), flat.zDir.toTuple()));
@@ -882,7 +891,7 @@ export class Solid {
       if (!set) {
         if (isSize(size)) {
           set = isRound ? { round: size } : { flat: size };
-        } else if (isRound || !size.selectedFace) {
+        } else if (isRound === true || size.selectedFace === undefined) {
           return without('a rounding that changes along an edge')();
         } else {
           const face = size.selectedFace(new FaceFinder(), this).find(this, { unique: true });
@@ -1065,6 +1074,6 @@ export const revolution = without('turning a face by itself');
 export const supportExtrude = without('this kind of extrusion');
 export const twistExtrude = without('this kind of extrusion');
 export const isPoint = (it) =>
-  it instanceof Vector || (Array.isArray(it) && it.length >= 2 && it.every(Number.isFinite));
+  it instanceof Vector || (Array.isArray(it) && it.length >= 2 && it.every((value) => Number.isFinite(value)));
 void isSame;
 void draw;

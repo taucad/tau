@@ -49,6 +49,19 @@ part = "vehicle"; // [vehicle:Complete vehicle, airframe:Airframe, arm:Arm modul
 // Show propellers and spinners
 show_propellers = true;
 
+/* [Hidden] */
+// What it is made of: carbon and printed parts, bought motors, and screws. What is many things at once is left open.
+materials = [
+  ["fuselage_keel", "carbon-fibre"], ["arm_spar", "carbon-fibre"], ["prop_blade", "carbon-fibre"],
+  ["fuselage_canopy", "nylon-12"], ["nose_fairing", "nylon-12"], ["motor_pod", "nylon-12"], ["landing_skid", "nylon-12"],
+  ["antenna_fairing", "nylon-12"], ["battery_latch", "nylon-12"], ["prop_hub", "nylon-12"],
+  ["heat_insert", "brass-c360"], ["gimbal_damper", "silicone"], ["m3_shcs", "steel-12-9"], ["prop_nut", "aluminium-6061-t6"],
+  ["motor_base", "aluminium-6061-t6"], ["motor_bell", "aluminium-6061-t6"], ["motor_spinner", "aluminium-6061-t6"],
+  ["motor_shaft", "steel-s235"], ["motor_bearing", "steel-chrome-vanadium"], ["motor_magnet_ring", "magnet-n42"],
+  ["gimbal_pitch_cradle", "aluminium-6061-t6"], ["gimbal_roll_ring", "aluminium-6061-t6"],
+  ["camera_body", "aluminium-6061-t6"], ["optical_window", "glass"],
+];
+
 $fa = 4;
 $fs = 0.7;
 

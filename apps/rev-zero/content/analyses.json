@@ -1,5 +1,166 @@
 {
-  "analyses": [
+  "groups": [
+    {
+      "name": "Heat",
+      "analyses": [
+        {
+          "id": "H1",
+          "group": "Heat",
+          "name": "Steady heat, with air on the outside",
+          "example": "heat-sink",
+          "source": "Formula for a straight fin whose end is cooled too",
+          "band": 0.03,
+          "measured": 8.937,
+          "known": 8.939,
+          "unit": "W",
+          "shows": [
+            {
+              "study": "The chip at 8 W",
+              "finding": "hottest",
+              "value": 49.51,
+              "unit": "°C"
+            },
+            {
+              "study": "The chip at 8 W",
+              "finding": "coldest",
+              "value": 47.24,
+              "unit": "°C"
+            },
+            {
+              "study": "The chip at 8 W",
+              "finding": "gives_off",
+              "value": 8.0,
+              "unit": "W"
+            }
+          ]
+        },
+        {
+          "id": "H2",
+          "group": "Heat",
+          "name": "Warming up and cooling down",
+          "example": "tea-mug",
+          "source": "Newton’s law of cooling, for a small block of metal",
+          "band": 0.03,
+          "measured": 41.75,
+          "known": 41.26,
+          "unit": "K",
+          "shows": [
+            {
+              "study": "Tea after twenty minutes",
+              "finding": "hottest",
+              "value": 60.53,
+              "unit": "°C"
+            },
+            {
+              "study": "Tea after twenty minutes",
+              "finding": "coldest",
+              "value": 30.86,
+              "unit": "°C"
+            },
+            {
+              "study": "Tea after twenty minutes",
+              "finding": "gives_off",
+              "value": 21.57,
+              "unit": "W"
+            }
+          ]
+        },
+        {
+          "id": "H5",
+          "group": "Heat",
+          "name": "Heat radiation",
+          "example": "stove-shield",
+          "source": "View factor of two square plates, and the law of Stefan and Boltzmann",
+          "band": 0.05,
+          "measured": 156.0,
+          "known": 156.1,
+          "unit": "K",
+          "shows": [
+            {
+              "study": "Behind a hot stove",
+              "finding": "hottest",
+              "value": 300.0,
+              "unit": "°C"
+            },
+            {
+              "study": "Behind a hot stove",
+              "finding": "coldest",
+              "value": 22.68,
+              "unit": "°C"
+            },
+            {
+              "study": "Behind a hot stove",
+              "finding": "gives_off",
+              "value": 1971.0,
+              "unit": "W"
+            }
+          ]
+        },
+        {
+          "id": "H6",
+          "group": "Heat",
+          "name": "Melting and freezing",
+          "example": "ice-tray",
+          "source": "Stefan’s formula for a front of ice",
+          "band": 0.05,
+          "measured": 12.47,
+          "known": 12.39,
+          "unit": "mm",
+          "shows": [
+            {
+              "study": "Ice after two hours",
+              "finding": "hottest",
+              "value": 0.01847,
+              "unit": "°C"
+            },
+            {
+              "study": "Ice after two hours",
+              "finding": "coldest",
+              "value": -1.401,
+              "unit": "°C"
+            },
+            {
+              "study": "Ice after two hours",
+              "finding": "gives_off",
+              "value": 5.283,
+              "unit": "W"
+            },
+            {
+              "study": "Ice after two hours",
+              "finding": "frozen",
+              "value": 0.7875,
+              "unit": "×"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Flow",
+      "analyses": [
+        {
+          "id": "Q6",
+          "group": "Flow",
+          "name": "Seeping through sand, foam or a filter",
+          "example": "plant-pot",
+          "source": "Darcy’s law",
+          "band": 0.03,
+          "measured": 93.88,
+          "known": 93.75,
+          "unit": "Pa",
+          "shows": [
+            {
+              "study": "Watering the cactus",
+              "finding": "pressure_loss",
+              "value": 475.7,
+              "unit": "Pa"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "waiting": [
     {
       "id": "F1",
       "group": "Strength",
@@ -82,68 +243,6 @@
       "waits": "A second engine"
     },
     {
-      "id": "H1",
-      "group": "Heat",
-      "name": "Steady heat, with air on the outside",
-      "example": "heat-sink",
-      "source": "Formula for a straight fin whose end is cooled too",
-      "band": 0.03,
-      "measured": 8.937,
-      "known": 8.939,
-      "unit": "W",
-      "shows": [
-        {
-          "study": "The chip at 8 W",
-          "finding": "hottest",
-          "value": 49.51,
-          "unit": "°C"
-        },
-        {
-          "study": "The chip at 8 W",
-          "finding": "coldest",
-          "value": 47.24,
-          "unit": "°C"
-        },
-        {
-          "study": "The chip at 8 W",
-          "finding": "gives_off",
-          "value": 8.0,
-          "unit": "W"
-        }
-      ]
-    },
-    {
-      "id": "H2",
-      "group": "Heat",
-      "name": "Warming up and cooling down",
-      "example": "tea-mug",
-      "source": "Newton’s law of cooling, for a small block of metal",
-      "band": 0.03,
-      "measured": 41.75,
-      "known": 41.26,
-      "unit": "K",
-      "shows": [
-        {
-          "study": "Tea after twenty minutes",
-          "finding": "hottest",
-          "value": 60.53,
-          "unit": "°C"
-        },
-        {
-          "study": "Tea after twenty minutes",
-          "finding": "coldest",
-          "value": 30.86,
-          "unit": "°C"
-        },
-        {
-          "study": "Tea after twenty minutes",
-          "finding": "gives_off",
-          "value": 21.57,
-          "unit": "W"
-        }
-      ]
-    },
-    {
       "id": "H3",
       "group": "Heat",
       "name": "Stress from heat",
@@ -160,74 +259,6 @@
       "source": "Air in a square room, G. de Vahl Davis, 1983",
       "band": 0.05,
       "waits": "Flow"
-    },
-    {
-      "id": "H5",
-      "group": "Heat",
-      "name": "Heat radiation",
-      "example": "stove-shield",
-      "source": "View factor of two square plates, and the law of Stefan and Boltzmann",
-      "band": 0.05,
-      "measured": 156.0,
-      "known": 156.1,
-      "unit": "K",
-      "shows": [
-        {
-          "study": "Behind a hot stove",
-          "finding": "hottest",
-          "value": 300.0,
-          "unit": "°C"
-        },
-        {
-          "study": "Behind a hot stove",
-          "finding": "coldest",
-          "value": 22.68,
-          "unit": "°C"
-        },
-        {
-          "study": "Behind a hot stove",
-          "finding": "gives_off",
-          "value": 1971.0,
-          "unit": "W"
-        }
-      ]
-    },
-    {
-      "id": "H6",
-      "group": "Heat",
-      "name": "Melting and freezing",
-      "example": "ice-tray",
-      "source": "Stefan’s formula for a front of ice",
-      "band": 0.05,
-      "measured": 12.47,
-      "known": 12.39,
-      "unit": "mm",
-      "shows": [
-        {
-          "study": "Ice after two hours",
-          "finding": "hottest",
-          "value": 0.01847,
-          "unit": "°C"
-        },
-        {
-          "study": "Ice after two hours",
-          "finding": "coldest",
-          "value": -1.401,
-          "unit": "°C"
-        },
-        {
-          "study": "Ice after two hours",
-          "finding": "gives_off",
-          "value": 5.283,
-          "unit": "W"
-        },
-        {
-          "study": "Ice after two hours",
-          "finding": "frozen",
-          "value": 0.7875,
-          "unit": "×"
-        }
-      ]
     },
     {
       "id": "V1",
@@ -318,25 +349,6 @@
       "source": "Measured propellers, University of Illinois",
       "band": 0.15,
       "waits": "Flow"
-    },
-    {
-      "id": "Q6",
-      "group": "Flow",
-      "name": "Seeping through sand, foam or a filter",
-      "example": "plant-pot",
-      "source": "Darcy’s law",
-      "band": 0.03,
-      "measured": 93.88,
-      "known": 93.75,
-      "unit": "Pa",
-      "shows": [
-        {
-          "study": "Watering the cactus",
-          "finding": "pressure_loss",
-          "value": 475.7,
-          "unit": "Pa"
-        }
-      ]
     },
     {
       "id": "E1",

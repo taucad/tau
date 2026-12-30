@@ -4,6 +4,8 @@
 //! what one gives the other gets, to the last bit of the sum, however few rays there are, and things that are equally
 //! warm exchange nothing (`specs/heat/Warm.lean`). What one receives is worked out for grey surfaces, which give
 //! back what they do not take in.
+//!
+//! Nothing here decides: rays are followed and added up, and when the rounds may end is in [`rules`].
 
 use std::collections::BTreeMap;
 use std::f64::consts::PI;
@@ -77,7 +79,7 @@ pub fn radiate(problem: &Problem, surfaces: &[Radiating], room: f64, from: Optio
         }
         let (prepared, plan) = Prepared::new(&p)?;
         let next = prepared.solve(p.loads_on(prepared.nodes())?, Some(&warm), work.good, work.runner.ready(plan)?.as_mut(), work.stop)?;
-        let moved = next.field.iter().zip(&warm.field).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
+        let moved = next.field.iter().zip(&warm.field).map(|(a, b)| (a - b).abs()).fold(0.0, rules::worse);
         let steps = warm.steps + next.steps;
         warm = Answer { steps, ..next };
         let range = warm.field.iter().fold(0.0_f64, |m, t| m.max((t - room).abs()));

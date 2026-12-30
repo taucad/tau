@@ -2,10 +2,12 @@
 //!
 //! Each node keeps what heat it has, from which its temperature follows, and not the other way round, because at the
 //! melting point the temperature does not say how much is melted yet.
+//!
+//! Nothing here decides: when a step is done, and whether a cube is solid or liquid, is in [`rules`].
 
 use crate::analysis::{Answer, Film, Prepared, Problem, Refusal, Values};
 
-use super::{Work, again, given, lumped, region};
+use super::{Work, again, given, lumped, region, rules};
 
 /// How a material melts. Everything for a volume that stays the same, so a part does not grow as it freezes.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -125,20 +127,22 @@ pub fn melt(problem: &Problem, keeps: &[Keeps], start: &Answer, step: f64, many:
     each(&now);
     for _ in 0..many {
         let old = heat.clone();
+        // What the last round changed.
+        let mut moved = f64::INFINITY;
         let mut settled = false;
-        for round in 0..ROUNDS {
-            now.rounds += 1;
-            // The front moves within a step too. After some rounds the cubes stay what they are, or two answers could take
-            // turns for ever.
-            let is_open = round < TURNS;
-            if is_open {
+        for round in 0..=ROUNDS {
+            // The front moves within a step too.
+            let mut is_same = true;
+            if round < TURNS {
                 let region = phases(problem, keeps, &first, &nodes, &share(&heat))?;
-                settled = settled && region == p.region;
+                is_same = region == p.region;
                 p.region = region;
             }
+            settled = rules::has_melted(moved, is_same, round, TURNS);
             if settled {
                 break;
             }
+            now.rounds += 1;
             // Each node follows the line that touches its curve where it is now.
             let lines: Vec<(f64, f64)> = heat.iter().zip(&curves).map(|(h, curve)| curve.warm(*h)).collect();
             let pulls: Vec<f64> = lines.iter().map(|(_, steep)| 1.0 / (step * steep)).collect();
@@ -147,18 +151,14 @@ pub fn melt(problem: &Problem, keeps: &[Keeps], start: &Answer, step: f64, many:
             let (prepared, plan) = Prepared::new(&p)?;
             let right = (0..nodes.len()).map(|i| acts[i] + pulls[i] * lines[i].0 - (heat[i] - old[i]) / step).collect();
             let warm = again(&prepared, right, &given, &over, work.runner.ready(plan)?.as_mut(), work)?;
-            let mut moved = 0.0_f64;
+            moved = 0.0;
             for i in 0..heat.len() {
                 let more = (warm.field[i] - lines[i].0) / lines[i].1;
                 heat[i] += more;
                 // Against what melting takes, or a kelvin where nothing melts.
-                moved = moved.max(more.abs() / curves[i].takes.max(curves[i].stores[0]));
+                moved = rules::worse(moved, more.abs() / curves[i].takes.max(curves[i].stores[0]));
             }
             over = Answer { field: heat.iter().zip(&curves).map(|(h, curve)| curve.warm(*h).0).collect(), steps: over.steps + warm.steps, ..warm };
-            settled = moved <= 1e-4;
-            if settled && !is_open {
-                break;
-            }
         }
         if !settled {
             return Err(Refusal::NotSettled(1.0));
@@ -180,11 +180,11 @@ fn phases(problem: &Problem, keeps: &[Keeps], first: &[usize], nodes: &[u32], li
         if keeps[own].melts.is_none() {
             return Ok(first[own] as u8);
         }
-        let mut sum = 0.0;
-        for node in problem.grid.corners(*cube) {
-            sum += liquid[nodes.binary_search(&node).map_err(|_| Refusal::Outside)?];
+        let mut corners = [0.0; 8];
+        for (corner, node) in corners.iter_mut().zip(problem.grid.corners(*cube)) {
+            *corner = liquid[nodes.binary_search(&node).map_err(|_| Refusal::Outside)?];
         }
-        Ok((first[own] + usize::from(sum > 4.0)) as u8)
+        Ok((first[own] + usize::from(rules::is_liquid(corners))) as u8)
     };
     problem.fill.cubes.iter().enumerate().map(of).collect()
 }

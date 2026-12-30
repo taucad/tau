@@ -1,19 +1,17 @@
 //! From a study to the engine and back: the drawn part as a closed surface in metres, the places of a study as
 //! surfaces of their own, and values at the nodes of the grid as values at the points of the drawing.
+//!
+//! Nothing here decides: it measures. What touches, what is hidden, and which place takes a piece of surface is in [`rules`].
 
 use std::collections::HashMap;
 
+use super::rules::{self, BESIDE, Has, TOUCHES, Whose};
 use super::{StudyFault, StudyInside, StudyPlace, StudySide, StudySpot};
 use crate::PartMesh;
 use crate::analysis::{Fill, Grid, Mesh, Refusal, Share, near, spread};
 
 /// Millimetres in a metre.
 const MM: f64 = 1e3;
-/// What is nearer than this touches, in metres: a pad, a gap that paint fills.
-const TOUCHES: f64 = 0.2e-3;
-/// How far beside the other part a place may be and still touch it, for what a round part drawn with flat faces leaves
-/// out. If this were as much as the gap, a peg of 3 mm would stand on a third more than it does.
-const BESIDE: f64 = 0.01e-3;
 
 /// A placed part of the drawing, in metres of the model.
 #[derive(Clone, Debug, Default)]
@@ -200,24 +198,15 @@ fn share_out(corners: Triangle, facing: [f64; 3], number: u32, (looks, many): (&
             Some(Has::Nothing) | None => {}
         }
     }
-    if taken.iter().any(|i| *i >= many) {
-        return;
-    }
-    if taken.is_empty() {
-        taken = (0..looks.len()).filter(|i| looks[*i].is_none()).collect();
+    match rules::whose(taken.iter().any(|i| *i >= many), !taken.is_empty()) {
+        Whose::Nobodys => return,
+        Whose::Places => {}
+        Whose::Rest => taken = (0..looks.len()).filter(|i| looks[*i].is_none()).collect(),
     }
     let first = out.surface.points.len() as u32;
     out.surface.points.extend(corners);
     out.surface.triangles.push([first, first + 1, first + 2]);
     out.taken.push(taken);
-}
-
-/// How much of a triangle a place takes.
-#[derive(PartialEq)]
-enum Has {
-    Whole,
-    Nothing,
-    Part,
 }
 
 enum Look {
@@ -249,29 +238,21 @@ impl Look {
         match self {
             Self::Near(at, within) => {
                 let far = |p: [f64; 3]| length(minus(p, *at));
-                if corners.iter().all(|c| far(*c) <= *within) {
-                    Has::Whole
-                } else if length(minus(nearest(corners, *at), *at)) > *within {
-                    Has::Nothing
-                } else if is_small {
-                    when(far(middle) <= *within)
-                } else {
-                    Has::Part
-                }
+                let is_out = length(minus(nearest(corners, *at), *at)) > *within;
+                rules::has(corners.iter().all(|c| far(*c) <= *within), is_out, is_small, || far(middle) <= *within)
             }
             // Flat but for what a drawing in single precision rounds.
             Self::Side(axis, way, end) => when(facing[*axis] * way > 0.999 && corners.iter().all(|c| (c[*axis] - end).abs() < 1e-5)),
             Self::Face(triangles) => when(triangles.contains(&number)),
-            Self::Touches(other) if !other.may_reach(corners) => Has::Nothing,
-            Self::Touches(other) if is_small => when(other.touches(middle, facing)),
-            Self::Hidden(other) if !other.0.may_reach(corners) => Has::Nothing,
-            Self::Hidden(other) if is_small => {
+            Self::Touches(other) => rules::has(false, !other.may_reach(corners), is_small, || other.touches(middle, facing)),
+            Self::Hidden(other) => {
                 let (close, inside, is_first) = &**other;
                 // A little ahead, where it is clear on which side of a shared face it is.
                 let ahead = std::array::from_fn(|x| middle[x] + BESIDE * facing[x]);
-                when(close.touches(middle, facing) || inside.has(ahead) || (*is_first && close.is_flush(middle, facing)))
+                rules::has(false, !close.may_reach(corners), is_small, || {
+                    rules::is_hidden(close.touches(middle, facing), inside.has(ahead), close.is_flush(middle, facing), *is_first)
+                })
             }
-            Self::Touches(_) | Self::Hidden(_) => Has::Part,
         }
     }
 }
@@ -323,7 +304,7 @@ impl Close {
             let ahead = dot(gap, facing);
             // Between two slanted faces the way over leans as much as they do.
             let leans = ahead.abs() * length(cross(*other, facing));
-            dot(*other, facing) < -0.5 && length(gap) <= TOUCHES && length(std::array::from_fn(|x| gap[x] - ahead * facing[x])) <= BESIDE + 2.0 * leans
+            rules::faces_touch(dot(*other, facing), length(gap), length(std::array::from_fn(|x| gap[x] - ahead * facing[x])), leans)
         };
         self.cells.get(&cell).is_some_and(|all| all.iter().any(is_here))
     }
@@ -331,7 +312,7 @@ impl Close {
     /// Whether the other part has a face in this very place that looks the same way.
     fn is_flush(&self, at: [f64; 3], facing: [f64; 3]) -> bool {
         let cell = at.map(|v| (v / self.side).floor() as i64);
-        let is_same = |(corners, other): &(Triangle, [f64; 3])| dot(*other, facing) > 0.99 && length(minus(nearest(*corners, at), at)) <= BESIDE;
+        let is_same = |(corners, other): &(Triangle, [f64; 3])| rules::faces_are_flush(dot(*other, facing), length(minus(nearest(*corners, at), at)));
         self.cells.get(&cell).is_some_and(|all| all.iter().any(is_same))
     }
 }
@@ -371,7 +352,7 @@ impl Inside {
             return false;
         }
         let cell = [0, 1].map(|x: usize| (at[x] / self.side).floor() as i64);
-        self.cells.get(&cell).is_some_and(|all| all.iter().filter(|corners| is_above(**corners, at)).count() % 2 == 1)
+        self.cells.get(&cell).is_some_and(|all| rules::is_odd(all.iter().filter(|corners| is_above(**corners, at)).count()))
     }
 }
 
@@ -379,11 +360,11 @@ impl Inside {
 /// to a line through that edge, because both work the edge out from its same end.
 fn is_above(corners: Triangle, at: [f64; 3]) -> bool {
     let crosses = |i: usize| {
-        let (a, b) = (corners[i], corners[(i + 1) % 3]);
-        let (a, b) = if (a[1], a[0]) <= (b[1], b[0]) { (a, b) } else { (b, a) };
-        (a[1] > at[1]) != (b[1] > at[1]) && at[0] < a[0] + (at[1] - a[1]) / (b[1] - a[1]) * (b[0] - a[0])
+        let flat = |p: [f64; 3]| [p[0], p[1]];
+        let (a, b) = rules::in_order(flat(corners[i]), flat(corners[(i + 1) % 3]));
+        rules::spans(a[1], b[1], at[1]) && at[0] < a[0] + (at[1] - a[1]) / (b[1] - a[1]) * (b[0] - a[0])
     };
-    if (0..3).filter(|i| crosses(*i)).count() % 2 == 0 {
+    if !rules::is_odd((0..3).filter(|i| crosses(*i)).count()) {
         return false;
     }
     let facing = cross(minus(corners[1], corners[0]), minus(corners[2], corners[0]));

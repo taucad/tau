@@ -11,31 +11,41 @@ use std::hash::Hasher as _;
 
 use openrscad_geom::Mesh;
 use openusd::sdf::Path;
+#[cfg(feature = "physics")]
+use openusd::usd::PrimPredicate;
 use openusd::usd::{Prim, Stage};
 use openusd::vt::Value;
 use openusd_schemas::geom::XformCache;
 
+use super::coil::Coil;
+use super::skin::{self, SIDES};
 use super::{Space, failed, matrix};
 use crate::engine::EngineError;
 use crate::kernel::{Identity, KeyHasher, Recipe, Region, Shape, ShapeKey, Stop};
 use crate::matrix::Matrix;
 use crate::parts::DisplayMode;
 
-const IDENTITY: Identity = Identity { id: "tendon", version: "1" };
+const IDENTITY: Identity = Identity { id: "tendon", version: "3" };
 
-/// The cross-section of the cord, in the assembly's unit of length, squared.
+/// The cross-section of the cord, or of the wire of a coil, in the assembly's unit of length, squared.
 const AREA: &str = "tau:tendon:area";
 /// The volume of the muscle that it begins with. Without one it is a tendon from end to end.
 const VOLUME: &str = "tau:muscle:volume";
 /// How much of the path, from its far end, is tendon and not muscle.
 const CORD: &str = "tau:muscle:tendonLength";
+/// How many turns it is wound in. It is a spring then, and not a cord.
+const COILS: &str = "tau:tendon:coils";
+/// From the middle of the coil to the middle of its wire, at the length that it has at rest.
+const COIL_RADIUS: &str = "tau:tendon:coilRadius";
+const REST: &str = "mjc:springlength";
 
-/// Corners round the cord. Neighbours meet at less than the angle that shows as an edge.
-const SIDES: usize = 16;
 /// How far the cord turns between two of its rings, in radians.
 const TURN: f64 = 0.3;
-/// Rings along a muscle.
+/// Steps along a muscle.
 const SWELL: usize = 24;
+/// Rings for each point that a cord bends at, and for each roller. They go to where it bends most.
+const AT_A_POINT: usize = 6;
+const ON_A_ROLLER: usize = 8;
 /// The tendon at the end of a muscle, which has the colour of its material.
 const PALE: [f32; 4] = [0.914, 0.904, 0.872, 1.0];
 
@@ -60,6 +70,12 @@ fn length(a: V3) -> f64 {
 fn way(from: V3, to: V3) -> V3 {
     let apart = along(to, from, -1.0);
     apart.map(|c| c / length(apart).max(1e-12))
+}
+
+/// Whether two lines in a plane cross between their ends.
+fn meet([a, b]: [[f64; 2]; 2], [c, d]: [[f64; 2]; 2]) -> bool {
+    let turn = |p: [f64; 2], q: [f64; 2], r: [f64; 2]| (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+    turn(a, b, c) * turn(a, b, d) < 0.0 && turn(c, d, a) * turn(c, d, b) < 0.0
 }
 
 /// Something round that a cord runs over, in millimetres.
@@ -108,7 +124,15 @@ impl Roller {
                     let middle = start + turn * sweep / 2.0;
                     middle.cos() * side[0] + middle.sin() * side[1]
                 };
-                if towards(left, 1.0) >= towards(right, -1.0) { 1.0 } else { -1.0 }
+                // Under a wheel whose two strands go up, both ways round pass below it. In one of them the strands cross.
+                let on = |turn: f64| [self.radius * turn.cos(), self.radius * turn.sin()];
+                let crosses = |(start, sweep): (f64, f64), turn: f64| meet([a, on(start)], [on(start + turn * sweep), b]);
+                match (crosses(left, 1.0), crosses(right, -1.0)) {
+                    (false, true) => 1.0,
+                    (true, false) => -1.0,
+                    _ if towards(left, 1.0) >= towards(right, -1.0) => 1.0,
+                    _ => -1.0,
+                }
             }
             None if left.1 <= right.1 => 1.0,
             None => -1.0,
@@ -184,91 +208,179 @@ struct Muscle {
     cord: f64,
 }
 
-/// The cord along a line. `stretch` is how much longer than at rest it is, as a share: its volume stays.
-fn tube(mut line: Vec<V3>, area: f64, muscle: Option<&Muscle>, stretch: f64) -> Shaped {
-    let measured = |line: &[V3]| -> Vec<f64> {
-        let mut gone = 0.0;
-        let steps = line.windows(2).map(|pair| {
-            gone += length(along(pair[1], pair[0], -1.0));
-            gone
-        });
-        std::iter::once(0.0).chain(steps).collect()
-    };
-    let thin = (area / PI / (1.0 + stretch).max(0.1)).sqrt();
-    let mut at = measured(&line);
-    let belly = muscle.map(|muscle| (muscle.volume, at.last().unwrap_or(&0.0) - muscle.cord)).filter(|(_, long)| *long > 1e-6);
-    if let Some((_, long)) = belly {
-        // Rings close enough together for its shape.
-        let mut finer = Vec::new();
-        for (index, pair) in line.windows(2).enumerate() {
-            let step = at[index + 1] - at[index];
-            let parts = if at[index] < long { (step / long * SWELL as f64).ceil().max(1.0) as usize } else { 1 };
-            finer.extend((0..parts).map(|i| along(pair[0], along(pair[1], pair[0], -1.0), i as f64 / parts as f64)));
-        }
-        finer.extend(line.last().copied());
-        line = finer;
-        at = measured(&line);
-    }
-    let radius = |at: f64| match belly {
-        // Its cross-section swells as half a wave, which holds 2/π of its greatest for the whole length.
-        Some((volume, long)) if at < long => thin.max((volume / (2.0 * long) * (PI * at / long).sin().max(0.0)).sqrt()),
-        _ => thin,
-    };
-    let mut across: Option<V3> = None;
-    let rings: Vec<[V3; SIDES]> = line
-        .iter()
-        .enumerate()
-        .map(|(index, point)| {
-            let ahead = way(line[index.saturating_sub(1)], line[(index + 1).min(line.len() - 1)]);
-            // Carried on from ring to ring, so that the cord does not twist.
-            let start = across.unwrap_or(if ahead[0].abs() < 0.9 { [1.0, 0.0, 0.0] } else { [0.0, 1.0, 0.0] });
-            let flat = along(start, ahead, -dot(start, ahead));
-            let u = flat.map(|c| c / length(flat).max(1e-12));
-            let v = cross(ahead, u);
-            across = Some(u);
-            let thick = radius(at[index]);
-            std::array::from_fn(|side| {
-                let (sin, cos) = (TAU * side as f64 / SIDES as f64).sin_cos();
-                along(along(*point, u, thick * cos), v, thick * sin)
-            })
+/// So many points along a part of a line, from one length to another. They stand closest where it turns most, so that a
+/// cord has as many of them however it runs.
+fn spread(line: &[V3], (from, to): (f64, f64), count: usize) -> Vec<(V3, f64)> {
+    let steps: Vec<f64> = line.windows(2).map(|pair| length(along(pair[1], pair[0], -1.0))).collect();
+    let turns: Vec<f64> = (0..line.len())
+        .map(|i| match (i.checked_sub(1).and_then(|i| line.get(i)), line.get(i + 1)) {
+            (Some(before), Some(after)) => dot(way(*before, line[i]), way(line[i], *after)).clamp(-1.0, 1.0).acos(),
+            _ => 0.0,
         })
         .collect();
-    // Where the muscle ends and the tendon begins.
-    let joint = belly.map_or(0, |(_, long)| at.iter().rposition(|at| *at < long).map_or(0, |last| last + 1));
-    let joint = joint.min(rings.len() - 1);
-    Shaped {
-        muscle: (joint > 0).then(|| closed(&rings[..=joint])),
-        cord: (joint + 1 < rings.len()).then(|| closed(&rings[joint..])),
+    let (whole, turned) = (steps.iter().sum::<f64>().max(1e-9), turns.iter().sum::<f64>());
+    // Each step counts for how much it turns, and a little for how long it is.
+    let long = (0.3 + 0.15 * turned) / whole;
+    let mut marks = vec![(0.0, 0.0)];
+    for (i, step) in steps.iter().enumerate() {
+        let (gone, counted) = marks[i];
+        marks.push((gone + step, counted + step * long + (turns[i] + turns[i + 1]) / 2.0));
+    }
+    // The place on the line where `of` its two measures has a value.
+    let place = |value: f64, of: fn(&(f64, f64)) -> f64| {
+        let step = marks.partition_point(|mark| of(mark) < value).clamp(1, marks.len() - 1);
+        let (low, high) = (of(&marks[step - 1]), of(&marks[step]));
+        (step, ((value - low) / (high - low).max(1e-12)).clamp(0.0, 1.0))
+    };
+    let counted = |gone: f64| {
+        let (step, share) = place(gone, |mark| mark.0);
+        marks[step - 1].1 + (marks[step].1 - marks[step - 1].1) * share
+    };
+    let (first, last) = (counted(from), counted(to));
+    (0..count)
+        .map(|i| {
+            let (step, share) = place(first + (last - first) * i as f64 / (count - 1).max(1) as f64, |mark| mark.1);
+            let (before, after) = (line[step - 1], line[step]);
+            (along(before, along(after, before, -1.0), share), marks[step - 1].0 + steps[step - 1] * share)
+        })
+        .collect()
+}
+
+/// A place on the path, and the bodies that carry it and the point beside it.
+struct Step {
+    passes: Passes,
+    on: Option<usize>,
+    beside: Option<usize>,
+}
+
+/// A tendon as the drawing has it, in millimetres, for drawing it again when things have moved.
+pub(crate) struct Drawn {
+    path: Vec<Step>,
+    area: f64,
+    muscle: Option<Muscle>,
+    /// How it is wound, if it is a spring.
+    coil: Option<Coil>,
+    /// Where the first corner of its first ring is. It stays, so that the cord does not turn when it moves a little.
+    across: V3,
+}
+
+type Rings = Vec<[V3; SIDES]>;
+
+impl Drawn {
+    /// The points of its shape, one list for each region, with the bodies where `moved` says: from where they are in the
+    /// drawing to where they are now. There are always as many, in the same order, and with nothing moved they are those
+    /// of the drawing. `stretch` is how much longer than at rest a force makes it, as a share.
+    #[cfg(feature = "physics")]
+    pub(crate) fn follow(&self, moved: impl Fn(usize) -> Matrix, stretch: f64) -> Vec<Vec<V3>> {
+        let (muscle, cord) = self.rings(&moved, stretch);
+        muscle.into_iter().chain([cord]).map(|rings| rings.concat()).collect()
+    }
+
+    /// Its shape as the drawing has it, one mesh for each region.
+    #[cfg(feature = "physics")]
+    pub(crate) fn at_rest(&self) -> Vec<Mesh> {
+        let (muscle, cord) = self.rings(&|_| Matrix::IDENTITY, 0.0);
+        muscle.iter().chain([&cord]).map(|rings| closed(rings)).collect()
+    }
+
+    /// The line that it follows.
+    fn line(&self, moved: &dyn Fn(usize) -> Matrix) -> Vec<V3> {
+        let put = |point: V3, on: Option<usize>| on.map_or(point, |body| moved(body).apply(point));
+        let path: Vec<Passes> = self
+            .path
+            .iter()
+            .map(|step| match &step.passes {
+                Passes::Through(point) => Passes::Through(put(*point, step.on)),
+                Passes::Over(roller) => {
+                    let middle = put(roller.middle, step.on);
+                    Passes::Over(Roller {
+                        middle,
+                        axis: way(middle, put(along(roller.middle, roller.axis, 1.0), step.on)),
+                        radius: roller.radius,
+                        side: roller.side.map(|side| put(side, step.beside)),
+                    })
+                }
+            })
+            .collect();
+        match (&self.coil, &path[..]) {
+            (Some(coil), [Passes::Through(from), Passes::Through(to)]) => coil.between(*from, *to),
+            _ => course(&path, (self.area / PI).sqrt()),
+        }
+    }
+
+    /// How many rings its cord has.
+    fn count(&self) -> usize {
+        let over = self.path.iter().filter(|step| matches!(step.passes, Passes::Over(_))).count();
+        2 + (self.path.len() - over).saturating_sub(2) * AT_A_POINT + over * ON_A_ROLLER
+    }
+
+    /// The rings of its muscle and those of its cord. It keeps its volume: pulled longer it gets thinner.
+    fn rings(&self, moved: &dyn Fn(usize) -> Matrix, stretch: f64) -> (Option<Rings>, Rings) {
+        let line = self.line(moved);
+        let whole: f64 = line.windows(2).map(|pair| length(along(pair[1], pair[0], -1.0))).sum();
+        let thin = (self.area / PI / (1.0 + stretch).max(0.1)).sqrt();
+        // A path shorter than its tendon leaves the muscle next to nothing, but never nothing.
+        let belly = self.muscle.as_ref().map(|muscle| (muscle.volume, (whole - muscle.cord).clamp(whole * 0.01, whole * 0.99)));
+        let marks = match belly {
+            _ if self.coil.is_some() => line.iter().map(|point| (*point, whole)).collect(),
+            None => spread(&line, (0.0, whole), self.count()),
+            Some((_, long)) => {
+                let mut marks = spread(&line, (0.0, long), SWELL + 1);
+                marks.extend(spread(&line, (long, whole), self.count()).into_iter().skip(1));
+                marks
+            }
+        };
+        let radius = |at: f64| match belly {
+            // Its cross-section swells as half a wave, which holds 2/π of its greatest for the whole length.
+            Some((volume, long)) if at < long => thin.max((volume / (2.0 * long) * (PI * at / long).sin().max(0.0)).sqrt()),
+            _ => thin,
+        };
+        let mut across = self.across;
+        let rings: Rings = marks
+            .iter()
+            .enumerate()
+            .map(|(index, (point, at))| {
+                let ahead = way(marks[index.saturating_sub(1)].0, marks[(index + 1).min(marks.len() - 1)].0);
+                // Carried on from ring to ring, so that the cord does not twist.
+                let mut flat = along(across, ahead, -dot(across, ahead));
+                if length(flat) < 1e-3 {
+                    flat = least_along(ahead);
+                }
+                let u = flat.map(|c| c / length(flat).max(1e-12));
+                let v = cross(ahead, u);
+                across = u;
+                let thick = radius(*at);
+                std::array::from_fn(|side| {
+                    let (sin, cos) = (TAU * side as f64 / SIDES as f64).sin_cos();
+                    along(along(*point, u, thick * cos), v, thick * sin)
+                })
+            })
+            .collect();
+        match belly {
+            Some(_) => (Some(rings[..=SWELL].to_vec()), rings[SWELL..].to_vec()),
+            None => (None, rings),
+        }
     }
 }
 
-struct Shaped {
-    muscle: Option<Mesh>,
-    cord: Option<Mesh>,
+/// The axis of the drawing that lies most across a direction, made square to it.
+fn least_along(ahead: V3) -> V3 {
+    let least = (0..3).min_by(|a, b| ahead[*a].abs().total_cmp(&ahead[*b].abs())).unwrap_or(0);
+    std::array::from_fn(|i| f64::from(i == least) - ahead[least] * ahead[i])
 }
 
 /// A skin over rings, with a lid at each end.
 fn closed(rings: &[[V3; SIDES]]) -> Mesh {
-    let corner = |ring: usize, side: usize| (ring * SIDES + side % SIDES) as u32;
-    let mut tris = Vec::with_capacity(rings.len() * SIDES * 2);
-    for ring in 1..rings.len() {
-        for side in 0..SIDES {
-            let (a, b, c, d) = (corner(ring - 1, side), corner(ring - 1, side + 1), corner(ring, side), corner(ring, side + 1));
-            tris.extend([[a, b, d], [a, d, c]]);
-        }
-    }
-    let last = rings.len() - 1;
-    for side in 1..SIDES - 1 {
-        tris.push([corner(0, 0), corner(0, side + 1), corner(0, side)]);
-        tris.push([corner(last, 0), corner(last, side), corner(last, side + 1)]);
-    }
+    let rings = &rings[..rings.len().min(skin::MOST_RINGS)];
+    let tris = (0..skin::triangles(rings.len())).map(|index| skin::triangle(rings.len(), index)).collect();
     Mesh { verts: rings.concat(), tris }
 }
 
 /// A tendon's shape, in millimetres.
 pub(super) struct Cord {
     key: ShapeKey,
-    shaped: Shaped,
+    muscle: Option<Mesh>,
+    cord: Mesh,
 }
 
 impl Recipe for Cord {
@@ -277,10 +389,9 @@ impl Recipe for Cord {
     }
 
     fn build(&self, _stop: &Stop) -> Result<Shape, EngineError> {
-        let pale = self.shaped.muscle.is_some().then_some(PALE);
-        let muscle = self.shaped.muscle.iter().filter_map(|mesh| Region::new(mesh, None, DisplayMode::Solid));
-        let cord = self.shaped.cord.iter().filter_map(|mesh| Region::new(mesh, pale, DisplayMode::Solid));
-        let regions = muscle.chain(cord).collect();
+        let pale = self.muscle.is_some().then_some(PALE);
+        let muscle = self.muscle.iter().filter_map(|mesh| Region::new(mesh, None, DisplayMode::Solid));
+        let regions = muscle.chain(Region::new(&self.cord, pale, DisplayMode::Solid)).collect();
         Ok(Shape { regions, ..Shape::default() })
     }
 }
@@ -315,6 +426,49 @@ pub(super) fn recipe(
     space: &Space,
     places: &mut XformCache,
 ) -> Result<Result<Cord, String>, EngineError> {
+    let drawn = match read(stage, prim, space, places, &|_| None)? {
+        Ok(drawn) => drawn,
+        Err(problem) => return Ok(Err(problem)),
+    };
+    let (muscle, cord) = drawn.rings(&|_| Matrix::IDENTITY, 0.0);
+    let (muscle, cord) = (muscle.map(|rings| closed(&rings)), closed(&cord));
+    let mut hasher = KeyHasher::new(IDENTITY);
+    for mesh in muscle.iter().chain([&cord]) {
+        hasher.write_usize(mesh.verts.len());
+        mesh.verts.as_flattened().iter().for_each(|v| hasher.write_u64(v.to_bits()));
+    }
+    Ok(Ok(Cord { key: hasher.key(), muscle, cord }))
+}
+
+/// All tendons that are shown, each under the path of its prim. `body` says which body carries what is at a path.
+#[cfg(feature = "physics")]
+pub(crate) fn drawn(
+    stage: &Stage,
+    space: &Space,
+    body: &dyn Fn(&Path) -> Option<usize>,
+) -> Result<Vec<(String, Drawn)>, EngineError> {
+    let mut places = XformCache::default();
+    let mut tendons = Vec::new();
+    let top = stage.prim("/").map_err(failed)?;
+    for prim in top.filtered_descendants(PrimPredicate::DEFAULT.with_instance_proxies(true)).map_err(failed)? {
+        let prim = prim.map_err(failed)?;
+        if is_one(&prim)?
+            && super::shown(&prim)?
+            && let Ok(tendon) = read(stage, &prim, space, &mut places, body)?
+        {
+            tendons.push((prim.path().to_string(), tendon));
+        }
+    }
+    Ok(tendons)
+}
+
+fn read(
+    stage: &Stage,
+    prim: &Prim,
+    space: &Space,
+    places: &mut XformCache,
+    body: &dyn Fn(&Path) -> Option<usize>,
+) -> Result<Result<Drawn, String>, EngineError> {
     let millimetres = space.to_ours.determinant().abs().cbrt();
     let Some(area) = number(prim, AREA)? else { return Ok(Err(format!("it needs {AREA} to be shown"))) };
     let targets = |name: &str| prim.relationship(name).targets().map_err(failed);
@@ -338,7 +492,7 @@ pub(super) fn recipe(
         let middle = place.apply([0.0; 3]);
         // A site is a point, whatever it is drawn as.
         if !point.is_a("Cylinder").map_err(failed)? || point.has_api_schema("MjcSiteAPI").map_err(failed)? {
-            path.push(Passes::Through(middle));
+            path.push(Step { passes: Passes::Through(middle), on: body(point.path()), beside: None });
             continue;
         }
         let axis = match point.attribute("axis").get::<Value>().map_err(failed)? {
@@ -347,30 +501,49 @@ pub(super) fn recipe(
             _ => [0.0, 0.0, 1.0],
         };
         let side = beside.get(index).and_then(|side| usize::try_from(*side).ok()).and_then(|side| sides.get(side));
-        path.push(Passes::Over(Roller {
-            middle,
-            axis: way(middle, place.apply(axis)),
-            radius: number(&point, "radius")?.unwrap_or(1.0) * millimetres,
-            side: side.map(&mut placed).transpose()?.flatten().map(|(_, place)| place.apply([0.0; 3])),
-        }));
+        let side = side.map(&mut placed).transpose()?.flatten();
+        path.push(Step {
+            on: body(point.path()),
+            beside: side.as_ref().and_then(|(side, _)| body(side.path())),
+            passes: Passes::Over(Roller {
+                middle,
+                axis: way(middle, place.apply(axis)),
+                radius: number(&point, "radius")?.unwrap_or(1.0) * millimetres,
+                side: side.map(|(_, place)| place.apply([0.0; 3])),
+            }),
+        });
     }
-    if path.len() < 2 || !matches!((path.first(), path.last()), (Some(Passes::Through(_)), Some(Passes::Through(_)))) {
+    let is_point = |step: Option<&Step>| step.is_some_and(|step| matches!(step.passes, Passes::Through(_)));
+    if path.len() < 2 || !is_point(path.first()) || !is_point(path.last()) {
         return Ok(Err("its path has to begin and end at a point".to_owned()));
     }
     let area = area * millimetres * millimetres;
     let muscle = number(prim, VOLUME)?.map(|volume| volume * millimetres.powi(3));
     let cord = number(prim, CORD)?.unwrap_or(0.0) * millimetres;
     let muscle = muscle.map(|volume| Muscle { volume, cord });
-    let line = course(&path, (area / PI).sqrt());
-    if line.len() < 2 || !line.as_flattened().iter().all(|c| c.is_finite()) {
+    let coil = match number(prim, COILS)? {
+        None => None,
+        Some(turns) => {
+            let [Step { passes: Passes::Through(from), .. }, Step { passes: Passes::Through(to), .. }] = &path[..] else {
+                return Ok(Err("a spring runs straight between two points".to_owned()));
+            };
+            let Some(radius) = number(prim, COIL_RADIUS)? else {
+                return Ok(Err(format!("a spring needs {COIL_RADIUS} to be shown")));
+            };
+            let long = length(along(*to, *from, -1.0));
+            let rest = match prim.attribute(REST).get::<Value>().map_err(failed)? {
+                // A length of none and one: a string, which is at rest at any length up to that.
+                Some(Value::DoubleVec(lengths)) => lengths.last().map(|rest| rest * millimetres),
+                _ => None,
+            };
+            Some(Coil { turns, radius: radius * millimetres, rest: rest.unwrap_or(long), wire: (area / PI).sqrt() })
+        }
+    };
+    let mut drawn = Drawn { path, area, muscle, coil, across: [0.0; 3] };
+    let line = drawn.line(&|_| Matrix::IDENTITY);
+    if !line.as_flattened().iter().all(|c| c.is_finite()) || line.windows(2).all(|pair| pair[0] == pair[1]) {
         return Ok(Err("its path has no length".to_owned()));
     }
-    // At rest nothing pulls on it.
-    let shaped = tube(line, area, muscle.as_ref(), 0.0);
-    let mut hasher = KeyHasher::new(IDENTITY);
-    for mesh in shaped.muscle.iter().chain(&shaped.cord) {
-        hasher.write_usize(mesh.verts.len());
-        mesh.verts.as_flattened().iter().for_each(|v| hasher.write_u64(v.to_bits()));
-    }
-    Ok(Ok(Cord { key: hasher.key(), shaped }))
+    drawn.across = least_along(way(line[0], line[1]));
+    Ok(Ok(drawn))
 }

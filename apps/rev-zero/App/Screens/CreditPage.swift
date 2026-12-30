@@ -1,3 +1,4 @@
+import RevZeroCore
 import StoreKit
 import SwiftUI
 
@@ -29,11 +30,11 @@ struct CreditPage: View {
 
     private var balance: some View {
         Section("Credits left") {
-            Text(app.credit.left.map(Usage.words) ?? "Tau cannot say just now")
+            Text(app.credit.left.map(Text.credits) ?? "Tau cannot say just now")
                 .styled(app.credit.left == nil ? .words : .figure)
                 .contentTransition(.numericText())
-            if app.credit.owed > 0 { LabeledContent("Owed", value: Usage.words(app.credit.owed)) }
-            if let added = app.credit.added { Label("\(Usage.words(added)) credits added", systemImage: "checkmark.circle") }
+            if app.credit.owed > 0 { LabeledContent("Owed", value: Text.credits(app.credit.owed)) }
+            if let added = app.credit.added { Label("\(Text.credits(added)) credits added", systemImage: "checkmark.circle") }
         }
     }
 
@@ -49,13 +50,13 @@ struct CreditPage: View {
         } header: {
             Text("Add credit")
         } footer: {
-            Text("Each answer of the assistant uses some credit. A stronger model or more effort uses more. Bought credit does not expire while your account is open.")
+            Text("Each answer of the assistant uses some credit. A stronger model or more effort uses more. Bought credit does not expire while your account is open.").footnote()
         }
     }
 
     // CUSTOM: StoreKit's own row takes its words from the store, and cannot show how much credit Tau gives for it.
     private func row(_ pack: CreditStore.Pack) -> some View {
-        let name = Text("\(Usage.words(pack.credits)) credits").monospacedDigit()
+        let name = Text("\(Text.credits(pack.credits)) credits").monospacedDigit()
         return ViewThatFits(in: .horizontal) {
             HStack(spacing: Theme.gap) {
                 name
@@ -82,7 +83,7 @@ struct CreditPage: View {
         .buttonStyle(.bordered) // NATIVE
         .buttonBorderShape(.capsule)
         .disabled(app.credit.buying != nil)
-        .accessibilityLabel("Buy \(Usage.words(pack.credits)) credits for \(pack.price)")
+        .accessibilityLabel("Buy \(Text.credits(pack.credits)) credits for \(pack.price)")
     }
 
     private var waiting: some View {
@@ -90,6 +91,16 @@ struct CreditPage: View {
             Text("Apple has taken a payment that Tau has not added yet. It is not lost: the app keeps it and tries again.")
             Button("Try now") { Task { await app.credit.offerOpen() } }
             if let help = AboutPage.mail(subject: "A purchase in Rev0", body: "") { Link("Write to Tau", destination: help) }
+        }
+    }
+}
+
+extension Text {
+    /// An amount of credit.
+    static func credits(_ atoms: Int64) -> String {
+        switch creditShown(atoms: atoms) {
+        case .little: "Less than 1"
+        case .whole(let credits): credits.formatted()
         }
     }
 }

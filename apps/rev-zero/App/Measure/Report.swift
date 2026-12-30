@@ -1,6 +1,5 @@
 import Foundation
 import RevZeroCore
-import UIKit
 
 /// What was measured, as text to share. It is for whoever works on the app, so it names the kernels.
 struct Report {
@@ -35,18 +34,18 @@ struct Report {
             sections.append((["Models on the device, in ms: times, usual, slowest in 20, longest"] + rows(log.models) + speeds).joined(separator: "\n"))
         }
         if let trial = log.trial, !trial.rows.isEmpty { sections.append(examples(trial)) }
+        if let analysis = log.analysis, !analysis.isEmpty { sections.append((["An analysis"] + analysis).joined(separator: "\n")) }
         return sections.joined(separator: "\n\n")
     }
 
     private var heading: String {
-        let device = UIDevice.current
         let process = ProcessInfo.processInfo
         let heat = ["cool", "warm", "hot", "too hot"].compactMap { state in
             log.heat[state].map { "\(state) \(Self.one($0 / 60)) min" }
         }
         return """
         Rev0 speed report
-        \(Self.model), \(device.systemName) \(device.systemVersion), \(process.activeProcessorCount) cores, \
+        \(Self.model), \(Host.system), \(process.activeProcessorCount) cores, \
         \(Self.whole(Double(process.physicalMemory) / 1_073_741_824)) GB, low power mode \(process.isLowPowerModeEnabled ? "on" : "off")
         Rev0 \(log.version), since \(log.since.formatted(.iso8601))
         Started \(log.starts) times, ended while in use \(log.endings) times
@@ -85,9 +84,9 @@ struct Report {
     }
 
     /// The same digits wherever the phone is from.
-    static func one(_ value: Double) -> String { number(value, digits: 1) }
-    static func whole(_ value: Double) -> String { number(value, digits: 0) }
-    private static func number(_ value: Double, digits: Int) -> String {
+    nonisolated static func one(_ value: Double) -> String { number(value, digits: 1) }
+    nonisolated static func whole(_ value: Double) -> String { number(value, digits: 0) }
+    private nonisolated static func number(_ value: Double, digits: Int) -> String {
         value.formatted(.number.precision(.fractionLength(digits)).grouping(.never).locale(Locale(identifier: "en_US_POSIX")))
     }
 }

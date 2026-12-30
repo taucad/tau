@@ -26,6 +26,7 @@ In a part that conducts alike in all directions no cube ever passes heat the wro
 - **What is taken for granted is said in sentences**: a material that nobody has named, a specific heat that no source gives, surfaces that nothing is said about, and that parts which touch are as good as one piece.
 - **Parts that reach into each other count as one piece.** Fins are often drawn right through the base they stand on. What lies inside another part is no surface, and a face that two parts share counts once. Before this rule the example's heat sink cooled through its buried faces too and came out 4 °C too cold.
 
+- **What is chosen on the way is proved** (`heat/rules.rs`, `study/rules.rs`): that an error which is no number never looks small, that a study stops only after three grids and solving again comes to an end, when a melting step is done, that halving a surface ends, and that a face which two parts share counts for exactly one of them. The sums themselves are compared with known answers.
 - **Water that seeps is asked as heat** (`study/seepage.rs`): pressure for temperature, and what flows for watts. So it has the same bound. The study says as `law` how easily water gets through, because the table of materials has no grains.
 - **Water freezes in a study over time that names something colder than 0 °C.** It is solved whole. No bound is proved for it, so a limit on `frozen` is never called kept.
 

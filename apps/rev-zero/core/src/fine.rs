@@ -1,8 +1,9 @@
 //! A mesh with enough points for what an analysis found: a flat face has only its corners, which cannot show what goes on
-//! between them.
+//! between them. Nothing here decides: how a triangle is taken apart is proved in `protocol/fine.rs`.
 
 use std::collections::HashMap;
 
+use crate::matrix::Matrix;
 use crate::mesh::PartMesh;
 use crate::protocol::triangle_pieces;
 
@@ -70,4 +71,21 @@ pub fn fine_mesh(mesh: &PartMesh, longest: f64) -> PartMesh {
         indices: triangles.iter().flatten().flat_map(|n| n.to_le_bytes()).collect(),
         edges: edges.iter().flatten().flatten().flat_map(|n| n.to_le_bytes()).collect(),
     }
+}
+
+/// How far each point of a part moves, from the model's axes into the part's own. `place` is where the part is in the model,
+/// column by column as `Instance` has it. One that is flat has no way back, and then nothing is changed.
+#[uniffi::export]
+pub fn moves_in_part(moves: Vec<u8>, place: &[f32]) -> Vec<u8> {
+    if place.len() != 16 {
+        return moves;
+    }
+    let place = Matrix(std::array::from_fn(|row| std::array::from_fn(|column| f64::from(place[4 * column + row]))));
+    let Some(Matrix(back)) = place.inverse() else { return moves };
+    let numbers: Vec<f64> = moves.chunks_exact(4).map(|n| f64::from(f32::from_le_bytes([n[0], n[1], n[2], n[3]]))).collect();
+    numbers
+        .chunks_exact(3)
+        .flat_map(|by| (0..3).map(|row| (0..3).map(|axis| back[row][axis] * by[axis]).sum::<f64>() as f32).collect::<Vec<_>>())
+        .flat_map(f32::to_le_bytes)
+        .collect()
 }

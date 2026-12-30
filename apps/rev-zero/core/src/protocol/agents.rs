@@ -405,6 +405,8 @@ pub enum ToolKind {
     MeasureModel,
     /// A picture.
     LookAtModel,
+    /// Numbers from physics, also for a model that cannot see.
+    TryModel,
     WriteModel,
     WriteExactModel,
     WriteAssembly,
@@ -420,6 +422,10 @@ pub enum ToolKind {
     Undo,
     /// Only for a model on the device, which has a list of tools of its own.
     WriteFeatures,
+    /// Write findings down in the project, with a PDF of them.
+    WriteReport,
+    /// Show a report to everybody who has a link, or to nobody any more.
+    ShareReport,
     StartAgent,
     MessageAgent,
     ListAgents,
@@ -428,6 +434,8 @@ pub enum ToolKind {
     StopAgent,
     ResolveThread,
     RenameAgent,
+    /// Take the variant of a thread it started into its own copy.
+    ChooseVariant,
     AskPerson,
     AnswerQuestion,
     PassQuestion,
@@ -441,7 +449,7 @@ pub enum ToolKind {
 pub fn tool_needs(tool: ToolKind) -> u16 {
     match tool {
         ToolKind::CreateProject | ToolKind::OpenProject => MAY_STEER,
-        ToolKind::ReadModel | ToolKind::LookUpLibrary | ToolKind::MeasureModel => MAY_READ,
+        ToolKind::ReadModel | ToolKind::LookUpLibrary | ToolKind::MeasureModel | ToolKind::TryModel => MAY_READ,
         ToolKind::LookAtModel => MAY_LOOK,
         ToolKind::WriteModel
         | ToolKind::WriteExactModel
@@ -455,6 +463,7 @@ pub fn tool_needs(tool: ToolKind) -> u16 {
         | ToolKind::WriteFeatures => MAY_CHANGE,
         ToolKind::StartAgent | ToolKind::Wait | ToolKind::StopAgent | ToolKind::ResolveThread | ToolKind::RenameAgent => MAY_START,
         ToolKind::MessageAgent | ToolKind::ListAgents | ToolKind::ReadAgent | ToolKind::AnswerQuestion | ToolKind::PassQuestion => MAY_MESSAGE,
+        ToolKind::ChooseVariant => MAY_CHOOSE,
         ToolKind::AskPerson => MAY_ASK,
         ToolKind::WriteMemory
         | ToolKind::ReadMemory
@@ -464,7 +473,9 @@ pub fn tool_needs(tool: ToolKind) -> u16 {
         | ToolKind::Show
         | ToolKind::SetAppearance
         | ToolKind::SetChoices
-        | ToolKind::SetInstructions => MAY_NOTE,
+        | ToolKind::SetInstructions
+        | ToolKind::WriteReport
+        | ToolKind::ShareReport => MAY_NOTE,
     }
 }
 
@@ -478,10 +489,12 @@ pub fn tool_needs(tool: ToolKind) -> u16 {
 /// - The coordinator of a team leaves the change of the model to the others ([`HANDED_ON`]).
 /// - One that is not allowed to change the model finds out and reports ([`only_explores`]), so it changes nothing at all.
 /// - Going to another project takes this one away from everybody, so only the coordinator does it. Only one the person can
-///   write to asks them.
+///   write to asks them. Only the coordinator shows a report to others or takes it back, because it hears what the person wants.
 /// - A model that cannot see gets no pictures, and still measures. The host gives a model on the device a list of its own.
 /// - Only one that is alone goes back in the history and turns to another idea: beside others the newest step may be
 ///   somebody else's, and they all work on the idea that is open. The others take back what they changed themselves.
+/// - Only a thread has a variant of its own, so only one that starts threads chooses among them, and the coordinator where
+///   there are threads from before ([`adoption_target`]).
 /// - The coordinator's own steps are shown as they happen, and there is no place for a list of its tasks.
 pub fn offers(rules: &Rules, role: u8, sees: bool, others: bool, tool: ToolKind) -> bool {
     let this = rule(rules, role);
@@ -510,12 +523,26 @@ pub fn offers(rules: &Rules, role: u8, sees: bool, others: bool, tool: ToolKind)
             | ToolKind::Show
             | ToolKind::SetAppearance
             | ToolKind::SetChoices
-            | ToolKind::SetInstructions => !only_explores(this),
+            | ToolKind::SetInstructions
+            | ToolKind::WriteReport => !only_explores(this),
+            // Only the one the person talks to hears whether they want that.
+            ToolKind::ShareReport => role == 0 && !only_explores(this),
             ToolKind::History => is_alone,
             ToolKind::Undo => !is_alone,
+            ToolKind::ChooseVariant => !only_explores(this) && (starts_threads(rules, this) || (role == 0 && others)),
             ToolKind::SetTasks => role != 0,
             _ => true,
         }
+}
+
+/// Whether one of the roles it may start is a thread.
+pub fn starts_threads(rules: &Rules, rule: RoleRule) -> bool {
+    let (mut any, mut role) = (false, 0);
+    while role < MAXIMUM_ROLES {
+        any |= role < rules.count && may_start(rule, role as u8) && rules.roles[role].durable;
+        role += 1;
+    }
+    any
 }
 
 /// Whether a role is there to find out and report: it is not allowed to change the model. The coordinator of a team is
@@ -535,6 +562,7 @@ pub fn tool_offered(topology: &Topology, role: u8, sees: bool, others: bool, too
 /// Where one agent is. All but the first and the last are *at work*.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(not(kani), derive(uniffi::Enum))]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum Phase {
     /// The seat is empty. It still says how the agent that last sat in it ended.
     Free,
@@ -561,6 +589,7 @@ fn at_work(phase: Phase) -> bool {
 /// How an agent's work ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(not(kani), derive(uniffi::Enum))]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum Outcome {
     /// Finished, and nothing is wrong that its model was not told about.
     Done,

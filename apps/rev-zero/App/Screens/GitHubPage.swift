@@ -59,9 +59,9 @@ struct GitHubPage: View {
             .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 12, trailing: 16))
         } footer: {
             VStack(alignment: .leading, spacing: 8) {
-                Text("You choose on GitHub which repositories Tau may see.")
+                Text("You choose on GitHub which repositories Tau may see.").footnote()
                 if app.flags.contains(.signatures) {
-                    Text("Tau also adds a signing key for each of your devices, so GitHub marks your changes as Verified.")
+                    Text("Tau also adds a signing key for each of your devices, so GitHub marks your changes as Verified.").footnote()
                 }
             }
         }
@@ -88,7 +88,7 @@ struct GitHubPage: View {
             Section {
                 Button("Choose repositories") { Task { await gitHub.choose() } }.disabled(gitHub.isBusy)
             } footer: {
-                Text("Opens GitHub, where you say which of them Tau may see.")
+                Text("Opens GitHub, where you say which of them Tau may see.").footnote()
             }
         }
     }
@@ -186,6 +186,7 @@ private struct ModelsInRepository: View {
                                 Spacer(minLength: 0)
                                 if picked == model, projects.opening != nil { ProgressView().accessibilityLabel("Opening") }
                             }
+                            .systemWords(on: .page)
                             .contentShape(.rect)
                         }
                         .buttonStyle(.plain)

@@ -33,7 +33,7 @@ struct RevZeroApp: App {
                         app.agent.team?.resolveUnused()
                         app.language.enterForeground()
                         app.measurements.resume()
-                        Task { await app.credit.offerOpen() }
+                        Task { await app.credit.returned() }
                         Task {
                             await app.content.refresh()
                             await app.models.refresh()
@@ -48,6 +48,7 @@ struct RevZeroApp: App {
                     }
                 }
         }
+        .commands { AppMenus(app: app) }
         // The system starts the app when a file of a model has arrived.
         .backgroundTask(.urlSession(ModelDownloads.identifier)) { [app] in await app.deviceModels.catchUp() }
     }

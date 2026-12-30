@@ -1,7 +1,9 @@
 //! Water that seeps through sand, foam or a filter. It obeys the same equation as heat at rest: pressure stands for
 //! temperature, and what flows for watts. So a study of it is asked as one of heat, with the bound that is proved there.
+//!
+//! Nothing here decides: it gives numbers other names. When there is an answer, and when a stream comes in, is in [`rules`].
 
-use super::{Study, StudyCause, StudyFault, StudyHeat, StudyHeld, StudyHold, StudyKind, StudyLimit, StudyLoad, StudyModel, StudyOutcome, StudyPlace, StudyUnit};
+use super::{Study, StudyCause, StudyFault, StudyHeat, StudyHeld, StudyHold, StudyKind, StudyLimit, StudyLoad, StudyModel, StudyOutcome, StudyPlace, StudyUnit, rules};
 use crate::analysis::{Mesh, Physics, Runner, Stop};
 
 /// How it is called in a study, and in the study of heat that stands for it.
@@ -16,7 +18,7 @@ pub(super) fn seepage(heat: &mut StudyHeat, bytes: u64, study: &Study, model: &S
     if study.seconds.is_some() {
         return Err(StudyFault::one("A study of seepage is about water that flows evenly, so it takes no “seconds”."));
     }
-    if study.held.is_empty() {
+    if !rules::has_answer(false, !study.held.is_empty()) {
         return Err(StudyFault::one("Water has no way out. Say with “open” where it leaves."));
     }
     let finest = match study.grid {
@@ -34,7 +36,7 @@ pub(super) fn seepage(heat: &mut StudyHeat, bytes: u64, study: &Study, model: &S
         let comes = comes_in(place, &load.amount);
         // Rounding leaves a little of a stream that only runs along the surface.
         let most = load.amount.iter().map(|v| v * v).sum::<f64>().sqrt() * area(place);
-        if load.on == StudyPlace::All || comes.abs() <= 1e-6 * most {
+        if load.on == StudyPlace::All || !rules::comes_in(comes, most) {
             return Err(StudyFault::one(format!("No water comes in at the load “{}”. Let “stream” point into the part at one of its faces.", load.name)));
         }
         Ok(StudyLoad { what: StudyCause::Warmth, amount: vec![comes], ..load.clone() })

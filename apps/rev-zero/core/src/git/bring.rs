@@ -5,7 +5,6 @@
 
 use std::collections::{BTreeSet, HashSet};
 use std::fs;
-use std::os::unix::fs::symlink;
 
 use serde_json::json;
 use tau_git_engine::commit::{Draft, Person};
@@ -14,11 +13,12 @@ use tau_git_engine::tree::{Side, edit};
 use tau_git_engine::{Kind, MemoryObjects, ObjectId, Objects, history};
 
 use super::HistoryError;
+use super::disk::link;
 use super::merge::{SetAside, Files, Leave, merge};
 use super::record::{Change, START, State, VersionAuthor, Versions, is_own};
 use super::repository::write_new;
-use crate::engine::ProjectFile;
-use crate::protocol::common;
+use crate::engine::{ENTRY, ProjectFile};
+use crate::protocol::{ArrivalFault, ArrivalStep, arrival_step, common, description_fault, start_fault, start_kind};
 use crate::shared::{read_manifest, write_manifest};
 use crate::version::MANIFEST;
 
@@ -61,8 +61,36 @@ pub struct Landed {
     pub changes: Vec<Change>,
 }
 
+/// How a project of another device arrived.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum Arrival {
+    /// All of it is here, and the model starts in that file.
+    Opens { name: String, start: String },
+    /// All of it is here, and this is wrong with one of its files.
+    Refused { file: String, fault: ArrivalFault },
+}
+
+/// The version that a project's files are. Only `Versions::arrive` makes one, once they are written, and only from one is
+/// anything said about the project.
+struct Here(ObjectId);
+
 #[uniffi::export]
 impl Versions {
+    /// Make a project that was fetched, and has nothing of this device in it, the cloud's newest version. Whatever stopped
+    /// before is finished first.
+    pub fn arrive(&self) -> Result<Arrival, HistoryError> {
+        loop {
+            // A cloud that was never heard of is an error, and not a project without files.
+            let cloud = self.repository.cloud()?.ok_or_else(|| HistoryError::Damaged("nothing was brought in".into()))?;
+            let head = self.repository.head()?;
+            match arrival_step(self.is_landing()?, self.holds(head, cloud)?) {
+                ArrivalStep::Note => self.note(None)?,
+                ArrivalStep::Write => _ = self.land()?,
+                ArrivalStep::Read => return self.described(Here(head)),
+            }
+        }
+    }
+
     /// What this project and the cloud's newest version become together. `whole` takes the cloud's as it is, because the two
     /// did not make a model that works; everything this device changed is a clash then.
     pub fn meet(&self, whole: bool, author: &VersionAuthor, now: u64) -> Result<Meeting, HistoryError> {
@@ -149,14 +177,14 @@ impl Versions {
 
     /// Whether the cloud's newest version, as far as it is here, has something this device's has not.
     pub fn is_behind(&self) -> Result<bool, HistoryError> {
-        let (Some(cloud), Some(head)) = (self.repository.cloud()?, self.repository.head()?) else { return Ok(false) };
-        Ok(!self.holds(head, cloud)?)
+        let Some(cloud) = self.repository.cloud()? else { return Ok(false) };
+        Ok(!self.holds(self.repository.head()?, cloud)?)
     }
 
     /// Whether this device's newest version has something the cloud's had not when it was last heard of.
     pub fn is_ahead(&self) -> Result<bool, HistoryError> {
-        let (Some(cloud), Some(head)) = (self.repository.cloud()?, self.repository.head()?) else { return Ok(true) };
-        Ok(!self.holds(cloud, head)?)
+        let Some(cloud) = self.repository.cloud()? else { return Ok(true) };
+        Ok(!self.holds(cloud, self.repository.head()?)?)
     }
 
     /// Forget what the cloud has. The project goes on as another one there, because this one was deleted.
@@ -198,6 +226,22 @@ impl Versions {
 }
 
 impl Versions {
+    fn described(&self, here: Here) -> Result<Arrival, HistoryError> {
+        let files = self.files_of(here.0)?;
+        let refused = |file: &str, fault| Ok(Arrival::Refused { file: file.into(), fault });
+        let bytes = files.get(MANIFEST.as_bytes()).map(|side| self.repository.need_kind(&side.id, Kind::Blob)).transpose()?;
+        let manifest = bytes.clone().and_then(read_manifest);
+        if let Some(fault) = description_fault(bytes.is_some(), manifest.is_some()) {
+            return refused(MANIFEST, fault);
+        }
+        let Some(manifest) = manifest else { return refused(MANIFEST, ArrivalFault::Unreadable) };
+        let start = manifest.start.unwrap_or_else(|| ENTRY.into());
+        match start_fault(start_kind(start.as_bytes()), files.contains_key(start.as_bytes())) {
+            Some(fault) => refused(&start, fault),
+            None => Ok(Arrival::Opens { name: manifest.name, start }),
+        }
+    }
+
     /// The version of both. `mine` has the files that `state` says.
     fn both(&self, state: &State, mine: ObjectId, cloud: ObjectId, whole: bool, author: &VersionAuthor, now: u64) -> Result<Meeting, HistoryError> {
         let base = self.shared(self.bases(mine, cloud)?)?;
@@ -319,7 +363,7 @@ impl Versions {
                 if let Some(folder) = place.parent() {
                     fs::create_dir_all(folder)?;
                 }
-                Ok(symlink(name(&to)?, &place)?)
+                Ok(link(name(&to)?, &place)?)
             }
             Mode::File | Mode::Program | Mode::GroupFile => Ok(write_new(&place, &self.repository.need_kind(&side.id, Kind::Blob)?)?),
         }

@@ -91,6 +91,26 @@ fn is_same(one: &Value, other: &Value) -> bool {
     }
 }
 
+/// The list as the app shows it: what is measured, each group once and in the order of the charter, then what is missing.
+fn list(rows: &[Value]) -> Value {
+    let (waiting, ready): (Vec<_>, Vec<_>) = rows.iter().partition(|row| row.get("waits").is_some());
+    let mut groups: Vec<(&Value, Vec<&Value>)> = vec![];
+    for row in ready {
+        match groups.iter_mut().find(|(name, _)| *name == &row["group"]) {
+            Some((_, rows)) => rows.push(row),
+            None => groups.push((&row["group"], vec![row])),
+        }
+    }
+    let groups: Vec<_> = groups.into_iter().map(|(name, rows)| json!({ "name": name, "analyses": rows })).collect();
+    json!({ "groups": groups, "waiting": waiting })
+}
+
+/// Every row of a list.
+fn rows_of(list: &Value) -> impl Iterator<Item = &Value> {
+    let groups = list["groups"].as_array().into_iter().flatten().filter_map(|group| group["analyses"].as_array());
+    groups.chain(list["waiting"].as_array()).flatten()
+}
+
 fn main() -> Result<ExitCode, Error> {
     let mut wanted: Vec<String> = std::env::args().skip(1).collect();
     let writes = wanted.iter().any(|word| word == "--write");
@@ -134,7 +154,7 @@ fn main() -> Result<ExitCode, Error> {
                 }
             }
         }
-        let before = kept["analyses"].as_array().and_then(|rows| rows.iter().find(|row| row["id"] == analysis.id));
+        let before = rows_of(&kept).find(|row| row["id"] == analysis.id);
         if !writes && !before.is_some_and(|before| is_same(&row, before)) && !failed.contains(&analysis.id) {
             println!("  ! content/analyses.json says something else. Run this with --write and look at what changed.");
             failed.push(analysis.id);
@@ -147,7 +167,7 @@ fn main() -> Result<ExitCode, Error> {
         return Ok(ExitCode::FAILURE);
     }
     if writes {
-        std::fs::write(&path, serde_json::to_string_pretty(&json!({ "analyses": rows }))? + "\n")?;
+        std::fs::write(&path, serde_json::to_string_pretty(&list(&rows))? + "\n")?;
     }
     Ok(ExitCode::SUCCESS)
 }

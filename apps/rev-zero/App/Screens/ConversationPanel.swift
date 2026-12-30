@@ -12,9 +12,7 @@ struct ConversationPanel: View {
 
     var body: some View {
         Talk(parts: parts, team: team, isLed: isLed, message: Bindable(app).messageToShow) {
-            if let activity = app.activity(in: document.id) { LiveWork(log: isLed ? nil : app.agent.log) { ActivityRow(activity: activity, form: lineForm(line: .now, isLed: isLed)) } } else if app.agent.waitsToGoOn {
-                StandstillRow(form: lineForm(line: .now, isLed: isLed))
-            }
+            if let activity = app.activity(in: document.id) { LiveWork(log: isLed ? nil : app.agent.log) { ActivityRow(activity: activity, form: lineForm(line: .now, isLed: isLed)) } }
         }
         // CUSTOM: a veil of the canvas, not glass, which would blur the model away. It leaves the words a contrast of at
         // least 4.5 to 1 over a black part in light and over a white one in dark.
@@ -24,7 +22,7 @@ struct ConversationPanel: View {
         .overlay {
             // Nothing was said, and nothing goes on that the list shows.
             if parts.isEmpty {
-                ContentUnavailableView("No conversation yet", systemImage: "text.bubble", description: Text("Tap the microphone and say what to change."))
+                ContentUnavailableView("No conversation yet", systemImage: "text.bubble", description: Text("\(ThisDevice.tap) the microphone and say what to change."))
             }
         }
     }
@@ -39,9 +37,11 @@ struct ConversationPanel: View {
         parts.add(
             (answer.isEmpty ? team?.traffic(passed, of: 0) : team?.traffic(passed, of: 0, saying: answer, after: heard[TalkPart.live] ?? [])) ?? Traffic(),
             answer: answer,
-            isWorking: app.activity(in: document.id) != nil || agent.waitsToGoOn
+            isWorking: app.activity(in: document.id) != nil
         )
         parts += agent.waiting.map { TalkPart(id: .init(message: $0.id, place: .words), content: .waiting($0), isPersons: true) }
+        // The card over the bar says the last problem, with what can be done about it.
+        if agent.trouble != nil, let last = chat.last, last.role == .problem, last.text == agent.problem { parts.removeAll { $0.id == .init(message: last.id, place: .words) } }
         let shown = parts.shown(isLed: isLed).joined
         return isLed ? shown.withArcs : shown
     }

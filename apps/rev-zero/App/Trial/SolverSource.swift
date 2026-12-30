@@ -10,6 +10,8 @@ actor SolverSource: TrialSource {
 
     private let model: @MainActor @Sendable () async -> TrialModel
     private var run: TrialRun?
+    /// The mesh of each part as the scene has it.
+    private var meshes: [GPUMesh?] = []
 
     init(_ model: @escaping @MainActor @Sendable () async -> TrialModel) { self.model = model }
 
@@ -18,6 +20,7 @@ actor SolverSource: TrialSource {
         try Task.checkCancellation()
         let run = try TrialRun(files: model.files, things: model.things, instances: scene.build.instances)
         self.run = run
+        meshes = scene.build.instances.map { scene.meshes[$0.meshKey] }
         return TrialReading(isLoose: run.loose())
     }
 
@@ -28,7 +31,12 @@ actor SolverSource: TrialSource {
         let places = moment.places.withUnsafeBytes { bytes in
             stride(from: 0, to: bytes.count, by: size).map { bytes.loadUnaligned(fromByteOffset: $0, as: simd_float4x4.self) }
         }
-        return TrialFrame(places: places, force: moment.force, isStill: moment.isStill)
+        var shapes: [Int: GPUMesh] = [:]
+        for shape in moment.shapes {
+            let part = Int(shape.part)
+            shapes[part] = meshes[part].flatMap { GPUMesh($0, vertices: shape.vertices, edges: shape.edges) }
+        }
+        return TrialFrame(places: places, shapes: shapes, force: moment.force, isStill: moment.isStill, hasMoved: moment.hasMoved)
     }
 
     func hold(_ hand: TrialHand?) async {

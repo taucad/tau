@@ -7,8 +7,9 @@ struct CheckPicture: Identifiable, Equatable {
     let id: Int
     /// A JPEG.
     let file: URL
-    /// The same, small, for the row.
+    /// Only the model, small, for the row, where the scale could not be read.
     let preview: UIImage
+    let title: String
     /// In a sentence, for who cannot see it and for a report.
     let caption: String
 }
@@ -23,30 +24,94 @@ enum CheckPictures {
     static func make(of outcome: CheckOutcome, on scene: ModelScene, renderer: Renderer, next: (CheckPicture) -> Void) async throws {
         let folder = URL.temporaryDirectory.appending(path: "Checks/\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let row = checkPictures(fields: outcome.fields.map { field in
-            CheckSeenOn(surface: field.parts.contains { !$0.onSurface.isEmpty }, inside: field.inside != nil)
-        })
+        let row = checkPictures(fields: seen(outcome))
+        var missing: Missing?
         for (place, wanted) in row.enumerated() {
-            let field = outcome.fields[Int(wanted.field)], finding = outcome.findings.first { $0.name == field.name }
-            guard let paint = await FieldPaint.make(field, of: outcome.meshes, finding: finding, on: scene, device: renderer.device) else { continue }
-            let shot = Shot(paint, isCut: wanted.isCut, on: scene)
-            guard let image = await renderer.picture(of: scene, in: paint, bending: shot.bending, camera: shot.camera, cut: shot.cut, size: side) else { continue }
-            try Task.checkCancellation()
-            let caption = caption(of: outcome, field, finding, shot)
-            let drawn = ImageRenderer(content: CheckPictureView(outcome: outcome, finding: finding, paint: paint, shot: shot, image: image))
-            drawn.scale = 2
-            guard let picture = drawn.uiImage, let data = await jpeg(picture), let preview = await picture.byPreparingThumbnail(ofSize: CGSize(width: 360, height: 360 * picture.size.height / picture.size.width)) else { continue }
             let file = folder.appending(path: "\(place + 1).jpg")
-            try data.write(to: file)
-            try Task.checkCancellation()
-            next(CheckPicture(id: place, file: file, preview: preview, caption: caption))
+            do {
+                next(try await patiently(place) { try await picture(place, wanted, of: outcome, on: scene, renderer: renderer, file: file) })
+            } catch let reason as Missing { missing = reason }
         }
+        // The others are there, and nobody is left to think that they are all.
+        if let missing { throw missing }
+    }
+
+    /// For the assistant that asked, and for the person who follows it: `see` gets each picture as soon as it is there. The first
+    /// is the one of the field `first`, which this gives back for the assistant itself. `nil` when that could not be drawn.
+    static func along(_ outcome: CheckOutcome, first: Int, on scene: ModelScene, renderer: Renderer, see: @MainActor (TakenPicture) async -> Void) async throws -> TakenPicture? {
+        var shown: TakenPicture?
+        for (place, wanted) in stepPictures(fields: seen(outcome), first: UInt32(clamping: first)).enumerated() {
+            do {
+                let taken = try await patiently(place) {
+                    let (whole, _, shot) = try await laid(wanted, of: outcome, on: scene, renderer: renderer, scale: 1.5)
+                    guard let data = await jpeg(whole) else { throw Missing.file }
+                    let field = outcome.fields[Int(wanted.field)], finding = outcome.findings.first { $0.name == field.name }
+                    return TakenPicture(data: data, title: title(field, finding, shot), words: caption(of: outcome, field, finding, shot))
+                }
+                try Task.checkCancellation()
+                if Int(wanted.field) == first, place == 0 { shown = taken }
+                await see(taken)
+            } catch is Missing { continue }
+        }
+        return shown
+    }
+
+    /// What each field can be seen on.
+    private static func seen(_ outcome: CheckOutcome) -> [CheckSeenOn] {
+        outcome.fields.map { field in CheckSeenOn(surface: field.parts.contains { !$0.onSurface.isEmpty }, inside: field.inside != nil) }
+    }
+
+    /// The graphics processor gives up now and then, such as when the app has just come back.
+    private static func patiently<Drawn>(_ place: Int, _ draw: @MainActor () async throws -> Drawn) async throws -> Drawn {
+        for attempt in 1... {
+            try Task.checkCancellation()
+            do { return try await draw() } catch let reason as Missing {
+                #if DEBUG
+                print("check: picture \(place + 1) failed at \(reason), attempt \(attempt)") // lint: allow read by CI
+                #endif
+                if attempt == 3 { throw reason }
+                try await Task.sleep(for: .milliseconds(200))
+            }
+        }
+        throw Missing.drawing
+    }
+
+    private enum Missing: Error { case colours, drawing, layout, file }
+
+    /// The model in its colours, and the same with the scale and the worst spot around it.
+    private static func laid(_ wanted: CheckPictureOf, of outcome: CheckOutcome, on scene: ModelScene, renderer: Renderer, scale: CGFloat) async throws -> (whole: UIImage, model: CGImage, shot: Shot) {
+        let field = outcome.fields[Int(wanted.field)], finding = outcome.findings.first { $0.name == field.name }
+        guard let paint = await FieldPaint.make(field, of: outcome.meshes, finding: finding, on: scene, device: renderer.device) else { throw Missing.colours }
+        let shot = Shot(paint, isCut: wanted.isCut, on: scene)
+        guard let image = await renderer.picture(of: scene, in: paint, bending: shot.bending, camera: shot.camera, cut: shot.cut, size: side) else { throw Missing.drawing }
+        let drawn = ImageRenderer(content: CheckPictureView(outcome: outcome, finding: finding, paint: paint, shot: shot, image: image))
+        drawn.scale = scale
+        guard let whole = drawn.uiImage else { throw Missing.layout }
+        return (whole, image, shot)
+    }
+
+    private static func picture(_ place: Int, _ wanted: CheckPictureOf, of outcome: CheckOutcome, on scene: ModelScene, renderer: Renderer, file: URL) async throws -> CheckPicture {
+        let field = outcome.fields[Int(wanted.field)], finding = outcome.findings.first { $0.name == field.name }
+        let (whole, image, shot) = try await laid(wanted, of: outcome, on: scene, renderer: renderer, scale: 2)
+        guard let preview = await UIImage(cgImage: image).byPreparingThumbnail(ofSize: CGSize(width: 480, height: 480)) else { throw Missing.layout }
+        guard let data = await jpeg(whole) else { throw Missing.file }
+        try data.write(to: file)
+        try Task.checkCancellation()
+        return CheckPicture(
+            id: place, file: file, preview: preview, title: shot.cut == nil ? field.name : "\(field.name), cut open", caption: caption(of: outcome, field, finding, shot)
+        )
     }
 
     @concurrent private nonisolated static func jpeg(_ picture: UIImage) async -> Data? { picture.jpegData(compressionQuality: 0.9) }
 
     /// Those of earlier results.
     static func forget() { try? FileManager.default.removeItem(at: URL.temporaryDirectory.appending(path: "Checks", directoryHint: .isDirectory)) }
+
+    /// Under a small picture, where its scale cannot be read.
+    private static func title(_ field: CheckField, _ finding: CheckFinding?, _ shot: Shot) -> String {
+        if shot.cut != nil { return "\(field.name), cut open" }
+        return finding.map { "\(field.name), at most \($0.amount)" } ?? field.name
+    }
 
     private static func caption(of outcome: CheckOutcome, _ field: CheckField, _ finding: CheckFinding?, _ shot: Shot) -> String {
         var words = "\(field.name) with \(outcome.name)"
@@ -154,29 +219,33 @@ private struct CheckPictureView: View {
 
 /// The pictures in a row over the numbers. A tap opens them as large as the screen, one a swipe away from the next.
 struct CheckPicturesRow: View {
+    private static let side: CGFloat = 180
     let desk: CheckDesk
     @Environment(AppModel.self) private var app
 
     var body: some View {
         ScrollView(.horizontal) { // NATIVE
-            LazyHStack(spacing: Theme.gap) {
+            HStack(alignment: .top, spacing: Theme.gap) {
                 ForEach(desk.pictures) { picture in
                     Button { Task { await app.show(desk.pictures.map(\.file), from: picture.file) } } label: {
-                        Image(uiImage: picture.preview)
-                            .resizable()
-                            .scaledToFit()
-                            .clipShape(.rect(cornerRadius: Theme.pictureRadius))
-                            .overlay { RoundedRectangle(cornerRadius: Theme.pictureRadius).strokeBorder(Theme.line) }
+                        VStack(alignment: .leading, spacing: 8) {
+                            Image(uiImage: picture.preview)
+                                .resizable()
+                                .frame(width: Self.side, height: Self.side)
+                                .clipShape(.rect(cornerRadius: Theme.pictureRadius))
+                                .overlay { RoundedRectangle(cornerRadius: Theme.pictureRadius).strokeBorder(Theme.line) }
+                            // Clear of the round corner that the list cuts off the row.
+                            Text(picture.title).styled(.detail).padding(.horizontal, 8).padding(.bottom, 12).frame(width: Self.side, alignment: .leading)
+                        }
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(picture.caption)
                     .accessibilityHint("Opens the pictures")
                 }
-                if desk.isPicturing { ProgressView().frame(width: Theme.tile) }
+                if desk.isPicturing { ProgressView().frame(width: Self.side, height: Self.side) }
             }
         }
         .scrollIndicators(.hidden)
-        .frame(height: 220)
         .task { await desk.takePictures(with: app.renderer) }
     }
 }

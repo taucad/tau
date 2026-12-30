@@ -13,13 +13,13 @@ struct LicencesScreen: View {
                     LicenceText(licence: licence)
                 } label: {
                     // Without a version it would be a row that VoiceOver has no name for.
-                    if licence.version.isEmpty { Text(licence.name) } else { LabeledContent(licence.name, value: licence.version) }
+                    Group { if licence.version.isEmpty { Text(licence.name) } else { LabeledContent(licence.name, value: licence.version) } }.systemWords(on: .page)
                 }
             }
             if !app.deviceModels.installed.isEmpty {
                 Section("Downloaded models") {
                     ForEach(app.deviceModels.installed) { entry in
-                        NavigationLink(entry.name) { ModelLicence(entry: entry) }
+                        NavigationLink(entry.name) { ModelLicence(entry: entry) }.systemWords(on: .page)
                     }
                 }
             }

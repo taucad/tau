@@ -1,15 +1,14 @@
 //! What a 3D printer would have trouble with: undersides that nothing holds while they are laid, and feet too small to
 //! stick to the bed. Each body is judged as it stands in the model.
+//!
+//! Nothing here decides: `protocol/design.rs` says what needs holding, what holds it and what is told. This measures the
+//! mesh, and puts faces that share an edge together.
 
 use std::collections::HashMap;
 
 use crate::inspect::{Body, Surface};
-use crate::protocol::{prints_unheld, sticks_to_bed};
+use crate::protocol::{fills_its_box, is_bridge, is_worth_telling, lies_on_bed, needs_holding, prints_unheld, sticks_to_bed};
 
-/// Within this of a body's lowest point a surface lies on the bed. As thick as a coarse first layer.
-const FIRST_LAYER: f64 = 0.3;
-/// Smaller undersides leave no mark that anybody would see.
-const LEAST_AREA: f64 = 4.0;
 /// Undersides named for one model.
 const MOST: usize = 5;
 
@@ -42,12 +41,11 @@ pub(crate) fn troubles(mesh: &Surface, owner: &[usize], bodies: &[Body]) -> Vec<
         let [u, v] = [b, c].map(|p| [p[0] - a[0], p[1] - a[1], p[2] - a[2]]);
         let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
         let long = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
-        // A bevel of exactly 45 degrees prints, so there is a little to spare.
-        if long < 1e-12 || n[2] > -0.72 * long {
+        if !needs_holding(n[2], long) {
             continue;
         }
-        let bed = bodies[body_of(t)].min(2) + FIRST_LAYER;
-        if [a, b, c].iter().all(|p| p[2] <= bed) {
+        let lowest = bodies[body_of(t)].min(2);
+        if [a, b, c].iter().all(|p| lies_on_bed(p[2], lowest)) {
             contact[body_of(t)] -= n[2] / 2.0;
         } else {
             under.push(index);
@@ -71,8 +69,8 @@ pub(crate) fn troubles(mesh: &Surface, owner: &[usize], bodies: &[Body]) -> Vec<
         for (a, b, c) in edges(t) {
             if let Some((_, held)) = known.get_mut(&key(a, b)) {
                 let [a, b, c] = [a, b, c].map(|v| mesh.verts[v as usize][2]);
-                let bed = bodies[body_of(t)].min(2) + FIRST_LAYER;
-                *held |= c < a.min(b) - 1e-3 || a.max(b).max(c) <= bed;
+                let lowest = bodies[body_of(t)].min(2);
+                *held |= c < a.min(b) - 1e-3 || lies_on_bed(a.max(b).max(c), lowest);
             }
         }
     }
@@ -148,16 +146,12 @@ pub(crate) fn troubles(mesh: &Surface, owner: &[usize], bodies: &[Body]) -> Vec<
             troubles.push((body, f64::INFINITY, text));
         }
     }
-    for one in found.into_values().filter(|one| one.area >= LEAST_AREA) {
+    for one in found.into_values().filter(|one| is_worth_telling(one.area)) {
         let middle = one.moment.map(|m| m / one.area);
-        // Held on sides that face away from each other, and not only around a foot in its middle.
-        let is_bridge = one.held > 0.0
-            && one.facing[0].hypot(one.facing[1]) < 0.5 * one.held
-            && one.outward - middle[0] * one.facing[0] - middle[1] * one.facing[1] > 0.0;
+        let outward = one.outward - middle[0] * one.facing[0] - middle[1] * one.facing[1];
+        let is_bridge = is_bridge(one.held, one.facing[0].hypot(one.facing[1]), outward);
         let sides = [one.max[0] - one.min[0], one.max[1] - one.min[1]];
-        // A ring or a long bent strip is as wide as its area makes it, and a plain shape as its shorter side.
-        let is_plain = one.area > 0.6 * sides[0] * sides[1];
-        let wide = if is_plain { sides[0].min(sides[1]) } else { 2.0 * one.area / one.around.max(1e-9) };
+        let wide = if fills_its_box(one.area, sides) { sides[0].min(sides[1]) } else { 2.0 * one.area / one.around.max(1e-9) };
         if !prints_unheld(wide, is_bridge) {
             let [low, high] = [one.min, one.max].map(|p| p.map(|c| format!("{:.1}", c + 0.0)).join(", "));
             let what = if is_bridge { "spans" } else { "hangs out" };

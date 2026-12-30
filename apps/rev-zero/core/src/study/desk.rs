@@ -1,5 +1,7 @@
 //! Where every study is answered, whoever asks: the person's "Check it", the assistant's tool or a script. A lane that
 //! works out another kind adds its line to the `match` here, and sets the kind ready in `words.rs`.
+//!
+//! Nothing here decides: what a study may ask is in `words.rs`, and this hands it to whoever answers its kind.
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 

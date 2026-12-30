@@ -17,22 +17,35 @@
 //! UniFFI from the same exports.
 
 mod adjust;
+mod asking;
+mod books;
+mod briefs;
 mod bulk;
 mod circuit;
 mod codec;
 mod command;
 mod cubes;
+/// Charge, current, magnets and circuits (D396).
+pub mod electric;
 mod engine;
+#[cfg(feature = "replicad")]
+mod faces;
 mod features;
 mod field;
 mod fine;
+mod field_passes;
+mod field_work;
+mod flow_places;
+mod flow_work;
 mod git;
 pub mod heat;
 mod inspect;
 mod kernel;
+mod landings;
 mod libraries;
 mod lines;
 mod listing;
+mod machining;
 pub mod materials;
 mod matrix;
 mod measure;
@@ -40,11 +53,13 @@ mod memo;
 mod morph;
 mod mesh;
 mod modules;
+mod names;
 mod openrscad;
 mod outline;
 mod parts;
 mod printing;
 mod protocol;
+mod rays;
 mod reads;
 #[cfg(feature = "replicad")]
 mod replicad;
@@ -55,59 +70,87 @@ mod saved;
 mod scene_build;
 mod scene_draw;
 mod scene_host;
+mod reply;
+mod reports;
 mod scene_log;
 pub mod scene_view;
+mod sealing;
 mod shared;
+mod sights;
 mod signing;
+pub mod shaping;
 pub mod solids;
 mod source;
 mod spoken;
 mod store;
+pub mod strength;
 mod study;
+mod talked;
+mod token_use;
+mod traffic;
 #[cfg(feature = "physics")]
 mod trial_host;
 mod usd;
+mod verify;
 mod version;
 mod weigh;
+mod wire;
 pub mod world;
-
-/// What happens inside a part at rest: strength, heat, charge (D360).
-pub use rev_zero_analysis as analysis;
 
 /// How things move, fall and bend (D324).
 #[cfg(feature = "physics")]
 pub use rev_zero_physics as physics;
 
+/// What happens inside a part at rest: strength, heat, charge (D360).
+pub use rev_zero_analysis as analysis;
+
 pub use adjust::*;
+pub use asking::*;
+pub use briefs::*;
 pub use command::*;
 pub use engine::*;
 pub use features::*;
-pub use fine::fine_mesh;
+pub use fine::{fine_mesh, moves_in_part};
+pub use field_work::*;
+pub use flow_work::*;
 pub use git::*;
 pub use inspect::*;
 pub use kernel::ShapeKey;
+pub use landings::*;
 pub use libraries::library_reference;
 pub use listing::ListedPart;
 pub use measure::*;
 pub use mesh::PartMesh;
 pub use morph::{Passage, trace_passage};
+pub use names::*;
 pub use outline::{OutlineArgument, OutlineKind, OutlineNode};
 pub use parts::DisplayMode;
 pub use protocol::*;
 pub use reads::model_path;
 pub use refusal::*;
+pub use reply::*;
+pub use reports::*;
 pub use scene_build::*;
 pub use scene_host::*;
 pub use scene_log::*;
+pub use sealing::*;
 pub use shared::*;
+pub use sights::*;
 pub use signing::*;
 pub use source::{Parameter, ParameterChoice, ParameterControl, ParameterOverride};
 pub use spoken::*;
 pub use study::*;
+#[cfg(feature = "replicad")]
+pub use replicad::{exact_volume, face_stray, skin_stray};
 pub use repository::*;
+pub use talked::*;
+pub use token_use::*;
+pub use traffic::*;
 #[cfg(feature = "physics")]
 pub use trial_host::*;
+pub use verify::*;
 pub use version::*;
 pub use weigh::*;
+pub use wire::*;
 
 uniffi::setup_scaffolding!();

@@ -10,6 +10,7 @@ mod fluid;
 mod made_of;
 mod table;
 pub(crate) mod usd;
+pub(crate) mod workshop;
 
 pub use fluid::{Fluid, Frozen, fluid, fluids};
 pub(crate) use made_of::MadeOf;
@@ -144,6 +145,19 @@ pub struct Grain {
 /// The id as the tables have it, of a material or of a fluid.
 pub(crate) fn known_id(id: &str) -> Option<&'static str> {
     material(id).map(|row| row.id).or_else(|| fluid(id).map(|row| row.id))
+}
+
+impl Look {
+    /// Red, green, blue and opacity as a screen takes them.
+    pub(crate) fn shown(&self) -> [f32; 4] {
+        let [r, g, b] = shown(self.color);
+        [r, g, b, self.opacity]
+    }
+}
+
+/// A colour as a screen takes it, from one stated as light.
+pub(crate) fn shown(light: [f32; 3]) -> [f32; 3] {
+    light.map(|channel| channel.max(0.0).powf(1.0 / 2.2))
 }
 
 pub fn material(id: &str) -> Option<&'static Material> {

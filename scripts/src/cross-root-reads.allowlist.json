@@ -1261,5 +1261,10 @@
     "file": "apps/ui/one-build.test.ts",
     "target": "apps/libs/desktop-services-host/src/zoo-close-errors.ts",
     "reason": "holds main's Zoo close-code sentences equal to the web app's neutral ones; the desktop cannot import UI source (adaptive app deployment mode D3, D11)"
+  },
+  {
+    "file": "apps/rev-zero/mathlib/audit.ts",
+    "target": "tools/formal/src/lean.ts",
+    "reason": "No Nx task runs this audit. rev-zero-reals.yml does, without an install, whenever either file changes."
   }
 ]

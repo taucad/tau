@@ -146,9 +146,9 @@ A picture has a camera of its own as well (`SceneHost::open_picture`). It reads 
 
 ## D142: The assistant says what stands beside what, and never where
 
-The tool `place_beside` takes a name, a side and a gap. The app builds the thing where nobody sees it, finds the place and lets it land with its shape, as one step of Undo (`ModelDocument.place`). A model that writes coordinates has to guess how large both things are, and a thing that shows up in the wrong place and is moved afterwards is what the person would see. When something changed between looking and landing, the app looks again by itself, three times at most. An error in the new file comes back with its line, and nothing lands. All agents of a project propose under one name for now, because the tree of agents already decides which of them may change the model.
+The tool `place_beside` takes a name, a side and a gap. The app builds the thing where nobody sees it, finds the place and lets it land with its shape, as one step of Undo (`ModelDocument.place`). A model that writes coordinates has to guess how large both things are, and a thing that shows up in the wrong place and is moved afterwards is what the person would see. When something changed between looking and landing, the app looks again by itself, three times at most. An error in the new file comes back with its line, and nothing lands. Each agent proposes under its own name (D260).
 
-The tool `change_thing` gives a whole thing a colour, a finish or a name, or takes it away, and the person does the same in the parts panel, where the things are listed once there are two. It writes to the scene and to no file, so a file that two things share stays as it is. A thing that is taken away leaves its file behind, because another thing may show it. The first thing is the project's own model and cannot be taken away.
+The tool `change_thing` gives a whole thing a colour, a finish or a name, or takes it away, and the person does the same in the parts panel, where the things are listed once there are two. It writes to the scene and to no file, so a file that two things share stays as it is. A thing that is taken away leaves its file behind, because another thing may show it. The first thing can be taken away since D263.
 
 ## D143: What stands in the room stays where it is
 
@@ -180,10 +180,76 @@ A picture that an agent took keeps the version, the side it was taken from and t
 
 An idea is what the design calls an alternative. A step that an agent made is titled with the words of the message it was made for, because those are what the person remembers.
 
-## D149: While the assistant works, the screen stays with the idea it works in
+## D149: The assistant goes through the history with a tool
 
-The design lets the person turn to another idea while an agent goes on in the one its message was said in. `ModelDocument` is one page of the scene, for the screen and for every agent of the project, so turning the screen would turn the agents too. Until agents have a page of their own the panel says so, and looking, going to another idea, starting one and using one wait until the work is over or stopped. Undo, Redo and everything done by hand go on as before.
+Until D260 the screen had to stay with the idea that the assistant worked in.
 
-The assistant turns the screen itself, with the tool `history`: it lists the steps and ideas, goes back to a step, starts an idea, goes to one, uses one and puts one away. What it does next lands in the idea it went to, which is the one the person sees. Several agents at once do not get the tool, because one of them would take the others along. In a conflict the assistant is told to ask, since only the person may use an idea over what they changed themselves.
+With the tool `history` the assistant lists the steps and ideas, goes back to a step, starts an idea, goes to one, uses one and puts one away. What it does next lands in the idea it went to. The screen goes along while it shows what the assistant works in, and stays where it is once the person has turned to something else. Several agents at once do not get the tool, because one of them would take the others along. In a conflict the assistant is told to ask, since only the person may use an idea over what they changed themselves.
 
 What another device made lands in the main idea, whatever is in front, because the project's files and the versions that are sent (`libs/git-engine`) are those of the main one. It is one step, which Undo takes back. The folder `.scene` is in no version: every device keeps its own steps and ideas, and things that stand beside the first one, so far, stay on the device they were placed on.
+
+## D260: Each agent works in one idea, whatever is on the screen
+
+A request is about the model that the person sees when they make it, and its work goes on in that idea to the end. So an agent reads and writes a page of its own idea (`ModelPage`), as it is recorded, and the person can look at any version, turn to another idea or start one meanwhile. An agent that is started works where the one that started it works at that moment. Two agents can so change the same line, each in its own idea.
+
+What an agent goes by is one reading of that page from beginning to end: the texts, the values and the shapes of one version. What was measured belongs to that version, also when somebody changes the model while it is measured. Each landing is counted by itself, in the order of the scene, so "changed since you read it" is never guessed from what the screen shows.
+
+The scene knows each agent by a name of its own, and one that was started may change its own idea only (`SceneKeeper.seat`). When its work ends it loses that right too, so nothing it asked for before lands afterwards. The assistant keeps the right to all of them, because the person asks it to start, use and put away ideas.
+
+The panel of the history says who is at work in which idea. It no longer locks anything.
+
+## D261: Work goes on where the idea went
+
+The person can use an idea or put it away while an agent works in it. The work then goes on in the idea that took it in, or else in the one it was started from, and further up while that one has ended too. `goes_on_in` finds it, and `work_goes_on_in_a_view_that_is_open` proves that it is always one that is open. The agent has seen nothing of it, so its next change is refused and it reads the model first. A change is never carried over by itself.
+
+An agent whose change meets the person's hand waits for up to 20 seconds until the hand lifts, and then asks again with the same change. Only after that is it told of it.
+
+## D262: A message keeps the version and the idea it was about
+
+An answer keeps the version after its work, and what the person says keeps the one before it. Both keep their idea. "Show the model as it was" is in the long hold of either, also in a thread, and turns the screen to that idea first while it is open, so that the person can go back or start from there. It is not offered when the scene does not have the version: a conversation can come from another device, or from a copy, without the history it was held over (`SceneHost::missing`).
+
+## D263: When the first thing is taken away, the next one takes its place
+
+A project starts with a file, and the first thing shows that file. So taking it away is one change: the project starts with the file of the thing that is listed next, that thing's name, place, finish and values become those of the first, and its own entry goes. Nothing moves and nothing is built again, because shapes are named by what they are made from. `SceneHost::without_first` works the change out and `moves_up` says where each part of it goes, which is proved to give each a place of its own. The last thing cannot be taken away. After that the first thing goes by a name of its own, and no longer by the project's.
+
+## D264: Each thing has its own sizes, and the person adds things by hand
+
+A thing's values belong to it and not to its file, so two vases from one file can have two sizes. The list of the things opens each to its sliders, and `change_thing` sets the same for the assistant.
+
+"Add" in the parts panel puts in another one like a thing that is there, a file of the project, or the model that another project starts with. The files of another project are copied: one file under the project's name, and several into a folder of that name, because they name each other by path. Other things that stand in that project's scene do not come along. The new thing stands right of the last one, and on another side when there is no room.
+
+A thing whose file has a mistake keeps its last shape. Beside others it is drawn nearly grey and its row says that it shows an older shape, because the words about the mistake alone do not show which one is meant. One thing alone keeps its colours: the card over the bar already speaks of it.
+
+## D265: Ideas are compared side by side, to one scale, and one is kept
+
+Going from one idea to another shows one at a time, and a difference of a few millimetres is not remembered from one screen to the next. Compare, beside the heading of the ideas once two or more are open, puts the main model and every open idea on one page. All are framed by the box around all of them, so what looks larger is larger, and one finger turns them together. Nothing can be picked or worked there: the page is for looking and choosing.
+
+Keep takes one idea in where it was started, and puts the others away that were on the page. Those that the kept idea goes into stay, and so does an idea that was started meanwhile, because the person has not seen it. Keeping the main one only puts the others away. If the idea and what it goes into changed at the same place, nothing is done before the person has been told what, and one Undo brings theirs back. Ideas that are put away stay in the history.
+
+`compare_tiles` shares out the window: every model is as large as it can be with all in sight, and from the point where that is too small to see anything the page scrolls. `passed_over` says which ideas are put away. Both are in `compare.rs`, and the proofs say that no tile is ever smaller than can be read, that no other arrangement shows the models larger, that nothing unseen is put away, and that what is left of what was seen is one line from the main model to the kept one.
+
+The assistant opens the page with the tool `show`, and waits for the person to choose. While somebody works in one of them nothing can be kept, because that work would be lost or go on somewhere else.
+
+## D310: A picture has a place of its own, which the next one can start from
+
+An agent could look from ten named sides only. To see the hinge of a lid from a little higher it had to take what a side happened to show. Now the place of a camera is numbers: where it looks, from which side, how wide, where the model is cut open and what the rest is faded for. `look_at_model` still begins with a named side, a part or a whole thing. From there the agent gives the number of an earlier picture and says only what is to change: turn, come closer, look at a point, move the cut. It never works out where a camera stands.
+
+The half that a cut takes away is always the one before the camera, or the cut would not be seen. `aim_side` says which that is, and an ask to cut along the line of sight is refused with words. Angles are whole hundredths of a degree, so the same picture can be taken again. `aim_sight` works out the whole place from what an agent asked for. Proved: it is always a place that there is, a cut is the one that was asked for, and an ask that changes nothing gives the same picture (`core/src/protocol/aim.rs`).
+
+Every picture is one line in the file `captures` of the scene: its number, its version, its place, what was asked for, by whom, and the hash of the picture. Lines are only added. A picture that could not be written down is shown without a number.
+
+An agent waits for a picture a minute at most. After that it is told what is still being built and can do something else; what is built stays.
+
+## D311: A value that an agent sets goes by the files it was read from
+
+An agent sees a slider with its value and its ends. While nobody has set it, all of that comes from the model's text. So when somebody else has changed that text, the value the agent chose may mean something else, and the change is refused and the model shown again. Each control says which files it was read from (`Parameter::read_from`): the model's own, and in an assembly every file that says something of the part or the joint. A value that was set before goes by itself and by the choices of variants, as it did, so an edit to the text does not stop it.
+
+## D312: The scene is written into the project as USD, and never read from there
+
+Where things stand, their finishes and their sizes are in the scene's log, which only this app reads. A project with several things, or with one that was moved or painted, therefore has `.tau/scene/scene.usda` too: a prim for each thing, with the project's own file as its payload. A thing that is an assembly gets a small layer of its own over its file with its values in it, because a value from outside would not reach a part that is there twice. Pixar's library opens it. It cannot draw the parts, whose model files only we can read; the export has those as shapes.
+
+It is written after each save. A mistake in a file leaves the last one there, and the save counts all the same. Versions in Git do not hold it yet.
+
+## D313: A trial reads a version's parts from one camera
+
+To try how a scene falls or moves, whoever computes it needs every part with its shape, its place and its name in the USD stage. All of that has to be of one version, while the person goes on. So `SceneHost::trial_parts` answers for a camera that was opened with `open_picture`, in the order of its drawing, and `Motion.swift` can move the same parts on the screen without changing the scene. It answers only once everything is built and nothing lacks a shape, because a trial without one of the things would look right and be wrong. `live_layer` of the same version writes the stage in which the prims are found. Nothing here writes into the scene: what the person keeps of a trial is an ordinary change of places and values.

@@ -1,0 +1,234 @@
+//! How parts move on each other: hinges, slides, balls, motors, gears, loops, screws and clips (M1 to M8).
+
+use rev_zero_core::world::{Drive, World};
+
+use crate::run::{Example, Outcome, Report, Run, Vector, length, less};
+
+pub const EXAMPLES: &[Example] = &[
+    Example { id: "M1", folder: "drawer-box", entry: "drawer-box.usda", fails: None, measure: stops },
+    Example { id: "M2", folder: "ball-head", entry: "ball-head.usda", fails: None, measure: leans },
+    Example { id: "M3", folder: "soft-lid", entry: "soft-lid.usda", fails: None, measure: closes },
+    Example { id: "M4", folder: "cup-lift", entry: "cup-lift.usda", fails: None, measure: lifts },
+    Example { id: "M5", folder: "gearbox", entry: "gearbox.usda", fails: None, measure: gears },
+    Example { id: "M6", folder: "scissor-lift", entry: "scissor-lift.usda", fails: None, measure: rises },
+    Example { id: "M7", folder: "screw-jack", entry: "screw-jack.usda", fails: None, measure: screws },
+    Example { id: "M8", folder: "breakaway-clip", entry: "breakaway-clip.usda", fails: None, measure: lets_go },
+];
+
+const UP: Vector = [0.0, 0.0, 1.0];
+
+fn gravity(world: &World) -> f64 {
+    length(world.gravity)
+}
+
+fn joint_named<'a>(world: &'a World, name: &str) -> Result<&'a rev_zero_core::world::Joint, String> {
+    let found = world.joints.iter().find(|joint| joint.name.ends_with(&format!("/{name}")));
+    found.ok_or_else(|| format!("there is no joint {name}"))
+}
+
+fn drive(world: &World, name: &str) -> Result<Drive, String> {
+    joint_named(world, name)?.drive.ok_or_else(|| format!("{name} has no drive"))
+}
+
+/// A lid and a drawer are pushed as far as they go, both ways. The limits are what the box is drawn for.
+fn stops(example: &Example, report: &mut Report) -> Outcome {
+    let mut run = example.run()?;
+    for (lid, drawer, angle, way) in [(-0.15, -3.0, -105.0, -0.075), (0.05, 3.0, 0.0, 0.0)] {
+        run.pull("Lift_lid", lid)?;
+        run.pull("Pull_drawer", drawer)?;
+        run.go(3.0)?;
+        report.near("angle of the lid, degrees", run.joint("Opening")?, angle, 1.0);
+        report.near("way of the drawer, mm", run.joint("Drawer_slide")? * 1e3, way * 1e3, 0.2);
+    }
+    // Past upright, it stays open by itself.
+    run.pull("Lift_lid", -0.15)?;
+    run.go(2.0)?;
+    run.pull("Lift_lid", 0.0)?;
+    run.go(2.0)?;
+    report.near("angle of the lid when let go, degrees", run.joint("Opening")?, -105.0, 1.0);
+    Ok(())
+}
+
+/// The stem has a radius of 5 mm, and meets a rim of 12 mm that is 9 mm above the ball's centre.
+fn leans(example: &Example, report: &mut Report) -> Outcome {
+    let reach = 12_f64.hypot(9.0);
+    let most = ((5.0 / reach).acos() - (9_f64 / 12.0).atan()).to_degrees();
+    for (toward, side) in [("the front", [0.0, -1.0]), ("the right", [1.0, 0.0]), ("a corner", [-0.6, 0.8])] {
+        // Gravity that leans pushes it to that side.
+        let mut run = example.run_with(&[], |world| {
+            let g = gravity(world);
+            world.gravity = [0.5 * g * side[0], 0.5 * g * side[1], -0.75_f64.sqrt() * g];
+        })?;
+        let head = run.body("Head")?;
+        let mut furthest: f64 = 0.0;
+        run.each(3.0, |run| {
+            furthest = furthest.max(run.lean(head, UP));
+            false
+        })?;
+        report.near(&format!("lean toward {toward}, degrees"), furthest, most, 1.0);
+    }
+    Ok(())
+}
+
+/// A lid that a damper slows has no speed to speak of, so the damper takes all of its weight but what dry friction holds.
+/// The time to close is the sum of damping / (torque of the weight - friction) over the angle.
+fn closes(example: &Example, report: &mut Report) -> Outcome {
+    let mut run = example.run()?;
+    let lid = run.body("Lid")?;
+    let hinge = joint_named(&run.world, "Lid_hinge")?.clone();
+    let damping = drive(&run.world, "Lid_hinge")?.damping;
+    let arm = less(run.at(lid), hinge.at);
+    let radius = arm[1].hypot(arm[2]);
+    let weight = run.mass(lid) * gravity(&run.world) * radius;
+    // How steep the way from the hinge to the centre of mass is, now and when the lid is closed.
+    let (start, open) = (arm[2].atan2(-arm[1]), -hinge.position);
+    const PARTS: u32 = 10_000;
+    let step = open / f64::from(PARTS);
+    let time: f64 =
+        (0..PARTS).map(|i| step * damping / (weight * (start - (f64::from(i) + 0.5) * step).cos() - hinge.friction)).sum();
+    let closed = run.each(4.0 * time, |run| run.joint("Lid_hinge").is_ok_and(|angle| angle > -0.5))?;
+    report.within("time to close, s", if closed { run.time() } else { f64::NAN }, time, 0.1);
+
+    let holds = (hinge.friction / weight).acos().to_degrees() - (start - open).to_degrees();
+    for (angle, stays) in [(holds + 2.0, true), (holds - 2.0, false)] {
+        let mut run = example.run_with(&[("Lid_hinge.position", -angle)], |_| {})?;
+        run.go(5.0)?;
+        let gone = run.joint("Lid_hinge")? + angle;
+        report.holds(&format!("let go at {angle:.1} degrees, it {}: went {gone:.2}", if stays { "stays" } else { "falls" }), (gone < 0.5) == stays);
+    }
+    Ok(())
+}
+
+/// At rest, a motor carries every weight beyond it times how far out it is.
+fn lifts(example: &Example, report: &mut Report) -> Outcome {
+    let mut run = example.run()?;
+    let shoulder = joint_named(&run.world, "Shoulder")?.clone();
+    let motor = drive(&run.world, "Shoulder")?;
+    let cup = run.body("Cup")?;
+    let start = run.at(cup);
+    run.go(10.0)?;
+    let torque = motor.stiffness * (motor.target - run.joint("Shoulder")?.to_radians());
+    let mut expected = 0.0;
+    for name in ["Arm", "Hand", "Finger", "Other_finger", "Cup"] {
+        let body = run.body(name)?;
+        expected -= run.mass(body) * gravity(&run.world) * (run.at(body)[0] - shoulder.at[0]);
+    }
+    report.within("torque at the shoulder, N m", torque, expected, 0.05);
+    let raised = (run.at(cup)[2] - start[2]) * 1e3;
+    // The arm is 160 mm long and goes from 20 degrees below level to 25 above it.
+    report.near("the cup went up by, mm", raised, 160.0 * (20_f64.to_radians().sin() + 25_f64.to_radians().sin()), 5.0);
+    report.near("lean of the cup, degrees", run.lean(cup, UP), 0.0, 2.0);
+    Ok(())
+}
+
+/// 14 teeth turn 28, the other way.
+fn gears(example: &Example, report: &mut Report) -> Outcome {
+    // The housing is an exact model, whose kernel is not here. It only holds the wheels, so a plate does as well.
+    let plate = |files: &mut std::collections::BTreeMap<String, Vec<u8>>| {
+        files.insert("housing.scad".to_owned(), b"translate([-60, -35, 0]) cube([120, 70, 5]);".to_vec());
+        if let Some(text) = files.get_mut("gearbox.usda") {
+            let changed = String::from_utf8_lossy(text).replace("@./housing.ts@", "@./housing.scad@");
+            *text = changed.into_bytes();
+        }
+    };
+    let mut run = example.run_of(plate, &[], |_| {})?;
+    let still = run.world.clone();
+    run.pull("Turn_crank", 2e-5)?;
+    run.each(10.0, |run| run.joint("Crank").is_ok_and(|angle| angle > 350.0))?;
+    let (crank, output) = (run.joint("Crank")?, run.joint("Output")?);
+    report.near("the small wheel turned, degrees", crank, 350.0, 5.0);
+    report.within("turns of the big wheel for one of the small", output / crank, -14.0 / 28.0, 0.01);
+
+    // How hard the big wheel is held when neither wins.
+    let hand = 0.05;
+    let (mut low, mut high) = (0.0, 0.2);
+    for _ in 0..12 {
+        let load = (low + high) / 2.0;
+        let mut run = Run::of(still.clone())?;
+        run.pull("Turn_crank", hand)?;
+        run.pull("Load", load)?;
+        run.go(0.02)?;
+        if run.joint("Crank")? > 0.0 { low = load } else { high = load }
+    }
+    report.within("torque of the big wheel for one of the small", (low + high) / 2.0 / hand, 28.0 / 14.0, 0.05);
+    Ok(())
+}
+
+/// Virtual work: what the cable gives over a short way is what the weights gain in height. With a flat arm of length L at
+/// an angle, the rollers are L cos away and each storey is L sin high.
+fn rises(example: &Example, report: &mut Report) -> Outcome {
+    for angle in [15.0, 25.0, 40.0] {
+        let mut run = example.run_with(&[("Raise.position", angle)], |_| {})?;
+        let g = gravity(&run.world);
+        let of = |name: &str| run.body(name).map(|body| run.mass(body) * g);
+        // Weights by how many storeys each is up.
+        let storeys = (of("Lower")? + of("Lower_cross")?) / 2.0 + (of("Upper")? + of("Upper_cross")?) * 1.5
+            + (of("Platform")? + of("Weight")?) * 2.0;
+        let expected = storeys / f64::to_radians(angle).tan();
+        // A hand that pulls until the lift stands where it should.
+        let (platform, mut pull, mut before) = (run.body("Platform")?, expected / 2.0, angle);
+        run.each(8.0, |run| {
+            let now = run.joint("Raise").unwrap_or(f64::NAN);
+            let speed = (now - before) / run.world.step;
+            before = now;
+            pull += 60.0 * (angle - now) * run.world.step;
+            run.pull("Winch", (pull + 40.0 * (angle - now) - 5.0 * speed).clamp(0.0, 400.0)).is_err()
+        })?;
+        // Its pin is 16 mm above the ground when the lift is flat.
+        let pin = run.point(platform, run.world.bodies[platform].place.at)[2] - 0.016;
+        report.near(&format!("height at {angle} degrees, mm"), pin * 1e3, 360.0 * f64::to_radians(angle).sin(), 1.0);
+        report.near("lean of the platform, degrees", run.lean(platform, UP), 0.0, 0.5);
+        report.within("force of the cable, N", run.tendon("Cable")?.1, expected, 0.05);
+    }
+    Ok(())
+}
+
+/// One turn is one step of the thread, 4 mm, whatever the load.
+fn screws(example: &Example, report: &mut Report) -> Outcome {
+    let mut run = example.run()?;
+    let thread = joint_named(&run.world, "Turn")?.friction;
+    let load = run.body("Load")?;
+    let weight = (run.mass(load) + run.mass(run.body("Screw")?)) * gravity(&run.world);
+    // Let go, it stays: friction holds more than the load's torque.
+    run.go(1.0)?;
+    report.near("way down when let go, mm", run.joint("Lift")? * 1e3, 0.0, 0.05);
+    let start = (run.joint("Turn")?, run.at(load)[2]);
+    let needed = weight * 0.004 / std::f64::consts::TAU + thread;
+    let (mut least, mut most) = (0.0, 2.0 * needed);
+    for _ in 0..10 {
+        let torque = (least + most) / 2.0;
+        let mut run = Run::of(run.world.clone())?;
+        run.pull("Handle", torque)?;
+        run.go(0.5)?;
+        if run.joint("Turn")? > 1.0 { most = torque } else { least = torque }
+    }
+    report.within("torque to raise it, N m", (least + most) / 2.0, needed, 0.05);
+    run.pull("Handle", needed * 1.05)?;
+    run.each(20.0, |run| run.joint("Turn").is_ok_and(|angle| angle > 3.0 * 360.0))?;
+    let turns = (run.joint("Turn")? - start.0) / 360.0;
+    report.near("turns of the nut", turns, 3.0, 0.05);
+    report.within("lift for each turn, mm", (run.at(load)[2] - start.1) * 1e3 / turns, 4.0, 0.01);
+    Ok(())
+}
+
+/// The cord pulls harder and harder. With the weight of the keys, that is what the clip feels.
+fn lets_go(example: &Example, report: &mut Report) -> Outcome {
+    let mut run = example.run()?;
+    let keys = run.body("Keys")?;
+    let holds = |run: &Run| run.tie("Clip").ok().flatten().is_some();
+    let weight = run.mass(keys) * gravity(&run.world);
+    let start = run.at(keys);
+    run.go(1.0)?;
+    report.within("force in the clip with only the keys, N", run.tie("Clip")?.map_or(f64::NAN, |strain| strain.force), weight, 0.05);
+    let mut pull = 0.0;
+    run.each(40.0, |run| {
+        pull += 1.0 * run.world.step;
+        let _ = run.pull("Pull", pull);
+        !holds(run)
+    })?;
+    report.within("force when it lets go, N", pull + weight, 25.0, 0.05);
+    run.pull("Pull", 0.0)?;
+    run.go(1.0)?;
+    report.holds("the keys fell", start[2] - run.at(keys)[2] > 0.02);
+    Ok(())
+}

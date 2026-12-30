@@ -4,15 +4,27 @@ import SwiftUI
 /// The sizes and choices the model offers, in its own groups.
 struct ParametersPanel: View {
     let document: ModelDocument
+    @Environment(\.isPanelBeside) private var isPanelBeside
 
     var body: some View {
         List { // NATIVE
             ForEach(groups, id: \.name) { group in
+                #if os(macOS)
+                // A heading of the system's stands on a field of its own here, as high as a row, over the first group.
+                if !group.name.isEmpty { Text(group.name).styled(.detail).padding(.top, 8).listRowSeparator(.hidden).accessibilityAddTraits(.isHeader) }
+                ForEach(group.parameters, id: \.name) { ParameterRow(document: document, parameter: $0) }
+                #else
                 Section(group.name) {
                     ForEach(group.parameters, id: \.name) { ParameterRow(document: document, parameter: $0) }
                 }
+                #endif
             }
         }
+        #if os(macOS)
+        .listStyle(.plain)
+        #endif
+        // Beside the model it lies on the same paper as the head above it. A list has a grey of the system's.
+        .scrollContentBackground(isPanelBeside ? .hidden : .automatic)
         .overlay {
             if document.parameters.isEmpty {
                 ContentUnavailableView("No parameters yet", systemImage: "slider.horizontal.3", description: Text("Ask for a size you want to change."))
@@ -40,14 +52,14 @@ struct ParameterRow: View {
 
     var body: some View {
         ValueControl(
-            title: Naming.parameter(parameter.name), detail: parameter.summary, control: parameter.control,
+            title: parameterTitle(name: parameter.name), detail: parameter.summary, control: parameter.control,
             literal: document.literal(of: parameter), original: parameter.literal,
             set: { document.set(parameter, to: $0, gesture: "parameter \(parameter.name)") }, end: document.endGesture
         )
         .swipeActions(edge: .trailing) {
             if document.isChanged(parameter) { Button("Reset", systemImage: "arrow.counterclockwise") { document.reset(parameter) } }
         }
-        .contextMenu {
+        .holdMenu {
             if document.isChanged(parameter) {
                 Button("Reset to \(parameter.literal)", systemImage: "arrow.counterclockwise") { document.reset(parameter) }
             }
@@ -72,6 +84,7 @@ struct ValueControl: View {
             row
             if let detail, !detail.isEmpty { Text(detail).styled(.detail) }
         }
+        .systemWords(on: .page)
         .padding(.vertical, 4)
     }
 
@@ -88,7 +101,7 @@ struct ValueControl: View {
             }
         case .text:
             LabeledContent(title) {
-                TextField(title, text: Binding(get: { Literal.text(literal) ?? literal }, set: { set(Literal.quoted($0)) }))
+                TextField(title, text: Binding(get: { literalText(literal: literal) ?? literal }, set: { set(writtenText(text: $0)) }))
                     .multilineTextAlignment(.trailing)
                     .focused($isTyping)
                     .onSubmit(end)
@@ -102,24 +115,24 @@ struct ValueControl: View {
                     }
             }
         case .slider(let min, let max, let step):
-            NumberRow(title: title, value: Literal.number(literal) ?? min, range: min...Swift.max(max, min + 0.001), step: step, set: { set(Literal.format($0)) }, end: end)
+            NumberRow(title: title, value: literalNumber(literal: literal) ?? min, range: min...Swift.max(max, min + 0.001), step: step, set: { set(writtenNumber(number: $0)) }, end: end)
         case .number: number(title: title, literal: literal, original: original) { set($0) }
         case .vector: vector
         }
     }
 
     @ViewBuilder private var vector: some View {
-        if let values = Literal.vector(literal), let originals = Literal.vector(original), values.count == originals.count {
+        if let values = literalNumbers(literal: literal), let originals = literalNumbers(literal: original), values.count == originals.count {
             VStack(alignment: .leading, spacing: 8) {
                 Text(title)
                 ForEach(values.indices, id: \.self) { index in
                     number(
                         title: values.count <= 3 ? ["Width", "Depth", "Height"][index] : "\(index + 1)",
-                        literal: Literal.format(values[index]), original: Literal.format(originals[index])
+                        literal: writtenNumber(number: values[index]), original: writtenNumber(number: originals[index])
                     ) { changed in
                         var next = values
-                        next[index] = Literal.number(changed) ?? values[index]
-                        set(Literal.format(next))
+                        next[index] = literalNumber(literal: changed) ?? values[index]
+                        set(writtenNumbers(numbers: next))
                     }
                 }
             }
@@ -129,10 +142,10 @@ struct ValueControl: View {
     }
 
     @ViewBuilder private func number(title: String, literal: String, original: String, set: @escaping (String) -> Void) -> some View {
-        if let value = Literal.number(literal) {
+        if let value = literalNumber(literal: literal) {
             NumberRow(
-                title: title, value: value, range: Self.range(around: Literal.number(original) ?? value, holding: value), step: nil,
-                set: { set(Literal.format($0)) }, end: end
+                title: title, value: value, range: Self.range(around: literalNumber(literal: original) ?? value, holding: value), step: nil,
+                set: { set(writtenNumber(number: $0)) }, end: end
             )
         } else {
             LabeledContent(title, value: "Set by the model")
@@ -190,6 +203,8 @@ struct NumberRow: View {
                 held = isEditing ? self.range : nil
                 if !isEditing { end() }
             }
+            // A Mac writes it beside the slider, where the row has it already.
+            .labelsHidden()
             // The system would say how far along it is, in percent.
             .accessibilityValue(value.formatted(.number.precision(.fractionLength(0...3))))
         }

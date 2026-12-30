@@ -13,9 +13,9 @@ fn yes_and_no_hold_for_every_value_within_reach() {
     let side = any_side();
     kani::assume(truth >= least && truth <= most);
     match within(least, most, side, limit) {
-        Met::Yes => assert!(if side == LimitSide::Below { truth <= limit } else { truth >= limit }),
-        Met::No => assert!(if side == LimitSide::Below { truth > limit } else { truth < limit }),
-        Met::TooClose => {}
+        StudyMet::Yes => assert!(if side == LimitSide::Below { truth <= limit } else { truth >= limit }),
+        StudyMet::No => assert!(if side == LimitSide::Below { truth > limit } else { truth < limit }),
+        StudyMet::TooClose => {}
     }
 }
 
@@ -32,5 +32,5 @@ fn a_value_is_within_its_own_reach() {
 /// When nobody knows how far off it is, nothing is claimed.
 #[kani::proof]
 fn nothing_is_claimed_without_knowing_the_error() {
-    assert!(met(kani::any(), None, any_side(), kani::any()) == Met::TooClose);
+    assert!(met(kani::any(), None, any_side(), kani::any()) == StudyMet::TooClose);
 }

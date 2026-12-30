@@ -244,8 +244,8 @@ struct MessagesList: View {
                             }
                         }
                         .styled(.words)
-                        .contextMenu { // NATIVE
-                            if !item.text.isEmpty { Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = item.text.withoutSessionLinks } }
+                        .holdMenu {
+                            if !item.text.isEmpty { Button("Copy", systemImage: "doc.on.doc") { Host.copy(item.text.withoutSessionLinks) } }
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -353,6 +353,7 @@ struct PassedList: View {
                     .lineLimit(1)
                     Spacer(minLength: 0)
                 }
+                .systemWords(on: .page)
                 .frame(minHeight: Theme.target)
                 .contentShape(.rect)
             }
@@ -369,6 +370,10 @@ extension View {
     func opensSessions(of team: Team?, in app: AppModel) -> some View {
         environment(\.sessions, team)
             .environment(\.openURL, OpenURLAction { link in // NATIVE
+                if let name = link.report, let document = app.document {
+                    app.showReports(of: document.id, at: name)
+                    return .handled
+                }
                 guard let id = link.session else { return .systemAction }
                 if id == 0 || team?.session(numbered: id) != nil { app.open(number: id) }
                 return .handled

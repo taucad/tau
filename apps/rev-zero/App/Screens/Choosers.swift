@@ -2,7 +2,7 @@ import RevZeroCore
 import SwiftUI
 
 /// Something the composer can open a list of.
-enum Chooser { case model, design, kernel, team, context }
+enum Chooser { case model, design, kernel, team }
 
 /// Whom a model is chosen for: every project, one project, or one thread in it.
 struct ModelScope {
@@ -77,7 +77,7 @@ struct ModelChooser: View {
                         .listRowInsets(EdgeInsets())
                     } footer: {
                         // Offline since the app was installed.
-                        if app.models.models.isEmpty { Text("Tau’s models appear when you are online.") }
+                        if app.models.models.isEmpty { Text("Tau’s models appear when you are online.").footnote() }
                     }
                 }
                 ModelRows(scope: scope, models: scope.models.filter { $0.recommended == true || $0.id == inUse }, done: done)
@@ -90,16 +90,17 @@ struct ModelChooser: View {
                                 if scope.effort == app.models.usualEffort(app.content.pack) { Badge("Recommended") }
                                 Text(scope.effort.title).styled(.words, .back)
                             }
+                            .systemWords(on: .page)
                         }
                     }
                 }
                 if !others.isEmpty {
-                    Section { NavigationLink("More models", value: Page.more) }
+                    Section { NavigationLink("More models", value: Page.more).systemWords(on: .page) }
                 }
-                if recipient == nil { DeviceModelGroup(project: project, done: done) { path.append(.device($0)) } }
+                if recipient == nil { DeviceModelGroup(project: project, done: done, open: showDevice) }
             }
-            .choices(recipient.map { "Model in this \($0.team.word.one)" } ?? (project == nil ? "Select model" : "Model in this project"))
-            .closes(done)
+            .choices(recipient.map { "Model in this \($0.team.word.one)" } ?? (project == nil ? "Select model" : "Model in this project"), isFirst: true)
+            .modifier(LeavesSheet(done: done))
             .navigationDestination(for: Page.self) { page in
                 switch page {
                 case .effort: EffortChooser(scope: scope)
@@ -112,6 +113,21 @@ struct ModelChooser: View {
             await app.models.refresh()
             await app.deviceModels.refresh()
         }
+        #if os(macOS)
+        .frame(minWidth: 380, minHeight: 420)
+        #endif
+    }
+
+    /// About a model on this device.
+    private func showDevice(_ id: String) {
+        #if os(macOS)
+        // Its page is in the window of the settings already.
+        done()
+        app.settingsPage = .models
+        app.showsSettings = true
+        #else
+        path.append(.device(id))
+        #endif
     }
 
     private var scope: ModelScope { ModelScope(app: app, project: project, recipient: recipient) }
@@ -133,7 +149,7 @@ private struct ModelRows: View {
 
     var body: some View {
         ForEach(makers(first: scope.inUse), id: \.self) { maker in
-            Section(maker) {
+            Section {
                 ForEach(models.filter { $0.provider.name == maker }) { model in
                     let pause = app.content.pack.pause(of: model.id)
                     ChoiceRow(title: model.name, detail: pause?.reason ?? model.line, isOn: scope.isOwn && model.id == scope.choice, isPaused: pause != nil) {
@@ -142,6 +158,8 @@ private struct ModelRows: View {
                     }
                     .listRowInsets(EdgeInsets())
                 }
+            } header: {
+                Text(maker).systemWords(on: .page, as: .detail)
             }
         }
     }
@@ -182,13 +200,14 @@ private struct EffortChooser: View {
                             Spacer()
                             if level == scope.effort { Image(systemName: "checkmark").styled(.action) }
                         }
+                        .systemWords(on: .page)
                         .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(level == scope.effort ? .isSelected : [])
                 }
             } footer: {
-                Text("Higher effort means more thorough answers, but takes longer and uses your limits faster." + (isAutomatic ? " Until you pick another level, Auto asks for less when the work is quick." : ""))
+                Text("Higher effort means more thorough answers, but takes longer and uses your limits faster." + (isAutomatic ? " Until you pick another level, Auto asks for less when the work is quick." : "")).footnote()
             }
         }
         .choices("Effort")
@@ -217,64 +236,21 @@ private struct Badge: View {
 }
 
 private extension View {
-    /// A page of choices in a sheet.
-    func choices(_ title: String) -> some View {
+    /// A page of choices in a sheet or a card. `isFirst` is whether there is none before it.
+    func choices(_ title: String, isFirst: Bool = false) -> some View {
         scrollContentBackground(.hidden)
             .background(Theme.canvas)
-            .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
+            .titled(title, isFirst: isFirst)
     }
 }
 
-/// What can go with a request, on an iPad. A phone has it in a menu.
-struct ContextSheet: View {
-    let canAdd: Bool
-    let pick: (AgentBar.Source) -> Void
+/// On a Mac a click beside a card is enough, and a button would stand in the bar of the window.
+private struct LeavesSheet: ViewModifier {
     let done: () -> Void
-    @Environment(AppModel.self) private var app
+    @Environment(\.isCard) private var isCard
 
-    var body: some View {
-        NavigationStack {
-            List { // NATIVE
-                Section {
-                    // In the room the camera is already at work, and what it sees is the picture.
-                    if app.roomPicture != nil {
-                        row("What you see now", "camera.viewfinder", .room)
-                    } else if CameraPicker.isAvailable, !app.isInRoom {
-                        row("Camera", "camera", .camera)
-                    }
-                    row("Photos", "photo", .photos)
-                    row("Add files", "doc.badge.plus", .files)
-                }
-                .disabled(!canAdd)
-                Section {
-                    NavigationLink {
-                        List { DesignRows(done: done) }.choices("Design for")
-                    } label: {
-                        LabeledContent { Text(app.design.title) } label: { Label("Design for", systemImage: app.design.symbol) }
-                    }
-                    NavigationLink {
-                        List { KernelRows(done: done) }.choices("Kernel for new models")
-                    } label: {
-                        LabeledContent { Text(app.kernel.title) } label: { Label("Kernel", systemImage: app.kernel.symbol) }
-                    }
-                    NavigationLink {
-                        TeamPage(choice: Binding(get: { app.team }, set: { app.team = $0 }), done: done)
-                    } label: {
-                        LabeledContent { Text(app.team.title) } label: { Label { Text("Team") } icon: { Image(app.team.picture) } }
-                    }
-                }
-            }
-            .choices("Add context")
-            .closes(done)
-        }
-    }
-
-    private func row(_ title: String, _ symbol: String, _ source: AgentBar.Source) -> some View {
-        Button { pick(source) } label: {
-            Label(title, systemImage: symbol).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
-        }
-        .buttonStyle(.plain)
+    func body(content: Content) -> some View {
+        if ThisDevice.isMac, isCard { content } else { content.closes(done) }
     }
 }
 
@@ -365,9 +341,9 @@ struct TeamPage: View {
 
     var body: some View {
         List { // NATIVE
-            Section { TeamRows(choice: $choice, done: done) } footer: { TeamNote() }
+            Section { TeamRows(choice: $choice, done: done) } footer: { TeamNote().footnote() }
         }
-        .choices("Team")
+        .page("Team")
     }
 }
 

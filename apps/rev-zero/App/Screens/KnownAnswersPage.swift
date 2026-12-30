@@ -1,5 +1,42 @@
 import SwiftUI
 
+/// `content/analyses.json`, which `core/examples/analyses` measures and writes, in the order in which it is shown.
+nonisolated struct KnownAnswers: Decodable, Sendable {
+    struct Group: Decodable, Identifiable, Sendable {
+        let name: String
+        let analyses: [KnownAnswer]
+        var id: String { name }
+    }
+
+    struct Missing: Decodable, Identifiable, Sendable {
+        let id: String
+        let name: String
+    }
+
+    let groups: [Group]
+    /// What Rev0 cannot do yet.
+    let waiting: [Missing]
+
+    static let shipped = Bundle.main.url(forResource: "analyses", withExtension: "json")
+        .flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONDecoder().decode(Self.self, from: $0) }
+    static var ready: [KnownAnswer] { shipped?.groups.flatMap(\.analyses) ?? [] }
+}
+
+/// A kind of analysis, and how near it comes to an answer that is known.
+nonisolated struct KnownAnswer: Decodable, Identifiable, Sendable {
+    let id: String
+    let name: String
+    /// The model that shows it.
+    let example: String?
+    /// Where the known answer is from.
+    let source: String
+    /// How far off it may be, as a share.
+    let band: Double
+    let measured: Double
+    let known: Double
+    let unit: String
+}
+
 /// Every kind of check that Rev0 has, and how near each comes to an answer that is known.
 struct KnownAnswersPage: View {
     @Environment(AppModel.self) private var app
@@ -8,12 +45,12 @@ struct KnownAnswersPage: View {
     var body: some View {
         NavigationStack {
             List { // NATIVE
-                ForEach(KnownAnswer.groups) { group in
-                    Section(group.name) { ForEach(group.answers, content: row) }
+                ForEach(KnownAnswers.shipped?.groups ?? []) { group in
+                    Section(group.name) { ForEach(group.analyses, content: row) }
                 }
-                if !KnownAnswer.waiting.isEmpty {
+                if let waiting = KnownAnswers.shipped?.waiting, !waiting.isEmpty {
                     Section("Not in Rev0 yet") {
-                        ForEach(KnownAnswer.waiting) { Text($0.name).styled(.name, .back).listRowBackground(Theme.card) }
+                        ForEach(waiting) { Text($0.name).styled(.name, .back).listRowBackground(Theme.card) }
                     }
                 }
             }
@@ -28,12 +65,14 @@ struct KnownAnswersPage: View {
     /// A tap opens the model that shows it.
     private func row(_ answer: KnownAnswer) -> some View {
         let example = answer.example.flatMap(Example.with(id:))
+        let digits = FloatingPointFormatStyle<Double>.number.precision(.significantDigits(4))
         return Button { if let example { open(example) } } label: {
             HStack(spacing: Theme.gap) {
                 KnownAnswerPicture(file: example?.picture)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(answer.name).styled(.name)
-                    if let comparison = answer.comparison { Text(comparison).monospacedDigit().styled(.detail) }
+                    Text("Worked out \(answer.measured.formatted(digits)) \(answer.unit), known \(answer.known.formatted(digits)) \(answer.unit)")
+                        .monospacedDigit().styled(.detail)
                     Text("May be \(answer.band.formatted(.percent)) off. \(answer.source)").styled(.detail)
                 }
                 // A button would centre the lines.

@@ -9,11 +9,12 @@ nonisolated struct Example: Identifiable, Hashable, Sendable {
     let symbol: String
     /// What it shows, in a few words.
     let detail: String
-    /// What somebody would call it who does not know its name. The decision model reads it (`ExampleOffer`).
-    let meaning: String
+    /// What somebody would call it who does not know its name. The decision model reads it (`ExampleOffer`). An experiment
+    /// has none: nobody asks for a ball at a pane of glass, and it is not offered (D340).
+    let meaning: String?
     let entry: String
 
-    init(_ id: String, _ name: String, _ symbol: String, _ detail: String, is meaning: String, entry: String) {
+    init(_ id: String, _ name: String, _ symbol: String, _ detail: String, is meaning: String? = nil, entry: String) {
         self.id = id
         self.name = name
         self.symbol = symbol
@@ -49,6 +50,8 @@ nonisolated struct Example: Identifiable, Hashable, Sendable {
         Group(name: "Exact shapes", detail: "True curves, fillets and bevels. They can be shared as STEP.", examples: [
             Example("dive-light", "Dive light", "flashlight.on.fill", "Machined, sealed and screwed, like a real one", is: "a torch to use under water", entry: "main.ts"),
             Example("control-box", "Control box", "powerplug", "Bent sheet metal, with its flat pattern", is: "a metal case for electronics", entry: "main.ts"),
+            Example("bike-stem", "Bike stem", "bicycle", "Milled from two blocks of aluminium", is: "the part that holds a bicycle's handlebar", entry: "main.ts"),
+            Example("keycaps", "Moon keycap", "moon", "Fine detail for a resin printer", is: "a key for a mechanical keyboard", entry: "main.ts"),
             Example("bearing-block", "Bearing block", "circle.circle", "Fillets, bevels and sunk holes", is: "a pillow block that holds a bearing", entry: "main.ts"),
             Example("duct", "Duct", "wind", "A loft from a rectangle to a circle, with an even wall", is: "an adapter from a square duct to a round pipe", entry: "main.ts"),
             Example("grab-handle", "Grab handle", "hand.raised", "A bar swept along a bent path", is: "a handle to hold on to", entry: "main.ts"),
@@ -89,6 +92,14 @@ nonisolated struct Example: Identifiable, Hashable, Sendable {
             Example("hand", "Hand", "hand.raised.fingers.spread", "Bones, and the 36 tendons that move them", is: "the bones and tendons of a human hand", entry: "hand.usda"),
             Example("elbow", "Elbow", "figure.strengthtraining.traditional", "Seven muscles that swell as they shorten", is: "the bones and muscles of a human arm at the elbow", entry: "elbow.usda"),
         ]),
+        Group(name: "Springs and cables", detail: "Press, pull and let go.", examples: [
+            Example("kitchen-scale", "Kitchen scale", "scalemass", "A spring under a pan, and a needle that follows", is: "a scale to weigh food", entry: "kitchen-scale.usda"),
+            Example("clothes-peg", "Clothes peg", "paperclip", "Two jaws that a wound spring shuts", is: "a peg for a washing line", entry: "clothes-peg.usda"),
+            Example("overstretched-spring", "Overstretched spring", "ruler", "Pulled too far, it stays longer", is: "a coil spring beside a ruler", entry: "overstretched-spring.usda"),
+            Example("block-and-tackle", "Block and tackle", "arrow.up.and.down", "Four strands share the load", is: "pulleys and a rope that lift a weight", entry: "block-and-tackle.usda"),
+            Example("rope-on-a-bollard", "Rope on a bollard", "sailboat", "One turn holds a boat with a light hand", is: "a boat tied to a mooring post", entry: "rope-on-a-bollard.usda"),
+            Example("catapult", "Catapult", "arrow.up.right", "A stretched cord throws a ball", is: "a catapult that throws a ball", entry: "catapult.usda"),
+        ]),
         Group(name: "Mechanisms", detail: "Hinges, motors, screws and linkages, with their real weights and forces.", examples: [
             Example("drawer-box", "Box with a drawer", "archivebox", "A lid that stops when it is open, and a drawer that does not fall out", is: "a wooden box with a lid and a drawer", entry: "drawer-box.usda"),
             Example("soft-lid", "Soft-closing chest", "shippingbox", "A damper lets the lid down slowly", is: "a chest whose lid closes softly", entry: "soft-lid.usda"),
@@ -97,6 +108,26 @@ nonisolated struct Example: Identifiable, Hashable, Sendable {
             Example("scissor-lift", "Scissor lift", "arrow.up.and.down", "A cable pulls, and crossed arms raise the platform", is: "a lifting platform on crossed arms", entry: "scissor-lift.usda"),
             Example("screw-jack", "Screw jack", "arrow.up.to.line", "One turn of the nut lifts it by 4 mm", is: "a jack that lifts with a screw", entry: "screw-jack.usda"),
             Example("breakaway-clip", "Breakaway clip", "link", "It lets go at 25 newtons", is: "a safety clip of a neck strap that lets go", entry: "breakaway-clip.usda"),
+        ]),
+        Group(name: "With gravity", detail: "They have weight, and rest, slide, roll and bounce as the real ones do.", examples: [
+            Example("phone-stand", "Phone on a stand", "iphone", "Held by nothing but its weight", entry: "phone-stand.usda"),
+            Example("roly-poly", "Roly-poly", "figure.roll", "Stands up again when it is pushed over", entry: "roly-poly.usda"),
+            Example("stone-arch", "Stone arch", "building.columns", "Eleven loose stones, without mortar", entry: "stone-arch.usda"),
+            Example("ramp", "Blocks on a ramp", "triangle.lefthalf.filled", "Nylon slides first, then oak, then rubber", entry: "ramp.usda"),
+            Example("ball-run", "Ball run", "circle.dotted.and.circle", "A steel ball that felt brings to rest", entry: "ball-run.usda"),
+            Example("bouncing-balls", "Bouncing balls", "basketball", "Rubber, oak and steel from the same height", entry: "bouncing-balls.usda"),
+            Example("ball-and-glass", "Ball at a pane", "square.split.2x1", "A spring shoots it at 12 metres a second", entry: "ball-and-glass.usda"),
+            Example("note-magnet", "Magnet and a note", "note.text", "It holds almost six kilograms", entry: "note-magnet.usda"),
+        ]),
+        Group(name: "Things that bend", detail: "Real materials that give way, spring back or stay bent.", examples: [
+            Example("phone-case", "Phone case", "iphone", "Two clips hold a phone", entry: "phone-case.usda"),
+            Example("sagging-shelf", "Sagging shelf", "books.vertical", "An oak board under 6 kg", entry: "sagging-shelf.usda"),
+            Example("pressed-sponge", "Pressed sponge", "square.stack.3d.down.right", "Soft foam under a steel plate", entry: "pressed-sponge.usda"),
+            Example("table-cloth", "Tablecloth", "table.furniture", "Cotton that falls over a table", entry: "table-cloth.usda"),
+            Example("cable-clip", "Cable in a clip", "cable.connector", "It bends under its own weight", entry: "cable-clip.usda"),
+            Example("thumb-in-clay", "Thumb in clay", "hand.point.down", "The dent stays", entry: "thumb-in-clay.usda"),
+            Example("crushed-can", "Crushed can", "arrow.down.to.line", "Thin metal that folds and stays folded", entry: "crushed-can.usda"),
+            Example("bent-metal", "Bent metal", "angle", "It springs back a little, and stays bent", entry: "bent-metal.usda"),
         ]),
     ]
 

@@ -10,7 +10,9 @@ use std::{
     time::Instant,
 };
 
-use rev_zero_analysis::{Answer, Case, Cpu, Film, Fill, Grid, Held, Load, Mesh, Physics, Prepared, Problem, Refusal, Runner, Stop, Values, Warmth, fill, grows, inside, join, solve, spread, warmth, within};
+mod parts;
+use parts::{Table, bar, blank, block, circle, clamp, grid, on, ring};
+use rev_zero_analysis::{Answer, Case, Cpu, Fill, Film, Grid, Held, Load, Physics, Prepared, Problem, Refusal, Runner, Stop, Values, Warmth, fill, grows, inside, join, rings, solve, spread, warmth, within};
 
 /// Counts what is in use, and the most that ever was.
 struct Counted;
@@ -39,82 +41,6 @@ const STEEL: (f64, f64) = (210e9, 0.3);
 /// By how much the hole raises the stress in this plate, which is twice as long as it is wide (`docs/analyses.md`).
 const HOLE: f64 = 3.156;
 
-/// A flat outline pulled up along z, with holes: every ring runs with the solid on its left.
-fn block(rings: &[Vec<[f64; 2]>], caps: &[[usize; 3]], height: f64) -> Mesh {
-    let flat: Vec<[f64; 2]> = rings.concat();
-    let n = flat.len() as u32;
-    let points = [0.0, height].iter().flat_map(|z| flat.iter().map(move |p| [p[0], p[1], *z])).collect();
-    let mut triangles = vec![];
-    let mut first = 0;
-    for ring in rings {
-        let len = ring.len() as u32;
-        for i in 0..len {
-            let (a, b) = (first + i, first + (i + 1) % len);
-            triangles.extend([[a, b, b + n], [a, b + n, a + n]]);
-        }
-        first += len;
-    }
-    for cap in caps {
-        let [a, b, c] = cap.map(|i| i as u32);
-        triangles.extend([[a, c, b], [a + n, b + n, c + n]]);
-    }
-    Mesh { points, triangles }
-}
-
-fn bar(x: f64, y: f64, z: f64) -> Mesh {
-    block(&[vec![[0.0, 0.0], [x, 0.0], [x, y], [0.0, y]]], &[[0, 1, 2], [0, 2, 3]], z)
-}
-
-/// Between an outer ring and an inner one with as many points, which starts at the same angle.
-fn ring(outer: Vec<[f64; 2]>, inner: Vec<[f64; 2]>, height: f64) -> Mesh {
-    let n = outer.len();
-    let caps: Vec<_> = (0..n).flat_map(|i| [[i, (i + 1) % n, 2 * n - 1 - (i + 1) % n], [i, 2 * n - 1 - (i + 1) % n, 2 * n - 1 - i]]).collect();
-    block(&[outer, inner.into_iter().rev().collect()], &caps, height)
-}
-
-fn circle(middle: [f64; 2], radius: f64, many: usize) -> Vec<[f64; 2]> {
-    (0..many).map(|i| 2.0 * PI * i as f64 / many as f64).map(|a| [middle[0] + radius * a.cos(), middle[1] + radius * a.sin()]).collect()
-}
-
-/// Triangles whose every corner is on some face.
-fn on(mesh: &Mesh, face: impl Fn([f64; 3]) -> bool) -> Vec<u32> {
-    let all = |t: &[u32; 3]| t.iter().all(|c| face(mesh.points[*c as usize]));
-    mesh.triangles.iter().enumerate().filter(|(_, t)| all(t)).map(|(i, _)| i as u32).collect()
-}
-
-fn grid(mesh: &Mesh, side: f64) -> Result<Grid, Refusal> {
-    let bound = |pick: fn(f64, f64) -> f64, from: f64| mesh.points.iter().fold([from; 3], |b, p| std::array::from_fn(|x| pick(b[x], p[x])));
-    Grid::round(bound(f64::min, f64::INFINITY), bound(f64::max, f64::NEG_INFINITY), side)
-}
-
-fn blank(grid: Grid, fill: Fill, physics: Physics, material: Values) -> Problem {
-    Problem { grid, fill, region: vec![], physics, material: vec![material], held: vec![], loads: vec![], film: vec![] }
-}
-
-/// Holds all three values of the nodes on a face.
-fn clamp(problem: &Problem, face: impl Fn([f64; 3]) -> bool) -> Vec<Held> {
-    let nodes = problem.nodes().into_iter().filter(|n| face(problem.grid.at(*n)));
-    nodes.flat_map(|node| (0..3).map(move |axis| Held { node, axis, value: 0.0 })).collect()
-}
-
-struct Table {
-    failed: bool,
-}
-
-impl Table {
-    fn row(&mut self, what: &str, got: f64, known: f64, unit: &str, band: f64) {
-        let off = got / known - 1.0;
-        let fine = off.abs() <= band;
-        self.failed |= !fine;
-        println!("{} {what:<62} {got:>11.5} {known:>11.5} {unit:<5} {:>+6.2}% of {:.1}%", if fine { ' ' } else { '!' }, 100.0 * off, 100.0 * band);
-    }
-
-    fn must(&mut self, what: &str, holds: bool) {
-        self.failed |= !holds;
-        println!("{} {what}", if holds { ' ' } else { '!' });
-    }
-}
-
 /// A steel bar of 100 x 10 x 10 mm, held at one end, with 100 N down at the other.
 fn bending(table: &mut Table, thick: u32) -> Result<(), Refusal> {
     let mesh = bar(0.1, 0.01, 0.01);
@@ -133,7 +59,35 @@ fn bending(table: &mut Table, thick: u32) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// The same bar lying askew to the grid, so that every cube on its surface is cut.
+/// Long thin parts of steel in cubes of 1 mm, held at one end and loaded at the other. Bending is nearly all they do, and the
+/// coarser grids are bad at it: before parts were also moved in lumps, the arms took 2,197 steps and the rod was refused.
+fn thin(table: &mut Table) -> Result<(), Refusal> {
+    for (what, cells, gap, thick) in [
+        ("bending a rod 75 times as long as thick", [300, 4, 4], None, 4.0),
+        ("bending a strap 3 cubes thick", [120, 16, 3], None, 3.0),
+        ("bending two arms with a gap of one cube", [120, 12, 7], Some(3), 3.0),
+    ] {
+        let grid = Grid { cells, side: 0.001, origin: [0.0; 3] };
+        let is_there = |c: &u32| gap.is_none_or(|gap| c % cells[0] < 8 || c / (cells[0] * cells[1]) != gap);
+        let cubes: Vec<u32> = (0..cells.iter().product()).filter(is_there).collect();
+        let mut p = blank(grid, Fill { full: vec![1.0; cubes.len()], cubes }, Physics::Solid, Values::stiff(STEEL.0, STEEL.1));
+        p.held = clamp(&p, |at| at[0] < 1e-9);
+        let long = f64::from(cells[0]) * 0.001;
+        let end: Vec<u32> = p.nodes().into_iter().filter(|n| grid.at(*n)[0] > long - 1e-9).collect();
+        p.loads = end.iter().map(|n| Load { node: *n, axis: 2, amount: -1.0 / end.len() as f64 }).collect();
+        let answer = solve(&p, None, 1e-6, &Cpu, &Stop::default())?;
+        let sinks = -end.iter().filter_map(|n| answer.at(*n)).map(|v| v[2]).sum::<f64>() / end.len() as f64;
+        // Two arms share the load, from where they begin on. Up to there the part is one, and as thick as the grid.
+        let stiff = |thick: f64| STEEL.0 * f64::from(cells[1]) * 0.001 * (thick * 0.001).powi(3) / 12.0;
+        let (arms, free) = if gap.is_some() { (2.0, long - 0.008) } else { (1.0, long) };
+        let known = free.powi(3) / (3.0 * arms * stiff(thick)) + (long.powi(3) - free.powi(3)) / (3.0 * stiff(f64::from(cells[2])));
+        table.row(&format!("{what}, {} steps", answer.steps), sinks * 1e3, known * 1e3, "mm", 0.03);
+        table.must("    in at most 45 steps", answer.steps <= 45);
+    }
+    Ok(())
+}
+
+/// The bar of [`bending`], lying askew to the grid, so that every cube on its surface is cut.
 fn askew(table: &mut Table, side: f64) -> Result<(), Refusal> {
     let (sin, cos) = 0.35f64.sin_cos();
     let turn = |p: [f64; 3]| [cos * p[0] - sin * p[2], p[1], sin * p[0] + cos * p[2]];
@@ -354,6 +308,12 @@ fn memory(table: &mut Table) -> Result<(), Refusal> {
             solve(&p, None, 1e-2, &Cpu, &Stop::default())?;
             let took = MOST.load(Ordering::Relaxed) - before;
             table.must(&format!("{what}, {physics:?}: {} bytes for each of {} nodes", took / p.nodes().len(), p.nodes().len()), took as u64 <= p.needs());
+            p.film.clear();
+            let before = NOW.load(Ordering::Relaxed);
+            MOST.store(before, Ordering::Relaxed);
+            rings(&p, &[1.0], &[], 4, 0.1, &Cpu, &Stop::default())?;
+            let took = MOST.load(Ordering::Relaxed) - before;
+            table.must(&format!("    its four lowest tones: {} bytes of {}", took / p.nodes().len(), p.needs_for_modes(4) as usize / p.nodes().len()), took as u64 <= p.needs_for_modes(4));
         }
         let budget = 20_000_000;
         let (grid, filled) = within(&mesh, Physics::Solid, budget, 0.0002)?;
@@ -391,11 +351,12 @@ fn refused(table: &mut Table) -> Result<(), Refusal> {
 }
 
 fn main() -> Result<(), Refusal> {
-    let mut table = Table { failed: false };
+    let mut table = Table::default();
     println!("  {:<62} {:>11} {:>11}", "what", "measured", "known");
     for thick in [1, 2, 4, 8] {
         bending(&mut table, thick)?;
     }
+    thin(&mut table)?;
     for side in [0.002, 0.001] {
         askew(&mut table, side)?;
     }

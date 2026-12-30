@@ -14,24 +14,13 @@ nonisolated struct Asking: Equatable, Sendable {
     struct Flaw: Error { var words: String }
 
     init(_ input: JSONValue) throws(Flaw) {
-        func words(_ value: JSONValue?) -> String? {
-            let text = value?.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            return text.isEmpty ? nil : text
+        do {
+            let asked = try readAsking(input: String(decoding: JSONEncoder().encode(input), as: UTF8.self))
+            (text, why, kind) = (asked.text, asked.why, asked.kind)
+            choices = asked.choices.map { ChatEntry.Choice(title: $0.title, detail: $0.detail, isAdvised: $0.isAdvised ? true : nil) }
+        } catch {
+            throw Flaw(words: askingFlawWords(flaw: error as? AskingFlaw ?? .NoQuestion))
         }
-        guard let text = words(input["question"]) else { throw Flaw(words: "There is no question.") }
-        let given = input["choices"]?.array ?? []
-        var choices: [ChatEntry.Choice] = given.compactMap { choice in
-            guard let title = words(choice["title"]), title.count <= 60 else { return nil }
-            return ChatEntry.Choice(title: title, detail: words(choice["detail"]), isAdvised: choice["advised"]?.bool == true ? true : nil)
-        }
-        guard choices.count == given.count, choices.isEmpty || 2...4 ~= choices.count, Set(choices.map(\.title)).count == choices.count else {
-            throw Flaw(words: "Give 2 to 4 choices, each with a title of its own of at most 60 characters, or none.")
-        }
-        guard choices.count(where: { $0.isAdvised == true }) < 2 else { throw Flaw(words: "Advise one choice at most.") }
-        if let place = choices.firstIndex(where: { $0.isAdvised == true }) { choices.insert(choices.remove(at: place), at: 0) }
-        // Without a kind the person gets it, who may decide everything.
-        (self.text, self.choices, why) = (text, choices, words(input["why"]))
-        kind = QuestionKind.allNamed.first { $0.name == input["kind"]?.string } ?? .preference
     }
 
     /// As it stands in the conversation of the one that asks. `starter` is told of it, and gets it first when it may answer.
@@ -95,11 +84,7 @@ nonisolated struct Question: Codable, Hashable, Sendable {
     }
 
     /// Whether a quote stands in some words, apart from its capitals and points.
-    static func holds(_ words: String, _ quote: String?) -> Bool {
-        func plain(_ text: String) -> String { " " + text.lowercased().split { !$0.isLetter && !$0.isNumber }.joined(separator: " ") + " " }
-        guard let quote, case let quote = plain(quote), quote.count > 3 else { return false }
-        return plain(words).contains(quote)
-    }
+    static func holds(_ words: String, _ quote: String?) -> Bool { quote.map { holdsQuote(words: words, quote: $0) } == true }
 }
 
 /// The place of a question of another session, which the main conversation shows as well.
@@ -108,20 +93,6 @@ nonisolated struct QuestionLink: Codable, Hashable, Sendable {
     /// What the session was called then.
     var title: String
     var entry: UUID
-}
-
-nonisolated extension QuestionKind {
-    static var allNamed: [QuestionKind] { [.preference, .permission, .fact, .approach] }
-
-    /// For the models.
-    var name: String {
-        switch self {
-        case .preference: "preference"
-        case .permission: "permission"
-        case .fact: "fact"
-        case .approach: "approach"
-        }
-    }
 }
 
 nonisolated extension ChatEntry {

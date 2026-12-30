@@ -19,7 +19,7 @@ A joint that follows another is a tie too, as between two gears. Where only a lo
 - **A material** that names a row of the table with `tau:material:id` has that row's values, but for those that the file states itself.
 - **A part without a material** is taken for printed PLA, and `MaterialValues::name` is then empty, so that whoever shows a result can say that it rests on that.
 - **A part drawn into another** without a joint, as a pin or a screw, is held by the heaviest body that it is in, with a warning. That is so when a twentieth of it or more is inside, by the solids themselves. What stands on something or lies in it stays loose.
-- **A shape collides as its convex hull** for now: a cup is filled up. Real shapes come later. A collider that the author wrote takes the place of ours for the whole body.
+- **A hollow part is hollow.** `world::fit` cuts it into convex pieces that stand off from it by a fiftieth of its size and at most 0.6 mm, and says so when they do not fit so closely. It takes a second for a box and about ten for a hand of 27 bones, so the pieces are kept. A thing by itself only meets the floor and stays whole, and so does one that its author gives `physics:approximation = "convexHull"`. A collider that the author wrote takes the place of ours for the whole body.
 - **Forces of a drive** are in the units of the file, as USD says. In a file in millimetres and kilograms, 1000 is one newton, and 1,000,000 is one newton metre.
 
 ## D329: A contact is tuned by trying it
@@ -32,11 +32,11 @@ A contact gives way by half at its very surface, and grows firm over a millimetr
 
 What moves freely has its origin at its centre of mass. Around an origin far from there a body gained spin out of nothing: a loose hinge of 4 g, drawn 45 mm from its own origin, flew hundreds of kilometres.
 
-## D330: Tendons, pulls and shared files say more than USD does, and each choice is written here
+## D330: Tendons, pulls and soft parts say more than USD does, and each choice is written here
 
-**Names.** Tendons and pulls are MuJoCo's own, `MjcTendon` and `MjcActuator`. `tau:` is only for what neither USD nor MuJoCo has a name for: a yield point and stickiness.
+**Names.** Tendons and pulls are MuJoCo's own, `MjcTendon` and `MjcActuator`, and soft parts are USD's `PhysicsDeformableBodyAPI`. `tau:` is only for what neither has: a yield point, stickiness, damping and the form of a soft part (`tau:soft:form`, which is a solid, a sheet or a wire).
 
-**Units.** What is named `mjc:` has its forces in newtons, or newton metres on a joint that turns, as in MuJoCo, and its lengths in the unit of the file. Everything else is in the units of the file throughout.
+**Units.** What is named `mjc:` has its forces in newtons, or newton metres on a joint that turns, as in MuJoCo, and its lengths in the unit of the file. Everything else is in the units of the file throughout. So a modulus in a file in millimetres and kilograms is in kilopascals.
 
 **Tendons.**
 
@@ -47,8 +47,22 @@ What moves freely has its origin at its centre of mass. Around an origin far fro
 
 **Rules that are proved.** `core/src/protocol/tendons.rs` divides the path of a tendon into pieces and says which of the solver's constraints belong to which tie. Kani proves, for paths of up to six steps and up to six ties, that no step is lost or out of order, that every piece runs from a point to a point, that a good path is never refused, and that each constraint belongs to exactly one tie, so that breaking one joint cannot loosen another.
 
-**Sharing.** `mjcf_file` puts everything in one file that needs no other. In a USDZ, both ends of a joint are written, and turned along when the model is stood up, because other programs do not fill in what is missing.
+`core/src/protocol/softs.rs` has the rules for soft and hollow parts. Kani proves that the points of a clamped wire stay in order and never come closer than a twentieth of a piece, for wires of up to six points held in any way, that no free piece of it is longer than the one its damping is worked out from, that a body never touches a soft part that it holds, also with more parts than MuJoCo has kinds, that a solid has at most 48 cells and one along every side, that the points of a grid weigh as much as the part, that the pieces of a hollow part stand off by 0.1 to 0.6 mm, and that damping is never negative. How fine a grid has to be, and MuJoCo's own settings, are measured by the examples instead.
+
+**Sharing.** `mjcf_file` puts everything in one file that needs no other. The share menu has it as “For robot simulators (MuJoCo)”, for a scene of one model that has not been moved. What could not be taken along, or stands off from the part, is a comment at the top of the file. In a USDZ, both ends of a joint are written, and turned along when the model is stood up, because other programs do not fill in what is missing.
+
+**Soft parts.**
+
+- A joint that holds a soft part to a body holds all points that are in the body or touch it. The solver bends it from the last of these, so its free length is up to one square longer than drawn. A wire gets a point right where the body lets go of it, and one close behind, so it bends there as it should.
+- A wire stops to swing as its material does: `tau:material:damping`, or the damping of its row in the table of materials, is a share of the damping with which it would not swing at all, for its slowest bend. Sheets and solids have a fixed one, so they do not heed it yet.
+- A solid that bends is worked out through a coarse grid of curved cells, because straight ones bend 5 to 7 times too little. One that is soft and keeps dents, such as clay, has all of its points.
+- A sheet has about 800 points, or fewer where that would make its triangles smaller than 3 mm. A phone case with twice as many takes five times as long, and the force that clips a phone into it changes by 4%. With 500 the clips no longer give way as they should. A cloth has 1500: with 800 its side hangs down 10% too little.
+- A sheet is as thick as its file says. MuJoCo lets a bar give way at once and not from the outside in, so the yield point is put where all of the bar gives way: 1.5 times as far for a sheet, 1.7 times for a wire.
+- Sheets that fold, as cloth and foil, are kept out of themselves by a slower kind of contact. It does not know bodies that move, so a body that slides gets a thin shell for it. Others are pushed off as rigid ones are.
+- What touches a soft part does so as the soft part says (`priority`). Mixed with the bounce of a rigid body, a phone went through the clips of its case.
+- MuJoCo gives the mass of held points to the free ones of a coarse grid. The file states that much less, or a shelf would sag too far.
+- With soft parts a step is two milliseconds long, and one with a wire or with foil.
 
 ## How it is checked
 
-`scripts/world.py` reads each file of `core/examples/world`, runs it in MuJoCo 4.2 and compares what it does with a formula: a pendulum, a spring at rest, a slope, a string, gears, four bars in a loop, a pulley, a bollard, a muscle and others. It also looks at the two files that are shared. It fails on a wrong value and on any warning.
+`scripts/world.py` reads each file of `core/examples/world`, runs it in MuJoCo 4.2 and compares what it does with a formula: a pendulum, a spring at rest, a slope, a string, gears, four bars in a loop, a pulley, a bollard, a muscle, a bar that sags, a strip that stays bent and others. It also looks at the two files that are shared. It fails on a wrong value and on any warning.

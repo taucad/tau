@@ -1,6 +1,26 @@
 import Foundation
 import RevZeroCore
 
+/// One picture that an agent saw: see `ProjectStore.picture(_:of:)`.
+nonisolated struct WorkPicture: Codable, Hashable, Identifiable, Sendable {
+    var name: UUID
+    /// A few words to stand under it. Missing when the step says it all.
+    var title: String?
+    /// The same in a sentence, for who cannot see it.
+    var words: String?
+    var sight: Vantage?
+
+    var id: UUID { name }
+}
+
+/// A picture that a tool has just taken, for the person who follows it.
+struct TakenPicture {
+    /// A JPEG. The upper square of it is what a row of pictures has room for.
+    var data: Data
+    var title: String?
+    var words: String?
+}
+
 /// One thing an agent did while it worked on a request. The app writes it down by itself, so nothing depends on what a
 /// model says about its own work.
 nonisolated struct WorkStep: Codable, Hashable, Identifiable, Sendable {
@@ -16,12 +36,17 @@ nonisolated struct WorkStep: Codable, Hashable, Identifiable, Sendable {
     var picture: UUID?
     /// Where the picture was taken from. Missing in what is older than the scene.
     var sight: Vantage?
+    /// What it was shown on the way, the oldest first. `picture` is then the first of them.
+    var seen: [WorkPicture]?
     /// The call of the tool, until it has ended.
     var call: String?
     /// The session it is about, which a tap opens.
     var session: UInt32?
     /// `detail` is a piece of a model, and not a sentence.
     var isCode: Bool?
+
+    /// Every picture of it.
+    var looks: [WorkPicture] { seen ?? picture.map { [WorkPicture(name: $0, sight: sight)] } ?? [] }
 
     /// `words` as the app says it now. What was written down earlier had other words, and kept a title in `detail`.
     var title: String {
@@ -80,10 +105,23 @@ nonisolated struct WorkLog: Codable, Hashable, Sendable {
 
     mutating func finish(call: String, as words: String, failed: Bool, picture: UUID? = nil, sight: Vantage? = nil, session: UInt32? = nil) {
         guard let place = steps.lastIndex(where: { $0.call == call }) else { return }
-        (steps[place].words, steps[place].end, steps[place].picture, steps[place].call) = (words, .now, picture, nil)
-        steps[place].sight = picture == nil ? nil : sight
+        (steps[place].words, steps[place].end, steps[place].call) = (words, .now, nil)
+        // What was seen on the way has the one that the agent was shown.
+        if steps[place].seen == nil { (steps[place].picture, steps[place].sight) = (picture, picture == nil ? nil : sight) }
         if failed { steps[place].failed = true }
         if let session { steps[place].session = session }
+    }
+
+    func isAt(_ call: String) -> Bool { steps.contains { $0.call == call } }
+
+    /// Whether the tool has shown pictures itself, so that the one in its result is among them.
+    func hasSeen(in call: String) -> Bool { steps.contains { $0.call == call && $0.seen != nil } }
+
+    /// A tool that goes on has taken a picture.
+    mutating func see(_ picture: WorkPicture, in call: String) {
+        guard let place = steps.lastIndex(where: { $0.call == call }) else { return }
+        steps[place].seen = (steps[place].seen ?? []) + [picture]
+        if steps[place].picture == nil { steps[place].picture = picture.name }
     }
 
     /// The app looked at the model by itself. A look that found nothing and took no time is not worth a line.
@@ -102,13 +140,13 @@ nonisolated struct WorkLog: Codable, Hashable, Sendable {
         passed = (passed ?? []).filter { !(isArrival && $0.kind == .lost && $0.text == new.text) } + [new]
     }
 
-    /// The steps in which something was seen.
-    var looks: [WorkStep] { steps.filter { $0.picture != nil } }
+    /// Everything that was seen.
+    var looks: [WorkPicture] { steps.flatMap(\.looks) }
 
     /// What was seen in steps that follow one another stands in one row, under the last of them. Empty for every other step.
-    func looks(under place: Int) -> [WorkStep] {
+    func looks(under place: Int) -> [WorkPicture] {
         guard steps[place].picture != nil, place + 1 == steps.count || steps[place + 1].picture == nil else { return [] }
-        return steps[...place].reversed().prefix { $0.picture != nil }.reversed()
+        return steps[...place].reversed().prefix { $0.picture != nil }.reversed().flatMap(\.looks)
     }
 
     /// This and what was done after it, as one.
@@ -160,12 +198,15 @@ extension AgentTool {
         case .readModel: "Read the model"
         case .measureModel: "Measured the model"
         case .lookAtModel: "Looked at the model"
+        case .tryModel: "Tried the model"
         case .history: "Went through the history"
         case .undo: "Took back a change"
         case .show: "Moved to another view"
         case .setAppearance: "Changed the appearance"
         case .setChoices: "Changed how it works"
         case .setInstructions: "Wrote that down"
+        case .writeReport: "Wrote a report"
+        case .shareReport: "Changed who can see a report"
         }
     }
 
@@ -173,7 +214,7 @@ extension AgentTool {
     var showsCode: Bool {
         switch self {
         case .writeModel, .writeExactModel, .editModel, .setParameters: true
-        case .writeAssembly, .writeFeatures, .placeBeside, .changeThing, .history, .undo, .lookUpLibrary, .readModel, .measureModel, .lookAtModel, .createProject, .openProject, .renameProject, .pinProject, .show, .setAppearance, .setChoices, .setInstructions: false
+        case .writeAssembly, .writeFeatures, .placeBeside, .changeThing, .history, .undo, .lookUpLibrary, .readModel, .measureModel, .lookAtModel, .tryModel, .createProject, .openProject, .renameProject, .pinProject, .show, .setAppearance, .setChoices, .setInstructions, .writeReport, .shareReport: false
         }
     }
 
@@ -196,9 +237,10 @@ extension AgentTool {
         case .lookUpLibrary: input["query"]?.string
         case .readModel: input["file"]?.string
         case .measureModel: input["part"]?.string
-        case .lookAtModel: input["expecting"]?.string
+        case .lookAtModel, .tryModel: input["expecting"]?.string
+        case .writeReport: input["title"]?.string
         // What they did says it all.
-        case .createProject, .openProject, .renameProject, .pinProject, .writeFeatures, .undo, .show, .setAppearance, .setChoices, .setInstructions: nil
+        case .createProject, .openProject, .renameProject, .pinProject, .writeFeatures, .undo, .show, .setAppearance, .setChoices, .setInstructions, .shareReport: nil
         }
         guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
         return text.count > 400 ? text.prefix(400) + " …" : text
@@ -208,7 +250,7 @@ extension AgentTool {
 extension ProjectStore {
     private static let pictures = "\(agents)/pictures"
     /// The oldest make room. One is about a hundred kilobytes.
-    private static let mostPictures = 40
+    private static let mostPictures = 120
     /// What the person sent, apart from what agents saw, so that neither takes the other's room.
     static let sent = "\(agents)/sent"
     /// One is about three hundred kilobytes.

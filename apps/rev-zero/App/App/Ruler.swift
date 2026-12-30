@@ -38,16 +38,32 @@ enum Ruler {
     /// Of what can be seen of each conversation.
     static var heights: [UUID: CGFloat] = [:]
 
+    /// Grows with everything that moves, comes or goes.
+    private static var moves = 0
+
     static func keep(_ frame: CGRect, of part: TalkPart, in column: UUID) {
+        moves += 1
         columns[column, default: [:]][part.id] = frame
     }
 
     static func notice(_ part: TalkPart, in column: UUID, isSeen: Bool) {
+        moves += 1
         if isSeen { gone[column]?.remove(part.id) } else { gone[column, default: []].insert(part.id) }
     }
 
-    static func report() {
+    /// Waits until nothing has moved for a second, because the rules are about where a part comes to stand and not about its
+    /// way there. On a busy Mac that way is long. What still moves after 15 seconds is measured as it is.
+    static func report() async {
+        var (seen, still) = (moves, 0)
+        for _ in 0 ..< 60 where still < 4 && !columns.isEmpty {
+            try? await Task.sleep(for: .milliseconds(250))
+            (seen, still) = (moves, moves == seen ? still + 1 : 0)
+        }
+        #if os(iOS)
+        var (count, faults) = (0, DemoHold.faults)
+        #else
         var (count, faults) = (0, [String]())
+        #endif
         for (id, column) in columns where !covered.contains(id) {
             // A part that is out of sight, above or below, may keep the place it had before the list moved.
             let height = heights[id] ?? .infinity

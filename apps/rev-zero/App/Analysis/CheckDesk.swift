@@ -1,25 +1,17 @@
-import Foundation
+import CoreGraphics
+import Metal
 import Observation
 import RevZeroCore
 import simd
 
-/// One project's checks. The core says when a result may be on the screen (`core/src/protocol/check.rs`), and this does it.
+/// One project's checks. The core says when a result may be on the screen (`core/src/protocol/check.rs`) and how it is looked at
+/// (`check_look.rs`), and this does it.
 ///
 /// It holds one field on the GPU, and nothing at all while no result is shown.
 @Observable
 final class CheckDesk {
     /// Makes a source for each check. `nil` as long as the app has no engine for it, and then nobody is offered a check.
     static var makeSource: (@MainActor () -> any CheckSource)?
-
-    /// A cut through the model, with the near side taken away.
-    struct Cut: Equatable {
-        var side: ViewDirection
-        /// How much of the model is behind it, from 0 to 1.
-        var share = 0.5
-
-        /// The sides it can be made from, in the order in which a button goes through them.
-        static let sides: [ViewDirection] = [.insideFromFront, .insideFromRight, .insideFromTop]
-    }
 
     @ObservationIgnored private var state = checkInitial(drawing: 0) {
         didSet {
@@ -31,12 +23,8 @@ final class CheckDesk {
     /// There was a result until the model changed.
     private(set) var isOutdated = false
     private(set) var outcome: CheckOutcome?
-    /// Which of its fields is on the model.
-    private(set) var place = 0
+    private(set) var look = checkLookInitial()
     private(set) var paint: FieldPaint?
-    /// Bending as far as it can be seen, and not as far as it is.
-    var isEnlarged = true
-    private(set) var cut: Cut?
     /// What the person tapped. Without it the worst spot is marked.
     private(set) var tapped: FieldPaint.Spot?
     /// Where the marked spot is, in the points of the viewer. The viewer says so with each picture.
@@ -47,6 +35,11 @@ final class CheckDesk {
     /// The result in pictures, from when somebody first looks at the results.
     private(set) var pictures: [CheckPicture] = []
     private(set) var isPicturing = false
+    /// The report that was written of this result, by its folder.
+    private(set) var report: String?
+    private(set) var isWriting = false
+    /// Its page is open over the results.
+    var openedReport: String?
     /// Why the last check ended by itself, until it has been said.
     var problem: String?
 
@@ -57,15 +50,14 @@ final class CheckDesk {
 
     var isOn: Bool { stage != .off }
     var isShown: Bool { stage == .shown }
-    var isCut: Bool { cut != nil }
+    var isCut: Bool { look.cut != nil }
+    /// Which of the fields is on the model.
+    var place: Int { Int(look.field) }
     var fields: [CheckField] { outcome?.fields ?? [] }
     var field: CheckField? { fields.indices.contains(place) ? fields[place] : nil }
     var mark: FieldPaint.Spot? { tapped ?? paint?.worst }
-    /// What only goes on around the model can be seen in a cut alone.
-    var needsCut: Bool { paint.map { !$0.hasSurface } ?? false }
-    /// How many times as far as it does the model is drawn to bend. In a cut it is drawn as it is, because the face of the
-    /// cut does not bend with it.
-    var bending: Float { paint.map { !$0.bends || isCut ? 0 : isEnlarged ? Float($0.enlarged) : 1 } ?? 0 }
+    /// How many times as far as it does the model is drawn to bend.
+    var bending: Float { paint.map { Float(bendingDrawn(look: look, bends: $0.bends, enlarged: UInt32($0.enlarged))) } ?? 0 }
 
     // MARK: - What the person does
 
@@ -73,62 +65,77 @@ final class CheckDesk {
     func close() { send(.close) }
 
     func show(_ place: Int) {
-        guard isShown, place != self.place, fields.indices.contains(place) else { return }
-        self.place = place
+        guard isShown, place != self.place else { return }
+        turn(.field(place: UInt32(clamping: place), count: UInt32(fields.count)))
         color()
     }
 
-    func toggleCut() {
-        guard !needsCut else { return }
-        cut = isCut ? nil : Cut(side: .insideFromFront)
-        tapped = nil
-    }
-
-    func turnCut() {
-        guard let cut, let now = Cut.sides.firstIndex(of: cut.side) else { return }
-        self.cut = Cut(side: Cut.sides[(now + 1) % Cut.sides.count])
-        tapped = nil
-    }
-
-    func moveCut(to share: Double) {
-        cut?.share = min(max(share, 0), 1)
-        if tapped != nil { tapped = nil }
-    }
+    func toggleCut() { turn(.cut) }
+    func turnCut() { turn(.turn) }
+    func moveCut(to share: Double) { turn(.move(share: share)) }
+    func enlarge() { turn(.enlarge) }
 
     /// A tap beside the model goes back to the worst spot.
     func tap(_ spot: FieldPaint.Spot?) { tapped = spot }
 
     /// Draws the pictures once for each result.
     func takePictures(with renderer: Renderer?) async {
-        guard picturing == nil, let renderer, let outcome, let scene = document?.scene else { return }
-        isPicturing = true
+        if let picturing { return await picturing.value }
+        guard let renderer, let outcome, let scene = document?.scene else { return }
+        (pictures, isPicturing) = ([], true)
         let task = Task { [weak self, run = state.run] in
             do {
                 try await CheckPictures.make(of: outcome, on: scene, renderer: renderer) { picture in
                     guard let self, self.state.run == run, self.isShown else { return }
                     self.pictures.append(picture)
                 }
-            } catch is CancellationError { return } catch { self?.problem = "The pictures could not be drawn." }
+            } catch is CancellationError { return } catch {
+                guard let self, state.run == run else { return }
+                // Asked for again, they are drawn again.
+                (problem, picturing) = ("The pictures could not be drawn.", nil)
+            }
             if let self, state.run == run { isPicturing = false }
         }
         picturing = task
         await task.value
     }
 
+    /// Writes the result down in the project: its numbers, its pictures and what was assumed. Once for each result, unless
+    /// somebody has deleted the report since.
+    func writeReport(in app: AppModel) async {
+        guard !isWriting, let document, let outcome else { return }
+        if let report {
+            if await app.store.reports(of: document.id).contains(where: { $0.name == report }) { return }
+            (self.report, openedReport) = (nil, nil)
+        }
+        let run = state.run
+        isWriting = true
+        defer { if state.run == run { isWriting = false } }
+        do {
+            if !fields.isEmpty {
+                await takePictures(with: app.renderer)
+                // A report without a picture that belongs in it would look whole. What went wrong is said already.
+                guard state.run == run, picturing != nil else { return }
+            }
+            let written = try await app.write(outcome.report(with: pictures), in: document).report
+            if state.run == run { report = written.name }
+        } catch {
+            if state.run == run { problem = message(for: error) }
+        }
+    }
+
     // MARK: - What the viewer asks
 
     /// Normal and offset of the cut in this scene, as the renderer takes it.
     var plane: SIMD4<Float>? {
-        guard let cut, let normal = cut.side.cut, let bounds = document?.shown?.build.bounds,
+        guard let cut = look.cut, let normal = ViewDirection(cut.side).cut, let bounds = document?.shown?.build.bounds,
               var low = SIMD3<Float>(bounds.min), var high = SIMD3<Float>(bounds.max) else { return nil }
         // What flows round a model reaches farther than the model.
-        if needsCut, let inside = field?.inside {
+        if look.needsCut, let inside = field?.inside {
             for corner in inside.corners { (low, high) = (simd_min(low, corner), simd_max(high, corner)) }
         }
         let ends = [dot(low, normal), dot(high, normal)]
-        // Not quite to either end, where there would be nothing left or nothing cut.
-        let share = Float(0.01 + 0.98 * cut.share), least = min(ends[0], ends[1]), most = max(ends[0], ends[1])
-        return SIMD4(normal, least + (most - least) * share)
+        return SIMD4(normal, Float(cutOffset(share: cut.share, least: Double(min(ends[0], ends[1])), most: Double(max(ends[0], ends[1])))))
     }
 
     func marked(at place: CGPoint?, isHidden: Bool) {
@@ -138,7 +145,7 @@ final class CheckDesk {
 
     /// The box of what goes on around the model, when that is what is shown.
     var surroundings: (low: SIMD3<Float>, high: SIMD3<Float>)? {
-        guard needsCut, let corners = field?.inside?.corners, let first = corners.first else { return nil }
+        guard look.needsCut, let corners = field?.inside?.corners, let first = corners.first else { return nil }
         return corners.reduce((first, first)) { (simd_min($0.0, $1), simd_max($0.1, $1)) }
     }
 
@@ -158,14 +165,22 @@ final class CheckDesk {
         }
     }
 
+    private func turn(_ event: CheckLookEvent) {
+        let next = checkLookStep(look: look, event: event)
+        // What was read belongs to the cut that it was read on.
+        if next.cut != look.cut, tapped != nil { tapped = nil }
+        if next != look { look = next }
+    }
+
     private func clear() {
         work?.cancel()
         coloring?.cancel()
         picturing?.cancel()
         if !pictures.isEmpty { CheckPictures.forget() }
         (picturing, pictures, isPicturing) = (nil, [], false)
-        (work, coloring, outcome, paint, cut, tapped, markPlace) = (nil, nil, nil, nil, nil, nil, nil)
-        (place, showsFindings, isEnlarged) = (0, false, true)
+        (report, openedReport, isWriting) = (nil, nil, false)
+        (work, coloring, outcome, paint, tapped, markPlace) = (nil, nil, nil, nil, nil, nil)
+        (look, showsFindings) = (checkLookInitial(), false)
     }
 
     private func begin(_ run: UInt32) {
@@ -195,12 +210,19 @@ final class CheckDesk {
         coloring = Task { [weak self, run = state.run, place] in
             let paint = await FieldPaint.make(field, of: outcome.meshes, finding: finding, on: scene, device: device)
             guard let self, !Task.isCancelled, state.run == run, isShown, self.place == place else { return }
-            let neededCut = needsCut
             self.paint = paint
             tapped = nil
-            if neededCut, !needsCut { cut = nil }
-            // From above, where what flows past is seen best.
-            if needsCut { cut = Cut(side: .insideFromTop) }
+            if let paint { turn(.painted(hasSurface: paint.hasSurface)) }
+        }
+    }
+}
+
+extension ViewDirection {
+    init(_ side: CutSide) {
+        switch side {
+        case .front: self = .insideFromFront
+        case .right: self = .insideFromRight
+        case .top: self = .insideFromTop
         }
     }
 }

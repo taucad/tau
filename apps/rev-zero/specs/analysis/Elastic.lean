@@ -1,11 +1,13 @@
+import Forms
+
 /-!
 # The elastic cube
 
 A solid cube of side 1 with three displacements at each corner, and nine inner modes that let it bend (Wilson's). The Rust code
-works the inner modes out beforehand and keeps a 24 by 24 matrix. This file says what that matrix is in closed form, that it
-never gives energy from nothing, and what forces can do on it at most.
+works the inner modes out beforehand and keeps a 24 by 24 matrix. This file says that the matrix falls apart into five small
+tables, and what forces can do on it at most. The material may differ by direction in any way, as wood and printed layers do.
 
-`l` and `m` are Lamé's two numbers, both for stiffness. A point of the cube has coordinates from -1 to 1. Corner `i` counts x
+`C` is the material: 6 by 6 numbers, for the strains xx, yy, zz, yz, zx, xy, of which the last three count both ways. A point of the cube has coordinates from -1 to 1. Corner `i` counts x
 first, then y, then z, as in the Rust code.
 -/
 namespace Analysis
@@ -65,7 +67,7 @@ theorem Elastic.mean1_square (a b : Rat) : mean1 (fun x => (a + b * x) ^ 2) = a 
 theorem Elastic.mean1_add (f g : Rat → Rat) (q : Rat) : mean1 (fun x => f x + g x / q) = mean1 f + mean1 g / q := by
   simp only [mean1, Rat.div_def]; grind
 
-theorem Elastic.mean_square (a b c d e f g : Rat) :
+theorem Elastic.mean_square7 (a b c d e f g : Rat) :
     mean (fun x y z => (a + b * x + c * y + d * z + e * (y * z) + f * (z * x) + g * (x * y)) ^ 2)
       = a ^ 2 + (b ^ 2 + c ^ 2 + d ^ 2) / 3 + (e ^ 2 + f ^ 2 + g ^ 2) / 9 := by
   have hz : ∀ x y, mean1 (fun z => (a + b * x + c * y + d * z + e * (y * z) + f * (z * x) + g * (x * y)) ^ 2)
@@ -79,6 +81,53 @@ theorem Elastic.mean_square (a b c d e f g : Rat) :
     simp only [mean1]; grind
   rw [← hx]; unfold mean; congr 1; funext x; rw [← hy]; congr 1; funext y; exact hz x y
 
+/-- Seven of the patterns inside the cube, which is all that a strain has. -/
+def Elastic.seven (p : Nat → Rat) (x y z : Rat) : Rat :=
+  p 0 + p 1 * x + p 2 * y + p 3 * z + p 4 * (y * z) + p 5 * (z * x) + p 6 * (x * y)
+
+theorem Elastic.mean_square (p : Nat → Rat) : mean (fun x y z => seven p x y z ^ 2)
+    = p 0 ^ 2 + (p 1 ^ 2 + p 2 ^ 2 + p 3 ^ 2) / 3 + (p 4 ^ 2 + p 5 ^ 2 + p 6 ^ 2) / 9 := by
+  simp only [seven]; exact mean_square7 _ _ _ _ _ _ _
+
+theorem Elastic.mean1_sum {A : Type} (l : List A) (f : A → Rat → Rat) : mean1 (fun x => sum l fun a => f a x) = sum l fun a => mean1 (f a) := by
+  simp only [mean1]
+  rw [← sum_mul, ← sum_add, ← sum_add, Rat.div_def, Rat.mul_comm, ← sum_mul]
+  exact sum_eq _ _ _ fun a _ => by grind
+
+theorem Elastic.mean_sum {A : Type} (l : List A) (f : A → Rat → Rat → Rat → Rat) :
+    mean (fun x y z => sum l fun a => f a x y z) = sum l fun a => mean (f a) := by
+  simp only [mean, mean1_sum]
+
+theorem Elastic.mean_times (c : Rat) (f : Rat → Rat → Rat → Rat) : mean (fun x y z => c * f x y z) = c * mean f := by
+  have one (f : Rat → Rat) : mean1 (fun x => c * f x) = c * mean1 f := by simp only [mean1]; grind
+  simp only [mean, one]
+
+/-- Different patterns do not see each other: only like meets like. -/
+theorem Elastic.mean_product (p q : Nat → Rat) : mean (fun x y z => seven p x y z * seven q x y z)
+    = p 0 * q 0 + (p 1 * q 1 + p 2 * q 2 + p 3 * q 3) / 3 + (p 4 * q 4 + p 5 * q 5 + p 6 * q 6) / 9 := by
+  have h := mean_square fun i => p i + q i
+  have hp := mean_square p
+  have hq := mean_square q
+  have e : mean (fun x y z => seven (fun i => p i + q i) x y z ^ 2)
+      = mean (fun x y z => seven p x y z ^ 2) + 2 * mean (fun x y z => seven p x y z * seven q x y z) + mean (fun x y z => seven q x y z ^ 2) := by
+    rw [← mean_times]
+    have add (f g : Rat → Rat → Rat → Rat) : mean f + mean g = mean fun x y z => f x y z + g x y z := by
+      have one (f g : Rat → Rat) : mean1 f + mean1 g = mean1 fun x => f x + g x := by simp only [mean1]; grind
+      simp only [mean, one]
+    rw [add, add]; congr 1; funext x y z; simp only [seven]; grind
+  rw [e, hp, hq] at h; grind
+
+/-- What a field of seven patterns stores in a table, pattern by pattern. -/
+theorem Elastic.mean_quad (n : Nat) (A : Table) (p : Nat → Nat → Rat) :
+    mean (fun x y z => quad n A (fun i => seven (fun k => p k i) x y z) fun i => seven (fun k => p k i) x y z)
+      = quad n A (p 0) (p 0) + (quad n A (p 1) (p 1) + quad n A (p 2) (p 2) + quad n A (p 3) (p 3)) / 3
+        + (quad n A (p 4) (p 4) + quad n A (p 5) (p 5) + quad n A (p 6) (p 6)) / 9 := by
+  simp only [quad, mean_sum, mean_times, mean_product, Rat.div_def]
+  rw [← sum_add, ← sum_add, ← sum_add, ← sum_add, Rat.mul_comm _ (3 : Rat)⁻¹, Rat.mul_comm _ (9 : Rat)⁻¹, ← sum_mul, ← sum_mul, ← sum_add, ← sum_add]
+  exact sum_eq _ _ _ fun i _ => by
+    rw [← sum_add, ← sum_add, ← sum_add, ← sum_add, ← sum_mul, ← sum_mul, ← sum_add, ← sum_add]
+    exact sum_eq _ _ _ fun j _ => by grind
+
 /-! ## Energy -/
 
 /-- The three parts of a displacement. -/
@@ -90,151 +139,184 @@ abbrev Elastic.Inner := Fin 3 → Fin 3 → Rat
 
 theorem Elastic.inner_slope (p t : Rat) : (1 - (p + 2 * t) ^ 2) - (1 - p ^ 2) = t * (-4 * p) - 4 * t ^ 2 := by grind
 
-/-- Twice the strain energy at a point: Hooke's law for a material that is alike in all directions. -/
-def Elastic.density (l m : Rat) (u : Moves) (b : Inner) (x y z : Rat) : Rat :=
-  let xx := dx (on u 0) y z - 4 * x * b 0 0
-  let yy := dy (on u 1) x z - 4 * y * b 1 1
-  let zz := dz (on u 2) x y - 4 * z * b 2 2
-  let yz := (dy (on u 2) x z - 4 * y * b 1 2) + (dz (on u 1) x y - 4 * z * b 2 1)
-  let zx := (dz (on u 0) x y - 4 * z * b 2 0) + (dx (on u 2) y z - 4 * x * b 0 2)
-  let xy := (dx (on u 1) y z - 4 * x * b 0 1) + (dy (on u 0) x z - 4 * y * b 1 0)
-  l * (xx + yy + zz) ^ 2 + 2 * m * (xx ^ 2 + yy ^ 2 + zz ^ 2) + m * (yz ^ 2 + zx ^ 2 + xy ^ 2)
+/-- The strain at a point. -/
+def Elastic.strain (u : Moves) (b : Inner) (x y z : Rat) : Nat → Rat
+  | 0 => dx (on u 0) y z - 4 * x * b 0 0
+  | 1 => dy (on u 1) x z - 4 * y * b 1 1
+  | 2 => dz (on u 2) x y - 4 * z * b 2 2
+  | 3 => (dy (on u 2) x z - 4 * y * b 1 2) + (dz (on u 1) x y - 4 * z * b 2 1)
+  | 4 => (dz (on u 0) x y - 4 * z * b 2 0) + (dx (on u 2) y z - 4 * x * b 0 2)
+  | 5 => (dx (on u 1) y z - 4 * x * b 0 1) + (dy (on u 0) x z - 4 * y * b 1 0)
+  | _ => 0
 
-/-- Twice the energy of the cube with its inner modes free. -/
-def Elastic.full (l m : Rat) (u : Moves) (b : Inner) : Rat := mean (density l m u b)
+/-- Twice the energy of the cube with its inner modes free: Hooke's law at every point, for any material. -/
+def Elastic.full (C : Table) (u : Moves) (b : Inner) : Rat := mean fun x y z => quad 6 C (strain u b x y z) (strain u b x y z)
 
-/-- How a material answers: to a change of size, of shape, of a plate's size, and of the last, hourglass pattern. -/
-structure Elastic.Stiff where
-  size : Rat
-  shape : Rat
-  plate : Rat
-  hour : Rat
+/-! The strain has seven patterns. The inner modes touch only those that grow along one axis, three strains for each. -/
 
-def Elastic.stiff (l m : Rat) : Stiff := ⟨l + 2 / 3 * m, m, m * (3 * l + 2 * m) / (l + 2 * m), l + 4 * m⟩
+/-- In which order the strains of one pattern come: the three that the corners give first, then the three that settle. -/
+def Elastic.order : Nat → Nat → Nat
+  | 1, 0 => 1 | 1, 1 => 2 | 1, 2 => 3 | 1, 3 => 0 | 1, 4 => 4 | 1, 5 => 5
+  | 2, 0 => 0 | 2, 1 => 2 | 2, 2 => 4 | 2, 3 => 1 | 2, 4 => 3 | 2, 5 => 5
+  | 3, 0 => 0 | 3, 1 => 1 | 3, 2 => 5 | 3, 3 => 2 | 3, 4 => 3 | 3, 5 => 4
+  | _, i => i
 
-/-- Twice the energy of the cube once the inner modes have settled. This is `u · K u`. -/
-def Elastic.energy (k : Stiff) (u : Moves) : Rat :=
-  let a := on u 0; let b := on u 1; let c := on u 2
-  (k.size * (mx a + my b + mz c) ^ 2
-    + 2 / 3 * k.shape * ((mx a - my b) ^ 2 + (my b - mz c) ^ 2 + (mz c - mx a) ^ 2)
-    + k.shape * ((my c + mz b) ^ 2 + (mz a + mx c) ^ 2 + (mx b + my a) ^ 2)) / 16
-  + (k.plate * ((mxy b + mzx c) ^ 2 + (myz c + mxy a) ^ 2 + (mzx a + myz b) ^ 2)
-    + k.shape * ((mxy b - mzx c) ^ 2 + (myz c - mxy a) ^ 2 + (mzx a - myz b) ^ 2)
-    + k.shape * ((mzx b + mxy c) ^ 2 + (mxy c + myz a) ^ 2 + (myz a + mzx b) ^ 2)) / 48
-  + k.hour * (mxyz a ^ 2 + mxyz b ^ 2 + mxyz c ^ 2) / 144
+/-- Which strain each of the three hourglass numbers is in, for each of the last three patterns. -/
+def Elastic.twist : Nat → Nat → Nat
+  | 0, 0 => 0 | 0, 1 => 5 | 0, _ => 4
+  | 1, 0 => 5 | 1, 1 => 1 | 1, _ => 3
+  | _, 0 => 4 | _, 1 => 3 | _, _ => 2
 
-/-- Where the inner modes settle. Across: the thickness a plate loses when it is bent. -/
-def Elastic.settled (l m : Rat) (u : Moves) : Inner := fun a c =>
-  let r := l / (l + 2 * m) / 16
-  match a, c with
-  | 0, 0 => r * (mxy (on u 1) + mzx (on u 2)) | 1, 1 => r * (myz (on u 2) + mxy (on u 0)) | 2, 2 => r * (mzx (on u 0) + myz (on u 1))
-  | 0, 1 => mxy (on u 0) / 16 | 0, 2 => mzx (on u 0) / 16 | 1, 0 => mxy (on u 1) / 16
-  | 1, 2 => myz (on u 1) / 16 | 2, 0 => mzx (on u 2) / 16 | 2, 1 => myz (on u 2) / 16
+/-- With the last three of six values settled. -/
+def Elastic.settled (A : Table) : Table := ((A.less 5).less 4).less 3
 
-/-- Seven of the patterns inside the cube, which is all that a strain has. -/
-def Elastic.seven (a b c d e f g x y z : Rat) : Rat := a + b * x + c * y + d * z + e * (y * z) + f * (z * x) + g * (x * y)
+/-- They do settle: each has a number above zero in front of its square. -/
+def Elastic.Settles (A : Table) : Prop := 0 < A 5 5 ∧ 0 < A.less 5 4 4 ∧ 0 < (A.less 5).less 4 3 3
 
-def Elastic.square (a b c d e f g : Rat) : Rat := a ^ 2 + (b ^ 2 + c ^ 2 + d ^ 2) / 3 + (e ^ 2 + f ^ 2 + g ^ 2) / 9
+/-- The five tables of a cube of side 1. The first is the material itself. -/
+def Elastic.tables (C : Table) : Nat → Table
+  | 0 => C.times (1 / 16)
+  | 4 => fun i j => (C.pick (twist 0) i j + C.pick (twist 1) i j + C.pick (twist 2) i j) * (1 / 144)
+  | k => (settled (C.pick (order k))).times (1 / 48)
 
-theorem Elastic.mean1_six (l m : Rat) (t p q r u v w : Rat → Rat) :
-    mean1 (fun x => l * t x + 2 * m * (p x + q x + r x) + m * (u x + v x + w x))
-      = l * mean1 t + 2 * m * (mean1 p + mean1 q + mean1 r) + m * (mean1 u + mean1 v + mean1 w) := by
-  simp only [mean1, Rat.div_def]; grind
+/-- What each table works on, from the movements of the corners. -/
+def Elastic.modes (u : Moves) : Nat → Nat → Rat
+  | 0, 0 => mx (on u 0) | 0, 1 => my (on u 1) | 0, 2 => mz (on u 2)
+  | 0, 3 => my (on u 2) + mz (on u 1) | 0, 4 => mz (on u 0) + mx (on u 2) | 0, 5 => mx (on u 1) + my (on u 0)
+  | 1, 0 => mxy (on u 1) | 1, 1 => mzx (on u 2) | 1, 2 => mxy (on u 2) + mzx (on u 1)
+  | 2, 0 => mxy (on u 0) | 2, 1 => myz (on u 2) | 2, 2 => myz (on u 0) + mxy (on u 2)
+  | 3, 0 => mzx (on u 0) | 3, 1 => myz (on u 1) | 3, 2 => mzx (on u 1) + myz (on u 0)
+  | 4, 0 => mxyz (on u 0) | 4, 1 => mxyz (on u 1) | 4, 2 => mxyz (on u 2)
+  | _, _ => 0
 
-theorem Elastic.mean_six (l m : Rat) (t p q r u v w : Rat → Rat → Rat → Rat) :
-    mean (fun x y z => l * t x y z + 2 * m * (p x y z + q x y z + r x y z) + m * (u x y z + v x y z + w x y z))
-      = l * mean t + 2 * m * (mean p + mean q + mean r) + m * (mean u + mean v + mean w) := by
-  unfold mean
-  rw [← mean1_six]; congr 1; funext x
-  rw [← mean1_six]; congr 1; funext y
-  rw [← mean1_six]
+def Elastic.size : Nat → Nat | 0 => 6 | _ => 3
 
-theorem Elastic.full_squares (l m : Rat) (u : Moves) (b : Inner) :
-    let a := on u 0; let e := on u 1; let c := on u 2
-    full l m u b =
-      l * square ((mx a + my e + mz c) / 4) ((mxy e + mzx c) / 4 - 4 * b 0 0) ((mxy a + myz c) / 4 - 4 * b 1 1)
-            ((mzx a + myz e) / 4 - 4 * b 2 2) (mxyz a / 4) (mxyz e / 4) (mxyz c / 4)
-      + 2 * m * (square (mx a / 4) (-4 * b 0 0) (mxy a / 4) (mzx a / 4) (mxyz a / 4) 0 0
-        + square (my e / 4) (mxy e / 4) (-4 * b 1 1) (myz e / 4) 0 (mxyz e / 4) 0
-        + square (mz c / 4) (mzx c / 4) (myz c / 4) (-4 * b 2 2) 0 0 (mxyz c / 4))
-      + m * (square ((my c + mz e) / 4) ((mxy c + mzx e) / 4) (myz e / 4 - 4 * b 1 2) (myz c / 4 - 4 * b 2 1) 0 (mxyz c / 4) (mxyz e / 4)
-        + square ((mz a + mx c) / 4) (mzx a / 4 - 4 * b 0 2) ((myz a + mxy c) / 4) (mzx c / 4 - 4 * b 2 0) (mxyz c / 4) 0 (mxyz a / 4)
-        + square ((mx e + my a) / 4) (mxy a / 4 - 4 * b 0 1) (mxy e / 4 - 4 * b 1 0) ((mzx e + myz a) / 4) (mxyz e / 4) (mxyz a / 4) 0) := by
-  intro a e c
-  simp only [square, ← mean_square]
-  rw [← mean_six]
+/-- `u · K v`, where `K` is the 24 by 24 matrix. -/
+def Elastic.form (K : Nat → Table) (u v : Moves) : Rat := sum (List.range 5) fun k => quad (size k) (K k) (modes u k) (modes v k)
+
+theorem Elastic.tables_mirror {C : Table} (h : Mirror C) (k : Nat) : Mirror (tables C k) := by
+  have p (f) := Table.pick_mirror h f
+  unfold tables
+  split
+  · exact Table.times_mirror h _
+  · intro i j; dsimp only; rw [p _ i j, p (twist 1) i j, p (twist 2) i j]
+  · exact Table.times_mirror (Table.less_mirror (Table.less_mirror (Table.less_mirror (p _) _) _) _) _
+
+theorem Elastic.settled_least {A : Table} (h : Mirror A) (s : Settles A) (v : Nat → Rat) : quad 3 (settled A) v v ≤ quad 6 A v v := by
+  have h1 := Table.less_mirror h 5
+  have h2 := Table.less_mirror h1 4
+  exact Rat.le_trans (less_least (n := 3) h2 s.2.2 v) (Rat.le_trans (less_least (n := 4) h1 s.2.1 v) (less_least (n := 5) h s.1 v))
+
+theorem Elastic.settled_reached {A : Table} (h : Mirror A) (s : Settles A) (p : Nat → Rat) :
+    ∃ q : Nat → Rat, (∀ i, i < 3 → q i = p i) ∧ quad 6 A q q = quad 3 (settled A) p p := by
+  have h1 := Table.less_mirror h 5
+  have h2 := Table.less_mirror h1 4
+  obtain ⟨t3, e3⟩ := less_reached (n := 3) h2 s.2.2 p
+  obtain ⟨t4, e4⟩ := less_reached (n := 4) h1 s.2.1 fun i => if i = 3 then t3 else p i
+  obtain ⟨t5, e5⟩ := less_reached (n := 5) h s.1 fun i => if i = 4 then t4 else if i = 3 then t3 else p i
+  refine ⟨fun i => if i = 5 then t5 else if i = 4 then t4 else if i = 3 then t3 else p i, fun i hi => ?_, by rw [e5, e4, e3]; rfl⟩
+  simp only [show ¬ i = 5 by omega, show ¬ i = 4 by omega, show ¬ i = 3 by omega, ite_false]
+
+/-- The strain pattern by pattern: 1, x, y, z, yz, zx, xy. -/
+def Elastic.patterns (u : Moves) (b : Inner) : Nat → Nat → Rat
+  | 0, i => modes u 0 i / 4
+  | 1, 0 => -4 * b 0 0 | 1, 1 => modes u 1 0 / 4 | 1, 2 => modes u 1 1 / 4 | 1, 3 => modes u 1 2 / 4
+  | 1, 4 => mzx (on u 0) / 4 - 4 * b 0 2 | 1, 5 => mxy (on u 0) / 4 - 4 * b 0 1
+  | 2, 0 => modes u 2 0 / 4 | 2, 1 => -4 * b 1 1 | 2, 2 => modes u 2 1 / 4 | 2, 4 => modes u 2 2 / 4
+  | 2, 3 => myz (on u 1) / 4 - 4 * b 1 2 | 2, 5 => mxy (on u 1) / 4 - 4 * b 1 0
+  | 3, 0 => modes u 3 0 / 4 | 3, 1 => modes u 3 1 / 4 | 3, 2 => -4 * b 2 2 | 3, 5 => modes u 3 2 / 4
+  | 3, 3 => myz (on u 2) / 4 - 4 * b 2 1 | 3, 4 => mzx (on u 2) / 4 - 4 * b 2 0
+  | 4, 0 => modes u 4 0 / 4 | 4, 5 => modes u 4 1 / 4 | 4, 4 => modes u 4 2 / 4
+  | 5, 5 => modes u 4 0 / 4 | 5, 1 => modes u 4 1 / 4 | 5, 3 => modes u 4 2 / 4
+  | 6, 4 => modes u 4 0 / 4 | 6, 3 => modes u 4 1 / 4 | 6, 2 => modes u 4 2 / 4
+  | _, _ => 0
+
+theorem Elastic.strain_is (u : Moves) (b : Inner) (x y z : Rat) (i : Nat) (hi : i < 6) :
+    strain u b x y z i = seven (fun k => patterns u b k i) x y z := by
+  match i, hi with
+  | 0, _ | 1, _ | 2, _ | 3, _ | 4, _ | 5, _ => simp only [strain, seven, patterns, modes, dx, dy, dz]; grind
+
+theorem Elastic.full_patterns (C : Table) (u : Moves) (b : Inner) : let q := fun k => quad 6 C (patterns u b k) (patterns u b k)
+    full C u b = q 0 + (q 1 + q 2 + q 3) / 3 + (q 4 + q 5 + q 6) / 9 := by
+  intro q
+  rw [← mean_quad 6 C (patterns u b)]
   simp only [full]; congr 1; funext x y z
-  simp only [density, dx, dy, dz, a, e, c]
+  exact quad_same (fun _ _ _ _ => rfl) (strain_is u b x y z)
+
+theorem Elastic.quad_order (C : Table) (k : Nat) (hk : k = 1 ∨ k = 2 ∨ k = 3) (v : Nat → Rat) :
+    quad 6 C v v = quad 6 (C.pick (order k)) (fun i => v (order k i)) fun i => v (order k i) := by
+  have l : List.range 6 = [0, 1, 2, 3, 4, 5] := by decide
+  rcases hk with h | h | h <;> subst h <;>
+    simp only [quad, l, sum, List.foldr, Table.pick, order] <;> ac_rfl
+
+theorem Elastic.hourglass (C : Table) (u : Moves) (b : Inner) :
+    (quad 6 C (patterns u b 4) (patterns u b 4) + quad 6 C (patterns u b 5) (patterns u b 5) + quad 6 C (patterns u b 6) (patterns u b 6)) / 9
+      = quad 3 (tables C 4) (modes u 4) (modes u 4) := by
+  have l : List.range 6 = [0, 1, 2, 3, 4, 5] := by decide
+  have r : List.range 3 = [0, 1, 2] := by decide
+  simp only [quad, l, r, sum, List.foldr, Table.pick, twist, tables, patterns]; grind
+
+/-- Whatever the inner modes do, the energy is never less than what the five tables say. -/
+theorem Elastic.least {C : Table} (h : Mirror C) (s : ∀ k, k = 1 ∨ k = 2 ∨ k = 3 → Settles (C.pick (order k))) (u : Moves) (b : Inner) :
+    form (tables C) u u ≤ full C u b := by
+  have one (k : Nat) (hk : k = 1 ∨ k = 2 ∨ k = 3) :
+      quad 3 (tables C k) (modes u k) (modes u k) ≤ quad 6 C (patterns u b k) (patterns u b k) / 3 := by
+    have a := settled_least (Table.pick_mirror h _) (s k hk) fun i => patterns u b k (order k i)
+    rw [← quad_order C k hk] at a
+    have e : quad 3 (settled (C.pick (order k))) (fun i => patterns u b k (order k i)) (fun i => patterns u b k (order k i))
+        = quad 3 (settled (C.pick (order k))) (fun i => 1 / 4 * modes u k i) fun i => 1 / 4 * modes u k i :=
+      quad_same (fun _ _ _ _ => rfl) fun i hi => by
+        rcases hk with h | h | h <;> subst h <;> match i, hi with | 0, _ | 1, _ | 2, _ => simp only [patterns, order]; grind
+    rw [e, quad_scale] at a
+    rw [show tables C k = (settled (C.pick (order k))).times (1 / 48) by rcases hk with h | h | h <;> subst h <;> rfl, quad_times]
+    grind
+  have h1 := one 1 (by simp); have h2 := one 2 (by simp); have h3 := one 3 (by simp)
+  have h0 : quad 6 C (patterns u b 0) (patterns u b 0) = quad 6 (tables C 0) (modes u 0) (modes u 0) := by
+    rw [quad_same (B := C) (y := fun i => 1 / 4 * modes u 0 i) (fun _ _ _ _ => rfl) fun i _ => by simp only [patterns]; grind, quad_scale]
+    simp only [tables, quad_times]; grind
+  have h4 := hourglass C u b
+  have f := full_patterns C u b
+  have l : List.range 5 = [0, 1, 2, 3, 4] := by decide
+  simp only [form, l, sum, List.foldr, size] at *
   grind
 
-theorem Elastic.sum_nonneg3 (x y z : Rat) : 0 ≤ x ^ 2 + y ^ 2 + z ^ 2 := by
-  have := Lean.Grind.OrderedRing.sq_nonneg (a := x)
-  have := Lean.Grind.OrderedRing.sq_nonneg (a := y)
-  have := Lean.Grind.OrderedRing.sq_nonneg (a := z)
-  grind
-
-theorem Elastic.full_is (l m : Rat) (u : Moves) (b : Inner) (h : l + 2 * m ≠ 0) :
-    full l m u b = energy (stiff l m) u + 16 / 3 * ((l + 2 * m) * ((b 0 0 - settled l m u 0 0) ^ 2
-      + (b 1 1 - settled l m u 1 1) ^ 2 + (b 2 2 - settled l m u 2 2) ^ 2)
-      + m * ((b 0 1 - settled l m u 0 1) ^ 2 + (b 0 2 - settled l m u 0 2) ^ 2 + (b 1 0 - settled l m u 1 0) ^ 2
-      + (b 1 2 - settled l m u 1 2) ^ 2 + (b 2 0 - settled l m u 2 0) ^ 2 + (b 2 1 - settled l m u 2 1) ^ 2)) := by
-  have h' : (l + 2 * m) * (l + 2 * m)⁻¹ = 1 := Rat.mul_inv_cancel _ h
-  -- One direction of bending: the thickness `s` settles at a share `r` of the two bends `p` and `q`.
-  have bend (p q s : Rat) : l * ((p + q) / 4 - 4 * s) ^ 2 + 2 * m * ((-4 * s) ^ 2 + (p / 4) ^ 2 + (q / 4) ^ 2) =
-      ((stiff l m).plate * (p + q) ^ 2 + m * (p - q) ^ 2) / 16 + 16 * (l + 2 * m) * (s - l / (l + 2 * m) / 16 * (p + q)) ^ 2 := by
-    simp only [stiff, Rat.div_def]; generalize (l + 2 * m)⁻¹ = w at *; grind
-  have b1 := bend (mxy (on u 1)) (mzx (on u 2)) (b 0 0)
-  have b2 := bend (mxy (on u 0)) (myz (on u 2)) (b 1 1)
-  have b3 := bend (mzx (on u 0)) (myz (on u 1)) (b 2 2)
-  rw [full_squares]
-  simp only [square, energy, settled, show (stiff l m).size = l + 2 / 3 * m from rfl, show (stiff l m).shape = m from rfl,
-    show (stiff l m).hour = l + 4 * m from rfl]
-  rw [show myz (on u 2) + mxy (on u 0) = mxy (on u 0) + myz (on u 2) by grind]
-  generalize b 0 0 - _ = s1 at *; generalize b 1 1 - _ = s2 at *; generalize b 2 2 - _ = s3 at *
-  generalize (stiff l m).plate = P at *
-  generalize mx (on u 0) = a1, my (on u 0) = a2, mz (on u 0) = a3, mxy (on u 0) = a4, myz (on u 0) = a5, mzx (on u 0) = a6, mxyz (on u 0) = a7 at *
-  generalize mx (on u 1) = e1, my (on u 1) = e2, mz (on u 1) = e3, mxy (on u 1) = e4, myz (on u 1) = e5, mzx (on u 1) = e6, mxyz (on u 1) = e7 at *
-  generalize mx (on u 2) = c1, my (on u 2) = c2, mz (on u 2) = c3, mxy (on u 2) = c4, myz (on u 2) = c5, mzx (on u 2) = c6, mxyz (on u 2) = c7 at *
-  grind
-
-/-- The energy is never less than what the closed form says, whatever the inner modes do. -/
-theorem Elastic.least (l m : Rat) (u : Moves) (b : Inner) (hm : 0 ≤ m) (h : 0 < l + 2 * m) : energy (stiff l m) u ≤ full l m u b := by
-  rw [full_is l m u b (by grind)]
-  have := sum_nonneg3 (b 0 0 - settled l m u 0 0) (b 1 1 - settled l m u 1 1) (b 2 2 - settled l m u 2 2)
-  have := Rat.mul_nonneg (Rat.le_of_lt h) this
-  have := sum_nonneg3 (b 0 1 - settled l m u 0 1) (b 0 2 - settled l m u 0 2) (b 1 0 - settled l m u 1 0)
-  have := Rat.mul_nonneg hm this
-  have := sum_nonneg3 (b 1 2 - settled l m u 1 2) (b 2 0 - settled l m u 2 0) (b 2 1 - settled l m u 2 1)
-  have := Rat.mul_nonneg hm this
-  grind
-
-/-- And settled inner modes reach it. -/
-theorem Elastic.reached (l m : Rat) (u : Moves) (h : l + 2 * m ≠ 0) : full l m u (settled l m u) = energy (stiff l m) u := by
-  rw [full_is l m u _ h]; grind
-
-/-! ## No energy from nothing -/
-
-def Elastic.Stiff.Positive (k : Stiff) : Prop := 0 < k.size ∧ 0 < k.shape ∧ 0 < k.plate ∧ 0 < k.hour
-
-/-- Every real material passes: it resists a change of shape and a change of size. In terms of Poisson's ratio: between -1 and 1/2. -/
-theorem Elastic.stiff_positive (l m : Rat) (hm : 0 < m) (h : 0 < 3 * l + 2 * m) : (stiff l m).Positive := by
-  have h2 : 0 < l + 2 * m := by grind
-  have := Rat.mul_pos (Rat.mul_pos hm h) (Rat.inv_pos.mpr h2)
-  refine ⟨?_, hm, ?_, ?_⟩ <;> simp only [stiff, Rat.div_def] <;> grind
-
-theorem Elastic.nonneg (k : Stiff) (h : k.Positive) (u : Moves) : 0 ≤ energy k u := by
-  obtain ⟨h1, h2, h3, h4⟩ := h
-  simp only [energy]
-  generalize mx (on u 0) = a1, my (on u 0) = a2, mz (on u 0) = a3, mxy (on u 0) = a4, myz (on u 0) = a5, mzx (on u 0) = a6, mxyz (on u 0) = a7
-  generalize mx (on u 1) = b1, my (on u 1) = b2, mz (on u 1) = b3, mxy (on u 1) = b4, myz (on u 1) = b5, mzx (on u 1) = b6, mxyz (on u 1) = b7
-  generalize mx (on u 2) = c1, my (on u 2) = c2, mz (on u 2) = c3, mxy (on u 2) = c4, myz (on u 2) = c5, mzx (on u 2) = c6, mxyz (on u 2) = c7
-  have := Rat.mul_nonneg (Rat.le_of_lt h1) (Lean.Grind.OrderedRing.sq_nonneg (a := a1 + b2 + c3))
-  have := Rat.mul_nonneg (Rat.le_of_lt h2) (sum_nonneg3 (a1 - b2) (b2 - c3) (c3 - a1))
-  have := Rat.mul_nonneg (Rat.le_of_lt h2) (sum_nonneg3 (c2 + b3) (a3 + c1) (b1 + a2))
-  have := Rat.mul_nonneg (Rat.le_of_lt h3) (sum_nonneg3 (b4 + c6) (c5 + a4) (a6 + b5))
-  have := Rat.mul_nonneg (Rat.le_of_lt h2) (sum_nonneg3 (b4 - c6) (c5 - a4) (a6 - b5))
-  have := Rat.mul_nonneg (Rat.le_of_lt h2) (sum_nonneg3 (b6 + c4) (c4 + a5) (a5 + b6))
-  have := Rat.mul_nonneg (Rat.le_of_lt h4) (sum_nonneg3 a7 b7 c7)
+/-- And there are inner modes that reach it. So the five tables are the matrix, and no guess at it. -/
+theorem Elastic.reached {C : Table} (h : Mirror C) (s : ∀ k, k = 1 ∨ k = 2 ∨ k = 3 → Settles (C.pick (order k))) (u : Moves) :
+    ∃ b, full C u b = form (tables C) u u := by
+  have find (k : Nat) (hk : k = 1 ∨ k = 2 ∨ k = 3) := settled_reached (Table.pick_mirror h _) (s k hk) fun i => 1 / 4 * modes u k i
+  obtain ⟨q1, a1, e1⟩ := find 1 (by simp)
+  obtain ⟨q2, a2, e2⟩ := find 2 (by simp)
+  obtain ⟨q3, a3, e3⟩ := find 3 (by simp)
+  let b : Inner := fun a c => match a, c with
+    | 0, 0 => -q1 3 / 4 | 0, 2 => (mzx (on u 0) / 4 - q1 4) / 4 | 0, 1 => (mxy (on u 0) / 4 - q1 5) / 4
+    | 1, 1 => -q2 3 / 4 | 1, 2 => (myz (on u 1) / 4 - q2 4) / 4 | 1, 0 => (mxy (on u 1) / 4 - q2 5) / 4
+    | 2, 2 => -q3 3 / 4 | 2, 1 => (myz (on u 2) / 4 - q3 4) / 4 | 2, 0 => (mzx (on u 2) / 4 - q3 5) / 4
+  refine ⟨b, ?_⟩
+  have one (k : Nat) (hk : k = 1 ∨ k = 2 ∨ k = 3) (q : Nat → Rat) (a : ∀ i, i < 6 → patterns u b k (order k i) = q i)
+      (e : quad 6 (C.pick (order k)) q q = quad 3 (settled (C.pick (order k))) (fun i => 1 / 4 * modes u k i) fun i => 1 / 4 * modes u k i) :
+      quad 6 C (patterns u b k) (patterns u b k) / 3 = quad 3 (tables C k) (modes u k) (modes u k) := by
+    rw [quad_order C k hk, quad_same (fun _ _ _ _ => rfl) a, e, quad_scale,
+      show tables C k = (settled (C.pick (order k))).times (1 / 48) by rcases hk with h | h | h <;> subst h <;> rfl, quad_times]
+    grind
+  have h1 := one 1 (by simp) q1 (fun i hi => by
+    match i, hi with
+    | 0, _ | 1, _ | 2, _ => rw [a1 _ (by omega)]; simp only [patterns, order]; grind
+    | 3, _ | 4, _ | 5, _ => simp only [patterns, order, b]; grind) e1
+  have h2 := one 2 (by simp) q2 (fun i hi => by
+    match i, hi with
+    | 0, _ | 1, _ | 2, _ => rw [a2 _ (by omega)]; simp only [patterns, order]; grind
+    | 3, _ | 4, _ | 5, _ => simp only [patterns, order, b]; grind) e2
+  have h3 := one 3 (by simp) q3 (fun i hi => by
+    match i, hi with
+    | 0, _ | 1, _ | 2, _ => rw [a3 _ (by omega)]; simp only [patterns, order]; grind
+    | 3, _ | 4, _ | 5, _ => simp only [patterns, order, b]; grind) e3
+  have h0 : quad 6 C (patterns u b 0) (patterns u b 0) = quad 6 (tables C 0) (modes u 0) (modes u 0) := by
+    rw [quad_same (B := C) (y := fun i => 1 / 4 * modes u 0 i) (fun _ _ _ _ => rfl) fun i _ => by simp only [patterns]; grind, quad_scale]
+    simp only [tables, quad_times]; grind
+  have h4 := hourglass C u b
+  have f := full_patterns C u b
+  have l : List.range 5 = [0, 1, 2, 3, 4] := by decide
+  simp only [form, l, sum, List.foldr, size] at *
   grind
 
 /-! ## Forces -/
@@ -254,27 +336,6 @@ structure Elastic.Balanced (f : Moves) : Prop where
   turn_y : mz (on f 0) = mx (on f 2)
   turn_z : mx (on f 1) = my (on f 0)
 
-/-- The most that balanced forces can store in a cube whose answers to them are `j`, one over each stiffness. -/
-def Elastic.cost (j : Stiff) (f : Moves) : Rat :=
-  let a := on f 0; let b := on f 1; let c := on f 2
-  (j.size / 9 * (mx a + my b + mz c) ^ 2
-    + j.shape / 6 * ((mx a - my b) ^ 2 + (my b - mz c) ^ 2 + (mz c - mx a) ^ 2)
-    + j.shape * (my c ^ 2 + mz a ^ 2 + mx b ^ 2)) / 4
-  + 3 / 16 * (j.plate * ((mxy b + mzx c) ^ 2 + (myz c + mxy a) ^ 2 + (mzx a + myz b) ^ 2)
-    + j.shape * ((mxy b - mzx c) ^ 2 + (myz c - mxy a) ^ 2 + (mzx a - myz b) ^ 2)
-    + j.shape * ((mzx b + mxy c - myz a) ^ 2 + (mxy c + myz a - mzx b) ^ 2 + (myz a + mzx b - mxy c) ^ 2))
-  + 9 / 4 * j.hour * (mxyz a ^ 2 + mxyz b ^ 2 + mxyz c ^ 2)
-
-/-- Each number of `j` is at least one over that of `k`. Rounding `j` up is therefore always safe. -/
-def Elastic.Gives (k j : Stiff) : Prop := 1 ≤ k.size * j.size ∧ 1 ≤ k.shape * j.shape ∧ 1 ≤ k.plate * j.plate ∧ 1 ≤ k.hour * j.hour
-
-theorem Elastic.two_ways {k j : Rat} (hk : 0 < k) (h : 1 ≤ k * j) (x y : Rat) : 2 * x * y ≤ k * x ^ 2 + j * y ^ 2 := by
-  have a : 0 ≤ (k * x - y) ^ 2 := Lean.Grind.OrderedRing.sq_nonneg
-  have b := Rat.mul_nonneg (show 0 ≤ k * j - 1 by grind) (Lean.Grind.OrderedRing.sq_nonneg (a := y))
-  have c : 0 ≤ k * (k * x ^ 2 + j * y ^ 2 - 2 * x * y) := by grind
-  have := Rat.le_of_mul_le_mul_left (a := 0) (b := k * x ^ 2 + j * y ^ 2 - 2 * x * y) (c := k) (by grind) hk
-  grind
-
 theorem Elastic.work_modes (f u : Moves) (h : Balanced f) : 8 * work f u =
     mx (on f 0) * mx (on u 0) + my (on f 1) * my (on u 1) + mz (on f 2) * mz (on u 2)
     + my (on f 2) * (my (on u 2) + mz (on u 1)) + mz (on f 0) * (mz (on u 0) + mx (on u 2)) + mx (on f 1) * (mx (on u 1) + my (on u 0))
@@ -291,106 +352,24 @@ theorem Elastic.work_modes (f u : Moves) (h : Balanced f) : 8 * work f u =
   simp only [on, work] at *
   grind
 
-/-- Whatever the cube does, the work of balanced forces on it is paid for by its energy and their cost. -/
-theorem Elastic.paid (k j : Stiff) (hk : k.Positive) (h : Gives k j) (f u : Moves) (hf : Balanced f) :
-    2 * work f u ≤ energy k u + cost j f := by
-  have w := work_modes f u hf
-  obtain ⟨p1, p2, p3, p4⟩ := hk
-  obtain ⟨g1, g2, g3, g4⟩ := h
-  simp only [energy, cost]
-  generalize work f u = W at *
-  generalize mx (on u 0) = a1, my (on u 0) = a2, mz (on u 0) = a3, mxy (on u 0) = a4, myz (on u 0) = a5, mzx (on u 0) = a6, mxyz (on u 0) = a7 at *
-  generalize mx (on u 1) = b1, my (on u 1) = b2, mz (on u 1) = b3, mxy (on u 1) = b4, myz (on u 1) = b5, mzx (on u 1) = b6, mxyz (on u 1) = b7 at *
-  generalize mx (on u 2) = c1, my (on u 2) = c2, mz (on u 2) = c3, mxy (on u 2) = c4, myz (on u 2) = c5, mzx (on u 2) = c6, mxyz (on u 2) = c7 at *
-  generalize mx (on f 0) = r1, my (on f 0) = r2, mz (on f 0) = r3, mxy (on f 0) = r4, myz (on f 0) = r5, mzx (on f 0) = r6, mxyz (on f 0) = r7 at *
-  generalize mx (on f 1) = s1, my (on f 1) = s2, mz (on f 1) = s3, mxy (on f 1) = s4, myz (on f 1) = s5, mzx (on f 1) = s6, mxyz (on f 1) = s7 at *
-  generalize mx (on f 2) = t1, my (on f 2) = t2, mz (on f 2) = t3, mxy (on f 2) = t4, myz (on f 2) = t5, mzx (on f 2) = t6, mxyz (on f 2) = t7 at *
-  have := two_ways p1 g1 (a1 + b2 + c3) (2 / 3 * (r1 + s2 + t3))
-  have := two_ways p2 g2 (a1 - b2) (r1 - s2)
-  have := two_ways p2 g2 (b2 - c3) (s2 - t3)
-  have := two_ways p2 g2 (c3 - a1) (t3 - r1)
-  have := two_ways p2 g2 (c2 + b3) (2 * t2)
-  have := two_ways p2 g2 (a3 + c1) (2 * r3)
-  have := two_ways p2 g2 (b1 + a2) (2 * s1)
-  have := two_ways p3 g3 (b4 + c6) (3 * (s4 + t6))
-  have := two_ways p3 g3 (c5 + a4) (3 * (t5 + r4))
-  have := two_ways p3 g3 (a6 + b5) (3 * (r6 + s5))
-  have := two_ways p2 g2 (b4 - c6) (3 * (s4 - t6))
-  have := two_ways p2 g2 (c5 - a4) (3 * (t5 - r4))
-  have := two_ways p2 g2 (a6 - b5) (3 * (r6 - s5))
-  have := two_ways p2 g2 (b6 + c4) (3 * (s6 + t4 - r5))
-  have := two_ways p2 g2 (c4 + a5) (3 * (t4 + r5 - s6))
-  have := two_ways p2 g2 (a5 + b6) (3 * (r5 + s6 - t4))
-  have := two_ways p4 g4 a7 (18 * r7)
-  have := two_ways p4 g4 b7 (18 * s7)
-  have := two_ways p4 g4 c7 (18 * t7)
-  grind
+/-- What balanced forces put on each table. -/
+def Elastic.loads (f : Moves) : Nat → Nat → Rat
+  | 0, 0 => 2 * mx (on f 0) | 0, 1 => 2 * my (on f 1) | 0, 2 => 2 * mz (on f 2)
+  | 0, 3 => 2 * my (on f 2) | 0, 4 => 2 * mz (on f 0) | 0, 5 => 2 * mx (on f 1)
+  | 1, 0 => 2 * mxy (on f 1) | 1, 1 => 2 * mzx (on f 2) | 1, 2 => mxy (on f 2) + mzx (on f 1) - myz (on f 0)
+  | 2, 0 => 2 * mxy (on f 0) | 2, 1 => 2 * myz (on f 2) | 2, 2 => myz (on f 0) + mxy (on f 2) - mzx (on f 1)
+  | 3, 0 => 2 * mzx (on f 0) | 3, 1 => 2 * myz (on f 1) | 3, 2 => mzx (on f 1) + myz (on f 0) - mxy (on f 2)
+  | 4, 0 => 2 * mxyz (on f 0) | 4, 1 => 2 * mxyz (on f 1) | 4, 2 => 2 * mxyz (on f 2)
+  | _, _ => 0
 
-/-! ## The forces a cube answers with -/
-
-/-- Corner values from the strengths of seven patterns. The even pattern is absent: it would push. -/
-def Elastic.spread (x y z xy yz zx xyz : Rat) : Corners
-  | 0 => -x - y - z + xy + yz + zx - xyz | 1 => x - y - z - xy + yz - zx + xyz
-  | 2 => -x + y - z - xy - yz + zx + xyz | 3 => x + y - z + xy - yz - zx - xyz
-  | 4 => -x - y + z + xy - yz - zx + xyz | 5 => x - y + z - xy - yz + zx - xyz
-  | 6 => -x + y + z - xy + yz - zx - xyz | 7 => x + y + z + xy + yz + zx + xyz
-
-/-- `K u`: what must act on the corners to keep the cube as `u` has it. One definition for each direction. -/
-def Elastic.pull_x (k : Stiff) (u : Moves) : Corners :=
-  spread ((3 * k.size * (mx (on u 0) + my (on u 1) + mz (on u 2)) + 2 * k.shape * (2 * mx (on u 0) - my (on u 1) - mz (on u 2))) / 48)
-    (k.shape * (mx (on u 1) + my (on u 0)) / 16) (k.shape * (mz (on u 0) + mx (on u 2)) / 16)
-    ((k.plate * (myz (on u 2) + mxy (on u 0)) - k.shape * (myz (on u 2) - mxy (on u 0))) / 48)
-    (k.shape * (2 * myz (on u 0) + mxy (on u 2) + mzx (on u 1)) / 48)
-    ((k.plate * (mzx (on u 0) + myz (on u 1)) + k.shape * (mzx (on u 0) - myz (on u 1))) / 48) (k.hour * mxyz (on u 0) / 144)
-def Elastic.pull_y (k : Stiff) (u : Moves) : Corners :=
-  spread (k.shape * (mx (on u 1) + my (on u 0)) / 16)
-    ((3 * k.size * (mx (on u 0) + my (on u 1) + mz (on u 2)) + 2 * k.shape * (2 * my (on u 1) - mz (on u 2) - mx (on u 0))) / 48)
-    (k.shape * (my (on u 2) + mz (on u 1)) / 16)
-    ((k.plate * (mxy (on u 1) + mzx (on u 2)) + k.shape * (mxy (on u 1) - mzx (on u 2))) / 48)
-    ((k.plate * (mzx (on u 0) + myz (on u 1)) - k.shape * (mzx (on u 0) - myz (on u 1))) / 48)
-    (k.shape * (2 * mzx (on u 1) + mxy (on u 2) + myz (on u 0)) / 48) (k.hour * mxyz (on u 1) / 144)
-def Elastic.pull_z (k : Stiff) (u : Moves) : Corners :=
-  spread (k.shape * (mz (on u 0) + mx (on u 2)) / 16) (k.shape * (my (on u 2) + mz (on u 1)) / 16)
-    ((3 * k.size * (mx (on u 0) + my (on u 1) + mz (on u 2)) + 2 * k.shape * (2 * mz (on u 2) - mx (on u 0) - my (on u 1))) / 48)
-    (k.shape * (2 * mxy (on u 2) + mzx (on u 1) + myz (on u 0)) / 48)
-    ((k.plate * (myz (on u 2) + mxy (on u 0)) + k.shape * (myz (on u 2) - mxy (on u 0))) / 48)
-    ((k.plate * (mxy (on u 1) + mzx (on u 2)) - k.shape * (mxy (on u 1) - mzx (on u 2))) / 48) (k.hour * mxyz (on u 2) / 144)
-def Elastic.pull (k : Stiff) (u : Moves) : Moves := fun i c => match c with | 0 => pull_x k u i | 1 => pull_y k u i | 2 => pull_z k u i
-
-theorem Elastic.on_x (k : Stiff) (u : Moves) : on (pull k u) 0 = pull_x k u := rfl
-theorem Elastic.on_y (k : Stiff) (u : Moves) : on (pull k u) 1 = pull_y k u := rfl
-theorem Elastic.on_z (k : Stiff) (u : Moves) : on (pull k u) 2 = pull_z k u := rfl
-
-theorem Elastic.spread_modes (x y z xy yz zx xyz : Rat) :
-    m0 (spread x y z xy yz zx xyz) = 0 ∧ mx (spread x y z xy yz zx xyz) = 8 * x ∧ my (spread x y z xy yz zx xyz) = 8 * y
-    ∧ mz (spread x y z xy yz zx xyz) = 8 * z ∧ mxy (spread x y z xy yz zx xyz) = 8 * xy ∧ myz (spread x y z xy yz zx xyz) = 8 * yz
-    ∧ mzx (spread x y z xy yz zx xyz) = 8 * zx ∧ mxyz (spread x y z xy yz zx xyz) = 8 * xyz := by
-  simp only [m0, mx, my, mz, mxy, myz, mzx, mxyz, spread]; grind
-
-/-- A cube never pushes or turns itself. -/
-theorem Elastic.pull_balanced (k : Stiff) (u : Moves) : Balanced (pull k u) := by
-  constructor <;> simp only [on_x, on_y, on_z, pull_x, pull_y, pull_z, spread_modes]
-
-/-- Its work on its own movement is its energy. -/
-theorem Elastic.work_pull (k : Stiff) (u : Moves) : work (pull k u) u = energy k u := by
-  have h := work_modes (pull k u) u (pull_balanced k u)
-  simp only [on_x, on_y, on_z, pull_x, pull_y, pull_z, spread_modes] at h
-  simp only [energy]
-  grind
-
-/-- `K` is symmetric: what one movement does to another, the other does to it. -/
-theorem Elastic.symmetric (k : Stiff) (u v : Moves) : work (pull k u) v = work (pull k v) u := by
-  have h := work_modes (pull k u) v (pull_balanced k u)
-  have h' := work_modes (pull k v) u (pull_balanced k v)
-  simp only [on_x, on_y, on_z, pull_x, pull_y, pull_z, spread_modes] at h h'
-  grind
-
-/-- The cost of the cube's own forces is its energy, so a bound made from it wastes nothing. -/
-theorem Elastic.cost_pull (k j : Stiff) (u : Moves) (h1 : k.size * j.size = 1) (h2 : k.shape * j.shape = 1) (h3 : k.plate * j.plate = 1)
-    (h4 : k.hour * j.hour = 1) : cost j (pull k u) = energy k u := by
-  have q {k j : Rat} (h : k * j = 1) (x : Rat) : j * (k * x) ^ 2 = k * x ^ 2 := by grind
-  simp only [energy, cost, on_x, on_y, on_z, pull_x, pull_y, pull_z, spread_modes]
-  simp only [← q h1]
+/-- The work of balanced forces falls apart in the same way. -/
+theorem Elastic.work_is (f u : Moves) (h : Balanced f) :
+    16 * work f u = sum (List.range 5) fun k => sum (List.range (size k)) fun i => modes u k i * loads f k i := by
+  have w := work_modes f u h
+  have l : List.range 5 = [0, 1, 2, 3, 4] := by decide
+  have six : List.range 6 = [0, 1, 2, 3, 4, 5] := by decide
+  have three : List.range 3 = [0, 1, 2] := by decide
+  simp only [l, six, three, sum, List.foldr, size, modes, loads]
   grind
 
 end Analysis
@@ -402,25 +381,22 @@ end Analysis
 #print axioms Analysis.Elastic.mean1_exact
 #print axioms Analysis.Elastic.mean1_square
 #print axioms Analysis.Elastic.mean1_add
+#print axioms Analysis.Elastic.mean_square7
 #print axioms Analysis.Elastic.mean_square
+#print axioms Analysis.Elastic.mean1_sum
+#print axioms Analysis.Elastic.mean_sum
+#print axioms Analysis.Elastic.mean_times
+#print axioms Analysis.Elastic.mean_product
+#print axioms Analysis.Elastic.mean_quad
 #print axioms Analysis.Elastic.inner_slope
-#print axioms Analysis.Elastic.mean1_six
-#print axioms Analysis.Elastic.mean_six
-#print axioms Analysis.Elastic.full_squares
-#print axioms Analysis.Elastic.sum_nonneg3
-#print axioms Analysis.Elastic.full_is
+#print axioms Analysis.Elastic.tables_mirror
+#print axioms Analysis.Elastic.settled_least
+#print axioms Analysis.Elastic.settled_reached
+#print axioms Analysis.Elastic.strain_is
+#print axioms Analysis.Elastic.full_patterns
+#print axioms Analysis.Elastic.quad_order
+#print axioms Analysis.Elastic.hourglass
 #print axioms Analysis.Elastic.least
 #print axioms Analysis.Elastic.reached
-#print axioms Analysis.Elastic.stiff_positive
-#print axioms Analysis.Elastic.nonneg
-#print axioms Analysis.Elastic.two_ways
 #print axioms Analysis.Elastic.work_modes
-#print axioms Analysis.Elastic.paid
-#print axioms Analysis.Elastic.on_x
-#print axioms Analysis.Elastic.on_y
-#print axioms Analysis.Elastic.on_z
-#print axioms Analysis.Elastic.spread_modes
-#print axioms Analysis.Elastic.pull_balanced
-#print axioms Analysis.Elastic.work_pull
-#print axioms Analysis.Elastic.symmetric
-#print axioms Analysis.Elastic.cost_pull
+#print axioms Analysis.Elastic.work_is

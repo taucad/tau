@@ -52,9 +52,20 @@ final class RoomGlide {
         ) else { return nil }
         self.tools = tools
         self.motion = motion
-        for bounds in [old.build.bounds, scene.build.bounds] {
-            if let bounds, let low = SIMD3<Float>(bounds.min), let high = SIMD3<Float>(bounds.max) { reach += simd_length(high - low) }
-        }
+        reach = Self.extent(of: old) + Self.extent(of: scene)
+    }
+
+    /// Back from where a trial left the parts. `nil` when all are where they belong.
+    init?(backTo scene: ModelScene, from trial: TrialFrame) {
+        guard let tools = Self.tools, let motion = Motion(backTo: scene, from: trial, palette: .light, device: tools.queue.device) else { return nil }
+        (self.tools, self.motion) = (tools, motion)
+        reach = 2 * Self.extent(of: scene)
+    }
+
+    /// From one corner of its box to the farthest other one, in millimetres.
+    static func extent(of scene: ModelScene) -> Float {
+        guard let bounds = scene.build.bounds, let low = SIMD3<Float>(bounds.min), let high = SIMD3<Float>(bounds.max) else { return 0 }
+        return simd_length(high - low)
     }
 
     /// The mesh that a bent part has on its way. Parts that bend alike share one.

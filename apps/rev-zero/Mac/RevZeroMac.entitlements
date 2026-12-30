@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- TestFlight and the Mac App Store take only apps in the sandbox. Each line below is something the app does. -->
+	<key>com.apple.security.app-sandbox</key>
+	<true/>
+	<key>com.apple.security.network.client</key>
+	<true/>
+	<!-- Pictures the person opens, and models saved where they say. -->
+	<key>com.apple.security.files.user-selected.read-write</key>
+	<true/>
+	<!-- Dictation and spoken conversations. -->
+	<key>com.apple.security.device.audio-input</key>
+	<true/>
+	<key>com.apple.developer.associated-domains</key>
+	<array>
+		<string>applinks:tau.new</string>
+		<string>applinks:taucad.dev</string>
+	</array>
+</dict>
+</plist>

@@ -35,8 +35,12 @@ nonisolated extension JSONValue {
 extension AgentTool {
     /// The tools a profile offers for what is open, in the form a request body has them. The schema is text here; see
     /// `StepSchema`.
-    static func definitions(for profile: ContentPack.Profile, document: ModelDocument?) -> [JSONValue] {
+    static func definitions(for profile: ContentPack.Profile, document: (any ModelInWords)?, variants: Bool) -> [JSONValue] {
         offered(by: profile, for: document).map { tool in
+            if tool == .history, !variants, case .object(var whole) = tool.definition(variants: false), let schema = whole["input_schema"] {
+                whole["input_schema"] = .string(schema.text)
+                return .object(whole)
+            }
             let schema = switch tool {
             case .writeFeatures: featuresSchema()
             case .setParameters where profile.narrow == true: values(of: document?.parameters.map(\.name) ?? [])
@@ -46,7 +50,7 @@ extension AgentTool {
         }
     }
 
-    private static func offered(by profile: ContentPack.Profile, for document: ModelDocument?) -> [AgentTool] {
+    private static func offered(by profile: ContentPack.Profile, for document: (any ModelInWords)?) -> [AgentTool] {
         // An app leaves out a tool it does not know.
         let named = profile.tools?.compactMap(AgentTool.init(rawValue:)) ?? allCases.filter { $0 != .writeFeatures }
         let tools = named.filter { $0 != .lookAtModel || profile.pictures != false }

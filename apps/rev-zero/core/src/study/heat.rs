@@ -1,5 +1,9 @@
 //! Works out a study of heat: its places become films, sources and surfaces that radiate, on one grid after the other
 //! until the next one would hardly change the answer.
+//!
+//! Nothing here decides: it lays things out, solves and adds up. When a grid is fine enough, when to solve again, what can
+//! freeze and which place takes the surface is in `heat/rules.rs` and `study/rules.rs`. Whatever is taken for granted about a
+//! material is a sentence in the answer.
 
 use std::cell::OnceCell;
 use std::ops::Range;
@@ -9,8 +13,10 @@ use super::{
     Study, StudyAnswer, StudyBody, StudyCheck, StudyFault, StudyField, StudyFinding, StudyHold, StudyKeep, StudyModel, StudyOff,
     StudyOn, StudyOutcome, StudyPart, StudyPoints, StudyPartField, StudyPlace, StudySolve, StudySolved, StudySolver, StudyStuff, StudyUnit, study_against,
     study_bytes, study_flux_law, study_inside, study_plan, study_plan_whole, study_refused, study_shares, study_spot,
+    rules::{self, Takes},
 };
 use crate::analysis::{Answer, Fill, Film, Grid, Load, Mesh, Physics, Problem, Refusal, Runner, Stop, Values};
+use crate::heat::rules::{asks_next, can_freeze, is_fine_enough, still_moves, worse};
 use crate::heat::{self, Bound, Keeps, Melts, Radiating, Work};
 use crate::materials::{Family, material};
 
@@ -178,7 +184,7 @@ impl StudyHeat {
     /// The same with how warm it is inside for each mix, for a study of what that warmth does.
     pub fn answered(&mut self, study: &Study, model: &StudyModel, runner: &dyn Runner, stop: &Stop) -> Result<(StudyOutcome, StudyWarmth), StudyFault> {
         let takes = |how| matches!(how, StudyHold::Temperature | StudyHold::Film | StudyHold::Radiates);
-        if study.seconds.is_none() && !study.held.iter().any(|held| takes(held.how)) {
+        if !rules::has_answer(study.seconds.is_some(), study.held.iter().any(|held| takes(held.how))) {
             return Err(StudyFault::one(
                 "Nothing takes the heat away, so it would get hotter for ever. Add a film, such as 20 °C and 10 W/(m²·K) for air in a room.",
             ));
@@ -222,13 +228,13 @@ impl StudyHeat {
             let (.., now) = last.as_ref().ok_or_else(|| StudyFault::one("There is no answer."))?;
             let step = before.as_ref().map(|(.., before)| moved(before, now));
             // Two coarse grids can agree by chance, so it takes three, and half of what the step before changed counts too.
-            let is_third = step.is_some() && steps.is_some();
+            let changes = usize::from(step.is_some()) + usize::from(steps.is_some());
             let moved = step.clone().map(|step| match &steps {
                 Some(before) => step.iter().zip(before).map(|(now, before)| now.or_half(before)).collect(),
                 None => step,
             });
             steps = step;
-            let is_enough = is_whole && is_third && moved.as_ref().is_some_and(|moved: &Vec<Moved>| moved.iter().all(|m| m.share <= study.accuracy / 2.0));
+            let is_enough = moved.as_ref().is_some_and(|moved: &Vec<Moved>| is_fine_enough(is_whole, changes, moved.iter().map(|m| m.share).fold(0.0, worse), study.accuracy));
             if !is_enough && !is_last {
                 continue;
             }
@@ -285,7 +291,7 @@ struct Moved {
 impl Moved {
     /// The larger of this change and half of the one before it.
     fn or_half(&self, before: &Moved) -> Moved {
-        let most = |of: fn(&Moved) -> f64| of(self).max(of(before) / 2.0);
+        let most = |of: fn(&Moved) -> f64| still_moves(of(self), of(before));
         Moved { hottest: most(|m| m.hottest), coldest: most(|m| m.coldest), gives: most(|m| m.gives), frozen: most(|m| m.frozen), share: most(|m| m.share) }
     }
 }
@@ -298,7 +304,7 @@ fn moved(before: &[Found], now: &[Found]) -> Vec<Moved> {
             let (hottest, coldest) = ((now.hottest.1 - before.hottest.1).abs(), (now.coldest.1 - before.coldest.1).abs());
             let gives = (now.gives - before.gives).abs();
             let frozen = (now.warm.frozen.unwrap_or(0.0) - before.warm.frozen.unwrap_or(0.0)).abs();
-            let share = (hottest.max(coldest) / now.warm.size().max(f64::MIN_POSITIVE)).max(gives / now.flows.max(f64::MIN_POSITIVE)).max(frozen);
+            let share = worse(worse(worse(hottest, coldest) / now.warm.size().max(f64::MIN_POSITIVE), gives / now.flows.max(f64::MIN_POSITIVE)), frozen);
             Moved { hottest, coldest, gives, frozen, share: if hottest + coldest + gives + frozen == 0.0 { 0.0 } else { share } }
         })
         .collect()
@@ -326,8 +332,7 @@ fn stuff(study: &Study, model: &StudyModel, assumed: &mut Vec<String>) -> Result
             let conducts = alike(STIRS * fluid.conductivity);
             let coldest = study.held.iter().filter_map(|held| held.amount.first()).fold(f64::INFINITY, |least, v| least.min(*v));
             if let Some(ice) = fluid.frozen
-                && study.seconds.is_some()
-                && coldest < ice.at
+                && can_freeze(study.seconds.is_some(), coldest, ice.at)
             {
                 assumed.push(format!("{} keeps its volume when it freezes.", body.called()));
                 let stores = [ice.specific_heat, fluid.specific_heat].map(|heat| heat * fluid.density);
@@ -428,7 +433,7 @@ impl OnGrid<'_> {
         let (held, loads) = (&self.study.held, &self.study.loads);
         let find = |leaves: StudyHold| -> Result<Vec<(usize, Mesh)>, StudyFault> {
             let is_inside = |i: usize| i >= held.len() && self.model.whole(&loads[i - held.len()].on).is_some();
-            let takes_part = |i: &usize| held.get(*i).is_none_or(|h| h.how != leaves && h.how != StudyHold::Starts) && !is_inside(*i);
+            let takes_part = |i: &usize| held.get(*i).is_none_or(|h| rules::is_looked_for(takes(h.how), takes(leaves))) && !is_inside(*i);
             let which: Vec<usize> = (0..held.len() + loads.len()).filter(takes_part).collect();
             let places: Vec<&StudyPlace> = which.iter().map(|i| held.get(*i).map_or_else(|| &loads[*i - held.len()].on, |h| &h.on)).collect();
             let called = |at: usize| match which[at].checked_sub(held.len()) {
@@ -526,13 +531,13 @@ impl OnGrid<'_> {
             let size = now.field.iter().fold(0.0_f64, |most, v| most.max(v.abs()));
             // Without a bound, what is left of the load stands for the error, and the result says that nothing is proved.
             let off = match limits.as_mut() {
-                Some(limits) => limits.off(&acts, &now, self.work(1e-2))?.into_iter().fold(0.0, f64::max),
+                Some(limits) => limits.off(&acts, &now, self.work(1e-2))?.into_iter().fold(0.0, worse),
                 None => 10.0 * now.residual * size,
             };
-            if off <= good * size || ask <= LEAST {
+            let Some(next) = asks_next(off, good * size, ask, LEAST) else {
                 return Ok(Warm { off, is_proved: limits.is_some(), frozen: None, keeps: 0.0, radiates: vec![], steps, residual: now.residual, frames: vec![now.field] });
-            }
-            ask = (ask * (0.3 * good * size / off).clamp(1e-3, 0.3)).max(LEAST);
+            };
+            ask = next;
             from = Some(now);
         }
     }
@@ -545,10 +550,10 @@ impl OnGrid<'_> {
             let once = self.follow(ready, problem, &start, seconds, self.steps, ask)?;
             let twice = self.follow(ready, problem, &start, seconds, 2 * self.steps, ask)?;
             let (warm, size) = self.add(ready, &[(&twice, 2.0), (&once, -1.0)])?;
-            if warm.off <= good * size || ask <= LEAST {
-                return Ok(warm);
+            match asks_next(warm.off, good * size, ask, LEAST) {
+                Some(next) => ask = next,
+                None => return Ok(warm),
             }
-            ask = (ask * (0.3 * good * size / warm.off).clamp(1e-3, 0.3)).max(LEAST);
         }
     }
 
@@ -694,6 +699,15 @@ impl OnGrid<'_> {
         }
         let frames = found.warm.frames.len() as u32;
         StudyField { name: "hottest".into(), mix: found.mix.clone(), unit: StudyUnit::Celsius, frames, top: None, parts, inside }
+    }
+}
+
+fn takes(how: StudyHold) -> Takes {
+    match how {
+        StudyHold::Film => Takes::Film,
+        StudyHold::Radiates => Takes::Radiates,
+        StudyHold::Starts => Takes::Starts,
+        _ => Takes::Other,
     }
 }
 
@@ -883,4 +897,3 @@ impl OnGrid<'_> {
         StudySolved { bytes: 8 * numbers as u64 + 200, off: warm.off, size, answer: warm }
     }
 }
-

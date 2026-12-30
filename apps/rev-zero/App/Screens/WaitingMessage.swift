@@ -20,7 +20,7 @@ struct WaitingMessage: View {
                 .filled(Theme.canvas)
                 .overlay { RoundedRectangle(cornerRadius: Theme.talk.bubbleRadius).strokeBorder(Theme.line) }
                 .accessibilityValue("Waiting to be read")
-                .contextMenu { // NATIVE
+                .holdMenu(in: .rect(cornerRadius: Theme.talk.bubbleRadius)) {
                     if app.agent.canHurry(message) {
                         Button("Send now", systemImage: "arrow.up") { app.agent.hurry(message.id) }
                     }
@@ -28,7 +28,7 @@ struct WaitingMessage: View {
                     if !message.isHanded {
                         Button("Edit", systemImage: "pencil") { app.agent.takeBack(message.id) }
                     }
-                    Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = message.words }
+                    Button("Copy", systemImage: "doc.on.doc") { Host.copy(message.words) }
                 }
         }
         .frame(maxWidth: .infinity, alignment: .trailing)

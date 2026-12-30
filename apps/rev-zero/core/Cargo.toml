@@ -59,7 +59,7 @@ name = "scripts"
 required-features = ["replicad"]
 
 [[example]]
-name = "tried"
+name = "exact"
 required-features = ["replicad"]
 
 [features]
@@ -96,3 +96,7 @@ opt-level = 2
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }
+
+[[example]]
+name = "tried"
+required-features = ["replicad"]

@@ -17,9 +17,15 @@
       "Assembly",
       "ShapeCases",
       "Air",
-      "Moves"
+      "Moves",
+      "Moved",
+      "Faces",
+      "FaceCases",
+      "Edges",
+      "Around",
+      "FacesAsked"
     ],
     "axioms": ["propext", "Quot.sound", "Classical.choice"],
-    "oracle": ""
+    "oracle": "FacesOracle.lean"
   }
 }

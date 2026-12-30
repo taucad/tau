@@ -36,11 +36,11 @@ enum Demo {
     static func writes(toSession isSession: Bool, hasProject: Bool) -> Bool {
         guard let view else { return false }
         if view.hasPrefix("threads-") { return isSession }
-        return !isSession && ["composer", "composer-pictures", "photos", "working-typing", "models-project"].contains(view) == hasProject
+        return !isSession && ["composer", "composer-pictures", "photos", "working-typing", "models-project", "no-credit-typing"].contains(view) == hasProject
     }
 
     static func composer() async -> Composer? {
-        guard let view, ["composer", "composer-pictures", "photos", "working-typing", "models", "models-project", "more-models", "effort", "designs", "kernels", "teams", "context", "threads-writing", "threads-model"].contains(view) else { return nil }
+        guard let view, ["composer", "composer-pictures", "photos", "working-typing", "models", "models-project", "more-models", "effort", "designs", "kernels", "teams", "context", "threads-writing", "threads-model", "no-credit-typing"].contains(view) else { return nil }
         while prepared == nil {
             do { try await Task.sleep(for: .milliseconds(200)) } catch { return nil }
         }
@@ -543,7 +543,7 @@ enum Demo {
                 present(UIHostingController(rootView: NavigationStack { SettingsPage.credit.content.page("Credit") }.environment(app)))
             case "no-credit", "permission":
                 try await play("Make the cup taller", in: app)
-            case "no-credit-chat":
+            case "no-credit-chat", "no-credit-typing":
                 try await play("Make the cup taller", in: app)
                 // The app was closed since, and the last thing that was said is that there was too little.
                 guard let document = app.agent.document else { break }
@@ -551,6 +551,11 @@ enum Demo {
                 await app.agent.meet(document)
                 print("credit: opened again, waits to go on: \(app.agent.waitsToGoOn), needs credit: \(app.agent.needsCredit)") // lint: allow read by CI
                 app.showReply()
+                if view == "no-credit-typing" {
+                    try await Task.sleep(for: .seconds(1))
+                    prepared = Composer()
+                    try await Task.sleep(for: .seconds(2))
+                }
             case "refused":
                 app.agent.send("Make a silencer for my rifle")
                 await app.agent.finished()

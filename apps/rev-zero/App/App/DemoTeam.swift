@@ -11,9 +11,6 @@ enum DemoTeam {
     /// The sessions whose models never answer, so that they can be photographed at work. The coordinator has no title.
     private static var held: Set<String> = []
 
-    /// Those whose next answer nobody can pay for.
-    private static var unpaid: Set<String> = []
-
     /// Whether the assistant was refused a tool that its role lacks, and measured the model itself.
     private static var wasRefused = false
     private static var hasMeasured = false
@@ -33,6 +30,9 @@ enum DemoTeam {
         if replies.count > 1 { script[member.title]?.removeFirst() }
         return next
     }
+
+    /// Those whose next answer nobody can pay for.
+    private static var unpaid: Set<String> = []
 
     static func run(in app: AppModel) async throws {
         try await app.create(named: "Stand")

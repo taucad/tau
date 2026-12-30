@@ -27,7 +27,7 @@ struct SessionsList: View {
             Group {
                 if wanted.isEmpty {
                     main
-                    ForEach(SessionMark.headings, id: \.self) { heading in
+                    ForEach(markHeadings(), id: \.self) { heading in
                         let its = sessions.filter { team.group(of: $0) == heading }.sorted { $0.changedAt > $1.changedAt }
                         if !its.isEmpty { group(heading, its) }
                     }

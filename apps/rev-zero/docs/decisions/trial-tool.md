@@ -35,16 +35,18 @@ What counts as going has two measures. A thing that is put on its stand by recko
 
 The angle or the force at which something goes is that of its last moment of rest, not of the moment in which it had gone far enough to be sure. A phone that slips half a millimetre at the start and then holds was first reported to go at 8°, and does so at 22°. What creeps before it slips is not at rest any more, so the number errs to the safe side, by about 2° in a lean to 45°. The load grows slowly for that: 15 seconds for a lean, 10 for a pull.
 
-Two things are said with each answer as long as they are so. What nobody said a material for slides and weighs like printed PLA. And a hollow part is touched as if a skin were drawn tight round it, until the solver gets its true shape in pieces (D331).
+Two things are said with each answer as long as they are so. What nobody said a material for slides and weighs like printed PLA. And a hollow part that could not be cut into pieces (D331) is touched as if a skin were drawn tight round it.
 
 ## D355: In the room it is the same trial, and the table is its floor
 
-"Try it" is also there in the room, once the model stands. It is the trial of the viewer (D333 to D335) with the same buttons, and only one of the two shows it: the room takes it over when the viewer behind it is no longer drawn, and going in or out ends it. `App/AR/RoomTrial.swift` holds what is the room's own.
+"Turn on gravity" is also there in the room, once the model stands. It is the trial of the viewer (D333 to D335) with the same buttons, and only one of the two shows it: the room takes it over when the viewer behind it is no longer drawn, and going in or out ends it. `App/AR/RoomTrial.swift` holds what is the room's own.
 
 The floor of a trial is level and lies under the model's foot. In the room the foot stands on the table that ARKit found, so things fall onto that table, at life size. When the person has made the model larger or smaller, the trial is still that of the real size, seen larger or smaller, and the force beside the finger is the real one. The trial knows nothing else of the room: a thing that rolls over the edge of the table rolls on in the air, and it passes through a cup that stands there. Both would need the room's shape, which only phones with a depth sensor measure well enough.
 
 A finger on a part that can move pulls it, and anywhere else it slides the whole model over the table as ever. The point it holds stays as far from the phone as it was. It is worked out anew for each picture, because in the room the phone moves too: whoever takes hold and steps to the side carries the part along.
 
 Parts that the trial can move are drawn by themselves for as long as it runs, and the others stay in their groups (`RoomGroups`). Shade and shadow are worked out again about seven times a second while things move, as fast as the graphics processor gets done with it, and once more when all is at rest.
+
+A part that is bent, such as a tendon, has a mesh of its own there for as long as the trial runs (`RoomTrial.Skin`). Its points are written anew in each picture, and after Stop it glides back like the rest (`RoomGlide`). `--demo room-tried-tendons` tries the elbow on the table.
 
 The simulator has a table of its own but no camera: `--demo room-tried` lets a phone fall onto its stand on it, and `room-tried-pulled` lifts it off with a finger. How it looks on a real table only a phone can show.

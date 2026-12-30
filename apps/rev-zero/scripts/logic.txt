@@ -1,5 +1,4 @@
 # Swift files that still decide something, each to be moved into the core (D300). This list only gets shorter.
-App/Agent/Activity.swift
 App/Agent/AgentSession.swift
 App/Agent/Choices.swift
 App/Agent/Configuration.swift
@@ -9,14 +8,12 @@ App/Agent/Forwarding.swift
 App/Agent/Gateway.swift
 App/Agent/LastWords.swift
 App/Agent/ModelCheck.swift
-App/Agent/Permission.swift
 App/Agent/PlannedRequest.swift
 App/Agent/Providers.swift
 App/Agent/Questions.swift
 App/Agent/Roster.swift
 App/Agent/Team.swift
 App/Agent/TeamMember.swift
-App/Agent/TeamWord.swift
 App/Agent/ThreadState.swift
 App/Agent/Topology.swift
 App/Agent/Traffic.swift

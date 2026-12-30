@@ -1,0 +1,52 @@
+#usda 1.0
+(
+    defaultPrim = "IceTray"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# A tray of aluminium, and the water in it as a part of its own. studies/ asks whether it is ice after two hours.
+
+def Xform "IceTray" (
+    kind = "assembly"
+)
+{
+    def Scope "Looks"
+    {
+        def Material "Aluminium" (
+            prepend references = @./surfaces/materials.usda@</Materials/Aluminium>
+        )
+        {
+        }
+
+        def Material "Water"
+        {
+            string tau:material:id = "water-20"
+            token outputs:surface.connect = </IceTray/Looks/Water/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.55, 0.78, 0.9)
+                float inputs:roughness = 0.1
+                token outputs:surface
+            }
+        }
+    }
+
+    def Xform "Tray" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./tray.scad@
+    )
+    {
+        rel material:binding = </IceTray/Looks/Aluminium>
+    }
+
+    def Xform "Water" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./water.scad@
+    )
+    {
+        rel material:binding = </IceTray/Looks/Water>
+    }
+}

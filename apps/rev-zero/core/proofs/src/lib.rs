@@ -24,6 +24,10 @@ mod flow {
 }
 #[path = "../../src/cubes.rs"]
 mod cubes;
+#[path = "../../src/heat/rules.rs"]
+mod heat_rules;
+#[path = "../../src/study/rules.rs"]
+mod study_rules;
 #[path = "../../src/electric/rules.rs"]
 mod electric;
 #[path = "../../src/field_passes.rs"]
@@ -50,6 +54,8 @@ mod near;
 mod physics_rules;
 #[path = "../../src/protocol/mod.rs"]
 mod protocol;
+#[path = "../../src/usd/skin.rs"]
+mod skin;
 #[path = "../../examples/physics/verdict.rs"]
 mod verdict;
 #[path = "../../src/reuse.rs"]
@@ -65,6 +71,7 @@ mod aim;
 mod arrive;
 mod analysis_proofs;
 mod flow_proofs;
+mod artifacts;
 mod away;
 mod attempt;
 mod beat;
@@ -81,6 +88,7 @@ mod closing;
 mod columns;
 mod command;
 mod compare;
+mod consent;
 mod context;
 mod credit;
 mod cubes_proofs;
@@ -96,6 +104,7 @@ mod gather;
 mod github;
 mod glide;
 mod glow;
+mod heat;
 mod install;
 mod keep;
 mod kernel;
@@ -126,6 +135,7 @@ mod model_memory;
 mod moves_proofs;
 mod placing;
 mod pointer;
+mod previews;
 mod recall;
 mod refusal;
 mod remedy;
@@ -143,6 +153,8 @@ mod sessions;
 mod shade;
 mod sharpness;
 mod sign_in;
+mod skin_proofs;
+mod slideshow;
 mod softs;
 mod solids_proofs;
 mod spacing;
@@ -153,6 +165,7 @@ mod why;
 mod storage;
 mod strength;
 mod study;
+mod study_places;
 mod style;
 mod table;
 mod talk;

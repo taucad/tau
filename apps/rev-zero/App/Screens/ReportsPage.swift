@@ -10,7 +10,7 @@ struct ReportsSheet: View {
     var body: some View {
         NavigationStack {
             Group {
-                if let name = place.name { WrittenReportPage(project: place.project, name: name) } else { ReportsPage(project: place.project) }
+                if let shown = place.shown { ShownArtifactPage(shown: shown) } else if let name = place.name { WrittenReportPage(project: place.project, name: name) } else { ReportsPage(project: place.project) }
             }
             .closes { dismiss() }
         }
@@ -29,7 +29,7 @@ struct ReportsPage: View {
             ForEach(reports ?? []) { report in
                 NavigationLink { WrittenReportPage(project: project, name: report.name, isFirst: false) } label: {
                     HStack(spacing: Theme.gap) {
-                        ReportPicture(file: report.pictures.first?.file, side: 128)
+                        ReportCover(file: report.pictures.first?.file, side: 128)
                             .frame(width: 56, height: 56)
                             .clipShape(.rect(cornerRadius: Theme.rowRadius))
                             .accessibilityHidden(true)
@@ -77,7 +77,10 @@ struct WrittenReportPage: View {
                 } footer: {
                     Text("Written \(report.written.formatted(date: .long, time: .omitted)).").footnote()
                 }
-                if let project = app.project(project) { ReportLinkSection(report: report, project: project) }
+                if let project = app.project(project) {
+                    ReportLinkSection(report: report, project: project)
+                    ArtifactPlaceSection(name: project.name, project: project)
+                }
                 if !report.files.isEmpty {
                     Section("Files with it") {
                         ForEach(report.files, id: \.self) { file in
@@ -153,7 +156,7 @@ private struct ReportPictures: View {
     }
 
     private func large(_ picture: WrittenReport.Picture) -> some View {
-        Button { open(picture.file) } label: { ReportPicture(file: picture.file, side: 1_200) }
+        Button { open(picture.file) } label: { ReportCover(file: picture.file, side: 1_200) }
             .buttonStyle(.plain)
             .accessibilityLabel(picture.caption.isEmpty ? "Picture" : picture.caption)
             .accessibilityHint("Shows it larger")
@@ -170,7 +173,7 @@ private struct ReportPictures: View {
 }
 
 /// A picture of a report, read and made small away from the screen's own work.
-private struct ReportPicture: View {
+struct ReportCover: View {
     let file: URL?
     let side: CGFloat
     @State private var image: UIImage?
@@ -193,6 +196,8 @@ private struct ReportLinkSection: View {
     let project: Project
     @Environment(AppModel.self) private var app
     @State private var shown: CloudArtifact?
+    /// The link still shows what the report said before it was written again.
+    @State private var isOlder = false
     @State private var isLooking = true
     @State private var isAtWork = false
     @State private var problem: String?
@@ -228,12 +233,13 @@ private struct ReportLinkSection: View {
         .task(id: "\(way) \(app.reportChanges)") {
             guard way == .ready else { return }
             defer { isLooking = false }
-            do { (shown, problem) = (try await app.artifact(of: report, in: project), nil) } catch { if !Task.isCancelled { problem = message(for: error) } }
+            do {
+                let found = try await app.artifact(of: report, in: project)
+                isOlder = if let found { await app.isNewest(found, of: report, in: project) == false } else { false }
+                (shown, problem) = (found, nil)
+            } catch { if !Task.isCancelled { problem = message(for: error) } }
         }
     }
-
-    /// The link still shows what the report said before it was written again.
-    private var isOlder: Bool { shown.map { report.written > $0.published } ?? false }
 
     private func hint(_ way: ReportLink) -> String {
         switch way {
@@ -253,6 +259,8 @@ private struct ReportLinkSection: View {
             defer { isAtWork = false }
             do {
                 (shown, problem) = (try await isShared ? app.share(report, of: project) : app.takeBack(report, of: project), nil)
+                isOlder = false
+                app.reportsChanged()
             } catch { problem = message(for: error) }
         }
     }

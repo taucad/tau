@@ -233,7 +233,7 @@ private struct DrawerContent: View {
         .presentationDragIndicator(.visible)
     }
 
-    private var word: TeamWord { app.agent.team?.word ?? .session }
+    private var word: TeamWords { app.agent.team?.word ?? .sessions }
 
     private var title: String {
         switch drawer {

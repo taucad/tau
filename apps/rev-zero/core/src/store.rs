@@ -29,9 +29,11 @@ pub(crate) enum Kind {
     Failure,
     /// What a task of a scene asked and answered, the newest first.
     Facts,
+    /// What came of one test of a model, the newest first.
+    Tested,
 }
 
-const KINDS: [Kind; 4] = [Kind::Shape, Kind::Build, Kind::Failure, Kind::Facts];
+const KINDS: [Kind; 5] = [Kind::Shape, Kind::Build, Kind::Failure, Kind::Facts, Kind::Tested];
 
 /// One file of the store.
 pub(crate) struct Stored {
@@ -48,6 +50,7 @@ impl Kind {
             Self::Build => "build",
             Self::Failure => "failure",
             Self::Facts => "facts",
+            Self::Tested => "tested",
         }
     }
 }

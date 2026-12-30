@@ -135,3 +135,11 @@ The words around a message that is passed on, or that comes while an agent works
 `github_answer` in `protocol/github.rs` says what an answer of GitHub is worth: its content is read only when it is whole, and only when its size is known and under 64 MB. The words for what stands in the way of a link are in `signatures.rs`, in the core.
 
 `SigningDevices.swift`, `GitHubKeys.swift` and `GitHubVersion.swift` stay on `scripts/logic.txt`. They still speak to the network and the keychain, which the check does not see.
+
+## D434: The core reads the Markdown of an answer
+
+`said_bubbles` in `bubbles.rs` splits an answer into bubbles with headings, lists, tables, quotes and code, with the crate `pulldown-cmark`. Foundation did it before, and no other platform has Foundation. The app only turns the core's words into the system's. The same file says an answer aloud, finds the words for a small card, and hides what is only half there while an answer is being given.
+
+`protocol/bubbles.rs` is proved: only lines across at the edges of a bubble are left out (four blocks, each more repeats the step), a heading in a list or a quote begins no bubble, a numbered item keeps its number, and no sign for bold words or code waits for its partner. Not proved: that the crate reads Markdown as it is meant.
+
+Two faults are gone. A heading in a quote is bold, as one in a list was. A `•` in code stays what it is.

@@ -1,3 +1,4 @@
+import RevZeroCore
 import SwiftUI
 
 /// Over what was open, while the project that a link names is on its way.
@@ -27,7 +28,7 @@ struct SaysAnswers: ViewModifier {
 
     private var said: String? {
         guard !app.agent.isWorking, !app.conversation.isOn, !app.agent.needsPermission else { return nil }
-        let words = app.agent.problem ?? app.agent.reply.spoken
+        let words = app.agent.problem ?? saidAloud(words: app.agent.reply)
         return words.isEmpty ? nil : words
     }
 }

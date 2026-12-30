@@ -19,6 +19,7 @@
 mod adjust;
 mod asking;
 mod books;
+mod bubbles;
 mod briefs;
 mod bulk;
 mod circuit;

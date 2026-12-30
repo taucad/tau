@@ -316,7 +316,7 @@ struct AgentBar: View {
         }
         guard isMain, !app.agent.isWorking, !app.agent.reply.isEmpty, app.panel != .conversation else { return nil }
         // Only what is in the conversation can be found there.
-        return .init(text: app.agent.reply.opening, open: app.document == nil ? nil : { [app] in app.showReply() })
+        return .init(text: saidFirst(words: app.agent.reply), open: app.document == nil ? nil : { [app] in app.showReply() })
     }
 
     /// Over the model it is put away, and the conversation keeps what can still go on. There it is dismissed `forGood`.

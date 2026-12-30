@@ -1,0 +1,174 @@
+#usda 1.0
+(
+    defaultPrim = "StoneArch"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# Eleven stones without mortar. Each is held by its neighbours, and the last one, on top, holds them all. Take it out,
+# and the two halves fall against each other. Friction creeps a little in the solver, less so with shorter steps.
+
+def Xform "StoneArch" (
+    kind = "assembly"
+)
+{
+    def Scope "Looks"
+    {
+        def Material "Granite" (
+            prepend references = @./surfaces/materials.usda@</Materials/Granite>
+        )
+        {
+        }
+
+        def Material "Marble" (
+            prepend references = @./surfaces/materials.usda@</Materials/Marble>
+        )
+        {
+        }
+    }
+
+    def PhysicsScene "Physics"
+    {
+        float mjc:option:timestep = 0.00025
+    }
+
+    def Xform "LeftFoot" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "MaterialBindingAPI"]
+        prepend payload = @./foot.scad@
+    )
+    {
+        rel material:binding = </StoneArch/Looks/Granite>
+        double3 xformOp:translate = (-120, 0, 40)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "RightFoot" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "MaterialBindingAPI"]
+        prepend payload = @./foot.scad@
+    )
+    {
+        rel material:binding = </StoneArch/Looks/Granite>
+        double3 xformOp:translate = (120, 0, 40)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Stone1" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "MaterialBindingAPI"]
+        prepend payload = @./stone.scad@
+    )
+    {
+        rel material:binding = </StoneArch/Looks/Granite>
+        double3 xformOp:translate = (0, 0, 40)
+        double3 xformOp:rotateXYZ = (0, -81.8182, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+    }
+
+    def Xform "Stone2" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "MaterialBindingAPI"]
+        prepend payload = @./stone.scad@
+    )
+    {
+        rel material:binding = </StoneArch/Looks/Granite>
+        double3 xformOp:translate = (0, 0, 40)
+        double3 xformOp:rotateXYZ = (0, -65.4545, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+    }
+
+    def Xform "Stone3" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "MaterialBindingAPI"]
+        prepend payload = @./stone.scad@
+    )
+    {
+        rel material:binding = </StoneArch/Looks/Granite>
+        double3 xformOp:translate = (0, 0, 40)
+        double3 xformOp:rotateXYZ = (0, -49.0909, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+    }
+
+    def Xform "Stone4" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "MaterialBindingAPI"]
+        prepend payload = @./stone.scad@
+    )
+    {
+        rel material:binding = </StoneArch/Looks/Granite>
+        double3 xformOp:translate = (0, 0, 40)
+        double3 xformOp:rotateXYZ = (0, -32.7273, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+    }
+
+    def Xform "Stone5" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "MaterialBindingAPI"]
+        prepend payload = @./stone.scad@
+    )
+    {
+        rel material:binding = </StoneArch/Looks/Granite>
+        double3 xformOp:translate = (0, 0, 40)
+        double3 xformOp:rotateXYZ = (0, -16.3636, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+    }
+
+    def Xform "Keystone" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "MaterialBindingAPI"]
+        prepend payload = @./stone.scad@
+    )
+    {
+        rel material:binding = </StoneArch/Looks/Marble>
+        double3 xformOp:translate = (0, 0, 40)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Stone7" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "MaterialBindingAPI"]
+        prepend payload = @./stone.scad@
+    )
+    {
+        rel material:binding = </StoneArch/Looks/Granite>
+        double3 xformOp:translate = (0, 0, 40)
+        double3 xformOp:rotateXYZ = (0, 16.3636, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+    }
+
+    def Xform "Stone8" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "MaterialBindingAPI"]
+        prepend payload = @./stone.scad@
+    )
+    {
+        rel material:binding = </StoneArch/Looks/Granite>
+        double3 xformOp:translate = (0, 0, 40)
+        double3 xformOp:rotateXYZ = (0, 32.7273, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+    }
+
+    def Xform "Stone9" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "MaterialBindingAPI"]
+        prepend payload = @./stone.scad@
+    )
+    {
+        rel material:binding = </StoneArch/Looks/Granite>
+        double3 xformOp:translate = (0, 0, 40)
+        double3 xformOp:rotateXYZ = (0, 49.0909, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+    }
+
+    def Xform "Stone10" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "MaterialBindingAPI"]
+        prepend payload = @./stone.scad@
+    )
+    {
+        rel material:binding = </StoneArch/Looks/Granite>
+        double3 xformOp:translate = (0, 0, 40)
+        double3 xformOp:rotateXYZ = (0, 65.4545, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+    }
+
+    def Xform "Stone11" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "MaterialBindingAPI"]
+        prepend payload = @./stone.scad@
+    )
+    {
+        rel material:binding = </StoneArch/Looks/Granite>
+        double3 xformOp:translate = (0, 0, 40)
+        double3 xformOp:rotateXYZ = (0, 81.8182, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+    }
+}

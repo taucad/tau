@@ -44,6 +44,38 @@ A fine grid can need more memory than an app is given. `within` goes from coarse
 - **Warmth is a load** (`warmth`), and what a part grows by itself is not counted as stress. The inner modes of a cube are in it, so a strip one cube thick bends when one side is warmer.
 - **A prepared problem takes any load and any held values** (`Prepared::begin_case`), so a mix of loads can be added up from solves that were kept.
 
+## D370: The graphics processor does a whole correction by itself, in single precision
+
+`App/Analysis/Metal/` is the runner for a phone's graphics processor. All steps of one correction run there, with their trips through the coarser grids and their sums. The core is asked only for what is really left in double precision (D361). For a bracket that is three to six times in a solve, and not after each of some forty steps.
+
+- **The shaders do the sums and decide nothing.** `core/src/field_passes.rs` says which pass runs on which grid in which order, and `core/src/field_work.rs` checks every list before it lays it out as bytes. A place outside its buffer would be undefined behaviour in a shader.
+- **The smoother needs to know how stiff a point can be at most, and one cube tells.** The bound of a single cube holds for every grid made of such cubes, however full each is and with a film on it. So nothing is measured on the part first. Lean proves it (`specs/field-smooth`).
+- **One set of kernels serves both kinds of field**: three values at a point for how a solid moves, one for heat and the like.
+
+If the graphics processor fails or gets nowhere, `Cpu` can do the same work.
+
+Measured on 2026-12-29 on a Mac of GitHub's (a virtual M1 with three cores), to a millionth of the load: a bracket with 99,015 unknowns took 0.17 s and with 723,411 unknowns 0.69 s, where `Cpu` took 0.93 s and 3.9 s. No phone has been measured yet.
+
+## D371: Work on the graphics processor comes in short batches, and stops when the app goes away or the phone gets too hot
+
+The pictures on screen wait while a batch runs, so a batch aims at 8 ms at most. One step of a very large part takes longer than that (75 ms with 5.5 million unknowns on a virtual M1), so its passes are handed over in pieces, and pictures can come in between. The system ends an app that uses the graphics processor from the background, so nothing begins there. At the heat that iOS calls critical it waits. A correction ends after 400 steps, or when 64 in a row bring nothing. That is counted in steps and not in batches, because what is missing grows at first, and a slow phone gets one step into a batch. Between two solves nothing runs, and the memory goes with the runner.
+
+`core/src/protocol/field_run.rs` decides all of this, and `FieldWatch.swift` only carries it out.
+
+## D372: What is proved, compared and measured on the graphics processor
+
+| What                                                                                                                                                                                                                                                                                                                  | How                                                                                                                                                                          |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| No batch begins while the app is away or the phone too hot; a batch has 1 to 16 steps; a run always ends, but for want of progress not before 64 steps, and nothing follows its end                                                                                                                                   | Kani, `core/proofs/src/field_run.rs`                                                                                                                                         |
+| Every buffer is written before it is read in a step, and the correction ends up where the search reads it, for up to 10 grids with the engine's 3 moves a side and 40 on the coarsest, and anything else is refused; a list that passes the check points at nothing outside its buffer (any list of up to six places) | Kani, `core/proofs/src/field_passes_proofs.rs`                                                                                                                               |
+| The bound of one cube is a bound for the whole grid                                                                                                                                                                                                                                                                   | Lean, `specs/field-smooth/Smooth.lean`                                                                                                                                       |
+| The shaders give the engine's answer                                                                                                                                                                                                                                                                                  | Compared each time the speed test runs, in CI's simulator and on a phone: both solve the bracket to a millionth, and more than a hundred thousandth between them is an error |
+| Time, memory and heat                                                                                                                                                                                                                                                                                                 | Settings, Speed, "Time an analysis". The report carries the lines                                                                                                            |
+
+The shaders themselves are not proved. A wrong correction costs time and not truth (D361), so an answer never rests on them.
+
 ## Known limits
 
 Stress is given in the middle of a cube, and beside a hole eight cubes across it comes out a quarter too low (12% when carried on to the edge). A curved surface cannot be held at an exact temperature or place yet, only through a film; the values of the nodes nearest to it can. The runner here keeps all its cores busy only when the part is several cubes thick along z.
+
+On the graphics processor: a solid with a film on it is refused. Nothing yet asks whether the memory is there before a large part starts.

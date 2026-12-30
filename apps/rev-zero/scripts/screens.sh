@@ -89,7 +89,11 @@ take() {
   # Every conversation is measured against the core's rules, whatever view it is in.
   ! grep '^layout off' "$log" || { echo "$view ($look) breaks a rule of the layout"; return 1; }
   # `launch` answers with the process, which is one of the Mac's own.
-  kill -0 "${started##* }" 2> /dev/null || { echo "$view ($look) is no longer running"; return 1; }
+  kill -0 "${started##* }" 2> /dev/null && return
+  echo "$view ($look) is no longer running"
+  # When the simulator goes down it takes the app with it, and then nothing in it answers.
+  xcrun simctl spawn "$device" launchctl list > /dev/null || return 2
+  return 1
 }
 
 # A busy machine can lose its simulator service, and every later view with it. Then the phone is started again,
@@ -112,15 +116,20 @@ failed=0
 place=0
 # This Mac's share of some views, in one look. What a view's own log has to say is checked with it.
 views() {
-  local look="$1" view
+  local look="$1" view file
   shift
   for view in "$@"; do
     ((place++ % shares == share - 1)) || continue
     shoot "$view" "$look" || failed=1
     # What was seen on the way from the list to the viewer.
     if [[ "$view" == list-tapped ]]; then
-      local file
       for file in "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/opening-*.jpg; do
+        mv "$file" "$out/$prefix$look-${file##*/}" || failed=1
+      done
+    fi
+    # The pages of the PDF, as they would be printed.
+    if [[ "$view" == report ]]; then
+      for file in "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/report-page-*.png; do
         mv "$file" "$out/$prefix$look-${file##*/}" || failed=1
       done
     fi
@@ -201,7 +210,12 @@ said() {
         && grep -Fxq 'paused: resumed: The cup has a handle now.' "$log"
       ;;
     # The app was closed while threads were at work. The bar and the end of the conversation offer to go on.
-    threads-left | threads-left-chat | threads-left-open) grep -Fxq 'left: waits to go on: true' "$log" ;;
+    # The conversation opens at that end.
+    threads-left-chat)
+      grep '^scroll: ' "$log" || true
+      grep -Fxq 'left: waits to go on: true' "$log" && grep -q '^scroll: opened: .*, steady: true$' "$log"
+      ;;
+    threads-left | threads-left-open) grep -Fxq 'left: waits to go on: true' "$log" ;;
     # Every session stands still while the project is paused, and goes on from there.
     threads-paused) grep -Fxq 'paused: Paused, then Waiting for “Spring”, then Paused' "$log" ;;
     # Git and GnuPG accept a version that the device's key signed. The Macs of CI have no GnuPG, and then only the app checks.
@@ -287,6 +301,9 @@ said() {
     threads-held | threads-held-main) grep '^hold: ' "$log" || true; grep -Eq '^hold: (Clasp|Box), menu shown: true$' "$log" ;;
     # A thread is in every place where it can stand.
     threads-*) grep -Fxq 'threads: Waiting on you: Lid; Working: Clasp; Idle: Base; Resolved: Feet; Memory: Wall and floor' "$log" ;;
+    # On one way through a long conversation, and at its end, each button comes and goes once at most. New words never
+    # pull anyone down, and at its end it stays there, also when the phone goes dark or light.
+    scrolling) grep '^scroll: ' "$log" || true; [[ "$(grep -c '^scroll: .*, steady: true$' "$log")" == 7 ]] ;;
     # What was read in an answer: its bubbles, and in each the blocks with their depth and mark.
     formatting | formatting-lists | formatting-wide)
       grep '^said' "$log" || true
@@ -386,6 +403,10 @@ said() {
     link | link-private) grep '^link: ' "$log" || true; grep -Fxq 'link: opened Fluted Vase, built' "$log" ;;
     # A project that Tau Cloud has all of can be shared by a link to exactly that version.
     project-linked) grep -Fxq 'link: names the project' "$log" ;;
+    # The assistant wrote a report with its own tool, and its PDF has the words and not their signs.
+    report | reports) grep '^report: ' "$log" || true; grep -Fxq 'report: the PDF has its words true, and none of their signs true' "$log" ;;
+    # A link taken back is gone, the next one is another, and it shows the newest version.
+    report-shared) grep '^report: ' "$log" || true; grep -Fxq 'report: shared true, taken back true, again by another link true, at the newest version true' "$log" ;;
     link-refused) grep '^link: ' "$log" || true; grep -Fxq 'link: This version is not on GitHub, or its repository is private.' "$log" ;;
     # A repository's models are found and one opens as a project, straight from GitHub. The link to it opens the same.
     repository) grep -E '^(repository|shared): ' "$log" || true; grep -Fxq 'repository: opened Fluted Vase from main, built' "$log" && grep -Fxq 'shared: opened Fluted Vase, built' "$log" ;;
@@ -433,6 +454,8 @@ if wants work; then
   views light assembly assembly-parameters assembly-parts assembly-copies assembly-shared alone alone-parts alone-copy alone-script engine-parts chess-parts chess-copies chess-steps quadcopter-parts arm arm-moved arm-parameters arm-broken arm-hand trial trial-pulled trial-stopped box box-shared vase-shared link link-refused link-private repository
   # Copies of a part are one row with their number, from an assembly and from a script.
   grep -Fq 'Parts: Cap × 2, Bolt × 8, Housing, Core.' "$out/assembly-parts-light.log" || failed=1
+  # Every part of it says what it is made of, so its weight has no reservation (D338).
+  grep -Eq '^weight: Weight: [0-9]+ g\. Every part is counted' "$out/assembly-parts-light.log" || failed=1
   grep -Fq 'demo ready: engine-parts Piston × 8 selected' "$out/engine-parts-light.log" || failed=1
   # A tap on a row shows its parts alone, and the button brings the rest back.
   for line in 'a row: 2, Cap × 2 alone' 'one copy: 1, Cap alone' 'the same again: everything, nothing alone' 'the button: everything, nothing alone'; do
@@ -497,7 +520,7 @@ if wants phone; then views light threads-held threads-held-main; fi
 if wants dark; then views dark threads-held threads-held-main; fi
 # Tables, lists and all else that an answer can have in it, also in a session and before all of it is there.
 if wants phone; then
-  views light formatting formatting-lists formatting-wide formatting-half threads-table
+  views light formatting formatting-lists formatting-wide formatting-half threads-table scrolling
   shape=sideways prefix=sideways-
   views light formatting-wide
   shape= prefix=
@@ -569,13 +592,15 @@ if wants speed; then
   shoot speed light 1200 || failed=1
   cat "$out/speed-light.log"
   grep -Eq '^speed: ([0-9]+) of \1 timed, 0 failed' "$out/speed-light.log" || failed=1
+  # An analysis on the graphics processor, against the same on the processor.
+  grep -q '^Heat: .* at the end$' "$out/speed-light.log" || failed=1
 fi
 # A link to a project that Tau Cloud keeps, in its settings.
 if wants phone; then views light project-linked; fi
 if wants dark; then views dark project-linked; fi
 # The flag, the row it adds to a project's settings, and what the zip says about itself.
-if wants phone; then views light settings-flags project-debug project-zip project-before project-versions project-question project-brought settings-github settings-github-new settings-github-models project-github; fi
-if wants dark; then views dark project-zip project-question settings-github; fi
+if wants phone; then views light settings-flags project-debug project-zip project-before project-versions project-question project-brought reports report report-shared settings-github settings-github-new settings-github-models project-github; fi
+if wants dark; then views dark project-zip project-question report-shared settings-github; fi
 # The second page of the model list, and the list for one project.
 if wants phone; then views light more-models models-project; fi
 if wants hard; then

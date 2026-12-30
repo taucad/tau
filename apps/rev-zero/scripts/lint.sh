@@ -95,7 +95,7 @@ while IFS= read -r file; do
 done < <(cd core/src/protocol && find . -name '*.rs' ! -name mod.rs | sed 's|^\./||' | sort)
 
 # Elsewhere in the core a rule can hide in what reads, writes or asks. A new file there is read by the proofs too, or says in
-# its first lines why there is nothing to prove. scripts/unproved.txt names those from before; it only gets shorter.
+# its first lines why there is nothing to prove. core/proofs/unproved.txt names those from before; it only gets shorter.
 proved="$(grep -oE 'path = "\.\./\.\./src/[^"]+' core/proofs/src/lib.rs | sed 's|.*src/||')"
 loose="$(cd core/src && find . -name '*.rs' ! -path './protocol/*' ! -name lib.rs | sed 's|^\./||' | sort | while IFS= read -r file; do
   grep -qxF "$file" <<< "$proved" && continue
@@ -103,7 +103,7 @@ loose="$(cd core/src && find . -name '*.rs' ! -path './protocol/*' ! -name lib.r
   sed -n '/^\/\/!/!q;p' "$file" | grep -q 'Nothing here decides' && continue
   echo "$file"
 done)"
-listed="$(sed '/^#/d' scripts/unproved.txt | sort)"
+listed="$(sed '/^#/d' core/proofs/unproved.txt | sort)"
 new="$(comm -23 <(sort <<< "$loose") <(echo "$listed"))"
 gone="$(comm -13 <(sort <<< "$loose") <(echo "$listed"))"
 if [[ -n "$new" ]]; then
@@ -111,13 +111,13 @@ if [[ -n "$new" ]]; then
   failed=1
 fi
 if [[ -n "$gone" ]]; then
-  printf 'These are proved, gone or decide nothing, so take them out of scripts/unproved.txt:\n%s\n\n' "$gone"
+  printf 'These are proved, gone or decide nothing, so take them out of core/proofs/unproved.txt:\n%s\n\n' "$gone"
   failed=1
 fi
-if before="$(git show HEAD^1:./scripts/unproved.txt 2> /dev/null)"; then
+if before="$(git show HEAD^1:./core/proofs/unproved.txt 2> /dev/null)"; then
   added="$(comm -13 <(grep -v '^#' <<< "$before" | sort) <(echo "$listed"))"
   if [[ -n "$added" ]]; then
-    printf 'scripts/unproved.txt only gets shorter. These are new in it:\n%s\n\n' "$added"
+    printf 'core/proofs/unproved.txt only gets shorter. These are new in it:\n%s\n\n' "$added"
     failed=1
   fi
 fi

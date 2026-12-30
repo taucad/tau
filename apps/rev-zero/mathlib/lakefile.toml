@@ -23,6 +23,10 @@ roots = [
   "Turned",
   "Mesh",
   "Air",
+  "Moved",
+  "Faces",
+  "Edges",
+  "Around",
   "Assembly",
 ]
 
@@ -42,4 +46,5 @@ roots = [
   "RealMesh",
   "RealInside",
   "RealYield",
+  "RealMoved",
 ]

@@ -146,6 +146,7 @@ mod trial;
 mod turns;
 mod usage;
 mod verdict_proofs;
+mod verify;
 mod visit;
 mod weight;
 mod wire;

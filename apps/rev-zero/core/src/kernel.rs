@@ -25,6 +25,7 @@ use crate::mesh::{CREASE_COSINE, PartMesh};
 use crate::parts::DisplayMode;
 use crate::reads::{Files, Planner, Recorder};
 use crate::source::{Parameter, ParameterOverride};
+use crate::values::ModelFacts;
 
 /// Names one shape for good: the same on every launch and every device.
 ///
@@ -162,6 +163,11 @@ pub(crate) trait Kernel: Send + Sync {
     /// What a person can change in the model. For most languages, the values its text declares.
     fn controls(&self, input: &Input<'_>) -> Result<Vec<Parameter>, EngineError> {
         Ok(self.parameters(&input.text()?))
+    }
+
+    /// What the text says of itself besides its values, for those in force. Must not run the program.
+    fn facts(&self, _input: &Input<'_>) -> Result<ModelFacts, EngineError> {
+        Ok(ModelFacts::default())
     }
 
     /// Run the program and say what the model is made of. Must stop by itself: a generated

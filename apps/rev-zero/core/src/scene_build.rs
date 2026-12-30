@@ -35,6 +35,7 @@ use crate::saved::{
     color_in, finish_in, finish_out, handle_in, handle_out, mode_in, mode_out, picture_in, picture_out,
 };
 use crate::source::{Parameter, ParameterOverride};
+use crate::values::ModelFacts;
 use crate::store::{Kind, Store};
 use crate::weigh::{self, Weighing};
 use crate::usd::{Exported, Material, Pictured, live, package_scene};
@@ -805,6 +806,14 @@ impl SceneEngine {
             control.read_from.push(file.to_owned());
         }
         Ok(controls)
+    }
+
+    /// What a model file says of itself for `values`: amounts it works out, rules, and how far these let each value go.
+    pub fn facts(&self, reading: &Arc<dyn Reading>, file: &str, values: &[ParameterOverride]) -> Result<ModelFacts, EngineError> {
+        self.reads_files(reading, |files| {
+            let input = Input { path: file, files, overrides: values, planner: &self.planner };
+            self.planner.kernel(file)?.facts(&input)
+        })
     }
 
     /// Measures an item's model as it would be exported, and says what looks wrong with it.

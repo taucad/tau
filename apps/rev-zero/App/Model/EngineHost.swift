@@ -130,6 +130,9 @@ actor EngineHost {
     /// Of the values only those count that choose a variant, which can bring something to change.
     nonisolated func controls(source: String, overrides: [ParameterOverride] = []) -> [Parameter]? { engine.controls(source: source, overrides: overrides) }
 
+    /// What the model says of itself, for the values in force. Like `controls`, it only reads text.
+    nonisolated func facts(source: String, overrides: [ParameterOverride]) -> ModelFacts { engine.facts(source: source, overrides: overrides) }
+
     /// Measure the model. Meshes stay in the engine, so nothing on screen changes. `goal` adds what would go wrong when it is
     /// made that way.
     func inspect(source: String, overrides: [ParameterOverride], expected: Expectation?, for goal: DesignGoal? = nil) throws -> Inspection {

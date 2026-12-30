@@ -17,7 +17,7 @@ use openusd::usd::{Prim, PrimPredicate, Stage};
 use openusd::vt::Value;
 
 use super::mapper::{self, PARAMETERS, SOURCE};
-use super::{failed, joints, source_of};
+use super::{driven, failed, joints, source_of};
 use crate::engine::EngineError;
 use crate::reads::{Files as _, Kernels, Recorder};
 use crate::source::{Parameter, ParameterChoice, ParameterControl, ParameterOverride, literal};
@@ -37,7 +37,7 @@ pub(super) fn called(prim: &Path, top: &Path) -> Option<String> {
 }
 
 /// `HeatExchanger` as “Heat Exchanger”, `Top/Cap` as “Top Cap” and `cutaway` as “Cutaway”.
-fn words(name: &str) -> String {
+pub(super) fn words(name: &str) -> String {
     let mut words = String::new();
     for letter in name.chars() {
         if letter.is_uppercase() && words.ends_with(char::is_lowercase) {
@@ -97,6 +97,7 @@ pub(super) fn list(
                     group: group.clone(),
                     summary: None,
                     unit: None,
+                    shown_in: None,
                     literal,
                     is_variant: true,
                     control: ParameterControl::Choice {
@@ -106,12 +107,25 @@ pub(super) fn list(
                 });
             }
         }
-        let Some(source) = source_of(&prim.attribute(SOURCE)) else { continue };
+        let Some(source) = source_of(&prim.attribute(SOURCE)) else {
+            // What the assembly has for its parts to share.
+            for attribute in prim.authored_attributes().map_err(failed)? {
+                let Some(name) = attribute.name().strip_prefix(PARAMETERS).map(str::to_owned) else { continue };
+                if !written_here(stage, &attribute.property_stack().map_err(failed)?, attribute.path(), "default") || driven::formula(&attribute).is_some() {
+                    continue;
+                }
+                let Some(value) = attribute.get::<Value>().map_err(failed)? else { continue };
+                if let Some(own) = driven::own(&attribute, &name, &value) {
+                    found.push(Parameter { name: format!("{called}.{name}"), group: group.clone(), ..own });
+                }
+            }
+            continue;
+        };
         let (Some(kernel), Some(text)) = (kernels.reading(&source), files.read(&source)) else { continue };
         let Ok(text) = std::str::from_utf8(&text) else { continue };
         for parameter in kernel.parameters(text) {
             let attribute = prim.attribute(format!("{PARAMETERS}{}", parameter.name));
-            if !written_here(stage, &attribute.property_stack().map_err(failed)?, attribute.path(), "default") {
+            if !written_here(stage, &attribute.property_stack().map_err(failed)?, attribute.path(), "default") || driven::formula(&attribute).is_some() {
                 continue;
             }
             let value = attribute.get::<Value>().map_err(failed)?;
@@ -133,11 +147,26 @@ pub(super) fn list(
             group: words(&called),
             summary: None,
             unit: joint.unit(stage),
+            shown_in: None,
             literal: literal(&ParamValue::Number(position)),
             is_variant: false,
             control: ParameterControl::Slider { min, max, step: joint.step() },
             read_from: files_of(stage, &prim.prim_stack().map_err(failed)?, files).into_iter().collect(),
         });
+    }
+    Ok(found)
+}
+
+/// Every value that the parts take, by the name of its control, with the range that the part works in.
+pub(super) fn taken(stage: &Stage, files: &Recorder, kernels: &Kernels) -> Result<HashMap<String, Parameter>, EngineError> {
+    let mut found = HashMap::new();
+    let Some(top) = top(stage) else { return Ok(found) };
+    for prim in stage.prim(top.clone()).map_err(failed)?.filtered_subtree(PrimPredicate::DEFAULT).map_err(failed)? {
+        let prim = prim.map_err(failed)?;
+        let (Some(called), Some(source)) = (called(prim.path(), &top), source_of(&prim.attribute(SOURCE))) else { continue };
+        let (Some(kernel), Some(text)) = (kernels.reading(&source), files.read(&source)) else { continue };
+        let Ok(text) = std::str::from_utf8(&text) else { continue };
+        found.extend(kernel.parameters(text).into_iter().map(|it| (format!("{called}.{}", it.name), it)));
     }
     Ok(found)
 }
@@ -208,11 +237,19 @@ pub(super) fn apply(stage: &Stage, overrides: &[ParameterOverride]) -> Result<Ve
     // What a variant brings is there once it is chosen.
     let chosen = choose(stage, overrides)?;
     for entry in overrides {
-        if !chosen.contains_key(&entry.name) && !set(stage, &top, entry)? {
+        if let Some(formula) = follows(stage, &top, &entry.name)? {
+            problems.push(format!("“{}” follows {formula}, so it cannot be set. Change what it follows", entry.name));
+        } else if !chosen.contains_key(&entry.name) && !set(stage, &top, entry)? {
             problems.push(unsettable(entry));
         }
     }
     Ok(problems)
+}
+
+/// The formula of a control that follows others.
+fn follows(stage: &Stage, top: &Path, name: &str) -> Result<Option<String>, EngineError> {
+    let Some((prim, name)) = meant(stage, top, name)? else { return Ok(None) };
+    Ok(driven::formula(&prim.attribute(format!("{PARAMETERS}{name}"))))
 }
 
 fn set(stage: &Stage, top: &Path, entry: &ParameterOverride) -> Result<bool, EngineError> {

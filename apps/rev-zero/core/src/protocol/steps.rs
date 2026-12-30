@@ -1,6 +1,6 @@
 //! Where a slider may stand.
 
-use super::units::{ModelUnit, Quantity, TICKS};
+use super::units::{ModelUnit, Quantity, TICKS, converted};
 
 /// As far as a value goes, in ticks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -69,14 +69,23 @@ pub fn ends_in(unit: Option<ModelUnit>, written: i64) -> Ends {
     usual_ends(quantity, written)
 }
 
-/// The usual step of a value that the model counts in `unit`.
-pub fn step_in(unit: Option<ModelUnit>, ends: Ends) -> i64 {
+/// The usual step of a value that the model counts in `unit`. It is round in the unit the person sees, such as a tenth of an
+/// inch in a model of millimetres.
+pub fn step_in(unit: Option<ModelUnit>, shown_in: Option<ModelUnit>, ends: Ends) -> i64 {
+    if let Some(step) = unit.zip(shown_in).and_then(|(model, liked)| round_in(model, liked, ends)) {
+        return step;
+    }
     let quantity = match unit {
         // Whole ones of these are too coarse.
         None | Some(ModelUnit::Radian | ModelUnit::Turn) => Quantity::Length,
         Some(unit) => unit.quantity(),
     };
     usual_step(quantity, ends)
+}
+
+fn round_in(model: ModelUnit, liked: ModelUnit, ends: Ends) -> Option<i64> {
+    let there = Ends { least: converted(ends.least, TICKS, model, liked)?, most: converted(ends.most, TICKS, model, liked)? };
+    converted(usual_step(liked.quantity(), there), TICKS, liked, model).filter(|step| *step > 0)
 }
 
 /// An end that goes by another value: `times/1000 * other + plus`.
@@ -106,4 +115,29 @@ pub fn ends_now(own: Ends, bounds: &[Bound]) -> Option<Ends> {
 pub fn tightened(ends: Ends, is_most: bool, at: i64) -> Option<Ends> {
     let ends = if is_most { Ends { most: ends.most.min(at), ..ends } } else { Ends { least: ends.least.max(at), ..ends } };
     (ends.least <= ends.most).then_some(ends)
+}
+
+/// The ends that a rule leaves, where it lets a value go no further than `at`: on the slider's own steps, or at its own
+/// end. `None` when there is no such place, and then another value has to give way first.
+pub fn inward(ends: Ends, step: i64, is_most: bool, at: i64) -> Option<Ends> {
+    if ends.least > ends.most || if is_most { at < ends.least } else { at > ends.most } {
+        return None;
+    }
+    if if is_most { at >= ends.most } else { at <= ends.least } {
+        return Some(ends);
+    }
+    let past = if step > 0 { at.abs_diff(ends.least) % step as u64 } else { 0 };
+    if is_most {
+        return Some(Ends { most: at - past as i64, ..ends });
+    }
+    let up = if past == 0 { 0 } else { step as u64 - past };
+    Some(Ends { least: if ends.most.abs_diff(at) < up { ends.most } else { at + up as i64 }, ..ends })
+}
+
+/// The end at which a value stands because a rule has set it, the most or the least. `own` are the ends without rules.
+pub fn stops_at(at: i64, own: Ends, kept: Ends) -> Option<bool> {
+    if kept.most < own.most && at >= kept.most {
+        return Some(true);
+    }
+    (kept.least > own.least && at <= kept.least).then_some(false)
 }

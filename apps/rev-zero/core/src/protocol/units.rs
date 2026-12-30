@@ -15,7 +15,12 @@ pub enum Quantity {
     /// A share or a factor.
     Ratio,
     Mass,
+    Area,
     Volume,
+    Time,
+    Force,
+    Pressure,
+    Temperature,
 }
 
 #[cfg_attr(not(kani), derive(uniffi::Enum))]
@@ -38,16 +43,22 @@ pub enum ModelUnit {
     Kilogram,
     Ounce,
     Pound,
+    SquareMillimetre,
+    SquareCentimetre,
     CubicMillimetre,
     Millilitre,
     Litre,
+    Second,
+    Newton,
+    Megapascal,
+    Celsius,
 }
 
 /// Ticks in one of a unit.
 pub const TICKS: i64 = 1_000_000;
 
 impl ModelUnit {
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 26] = [
         Self::Micrometre,
         Self::Millimetre,
         Self::Centimetre,
@@ -65,9 +76,15 @@ impl ModelUnit {
         Self::Kilogram,
         Self::Ounce,
         Self::Pound,
+        Self::SquareMillimetre,
+        Self::SquareCentimetre,
         Self::CubicMillimetre,
         Self::Millilitre,
         Self::Litre,
+        Self::Second,
+        Self::Newton,
+        Self::Megapascal,
+        Self::Celsius,
     ];
 
     pub const fn quantity(self) -> Quantity {
@@ -78,6 +95,11 @@ impl ModelUnit {
             Self::One | Self::Percent => Quantity::Ratio,
             Self::Milligram | Self::Gram | Self::Kilogram | Self::Ounce | Self::Pound => Quantity::Mass,
             Self::CubicMillimetre | Self::Millilitre | Self::Litre => Quantity::Volume,
+            Self::SquareMillimetre | Self::SquareCentimetre => Quantity::Area,
+            Self::Second => Quantity::Time,
+            Self::Newton => Quantity::Force,
+            Self::Megapascal => Quantity::Pressure,
+            Self::Celsius => Quantity::Temperature,
         }
     }
 
@@ -99,7 +121,9 @@ impl ModelUnit {
             Self::Pound => (45_359_237, 100_000),
             Self::Millilitre => (1_000, 1),
             Self::Litre => (1_000_000, 1),
-            Self::Millimetre | Self::Degree | Self::Piece | Self::One | Self::Gram | Self::CubicMillimetre => (1, 1),
+            Self::SquareCentimetre => (100, 1),
+            Self::Millimetre | Self::Degree | Self::Piece | Self::One | Self::Gram | Self::SquareMillimetre | Self::CubicMillimetre => (1, 1),
+            Self::Second | Self::Newton | Self::Megapascal | Self::Celsius => (1, 1),
         }
     }
 
@@ -121,9 +145,15 @@ impl ModelUnit {
             Self::Kilogram => "kg",
             Self::Ounce => "oz",
             Self::Pound => "lb",
+            Self::SquareMillimetre => "mm²",
+            Self::SquareCentimetre => "cm²",
             Self::CubicMillimetre => "mm³",
             Self::Millilitre => "ml",
             Self::Litre => "l",
+            Self::Second => "s",
+            Self::Newton => "N",
+            Self::Megapascal => "MPa",
+            Self::Celsius => "°C",
         }
     }
 
@@ -155,9 +185,15 @@ impl ModelUnit {
             Self::Kilogram => ("kilogram", "kilograms"),
             Self::Ounce => ("ounce", "ounces"),
             Self::Pound => ("pound", "pounds"),
+            Self::SquareMillimetre => ("square millimetre", "square millimetres"),
+            Self::SquareCentimetre => ("square centimetre", "square centimetres"),
             Self::CubicMillimetre => ("cubic millimetre", "cubic millimetres"),
             Self::Millilitre => ("millilitre", "millilitres"),
             Self::Litre => ("litre", "litres"),
+            Self::Second => ("second", "seconds"),
+            Self::Newton => ("newton", "newtons"),
+            Self::Megapascal => ("megapascal", "megapascals"),
+            Self::Celsius => ("degree Celsius", "degrees Celsius"),
         };
         if is_one { one } else { many }
     }
@@ -270,6 +306,16 @@ pub fn digits_in_full(step: i64, least: i64) -> u8 {
         step % part == 0 && least % part == 0
     };
     (0..MOST_DIGITS).find(|digits| whole(*digits)).unwrap_or(MOST_DIGITS)
+}
+
+/// The fewest digits that say the value to its last tick, as far as the screen goes.
+pub fn digits_exact(ticks: i64, model: ModelUnit, liked: ModelUnit) -> u8 {
+    let most = most_digits(model, liked);
+    let is_whole = |digits: &u8| {
+        let back = shown(ticks, model, liked, *digits).and_then(|it| converted(it.mantissa, tens(it.digits), liked, model));
+        back == Some(ticks)
+    };
+    (0..most).find(is_whole).unwrap_or(most)
 }
 
 impl Shown {

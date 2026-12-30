@@ -120,6 +120,13 @@ pub fn unit(word: &str) -> Option<ModelUnit> {
         "kg" | "kilo" | "kilos" | "kilogram" | "kilograms" => ModelUnit::Kilogram,
         "oz" | "ounce" | "ounces" => ModelUnit::Ounce,
         "lb" | "lbs" | "pound" | "pounds" => ModelUnit::Pound,
+        "mm2" | "mm²" => ModelUnit::SquareMillimetre,
+        "cm2" | "cm²" => ModelUnit::SquareCentimetre,
+        "s" | "second" | "seconds" => ModelUnit::Second,
+        // In small letters, as the whole field is read.
+        "n" | "newton" | "newtons" => ModelUnit::Newton,
+        "mpa" | "megapascal" | "megapascals" => ModelUnit::Megapascal,
+        "°c" | "celsius" => ModelUnit::Celsius,
         "mm3" | "mm³" => ModelUnit::CubicMillimetre,
         "ml" | "cm3" | "cm³" | "millilitre" | "millilitres" | "milliliter" | "milliliters" => ModelUnit::Millilitre,
         "l" | "litre" | "litres" | "liter" | "liters" => ModelUnit::Litre,
@@ -134,7 +141,11 @@ pub fn noted(comment: &str) -> Option<(&str, ModelUnit)> {
     let unit = match word.trim() {
         "count" => ModelUnit::Piece,
         "share" => ModelUnit::One,
-        "um" | "µm" | "μm" | "mm" | "cm" | "m" | "in" | "ft" | "°" | "deg" | "rad" | "turns" | "%" | "mg" | "g" | "kg" | "oz" | "lb" | "mm3" | "mm³"
+        "s" => ModelUnit::Second,
+        "N" => ModelUnit::Newton,
+        "MPa" => ModelUnit::Megapascal,
+        "°C" => ModelUnit::Celsius,
+        "um" | "µm" | "μm" | "mm" | "cm" | "m" | "in" | "ft" | "°" | "deg" | "rad" | "turns" | "%" | "mg" | "g" | "kg" | "oz" | "lb" | "mm2" | "mm²" | "cm2" | "cm²" | "mm3" | "mm³"
         | "ml" | "cm3" | "cm³" | "l" => unit(word.trim())?,
         _ => return None,
     };

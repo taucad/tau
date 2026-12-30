@@ -1156,6 +1156,14 @@ extension ModelInWords {
             lines.append("Parameters: " + parameters.map { "\($0.name) = \(valueWithUnit(literal: overrides[$0.name] ?? $0.literal, unit: $0.unit))\(overrides[$0.name] == nil ? "" : " (model text says \($0.literal))")" }
                 .joined(separator: "; "))
         }
+        if !facts.worked.isEmpty {
+            lines.append("Worked out: " + facts.worked.map { "\($0.name) \(workedWords(worked: $0, point: ".").text)" }.joined(separator: "; "))
+        }
+        // How far each goes while the others stay, so that it need not be tried.
+        lines += facts.rules.map { "\($0.holds ? "Rule that holds" : "PROBLEM, a rule of the model does not hold"): \($0.name)" }
+        if !facts.limits.isEmpty {
+            lines.append("With the other values as they are: " + facts.limits.map { "\($0.parameter) at \($0.isMost ? "most" : "least") \(writtenNumber(number: $0.at))" }.joined(separator: "; "))
+        }
         return (lines + told(detail: detail).lines).joined(separator: "\n")
     }
 

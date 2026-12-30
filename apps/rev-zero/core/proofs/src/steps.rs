@@ -62,6 +62,33 @@ fn usual_ends_hold_the_written_value() {
     let ends = ends_in(unit, written);
     assert!(ends.least <= written && written <= ends.most && ends.least < ends.most);
     if matches!(unit, Some(ModelUnit::Degree | ModelUnit::Piece)) {
-        assert!(step_in(unit, ends) == TICKS);
+        assert!(step_in(unit, None, ends) == TICKS);
     }
+}
+
+/// A rule's end is kept, for every number there is: the slider never goes past what the rule allows, nor past its own ends.
+#[kani::proof]
+fn a_rule_is_never_passed() {
+    let own = Ends { least: kani::any(), most: kani::any() };
+    let (is_most, at): (bool, i64) = (kani::any(), kani::any());
+    match inward(own, kani::any(), is_most, at) {
+        Some(ends) => {
+            assert!(own.least <= ends.least && ends.least <= ends.most && ends.most <= own.most);
+            assert!(if is_most { ends.most <= at } else { ends.least >= at });
+        }
+        None => assert!(own.least > own.most || if is_most { at < own.least } else { at > own.most }),
+    }
+}
+
+/// And it takes no step away that the rule allows. Bounds: 8 bits of room, 5 of step.
+#[kani::proof]
+fn a_rule_takes_no_more_than_it_must() {
+    let (room, step, at, k): (u8, u8, i16, u8) = (kani::any(), kani::any(), kani::any(), kani::any());
+    kani::assume(0 < step && step < 1 << 5);
+    let (own, step, at) = (Ends { least: 0, most: i64::from(room) }, i64::from(step), i64::from(at));
+    let place = i64::from(k) * step;
+    let is_most: bool = kani::any();
+    kani::assume(place <= own.most && if is_most { place <= at } else { place >= at });
+    let ends = inward(own, step, is_most, at).unwrap();
+    assert!(ends.least <= place && place <= ends.most);
 }

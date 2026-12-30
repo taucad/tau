@@ -19,6 +19,23 @@ struct ParametersPanel: View {
                 }
                 #endif
             }
+            if !document.facts.worked.isEmpty {
+                Section("Worked out") {
+                    ForEach(document.facts.worked, id: \.name) { worked in
+                        let words = workedWords(worked: worked, point: NumberRow.point)
+                        LabeledContent(worked.name, value: words.text).monospacedDigit().accessibilityValue(words.spoken)
+                    }
+                }
+            }
+            if !document.facts.rules.isEmpty {
+                Section("Rules") {
+                    ForEach(document.facts.rules, id: \.name) { rule in
+                        Label(rule.name, systemImage: rule.holds ? "checkmark" : "exclamationmark.triangle")
+                            .styled(.words, rule.holds ? .back : .problem)
+                            .accessibilityValue(rule.holds ? "Holds" : "Does not hold")
+                    }
+                }
+            }
         }
         #if os(macOS)
         .listStyle(.plain)
@@ -52,7 +69,8 @@ struct ParameterRow: View {
 
     var body: some View {
         ValueControl(
-            title: parameterTitle(name: parameter.name), detail: parameter.summary, unit: parameter.unit, control: parameter.control,
+            title: parameterTitle(name: parameter.name), detail: parameter.summary, unit: parameter.unit, shownIn: parameter.shownIn,
+            limits: document.facts.limits.filter { $0.parameter == parameter.name }, control: parameter.control,
             literal: document.literal(of: parameter), original: parameter.literal,
             set: { document.set(parameter, to: $0, gesture: "parameter \(parameter.name)") }, end: document.endGesture
         )
@@ -73,6 +91,10 @@ struct ValueControl: View {
     var detail: String?
     /// What its numbers count, when the model says so.
     var unit: ModelUnit?
+    /// The unit the author wrote them in, when the model works in another.
+    var shownIn: ModelUnit?
+    /// How far the model's rules let it go now.
+    var limits: [ValueLimit] = []
     let control: ParameterControl
     let literal: String
     /// What the model was written with; it anchors a slider that has no range of its own.
@@ -117,8 +139,8 @@ struct ValueControl: View {
             }
         case .slider(let min, let max, let step):
             NumberRow(
-                title: title, value: literalNumber(literal: literal) ?? min, unit: unit,
-                scale: valueScaleBetween(least: min, most: Swift.max(max, min + 0.001), step: step, unit: unit), step: step,
+                title: title, value: literalNumber(literal: literal) ?? min, unit: unit, shownIn: shownIn, limits: limits,
+                scale: valueScaleBetween(least: min, most: Swift.max(max, min + 0.001), step: step, unit: unit, shownIn: shownIn), step: step,
                 set: { set(writtenNumber(number: $0)) }, end: end
             )
         case .number: number(title: title, literal: literal, original: original) { set($0) }
@@ -149,7 +171,8 @@ struct ValueControl: View {
     @ViewBuilder private func number(title: String, literal: String, original: String, set: @escaping (String) -> Void) -> some View {
         if let value = literalNumber(literal: literal) {
             NumberRow(
-                title: title, value: value, unit: unit, scale: valueScale(written: literalNumber(literal: original) ?? value, now: value, unit: unit), step: nil,
+                title: title, value: value, unit: unit, shownIn: shownIn, limits: limits,
+                scale: valueScale(written: literalNumber(literal: original) ?? value, now: value, unit: unit, shownIn: shownIn), step: nil,
                 set: { set(writtenNumber(number: $0)) }, end: end
             )
         } else {
@@ -168,6 +191,9 @@ struct NumberRow: View {
     let title: String
     let value: Double
     var unit: ModelUnit?
+    var shownIn: ModelUnit?
+    var limits: [ValueLimit] = []
+    /// Without the model's rules.
     let scale: ValueScale
     /// The model's own step.
     let step: Double?
@@ -182,7 +208,7 @@ struct NumberRow: View {
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
-        let scale = held ?? scale, words = words
+        let scale = held ?? kept, words = words
         VStack(alignment: .leading, spacing: 2) {
             // Side by side, the largest text sizes leave no room for either.
             let row = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
@@ -207,22 +233,26 @@ struct NumberRow: View {
                 value: Binding(get: { min(max(value, scale.least), scale.most) }, set: { slide(to: valueSnapped(value: $0, scale: scale)) }),
                 in: scale.least...scale.most
             ) { Text(title) } onEditingChanged: { isEditing in
-                held = isEditing ? self.scale : nil
+                held = isEditing ? kept : nil
                 if !isEditing { end() }
             }
             // A Mac writes it beside the slider, where the row has it already.
             .labelsHidden()
             // The system would say how far along it is, in percent.
             .accessibilityValue(words.spoken)
+            // Under the slider, so that it does not move away from the finger.
+            if let stop = valueStopped(value: value, own: self.scale, kept: scale, limits: limits) { Text(stop).styled(.detail) }
         }
         .sensoryFeedback(.selection, trigger: step == nil ? 0 : value)
         // Another change, such as the assistant's, is the value now.
         .onChange(of: value) { if !isTyping { (typed, slip) = (nil, nil) } }
     }
 
-    private static var point: String { Locale.current.decimalSeparator ?? "." }
+    private var kept: ValueScale { limits.isEmpty ? scale : valueScaleKept(scale: scale, limits: limits) }
 
-    private var words: ValueWords { valueWords(value: value, unit: unit, least: scale.least, step: step, point: Self.point) }
+    static var point: String { Locale.current.decimalSeparator ?? "." }
+
+    private var words: ValueWords { valueWords(value: value, unit: unit, shownIn: shownIn, least: scale.least, step: step, point: Self.point) }
 
     private func slide(to next: Double) {
         (typed, slip) = (nil, nil)
@@ -231,7 +261,7 @@ struct NumberRow: View {
 
     private func settle() {
         guard let typed else { return }
-        switch valueEntered(text: typed, before: words.text, now: value, unit: unit, point: Self.point) {
+        switch valueEntered(text: typed, before: words.text, now: value, unit: unit, shownIn: shownIn, point: Self.point) {
         case .same: (self.typed, slip) = (nil, nil)
         case .set(let next):
             slide(to: next)

@@ -5,13 +5,14 @@
 
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
-use std::hash::Hasher as _;
-use std::sync::Arc;
+use std::hash::{DefaultHasher, Hash as _, Hasher as _};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use openrscad_geom::Mesh;
 use rev_zero_replicad::{self as replicad, Error, Program};
 
 use crate::engine::{EngineError, ExportFormat, Finish};
+use crate::facts::{self, Made, Measures, Sought};
 use crate::inspect::{self, CONTACT, Measured, MeasuredPart, Place, Surface};
 use crate::kernel::{
     Identity, Input, Kernel, KeyHasher, Part, Plan, Recipe, Region, Shape, ShapeKey, Stop, no_exact_surfaces,
@@ -21,7 +22,10 @@ use crate::materials::{self, MadeOf};
 use crate::matrix::Matrix;
 use crate::parts::DisplayMode;
 use crate::reads::Files as _;
-use crate::source::{self, Parameter};
+use crate::protocol::units::ModelUnit;
+use crate::source::{self, Parameter, ParameterChoice, ParameterControl, ParameterOverride};
+use crate::terms;
+use crate::values::ModelFacts;
 
 const IDENTITY: Identity = Identity { id: "replicad", version: "OpenCascade 8.0.2" };
 
@@ -51,6 +55,28 @@ fn high(size: f64) -> Fineness {
 #[derive(Default)]
 pub(crate) struct Replicad {
     engine: Arc<replicad::Engine>,
+}
+
+/// What came of the last models whose text asks for something to be measured, the newest first. The scene builds and the
+/// panel asks, and each has a kernel of its own, so this belongs to neither.
+static FOUND: Mutex<Vec<Found>> = Mutex::new(Vec::new());
+
+/// How many are kept: a person goes back and forth between a few values.
+const MOST_FOUND: usize = 16;
+
+/// What was found on a finished model, for the text and the values it was built from.
+struct Found {
+    path: String,
+    text: u64,
+    values: Vec<ParameterOverride>,
+    sought: Vec<Sought>,
+    made: Made,
+}
+
+fn text_key(text: &str) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    text.hash(&mut hasher);
+    hasher.finish()
 }
 
 fn failed(error: Error) -> EngineError {
@@ -83,9 +109,69 @@ fn placed(error: Error, input: &Input<'_>, read: &dyn Fn(&str) -> Option<String>
 /// A value with the range, choices or description its comments give, written as OpenSCAD's
 /// Customizer has them: `width: 40, // [10:5:80]`.
 fn parameter(value: replicad::Value) -> Option<Parameter> {
-    let replicad::Value { name, value, above, beside } = value;
+    let replicad::Value { name, value, above, beside, group, said } = value;
+    if said != terms::Said::default() {
+        return measured(name, &value, above, group, said);
+    }
     let written = format!("// {above}\n{name} = {value}; // {beside}\n");
-    source::parameters(&written).pop().filter(|found| found.name == name).or_else(|| source::plain(name, &value))
+    let mut found = source::parameters(&written).pop().filter(|found| found.name == name).or_else(|| source::plain(name, &value))?;
+    if !group.is_empty() {
+        found.group = group;
+    }
+    Some(found)
+}
+
+/// A value with the function round it that says what it is: `width: mm(100, [80, 160])`.
+fn measured(name: String, value: &str, above: String, group: String, said: terms::Said) -> Option<Parameter> {
+    let mut found = source::plain(name, value)?;
+    let (unit, shown) = said.unit.and_then(facts::meant).unzip();
+    found.unit = unit;
+    found.shown_in = shown.filter(|shown| Some(*shown) != unit);
+    found.summary = Some(above).filter(|above| !above.is_empty());
+    found.group = group;
+    if !said.choices.is_empty() {
+        let options = said.choices.into_iter().map(|(literal, label)| ParameterChoice { literal, label }).collect();
+        found.control = ParameterControl::Choice { options };
+    } else if let Some((min, max)) = said.range.filter(|(min, max)| min.is_finite() && max.is_finite()) {
+        let step = said.step.or((unit == Some(ModelUnit::Piece)).then_some(1.0));
+        // An eighth of an inch is 3.175 mm, and not the number beside it that a computer finds.
+        let whole = |value: f64| (value * 1e6).round() / 1e6;
+        found.control = ParameterControl::Slider { min: whole(min), max: whole(max), step };
+    }
+    Some(found)
+}
+
+/// What a script says of itself that cannot be meant. The first that keeps it from running is the reason that it does not.
+fn doubts(text: &str) -> Result<Vec<String>, EngineError> {
+    let read = replicad::facts(text);
+    if let Some(slip) = read.slips.iter().find(|slip| slip.stops) {
+        return Err(EngineError::Source { line: source::line_of(text, slip.at), reason: slip.reason.clone() });
+    }
+    let of = every(text);
+    let more = facts::slips(&read.facts, &of);
+    let all = read.slips.into_iter().map(|slip| (slip.at, slip.reason)).chain(more);
+    Ok(all.map(|(at, reason)| format!("Line {}: {reason}", source::line_of(text, at))).collect())
+}
+
+/// What a person can set.
+fn parameters(text: &str) -> Vec<Parameter> {
+    facts::offered(&said(text), every(text))
+}
+
+/// The values as the script takes them.
+fn written(values: &[ParameterOverride]) -> String {
+    let values = values.iter().filter_map(|it| Some(format!("{:?}:{}", it.name, source::json(&it.literal)?)));
+    format!("{{{}}}", values.collect::<Vec<_>>().join(","))
+}
+
+/// Everything in `facts`. Most models have none, and this is asked with every step of a drag.
+fn said(text: &str) -> Vec<terms::Fact> {
+    if text.contains("facts") { replicad::facts(text).facts } else { Vec::new() }
+}
+
+/// Every size the script has, also those that give way for a wish.
+fn every(text: &str) -> Vec<Parameter> {
+    replicad::defaults(text).unwrap_or_default().into_iter().filter_map(parameter).collect()
 }
 
 fn mesh(
@@ -189,27 +275,115 @@ fn placed_at(piece: &replicad::Piece) -> Matrix {
 
 impl Replicad {
     fn run(&self, input: &Input<'_>, stop: &Stop) -> Result<(replicad::Model, Vec<String>), EngineError> {
-        self.start(input, |program, values| self.engine.run(program, values, &|| stop.check().is_err()))
-    }
-
-    /// Runs the model with the person's values, and says which of those were left out.
-    fn start<T>(
-        &self,
-        input: &Input<'_>,
-        run: impl FnOnce(&Program, &str) -> Result<T, Error>,
-    ) -> Result<(T, Vec<String>), EngineError> {
         let read = |path: &str| Some(std::str::from_utf8(&input.files.read(path)?).ok()?.to_owned());
         let program = Program::load(input.path, &read).map_err(|error| placed(error, input, &read))?;
-        let mut warnings = Vec::new();
-        let mut values = Vec::new();
-        for entry in input.overrides {
-            match source::json(&entry.literal) {
-                Some(value) => values.push(format!("{:?}:{value}", entry.name)),
-                None => warnings.push(format!("{} has a value that is not a plain literal", entry.name)),
-            }
+        let text = input.text()?;
+        let mut warnings = doubts(&text)?;
+        for entry in input.overrides.iter().filter(|entry| source::json(&entry.literal).is_none()) {
+            warnings.push(format!("{} has a value that is not a plain literal", entry.name));
         }
-        let made = run(&program, &format!("{{{}}}", values.join(",")));
-        Ok((made.map_err(|error| placed(error, input, &read))?, warnings))
+        let run = |values: &[ParameterOverride]| self.engine.run(&program, &written(values), &|| stop.check().is_err());
+        let facts = said(&text);
+        if facts.is_empty() {
+            return Ok((run(input.overrides).map_err(|error| placed(error, input, &read))?, warnings));
+        }
+        let model = self.wished(input, &text, &facts, stop, &run)?.map_err(|error| placed(error, input, &read))?;
+        let part = Self::found(input, &text, |found| facts::without_weight(&facts, &found.made)).flatten();
+        warnings.extend(part.map(|part| facts::capital(&facts::no_material(&part))));
+        let rules = self.facts(input)?.rules;
+        warnings.extend(rules.into_iter().filter(|rule| !rule.holds).map(|rule| format!("A rule of the model's own does not hold: {}", rule.name)));
+        Ok((model, warnings))
+    }
+
+    /// The flat pattern as a drawing, for the values that the model itself has.
+    fn flat(&self, input: &Input<'_>, stop: &Stop) -> Result<String, EngineError> {
+        let read = |path: &str| Some(std::str::from_utf8(&input.files.read(path)?).ok()?.to_owned());
+        let program = Program::load(input.path, &read).map_err(|error| placed(error, input, &read))?;
+        let text = input.text()?;
+        let facts = said(&text);
+        if facts::has_measure(&facts) {
+            // What its wishes lead to is only known once it was built.
+            self.run(input, stop)?;
+        }
+        let (values, ..) = Self::in_force(input, &text, &facts, &every(&text));
+        self.engine.flat(&program, &written(&values), &|| stop.check().is_err()).map_err(|error| placed(error, input, &read))
+    }
+
+    /// The values with the sizes that gave way for a wish, what came of the wishes, and what was measured last.
+    fn in_force(input: &Input<'_>, text: &str, facts: &[terms::Fact], sizes: &[Parameter]) -> (Vec<ParameterOverride>, Vec<Sought>, Option<Made>) {
+        let (mut values, mut sought) = facts::solved(facts, sizes, input.overrides);
+        let Some((built, made)) = Self::found(input, text, |found| (found.sought.clone(), found.made.clone())) else { return (values, sought, None) };
+        // Those that the text alone answers are newer than what was built.
+        let built: Vec<Sought> = built.into_iter().filter(|one| sought.iter().all(|it| it.free != one.free)).collect();
+        for one in built {
+            facts::set(&mut values, &one);
+            sought.push(one);
+        }
+        (values, sought, Some(made))
+    }
+
+    /// The model with the sizes that its wishes lead to. What was measured is kept for [`Kernel::facts`].
+    fn wished(
+        &self,
+        input: &Input<'_>,
+        text: &str,
+        facts: &[terms::Fact],
+        stop: &Stop,
+        run: &dyn Fn(&[ParameterOverride]) -> Result<replicad::Model, Error>,
+    ) -> Result<Result<replicad::Model, Error>, EngineError> {
+        let sizes = every(text);
+        if !facts::has_measure(facts) {
+            return Ok(run(&facts::solved(facts, &sizes, input.overrides).0));
+        }
+        let before = Self::found(input, text, |found| found.sought.clone()).unwrap_or_default();
+        let mut last = None;
+        let mut build = |values: &[ParameterOverride]| {
+            stop.check()?;
+            match run(values) {
+                Ok(model) => {
+                    let made = self.made(&model, stop)?;
+                    last = Some((values.to_vec(), model, made.clone()));
+                    Ok(Some(made))
+                }
+                Err(error @ (Error::Stopped | Error::OutOfMemory)) => Err(failed(error)),
+                Err(_) => Ok(None),
+            }
+        };
+        let (values, sought) = facts::built(facts, &sizes, input.overrides, &before, &mut build)?;
+        let (model, made) = match last.filter(|(with, ..)| *with == values) {
+            Some((_, model, made)) => (model, made),
+            None => match run(&values) {
+                Ok(model) => {
+                    let made = self.made(&model, stop)?;
+                    (model, made)
+                }
+                Err(error) => return Ok(Err(error)),
+            },
+        };
+        let mut found = FOUND.lock().unwrap_or_else(PoisonError::into_inner);
+        let new = Found { path: input.path.to_owned(), text: text_key(text), values: input.overrides.to_vec(), sought, made };
+        found.retain(|it| !(it.path == new.path && it.text == new.text && it.values == new.values));
+        found.insert(0, new);
+        found.truncate(MOST_FOUND);
+        Ok(Ok(model))
+    }
+
+    /// What was found for these values, or else for the last ones of the same script.
+    fn found<T>(input: &Input<'_>, text: &str, take: impl Fn(&Found) -> T) -> Option<T> {
+        let (found, text) = (FOUND.lock().unwrap_or_else(PoisonError::into_inner), text_key(text));
+        let of = || found.iter().filter(|it| it.path == input.path && it.text == text);
+        of().find(|it| it.values == input.overrides).or_else(|| of().next()).map(take)
+    }
+
+    /// Measured on the triangles that are drawn, as the weight of a part is, so that both say the same.
+    fn made(&self, model: &replicad::Model, stop: &Stop) -> Result<Made, EngineError> {
+        let fineness = self.fineness(model)?;
+        let mut parts = Vec::new();
+        for part in &model.parts {
+            let mesh = mesh(&self.engine, &[&part.shape], fineness, stop)?;
+            parts.push((title(part, "Part"), Measures::of(&mesh, Stuff::of(part).made_of.map(|made_of| made_of.density))));
+        }
+        Ok(Made { parts })
     }
 
     /// For all the parts together, as Tau has it.
@@ -229,13 +403,26 @@ impl Kernel for Replicad {
     }
 
     fn parameters(&self, text: &str) -> Vec<Parameter> {
-        replicad::defaults(text).unwrap_or_default().into_iter().filter_map(parameter).collect()
+        parameters(text)
+    }
+
+    fn facts(&self, input: &Input<'_>) -> Result<ModelFacts, EngineError> {
+        let text = input.text()?;
+        let facts = said(&text);
+        if facts.is_empty() {
+            return Ok(ModelFacts::default());
+        }
+        let sizes = every(&text);
+        let (values, sought, made) = Self::in_force(input, &text, &facts, &sizes);
+        let known = made.map_or_else(|| facts.clone(), |made| facts::measured(&facts, &made));
+        Ok(facts::told(facts::now(&known, &sizes, &values), &sought, &sizes))
     }
 
     fn controls(&self, input: &Input<'_>) -> Result<Vec<Parameter>, EngineError> {
-        let values = replicad::defaults(&input.text()?)
+        let text = input.text()?;
+        let values = replicad::defaults(&text)
             .ok_or_else(|| EngineError::Geometry { reason: "The script cannot be read".to_owned() })?;
-        Ok(values.into_iter().filter_map(parameter).collect())
+        Ok(facts::offered(&said(&text), values.into_iter().filter_map(parameter).collect()))
     }
 
     fn plan(&self, input: &Input<'_>, stop: &Stop) -> Result<Plan, EngineError> {
@@ -273,8 +460,7 @@ impl Kernel for Replicad {
 
     fn export(&self, input: &Input<'_>, format: ExportFormat, stop: &Stop) -> Result<Vec<u8>, EngineError> {
         if format == ExportFormat::Dxf {
-            let flat = |program: &Program, values: &str| self.engine.flat(program, values, &|| stop.check().is_err());
-            return self.start(input, flat).map(|(file, _)| file.into_bytes());
+            return self.flat(input, stop).map(String::into_bytes);
         }
         let (model, _) = self.run(input, stop)?;
         if format == ExportFormat::Step && !model.parts.is_empty() {

@@ -10,6 +10,7 @@ use crate::protocol::{
     units::{Quantity, TICKS, ModelUnit, converted},
 };
 use crate::source::{Parameter, ParameterControl, ParameterOverride};
+use crate::values::value_words;
 
 /// More than this is a design, not an adjustment.
 const MOST_WORDS: usize = 40;
@@ -264,7 +265,11 @@ fn shown(literal: &str, target: &AdjustTarget, parameter: &Parameter) -> String 
     {
         return option.label.clone();
     }
-    let with_unit = |number: &str| parameter.unit.map_or_else(|| number.to_owned(), |unit| unit.beside(number));
+    let with_unit = |number: &str| match (parameter.unit, parameter.shown_in, number.parse()) {
+        (unit, Some(liked), Ok(value)) => value_words(value, unit, Some(liked), 0.0, None, ".".into()).text,
+        (Some(unit), ..) => unit.beside(number),
+        _ => number.to_owned(),
+    };
     match (literal, target.place) {
         ("true", _) => "on".into(),
         ("false", _) => "off".into(),
@@ -327,7 +332,7 @@ fn number(now: f64, course: Course, words: &str, parameter: &Parameter, written:
     // A name is a guess, and only made where the model does not say.
     let counts = parameter.unit.map_or_else(|| counts_things(&parameter.name), |unit| unit == ModelUnit::Piece);
     let is_none = |word: &str| matches!(word.to_lowercase().as_str(), "no" | "none" | "without");
-    let (amount, course) = match amount(words, now, parameter.unit)? {
+    let (amount, course) = match amount(words, now, parameter.unit, bare(parameter))? {
         // “No holes” is a number.
         Amount::Unsaid(_) if counts && course != Course::Up && words.split(' ').any(is_none) => (Amount::Number(0.0), Course::To),
         amount => (amount, course),
@@ -578,8 +583,14 @@ fn before_number(words: &str) -> Option<String> {
     Some(words.get(at.checked_sub(1)?)?.to_lowercase())
 }
 
+/// How many of the model's a bare number means: the person says it in the unit that they see.
+fn bare(parameter: &Parameter) -> f64 {
+    let there = parameter.shown_in.zip(parameter.unit).and_then(|(liked, model)| converted(1_000, 1, liked, model));
+    there.map_or(1.0, |ticks| ticks as f64 / 1_000.0 / UNIT)
+}
+
 /// How much the words ask for. `None` when they hold a number that cannot be placed, or more than one.
-fn amount(words: &str, now: f64, model: Option<ModelUnit>) -> Option<Amount> {
+fn amount(words: &str, now: f64, model: Option<ModelUnit>, bare: f64) -> Option<Amount> {
     let words = &unfolded(words);
     // “6mm” is two words, “M3” is one that cannot be read.
     let mut tokens: Vec<String> = Vec::new();
@@ -624,7 +635,7 @@ fn amount(words: &str, now: f64, model: Option<ModelUnit>) -> Option<Amount> {
         && first > 0
         && tokens[first - 1] == "from"
         && tokens[second - 1] == "to"
-        && before == now
+        && before * bare == now
     {
         numbers.remove(0);
     }
@@ -664,7 +675,7 @@ fn amount(words: &str, now: f64, model: Option<ModelUnit>) -> Option<Amount> {
                 Measure::Percent => Some(Amount::Share(value / 100.0)),
                 Measure::Times => Some(Amount::Times(*value)),
                 Measure::Unit(scale) => Some(Amount::Number(value * scale)),
-                Measure::None => Some(Amount::Number(*value)),
+                Measure::None => Some(Amount::Number(value * bare)),
             }
         }
         _ => None,

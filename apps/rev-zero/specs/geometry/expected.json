@@ -27,7 +27,8 @@
       "Waves",
       "Fields",
       "Steps",
-      "Promises"
+      "Promises",
+      "Moves"
     ],
     "axioms": ["propext", "Quot.sound", "Classical.choice"],
     "oracle": "PromisesOracle.lean"

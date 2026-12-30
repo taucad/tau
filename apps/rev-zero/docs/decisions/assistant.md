@@ -12,7 +12,7 @@ A model on this device still stops when the person leaves, because it needs the 
 
 The system may refuse the task, and can end it at any time. Nothing of a reply is acted on before all of it is there, so asking for the same step again repeats no change. Tau may charge for the part that was lost, so one step is asked for again three times at most, and then the person decides. `line_broke` in the core holds the rule.
 
-The system does not say whether it ended a task or the person did on the Lock Screen. Going on alone could spend credit on something that was stopped on purpose, so the app then says that it stopped, and offers “Go on”.
+The system does not say whether it ended a task or the person did on the Lock Screen. Going on alone could spend credit on something that was stopped on purpose, so the app then says that it stopped, and offers “Resume”.
 
 ## D195: What the assistant is doing is one state, shown in the conversation, in the list of projects, in the bar and on the Lock Screen
 

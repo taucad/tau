@@ -8,6 +8,7 @@
 mod balance;
 mod desk;
 mod equation;
+mod flow;
 mod heat;
 mod json;
 mod keep;
@@ -26,6 +27,7 @@ mod words;
 use std::fmt;
 
 pub use desk::*;
+pub use flow::StudyFlow;
 pub use heat::*;
 pub use json::{study_from_json, study_schema, study_to_json};
 pub use keep::*;

@@ -87,6 +87,8 @@ nonisolated struct Example: Identifiable, Hashable, Sendable {
             Example("plant-pot", "Plant pot", "drop", "Whether water seeps through as fast as it is poured", is: "a pot for a cactus", entry: "plant-pot.usda"),
             Example("toy-boat", "Toy boat", "sailboat", "How it lies in water, and how far it can heel", is: "a wooden toy boat", entry: "toy-boat.usda"),
             Example("door-sign", "Door sign", "signpost.right", "How far a flat print warps as it cools", is: "a printed sign for a door", entry: "main.scad"),
+            Example("nest-box", "Nest box", "bird", "How hard a storm pushes on it", is: "a birdhouse", entry: "main.scad"),
+            Example("oil-block", "Oil block", "arrow.triangle.branch", "What pressure it takes to share oil between two hoses", is: "a splitter for hydraulic hoses", entry: "main.scad"),
         ]),
         Group(name: "Moving parts", detail: "Take hold of a part and move it.", examples: [
             Example("robot-arm", "Robot arm", "gearshape.arrow.triangle.2.circlepath", "Four joints and a gripper", is: "a robotic arm with a gripper", entry: "robot-arm.usda"),

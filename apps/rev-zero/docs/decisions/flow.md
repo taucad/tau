@@ -34,6 +34,15 @@ The two fast rows rest on one shape each. A box in the wind came out 3 to 12% be
 
 **Through a part** (`Duct`): a place in each opening is named, and how much is pushed in at some of them. The channel is found by following the free cubes from there. If it gets out where no opening was named, the answer says where the part leaks. Openings have to lie flat on the box round the part. A straight piece before and behind lets the flow take its shape, and is not counted. How far off a fast flow through a duct is has not been measured, so it is refused.
 
+**As a study** (`core/src/study/flow.rs`), asked through `StudyDesk` like any other. `material` is what flows, and air at 20 °C when nobody says.
+
+- **Without an opening the stream comes from far away**, and the answer has the drag, the push across the stream and the highest speed. With `open` it goes through, and the answer has the pressure that this costs.
+- **A drag or a pressure loss is a range**, and a limit is kept only when all of the range keeps it. For the push across the stream and the highest speed nobody has measured how far off they are, so a limit on them is always too close to say.
+- **The app sees by itself whether a part has sharp edges all round** (`sharp`): where a face that looks at the stream ends at one that does not, and the corner between them is more than 40 degrees. A part more than twice as long as it is wide counts as round, which has the wider range.
+- **Fast flow gets at most 12 cubes across.** A box came out 10% low on 8 cubes, 11% on 12 and 7% on 16. So the finest costs sixteen times the first and leaves the range as wide.
+- **Another limit takes no new flow.** What is kept is what is shown: the numbers, the surface, and the space round the part with at most 24 cubes across it.
+- Streams that act together are added before the flow is worked out, because twice the wind is not twice the drag.
+
 ## D394: Warm air is a second, smaller lattice
 
 Seven numbers in a cube carry the warmth, the flow takes them along, and they lift the flow. A wall or a part is kept at a temperature, gives a number of watts, or lets nothing through.
@@ -67,7 +76,7 @@ Seven numbers in a cube carry the warmth, the flow takes them along, and they li
 | No grid is larger than allowed or finer than needed, warm layers and vents get the cubes they need, nothing near the speed of sound gets an answer, nothing that is no number counts as settled, and what an answer rests on was worked out in single precision | The same                                                                                               |
 | Water never touches air without a skin between them, and what one cube gains the other loses                                                                                                                                                                    | The same                                                                                               |
 | What pushed on the part is what the air lost                                                                                                                                                                                                                    | Every answer counts the air by itself and says what is unaccounted for: 0.2 to 0.3% of the drag so far |
-| A pipe, oil through a tube, a post, whirls behind it, a ball, a box in the wind, a warm room, a warm ball                                                                                                                                                       | `core/analysis/examples/flow.rs`, which CI runs. Each has a band                                       |
+| A pipe, oil through a tube, a post, whirls behind it, a ball, a box in the wind, a warm room, a warm ball                                                                                                                                                       | `core/analysis/examples/flow.rs`, and `core/examples/flow_studies.rs` for whole studies, which CI runs |
 
 How near a flow on a grid is to the true one is not proved, and no text may say so.
 

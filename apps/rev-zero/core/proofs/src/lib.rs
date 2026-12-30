@@ -135,6 +135,7 @@ mod shade;
 mod sharpness;
 mod sign_in;
 mod skin_proofs;
+mod softs;
 mod solids_proofs;
 mod spacing;
 mod spin;

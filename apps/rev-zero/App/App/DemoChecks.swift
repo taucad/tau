@@ -152,7 +152,7 @@ private actor MadeUpChecks: ChecksSource {
         let names = scene.build.parts.flatMap(\.names)
         let needed = tests.flatMap { test -> [NeededTest] in
             let now = test.isBeyond ? nil : Self.name(of: test, version)
-            func need(_ part: String?) -> NeededTest { NeededTest(id: test.id, title: test.title, part: part, now: now, cost: .heavy) }
+            func need(_ part: String?) -> NeededTest { NeededTest(id: test.id, title: test.title, part: part, asks: .rule, now: now, cost: .heavy) }
             guard let part = test.part else { return [need(nil)] }
             return names.filter { $0.contains(part) }.map(need)
         }

@@ -11,11 +11,14 @@ struct MacHome: View {
         @Bindable var app = app
         NavigationSplitView(columnVisibility: Binding(get: { app.showsProjects ? .all : .detailOnly }, set: { app.showsProjects = $0 != .detailOnly })) { // NATIVE
             MacSidebar()
+                .systemWords(on: .rows)
                 .scrollEdgeEffectStyle(.soft, for: .all)
                 .navigationSplitViewColumnWidth(min: 200, ideal: 250, max: 360)
         } detail: {
             NavigationStack { screen.fadesAtHead().toolbarBackgroundVisibility(.hidden, for: .windowToolbar) } // NATIVE
         }
+        .systemWords(on: .page)
+        .textFits(room.width)
         .environment(\.window, room)
         .environment(\.isPanelBeside, true)
         .overlay { if app.links.isReading { ReadingLink().transition(.opacity) } }
@@ -76,10 +79,12 @@ struct MacSettings: View {
             .frame(minWidth: 210)
             .navigationSplitViewColumnWidth(min: 210, ideal: 220, max: 280)
             .toolbar(removing: .sidebarToggle)
+            .systemWords(on: .rows)
         } detail: {
             let open = app.settingsPage ?? .account
             NavigationStack { open.content.page(open.title).fadesAtHead() }.id(open)
         }
+        .systemWords(on: .page)
         .frame(minWidth: 720, idealWidth: 820, minHeight: 480, idealHeight: 600)
         .problemAlert()
     }

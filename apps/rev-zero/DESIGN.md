@@ -159,6 +159,8 @@ The reasons are rules that hold everywhere, and each is proved for every surface
 | A detail differs from its words in size and in colour      | At the smallest setting the system draws both sizes alike, and the colour still tells them apart |
 | Words are never as small as a mark, and never faint        | 11 points and the faint tone are for arrows, which repeat what the row says                      |
 
+On a Mac the graph and its sizes are the same. The system's own text styles are a third smaller there and do not grow with a setting, so the app draws the sizes of the core's table, and the lists and forms of the system take theirs from it too (`systemWords`). The text also follows the window: a step smaller where that is narrower than 1000 points, and a step larger from 1800 (`setting_in_window`, proved with the rest).
+
 Four tones are enough. Whether they can be read on the canvas, a card and both bubbles, on light and dark, is checked when the core is compiled, so a colour that fails does not build:
 
 | Tone    | What                                                           | Contrast at least | With Increase Contrast |

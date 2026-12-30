@@ -44,10 +44,11 @@ private struct Styled: ViewModifier {
     let standing: Standing
     @Environment(\.surface) private var surface
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.dynamicTypeSize) private var setting
 
     func body(content: Content) -> some View {
         let style = Styles.of(role, on: surface, standing)
-        let font = style.size.font.weight(style.weight.weight)
+        let font = style.size.font(at: setting).weight(style.weight.weight)
         content
             .font(style.hasEvenDigits ? font.monospacedDigit() : font)
             .foregroundStyle(style.tone.color(contrast))
@@ -72,10 +73,11 @@ private struct Mark: ViewModifier {
     let role: TextRole
     @Environment(\.surface) private var surface
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.dynamicTypeSize) private var setting
 
     func body(content: Content) -> some View {
         content
-            .font(markBeside(size: Styles.of(role, on: surface, .usual).size).font.weight(.semibold))
+            .font(markBeside(size: Styles.of(role, on: surface, .usual).size).font(at: setting).weight(.semibold))
             .foregroundStyle(Tone.faint.color(contrast))
     }
 }
@@ -140,7 +142,9 @@ private extension TextWeight {
 }
 
 extension TextSize {
-    var font: Font {
+    #if os(iOS)
+    /// The system's text style, which follows the person's setting by itself.
+    func font(at setting: DynamicTypeSize) -> Font {
         switch self {
         case .mark: .caption2
         case .small: .footnote
@@ -151,4 +155,45 @@ extension TextSize {
         case .figure: .title
         }
     }
+    #else
+    /// A Mac's text styles are a third smaller and do not follow a setting, so the size comes from the core's table.
+    func font(at setting: DynamicTypeSize) -> Font {
+        let sizes = Self.known[self] ?? points(size: self)
+        Self.known[self] = sizes
+        return .system(size: CGFloat(sizes[setting.place]))
+    }
+
+    private static var known: [TextSize: [UInt32]] = [:]
+    #endif
 }
+
+#if os(macOS)
+extension View {
+    /// The size of what the system draws in here, such as the rows of a list: that of our own words on such a surface.
+    func systemWords(on surface: TextPlace) -> some View { modifier(SystemWords(surface: surface)) }
+
+    /// The size of text in a window, which follows its width and what the person set. For the whole window.
+    func textFits(_ width: CGFloat) -> some View { modifier(TextFits(width: width)) }
+}
+
+private struct SystemWords: ViewModifier {
+    let surface: TextPlace
+    @Environment(\.dynamicTypeSize) private var setting
+
+    func body(content: Content) -> some View { content.font(Styles.of(.words, on: surface, .usual).size.font(at: setting)) }
+}
+
+private struct TextFits: ViewModifier {
+    let width: CGFloat
+    @Environment(\.dynamicTypeSize) private var asked
+
+    func body(content: Content) -> some View {
+        content.dynamicTypeSize(DynamicTypeSize.allCases[Int(settingInWindow(width: UInt32(width), asked: UInt32(asked.place)))])
+    }
+}
+
+private extension DynamicTypeSize {
+    /// Its place among the settings in the core, which are in the same order.
+    var place: Int { Self.allCases.firstIndex(of: self) ?? 0 }
+}
+#endif

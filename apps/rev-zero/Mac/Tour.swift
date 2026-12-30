@@ -56,6 +56,16 @@ enum Tour {
         app.perform(.projects)
         await rest(3)
         await show("projects")
+        // The text follows the width of the window. These may be wider than the screen of a Mac that builds.
+        if let window = NSApp.windows.first(where: \.isVisible) {
+            let usual = window.frame
+            for (name, width) in [("projects-narrow", 800.0), ("projects-usual", 1_280), ("projects-wide", 1_900)] {
+                window.setFrame(NSRect(origin: usual.origin, size: CGSize(width: width, height: usual.height)), display: true)
+                await rest(2)
+                await show(name)
+            }
+            window.setFrame(usual, display: true)
+        }
         for page in [SettingsPage.account, .models, .appearance] {
             app.settingsPage = page
             if page == .account { app.perform(.settings) }

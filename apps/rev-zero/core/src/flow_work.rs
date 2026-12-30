@@ -1,5 +1,8 @@
 //! A flow for a runner that nobody waits for: the app asks what to do next, does the steps on the graphics processor and
-//! hands back what the links felt (`App/Analysis/Metal/FlowRunner.swift`). Whether the drag has settled is judged here.
+//! hands back what the links felt (`App/Analysis/Metal/FlowRunner.swift`).
+//!
+//! Nothing here decides: the engine says how many steps come next and when the drag has settled, `flow_places.rs` which links
+//! are whose, and this lays the lists out as bytes.
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -8,7 +11,11 @@ use rev_zero_analysis::{
     flow::{AIR, Record, Stream, Streamed, Streaming},
 };
 
-use crate::{field_passes::all_within, field_work::FieldProblem};
+use crate::{
+    field_passes::all_within,
+    field_work::FieldProblem,
+    flow_places::{PLAIN, SOLID, rows_fit, share_out},
+};
 
 /// An open side of the box, one cube deep.
 #[derive(uniffi::Record)]
@@ -61,9 +68,6 @@ pub struct FlowWork {
     run: Mutex<Option<Streaming>>,
 }
 
-/// In `first`, see Flow.h.
-const SOLID: u32 = u32::MAX - 1;
-const PLAIN: u32 = u32::MAX;
 /// How hard the air outside an open side pulls, as in `rev_zero_analysis::flow`.
 const PULL: f32 = 0.3;
 
@@ -149,14 +153,14 @@ fn lists(r: &Record) -> Result<FlowLists, FieldProblem> {
     let [nx, ny, nz] = r.size;
     let (cubes, places) = (nx * ny * nz, nx * ny * nz * 19);
     let from: Vec<u32> = r.links.iter().flat_map(|l| l.from).collect();
+    let at: Vec<u32> = r.links.iter().map(|l| l.at.into()).collect();
     let sound = places < SOLID as usize
         && r.size.iter().all(|n| *n > 1)
         && r.free.len() == cubes
         && r.now.len() == places
         && r.rows.len() == ny * nz + 1
-        && r.rows.last().is_some_and(|n| *n as usize == r.links.len())
-        && r.rows.is_sorted()
-        && r.links.iter().all(|l| (l.at as usize) < nx && l.way < 19)
+        && rows_fit(&r.rows, nx, &at)
+        && r.links.iter().all(|l| l.way < 19)
         && all_within(&from, places, false)
         && r.ends.iter().all(|e| e.axis < 3 && e.outside.len() == r.size[(e.axis + 1) % 3] * r.size[(e.axis + 2) % 3]);
     if !sound {
@@ -168,15 +172,10 @@ fn lists(r: &Record) -> Result<FlowLists, FieldProblem> {
         links.extend([cube, way, from[0], from[1]].iter().flat_map(|n| n.to_le_bytes()));
         links.extend(rest.iter().flat_map(|n| n.to_le_bytes()));
     };
-    for (row, ends) in r.rows.windows(2).enumerate() {
-        for n in ends[0]..ends[1] {
-            let l = &r.links[n as usize];
-            let cube = row * nx + l.at as usize;
-            if first[cube] == PLAIN {
-                first[cube] = n;
-            }
-            link(cube as u32, l.way.into(), l.from, [l.mix[0], l.mix[1], l.add]);
-        }
+    let mut whose = vec![PLAIN; at.len() + 1];
+    share_out(&r.rows, nx, &at, &mut first, &mut whose);
+    for (cube, l) in whose.iter().zip(r.links) {
+        link(*cube, l.way.into(), l.from, [l.mix[0], l.mix[1], l.add]);
     }
     link(PLAIN, 0, [0; 2], [0.0; 3]);
     let sides = r.ends.iter().map(|e| {

@@ -32,6 +32,7 @@ mod features;
 mod field;
 mod field_passes;
 mod field_work;
+mod flow_places;
 mod flow_work;
 mod git;
 mod inspect;

@@ -87,6 +87,25 @@ pub fn passes(levels: u8, smooth: u8, coarsest: u8, lumps: bool, mut out: impl F
     out(Pass { step: 2, ..Pass::new(Kernel::Total, 0) });
 }
 
+/// Writes the points into `order`, lump by lump, and into `starts` where each lump begins, with the end. `of` says the lump of
+/// each point. `starts` holds zeros, one more than there are lumps.
+pub fn by_lump(of: &[u32], order: &mut [u32], starts: &mut [u32]) {
+    for lump in of {
+        starts[*lump as usize] += 1;
+    }
+    // Each says where its lump ends, until its points are put in from the last on.
+    let mut end = 0;
+    for start in starts.iter_mut() {
+        end += *start;
+        *start = end;
+    }
+    for (point, lump) in of.iter().enumerate().rev() {
+        let place = &mut starts[*lump as usize];
+        *place -= 1;
+        order[*place as usize] = point as u32;
+    }
+}
+
 /// In a list of places: there is none here.
 pub const NOWHERE: u32 = u32::MAX;
 

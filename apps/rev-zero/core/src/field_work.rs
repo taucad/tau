@@ -7,7 +7,7 @@ use rev_zero_analysis::{
     Answer, Cpu, Grid, Held, Level, Load, Lumps, Mesh, NONE, Physics, Plan, Prepared, Problem, Refusal, Runner, Solve, Step, Stop, Values, fill, spread,
 };
 
-use crate::field_passes::{Kernel, all_within, is_proved, passes};
+use crate::field_passes::{Kernel, all_within, by_lump, is_proved, passes};
 
 /// One grid, each list as the bytes that Field.metal reads.
 #[derive(uniffi::Record)]
@@ -253,15 +253,14 @@ fn lumps(lumps: &Lumps, points: usize) -> Option<FieldLumps> {
     if of.len() != points || lumps.away().len() != points || !all_within(of, count, false) {
         return None;
     }
-    let mut order: Vec<u32> = (0..points as u32).collect();
-    order.sort_by_key(|n| of[*n as usize]);
-    let starts = (0..=count as u32).map(|lump| order.partition_point(|n| of[*n as usize] < lump) as u32);
+    let (mut order, mut starts) = (vec![0; points], vec![0; count + 1]);
+    by_lump(of, &mut order, &mut starts);
     Some(FieldLumps {
         count: count as u32,
         of: places(of.iter().copied()),
         away: bytes(lumps.away().as_flattened()),
-        starts: places(starts),
-        order: places(order.iter().copied()),
+        starts: places(starts.into_iter()),
+        order: places(order.into_iter()),
     })
 }
 

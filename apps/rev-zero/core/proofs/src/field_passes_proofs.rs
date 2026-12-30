@@ -117,3 +117,21 @@ fn a_list_that_passes_stays_within() {
         assert!((list[which] as usize) < count || (may && list[which] == NOWHERE));
     }
 }
+
+/// For any four points in three lumps, some of which may be empty: a point is listed once, among those of its own lump, and nothing else is.
+#[kani::proof]
+#[kani::unwind(6)]
+fn a_lump_gets_its_own_points() {
+    let of: [u32; 4] = kani::any();
+    kani::assume(all_within(&of, 3, false));
+    let (mut order, mut starts) = ([0; 4], [0; 4]);
+    by_lump(&of, &mut order, &mut starts);
+    assert!(starts[0] == 0 && starts[3] as usize == of.len());
+    let point: usize = kani::any();
+    kani::assume(point < of.len());
+    assert!(order.iter().filter(|p| **p as usize == point).count() == 1);
+    let place: usize = kani::any();
+    kani::assume(place < order.len());
+    let lump = of[order[place] as usize] as usize;
+    assert!(starts[lump] as usize <= place && place < starts[lump + 1] as usize);
+}

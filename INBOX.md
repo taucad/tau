@@ -1,8 +1,8 @@
 # Flake inbox
 
-Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-30T00:38:06.346Z. Do not edit: the next run rewrites it.
+Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-30T00:39:58.458Z. Do not edit: the next run rewrites it.
 
-## Quarantined (16 of 20)
+## Quarantined (17 of 20)
 
 | Test | File | Owner issue | Class | Owner | Expires |
 | --- | --- | --- | --- | --- | --- |
@@ -22,6 +22,7 @@ Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `qua
 | `e2e/viewer-page.hosts.test.ts > the viewer page from a text host > should carry Share, Export and the workbench toggle in the header of a narrow tab, and no host actions in the bar` | `packages/agent-plugin/quarantine.json` | [taucad/tau-brain#371](https://github.com/taucad/tau-brain/issues/371) | unreproduced | rifont | 2027-01-11 (12 d) |
 | `src/acp/run.integration.test.ts > the external agent run kind > cancels a turn through the run signal and records it, leaving the session up` | `packages/host/quarantine.json` | [taucad/tau-brain#374](https://github.com/taucad/tau-brain/issues/374) | timing-budget | rifont | 2027-01-11 (12 d) |
 | `src/revisions.release.test.ts > should refuse release when the pending queue cannot be written and keep the root usable` | `packages/host/quarantine.json` | [taucad/tau-brain#356](https://github.com/taucad/tau-brain/issues/356) | unreproduced | rifont | 2027-01-12 (13 d) |
+| `src/revisions.feed.test.ts > the disk host’s change feed (E1) > should call an in-place write dirty after the file was replaced by rename` | `packages/host/quarantine.json` | [taucad/tau-brain#357](https://github.com/taucad/tau-brain/issues/357) | unreproduced | rifont | 2027-01-13 (14 d) |
 
 ## Not quarantined, waiting on a person
 

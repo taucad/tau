@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-30T02:51:55.549Z",
+  "updatedAt": "2026-12-30T02:56:05.122Z",
   "ingested": [
     {
       "run": 49703051706,
@@ -16,19 +16,6 @@
       "rejected": 0
     },
     {
-      "run": 49703051830,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "be997f0aa85f613d61cc7dfeb7e5e15946974d28",
-      "at": "2026-12-16T02:55:27Z",
-      "conclusion": "success",
-      "artifacts": 1,
-      "counted": 1,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
       "run": 49703056803,
       "attempt": 1,
       "event": "merge_group",
@@ -39,32 +26,6 @@
       "artifacts": 37,
       "counted": 22732,
       "replayed": 24607,
-      "rejected": 0
-    },
-    {
-      "run": 49703059262,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3766",
-      "sha": "cb09cbe9386c9d9fc7b8f3b30a33e417afcd84ee",
-      "at": "2026-12-16T02:54:31Z",
-      "conclusion": "success",
-      "artifacts": 22,
-      "counted": 19344,
-      "replayed": 6828,
-      "rejected": 0
-    },
-    {
-      "run": 49703061831,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3771",
-      "sha": "889ce7a783be4df2bfc06c02d5f7775fcaf148df",
-      "at": "2026-12-16T02:55:43Z",
-      "conclusion": "success",
-      "artifacts": 29,
-      "counted": 22002,
-      "replayed": 346,
       "rejected": 0
     },
     {
@@ -17165,6 +17126,19 @@
       "conclusion": "success",
       "artifacts": 2,
       "counted": 1896,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 52666574201,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-4352",
+      "sha": "eff7eaa89d26de9887bb89da4f996fd3e6e507ae",
+      "at": "2026-12-30T02:55:46Z",
+      "conclusion": "cancelled",
+      "artifacts": 0,
+      "counted": 0,
       "replayed": 0,
       "rejected": 0
     }

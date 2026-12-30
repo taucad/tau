@@ -313,7 +313,7 @@ impl Attempt {
             let pulled = if ask.kind == AttemptKind::Pull { Some(named(ask.part.as_deref(), &names)?) } else { None };
             // Among them what is hollow and could not be cut into pieces.
             let unsure = read.problems;
-            let run = TrialRun::of(&read.world, read.parts, read.cords, read.things)?.run.into_inner().unwrap_or_else(PoisonError::into_inner);
+            let run = TrialRun::of(&read.world, read.parts, read.cords, read.skins, read.things)?.run.into_inner().unwrap_or_else(PoisonError::into_inner);
             let began = run.bodies.iter().map(|body| body.start).collect();
             let places = instances.iter().flat_map(|instance| &instance.transform).flat_map(|value| value.to_le_bytes()).collect();
             let work = Work {
@@ -486,7 +486,7 @@ impl Work {
         };
         let (way, turn) = (self.furthest.0 / MILLIMETRE, self.furthest.1.to_degrees());
         // What nobody can see is no news.
-        let came = |more: &str| if way < 0.05 && turn < 0.05 { "nothing moved".to_owned() } else { format!("nothing {more} {} mm or {}°", number(way), number(turn)) };
+        let came = |more: &str| if way < 0.05 && turn < 0.05 { if self.run.softs.is_empty() { "nothing moved" } else { "nothing stiff moved" }.to_owned() } else { format!("nothing {more} {} mm or {}°", number(way), number(turn)) };
         let far = format!("something went further from where it was put than {} mm or {}°", number(ATTEMPT_PUT.0 / MILLIMETRE), number(ATTEMPT_PUT.1.to_degrees()));
         let mut lines = vec![match (end, self.ask.kind) {
             (AttemptEnd::Stays, AttemptKind::Stand) => {
@@ -507,6 +507,7 @@ impl Work {
                 format!("NOT KNOWN. {}.{reached}", why.trim_end_matches('.'))
             }
         }];
+        lines.extend(self.bends());
         if end != AttemptEnd::Unknown {
             lines.extend(self.ways());
             if self.furthest.0 > THROWN {
@@ -517,6 +518,19 @@ impl Work {
         lines.extend(self.unsure.iter().map(|problem| format!("NOT CHECKED: {problem}")));
         lines.push("It is a simulation and an estimate, no promise. Nothing in the model was changed.".to_owned());
         lines.join("\n")
+    }
+
+    /// How far soft parts went. Nothing is decided by it: a cloth is right to fall and a shelf is not.
+    fn bends(&self) -> Option<String> {
+        let far = self.world.softs.iter().zip(&self.run.softs).map(|(soft, pliant)| {
+            let own = words(soft.name.rsplit('/').next().unwrap_or_default());
+            format!("“{own}” {} mm", number(pliant.gone(&self.run.frame) / MILLIMETRE))
+        });
+        let far: Vec<_> = far.take(LINES).collect();
+        (!far.is_empty()).then(|| {
+            let far = far.join(", ");
+            format!("SOFT PARTS bend, and the line above does not judge that. How far the point that went furthest is from where it was drawn: {far}. The picture shows them unbent.")
+        })
     }
 
     /// Where the things that went are now, the farthest first.

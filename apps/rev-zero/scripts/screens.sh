@@ -415,6 +415,7 @@ said() {
       ;;
     trial-still) grep -Fxq 'trial: it says that nothing falls: true' "$log" ;;
     trial-tendons) grep -Eq '^trial: [1-9][0-9]* parts are bent' "$log" ;;
+    trial-soft) grep -Eq '^trial: [1-9][0-9]* soft parts are bent' "$log" ;;
     # The assistant's own trials: a short stand falls over with the phone, a longer one holds it, and the model stays as it is.
     trial-asked)
       grep '^asked: ' "$log" || true
@@ -594,7 +595,7 @@ if wants work; then
   # The shared file, checked by the tool that comes with macOS. For the eye: a runner without it is no failure.
   cp "$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents/shared.usdz" "$out/" || failed=1
   usdchecker --arkit "$out/shared.usdz" 2>&1 | tee "$out/shared-check.txt" || true
-  views light trial-still trial-tendons
+  views light trial-still trial-tendons trial-soft
 fi
 if wants dark; then
   views dark welcome projects preview sidebar examples examples-held model composer photos models effort kernels quick command away paused offer reply talk parameters parts assembly-parts alone conversation settings settings-usage project-setup threads-usage permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"

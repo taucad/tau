@@ -207,6 +207,38 @@ impl Supple {
         }
     }
 
+    /// The same for a mesh that is drawn already, with its points: each place once.
+    pub(crate) fn of(part: &PartMesh) -> (Self, Vec<[f64; 3]>) {
+        let floats = |bytes: &[u8]| -> Vec<[u32; 3]> {
+            let number = |four: &[u8]| u32::from_le_bytes([four[0], four[1], four[2], four[3]]);
+            bytes.chunks_exact(12).map(|at| [number(&at[..4]), number(&at[4..8]), number(&at[8..])]).collect()
+        };
+        let mut known: HashMap<[u32; 3], u32> = HashMap::new();
+        let mut places = Vec::new();
+        let mut place = |at: [u32; 3]| {
+            *known.entry(at).or_insert_with(|| {
+                places.push(at.map(|c| f64::from(f32::from_bits(c))));
+                places.len() as u32 - 1
+            })
+        };
+        // Every second one is a normal.
+        let points: Vec<u32> = floats(&part.vertices).into_iter().step_by(2).map(&mut place).collect();
+        let creases = floats(&part.edges).chunks_exact(2).map(|edge| [place(edge[0]), place(edge[1])]).collect();
+        let corners = floats(&part.indices);
+        let mesh = Mesh { tris: corners.iter().map(|t| t.map(|corner| points[corner as usize])).collect(), verts: places };
+        let around = Faces::of(&mesh, CREASE_COSINE);
+        let mut first = vec![None; points.len()];
+        for (face, corners) in corners.iter().enumerate() {
+            corners.iter().for_each(|corner| first[*corner as usize] = first[*corner as usize].or(Some(face)));
+        }
+        let (mut offsets, mut faces) = (vec![0], Vec::new());
+        for (point, face) in points.iter().zip(first) {
+            faces.extend(face.into_iter().flat_map(|face| around.smooth(*point, face)));
+            offsets.push(faces.len());
+        }
+        (Self { points, offsets, faces, tris: mesh.tris, creases }, mesh.verts)
+    }
+
     /// The vertices and the edges with the raw points here, laid out as in [`PartMesh`].
     pub(crate) fn at(&self, points: &[[f64; 3]]) -> (Vec<u8>, Vec<u8>) {
         let weighted = weighted(points, &self.tris);

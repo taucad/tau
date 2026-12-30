@@ -6,6 +6,7 @@
 //! The bodies stand as the model is posed: a joint that is set to 20° starts there.
 
 mod fit;
+mod join;
 mod mass;
 mod mjcf;
 pub(crate) mod names;
@@ -15,6 +16,7 @@ mod read;
 use std::sync::Arc;
 
 pub use fit::fit;
+pub use join::join;
 pub use mass::Mass;
 pub use mjcf::{Mjcf, mjcf, mjcf_file};
 pub use pose::Pose;

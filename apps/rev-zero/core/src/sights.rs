@@ -1,4 +1,6 @@
 //! Where a picture was taken from, in the words that an agent reads beside it.
+//!
+//! Nothing here decides: where the camera goes and what is cut is in `protocol/aim.rs`, and this puts the angles into words.
 
 use crate::names::written_number;
 use crate::protocol::{Aim, AimAxis, AimCut};

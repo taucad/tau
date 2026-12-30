@@ -100,3 +100,16 @@ pub fn replay_keeps_result(call: CallStands) -> bool {
 pub fn replay_keeps_name(same_model: bool, call: CallStands, is_empty: bool) -> bool {
     same_model && !is_empty && call == CallStands::Unknown
 }
+
+/// How many blocks of an answer go back: all up to the last that is not a thought. OpenAI refuses thoughts that nothing
+/// follows. None at all: something has to be said in their place, because suppliers refuse an empty answer.
+pub fn replay_ends(thoughts: impl DoubleEndedIterator<Item = bool> + ExactSizeIterator) -> usize {
+    let count = thoughts.len();
+    count - thoughts.rev().take_while(|is_thought| *is_thought).count()
+}
+
+/// Whether Google needs a mark on a call: on the first of each answer in the turn that goes on. `turn` is the place of the
+/// person's last words, which that turn follows. `first` is the answer's first call.
+pub fn replay_needs_mark(place: usize, turn: Option<usize>, block: usize, first: Option<usize>) -> bool {
+    turn.is_none_or(|turn| place > turn) && first == Some(block)
+}

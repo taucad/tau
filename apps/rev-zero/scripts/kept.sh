@@ -2,11 +2,11 @@
 # For CI. Keeps what is slow to build as artifacts of the runs, for later runs to fetch: the repository's cache
 # is shared with all of Tau and drops an entry within the hour.
 #
-# Usage: scripts/kept.sh fetch <what> <device|simulator>   writes `name` and `found` for later steps
-#        scripts/kept.sh name <what> <device|simulator>    writes `name` alone
+# Usage: scripts/kept.sh fetch <what> <device|simulator|mac>   writes `name` and `found` for later steps
+#        scripts/kept.sh name <what> <device|simulator|mac>    writes `name` alone
 #        scripts/kept.sh seen archive device               writes `seen` when the merged pull request's run took every
 #                                                          photograph of exactly these files
-#        scripts/kept.sh pack <what> <device|simulator>    writes kept.tar.zst, to upload under `name`
+#        scripts/kept.sh pack <what> <device|simulator|mac>    writes kept.tar.zst, to upload under `name`
 #
 #   opencascade  the OpenCascade libraries (25 minutes)
 #   core         the compiled core as the app links it, for exactly these files (up to 11 minutes)
@@ -52,7 +52,7 @@ case "$what" in
     root=.
     paths=(build/RevZero.xcarchive)
     ;;
-  *) echo "usage: $0 <fetch|pack> <opencascade|core|crates|packages|archive> <device|simulator>" >&2; exit 2 ;;
+  *) echo "usage: $0 <fetch|pack> <opencascade|core|crates|packages|archive> <device|simulator|mac>" >&2; exit 2 ;;
 esac
 
 if [[ "$action" == pack ]]; then
@@ -73,7 +73,7 @@ echo "name=$name" >> "$GITHUB_OUTPUT"
 # the trunk, the merge queue, the branch of the change at hand or a change that was merged. An archive comes from the last run of the pull request merged here,
 # or from the merge queue's run of the very commit that landed; nobody can push to a branch of the queue.
 filter='(.expired | not) and .workflow_run.head_repository_id == .workflow_run.repository_id'
-if [[ "$target" == device ]]; then
+if [[ "$target" != simulator ]]; then
   branch="${GITHUB_HEAD_REF:-}"
   if [[ "$GITHUB_EVENT_NAME" == push ]]; then
     read -r branch head <<< "$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq '[.[]

@@ -164,6 +164,7 @@ impl Kernel for OpenRscad {
                 color: piece.color,
                 finish: Finish::PLAIN,
                 mode: piece.mode,
+                made_of: None,
                 span: piece.span,
             })
             .collect();

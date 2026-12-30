@@ -2,7 +2,6 @@ import Decider
 import Foundation
 import os
 import RevZeroCore
-import UIKit
 
 /// How much a request asks, decided on the device before anything is sent.
 ///
@@ -23,14 +22,14 @@ enum Router {
 
     /// While the person types, so that sending does not wait for it.
     static func prepare(measurements: Measurements) {
-        guard UIApplication.shared.applicationState == .active else { return }
+        guard Host.isActive else { return }
         LanguageHost.shared.prepareDecision { measurements.loaded(model, in: $0) }
     }
 
     /// `standard` when the device cannot say. A decision never stands in the way of a request.
     static func demand(of words: String, pictures: Int, in document: ModelDocument?, measurements: Measurements) async -> Demand {
         // iOS ends an app that uses the graphics processor from the background.
-        guard UIApplication.shared.applicationState == .active else { return .standard }
+        guard Host.isActive else { return .standard }
         let clock = ContinuousClock()
         let start = clock.now
         do {

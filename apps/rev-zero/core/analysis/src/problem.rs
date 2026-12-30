@@ -2,7 +2,7 @@
 
 use rayon::prelude::*;
 
-use crate::{Answer, Fill, Grid, Mesh, Refusal, cube, fill};
+use crate::{Answer, Fill, Grid, Mesh, Refusal, cube, fill, levels::Mapped};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Physics {
@@ -129,9 +129,9 @@ pub struct Problem {
 
 /// Bytes for a grid with so many nodes that count, see [`Problem::needs`].
 fn needs(nodes: usize, physics: Physics) -> u64 {
-    // Measured at up to 511 and 272. The lists of the fill and an answer to begin from are the caller's.
+    // Measured at up to 591 and 272. The lists of the fill and an answer to begin from are the caller's.
     let each = match physics {
-        Physics::Solid => 560,
+        Physics::Solid => 640,
         Physics::Flux => 300,
     };
     each * nodes as u64 + 100_000
@@ -237,6 +237,13 @@ impl Problem {
             }
         }
         Ok(all)
+    }
+
+    /// Its cubes and nodes, and what is known of each value.
+    pub(crate) fn mapped(&self, nodes: Vec<u32>) -> Result<Mapped, Refusal> {
+        let is_held = self.held_on(&nodes)?.iter().map(Option::is_some).collect();
+        let pull = self.films_on(&nodes)?.0;
+        Ok(Mapped::new(self.grid, self.fill.clone(), self.region.clone(), nodes, is_held, pull))
     }
 
     pub(crate) fn check(&self) -> Result<(), Refusal> {

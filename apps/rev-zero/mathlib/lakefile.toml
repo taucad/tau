@@ -1,0 +1,44 @@
+name = "rev-zero-reals"
+defaultTargets = ["Reals"]
+
+[[require]]
+name = "mathlib"
+git = "https://github.com/leanprover-community/mathlib4"
+rev = "d13f23b723b8a846827a245b89c10fc7d3f11612"
+
+# The files that are proved without Mathlib, read where they stand.
+[[lean_lib]]
+name = "Geometry"
+srcDir = "../specs/geometry"
+roots = [
+  "Geo",
+  "Space",
+  "Claims",
+  "Rules",
+  "Carry",
+  "Quantity",
+  "Kinds",
+  "Features",
+  "Volume",
+  "Turned",
+  "Mesh",
+  "Air",
+  "Assembly",
+]
+
+[[lean_lib]]
+name = "Reals"
+roots = [
+  "RealNumbers",
+  "RealClaims",
+  "RealVolume",
+  "RealSpace",
+  "RealArea",
+  "RealGraph",
+  "RealClimb",
+  "RealRate",
+  "RealStructure",
+  "RealShapes",
+  "RealMesh",
+  "RealInside",
+]

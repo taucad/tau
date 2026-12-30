@@ -2,7 +2,6 @@ import Decider
 import Foundation
 import os
 import RevZeroCore
-import UIKit
 
 /// How a new model is best made, decided on the device while the kernel is on Auto (D175).
 ///
@@ -29,7 +28,7 @@ enum KernelChoice {
         // Who names a kernel has chosen, and the assistant reads the same words.
         guard !["openscad", "replicad"].contains(where: words.lowercased().contains) else { return .either }
         // iOS ends an app that uses the graphics processor from the background.
-        guard UIApplication.shared.applicationState == .active else { return .either }
+        guard Host.isActive else { return .either }
         let clock = ContinuousClock()
         let start = clock.now
         do {

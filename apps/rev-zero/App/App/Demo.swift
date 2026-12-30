@@ -40,7 +40,7 @@ enum Demo {
     }
 
     static func composer() async -> Composer? {
-        guard let view, ["composer", "composer-pictures", "photos", "working-typing", "models", "models-project", "more-models", "effort", "designs", "kernels", "teams", "context", "threads-writing", "threads-model"].contains(view) else { return nil }
+        guard let view, ["composer", "composer-pictures", "photos", "working-typing", "models", "models-project", "more-models", "effort", "designs", "kernels", "teams", "threads-writing", "threads-model"].contains(view) else { return nil }
         while prepared == nil {
             do { try await Task.sleep(for: .milliseconds(200)) } catch { return nil }
         }
@@ -202,6 +202,10 @@ enum Demo {
                 // One bolt touched in the model, which shows it among its copies.
                 if view == "assembly-copies" { app.document?.select(app.document?.scene?.build.instances.first { $0.name?.hasSuffix("Bottom/Bolts/Bolt_2") == true }) }
                 _ = await app.go(to: view == "assembly-parts" || view == "assembly-copies" ? .parts : view == "assembly-parameters" ? .parameters : .model)
+                if view == "assembly-parts" {
+                    await app.document?.weigh()
+                    print("weight: \(app.document?.weighing?.report ?? "none")") // lint: allow read by CI
+                }
                 if view == "assembly-shared" { try await showShared(in: app) }
                 return print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
             }
@@ -266,6 +270,7 @@ enum Demo {
                 return print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
             }
             if view.hasPrefix("trial") { return try await DemoTrial.run(view, in: app) }
+            if view.hasPrefix("analysis") { return try await DemoCheck.run(view, in: app) }
             if view.hasPrefix("device-models") { return try await showDeviceModels(in: app) }
             if view == "check" { return try await check(in: app) }
             if view == "offer" {
@@ -395,11 +400,11 @@ enum Demo {
             case "list-tapped": try await openFromList(in: app)
             case "leaving": try await leaveForPages(in: app)
             case "sidebar-conversation": app.panel = .conversation
-            case "models", "models-project", "more-models", "effort", "designs", "kernels", "teams", "context":
+            case "models", "models-project", "more-models", "effort", "designs", "kernels", "teams":
                 if view != "models-project" { await app.close() }
                 await app.models.refresh()
                 try await Task.sleep(for: .seconds(1))
-                prepared = Composer(chooser: view == "designs" ? .design : view == "kernels" ? .kernel : view == "teams" ? .team : view == "context" ? .context : .model)
+                prepared = Composer(chooser: view == "designs" ? .design : view == "kernels" ? .kernel : view == "teams" ? .team : .model)
                 try await Task.sleep(for: .seconds(1))
             case "composer":
                 let picture = await closeUp(in: app, from: .front)
@@ -522,6 +527,7 @@ enum Demo {
                 print("link: \(named?.host == .tau && named?.repository == TauPlace.id(of: document.project) ? "names the project" : "none")") // lint: allow read by CI
                 app.projectInSettings = app.project(document.id)
                 try await Task.sleep(for: .seconds(2))
+            case "reports", "report", "report-shared": try await DemoReports.show(view, in: app)
             case "project-debug":
                 app.projectInSettings = app.document?.project
                 try await Task.sleep(for: .seconds(1))
@@ -533,7 +539,7 @@ enum Demo {
                 try await Task.sleep(for: .seconds(2))
             case "speed":
                 try await measure(in: app)
-                present(UIHostingController(rootView: NavigationStack { SettingsPage.speed.content.page("Speed") }.environment(app)))
+                present(UIHostingController(rootView: NavigationStack { SettingsPage.speed.content.page("Speed") }.environment(app).tint(Theme.accent)))
             case "credit":
                 await app.close()
                 present(UIHostingController(rootView: NavigationStack { SettingsPage.credit.content.page("Credit") }.environment(app)))
@@ -560,7 +566,7 @@ enum Demo {
                 }
             default: _ = await app.go(to: Destination(rawValue: view) ?? .model)
             }
-            Ruler.report()
+            await Ruler.report()
             print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
         } catch {
             print("demo failed: \(error)") // lint: allow read by CI
@@ -1353,6 +1359,8 @@ enum Demo {
         await app.close()
         app.measurements.startTrial(renderer: renderer)
         while app.measurements.trial != nil { try await Task.sleep(for: .milliseconds(100)) }
+        app.measurements.startFieldTrial(renderer: renderer)
+        while app.measurements.fieldTask != nil { try await Task.sleep(for: .milliseconds(100)) }
         let failed = app.measurements.log.trial?.rows.filter { $0.problem != nil }.map(\.example) ?? []
         print(Report(log: app.measurements.log).text) // lint: allow read by CI
         print("speed: \(app.measurements.log.trial?.rows.count ?? 0) of \(Trial.count) timed, \(failed.count) failed") // lint: allow read by CI

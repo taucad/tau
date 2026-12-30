@@ -1,6 +1,8 @@
 import Foundation
 import ImageIO
+#if os(iOS)
 import UIKit
+#endif
 import UniformTypeIdentifiers
 
 /// A picture that goes to the assistant with a request. It is written afresh, so where and when it was taken stay behind.

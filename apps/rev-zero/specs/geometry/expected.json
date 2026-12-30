@@ -1,6 +1,23 @@
 {
   "lean": {
-    "modules": ["Geo", "Space", "Claims", "Rules", "Carry", "Cases"],
+    "modules": [
+      "Geo",
+      "Space",
+      "Claims",
+      "Rules",
+      "Carry",
+      "Cases",
+      "Quantity",
+      "Kinds",
+      "Features",
+      "Volume",
+      "SettingCases",
+      "Turned",
+      "Mesh",
+      "Assembly",
+      "ShapeCases",
+      "Air"
+    ],
     "axioms": ["propext", "Quot.sound", "Classical.choice"],
     "oracle": ""
   }

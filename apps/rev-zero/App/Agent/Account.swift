@@ -45,6 +45,9 @@ final class Account {
 
     @ObservationIgnored private var tokens: Tokens?
     @ObservationIgnored private var refreshing: Task<Void, Never>?
+    /// Whether the Keychain has the newest sign-in (`keep_step`).
+    @ObservationIgnored private var keeping = keepInitial()
+    @ObservationIgnored private var keepingAgain: Task<Void, Never>?
     @ObservationIgnored private let log = Logger(subsystem: "com.taucad.revzero", category: "account")
     /// The sheet closes if nobody holds these.
     @ObservationIgnored private var browser: (session: ASWebAuthenticationSession, window: PresentationWindow)?
@@ -103,9 +106,10 @@ final class Account {
         case .none: break
         case .store:
             tokens = arrived
-            if let arrived { Keychain.write(arrived) }
+            if let arrived { keep(arrived) }
         case .erase:
             tokens = nil
+            _ = keepAfter(.gone)
             name = nil
             email = nil
             id = nil
@@ -117,6 +121,41 @@ final class Account {
             guard let token = tokens?.refresh else { return step(.signedOut) }
             refreshing = Task { await refresh(token, epoch: epoch) }
         }
+    }
+
+    /// The Keychain gets the sign-in, now or later. Each has its own refresh token and ends the one before, so one that is not
+    /// kept would sign the person out with the next start.
+    private func keep(_ arrived: Tokens) {
+        var event = KeepEvent.asked
+        while true {
+            switch keepAfter(event) {
+            case .letGo: return
+            case .write:
+                do {
+                    // The newest there is by now.
+                    try Keychain.write(tokens ?? arrived)
+                    event = .written
+                } catch {
+                    log.error("The sign-in was not kept yet: \(error, privacy: .public)")
+                    event = .refused
+                }
+            case .wait(let seconds):
+                keepingAgain = Task { [weak self] in
+                    do { try await Task.sleep(for: .seconds(seconds)) } catch { return }
+                    self?.keepAgain()
+                }
+                return
+            }
+        }
+    }
+
+    private func keepAgain() { if keeping.owed, let tokens { keep(tokens) } }
+
+    private func keepAfter(_ event: KeepEvent) -> KeepEffect {
+        let step = keepStep(state: keeping, event: event)
+        keeping = step.next
+        keepingAgain?.cancel()
+        return step.effect
     }
 
     private func refresh(_ token: String, epoch: UInt64) async {
@@ -344,12 +383,25 @@ nonisolated enum Keychain {
         return data
     }
 
-    static func keep(_ data: Data, as name: String) throws {
-        erase(name)
-        let status = SecItemAdd(query(name).merging([
-            kSecValueData: data, kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
-        ]) { $1 } as CFDictionary, nil)
-        guard status == errSecSuccess else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
+    /// The one before stays until this one is in its place (`secret_write`).
+    static func keep(_ data: Data, as name: String) throws { try put(data, query(name)) }
+
+    private static func put(_ data: Data, _ query: [CFString: Any]) throws {
+        let new: [CFString: Any] = [kSecValueData: data, kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]
+        var wasMissing: Bool?, status = errSecSuccess
+        while true {
+            switch secretWrite(wasMissing: wasMissing) {
+            case .replace:
+                status = SecItemUpdate(query as CFDictionary, new as CFDictionary)
+                if status == errSecSuccess { return }
+                wasMissing = status == errSecItemNotFound
+            case .add:
+                status = SecItemAdd(query.merging(new) { $1 } as CFDictionary, nil)
+                if status == errSecSuccess { return }
+                wasMissing = false
+            case .giveUp: throw NSError(domain: NSOSStatusErrorDomain, code: Int(status))
+            }
+        }
     }
 
     static func erase(_ name: String) { SecItemDelete(query(name) as CFDictionary) }
@@ -361,13 +413,7 @@ nonisolated enum Keychain {
         return try? JSONDecoder().decode(Tokens.self, from: data)
     }
 
-    static func write(_ tokens: Tokens) {
-        guard let data = try? JSONEncoder().encode(tokens) else { return }
-        SecItemDelete(query as CFDictionary)
-        SecItemAdd(query.merging([
-            kSecValueData: data, kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
-        ]) { $1 } as CFDictionary, nil)
-    }
+    static func write(_ tokens: Tokens) throws { try put(JSONEncoder().encode(tokens), query) }
 
     static func erase() { SecItemDelete(query as CFDictionary) }
 }

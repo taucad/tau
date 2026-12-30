@@ -358,18 +358,25 @@ final class ModelDocument: Identifiable, ModelInWords {
     /// What the rows of the parts list are called.
     var listedTitles: [String] { (scene?.build.parts ?? []).map { nameWords(name: $0.title) } }
 
+    /// The name of a model that is one part and has none, for what is kept by names.
+    var onlyPart: [String]? { scene?.build.parts.isEmpty == true ? [""] : nil }
+
+    /// The names of a part in that list, as a person or the assistant calls it.
+    func names(titled title: String) -> [String]? {
+        // It may say the number too, as in "Bolt × 8".
+        let name = title.split(separator: " × ").first.map(String.init) ?? title
+        guard let place = listedTitles.firstIndex(where: { $0.localizedCaseInsensitiveCompare(name) == .orderedSame }) else { return nil }
+        return scene?.build.parts[place].names
+    }
+
     /// The same as a tap in the list, for the assistant. No name is the whole model. False when there is no such part.
     func showAlone(partTitled title: String) -> Bool {
         if title.isEmpty {
             showWhole()
             return true
         }
-        // It may say the number too, as in "Bolt × 8".
-        let name = title.split(separator: " × ").first.map(String.init) ?? title
-        guard let place = listedTitles.firstIndex(where: { $0.localizedCaseInsensitiveCompare(name) == .orderedSame }),
-              let part = scene?.build.parts[place]
-        else { return false }
-        if isolated != Set(part.names) || parts != isolated { toggleAlone(Set(part.names)) }
+        guard let names = names(titled: title).map(Set.init) else { return false }
+        if isolated != names || parts != isolated { toggleAlone(names) }
         return true
     }
 
@@ -889,11 +896,11 @@ final class ModelDocument: Identifiable, ModelInWords {
 
     /// Weigh the model as it is once nothing moves. An answer that nobody waits for any more is thrown away, since the model
     /// may have changed since.
-    func weigh(for design: Design) async {
+    func weigh(for ways: Ways) async {
         await atRest()
         guard !Task.isCancelled else { return }
         let asked = revision
-        let found = isEmpty || failure != nil ? nil : try? await engine.weigh(source: source, overrides: overrideList, design: design)
+        let found = isEmpty || failure != nil ? nil : try? await engine.weigh(source: source, overrides: overrideList, ways: ways)
         if !Task.isCancelled, revision == asked { weighing = found }
     }
 

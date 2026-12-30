@@ -27,6 +27,7 @@ struct AssemblyPanel: View {
 /// A part that the model has several times is one row with their number, and a tap shows all of them. Its copies are
 /// listed below it when they are asked for, or when one is tapped in the model.
 struct PartRows: View {
+    @Environment(AppModel.self) private var app
     let document: ModelDocument
     @Binding var shown: Shown
 
@@ -46,6 +47,9 @@ struct PartRows: View {
         let weight: String?
         /// What the first of them is drawn in.
         let pieces: [Instance]
+        /// How it is made, and how it would be if the person had picked nothing.
+        let way: PartWay?
+        let usual: PartWay?
     }
 
     /// A line of the list. The list can only go to one that is out of sight by the identity it has in `ForEach`.
@@ -84,6 +88,7 @@ struct PartRows: View {
                 Text(row.title)
                 if !row.place.isEmpty { Text(row.place).styled(.detail) }
                 if let weight = row.weight { Text(weight).styled(.detail) }
+                if isSelected { making(row) }
             }
             Spacer(minLength: 0)
             if row.names.count > 1 { count(row) }
@@ -94,13 +99,25 @@ struct PartRows: View {
         .listRowBackground(isSelected ? Theme.accent.opacity(0.08) : Color.clear)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(row.names.count > 1 ? "\(row.title), \(row.names.count) of them" : row.title)
-        .accessibilityValue([row.place, row.weight ?? ""].filter { !$0.isEmpty }.joined(separator: ", "))
+        .accessibilityValue([row.place, row.weight ?? "", isSelected ? row.way?.inWords ?? "" : ""].filter { !$0.isEmpty }.joined(separator: ", "))
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { select(names) }
         .accessibilityActions {
             if row.names.count > 1 { Button(shown.opened.contains(row.id) ? "Hide each" : "Show each") { toggle(row) } }
+            if isSelected {
+                ForEach(PartWay.all, id: \.self) { way in Button("Set to \(way.inWords)") { make(row, by: way) } }
+                Button("Set to as designed") { make(row, by: nil) }
+            }
         }
     }
+
+    /// How it is made, which the person can change here. A row has it while it is selected, so that the list stays short.
+    private func making(_ row: Row) -> some View {
+        let picked = document.about.picked[row.id]
+        return WayMenu(way: row.way, usual: row.usual, picked: Binding(get: { picked }, set: { make(row, by: $0) }))
+    }
+
+    private func make(_ row: Row, by way: PartWay?) { app.make(row.names, by: way, in: document.id) }
 
     /// How many there are, which also opens them.
     private func count(_ row: Row) -> some View {
@@ -151,10 +168,16 @@ struct PartRows: View {
         guard let build = document.scene?.build else { return [] }
         let pieces = Dictionary(grouping: build.instances) { $0.name ?? "" }
         let weights = document.weighing?.named ?? [:]
+        let ways = app.ways(in: document.about), unpicked = Ways(design: ways.design, picked: [:])
         return build.parts.compactMap { part in
             guard let first = part.names.first else { return nil }
             let title = part.names.count > 1 ? nameWords(name: part.title) : partPlace(name: first).title ?? document.about.name
-            return Row(id: first, title: title, place: partPlaces(names: part.names), names: part.names, weight: document.weighing?.line(of: part.names, in: weights), pieces: pieces[first] ?? [])
+            let drawn = pieces[first] ?? []
+            func way(_ ways: Ways) -> PartWay? { partWay(ways: ways, name: first, made: drawn.first?.made, material: drawn.first?.material) }
+            return Row(
+                id: first, title: title, place: partPlaces(names: part.names), names: part.names,
+                weight: document.weighing?.line(of: part.names, in: weights), pieces: drawn, way: way(ways), usual: way(unpicked)
+            )
         }
     }
 }

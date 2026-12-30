@@ -321,12 +321,12 @@ actor SceneKeeper {
     /// What the project's own model says of itself in a version.
     func facts(of version: String) -> ModelFacts { host.factsAt(version: version) }
 
-    /// Measure the project's own model in a version, with other values in place of its own, and judge it for how it is to be
+    /// Measure the project's own model in a version, with other values in place of its own, and judge it for how its parts are
     /// made. It takes its turn with the jobs.
-    func measure(_ version: String, with values: [ParameterOverride], expected: Expectation?, for goal: DesignGoal?, joined: Bool) async throws -> Inspection {
+    func measure(_ version: String, with values: [ParameterOverride], expected: Expectation?, for ways: Ways?, joined: Bool) async throws -> Inspection {
         let laid = values.map { SceneValue(name: $0.name, literal: $0.literal) }
         let measured: Inspection? = try await withCheckedThrowingContinuation { continuation in
-            jobs.async { [host] in continuation.resume(with: Result { try host.inspectAt(version: version, values: laid, expected: expected, design: goal?.rule, joined: joined) }) }
+            jobs.async { [host] in continuation.resume(with: Result { try host.inspectAt(version: version, values: laid, expected: expected, ways: ways, joined: joined) }) }
         }
         guard let measured else { throw EngineError.Geometry(reason: "This version is gone.") }
         return measured
@@ -351,9 +351,9 @@ actor SceneKeeper {
     }
 
     /// What the project's own model weighs in a version. `nil` when it does not build. It takes its turn with the jobs.
-    func weigh(_ version: String, for design: Design) async -> Weighing? {
+    func weigh(_ version: String, for ways: Ways) async -> Weighing? {
         await withCheckedContinuation { continuation in
-            jobs.async { [host] in continuation.resume(returning: (try? host.weighAt(version: version, design: design)) ?? nil) }
+            jobs.async { [host] in continuation.resume(returning: (try? host.weighAt(version: version, ways: ways)) ?? nil) }
         }
     }
 
@@ -832,9 +832,9 @@ final class ModelPage {
     func tried(_ reading: Reading) async -> TrialModel { await stage.trial(of: reading.plain, names: reading.items.map(reading.title)) }
 
     /// Measure a version, with other values in place of its own, which nobody else sees. Only the questions about
-    /// making it, as `goal` says, need all parts joined, which takes long: see `needsJoinedCheck`.
-    func measure(_ reading: Reading, with values: [ParameterOverride] = [], expected: Expectation? = nil, for goal: DesignGoal? = nil, joined: Bool = false) async throws -> Inspection {
-        try await stage.measure(reading.version, with: values, expected: expected, for: goal, joined: joined)
+    /// making it, as `ways` says, need all parts joined, which takes long: see `needsJoinedCheck`.
+    func measure(_ reading: Reading, with values: [ParameterOverride] = [], expected: Expectation? = nil, for ways: Ways? = nil, joined: Bool = false) async throws -> Inspection {
+        try await stage.measure(reading.version, with: values, expected: expected, for: ways, joined: joined)
     }
 
     /// Prove or refuse what is said about a version. With `everywhere`, for every position of its sliders.
@@ -842,8 +842,8 @@ final class ModelPage {
         try await stage.check(reading.version, claims, everywhere: everywhere)
     }
 
-    /// What each part of a version weighs, made as `design` says.
-    func weigh(_ reading: Reading, for design: Design) async -> Weighing? { reading.isEmpty ? nil : await stage.weigh(reading.version, for: design) }
+    /// What each part of a version weighs, made as `ways` says.
+    func weigh(_ reading: Reading, for ways: Ways) async -> Weighing? { reading.isEmpty ? nil : await stage.weigh(reading.version, for: ways) }
 
     /// A version made by a second kernel too, to compare the volumes.
     func secondOpinion(_ reading: Reading) async throws -> SecondOpinion? { try await stage.secondOpinion(reading.version) }

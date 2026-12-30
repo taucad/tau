@@ -105,6 +105,7 @@ mod context;
 mod credit;
 mod cubes_proofs;
 mod design;
+mod way;
 mod dictate;
 mod electric_proofs;
 mod faces;

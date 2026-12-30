@@ -322,9 +322,14 @@ enum Demo {
                 if view == "assembly-copies" { app.document?.select(app.document?.scene?.build.instances.first { $0.name?.hasSuffix("Bottom/Bolts/Bolt_2") == true }) }
                 // The same, to be cut from blocks, which takes more than what is left of them.
                 if view == "assembly-made" { app.design = .machining }
-                _ = await app.go(to: ["assembly-parts", "assembly-copies", "assembly-made"].contains(view) ? .parts : view == "assembly-parameters" ? .parameters : .model)
-                if view == "assembly-parts" || view == "assembly-made" {
-                    await app.document?.weigh(for: app.design.rule)
+                // One part made in another way than the rest, picked by the person, with the choice under it.
+                if view == "assembly-way", let document = app.document, let core = document.names(titled: "Core") {
+                    app.make(core, by: .sheetMetal, in: document.id)
+                    document.toggleAlone(Set(core))
+                }
+                _ = await app.go(to: ["assembly-parts", "assembly-copies", "assembly-made", "assembly-way"].contains(view) ? .parts : view == "assembly-parameters" ? .parameters : .model)
+                if ["assembly-parts", "assembly-made", "assembly-way"].contains(view) {
+                    await app.document?.weigh(for: app.ways(in: app.document?.about))
                     print("weight: \(app.document?.weighing?.report ?? "none")") // lint: allow read by CI
                 }
                 if view == "assembly-shared" { try await showShared(in: app) }
@@ -353,7 +358,7 @@ enum Demo {
                 // To be printed: what names no material is taken to be of the usual one, and says so.
                 if view == "quadcopter-made" {
                     app.design = .printing
-                    await app.document?.weigh(for: app.design.rule)
+                    await app.document?.weigh(for: app.ways(in: app.document?.about))
                     print("weight: \(app.document?.weighing?.report ?? "none")") // lint: allow read by CI
                 }
                 if view == "chess-copies" { app.document?.select(app.document?.scene?.build.instances.first { $0.name?.hasSuffix("/pawn_3") == true }) }

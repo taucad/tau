@@ -18,6 +18,7 @@ use crate::claims::promise::Model;
 use crate::engine::EngineError;
 use crate::kernel::{Input, Stop};
 use crate::materials::Material;
+use crate::protocol::PartWay;
 use crate::reads::{Files as _, folder, resolve};
 use crate::source::{self, Parameter, Stated};
 
@@ -154,6 +155,7 @@ pub(super) struct Program {
     pub step: Option<f64>,
     /// What the file says it is made of.
     pub material: Option<&'static Material>,
+    pub made: Option<PartWay>,
 }
 
 /// Points measured at a time away from the grid. Few enough to stay in the processor's cache.
@@ -691,6 +693,7 @@ struct Written {
     line: Option<u32>,
     /// What the file says it is made of.
     material: Option<&'static Material>,
+    made: Option<PartWay>,
     warnings: Vec<String>,
 }
 
@@ -711,7 +714,8 @@ impl Written {
         let mut program = openrscad_syntax::parse(&text)
             .map_err(|e| EngineError::Source { line: source::line_of(&text, e.span.start), reason: e.message })?;
         let mut warnings = source::apply_overrides(&mut program, input.overrides);
-        let material = Stated::by(&program).of(None);
+        let stated = Stated::by(&program);
+        let (material, made) = (stated.of(None), stated.made(None));
         let mut declared = Declared::default();
         declared.gather(program, input.path, Some(&text), true, input, 0)?;
         warnings.append(&mut declared.warnings);
@@ -733,7 +737,7 @@ impl Written {
             compiler.globals.insert(name.clone(), value);
         }
         let (_, line) = declared.functions.get("field").ok_or_else(|| missing("a function “field(p)”"))?;
-        Ok(Self { compiler, line: *line, material, warnings })
+        Ok(Self { compiler, line: *line, material, made, warnings })
     }
 
     fn corners(&self) -> Result<[&Held; 2], EngineError> {
@@ -770,7 +774,7 @@ pub(super) fn compile(input: &Input<'_>) -> Result<(Program, Vec<String>), Engin
         None => None,
     };
     let answer = written.field()?;
-    Ok((Program { nodes: written.compiler.finish(answer), bounds: [low, high], step, material: written.material }, written.warnings))
+    Ok((Program { nodes: written.compiler.finish(answer), bounds: [low, high], step, material: written.material, made: written.made }, written.warnings))
 }
 
 /// A model as claims are made about it.

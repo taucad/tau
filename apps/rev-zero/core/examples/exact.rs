@@ -7,7 +7,7 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::time::Instant;
 
-use rev_zero_core::{FaceStray, face_stray, skin_stray};
+use rev_zero_core::{FaceStray, exact_volume, face_stray, skin_stray};
 use rev_zero_replicad::{Engine, Error, Program};
 
 /// Ticks in a millimetre.
@@ -29,6 +29,7 @@ fn model(engine: &Engine, path: &str) -> Result<(String, bool), Error> {
     let (asked, turn) = ((engine.size(&shapes)? / 8_000.0).clamp(0.001, 50.0), 12_f64.to_radians());
     let (mut most, mut free, mut open, mut spent) = (0_u32, 0, 0, 0.0);
     let (mut skin, mut freely, mut unknown) = (0_u32, 0, 0);
+    let (mut measured, mut low, mut high) = (0, 0.0, 0.0);
     for shape in &shapes {
         let mesh = engine.mesh_with_edges(&[*shape], asked, turn, &|| false)?;
         let started = Instant::now();
@@ -36,6 +37,11 @@ fn model(engine: &Engine, path: &str) -> Result<(String, bool), Error> {
             FaceStray::Within(ticks) => most = most.max(ticks),
             FaceStray::FreeForm => free += 1,
             FaceStray::Open => open += 1,
+        }
+        if let Some([least, greatest]) = exact_volume(&mesh) {
+            measured += 1;
+            low += least;
+            high += greatest;
         }
         // The skin may stray further than the faces, by its edges.
         for face in skin_stray(&mesh) {
@@ -51,6 +57,7 @@ fn model(engine: &Engine, path: &str) -> Result<(String, bool), Error> {
     let within = if known == 0 { "nothing known".to_owned() } else { format!("within {:.4} mm", f64::from(most) / TICKS) };
     let line = format!("{within}, asked for {asked:.4}; {known} of {} parts, {free} with free-form faces, {open} open; {spent:.1} ms", shapes.len());
     let line = format!("{line}\n    with edges within {:.4} mm, {freely} faces with something free-form, {unknown} open", f64::from(skin) / TICKS);
+    let line = format!("{line}\n    {measured} parts hold {low:.3} to {high:.3} mm³");
     Ok((line, open == 0))
 }
 

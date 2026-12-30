@@ -114,6 +114,13 @@ pub fn skin_stray(mesh: &replicad::Mesh) -> Vec<FaceStray> {
     faces::skin(&faces::Skin { points, triangles, faces, surfaces: &surfaces, sides: sides.collect() })
 }
 
+
+/// Between which two numbers the volume of the exact part lies, in cubic millimetres, or None when that is not known. The part has to
+/// be one closed solid, meshed with its edges (D521).
+pub fn exact_volume(mesh: &replicad::Mesh) -> Option<[f64; 2]> {
+    faces::volume(&mesh.points, &mesh.triangles, &mesh.faces, &skin_stray(mesh))
+}
+
 fn exact_surface(surface: &replicad::Surface) -> Option<faces::find::Surface> {
     use faces::find::Surface;
     Some(match *surface {

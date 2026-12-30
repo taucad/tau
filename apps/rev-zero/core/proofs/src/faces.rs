@@ -1,3 +1,4 @@
+use crate::around::{self, Around};
 use crate::edge;
 use crate::near::{Exact, FAR, Look, P, SHARES, Shown, Stray, TURN, WIDE, mul, sub};
 use crate::protocol::*;
@@ -185,4 +186,20 @@ fn a_large_edge_is_refused() {
         assert!(!edge::is_near(e, a, b, &pins));
     }
     assert!(!edge::is_near(e, a, b, &[]));
+}
+
+/// What says how much space is near a triangle is refused when a number in it is too large. That the rest fits is `Geo.round_sides` and
+/// `Geo.round_fits`.
+#[kani::proof]
+#[kani::unwind(11)]
+fn a_large_triangle_has_no_space_near_it() {
+    let (e, most, corners): (i64, i128, [P; 3]) = (kani::any(), kani::any(), any_corners());
+    let shown = Around { low: kani::any(), high: kani::any(), sides: kani::any() };
+    let is_large = corners.as_flattened().iter().any(|side| turn(*side, 1 << 31))
+        || shown.sides.iter().any(|side| !(0..=1 << 30).contains(side))
+        || !(0..=1 << 20).contains(&e)
+        || [shown.low, shown.high].iter().any(|wide| !(0..=1 << 61).contains(wide))
+        || !(0..=1 << 126).contains(&most);
+    kani::assume(is_large);
+    assert!(!around::is_enough(e, most, &shown, corners));
 }

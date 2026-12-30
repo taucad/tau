@@ -283,8 +283,11 @@ pub fn side(a: P, b: P, controls: &[P]) -> Option<(i64, Vec<Pin>)> {
 pub fn around(e: i64, corners: [P; 3]) -> Option<(i128, Around)> {
     let [a, b, c] = corners;
     let ways = [sub(b, a)?, sub(c, b)?, sub(c, a)?];
-    let flat = square(cross(ways[0], ways[2]));
     let sides = ways.map(|way| root_above(mul(way, way)) as i64);
+    if sides.iter().any(|side| *side > FAR) {
+        return None;
+    }
+    let flat = square(cross(ways[0], ways[2]));
     let shown = Around { low: root(flat), high: root_above(flat), sides };
     let e = i128::from(e);
     let along = e * sides.iter().map(|side| i128::from(*side)).sum::<i128>();

@@ -144,10 +144,10 @@ fn side(trace: &mut Trace, chance: &mut Chance) {
 
 /// A triangle and how much space lies near it, at the edge of what is enough.
 fn round(trace: &mut Trace, chance: &mut Chance) {
-    let (size, off) = ([6, 5_000, 1 << 24, 1 << 28][chance.below(4) as usize], [3, 40, 9_000, 1 << 20][chance.below(4) as usize]);
+    let (size, off) = ([6, 5_000, 1 << 24, 1 << 31][chance.below(4) as usize], [3, 40, 9_000, 1 << 20][chance.below(4) as usize]);
     let first = [0; 3].map(|_| chance.below(2 * size + 1) as i64 - size as i64);
-    let near = [2, size / 8 + 1, size][chance.below(3) as usize];
-    let corners = [0; 3].map(|_| first.map(|side| (side + chance.below(2 * near + 1) as i64 - near as i64).clamp(-(1 << 28), 1 << 28)));
+    let near = [2, size / 8 + 1, size.min(1 << 28)][chance.below(3) as usize];
+    let corners = [0; 3].map(|_| first.map(|side| (side + chance.below(2 * near + 1) as i64 - near as i64).clamp(-(1 << 31), 1 << 31)));
     let e = chance.below(off + 1) as i64;
     let Some((most, shown)) = find::around(e, corners) else { return };
     let ask = |trace: &mut Trace, e: i64, most: i128, shown: Around, corners: [P; 3]| {
@@ -167,7 +167,7 @@ fn round(trace: &mut Trace, chance: &mut Chance) {
             0 => shown.low = moved(shown.low, 1 << 61, chance),
             1 => shown.high = moved(shown.high, 1 << 61, chance),
             2 => move_whole(&mut shown.sides[i], 1 << 30, chance),
-            3 => move_whole(&mut corners[i][axis], 1 << 28, chance),
+            3 => move_whole(&mut corners[i][axis], 1 << 31, chance),
             _ => move_whole(&mut e, 1 << 20, chance),
         }
         let most = if chance.one_in(2) { most } else { (1 << 126) / shown.low.max(1) };

@@ -3,7 +3,9 @@
 //!
 //! Each load is solved by itself and the answers are added up for each mix of them, so another mix costs little. The sum
 //! is then made exact at the surface and looked at closely where the part is stressed hardest ([`crate::analysis::worst`]).
-//! What is said in the end is decided by the proved rules in [`crate::protocol::strength_state`].
+//!
+//! Nothing here decides: it solves, adds up and hands over what it read. What is said in the end is decided by the proved rules
+//! in `protocol/strength.rs`.
 //!
 //! SI units throughout: metres, newtons, pascals.
 
@@ -13,7 +15,7 @@ pub use stuff::{Across, GivesWay, Lasts, Made, Stuff, ends, even, parting, split
 
 use crate::{
     analysis::{Answer, Body, Grid, Mesh, Part, Refusal, Runner, Solved, Spot, Stop, Touch, sharpen, solve, worst},
-    protocol::{STRENGTH_ALL, StrengthState, strength_range, strength_state},
+    protocol::{STRENGTH_ALL, StrengthSeen, StrengthState, strength_off, strength_verdict},
 };
 
 /// How far off the known answers were at most once a place had settled (`cargo run -p rev-zero-analysis --example holds`),
@@ -189,17 +191,19 @@ pub(crate) fn wider(grid: &Grid) -> Grid {
 fn judged(stuff: &Stuff, spot: Spot, bend_off: Option<f64>, is_crushed: bool) -> Hardest {
     let way = stuff.hard(&spot.stress).1;
     let takes = stuff.takes(way);
-    // What bends before it breaks evens out the stress at a sharp corner. Nothing else does, and then what is read beside it
-    // says little of it.
-    let is_unforgiving = spot.is_corner && (way == GivesWay::Parts || stuff.yields.is_none());
     // A part that bends otherwise on a coarser grid also passes its load on otherwise.
-    let read = spot.off.zip(bend_off).map(|(look, bend)| look + bend);
-    let off = read.map(|off| off + if spot.edge.is_some() { BESIDE } else { METHOD }).filter(|_| !is_unforgiving && !is_crushed);
+    let read = spot.off.zip(bend_off).map(|(look, bend)| look + bend + if spot.edge.is_some() { BESIDE } else { METHOD });
     let count = |share: f64| (share * f64::from(STRENGTH_ALL)).ceil().min(f64::from(u32::MAX)) as u32;
-    let state = takes.map(|_| {
-        let (least, most) = strength_range(count(spot.hard), off.map_or(0, count));
-        strength_state(least, off.map(|_| most))
-    });
+    let seen = StrengthSeen {
+        hard: count(spot.hard),
+        off: read.map(count),
+        is_corner: spot.is_corner,
+        bends_first: stuff.yields.is_some(),
+        parts: way == GivesWay::Parts,
+        is_crushed,
+    };
+    let off = strength_off(seen).and(read);
+    let state = takes.map(|_| strength_verdict(seen));
     Hardest {
         spot,
         way,

@@ -43,12 +43,13 @@ Between two trials the line is straight when both are drawn in powers of ten (Ba
 
 ## What is proved, and what is compared
 
-| What                                                                                    | How                                            |
-| --------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| Under and over hold for every number that the true one could be; more load is no better | Kani, `core/proofs/src/strength.rs`            |
-| The two trials that are read between lie to both sides of the stress                    | The same file                                  |
-| The search for the hardest place ends, and what counts as settled                       | Kani, `core/proofs/src/look_proofs.rs`         |
-| The stress at a surface, and what a part takes                                          | Not proved. Compared with formulas, as follows |
+| What                                                                                                                                                               | How                                            |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------- |
+| Under and over hold for every number that the true one could be; more load is no better                                                                            | Kani, `core/proofs/src/strength.rs`            |
+| Under is never said where a place is crushed, a corner is sharp in a brittle material, or a doubt has no end; the nearest way to give way is the one that is named | Kani, `core/proofs/src/strength.rs`            |
+| The two trials that are read between lie to both sides of the stress                                                                                               | The same file                                  |
+| The search for the hardest place ends, and what counts as settled                                                                                                  | Kani, `core/proofs/src/look_proofs.rs`         |
+| The stress at a surface, and what a part takes                                                                                                                     | Not proved. Compared with formulas, as follows |
 
 | Case                                                   | Known from                  | Furthest off | Band |
 | ------------------------------------------------------ | --------------------------- | ------------ | ---- |

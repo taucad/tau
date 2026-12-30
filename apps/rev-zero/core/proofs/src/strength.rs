@@ -1,4 +1,7 @@
-use crate::protocol::{STRENGTH_ALL, StrengthLasts, StrengthState, strength_lasts, strength_range, strength_state};
+use crate::protocol::{
+    STRENGTH_ALL, StrengthLasts, StrengthSeen, StrengthState, strength_crushed, strength_first, strength_lasts,
+    strength_off, strength_range, strength_state, strength_verdict,
+};
 
 /// A number that is as near as was said lies in the range.
 #[kani::proof]
@@ -62,4 +65,52 @@ fn a_life_is_read_between_the_right_trials() {
         StrengthLasts::AtLeast => assert!(stress <= trials[many - 1]),
         StrengthLasts::After(at) => assert!(at + 1 < many && stress <= trials[at] && stress > trials[at + 1]),
     }
+}
+
+/// A part is called under what its material takes only if nothing speaks against it: no place is crushed, the number has an
+/// end, a sharp corner is in a material that bends first and does not part, and the true number is under.
+#[kani::proof]
+fn under_is_said_only_when_nothing_speaks_against_it() {
+    let seen: StrengthSeen = kani::any();
+    let truth: u32 = kani::any();
+    if strength_verdict(seen) == StrengthState::Under {
+        assert!(!seen.is_crushed);
+        assert!(!seen.is_corner || (seen.bends_first && !seen.parts));
+        let off = seen.off.unwrap();
+        let away = u64::from(seen.hard.abs_diff(truth));
+        kani::assume(away * u64::from(STRENGTH_ALL) <= u64::from(seen.hard) * u64::from(off));
+        assert!(truth < STRENGTH_ALL);
+    }
+}
+
+/// How far off the number can be is passed on as it was read, or not at all, and "too close" needs it.
+#[kani::proof]
+fn no_doubt_is_made_up_or_made_smaller() {
+    let seen: StrengthSeen = kani::any();
+    let off = strength_off(seen);
+    assert!(off.is_none() || off == seen.off);
+    assert!(off.is_some() || matches!(strength_verdict(seen), StrengthState::Over | StrengthState::Unknown));
+}
+
+/// No way to give way is nearer than the one that is named, and one is named whenever the table knows any. What cannot be
+/// counted is never passed over.
+#[kani::proof]
+#[kani::unwind(5)]
+fn the_nearest_way_to_give_way_is_named() {
+    let reached: [Option<f64>; 3] = kani::any();
+    match strength_first(reached) {
+        None => assert!(reached.iter().all(Option::is_none)),
+        Some((at, hard)) => {
+            assert!(reached[at].is_some_and(|own| own == hard || own.is_nan()));
+            assert!(reached.iter().flatten().all(|other| *other <= hard || (other.is_nan() && hard == f64::INFINITY)));
+        }
+    }
+}
+
+/// A press that is over what the table has, or cannot be counted, is crushed unless the material bends first.
+#[kani::proof]
+fn a_press_that_is_too_hard_is_never_passed_over() {
+    let (bends_first, breaks, press): (bool, f64, f64) = (kani::any(), kani::any(), kani::any());
+    assert!(strength_crushed(bends_first, Some(breaks), press) == (!bends_first && !(press <= breaks)));
+    assert!(!strength_crushed(bends_first, None, press));
 }

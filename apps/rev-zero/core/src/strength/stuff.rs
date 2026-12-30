@@ -1,9 +1,12 @@
 //! What a material takes, and which way it gives way.
+//!
+//! Nothing here decides: these are the formulas for how hard a stress is, and the example `strength` compares them with known
+//! answers. Which way counts, what is crushed and which trials are read are rules in `protocol/strength.rs`.
 
 use crate::{
     analysis::{Values, pulls},
     materials::Material,
-    protocol::{StrengthLasts, strength_lasts},
+    protocol::{StrengthLasts, strength_crushed, strength_first, strength_lasts},
 };
 
 /// The values that decide whether a part holds, in SI units.
@@ -112,29 +115,20 @@ impl Stuff {
     /// How hard a stress is, as a share of what the material takes, and what it would do first. Twice the stress is twice
     /// as hard. Without any strength it is the stress itself.
     pub fn hard(&self, stress: &[f64; 6]) -> (f64, GivesWay) {
-        let mut most = (0.0, GivesWay::Bends);
-        let mut or = |hard: f64, way| {
-            if hard > most.0 {
-                most = (hard, way);
-            }
-        };
-        if let Some(yields) = self.yields {
-            or(even(stress) / yields, GivesWay::Bends);
-        }
-        if let Some(breaks) = self.breaks {
-            or(ends(stress)[1] / breaks, GivesWay::Breaks);
-        }
-        if let Some(Across { made, axis, breaks: Some(breaks), .. }) = self.across {
+        let bends = self.yields.map(|yields| even(stress) / yields);
+        let breaks = self.breaks.map(|breaks| ends(stress)[1] / breaks);
+        let parts = self.across.and_then(|Across { made, axis, breaks, .. }| {
             let parts = match made {
                 Made::Piled => parting(stress, axis),
                 Made::Grown => splitting(stress, axis),
             };
-            or(parts / breaks, GivesWay::Parts);
+            breaks.map(|breaks| parts / breaks)
+        });
+        let ways = [GivesWay::Bends, GivesWay::Breaks, GivesWay::Parts];
+        match strength_first([bends, breaks, parts]) {
+            Some((way, hard)) => (hard.max(0.0), ways[way]),
+            None => (even(stress), GivesWay::Bends),
         }
-        if self.yields.is_none() && self.breaks.is_none() {
-            or(even(stress), GivesWay::Bends);
-        }
-        most
     }
 
     /// What `hard` counts in for this way to give way.
@@ -146,10 +140,9 @@ impl Stuff {
         }
     }
 
-    /// Whether a stress presses harder than anybody has said that this material takes. What breaks without bending first
-    /// takes more when it is pressed than when it is pulled, but the table does not say how much.
+    /// Whether a stress presses harder than anybody has said that this material takes.
     pub fn is_crushed(&self, stress: &[f64; 6]) -> bool {
-        self.yields.is_none() && self.breaks.is_some_and(|breaks| -ends(stress)[0] > breaks)
+        strength_crushed(self.yields.is_some(), self.breaks, -ends(stress)[0])
     }
 
     /// How often a load can be put on and taken off again that makes this stress each time. The stress swings by half of

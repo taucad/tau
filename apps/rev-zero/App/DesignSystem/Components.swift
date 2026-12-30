@@ -29,6 +29,7 @@ struct RoundButton: View {
         .accessibilityLabel(title)
         .accessibilityAddTraits(isOn ? .isSelected : [])
         .accessibilityShowsLargeContentViewer { Label(title, systemImage: symbol) }
+        .help(title)
     }
 }
 
@@ -72,10 +73,14 @@ extension View {
     func problemAlert(isOn: Bool = true) -> some View { modifier(ProblemAlert(isOn: isOn)) }
 
     /// A page of rows on the app's own paper.
-    func page(_ title: String) -> some View {
+    func page(_ title: String, isFirst: Bool = true) -> some View {
         scrollContentBackground(.hidden)
             .background(Theme.canvas)
-            .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
+            .titled(title, isFirst: isFirst)
+            #if os(macOS)
+            // What iOS does by itself. A sheet does not take it over from the window.
+            .formStyle(.grouped)
+            .textFieldStyle(.plain)
+            #endif
     }
 }

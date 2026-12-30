@@ -101,6 +101,7 @@ mod physics;
 mod question;
 mod model_memory;
 mod placing;
+mod pointer;
 mod recall;
 mod refusal;
 mod report;

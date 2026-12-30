@@ -12,6 +12,9 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use sha2::{Digest as _, Sha256};
 
 use crate::engine::{EngineError, on_deep_stack, panicked};
+use crate::contact::Contacts;
+use crate::common::{Common, Shared};
+use crate::protocol::{found_share, made_share};
 use crate::kernel::{Input, Kernel, Plan, Stop};
 use crate::protocol::names_model_file;
 use crate::reuse;
@@ -76,6 +79,22 @@ pub(crate) fn surface(path: &str) -> Option<&'static [u8]> {
         _ => None,
     }
 }
+
+/// The text of a file that every project has without holding it, for whoever wants to read how to use it. `None` when there
+/// is none at that path, or when it is a picture.
+#[uniffi::export]
+pub fn library_file(path: String) -> Option<String> {
+    let path = resolve(&path, "")?;
+    std::str::from_utf8(surface(&path)?).ok().map(str::to_owned)
+}
+
+/// The paths of those files.
+#[uniffi::export]
+pub fn library_files() -> Vec<String> {
+    LIBRARY.map(str::to_owned).to_vec()
+}
+
+const LIBRARY: [&str; 4] = ["surfaces/materials.usda", "workshop/sheet-metal.ts", "workshop/hardware.ts", "workshop/materials.ts"];
 
 /// The files of the open project. Each is digested once, when it is set.
 #[derive(Clone, Default)]
@@ -229,12 +248,15 @@ impl Kernels {
 /// Runs kernels, and keeps the plans they made lately.
 pub(crate) struct Planner {
     pub kernels: Kernels,
+    /// What checks found of shapes and pairs of them.
+    pub contacts: Shared<Contacts>,
     memo: Mutex<Memo>,
 }
 
 impl Planner {
     pub fn new(kernels: Vec<Box<dyn Kernel>>) -> Self {
-        Self { kernels: Kernels(kernels.into()), memo: Mutex::default() }
+        static CONTACTS: Common<Contacts> = Common::new();
+        Self { kernels: Kernels(kernels.into()), contacts: Shared::join(&CONTACTS), memo: Mutex::default() }
     }
 
     pub fn kernel(&self, path: &str) -> Result<&dyn Kernel, EngineError> {
@@ -332,12 +354,15 @@ impl Planner {
 
     /// Hold what each kernel keeps of its own to `bytes`.
     pub fn trim(&self, bytes: usize) {
+        let own = found_share(bytes);
+        let bytes = made_share(bytes, self.contacts.trim(self.contacts.allow(own)));
         for kernel in self.kernels.iter() {
             kernel.trim(bytes);
         }
     }
 
     pub fn clear(&self) {
+        self.contacts.clear();
         drop(std::mem::take(&mut *lock(&self.memo)));
         for kernel in self.kernels.iter() {
             kernel.clear();

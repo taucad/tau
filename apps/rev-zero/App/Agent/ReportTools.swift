@@ -21,7 +21,7 @@ extension AppModel {
         let formats = input["files"]?.array?.compactMap(\.string) ?? []
         // The files are made from what the person sees.
         guard formats.isEmpty || page.view == document.view else {
-            return .failure("You work in an idea that is not on the screen, and the model's files are made from what is. Nothing was written. Write the report without `files`.")
+            return .failure("You work in an idea that is not on the screen, and the model's files are made from what is. Nothing was written.\nWrite the report without `files`.")
         }
         var pictures: [ReportDraft.File] = []
         if !asked.isEmpty {
@@ -77,8 +77,8 @@ extension AppModel {
         let project = document.project
         switch linkWay(of: project) {
         case .ready: break
-        case .signIn: return .failure("There is no link before the person signs in. Tell them that they can do it on the report's page, and that the PDF can be shared without it.")
-        case .syncing: return .failure("There is no link while syncing is off. Tell them that they can turn it on on the report's page, and that the PDF can be shared without it.")
+        case .signIn: return .failure("There is no link before the person signs in.\nTell them that they can do it on the report's page, and that the PDF can be shared without it.")
+        case .syncing: return .failure("There is no link while syncing is off.\nTell them that they can turn it on on the report's page, and that the PDF can be shared without it.")
         case .elsewhere: return .failure("This project is not kept in Tau Cloud, so there is no link. The person can share the PDF from the report's page.")
         }
         do {

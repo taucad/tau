@@ -228,7 +228,8 @@ enum DemoTeam {
             return said.sorted().joined(separator: ", ")
         }
         app.agent.send("Show me two ways to make the foot")
-        try await become { names.allSatisfy { height(session($0)?.variant?.view) != "none" } }
+        // A new version starts as a copy, 6 mm thick, so it is there before its change is.
+        try await become { names.map { height(session($0)?.variant?.view) } == ["10", "3"] }
         func atWork() -> [String] { names.filter { name in session(name)?.variant?.view.map { app.agent.workers(in: $0) == [name] } == true } }
         try await become { atWork() == names }
         print("variants: at once: \(await ideas()), at work: \(atWork().joined(separator: ", ")), problem: \(app.agent.problem ?? "none")") // lint: allow read by CI

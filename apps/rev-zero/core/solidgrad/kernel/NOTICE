@@ -1,0 +1,28 @@
+SolidGrad — sim-native differentiable B-rep CAD kernel
+Copyright 2026 Municipal Robotics Corporation (upstream vcad kernel)
+Copyright 2026 Tristan Lassiter (fork modifications, Python bindings, sim export)
+
+This product includes software developed by Municipal Robotics Corporation
+and its contributors (https://github.com/muni-works/vcad), forked at upstream
+commit c0bf32b52400932038beb8ef7fca764925d167b3 (tag upstream-baseline-c0bf32b5).
+
+Upstream's repository-level LICENSE is the Apache License, Version 2.0; its
+kernel crates also declared `license = "MIT"` in their Cargo metadata. Those
+crates were replaced by solidgrad-kernel, which was written for this project.
+They are no longer distributed here, and remain in the git history under their
+original terms.
+
+The crates of this project (solidgrad-kernel, solidgrad-core, solidgrad-py) and the
+Python package (`solidgrad`) are Apache-2.0.
+
+Licensed under the Apache License, Version 2.0 (the "License"); you may
+not use this file except in compliance with the License. You may obtain
+a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Modifications in this fork (summary; see git history for detail):
+  - Replaced the upstream kernel, tessellation, STEP and differentiation crates
+    with solidgrad-kernel.
+  - Added PyO3 bindings (solidgrad-core, solidgrad-py), the `solidgrad` Python authoring API,
+    PyTorch autograd integration, and OpenUSD / MJCF / URDF / STEP export.

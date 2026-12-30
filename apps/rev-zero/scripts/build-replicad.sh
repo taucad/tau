@@ -27,8 +27,13 @@ mkdir -p "$work/packages"
 npm install --silent --no-save --prefix "$work/packages" --ignore-scripts \
   replicad@npm:@taulabs/replicad@1.2.1-taulabs.3 culori@4.0.2 geist@1.7.2 esbuild@0.28.1
 modules="$work/packages/node_modules"
-NODE_PATH="$modules" "$modules"/@esbuild/*/bin/esbuild js/host.js --bundle --minify --keep-names --format=iife \
-  --platform=browser --alias:replicad="$modules/replicad" --log-level=warning --outfile="$work/replicad.js"
+script() {
+  NODE_PATH="$modules" "$modules"/@esbuild/*/bin/esbuild "$1" --bundle --minify --keep-names --format=iife \
+    --platform=browser --alias:replicad="$2" --log-level=warning --outfile="$work/$3"
+}
+script js/host.js "$modules/replicad" replicad.js
+# The same words for scripts, built by SolidGrad.
+script js/solidgrad/host.js "$PWD/js/solidgrad/replicad.js" solidgrad.js
 base64 < "$modules/geist/dist/fonts/geist-sans/Geist-Regular.ttf" | tr -d '\n' > "$work/font.txt"
 
 [[ -d "$out/lib" ]] && exit 0

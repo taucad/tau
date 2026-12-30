@@ -54,7 +54,11 @@ mod printing;
 mod protocol;
 mod reads;
 #[cfg(feature = "replicad")]
+mod exact;
+#[cfg(feature = "replicad")]
 mod replicad;
+#[cfg(feature = "replicad")]
+mod solidgrad;
 mod refusal;
 mod repository;
 mod reuse;

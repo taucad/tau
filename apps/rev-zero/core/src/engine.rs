@@ -464,7 +464,7 @@ pub(crate) fn planner() -> Planner {
         Box::new(Fields),
         Box::new(Usd),
         #[cfg(feature = "replicad")]
-        Box::new(crate::replicad::Replicad::default()),
+        Box::new(crate::exact::Exact::default()),
     ])
 }
 

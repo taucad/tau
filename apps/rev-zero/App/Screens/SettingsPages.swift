@@ -60,6 +60,11 @@ struct AssistantPage: View {
                 Text("\(app.kernel.detail). A project keeps the kernel it is made with.")
             }
             Section {
+                Picker("Kernel for exact shapes", selection: $app.exactMaker) { ForEach(Maker.all, id: \.self) { Text($0.title).tag($0) } }
+            } footer: {
+                Text("\(app.exactMaker.detail). You can also name a kernel when you ask for a model.")
+            }
+            Section {
                 Picker("Design for", selection: $app.usualDesign) { ForEach(DesignGoal.allCases) { Text($0.title).tag($0) } }
             } footer: {
                 Text("\(app.usualDesign.detail). A project can have its own.")

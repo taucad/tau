@@ -9,12 +9,14 @@ mod prepare;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-pub use ffi::{Mesh, Shape};
+pub use ffi::{Mesh, Shape, Solids};
 use prepare::Script;
 pub use prepare::{Fault, Value, defaults};
 
 /// Replicad itself and the script side of this crate.
 const LIBRARY: &str = include_str!("../native/replicad.js");
+/// The same words for scripts, built by another kernel through [`Solids`].
+const OTHER: &str = include_str!("../native/solidgrad.js");
 const FONT: &str = include_str!("../native/font.txt");
 const ENDINGS: [&str; 2] = ["ts", "js"];
 /// What a script can import by a bare name besides Replicad. The second is the app's side of a study.
@@ -169,7 +171,25 @@ pub struct Engine(ffi::Engine);
 
 impl Default for Engine {
     fn default() -> Self {
-        Self(ffi::Engine::new(LIBRARY))
+        Self(ffi::Engine::new(LIBRARY, None))
+    }
+}
+
+/// Runs the same scripts and makes no shapes itself.
+pub struct Scripts(ffi::Engine);
+
+impl Scripts {
+    pub fn new(solids: Solids) -> Self {
+        Self(ffi::Engine::new(OTHER, Some(solids)))
+    }
+
+    /// The parts of the model as JSON, with the names that the other kernel gave their shapes, and what the script printed.
+    pub fn run(&self, program: &Program, values: &str, stop: Asked<'_>) -> Result<(String, Vec<String>), Error> {
+        self.0.run(program, values, "", true, stop).map(|model| (model.flat, model.echoes))
+    }
+
+    pub fn trim(&self, bytes: usize) {
+        self.0.trim(bytes);
     }
 }
 

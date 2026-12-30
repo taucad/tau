@@ -1,0 +1,9 @@
+[package]
+name = "solidgrad-kernel"
+description = "Prototype geometry core: implicit edges, bounded decisions and built-in gradients"
+readme = "README.md"
+version = "0.11.0"
+edition = "2021"
+license = "Apache-2.0"
+repository = "https://github.com/lassiiter/solidgrad"
+publish = false

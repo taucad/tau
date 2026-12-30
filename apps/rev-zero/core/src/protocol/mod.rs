@@ -44,6 +44,7 @@ pub(crate) mod linkage;
 mod literals;
 mod listing;
 mod send;
+pub(crate) mod maker;
 mod memory;
 mod merging;
 mod notice;

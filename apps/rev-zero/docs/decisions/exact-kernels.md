@@ -1,0 +1,19 @@
+# Decisions: two kernels for exact shapes
+
+## D477: SolidGrad is a second kernel for exact shapes, beside Replicad
+
+The owner approved it on 2026-12-30, after a trial in which it gave no wrong number. It is written in Rust, compiles for every system without a build of its own, and can say how a volume changes with a size. Replicad stays the main kernel: it can do more and is faster on most models.
+
+- **It is a fixed copy**, in `core/solidgrad/kernel`, unchanged. Its README says which revision and how to bring in a newer one. The kernel is young and its results change between versions.
+- **Both run the same scripts.** `core/replicad/js/solidgrad` has Replicad's functions under Replicad's names, and hands each step to `core/solidgrad`. So an assistant that can write a Replicad model can write one for SolidGrad, and a model can be moved between them to compare.
+- **What it cannot do it says**, and the model does not build. Text, faces beside a face, solids from faces, sweeps of an open outline and flat patterns are missing. It never hands a step to Replicad, because a result would then not say who made it.
+- **Compared on 14 of our examples**, 181 parts: the volumes that both work out from the exact shape agree to within 0.005%, and to 0.015% for the twisted vase. Four examples do not build with it: the bottle and the storage box use steps that it does not have, and it refuses a sweep of the bench vise and a chamfer of the helical gear.
+- **It is slower and cannot stop in the middle of a step.** On Linux most of those examples take one to five times as long as with Replicad, the duct 8, the light bracket 15 and the twisted vase 28 times. A stop counts from the next step on.
+
+## D478: A model's first line names its kernel, and the setting only decides for new models
+
+`// @kernel solidgrad`. A model without such a line is Replicad's, so models from before are built as they were.
+
+If the setting decided at each build, the same model would have another shape on another device, and a change in the settings would change every model a person has. So the setting, “Kernel for exact shapes”, is only what a new model gets; one that is written again keeps its own. A person can also ask for a kernel by name, and the assistant writes the line. Because it is part of the text, it goes with a copy, a share, a step back and an export to GitHub.
+
+The rules are in `core/src/protocol/maker.rs`. Proved: a model is built by the kernel that its line names, whatever follows it; one without a line is Replicad's; and the setting never changes a model that has a kernel.

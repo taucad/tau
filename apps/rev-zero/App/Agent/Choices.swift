@@ -357,6 +357,44 @@ nonisolated enum DesignGoal: String, CaseIterable, Codable, Identifiable, Sendab
     }
 }
 
+/// The kernels for exact shapes. Which one builds a model is written in its first line.
+nonisolated extension Maker {
+    static let all: [Maker] = [.replicad, .solidGrad]
+
+    init?(word: String) {
+        guard let maker = Self.all.first(where: { $0.word == word }) else { return nil }
+        self = maker
+    }
+
+    var word: String {
+        switch self {
+        case .replicad: "replicad"
+        case .solidGrad: "solidgrad"
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .replicad: "Replicad"
+        case .solidGrad: "SolidGrad"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .replicad: "The usual kernel, and the one that can do the most"
+        case .solidGrad: "For testing. It builds the same models, slower, and says so when it cannot do a step"
+        }
+    }
+
+    /// For the assistant, where it is not the usual kernel.
+    func brief(isOpen: Bool) -> String? {
+        guard self == .solidGrad else { return nil }
+        let who = isOpen ? "The open model is built by SolidGrad" : "The person chose SolidGrad to build new models of exact shapes"
+        return "\(who), a second kernel beside Replicad that is being tested. It runs the same TypeScript from 'replicad', without text, offsets of faces and solids made from faces. When it refuses a step, make the shape another way, or tell the person which step it was. Go to Replicad only when they agree."
+    }
+}
+
 /// How new models are made. A model that exists keeps the kernel it is written in.
 nonisolated enum Kernel: String, CaseIterable, Identifiable, Sendable {
     case auto, openscad, replicad

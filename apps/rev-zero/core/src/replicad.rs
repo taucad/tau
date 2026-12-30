@@ -26,23 +26,23 @@ const IDENTITY: Identity = Identity { id: "replicad", version: "OpenCascade 8.0.
 
 /// How closely triangles follow the true surface.
 #[derive(Clone, Copy)]
-struct Fineness {
+pub(crate) struct Fineness {
     /// How far a triangle may stray from it, in millimetres.
-    stray: f64,
+    pub stray: f64,
     /// How far neighbouring triangles may turn, in radians. Less than the crease of `mesh`, so a
     /// round surface looks round.
-    turn: f64,
+    pub turn: f64,
 }
 
 /// For the checks, which measure sizes and contacts and have a budget of triangles.
-const CHECKED: Fineness = Fineness { stray: 0.1, turn: 0.3 };
+pub(crate) const CHECKED: Fineness = Fineness { stray: 0.1, turn: 0.3 };
 /// A file strays no further than this, however large the model.
-const EXPORTED: f64 = 0.02;
+pub(crate) const EXPORTED: f64 = 0.02;
 
 /// Tau's `high` quality (`occtTessellationPresets` in `packages/core/occt`) for a whole model of this
 /// diagonal. The distance goes in steps, a fifth finer than Tau's at most, so that a part keeps its
 /// triangles while another one changes the size of the model a little.
-fn high(size: f64) -> Fineness {
+pub(crate) fn high(size: f64) -> Fineness {
     let stray = (size / 8_000.0).clamp(0.001, 50.0);
     Fineness { stray: ((stray.log2() * 4.0).floor() / 4.0).exp2(), turn: 12_f64.to_radians() }
 }
@@ -81,7 +81,7 @@ fn placed(error: Error, input: &Input<'_>, read: &dyn Fn(&str) -> Option<String>
 
 /// A value with the range, choices or description its comments give, written as OpenSCAD's
 /// Customizer has them: `width: 40, // [10:5:80]`.
-fn parameter(value: replicad::Value) -> Option<Parameter> {
+pub(crate) fn parameter(value: replicad::Value) -> Option<Parameter> {
     let replicad::Value { name, value, above, beside } = value;
     let written = format!("// {above}\n{name} = {value}; // {beside}\n");
     source::parameters(&written).pop().filter(|found| found.name == name).or_else(|| source::plain(name, &value))
@@ -99,11 +99,10 @@ fn mesh(
 
 /// Names for the parts of a script that makes several, as an assembly has them. Each is told from the others, because a
 /// name is how the app finds a part again.
-fn names(parts: &[replicad::Part]) -> Vec<Option<Arc<str>>> {
-    if parts.len() < 2 {
-        return vec![None; parts.len()];
+pub(crate) fn names(mut titles: Vec<String>) -> Vec<Option<Arc<str>>> {
+    if titles.len() < 2 {
+        return vec![None; titles.len()];
     }
-    let mut titles: Vec<String> = parts.iter().map(|part| title(part, "Part")).collect();
     inspect::number_repeats(titles.iter_mut(), " ");
     titles.into_iter().map(|title| Some(format!("/Model/{title}").into())).collect()
 }
@@ -137,7 +136,7 @@ fn pieces(parts: Vec<replicad::Part>) -> Vec<(Vec<replicad::Piece>, Option<[f64;
         .collect()
 }
 
-fn finish(given: Option<[f64; 2]>) -> Finish {
+pub(crate) fn finish(given: Option<[f64; 2]>) -> Finish {
     given.map_or(Finish::PLAIN, |[metalness, roughness]| Finish {
         metalness: metalness as f32,
         roughness: roughness as f32,
@@ -146,7 +145,7 @@ fn finish(given: Option<[f64; 2]>) -> Finish {
 }
 
 /// What a script says with `console.warn` is for whoever wrote it, and the rest it writes is not.
-fn told(echoes: Vec<String>) -> (Vec<String>, Vec<String>) {
+pub(crate) fn told(echoes: Vec<String>) -> (Vec<String>, Vec<String>) {
     let (warnings, echoes): (Vec<_>, Vec<_>) = echoes.into_iter().partition(|line| line.starts_with(WARNING));
     (warnings.into_iter().map(|line| line[WARNING.len()..].to_owned()).collect(), echoes)
 }
@@ -156,29 +155,35 @@ fn placed_at(piece: &replicad::Piece) -> Matrix {
     Matrix([x, y, z, [0.0, 0.0, 0.0, 1.0]])
 }
 
+/// Runs the model with the person's values, and says which of those were left out.
+pub(crate) fn start<T>(
+    input: &Input<'_>,
+    run: impl FnOnce(&Program, &str) -> Result<T, Error>,
+) -> Result<(T, Vec<String>), EngineError> {
+    let read = |path: &str| Some(std::str::from_utf8(&input.files.read(path)?).ok()?.to_owned());
+    let program = Program::load(input.path, &read).map_err(|error| placed(error, input, &read))?;
+    let mut warnings = Vec::new();
+    let mut values = Vec::new();
+    for entry in input.overrides {
+        match source::json(&entry.literal) {
+            Some(value) => values.push(format!("{:?}:{value}", entry.name)),
+            None => warnings.push(format!("{} has a value that is not a plain literal", entry.name)),
+        }
+    }
+    let made = run(&program, &format!("{{{}}}", values.join(",")));
+    Ok((made.map_err(|error| placed(error, input, &read))?, warnings))
+}
+
+/// The controls of a script, which do not depend on the kernel that builds it.
+pub(crate) fn controls(input: &Input<'_>) -> Result<Vec<Parameter>, EngineError> {
+    let values = replicad::defaults(&input.text()?)
+        .ok_or_else(|| EngineError::Geometry { reason: "The script cannot be read".to_owned() })?;
+    Ok(values.into_iter().filter_map(parameter).collect())
+}
+
 impl Replicad {
     fn run(&self, input: &Input<'_>, stop: &Stop) -> Result<(replicad::Model, Vec<String>), EngineError> {
-        self.start(input, |program, values| self.engine.run(program, values, &|| stop.check().is_err()))
-    }
-
-    /// Runs the model with the person's values, and says which of those were left out.
-    fn start<T>(
-        &self,
-        input: &Input<'_>,
-        run: impl FnOnce(&Program, &str) -> Result<T, Error>,
-    ) -> Result<(T, Vec<String>), EngineError> {
-        let read = |path: &str| Some(std::str::from_utf8(&input.files.read(path)?).ok()?.to_owned());
-        let program = Program::load(input.path, &read).map_err(|error| placed(error, input, &read))?;
-        let mut warnings = Vec::new();
-        let mut values = Vec::new();
-        for entry in input.overrides {
-            match source::json(&entry.literal) {
-                Some(value) => values.push(format!("{:?}:{value}", entry.name)),
-                None => warnings.push(format!("{} has a value that is not a plain literal", entry.name)),
-            }
-        }
-        let made = run(&program, &format!("{{{}}}", values.join(",")));
-        Ok((made.map_err(|error| placed(error, input, &read))?, warnings))
+        start(input, |program, values| self.engine.run(program, values, &|| stop.check().is_err()))
     }
 
     /// For all the parts together, as Tau has it.
@@ -202,9 +207,7 @@ impl Kernel for Replicad {
     }
 
     fn controls(&self, input: &Input<'_>) -> Result<Vec<Parameter>, EngineError> {
-        let values = replicad::defaults(&input.text()?)
-            .ok_or_else(|| EngineError::Geometry { reason: "The script cannot be read".to_owned() })?;
-        Ok(values.into_iter().filter_map(parameter).collect())
+        controls(input)
     }
 
     fn plan(&self, input: &Input<'_>, stop: &Stop) -> Result<Plan, EngineError> {
@@ -212,7 +215,7 @@ impl Kernel for Replicad {
         let (said, echoes) = told(std::mem::take(&mut model.echoes));
         warnings.extend(said);
         let fineness = self.fineness(&model)?;
-        let names = names(&model.parts);
+        let names = names(model.parts.iter().map(|part| title(part, "Part")).collect());
         let mut parts = Vec::new();
         for ((pieces, color, finish), name) in pieces(model.parts).into_iter().zip(names) {
             parts.extend(pieces.into_iter().map(|piece| {
@@ -242,7 +245,7 @@ impl Kernel for Replicad {
     fn export(&self, input: &Input<'_>, format: ExportFormat, stop: &Stop) -> Result<Vec<u8>, EngineError> {
         if format == ExportFormat::Dxf {
             let flat = |program: &Program, values: &str| self.engine.flat(program, values, &|| stop.check().is_err());
-            return self.start(input, flat).map(|(file, _)| file.into_bytes());
+            return start(input, flat).map(|(file, _)| file.into_bytes());
         }
         let (model, _) = self.run(input, stop)?;
         if format == ExportFormat::Step && !model.parts.is_empty() {

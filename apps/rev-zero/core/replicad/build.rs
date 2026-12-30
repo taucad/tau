@@ -8,6 +8,7 @@ type Error = Box<dyn std::error::Error>;
 fn main() -> Result<(), Error> {
     println!("cargo::rerun-if-changed=cpp");
     println!("cargo::rerun-if-changed=native/replicad.js");
+    println!("cargo::rerun-if-changed=native/solidgrad.js");
     println!("cargo::rerun-if-changed=native/font.txt");
     let root = PathBuf::from(env::var("CARGO_MANIFEST_DIR")?).join("native");
     let place = match env::var("TARGET")?.as_str() {

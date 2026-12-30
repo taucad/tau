@@ -1,0 +1,264 @@
+//! The same TypeScript as `replicad`, built by SolidGrad.
+//!
+//! Nothing here decides anything but how a model is handed over: which kernel builds a script is in `exact`.
+
+use std::collections::HashMap;
+use std::hash::Hasher as _;
+use std::sync::Arc;
+
+use openrscad_geom::Mesh;
+use rev_zero_replicad::Scripts;
+use rev_zero_solidgrad::{Session, Shape as Solid};
+use serde_json::Value;
+
+use crate::engine::{EngineError, ExportFormat, Finish};
+use crate::inspect::{CONTACT, Measured, MeasuredPart, Place, Surface};
+use crate::kernel::{
+    Identity, Input, Kernel, KeyHasher, Part, Plan, Recipe, Region, Shape, ShapeKey, Stop, no_flat_pattern,
+};
+use crate::matrix::Matrix;
+use crate::parts::DisplayMode;
+use crate::replicad::{CHECKED, EXPORTED, Fineness, controls, finish, high, names, parameter, start, told};
+use crate::source::Parameter;
+
+const IDENTITY: Identity = Identity { id: "solidgrad", version: "SolidGrad 0.11.0, 3d8de71" };
+
+pub(crate) struct SolidGrad {
+    scripts: Scripts,
+    session: Arc<Session>,
+}
+
+impl Default for SolidGrad {
+    fn default() -> Self {
+        let session = Arc::new(Session::default());
+        let steps = Arc::clone(&session);
+        Self { scripts: Scripts::new(Box::new(move |step| steps.answer(step))), session }
+    }
+}
+
+/// One part of a model: its solids, which stay what they are.
+struct Made {
+    solids: Vec<Arc<Solid>>,
+    title: String,
+    color: Option<[f32; 4]>,
+    finish: Finish,
+}
+
+struct Model {
+    parts: Vec<Made>,
+    warnings: Vec<String>,
+    echoes: Vec<String>,
+}
+
+fn failed(reason: String) -> EngineError {
+    EngineError::Geometry { reason }
+}
+
+fn placed_at(solid: &Solid) -> Matrix {
+    let [x, y, z] = solid.placed;
+    Matrix([x, y, z, [0.0, 0.0, 0.0, 1.0]])
+}
+
+/// Triangles where the solid is.
+fn mesh(solid: &Solid, fineness: Fineness) -> Result<Mesh, EngineError> {
+    let made = solid.mesh(solid.pieces(fineness.stray, fineness.turn)).map_err(failed)?;
+    Ok(Mesh { verts: made.points, tris: made.triangles })
+}
+
+/// Side by side in one mesh. Copies that a mirror made are turned right side out.
+fn together(solids: &[Arc<Solid>], fineness: Fineness, stop: &Stop) -> Result<Mesh, EngineError> {
+    let mut all = Mesh { verts: Vec::new(), tris: Vec::new() };
+    for solid in solids {
+        stop.check()?;
+        let Mesh { verts, tris } = mesh(solid, fineness)?;
+        let (to, first) = (placed_at(solid), all.verts.len() as u32);
+        let is_mirrored = solid.is_mirrored();
+        all.verts.extend(verts.iter().map(|point| to.apply(*point)));
+        all.tris.extend(tris.iter().map(|&[a, b, c]| {
+            let [a, b, c] = if is_mirrored { [a, c, b] } else { [a, b, c] };
+            [a + first, b + first, c + first]
+        }));
+    }
+    Ok(all)
+}
+
+impl SolidGrad {
+    fn run(&self, input: &Input<'_>, stop: &Stop) -> Result<Model, EngineError> {
+        self.session.begin();
+        let ((parts, echoes), mut warnings) =
+            start(input, |program, values| self.scripts.run(program, values, &|| stop.check().is_err()))?;
+        let (said, echoes) = told(echoes);
+        warnings.extend(said);
+        let lost = || EngineError::Internal { reason: "the parts of the model were lost".to_owned() };
+        let parts: Vec<Value> = serde_json::from_str(&parts).map_err(|_| lost())?;
+        let number = |value: &Value| value.as_f64().unwrap_or(0.0) as f32;
+        let read = |part: &Value| {
+            let shape = &part["shape"];
+            let names = shape.as_array().map_or(std::slice::from_ref(shape), Vec::as_slice);
+            let solids = names.iter().map(|name| name.as_str().and_then(|name| self.session.shape(name)).ok_or_else(lost));
+            let color = part["color"].as_array().filter(|color| color.len() == 3);
+            let given = part["finish"].as_array().filter(|given| given.len() == 2);
+            Ok(Made {
+                solids: solids.collect::<Result<_, EngineError>>()?,
+                title: part["name"].as_str().filter(|title| !title.is_empty()).unwrap_or("Part").to_owned(),
+                color: color.map(|color| [number(&color[0]), number(&color[1]), number(&color[2]), number(&part["opacity"])]),
+                finish: finish(given.map(|given| [0, 1].map(|at| f64::from(number(&given[at]))))),
+            })
+        };
+        Ok(Model { parts: parts.iter().map(read).collect::<Result<_, EngineError>>()?, warnings, echoes })
+    }
+}
+
+impl Model {
+    fn solids(&self) -> Vec<Arc<Solid>> {
+        self.parts.iter().flat_map(|part| part.solids.iter().cloned()).collect()
+    }
+
+    /// For all the parts together, as with Replicad.
+    fn fineness(&self) -> Fineness {
+        let (mut low, mut high_) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+        for [from, to] in self.solids().iter().map(|solid| solid.bounds()) {
+            for axis in 0..3 {
+                low[axis] = low[axis].min(from[axis]);
+                high_[axis] = high_[axis].max(to[axis]);
+            }
+        }
+        let size = (0..3).map(|axis| (high_[axis] - low[axis]).max(0.0).powi(2)).sum::<f64>().sqrt();
+        high(if size.is_finite() { size } else { 1.0 })
+    }
+}
+
+impl Kernel for SolidGrad {
+    fn identity(&self) -> Identity {
+        IDENTITY
+    }
+
+    fn extensions(&self) -> &'static [&'static str] {
+        &["ts", "js"]
+    }
+
+    fn parameters(&self, text: &str) -> Vec<Parameter> {
+        rev_zero_replicad::defaults(text).unwrap_or_default().into_iter().filter_map(parameter).collect()
+    }
+
+    fn controls(&self, input: &Input<'_>) -> Result<Vec<Parameter>, EngineError> {
+        controls(input)
+    }
+
+    fn plan(&self, input: &Input<'_>, stop: &Stop) -> Result<Plan, EngineError> {
+        let model = self.run(input, stop)?;
+        let fineness = model.fineness();
+        let names = names(model.parts.iter().map(|part| part.title.clone()).collect());
+        let mut parts = Vec::new();
+        for (part, name) in model.parts.into_iter().zip(names) {
+            parts.extend(part.solids.into_iter().map(|solid| {
+                let mut hasher = KeyHasher::new(IDENTITY);
+                hasher.write(&solid.name);
+                hasher.write_u64(fineness.stray.to_bits());
+                Part {
+                    name: name.clone(),
+                    transform: placed_at(&solid),
+                    recipe: Arc::new(Waiting { key: hasher.key(), solid, fineness }),
+                    color: part.color,
+                    finish: part.finish,
+                    mode: DisplayMode::Solid,
+                    made_of: None,
+                    span: None,
+                }
+            }));
+        }
+        Ok(Plan { parts, warnings: model.warnings, echoes: model.echoes, ..Plan::default() })
+    }
+
+    fn export(&self, input: &Input<'_>, format: ExportFormat, stop: &Stop) -> Result<Vec<u8>, EngineError> {
+        if format == ExportFormat::Dxf {
+            return Err(no_flat_pattern());
+        }
+        let model = self.run(input, stop)?;
+        let solids = model.solids();
+        if solids.is_empty() {
+            return Err(failed("There is no solid to export".to_owned()));
+        }
+        if format == ExportFormat::Step {
+            let [solid] = &solids[..] else {
+                return Err(failed("SolidGrad writes a STEP file of one part only. Replicad can write several".to_owned()));
+            };
+            return solid.step().map(String::into_bytes).map_err(failed);
+        }
+        let high = model.fineness();
+        let fineness = Fineness { stray: high.stray.min(EXPORTED), ..high };
+        let mesh = match self.session.joined(&solids) {
+            Some(whole) => together(&[whole], fineness, stop)?,
+            None => together(&solids, fineness, stop)?,
+        }
+        .welded(CONTACT);
+        Ok(match format {
+            ExportFormat::Stl => mesh.to_binary_stl(),
+            ExportFormat::ThreeMf => mesh.to_3mf(),
+            ExportFormat::Obj => mesh.to_obj().into_bytes(),
+            ExportFormat::Step | ExportFormat::Dxf => return Err(no_flat_pattern()),
+            ExportFormat::Usdz => return Err(EngineError::Internal { reason: "USDZ is packaged from the plan".to_owned() }),
+        })
+    }
+
+    fn measure(&self, input: &Input<'_>, most: usize, stop: &Stop) -> Result<Measured, EngineError> {
+        let model = self.run(input, stop)?;
+        let mut measured = Measured::default();
+        let mut triangles = 0;
+        let mut meshes: HashMap<[u8; 16], Mesh> = HashMap::new();
+        for part in &model.parts {
+            // A script makes a shape over many lines, so there is no one line to point at.
+            let place = Place { name: part.title.clone(), line: 1, span: None };
+            let mut points = Vec::new();
+            for solid in &part.solids {
+                stop.check()?;
+                if !meshes.contains_key(&solid.name) {
+                    meshes.insert(solid.name, mesh(solid, CHECKED)?);
+                }
+                let (mesh, to) = (&meshes[&solid.name], placed_at(solid));
+                triangles += mesh.tris.len();
+                points.extend(mesh.verts.iter().map(|point| to.apply(*point)));
+            }
+            if points.is_empty() {
+                measured.empty.push(place);
+            } else {
+                measured.parts.push(MeasuredPart { place, points, own: None });
+            }
+        }
+        if triangles <= most
+            && let Some(whole) = self.session.joined(&model.solids())
+        {
+            let Mesh { verts, tris } = together(&[whole], CHECKED, stop)?.welded(CONTACT);
+            measured.fused = Some(Surface { verts, tris });
+        }
+        Ok(measured)
+    }
+
+    fn trim(&self, bytes: usize) {
+        self.scripts.trim(bytes);
+    }
+
+    fn clear(&self) {
+        self.scripts.trim(0);
+        self.session.clear();
+    }
+}
+
+/// One finished solid, waiting for its triangles.
+struct Waiting {
+    key: ShapeKey,
+    solid: Arc<Solid>,
+    fineness: Fineness,
+}
+
+impl Recipe for Waiting {
+    fn key(&self) -> ShapeKey {
+        self.key
+    }
+
+    fn build(&self, stop: &Stop) -> Result<Shape, EngineError> {
+        stop.check()?;
+        let regions = Region::new(&mesh(&self.solid, self.fineness)?, None, DisplayMode::Solid);
+        Ok(Shape { regions: regions.into_iter().collect(), ..Shape::default() })
+    }
+}

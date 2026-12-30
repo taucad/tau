@@ -42,6 +42,7 @@ struct RzEngine {
   Runtime runtime;
   JSContextGroupRef group = JSContextGroupCreate();
   JSStringRef library;
+  RzSolids solids;
   size_t kept = 0;
 };
 struct RzShape { Ref<State> state; };
@@ -51,6 +52,7 @@ struct RzPlan {
   RzError error = RzFine; std::string message, trace, flat;
   std::vector<Part> parts; std::vector<std::string> echoes;
   int looks = 0;
+  RzSolids solids{};
 };
 struct RzMesh { RzError error = RzFine; std::string message; std::vector<double> points; std::vector<uint32_t> triangles; };
 
@@ -103,6 +105,14 @@ static Val onSpend(Ctx c, JSObjectRef f, JSObjectRef, size_t, const Val*, Val* e
     JSObjectSetProperty(c, JSContextGetGlobalObject(c), Str("__fuel"), JSValueMakeNumber(c, checksEach), 0, nullptr);
   }
   return JSValueMakeUndefined(c);
+}
+
+// One step of another kernel than OpenCascade. Its steps cannot stop halfway, so each looks first.
+static Val onSolid(Ctx c, JSObjectRef f, JSObjectRef, size_t n, const Val* v, Val* ex) {
+  RzPlan* p = planOf(f); std::string asked = n ? text(c, v[0]) : "", answer;
+  if (runtime()->stop()) { p->error = RzStopped; p->message = "Stopped"; *ex = error(c, p->message); return JSValueMakeUndefined(c); }
+  p->solids.ask(p->solids.who, {asked.data(), asked.size()}, &answer, [](void* to, RzText given) { *static_cast<std::string*>(to) = copy(given); });
+  return string(c, answer);
 }
 
 // ---- copies
@@ -178,6 +188,7 @@ static void execute(RzEngine* e, RzPlan* p, const RzModule* modules, size_t coun
   };
   Val ex = nullptr;
   fn("__echo", onEcho); fn("__spend", onSpend);
+  if ((p->solids = e->solids).ask) fn("__solid", onSolid);
   set(g, "__fuel", JSValueMakeNumber(c, checksEach));
   set(g, "__oc", install(c, e->runtime));
   auto run = [&](JSStringRef source, JSStringRef from) { if (!ex) return JSEvaluateScript(c, source, nullptr, from, 1, &ex); return Val(nullptr); };
@@ -288,7 +299,7 @@ static void step(RzFile& out, const RzShape* const* shapes, const RzText* titles
 }
 
 extern "C" {
-RzEngine* rz_open(RzText library) { auto* e = new RzEngine; e->library = JSStringCreateWithUTF8CString(copy(library).c_str()); return e; }
+RzEngine* rz_open(RzText library, RzSolids solids) { auto* e = new RzEngine; e->solids = solids; e->library = JSStringCreateWithUTF8CString(copy(library).c_str()); return e; }
 void rz_close(RzEngine* e) { { Turn t(e, {}); e->runtime.memory.steps.clear(); JSStringRelease(e->library); JSContextGroupRelease(e->group); } delete e; }
 size_t rz_kept(RzEngine* e) { std::lock_guard<std::recursive_mutex> l(Turn::lock()); return e->kept; }
 void rz_trim(RzEngine* e, size_t bytes) {

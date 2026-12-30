@@ -8,7 +8,8 @@ publish = false
 description = "Rev0's CAD core: OpenRSCAD compiled natively, with per-part incremental rebuilds"
 
 [workspace]
-members = ["replicad", "analysis", "physics"]
+members = ["replicad", "analysis", "physics", "solidgrad"]
+exclude = ["solidgrad/kernel"]
 
 [lib]
 crate-type = ["lib", "staticlib"]
@@ -45,6 +46,7 @@ thiserror = "2"
 dashu-ratio = { version = "0.5", default-features = false, features = ["std"] }
 uniffi = "0.33"
 rev-zero-replicad = { path = "replicad", optional = true }
+rev-zero-solidgrad = { path = "solidgrad", optional = true }
 # What happens inside a part at rest: strength, heat, charge (D360).
 rev-zero-analysis = { path = "analysis" }
 # MuJoCo, which works out how things move, fall and bend (D324).
@@ -60,7 +62,7 @@ required-features = ["replicad"]
 
 [features]
 # Replicad in TypeScript. Off until the owner has tried it (charter D24).
-replicad = ["dep:rev-zero-replicad"]
+replicad = ["dep:rev-zero-replicad", "dep:rev-zero-solidgrad"]
 # Physics. It needs `scripts/build-physics.sh` first.
 physics = ["dep:rev-zero-physics"]
 
@@ -80,3 +82,6 @@ opt-level = 2
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }
+
+[profile.dev.package.solidgrad-kernel]
+opt-level = 3

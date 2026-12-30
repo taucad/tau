@@ -60,7 +60,10 @@ describe('a project’s artifacts, for its members', () => {
     const asked = { title: held.title, path: held.path, commit: held.commit };
     await expect(service.publish(caller, id, asked)).resolves.toEqual(held);
     expect(repositories.authorize).toHaveBeenCalledWith({ ...caller, mode: 'finalize' });
-    expect(executor.artifact).toHaveBeenCalledWith(facts, 'artifact-publish', { id, ...asked });
+    expect(executor.artifact).toHaveBeenCalledWith(facts, {
+      operation: 'artifact-publish',
+      question: { id, ...asked },
+    });
   });
 
   it('should take a link back whatever the plan says, but not for a reader', async () => {
@@ -68,7 +71,10 @@ describe('a project’s artifacts, for its members', () => {
     writer.executor.artifact.mockResolvedValue(held);
     await expect(writer.service.takeBack(caller, id)).resolves.toEqual(held);
     expect(writer.repositories.authorize).toHaveBeenCalledWith({ ...caller, mode: 'read' });
-    expect(writer.executor.artifact).toHaveBeenCalledWith(writer.facts, 'artifact-share', { id, share: false });
+    expect(writer.executor.artifact).toHaveBeenCalledWith(writer.facts, {
+      operation: 'artifact-share',
+      question: { id, share: false },
+    });
 
     const reader = create({ role: 'read' });
     await expect(reader.service.takeBack(caller, id)).rejects.toThrow(ForbiddenException);
@@ -92,7 +98,7 @@ describe('an artifact’s link', () => {
     const { service, executor, facts, repositories } = create();
     executor.artifact.mockResolvedValue({ ...held, key, files });
     await expect(service.visit(link)).resolves.toEqual({ title: 'Bracket', number: 1, publishedAt: 'now', files });
-    expect(executor.artifact).toHaveBeenCalledWith(facts, 'artifact-visit', { id, key });
+    expect(executor.artifact).toHaveBeenCalledWith(facts, { operation: 'artifact-visit', question: { id, key } });
     expect(repositories.authorize).not.toHaveBeenCalled();
   });
 

@@ -85,7 +85,7 @@ export type GitExecutor = {
    * Asks for or changes a project's artifacts: files of one version that a link can show to others. Only tau-git has
    * them; anything else answers `501 ARTIFACTS_UNAVAILABLE`.
    */
-  artifact(facts: GrantFacts, operation: ArtifactOperation, question: ArtifactQuestion): Promise<unknown>;
+  artifact(facts: GrantFacts, asked: ArtifactRequest): Promise<unknown>;
 
   /** The bytes of one file of an artifact. */
   artifactFile(facts: GrantFacts, operation: ArtifactFileOperation, question: ArtifactQuestion): Promise<ArtifactFile>;
@@ -124,6 +124,13 @@ export type GitVersionQuestion = { readonly name: string; readonly folder: strin
 
 /** What a request about artifacts says, in the words of `apps/git-server/src/artifact.rs`. */
 export type ArtifactQuestion = Readonly<Record<string, string | number | boolean | undefined>>;
+
+/** One question about a project's artifacts, and what ends the wait for its answer. */
+export type ArtifactRequest = {
+  readonly operation: ArtifactOperation;
+  readonly question: ArtifactQuestion;
+  readonly abort?: AbortSignal;
+};
 
 /** One file of an artifact as tau-git sends it. */
 export type ArtifactFile = {

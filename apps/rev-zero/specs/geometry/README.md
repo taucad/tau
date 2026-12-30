@@ -113,11 +113,37 @@ Any model of the app is triangles in the end. These files say what may be claime
 
 `Cases.lean`, `SettingCases.lean` and `ShapeCases.lean` hold a true case for each check that is accepted, beside a false one that is refused. Most of the false ones are proved false; the others are refused outright, such as a length added to an angle or a mesh with a hole in it.
 
+## Claims about motion and making
+
+What moves, and how it is made, for the same closed meshes. The files behind `core/src/claims/ways.rs` and `making.rs`. The decisions: [motion and making](../../docs/decisions/motion-and-making.md).
+
+| Definition            | Says                                                                                                               |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `pose`                | Turned about one place and put down at another. `pose_motion`: it bends nothing and can be undone                  |
+| `turnBy`, `UpTo`      | A turn about an axis by the pair of a half angle, and the angles from rest to the last one                         |
+| `Leg.at`              | Where a part is at each time of one stretch of its way                                                             |
+| `Thin m c w p q`      | A line shorter than `w` through material from `p` to `q`, that meets both sides nearly square, as near as `c` says |
+| `Print.Under`, `Down` | A place on an underside, and a direction down that is steep enough to print                                        |
+
+| Theorem                                   | In plain words                                                                                       |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `beyond_at`, `pairs_on`                   | A plane that holds at three control values holds at every time between them                          |
+| `way_sound`                               | Skins that never touch and solids that are apart at first are apart at every time of the way         |
+| `hinge_sound`, `slide_sound`              | A hinge or a slide that passes keeps its gap at every angle, or after every distance                 |
+| `hinge_other`                             | It is as good to turn the other part back                                                            |
+| `gone_sound`                              | Once out, always out, however far it goes on                                                         |
+| `hinge_refused`, `slide_refused`          | A motion that is refused collides on its way: here is the pose, and a point of each part             |
+| `thick_sound`, `thin_refused`             | A model that passes has no thin wall anywhere, and one that is refused has one here                  |
+| `prints_sound`, `hangs_refused`           | From every underside a way leads down that is steep enough, or here is a place with nothing under it |
+| `swept_fits`, `bump_fits`, `made_fits`, … | The numbers fit in 128 bits, and `wide_sound` where they are taken in halves                         |
+
 ## What is assumed or not proved
 
 - **A proof about a formula is about the formula.** Nothing here says yet that a mesh stands for its formula. `Represents` says what that means, and a check of real meshes has to show it.
-- **The check that ships is Rust, and it is compared, not proved.** It follows `Kind.check` and, for triangles, `Mesh.freeAt`, `fullAt`, `wallAt`, `withinAt` and `gapAt`, and both answer the same made-up questions alike. Kani proves that its numbers are wide enough.
+- **The check that ships is Rust, and it is compared, not proved.** It follows `Kind.check` and, for triangles, `Mesh.freeAt`, `fullAt`, `wallAt`, `withinAt`, `gapAt`, `hingeAt`, `slideAt`, `goneAt`, `thickAt` and `printsAt`, and both answer the same made-up questions alike. Kani proves that its numbers are wide enough.
 - **A claim about triangles is about the triangles**, taken to 2⁻¹⁸ mm. Whether they are the shape that was meant is the business of `Represents`.
+- **A slanted axis is turned upright first**, with ordinary numbers that are rounded to ticks. That a mesh turned in this way is the model is trusted.
+- **What rests on something may not be told as resting.** A part starts its way out 0.01 mm off its seat, an underside that touches the top of something else hangs, and an edge sharper than 60° is a thin wall.
 - **`check` for `E` has no counterpart in the app.** The app checks claims with `Kind.check`.
 - **A check of units does not see a wrong meaning**: a radius for a diameter passes. An author's formula is only as good as `agrees` says.
 - **What a turn measures in degrees** is not known here, only that its cosine and sine belong together, or that four whole numbers give it.

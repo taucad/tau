@@ -2,6 +2,7 @@
 //! Each true claim stands beside a false neighbour. It times them, and fails when one is not answered as it must be.
 //!
 //! `cargo run --release --example claims_doing [word in the name]`
+//! `cargo run --release --example claims_doing -- --all [name]` looks at the app's own examples, whatever comes out.
 
 use std::path::Path;
 use std::time::Instant;
@@ -134,36 +135,36 @@ fn gather(root: &Path, folder: &Path, files: &mut Vec<ProjectFile>) {
     }
 }
 
-/// The app's own examples: what is found about each, and how long that takes. What must come out is not known beforehand.
-fn own(asked: &str) {
+/// An engine with one of the app's own examples, and the text that it begins with. None when it does not build here.
+fn example(name: &str) -> Option<(Engine, String)> {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../content/examples").join(name);
+    let mut files = Vec::new();
+    gather(&folder, &folder, &mut files);
+    let mut paths: Vec<String> = files.iter().map(|file| file.path.clone()).collect();
+    paths.sort_by_key(|path| (*path != format!("{name}.usda"), !path.starts_with("main.")));
+    let entry = paths.into_iter().next()?;
+    let text = files.iter().find(|file| file.path == entry).and_then(|file| String::from_utf8(file.bytes.clone()?).ok())?;
+    let engine = Engine::new(256 << 20, None);
+    engine.set_entry(entry);
+    engine.set_files(files);
+    Some((engine, text))
+}
+
+/// What is found about each of the app's own examples. What must come out is not known beforehand.
+fn look_at_all(asked: &str) {
     let root = format!("{}/../content/examples", env!("CARGO_MANIFEST_DIR"));
-    let mut folders: Vec<_> = std::fs::read_dir(&root).unwrap_or_else(|e| panic!("{root}: {e}")).flatten().map(|folder| folder.path()).collect();
-    folders.sort();
-    for folder in folders {
-        let name = folder.file_name().unwrap_or_default().to_string_lossy().into_owned();
-        if !format!("own {name}").contains(asked) {
-            continue;
-        }
-        let mut files = Vec::new();
-        gather(&folder, &folder, &mut files);
-        let paths: Vec<String> = files.iter().map(|file| file.path.clone()).collect();
-        let entry = paths.iter().find(|path| **path == format!("{name}.usda")).or_else(|| paths.iter().find(|path| path.starts_with("main.")));
-        let Some(entry) = entry.or(paths.first()).cloned() else { continue };
-        let Some(text) = files.iter().find(|file| file.path == entry).and_then(|file| String::from_utf8(file.bytes.clone()?).ok()) else { continue };
-        if entry.ends_with(".field") {
-            continue;
-        }
-        let engine = Engine::new(256 << 20, None);
-        engine.set_entry(entry);
-        engine.set_files(files);
+    let folders = std::fs::read_dir(&root).unwrap_or_else(|e| panic!("{root}: {e}")).flatten();
+    let mut names: Vec<String> = folders.map(|folder| folder.file_name().to_string_lossy().into_owned()).filter(|name| name.contains(asked)).collect();
+    names.sort();
+    for name in names {
+        let Some((engine, text)) = example(&name) else { continue };
         for (name_of, kind, region) in [("goes together", ClaimKind::Moves, assembly("0.005")), ("walls", ClaimKind::Made, walls("0.8")), ("prints", ClaimKind::Made, print("0 0 1", "45"))] {
             let claim = Claim { name: name_of.to_owned(), kind, region };
             let start = Instant::now();
             let Ok(checked) = engine.check_claims(text.clone(), Vec::new(), vec![claim], false) else { break };
             let took = start.elapsed().as_secs_f64() * 1000.0;
             let pieces = checked[0].pieces;
-            let told: String = claims_told(checked).person.lines().next().unwrap_or_default().chars().take(420).collect();
-            println!("      own {name}: {took:.0} ms, {pieces} looks. {told}");
+            println!("{name}: {took:.0} ms, {pieces} looks. {}", claims_told(checked).person.lines().next().unwrap_or_default());
         }
     }
 }
@@ -171,6 +172,9 @@ fn own(asked: &str) {
 fn main() {
     use ClaimKind::{Made, Moves};
     let asked = std::env::args().nth(1).unwrap_or_default();
+    if asked == "--all" {
+        return look_at_all(&std::env::args().nth(2).unwrap_or_default());
+    }
     let (leaf, sides) = (["base", "leaf"], ["box", "drawer"]);
     let models: Vec<(&str, &str, Vec<(&str, ClaimKind, ClaimRegion, bool)>)> = vec![
         ("hinge", HINGE, vec![
@@ -223,14 +227,24 @@ fn main() {
         ("shelf", SHELF, vec![("the shelf prints", Made, print("0 0 1", "45"), false), ("on its side", Made, print("0 1 0", "45"), true)]),
         ("drop", DROP, vec![("a cone that widens", Made, print("0 0 1", "45"), true), ("a cone that widens, steeper", Made, print("0 0 1", "40"), false)]),
         ("point", POINT, vec![("a tip that hangs", Made, print("0 0 1", "45"), false)]),
+        ("scissor-lift", "", vec![
+            ("the first pin turns in its hole", Moves, hinge(["Base", "Lower"], "0 0 16", "0 -1 16", ["-17", "25"], "0.15"), true),
+            ("it turns with more play than it has", Moves, hinge(["Base", "Lower"], "0 0 16", "0 -1 16", ["-17", "25"], "0.25"), false),
+            ("the arms go down through the base", Moves, hinge(["Base", "Lower"], "0 0 16", "0 -1 16", ["-17", "-40"], "0.15"), false),
+        ]),
+        ("drawer-box", "", vec![
+            ("the drawer runs in its slot", Moves, slide(["Case", "Drawer/Tray"], "0 30 0", "0.9"), true),
+            ("the drawer goes through the back", Moves, slide(["Case", "Drawer/Tray"], "0 32 0", "0.9"), false),
+        ]),
     ];
     let (mut wrong, mut count, mut slowest) = (0, 0, (0.0, String::new()));
     for (model, source, cases) in models {
-        let engine = Engine::new(256 << 20, None);
+        // Without a source of its own it is one of the app's examples.
+        let (engine, source) = if source.is_empty() { example(model).unwrap_or_else(|| panic!("{model} is not there")) } else { (Engine::new(256 << 20, None), source.to_owned()) };
         for (name, kind, region, holds) in cases.into_iter().filter(|(name, ..)| format!("{model} {name}").contains(&asked)) {
             let claim = Claim { name: name.to_owned(), kind, region };
             let start = Instant::now();
-            let checked = engine.check_claims(source.to_owned(), Vec::new(), vec![claim], false).unwrap_or_else(|e| panic!("{model}, {name}: {e:?}"));
+            let checked = engine.check_claims(source.clone(), Vec::new(), vec![claim], false).unwrap_or_else(|e| panic!("{model}, {name}: {e:?}"));
             let took = start.elapsed().as_secs_f64() * 1000.0;
             let is_right = match &checked[0].answer {
                 ClaimAnswer::Kept => holds,
@@ -247,7 +261,6 @@ fn main() {
             println!("{} {model}: {took:.0} ms, {pieces} looks. {}", if is_right { "ok   " } else { "WRONG" }, told.person.lines().next().unwrap_or_default());
         }
     }
-    own(&asked);
     println!("{} of {count} as expected, slowest {:.0} ms: {}", count - wrong, slowest.0, slowest.1);
     if wrong > 0 {
         std::process::exit(1);

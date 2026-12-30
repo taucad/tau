@@ -176,6 +176,7 @@ jobs:
         run: |
           cargo run --release --example promises
           cargo run --release --example triangles
+          cargo run --release --example doings
       # A true and a false claim with every step a formula can have. No false one may pass.
       - name: Refuse false claims
         working-directory: apps/rev-zero/core
@@ -184,6 +185,10 @@ jobs:
       - name: Refuse false claims about triangles
         working-directory: apps/rev-zero/core
         run: cargo run --release --example claims_solid
+      # A hinge, a slide, a way in, a tool, walls and printing: each true claim has a neighbour that is false.
+      - name: Refuse false claims about motion and making
+        working-directory: apps/rev-zero/core
+        run: cargo run --release --example claims_doing
       # Counts the solves that each change to a study takes, and compares what was put together with what is solved afresh.
       - name: Spare the solves that nothing asks for
         working-directory: apps/rev-zero/core

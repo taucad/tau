@@ -19,7 +19,7 @@ use tau_git_engine::{Error, Kind, Limits, ObjectId, ObjectId256, Sha1};
 use crate::engine::ProjectFile;
 use crate::shared::{read_manifest, read_values, values_path};
 use crate::protocol::{
-    FramedKind, LinkEntry, LinkHost, LinkRefusal, LinkStep, LinkWalk, folder_bytes, folder_letters, framed, link_parts, link_step, stays_inside,
+    FramedKind, LinkEntry, LinkHost, LinkRefusal, LinkStep, LinkWalk, StartKind, folder_bytes, folder_letters, framed, link_parts, link_step, start_kind, stays_inside,
     version_digits,
 };
 
@@ -339,12 +339,12 @@ impl Reading {
 
 /// Whether a model can start in the file.
 fn is_model(path: &str) -> bool {
-    path.ends_with(".ts") || is_plain_model(path)
+    start_kind(path.as_bytes()).is_some()
 }
 
 /// Whether the file can only be a model. A script can be anything.
 pub(crate) fn is_plain_model(path: &str) -> bool {
-    [".scad", ".field", ".usda", ".circuit.json"].iter().any(|ending| path.ends_with(ending))
+    start_kind(path.as_bytes()).is_some_and(|kind| kind != StartKind::Exact)
 }
 
 /// Whether a path in a project's folder is the app's or Tau's own. What is hidden is never part of a model, and only the

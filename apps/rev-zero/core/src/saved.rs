@@ -182,7 +182,7 @@ impl Saved {
                 finish: finish_in(r)?,
                 mode: mode_in(r)?,
                 // Only the project's own model is saved so.
-                is_beside: false,
+                beside: None,
                 source_start: r.option(Reader::u32)?,
                 source_end: r.option(Reader::u32)?,
             })

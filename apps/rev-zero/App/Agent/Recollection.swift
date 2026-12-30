@@ -42,24 +42,24 @@ nonisolated struct Recollection: Codable, Hashable, Sendable {
 }
 
 extension Recollection {
-    /// What a tool did, for whoever ran it. `began` is what the agent had done and seen before.
-    mutating func take(_ result: ToolResult, _ work: TurnWork, since began: TurnWork, in document: ModelDocument) {
+    /// What a tool did, for whoever ran it. `began` is what the agent had done and seen before, and `now` the view it works in.
+    mutating func take(_ result: ToolResult, _ work: TurnWork, since began: TurnWork, in now: ModelPage.Reading) {
         var names = work.own(since: began).flatMap(\.names)
         // It took its newest change back, which changed the same things again.
         if let last = began.own.last, !work.own.contains(where: { $0.version == last.version }) { names += last.names }
         for name in names {
             // Only while nobody else has changed it since it was the agent's.
-            let isOwn = document.versions[name] == work.seen?[name]
-            changed(name, to: isOwn ? document.stamp(of: name) : nil)
+            let isOwn = now.versions[name] == work.seen?[name]
+            changed(name, to: isOwn ? now.stamp(of: name) : nil)
         }
         if let new = result.measured { measured(new) }
     }
 
     /// For the agent whose it is, at the start of a turn. `nil` when there is nothing to tell.
-    func words(in document: ModelDocument) -> String? {
+    func words(in model: ModelPage.Reading) -> String? {
         func told(_ change: Change) -> String {
             let name = change.name.hasPrefix("=") ? "the value \(change.name.dropFirst())" : change.name
-            return switch leftSince(left: change.stamp, now: document.stamp(of: change.name)) {
+            return switch leftSince(left: change.stamp, now: model.stamp(of: change.name)) {
             case .asLeft: "\(name) (still as you left it)"
             case .changed: "\(name) (changed again since)"
             // A value that nobody sets any more is the one in the model's text.
@@ -69,7 +69,7 @@ extension Recollection {
         var lines: [String] = []
         if !changes.isEmpty { lines.append("You changed: \(changes.map(told).joined(separator: "; ")).") }
         if let measured {
-            let holds = stillMeasures(before: measured.before, after: measured.after, now: document.stamp)
+            let holds = stillMeasures(before: measured.before, after: measured.after, now: model.stamp)
             lines.append((holds ? "You measured this last, and the model is the same now:" : "You measured this last, but the model has changed since. Measure again before you rely on a number:") + "\n\(measured.text)")
         }
         guard !lines.isEmpty else { return nil }
@@ -77,12 +77,19 @@ extension Recollection {
     }
 }
 
-extension ModelDocument {
+extension ModelPage.Reading {
     /// The same for the same texts and values, also after the app was closed. A model that was changed and changed back is
     /// the same model.
     var stamp: UInt64 {
         var hash = SHA256()
-        for (name, text) in files.sorted(by: { $0.key < $1.key }) + project.overrides.sorted(by: { $0.key < $1.key }).map({ (key: "=\($0.key)", value: $0.value) }) {
+        var said = files.sorted { $0.key < $1.key }.map { ($0.key, $0.value) }
+        said += project.overrides.sorted { $0.key < $1.key }.map { ("=\($0.key)", $0.value) }
+        // What stands beside the first thing is measured with it.
+        for item in items {
+            said.append(("+\(item.item)", "\(item.model) \(item.place ?? [])"))
+            said += item.values.sorted { $0.name < $1.name }.map { ("+\(item.item)=\($0.name)", $0.literal) }
+        }
+        for (name, text) in said {
             // With its length, so that no two models run together into one.
             for part in [name, text] {
                 hash.update(data: Data("\(part.utf8.count) ".utf8))

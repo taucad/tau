@@ -20,7 +20,10 @@ struct RoomLayer: View {
             }
         }
         .ignoresSafeArea()
-        .onChange(of: document.id, initial: true) { (room.trial.desk, room.hand.desk) = (document.trial, document.trial) }
+        .onChange(of: document.id, initial: true) {
+            (room.trial.desk, room.hand.desk) = (document.trial, document.trial)
+            document.trial.roomHand = room.hand
+        }
         .onChange(of: document.scene?.id, initial: true) { show() }
         .onChange(of: document.selection) { show() }
         .onChange(of: document.parts) { show() }
@@ -78,6 +81,7 @@ private struct RoomTouch: UIViewRepresentable {
             recognizer.delegate = fingers
             view.addGestureRecognizer(recognizer)
         }
+        view.addGestureRecognizer(UIHoverGestureRecognizer(target: room.hand, action: #selector(ModelHand.hover(_:))))
         return view
     }
 

@@ -392,3 +392,14 @@ fn a_shut_lid_does_not_knock() {
     assert!(!(is_at_limit && has_left) || is_at_end);
     assert!(!touch_at_end(is_at_limit, false, 0));
 }
+
+/// A pull that somebody asks for in words is no harder than they said and no harder than a finger may pull there, and it is as
+/// hard as one of the two. What is no number, or no pull, pulls nothing.
+#[kani::proof]
+fn nobody_asks_for_more_than_a_finger_may() {
+    let (wanted, most): (f64, f64) = (kani::any(), kani::any());
+    match touch_asked(wanted, most) {
+        Some(given) => assert!(given > 0.0 && given.is_finite() && given <= wanted && given <= most && (given == wanted || given == most)),
+        None => assert!(!(wanted > 0.0 && most > 0.0 && (wanted.is_finite() || most.is_finite()))),
+    }
+}

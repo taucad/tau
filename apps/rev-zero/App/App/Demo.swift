@@ -420,6 +420,7 @@ enum Demo {
                 guard try await enterRoom(in: app) else { return }
                 return print("demo ready: room-house in the room: \(app.isInRoom)") // lint: allow read by CI
             }
+            if view == "room-worked" { return try await workInRoom(in: app) }
             if view.hasPrefix("room-tried") { return try await DemoTrial.inRoom(view, in: app) }
             if view == "room-beside" { return try await placeBeside(in: app) }
             if ["room-gliding", "room-glided"].contains(view), let example = Example.with(id: "bearing-block") {
@@ -1295,6 +1296,28 @@ enum Demo {
         await document.settled()
         try await pull(from: CGPoint(x: start.x - 48, y: start.y - 84))
         await document.settled()
+    }
+
+    /// The same in the room, by the same rule. The hand stays on it for the photograph, and the arm stands where it stood.
+    private static func workInRoom(in app: AppModel) async throws {
+        guard let example = Example.with(id: "robot-arm") else { return }
+        try await app.open(example)
+        await app.document?.settled()
+        guard try await enterRoom(in: app), let document = app.document, let room = RoomVisit.newest?.room else { return }
+        let hand = room.hand, foot = room.foot
+        let forearm = hand.places().filter { hand.control(at: $0) == "Elbow.position" }
+        guard !forearm.isEmpty else { return print("demo failed: found no forearm in the room") } // lint: allow read by CI
+        let start = forearm[forearm.count / 2]
+        hand.landed(at: start)
+        for _ in 0..<40 where hand.control == nil { try await Task.sleep(for: .milliseconds(25)) }
+        for step in 1...12 {
+            hand.moved(to: CGPoint(x: start.x - CGFloat(step) * 3, y: start.y - CGFloat(step) * 5), at: CACurrentMediaTime())
+            try await Task.sleep(for: .milliseconds(16))
+        }
+        await document.settled()
+        try await Task.sleep(for: .seconds(1))
+        print("room-worked: the elbow moved: \(document.project.overrides["Elbow.position"] != nil), it is held: \(hand.touch.stage == .held), and the arm stands where it stood: \(room.foot == foot)") // lint: allow read by CI
+        print("demo ready: room-worked") // lint: allow read by CI
     }
 
     /// What the assistant does when it is asked in the room to put a candlestick next to the dollhouse.

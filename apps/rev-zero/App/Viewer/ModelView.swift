@@ -175,6 +175,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
         didSet {
             trial?.wake = { [weak self] in self?.redraw() }
             hand.desk = trial
+            trial?.viewerHand = hand
         }
     }
     /// What an analysis found, when it is on the model.
@@ -658,6 +659,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
             recognizer.delegate = self
             addGestureRecognizer(recognizer)
         }
+        addGestureRecognizer(UIHoverGestureRecognizer(target: hand, action: #selector(ModelHand.hover(_:))))
     }
 
     private func turn(_ name: String, by angle: SIMD2<Float>) -> UIAccessibilityCustomAction {
@@ -742,6 +744,34 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
             wake()
             return true
         }
+    }
+
+    // MARK: A pointer above the model
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .cursorUpdate, .activeInKeyWindow, .inVisibleRect], owner: self))
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        // A button or a panel over the model is not the model.
+        guard let content = window?.contentView, content.hitTest(content.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow) === self
+        else { return hand.hoverEnded() }
+        hand.hovered(at: place(of: event))
+    }
+
+    override func mouseExited(with event: NSEvent) { hand.hoverEnded() }
+    override func cursorUpdate(with event: NSEvent) { pointed() }
+
+    /// An open hand over what can be taken, and a closed one while it is held.
+    private func pointed() {
+        let cursor: NSCursor = switch hand.touch.stage {
+        case .held: .closedHand
+        case .over, .down: hand.touch.canMove ? .openHand : .arrow
+        case .rest, .view: .arrow
+        }
+        if NSCursor.current != cursor { cursor.set() }
     }
 
     private func place(of event: NSEvent) -> CGPoint { convert(event.locationInWindow, from: nil) }
@@ -874,7 +904,12 @@ extension ModelCanvas: HandHolder {
         }
     }
 
-    func remarked() { compose() }
+    func remarked() {
+        compose()
+        #if os(macOS)
+        pointed()
+        #endif
+    }
 }
 
 #if os(iOS)

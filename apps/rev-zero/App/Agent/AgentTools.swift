@@ -112,7 +112,7 @@ enum AgentTool: String, CaseIterable {
         case .askModel: Self.askSummary
         case .history: "The steps of the open model and its ideas. An idea is a copy under a name of its own, in which you change what you like while the model it was started from stays as it is. Start one for each when the person wants several versions to compare or wants to try something, and otherwise change the model itself. What you do next lands in the idea you are in, which is also what the person sees, so say in your answer which one that is. Use an idea or put one away only when the person chose. `list` says what there is and changes nothing. To take back the last change, list the steps and go back to the one before it."
         case .undo: "Take back the last change to the model that you made yourself. It is refused when somebody has changed the same since."
-        case .show: "Take the person to a view: the model, its parameters, its parts, the conversation, the room (augmented reality), the list of their projects, the app's settings, the settings of the open project, its reports, or compare: the main model and every open idea side by side, where the person can keep one."
+        case .show: "Take the person to a view: the model, its parameters, its parts, the conversation, the room (augmented reality), the list of their projects, the app's settings, the settings of the open project, its reports, or compare: the main model and every open idea side by side, where the person can keep one. With `pull` it also turns physics on in the view of the model and pulls a part there for them, as they would with a finger, and says what moved: “pull the index flexor with 5 newtons”. Use try_model instead when only you need the numbers."
         case .setAppearance: "Make the app light, dark, or follow the phone."
         case .setChoices: "Change how the app works, only when the person asks for it: the kernel new models are made with, what models are designed for (in the open project, or in every new one when none is open), the model that answers from their next request on and how hard it thinks (in the open project, or in every project when none is open), and whether the viewer draws lines on the model's edges and a grid under it."
         case .setInstructions: "Write down what the person wants you to keep in mind from now on, only when they ask you to remember something or to always do it. It replaces the instructions for that place, which you have been given if there are any, so repeat what should stay. An empty text clears them."
@@ -215,6 +215,7 @@ enum AgentTool: String, CaseIterable {
             return object([
                 "view": ["type": "string", "enum": views],
                 "part": ["type": "string", "description": "With the view of the model: a part from the list of parts, to show it alone and as large as fits. Leave out for the whole model."],
+                "pull": Self.pullInput,
             ], required: ["view"])
         case .setAppearance:
             let choices = JSONValue.array(Appearance.allCases.map { .string($0.rawValue) })
@@ -401,6 +402,7 @@ extension AppModel {
             if destination == .model, let document {
                 await document.settled()
                 let part = input["part"]?.string ?? ""
+                if let pull = input["pull"], pull != .null { return await pullPart(pull, of: document, work: work) }
                 guard document.showAlone(partTitled: part) else {
                     return .failure("There is no part “\(part)” to show alone. There are: \(document.listedTitles.joined(separator: ", ")).")
                 }

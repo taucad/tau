@@ -28,6 +28,15 @@ nonisolated struct TrialHand: Sendable {
     var target: SIMD3<Float>
 }
 
+/// A pull that was asked for in words. It is even, and goes one way.
+nonisolated struct TrialPress: Sendable {
+    var part: Int
+    /// Where it takes hold, in the part's own millimetres.
+    var point: SIMD3<Float>
+    var towards: AttemptSide
+    var newtons: Double
+}
+
 /// What the parts can do, known before the first frame.
 nonisolated struct TrialReading: Sendable {
     /// For each part, whether a finger can move it.
@@ -42,6 +51,10 @@ nonisolated protocol TrialSource: Sendable {
     func next() async throws -> TrialFrame
     /// Pull with this hand from now on, or let go.
     func hold(_ hand: TrialHand?) async
+    /// Pull like this until told to let go.
+    func press(_ press: TrialPress) async
+    /// What has come of that so far, in words.
+    func pressed() async -> String?
     /// What the scene has to be told to look like this frame.
     func kept(in frame: TrialFrame) async -> TrialKept
 }

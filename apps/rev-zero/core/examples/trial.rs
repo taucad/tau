@@ -4,13 +4,14 @@
 //! [runs=<count>]`
 //!
 //! `twice=<x>,<y>,<z>` sets a second one down that far from the first, in millimetres.
+//! `press=<part>:<newtons>:<side>` pulls evenly for two seconds, as somebody asks for it in words, and prints the answer.
 //! `pull` moves a finger that far, in millimetres, over the first second and lets go after the second.
 
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::Instant;
 
-use rev_zero_core::{Engine, ParameterOverride, ProjectFile, SceneTrait, SceneValue, TrialRun, TrialThing};
+use rev_zero_core::{AttemptSide, Engine, ParameterOverride, ProjectFile, SceneTrait, SceneValue, TrialRun, TrialThing};
 
 type Error = Box<dyn std::error::Error>;
 
@@ -41,10 +42,22 @@ fn main() -> Result<(), Error> {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let [folder, entry, set @ ..] = &arguments[..] else { return Err("name a folder and the file to start with".into()) };
     let (mut values, mut pull, mut runs) = (Vec::new(), None, 1);
-    let mut twice = None;
+    let (mut twice, mut press) = (None, None);
     for (name, value) in set.iter().filter_map(|word| word.split_once('=')) {
         match name {
             "pull" => pull = value.split_once(':'),
+            "press" => {
+                let [name, newtons, side] = value.split(':').collect::<Vec<_>>()[..] else { return Err("press=<part>:<newtons>:<side>".into()) };
+                let side = match side {
+                    "left" => AttemptSide::Left,
+                    "right" => AttemptSide::Right,
+                    "front" => AttemptSide::Front,
+                    "behind" => AttemptSide::Behind,
+                    "down" => AttemptSide::Down,
+                    _ => AttemptSide::Up,
+                };
+                press = Some((name, newtons.parse::<f64>()?, side));
+            }
             "twice" => twice = Some(value.split(',').map(str::parse).collect::<Result<Vec<f64>, _>>()?),
             "runs" => runs = value.parse()?,
             _ => values.push(ParameterOverride { name: name.to_owned(), literal: value.to_owned() }),
@@ -95,6 +108,15 @@ fn main() -> Result<(), Error> {
                     let to = at.iter().zip(by).map(|(at, by)| f64::from(*at) + by * time.min(1.0)).collect();
                     trial.hold(*part as u32, vec![0.0; 3], to);
                 } else {
+                    trial.let_go();
+                }
+            }
+            if let Some((name, newtons, side)) = press {
+                if frames == 0 {
+                    let part = build.instances.iter().position(|one| one.name.as_deref().is_some_and(|own| own.contains(name)));
+                    trial.press(part.ok_or("no such part")? as u32, vec![0.0; 3], side, newtons);
+                } else if frames == 120 {
+                    println!("{}", trial.pressed().unwrap_or_default());
                     trial.let_go();
                 }
             }

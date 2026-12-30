@@ -2,6 +2,7 @@
 //!
 //! What may happen when is decided by [`crate::protocol::trial`]. This does the work of one run and ends with it.
 
+mod asked;
 mod attempt;
 mod bends;
 mod halves;
@@ -150,6 +151,8 @@ struct Run {
     /// What the finger has of something soft: the part, the point of it, and where that is in the solver.
     pinch: Option<(usize, [f64; 3], Grip)>,
     tug: Option<Tug>,
+    /// A pull that was asked for in words, while it lasts.
+    asked: Option<asked::Asked>,
     /// When something last went anywhere, in the run's own time.
     moved: f64,
     /// Something has gone as far from its start as people see.
@@ -233,6 +236,8 @@ struct Tug {
 struct Moving {
     /// What the solver counts it as.
     index: usize,
+    /// What people call it.
+    name: String,
     start: Pose,
     /// Where it was when it last went anywhere.
     rested: Pose,
@@ -664,7 +669,7 @@ impl TrialRun {
         }
         let bodies = world.bodies.iter().zip(strengths(world)).map(|(body, most)| {
             let index = *known.get(body.name.as_str()).ok_or_else(|| wrong(format!("“{}” is lost to the solver", body.name)))?;
-            Ok(Moving { index, start: body.place, rested: body.place, most })
+            Ok(Moving { index, name: attempt::words(body.name.rsplit('/').next().unwrap_or_default()), start: body.place, rested: body.place, most })
         });
         let bodies = bodies.collect::<Result<Vec<_>, EngineError>>()?;
         let can_move = can_move(world);
@@ -687,7 +692,7 @@ impl TrialRun {
         });
         let softs = softs.collect::<Result<Vec<_>, EngineError>>()?;
         let breaks = world.ties.iter().enumerate().filter_map(|(tie, one)| Some(Weak { tie, bears: one.breaks?, holds: true })).collect();
-        let run = Run { simulation, frame: Frame::default(), parts, cords, softs, leads, breaks, things, bodies, most: None, pinch: None, tug: None, moved: 0.0, has_moved: false };
+        let run = Run { simulation, frame: Frame::default(), parts, cords, softs, leads, breaks, things, bodies, most: None, pinch: None, tug: None, asked: None, moved: 0.0, has_moved: false };
         Ok(Self { loose, skins: Mutex::default(), run: Mutex::new(run) })
     }
 
@@ -831,7 +836,7 @@ impl Run {
             self.simulation.pull(tug.lead.pull, 0.0);
         }
         self.simulation.hold(None);
-        (self.most, self.pinch) = (None, None);
+        (self.most, self.pinch, self.asked) = (None, None, None);
     }
 
     /// The frame that was on the screen, which can be a little older than the solver's last.

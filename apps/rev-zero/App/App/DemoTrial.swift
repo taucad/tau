@@ -117,8 +117,8 @@ enum DemoTrial {
         _ = await app.go(to: .model)
         var work = TurnWork(base: document.revision)
         let phone: JSONValue = ["real_thing": "phone-6-1", "turned": [70, 0, 0], "at": [0, -23, 7]]
-        func call(_ what: String, _ input: JSONValue) async throws {
-            let result = await app.run(ToolCall(id: "demo", name: AgentTool.tryModel.rawValue, input: input), work: &work, in: app.agent)
+        func call(_ what: String, _ input: JSONValue, tool: AgentTool = .tryModel) async throws {
+            let result = await app.run(ToolCall(id: "demo", name: tool.rawValue, input: input), work: &work, in: app.agent)
             for (number, line) in result.text.split(separator: "\n").enumerated() {
                 print(number == 0 ? "asked: \(what): \(result.failed ? "failed, " : "")\(line)" : "asked:   \(line)") // lint: allow read by CI
             }
@@ -140,6 +140,9 @@ enum DemoTrial {
         _ = await app.go(to: .model)
         work = TurnWork(base: app.document?.revision ?? 0)
         try await call("tendons", ["kind": "stand", "expecting": "The forearm stays."])
+        // The same as with a finger, and in sight of the person.
+        try await call("shown", ["view": "model", "pull": ["part": "Brachialis", "newtons": 20]], tool: .show)
+        print("asked: after the pull nothing is held: \(app.document?.trial.state.isHeld == false), and physics is on: \(app.document?.trial.isOn == true)") // lint: allow read by CI
         // A soft part has a finer mesh in the picture than in the drawing.
         guard let sponge = Example.with(id: "pressed-sponge") else { throw AppError.noExample }
         try await app.open(sponge)

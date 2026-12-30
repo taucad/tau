@@ -2,6 +2,9 @@ import Foundation
 import QuartzCore
 import RevZeroCore
 import simd
+#if os(iOS)
+import UIKit
+#endif
 
 /// How a model is seen just now, in its own millimetres.
 struct Outlook {
@@ -51,7 +54,7 @@ protocol HandHolder: AnyObject {
 
 /// A finger on a model, the same in the viewer and in the room: it finds what the finger is on, tells the core's rule
 /// (`touch.rs`, by way of `TrialDesk`) and does with the part what the rule says. Whoever shows the model draws the marks.
-final class ModelHand {
+final class ModelHand: NSObject {
     weak var holder: (any HandHolder)?
     /// The one that keeps the rule, and physics with it. Without it nothing can be moved.
     weak var desk: TrialDesk?
@@ -78,6 +81,8 @@ final class ModelHand {
     /// Where a pointer is, until somebody has looked what is under it.
     private var hovering: CGPoint?
     private var looking: Task<Void, Never>?
+    /// The part is pulled because somebody asked for it in words, and no finger is on it.
+    private var asked: TrialPress?
 
     /// What a finger is on, and where it has it.
     private struct Landing {
@@ -120,6 +125,8 @@ final class ModelHand {
     /// A finger or the main button lands. `radius` is how wide the screen says a finger is, 0 for a pointer.
     func landed(at point: CGPoint, radius: CGFloat = 0) {
         forget()
+        // Somebody's own finger goes first.
+        letGo()
         (start, isJoined, isTurning, landing) = (point, false, false, nil)
         let found = find(at: point, radius: radius)
         if found.pick.canMove, let spot = found.spot { landing = land(on: Int(found.pick.part), spot: spot, at: point) }
@@ -202,8 +209,18 @@ final class ModelHand {
     /// It is above the model no more.
     func hoverEnded() {
         forget()
-        touched(.left)
+        if touch.stage == .over { touched(.left) }
     }
+
+    #if os(iOS)
+    /// A pointer on an iPad, or a pencil that is held close to the glass.
+    @objc func hover(_ recognizer: UIHoverGestureRecognizer) {
+        switch recognizer.state {
+        case .began, .changed: hovered(at: recognizer.location(in: recognizer.view))
+        default: hoverEnded()
+        }
+    }
+    #endif
 
     private func forget() {
         looking?.cancel()
@@ -230,7 +247,7 @@ final class ModelHand {
     private func begin() {
         guard var landing, let outlook = holder?.outlook, let at = place(of: landing) else { return }
         landing.depth = dot(at - outlook.eye, outlook.forward)
-        if let seen = outlook.place(of: at) { landing.slip = CGVector(dx: landing.start.x - seen.x, dy: landing.start.y - seen.y) }
+        if asked == nil, let seen = outlook.place(of: at) { landing.slip = CGVector(dx: landing.start.x - seen.x, dy: landing.start.y - seen.y) }
         self.landing = landing
         if !touch.physics, let handle = holder?.scene?.handle(of: landing.part) { grasp = Grasp(handle, at: at) }
         follow()
@@ -254,6 +271,15 @@ final class ModelHand {
     func follow() {
         guard let landing, touch.stage == .held, let holder, let outlook = holder.outlook else { return }
         var value: String?
+        if let asked {
+            // The chip goes along with the part, and the line shows which way it is pulled.
+            guard let at = place(of: landing, isDrawn: true), let ring = outlook.place(of: at) else { return }
+            let side = sideWay(side: asked.towards), long = Float(70 / max(outlook.scale, 0.001))
+            let way = side.count == 3 ? SIMD3(Float(side[0]), Float(side[1]), Float(side[2])) * long : .zero
+            (self.landing?.finger, self.landing?.slip) = (outlook.place(of: at + way) ?? ring, .zero)
+            desk?.show(TrialDesk.Grip(finger: ring, name: holder.scene?.title(of: landing.part), top: holder.top))
+            return holder.redraw()
+        }
         if touch.physics {
             let way = outlook.way(landing.goal), along = dot(way, outlook.forward)
             guard along > 0.01 else { return }
@@ -272,6 +298,59 @@ final class ModelHand {
         }
         desk?.show(TrialDesk.Grip(finger: landing.finger, name: holder.scene?.title(of: landing.part), value: value, top: holder.top))
         holder.redraw()
+    }
+
+    // MARK: - Asked for in words
+
+    /// Physics is on, and the picture shows it.
+    var isTried: Bool { desk?.pulls == true && holder?.tried != nil }
+
+    /// The parts that can be pulled now, by what people call them.
+    var pulledParts: [(part: Int, title: String)] {
+        guard isTried, let scene = holder?.scene else { return [] }
+        let canMove = movable()
+        return scene.build.instances.indices.filter { canMove($0) }.compactMap { part in scene.title(of: part).map { (part, $0) } }
+    }
+
+    /// Pull a part for a while, as a finger would, in sight of the person, and say what came of it. `nil` when somebody's own
+    /// finger is on the model or took over, or when physics ended.
+    func press(_ part: Int, towards: AttemptSide, newtons: Double, for time: Duration) async -> String? {
+        guard asked == nil, let holder, let scene = holder.scene, scene.build.instances.indices.contains(part), let desk else { return nil }
+        guard let mesh = holder.tried?.shapes[part] ?? scene.meshes[scene.build.instances[part].meshKey] else { return nil }
+        forget()
+        // By a point of its surface near its middle.
+        let corner = mesh.corner(nextTo: (mesh.low + mesh.high) / 2)
+        let own = corner.flatMap(mesh.point) ?? (mesh.low + mesh.high) / 2
+        landing = Landing(part: part, start: .zero, finger: .zero, own: own, corner: holder.tried?.shapes[part] == nil ? nil : corner)
+        let press = TrialPress(part: part, point: own, towards: towards, newtons: newtons)
+        asked = press
+        guard desk.take(part, act: { [weak self] in self?.carry($0) }) else {
+            (asked, landing) = (nil, nil)
+            return nil
+        }
+        desk.press(press)
+        remark()
+        let end = ContinuousClock.now + time
+        while ContinuousClock.now < end, !Task.isCancelled {
+            do { try await Task.sleep(for: .milliseconds(33)) } catch { break }
+            guard asked != nil, touch.stage == .held else {
+                letGo()
+                return nil
+            }
+            follow()
+        }
+        let words = await desk.pressed()
+        letGo()
+        return words
+    }
+
+    /// End a pull that was asked for.
+    private func letGo() {
+        guard asked != nil else { return }
+        asked = nil
+        desk?.leave()
+        landing = nil
+        remark()
     }
 
     // MARK: - What it is on

@@ -123,8 +123,7 @@ struct HandWords: View {
     }
 
     private static func words(of grip: TrialDesk.Grip) -> String? {
-        let value = grip.value ?? grip.force.map { "\($0.formatted(.number.precision(.significantDigits(2)))) N" }
-        let words = [grip.name, value].compactMap(\.self)
+        let words = [grip.name, grip.amount].compactMap(\.self)
         return words.isEmpty ? nil : words.joined(separator: " · ")
     }
 }

@@ -43,6 +43,9 @@ final class TrialDesk {
         var force: Double?
         /// Where the top row ends, in the points of the view.
         var top: CGFloat
+
+        /// The value or the force, as people read it.
+        var amount: String? { value ?? force.map { "\($0.formatted(.number.precision(.significantDigits(2)))) N" } }
     }
 
     /// What the scene had when the trial began. Keep is refused once it has something else.
@@ -58,6 +61,11 @@ final class TrialDesk {
     }
 
     @ObservationIgnored weak var document: ModelDocument?
+    /// The hands on the model, in the viewer and in the room while that is open.
+    @ObservationIgnored weak var viewerHand: ModelHand?
+    @ObservationIgnored weak var roomHand: ModelHand?
+    /// The one that is seen.
+    var seenHand: ModelHand? { roomHand ?? viewerHand }
     /// The viewer sleeps while nothing moves.
     @ObservationIgnored var wake: () -> Void = {}
     /// Whoever has the finger, the viewer or the room, does what the rule says. The last that a finger landed on.
@@ -118,21 +126,93 @@ final class TrialDesk {
         fading?.cancel()
         var grip = grip
         if touch.physics { grip.force = self.grip?.force }
-        if grip != self.grip { self.grip = grip }
+        let last = self.grip
+        if grip != last { self.grip = grip }
+        speak(grip, hasGone: last?.finger != grip.finger)
     }
 
     /// Where the finger pulls to.
     func pull(_ hand: TrialHand) {
         guard state.isHeld else { return }
-        tell(hand)
+        tell { await $0.hold(hand) }
+    }
+
+    /// No finger is on the part that is held: it was asked for in words. Nothing is felt then.
+    private(set) var isAsked = false
+
+    /// Pull evenly, as it was asked for in words. The hand that marks it has the part already.
+    func press(_ press: TrialPress) {
+        guard state.isHeld else { return }
+        tell { await $0.press(press) }
+    }
+
+    /// What has come of that, in words.
+    func pressed() async -> String? {
+        await holding?.value
+        return await source?.pressed()
+    }
+
+    /// Take a part as a finger does that rests on it. False when somebody's finger is on the model.
+    func take(_ part: Int, act: @escaping (TouchAct) -> Void) -> Bool {
+        guard pulls, touch.stage == .rest || touch.stage == .over else { return false }
+        isAsked = true
+        landed(on: TouchPick(isOn: true, part: UInt32(part), canMove: true), act: act)
+        touched(.rested(touch: touch.touch))
+        guard touch.stage == .held else {
+            leave()
+            return false
+        }
+        return true
+    }
+
+    /// Let go of what was taken like that.
+    func leave() {
+        touched(.lifted)
+        touched(.cleared)
+        isAsked = false
     }
 
     private func feel(_ feel: TouchFeel) {
+        guard !isAsked else { return }
+        speak(feel)
         switch feel {
         case .none: break
         case .took: Host.feel(.held)
         case .end: Host.feel(.limit)
         case .set: Host.feel(.set)
+        }
+    }
+
+    // MARK: - VoiceOver
+
+    /// It has not been said yet what is in the hand.
+    @ObservationIgnored private var isNew = false
+    @ObservationIgnored private var saying: Task<Void, Never>?
+
+    /// What is felt, for somebody who hears the app.
+    private func speak(_ feel: TouchFeel) {
+        switch feel {
+        case .none: break
+        case .took: isNew = true
+        case .end: Host.say("As far as it goes")
+        case .set: if let value = grip?.amount { Host.say(value) }
+        }
+    }
+
+    /// What was taken, and how it stands once the finger rests.
+    private func speak(_ grip: Grip, hasGone: Bool) {
+        guard !isAsked else { return }
+        if isNew {
+            isNew = false
+            Host.say(grip.name.map { "Holding \($0)" } ?? "Holding a part")
+        } else if !hasGone {
+            return
+        }
+        saying?.cancel()
+        saying = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
+            guard let self, touch.stage == .held, let amount = self.grip?.amount else { return }
+            Host.say(amount)
         }
     }
 
@@ -148,11 +228,12 @@ final class TrialDesk {
             }
         case .take:
             resting?.cancel()
+            guard !isAsked else { break }
             if step.hand.touch.physics { hasPulled = true }
             Self.hasHeld = true
             if teaches { teaches = false }
         case .release:
-            tell(nil)
+            tell { await $0.hold(nil) }
             fade(after: step.feel == .set ? .seconds(1) : .zero)
         case .turn:
             resting?.cancel()
@@ -338,11 +419,11 @@ final class TrialDesk {
     }
 
     /// In the order of the finger's moves.
-    private func tell(_ hand: TrialHand?) {
+    private func tell(_ what: @escaping @Sendable (any TrialSource) async -> Void) {
         guard let source else { return }
         holding = Task { [before = holding] in
             await before?.value
-            await source.hold(hand)
+            await what(source)
         }
     }
 

@@ -307,6 +307,13 @@ pub fn touch_at_most(force: f32, most: f32, was: bool) -> bool {
     if was { force >= most * 0.9 } else { force >= most * 0.98 }
 }
 
+/// How hard a part is pulled when somebody asks for it in words, in newtons: as hard as they said, and never harder than a
+/// finger may pull it. `None` when that is no pull at all.
+pub fn touch_asked(wanted: f64, most: f64) -> Option<f64> {
+    let given = if wanted <= most { wanted } else { most };
+    (wanted > 0.0 && most > 0.0 && given.is_finite()).then_some(given)
+}
+
 /// How a part lights up while it answers and nobody has it yet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(not(kani), derive(uniffi::Enum))]

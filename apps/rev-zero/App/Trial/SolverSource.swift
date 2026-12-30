@@ -45,9 +45,16 @@ actor SolverSource: TrialSource {
 
     func hold(_ hand: TrialHand?) async {
         guard let hand else { run?.letGo(); return }
-        func numbers(_ point: SIMD3<Float>) -> [Double] { [Double(point.x), Double(point.y), Double(point.z)] }
-        run?.hold(part: UInt32(hand.part), point: numbers(hand.point), target: numbers(hand.target))
+        run?.hold(part: UInt32(hand.part), point: Self.numbers(hand.point), target: Self.numbers(hand.target))
     }
+
+    func press(_ press: TrialPress) async {
+        run?.press(part: UInt32(press.part), point: Self.numbers(press.point), towards: press.towards, newtons: press.newtons)
+    }
+
+    func pressed() async -> String? { run?.pressed() }
+
+    private static func numbers(_ point: SIMD3<Float>) -> [Double] { [Double(point.x), Double(point.y), Double(point.z)] }
 
     func kept(in frame: TrialFrame) async -> TrialKept {
         run?.kept(places: frame.places.withUnsafeBytes { Data($0) }) ?? TrialKept(changes: [], broken: [], bent: [])

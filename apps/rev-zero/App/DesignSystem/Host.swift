@@ -160,6 +160,9 @@ enum Host {
         #endif
     }
 
+    /// Says something to somebody who hears the app. Nobody else is told.
+    static func say(_ words: String) { AccessibilityNotification.Announcement(words).post() }
+
     /// What is felt under the finger.
     enum Touch { case held, limit, set }
     static func feel(_ touch: Touch) {

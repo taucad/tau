@@ -356,6 +356,11 @@ said() {
       grep '^room-tried: ' "$log" || true
       grep -Eq '^room-tried: [1-9][0-9]* parts are bent$' "$log" && grep -Fxq 'room-tried: after Stop none is' "$log"
       ;;
+    # A finger works a joint in the room as it does in the viewer.
+    room-worked)
+      grep '^room-worked: ' "$log" || true
+      grep -Fxq 'room-worked: the elbow moved: true, it is held: true, and the arm stands where it stood: true' "$log"
+      ;;
     # A phone falls onto its stand on the table, and a finger lifts it off.
     room-tried*)
       grep '^room-tried: ' "$log" || true
@@ -463,6 +468,8 @@ said() {
         && grep -Eq '^asked: pulled: IT GOES at [0-9.]+ N on “Phone, 6\.1 inch”, up\.' "$log" \
         && grep -q '^asked: a wrong name: failed, .*Nothing that moves by itself is called' "$log" \
         && grep -q '^asked: tendons: IT DOES NOT STAY when it is let go: ' "$log" \
+        && grep -q '^asked: shown: “Brachialis” was pulled for 2 s and let go, and the person saw it\. It was pulled with ' "$log" \
+        && grep -Fxq 'asked: after the pull nothing is held: true, and physics is on: true' "$log" \
         && grep -Eq '^asked: +SOFT PARTS bend' "$log"
       ;;
     # The value under a finger is the one of the result, another model has none of its colours, and nothing is left behind.
@@ -889,7 +896,7 @@ if wants room; then
   stands 'pinched with the size locked' "$((east + 10)) $((up - 20)) $south" 100
   stands 'hardly pinched' "$((east + 10)) $((up - 20)) $south" 100
   stands pinched "$((east + 10)) $((up - 20)) $south" 200
-  views light room room-bright room-entering room-left room-parameters room-parts room-house room-beside room-tried room-tried-pulled room-tried-tendons room-gliding room-glided
+  views light room room-bright room-entering room-left room-parameters room-parts room-house room-beside room-tried room-tried-pulled room-tried-tendons room-worked room-gliding room-glided
   # Stopped first: a simulator that shuts down takes the graphics away while RealityKit draws, then kills the app for
   # not answering and writes that down as a crash.
   xcrun simctl terminate "$device" "$bundle" || true

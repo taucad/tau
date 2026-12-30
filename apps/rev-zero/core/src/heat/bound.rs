@@ -5,11 +5,17 @@
 //! node as the answer still owes there, then the true temperature lies within `high` of it. `specs/heat/Warm.lean`
 //! proves that; the sums here are rounded to the bad side.
 //!
+//! A material that conducts better one way than another passes some heat the wrong way. Then the bound is worked out for a
+//! part of the same shape whose material conducts alike and nowhere better, and `specs/heat/Weaker.lean` proves what it says
+//! of the real one.
+//!
 //! Nothing here decides: whether there is a bound at all, and that it never shrinks, is in [`rules`].
 
 use std::sync::Arc;
 
 use crate::analysis::{Answer, Case, Prepared, Problem, Ready, Refusal, Values};
+
+use crate::study::conducts_at_least;
 
 use super::{Work, rules};
 
@@ -26,6 +32,16 @@ pub struct Bound {
     /// What `high` surely gives off at each node, in W.
     gives: Vec<f64>,
     /// The largest number that a node's sum can have in it, for a temperature of 1.
+    size: Vec<f64>,
+    /// The part that is asked about, when all of the above is about a weaker one.
+    real: Option<Real>,
+}
+
+/// A part whose material conducts better one way than another.
+struct Real {
+    prepared: Arc<Prepared>,
+    runner: Box<dyn Ready>,
+    /// As in [`Bound`].
     size: Vec<f64>,
 }
 
@@ -49,14 +65,45 @@ pub fn bound(problem: &Problem, work: Work) -> Result<Option<Bound>, Refusal> {
     let high = absorbs(&prepared, runner.as_mut(), vec![1.0; nodes.len()], 1e-3, work)?;
     let gives = surely(&prepared, &high, &size);
     let is_sound = high.iter().zip(&gives).all(|(high, gives)| rules::can_bound(*high, *gives));
-    Ok(is_sound.then_some(Bound { prepared, runner, high, gives, size }))
+    Ok(is_sound.then_some(Bound { prepared, runner, high, gives, size, real: None }))
+}
+
+/// The same for a part at rest of any material. Over time it does not hold: there an error may grow for a moment when a
+/// material conducts better one way than another. It takes twice the memory for such a part.
+pub fn bound_at_rest(problem: &Problem, work: Work) -> Result<Option<Bound>, Refusal> {
+    if problem.material.iter().all(is_even) {
+        return bound(problem, work);
+    }
+    let least = |values: &Values| match values {
+        Values::Flux(law) => conducts_at_least(law).map(Values::conducting),
+        Values::Solid(_) => None,
+    };
+    let Some(material) = problem.material.iter().map(least).collect::<Option<Vec<_>>>() else { return Ok(None) };
+    let Some(weaker) = bound(&Problem { material, ..problem.clone() }, work)? else { return Ok(None) };
+    let nodes = problem.nodes();
+    let pull = problem.films_on(&nodes)?.0;
+    // No entry of a cube's matrix is larger than the largest on its diagonal, which is a third of the sum of the law's own
+    // diagonal at most, and a row has 8.
+    let through = super::lumped(problem, &nodes, |i| match &problem.material[super::region(problem, i)] {
+        Values::Flux(law) => (law[0][0] + law[1][1] + law[2][2]) * 8.0 / 3.0,
+        Values::Solid(_) => f64::INFINITY,
+    })?;
+    let across = 8.0 / problem.grid.side.powi(2);
+    let size = through.iter().zip(&pull).map(|(t, p)| t * across + p).collect();
+    let (prepared, plan) = Prepared::new(problem)?;
+    let runner = work.runner.ready(plan)?;
+    Ok(Some(Bound { real: Some(Real { prepared, runner, size }), ..weaker }))
 }
 
 impl Bound {
     /// Where the temperature comes to rest when this acts on each node: loads, and films by their pull times `toward`.
     pub fn steady(&mut self, acts: Vec<f64>, from: Option<&Answer>, work: Work) -> Result<Answer, Refusal> {
         let given = vec![0.0; acts.len()];
-        self.prepared.begin_case(Case { acts, given }, from, work.good, work.stop)?.run(self.runner.as_mut())
+        let (prepared, runner) = match &mut self.real {
+            Some(real) => (&real.prepared, &mut real.runner),
+            None => (&self.prepared, &mut self.runner),
+        };
+        prepared.begin_case(Case { acts, given }, from, work.good, work.stop)?.run(runner.as_mut())
     }
 
     /// How many kelvin each node of `answer` can be off. `acts` is what it is the answer to, as in [`Bound::steady`].
@@ -68,9 +115,10 @@ impl Bound {
             return Err(Refusal::Unusable("an answer to another question"));
         }
         let most = largest(&answer.field);
-        let acting = self.prepared.acting(&answer.field);
+        let (prepared, size) = self.real.as_ref().map_or((&self.prepared, &self.size), |real| (&real.prepared, &real.size));
+        let acting = prepared.acting(&answer.field);
         let owes: Vec<f64> = (0..acting.len())
-            .map(|i| (acts[i] - acting[i]).abs() + ROUNDING * (self.size[i] * most + acts[i].abs()))
+            .map(|i| (acts[i] - acting[i]).abs() + ROUNDING * (size[i] * most + acts[i].abs()))
             .collect();
         if !owes.iter().all(|o| o.is_finite()) {
             return Ok(vec![f64::INFINITY; owes.len()]);
@@ -82,7 +130,14 @@ impl Bound {
         for i in 0..owes.len() {
             lacks = rules::lacks(lacks, (owes[i] - gives[i]) / self.gives[i], self.gives[i]);
         }
-        Ok(guess.iter().zip(&self.high).map(|(g, h)| (g + lacks * h) * (1.0 + 1e-12)).collect())
+        let enough: Vec<f64> = guess.iter().zip(&self.high).map(|(g, h)| (g + lacks * h) * (1.0 + 1e-12)).collect();
+        if self.real.is_none() {
+            return Ok(enough);
+        }
+        // `off_weaker` in the proofs. A sum over a million nodes loses less than what is added here.
+        let costs = enough.iter().zip(&owes).map(|(enough, owes)| enough * owes).sum::<f64>() * (1.0 + 1e-9);
+        let least = self.gives.iter().copied().fold(f64::INFINITY, f64::min);
+        Ok(self.high.iter().map(|high| (high / least * costs).sqrt() * (1.0 + 1e-12)).collect())
     }
 }
 

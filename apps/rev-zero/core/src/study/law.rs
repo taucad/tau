@@ -46,13 +46,22 @@ pub(super) fn checked_law(kind: StudyKind, law: &[f64]) -> Result<(), String> {
             }
         }
     }
-    let least = RBig::try_from(LEAST).map_err(|_| String::new())?;
+    if costs(size, left) {
+        Ok(())
+    } else {
+        Err("“law” gives energy from nothing, or costs none, for some direction. Every direction has to cost some.".into())
+    }
+}
+
+/// Whether a matrix that is its own mirror image costs some in every direction.
+fn costs(size: usize, mut left: Vec<RBig>) -> bool {
+    let Ok(least) = RBig::try_from(LEAST) else { return false };
+    let whole: Vec<RBig> = (0..size).map(|i| left[i * size + i].clone()).collect();
     for last in (0..size).rev() {
         let corner = left[last * size + last].clone();
         // `least` makes it a little stricter than the proof needs. What is above that share of the diagonal is above 0.
-        let whole = RBig::try_from(law[last * size + last]).map_err(|_| String::new())?;
-        if whole <= RBig::ZERO || corner <= &whole * &least {
-            return Err("“law” gives energy from nothing, or costs none, for some direction. Every direction has to cost some.".into());
+        if whole[last] <= RBig::ZERO || corner <= &whole[last] * &least {
+            return false;
         }
         for i in 0..last {
             for j in 0..last {
@@ -61,7 +70,24 @@ pub(super) fn checked_law(kind: StudyKind, law: &[f64]) -> Result<(), String> {
             }
         }
     }
-    Ok(())
+    true
+}
+
+/// A number that a slope costs at least, in whichever direction, times its square: a material that conducts like this alike in
+/// all directions conducts nowhere better than `law`. At least 0.7 of the largest such number. `None` for a law that is not its
+/// own mirror image or costs nothing in some direction.
+pub(crate) fn conducts_at_least(law: &[[f64; 3]; 3]) -> Option<f64> {
+    if (0..3).any(|i| (0..i).any(|j| law[i][j] != law[j][i])) {
+        return None;
+    }
+    let exact: Vec<RBig> = law.iter().flatten().map(|v| RBig::try_from(*v).ok()).collect::<Option<_>>()?;
+    let holds = |least: &f64| {
+        let Ok(less) = RBig::try_from(*least) else { return false };
+        *least > 0.0 && costs(3, exact.iter().enumerate().map(|(at, v)| if at % 4 == 0 { v - &less } else { v.clone() }).collect())
+    };
+    // No direction costs less than the least on the diagonal does, and that one is tried a little below, too.
+    let most = law[0][0].min(law[1][1]).min(law[2][2]);
+    std::iter::successors(Some(most * 0.999), |least| Some(least * 0.7)).take(40).find(holds)
 }
 
 /// A slope's law of the study's own, for the engine. `None` when the table says it.

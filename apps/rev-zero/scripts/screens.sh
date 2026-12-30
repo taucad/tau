@@ -581,10 +581,10 @@ if wants text; then prefix=large-text- views light pictures threads-looks; fi
 if wants phone; then views light preview-list preview-landed tapped list-tapped turning leaving; fi
 if wants dark; then views dark analysis analysis-cut analysis-heat analysis-results analysis-live; fi
 if wants dark; then views dark preview-list preview-landed list-tapped turning; fi
-# The steps of a model and its ideas.
 # Every check of a model, and the signs in its list of parts.
 if wants phone; then views light checks checks-part checks-test checks-held checks-parts checks-ran checks-shown checks-shared checks-none; fi
 if wants dark; then views dark checks checks-test checks-held checks-parts; fi
+# The steps of a model and its ideas.
 if wants phone; then views light history history-look history-picture history-ideas ideas-at-work things things-open things-turning real-things real-things-page; fi
 if wants dark; then views dark history-look things things-open real-things-page; fi
 # The search, the filter and the picking of several on the page of projects.

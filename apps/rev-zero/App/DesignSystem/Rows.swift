@@ -35,7 +35,7 @@ extension View {
     /// wide as the bar. A title never gets wider than those buttons leave (`title_room` in the core), so it cannot go on
     /// beneath one. `scripts/lint.sh` refuses any other way.
     func barTitle(between left: BarSide, and right: BarSide, @ViewBuilder title: () -> some View) -> some View {
-        modifier(BarTitle(left: left, right: right, title: title()))
+        modifier(TitleInBar(left: left, right: right, title: title()))
     }
 
     /// `answers` is for one that is a button, and gives under the finger as the others do.
@@ -64,7 +64,7 @@ extension BarSide {
     static var none: BarSide { BarSide(ones: 0, pairs: 0, wides: 0) }
 }
 
-private struct BarTitle<Title: View>: ViewModifier {
+private struct TitleInBar<Title: View>: ViewModifier {
     let left: BarSide
     let right: BarSide
     let title: Title

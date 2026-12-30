@@ -43,6 +43,24 @@ enum DemoHold {
         list.contentOffset.y = min(list.contentOffset.y + 120, end)
     }
 
+    /// Gives the keyboard to the one field on the screen.
+    static func write() async throws {
+        for _ in 0..<40 {
+            let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+            if let field = window.flatMap(field), field.becomeFirstResponder() {
+                try await Task.sleep(for: .seconds(2))
+                return print("composer: the field has the keyboard: \(field.isFirstResponder)") // lint: allow read by CI
+            }
+            try await Task.sleep(for: .milliseconds(250))
+        }
+        print("demo failed: there is no field to write in") // lint: allow read by CI
+    }
+
+    private static func field(in view: UIView) -> UIView? {
+        if view is UITextInput, view.canBecomeFirstResponder { return view }
+        return view.subviews.lazy.compactMap(field).first
+    }
+
     private static func waitForMenu(of name: String, in window: UIWindow) async throws {
         var isShown = false
         for _ in 0..<40 where !isShown {

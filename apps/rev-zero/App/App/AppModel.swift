@@ -143,6 +143,8 @@ final class AppModel {
     var isSharing = false
     /// The page of real things to put beside the model.
     var showsThings = false
+    /// How near each kind of check comes to an answer that is known, over the page of examples.
+    var showsKnownAnswers = false
     var problem: String?
     var appearance = Appearance(rawValue: UserDefaults.standard.string(forKey: "appearance") ?? "") ?? .system {
         didSet { UserDefaults.standard.set(appearance.rawValue, forKey: "appearance") }
@@ -171,6 +173,10 @@ final class AppModel {
     /// How new models are made.
     var kernel = Kernel(rawValue: UserDefaults.standard.string(forKey: "kernel") ?? "") ?? .auto {
         didSet { UserDefaults.standard.set(kernel.rawValue, forKey: "kernel") }
+    }
+    /// Which kernel builds a new model of exact shapes. The model keeps it, whatever is chosen here later.
+    var exactMaker = Maker(word: UserDefaults.standard.string(forKey: "exact-maker") ?? "") ?? .replicad {
+        didSet { UserDefaults.standard.set(exactMaker.word, forKey: "exact-maker") }
     }
     /// What the person wants the assistant to keep in mind in every project.
     var instructions = UserDefaults.standard.string(forKey: "instructions") ?? "" {
@@ -1529,6 +1535,12 @@ final class AppModel {
     /// How a new model is to be written, for whoever writes it. The person's choice comes before what was picked for them.
     func kernelBrief(in session: AgentSession) -> String? { kernel.brief ?? session.making.brief }
 
+    /// Which kernel builds exact shapes, where it is not the usual one: that of the open model, or that of a new one.
+    private func exactBrief(in document: ModelDocument?) -> String? {
+        let made = document.flatMap { $0.isEmpty ? nil : $0.project.isExact ? makerOf(text: $0.source) : .replicad }
+        return (made ?? exactMaker).brief(isOpen: made != nil)
+    }
+
     /// What models are to be designed for, for everyone who works on them. The rules for it are in the content pack.
     func designBrief(in session: AgentSession) -> String {
         let design = design(in: session.document)
@@ -1597,6 +1609,7 @@ final class AppModel {
         }
         // A model on the device has steps of its own and no tool for exact shapes.
         if !isLeading, let brief = ModelCatalog.isOnDevice(pick.model) ? kernel.brief : kernelBrief(in: session) { lines.append(brief) }
+        if !isLeading, !ModelCatalog.isOnDevice(pick.model), let brief = exactBrief(in: document) { lines.append(brief) }
         if !ModelCatalog.isOnDevice(pick.model) { lines.append(designBrief(in: session)) }
         lines.append("The assistant's model is \(models.name(of: pick.model))\(models.choice(content.pack, in: document?.about) == nil ? ", which Auto picked for this request" : ""), with \(pick.effort.title.lowercased()) effort.")
         guard isInSight else { return "<screen>\n\(lines.joined(separator: "\n"))\n</screen>" }
@@ -1609,6 +1622,9 @@ final class AppModel {
             lines.append("The artifact “\(shown.artifact.title)” of the project “\(shown.project.name)” is open on top, with a switch that lets anyone with the link see it.")
         } else if let reportsInSight, let project = project(reportsInSight.project) {
             lines.append("The reports of the project “\(project.name)” are open on top\(reportsInSight.name.map { ", at the one called \($0)" } ?? ""): its pictures, its PDF, the files with it, and a switch that lets anyone with the link see it.")
+        }
+        if showsKnownAnswers, isAtExamples {
+            lines.append("On top is the list of every kind of check that Rev0 can make, each with what it worked out for a question whose answer is known: \(KnownAnswers.ready.map(\.name).joined(separator: "; ")). A tap on one opens the example that shows it.")
         }
         if showsThings, document != nil { lines.append("The page of real things is open on top: phones, coins, tools and more at their real size, of which a tap puts one beside the model. You can do the same with place_beside.") }
         if let checks = document?.checks, checks.opened != nil {

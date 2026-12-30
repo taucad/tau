@@ -18,6 +18,7 @@ use std::time::UNIX_EPOCH;
 
 use sha2::{Digest as _, Sha256};
 
+use crate::claims::{self, CheckedClaim, Claim};
 use crate::codec::{Reader, Writer};
 use crate::engine::{
     EngineError, ExportFormat, Finish as PartFinish, Handle, MAXIMUM_PARTS, Picture as PartPicture, on_deep_stack,
@@ -35,7 +36,9 @@ use crate::saved::{
     color_in, finish_in, finish_out, handle_in, handle_out, mode_in, mode_out, picture_in, picture_out,
 };
 use crate::source::{Parameter, ParameterOverride};
+use crate::values::ModelFacts;
 use crate::store::{Kind, Store};
+use crate::second::SecondOpinion;
 use crate::weigh::{self, Weighing};
 use crate::usd::{Exported, ItemPrims, Material, Pictured, live, package_scene, prims};
 
@@ -834,6 +837,14 @@ impl SceneEngine {
         Ok(controls)
     }
 
+    /// What a model file says of itself for `values`: amounts it works out, rules, and how far these let each value go.
+    pub fn facts(&self, reading: &Arc<dyn Reading>, file: &str, values: &[ParameterOverride]) -> Result<ModelFacts, EngineError> {
+        self.reads_files(reading, |files| {
+            let input = Input { path: file, files, overrides: values, planner: &self.planner };
+            self.planner.kernel(file)?.facts(&input)
+        })
+    }
+
     /// Measures an item's model as it would be exported, and says what looks wrong with it. `joined` as in
     /// [`crate::Engine::inspect`].
     pub fn inspect(
@@ -871,8 +882,24 @@ impl SceneEngine {
         answer
     }
 
+    /// Proves or refuses claims about an item's model ([`crate::Engine::check_claims`]).
+    pub fn check_claims(&self, reading: &Arc<dyn Reading>, item: Item, claims: &[Claim], everywhere: bool) -> Result<Vec<CheckedClaim>, EngineError> {
+        let looked = look(self, &Version { engine: self, reading }, &Key::Item(item));
+        let Some(Body::Item(look)) = looked.as_ref().and_then(|looked| looked.value.body.as_deref()) else {
+            return Err(EngineError::Internal { reason: TOO_DEEP.to_owned() });
+        };
+        if let Err(reason) = &look.model {
+            return Err(EngineError::Geometry { reason: reason.clone() });
+        }
+        let checked = self.reads_files(reading, |files| {
+            claims::of_model(&Input { path: &look.file, files, overrides: &look.values, planner: &self.planner }, claims, everywhere, &self.stop)
+        });
+        self.planner.end_build();
+        checked
+    }
+
     /// What each part of an item's model weighs, and all of them ([`crate::Engine::weigh`]).
-    pub fn weigh(&self, reading: &Arc<dyn Reading>, item: Item) -> Result<Weighing, EngineError> {
+    pub fn weigh(&self, reading: &Arc<dyn Reading>, item: Item, design: Design) -> Result<Weighing, EngineError> {
         let looked = look(self, &Version { engine: self, reading }, &Key::Item(item));
         let Some(Body::Item(look)) = looked.as_ref().and_then(|looked| looked.value.body.as_deref()) else {
             return Err(EngineError::Internal { reason: TOO_DEEP.to_owned() });
@@ -882,10 +909,27 @@ impl SceneEngine {
         }
         let weighed = self.reads_files(reading, |files| {
             let plan = self.planner.plan_within(&look.file, &look.values, files, &self.stop)?;
-            weigh::weigh(&plan, self.store.as_ref(), &self.stop)
+            weigh::weigh(&plan, self.store.as_ref(), design, &self.stop)
         });
         self.planner.end_build();
         weighed
+    }
+
+    /// The volumes of an item's parts by two kernels ([`SecondOpinion`]).
+    pub fn second_opinion(&self, reading: &Arc<dyn Reading>, item: Item) -> Result<SecondOpinion, EngineError> {
+        let looked = look(self, &Version { engine: self, reading }, &Key::Item(item));
+        let Some(Body::Item(look)) = looked.as_ref().and_then(|looked| looked.value.body.as_deref()) else {
+            return Err(EngineError::Internal { reason: TOO_DEEP.to_owned() });
+        };
+        if let Err(reason) = &look.model {
+            return Err(EngineError::Geometry { reason: reason.clone() });
+        }
+        let made = self.reads_files(reading, |files| {
+            let input = Input { path: &look.file, files, overrides: &look.values, planner: &self.planner };
+            self.planner.kernel(&look.file)?.second_opinion(&input, &self.stop)
+        });
+        self.planner.end_build();
+        made
     }
 
     /// Runs a kernel over the files of a version for an answer that is not kept.

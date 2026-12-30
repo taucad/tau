@@ -149,6 +149,8 @@ actor SceneKeeper {
     private let queue = DispatchSerialQueue(label: "com.taucad.revzero.scene", qos: .userInitiated)
     nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
     private let jobs = DispatchQueue(label: "com.taucad.revzero.scene.jobs", qos: .userInitiated)
+    /// For work that can take a minute, which no other job should wait for.
+    private let longJobs = DispatchQueue(label: "com.taucad.revzero.scene.long-jobs", qos: .utility)
 
     /// The viewer and the room draw what this one shows. A picture for an agent has a camera of its own.
     private static let surface: UInt32 = 0
@@ -316,7 +318,11 @@ actor SceneKeeper {
     /// What can be changed in the project's own model in a version, or `nil` when its text cannot be read.
     func controls(of version: String) -> [Parameter]? { host.controlsAt(version: version) }
 
-    /// Measure the project's own model in a version, with other values in place of its own. It takes its turn with the jobs.
+    /// What the project's own model says of itself in a version.
+    func facts(of version: String) -> ModelFacts { host.factsAt(version: version) }
+
+    /// Measure the project's own model in a version, with other values in place of its own, and judge it for how it is to be
+    /// made. It takes its turn with the jobs.
     func measure(_ version: String, with values: [ParameterOverride], expected: Expectation?, for goal: DesignGoal?, joined: Bool) async throws -> Inspection {
         let laid = values.map { SceneValue(name: $0.name, literal: $0.literal) }
         let measured: Inspection? = try await withCheckedThrowingContinuation { continuation in
@@ -324,6 +330,15 @@ actor SceneKeeper {
         }
         guard let measured else { throw EngineError.Geometry(reason: "This version is gone.") }
         return measured
+    }
+
+    /// Prove or refuse what is said about the project's own model in a version. It takes its turn with the jobs.
+    func check(_ version: String, _ claims: [Claim], everywhere: Bool) async throws -> [CheckedClaim] {
+        let checked: [CheckedClaim]? = try await withCheckedThrowingContinuation { continuation in
+            jobs.async { [host] in continuation.resume(with: Result { try host.checkClaimsAt(version: version, claims: claims, everywhere: everywhere) }) }
+        }
+        guard let checked else { throw EngineError.Geometry(reason: "This version is gone.") }
+        return checked
     }
 
     /// What a question says of the model in a file of a version, which changes nothing. It takes its turn with the jobs.
@@ -336,9 +351,17 @@ actor SceneKeeper {
     }
 
     /// What the project's own model weighs in a version. `nil` when it does not build. It takes its turn with the jobs.
-    func weigh(_ version: String) async -> Weighing? {
+    func weigh(_ version: String, for design: Design) async -> Weighing? {
         await withCheckedContinuation { continuation in
-            jobs.async { [host] in continuation.resume(returning: (try? host.weighAt(version: version)) ?? nil) }
+            jobs.async { [host] in continuation.resume(returning: (try? host.weighAt(version: version, design: design)) ?? nil) }
+        }
+    }
+
+    /// The project's own model in a version, made by a second kernel too. It throws when it does not build, or is of no kind that two
+    /// kernels make.
+    func secondOpinion(_ version: String) async throws -> SecondOpinion? {
+        try await withCheckedThrowingContinuation { continuation in
+            longJobs.async { [host] in continuation.resume(with: Result { try host.secondOpinionAt(version: version) }) }
         }
     }
 
@@ -678,6 +701,8 @@ final class ModelPage {
         fileprivate(set) var project: Project
         fileprivate(set) var files: [String: String]
         fileprivate(set) var parameters: [Parameter]
+        /// Missing in `now`, which waits for nobody.
+        fileprivate(set) var facts = ModelFacts(worked: [], rules: [], limits: [])
         fileprivate(set) var plain: ScenePlain
         fileprivate(set) var landings: Landings
         /// Both are missing as long as nobody has waited for it: see `built`.
@@ -776,7 +801,9 @@ final class ModelPage {
     /// The same once everything that was asked for before is in it.
     func read() async -> Reading {
         await document?.answered()
-        return now
+        var reading = now
+        reading.facts = await stage.facts(of: reading.version)
+        return reading
     }
 
     /// The same once its shapes are there, or it is known why one is not. What the person does meanwhile holds nothing up.
@@ -810,8 +837,16 @@ final class ModelPage {
         try await stage.measure(reading.version, with: values, expected: expected, for: goal, joined: joined)
     }
 
-    /// What each part of a version weighs.
-    func weigh(_ reading: Reading) async -> Weighing? { reading.isEmpty ? nil : await stage.weigh(reading.version) }
+    /// Prove or refuse what is said about a version. With `everywhere`, for every position of its sliders.
+    func check(_ reading: Reading, _ claims: [Claim], everywhere: Bool) async throws -> [CheckedClaim] {
+        try await stage.check(reading.version, claims, everywhere: everywhere)
+    }
+
+    /// What each part of a version weighs, made as `design` says.
+    func weigh(_ reading: Reading, for design: Design) async -> Weighing? { reading.isEmpty ? nil : await stage.weigh(reading.version, for: design) }
+
+    /// A version made by a second kernel too, to compare the volumes.
+    func secondOpinion(_ reading: Reading) async throws -> SecondOpinion? { try await stage.secondOpinion(reading.version) }
 
     /// What can be changed in one thing of a version that is not the first.
     func controls(of item: SceneItem, in reading: Reading) async -> [Parameter] { await stage.controls(of: reading.version, item: item.item) }

@@ -13,6 +13,10 @@
 #![cfg(kani)]
 #![allow(dead_code)]
 
+#[path = "../../src/claims/bounds.rs"]
+mod claims_bounds;
+#[path = "../../src/claims/outcome.rs"]
+mod claims_outcome;
 #[path = "../../analysis/src/rules.rs"]
 mod analysis;
 #[path = "../../analysis/src/flow"]
@@ -42,6 +46,9 @@ mod look;
 mod materials;
 #[path = "../../src/measure.rs"]
 mod measure;
+#[path = "../../solidgrad/src/rules.rs"]
+mod solidgrad_kept;
+mod solidgrad_rules;
 #[path = "../../replicad/src/moves_rules.rs"]
 mod moves;
 #[path = "../../src/faces/around.rs"]
@@ -71,6 +78,7 @@ mod aim;
 mod arrive;
 mod analysis_proofs;
 mod flow_proofs;
+mod flowing;
 mod artifacts;
 mod away;
 mod attempt;
@@ -84,10 +92,12 @@ mod check_look;
 mod check_row;
 mod checks_file;
 mod choice;
+mod claims;
 mod closing;
 mod columns;
 mod command;
 mod compare;
+mod composer;
 mod consent;
 mod context;
 mod credit;
@@ -100,6 +110,7 @@ mod field_passes_proofs;
 mod field_run;
 mod flow_places_proofs;
 mod follow;
+mod formulas;
 mod gather;
 mod github;
 mod glide;
@@ -118,6 +129,8 @@ mod literals;
 mod listing;
 mod send;
 mod lines_proofs;
+mod agree;
+mod maker;
 mod materials_proofs;
 mod measure_proofs;
 mod look_proofs;
@@ -161,6 +174,8 @@ mod spin;
 mod contact;
 mod whole;
 mod why;
+mod seek;
+mod steps;
 mod storage;
 mod strength;
 mod study;
@@ -174,6 +189,8 @@ mod trial;
 mod turns;
 mod usage;
 mod verdict_proofs;
+mod typed;
+mod units;
 mod verify;
 mod verify_page;
 mod visit;

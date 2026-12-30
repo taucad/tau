@@ -2,9 +2,9 @@
 import { draw, makeCylinder } from 'replicad';
 
 export const defaultParams = {
-  // How deep the brace is where it is slimmest
+  // How deep the brace is where it is slimmest (mm)
   belly: 26, // [14:1:32]
-  // Rounding of the outer edges
+  // Rounding of the outer edges (mm)
   rounding: 1.5, // [0.5:0.25:2.5]
 };
 

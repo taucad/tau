@@ -9,6 +9,7 @@ use openrscad_geom::{Kernel as _, Mesh};
 
 use super::list::{Around, CLEAR, CLOSED, CUT, ONE_PIECE, PRINTS, RESIN, Place, Whole, grow, named, neighbours, pairs, points, rule_name, rule_of, wholes};
 use super::{NeededTest, TestNumber, TestPiece, TestRecord, TestResult};
+use crate::contact::are_apart;
 use crate::engine::EngineError;
 use crate::inspect::{CONTACT, NO_CUTTER, RESIN_STAYS, Surface, open_edges, pieces as bodies, sealed};
 use crate::kernel::Stop;
@@ -251,6 +252,9 @@ fn clash(one: Mesh, other: Mesh) -> StudyMet {
     let is_open = [&one, &other].iter().any(|mesh| open_edges(&surface(mesh)).is_some());
     if is_open || one.tris.len() + other.tris.len() > COMPARED {
         return StudyMet::TooClose;
+    }
+    if are_apart(&one, &other, &Stop::default()) {
+        return StudyMet::Yes;
     }
     let memo = Memo::default();
     let Ok(shared) = memo.until(&Stop::default()).intersection(vec![one, other]) else { return StudyMet::TooClose };

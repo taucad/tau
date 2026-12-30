@@ -200,9 +200,11 @@ struct ProjectScreen: View {
         document.check.isOn && document.keeper.question == nil && !isTalking && !app.isInRoom && (document.isolated.isEmpty || document.check.isShown)
     }
 
-    /// For the menu under the name.
+    /// For the menu under the name. `app.check` asks the rule once more. All of its facts are not read here, because some of them
+    /// change with every step of a slider, and this whole screen would be laid out again each time.
     private var check: ((ProjectStudy.ID?) -> Void)? {
-        guard case .offered = actStands(act: .check, facts: app.actFacts) else { return nil }
+        guard document.check.isOffered, !document.check.isOn, !document.trial.isOn, document.hasModel, document.isolated.isEmpty,
+              document.keeper.question == nil, !document.isFixed, !app.isInRoom else { return nil }
         return { app.check($0) }
     }
 
@@ -322,11 +324,8 @@ struct ProjectScreen: View {
         export { try await ExportedFile.write(data: document.export(format), name: document.about.name, format: format) }
     }
 
-    /// The model with its checks. `nil` while the list is of another model or empty.
-    private var exportChecked: (() -> Void)? {
-        guard document.checks.isCurrent, let list = document.checks.answer?.list, list.parts.contains(where: { !$0.tests.isEmpty }) else { return nil }
-        return { export { try await ExportedFile.checked(document) } }
-    }
+    /// The model with its checks.
+    private func exportChecked() { export { try await ExportedFile.checked(document) } }
 
     private func export(_ write: @escaping () async throws -> ExportedFile) {
         isExporting = true

@@ -79,6 +79,10 @@ enum DemoReports {
 
     /// The page of all artifacts, with one of a project that only another device has.
     private static func list(_ report: WrittenReport, in document: ModelDocument, at place: DemoArtifacts, _ app: AppModel) async throws {
+        // The page has the reports of every project, so none may be left of a view before this.
+        for earlier in app.projects where earlier.id != document.id {
+            if await !app.store.reports(of: earlier.id).isEmpty { await app.delete(earlier) }
+        }
         let other = "proj_\(String(repeating: "h", count: 21))", id = String(repeating: "e", count: 32)
         await place.name(other, "Cabinet hinge")
         _ = try await place.publish(id, of: other, title: "What the hinge holds", path: "reports/what-the-hinge-holds", commit: String(repeating: "c", count: 40), replaces: nil)

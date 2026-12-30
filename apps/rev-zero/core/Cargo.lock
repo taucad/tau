@@ -1943,6 +1943,7 @@ dependencies = [
  "rev-zero-analysis",
  "rev-zero-physics",
  "rev-zero-replicad",
+ "rev-zero-solidgrad",
  "rustix",
  "serde_json",
  "sha2 0.10.9",
@@ -1968,6 +1969,15 @@ dependencies = [
  "cc",
  "oxc",
  "pkg-config",
+]
+
+[[package]]
+name = "rev-zero-solidgrad"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "sha2 0.10.9",
+ "solidgrad-kernel",
 ]
 
 [[package]]
@@ -2233,6 +2243,10 @@ name = "smawk"
 version = "0.3.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e8e2fb0f499abb4d162f2bedad68f5ef91a1682b5a03596ddb67efd37768d100"
+
+[[package]]
+name = "solidgrad-kernel"
+version = "0.11.0"
 
 [[package]]
 name = "spade"

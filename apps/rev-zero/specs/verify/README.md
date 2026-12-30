@@ -10,21 +10,21 @@ scripts/specs.sh quick
 
 ## What holds
 
-| Theorem                         | In plain words                                                                          |
-| ------------------------------- | --------------------------------------------------------------------------------------- |
-| `stands_true`                   | A result that stands is what a run from nothing would give for the model as it is now   |
-| `untouched`                     | A change to anything that a test does not read leaves its result in force               |
-| `due_has_reason`                | A test that had a result and is due reads something that changed                        |
-| `changed_is_seen`               | When something that a test reads has changed, its old result is not taken for a new one |
-| `never_twice`                   | In no history of changes is a question worked out twice while its result is kept        |
-| `undo_free`                     | A model that reads as it did before has its results, whatever happened in between       |
-| `limit_needs_no_run`            | Another limit is another comparison and no other run                                    |
-| `complete_true`                 | What is called complete passes every test that it needs                                 |
-| `new_neighbour`                 | A change that makes a test needed that never ran leaves nothing complete                |
-| `moved_together`, `moved_apart` | Parts that move as a whole read the same, and a part that moves by itself never does    |
-| `elsewhere`                     | A change to faces that do not reach a region leaves the list of faces that do           |
-| `clear_many`, `clear_both`, `clear_fixed` | Two different inputs are never written down the same before the text gets its name |
-| `kept_under_its_own_name` | An answer that is found by its name is what a run would give now, whatever that run was handed |
+| Theorem                                   | In plain words                                                                                 |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `stands_true`                             | A result that stands is what a run from nothing would give for the model as it is now          |
+| `untouched`                               | A change to anything that a test does not read leaves its result in force                      |
+| `due_has_reason`                          | A test that had a result and is due reads something that changed                               |
+| `changed_is_seen`                         | When something that a test reads has changed, its old result is not taken for a new one        |
+| `never_twice`                             | In no history of changes is a question worked out twice while its result is kept               |
+| `undo_free`                               | A model that reads as it did before has its results, whatever happened in between              |
+| `limit_needs_no_run`                      | Another limit is another comparison and no other run                                           |
+| `complete_true`                           | What is called complete passes every test that it needs                                        |
+| `new_neighbour`                           | A change that makes a test needed that never ran leaves nothing complete                       |
+| `moved_together`, `moved_apart`           | Parts that move as a whole read the same, and a part that moves by itself never does           |
+| `elsewhere`                               | A change to faces that do not reach a region leaves the list of faces that do                  |
+| `clear_many`, `clear_both`, `clear_fixed` | Two different inputs are never written down the same before the text gets its name             |
+| `kept_under_its_own_name`                 | An answer that is found by its name is what a run would give now, whatever that run was handed |
 
 ## What it assumes
 

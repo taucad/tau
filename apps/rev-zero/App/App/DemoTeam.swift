@@ -41,9 +41,9 @@ enum DemoTeam {
     static func run(in app: AppModel) async throws {
         try await app.create(named: "Stand")
         app.team = .flat
-        app.document?.write(
-            ["assembly.usda": Demo.stand, "plate.scad": Demo.plate, "post.scad": Demo.post], start: "assembly.usda"
-        )
+        // The plate grows downward, so a thicker one does not run into the posts, which its tests would refuse.
+        let base = Demo.plate.replacing("-30, 0]) cube(", with: "-30, 6]) mirror([0, 0, 1]) cube(")
+        app.document?.write(["assembly.usda": Demo.stand, "plate.scad": base, "post.scad": Demo.post], start: "assembly.usda")
         await app.document?.settled()
 
         func edit(_ file: String, _ old: String, _ new: String) -> Reply {

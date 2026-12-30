@@ -85,6 +85,57 @@ enum Demo {
         return isOver ? log.closed : log
     }
 
+    /// Claims about a block with a bore and a loose pin, asked as the assistant asks them: some that hold, a shaft that is too thick, and one that
+    /// cannot be answered. The person reads them in the drawer of its work.
+    private static func claims(in app: AppModel) async throws {
+        try await app.create(named: "Bearing block")
+        guard let document = app.document else { return }
+        document.write(block)
+        await document.settled()
+        func bar(_ name: String, _ diameter: String) -> JSONValue {
+            ["name": .string(name), "material": "none", "shape": "bar", "from": ["0", "-20", "high / 2"], "to": ["0", "20", "high / 2"], "diameter": .string(diameter)]
+        }
+        let input: JSONValue = ["claims": [
+            bar("The 20 mm shaft goes through with a little play", "bore - 0.1"),
+            bar("A 20.5 mm shaft goes through", "20.5"),
+            ["name": "There is a wall of 3 mm all round the bore", "material": "full", "shape": "ring", "from": ["0", "-6", "high / 2"], "to": ["0", "6", "high / 2"], "diameter": "bore + 6", "hole": "bore + 0.1"],
+            ["name": "It fits a printer of 180 mm", "material": "all_within", "shape": "box", "from": ["-90", "-90", "0"], "to": ["90", "90", "180"]],
+            ["name": "The pin turns freely in its hole", "material": "apart", "parts": ["block", "pin"], "gap": "play - 0.02"],
+            bar("The axle goes through", "axle"),
+        ]]
+        var work = TurnWork(base: document.revision)
+        let call = ToolCall(id: "demo", name: AgentTool.checkClaims.rawValue, input: input)
+        var log = WorkLog(start: .now.addingTimeInterval(-14))
+        log.begin(AgentTool.readModel.done, call: "read")
+        log.finish(call: "read", as: AgentTool.readModel.done)
+        log.begin(AgentTool.checkClaims.progress, AgentTool.checkClaims.detail(of: input), call: call.id)
+        let result = await app.run(call, work: &work, in: app.agent)
+        let end = result.end(of: .checkClaims)
+        log.finish(call: call.id, as: end.words, end.how, detail: result.told?.words)
+        for line in result.text.split(separator: "\n") { print("claims: \(line)") } // lint: allow read by CI
+        app.panel = .conversation
+        try await Task.sleep(for: .seconds(1))
+        app.drawer = .work(log.closed ?? log)
+        try await Task.sleep(for: .seconds(2))
+    }
+
+    private static let block = """
+    bore = 20; // [16:0.5:24]
+    thick = 12; // [8:1:16]
+    play = 0.2; // [0.1:0.05:0.5]
+    /* [Hidden] */
+    high = bore + 16;
+    $fn = 96;
+    module block() difference() {
+      translate([-40, -thick / 2, 0]) cube([80, thick, high]);
+      translate([0, 0, high / 2]) rotate([90, 0, 0]) cylinder(d = bore, h = 2 * thick, center = true);
+      translate([28, 0, -1]) cylinder(d = 6 + 2 * play, h = high + 2);
+    }
+    module pin() translate([28, 0, 0]) cylinder(d = 6, h = high + 10);
+    block();
+    pin();
+    """
+
     /// The assistant writes what does not build, asks its model something, and corrects what it wrote. The model is there all
     /// the time, and the step that failed says why.
     private static func refuse(in app: AppModel) async throws {
@@ -269,9 +320,11 @@ enum Demo {
                 await app.document?.settled()
                 // One bolt touched in the model, which shows it among its copies.
                 if view == "assembly-copies" { app.document?.select(app.document?.scene?.build.instances.first { $0.name?.hasSuffix("Bottom/Bolts/Bolt_2") == true }) }
-                _ = await app.go(to: view == "assembly-parts" || view == "assembly-copies" ? .parts : view == "assembly-parameters" ? .parameters : .model)
-                if view == "assembly-parts" {
-                    await app.document?.weigh()
+                // The same, to be cut from blocks, which takes more than what is left of them.
+                if view == "assembly-made" { app.design = .machining }
+                _ = await app.go(to: ["assembly-parts", "assembly-copies", "assembly-made"].contains(view) ? .parts : view == "assembly-parameters" ? .parameters : .model)
+                if view == "assembly-parts" || view == "assembly-made" {
+                    await app.document?.weigh(for: app.design.rule)
                     print("weight: \(app.document?.weighing?.report ?? "none")") // lint: allow read by CI
                 }
                 if view == "assembly-shared" { try await showShared(in: app) }
@@ -294,15 +347,27 @@ enum Demo {
                 return print("demo ready: \(view) \(app.document?.selectedTitle ?? "nothing") selected, \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
             }
             // One file with modules: its parts are counted above its steps.
-            if view.hasPrefix("chess-") || view == "quadcopter-parts", let example = Example.with(id: view.hasPrefix("chess-") ? "chess-set" : "quadcopter") {
+            if view.hasPrefix("chess-") || view.hasPrefix("quadcopter-"), let example = Example.with(id: view.hasPrefix("chess-") ? "chess-set" : "quadcopter") {
                 try await app.open(example)
                 await app.document?.settled()
+                // To be printed: what names no material is taken to be of the usual one, and says so.
+                if view == "quadcopter-made" {
+                    app.design = .printing
+                    await app.document?.weigh(for: app.design.rule)
+                    print("weight: \(app.document?.weighing?.report ?? "none")") // lint: allow read by CI
+                }
                 if view == "chess-copies" { app.document?.select(app.document?.scene?.build.instances.first { $0.name?.hasSuffix("/pawn_3") == true }) }
                 _ = await app.go(to: .parts)
                 if view == "chess-steps" { app.document?.selection = app.document?.scene?.build.instances.last.flatMap { part in
                     part.sourceStart.flatMap { start in part.sourceEnd.map { start..<$0 } }
                 } }
                 return print("demo ready: \(view) \(app.document?.selectedTitle ?? "nothing") selected, \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
+            }
+            if view == "known-answers" {
+                await app.showExamples()
+                app.showsKnownAnswers = true
+                try await Task.sleep(for: .seconds(1))
+                return print("demo ready: known-answers, \(KnownAnswers.ready.count) ready, \(KnownAnswers.shipped?.waiting.count ?? 0) not yet, without a model: \(KnownAnswers.ready.filter { $0.example.flatMap(Example.with(id:)) == nil }.map(\.id).joined(separator: ", "))") // lint: allow read by CI
             }
             // One of those in sight without scrolling.
             if view.hasPrefix("examples"), let example = Example.with(id: "gearbox") {
@@ -335,6 +400,15 @@ enum Demo {
                 if view == "arm-hand" { try await workByHand(in: app) }
                 if view == "box-shared" { try await showShared(in: app) }
                 if view == "arm-broken" { try await breakOff(in: app) }
+                return print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
+            }
+            if view == "handle-parameters", let example = Example.with(id: "grab-handle") {
+                try await app.open(example)
+                await app.document?.settled()
+                // The bar stands where a rule stops it, and the bends have no room any more.
+                _ = app.document?.set(["bar": "20.5", "Room for the hand": "25", "bend": "28"])
+                await app.document?.settled()
+                _ = await app.go(to: .parameters)
                 return print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
             }
             if view.hasPrefix("trial") { return try await DemoTrial.run(view, in: app) }
@@ -489,6 +563,12 @@ enum Demo {
                 try await Task.sleep(for: .seconds(1))
                 prepared = Composer(draft: "A shelf bracket for a heavy plant")
                 try await Task.sleep(for: .seconds(2))
+            case "composer-tapped":
+                // As a finger does it: the system gives the field the keyboard, and nobody tells the bar.
+                await app.close()
+                _ = await app.go(to: .projects)
+                try await Task.sleep(for: .seconds(1))
+                try await DemoHold.write()
             case "composer-pictures":
                 try await Task.sleep(for: .seconds(1))
                 prepared = Composer(draft: "Make the cup taller, with a rim like the one in these pictures and a foot as wide as the tray", pictures: await photos(of: app, count: 6))
@@ -546,6 +626,7 @@ enum Demo {
                 Specimen.measure()
             case "follow": try await followUp(in: app)
             case "steps-refused": try await refuse(in: app)
+            case "claims": try await claims(in: app)
             case "quick": try await change(in: app)
             case "away": try await goAway(in: app)
             case "paused": try await pause(in: app)
@@ -2187,16 +2268,16 @@ enum Demo {
     static let name = "Desk tidy"
     static let source = """
     /* [Cup] */
-    // How tall the pen cup is
+    // How tall the pen cup is (mm)
     cup_height = 80; // [40:1:140]
-    // Across the outside of the cup
+    // Across the outside of the cup (mm)
     cup_width = 64; // [40:1:100]
     /* [Tray] */
-    // Length of the tray
+    // Length of the tray (mm)
     tray_length = 120; // [80:1:200]
     // Show the divider
     divider = true;
-    // Wall thickness everywhere
+    // Wall thickness everywhere (mm)
     wall = 2.4; // [1.2:0.2:5]
     /* [Hidden] */
     $fn = 72;

@@ -637,7 +637,7 @@ fn who_has_which_tool() {
     let back = (tool == History && !is_alone) || (tool == Undo && is_alone);
     assert!(has == !(shape || handed_on || explores || person || chooses || host || back), "nobody lacks a tool but for one of these reasons");
     // What it takes to finish a piece of work alone.
-    if matches!(tool, ReadModel | MeasureModel | TryModel | AskModel | RunChecks | LookUpLibrary) || (model && !back && (role == 1 || role == 2 || (role == 0 && which == 0))) {
+    if matches!(tool, ReadModel | MeasureModel | CheckClaims | TryModel | AskModel | RunChecks | LookUpLibrary) || (model && !back && (role == 1 || role == 2 || (role == 0 && which == 0))) {
         assert!(has, "whoever does the work can read, change, measure, ask, try and take back without anybody else");
     }
 }

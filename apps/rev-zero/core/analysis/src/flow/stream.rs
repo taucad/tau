@@ -4,6 +4,8 @@ use super::plan::{self, Ask, Choice, Kind, Next, Refused};
 use super::rules::WAYS;
 use super::{Balance, Flow, Record, Setup, Side};
 use crate::{Fill, Grid, Mesh, Refusal, Stop, fill};
+use rayon::prelude::*;
+use std::collections::HashMap;
 use std::f64::consts::TAU;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -86,34 +88,96 @@ pub(super) fn times(m: &[[f64; 3]; 3], v: [f64; 3]) -> [f64; 3] {
     m.map(|row| (0..3).map(|a| row[a] * v[a]).sum())
 }
 
+/// What the cubes round points on a surface say, such as the pressure there: the mean of those that are not solid, the
+/// nearest counting most. A point with none near it has nothing. Points are in metres, along the axes of the grid.
+pub(super) fn beside(
+    grid: &Grid,
+    solid: &(dyn Fn(usize) -> bool + Sync),
+    points: &[[f64; 3]],
+    of: &(dyn Fn(usize) -> f32 + Sync),
+) -> Vec<Option<f32>> {
+    let n = grid.cells.map(i64::from);
+    let at = |p: &[f64; 3]| {
+        // Counted from the middle of the first cube.
+        let p: [f64; 3] = std::array::from_fn(|a| (p[a] - grid.origin[a]) / grid.side - 0.5);
+        let (mut sum, mut all) = (0.0, 0.0);
+        for step in 0..64 {
+            let c: [i64; 3] = std::array::from_fn(|a| p[a].floor() as i64 - 1 + (step >> (2 * a) & 3));
+            if (0..3).any(|a| c[a] < 0 || c[a] >= n[a]) {
+                continue;
+            }
+            let cube = (c[0] + n[0] * (c[1] + n[1] * c[2])) as usize;
+            let away = (0..3).map(|a| (c[a] as f64 - p[a]).powi(2)).sum::<f64>();
+            if away < 2.25 && !solid(cube) {
+                let weight = (2.25 - away).powi(2);
+                sum += weight * f64::from(of(cube));
+                all += weight;
+            }
+        }
+        (all > 0.0).then(|| (sum / all) as f32)
+    };
+    points.par_iter().map(at).collect()
+}
+
+/// Whether the stream has to leave a part at a sharp edge wherever it goes past it, as on a box and never on a ball. That
+/// is where a face that looks at the stream ends at one that does not, with a corner of more than 40 degrees between them.
+/// A part more than twice as long as it is wide does not count: the stream can lie down on it again. Parts drawn beside
+/// each other have to have sharp edges each.
+pub fn sharp(part: &Mesh, speed: [f64; 3]) -> bool {
+    let turn = turned(speed.map(|x| x / long(speed)));
+    let points: Vec<[f64; 3]> = part.points.iter().map(|p| times(&turn, *p)).collect();
+    let bounds = |a: usize| points.iter().fold([f64::INFINITY, f64::NEG_INFINITY], |[l, h], p| [l.min(p[a]), h.max(p[a])]);
+    let extent = [0, 1, 2].map(|a| bounds(a)[1] - bounds(a)[0]);
+    let wide = extent[1].max(extent[2]);
+    if !(wide > 0.0 && extent[0] <= 2.0 * wide) {
+        return false;
+    }
+    // Drawings repeat a corner for each face, so corners are told by where they are.
+    let place = |p: [f64; 3]| p.map(|x| (x / wide * 1e6).round() as i64);
+    // How long each is, and which way the faces on it look.
+    let mut edges: HashMap<_, (f64, Vec<[f64; 3]>)> = HashMap::new();
+    for corners in &part.triangles {
+        let [p, q, r] = corners.map(|c| points[c as usize]);
+        let (u, v): ([f64; 3], [f64; 3]) = (std::array::from_fn(|a| q[a] - p[a]), std::array::from_fn(|a| r[a] - p[a]));
+        let facing: [f64; 3] = std::array::from_fn(|a| u[(a + 1) % 3] * v[(a + 2) % 3] - u[(a + 2) % 3] * v[(a + 1) % 3]);
+        let size = long(facing);
+        if size > 0.0 {
+            for (a, b) in [(p, q), (q, r), (r, p)] {
+                let mut ends = [place(a), place(b)];
+                ends.sort_unstable();
+                let away = std::array::from_fn(|x| a[x] - b[x]);
+                edges.entry(ends).or_insert((long(away), vec![])).1.push(facing.map(|x| x / size));
+            }
+        }
+    }
+    let looks = |facing: &[f64; 3]| facing[0] < -0.01;
+    let (mut keen, mut all) = (0.0, 0.0);
+    for (length, facings) in edges.values() {
+        // An edge with one side only is where two triangulations do not meet. Nobody knows what is there.
+        let is_end = facings.len() < 2 || facings.iter().any(looks) && !facings.iter().all(looks);
+        if is_end {
+            let corner = |a: &[f64; 3], b: &[f64; 3]| (0..3).map(|x| a[x] * b[x]).sum::<f64>() < 0.766;
+            all += length;
+            if facings.len() == 2 && corner(&facings[0], &facings[1]) {
+                keen += length;
+            }
+        }
+    }
+    all > 0.0 && keen >= 0.95 * all
+}
+
 impl Streamed {
     /// The pressure at points on the surface, given in metres in the part's own drawing: in pascals, over that of the
-    /// stream, at the end of the run. It is the mean of the air in the cubes around, the nearest counting most. A point with
-    /// no air near it has none.
+    /// stream, at the end of the run. See [`beside`].
     pub fn pressure_at(&self, points: &[[f64; 3]]) -> Vec<Option<f32>> {
-        let n = self.grid.cells.map(i64::from);
+        self.at_surface(points, &|cube| self.pressure[cube])
+    }
+
+    /// The same for whatever is known of each cube.
+    pub fn at_surface(&self, points: &[[f64; 3]], of: &(dyn Fn(usize) -> f32 + Sync)) -> Vec<Option<f32>> {
         let solid = self.fill.everywhere(&self.grid);
-        let at = |p: &[f64; 3]| {
-            let p = times(&self.turn, *p);
-            // Counted from the middle of the first cube.
-            let p: [f64; 3] = std::array::from_fn(|a| (p[a] - self.grid.origin[a]) / self.grid.side - 0.5);
-            let (mut sum, mut all) = (0.0, 0.0);
-            for step in 0..64 {
-                let c: [i64; 3] = std::array::from_fn(|a| p[a].floor() as i64 - 1 + (step >> (2 * a) & 3));
-                if (0..3).any(|a| c[a] < 0 || c[a] >= n[a]) {
-                    continue;
-                }
-                let cube = (c[0] + n[0] * (c[1] + n[1] * c[2])) as usize;
-                let away = (0..3).map(|a| (c[a] as f64 - p[a]).powi(2)).sum::<f64>();
-                if solid[cube] < 0.5 && away < 2.25 {
-                    let weight = (2.25 - away).powi(2);
-                    sum += weight * f64::from(self.pressure[cube]);
-                    all += weight;
-                }
-            }
-            (all > 0.0).then(|| (sum / all) as f32)
-        };
-        points.iter().map(at).collect()
+        let turned: Vec<[f64; 3]> = points.iter().map(|p| times(&self.turn, *p)).collect();
+        beside(&self.grid, &|cube| solid[cube] >= 0.5, &turned, of)
     }
 }
 

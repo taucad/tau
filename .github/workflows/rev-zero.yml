@@ -218,6 +218,10 @@ jobs:
       - name: Compare heat with known answers
         working-directory: apps/rev-zero/core
         run: cargo run --release --example heat && cargo run --release --example heat_studies && cargo run --release --example content_studies -- ../content/examples
+      # Every kind of analysis, asked as the app asks, against an answer that is known (docs/analyses.md).
+      - name: Compare every kind of analysis with its list
+        working-directory: apps/rev-zero/core
+        run: cargo run --release --example analyses
       # Also those that nothing runs in CI.
       - name: Check that every example compiles
         working-directory: apps/rev-zero/core
@@ -238,18 +242,10 @@ jobs:
       - name: End every turn, and never quietly with a test open
         working-directory: apps/rev-zero/core
         run: cargo run --release --example passing
-      # Fins, pipes, radiation, ice and seepage against formulas, and whole studies of parts as the app draws them.
-      - name: Compare heat with known answers
-        working-directory: apps/rev-zero/core
-        run: cargo run --release --example heat && cargo run --release --example heat_studies && cargo run --release --example content_studies -- ../content/examples
-      # Also those that nothing runs in CI.
-      - name: Check that every example compiles
-        working-directory: apps/rev-zero/core
-        run: cargo check --locked --release --examples
-      # Air and water: pipes, posts, a box in the wind, warm air, a breaking dam and propellers, against formulas and published measurements.
+      # Air and water: pipes, posts, a box in the wind, warm air, a breaking dam and propellers, against formulas and published measurements. Then whole studies of flow.
       - name: Compare flows with known answers
         working-directory: apps/rev-zero/core
-        run: cargo run --locked --release -p rev-zero-analysis --example flow
+        run: cargo run --locked --release -p rev-zero-analysis --example flow && cargo run --locked --release --example flow_studies
       # The core is for every system. Without Replicad, whose script engine is another one on each.
       - name: Check the core for a Mac, Android and Windows
         working-directory: apps/rev-zero/core
@@ -263,6 +259,49 @@ jobs:
       - name: Make the shapes for physics
         working-directory: apps/rev-zero/core
         run: cargo run --release --example solids
+
+  # What is claimed about a model. On its own, because the feature lists fill their time already.
+  claims:
+    name: Claims
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      RUSTUP_TOOLCHAIN: '1.98'
+      # Each example links the whole core. Without this that takes longer than all that they check.
+      CARGO_PROFILE_RELEASE_LTO: 'off'
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.event_name != 'merge_group'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            apps/rev-zero/core/target
+          key: rev-zero-claims-${{ runner.os }}-${{ hashFiles('apps/rev-zero/core/**', 'libs/git-engine/**') }}
+          restore-keys: rev-zero-claims-${{ runner.os }}-
+      - run: rustup toolchain install 1.98 --profile minimal
+      - name: Build the questions
+        working-directory: apps/rev-zero/core
+        run: cargo build --locked --release --example promises --example triangles --example claims --example claims_solid
+      # Lean answered these questions with what it proved, so the checker that ships has to answer them the same.
+      - name: Compare the check of claims with Lean
+        working-directory: apps/rev-zero/core
+        run: |
+          cargo run --locked --release --example promises
+          cargo run --locked --release --example triangles
+      # A true and a false claim with every step a formula can have. No false one may pass.
+      - name: Refuse false claims
+        working-directory: apps/rev-zero/core
+        run: cargo run --locked --release --example claims
+      # The same for models of the other kernels, which are checked by their triangles.
+      - name: Refuse false claims about triangles
+        working-directory: apps/rev-zero/core
+        run: cargo run --locked --release --example claims_solid
 
   # For the eye, and quick to fail: what needs a Mac but no build.
   looks:
@@ -686,7 +725,7 @@ jobs:
   checks:
     # A draft answers under another name, so that the trunk goes on waiting for the run with every photograph.
     name: Rev0 checks${{ github.event.pull_request.draft && ' of a draft' || '' }}
-    needs: [plan, proofs, specs, judges, features, looks, app, building, turn, screens, phone, mac]
+    needs: [plan, proofs, specs, judges, features, claims, looks, app, building, turn, screens, phone, mac]
     # A run that a newer push replaced says nothing, rather than that something failed.
     if: ${{ github.event_name == 'merge_group' && always() || github.event_name == 'pull_request' && !cancelled() }}
     runs-on: ubuntu-latest

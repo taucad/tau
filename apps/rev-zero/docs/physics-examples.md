@@ -76,20 +76,20 @@ Lengths and angles that a formula needs come from the file or from the shapes. G
 
 CalculiX is another solver, with finer pieces and elements of a higher order. What it was given is beside the [charter](https://github.com/taucad/tau-brain/tree/main/research/artifacts/rev0-physics-and-materials-charter/bend-clip-crush).
 
-| # | Example | What is measured | Formula or source | Band |
-| --- | --- | --- | --- | --- |
-| D1 | `sagging-shelf` | How far the front edge sags | P a² (3 L − a) / 6 E I + w L⁴ / 8 E I, times 0.968 for a board held at its whole width, by CalculiX | 5% |
-| D2 | `phone-case` | The force that slides the phone into its case, and out of it | 2 · 14.9 N · µ: what pushes one clip out by its reach, by CalculiX | 25% |
-| | | Whether it stays on upside down, and shaken at 5 g | It does | |
-| D3 | `pressed-sponge` | How far 1 kg squeezes it | F h / (E A), times 0.856 for faces that stick, by CalculiX | 5% |
-| D4 | `table-cloth` | How far the middle of a side hangs down | A strip that bends under its own weight: B θ″ = −w (L − s) cos θ | 5% |
-| | | Points of the cloth in the table top | 0 | 0 |
-| D5 | `cable-clip` | The smallest radius of the cable, at the clip | The same equation, with the cable's own B and w | 10% |
-| | | How far its end hangs down | The same | 5% |
-| D6 | `thumb-in-clay` | The depth of the dent that stays. **It fails** | 3.3 mm, by CalculiX | 15% |
-| D7 | `crushed-can` | Whether it stays crushed | It keeps less than 65% of its height | |
-| | | The area of its metal | As before | 1.5% |
-| D8 | `bent-metal` | The angle a strip and a wire keep after they were folded | The bend they were given, less what springs back: the moment of the section while it yields, over E I | 10% |
+| #   | Example          | What is measured                                             | Formula or source                                                                                     | Band |
+| --- | ---------------- | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- | ---- |
+| D1  | `sagging-shelf`  | How far the front edge sags                                  | P a² (3 L − a) / 6 E I + w L⁴ / 8 E I, times 0.968 for a board held at its whole width, by CalculiX   | 5%   |
+| D2  | `phone-case`     | The force that slides the phone into its case, and out of it | 2 · 14.9 N · µ: what pushes one clip out by its reach, by CalculiX                                    | 25%  |
+|     |                  | Whether it stays on upside down, and shaken at 5 g           | It does                                                                                               |      |
+| D3  | `pressed-sponge` | How far 1 kg squeezes it                                     | F h / (E A), times 0.856 for faces that stick, by CalculiX                                            | 5%   |
+| D4  | `table-cloth`    | How far the middle of a side hangs down                      | A strip that bends under its own weight: B θ″ = −w (L − s) cos θ                                      | 5%   |
+|     |                  | Points of the cloth in the table top                         | 0                                                                                                     | 0    |
+| D5  | `cable-clip`     | The smallest radius of the cable, at the clip                | The same equation, with the cable's own B and w                                                       | 10%  |
+|     |                  | How far its end hangs down                                   | The same                                                                                              | 5%   |
+| D6  | `thumb-in-clay`  | The depth of the dent that stays. **It fails**               | 3.3 mm, by CalculiX                                                                                   | 15%  |
+| D7  | `crushed-can`    | Whether it stays crushed                                     | It keeps less than 65% of its height                                                                  |      |
+|     |                  | The area of its metal                                        | As before                                                                                             | 1.5% |
+| D8  | `bent-metal`     | The angle a strip and a wire keep after they were folded     | The bend they were given, less what springs back: the moment of the section while it yields, over E I | 10%  |
 
 How the less obvious ones are measured, and what was found:
 

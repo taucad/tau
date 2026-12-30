@@ -15,8 +15,21 @@
 
 #[path = "../../analysis/src/rules.rs"]
 mod analysis;
+#[path = "../../analysis/src/flow"]
+mod flow {
+    pub mod exchange;
+    pub mod plan;
+    pub mod rules;
+    pub mod water;
+}
 #[path = "../../src/cubes.rs"]
 mod cubes;
+#[path = "../../src/electric/rules.rs"]
+mod electric;
+#[path = "../../src/field_passes.rs"]
+mod field_passes;
+#[path = "../../src/flow_places.rs"]
+mod flow_places;
 #[path = "../../src/lines.rs"]
 mod lines;
 #[path = "../../src/materials/mod.rs"]
@@ -40,12 +53,17 @@ mod adjust;
 mod agents;
 mod aim;
 mod analysis_proofs;
+mod flow_proofs;
 mod away;
 mod attempt;
 mod beat;
 mod behind;
 mod books;
+mod briefs;
 mod builds;
+mod check;
+mod check_look;
+mod check_row;
 mod choice;
 mod closing;
 mod columns;
@@ -56,6 +74,10 @@ mod credit;
 mod cubes_proofs;
 mod design;
 mod dictate;
+mod electric_proofs;
+mod field_passes_proofs;
+mod field_run;
+mod flow_places_proofs;
 mod follow;
 mod gather;
 mod github;
@@ -63,8 +85,13 @@ mod glide;
 mod glow;
 mod install;
 mod kernel;
+mod landings;
+mod fine;
+mod legend;
+mod limits;
 mod link;
 mod linkage;
+mod literals;
 mod listing;
 mod send;
 mod lines_proofs;
@@ -75,13 +102,16 @@ mod merging;
 mod notice;
 mod offer;
 mod opens;
+mod pages;
 mod partners;
 mod physics;
 mod question;
 mod model_memory;
 mod placing;
+mod pointer;
 mod recall;
 mod refusal;
+mod report;
 mod remember;
 mod replay;
 mod reuse_proofs;
@@ -106,9 +136,19 @@ mod tap;
 mod tendons;
 mod trial;
 mod turns;
+mod usage;
 mod verdict_proofs;
 mod visit;
+mod weight;
 mod wire;
+
+// How a part is best made.
+#[path = "../../analysis/src/lighter_rules.rs"]
+mod lighter;
+mod lighter_proofs;
+#[path = "../../analysis/src/printed_rules.rs"]
+mod printed;
+mod printed_proofs;
 
 fn any_below(limit: usize) -> usize {
     let value = kani::any();

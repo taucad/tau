@@ -2,6 +2,9 @@
 //!
 //! It is written from the topology itself, which also decides which tools each of them has. So the words and the tools
 //! cannot say different things, also not in a team that is added later.
+//!
+//! Nothing here decides: whom an agent is told of, and as what, is in `protocol/briefs.rs`, and what each may do is in
+//! `protocol/agents.rs`. This only puts it into words.
 
 use crate::protocol::*;
 
@@ -24,7 +27,7 @@ impl Team<'_> {
 
     /// Whether it only finds things out.
     fn is_helper(&self, role: u8) -> bool {
-        !self.leads(role) && !self.can(role, Permission::Change)
+        duty(self.leads(role), self.can(role, Permission::Change)) == Duty::Helps
     }
 
     fn starts(&self, role: u8) -> Vec<u8> {
@@ -34,16 +37,9 @@ impl Team<'_> {
 
     /// The coordinator, this one and everyone they can start, in the order of their layers.
     fn everyone(&self, role: u8) -> Vec<u8> {
-        let mut all = [false; CALLED.len()];
-        all[0] = true;
-        all[usize::from(role)] = true;
-        // An agent starts only roles of a greater layer, and these are in that order.
-        for role in 0..CALLED.len() as u8 {
-            if all[usize::from(role)] {
-                self.starts(role).into_iter().for_each(|started| all[usize::from(started)] = true);
-            }
-        }
-        (0..CALLED.len() as u8).filter(|role| all[usize::from(*role)]).collect()
+        let starts = [0, 1, 2, 3].map(|role| self.0.roles.get(role).map_or(0, |rule| rule.starts));
+        let told = told_of(&starts, role);
+        (0..CALLED.len() as u8).filter(|role| told >> role & 1 == 1).collect()
     }
 
     /// Which work is whose, for the one that reads this.

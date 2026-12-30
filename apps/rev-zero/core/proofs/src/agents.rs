@@ -600,7 +600,7 @@ fn every_tool_on_offer_can_be_run() {
 fn changes(tool: ToolKind) -> bool {
     use ToolKind::*;
     let model = matches!(tool, WriteModel | WriteExactModel | WriteAssembly | EditModel | SetParameters | PlaceBeside | ChangeThing | History | Undo | WriteFeatures | ChooseVariant);
-    model || matches!(tool, WriteMemory | CreateProject | OpenProject | RenameProject | PinProject | Show | SetAppearance | SetChoices | SetInstructions)
+    model || matches!(tool, WriteMemory | CreateProject | OpenProject | RenameProject | PinProject | Show | SetAppearance | SetChoices | SetInstructions | WriteReport | ShareReport)
 }
 
 /// Who has which tool in the teams the app ships, tool by tool. Everybody has every tool, and each one that is missing is
@@ -625,8 +625,9 @@ fn who_has_which_tool() {
     let handed_on = role == 0 && which != 0 && model && permits(HANDED_ON, MAY_CHANGE);
     // A helper explores and reports.
     let explores = role == 3 && changes(tool);
-    // One of them holds the project and one that can be written to speaks with the person.
-    let person = (role != 0 && matches!(tool, CreateProject | OpenProject)) || (role >= 2 && tool == AskPerson);
+    // One of them holds the project and hears whether others may see it, and one that can be written to speaks with the
+    // person.
+    let person = (role != 0 && matches!(tool, CreateProject | OpenProject | ShareReport)) || (role >= 2 && tool == AskPerson);
     // Only threads have a variant of their own, and only the coordinator starts threads.
     let chooses = tool == ChooseVariant && !(role == 0 && (which == 2 || others));
     // The model that answers, and where the app has a place for a list.

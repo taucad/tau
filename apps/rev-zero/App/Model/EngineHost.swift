@@ -70,6 +70,9 @@ actor EngineHost {
     nonisolated static var available: Int {
         #if targetEnvironment(simulator)
         2 * 1_024 * 1_048_576
+        #elseif os(macOS)
+        // A Mac sets no limit. Half of its memory leaves room for its other apps.
+        Int(ProcessInfo.processInfo.physicalMemory / 2)
         #else
         let left = os_proc_available_memory()
         // A Mac may set no limit and say 0 too. Half of its memory leaves room for its other apps.
@@ -131,6 +134,9 @@ actor EngineHost {
     func inspect(source: String, overrides: [ParameterOverride], expected: Expectation?) throws -> Inspection {
         try engine.inspect(source: source, overrides: overrides, expected: expected)
     }
+
+    /// What each part weighs. Nothing on screen changes.
+    func weigh(source: String, overrides: [ParameterOverride]) throws -> Weighing { try engine.weigh(source: source, overrides: overrides) }
 
     /// End the running build and refuse later ones. It does not wait its turn behind that build.
     nonisolated func stop() { engine.stop() }

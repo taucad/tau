@@ -41,8 +41,7 @@ struct ComparePage: View {
             }
             .safeAreaInset(edge: .bottom, spacing: 0) { if !isLarge { hint.background(Theme.canvas) } }
             .background(Theme.canvas)
-            .navigationTitle("Compare")
-            .navigationBarTitleDisplayMode(.inline)
+            .titled("Compare")
             .closes { app.isComparing = false }
         }
         .task(id: document.landings) { await load() }
@@ -233,7 +232,7 @@ final class Together {
 }
 
 /// One of several models that are looked at together. A finger turns it, and nothing in it can be picked or changed.
-private struct ComparedModel: UIViewRepresentable {
+private struct ComparedModel: ViewOfSystem {
     let scene: ModelScene
     let title: String
     let box: (low: SIMD3<Float>, high: SIMD3<Float>)?
@@ -243,18 +242,26 @@ private struct ComparedModel: UIViewRepresentable {
     let grid: Bool
     @Environment(\.colorScheme) private var colorScheme
 
-    func makeUIView(context: Context) -> ModelCanvas {
+    #if os(iOS)
+    func makeUIView(context: Context) -> ModelCanvas { make() }
+    func updateUIView(_ canvas: ModelCanvas, context: Context) { update(canvas) }
+    static func dismantleUIView(_ canvas: ModelCanvas, coordinator: ()) { canvas.stop() }
+    #else
+    func makeNSView(context: Context) -> ModelCanvas { make() }
+    func updateNSView(_ canvas: ModelCanvas, context: Context) { update(canvas) }
+    static func dismantleNSView(_ canvas: ModelCanvas, coordinator: ()) { canvas.stop() }
+    #endif
+
+    private func make() -> ModelCanvas {
         let canvas = ModelCanvas(renderer: renderer, onShow: { _, _, _ in }, onDrawn: { _ in }, onSelect: { _ in {} }, onWork: { _, _ in }, onLetGo: {})
         canvas.isOnlyTurned = true
         turning.join(canvas)
         return canvas
     }
 
-    func updateUIView(_ canvas: ModelCanvas, context: Context) {
-        canvas.accessibilityLabel = "Model of \(title)"
+    private func update(_ canvas: ModelCanvas) {
+        canvas.say(name: "Model of \(title)", state: nil)
         canvas.box = box
         canvas.show(scene, selection: nil, parts: [], look: 0, sight: nil, palette: colorScheme == .dark ? .dark : .light, lines: lines, grid: grid)
     }
-
-    static func dismantleUIView(_ canvas: ModelCanvas, coordinator: ()) { canvas.stop() }
 }

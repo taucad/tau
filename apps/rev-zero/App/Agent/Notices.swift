@@ -2,8 +2,10 @@ import Foundation
 import Observation
 import os
 import RevZeroCore
-import UIKit
 import UserNotifications
+#if os(iOS)
+import UIKit
+#endif
 
 /// Tells the person outside the app that the work in a project has ended, stands still or waits for their answer. The core
 /// says when (`notice_step`): only while they are away, once, and a question before everything else.
@@ -88,11 +90,15 @@ final class Notices {
 
     /// One after the other, or a notice could come after it was taken back. The app is not suspended before it is done.
     private func inTurn(_ work: @escaping @MainActor () async -> Void) {
+        #if os(iOS)
         let hold = UIApplication.shared.beginBackgroundTask()
+        #endif
         doing = Task { [doing] in
             await doing?.value
             await work()
+            #if os(iOS)
             UIApplication.shared.endBackgroundTask(hold)
+            #endif
         }
     }
 

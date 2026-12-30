@@ -26,6 +26,7 @@ use crate::scene_draw::{CardShape, compose, picture_content};
 use crate::scene_log::{Contents, Copied, Reply, SceneError, SceneLog, address_of};
 use crate::scene_view::{Done, Export, OnCard, SceneView, SurfaceName, Trouble, Work};
 use crate::source::{Parameter, ParameterOverride, is_same};
+use crate::weigh::Weighing;
 
 #[derive(uniffi::Error, thiserror::Error, Clone, Debug, PartialEq, Eq)]
 pub enum SceneFault {
@@ -1534,6 +1535,13 @@ impl SceneHost {
         let laid = SceneChange { files: Vec::new(), start: None, values, items: Vec::new() };
         let Some(page) = self.owner().laid_over(&version, laid).map(Arc::new) else { return Ok(None) };
         self.engine.inspect(&(page as Arc<dyn Reading>), Item::FIRST, expected.as_ref()).map(Some)
+    }
+
+    /// What each part of the first item of `version` weighs. `None` when there is no such version.
+    pub fn weigh_at(&self, version: String) -> Result<Option<Weighing>, EngineError> {
+        let nothing = SceneChange { files: Vec::new(), start: None, values: Vec::new(), items: Vec::new() };
+        let Some(page) = self.owner().laid_over(&version, nothing).map(Arc::new) else { return Ok(None) };
+        self.engine.weigh(&(page as Arc<dyn Reading>), Item::FIRST).map(Some)
     }
 
     /// What can be changed in the first item of `version`. `None` when its text cannot be read or there is no such version.

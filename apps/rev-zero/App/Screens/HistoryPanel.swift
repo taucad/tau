@@ -50,7 +50,12 @@ struct HistoryPanel: View {
         .surface(.rows)
         // What is on the screen, and every change of it, wherever it came from.
         .task(id: document.version + document.view) { past = await document.past() }
+        #if os(iOS)
         .fullScreenCover(isPresented: Bindable(app).isComparing) { ComparePage(document: document).environment(app).preferredColorScheme(app.appearance.scheme) } // NATIVE
+        #else
+        // A Mac has no pages over the whole window. The sheet has room for two or three beside each other.
+        .sheet(isPresented: Bindable(app).isComparing) { ComparePage(document: document).environment(app).frame(width: 900, height: 640) } // NATIVE
+        #endif
         .alert("Start an idea", isPresented: $isNaming) {
             TextField("Name", text: $name)
             Button("Cancel", role: .cancel) {}

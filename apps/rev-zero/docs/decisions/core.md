@@ -8,6 +8,7 @@ The owner asked for one core with everything that is decided, proved by machine,
 
 - **No new Swift file of decisions.** A file that imports neither an interface framework nor a service of the system draws nothing and carries nothing out, so all it can do is decide. Those that were there before are in `scripts/logic.txt`. The list only gets shorter: CI compares it with the commit before.
 - **No rule without a proof.** Its proofs are in a file of the same name, or its first lines name the place.
+- **No new file of the core that no proof reads** (D428). It is read by `core/proofs`, or its first lines say “Nothing here decides” and why. Those from before are in `core/proofs/unproved.txt`, which only gets shorter.
 
 A search cannot see a decision inside a view. Whoever reads a change looks for that: an `if` over the state of the work, rather than over what is drawn, belongs in the core.
 
@@ -62,3 +63,25 @@ Proved in `wire.rs`: a stream that broke off is never a whole reply, only a fini
 ## D421: Where a session stands is proved
 
 `thread_state` and `session_stands` say from a session's seat, its outcome and its question whether it waits for the person, works, rests or is resolved. The proofs hold that it waits for the person exactly when it asked them and nobody else has the question, and that its mark never says something else than its words. All 256 cases gave the same as the Swift code before them.
+
+## D428: What a project has used is proved, and so is what comes next
+
+The first pieces moved from Swift were compared with it on thousands of made-up inputs. That shows that nothing changed, and not that it was right. So the rules in them move into `core/src/protocol/` one after another, and what stays around them only reads and writes.
+
+Usage is the first (`usage.rs`). Proved: a line of the books adds exactly the numbers Tau knows, and is told apart as unknown when it was charged and one is missing. Use goes to the main conversation or to a session that leads, never to a helper, also when a damaged file has helpers in a circle (three agents; each more repeats the step). Each session has a row or is among the others, once and never both (eight sessions, the same). Two sums that could have begun again at nothing now stop at the largest number.
+
+Speech is the second (`said.rs`). Proved: what the person says is always kept and never in a line of the voice, the newest words begin after the last whole line that they answered (six lines, each more repeats the step), and a caption has the words of one speaker, for any times.
+
+What an answer rests on is the third (`stands_over` in `sessions.rs`). Proved: over an answer stands each session once, every one that something came in from does, and none that the answer itself started (four that it tells of, each more repeats the step). “Both” and “All of them” have finished only when they have. How a title is found in its words is still to be proved, so `traffic.rs` stays on the list.
+
+Reading and writing words with marks is the fourth (`literals.rs`). Proved: words that are written between quotes in a model read back as they were, and no quote in them ends them early (four letters, each more repeats the step). A link to a session leads to the number it says, or nowhere when that is too large.
+
+What an agent may ask is the fifth (`asked_flaw` and `choice_place` in `question.rs`). Proved: a question that is put to somebody has words, and no choices or two to four that differ, one of them advised at most. The advised one comes first, none is lost, and the others keep their order.
+
+Replies are the sixth (`piece_place` and `block_keeps` in `wire.rs`). Proved: a piece of a call goes on only with the newest call of its own index, two calls with an id each are never put together (four calls, each more repeats the step), a call always goes back with the conversation, and an empty text never does.
+
+What a sealed answer keeps is the seventh (`replay_ends` and `replay_needs_mark` in `replay.rs`). Proved: an answer never ends in a thought and loses nothing else (six blocks, each more repeats the step), and in the turn that goes on, exactly the first call of an answer needs Google's mark.
+
+The words of a name are the eighth (`name_letters` in `literals.rs`). Proved: every letter is said once and in its order, and a space stands exactly where a mark was or a capital follows a letter with a case (six letters, each more repeats the step). Which letters are capitals is left to Rust's own tables.
+
+Whom an agent is told of is the ninth (`briefs.rs`). Proved: the coordinator, itself and all that they can start, directly or through others, and nobody else, for four roles that start each other in any way.

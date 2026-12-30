@@ -168,7 +168,7 @@ struct NotificationsPage: View {
                         Text("Now they come without a sound and wait in Notification Center.")
                     }
                 case .none:
-                    Section { Button("Open Settings") { if let settings = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(settings) } } } footer: {
+                    Section { Button("Open Settings") { if let settings = URL(string: Host.notificationSettings) { openURL(settings) } } } footer: {
                         Text("Notifications from Rev0 are off in the settings of this \(ThisDevice.name).")
                     }
                 }
@@ -236,7 +236,7 @@ struct AboutPage: View {
                         Link("Report an answer", destination: report)
                     }
                 } footer: {
-                    Text("Both write to \(Self.address). Hold an answer in the conversation to report it with its words filled in.")
+                    Text("Both write to \(Self.address). \(ThisDevice.hold) an answer in the conversation to report it with its words filled in.")
                 }
             }
             Section { NavigationLink("Licences") { LicencesScreen() } }

@@ -1,7 +1,7 @@
 //! A trial that nobody looks at: it answers a question of the assistant's in words and numbers.
 //!
-//! [`crate::protocol::attempt`] says how it goes on and what may be said of it. This asks the solver, measures how far
-//! everything went, and writes it down.
+//! Nothing here decides how it goes on or what may be said of it: [`crate::protocol::attempt`] does. This asks the solver,
+//! measures how far everything went, and writes it down.
 
 use std::f64::consts::PI;
 use std::sync::{Mutex, MutexGuard, PoisonError};

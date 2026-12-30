@@ -36,6 +36,7 @@ use crate::saved::{
 };
 use crate::source::{Parameter, ParameterOverride};
 use crate::store::{Kind, Store};
+use crate::weigh::{self, Weighing};
 use crate::usd::{Exported, Material, Pictured, live, package_scene};
 
 /// Facts that are kept about one key. Undo of a change to a file that many read finds the older one.
@@ -826,6 +827,23 @@ impl SceneEngine {
         });
         self.planner.end_build();
         Ok(inspect::inspect(measured?, expected))
+    }
+
+    /// What each part of an item's model weighs, and all of them ([`crate::Engine::weigh`]).
+    pub fn weigh(&self, reading: &Arc<dyn Reading>, item: Item) -> Result<Weighing, EngineError> {
+        let looked = look(self, &Version { engine: self, reading }, &Key::Item(item));
+        let Some(Body::Item(look)) = looked.as_ref().and_then(|looked| looked.value.body.as_deref()) else {
+            return Err(EngineError::Internal { reason: TOO_DEEP.to_owned() });
+        };
+        if let Err(reason) = &look.model {
+            return Err(EngineError::Geometry { reason: reason.clone() });
+        }
+        let weighed = self.reads_files(reading, |files| {
+            let plan = self.planner.plan_within(&look.file, &look.values, files, &self.stop)?;
+            weigh::weigh(&plan, self.store.as_ref(), &self.stop)
+        });
+        self.planner.end_build();
+        weighed
     }
 
     /// Runs a kernel over the files of a version for an answer that is not kept.

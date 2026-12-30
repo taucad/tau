@@ -1,8 +1,10 @@
 //! What was said aloud since the last request, by whom, in the order it was said, and what of it is the next request.
+//!
+//! Nothing here decides: which words belong where is in `protocol/said.rs`, and this keeps the words themselves.
 
 use std::sync::{Mutex, PoisonError};
 
-use crate::protocol::{PieceGoes, Speaker, piece_goes};
+use crate::protocol::{PieceGoes, SaidLine, Speaker, WordsGo, begins_anew, is_whole, lines_join, newest_begin, persons_last, piece_goes, words_go};
 
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct TalkedLine {
@@ -46,9 +48,8 @@ struct Line {
 }
 
 impl Line {
-    /// The voice's “mm-hm” does not end what the person says, but its “how tall?” does.
-    fn is_whole(&self) -> bool {
-        self.speaker == Speaker::Person || self.text.chars().count() > 12 || self.text.contains('?')
+    fn said(&self) -> SaidLine {
+        SaidLine { speaker: self.speaker, is_whole: is_whole(self.speaker, self.text.chars().count(), self.text.contains('?')) }
     }
 }
 
@@ -56,9 +57,6 @@ fn kept(lines: &[Line]) -> Vec<TalkedLine> {
     let lines = lines.iter().map(|line| TalkedLine { speaker: line.speaker, text: line.text.trim().to_owned() });
     lines.filter(|line| !line.text.is_empty()).collect()
 }
-
-/// A second of quiet ends what was being said.
-const QUIET: f64 = 1_000.0;
 
 #[derive(uniffi::Object, Default)]
 pub struct TalkedWords(Mutex<Talked>);
@@ -82,7 +80,7 @@ impl TalkedWords {
         let talked = &mut *guard;
         let start = from.unwrap_or(0.0);
         let last = talked.lines.last();
-        let person = talked.lines.iter().rposition(|line| line.speaker == Speaker::Person);
+        let person = persons_last(&talked.said());
         let is_late = last.is_some_and(|last| start < last.start);
         let is_empty = words.chars().all(char::is_whitespace);
         let onto = match piece_goes(last.map(|last| last.speaker), speaker, is_empty, is_late, person.is_some()) {
@@ -114,7 +112,7 @@ impl TalkedWords {
         NewestWords {
             words: words.join(" "),
             before: before.last().map(|line| line.text.trim().to_owned()),
-            has_person: talked.lines.iter().any(|line| line.speaker == Speaker::Person),
+            has_person: persons_last(&talked.said()).is_some(),
         }
     }
 
@@ -130,9 +128,9 @@ impl TalkedWords {
     /// that they said is.
     pub fn take_request(&self, has_project: bool) -> SpokenRequest {
         let mut said: Vec<Line> = vec![];
-        for next in std::mem::take(&mut self.lock().lines).into_iter().filter(Line::is_whole) {
+        for next in std::mem::take(&mut self.lock().lines).into_iter().filter(|line| line.said().is_whole) {
             match said.last_mut() {
-                Some(last) if last.speaker == Speaker::Person && next.speaker == Speaker::Person => {
+                Some(last) if lines_join(Some(last.speaker), next.speaker) => {
                     last.text.push(' ');
                     last.text += &next.text;
                 }
@@ -143,7 +141,7 @@ impl TalkedWords {
             let words: Vec<&str> = said.iter().filter(|line| line.speaker == Speaker::Person).map(|line| line.text.as_str()).collect();
             return SpokenRequest { words: words.join(" ").trim().to_owned(), before: vec![] };
         }
-        let Some(last) = said.iter().rposition(|line| line.speaker == Speaker::Person) else { return SpokenRequest::default() };
+        let Some(last) = persons_last(&said.iter().map(Line::said).collect::<Vec<_>>()) else { return SpokenRequest::default() };
         SpokenRequest { words: said[last].text.trim().to_owned(), before: kept(&said[..last]) }
     }
 
@@ -162,30 +160,33 @@ impl TalkedWords {
 impl Talked {
     fn now(&mut self, words: &str, speaker: Speaker, start: f64, to: Option<f64>) -> String {
         // The next words after a quiet stand by themselves, with a space before them.
-        let is_new = self.speaker != Some(speaker) || start - self.until > QUIET;
+        let is_new = begins_anew(self.speaker, self.until, speaker, start);
         self.until = to.unwrap_or(self.until);
         self.speaker = Some(speaker);
         if is_new {
             self.caption.clear();
         }
         self.caption += words;
-        if speaker == Speaker::Person || !self.is_repeating {
-            match self.lines.last_mut() {
-                Some(last) if last.speaker == speaker => {
-                    if is_new {
-                        last.text.push(' ');
-                    }
-                    last.text += words;
+        let last = self.lines.last_mut();
+        match (words_go(last.as_ref().map(|last| last.speaker), speaker, self.is_repeating), last) {
+            (WordsGo::OntoLast, Some(last)) => {
+                if is_new {
+                    last.text.push(' ');
                 }
-                _ => self.lines.push(Line { speaker, text: words.to_owned(), start }),
+                last.text += words;
             }
+            (WordsGo::NotKept, _) => {}
+            _ => self.lines.push(Line { speaker, text: words.to_owned(), start }),
         }
         self.caption.clone()
     }
 
+    fn said(&self) -> Vec<SaidLine> {
+        self.lines.iter().map(Line::said).collect()
+    }
+
     /// Where the person's newest words begin.
     fn newest(&self) -> usize {
-        let end = self.lines.iter().rposition(|line| line.speaker == Speaker::Person).unwrap_or(self.lines.len());
-        self.lines[..end].iter().rposition(|line| line.speaker == Speaker::Assistant && line.is_whole()).map_or(0, |place| place + 1)
+        newest_begin(&self.said())
     }
 }

@@ -10,6 +10,7 @@ enum Destination: String, CaseIterable {
     case projectSettings = "project_settings"
     /// The model and its ideas side by side.
     case compare
+    case reports
 }
 
 /// What can be open about a model. The conversation lies over it. The others cover its lower half, or stand beside it on
@@ -106,6 +107,12 @@ final class AppModel {
     var settingsPage: SettingsPage?
     /// The project whose settings are open. It need not be the open project.
     var projectInSettings: Project?
+    /// The reports of a project that are open on top, or one of them.
+    var reportsInSight: ReportsInSight?
+    /// Goes up when a report was written or removed, so that the pages of them read again.
+    private(set) var reportChanges = 0
+    /// Where reports are shown to others. A demo has its own.
+    @ObservationIgnored lazy var artifactPlace: any ArtifactPlace = TauCloud(account: account)
     /// What a long hold has picked up.
     private(set) var peek: Peek?
     @ObservationIgnored let places = ProjectPlaces()
@@ -122,6 +129,10 @@ final class AppModel {
     /// Projects that have left the screen and are being saved for the last time.
     @ObservationIgnored private var farewells: [UUID: Task<Void, Never>] = [:]
     var showsCredit = false
+    /// What a menu or a key asked for, until the screen that can do it has taken it.
+    var asked: Act?
+    /// A file is being made to be shared.
+    var isSharing = false
     /// The page of real things to put beside the model.
     var showsThings = false
     var problem: String?
@@ -316,13 +327,13 @@ final class AppModel {
         dictation.stop()
         conversation.leave()
         // A few seconds are enough to write the project and its geometry.
-        let task = UIApplication.shared.beginBackgroundTask()
-        await measurements.pause()
-        if let document { await keep(document) }
-        for session in behind { await session.document?.saveNow() }
-        await farewelled()
-        await language.settled()
-        UIApplication.shared.endBackgroundTask(task)
+        await Host.finishing {
+            await measurements.pause()
+            if let document { await keep(document) }
+            for session in behind { await session.document?.saveNow() }
+            await farewelled()
+            await language.settled()
+        }
     }
 
     func releaseMemory() {
@@ -405,10 +416,10 @@ final class AppModel {
     /// the viewer.
     func pickUp(_ piece: Piece.ID, from place: ProjectPlace, opens: Bool = false) {
         guard peek == nil || opens, opening == nil, let spot = places.spot(of: piece, in: place) else { return }
-        _ = UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        Host.endTyping()
         let project: UUID? = if case .project(let id) = piece { id } else { nil }
         // Another picture that is on its way fades, and this one with it.
-        withAnimation(UIAccessibility.isReduceMotionEnabled || peek != nil ? Theme.quick : nil) {
+        withAnimation(Host.isCalm || peek != nil ? Theme.quick : nil) {
             peek = Peek(piece: piece, project: project, place: place, spot: spot, opens: opens, window: place == .page ? places.page : nil)
         }
     }
@@ -449,7 +460,7 @@ final class AppModel {
     private func fly(_ piece: Piece, from place: ProjectPlace?) {
         let isOpen = if case .project(let project) = piece { document?.id == project.id } else { false }
         // Without a picture there is nothing to take there, and with Reduce Motion nothing travels.
-        if let place, !isOpen, places.spot(of: piece.id, in: place)?.image != nil, !UIAccessibility.isReduceMotionEnabled {
+        if let place, !isOpen, places.spot(of: piece.id, in: place)?.image != nil, Host.picturesTravel {
             pickUp(piece.id, from: place, opens: true)
             if peek?.piece == piece.id { return }
         }
@@ -952,7 +963,7 @@ final class AppModel {
     private func photograph(_ document: ModelDocument) async {
         let revision = document.revision
         // The system takes the graphics processor away from an app that has left the screen. It is drawn once it is back.
-        guard document.isMain, !document.isPhotographed, UIApplication.shared.applicationState != .background, let scene = document.scene, let picture = await renderer?.thumbnail(of: scene, size: 512) else { return }
+        guard document.isMain, !document.isPhotographed, !Host.isInBackground, let scene = document.scene, let picture = await renderer?.thumbnail(of: scene, size: 512) else { return }
         do { try await store.saveThumbnail(picture, of: document.id) } catch { return }
         // It may have changed while it was drawn. One that does not build shows how it was before.
         document.isPhotographed = revision == document.revision && !document.isBuilding && document.failure == nil
@@ -1234,7 +1245,7 @@ final class AppModel {
     /// Draw a model from every side for the project list. Returns false when that was not possible now.
     private func picture(_ scene: ModelScene, of id: UUID) async -> Bool {
         // The system takes the GPU away from an app that has left the screen.
-        guard let renderer, UIApplication.shared.applicationState != .background, let pictures = await renderer.turntable(of: scene)
+        guard let renderer, !Host.isInBackground, let pictures = await renderer.turntable(of: scene)
         else { return false }
         do { try await store.saveTurntable(pictures, of: id) } catch { return false }
         self.pictures[id, default: 0] += 1
@@ -1327,12 +1338,18 @@ final class AppModel {
         showsSettings = false
         projectInSettings = nil
         isComparing = false
+        reportsInSight = nil
         if destination != .conversation { closeSessions() }
         if destination == .settings || destination == .projectSettings {
             // Without its panel: one sheet at a time.
             if panel != .conversation { panel = nil }
             if destination == .settings { showsSettings = true } else { projectInSettings = document?.about }
             return destination == .settings || document != nil
+        }
+        if destination == .reports {
+            guard let document else { return false }
+            showReports(of: document.id)
+            return true
         }
         if destination == .projects {
             // The page of them, or the list where a project is open, so that the answer is still in sight.
@@ -1362,7 +1379,7 @@ final class AppModel {
             // It lies over the panel, which has to be there first.
             try? await Task.sleep(for: .seconds(0.6))
             isComparing = true
-        case .model, .room, .projects, .settings, .projectSettings: panel = nil
+        case .model, .room, .projects, .settings, .projectSettings, .reports: panel = nil
         }
         return true
     }
@@ -1421,6 +1438,14 @@ final class AppModel {
         if !agent.isWorking, agent.problem == nil { agent.dismiss() }
     }
 
+    /// Open a project's reports, or one of them.
+    func showReports(of project: UUID, at name: String? = nil) {
+        if panel != .conversation { panel = nil }
+        reportsInSight = ReportsInSight(project: project, name: name)
+    }
+
+    func reportsChanged() { reportChanges += 1 }
+
     /// How a new model is to be written, for whoever writes it. The person's choice comes before what was picked for them.
     func kernelBrief(in session: AgentSession) -> String? { kernel.brief ?? session.making.brief }
 
@@ -1460,6 +1485,9 @@ final class AppModel {
             if let idea = now == nil ? document.idea : now?.idea { lines.append("This is an idea of theirs, “\(idea)”, beside the main model. What you change is changed in the idea alone.") }
             if isComparing { lines.append("The main model and its open ideas stand side by side, and they can keep one of them.") }
             if isInRoom { lines.append("The model stands in their room, seen through the camera.\(flags.contains(.debugging) ? " “Adjust brightness” in the menu at the top opens a slider for the light on it, which only they can move." : "")") }
+            if let check = document.check.outcome, let field = document.check.field {
+                lines.append("The model is coloured by a result, “\(field.name)” in \(field.unit), from a check of “\(check.name)”.")
+            }
             if !showsLines { lines.append("They have turned the lines on its edges off.") }
             if !showsGrid { lines.append("They have turned the grid under it off.") }
             lines.append(model?.summary(withSource: !isLeading) ?? "")
@@ -1492,6 +1520,9 @@ final class AppModel {
         }
         if showsSettings, settingsPage == .github { lines.append("There they connect their GitHub account and see its repositories. A tap on a repository opens the model in it as a project. Only they can connect it, disconnect it or open one.") }
         if let projectInSettings { lines.append("The settings of the project “\(projectInSettings.name)” are open on top: its name, your instructions and context for it, and what it has used.\(flags.contains(.debugging) ? " Under General is a debug zip of it, which only they can save or share." : "")\(projectInSettings.source == nil ? "" : " It came from GitHub, and under General they send their changes back and share a link to it. Only they can do that.")") }
+        if let reportsInSight, let project = project(reportsInSight.project) {
+            lines.append("The reports of the project “\(project.name)” are open on top\(reportsInSight.name.map { ", at the one called \($0)" } ?? ""): its pictures, its PDF, the files with it, and a switch that lets anyone with the link see it.")
+        }
         if showsThings, document != nil { lines.append("The page of real things is open on top: phones, coins, tools and more at their real size, of which a tap puts one beside the model. You can do the same with place_beside.") }
         if showsCredit { lines.append("The page where they buy credit is open on top. Only they can buy; you cannot do it for them.") }
         return "<screen>\n\(lines.joined(separator: "\n"))\n</screen>"

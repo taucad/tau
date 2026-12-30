@@ -133,6 +133,8 @@ extension AgentTool {
         case .setChoices: .setChoices
         case .setInstructions: .setInstructions
         case .writeFeatures: .writeFeatures
+        case .writeReport: .writeReport
+        case .shareReport: .shareReport
         }
     }
 

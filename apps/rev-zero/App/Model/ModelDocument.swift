@@ -57,7 +57,11 @@ final class ModelDocument: Identifiable, ModelInWords {
     /// What stands in the scene. The first is the model that the project starts with.
     private(set) var items: [SceneItem]
     private(set) var outline: [OutlineNode] = []
-    private(set) var scene: ModelScene?
+    private(set) var scene: ModelScene? {
+        didSet { if scene?.id != oldValue?.id { check.drew() } }
+    }
+    /// What its parts weigh, as it last was at rest. `nil` until somebody asks.
+    private(set) var weighing: Weighing?
     /// Whether there is one, for what need not follow each of them.
     private(set) var hasModel = false
     /// Whether some of it is sheet metal, which can be laid flat.
@@ -77,6 +81,8 @@ final class ModelDocument: Identifiable, ModelInWords {
     }
     /// The model with gravity on. The scene knows nothing of it until it is kept.
     let trial = TrialDesk()
+    /// What an analysis found, and its colours on the model.
+    let check = CheckDesk()
     /// The names of those parts. Empty while the whole model is shown.
     private(set) var isolated: Set<String> = []
     /// Why the newest text did not build. The last good geometry stays on screen.
@@ -204,6 +210,7 @@ final class ModelDocument: Identifiable, ModelInWords {
             for await news in news { self?.hear(news) }
         }
         trial.document = self
+        check.document = self
     }
 
     /// Anything else in the folder is for the engine to read, and stays as it is.
@@ -863,6 +870,24 @@ final class ModelDocument: Identifiable, ModelInWords {
         return !isHeld && !isLeaving
     }
 
+    /// Wait until what is recorded has been tried, so that what is on the screen is measured and no value under a finger.
+    func atRest() async {
+        repeat {
+            while isHeld, !isLeaving, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(50)) }
+            await settled()
+        } while isHeld && !isLeaving && !Task.isCancelled
+    }
+
+    /// Weigh the model as it is once nothing moves. An answer that nobody waits for any more is thrown away, since the model
+    /// may have changed since.
+    func weigh() async {
+        await atRest()
+        guard !Task.isCancelled else { return }
+        let asked = revision
+        let found = isEmpty || failure != nil ? nil : try? await engine.weigh(source: source, overrides: overrideList)
+        if !Task.isCancelled, revision == asked { weighing = found }
+    }
+
     var snapshot: Snapshot { Snapshot(files: files, start: project.start, overrides: project.overrides) }
 
     /// The files and values that are not the same in both.
@@ -1262,6 +1287,7 @@ final class ModelDocument: Identifiable, ModelInWords {
     func stop() {
         resting?.cancel()
         trial.stop()
+        check.close()
         isLeaving = true
         keeper.stop()
         engine.stop()

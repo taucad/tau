@@ -1,13 +1,13 @@
 //! What an agent goes by in a view that others change too: which landing last changed each file and each value, and what
 //! takes a change back.
+//!
+//! Nothing here decides: who may write, the numbers and what is forgotten are in `protocol/landings.rs`. This keeps the names, and
+//! what takes a change back is looked up in what was there before it.
 
 use crate::engine::ProjectFile;
-use crate::protocol::{Written, change_lands};
+use crate::protocol::{landing_next, landing_takes, landings_forgotten};
 use crate::scene_host::{SceneChange, SceneItem, SceneItemChange, SceneTrait, SceneValue};
 use std::collections::HashMap;
-
-/// How many of the last versions are known by their landing.
-const MOST_PASSED: usize = 64;
 
 /// The landings in one view.
 #[derive(uniffi::Record, Clone, Debug, PartialEq, Eq)]
@@ -32,13 +32,17 @@ pub fn landings_from(version: String, names: Vec<String>) -> Landings {
     Landings { revision: 1, versions: names.into_iter().map(|name| (name, 1)).collect(), passed: vec![LandedVersion { version, revision: 1 }] }
 }
 
-/// The same after one more, which made `version` and changed the files and values `names`.
+/// The same after one more, which made `version` and changed the files and values `names`. With no number left, it
+/// is as if nobody had read anything.
 #[uniffi::export]
 pub fn landings_after(landings: Landings, version: String, names: Vec<String>) -> Landings {
     let Landings { revision, mut versions, mut passed } = landings;
-    let revision = revision + 1;
+    let Some(revision) = landing_next(revision) else {
+        versions.clear();
+        return Landings { revision, versions, passed };
+    };
     versions.extend(names.into_iter().map(|name| (name, revision)));
-    passed.drain(..(passed.len() + 1).saturating_sub(MOST_PASSED));
+    passed.drain(..landings_forgotten(passed.len()));
     passed.push(LandedVersion { version, revision });
     Landings { revision, versions, passed }
 }
@@ -52,8 +56,7 @@ pub fn landing_of(landings: &Landings, version: &str) -> Option<u64> {
 /// Whether files and values can be written by somebody who read what `seen` says: nobody has changed any of them since.
 #[uniffi::export]
 pub fn landings_take(landings: &Landings, names: Vec<String>, seen: HashMap<String, u64>) -> bool {
-    let of = |versions: &HashMap<String, u64>, name: &String| versions.get(name).copied().unwrap_or(0);
-    change_lands(&names.iter().map(|name| Written { base: of(&seen, name), current: of(&landings.versions, name) }).collect::<Vec<_>>())
+    landing_takes(&names.iter().map(|name| (seen.get(name).copied(), landings.versions.get(name).copied())).collect::<Vec<_>>())
 }
 
 /// What a change finds before it.

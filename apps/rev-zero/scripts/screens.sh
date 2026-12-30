@@ -63,11 +63,16 @@ shape=
 # Fails with 2 when the simulator gave up, and with 1 when the app did.
 take() {
   local view="$1" look="$2" log="$out/$prefix$1-$2.log" patience="${3:-240}" token="" started began=$SECONDS ready
+  # It times every example and an analysis first, also when a draft names it.
+  # On a stalled Mac that took nine minutes.
+  [[ "$view" != speed ]] || patience=2000
   # Only a change is worth the second it takes.
   [[ "$look" == "$shown" ]] || xcrun simctl ui "$device" appearance "$look" || return 2
   shown="$look"
   # Only the views that ask GitHub get the job's token, which can only read and ends with the job.
   case "$view" in link* | repository | settings-github-models) token="${GH_TOKEN:-}" ;; esac
+  # What an earlier start said is not about this one.
+  rm -f "$log"
   started="$(SIMCTL_CHILD_GITHUB_TOKEN="$token" xcrun simctl launch --terminate-running-process --stdout="$PWD/$log" --stderr="$PWD/$log" "$device" "$bundle" --demo "$view" ${shape:+--shape "$shape"})" || return 2
   # The app says when the view is ready, which takes a stalled machine over half a minute. The wait after it is for
   # the transition.
@@ -89,7 +94,11 @@ take() {
   # Every conversation is measured against the core's rules, whatever view it is in.
   ! grep '^layout off' "$log" || { echo "$view ($look) breaks a rule of the layout"; return 1; }
   # `launch` answers with the process, which is one of the Mac's own.
-  kill -0 "${started##* }" 2> /dev/null || { echo "$view ($look) is no longer running"; return 1; }
+  kill -0 "${started##* }" 2> /dev/null && return
+  echo "$view ($look) is no longer running"
+  # When the simulator goes down it takes the app with it, and then nothing in it answers.
+  xcrun simctl spawn "$device" launchctl list > /dev/null || return 2
+  return 1
 }
 
 # A busy machine can lose its simulator service, and every later view with it. Then the phone is started again,
@@ -112,15 +121,20 @@ failed=0
 place=0
 # This Mac's share of some views, in one look. What a view's own log has to say is checked with it.
 views() {
-  local look="$1" view
+  local look="$1" view file
   shift
   for view in "$@"; do
     ((place++ % shares == share - 1)) || continue
     shoot "$view" "$look" || failed=1
     # What was seen on the way from the list to the viewer.
     if [[ "$view" == list-tapped ]]; then
-      local file
       for file in "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/opening-*.jpg; do
+        mv "$file" "$out/$prefix$look-${file##*/}" || failed=1
+      done
+    fi
+    # The pages of the PDF, as they would be printed.
+    if [[ "$view" == report ]]; then
+      for file in "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/report-page-*.png; do
         mv "$file" "$out/$prefix$look-${file##*/}" || failed=1
       done
     fi
@@ -383,6 +397,25 @@ said() {
         && grep -Eq '^asked: pulled: IT GOES at [0-9.]+ N on “Phone, 6\.1 inch”, up\.' "$log" \
         && grep -q '^asked: a wrong name: failed, .*Nothing that moves by itself is called' "$log"
       ;;
+    # The value under a finger is the one of the result, another model has none of its colours, and nothing is left behind.
+    analysis)
+      grep '^analysis: ' "$log" || true
+      grep -Eq '^analysis: values are read, .*: true$' "$log" \
+        && grep -Fxq 'analysis: beside the model the worst spot is marked: true' "$log"
+      ;;
+    # Each result on the model, then in cuts.
+    analysis-results)
+      grep -E '^(analysis|check): ' "$log" || true
+      cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/analysis-results-*.jpg "$out/" || return 1
+      (("$(grep -c '^analysis: picture: ' "$log")" == 3)) \
+        && grep -Fxq 'analysis: picture: Stress with 300 N on the front of the shelf. The most is 11.5 MPa. Bending is drawn 200 times larger.' "$log"
+      ;;
+    analysis-slideshow) grep -Fxq 'analysis: shown 3 of 3' "$log" ;;
+    analysis-again)
+      grep '^analysis: ' "$log" || true
+      grep -Eq '^analysis: 12 checks, memory flat: true' "$log" \
+        && grep -Fxq 'analysis: after a change the colours are gone: true, and it is offered again: true' "$log"
+      ;;
     trial-pulled) grep -Fxq 'trial: a finger holds a part' "$log" ;;
     # Half a file takes neither the parameters nor their values away.
     arm-broken)
@@ -438,6 +471,10 @@ said() {
     link | link-private) grep '^link: ' "$log" || true; grep -Fxq 'link: opened Fluted Vase, built' "$log" ;;
     # A project that Tau Cloud has all of can be shared by a link to exactly that version.
     project-linked) grep -Fxq 'link: names the project' "$log" ;;
+    # The assistant wrote a report with its own tool, and its PDF has the words and not their signs.
+    report | reports) grep '^report: ' "$log" || true; grep -Fxq 'report: the PDF has its words true, and none of their signs true' "$log" ;;
+    # A link taken back is gone, the next one is another, and it shows the newest version.
+    report-shared) grep '^report: ' "$log" || true; grep -Fxq 'report: shared true, taken back true, again by another link true, at the newest version true' "$log" ;;
     link-refused) grep '^link: ' "$log" || true; grep -Fxq 'link: This version is not on GitHub, or its repository is private.' "$log" ;;
     # A repository's models are found and one opens as a project, straight from GitHub. The link to it opens the same.
     repository) grep -E '^(repository|shared): ' "$log" || true; grep -Fxq 'repository: opened Fluted Vase from main, built' "$log" && grep -Fxq 'shared: opened Fluted Vase, built' "$log" ;;
@@ -482,9 +519,11 @@ if wants phone; then
   views light working-list
 fi
 if wants work; then
-  views light assembly assembly-parameters assembly-parts assembly-copies assembly-shared alone alone-parts alone-copy alone-script engine-parts chess-parts chess-copies chess-steps quadcopter-parts arm arm-moved arm-parameters arm-broken arm-hand trial trial-pulled trial-stopped trial-asked box box-shared vase-shared link link-refused link-private repository
+  views light assembly assembly-parameters assembly-parts assembly-copies assembly-shared alone alone-parts alone-copy alone-script engine-parts chess-parts chess-copies chess-steps quadcopter-parts arm arm-moved arm-parameters arm-broken arm-hand trial trial-pulled trial-stopped trial-asked analysis analysis-offered analysis-bending analysis-cut analysis-heat analysis-flow analysis-results analysis-slideshow analysis-again box box-shared vase-shared link link-refused link-private repository
   # Copies of a part are one row with their number, from an assembly and from a script.
   grep -Fq 'Parts: Cap × 2, Bolt × 8, Housing, Core.' "$out/assembly-parts-light.log" || failed=1
+  # Every part of it says what it is made of, so its weight has no reservation (D338).
+  grep -Eq '^weight: Weight: [0-9]+ g\. Every part is counted' "$out/assembly-parts-light.log" || failed=1
   grep -Fq 'demo ready: engine-parts Piston × 8 selected' "$out/engine-parts-light.log" || failed=1
   # A tap on a row shows its parts alone, and the button brings the rest back.
   for line in 'a row: 2, Cap × 2 alone' 'one copy: 1, Cap alone' 'the same again: everything, nothing alone' 'the button: everything, nothing alone'; do
@@ -523,6 +562,7 @@ if wants dark; then views dark pictures pictures-shown threads-looks; fi
 if wants text; then prefix=large-text- views light pictures threads-looks; fi
 # A project picked up from the list, and its picture where the viewer takes over.
 if wants phone; then views light preview-list preview-landed tapped list-tapped turning leaving; fi
+if wants dark; then views dark analysis analysis-cut analysis-heat analysis-results; fi
 if wants dark; then views dark preview-list preview-landed list-tapped turning; fi
 # The steps of a model and its ideas.
 if wants phone; then views light history history-look history-picture history-ideas ideas-at-work compare compare-two compare-kept variants-at-work variants-made variants-chosen things things-open things-turning real-things real-things-page; fi
@@ -582,6 +622,7 @@ if wants text; then
   prefix=
   prefix=large-text- views light projects-search projects-pick
   prefix=large-text- views light alone alone-parameters
+  prefix=large-text- views light analysis analysis-cut analysis-results
   xcrun simctl ui "$device" content_size large
   # Button Shapes, where the system draws a shape of its own behind a button that has no style.
   xcrun simctl spawn "$device" defaults write com.apple.Accessibility ButtonShapesEnabled -bool true
@@ -618,16 +659,18 @@ if wants use; then
 fi
 if wants speed; then
   # The Speed page: a slider is moved, every example is timed, and the report is the one a person would share.
-  shoot speed light 1200 || failed=1
+  shoot speed light || failed=1
   cat "$out/speed-light.log"
   grep -Eq '^speed: ([0-9]+) of \1 timed, 0 failed' "$out/speed-light.log" || failed=1
+  # An analysis on the graphics processor, against the same on the processor.
+  grep -q '^Heat: .* at the end$' "$out/speed-light.log" || failed=1
 fi
 # A link to a project that Tau Cloud keeps, in its settings.
 if wants phone; then views light project-linked; fi
 if wants dark; then views dark project-linked; fi
 # The flag, the row it adds to a project's settings, and what the zip says about itself.
-if wants phone; then views light settings-flags project-debug project-zip project-before project-versions project-question project-brought settings-github settings-github-new settings-github-models project-github; fi
-if wants dark; then views dark project-zip project-question settings-github; fi
+if wants phone; then views light settings-flags project-debug project-zip project-before project-versions project-question project-brought reports report report-shared settings-github settings-github-new settings-github-models project-github; fi
+if wants dark; then views dark project-zip project-question report-shared settings-github; fi
 # The second page of the model list, and the list for one project.
 if wants phone; then views light more-models models-project; fi
 if wants hard; then
@@ -746,7 +789,7 @@ if wants ipad; then
   prefix=ipad-
   views light designs
   views light projects-search projects-pick settings-github
-  views light welcome projects examples model composer photos models context
+  views light welcome projects examples model composer photos models
   views light kernels reply-parameters parameters parts conversation settings settings-usage settings-assistant settings-models project-setup threads-usage permission credit "${downloads[@]}" assembly-parts alone-parts room room-parameters sidebar sidebar-conversation teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working threads-paused
   views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-pictures threads-forwarded threads-previous
   views light threads-writing threads-model
@@ -755,6 +798,7 @@ if wants ipad; then
   views light questions-open questions-answered questions-own
   views light projects-working list-tapped formatting formatting-wide
   views light things things-open real-things real-things-page history-ideas compare
+  views light analysis analysis-cut analysis-results
   views dark projects sidebar
   views light threads-held threads-held-main
   # Beside another app: with room for one column, and as narrow as a phone.

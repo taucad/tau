@@ -475,6 +475,7 @@ if wants phone; then
   views light threads-left threads-left-chat threads-left-open
   views light questions-open questions-answered questions-opened questions-agent questions-forwarded questions-passed questions-own
   views light working-list
+  views light title-menu
 fi
 if wants work; then
   views light assembly assembly-parameters assembly-parts assembly-copies assembly-shared alone alone-parts alone-copy alone-script engine-parts chess-parts chess-copies chess-steps quadcopter-parts arm arm-moved arm-parameters arm-broken arm-hand trial trial-pulled trial-stopped analysis analysis-offered analysis-bending analysis-cut analysis-heat analysis-flow analysis-results analysis-slideshow analysis-again box box-shared vase-shared link link-refused link-private repository

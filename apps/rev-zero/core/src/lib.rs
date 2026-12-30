@@ -80,6 +80,7 @@ pub mod shaping;
 pub mod solids;
 mod source;
 mod spoken;
+mod standing;
 mod store;
 pub mod strength;
 mod study;

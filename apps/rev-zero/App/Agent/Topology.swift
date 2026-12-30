@@ -279,7 +279,7 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
         case .messageAgent: 
             return object(["agent": agent, "text": ["type": "string", "description": "Your own words. Leave out when a message you forward says it all."], "forward": forward], ["agent"])
         case .listAgents:
-            let states = ThreadState.allCases.map { JSONValue.string($0.name) }
+            let states = threadStates().map { JSONValue.string($0.name) }
             return object(["state": ["type": "string", "enum": .array(states), "description": "Only those in this state. Leave out for all."]], [])
         case .readAgent:
             return object([

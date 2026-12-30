@@ -91,6 +91,7 @@ Physics can end, start over or be kept while a finger is down, with the other ha
 | A landing cannot be wrong about whether physics is on, and nothing in a hand is kept                | `a_landing_cannot_be_wrong_about_physics`, `nothing_in_a_hand_is_kept`                                     |
 | A finger beside something thin is on it, within its width and no further                            | `a_finger_is_as_wide_as_a_finger`                                                                          |
 | A pull that trembles at its most is one end and not many                                            | `a_pull_at_its_most_does_not_tremble`                                                                      |
+| What is no number is no force, and a pull with no number in it is never at an end                   | `what_is_no_number_pulls_nothing`                                                                          |
 
 The first run found two faults in the rule: a hold that ended with the last finger kept its part in mind at rest, and a pointer above the model was taken for a finger that had left. Breaking the rule on purpose, a sweep that takes without physics and physics that never takes a hold away, fails the proofs that name them.
 
@@ -98,7 +99,7 @@ Not proved, because only a hand can say: whether 150 ms and 6 points feel right,
 
 ## What the app does
 
-The ring needs to know where the point that was taken is in each frame. On a rigid part that is the part's place times the point. On something soft and on a tendon it is the drawn corner nearest to where the finger landed, followed through the frame's shapes, because the solver holds a node of its coarse grid there and a tendon has no point of its own. A pull is at its most by `touch_at_most`, from the frame's force and the most of what is held, which `Run::hold` knows.
+The ring needs to know where the point that was taken is in each frame. On a rigid part that is the part's place times the point. On something soft and on a tendon it is the drawn corner nearest to where the finger landed, followed through the frame's shapes, because the solver holds a node of its coarse grid there and a tendon has no point of its own. A pull is at its most by `touch_at_most`, from the frame's force and the most of what is held, which `Run::hold` knows, each made a whole number of thousandths by `touch_force`.
 
 1. **The viewer on a phone and an iPad.** `ModelCanvas` sends landings, moves and leavings through `hand_step` in place of its own recognisers' choices, and `TrialDesk` its events. The renderer draws the answer, the colour, the ring and the line. `TrialForce` becomes the name and value, also for a joint. `Host.feel` keeps its generators and has `Set`. `touch_pick` with the finger's radius.
 2. **The room**, with the same rule and marks (`RoomLayer`, `RoomTrial`).

@@ -283,14 +283,24 @@ pub fn touch_line(length: u32) -> bool {
 /// In tenths of a point.
 pub const TOUCH_LINE_LEAST: u32 = 80;
 
-/// Whether a pull is as hard as it gets. It arrives at 98 of 100 parts of the most and leaves below 90, so a force that
-/// trembles at the top is one end and not many. On something soft the force builds up while the finger stands still and
-/// drops at once when the part runs free. A force or a most that is no number is no end.
+/// A force as the rule counts it, in thousandths of the unit it came in. What is no number is no force.
 #[cfg_attr(not(kani), uniffi::export)]
-pub fn touch_at_most(force: f32, most: f32, was: bool) -> bool {
-    if !force.is_finite() || !most.is_finite() || most <= 0.0 {
+pub fn touch_force(force: f32) -> u32 {
+    if !force.is_finite() {
+        return 0;
+    }
+    // A cast from a float stops at the largest whole number, so a huge force is a large one and never a small one.
+    (force.abs() * 1000.0) as u32
+}
+
+/// Whether a pull is as hard as it gets, with both in thousandths by `touch_force`. It arrives at 98 of 100 parts of
+/// the most and leaves below 90, so a force that trembles at the top is one end and not many. On something soft the
+/// force builds up while the finger stands still and drops at once when the part runs free. No most is no end.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn touch_at_most(force: u32, most: u32, was: bool) -> bool {
+    if most == 0 {
         return false;
     }
-    let force = force.abs();
-    if was { force >= most * 0.9 } else { force >= most * 0.98 }
+    let (force, most) = (u64::from(force), u64::from(most));
+    if was { force * 10 >= most * 9 } else { force * 100 >= most * 98 }
 }

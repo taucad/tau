@@ -1,4 +1,5 @@
 import Foundation
+import RevZeroCore
 
 /// Where words of the person stood first, when an agent passed them on to another one. The app copies the words. No model
 /// writes anything in the person's name.
@@ -34,9 +35,6 @@ struct Forwarding {
     var entry: ChatEntry
     /// As that agent reads it.
     var blocks: [JSONValue]
-
-    /// How many can go at once.
-    nonisolated static let limit = 5
 }
 
 extension Team {
@@ -51,12 +49,13 @@ extension Team {
                 return (entry: entry, from: Forwarded(conversation: copy.session.id, title: copy.session.title, entry: entry.id))
             }
         } else {
-            written = (member.id == 0 ? conversation : member.chat).filter { $0.role == .person && $0.author == nil && $0.asks == nil && $0.staysHere != true }
+            written = (member.id == 0 ? conversation : member.chat)
+                .filter { isPersonsToPass(byPerson: $0.role == .person, byAgent: $0.author != nil, isQuestion: $0.asks != nil, staysHere: $0.staysHere == true) }
                 .map { (entry: $0, from: $0.forwarded ?? Forwarded(conversation: member.id, title: member.id == 0 ? "" : member.title, entry: $0.id)) }
         }
         guard !written.isEmpty else { return nil }
         let has = Set((reader?.chat ?? []).flatMap { [$0.id, $0.forwarded?.entry].compactMap(\.self) })
-        return written.suffix(min(max(count, 1), Forwarding.limit)).filter { !has.contains($0.from.entry) }.map { message, from in
+        return written.suffix(Int(passedOn(asked: Int64(count)))).filter { !has.contains($0.from.entry) }.map { message, from in
             let pictures = (message.shown ?? []).compactMap(sentPicture)
             let missing = (message.pictures ?? 0) > pictures.count ? "\n\n(From the app: They added pictures, which are no longer here.)" : ""
             let place = from.conversation == 0 ? "in the main conversation" : "in “\(title(of: from.conversation))”"

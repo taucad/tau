@@ -89,7 +89,8 @@ extension Team {
     /// The sessions that one of them started, the oldest first. `0` is the project's own conversation, which also has those
     /// whose starter is gone for good.
     func sessions(of id: UInt32) -> [TeamMember] {
-        members.filter { $0.id != 0 && ($0.starter == id || id == 0 && member($0.starter) == nil) }.sorted { $0.id < $1.id }
+        let here = Set(members.map(\.id))
+        return members.filter { sessionUnder(id: $0.id, starter: $0.starter, isStarterHere: here.contains($0.starter), of: id) }.sorted { $0.id < $1.id }
     }
 
     /// From the project's own conversation down to this one.
@@ -117,25 +118,28 @@ extension Team {
         return "\(member.tasks.count { $0.state == .done }) of \(member.tasks.count) tasks · \(status)"
     }
 
-    /// What it does or did.
+    /// What it does or did. The core decides what the line says.
     func status(of member: TeamMember) -> String {
-        guard state(of: member) == .working else {
-            if let open = openQuestion(of: member) { return open.question?.isWithPerson == false ? "Asked “\(open.question?.agent ?? "another \(word.one)")”" : open.text }
-            if state(of: member) == .waitingOnYou, let question = member.chat.last(where: { $0.role == .assistant }) { return question.text }
-            return switch member.aside?.outcome ?? agent(member.id)?.outcome {
-            case .flawed: "Done, but one thing is not right"
-            case .gaveUp: "Could not get it right"
-            case .failed: "Got no answer from its model"
-            case .declined: "Declined the task"
-            case .stopped: "Stopped"
-            case .done, .asked, nil: member.chat.last { $0.role == .assistant }.map { Self.firstLine(of: $0.text) } ?? "Done"
-            }
-        }
-        guard isMoving else { return "Paused" }
-        return switch agent(member.id)?.phase {
-        case .waiting: waiting(member)
-        case .backoff: "Trying again"
-        default: member.progress.isEmpty ? "Thinking" : member.progress
+        let (open, answer) = (openQuestion(of: member), member.chat.last { $0.role == .assistant }?.text)
+        let says = sessionSays(
+            isThread: member.role == .thread, seat: seat(of: member), question: open?.question?.isWithPerson, isMoving: isMoving, hasAnswer: answer != nil
+        )
+        return switch says {
+        case .question: open?.text ?? ""
+        case .askedOther: "Asked “\(open?.question?.agent ?? "another \(word.one)")”"
+        case .lastWords: answer ?? ""
+        case .waitsOnPerson: ThreadState.waitingOnYou.title
+        case .flawed: "Done, but one thing is not right"
+        case .gaveUp: "Could not get it right"
+        case .noAnswer: "Got no answer from its model"
+        case .declined: "Declined the task"
+        case .stopped: "Stopped"
+        case .firstLine: answer.map(Self.firstLine) ?? "Done"
+        case .done: "Done"
+        case .paused: "Paused"
+        case .waitsForOthers: waiting(member)
+        case .triesAgain: "Trying again"
+        case .progress: member.progress.isEmpty ? "Thinking" : member.progress
         }
     }
 

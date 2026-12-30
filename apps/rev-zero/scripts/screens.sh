@@ -63,6 +63,9 @@ shape=
 # Fails with 2 when the simulator gave up, and with 1 when the app did.
 take() {
   local view="$1" look="$2" log="$out/$prefix$1-$2.log" patience="${3:-240}" token="" started began=$SECONDS ready
+  # It times every example and an analysis first, also when a draft names it.
+  # On a stalled Mac that took nine minutes.
+  [[ "$view" != speed ]] || patience=2000
   # Only a change is worth the second it takes.
   [[ "$look" == "$shown" ]] || xcrun simctl ui "$device" appearance "$look" || return 2
   shown="$look"
@@ -76,7 +79,8 @@ take() {
   for _ in $(seq "$patience"); do
     grep -q '^demo ' "$log" 2> /dev/null && break
     # A page that should be at rest, or the way to one: the calls of each of its threads say what goes on.
-    if grep -qE '^(page: busy|leaving: once more)' "$log" 2> /dev/null && [[ ! -e "$log.calls.txt" ]]; then
+    # A view that is still not ready after a minute and a half may never let the app draw again. The calls say where it is.
+    if { ((SECONDS - began > 90)) || grep -qE '^(page: busy|leaving: once more)' "$log" 2> /dev/null; } && [[ ! -e "$log.calls.txt" ]]; then
       sample "${started##* }" 6 -file "$log.calls.txt" > /dev/null 2>&1 || touch "$log.calls.txt"
     fi
     # After half a minute at a full processor it goes round in a circle: the calls of its threads say in which.
@@ -617,7 +621,7 @@ if wants use; then
 fi
 if wants speed; then
   # The Speed page: a slider is moved, every example is timed, and the report is the one a person would share.
-  shoot speed light 1200 || failed=1
+  shoot speed light || failed=1
   cat "$out/speed-light.log"
   grep -Eq '^speed: ([0-9]+) of \1 timed, 0 failed' "$out/speed-light.log" || failed=1
   # An analysis on the graphics processor, against the same on the processor.

@@ -6,7 +6,7 @@ Which tones a part rings at, how the air in a hollow sounds, at what load a thin
 
 Tones, sound in a hollow and buckling are one question to the engine: for which shapes do the springs of the grid and its mass (or what presses in it) act alike but for a number? `rings` and `buckles` in `core/analysis/src/modes.rs` ask it.
 
-The trial solved the whole problem again and again, 764 steps for the first four tones of a bracket. Now each shape gets one step of the runner at a time, and the best mixes of all shapes, of their new ways and of the ways they went last are taken (block conjugate gradients after Knyazev). The search begins on a coarse grid with shapes made of chance, always the same ones, and goes on to the next finer one. The same bracket takes 53 steps, and 7 more on the coarser grids.
+The trial solved the whole problem again and again, 764 steps for the first four tones of a bracket. Now each shape gets one step of the runner at a time, and the best mixes of all shapes, of their new ways and of the ways they went last are taken (block conjugate gradients after Knyazev). The search begins on a coarse grid with shapes made of chance, always the same ones, and goes on to the next finer one. The same bracket takes 46 steps, and 7 more on the coarser grids.
 
 - **A runner needs nothing new.** It is asked for a correction that may be as bad as it likes, and stops after one step. So a graphics processor that can solve can do this too.
 - **A part that nothing holds rings too**, like a tuning fork in the air. Everything is drawn back a little by its own mass, which adds the same to every size and is taken off again. Moving as a whole is taken out and is not given as a tone.
@@ -33,6 +33,5 @@ The search itself is not proved, and neither is that the lowest tone was found.
 
 ## Known limits
 
-- A leg one or two cubes thick takes about 100 steps, because coarser grids stand for it badly.
 - What a load does to the tones of a part, as with a string that is pulled tight, is not counted.
 - An open end of a pipe or box sounds at its rim. The air outside, which makes a real pipe sound a little lower, has to be part of the grid if it is to count.

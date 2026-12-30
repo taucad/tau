@@ -1,9 +1,12 @@
 //! Writes a part that came out lighter as a model: a `.field` file of bars, which a person moves with sliders and the
 //! assistant changes line by line.
+//!
+//! Nothing here decides: it writes down the bars that it is given. Where they lie, how thick they are and how finely they
+//! are drawn comes from `rev-zero-analysis`, and `examples/shaping.rs` asks the engine about the finished model.
 
 use std::fmt::Write as _;
 
-use crate::analysis::Bars;
+use crate::analysis::{Bars, lighter_rules::drawn_in};
 
 /// The model of `bars` inside the box from `low` to `high` (metres), where the part was allowed to be. Its formula is
 /// [`Bars::far`], in millimetres.
@@ -17,8 +20,7 @@ pub fn bars_model(title: &str, bars: &Bars, low: [f64; 3], high: [f64; 3]) -> St
     let title: String = title.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
     let thinnest = bars.bars.iter().map(|b| b.radius).fold(f64::INFINITY, f64::min);
     let longest = (0..3).map(|x| high[x] - low[x]).fold(0.0, f64::max);
-    // Fine enough for the thinnest bar, and no finer than 160 steps along the part.
-    let step = (thinnest * 0.6).max(longest / 160.0);
+    let step = drawn_in(thinnest, longest);
     let mut out = format!("// {title}\n// Bars between points, sized for the loads. Take one out or move a point, then check it again.\n");
     let _ = write!(
         out,

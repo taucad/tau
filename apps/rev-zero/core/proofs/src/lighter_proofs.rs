@@ -52,3 +52,12 @@ fn a_bar_changes_a_little_at_a_time() {
     assert!((0.8..=1.2).contains(&rules::growth(best)));
     assert!(!(best >= other) || rules::growth(best) >= rules::growth(other));
 }
+
+/// A model never takes more steps than the app can draw, even without a single bar.
+#[kani::proof]
+fn a_model_is_never_drawn_too_finely() {
+    let (thinnest, longest): (f64, f64) = kani::any();
+    kani::assume(thinnest >= 0.0 && longest > 1e-9 && longest <= 1e6);
+    let step = crate::lighter::drawn_in(thinnest, longest);
+    assert!(step > 0.0 && step >= longest / 160.0);
+}

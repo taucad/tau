@@ -37,3 +37,9 @@ pub fn growth(best: f64) -> f64 {
         0.8
     }
 }
+
+/// How finely a model of bars is drawn: fine enough for the thinnest bar, and no finer than 160 steps along the part.
+pub fn drawn_in(thinnest: f64, longest: f64) -> f64 {
+    let least = longest / 160.0;
+    if thinnest * 0.6 > least { thinnest * 0.6 } else { least }
+}

@@ -59,6 +59,33 @@ enum DemoScroll {
         print("scroll: opened: \(rests) below, way down \(Ruler.isWayDownOffered), steady: \(rests.allSatisfy { abs($0) <= 2 } && !Ruler.isWayDownOffered)") // lint: allow read by CI
     }
 
+    /// Makes the conversation wider and narrower many times, as the sidebar and a thread beside it do, and opens and closes a
+    /// thread meanwhile. A list that is laid out again and again without an end stops all of it, and says so by never being ready.
+    static func resize(in app: AppModel, open: () -> Void) async {
+        guard let window = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first?.keyWindow else { return print("demo failed: no window") } // lint: allow read by CI
+        let whole = window.bounds
+        app.panel = .conversation
+        await pause(1_000)
+        for turn in 0..<90 {
+            // Every width in turn, in steps that share no measure with each other.
+            let width = 320 + CGFloat((turn * 97) % Int(max(whole.width - 320, 90)))
+            UIView.animate(withDuration: 0.25) {
+                window.bounds.size.width = width
+                window.layoutIfNeeded()
+            }
+            if turn % 6 == 2 { open() }
+            if turn % 6 == 5 {
+                app.showSessions()
+                app.panel = nil
+            }
+            if turn % 6 == 0 { app.showReply() }
+            await pause(turn.isMultiple(of: 3) ? 120 : 330)
+            print("resized: \(turn) to \(Int(width))") // lint: allow read by CI
+        }
+        window.bounds = whole
+        await pause(500)
+    }
+
     /// Opens the conversation, scrolls up a little, and lets something be said while the list is up and while it is at its end.
     private static func listen(in app: AppModel) async throws {
         app.panel = .conversation

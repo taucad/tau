@@ -77,6 +77,10 @@ take() {
     if grep -qE '^(page: busy|leaving: once more)' "$log" 2> /dev/null && [[ ! -e "$log.calls.txt" ]]; then
       sample "${started##* }" 6 -file "$log.calls.txt" > /dev/null 2>&1 || touch "$log.calls.txt"
     fi
+    # After half a minute at a full processor it goes round in a circle: the calls of its threads say in which.
+    if [[ ! -e "$log.calls.txt" ]] && ((SECONDS - began > 40)) && ps -o %cpu= -p "${started##* }" | awk '{ exit !($1 > 90) }'; then
+      sample "${started##* }" 5 -file "$log.calls.txt" > /dev/null 2>&1 || touch "$log.calls.txt"
+    fi
     sleep 0.5
   done
   ready=$((SECONDS - began))
@@ -446,7 +450,7 @@ if wants phone; then
   views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-pictures threads-forwarded threads-previous
   views light threads-writing threads-model
   views light threads-hop threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
-  views light threads-left threads-left-chat threads-left-open
+  views light threads-left threads-left-chat threads-left-open threads-resized
   views light questions-open questions-answered questions-opened questions-agent questions-forwarded questions-passed questions-own
   views light working-list
 fi
@@ -724,7 +728,7 @@ if wants ipad; then
   views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-pictures threads-forwarded threads-previous
   views light threads-writing threads-model
   views light threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
-  views light threads-left threads-left-chat threads-left-open
+  views light threads-left threads-left-chat threads-left-open threads-resized
   views light questions-open questions-answered questions-own
   views light projects-working list-tapped formatting formatting-wide
   views light things real-things real-things-page history-ideas

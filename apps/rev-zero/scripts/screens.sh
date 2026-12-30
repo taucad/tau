@@ -426,7 +426,8 @@ said() {
         && grep -Eq '^asked: leaning: IT GOES when the ground leans (19|2[0-3])(\.[0-9]+)?° to the front\.' "$log" \
         && grep -Eq '^asked: pulled: IT GOES at [0-9.]+ N on “Phone, 6\.1 inch”, up\.' "$log" \
         && grep -q '^asked: a wrong name: failed, .*Nothing that moves by itself is called' "$log" \
-        && grep -q '^asked: tendons: IT DOES NOT STAY when it is let go: ' "$log"
+        && grep -q '^asked: tendons: IT DOES NOT STAY when it is let go: ' "$log" \
+        && grep -Eq '^asked: +SOFT PARTS bend' "$log"
       ;;
     # The value under a finger is the one of the result, another model has none of its colours, and nothing is left behind.
     analysis)

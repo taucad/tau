@@ -7,7 +7,7 @@ use std::f64::consts::PI;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use super::{Reader, Run, STILL, TrialRun, TrialShape, TrialThing, apart, on_deep_stack, project, wrong};
+use super::{Reader, Run, STILL, TrialRun, TrialShape, TrialSkin, TrialThing, apart, on_deep_stack, project, wrong};
 use crate::engine::{Bounds, EngineError, Instance, ProjectFile, planner};
 use crate::kernel::Stop;
 use crate::matrix::Matrix;
@@ -71,8 +71,9 @@ pub struct AttemptAnswer {
     pub report: String,
     /// All parts of the drawing where they were at the end, and the box around those that are still near.
     pub instances: Vec<Instance>,
-    /// The parts among them that were bent then, such as tendons.
+    /// The parts among them that were bent then, such as tendons, and the finer meshes that some of these need.
     pub shapes: Vec<TrialShape>,
+    pub skins: Vec<TrialSkin>,
     pub bounds: Bounds,
 }
 
@@ -109,6 +110,7 @@ struct Work {
     settled: f64,
     places: Vec<u8>,
     shapes: Vec<TrialShape>,
+    skins: Vec<TrialSkin>,
     spent: Duration,
     /// Why the solver gave up.
     lost: Option<String>,
@@ -312,7 +314,7 @@ impl Attempt {
             }
             let pulled = if ask.kind == AttemptKind::Pull { Some(named(ask.part.as_deref(), &names)?) } else { None };
             // Among them what is hollow and could not be cut into pieces.
-            let unsure = read.problems;
+            let (unsure, skins) = (read.problems, read.finer);
             let run = TrialRun::of(&read.world, read.parts, read.cords, read.skins, read.things)?.run.into_inner().unwrap_or_else(PoisonError::into_inner);
             let began = run.bodies.iter().map(|body| body.start).collect();
             let places = instances.iter().flat_map(|instance| &instance.transform).flat_map(|value| value.to_le_bytes()).collect();
@@ -329,6 +331,7 @@ impl Attempt {
                 settled: 0.0,
                 places,
                 shapes: Vec::new(),
+                skins,
                 spent: Duration::ZERO,
                 lost: None,
                 unsure,
@@ -453,7 +456,7 @@ impl Work {
     fn answer(&self) -> AttemptAnswer {
         let end = self.state.end.unwrap_or(AttemptEnd::Unknown);
         let (instances, bounds) = self.picture();
-        AttemptAnswer { end, report: self.report(end), instances, shapes: self.shapes.clone(), bounds }
+        AttemptAnswer { end, report: self.report(end), instances, shapes: self.shapes.clone(), skins: self.skins.clone(), bounds }
     }
 
     fn picture(&self) -> (Vec<Instance>, Bounds) {
@@ -529,7 +532,7 @@ impl Work {
         let far: Vec<_> = far.take(LINES).collect();
         (!far.is_empty()).then(|| {
             let far = far.join(", ");
-            format!("SOFT PARTS bend, and the line above does not judge that. How far the point that went furthest is from where it was drawn: {far}. The picture shows them unbent.")
+            format!("SOFT PARTS bend, and the line above does not judge that. How far the point that went furthest is from where it was drawn: {far}.")
         })
     }
 

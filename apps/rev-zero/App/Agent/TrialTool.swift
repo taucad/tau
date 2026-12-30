@@ -133,10 +133,12 @@ extension AppModel {
         var end = scene
         (end.id, end.build.instances, end.build.bounds) = (UUID(), answer.instances, answer.bounds)
         // A bent part has a mesh of its own, with a key that no part had before.
+        let finer = Dictionary(answer.skins.map { ($0.part, $0.mesh) }) { first, _ in first }
         for shape in answer.shapes {
             let part = Int(shape.part)
-            guard end.build.instances.indices.contains(part),
-                  let bent = end.meshes[end.build.instances[part].meshKey].flatMap({ GPUMesh($0, vertices: shape.vertices, edges: shape.edges) }) else { continue }
+            guard end.build.instances.indices.contains(part), let drawn = end.meshes[end.build.instances[part].meshKey],
+                  let base = finer[shape.part].map({ GPUMesh($0, device: drawn.vertices.device) }) ?? drawn,
+                  let bent = GPUMesh(base, vertices: shape.vertices, edges: shape.edges) else { continue }
             var key = UInt64(part)
             while end.meshes[key] != nil { key += 1 }
             end.meshes[key] = bent

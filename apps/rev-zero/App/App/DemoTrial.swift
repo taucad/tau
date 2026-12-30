@@ -116,6 +116,13 @@ enum DemoTrial {
         _ = await app.go(to: .model)
         work = TurnWork(base: app.document?.revision ?? 0)
         try await call("tendons", ["kind": "stand", "expecting": "The forearm stays."])
+        // A soft part has a finer mesh in the picture than in the drawing.
+        guard let sponge = Example.with(id: "pressed-sponge") else { throw AppError.noExample }
+        try await app.open(sponge)
+        await app.document?.settled()
+        _ = await app.go(to: .model)
+        work = TurnWork(base: app.document?.revision ?? 0)
+        try await call("soft", ["kind": "stand", "expecting": "The plate sinks into the sponge."])
         try await Task.sleep(for: .seconds(1))
         print("demo ready: trial-asked") // lint: allow read by CI
     }

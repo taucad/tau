@@ -190,3 +190,9 @@ pub fn damps_for(share: f64, swing: f64) -> f64 {
     let time = if does_swing { 2.0 * share / swing } else { 0.0 };
     if time >= 0.0 && time.is_finite() { time } else { 0.0 }
 }
+
+/// The strain at which a solid gives way, as the solver counts it: only what changes its shape, not its volume. A bar pulled
+/// with the stress it yields at has this much of it (`Geo.bar_changes_shape` in `mathlib/RealYield.lean`).
+pub fn yields_at(most: f64, young: f64, poisson: f64) -> f64 {
+    most / young * (2.0 * (1.0 + poisson) / 3.0)
+}

@@ -116,6 +116,7 @@ struct ProjectTitle: View {
                 if document.hasFlatPattern { Button("For a sheet metal workshop (DXF)") { export(.dxf) } }
                 Button("For Apple’s viewers and AR (USDZ)") { export(.usdz) }
                 Button("For drawing and animation (OBJ)") { export(.obj) }
+                Button("For robot simulators (MuJoCo)") { export(.mjcf) }
             }
             .disabled(!document.hasModel || document.isBuilding || isBusy)
         }

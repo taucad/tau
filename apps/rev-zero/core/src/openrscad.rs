@@ -211,7 +211,9 @@ impl Kernel for OpenRscad {
             ExportFormat::Obj => mesh.to_obj().into_bytes(),
             ExportFormat::Step => return Err(no_exact_surfaces()),
             ExportFormat::Dxf => return Err(no_flat_pattern()),
-            ExportFormat::Usdz => return Err(EngineError::Internal { reason: "USDZ is packaged from the plan".to_owned() }),
+            ExportFormat::Usdz | ExportFormat::Mjcf => {
+                return Err(EngineError::Internal { reason: "It is written from the plan".to_owned() });
+            }
         })
     }
 

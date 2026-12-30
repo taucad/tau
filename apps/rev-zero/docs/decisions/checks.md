@@ -39,3 +39,11 @@ Each picture can be read alone. It has what was asked, the scale with its unit, 
 "Make a report" in the results writes the same down as a report of the project (`artifacts.md`), so that it can be kept, printed, or sent to a workshop as a PDF or a link. It begins with the limits, then has every number with how far off it can be, all pictures, and what was assumed. When a picture cannot be drawn there is no report, because one without it would look whole. The core writes the words (`check_report`). `no_limit_is_kept_quiet` proves that a report says that all limits are kept only when each one is, and counts every one that is broken or too close to say.
 
 A result has one report. A second tap opens it, and a new check writes a new one, so no report changes under somebody who has a link to it.
+
+## D415: The assistant's step shows its pictures of a simulation while it works
+
+The owner asked to see what the assistant sees when it checks strength, heat or flow, and to be able to follow it. A step had one picture, without words, and only once the tool had ended.
+
+Now a tool hands over each picture as soon as it is taken (`TurnWork.see`), and the step that goes on shows it at once, in the same row and slideshow as everything else the assistant looks at (`pictures.md`, D255). Under it stands what it shows, such as "Stress, at most 11.5 MPa", and VoiceOver reads the whole sentence. The row has room for the model only, and the scale is in the slideshow. The first picture is the one that the assistant itself is shown. `a_person_sees_first_what_the_assistant_saw` proves that, whichever result it is of, and that no picture is there twice.
+
+A step has at most four, because the assistant waits for them and often checks again after a correction. A project keeps the last 120 pictures that its agents saw. It was 40, which a few checks would have used up. A picture that cannot be drawn is missing from the step without a word: the numbers are what the assistant goes by.

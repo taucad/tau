@@ -24,6 +24,9 @@ struct TurnWork {
     var changes = 0
     /// Whether its agent was stopped or paused, where the work goes on in a task of its own.
     var isPutDown: @MainActor () -> Bool = { false }
+    /// Shows the person a picture as soon as a tool has taken it, in the step that goes on. A tool that does so shows the one
+    /// in its result as well, which is not kept a second time.
+    var see: @MainActor (TakenPicture) async -> Void = { _ in }
     /// What it changed beside others, the newest last, for the tool that takes it back. It outlives a turn, because “take
     /// that back” begins one.
     var own: [ModelDocument.OwnChange] = []

@@ -878,6 +878,14 @@ final class AgentSession {
         log = new
     }
 
+    /// A tool has taken a picture and goes on.
+    func see(_ taken: TakenPicture, in call: String) async {
+        guard log?.isAt(call) == true, let project = document?.id, let name = await app.store.keep(picture: taken.data, of: project) else { return }
+        // It may have been stopped meanwhile.
+        guard log?.isAt(call) == true else { return }
+        note { $0.see(WorkPicture(name: name, title: taken.title, words: taken.words), in: call) }
+    }
+
     /// The coordinator has read what the person wrote in a session, with nobody waiting for it here. The conversation says
     /// so only when it did something about it.
     func endAside(_ words: String, otherwise: String, by model: String?, changed: Bool) {
@@ -1184,6 +1192,7 @@ final class AgentSession {
                 // What is no tool of ours did nothing, so there is nothing to tell.
                 if let tool { note { $0.begin(tool.progress, tool.detail(of: call.input), isCode: tool.showsCode, call: call.id) } }
                 let before = self.document.map { ($0.id, $0.revision) }
+                work.see = { [weak self] in await self?.see($0, in: call.id) }
                 let result = await app.run(call, work: &work, in: self)
                 // Asked without a project, and this made or opened one: its conversation begins with the request.
                 sayUnsaid()
@@ -1191,7 +1200,7 @@ final class AgentSession {
                 if changed { lastWords.hasChanged = true }
                 state = turnToolResult(state: state, failed: result.failed, changed: changed)
                 var picture: UUID?
-                if let image = result.image, let id = self.document?.id { picture = await app.store.keep(picture: image, of: id) }
+                if let image = result.image, log?.hasSeen(in: call.id) != true, let id = self.document?.id { picture = await app.store.keep(picture: image, of: id) }
                 if let tool { note { $0.finish(call: call.id, as: result.failed ? "\(tool.progress) did not work" : tool.done, failed: result.failed, picture: picture, sight: result.sight) } }
                 results.append(result.message(for: call))
             }
@@ -1304,7 +1313,7 @@ final class AgentSession {
         leading team: Topology?
     ) async throws -> Reply {
         #if DEBUG
-        if ["talk-working", "offer", "working", "working-conversation", "working-list", "working-parameters", "working-typing", "working-waiting"].contains(Demo.view) { try await Task.sleep(for: .seconds(600)) }
+        if ["talk-working", "offer", "working", "working-conversation", "working-list", "working-parameters", "working-typing", "working-waiting", "analysis-live"].contains(Demo.view) { try await Task.sleep(for: .seconds(600)) }
         try Demo.breakLine(of: away)
         try await Demo.linger { clearReply(); write($0) }
         if let scripted = try await DemoTogether.nextReply(in: document?.project.name) {

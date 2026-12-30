@@ -362,6 +362,13 @@ said() {
         && grep -Fxq 'report: the PDF has its words true, and none of their signs true' "$log"
       ;;
     analysis-slideshow) grep -Fxq 'analysis: shown 3 of 3' "$log" ;;
+    # Each picture is in the step as soon as it was taken, and is not kept a second time.
+    analysis-live | analysis-steps)
+      grep -E '^(analysis|check): ' "$log" || true
+      grep -Fxq 'analysis: while it works: [1, 2, 3], the assistant got the first: true, kept apart: true' "$log" \
+        && grep -Fxq 'analysis: seen: Stress, at most 11.5 MPa / Stress with 300 N on the front of the shelf. The most is 11.5 MPa. Bending is drawn 200 times larger.' "$log" || return 1
+      [[ "$1" != analysis-steps ]] || grep -Eq '^analysis: in the steps: \["Stress, at most 11.5 MPa", .*, .*\]$' "$log"
+      ;;
     analysis-again)
       grep '^analysis: ' "$log" || true
       grep -Eq '^analysis: 12 checks, memory flat: true' "$log" \
@@ -470,7 +477,7 @@ if wants phone; then
   views light working-list
 fi
 if wants work; then
-  views light assembly assembly-parameters assembly-parts assembly-copies assembly-shared alone alone-parts alone-copy alone-script engine-parts chess-parts chess-copies chess-steps quadcopter-parts arm arm-moved arm-parameters arm-broken arm-hand trial trial-pulled trial-stopped analysis analysis-offered analysis-bending analysis-cut analysis-heat analysis-flow analysis-results analysis-slideshow analysis-report analysis-again box box-shared vase-shared link link-refused link-private repository
+  views light assembly assembly-parameters assembly-parts assembly-copies assembly-shared alone alone-parts alone-copy alone-script engine-parts chess-parts chess-copies chess-steps quadcopter-parts arm arm-moved arm-parameters arm-broken arm-hand trial trial-pulled trial-stopped analysis analysis-offered analysis-bending analysis-cut analysis-heat analysis-flow analysis-results analysis-slideshow analysis-report analysis-live analysis-steps analysis-again box box-shared vase-shared link link-refused link-private repository
   # Copies of a part are one row with their number, from an assembly and from a script.
   grep -Fq 'Parts: Cap × 2, Bolt × 8, Housing, Core.' "$out/assembly-parts-light.log" || failed=1
   # Every part of it says what it is made of, so its weight has no reservation (D338).
@@ -513,7 +520,7 @@ if wants dark; then views dark pictures pictures-shown threads-looks; fi
 if wants text; then prefix=large-text- views light pictures threads-looks; fi
 # A project picked up from the list, and its picture where the viewer takes over.
 if wants phone; then views light preview-list preview-landed tapped list-tapped turning leaving; fi
-if wants dark; then views dark analysis analysis-cut analysis-heat analysis-results; fi
+if wants dark; then views dark analysis analysis-cut analysis-heat analysis-results analysis-live; fi
 if wants dark; then views dark preview-list preview-landed list-tapped turning; fi
 # The steps of a model and its ideas.
 if wants phone; then views light history history-look history-picture history-ideas things real-things real-things-page; fi
@@ -573,7 +580,7 @@ if wants text; then
   prefix=
   prefix=large-text- views light projects-search projects-pick
   prefix=large-text- views light alone alone-parameters
-  prefix=large-text- views light analysis analysis-cut analysis-results
+  prefix=large-text- views light analysis analysis-cut analysis-results analysis-live
   xcrun simctl ui "$device" content_size large
   # Button Shapes, where the system draws a shape of its own behind a button that has no style.
   xcrun simctl spawn "$device" defaults write com.apple.Accessibility ButtonShapesEnabled -bool true
@@ -749,7 +756,7 @@ if wants ipad; then
   views light questions-open questions-answered questions-own
   views light projects-working list-tapped formatting formatting-wide
   views light things real-things real-things-page history-ideas
-  views light analysis analysis-cut analysis-results
+  views light analysis analysis-cut analysis-results analysis-live
   views dark projects sidebar
   views light threads-held threads-held-main
   # Beside another app: with room for one column, and as narrow as a phone.

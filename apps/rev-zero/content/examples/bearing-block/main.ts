@@ -55,5 +55,5 @@ export default function main(p = defaultParams) {
       .cut(makeCylinder(3.3, 40, [x, 0, -1], [0, 0, 1]))
       .cut(makeCylinder(5.6, 40, [x, 0, foot - 6], [0, 0, 1]));
   }
-  return { shape: block, name: 'Block', color: '#8a97a6' };
+  return { shape: block, name: 'Block', color: '#8a97a6', material: 'aluminium-6061-t6' };
 }

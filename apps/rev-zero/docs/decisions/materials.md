@@ -37,3 +37,21 @@ A simulation of heat, flow or wear asks what a part is made of, as weight does, 
 - **Iron and steel have a `saturation`**, the most they add to a magnetic field, because a plate behind a magnet stops helping there. Their `permeability` is the highest they reach, and it is far less certain.
 - **Fatigue is a list of points**, each a load and a number of cycles. A strength without its number of cycles is left out.
 - **Fluids have a table of their own**, `fluids()`, one row for each temperature. Every value of a fluid is known, because a flow cannot be worked out without them.
+
+## D357: A single model says what it is made of, in its own language
+
+An assembly binds a material to each part. A model that stands alone had no way to say it, so it had no weight. Now each kernel reads it where its language has a place for it:
+
+| Model    | How it says it                                                                                                                        |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Exact    | `material: 'steel-s235'` beside the shape, which `...steel` from `workshop/materials` brings along. Replicad's `density` counts first |
+| OpenSCAD | `material = "pla";`, and for single modules `materials = [["shaft", "steel-s235"]];`                                                  |
+| Formula  | `material = "pla";`                                                                                                                   |
+| Circuit  | Nothing to say: the board is FR-4 and its tracks are copper. What a component's body is made of stays open                            |
+
+- **A colour in the model wins over the look of its material**, because paint is a colour and steel under it stays steel. Without a colour the part looks like the material.
+- **An assembly wins over the models in it**, as it does for the look.
+- **A name that the table does not have**: an exact model warns, because the key means nothing else there. An OpenSCAD model may use the word `material` for something of its own, so there it just has no weight.
+- **`workshop/materials.ts` is written from the table**, as the library for assemblies is (D321). It keeps the names it had, and has every row by its id. A coating takes what is under it: `painted('#1f5fa8', steel)`. Only an anodized part is aluminium without saying so.
+
+Nothing is assumed yet. A model that says nothing has no weight, and the list of parts says so.

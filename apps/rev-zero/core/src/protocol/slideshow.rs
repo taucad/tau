@@ -26,6 +26,8 @@ pub enum SlideEvent {
     Tapped,
     /// The button with the pencil.
     Pencil,
+    /// The button that shares it. The pens would lie over the system's sheet.
+    Shared,
     /// It has left the screen, by the cross or a swipe down.
     Closed,
 }
@@ -68,6 +70,7 @@ pub fn slide_step(slides: Slides, event: SlideEvent) -> SlideStep {
         // While drawing, a tap is a dot, and the way back has to stay in sight.
         SlideEvent::Tapped => next.has_bar = slides.is_drawing || !slides.has_bar,
         SlideEvent::Pencil => (next.is_drawing, next.has_bar) = (!slides.is_drawing, true),
+        SlideEvent::Shared => next.is_drawing = false,
         SlideEvent::Closed => {
             (next.is_closed, next.is_drawing) = (true, false);
             effect = SlideEffect::HandOver;

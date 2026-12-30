@@ -15,11 +15,12 @@ fn any_slides() -> Slides {
 }
 
 fn any_event() -> SlideEvent {
-    match kani::any::<u8>() % 5 {
+    match kani::any::<u8>() % 6 {
         0 => SlideEvent::Turned { place: kani::any() },
         1 => SlideEvent::Zoomed { is_larger: kani::any() },
         2 => SlideEvent::Tapped,
         3 => SlideEvent::Pencil,
+        4 => SlideEvent::Shared,
         _ => SlideEvent::Closed,
     }
 }
@@ -81,6 +82,14 @@ fn another_picture_is_not_zoomed() {
     let slides = any_slides();
     let next = slide_step(slides, SlideEvent::Turned { place: kani::any() }).slides;
     assert!(next.place == slides.place || !next.is_zoomed);
+}
+
+/// Nothing lies over the sheet that shares a picture, and it is the one in sight that is shared.
+#[kani::proof]
+fn sharing_puts_the_pens_away() {
+    let slides = any_slides();
+    let next = slide_step(slides, SlideEvent::Shared).slides;
+    assert!(!next.is_drawing && next.place == slides.place && next.is_closed == slides.is_closed);
 }
 
 /// The number is one of those there are, and one picture alone is not counted.

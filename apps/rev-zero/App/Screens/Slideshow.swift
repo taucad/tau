@@ -131,12 +131,14 @@ final class Slideshow: UIPageViewController, UIPageViewControllerDataSource, UIP
 
     /// With what was drawn on it.
     private func share() {
+        take(.shared)
         let place = Int(slides.place)
         let (file, drawn) = (files[place], marks[place])
         Task { [weak self] in
             let shared = await Self.shared(file, with: drawn)
             // One tap is enough, and a second one finds it open.
-            guard let self, presentedViewController == nil, !slides.isClosed else { return }
+            NSLog("TRIALSHARE %@ %@", String(describing: self?.presentedViewController), String(describing: self?.children)) // lint: allow the trial
+            guard let self, !(presentedViewController is UIActivityViewController), !slides.isClosed else { return }
             let sheet = UIActivityViewController(activityItems: [shared], applicationActivities: nil) // NATIVE
             sheet.popoverPresentationController?.sourceView = bar?.view
             if let bounds = bar?.view.bounds { sheet.popoverPresentationController?.sourceRect = CGRect(x: bounds.maxX - 48, y: bounds.minY, width: 32, height: bounds.height) }
@@ -243,6 +245,7 @@ private struct SlideshowBar: View {
                 if let number { Text("\(number) of \(count)").styled(.count) }
             }
             .lineLimit(1)
+            .minimumScaleFactor(0.7)
             .padding(.vertical, 4)
             .titlePill()
             .accessibilityElement(children: .combine)

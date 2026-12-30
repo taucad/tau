@@ -13,9 +13,11 @@ HOMEBREW_NO_AUTO_UPDATE=1 brew install -q xcodegen > /dev/null
 xcodebuild build-for-testing -project trial/Trial.xcodeproj -scheme Trial -destination "id=$device" -derivedDataPath trial/build CODE_SIGNING_ALLOWED=NO > trial/out/build.log 2>&1 || { tail -40 trial/out/build.log; exit 1; }
 xcrun simctl io "$device" recordVideo --codec h264 trial/out/video.mp4 &
 video=$!
+xcrun simctl spawn "$device" log stream --level debug --predicate 'process == "RevZero" AND (eventMessage CONTAINS "TRIALSHARE" OR eventMessage CONTAINS "present" OR eventMessage CONTAINS "Present")' > trial/out/app.log 2>&1 &
+logs=$!
 xcodebuild test-without-building -project trial/Trial.xcodeproj -scheme Trial -destination "id=$device" -derivedDataPath trial/build -resultBundlePath trial/result.xcresult > trial/out/test.log 2>&1
 code=$?
-kill -INT $video; wait $video
+kill $logs; kill -INT $video; wait $video
 grep -E 'TRIAL|error|passed|failed' trial/out/test.log | head -80
 xcrun xcresulttool export attachments --path trial/result.xcresult --output-path trial/out/shots
 exit $code

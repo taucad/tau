@@ -26,12 +26,16 @@ struct CheckFindings: View {
                     }
                 }
             }
+            .formStyle(.grouped)
             .surface(.page)
             .navigationTitle("Results")
             .navigationBarTitleDisplayMode(.inline)
             .closes { desk.showsFindings = false }
         }
         .presentationDetents([.medium, .large])
+        #if os(macOS)
+        .frame(minWidth: 520, minHeight: 560)
+        #endif
     }
 }
 

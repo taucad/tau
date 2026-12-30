@@ -43,3 +43,4 @@ A mesh is closed when every side of a triangle is met by as many sides that run 
 - `mathlib/check.sh` checks it, and so does the workflow `rev-zero-reals.yml`, when these files or those of `specs/geometry` change. No check of the app waits for it, and no Mac runs for it.
 - The rules are the same: no `sorry`, no axiom beyond Lean's three, and each theorem in the audit.
 - It also shows that `Represents` is no weaker than the usual words about surfaces: over the real numbers, two solids that represent one another have surfaces that lie near one another (`represents_skins`). The other way round is false.
+- What is proved there about shapes that change: [the decisions on what moves](deep-geometry.md).

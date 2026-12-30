@@ -14,6 +14,7 @@
 //! An answer is an estimate. How far it is from the truth on this grid is for a check to say that trusts neither
 //! this crate nor a runner.
 
+mod check;
 pub mod cube;
 pub mod flow;
 mod grid;
@@ -21,12 +22,14 @@ mod levels;
 mod lumps;
 mod modes;
 mod problem;
+pub mod recount;
 mod response;
 pub mod rules;
 mod runner;
 mod small;
 mod solve;
 
+pub use check::{Check, check, reading};
 pub use grid::{Fill, Grid, Mesh, SLIVER, Share, fill, join, spread};
 pub use modes::{Mass, Mode, Modes, buckles, rings};
 pub use problem::{Case, Film, Held, Load, Physics, Problem, Values, Warmth, grows, warmth, within};
@@ -67,3 +70,15 @@ pub enum Refusal {
     #[error("the runner failed: {0}")]
     Runner(String),
 }
+
+// How a part is best made.
+pub mod balance;
+mod bars;
+pub mod fits;
+mod lighter;
+pub mod lighter_rules;
+pub mod printed;
+mod printed_rules;
+
+pub use bars::{Bar, Bars, Laid, bars};
+pub use lighter::{Light, Lighter, lighter};

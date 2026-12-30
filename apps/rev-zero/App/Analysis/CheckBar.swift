@@ -72,8 +72,10 @@ struct CheckBar: View {
         .surface(.bar)
         .padding(.top, Theme.gap)
         .animation(Theme.quick, value: desk.stage)
+        #if os(iOS)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in isTyping = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in isTyping = false }
+        #endif
     }
 
     private var fields: some View {

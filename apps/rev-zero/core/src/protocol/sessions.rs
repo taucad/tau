@@ -245,3 +245,42 @@ pub fn line_form(line: TalkLine, is_led: bool) -> LineForm {
         TalkLine::Work | TalkLine::Note => LineForm::Nothing,
     }
 }
+
+/// Something that an answer may rest on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub struct Told {
+    /// The session, by the number it has now.
+    pub number: u32,
+    /// Whether it came in, and is not only named.
+    pub came_in: bool,
+    /// Whether this answer started it. Then it stands with those, and not here.
+    pub was_started: bool,
+    /// Whether this answer has written to it.
+    pub was_sent: bool,
+}
+
+/// Whether the one at `place` stands over the answer. They stand there together, each session by the first that tells of
+/// it. An answer that only names those it has just written to rests on nothing yet.
+pub fn stands_over(told: &[Told], place: usize) -> bool {
+    let one = told[place];
+    !one.was_started && told.iter().any(|any| any.came_in || !any.was_sent) && !told[..place].iter().any(|before| before.number == one.number)
+}
+
+/// How the app says which of those it started have finished.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FinishedForm {
+    Names,
+    It,
+    Both,
+    All,
+}
+
+pub fn finished_form(started: usize, finished: usize) -> FinishedForm {
+    match started {
+        _ if finished < started => FinishedForm::Names,
+        1 => FinishedForm::It,
+        2 => FinishedForm::Both,
+        _ => FinishedForm::All,
+    }
+}

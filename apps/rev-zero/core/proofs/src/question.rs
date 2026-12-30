@@ -150,3 +150,24 @@ fn it_is_shown_to_whoever_has_it_now() {
     }
     assert!(step.next.asker == state.asker && step.next.kind == state.kind);
 }
+
+/// What is put to somebody has words, and no choices or two to four that differ, of which one at most is advised.
+#[kani::proof]
+fn only_a_whole_question_is_put() {
+    let (has_words, given, read, differ, advised): (bool, usize, usize, bool, usize) = kani::any();
+    let is_whole = has_words && given == read && differ && (given == 0 || (2..=4).contains(&given)) && advised <= 1;
+    assert!(asked_flaw(has_words, given, read, differ, advised).is_none() == is_whole);
+}
+
+/// The advised choice comes first, none is lost, none takes another's place, and the others keep their order.
+#[kani::proof]
+fn the_advised_choice_comes_first() {
+    let (one, other, count): (usize, usize, usize) = kani::any();
+    let advised: Option<usize> = kani::any();
+    kani::assume(count <= 4 && one < other && other < count && advised.is_none_or(|advised| advised < count));
+    let (first, second) = (choice_place(one, advised), choice_place(other, advised));
+    assert!(first < count && second < count && first != second);
+    assert!(advised != Some(one) || first == 0);
+    assert!(advised != Some(other) || second == 0);
+    assert!(advised == Some(other) || first < second);
+}

@@ -376,11 +376,17 @@ private nonisolated extension AttributedString {
 
 
 nonisolated enum OldNew {
+    /// Runs of one look are one, and a block of HTML has no empty line at its end.
     static func words(_ said: AttributedString) -> String {
-        said.runs.map { run in
-            let look = run.inlinePresentationIntent ?? []
-            return "\(String(said[run.range].characters))|\(look.contains(.stronglyEmphasized) ? "b" : "")\(look.contains(.emphasized) ? "i" : "")\(look.contains(.code) ? "c" : "")\(look.contains(.strikethrough) ? "s" : "")\(run.link.map { "->\($0.absoluteString)" } ?? "")"
-        }.joined(separator: "^")
+        var runs: [(text: String, look: String)] = []
+        for run in said.runs {
+            let intent = run.inlinePresentationIntent ?? []
+            let look = "\(intent.contains(.stronglyEmphasized) ? "b" : "")\(intent.contains(.emphasized) ? "i" : "")\(intent.contains(.code) ? "c" : "")\(intent.contains(.strikethrough) ? "s" : "")\(run.link.map { "->\($0.absoluteString)" } ?? "")"
+            let text = String(said[run.range].characters)
+            if runs.last?.look == look { runs[runs.count - 1].text += text } else { runs.append((text, look)) }
+        }
+        if let last = runs.last, last.text.hasSuffix("\n") { runs[runs.count - 1].text.removeLast() }
+        return runs.filter { !$0.text.isEmpty }.map { "\($0.text)|\($0.look)" }.joined(separator: "^")
     }
     static func old(_ line: OldGroup.Line) -> String {
         let mark = switch line.mark { case nil: ""; case .sign(let sign): sign; case .task(let isDone): "\(isDone)" }
@@ -410,21 +416,23 @@ nonisolated enum OldNew {
         "1. first", "2. second", "   3) deep", "* star", "+ plus", "• dot", "- [ ] open", "- [x] done", "> quoted", "> - in a quote", ">> twice", "```", "let a = 1", "    four spaces", "---", "",
         "", "", "| A | B |", "|---|:-:|", "| 1 | 2 |", "| only one |", "a `code` b", "~~gone~~ and ~one~", "[Lid](#3) says", "[guide](https://example.com/a?b=1&c=2)", "https://example.com/bare", "<https://example.com/angle>",
         "www.example.com", "me@example.com", "line<br>break", "<b>html</b>", "<div>", "</div>", "&amp; &lt; \\* \\_", "***both***", "a * b * c", "snake_case_word", "5 * 3 = 15", "![alt](pic.png)", "ends with two  ", "ends with \\\\", "\u{E100}4\u{E100}", "Ünïcödé 🎉", "[half](", "**open", "1986. A year", "===",
+        "(see https://a.b/c).", "https://a.b/x_(y) and", "Look at www.a.b!", "http://localhost:3000", "a@b", "x.y+z@mail.co.uk, too", "https://a_b.c_d.com", "HTTPS://EXAMPLE.com/Q?a=1&amp;b=2", "foo:https://a.b",
+        "**https://a.b**", "`https://a.b`", "[https://a.b](https://c.d)", "ftp://a.b/c;", "1. https://a.b/ä?x=y#z", "| https://a.b | www.c.d |", "*www.a.b*", "https://", "www.", "www.a", "me@a_b.com", "me@a.b.", "https://a.b/&copy;",
     ]
     static func compare() {
         var state: UInt64 = 0x9E37_79B9_7F4A_7C15
         func next(_ n: Int) -> Int { state ^= state << 13; state ^= state >> 7; state ^= state << 17; return Int((state >> 8) % UInt64(n)) }
         var texts = pieces
-        for _ in 0..<4_000 { texts.append((0..<(1 + next(7))).map { _ in pieces[next(pieces.count)] }.joined(separator: "\n")) }
+        for _ in 0..<20_000 { texts.append((0..<(1 + next(6))).map { _ in pieces[next(pieces.count)] }.joined(separator: "\n")) }
         var (differ, shown) = (0, 0)
         for text in texts {
             let before = OldGroup.all(in: text).map { "{\($0.heading.map { "# \(words($0))" } ?? "")\($0.lines.map(old).joined(separator: " "))}" }.joined()
             let after = SaidGroup.all(in: text).map { "{\($0.heading.map { "# \(words($0))" } ?? "")\($0.lines.map(new).joined(separator: " "))}" }.joined()
             guard before != after else { continue }
             differ += 1
-            guard text.count < 70, shown < 150 else { continue }
+            guard text.count < 160, shown < 200 else { continue }
             shown += 1
-            print("said-old-new: \(text.debugDescription)\n  old \(before.debugDescription)\n  new \(after.debugDescription)") // lint: allow read by CI
+            print("said-old-new: \(text.debugDescription)\nsaid-old \(before.debugDescription)\nsaid-new \(after.debugDescription)") // lint: allow read by CI
         }
         print("said-old-new: \(differ) of \(texts.count) differ") // lint: allow read by CI
     }

@@ -3,10 +3,11 @@
 //! Nothing here decides: `protocol/bubbles.rs` says what begins a bubble and what is seen of an answer that is still being
 //! given. This reads Markdown the way models write it, and says the same aloud.
 
+use crate::addresses::next_address;
 use crate::formula_drawing::{formula_drawing, is_wide, nodes};
 use crate::formula_words::{formula_aloud, formula_plain};
 use crate::formulas::{Formula, Part, Taken, without_half_formula};
-use crate::protocol::{ItemSign, OpenSign, begins_bubble, item_sign, open_sign, has_own_line, within_rules};
+use crate::protocol::{ItemSign, OpenSign, begins_bubble, has_own_line, item_sign, open_sign, within_rules};
 use crate::traffic::without_session_links;
 use pulldown_cmark::{Alignment, Event, Options, Parser, Tag, TagEnd};
 
@@ -333,7 +334,8 @@ impl<'a> Reader<'a> {
     /// their own, and end before whatever is not words.
     fn words(&mut self, first: Option<Event<'a>>) -> Vec<SaidRun> {
         let is_bare = first.is_some();
-        let (mut runs, mut looks) = (vec![], vec![SaidRun::default()]);
+        // Those that may still go on, in which an address can stand.
+        let (mut runs, mut open, mut looks) = (vec![], vec![], vec![SaidRun::default()]);
         let mut next = first;
         loop {
             let event = match next.take() {
@@ -360,13 +362,13 @@ impl<'a> Reader<'a> {
                         break;
                     }
                 }
-                Event::Text(text) => self.say(&mut runs, &text, &look),
-                Event::Code(text) => add(&mut runs, SaidRun { text: self.taken.restored(&text), is_code: true, ..look }),
-                Event::InlineHtml(text) | Event::Html(text) => {
-                    let text = if is_break(&text) { "\n".to_string() } else { self.taken.restored(&text) };
-                    add(&mut runs, SaidRun { text, ..look });
+                Event::Text(text) => self.say(&mut open, &text, &look),
+                Event::Code(text) => add(&mut open, SaidRun { text: self.taken.restored(&text), is_code: true, ..look }),
+                Event::InlineHtml(text) | Event::Html(text) if !is_break(&text) => {
+                    link_addresses(&mut open, &mut runs);
+                    add(&mut runs, SaidRun { text: self.taken.restored(&text), ..look });
                 }
-                Event::SoftBreak | Event::HardBreak => add(&mut runs, SaidRun { text: "\n".into(), ..look }),
+                Event::InlineHtml(_) | Event::Html(_) | Event::SoftBreak | Event::HardBreak => add(&mut open, SaidRun { text: "\n".into(), ..look }),
                 Event::TaskListMarker(is_done) => {
                     if let Some(list) = self.lists.last_mut().filter(|list| list.sign.is_some()) {
                         list.sign = Some(SaidSign::Task { is_done });
@@ -375,7 +377,25 @@ impl<'a> Reader<'a> {
                 _ => {}
             }
         }
+        link_addresses(&mut open, &mut runs);
         runs
+    }
+}
+
+/// Take these runs over, with a link on every address that stands in them.
+fn link_addresses(open: &mut Vec<SaidRun>, runs: &mut Vec<SaidRun>) {
+    for run in open.drain(..) {
+        if run.formula.is_some() {
+            add(runs, run);
+            continue;
+        }
+        let mut start = 0;
+        while let Some((place, link)) = next_address(&run.text, start).filter(|_| !run.is_code && run.link.is_none()) {
+            add(runs, SaidRun { text: run.text[start..place.start].into(), ..run.clone() });
+            start = place.end;
+            add(runs, SaidRun { text: run.text[place].into(), link: Some(link), ..run.clone() });
+        }
+        add(runs, SaidRun { text: run.text[start..].into(), ..run });
     }
 }
 

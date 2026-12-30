@@ -26,21 +26,6 @@ extension View {
     }
 }
 
-extension View {
-    /// Lets CI count how often the ways up and down come and go while a list is scrolled.
-    func ruled(wayUp: Bool, wayDown: Bool) -> some View {
-        #if DEBUG
-        return onChange(of: wayUp) { Ruler.turns.up += 1 }
-            .onChange(of: wayDown, initial: true) {
-                if $0 != $1 { Ruler.turns.down += 1 }
-                Ruler.isWayDownOffered = $1
-            }
-        #else
-        return self
-        #endif
-    }
-}
-
 #if DEBUG
 /// Holds what was drawn against the core's rules (D230): the proofs are about the numbers, and this is about the screen.
 enum Ruler {
@@ -60,21 +45,6 @@ enum Ruler {
     static func notice(_ part: TalkPart, in column: UUID, isSeen: Bool) {
         if isSeen { gone[column]?.remove(part.id) } else { gone[column, default: []].insert(part.id) }
     }
-
-    /// How often each way came or went, and where the list stood at every step.
-    static var turns = (up: 0, down: 0)
-    static var isWayDownOffered = false
-    /// The check scrolls from code, where the system knows of no finger. This stands for it.
-    static var isHeld = false
-    static var steps: [String] = []
-
-    /// `step`, kept with its time in milliseconds, is the place and height of the list, how far below its end is, how far the
-    /// person moved it since they turned round, whether the ways up and down are offered, its room and what the bars cover
-    /// of it, and where each part that is drawn begins on the screen.
-    static func moved(_ step: @autoclosure () -> String) {
-        if view == "scrolling" || view == "threads-left-chat" { steps.append("\(Int(CACurrentMediaTime() * 1000) % 1_000_000),\(step())") }
-    }
-    private static let view = Demo.view
 
     static func report() {
         var (count, faults) = (0, [String]())

@@ -647,9 +647,13 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
     /// How many parts the trial has bent.
     var bent: Int { tried?.shapes.count ?? 0 }
 
-    func pullable() -> CGPoint? {
+    /// Where a finger can take hold of something, or of a part with this in its name.
+    func pullable(_ name: String = "") -> CGPoint? {
         let points = stride(from: 0.25, to: 0.8, by: 0.02).flatMap { y in stride(from: 0.1, to: 0.9, by: 0.04).map { CGPoint(x: bounds.width * $0, y: bounds.height * y) } }
-        return points.first { grip(at: $0) != nil }
+        return points.first { point in
+            guard let part = grip(at: point)?.hand.part else { return false }
+            return name.isEmpty || scene?.build.instances[part].name?.contains(name) == true
+        }
     }
 
     func pull(from start: CGPoint, to finger: CGPoint) {

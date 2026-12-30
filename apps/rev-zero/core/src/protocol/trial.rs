@@ -243,3 +243,15 @@ pub fn trial_tick(pace: TrialPace, by: u32) -> TrialTick {
 pub fn trial_joint_holds(held: bool, force: f64, bears: f64) -> bool {
     held && !(force.abs() > bears)
 }
+
+/// How hard to pull a tendon that a finger took hold of and moved. It does not matter which way, because a tendon can only
+/// pull. `most` is all the tendon can do, and is pulled with once the finger has gone as far as `reach`.
+pub fn trial_tendon_pull(most: f32, moved: f32, reach: f32) -> f32 {
+    if moved >= reach {
+        most
+    } else if moved > 0.0 {
+        most * (moved / reach).min(1.0)
+    } else {
+        0.0
+    }
+}

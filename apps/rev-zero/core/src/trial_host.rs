@@ -14,7 +14,7 @@ use crate::matrix::Matrix;
 use crate::mesh::{CREASE_COSINE, Supple};
 use crate::parts::DisplayMode;
 use crate::physics::{self, Frame, Grip, Hand, Health, Simulation};
-use crate::protocol::{TRIAL_FRAME, trial_joint_holds};
+use crate::protocol::{TRIAL_FRAME, trial_joint_holds, trial_tendon_pull};
 use crate::reads::{Files, Planner, ProjectFiles, Recorder};
 use crate::scene_host::{SceneItemChange, SceneTrait, SceneValue};
 use crate::source::{Parameter, ParameterControl, ParameterOverride};
@@ -36,6 +36,8 @@ const STIFFNESS: f64 = 800.0;
 /// What a finger pulls with at most, in newtons, and how many times its weight for something heavy.
 const STRENGTH: f64 = 20.0;
 const LIFTS: f64 = 3.0;
+/// How far a finger goes until it pulls a tendon with all that it can take, as a share of the tendon's length.
+const REACH: f64 = 0.3;
 /// How often in a frame the ties that can break are looked at. A blow is over in less than a frame.
 const LOOKS: u32 = 8;
 /// From where on people see that something has moved: metres, and half an angle in radians. Things settle by less.
@@ -102,10 +104,13 @@ struct Run {
     frame: Frame,
     parts: Vec<Drawn>,
     cords: Vec<Cord>,
+    /// The parts of the drawing that are tendons a finger can pull.
+    leads: HashMap<usize, Lead>,
     breaks: Vec<Weak>,
     things: Vec<Thing>,
     bodies: Vec<Moving>,
     is_held: bool,
+    tug: Option<Tug>,
     /// When something last went anywhere, in the run's own time.
     moved: f64,
     /// Something has gone as far from its start as people see.
@@ -132,9 +137,29 @@ struct Cord {
     drawn: usd::DrawnTendon,
     /// Its regions, each with the part of the drawing that it is.
     skins: Vec<(usize, Supple)>,
+    /// Which of the world's tendons it is.
+    tendon: Option<usize>,
     /// From where its item's file has things to where they were when the trial began, in millimetres, and back.
     shift: Matrix,
     back: Matrix,
+}
+
+/// A tendon that a finger can pull.
+#[derive(Clone, Copy)]
+struct Lead {
+    /// What the solver counts the tendon and its pull as.
+    tendon: usize,
+    pull: usize,
+    /// What the pull is set to for all that the tendon can take.
+    most: f64,
+}
+
+/// A finger that has hold of a tendon.
+struct Tug {
+    part: usize,
+    lead: Lead,
+    /// Where the finger was at first, in millimetres.
+    from: [f64; 3],
 }
 
 /// A body of the world.
@@ -331,6 +356,22 @@ impl Slider {
         };
         (self.value + way * self.scale).clamp(self.range[0], self.range[1])
     }
+}
+
+/// The tendons that can be pulled, each under the parts of the drawing that it is. One that only ties things together has
+/// nothing to be pulled with.
+fn leads(world: &World, cords: &[Cord], simulation: &Simulation) -> HashMap<usize, Lead> {
+    let place = |names: &[String], name: &str| names.iter().position(|own| own == name);
+    let lead = |cord: &Cord| {
+        let tendon = cord.tendon?;
+        let pull = world.pulls.iter().find(|pull| pull.on == PullOn::Tendon(tendon))?;
+        let [least, most] = pull.range.unwrap_or([-STRENGTH, STRENGTH]);
+        // A muscle works when it is told to. Anything else pulls the way that makes the tendon shorter.
+        let most = if pull.muscle.is_some() || pull.gain < 0.0 { most.max(0.0) } else { least.min(0.0) };
+        let tendon = place(simulation.tendons(), &world.tendons[tendon].name)?;
+        (most != 0.0).then_some(Lead { tendon, pull: place(simulation.pulls(), &pull.name)?, most })
+    };
+    cords.iter().filter_map(|cord| Some((cord, lead(cord)?))).flat_map(|(cord, lead)| cord.skins.iter().map(move |(part, _)| (*part, lead))).collect()
 }
 
 /// What a finger may pull each body with: more for what hangs together with something heavy.
@@ -537,7 +578,8 @@ impl<'a> Reader<'a> {
             let Some(solid) = names.clone().position(|own| own == Some(name.as_str())) else { continue };
             let regions = found.iter().enumerate().filter(|(_, (own, _))| *own == Some(solid)).map(|(index, _)| shown + index);
             let skins = regions.zip(drawn.at_rest()).map(|(part, mesh)| (part, Supple::new(&mesh, CREASE_COSINE))).collect();
-            self.cords.push(Cord { drawn, skins, shift: read.shift, back });
+            let tendon = one.tendons.iter().position(|tendon| tendon.name == name).map(|index| index + self.world.tendons.len());
+            self.cords.push(Cord { drawn, skins, tendon, shift: read.shift, back });
         }
         Ok(())
     }
@@ -565,15 +607,14 @@ impl TrialRun {
         self.lock().next()
     }
 
-    /// Pull a part, by a point in its own millimetres, to one in those of the scene.
+    /// Pull a part, by a point in its own millimetres, to one in those of the scene. A tendon is pulled the harder the
+    /// further that is from where the finger took hold of it.
     pub fn hold(&self, part: u32, point: Vec<f64>, target: Vec<f64>) {
         self.lock().hold(part as usize, &point, &target);
     }
 
     pub fn let_go(&self) {
-        let mut run = self.lock();
-        run.is_held = false;
-        run.simulation.hold(None);
+        self.lock().let_go();
     }
 
     /// What to tell the scene to keep things as they stood in this frame.
@@ -597,9 +638,11 @@ impl TrialRun {
         });
         let bodies = bodies.collect::<Result<Vec<_>, EngineError>>()?;
         let can_move = can_move(world);
-        let loose = parts.iter().map(|part| part.body.is_some_and(|body| can_move[body])).collect();
+        let leads = leads(world, &cords, &simulation);
+        let is_loose = |(index, part): (usize, &Drawn)| leads.contains_key(&index) || part.body.is_some_and(|body| can_move[body]);
+        let loose = parts.iter().enumerate().map(is_loose).collect();
         let breaks = world.ties.iter().enumerate().filter_map(|(tie, one)| Some(Weak { tie, bears: one.breaks?, holds: true })).collect();
-        let run = Run { simulation, frame: Frame::default(), parts, cords, breaks, things, bodies, is_held: false, moved: 0.0, has_moved: false };
+        let run = Run { simulation, frame: Frame::default(), parts, cords, leads, breaks, things, bodies, is_held: false, tug: None, moved: 0.0, has_moved: false };
         Ok(Self { loose, run: Mutex::new(run) })
     }
 
@@ -634,7 +677,8 @@ impl Run {
             place.to_columns_f32().iter().for_each(|value| places.extend_from_slice(&value.to_le_bytes()));
         }
         let shapes = self.shapes(&bodies);
-        let force = self.is_held.then_some(self.frame.hand);
+        let force = self.tug.as_ref().map_or(self.frame.hand, |tug| self.frame.pulls.get(tug.lead.pull).map_or(0.0, |pull| pull.abs()));
+        let force = self.is_held.then_some(force);
         Ok(TrialMoment { places, shapes, force, is_still: !self.is_held && self.frame.time - self.moved >= STILL, has_moved: self.has_moved })
     }
 
@@ -680,12 +724,37 @@ impl Run {
     }
 
     fn hold(&mut self, part: usize, point: &[f64], target: &[f64]) {
+        if let (Some(lead), &[a, b, c]) = (self.leads.get(&part).copied(), target) {
+            return self.tug(part, lead, [a, b, c]);
+        }
         let (Some(part), &[x, y, z], &[a, b, c]) = (self.parts.get(part), point, target) else { return };
         let Some(body) = part.body.map(|body| &self.bodies[body]) else { return };
         let grip = Grip::Body { body: body.index, at: part.place.apply([x, y, z]).map(|value| value * MILLIMETRE) };
         let to = [a, b, c].map(|value| value * MILLIMETRE);
         self.simulation.hold(Some(Hand { grip, to, stiffness: STIFFNESS, most: body.most }));
         self.is_held = true;
+    }
+
+    fn tug(&mut self, part: usize, lead: Lead, to: [f64; 3]) {
+        if self.tug.as_ref().is_none_or(|tug| tug.part != part) {
+            self.let_go();
+            self.tug = Some(Tug { part, lead, from: to });
+        }
+        let from = self.tug.as_ref().map_or(to, |tug| tug.from);
+        let moved = (0..3).map(|i| (to[i] - from[i]).powi(2)).sum::<f64>().sqrt() * MILLIMETRE;
+        let reach = self.frame.tendons.get(lead.tendon).map_or(0.0, |tendon| tendon.length) * REACH;
+        // Before the first frame no length is known.
+        let amount = if reach > 0.0 { trial_tendon_pull(lead.most as f32, moved as f32, reach as f32) } else { 0.0 };
+        self.simulation.pull(lead.pull, f64::from(amount));
+        self.is_held = true;
+    }
+
+    fn let_go(&mut self) {
+        if let Some(tug) = self.tug.take() {
+            self.simulation.pull(tug.lead.pull, 0.0);
+        }
+        self.simulation.hold(None);
+        self.is_held = false;
     }
 
     /// The frame that was on the screen, which can be a little older than the solver's last.

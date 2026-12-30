@@ -46,7 +46,7 @@ jobs:
             examples: ''
           - target: simulator
             triple: aarch64-apple-ios-sim
-            examples: --example run --example scripts --example mends --example tried
+            examples: --example run --example moves --example scripts --example mends --example tried
     env:
       IPHONEOS_DEPLOYMENT_TARGET: '26.0'
     steps:
@@ -101,6 +101,13 @@ jobs:
           xcrun simctl spawn "$device" "$scripts" "$PWD/core/examples/study-scripts"
           xcrun simctl spawn "$device" "$PWD/core/target/${{ matrix.triple }}/release/examples/mends"
           xcrun simctl spawn "$device" "$PWD/core/target/${{ matrix.triple }}/release/examples/tried"
+          # How fast every surface moves with every slider, held against builds of their own.
+          moves="$PWD/core/target/${{ matrix.triple }}/release/examples/moves"
+          sliders=()
+          for name in table lego hex-screwdriver rao-nozzle; do
+            sliders+=("$GITHUB_WORKSPACE/libs/tau-examples/src/kernels/replicad/$name/main.ts")
+          done
+          xcrun simctl spawn "$device" "$moves" "${sliders[@]}"
           # An iPhone runs an app's scripts without compiling them.
           SIMCTL_CHILD_JSC_useJIT=0 xcrun simctl spawn "$device" "$run" "${models[@]}"
           xcrun simctl shutdown "$device"

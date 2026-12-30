@@ -1,3 +1,4 @@
 {
-  "open": "What passes between TypeScript and OpenCascade. CI runs example models with it in the simulator."
+  "kani": "../proofs",
+  "open": "All but src/moves_rules.rs, which says when a slider has a rate and how far it holds. That two builds give the rate is proved as a formula (specs/geometry/Moves.lean). How far a surface went is not proved: every answer is held against the volume of the exact solids, and examples/moves.rs holds it against builds of its own. Nor is what passes between TypeScript and OpenCascade: CI runs example models with it in the simulator."
 }

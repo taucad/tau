@@ -93,6 +93,9 @@ nonisolated struct Example: Identifiable, Hashable, Sendable {
             Example("gas-bottle", "Gas bottle", "cylinder.fill", "What 100 bar do to its wall", is: "a small steel bottle for gas", entry: "gas-bottle.usda"),
             Example("flywheel", "Flywheel", "circle.circle", "Whether it stays whole at 12,000 turns a minute", is: "a heavy wheel on a shaft", entry: "flywheel.usda"),
             Example("printed-hook", "Printed hook", "square.stack.3d.up", "The same hook printed lying and standing", is: "two hooks printed in plastic", entry: "printed-hook.usda"),
+            Example("tuning-fork", "Tuning fork", "tuningfork", "Which tone it gives when it is struck", is: "a tuning fork of aluminium", entry: "tuning-fork.usda"),
+            Example("side-table", "Side table", "table.furniture", "At what weight its thin column gives way", is: "a side table on one thin column", entry: "side-table.usda"),
+            Example("pan-flute", "Pan flute", "music.note", "The chord that its four pipes give", is: "a small pan flute", entry: "pan-flute.usda"),
         ]),
         Group(name: "Moving parts", detail: "Take hold of a part and move it.", examples: [
             Example("robot-arm", "Robot arm", "gearshape.arrow.triangle.2.circlepath", "Four joints and a gripper", is: "a robotic arm with a gripper", entry: "robot-arm.usda"),

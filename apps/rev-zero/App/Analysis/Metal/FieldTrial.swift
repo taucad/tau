@@ -59,10 +59,15 @@ nonisolated enum FieldTrial {
         for (kept, one) in spent where one.time > 0 {
             await add("  \(kept.stride) bytes a number: \(Report.whole(Double(one.steps) * Double(answer.cubes) / one.time / 1e6)) million cubes a second")
         }
+        // The core does the last step itself, so it knows whether the push on the box is what the air lost.
+        guard abs(answer.unaccounted) < 0.02 else { throw FieldError.disagrees }
+        #if !targetEnvironment(simulator)
+        // The simulator on a busy Mac takes up to eight minutes for this.
         let again = ContinuousClock.now
         let own = try flowBenchHere()
         await add("  on the processor alone: \(ms(ContinuousClock.now - again)), drag \(own.drag[1]) N")
-        guard abs(answer.drag[1] - own.drag[1]) <= 0.02 * abs(own.drag[1]), abs(answer.unaccounted) < 0.02 else { throw FieldError.disagrees }
+        guard abs(answer.drag[1] - own.drag[1]) <= 0.02 * abs(own.drag[1]) else { throw FieldError.disagrees }
+        #endif
     }
 
     private struct One {

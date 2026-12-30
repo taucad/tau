@@ -8,6 +8,6 @@
  */
 const unit = (size: number) => (value: number) => value * size;
 /** One of a few: `oneOf('matte', ['matte', 'gloss'])`, or with names, `oneOf('all', { all: 'Whole engine' })`. */
-export const oneOf = (value: unknown) => value;
+export const oneOf = (value: unknown): unknown => value;
 /** A wish: `weight: solve(p.wall, made.mass, grams(200))` changes the wall until the model weighs 200 g. */
-export const solve = (_free: number, measured: number) => measured;
+export const solve = (_free: number, measured: number): number => measured;

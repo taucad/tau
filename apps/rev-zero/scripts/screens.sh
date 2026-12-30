@@ -590,7 +590,7 @@ if wants phone; then
   views light title-menu
 fi
 if wants work; then
-  views light assembly assembly-parameters assembly-parts assembly-copies assembly-shared alone alone-parts alone-copy alone-script engine-parts chess-parts chess-copies chess-steps quadcopter-parts arm arm-moved arm-parameters handle-parameters arm-broken arm-hand trial trial-pulled trial-stopped trial-asked analysis analysis-offered analysis-bending analysis-cut analysis-heat analysis-flow analysis-results analysis-slideshow analysis-report analysis-live analysis-steps analysis-again box box-shared vase-shared link link-refused link-private repository
+  views light assembly assembly-parameters assembly-parts assembly-copies assembly-shared alone alone-parts alone-copy alone-script engine-parts chess-parts chess-copies chess-steps quadcopter-parts arm arm-moved arm-parameters arm-broken arm-hand trial trial-pulled trial-stopped trial-asked analysis analysis-offered analysis-bending analysis-cut analysis-heat analysis-flow analysis-results analysis-slideshow analysis-report analysis-live analysis-steps analysis-again box box-shared vase-shared link link-refused link-private repository
   # Copies of a part are one row with their number, from an assembly and from a script.
   grep -Fq 'Parts: Cap × 2, Bolt × 8, Housing, Core.' "$out/assembly-parts-light.log" || failed=1
   # Every part of it says what it is made of, so its weight has no reservation (D338).
@@ -602,6 +602,8 @@ if wants work; then
   done
   views light trial-menu
   views light alone-parameters alone-moving
+  # A slider that a rule of the model stops, and a target that is out of reach.
+  views light handle-parameters
   # That button goes from the panel to the bar when the panel closes, and back when it opens.
   cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/way-back-*.jpg "$out/" || failed=1
   grep '^way back' "$out/alone-moving-light.log" || true
@@ -632,9 +634,18 @@ if wants dark; then
   views dark working-conversation working-list working-typing working-waiting
 fi
 # What the assistant saw: in the list of its work, as large as the screen, drawn on, and while it works.
-if wants phone; then views light pictures pictures-shown pictures-marked threads-looks claims; fi
-if wants dark; then views dark pictures pictures-shown threads-looks claims; fi
-if wants text; then prefix=large-text- views light pictures threads-looks claims; fi
+if wants phone; then views light pictures pictures-shown pictures-alone pictures-drawing pictures-marked threads-looks; fi
+if wants phone; then
+  shape=sideways prefix=sideways-
+  views light pictures-shown
+  shape= prefix=
+fi
+if wants dark; then views dark pictures pictures-shown pictures-alone pictures-drawing threads-looks; fi
+if wants text; then prefix=large-text- views light pictures pictures-shown pictures-drawing threads-looks; fi
+# What the assistant says about a model, proved or refused.
+if wants phone; then views light claims; fi
+if wants dark; then views dark claims; fi
+if wants text; then prefix=large-text- views light claims; fi
 # A project picked up from the list, and its picture where the viewer takes over.
 if wants phone; then views light preview-list preview-landed tapped list-tapped turning leaving; fi
 if wants dark; then views dark analysis analysis-cut analysis-heat analysis-results analysis-live; fi
@@ -885,6 +896,10 @@ if wants ipad; then
   views light analysis analysis-cut analysis-results analysis-live
   views dark projects sidebar
   views light threads-held threads-held-main
+
+  # The slideshow, where the row at its top has room to spare.
+  views light pictures-shown pictures-drawing
+
   # Beside another app: with room for one column, and as narrow as a phone.
   shape=678x900 prefix=ipad-678-
   views light parameters sidebar threads-open

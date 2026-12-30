@@ -207,7 +207,7 @@ private struct TestPage: View {
         case .outdated: "Something that this check reads has changed since. Run it again to know how the model does now."
         case .unclear: "The limit lies within how far off the number can be, or nobody knows how far off it is. Running it again would say the same."
         case .setAside: "You left this check out, so the part is not called complete."
-        case .beyond: "Rev0 has no way to check this yet. Ask somebody who can before you make the part."
+        case .beyond: "Rev0 cannot tell this from the model. Ask somebody who can before you make the part."
         default: nil
         }
     }

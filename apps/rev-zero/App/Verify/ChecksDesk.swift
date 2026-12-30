@@ -342,7 +342,7 @@ extension CheckSign {
         case .unclear: "Not clear"
         case .outdated: "Out of date"
         case .notRun: "Not run yet"
-        case .beyond: "Rev0 cannot check this yet"
+        case .beyond: "Rev0 cannot tell"
         case .setAside: "Set aside"
         case .open: "Not complete"
         case .unknown: "Comparing with the changed model"

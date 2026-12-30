@@ -9,13 +9,7 @@ use crate::run::{Example, Outcome, Report, Run, Vector, length, less};
 
 pub const EXAMPLES: &[Example] = &[
     Example { id: "C1", folder: "roly-poly", entry: "roly-poly.usda", fails: None, measure: stands_up },
-    Example {
-        id: "C2",
-        folder: "phone-stand",
-        entry: "phone-stand.usda",
-        fails: Some("the reader takes the stand for its hull, which is full where the phone goes, until it reads hollow parts"),
-        measure: tips,
-    },
+    Example { id: "C2", folder: "phone-stand", entry: "phone-stand.usda", fails: None, measure: tips },
     Example { id: "C3", folder: "stone-arch", entry: "stone-arch.usda", fails: None, measure: stacks },
     Example { id: "C4", folder: "ramp", entry: "ramp.usda", fails: None, measure: slides },
     Example { id: "C5", folder: "ball-run", entry: "ball-run.usda", fails: None, measure: rolls },

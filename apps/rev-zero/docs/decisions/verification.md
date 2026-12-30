@@ -36,6 +36,24 @@ The easiest way to pass is to drop the test, so the assistant cannot. The list g
 
 When it wants to end a turn that changed the model, quick tests are waited for. If a test fails or is open it is told and goes on, three times at most. Then the turn ends and names what does not pass. Kani proves that no such turn ends as if all were well, and that every one ends.
 
+## D561: The checks are a layer of their own, and what it says came out is a report
+
+A project's checks are written beside the model and never into it. Each test is a prim under `/Checks`, with a relationship to its part and, when copies of a part share it, to each of them, and the file of its study or claim. The part gets `TauCheckedAPI` and names its tests, so that other programs find the way in both directions. All parts are listed, because one that nothing is asked of has to show. `core/src/verify/names.rs` is the only file that spells the names.
+
+There are two uses. What the project itself asks goes with its versions and says nothing of results (`checks_asked`). An export also has the state of each test, its numbers and the name of what it read, so that somebody else can run it again and compare (`checks_report`).
+
+**A state in a file is never evidence.** Anybody can write one. So it is read as a `SaidState`, which the rules for "complete" do not take, and a `SaidResult`, which the record does not take. Kani proves that no state is read as another one, and CI reads a file in which every "failed" was turned into "passed": nothing passes by it.
+
+## D562: The name of a test's prim is made from its id alone, and gives it back
+
+USD allows letters, digits and lines in a name. A usual way out is to turn every other sign into a line, and then `a-b` and `a_b` are one test. Ours writes a line twice and any other sign as a line and its two digits: `studies/shelf` is `studies_2fshelf`. It looks odd, and no two ids can meet. The name of one test does not depend on the others, so a layer over another speaks of the same tests. Kani proves the step for one sign with anything behind it, which by induction covers ids of every length.
+
+## D563: USD and JSON say the same, and the checks lie over an exported model
+
+Both forms are read back as soon as they are written and compared, as for studies (D366). The JSON is also what the `study.json` of a report holds, with one test in it.
+
+For an export the layer has the model as its layer below (`checks_over_model`), so whoever opens `checks.usda` sees the model with its checks, and `model.usdz` stays the file that a phone shows. USD takes the unit and the way up from the uppermost layer only, so both are copied from the model. A part that the model does not have is refused and not made up. The files of studies and claims go beside the layer. `scripts/checks.py` opens all of it with OpenUSD's own reader and rules.
+
 ## D568: The shape and the tests are one check, with one count
 
 The turn had a check of its shape already, which sends the assistant back three times at most (`turns.rs`). The tests join it: the worse of the two verdicts counts, and there is one count of three and not two. Threads and workers end by the same rule, with nothing new in the tree of agents. Kani proves that the turn the app runs does what `turn_tests` says in every state, and that nothing found of the shape hides an open test. `cargo run --example passing` plays 1,500 turns of an assistant that does as it likes.

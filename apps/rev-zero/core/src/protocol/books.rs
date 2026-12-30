@@ -57,3 +57,43 @@ pub fn credit_share(part: i64, whole: i64) -> u32 {
     let shift = (64 - whole.leading_zeros()).saturating_sub(53);
     ((part >> shift) * 1_000 / (whole >> shift)) as u32
 }
+
+/// An amount as it stands in an answer of Tau's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub enum Stated {
+    Missing,
+    /// Something stands there that is no amount.
+    Unreadable,
+    Atoms(i64),
+}
+
+/// What is owed. An answer that does not speak of it means nothing, and `None` is that nobody can say.
+fn owed_stated(owed: Stated) -> Option<i64> {
+    match owed {
+        Stated::Missing => Some(0),
+        Stated::Unreadable => None,
+        Stated::Atoms(atoms) => Some(atoms),
+    }
+}
+
+/// The balance that an answer states. `None` when a part of it that has to be there cannot be read, or when something may
+/// be owed and nobody can say how much.
+pub fn balance_stated(monthly: Stated, bought: Stated, given: Stated, owed: Stated) -> Option<CreditBalance> {
+    let (Stated::Atoms(monthly), Stated::Atoms(bought)) = (monthly, bought) else { return None };
+    let given = if let Stated::Atoms(given) = given { given } else { 0 };
+    Some(CreditBalance { monthly, bought, given, owed: owed_stated(owed)? })
+}
+
+/// What is left to spend by an answer, `None` when nobody can say, and what is owed.
+pub fn standing_stated(left: Stated, owed: Stated) -> (Option<i64>, i64) {
+    match (left, owed_stated(owed)) {
+        (Stated::Atoms(left), Some(owed)) => (Some(left), owed),
+        (_, owed) => (None, owed.unwrap_or(0)),
+    }
+}
+
+/// What a model used, when it is listed among those that were used at all.
+pub fn used_stated(atoms: Stated) -> Option<i64> {
+    if let Stated::Atoms(atoms) = atoms { Some(atoms).filter(|atoms| *atoms > 0) } else { None }
+}

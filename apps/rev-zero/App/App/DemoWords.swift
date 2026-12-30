@@ -1,5 +1,6 @@
 #if DEBUG
 import Foundation
+import RevZeroCore
 
 /// Answers with everything that a model writes in Markdown, for the eye, and what was read in them, for CI.
 enum DemoWords {
@@ -18,17 +19,17 @@ enum DemoWords {
         // Whatever part of an answer is there, no sign of a table is ever seen as words.
         let answer = answer(for: view)
         let broken = answer.indices.filter { end in
-            SaidGroup.all(in: String(answer[..<end]).asFarAsGiven).contains { $0.lines.contains { $0.words?.characters.contains("|") == true } }
+            SaidGroup.all(in: saidSoFar(words: String(answer[..<end]))).contains { $0.lines.contains { $0.words?.characters.contains("|") == true } }
         }
         print("said: \(broken.count) of \(answer.count) beginnings show a sign") // lint: allow read by CI
-        print("said aloud: \(answer.spoken.replacing("\n", with: " / "))") // lint: allow read by CI
-        print("said first: \(answer.opening.replacing("\n", with: " / "))") // lint: allow read by CI
+        print("said aloud: \(saidAloud(words: answer).replacing("\n", with: " / "))") // lint: allow read by CI
+        print("said first: \(saidFirst(words: answer).replacing("\n", with: " / "))") // lint: allow read by CI
     }
 
     private static func outline(_ line: SaidGroup.Line) -> String {
         let mark = switch line.mark {
         case nil: ""
-        case .sign(let sign): sign
+        case .dot(let sign), .number(let sign): sign
         case .task(let isDone): isDone ? "done" : "open"
         }
         let content = switch line.content {

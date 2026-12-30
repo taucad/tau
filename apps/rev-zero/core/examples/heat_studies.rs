@@ -307,7 +307,7 @@ fn main() -> Result<ExitCode, Error> {
     let known = (0..=2000).map(|i| at(f64::from(i) / 1000.0)).fold(f64::INFINITY, f64::min);
     let outcome = desk.answer(study_from_json(own(&format!(r#""in": {{ "what": "source", "on": "Other half", "amount": {amount} }}"#)))?, bar.clone())?;
     table.row("    its lowest when something is taken out of one half", value(&outcome, "lowest"), known, "×", 0.03);
-    table.sound(&desk, &outcome, 2, false, began);
+    table.sound(&desk, &outcome, 2, true, began);
 
     // H5. A thin plate that only radiates.
     let desk = StudyDesk::new(bytes);

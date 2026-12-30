@@ -101,9 +101,20 @@ pub const FOLD_LEAST: u32 = 2;
 
 /// The conversation is left further up than this when there is something to go down to.
 pub const LEFT_BEHIND: u32 = 160;
+/// And it is at its end again only this near to it. With one line for both, an answer that grows or a list that finds out
+/// how high it is would make the ways up and down come and go at that line.
+pub const AT_END: u32 = 80;
 /// Someone who scrolls this far without turning round means that direction. Less is a finger that comes to rest.
 pub const TURN: i32 = 24;
 
+/// So many parts of a conversation are drawn at first, and so many more each time.
+pub const DRAWN: u32 = 40;
+/// With more than this an answer that is written would make the app stand still.
+pub const DRAWN_MOST: u32 = 160;
+
+const _: () = assert!(DRAWN * 2 <= DRAWN_MOST);
+// What takes someone away from the end is more than a finger that comes to rest.
+const _: () = assert!(AT_END + TURN as u32 <= LEFT_BEHIND);
 // An arc starts within the bubble, its words stand clear of it, and a finger finds the line.
 const _: () = assert!(ARC_START < ARC_END && ARC_END + 8 <= ARC_WORDS);
 const _: () = assert!(ARC_FREE >= 4 && ARC_FREE < SESSIONS_NEAR / 2);
@@ -236,15 +247,71 @@ pub fn sent_layout(count: u32) -> SentLayout {
     }
 }
 
-/// Whether the way to the start of the message before is offered. `moved` is how far the person has scrolled since they
-/// last turned round, below zero on the way up. `behind` is how far below the end is. It is offered on the way up and
-/// goes on the way down, so it is never in the way of someone who only reads on.
+/// Whether the person has left the end of the conversation, which is `behind` below what they see.
 #[cfg_attr(not(kani), uniffi::export)]
-pub fn offers_previous(is_offered: bool, moved: i32, behind: u32, has_previous: bool) -> bool {
-    if !has_previous || behind <= LEFT_BEHIND || moved >= TURN {
+pub fn has_left_end(had_left: bool, behind: u32) -> bool {
+    behind > if had_left { AT_END } else { LEFT_BEHIND }
+}
+
+/// How far the person has moved the list since they last turned round, below zero on the way up. `step` is how far it went now.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn moved_by(moved: i32, step: i32) -> i32 {
+    if step == 0 || (step < 0) == (moved < 0) {
+        moved.saturating_add(step)
+    } else {
+        step
+    }
+}
+
+/// Whether the conversation stays at its end when more is said. It does for whoever is there, and for nobody else.
+/// `followed` is what this said last. `below` is how far the end is below what is seen, less than zero when there is empty
+/// room under it. Only a `step` up in a hand ends it: the end also moves away from someone who has not moved, and the system
+/// moves a list by itself when a bar or a page over it comes.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn follows_end(followed: bool, below: i32, step: i32, is_held: bool) -> bool {
+    below <= 1 || (followed && !(step < 0 && is_held))
+}
+
+/// Whether the list has to be brought to its end: it moved away from someone who `follows` it, or it got lower and left
+/// empty room. Never out of a hand.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn goes_to_end(follows: bool, below: i32, is_held: bool, can_go_up: bool) -> bool {
+    !is_held && ((follows && below > 1) || (below < -1 && can_go_up))
+}
+
+/// Whether the way to the start of the message before is offered. `moved` is from `moved_by` and `has_left` from
+/// `has_left_end`. It is offered on the way up and goes on the way down, so it is never in the way of someone who only
+/// reads on.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn offers_previous(is_offered: bool, moved: i32, has_left: bool, has_previous: bool) -> bool {
+    if !has_previous || !has_left || moved >= TURN {
         return false;
     }
     is_offered || moved <= -TURN
+}
+
+/// Which part of a conversation of `count` is the first one drawn. All that are drawn are laid out, so that none has a height
+/// that is guessed, and a long conversation begins with its last ones only. `first` is where it began, and it keeps that while
+/// it `keeps` its place. Otherwise it begins again when more has been said than is laid out quickly.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn first_drawn(count: u32, first: Option<u32>, keeps: bool) -> u32 {
+    match first {
+        Some(first) if first < count && (keeps || count - first <= DRAWN_MOST) => first,
+        _ => count.saturating_sub(DRAWN),
+    }
+}
+
+/// Where it begins once earlier parts are drawn too. `first` is the first one that is needed.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn earlier_drawn(first: u32) -> u32 {
+    first.saturating_sub(DRAWN)
+}
+
+/// Whether earlier parts are drawn now: what is above what is seen is less than one `room` high. Never in a hand, because the
+/// list would lose its swing.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn draws_earlier(first: u32, above: i32, room: u32, is_held: bool) -> bool {
+    first > 0 && !is_held && i64::from(above) < i64::from(room)
 }
 
 /// The numbers above, for the app to draw with.
@@ -291,7 +358,6 @@ pub struct Spacing {
     pub fold_person: u32,
     pub fold_passed: u32,
     pub fold_least: u32,
-    pub left_behind: f64,
 }
 
 #[cfg_attr(not(kani), uniffi::export)]
@@ -337,6 +403,5 @@ pub fn spacing() -> Spacing {
         fold_person: FOLD_PERSON,
         fold_passed: FOLD_PASSED,
         fold_least: FOLD_LEAST,
-        left_behind: LEFT_BEHIND.into(),
     }
 }

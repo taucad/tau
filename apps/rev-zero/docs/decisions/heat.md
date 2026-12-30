@@ -17,7 +17,9 @@ In a part that conducts alike in all directions no cube ever passes heat the wro
 
 - **Over time errors only add up**, because each step looks at the temperatures at its end (backward Euler). For the same reason no step can make a place warmer than the warmest thing that touches it.
 - **The bound is for this grid.** How far the grid is from the truth is an estimate: the study is solved on coarser cubes first, and the change from one grid to the next stands for what is still missing. Two coarse grids can agree by chance, so it takes three at least, and half of the change before the last one counts when that is larger. It stops at the first grid where this is within half the study's accuracy. A result shows the two numbers apart.
-- **No bound is given** for a surface that radiates, for a flow in watts, and for a material law that differs by direction. The result says so, and such a number never says that a limit is kept by proof.
+- **A material that conducts better one way than another** (a law that the study brings, seepage, an equation of one's own) does pass some heat the wrong way. It is compared with a part of the same shape and with the same films, whose material conducts alike in all directions and nowhere better (`heat::bound_at_rest`). What bounds that part bounds the real one at each place, through Cauchy's and Schwarz's rule: `specs/heat/Weaker.lean`. How well it conducts at least is found with exact fractions. The bound is wider, 1e-4 K where the other would say 1e-6 K, and it takes twice the memory.
+- **The check of [analysis-check.md](analysis-check.md) is not called for heat.** It bounds the error as a mean over the part, and a study of heat asks for its hottest place. Studies of strength call it.
+- **No bound is given** for a surface that radiates, for a flow in watts, and over time for a material that conducts better one way than another. The result says so, and such a number never says that a limit is kept by proof.
 
 ## D387: More heat costs no new solve, and steps in time are taken twice
 

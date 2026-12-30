@@ -242,7 +242,7 @@ said() {
     # What the app answers and does by itself.
     command)
       local line
-      for line in 'It is 80 mm tall.' 'The tray is 120 mm wide, 70 mm deep and 22 mm tall.' 'Wall: 2.4' 'It is called Pencil pot now.' \
+      for line in 'It is 80 mm tall.' 'The tray is 120 mm wide, 70 mm deep and 22 mm tall.' 'Wall: 2.4 mm' 'It is called Pencil pot now.' \
         'Took back the last change.' 'cup as written' 'grid off' 'Here is the tray.'; do
         grep -Fxq "command: $line" "$log" || { echo "command: not said: $line"; return 1; }
       done

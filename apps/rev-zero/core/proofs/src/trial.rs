@@ -216,3 +216,14 @@ fn a_joint_breaks_once() {
     assert!(!held || holds || !trial_joint_holds(true, -force, bears));
     assert!(trial_joint_holds(true, force, f64::INFINITY));
 }
+
+/// A finger pulls a tendon never harder than it can be pulled, never the other way, and not at all before it has moved.
+#[kani::proof]
+fn a_finger_never_strains_a_tendon() {
+    let (most, moved, reach): (f32, f32, f32) = (kani::any(), kani::any(), kani::any());
+    kani::assume(most.is_finite() && moved.is_finite() && moved >= 0.0 && reach.is_finite() && reach > 0.0);
+    let pull = trial_tendon_pull(most, moved, reach);
+    assert!(pull.abs() <= most.abs() && (pull == 0.0 || (pull > 0.0) == (most > 0.0)));
+    assert!(moved > 0.0 || pull == 0.0);
+    assert!(moved < reach || pull == most);
+}

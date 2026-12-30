@@ -38,8 +38,8 @@ unsafe impl GlobalAlloc for Counted {
 static MEMORY: Counted = Counted;
 
 const STEEL: (f64, f64) = (210e9, 0.3);
-/// By how much a hole a fifth as wide as its plate raises the stress (Howland, 1930; lane N13 checks the source).
-const HOLE: f64 = 157.0 / 50.0;
+/// By how much the hole raises the stress in this plate, which is twice as long as it is wide (`docs/analyses.md`).
+const HOLE: f64 = 3.156;
 
 /// A steel bar of 100 x 10 x 10 mm, held at one end, with 100 N down at the other.
 fn bending(table: &mut Table, thick: u32) -> Result<(), Refusal> {

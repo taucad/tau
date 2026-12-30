@@ -12,6 +12,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         _ => "linux",
     };
     let native = PathBuf::from(env::var("CARGO_MANIFEST_DIR")?).join("native").join(place);
+    println!("cargo::rerun-if-changed={}", native.join("made").display());
     if !native.join("lib").is_dir() {
         return Err(format!("run scripts/build-physics.sh {place} first").into());
     }

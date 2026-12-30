@@ -214,3 +214,20 @@ The owner sent a project whose threads had run out of credit. The conversation s
 `remedy` in `core/src/protocol/remedy.rs` picks the buttons. The proofs say that work that can go on always has Resume, that what is in the way comes first until it is cleared, that whatever has no Resume can be put away, and that the buttons are in sight or one tap away.
 
 **What stays.** Resuming costs credit, so only a tap does it, also after credit was added (D172). The question whether requests may go to an outside company still covers the screen, because all of it has to be read. A request that the assistant declined is not offered again. On a phone on its side the card gives way to the keyboard.
+
+## D582: In a wide window the composer's tools stand in the row at rest, and whoever has the keyboard always has them
+
+The owner sent the projects page of an iPad. The field had the focus, the system's own bar for it was there, and the composer still looked as if nobody had touched it. The plus menu, the assistant's model and the design were out of reach.
+
+**Why that could happen.** The tools stood only in the open card, and only SwiftUI's `@FocusState` opened it. When the system and SwiftUI disagreed about the focus, nothing else led to them. CI shows the same state: a field that takes the keyboard through UIKit leaves `@FocusState` false for good, and the old card stayed closed (`composer-tapped`). What did it on that iPad was not found, and the rule does not depend on it.
+
+**What there is now.** `composer_form` in `core/src/protocol/composer.rs` decides, from the room and not from the device:
+
+- **In a window of 660 points or more** the plus menu is in the row at rest. The names of the model and of the design stand there too where the hint keeps its room, and otherwise the model is in the menu. The row stays 52 points high, so it covers no more of the model than before.
+- **A list opened from the row at rest leaves it at rest.** It opens at its button and brings no keyboard.
+- **In a window of any width** the card is open as soon as either SwiftUI or the field itself (`WritingWatch`) says that words are being written.
+- **On a phone** the row at rest is as quiet as before.
+- In the narrowest column beside a panel, the microphone gives its place to the menu, which then has "Talk". Where the whole hint has no room, it is one word.
+- **An answer or a problem in the row** has the menu before it where there is room. In a narrow column it has the row to itself until it is put away.
+
+Proved: a wide window with a composer always has every tool, whatever is said about the focus; whoever writes has them in any window; a list never moves the row that it was opened from; the hint keeps its room; more room never takes a tool away. A paused project and a spoken conversation have the card to themselves, as before.

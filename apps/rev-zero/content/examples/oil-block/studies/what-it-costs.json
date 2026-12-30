@@ -1,0 +1,37 @@
+{
+  "study": 1,
+  "name": "Oil at 40 °C, a litre a minute",
+  "kind": "flow",
+  "material": "oil-vg46-40",
+  "held": [
+    {
+      "how": "open",
+      "on": {
+        "near": [60, 12, 0],
+        "within": 8
+      }
+    },
+    {
+      "how": "open",
+      "on": {
+        "near": [60, -12, 0],
+        "within": 8
+      }
+    }
+  ],
+  "loads": {
+    "oil": {
+      "what": "stream",
+      "on": {
+        "near": [0, 0, 0],
+        "within": 9
+      },
+      "amount": [0.147, 0, 0]
+    }
+  },
+  "expect": {
+    "pressure_loss": {
+      "below": 200
+    }
+  }
+}

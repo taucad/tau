@@ -88,6 +88,8 @@ nonisolated struct Example: Identifiable, Hashable, Sendable {
             Example("bus-bar", "Bus bar", "bolt", "What 400 A cost on their way through copper", is: "a copper bar for a strong current", entry: "bus-bar.usda"),
             Example("touch-pad", "Touch pad", "hand.tap", "How much charge the key holds before a finger comes near", is: "a touch key on a small circuit board", entry: "touch-pad.usda"),
             Example("magnetic-catch", "Magnetic catch", "door.left.hand.closed", "How hard a magnet holds a door shut", is: "a magnetic catch for a cupboard door", entry: "magnetic-catch.usda"),
+            Example("nest-box", "Nest box", "bird", "How hard a storm pushes on it", is: "a birdhouse", entry: "main.scad"),
+            Example("oil-block", "Oil block", "arrow.triangle.branch", "What pressure it takes to share oil between two hoses", is: "a splitter for hydraulic hoses", entry: "main.scad"),
         ]),
         Group(name: "Moving parts", detail: "Take hold of a part and move it.", examples: [
             Example("robot-arm", "Robot arm", "gearshape.arrow.triangle.2.circlepath", "Four joints and a gripper", is: "a robotic arm with a gripper", entry: "robot-arm.usda"),

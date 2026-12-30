@@ -5,7 +5,7 @@
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use super::{Study, StudyBody, StudyElectric, StudyFault, StudyHeat, StudyKind, StudyModel, StudyOutcome, equation::equation, kind_row, seepage::seepage, study_problems};
+use super::{Study, StudyBody, StudyElectric, StudyFault, StudyFlow, StudyHeat, StudyKind, StudyModel, StudyOutcome, equation::equation, kind_row, seepage::seepage, study_problems};
 use crate::PartMesh;
 use crate::analysis::{Cpu, Stop};
 
@@ -25,6 +25,7 @@ pub struct StudyPlacedPart {
 pub struct StudyDesk {
     heat: Mutex<StudyHeat>,
     electric: Mutex<StudyElectric>,
+    flow: Mutex<StudyFlow>,
     stop: Mutex<Stop>,
     bytes: u64,
 }
@@ -38,7 +39,7 @@ impl StudyDesk {
     /// `bytes` is what it may use, from `memory_plan`.
     #[uniffi::constructor]
     pub fn new(bytes: u64) -> Self {
-        Self { heat: Mutex::new(StudyHeat::new(bytes)), electric: Mutex::new(StudyElectric::new(bytes)), stop: Mutex::default(), bytes }
+        Self { heat: Mutex::new(StudyHeat::new(bytes)), electric: Mutex::new(StudyElectric::new(bytes)), flow: Mutex::new(StudyFlow::new(bytes / 2)), stop: Mutex::default(), bytes }
     }
 
     /// Works a study out, which can take seconds, so never on the main thread. Fields are in the order of `parts`. One
@@ -63,6 +64,7 @@ impl StudyDesk {
             StudyKind::Charge => open(&self.electric).charge(&study, &model, &Cpu, &stop),
             StudyKind::Current => open(&self.electric).current(&study, &model, &Cpu, &stop),
             StudyKind::Magnetism => open(&self.electric).magnetism(&study, &model, &Cpu, &stop),
+            StudyKind::Flow => open(&self.flow).answer(&study, &model, &stop),
             StudyKind::Equation => equation(&mut open(&self.heat), &study, &model, &Cpu, &stop),
             _ => Err(StudyFault::one(format!("The app cannot work out a study of {} yet.", row.word))),
         }
@@ -81,6 +83,9 @@ impl StudyDesk {
         if let Ok(mut electric) = self.electric.try_lock() {
             electric.clear();
         }
+        if let Ok(mut flow) = self.flow.try_lock() {
+            flow.clear();
+        }
     }
 }
 
@@ -93,5 +98,10 @@ impl StudyDesk {
     /// Grids of charge or current that were solved.
     pub fn electric_count(&self) -> u32 {
         open(&self.electric).solved()
+    }
+
+    /// Flows that were worked out.
+    pub fn flow_count(&self) -> u32 {
+        open(&self.flow).count()
     }
 }

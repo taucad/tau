@@ -15,6 +15,8 @@ nonisolated struct FollowUp: Identifiable, Equatable {
     let pictures: [Attachment]
     /// The question it answers with a tap.
     var answers: ChatEntry.ID?
+    /// What the assistant has to know of the screen that it was written at.
+    var aside: String?
     /// The project's agents have it, and read it when their coordinator is next asked. It cannot be taken back.
     var isHanded = false
 
@@ -23,7 +25,7 @@ nonisolated struct FollowUp: Identifiable, Equatable {
         let words: JSONValue = ["type": "text", "text": .string("""
         The person writes while you work: \(words)
 
-        (From the app: take this in and go on. What was asked before still counts, unless this changes it.)
+        (From the app: take this in and go on. What was asked before still counts, unless this changes it.\(aside.map { " \($0)" } ?? ""))
         """)]
         return [words] + pictures.map(\.block)
     }

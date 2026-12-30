@@ -56,6 +56,11 @@ enum Tour {
         app.perform(.projects)
         await rest(3)
         await show("projects")
+        // Enough projects for the list to go on beneath the account at its foot.
+        for example in Example.all.prefix(12) { try? await app.open(example) }
+        app.perform(.projects)
+        await rest(3)
+        await show("projects-many")
         // The text follows the width of the window. These may be wider than the screen of a Mac that builds.
         if let window = NSApp.windows.first(where: \.isVisible) {
             let usual = window.frame

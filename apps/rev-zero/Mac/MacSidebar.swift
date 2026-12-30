@@ -31,11 +31,12 @@ struct MacSidebar: View {
         .toolbar {
             ToolbarItem { Button("New project", systemImage: "square.and.pencil") { app.perform(.newProject) }.help(tip(.newProject)) }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+        .safeAreaBar(edge: .bottom, spacing: 0) {
             Button { app.perform(.settings) } label: { AccountLabel().contentShape(.rect) }
                 .buttonStyle(.plain)
                 .padding(8)
                 .help(tip(.settings))
+                .overPaper()
         }
         .deletesProject($doomed)
         .onChange(of: app.asked, initial: true) {

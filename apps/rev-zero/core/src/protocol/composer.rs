@@ -36,6 +36,8 @@ pub struct ComposerFacts {
     pub is_text_large: bool,
     /// The assistant works, and the row says what it does.
     pub is_working: bool,
+    /// An answer or a problem has the place of the hint until it is put away.
+    pub has_note: bool,
     /// Something else has the card: the project is paused, or somebody talks.
     pub is_taken: bool,
     /// The app gave the field the focus, as far as it knows.
@@ -63,6 +65,8 @@ pub struct ComposerForm {
     pub name_width: u32,
     /// At rest: the microphone is in the row.
     pub has_talk: bool,
+    /// At rest: the hint would be cut short, so it is one word.
+    pub is_hint_short: bool,
 }
 
 /// What the screen's buttons leave of the row for the card.
@@ -81,18 +85,20 @@ pub fn hint_width(card: u32, buttons: u32, names: u32, has_talk: bool) -> u32 {
 
 #[cfg_attr(not(kani), uniffi::export)]
 pub fn composer_form(facts: ComposerFacts) -> ComposerForm {
-    let is_wide = facts.window >= WIDE;
-    // A list that was opened from the row at rest leaves it at rest. In a narrow window its button is in the open card.
-    let opens_for_choice = facts.is_choosing && (facts.chose_while_open || !is_wide);
-    let is_open = !facts.is_taken && (facts.has_focus || facts.is_written_in || facts.has_pictures || opens_for_choice);
-    let has_menu = is_wide && !facts.is_taken && !is_open;
-    if !has_menu {
-        return ComposerForm { is_open, has_menu, names: 0, name_width: NAME, has_talk: true };
-    }
     let card = card_width(facts.row, facts.buttons);
+    // Two lines of a note need the room of a long hint. In less it stands alone, and putting it away brings the menu.
+    let has_room = !facts.has_note || hint_width(card, facts.buttons, 0, true) >= HINT_LONG;
+    let has_place = facts.window >= WIDE && has_room;
+    // A list that was opened from the row at rest leaves it at rest. Without the menu there, its button is in the open card.
+    let opens_for_choice = facts.is_choosing && (facts.chose_while_open || !has_place);
+    let is_open = !facts.is_taken && (facts.has_focus || facts.is_written_in || facts.has_pictures || opens_for_choice);
+    let has_menu = has_place && !facts.is_taken && !is_open;
+    if !has_menu {
+        return ComposerForm { is_open, has_menu, names: 0, name_width: NAME, has_talk: true, is_hint_short: false };
+    }
     let hint = if facts.buttons == 0 { HINT_LONG } else { HINT_SHORT };
     let fits = |names: u32| names <= facts.names && hint_width(card, facts.buttons, names, true) >= hint;
-    let names = if facts.is_text_large || facts.is_working {
+    let names = if facts.is_text_large || facts.is_working || facts.has_note {
         0
     } else if fits(2) {
         2
@@ -102,7 +108,9 @@ pub fn composer_form(facts: ComposerFacts) -> ComposerForm {
         0
     };
     // The menu can start the microphone, and the microphone cannot open the menu.
-    ComposerForm { is_open, has_menu, names, name_width: NAME, has_talk: hint_width(card, facts.buttons, 0, true) >= HINT }
+    let has_talk = hint_width(card, facts.buttons, 0, true) >= HINT;
+    let is_hint_short = facts.row > 0 && hint_width(card, facts.buttons, names, has_talk) < HINT_SHORT;
+    ComposerForm { is_open, has_menu, names, name_width: NAME, has_talk, is_hint_short }
 }
 
 const _: () = assert!(HINT <= HINT_SHORT && HINT_SHORT <= HINT_LONG);

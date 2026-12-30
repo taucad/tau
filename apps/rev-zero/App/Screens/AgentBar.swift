@@ -304,7 +304,7 @@ struct AgentBar: View {
     private var form: ComposerForm {
         composerForm(facts: ComposerFacts(
             window: UInt32(max(window.width, 0)), row: UInt32(max(rowWidth, 0)), buttons: UInt32(actions.count), names: namesDesign ? 2 : 1,
-            isTextLarge: textSize.isAccessibilitySize, isWorking: isWorking, isTaken: isBusy || app.agent.isPaused,
+            isTextLarge: textSize.isAccessibilitySize, isWorking: isWorking, hasNote: restsWithNote, isTaken: isBusy || app.agent.isPaused,
             hasFocus: isTyping, isWrittenIn: isWrittenIn, hasPictures: source != nil || !pictures.isEmpty || arriving > 0,
             isChoosing: chooser != nil, choseWhileOpen: choseWhileOpen
         ))
@@ -334,12 +334,17 @@ struct AgentBar: View {
     /// In the conversation, or where there is none yet, all of it stands over the bar.
     private var place: TroublePlace { troublePlace(isOpen: !isMain || app.panel == .conversation, hasOne: app.document != nil) }
 
+    private var remedy: Matter? { remedy(whileOpen: isOpen) }
     /// On a phone on its side the keyboard leaves no room for it.
-    private var remedy: Matter? { place == .here && !(isLow && isOpen) ? matter : nil }
+    private func remedy(whileOpen: Bool) -> Matter? { place == .here && !(isLow && whileOpen) ? matter : nil }
 
     /// What there is to say. At rest it takes the place of the hint, because a card above the bar would cover the model.
-    private var note: AgentNote.Content? {
-        if app.agent.needsPermission || remedy != nil { return nil }
+    private var note: AgentNote.Content? { note(whileOpen: isOpen) }
+    /// Whether it has the row while nothing is written. Asked before it is known whether the card is open.
+    private var restsWithNote: Bool { (!isMain || !isWorking) && note(whileOpen: false) != nil }
+
+    private func note(whileOpen: Bool) -> AgentNote.Content? {
+        if app.agent.needsPermission || remedy(whileOpen: whileOpen) != nil { return nil }
         if let matter, place == .here || !matter.isRead {
             return .init(text: matter.isPause ? "Paused" : matter.words, matter: matter) {
                 stopTyping()
@@ -368,7 +373,12 @@ struct AgentBar: View {
     private var card: some View {
         let shape = RoundedRectangle(cornerRadius: Theme.cardRadius)
         return Group {
-            if app.agent.isPaused { PausedRow() } else if isTalking { TalkRow() } else if dictation != .idle { listening } else if let note, !isOpen, !isMain || !isWorking { AgentNote(content: note) { dismissNote(forGood: false) } } else { composer }
+            if app.agent.isPaused { PausedRow() } else if isTalking { TalkRow() } else if dictation != .idle { listening } else if let note, !isOpen, !isMain || !isWorking {
+                HStack(spacing: 0) {
+                    if form.hasMenu { addMenu.padding(.leading, Theme.rowInset).padding(.trailing, Theme.rowInset - Theme.pad) }
+                    AgentNote(content: note) { dismissNote(forGood: false) }
+                }
+            } else { composer }
         }
         // At rest a disc stands as far from the end of the card as from its top. Open, the row of controls sees to it.
         .padding(.trailing, isOpen ? 0 : Theme.rowInset)
@@ -479,8 +489,9 @@ struct AgentBar: View {
     }
 
     private var hint: String {
-        if isMain, isWorking { return textSize.isAccessibilitySize && !isOpen ? "Add" : "Add to this" }
-        return textSize.isAccessibilitySize && !isOpen ? isMain ? "Ask" : "Reply" : placeholder
+        let isShort = textSize.isAccessibilitySize && !isOpen || form.isHintShort
+        if isMain, isWorking { return isShort ? "Add" : "Add to this" }
+        return isShort ? isMain ? "Ask" : "Reply" : placeholder
     }
 
     private var controls: some View {

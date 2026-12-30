@@ -219,7 +219,7 @@ The owner sent a project whose threads had run out of credit. The conversation s
 
 The owner sent the projects page of an iPad. The field had the focus, the system's own bar for it was there, and the composer still looked as if nobody had touched it. The plus menu, the assistant's model and the design were out of reach.
 
-**Why that could happen.** The tools stood only in the open card, and only SwiftUI's `@FocusState` opened it. When the system and SwiftUI disagreed about the focus, nothing else led to them. What made them disagree on that iPad was not found, and the rule does not depend on it.
+**Why that could happen.** The tools stood only in the open card, and only SwiftUI's `@FocusState` opened it. When the system and SwiftUI disagreed about the focus, nothing else led to them. CI shows the same state: a field that takes the keyboard through UIKit leaves `@FocusState` false for good, and the old card stayed closed (`composer-tapped`). What did it on that iPad was not found, and the rule does not depend on it.
 
 **What there is now.** `composer_form` in `core/src/protocol/composer.rs` decides, from the room and not from the device:
 
@@ -227,6 +227,7 @@ The owner sent the projects page of an iPad. The field had the focus, the system
 - **A list opened from the row at rest leaves it at rest.** It opens at its button and brings no keyboard.
 - **In a window of any width** the card is open as soon as either SwiftUI or the field itself (`WritingWatch`) says that words are being written.
 - **On a phone** the row at rest is as quiet as before.
-- In the narrowest column beside a panel, the microphone gives its place to the menu, which then has "Talk".
+- In the narrowest column beside a panel, the microphone gives its place to the menu, which then has "Talk". Where the whole hint has no room, it is one word.
+- **An answer or a problem in the row** has the menu before it where there is room. In a narrow column it has the row to itself until it is put away.
 
 Proved: a wide window with a composer always has every tool, whatever is said about the focus; whoever writes has them in any window; a list never moves the row that it was opened from; the hint keeps its room; more room never takes a tool away. A paused project and a spoken conversation have the card to themselves, as before.

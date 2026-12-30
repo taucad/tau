@@ -1,12 +1,19 @@
 use crate::protocol::*;
 
 /// In a wide window every tool can be reached whenever there is a composer, whatever has the focus or lost it: the card is
-/// open, or the menu that has them all is in the row.
+/// open, or the menu that has them all is in the row. Only a note in a narrow column has the row to itself until it is put
+/// away, and the keyboard or a list still opens the card then.
 #[kani::proof]
 fn a_wide_window_never_loses_the_tools() {
     let facts: ComposerFacts = kani::any();
     let form = composer_form(facts);
     if facts.window >= WIDE && !facts.is_taken {
+        let without = composer_form(ComposerFacts { has_note: false, ..facts });
+        assert!(without.is_open || without.has_menu);
+        assert!(form.is_open || form.has_menu || facts.has_note);
+    }
+    // A list always has the button that it opens at.
+    if facts.is_choosing && !facts.is_taken {
         assert!(form.is_open || form.has_menu);
     }
     // Never both, or there would be two of each.
@@ -54,9 +61,13 @@ fn the_hint_keeps_its_room() {
     if form.has_menu && form.has_talk {
         assert!(hint_width(card, facts.buttons, form.names, true) >= HINT);
     }
+    // A whole hint has the room for it.
+    if form.has_menu && facts.row > 0 && !form.is_hint_short {
+        assert!(hint_width(card, facts.buttons, form.names, form.has_talk) >= HINT_SHORT);
+    }
     if form.names > 0 {
         assert!(form.has_menu && form.has_talk);
-        assert!(hint_width(card, facts.buttons, form.names, true) >= HINT_SHORT);
+        assert!(hint_width(card, facts.buttons, form.names, true) >= HINT_SHORT && !form.is_hint_short);
     }
 }
 

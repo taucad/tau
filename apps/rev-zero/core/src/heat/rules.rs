@@ -59,7 +59,7 @@ pub fn steps_of_each(many: usize) -> usize {
     many.div_ceil(4).max(1)
 }
 
-/// Whether a material conducts alike in all directions. Only then is there a bound.
+/// Whether a material conducts alike in all directions. Any other is compared with one that does (`heat::bound_at_rest`).
 pub fn is_alike(k: &[[f64; 3]; 3]) -> bool {
     (0..3).all(|i| (0..3).all(|j| k[i][j] == if i == j { k[0][0] } else { 0.0 }))
 }

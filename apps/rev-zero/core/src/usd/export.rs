@@ -2,7 +2,7 @@
 //!
 //! USDZ keeps what the author wrote: structure, names, materials in any language, physics and
 //! attributes all pass through composition untouched. What is added is geometry, under each prim
-//! that stood for a model, and for a rigid body the boxes it rests on and its mass. Every shape is
+//! that stood for a model and beside each tendon, and for a rigid body the boxes it rests on and its mass. Every shape is
 //! stored once however often it is placed.
 
 use std::collections::hash_map::Entry;
@@ -21,11 +21,11 @@ use openusd::vt::{Dictionary, Value};
 use openusd_schemas::geom::XformCache;
 
 use super::mapper::{self, PARAMETERS, SOURCE};
-use super::{Space, failed, joints, look, open_set, stuff};
+use super::{Space, failed, joints, look, open_set, shown, stuff, tendons};
 use crate::engine::{EngineError, ExportFormat};
 use crate::contact::{self, Contacts, Together};
 use crate::inspect::{Depth, Measured, Place, Point};
-use crate::kernel::{Part, Plan, Region, Shape, ShapeKey, Stop, no_exact_surfaces, no_flat_pattern};
+use crate::kernel::{Part, Plan, Recipe, Region, Shape, ShapeKey, Stop, no_exact_surfaces, no_flat_pattern};
 use crate::matrix::Matrix;
 use crate::mesh::PartMesh;
 use crate::parts::DisplayMode;
@@ -107,6 +107,67 @@ struct Body {
     mass: Option<f64>,
     low: Point,
     high: Point,
+}
+
+/// A tendon, a rope or a spring as it is drawn. USD has only its path, which other programs show nothing of.
+struct Cord {
+    tendon: Path,
+    /// What the shape goes into, beside the tendon.
+    owner: Path,
+    /// Where it goes in there, from millimetres.
+    place: Matrix,
+    shape: tendons::Cord,
+    color: Option<[f32; 4]>,
+}
+
+/// Every tendon of the stage that is shown. What is wrong with the others is said where the model is.
+fn cords(stage: &Stage, files: &Recorder, spaces: &Spaces, stop: &Stop) -> Result<Vec<Cord>, EngineError> {
+    let mut places = XformCache::default();
+    let mut found = Vec::new();
+    let all = PrimPredicate::DEFAULT.with_instance_proxies(true);
+    for prim in stage.prim("/").map_err(failed)?.filtered_descendants(all).map_err(failed)? {
+        let prim = prim.map_err(failed)?;
+        if !tendons::is_one(&prim)? || !shown(&prim)? {
+            continue;
+        }
+        stop.check()?;
+        // Seen from its item, so that a coil or a cord keeps its shape to the corner wherever the item is put.
+        let from_ours = match spaces.item(prim.path()) {
+            Some(item) => {
+                let top = stage.prim(item.prim.clone()).map_err(failed)?;
+                super::matrix(places.local_to_world_transform(&top).map_err(failed)?).then_inside(&item.from_ours)
+            }
+            None => spaces.all,
+        };
+        let Some(to_ours) = from_ours.inverse() else { continue };
+        let millimetres = spaces.from_ours(prim.path()).determinant().abs().cbrt().recip();
+        let Ok(shape) = tendons::recipe(stage, &prim, &to_ours, millimetres, &mut places)? else { continue };
+        let mut owner = prim.path().parent();
+        // Nothing can be put into an instance, so what is in one gets its shape beside the instance, unless an earlier
+        // export gave it one. Anywhere else the new shape takes the place of the old one.
+        if prim.is_instance_proxy().map_err(failed)?
+            && let (Some(holder), Some(name)) = (&owner, prim.path().name())
+            && let Ok(known) = holder.append_path(format!("{}{name}", tendons::DRAWN).as_str())
+            && stage.prim(known).map_err(failed)?.is_valid().map_err(failed)?
+        {
+            continue;
+        }
+        while let Some(path) = &owner {
+            let holder = stage.prim(path.clone()).map_err(failed)?;
+            if !holder.is_instance().map_err(failed)? && !holder.is_instance_proxy().map_err(failed)? {
+                let world = super::matrix(places.local_to_world_transform(&holder).map_err(failed)?);
+                // A holder that is scaled to nothing shows nothing.
+                if let Some(back) = world.inverse() {
+                    let color = look::of(&prim, files).map_err(failed)?.color;
+                    let place = back.then_inside(&from_ours);
+                    found.push(Cord { tendon: prim.path().clone(), owner: path.clone(), place, shape, color });
+                }
+                break;
+            }
+            owner = path.parent();
+        }
+    }
+    Ok(found)
 }
 
 /// Any model of the project as one USDZ file.
@@ -247,6 +308,7 @@ pub(super) fn write(
         }
         places.insert(prim.path().clone(), known.local_to_world_transform(&prim).map_err(failed)?);
     }
+    let cords = cords(stage, &files, &spaces, stop)?;
     let flat = stage.flatten().map_err(failed)?;
     let data = Data::from_abstract(flat.data()).map_err(failed)?;
     let root = root_prim(&data).ok_or_else(|| failed("there is nothing in it"))?;
@@ -269,6 +331,9 @@ pub(super) fn write(
         bodies: BTreeMap::new(),
     };
     writer.fill()?;
+    for cord in cords {
+        writer.cord(cord)?;
+    }
     writer.weigh()?;
     writer.uncover();
     writer.stand_up()?;
@@ -561,22 +626,7 @@ impl Writer<'_> {
                 }
             };
             let shape = self.shape(key, &regions, painted, self.pictured.contains(prim))?;
-            let place = self.prim(prim, &format!("Part_{index}"), Specifier::Def, "Xform")?;
-            if let Some(spec) = self.data.spec_mut(&place) {
-                spec.add("instanceable", Value::Bool(true));
-                spec.add(
-                    "references",
-                    Value::ReferenceListOp(ListOp::prepended(vec![Reference {
-                        asset_path: "".into(),
-                        prim_path: shape,
-                        layer_offset: LayerOffset::IDENTITY,
-                        custom_data: Dictionary::new(),
-                    }])),
-                );
-            }
-            let transform = row_matrix(&from_ours.then_inside(&part.transform));
-            self.attribute(&place, "xformOp:transform", "matrix4d", transform)?;
-            self.order(&place, vec!["xformOp:transform".into()])?;
+            let place = self.put(prim, &format!("Part_{index}"), shape, &from_ours.then_inside(&part.transform))?;
             // The colours of its regions lie further in, so they win over this one.
             if !painted {
                 let color = part.color.or_else(|| self.colors.get(prim).copied()).unwrap_or(UNPAINTED);
@@ -602,6 +652,48 @@ impl Writer<'_> {
         if let Some(spec) = self.data.spec_mut(&named) {
             spec.add("typeName", token("string"));
             spec.add("default", Value::String(source.to_owned()));
+        }
+        Ok(())
+    }
+
+    /// A prim that shows a shape at a place.
+    fn put(&mut self, owner: &Path, name: &str, shape: Path, at: &Matrix) -> Result<Path, EngineError> {
+        let place = self.prim(owner, name, Specifier::Def, "Xform")?;
+        if let Some(spec) = self.data.spec_mut(&place) {
+            spec.add("instanceable", Value::Bool(true));
+            spec.add(
+                "references",
+                Value::ReferenceListOp(ListOp::prepended(vec![Reference {
+                    asset_path: "".into(),
+                    prim_path: shape,
+                    layer_offset: LayerOffset::IDENTITY,
+                    custom_data: Dictionary::new(),
+                }])),
+            );
+        }
+        self.attribute(&place, "xformOp:transform", "matrix4d", row_matrix(at))?;
+        self.order(&place, vec!["xformOp:transform".into()])?;
+        Ok(place)
+    }
+
+    /// Put the shape of a tendon beside it. Not into it: a program that does not know tendons may pass over all that is in one.
+    fn cord(&mut self, cord: Cord) -> Result<(), EngineError> {
+        let regions = cord.shape.build(self.stop)?.regions;
+        // The pale end of a muscle would win over a material that goes over everything.
+        let covered = self.spaces.item(&cord.tendon).is_some_and(|item| item.covered);
+        let shape = self.shape(cord.shape.key(), &regions, covered, self.pictured.contains(&cord.tendon))?;
+        let within = cord.tendon.as_str().strip_prefix(cord.owner.as_str()).unwrap_or_default();
+        let name = format!("{}{}", tendons::DRAWN, within.trim_start_matches('/').replace('/', "_"));
+        let place = self.put(&cord.owner, &name, shape, &cord.place)?;
+        let own = cord.tendon.append_property("material:binding").map_err(failed)?;
+        if let Some(Value::PathListOp(bound)) = self.data.spec(&own).and_then(|spec| spec.get("targetPaths")) {
+            let bound = bound.explicit_items().iter().chain(bound.prepended_items()).next().cloned();
+            if let Some(material) = bound {
+                self.bind(&place, material)?;
+            }
+        } else if !self.painted(&cord.tendon) {
+            let look = self.look(cord.color.unwrap_or(UNPAINTED))?;
+            self.bind(&place, look)?;
         }
         Ok(())
     }

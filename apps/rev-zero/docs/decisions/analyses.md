@@ -58,15 +58,29 @@ A fine grid can need more memory than an app is given. `within` goes from coarse
 
 - **The lumps of a solid are solved in the core** (`Plan::lumps`). In each step the shaders add up what is missing on each lump, the core works out in double precision how the lumps go, and the shaders move them. That is one short wait in a step. A rod of 300 x 4 x 4 cubes, which bends by a fifth of its length, then takes 40 steps to a millionth.
 
-If the graphics processor fails or gets nowhere, `Cpu` can do the same work.
+**Studies ask for it themselves** (`core/src/field_help.rs`, `StudyDesk::helped`). The app gives the desk a `FieldHelper`, and the solvers ask it for one correction after another, or for the steps of a flow. When it fails, gets nowhere or may not work, `Cpu` goes on from the same place, and a flow begins again there. So an answer never depends on it.
 
-Measured on 2026-12-29 on a Mac of GitHub's (a virtual M1 with three cores), to a millionth of the load: a bracket with 99,015 unknowns took 0.17 s and with 723,411 unknowns 0.69 s, where `Cpu` took 0.93 s and 3.9 s. No phone has been measured yet.
+- **Small grids stay on the processor**: solids under about 32,000 nodes, and heat under 290,000. That is where a phone was last measured to gain (`field_is_worth`).
+- **So do ice that melts and surfaces that radiate**, because each round there is a new problem, and handing it over costs more than solving it.
+- **A flow is believed only when it adds up**: at most 2% of the push may be missing from what the stream lost, and at most 2% of the mass (`adds_up`). Otherwise it is done again on the processor.
+
+Measured on 2026-12-29 on a Mac of GitHub's (a virtual M1 with three cores), to a millionth of the load: a bracket with 99,015 unknowns took 0.17 s and with 723,411 unknowns 0.69 s, where `Cpu` took 0.93 s and 3.9 s.
+
+Measured on 2026-12-30 on an iPhone 14 Pro, each once:
+
+| What                               | Graphics processor | `Cpu`        |
+| ---------------------------------- | ------------------ | ------------ |
+| Bracket, 99,015 unknowns, to 1e-6  | 0.28 s, 8 MB       | 0.34 s       |
+| Bracket, 723,411 unknowns, to 1e-6 | 0.89 s, 62 MB      | not measured |
+| Box in the wind, 184,320 cubes     | 3.7 s              | 13.8 s       |
+
+A phone gains much on flow and little on a small solid: its processor is quick, and about 40% of the time of a solve is spent outside the graphics processor. In 30 seconds without a rest a bracket to 1e-3 went from 0.15 s to 0.25 s, while iOS still called the phone cool. The app held 326 MB at most.
 
 **Flow runs there too** (`Flow.metal`, `FlowRunner.swift`). `core/src/flow_work.rs` lists what a step needs from the engine's own `Record`, and the engine judges when the drag has settled. Until the steps that count, a number is kept in two bytes and not four, because the speed of the memory sets the pace. The step after the last is done in the core, which checks that the push on the part is what the air lost. A flow with rising warm air stays on the processor.
 
 ## D371: Work on the graphics processor comes in short batches, and stops when the app goes away or the phone gets too hot
 
-The pictures on screen wait while a batch runs, so a batch aims at 8 ms at most. One step of a very large part takes longer than that (75 ms with 5.5 million unknowns on a virtual M1), so its passes are handed over in pieces, and pictures can come in between. The system ends an app that uses the graphics processor from the background, so nothing begins there. At the heat that iOS calls critical it waits. A correction ends after 400 steps, or when 64 in a row bring nothing. That is counted in steps and not in batches, because what is missing grows at first, and a slow phone gets one step into a batch. Between two solves nothing runs, and the memory goes with the runner.
+The pictures on screen wait while a batch runs, so a batch aims at 8 ms at most. One step of a very large part takes longer than that (75 ms with 5.5 million unknowns on a virtual M1), so its passes are handed over in pieces, and pictures can come in between. The system ends an app that uses the graphics processor from the background, so nothing begins there. At the heat that iOS calls critical it stops too. The solver of a part then goes on with the processor at once. A flow waits, because it would have to begin again. A correction ends after 400 steps, or when 64 in a row bring nothing. That is counted in steps and not in batches, because what is missing grows at first, and a slow phone gets one step into a batch. Between two solves nothing runs. The memory goes with the runner, and a study that keeps its grid for the next question keeps the runner too, until `StudyDesk::clear`.
 
 `core/src/protocol/field_run.rs` decides all of this, and `FieldWatch.swift` only carries it out.
 
@@ -79,6 +93,7 @@ The pictures on screen wait while a batch runs, so a batch aims at 8 ms at most.
 | From the first link of a cube on, the shader comes to all links of that cube and to no other (any two rows of two cubes with three links); each point of a part is in the list of its own lump, once (any four points in three lumps)                                                                                 | Kani, `core/proofs/src/flow_places_proofs.rs` and `field_passes_proofs.rs`                                                                                                                                                                                                                                        |
 | The bound of one cube is a bound for the whole grid                                                                                                                                                                                                                                                                   | Lean, `specs/field-smooth/Smooth.lean`                                                                                                                                                                                                                                                                            |
 | The shaders give the engine's answer                                                                                                                                                                                                                                                                                  | Compared each time the speed test runs, in CI's simulator and on a phone: both solve the bracket to a millionth, and more than a hundred thousandth between them is an error. For a box in the wind the limit is 2%, on a phone only; in the simulator the push on the box has to be what the air lost, within 2% |
+| What is asked for grows with the grid; a run with somebody else to go on never waits; only a flow that adds up is believed                                                                                                                                                                                            | Kani, `core/proofs/src/field_run.rs` and `flow_places_proofs.rs`                                                                                                                                                                                                                                                  |
 | Time, memory and heat                                                                                                                                                                                                                                                                                                 | Settings, Speed, "Time an analysis". The report carries the lines                                                                                                                                                                                                                                                 |
 
 The shaders themselves are not proved. A wrong correction costs time and not truth (D361), so an answer never rests on them.
@@ -87,7 +102,7 @@ The shaders themselves are not proved. A wrong correction costs time and not tru
 
 Stress is given in the middle of a cube, and beside a hole eight cubes across it comes out a quarter too low (12% when carried on to the edge). A curved surface cannot be held at an exact temperature or place yet, only through a film; the values of the nodes nearest to it can. The runner here keeps all its cores busy only when the part is several cubes thick along z.
 
-On the graphics processor: a solid with a film on it is refused. Nothing yet asks whether the memory is there before a large part starts.
+On the graphics processor: a solid with a film on it goes to the processor. Its buffers, up to 300 bytes for each node, come on top of what a study may use. How much heat gains there has not been measured on a phone.
 
 ## D409: One list has every kind of analysis, and a check measures it the way the app asks
 

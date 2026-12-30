@@ -16,7 +16,7 @@ mod radiate;
 pub(crate) mod rules;
 mod time;
 
-pub use bound::{Bound, bound};
+pub use bound::{Bound, bound, bound_at_rest};
 pub use hold::{films, kept, made, seeps, warmed};
 pub use melt::{Keeps, Melting, Melts, melt};
 pub use radiate::{Radiating, Radiation, radiate};

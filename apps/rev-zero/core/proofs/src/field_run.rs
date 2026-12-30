@@ -10,6 +10,7 @@ fn any_run() -> FieldRun {
         phase,
         is_away: kani::any(),
         is_hot: kani::any(),
+        has_other: kani::any(),
         is_stopped: kani::any(),
         done: kani::any(),
         least: kani::any(),
@@ -35,7 +36,7 @@ fn holds(s: &FieldRun) -> bool {
     }
     let steps = match s.phase {
         FieldPhase::Working { steps } => steps >= 1 && steps <= FIELD_BATCH_STEPS && s.done + steps <= FIELD_STEPS,
-        FieldPhase::Waiting => (s.is_away || s.is_hot) && !s.is_stopped,
+        FieldPhase::Waiting => (s.is_away || s.is_hot) && !s.has_other && !s.is_stopped,
         FieldPhase::Resting => !s.is_stopped,
     };
     s.idle < FIELD_PATIENCE && s.idle <= s.done && s.pace >= 1 && s.pace <= FIELD_BATCH_STEPS && steps
@@ -43,7 +44,7 @@ fn holds(s: &FieldRun) -> bool {
 
 #[kani::proof]
 fn field_run_invariant_is_inductive() {
-    assert!(holds(&field_run_initial(kani::any(), kani::any())));
+    assert!(holds(&field_run_initial(kani::any(), kani::any(), kani::any())));
     let state = any_run();
     kani::assume(holds(&state));
     assert!(holds(&field_run(state, any_field_event()).next));
@@ -122,7 +123,7 @@ fn a_waiting_run_goes_on() {
     }
 }
 
-/// However short the batches are, it gives a solve time to get going.
+/// However short the batches are, it gives a solve time to get going, unless it may not go on and somebody else can.
 #[kani::proof]
 fn it_never_gives_up_early() {
     let state = any_run();
@@ -131,6 +132,32 @@ fn it_never_gives_up_early() {
     let numbers = matches!(event, FieldEvent::Done { missing: Some(_), .. });
     let FieldPhase::Working { steps } = state.phase else { return };
     if numbers && field_run(state, event).effect == FieldEffect::GiveUp {
-        assert!(state.done + steps >= FIELD_PATIENCE);
+        let may = !state.is_away && !state.is_hot;
+        assert!(state.done + steps >= FIELD_PATIENCE || (state.has_other && !may));
     }
+}
+
+/// Where somebody else can go on, a run that wants to do steps hears at once that it may, or that it is given up.
+#[kani::proof]
+fn it_never_waits_where_another_can_go_on() {
+    let state = any_run();
+    kani::assume(holds(&state) && state.has_other);
+    let event = any_field_event();
+    let step = field_run(state, event);
+    assert!(step.next.has_other && step.next.phase != FieldPhase::Waiting);
+    let is_new = matches!(event, FieldEvent::Asked) && state.phase == FieldPhase::Resting;
+    let is_done = matches!(event, FieldEvent::Done { .. } | FieldEvent::Failed) && matches!(state.phase, FieldPhase::Working { .. });
+    if is_new || is_done {
+        assert!(step.effect != FieldEffect::None);
+    }
+}
+
+/// A larger grid is never less worth it, a solid never less than heat on the same grid, and nothing at all never is.
+#[kani::proof]
+fn what_is_worth_it_stays_so_when_it_grows() {
+    let (nodes, more): (u64, u64) = (kani::any(), kani::any());
+    kani::assume(more >= nodes);
+    assert!(!field_is_worth(nodes, 1) || (field_is_worth(more, 1) && field_is_worth(nodes, 3)));
+    assert!(!field_is_worth(nodes, 3) || field_is_worth(more, 3));
+    assert!(!field_is_worth(0, 3));
 }

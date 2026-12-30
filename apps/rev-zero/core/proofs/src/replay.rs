@@ -156,3 +156,29 @@ fn what_is_sent_is_always_in_order() {
     }
     assert!(holds(read));
 }
+
+/// An answer never ends in a thought, loses nothing that was said or called, and is empty only when it held thoughts alone.
+/// For up to six blocks; each more repeats the same step.
+#[kani::proof]
+#[kani::unwind(8)]
+fn an_answer_ends_in_what_was_said() {
+    let thoughts: [bool; 6] = kani::any();
+    let count: usize = kani::any_where(|count| *count <= 6);
+    let kept = replay_ends(thoughts[..count].iter().copied());
+    assert!(kept <= count && (kept == 0 || !thoughts[kept - 1]));
+    for place in kept..count {
+        assert!(thoughts[place]);
+    }
+}
+
+/// In the turn that goes on, each answer with a call has exactly one that needs a mark, its first. No earlier turn has any.
+#[kani::proof]
+#[kani::unwind(6)]
+fn one_call_of_an_answer_needs_a_mark() {
+    let (place, turn, first): (usize, Option<usize>, Option<usize>) = kani::any();
+    kani::assume(first.is_none_or(|first| first < 4));
+    let needed = (0..4).filter(|block| replay_needs_mark(place, turn, *block, first)).count();
+    let goes_on = turn.is_none_or(|turn| place > turn);
+    assert!(needed == usize::from(goes_on && first.is_some()));
+    assert!(first.is_none_or(|first| replay_needs_mark(place, turn, first, Some(first)) == goes_on));
+}

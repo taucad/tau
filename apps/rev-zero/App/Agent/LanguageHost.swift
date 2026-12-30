@@ -4,7 +4,6 @@ import Foundation
 import Observation
 import os
 import RevZeroCore
-import UIKit
 
 /// Why a model on this device gave no answer, in the words the person reads.
 nonisolated enum DeviceModelError: LocalizedError {
@@ -120,7 +119,7 @@ final class LanguageHost {
     ) async throws -> LanguageRuntime.Answer {
         try Task.checkCancellation()
         // iOS ends an app that uses the graphics processor from the background.
-        guard UIApplication.shared.applicationState != .background else { throw DeviceModelError.stopped(Self.left(entry.name)) }
+        guard !Host.isInBackground else { throw DeviceModelError.stopped(Self.left(entry.name)) }
         if let resident, resident.folder != folder { apply(.rested) }
         let effect = step(.languageAsked)
         guard effect == .free || effect == .answer else {

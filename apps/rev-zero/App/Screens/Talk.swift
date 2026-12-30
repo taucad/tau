@@ -24,22 +24,7 @@ struct Talk<Now: View>: View {
     var body: some View {
         ScrollViewReader { list in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(parts.enumerated()), id: \.element.id) { place, part in
-                        view(of: part)
-                            .ruled(part, in: column)
-                            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { ends.starts[part.id] = $0 }
-                            .onDisappear { ends.starts[part.id] = nil }
-                            .padding(.top, place == 0 ? 0 : TalkPart.space(parts[place - 1], part))
-                    }
-                }
-                .styled(.words)
-                .surface(.talk)
-                .padding(Theme.talk.margin)
-                // A line of words stays short enough to read on an iPad.
-                .frame(maxWidth: Theme.barWidth)
-                .frame(maxWidth: .infinity)
-                .id(TalkEnd.end)
+                lines
             }
             // It begins at the end. `defaultScrollAnchor` does too, but goes there again with every change, away from what somebody
             // reads further up. So it does not follow the end by itself: `turn` does.
@@ -78,6 +63,25 @@ struct Talk<Now: View>: View {
                 message.wrappedValue = nil
             }
         }
+    }
+
+    private var lines: some View {
+        LazyVStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(parts.enumerated()), id: \.element.id) { place, part in
+                view(of: part)
+                    .ruled(part, in: column)
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { ends.starts[part.id] = $0 }
+                    .onDisappear { ends.starts[part.id] = nil }
+                    .padding(.top, place == 0 ? 0 : TalkPart.space(parts[place - 1], part))
+            }
+        }
+        .styled(.words)
+        .surface(.talk)
+        .padding(Theme.talk.margin)
+        // A line of words stays short enough to read on an iPad.
+        .frame(maxWidth: Theme.barWidth)
+        .frame(maxWidth: .infinity)
+        .id(TalkEnd.end)
     }
 
     private func go(to part: TalkPart.ID, in list: ScrollViewProxy, isShown: Bool = true) async {
@@ -201,7 +205,7 @@ struct Talk<Now: View>: View {
             FoldedWords(lines: Int(Theme.talk.foldPerson)) { Text(entry.text) }
                 .filled(Theme.personBubble)
                 .contextMenu { // NATIVE
-                    Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = entry.text }
+                    Button("Copy", systemImage: "doc.on.doc") { Host.copy(entry.text) }
                     if let work = entry.work, !work.steps.isEmpty { Button("Show steps", systemImage: "list.bullet") { app.drawer = .work(work) } }
                 }
                 .placed(isPersons: true)
@@ -321,7 +325,7 @@ extension View {
             .background(colour)
             // A wide table goes to the very edge.
             .clipShape(.rect(cornerRadius: Theme.talk.bubbleRadius))
-            .contentShape([.interaction, .contextMenuPreview], .rect(cornerRadius: Theme.talk.bubbleRadius))
+            .contentShape([.interaction, Host.menuShape], .rect(cornerRadius: Theme.talk.bubbleRadius))
     }
 
     func placed(isPersons: Bool = false) -> some View {
@@ -431,7 +435,7 @@ private struct Answer: View {
                     .filled(Theme.assistantBubble)
                     .contextMenu { // NATIVE
                         Section(author) {
-                            Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = entry.text.withoutSessionLinks }
+                            Button("Copy", systemImage: "doc.on.doc") { Host.copy(entry.text.withoutSessionLinks) }
                             if let version = entry.version, app.agent.document?.about.chat.contains(where: { $0.id == entry.id }) == true {
                                 Button("Show the model as it was", systemImage: Panel.history.symbol) { app.look(at: version) }.disabled(app.agent.isAtWork)
                             }

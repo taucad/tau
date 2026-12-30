@@ -101,6 +101,30 @@ enum DemoScroll {
         await pause(500)
     }
 
+    /// Opens and closes a thread beside the conversation, over and over, and now and then leaves the project and comes back.
+    static func change(in app: AppModel, open: () -> Void) async {
+        let start = ContinuousClock.now
+        var turn = 0
+        while ContinuousClock.now - start < .seconds(150) {
+            turn += 1
+            if turn % 12 == 0, let document = app.agent.document {
+                app.panel = nil
+                await app.agent.leave()
+                await app.agent.meet(document)
+            }
+            if turn.isMultiple(of: 3) { app.showReply() } else { app.panel = .conversation }
+            // Every pause up to half a second, so that each comes at another moment of what moves.
+            await pause((turn * 37) % 230)
+            open()
+            await pause((turn * 53) % 510)
+            app.closeSessions()
+            if turn.isMultiple(of: 2) { app.panel = nil }
+            await pause((turn * 71) % 310)
+            print("changed: \(turn)") // lint: allow read by CI
+        }
+        app.panel = .conversation
+    }
+
     /// Opens the conversation, scrolls up a little, and lets something be said while the list is up and while it is at its end.
     private static func listen(in app: AppModel) async throws {
         app.panel = .conversation

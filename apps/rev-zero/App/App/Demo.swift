@@ -40,7 +40,7 @@ enum Demo {
     }
 
     static func composer() async -> Composer? {
-        guard let view, ["composer", "composer-pictures", "photos", "working-typing", "models", "models-project", "more-models", "effort", "designs", "kernels", "teams", "context", "threads-writing", "threads-model"].contains(view) else { return nil }
+        guard let view, ["composer", "composer-pictures", "photos", "working-typing", "models", "models-project", "more-models", "effort", "designs", "kernels", "teams", "threads-writing", "threads-model"].contains(view) else { return nil }
         while prepared == nil {
             do { try await Task.sleep(for: .milliseconds(200)) } catch { return nil }
         }
@@ -271,6 +271,7 @@ enum Demo {
                 return print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
             }
             if view.hasPrefix("trial") { return try await DemoTrial.run(view, in: app) }
+            if view.hasPrefix("analysis") { return try await DemoCheck.run(view, in: app) }
             if view.hasPrefix("device-models") { return try await showDeviceModels(in: app) }
             if view == "check" { return try await check(in: app) }
             if view == "offer" {
@@ -398,11 +399,11 @@ enum Demo {
             case "list-tapped": try await openFromList(in: app)
             case "leaving": try await leaveForPages(in: app)
             case "sidebar-conversation": app.panel = .conversation
-            case "models", "models-project", "more-models", "effort", "designs", "kernels", "teams", "context":
+            case "models", "models-project", "more-models", "effort", "designs", "kernels", "teams":
                 if view != "models-project" { await app.close() }
                 await app.models.refresh()
                 try await Task.sleep(for: .seconds(1))
-                prepared = Composer(chooser: view == "designs" ? .design : view == "kernels" ? .kernel : view == "teams" ? .team : view == "context" ? .context : .model)
+                prepared = Composer(chooser: view == "designs" ? .design : view == "kernels" ? .kernel : view == "teams" ? .team : .model)
                 try await Task.sleep(for: .seconds(1))
             case "composer":
                 let picture = await closeUp(in: app, from: .front)
@@ -565,7 +566,7 @@ enum Demo {
                 }
             default: _ = await app.go(to: Destination(rawValue: view) ?? .model)
             }
-            Ruler.report()
+            await Ruler.report()
             print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
         } catch {
             print("demo failed: \(error)") // lint: allow read by CI

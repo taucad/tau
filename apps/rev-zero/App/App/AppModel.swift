@@ -125,6 +125,10 @@ final class AppModel {
     /// Projects that have left the screen and are being saved for the last time.
     @ObservationIgnored private var farewells: [UUID: Task<Void, Never>] = [:]
     var showsCredit = false
+    /// What a menu or a key asked for, until the screen that can do it has taken it.
+    var asked: Act?
+    /// A file is being made to be shared.
+    var isSharing = false
     /// The page of real things to put beside the model.
     var showsThings = false
     var problem: String?
@@ -314,13 +318,13 @@ final class AppModel {
         dictation.stop()
         conversation.leave()
         // A few seconds are enough to write the project and its geometry.
-        let task = UIApplication.shared.beginBackgroundTask()
-        await measurements.pause()
-        if let document { await keep(document) }
-        for session in behind { await session.document?.saveNow() }
-        await farewelled()
-        await language.settled()
-        UIApplication.shared.endBackgroundTask(task)
+        await Host.finishing {
+            await measurements.pause()
+            if let document { await keep(document) }
+            for session in behind { await session.document?.saveNow() }
+            await farewelled()
+            await language.settled()
+        }
     }
 
     func releaseMemory() {
@@ -403,10 +407,10 @@ final class AppModel {
     /// the viewer.
     func pickUp(_ piece: Piece.ID, from place: ProjectPlace, opens: Bool = false) {
         guard peek == nil || opens, opening == nil, let spot = places.spot(of: piece, in: place) else { return }
-        _ = UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        Host.endTyping()
         let project: UUID? = if case .project(let id) = piece { id } else { nil }
         // Another picture that is on its way fades, and this one with it.
-        withAnimation(UIAccessibility.isReduceMotionEnabled || peek != nil ? Theme.quick : nil) {
+        withAnimation(Host.isCalm || peek != nil ? Theme.quick : nil) {
             peek = Peek(piece: piece, project: project, place: place, spot: spot, opens: opens, window: place == .page ? places.page : nil)
         }
     }
@@ -447,7 +451,7 @@ final class AppModel {
     private func fly(_ piece: Piece, from place: ProjectPlace?) {
         let isOpen = if case .project(let project) = piece { document?.id == project.id } else { false }
         // Without a picture there is nothing to take there, and with Reduce Motion nothing travels.
-        if let place, !isOpen, places.spot(of: piece.id, in: place)?.image != nil, !UIAccessibility.isReduceMotionEnabled {
+        if let place, !isOpen, places.spot(of: piece.id, in: place)?.image != nil, Host.picturesTravel {
             pickUp(piece.id, from: place, opens: true)
             if peek?.piece == piece.id { return }
         }
@@ -949,7 +953,7 @@ final class AppModel {
     private func photograph(_ document: ModelDocument) async {
         let revision = document.revision
         // The system takes the graphics processor away from an app that has left the screen. It is drawn once it is back.
-        guard document.isMain, !document.isPhotographed, UIApplication.shared.applicationState != .background, let scene = document.scene, let picture = await renderer?.thumbnail(of: scene, size: 512) else { return }
+        guard document.isMain, !document.isPhotographed, !Host.isInBackground, let scene = document.scene, let picture = await renderer?.thumbnail(of: scene, size: 512) else { return }
         do { try await store.saveThumbnail(picture, of: document.id) } catch { return }
         // It may have changed while it was drawn. One that does not build shows how it was before.
         document.isPhotographed = revision == document.revision && !document.isBuilding && document.failure == nil
@@ -1230,7 +1234,7 @@ final class AppModel {
     /// Draw a model from every side for the project list. Returns false when that was not possible now.
     private func picture(_ scene: ModelScene, of id: UUID) async -> Bool {
         // The system takes the GPU away from an app that has left the screen.
-        guard let renderer, UIApplication.shared.applicationState != .background, let pictures = await renderer.turntable(of: scene)
+        guard let renderer, !Host.isInBackground, let pictures = await renderer.turntable(of: scene)
         else { return false }
         do { try await store.saveTurntable(pictures, of: id) } catch { return false }
         self.pictures[id, default: 0] += 1
@@ -1447,6 +1451,9 @@ final class AppModel {
             if let session = self.session { lines.append("The \((agent.team?.word ?? .session).one) “\(session.title)” is open beside it.") }
             if let idea = document.idea { lines.append("This is an idea of theirs, “\(idea)”, beside the main model. What you change is changed in the idea alone.") }
             if isInRoom { lines.append("The model stands in their room, seen through the camera.\(flags.contains(.debugging) ? " “Adjust brightness” in the menu at the top opens a slider for the light on it, which only they can move." : "")") }
+            if let check = document.check.outcome, let field = document.check.field {
+                lines.append("The model is coloured by a result, “\(field.name)” in \(field.unit), from a check of “\(check.name)”.")
+            }
             if !showsLines { lines.append("They have turned the lines on its edges off.") }
             if !showsGrid { lines.append("They have turned the grid under it off.") }
             lines.append(document.summary(withSource: !isLeading))

@@ -14,21 +14,26 @@
 //! An answer is an estimate. How far it is from the truth on this grid is for a check to say that trusts neither
 //! this crate nor a runner.
 
+mod check;
 pub mod cube;
 pub mod flow;
 mod grid;
 mod levels;
+mod lumps;
 mod modes;
 mod problem;
+pub mod recount;
 mod response;
 pub mod rules;
 mod runner;
 mod small;
 mod solve;
 
+pub use check::{Check, check, reading};
 pub use grid::{Fill, Grid, Mesh, SLIVER, Share, fill, join, spread};
 pub use modes::{Mass, Mode, Modes, buckles, rings};
 pub use problem::{Case, Film, Held, Load, Physics, Problem, Values, Warmth, grows, warmth, within};
+pub use lumps::Lumps;
 pub use runner::{Cpu, Level, NONE, Plan, Ready, Runner, Step};
 pub use solve::{Answer, Prepared, Solve, Stop, inside, solve};
 

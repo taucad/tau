@@ -1,5 +1,7 @@
 import SwiftUI
+#if os(iOS)
 import UIKit.UIGestureRecognizerSubclass
+#endif
 
 /// What a page shows as a picture with a name: a project of the person's, or an example. Both look and answer alike.
 nonisolated enum Piece: Identifiable, Hashable, Sendable {
@@ -47,7 +49,7 @@ struct PiecePage<Tiles: View, Bar: View>: View {
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { app.places.page = $0 }
         .background(Theme.canvas)
         .toolbarTitleDisplayMode(.inline)
-        .safeAreaBar(edge: .bottom) { bar }
+        .safeAreaBar(edge: .bottom) { bar.overPaper() }
     }
 
     private var isCovered: Bool { app.showsSettings || app.projectInSettings != nil || app.reportsInSight != nil }
@@ -97,7 +99,9 @@ struct PieceTile: View {
             .accessibilityElement(children: .combine)
         }
         .buttonStyle(Pressed(dims: !turns, action: touch))
+        #if os(iOS)
         .gesture(TouchDown(action: touch))
+        #endif
         .onHover { if turns || !$0 { app.spinner.point(at: piece.id, $0) } } // NATIVE
         .onChange(of: turns) { if !$1 { app.spinner.stop() } }
         .onChange(of: app.still(of: piece.id)) { app.spinner.renew(piece.id) }
@@ -135,6 +139,7 @@ private struct Pressed: ButtonStyle {
     }
 }
 
+#if os(iOS)
 /// A finger has come down, whatever it does next. A button hears of it later, and of one that scrolls the page not at all.
 private struct TouchDown: UIGestureRecognizerRepresentable {
     let action: () -> Void
@@ -153,6 +158,7 @@ private struct TouchDown: UIGestureRecognizerRepresentable {
         }
     }
 }
+#endif
 
 /// Its name, and what goes on in a project, when it was last changed, or what an example shows.
 struct PieceCaption: View {

@@ -347,7 +347,7 @@ enum DemoTeam {
         }
         app.panel = .conversation
         try await Task.sleep(for: .seconds(1))
-        Ruler.report()
+        await Ruler.report()
         print("demo ready: \(view)") // lint: allow read by CI
     }
 
@@ -420,7 +420,7 @@ enum DemoTeam {
         default: break
         }
         try await Task.sleep(for: .seconds(1))
-        Ruler.report()
+        await Ruler.report()
         print("demo ready: \(view)") // lint: allow read by CI
     }
 
@@ -522,6 +522,7 @@ enum DemoTeam {
             // The same from the page of all of them.
             app.showSessions()
             await DemoHop.run(in: app) { open("Lid") }
+        case "threads-changed", "threads-resized-changed-old": await DemoScroll.change(in: app) { open("Clasp") }
         case "threads-resized", "threads-resized-old", "threads-resized-edge", "threads-resized-placed", "threads-resized-still": await DemoScroll.resize(in: app) { open("Clasp") }
         case "threads-messages", "threads-message":
             open("Clasp")
@@ -558,7 +559,7 @@ enum DemoTeam {
         default: break
         }
         try await Task.sleep(for: .seconds(1))
-        Ruler.report()
+        await Ruler.report()
         print("demo ready: \(view)") // lint: allow read by CI
     }
 

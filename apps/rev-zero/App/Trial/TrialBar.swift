@@ -37,8 +37,10 @@ struct TrialBar: View {
         .padding(.top, Theme.gap)
         .animation(Theme.quick, value: desk.isOn)
         .animation(Theme.quick, value: desk.isSlowed)
+        #if os(iOS)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in isTyping = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in isTyping = false }
+        #endif
     }
 
     private func button(_ title: String, _ action: @escaping () -> Void) -> some View { TrialButton(title: title, action: action) }

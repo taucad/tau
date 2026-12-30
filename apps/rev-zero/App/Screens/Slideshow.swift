@@ -29,7 +29,7 @@ final class Slideshow: QLPreviewController, QLPreviewControllerDataSource, QLPre
 
     required init?(coder: NSCoder) { nil }
 
-    override func responds(to selector: Selector!) -> Bool {
+    nonisolated override func responds(to selector: Selector!) -> Bool {
         if ProcessInfo.processInfo.arguments.contains("--old"), selector == #selector(QLPreviewControllerDelegate.previewController(_:transitionViewFor:)) { return false }
         return super.responds(to: selector)
     }

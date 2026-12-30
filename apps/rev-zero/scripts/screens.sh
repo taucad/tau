@@ -585,8 +585,8 @@ if wants phone; then
 fi
 if wants dark; then views dark formatting formatting-lists formatting-wide; fi
 # The choice of what models are designed for.
-if wants phone; then views light designs; fi
-if wants dark; then views dark designs; fi
+if wants phone; then views light designs composer-projects; fi
+if wants dark; then views dark designs composer-projects; fi
 # Every style of text on every surface.
 if wants phone; then views light styles styles-more; fi
 if wants dark; then views dark styles styles-more; fi
@@ -612,6 +612,7 @@ if wants text; then
   prefix=
   prefix=large-text- views light projects-search projects-pick
   prefix=large-text- views light alone alone-parameters
+  prefix=large-text- views light composer-projects
   prefix=large-text- views light trial trial-menu
   prefix=large-text- views light analysis analysis-cut analysis-results
   xcrun simctl ui "$device" content_size large

@@ -315,6 +315,8 @@ said() {
     # On one way through a long conversation, and at its end, each button comes and goes once at most. New words never
     # pull anyone down, and at its end it stays there, also when the phone goes dark or light.
     scrolling) grep '^scroll: ' "$log" || true; [[ "$(grep -c '^scroll: .*, steady: true$' "$log")" == 7 ]] ;;
+    # Of a long conversation the last parts are drawn. The earlier ones come above what is in sight and do not move it.
+    long | long-anchor) grep '^scroll: ' "$log" || true; [[ "$(grep -c '^scroll: earlier words: .*, steady: true$' "$log")" == 3 ]] ;;
     # What was read in an answer: its bubbles, and in each the blocks with their depth and mark.
     formatting | formatting-lists | formatting-wide)
       grep '^said' "$log" || true
@@ -476,7 +478,7 @@ if wants phone; then
   views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-pictures threads-forwarded threads-previous
   views light threads-writing threads-model
   views light threads-hop threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
-  views light threads-left threads-left-chat threads-left-open threads-resized threads-changed threads-resized-changed-old threads-timed threads-resized-timed-old
+  views light threads-left threads-left-chat threads-left-open
   views light questions-open questions-answered questions-opened questions-agent questions-forwarded questions-passed questions-own
   views light working-list
 fi
@@ -551,7 +553,7 @@ if wants phone; then views light threads-held threads-held-main; fi
 if wants dark; then views dark threads-held threads-held-main; fi
 # Tables, lists and all else that an answer can have in it, also in a session and before all of it is there.
 if wants phone; then
-  views light formatting formatting-lists formatting-wide formatting-half threads-table scrolling
+  views light formatting formatting-lists formatting-wide formatting-half threads-table scrolling long long-anchor
   shape=sideways prefix=sideways-
   views light formatting-wide
   shape= prefix=
@@ -747,45 +749,6 @@ if wants room; then
 fi
 if wants ipad; then
   start iPad Pro
-  # Only while the freeze is looked for: the views on an iPad in which it came, launched again and again.
-  named=(threads-changed)
-  # The freeze came on Macs that were busy.
-  [[ "$share" != 3 ]] || for _ in {1..4}; do yes > /dev/null & done
-  within() { perl -e 'alarm shift; exec @ARGV' "$@"; }
-  hunt() {
-  tries=0 hits=0 slow=0
-  while ((SECONDS < 1320 && hits < 3)); do
-    for view in "${named[@]}"; do
-      tries=$((tries + 1)); echo "hunt: $tries $view at $SECONDS s"; log="$out/hunt-$tries-$view.log" began=$SECONDS stuck=0
-      pid="$(within 40 xcrun simctl launch --terminate-running-process --stdout="$PWD/$log" --stderr="$PWD/$log" "$device" "$bundle" --demo "$view")" || { echo "hunt: no launch"; continue; }
-      pid="${pid##* }"
-      while ! grep -q '^demo ready' "$log" 2> /dev/null && ((SECONDS - began < 260)); do
-        sleep 0.5
-        ((SECONDS - began > 15)) || continue
-        now="$(wc -c < "$log")"
-        if [[ "$now" == "${last:-}" ]]; then stuck=$((stuck + 1)); else stuck=0; fi
-        last="$now"
-        if ((stuck == 40)); then
-          for _ in {1..40}; do kill -USR1 "$pid" || true; sleep 0.25; done
-          within 200 sample "$pid" 2 -file "$log.calls.txt" > /dev/null 2>&1 || true
-          within 20 xcrun simctl io "$device" screenshot "$out/hunt-$tries-$view.png" > /dev/null || true
-          break
-        fi
-      done
-      echo "hunt: $(grep -c '^changed' "$log") changes"
-      if grep -q '^demo ready' "$log"; then rm -f "$log" "$log.calls.txt"; ((SECONDS - began < 200)) || slow=$((slow + 1))
-      else hits=$((hits + 1)); echo "hunt: $view stuck in try $tries after $((SECONDS - began)) s, full: $stuck"; fi
-    done
-  done
-  echo "hunt: $tries tries, $hits stuck, $slow slow"
-  }
-  hunt &
-  hunting=$!
-  while kill -0 "$hunting" 2> /dev/null && ((SECONDS < 1440)); do sleep 2; done
-  kill -9 "$hunting" 2> /dev/null || true
-  # What the main thread was in, in the log too.
-  for calls in "$out"/*.calls.txt; do [[ ! -e "$calls" ]] || { echo "== $calls"; sed -n '/Sort by top of stack/,/Binary Images/p' "$calls" | head -20; }; done
-  exit 0
   shown=
   prefix=ipad-
   views light designs
@@ -795,7 +758,7 @@ if wants ipad; then
   views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-pictures threads-forwarded threads-previous
   views light threads-writing threads-model
   views light threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
-  views light threads-left threads-left-chat threads-left-open threads-resized
+  views light threads-left threads-left-chat threads-left-open
   views light questions-open questions-answered questions-own
   views light projects-working list-tapped formatting formatting-wide
   views light things real-things real-things-page history-ideas

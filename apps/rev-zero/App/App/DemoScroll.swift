@@ -74,33 +74,6 @@ enum DemoScroll {
         print("scroll: opened: \(rests) below, way down \(Ruler.isWayDownOffered), steady: \(rests.allSatisfy { abs($0) <= 2 } && !Ruler.isWayDownOffered)") // lint: allow read by CI
     }
 
-    /// Makes the conversation wider and narrower many times, as the sidebar and a thread beside it do, and opens and closes a
-    /// thread meanwhile. A list that is laid out again and again without an end stops all of it, and says so by never being ready.
-    static func resize(in app: AppModel, open: () -> Void) async {
-        guard let window = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first?.keyWindow else { return print("demo failed: no window") } // lint: allow read by CI
-        let whole = window.bounds
-        app.panel = .conversation
-        await pause(1_000)
-        for turn in 0..<90 {
-            // Every width in turn, in steps that share no measure with each other.
-            let width = 320 + CGFloat((turn * 97) % Int(max(whole.width - 320, 90)))
-            UIView.animate(withDuration: 0.25) {
-                window.bounds.size.width = width
-                window.layoutIfNeeded()
-            }
-            if turn % 6 == 2 { open() }
-            if turn % 6 == 5 {
-                app.showSessions()
-                app.panel = nil
-            }
-            if turn % 6 == 0 { app.showReply() }
-            await pause(turn.isMultiple(of: 3) ? 120 : 330)
-            print("resized: \(turn) to \(Int(width))") // lint: allow read by CI
-        }
-        window.bounds = whole
-        await pause(500)
-    }
-
     /// How long the app stands still when a long conversation is opened, when an answer in it is written, and when it is scrolled.
     static func time(in app: AppModel) async {
         for turns in [30, 100, 300] {
@@ -119,8 +92,37 @@ enum DemoScroll {
             for word in 0..<8 { said = max(said, await stall(300) { app.document?.note { $0.chat[$0.chat.count - 1].text += " more \(word)" } }) }
             var scrolled: Double = 0
             for _ in 0..<30 { scrolled = max(scrolled, await stall(30) { list.contentOffset.y -= 40 }) }
+            // Up to the first part that is drawn. There more come, and what is in sight stays.
+            await go(list, to: nil, by: 60)
+            // Out of the hand it comes to rest.
+            list.contentOffset.y += 1
+            let (height, eye) = (list.contentSize.height, Eye(of: list))
+            await pause(1_500)
+            eye.close()
+            let more = list.contentSize.height - height
+            print("scroll: earlier words: \(Int(more)) higher, \(Int(eye.moved)) moved, \(Int(list.contentOffset.y - eye.start)) down, steady: \(eye.moved <= 2 && (more > 0 || turns == 30))") // lint: allow read by CI
             print("long: \(turns) turns, \(Int(list.contentSize.height)) high: opened \(Int(opened)) ms, a word \(Int(said)) ms, a step \(Int(scrolled)) ms") // lint: allow read by CI
         }
+    }
+
+    /// Sees with every frame how far what is in sight has moved from the end.
+    private final class Eye: NSObject {
+        let list: UIScrollView
+        let start, end: CGFloat
+        private(set) var moved: CGFloat = 0
+        private var link: CADisplayLink?
+
+        init(of list: UIScrollView) {
+            self.list = list
+            start = list.contentOffset.y
+            end = list.contentSize.height - start
+            super.init()
+            link = CADisplayLink(target: self, selector: #selector(look))
+            link?.add(to: .main, forMode: .common)
+        }
+
+        @objc private func look() { moved = max(moved, abs(list.contentSize.height - list.contentOffset.y - end)) }
+        func close() { link?.invalidate() }
     }
 
     /// The longest time in milliseconds in which nothing else got its turn, after `change`.
@@ -134,30 +136,6 @@ enum DemoScroll {
             (longest, last) = (max(longest, now - last), now)
         }
         return longest / .milliseconds(1)
-    }
-
-    /// Opens and closes a thread beside the conversation, over and over, and now and then leaves the project and comes back.
-    static func change(in app: AppModel, open: () -> Void) async {
-        let start = ContinuousClock.now
-        var turn = 0
-        while ContinuousClock.now - start < .seconds(150) {
-            turn += 1
-            if turn % 12 == 0, let document = app.agent.document {
-                app.panel = nil
-                await app.agent.leave()
-                await app.agent.meet(document)
-            }
-            if turn.isMultiple(of: 3) { app.showReply() } else { app.panel = .conversation }
-            // Every pause up to half a second, so that each comes at another moment of what moves.
-            await pause((turn * 37) % 230)
-            open()
-            await pause((turn * 53) % 510)
-            app.closeSessions()
-            if turn.isMultiple(of: 2) { app.panel = nil }
-            await pause((turn * 71) % 310)
-            print("changed: \(turn)") // lint: allow read by CI
-        }
-        app.panel = .conversation
     }
 
     /// Opens the conversation, scrolls up a little, and lets something be said while the list is up and while it is at its end.

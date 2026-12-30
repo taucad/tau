@@ -107,6 +107,12 @@ pub const AT_END: u32 = 80;
 /// Someone who scrolls this far without turning round means that direction. Less is a finger that comes to rest.
 pub const TURN: i32 = 24;
 
+/// So many parts of a conversation are drawn at first, and so many more each time.
+pub const DRAWN: u32 = 40;
+/// With more than this an answer that is written would make the app stand still.
+pub const DRAWN_MOST: u32 = 160;
+
+const _: () = assert!(DRAWN * 2 <= DRAWN_MOST);
 // What takes someone away from the end is more than a finger that comes to rest.
 const _: () = assert!(AT_END + TURN as u32 <= LEFT_BEHIND);
 // An arc starts within the bubble, its words stand clear of it, and a finger finds the line.
@@ -247,40 +253,26 @@ pub fn has_left_end(had_left: bool, behind: u32) -> bool {
     behind > if had_left { AT_END } else { LEFT_BEHIND }
 }
 
-/// How far the person has moved the list since they last turned round, below zero on the way up. The list says that it went
-/// by `step`, and what is drawn in it went by `drawn`. While somebody scrolls the two agree. A list that finds out how high
-/// a message is puts its own place right, by hundreds of points and either way, and then they do not. So only what both say
-/// counts.
+/// How far the person has moved the list since they last turned round, below zero on the way up. `step` is how far it went now.
 #[cfg_attr(not(kani), uniffi::export)]
-pub fn moved_by(moved: i32, step: i32, drawn: i32) -> i32 {
-    if step == 0 || drawn == 0 || (step < 0) != (drawn < 0) {
-        return moved;
-    }
-    let both = if step < 0 { step.max(drawn) } else { step.min(drawn) };
-    if (both < 0) == (moved < 0) {
-        moved.saturating_add(both)
+pub fn moved_by(moved: i32, step: i32) -> i32 {
+    if step == 0 || (step < 0) == (moved < 0) {
+        moved.saturating_add(step)
     } else {
-        both
+        step
     }
 }
 
 /// Whether the conversation stays at its end when more is said. It does for whoever is there, and for nobody else.
 /// `followed` is what this said last. `below` is how far the end is below what is seen, less than zero when there is empty
-/// room under it. Only going up ends it, which `goes_up` tells: the end also moves away from someone who has not moved.
+/// room under it. Only a `step` up ends it: the end also moves away from someone who has not moved.
 #[cfg_attr(not(kani), uniffi::export)]
-pub fn follows_end(followed: bool, below: i32, up: bool) -> bool {
-    below <= 1 || (followed && !up)
+pub fn follows_end(followed: bool, below: i32, step: i32) -> bool {
+    below <= 1 || (followed && step >= 0)
 }
 
-/// Whether a step of the list was somebody going up: `step` and `drawn` are as in `moved_by`. In a hand its own word is
-/// enough. When it is `resized`, by new words or by the keyboard, it puts its place right by itself.
-#[cfg_attr(not(kani), uniffi::export)]
-pub fn goes_up(step: i32, drawn: i32, is_held: bool, resized: bool) -> bool {
-    !resized && step < 0 && (is_held || drawn < 0)
-}
-
-/// Whether the list has to be brought to its end: it moved away from someone who `follows` it, or it got lower than the list
-/// had guessed and left empty room. Never out of a hand.
+/// Whether the list has to be brought to its end: it moved away from someone who `follows` it, or it got lower and left
+/// empty room. Never out of a hand.
 #[cfg_attr(not(kani), uniffi::export)]
 pub fn goes_to_end(follows: bool, below: i32, is_held: bool, can_go_up: bool) -> bool {
     !is_held && ((follows && below > 1) || (below < -1 && can_go_up))
@@ -295,6 +287,30 @@ pub fn offers_previous(is_offered: bool, moved: i32, has_left: bool, has_previou
         return false;
     }
     is_offered || moved <= -TURN
+}
+
+/// Which part of a conversation of `count` is the first one drawn. All that are drawn are laid out, so that none has a height
+/// that is guessed, and a long conversation begins with its last ones only. `first` is where it began, and it keeps that while
+/// it `keeps` its place. Otherwise it begins again when more has been said than is laid out quickly.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn first_drawn(count: u32, first: Option<u32>, keeps: bool) -> u32 {
+    match first {
+        Some(first) if first < count && (keeps || count - first <= DRAWN_MOST) => first,
+        _ => count.saturating_sub(DRAWN),
+    }
+}
+
+/// Where it begins once earlier parts are drawn too. `first` is the first one that is needed.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn earlier_drawn(first: u32) -> u32 {
+    first.saturating_sub(DRAWN)
+}
+
+/// Whether earlier parts are drawn now: what is above what is seen is less than one `room` high. Never in a hand, because the
+/// list would lose its swing.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn draws_earlier(first: u32, above: i32, room: u32, is_held: bool) -> bool {
+    first > 0 && !is_held && i64::from(above) < i64::from(room)
 }
 
 /// The numbers above, for the app to draw with.

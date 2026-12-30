@@ -19,6 +19,9 @@ struct Talk<Now: View>: View {
     @State private var previous: TalkPart.ID?
     @State private var column = UUID()
     @State private var position = ScrollPosition(edge: .bottom)
+    /// The first part that is drawn. Those before it follow as the person comes near them.
+    @State private var first: TalkPart.ID?
+    @State private var isGrowing = false
     @Environment(AppModel.self) private var app
 
     var body: some View {
@@ -27,14 +30,17 @@ struct Talk<Now: View>: View {
                 lines
             }
             // It begins at the end. `defaultScrollAnchor` does too, but goes there again with every change, away from what somebody
-            // reads further up. So it does not follow the end by itself: `turn` does.
-            .modifier(TalkTrial(position: $position))
+            // reads further up. So it does not follow the end by itself: `turn` does. A short one stands at the bottom.
+            .scrollPosition($position)
+            .defaultScrollAnchor(.bottom, for: .alignment)
+            .defaultScrollAnchor(TalkTrial.isAnchored && isGrowing ? .bottom : nil, for: .sizeChanges)
+            .onChange(of: parts.count, initial: true) { first = parts.isEmpty ? nil : parts[begins(keeps: isBehind)].id }
             .onScrollGeometryChange(for: Stand.self) { Stand($0) } action: { turn(from: $0, to: $1, in: list) }
             .onScrollPhaseChange {
                 ends.isMoving = $1 != .idle
                 if $1 == .interacting { ends.isTaken = true }
                 // What was said while a finger held the list at its end.
-                if $1 == .idle { follow(in: list) }
+                if $1 == .idle { follow(in: list); drawEarlier() }
             }
             .scrollDismissesKeyboard(.interactively)
             // The start of a long message is far away once its end has been read.
@@ -62,7 +68,17 @@ struct Talk<Now: View>: View {
     }
 
     private var lines: some View {
-        Group { if TalkTrial.isLazy { LazyVStack(alignment: .leading, spacing: 0) { rows } } else { VStack(alignment: .leading, spacing: 0) { rows } } }
+        // Not lazy: such a stack guesses how high its parts are, puts its place right by hundreds of points, and could go on with
+        // that for ever, so that the app stood still.
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(parts.enumerated().dropFirst(begins(keeps: true))), id: \.element.id) { place, part in
+                view(of: part)
+                    .ruled(part, in: column)
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(TalkEnd.end)).minY } action: { ends.starts[part.id] = $0 }
+                    .onDisappear { ends.starts[part.id] = nil }
+                    .padding(.top, place == 0 ? 0 : TalkPart.space(parts[place - 1], part))
+            }
+        }
         .styled(.words)
         .surface(.talk)
         .padding(Theme.talk.margin)
@@ -73,24 +89,45 @@ struct Talk<Now: View>: View {
         .id(TalkEnd.end)
     }
 
-    private var rows: some View {
-        ForEach(Array(parts.enumerated()), id: \.element.id) { place, part in
-            view(of: part)
-                .ruled(part, in: column)
-                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(TalkEnd.end)).minY } action: { ends.starts[part.id] = $0 }
-                .onDisappear { ends.starts[part.id] = nil }
-                .padding(.top, place == 0 ? 0 : TalkPart.space(parts[place - 1], part))
+    /// The place of the first part that is drawn.
+    private func begins(keeps: Bool) -> Int {
+        Int(firstDrawn(count: UInt32(parts.count), first: parts.firstIndex { $0.id == first }.map(UInt32.init), keeps: keeps))
+    }
+
+    private var needsEarlier: Bool {
+        guard let stand = ends.stand, !ends.isSent else { return false }
+        return drawsEarlier(first: UInt32(begins(keeps: true)), above: whole(stand.place + stand.top), room: UInt32(max(whole(stand.room), 0)), isHeld: isHeld)
+    }
+
+    /// Draws what was said before, once the list has come to rest near the first part that is drawn.
+    private func drawEarlier() {
+        guard ends.growth == nil, needsEarlier else { return }
+        ends.growth = Task {
+            // When it opens, it is not at its end at once.
+            try? await Task.sleep(for: .milliseconds(100))
+            while needsEarlier { await draw(from: begins(keeps: true)) }
+            ends.growth = nil
         }
     }
+
+    /// Draws the part at `place` and some before it, and leaves what is in sight where it is.
+    private func draw(from place: Int) async {
+        isGrowing = true
+        first = parts[Int(earlierDrawn(first: UInt32(place)))].id
+        try? await Task.sleep(for: .milliseconds(150))
+        isGrowing = false
+    }
+
+    private func whole(_ length: CGFloat) -> Int32 { Int32(min(max(length, -1_000_000), 1_000_000)) }
 
     private func go(to part: TalkPart.ID, in list: ScrollViewProxy, isShown: Bool = true) async {
         ends.isTaken = false
         ends.isSent = true
         ends.isFollowed = false
         defer { ends.isSent = false }
+        if let place = parts.firstIndex(where: { $0.id == part }), place < begins(keeps: true) { await draw(from: place) }
         withAnimation(isShown ? Theme.quick : nil) { list.scrollTo(part, anchor: .top) }
-        // When something new comes in at the same moment, the list stays at its end instead. And how far a part is that was
-        // not drawn yet is a guess.
+        // When something new comes in at the same moment, the list stays at its end instead.
         try? await Task.sleep(for: .milliseconds(350))
         // Whoever has taken hold of the list since then is not pulled back.
         if ends.isTaken { return }
@@ -101,12 +138,16 @@ struct Talk<Now: View>: View {
     /// The list moved, or its height did. The core says how much of that the person did, whether the end is left, and when the
     /// way to the start before is offered.
     private func turn(from before: Stand, to stand: Stand, in list: ScrollViewProxy) {
-        // In hundredths a slow finger is seen too.
+        // In hundredths a slow finger is seen too. A list that changes its size puts its place right by itself.
         let isResized = before.height != stand.height || before.room != stand.room || before.top != stand.top
-        let step = isResized ? 0 : Int32(clamping: Int((stand.place - before.place) * 100))
+        let step = isResized || isGrowing ? 0 : Int32(clamping: Int((stand.place - before.place) * 100))
         ends.top = stand.place + stand.top
-        ends.moved = movedBy(moved: ends.moved, step: step, drawn: step)
-        let below = Int(min(max(stand.below, -1_000_000), 1_000_000))
+        ends.moved = movedBy(moved: ends.moved, step: step)
+        let below = whole(stand.below)
+        if isGrowing, !TalkTrial.isAnchored, before.height != stand.height {
+            // What is in sight stays as far from the end as it was.
+            position.scrollTo(y: stand.place + stand.top + stand.below - before.below)
+        }
         let isFar = hasLeftEnd(hadLeft: isBehind, behind: UInt32(max(below, 0)))
         // For a moment nothing may be drawn that has a place. That says nothing about what is above.
         let above = ends.starts.isEmpty ? previous : ends.moved < 0 || previous != nil ? start(above: ends.top) : nil
@@ -120,10 +161,10 @@ struct Talk<Now: View>: View {
         #endif
         if now != previous { previous = now }
         if isFar != isBehind { isBehind = isFar }
-        let isUp = ends.isSent || goesUp(step: step, drawn: step, isHeld: isHeld, resized: isResized)
-        ends.isFollowed = followsEnd(followed: ends.isFollowed, below: Int32(below), up: isUp)
+        ends.isFollowed = followsEnd(followed: ends.isFollowed && !ends.isSent, below: below, step: step)
         ends.stand = stand
         follow(in: list)
+        drawEarlier()
     }
 
     private var isHeld: Bool {
@@ -136,15 +177,14 @@ struct Talk<Now: View>: View {
 
     private var belongsAtEnd: Bool {
         guard let stand = ends.stand else { return false }
-        let below = Int32(min(max(stand.below, -1_000_000), 1_000_000))
-        return goesToEnd(follows: ends.isFollowed, below: below, isHeld: isHeld, canGoUp: stand.place > 1 - stand.top)
+        return goesToEnd(follows: ends.isFollowed, below: whole(stand.below), isHeld: isHeld, canGoUp: stand.place > 1 - stand.top)
     }
 
     /// Brings the list to its end if it belongs there. Never from inside the layout that told so: there the list may ignore it,
     /// or find another height, tell that, be sent again, and never get to draw. So it is sent after it, with a rest between, and
     /// not for ever if it will not go there.
     private func follow(in list: ScrollViewProxy) {
-        guard TalkTrial.follows, ends.way == nil, belongsAtEnd else { return }
+        guard ends.way == nil, belongsAtEnd else { return }
         ends.way = Task {
             for _ in 0..<20 where belongsAtEnd {
                 list.scrollTo(TalkEnd.end, anchor: .bottom)
@@ -216,22 +256,8 @@ struct Talk<Now: View>: View {
 
 private nonisolated enum TalkEnd { case end }
 
-/// Only while the freeze is looked for: which of the ways to hold the end the view `threads-resized-…` stands on.
-private struct TalkTrial: ViewModifier {
-    @Binding var position: ScrollPosition
-    static let way = Demo.view?.hasPrefix("threads-resized-") == true ? Demo.view?.split(separator: "-").last.map(String.init) ?? "" : ""
-    static let isLazy = way == "old"
-    static let follows = way != "old" && way != "edge"
-
-    func body(content: Content) -> some View {
-        switch Self.way {
-        case "old": content.defaultScrollAnchor(.bottom)
-        case "still": content.defaultScrollAnchor(.bottom, for: .initialOffset).defaultScrollAnchor(.bottom, for: .alignment)
-        case "edge": content.scrollPosition($position)
-        default: content.scrollPosition($position).defaultScrollAnchor(.bottom, for: .alignment)
-        }
-    }
-}
+/// For one trial: whether the system or `turn` holds the place while earlier parts are drawn.
+private enum TalkTrial { static let isAnchored = Demo.view == "long-anchor" }
 
 /// Where a list stands, how high it and its room are, and how much of that room the bars above and below it cover.
 private nonisolated struct Stand: Equatable {
@@ -296,6 +322,8 @@ private final class Ends {
     var stand: Stand?
     /// It is being brought to its end.
     var way: Task<Void, Never>?
+    /// Earlier parts are being drawn.
+    var growth: Task<Void, Never>?
     /// The list is on its way to a message, away from its end.
     var isSent = false
     /// A finger has taken hold of the list since it was last sent somewhere.

@@ -11,46 +11,46 @@ attribute [local instance] Ring.intCast Semiring.natCast
 variable {K : Type} [Number K]
 
 /-! ## Triangles by their corners alone, whatever list those stand in -/
-abbrev Tri := P × P × P
-abbrev Side := P × P
-def Mesh.tri (m : Mesh) (f : Nat × Nat × Nat) : Tri := (m.corner f.1, m.corner f.2.1, m.corner f.2.2)
-def Mesh.tris (m : Mesh) : List Tri := m.faces.map m.tri
-def sidesT (t : Tri) : List Side := [(t.1, t.2.1), (t.2.1, t.2.2), (t.2.2, t.1)]
-def lap (e : Side) : Side := (e.2, e.1)
+abbrev Trio := P × P × P
+abbrev Lap := P × P
+def Mesh.trio (m : Mesh) (f : Nat × Nat × Nat) : Trio := (m.corner f.1, m.corner f.2.1, m.corner f.2.2)
+def Mesh.trios (m : Mesh) : List Trio := m.faces.map m.trio
+def sidesT (t : Trio) : List Lap := [(t.1, t.2.1), (t.2.1, t.2.2), (t.2.2, t.1)]
+def lap (e : Lap) : Lap := (e.2, e.1)
 /-- The same triangle, named from its next corner. -/
-def Tri.turn (t : Tri) : Tri := (t.2.1, t.2.2, t.1)
+def Trio.turn (t : Trio) : Trio := (t.2.1, t.2.2, t.1)
 /-- The same triangle, seen from its other side. -/
-def Tri.back (t : Tri) : Tri := (t.1, t.2.2, t.2.1)
-noncomputable def crossesT (d p : V K) (t : Tri) : Int := crosses d (t.1.from p) (t.2.1.from p) (t.2.2.from p)
-def fairT (d p : V K) (t : Tri) : Prop := fairFace d (t.1.from p) (t.2.1.from p) (t.2.2.from p)
-def onT (p : V K) (t : Tri) : Prop := onFace (t.1.from ⟨0, 0, 0⟩) (t.2.1.from ⟨0, 0, 0⟩) (t.2.2.from ⟨0, 0, 0⟩) p
+def Trio.back (t : Trio) : Trio := (t.1, t.2.2, t.2.1)
+noncomputable def crossesT (d p : V K) (t : Trio) : Int := crosses d (t.1.from p) (t.2.1.from p) (t.2.2.from p)
+def fairT (d p : V K) (t : Trio) : Prop := fairFace d (t.1.from p) (t.2.1.from p) (t.2.2.from p)
+def onT (p : V K) (t : Trio) : Prop := onFace (t.1.from ⟨0, 0, 0⟩) (t.2.1.from ⟨0, 0, 0⟩) (t.2.2.from ⟨0, 0, 0⟩) p
 /-- How much oftener the side runs this way than the other. -/
-def tilt (e : Side) (t : Tri) : Int := ((sidesT t).count e : Int) - ((sidesT t).count (lap e) : Int)
+def tilt (e : Lap) (t : Trio) : Int := ((sidesT t).count e : Int) - ((sidesT t).count (lap e) : Int)
 
-theorem sumOf_map {A B : Type} (g : B → Int) (f : A → B) (l : List A) : sumOf g (l.map f) = sumOf (fun a => g (f a)) l := by
+theorem sum_map {A B : Type} (g : B → Int) (f : A → B) (l : List A) : sumOf g (l.map f) = sumOf (fun a => g (f a)) l := by
   induction l with
   | nil => rfl
   | cons a l ih => simp only [List.map_cons, sumOf, ih]
-theorem sumOf_neg {A : Type} (g : A → Int) (l : List A) : sumOf (fun a => - g a) l = - sumOf g l := by
+theorem sum_neg {A : Type} (g : A → Int) (l : List A) : sumOf (fun a => - g a) l = - sumOf g l := by
   induction l with
   | nil => rfl
   | cons a l ih => simp only [sumOf, ih]; omega
-theorem sumOf_same {A : Type} {g k : A → Int} (h : ∀ a, g a = k a) (l : List A) : sumOf g l = sumOf k l := by
+theorem sum_same {A : Type} {g k : A → Int} (h : ∀ a, g a = k a) (l : List A) : sumOf g l = sumOf k l := by
   rw [show g = k from funext h]
-theorem winds_tris (m : Mesh) (d p : V K) : m.winds d p = sumOf (crossesT d p) m.tris := by
-  unfold Mesh.tris; rw [sumOf_map]; rfl
-theorem fair_tris (m : Mesh) (d p : V K) : m.fair d p ↔ ∀ t ∈ m.tris, fairT d p t := by
+theorem winds_trios (m : Mesh) (d p : V K) : m.winds d p = sumOf (crossesT d p) m.trios := by
+  unfold Mesh.trios; rw [sum_map]; rfl
+theorem fair_trios (m : Mesh) (d p : V K) : m.fair d p ↔ ∀ t ∈ m.trios, fairT d p t := by
   constructor
   · intro h t k
     obtain ⟨f, hf, e⟩ := List.mem_map.1 k
     rw [← e]; exact h f hf
-  · intro h f hf; exact h (m.tri f) (List.mem_map.2 ⟨f, hf, rfl⟩)
-theorem skin_tris (m : Mesh) (p : V K) : m.skin p ↔ ∃ t ∈ m.tris, onT p t := by
-  unfold Mesh.tris Mesh.skin; simp only [List.mem_map]
+  · intro h f hf; exact h (m.trio f) (List.mem_map.2 ⟨f, hf, rfl⟩)
+theorem skin_trios (m : Mesh) (p : V K) : m.skin p ↔ ∃ t ∈ m.trios, onT p t := by
+  unfold Mesh.trios Mesh.skin; simp only [List.mem_map]
   exact ⟨fun ⟨f, hf, h⟩ => ⟨_, ⟨f, hf, rfl⟩, h⟩, fun ⟨t, ⟨f, hf, e⟩, h⟩ => ⟨f, hf, by subst e; exact h⟩⟩
 
-theorem crosses_turned (d p : V K) (t : Tri) : crossesT d p t.turn = crossesT d p t := by
-  simp only [crossesT, Tri.turn]
+theorem crosses_turned (d p : V K) (t : Trio) : crossesT d p t.turn = crossesT d p t := by
+  simp only [crossesT, Trio.turn]
   generalize t.1.from p = a; generalize t.2.1.from p = b; generalize t.2.2.from p = c
   have e : detV b c a = detV a b c := by simp only [detV]; grind
   unfold crosses; rw [e]
@@ -61,18 +61,18 @@ theorem crosses_turned (d p : V K) (t : Tri) : crossesT d p t.turn = crossesT d 
     by_cases l : x < 0 ∧ y < 0 ∧ z < 0 ∧ w < 0
     · rw [ite_eq_left l, ite_eq_left ⟨l.2.1, l.2.2.1, l.1, l.2.2.2⟩]
     · rw [ite_eq_right l, ite_eq_right fun h => l ⟨h.2.2.1, h.1, h.2.1, h.2.2.2⟩]
-theorem crosses_back (d p : V K) (t : Tri) : crossesT d p t.back = - crossesT d p t := crosses_inverted ..
-theorem on_turned (p : V K) (t : Tri) : onT p t.turn ↔ onT p t := by
+theorem crosses_back (d p : V K) (t : Trio) : crossesT d p t.back = - crossesT d p t := crosses_inverted ..
+theorem on_turned (p : V K) (t : Trio) : onT p t.turn ↔ onT p t := by
   constructor
   · intro ⟨s, u, v, h1, h2, h3, h4, e⟩
-    exact ⟨v, s, u, h3, h1, h2, by grind, by rw [e]; simp only [Tri.turn]; congr 1 <;> grind⟩
+    exact ⟨v, s, u, h3, h1, h2, by grind, by rw [e]; simp only [Trio.turn]; congr 1 <;> grind⟩
   · intro ⟨s, u, v, h1, h2, h3, h4, e⟩
-    exact ⟨u, v, s, h2, h3, h1, by grind, by rw [e]; simp only [Tri.turn]; congr 1 <;> grind⟩
-theorem on_back (p : V K) (t : Tri) (h : onT p t.back) : onT p t := by
+    exact ⟨u, v, s, h2, h3, h1, by grind, by rw [e]; simp only [Trio.turn]; congr 1 <;> grind⟩
+theorem on_back (p : V K) (t : Trio) (h : onT p t.back) : onT p t := by
   obtain ⟨s, u, v, h1, h2, h3, h4, e⟩ := h
-  exact ⟨s, v, u, h1, h3, h2, by grind, by rw [e]; simp only [Tri.back]; congr 1 <;> grind⟩
-theorem fair_back (d p : V K) (t : Tri) (h : fairT d p t) : fairT d p t.back := by
-  unfold fairT Tri.back at *
+  exact ⟨s, v, u, h1, h3, h2, by grind, by rw [e]; simp only [Trio.back]; congr 1 <;> grind⟩
+theorem fair_back (d p : V K) (t : Trio) (h : fairT d p t) : fairT d p t.back := by
+  unfold fairT Trio.back at *
   generalize t.1.from p = a at *; generalize t.2.1.from p = b at *; generalize t.2.2.from p = c at *
   obtain ⟨h1, h2, h3, h4⟩ := h
   have e1 : detV d a c = - detV d c a := by simp only [detV]; grind
@@ -84,12 +84,12 @@ theorem fair_back (d p : V K) (t : Tri) (h : fairT d p t) : fairT d p t.back := 
   refine ⟨by grind, by grind, by grind, fun n => ?_⟩
   have := h4 (by grind)
   exact ⟨fun k => this.2 ⟨by grind, by grind, by grind⟩, fun k => this.1 ⟨by grind, by grind, by grind⟩⟩
-theorem tilt_turned (e : Side) (t : Tri) : tilt e t.turn = tilt e t := by
-  simp only [tilt, sidesT, Tri.turn, List.count_cons, List.count_nil]; omega
-theorem lap_beq (a e : Side) : (lap a == e) = (a == lap e) := by
+theorem tilt_turned (e : Lap) (t : Trio) : tilt e t.turn = tilt e t := by
+  simp only [tilt, sidesT, Trio.turn, List.count_cons, List.count_nil]; omega
+theorem lap_beq (a e : Lap) : (lap a == e) = (a == lap e) := by
   obtain ⟨a1, a2⟩ := a; obtain ⟨e1, e2⟩ := e
   rw [Bool.eq_iff_iff]; simp only [lap, beq_iff_eq, Prod.mk.injEq]; exact And.comm
-theorem tilt_back (e : Side) (t : Tri) : tilt e t.back = - tilt e t := by
+theorem tilt_back (e : Lap) (t : Trio) : tilt e t.back = - tilt e t := by
   have h : ∀ e, (sidesT t.back).count e = (sidesT t).count (lap e) := by
     intro e
     have : sidesT t.back = [lap (t.2.2, t.1), lap (t.2.1, t.2.2), lap (t.1, t.2.1)] := rfl
@@ -98,24 +98,24 @@ theorem tilt_back (e : Side) (t : Tri) : tilt e t.back = - tilt e t := by
   unfold tilt; rw [h, h, l]; omega
 
 /-! ## A mesh from triangles -/
-def level (l : List Tri) : Prop := ∀ e, sumOf (tilt e) l = 0
-theorem count_sides (e : Side) (l : List Tri) : ((l.flatMap sidesT).count e : Int) = sumOf (fun t => ((sidesT t).count e : Int)) l := by
+def evened (l : List Trio) : Prop := ∀ e, sumOf (tilt e) l = 0
+theorem count_sides (e : Lap) (l : List Trio) : ((l.flatMap sidesT).count e : Int) = sumOf (fun t => ((sidesT t).count e : Int)) l := by
   induction l with
   | nil => rfl
   | cons t l ih => simp only [List.flatMap_cons, List.count_append, sumOf]; omega
-theorem tilt_sum (e : Side) (l : List Tri) : sumOf (tilt e) l = ((l.flatMap sidesT).count e : Int) - ((l.flatMap sidesT).count (lap e) : Int) := by
+theorem tilt_sum (e : Lap) (l : List Trio) : sumOf (tilt e) l = ((l.flatMap sidesT).count e : Int) - ((l.flatMap sidesT).count (lap e) : Int) := by
   rw [count_sides, count_sides]
   induction l with
   | nil => rfl
   | cons t l ih => simp only [sumOf, ih, tilt]; omega
-theorem count_lap (l : List Side) (e : Side) : (l.map lap).count e = l.count (lap e) := by
+theorem count_lap (l : List Lap) (e : Lap) : (l.map lap).count e = l.count (lap e) := by
   induction l with
   | nil => rfl
   | cons a l ih => simp only [List.map_cons, List.count_cons, ih, lap_beq]
-theorem closed_level (m : Mesh) (h : m.closed = true) : level m.tris := by
-  let g : Edge → Side := fun e => (m.corner e.1, m.corner e.2)
-  have s : m.tris.flatMap sidesT = m.sides.map g := by
-    unfold Mesh.tris Mesh.sides
+theorem closed_evened (m : Mesh) (h : m.closed = true) : evened m.trios := by
+  let g : Edge → Lap := fun e => (m.corner e.1, m.corner e.2)
+  have s : m.trios.flatMap sidesT = m.sides.map g := by
+    unfold Mesh.trios Mesh.sides
     induction m.faces with
     | nil => rfl
     | cons f l ih => simp only [List.map_cons, List.flatMap_cons, List.map_append, ih]; rfl
@@ -124,25 +124,25 @@ theorem closed_level (m : Mesh) (h : m.closed = true) : level m.tris := by
   have p := (sides_pair m h).map g
   rw [show (m.sides.map flip).map g = (m.sides.map g).map lap by simp only [List.map_map]; rfl] at p
   rw [p.count_eq]; omega
-def cornersT (l : List Tri) : List P := l.flatMap fun t => [t.1, t.2.1, t.2.2]
+def cornersT (l : List Trio) : List P := l.flatMap fun t => [t.1, t.2.1, t.2.2]
 /-- The triangles with their corners in one list. -/
-def knit (l : List Tri) : Mesh :=
+def knit (l : List Trio) : Mesh :=
   ⟨(cornersT l).toArray, l.map fun t => ((cornersT l).idxOf t.1, (cornersT l).idxOf t.2.1, (cornersT l).idxOf t.2.2)⟩
-theorem in_corners (l : List Tri) (t : Tri) (h : t ∈ l) : t.1 ∈ cornersT l ∧ t.2.1 ∈ cornersT l ∧ t.2.2 ∈ cornersT l :=
+theorem in_corners (l : List Trio) (t : Trio) (h : t ∈ l) : t.1 ∈ cornersT l ∧ t.2.1 ∈ cornersT l ∧ t.2.2 ∈ cornersT l :=
   ⟨List.mem_flatMap.2 ⟨t, h, by simp⟩, List.mem_flatMap.2 ⟨t, h, by simp⟩, List.mem_flatMap.2 ⟨t, h, by simp⟩⟩
-theorem knit_corner (l : List Tri) (p : P) (h : p ∈ cornersT l) : (knit l).corner ((cornersT l).idxOf p) = p := by
+theorem knit_corner (l : List Trio) (p : P) (h : p ∈ cornersT l) : (knit l).corner ((cornersT l).idxOf p) = p := by
   have := List.idxOf_lt_length_of_mem h
   simp [knit, Mesh.corner, Array.getD, this]
-theorem knit_tris (l : List Tri) : (knit l).tris = l := by
-  have : ∀ t ∈ l, (knit l).tri ((cornersT l).idxOf t.1, (cornersT l).idxOf t.2.1, (cornersT l).idxOf t.2.2) = t := by
+theorem knit_tris (l : List Trio) : (knit l).trios = l := by
+  have : ∀ t ∈ l, (knit l).trio ((cornersT l).idxOf t.1, (cornersT l).idxOf t.2.1, (cornersT l).idxOf t.2.2) = t := by
     intro t h
     have k := in_corners l t h
-    simp only [Mesh.tri, knit_corner l _ k.1, knit_corner l _ k.2.1, knit_corner l _ k.2.2]
-  unfold Mesh.tris
+    simp only [Mesh.trio, knit_corner l _ k.1, knit_corner l _ k.2.1, knit_corner l _ k.2.2]
+  unfold Mesh.trios
   rw [show (knit l).faces = l.map fun t => ((cornersT l).idxOf t.1, (cornersT l).idxOf t.2.1, (cornersT l).idxOf t.2.2) from rfl, List.map_map]
   exact (List.map_congr_left this).trans (List.map_id l)
-theorem knit_closed (l : List Tri) (h : level l) : (knit l).closed = true := by
-  let g : Side → Edge := fun e => ((cornersT l).idxOf e.1, (cornersT l).idxOf e.2)
+theorem knit_closed (l : List Trio) (h : evened l) : (knit l).closed = true := by
+  let g : Lap → Edge := fun e => ((cornersT l).idxOf e.1, (cornersT l).idxOf e.2)
   have s : (knit l).sides = (l.flatMap sidesT).map g := by
     unfold Mesh.sides knit; simp only [g]
     generalize cornersT l = c
@@ -166,7 +166,7 @@ theorem knit_closed (l : List Tri) (h : level l) : (knit l).closed = true := by
 
 /-! ## Two meshes that agree in a region -/
 /-- A fair ray does not start on a triangle. -/
-theorem fair_off (d a b c : V K) (f : fairFace d a b c) (s t u : K) (h1 : 0 ≤ s) (h2 : 0 ≤ t) (h3 : 0 ≤ u) (h4 : s + t + u = 1)
+theorem fairT_off (d a b c : V K) (f : fairFace d a b c) (s t u : K) (h1 : 0 ≤ s) (h2 : 0 ≤ t) (h3 : 0 ≤ u) (h4 : s + t + u = 1)
     (ex : s*a.x + t*b.x + u*c.x = 0) (ey : s*a.y + t*b.y + u*c.y = 0) (ez : s*a.z + t*b.z + u*c.z = 0) : False := by
   obtain ⟨n1, n2, n3, n4⟩ := f
   have e1 : t * detV d a b = u * detV d c a := by simp only [detV]; grind
@@ -214,7 +214,7 @@ theorem fair_off (d a b c : V K) (f : fairFace d a b c) (s t u : K) (h1 : 0 ≤ 
   · exact n1 k
 theorem fair_no_skin (m : Mesh) (d p : V K) (f : m.fair d p) : ¬ m.skin p := by
   intro ⟨g, hg, s, t, u, h1, h2, h3, h4, e⟩
-  refine fair_off d _ _ _ (f g hg) s t u h1 h2 h3 h4 ?_ ?_ ?_ <;>
+  refine fairT_off d _ _ _ (f g hg) s t u h1 h2 h3 h4 ?_ ?_ ?_ <;>
     (simp only [P.from] at e ⊢; have ex := congrArg V.x e; have ey := congrArg V.y e; have ez := congrArg V.z e; simp only at ex ey ez
      have : s = 1 - t - u := by grind
      subst this; grind)
@@ -296,17 +296,17 @@ theorem agree_solid (A B D : Mesh) (hA : A.closed = true) (r : Rest K A B D) (R 
 /-! ## What is read -/
 def P.le (a b : P) : Bool := if a.x == b.x then (if a.y == b.y then decide (a.z ≤ b.z) else decide (a.y ≤ b.y)) else decide (a.x ≤ b.x)
 /-- Named from its least corner, so that it does not matter from which one a kernel began. -/
-def Tri.first (t : Tri) : Tri := if t.1.le t.2.1 && t.1.le t.2.2 then t else if t.2.1.le t.2.2 then t.turn else t.turn.turn
-def Tri.le (s t : Tri) : Bool :=
+def Trio.first (t : Trio) : Trio := if t.1.le t.2.1 && t.1.le t.2.2 then t else if t.2.1.le t.2.2 then t.turn else t.turn.turn
+def Trio.le (s t : Trio) : Bool :=
   if s.1 = t.1 then (if s.2.1 = t.2.1 then s.2.2.le t.2.2 else s.2.1.le t.2.1) else s.1.le t.1
 /-- The plane `n` keeps the triangle out of the region, or it is all in the hole. -/
-def Zone.out (z : Zone) (hole : Option Int) (n : P) (t : Tri) : Bool :=
+def Zone.out (z : Zone) (hole : Option Int) (n : P) (t : Trio) : Bool :=
   match hole with
   | none => z.parted n t.1 t.2.1 t.2.2
   | some h => z.missed h n t.1 t.2.1 t.2.2
 /-- The triangles that no plane keeps out. A bad plane only leaves one more in. -/
-def Mesh.near (m : Mesh) (z : Zone) (hole : Option Int) (planes : List P) : List Tri :=
-  ((m.tris.zip planes).filter fun f => !z.out hole f.2 f.1).map (·.1)
+def Mesh.near (m : Mesh) (z : Zone) (hole : Option Int) (planes : List P) : List Trio :=
+  ((m.trios.zip planes).filter fun f => !z.out hole f.2 f.1).map (·.1)
 /-- **All that a claim about a region reads of a mesh.** -/
 structure Reads where
   zone : Zone
@@ -314,35 +314,35 @@ structure Reads where
   /-- A point of the region, and how often it is wound round. Whether it is inside is not enough: a point can be in two bodies at once. -/
   «at» : P
   winds : Int
-  faces : List Tri
+  faces : List Trio
 /-- `d` is any fair ray from the point. An open mesh reads as nothing, and so does a point without a fair ray. -/
 def Mesh.reads (m : Mesh) (z : Zone) (hole : Option Int) (planes : List P) (w d : P) : Option Reads :=
   if m.closed && decide (m.faces.length ≤ planes.length) && z.holds w && m.fairAt d w then
-    some ⟨z, hole, w, m.windsAt d w, ((m.near z hole planes).map Tri.first).mergeSort Tri.le⟩
+    some ⟨z, hole, w, m.windsAt d w, ((m.near z hole planes).map Trio.first).mergeSort Trio.le⟩
   else none
 
-theorem first_same {A : Type} (f : Tri → A) (h : ∀ t : Tri, f t.turn = f t) (t : Tri) : f t.first = f t := by
-  unfold Tri.first; split
+theorem first_same {A : Type} (f : Trio → A) (h : ∀ t : Trio, f t.turn = f t) (t : Trio) : f t.first = f t := by
+  unfold Trio.first; split
   · rfl
   · split
     · exact h t
     · rw [h, h]
 /-- The ones that reach the region, and the rest. -/
-def Mesh.far (m : Mesh) (z : Zone) (hole : Option Int) (planes : List P) : List Tri :=
-  ((m.tris.zip planes).filter fun f => z.out hole f.2 f.1).map (·.1)
-theorem near_far_sum (m : Mesh) (z : Zone) (hole : Option Int) (planes : List P) (h : m.faces.length ≤ planes.length) (g : Tri → Int) :
-    sumOf g m.tris = sumOf g (m.near z hole planes) + sumOf g (m.far z hole planes) := by
-  have e : m.tris = (m.tris.zip planes).map (·.1) := (List.map_fst_zip (by simpa [Mesh.tris] using h)).symm
+def Mesh.far (m : Mesh) (z : Zone) (hole : Option Int) (planes : List P) : List Trio :=
+  ((m.trios.zip planes).filter fun f => z.out hole f.2 f.1).map (·.1)
+theorem near_far_sum (m : Mesh) (z : Zone) (hole : Option Int) (planes : List P) (h : m.faces.length ≤ planes.length) (g : Trio → Int) :
+    sumOf g m.trios = sumOf g (m.near z hole planes) + sumOf g (m.far z hole planes) := by
+  have e : m.trios = (m.trios.zip planes).map (·.1) := (List.map_fst_zip (by simpa [Mesh.trios] using h)).symm
   conv => lhs; rw [e]
   unfold Mesh.near Mesh.far
-  induction m.tris.zip planes with
+  induction m.trios.zip planes with
   | nil => rfl
   | cons f l ih =>
     simp only [List.map_cons, sumOf, List.filter_cons]
     cases z.out hole f.2 f.1 <;> simp only [Bool.not_true, Bool.not_false, Bool.false_eq_true, ite_true, ite_false, List.map_cons, sumOf] <;> omega
-theorem near_far_mem (m : Mesh) (z : Zone) (hole : Option Int) (planes : List P) (h : m.faces.length ≤ planes.length) (t : Tri) :
-    t ∈ m.tris ↔ t ∈ m.near z hole planes ∨ t ∈ m.far z hole planes := by
-  have e : m.tris = (m.tris.zip planes).map (·.1) := (List.map_fst_zip (by simpa [Mesh.tris] using h)).symm
+theorem near_far_mem (m : Mesh) (z : Zone) (hole : Option Int) (planes : List P) (h : m.faces.length ≤ planes.length) (t : Trio) :
+    t ∈ m.trios ↔ t ∈ m.near z hole planes ∨ t ∈ m.far z hole planes := by
+  have e : m.trios = (m.trios.zip planes).map (·.1) := (List.map_fst_zip (by simpa [Mesh.trios] using h)).symm
   conv => lhs; rw [e]
   unfold Mesh.near Mesh.far
   simp only [List.mem_map, List.mem_filter, Bool.not_eq_true']
@@ -353,11 +353,11 @@ theorem near_far_mem (m : Mesh) (z : Zone) (hole : Option Int) (planes : List P)
     · exact .inr ⟨f, ⟨hf, c⟩, e⟩
   · intro h
     rcases h with ⟨f, ⟨hf, _⟩, e⟩ | ⟨f, ⟨hf, _⟩, e⟩ <;> exact ⟨f, hf, e⟩
-theorem far_out (m : Mesh) (z : Zone) (hole : Option Int) (planes : List P) (t : Tri) (h : t ∈ m.far z hole planes) : ∃ n, z.out hole n t = true := by
+theorem far_out (m : Mesh) (z : Zone) (hole : Option Int) (planes : List P) (t : Trio) (h : t ∈ m.far z hole planes) : ∃ n, z.out hole n t = true := by
   obtain ⟨f, hf, e⟩ := List.mem_map.1 h
   subst e; exact ⟨f.2, (List.mem_filter.1 hf).2⟩
 /-- The rest of the one, and the rest of the other turned inside out. -/
-def leftOver (A B : Mesh) (z : Zone) (hole : Option Int) (pa pb : List P) : Mesh := knit (A.far z hole pa ++ (B.far z hole pb).map Tri.back)
+def leftOver (A B : Mesh) (z : Zone) (hole : Option Int) (pa pb : List P) : Mesh := knit (A.far z hole pa ++ (B.far z hole pb).map Trio.back)
 
 /-- What two meshes have to share, as it is taken from what they read. -/
 structure Shared (A B : Mesh) (z : Zone) (hole : Option Int) (pa pb : List P) (w d e : P) : Prop where
@@ -369,7 +369,7 @@ structure Shared (A B : Mesh) (z : Zone) (hole : Option Int) (pa pb : List P) (w
   fairA : A.fairAt d w = true
   fairB : B.fairAt e w = true
   winds : A.windsAt d w = B.windsAt e w
-  near : ((A.near z hole pa).map Tri.first).Perm ((B.near z hole pb).map Tri.first)
+  near : ((A.near z hole pa).map Trio.first).Perm ((B.near z hole pb).map Trio.first)
 theorem reads_shared (A B : Mesh) (z : Zone) (hole : Option Int) (pa pb : List P) (w d e : P) (r : Reads)
     (ha : A.reads z hole pa w d = some r) (hb : B.reads z hole pb w e = some r) : Shared A B z hole pa pb w d e := by
   unfold Mesh.reads at ha hb
@@ -385,32 +385,32 @@ theorem reads_shared (A B : Mesh) (z : Zone) (hole : Option Int) (pa pb : List P
 theorem Shared.swap {A B : Mesh} {z : Zone} {hole : Option Int} {pa pb : List P} {w d e : P} (s : Shared A B z hole pa pb w d e) : Shared B A z hole pb pa w e d :=
   ⟨s.closedB, s.closedA, s.longB, s.longA, s.holds, s.fairB, s.fairA, s.winds.symm, s.near.symm⟩
 theorem Shared.near_sum {A B : Mesh} {z : Zone} {hole : Option Int} {pa pb : List P} {w d e : P} (s : Shared A B z hole pa pb w d e)
-    (g : Tri → Int) (h : ∀ t : Tri, g t.turn = g t) : sumOf g (A.near z hole pa) = sumOf g (B.near z hole pb) := by
+    (g : Trio → Int) (h : ∀ t : Trio, g t.turn = g t) : sumOf g (A.near z hole pa) = sumOf g (B.near z hole pb) := by
   have := sumOf_perm g s.near
-  rwa [sumOf_map, sumOf_map, sumOf_same (first_same g h), sumOf_same (first_same g h)] at this
+  rwa [sum_map, sum_map, sum_same (first_same g h), sum_same (first_same g h)] at this
 theorem Shared.rest {A B : Mesh} {z : Zone} {hole : Option Int} {pa pb : List P} {w d e : P} (s : Shared A B z hole pa pb w d e) :
     Rest K A B (leftOver A B z hole pa pb) where
   closed := knit_closed _ fun e => by
-    rw [sumOf_append, sumOf_map, sumOf_same (tilt_back e), sumOf_neg]
-    have a := closed_level A s.closedA e; have b := closed_level B s.closedB e
+    rw [sumOf_append, sum_map, sum_same (tilt_back e), sum_neg]
+    have a := closed_evened A s.closedA e; have b := closed_evened B s.closedB e
     rw [near_far_sum A z hole pa s.longA] at a; rw [near_far_sum B z hole pb s.longB] at b
     have := s.near_sum (tilt e) (tilt_turned e); omega
   winds d p := by
-    rw [winds_tris, winds_tris, winds_tris, leftOver, knit_tris, sumOf_append, sumOf_map, sumOf_same (crosses_back d p), sumOf_neg,
+    rw [winds_trios, winds_trios, winds_trios, leftOver, knit_tris, sumOf_append, sum_map, sum_same (crosses_back d p), sum_neg,
       near_far_sum A z hole pa s.longA, near_far_sum B z hole pb s.longB]
     have := s.near_sum (crossesT d p) (crosses_turned d p); omega
   fair d p fa fb := by
-    rw [fair_tris, leftOver, knit_tris]
+    rw [fair_trios, leftOver, knit_tris]
     intro t ht
     rcases List.mem_append.1 ht with h | h
-    · exact (fair_tris A d p).1 fa t ((near_far_mem A z hole pa s.longA t).2 (.inr h))
+    · exact (fair_trios A d p).1 fa t ((near_far_mem A z hole pa s.longA t).2 (.inr h))
     · obtain ⟨t', k, e⟩ := List.mem_map.1 h
-      subst e; exact fair_back d p t' ((fair_tris B d p).1 fb t' ((near_far_mem B z hole pb s.longB t').2 (.inr k)))
+      subst e; exact fair_back d p t' ((fair_trios B d p).1 fb t' ((near_far_mem B z hole pb s.longB t').2 (.inr k)))
 /-- A place that no triangle holds that is kept out of the region. -/
 def Zone.bare (z : Zone) (hole : Option Int) (p : V K) : Prop := ∀ n t, z.out hole n t = true → ¬ onT p t
 theorem Shared.free {A B : Mesh} {z : Zone} {hole : Option Int} {pa pb : List P} {w d e : P} (_s : Shared A B z hole pa pb w d e)
     (p : V K) (b : z.bare hole p) : ¬ (leftOver A B z hole pa pb).skin p := by
-  rw [skin_tris, leftOver, knit_tris]
+  rw [skin_trios, leftOver, knit_tris]
   intro ⟨t, ht, on⟩
   rcases List.mem_append.1 ht with h | h
   · obtain ⟨n, hn⟩ := far_out A z hole pa t h; exact b n t hn on
@@ -418,12 +418,12 @@ theorem Shared.free {A B : Mesh} {z : Zone} {hole : Option Int} {pa pb : List P}
     subst e; obtain ⟨n, hn⟩ := far_out B z hole pb t' k; exact b n t' hn (on_back p t' on)
 theorem Shared.skin_to {A B : Mesh} {z : Zone} {hole : Option Int} {pa pb : List P} {w d e : P} (s : Shared A B z hole pa pb w d e)
     (p : V K) (b : z.bare hole p) (h : A.skin p) : B.skin p := by
-  obtain ⟨t, ht, on⟩ := (skin_tris A p).1 h
+  obtain ⟨t, ht, on⟩ := (skin_trios A p).1 h
   rcases (near_far_mem A z hole pa s.longA t).1 ht with h | h
-  · have k := s.near.mem_iff.1 (List.mem_map_of_mem (f := Tri.first) h)
+  · have k := s.near.mem_iff.1 (List.mem_map_of_mem (f := Trio.first) h)
     obtain ⟨t', ht', e⟩ := List.mem_map.1 k
-    refine (skin_tris B p).2 ⟨t', (near_far_mem B z hole pb s.longB t').2 (.inl ht'), ?_⟩
-    have f : ∀ t : Tri, onT p t.first = onT p t := first_same (onT p) fun t => propext (on_turned p t)
+    refine (skin_trios B p).2 ⟨t', (near_far_mem B z hole pb s.longB t').2 (.inl ht'), ?_⟩
+    have f : ∀ t : Trio, onT p t.first = onT p t := first_same (onT p) fun t => propext (on_turned p t)
     rw [← f t', e, f t]; exact on
   · obtain ⟨n, hn⟩ := far_out A z hole pa t h; exact absurd on (b n t hn)
 /-- In a region without dents. -/
@@ -607,15 +607,15 @@ theorem full_stays (A B : Mesh) (z : Zone) (pa pb q : List P) (w d e v c : P) (r
 
 /-! ## None outside a region -/
 /-- The triangles with a corner outside. That there is none outside reads these alone: what is altered within does not matter. -/
-def Mesh.outside (m : Mesh) (z : Zone) : List Tri :=
-  ((m.tris.filter fun t => !(z.has t.1 && z.has t.2.1 && z.has t.2.2)).map Tri.first).mergeSort Tri.le
+def Mesh.outside (m : Mesh) (z : Zone) : List Trio :=
+  ((m.trios.filter fun t => !(z.has t.1 && z.has t.2.1 && z.has t.2.2)).map Trio.first).mergeSort Trio.le
 theorem within_outside (m : Mesh) (z : Zone) (h : m.closed = true) : m.withinAt z = true ↔ m.outside z = [] := by
-  have e : m.outside z = [] ↔ m.tris.filter (fun t => !(z.has t.1 && z.has t.2.1 && z.has t.2.2)) = [] := by
+  have e : m.outside z = [] ↔ m.trios.filter (fun t => !(z.has t.1 && z.has t.2.1 && z.has t.2.2)) = [] := by
     unfold Mesh.outside
     exact ⟨fun k => List.map_eq_nil_iff.1 (List.nil_perm.1 (k ▸ List.mergeSort_perm _ _)), fun k => by rw [k]; simp⟩
   rw [e, List.filter_eq_nil_iff]
-  simp only [Mesh.withinAt, h, Bool.true_and, List.all_eq_true, Mesh.tris, List.mem_map, Bool.not_eq_true', Bool.not_eq_false]
-  exact ⟨fun k t ⟨f, hf, e⟩ => by rw [← e]; exact k f hf, fun k f hf => k (m.tri f) ⟨f, hf, rfl⟩⟩
+  simp only [Mesh.withinAt, h, Bool.true_and, List.all_eq_true, Mesh.trios, List.mem_map, Bool.not_eq_true', Bool.not_eq_false]
+  exact ⟨fun k t ⟨f, hf, e⟩ => by rw [← e]; exact k f hf, fun k f hf => k (m.trio f) ⟨f, hf, rfl⟩⟩
 /-- **Two meshes with the same triangles outside are both within the region, or neither is.** -/
 theorem outside_same (A B : Mesh) (z : Zone) (ha : A.closed = true) (hb : B.closed = true) (h : A.outside z = B.outside z) : A.withinAt z = B.withinAt z := by
   rw [Bool.eq_iff_iff, within_outside A z ha, within_outside B z hb, h]
@@ -637,12 +637,12 @@ theorem inside_is_not_enough : let A := cube (-10) 10; let B := beside A (cube (
     B.fairAt d ⟨13, 0, 1⟩ = true ∧ 0 < B.windsAt d ⟨13, 0, 1⟩ ∧ A.reads room none sides w d ≠ none ∧ B.reads room none (sides ++ sides) w d ≠ none := by
   decide
 end Geo
-#print axioms Geo.sumOf_map
-#print axioms Geo.sumOf_neg
-#print axioms Geo.sumOf_same
-#print axioms Geo.winds_tris
-#print axioms Geo.fair_tris
-#print axioms Geo.skin_tris
+#print axioms Geo.sum_map
+#print axioms Geo.sum_neg
+#print axioms Geo.sum_same
+#print axioms Geo.winds_trios
+#print axioms Geo.fair_trios
+#print axioms Geo.skin_trios
 #print axioms Geo.crosses_turned
 #print axioms Geo.crosses_back
 #print axioms Geo.on_turned
@@ -654,12 +654,12 @@ end Geo
 #print axioms Geo.count_sides
 #print axioms Geo.tilt_sum
 #print axioms Geo.count_lap
-#print axioms Geo.closed_level
+#print axioms Geo.closed_evened
 #print axioms Geo.in_corners
 #print axioms Geo.knit_corner
 #print axioms Geo.knit_tris
 #print axioms Geo.knit_closed
-#print axioms Geo.fair_off
+#print axioms Geo.fairT_off
 #print axioms Geo.fair_no_skin
 #print axioms Geo.passes_none
 #print axioms Geo.fair_both

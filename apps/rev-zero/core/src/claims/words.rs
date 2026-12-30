@@ -6,6 +6,7 @@
 //! Nothing here decides: what several answers come to together is proved in `outcome.rs`, and this puts it into words.
 
 use super::outcome::{ClaimsOutcome, Verdict, outcome};
+use super::doing::OFF_SEAT;
 use super::{CheckedClaim, ClaimAnswer, ClaimKind, ClaimRegion};
 use crate::adjust::plain_name;
 use crate::names::written_number;
@@ -68,10 +69,13 @@ fn told(one: &CheckedClaim, to_agent: bool) -> String {
         ClaimKind::Free => format!("there is no material in {place}"),
         ClaimKind::Solid => format!("there is nothing but material in {place}"),
         ClaimKind::Within => format!("the whole model is within {place}"),
-        ClaimKind::Apart | ClaimKind::Weighs | ClaimKind::Follows => place.clone(),
+        ClaimKind::Apart | ClaimKind::Weighs | ClaimKind::Follows | ClaimKind::Moves | ClaimKind::Made => place.clone(),
     };
     let rest = match &one.answer {
-        ClaimAnswer::Kept => format!("{}{}.", claimed[..1].to_uppercase(), &claimed[1..]),
+        ClaimAnswer::Kept => {
+            let note = if one.note.is_empty() { String::new() } else { format!(" {}", one.note) };
+            format!("{}{}.{note}", claimed[..1].to_uppercase(), &claimed[1..])
+        }
         ClaimAnswer::Broken { at, by, values } => {
             let at = point(at);
             let fault = match one.claim.kind {
@@ -83,6 +87,22 @@ fn told(one: &CheckedClaim, to_agent: bool) -> String {
                     _ => format!("they touch or run into each other at {at}"),
                 },
                 ClaimKind::Follows => format!("it is farther off at {at}"),
+                ClaimKind::Moves => {
+                    // How much is claimed to be left between them. A tool may not touch at all.
+                    let gap = match &one.claim.region {
+                        ClaimRegion::Hinge { .. } => one.numbers.get(8),
+                        ClaimRegion::Slide { .. } | ClaimRegion::Way { .. } => one.numbers.get(3),
+                        _ => None,
+                    };
+                    match gap.map(|gap| gap - by) {
+                        Some(left) if left > 1e-4 => format!("there is only {} mm left at {at}", written_number(left)),
+                        _ => format!("it runs into something at {at}"),
+                    }
+                }
+                ClaimKind::Made => match one.numbers.first().filter(|_| matches!(one.claim.region, ClaimRegion::Walls { .. })) {
+                    Some(least) => format!("a wall is only {} mm thick at {at}", written_number(((least - by) * 1e4).round() / 1e4)),
+                    None => format!("it hangs in the air at {at}"),
+                },
                 ClaimKind::Weighs => {
                     let end = usize::from(*by > 0.0);
                     one.numbers.get(end).map_or_else(|| "it has another".to_owned(), |limit| format!("it has {} mm³", written_number(limit + by)))
@@ -94,7 +114,7 @@ fn told(one: &CheckedClaim, to_agent: bool) -> String {
             });
             let when: Vec<String> = when.collect();
             let when = if when.is_empty() { String::new() } else { format!(" when {}", listed(&when)) };
-            let by = if to_agent && *by > 0.0 && !matches!(one.claim.kind, ClaimKind::Apart | ClaimKind::Weighs | ClaimKind::Follows) { format!(" It is off by about {} mm there.", written_number(*by)) } else { String::new() };
+            let by = if to_agent && *by > 0.0 && !matches!(one.claim.kind, ClaimKind::Apart | ClaimKind::Weighs | ClaimKind::Follows | ClaimKind::Moves | ClaimKind::Made) { format!(" It is off by about {} mm there.", written_number(*by)) } else { String::new() };
             format!("It says that {claimed}. But {fault}{when}.{by}")
         }
         ClaimAnswer::Open { reason } => format!("It says that {claimed}. {}.", reason.trim_end_matches('.')),
@@ -108,6 +128,11 @@ fn listed(items: &[String]) -> String {
         [one] => one.clone(),
         [most @ .., last] => format!("{} and {last}", most.join(", ")),
     }
+}
+
+/// A number as it is now, or what was written for it.
+fn said(number: Option<f64>, written: &str) -> String {
+    number.map_or_else(|| format!("“{written}”"), written_number)
 }
 
 fn point(at: &[f64]) -> String {
@@ -152,6 +177,44 @@ fn place(one: &CheckedClaim) -> String {
             let place = if from.is_empty() { String::new() } else { format!(" in the box from {} to {}", spot(1, from), spot(4, to)) };
             format!("the shape that is shown and printed is nowhere more than {within} mm off the exact one{place}")
         }
+        ClaimRegion::Hinge { one, other, from, to, start, end, gap } => {
+            let [start, end, gap] = [(6, start), (7, end), (8, gap)].map(|(place, written)| said(number(place), written));
+            format!(
+                "{other} turns from {start}° to {end}° about the line from {} to {} and stays at least {gap} mm from {one} on the whole way",
+                spot(0, from),
+                spot(3, to)
+            )
+        }
+        ClaimRegion::Slide { one, other, by, gap } => {
+            format!("{other} slides by {} and stays at least {} mm from {one} on the whole way", spot(0, by), said(number(3), gap))
+        }
+        ClaimRegion::Way { part, toward, gap } => format!(
+            "{part} comes straight out along {} and stays at least {} mm from everything else once it is {OFF_SEAT} mm off its seat",
+            spot(0, toward),
+            said(number(3), gap)
+        ),
+        ClaimRegion::Assembly { gap } => format!(
+            "every part has a straight way in past those before it, at least {} mm from them until it is {OFF_SEAT} mm from its seat",
+            said(number(0), gap)
+        ),
+        ClaimRegion::Reach { at, toward, diameter, length, holder } => {
+            let [diameter, length, holder] = [(6, diameter), (7, length), (8, holder)].map(|(place, written)| said(number(place), written));
+            format!(
+                "a tool {diameter} mm across that stands {length} mm out of a holder {holder} mm across reaches {} straight from the side of {} without touching anything",
+                spot(0, at),
+                spot(3, toward)
+            )
+        }
+        ClaimRegion::Walls { part, least } => {
+            let of = part.as_ref().map(|part| format!(" of {part}")).unwrap_or_default();
+            format!("no wall or edge{of} is thinner than {} mm", said(number(0), least))
+        }
+        ClaimRegion::Print { part, up, angle } => format!(
+            "{}printed with {} up, nothing leans out by more than {}° from upright, so it needs no support",
+            part.as_ref().map(|part| format!("{part}, ")).unwrap_or_default(),
+            spot(0, up),
+            said(number(3), angle)
+        ),
         ClaimRegion::Ball { center, diameter } => format!("the ball {} across around {}", across(3, diameter), spot(0, center)),
     }
 }

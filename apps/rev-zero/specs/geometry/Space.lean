@@ -257,6 +257,11 @@ theorem skins_not_enough : ∃ M S : V K → Prop, SkinsNear M S 1 ∧ (∀ v, B
     exact ⟨by grind, u⟩
   · have := h ⟨0, 0, 0⟩ (by simp only [Ball, dist]; grind)
     simp only [S] at this; grind
+/-- A motion of space that multiplies every distance by `k`; undone by `U`. With `k = 1`, a rigid motion. -/
+structure Motion (k : K) (T U : V K → V K) : Prop where
+  undo : ∀ v, U (T v) = v
+  redo : ∀ v, T (U v) = v
+  dist : ∀ v w, Geo.dist (T v) (T w) = k * k * Geo.dist v w
 end Geo
 
 #print axioms Geo.vext

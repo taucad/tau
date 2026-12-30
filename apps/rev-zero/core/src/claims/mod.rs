@@ -10,8 +10,13 @@ mod asked;
 mod between;
 pub(crate) mod bounds;
 mod cells;
+mod doing;
 pub(crate) mod form;
 mod gap;
+mod made;
+mod making;
+mod moving;
+mod near;
 mod outcome;
 mod parts;
 pub(crate) mod promise;
@@ -20,7 +25,9 @@ pub(crate) mod search;
 mod slopes;
 mod solid;
 mod stands;
+mod space;
 mod triangles;
+mod ways;
 mod words;
 
 use std::cell::LazyCell;
@@ -54,6 +61,10 @@ pub enum ClaimKind {
     /// The mesh follows the model's formula: material and air of each are within a distance of the other's. For
     /// [`ClaimRegion::Surface`] only.
     Follows,
+    /// Something moves and nothing is in its way. For [`ClaimRegion::Hinge`], `Slide`, `Way`, `Assembly` and `Reach`.
+    Moves,
+    /// It can be made like this. For [`ClaimRegion::Walls`] and [`ClaimRegion::Print`].
+    Made,
 }
 
 /// Where. Every number is a number, or an expression with the names that the model declares, such as `bore + 4`.
@@ -72,6 +83,22 @@ pub enum ClaimRegion {
     Volume { least: String, most: String },
     /// The model's surface, and the distance that it may be off. All of it, or with `from` and `to` what is in a box.
     Surface { within: String, from: Vec<String>, to: Vec<String> },
+    /// The part `other` turns about the line from one point to another, by the right hand, from `start` to `end` degrees from
+    /// where it stands, and keeps `gap` from `one` on the whole way.
+    Hinge { one: String, other: String, from: Vec<String>, to: Vec<String>, start: String, end: String, gap: String },
+    /// The part `other` slides straight by a distance, and keeps `gap` from `one` on the whole way.
+    Slide { one: String, other: String, by: Vec<String>, gap: String },
+    /// A part comes straight out along a direction, and so goes straight in, `gap` from everything else.
+    Way { part: String, toward: Vec<String>, gap: String },
+    /// Every part has a straight way in past those that are there before it.
+    Assembly { gap: String },
+    /// A tool of a diameter that stands out of its holder by a length gets to a point, coming straight from a direction.
+    Reach { at: Vec<String>, toward: Vec<String>, diameter: String, length: String, holder: String },
+    /// No wall is thinner, of the whole or of one part with all that is joined to it.
+    Walls { part: Option<String>, least: String },
+    /// Printed with a direction up, nothing leans out further than an angle from upright, so it needs no support: the
+    /// whole as it stands, or one part with all that is joined to it, on a bed of its own.
+    Print { part: Option<String>, up: Vec<String>, angle: String },
 }
 
 #[derive(uniffi::Record, Clone, Debug, PartialEq)]
@@ -105,6 +132,8 @@ pub struct CheckedClaim {
     /// What the numbers of the region are with the sliders as they stand, in the order of [`ClaimRegion::numbers`]. Empty when
     /// one of them is not a number.
     pub numbers: Vec<f64>,
+    /// What else there is to say, such as the order in which the parts go together.
+    pub note: String,
 }
 
 /// A slider that is left open.
@@ -128,6 +157,21 @@ impl Slider {
 }
 
 impl ClaimRegion {
+    /// Something in it moves.
+    pub(crate) fn is_motion(&self) -> bool {
+        matches!(self, Self::Hinge { .. } | Self::Slide { .. } | Self::Way { .. } | Self::Assembly { .. } | Self::Reach { .. })
+    }
+
+    /// It is about how the whole or a part is made.
+    pub(crate) fn is_making(&self) -> bool {
+        matches!(self, Self::Walls { .. } | Self::Print { .. })
+    }
+
+    /// It is a place that material may be in.
+    fn is_place(&self) -> bool {
+        matches!(self, Self::Box { .. } | Self::Rod { .. } | Self::Tube { .. } | Self::Ball { .. })
+    }
+
     /// Its numbers in the order in which [`ClaimRegion::placed`] takes them. Half a diameter is written as a model would.
     pub(crate) fn numbers(&self) -> Vec<String> {
         let half = |d: &String| format!("({d}) / 2");
@@ -139,6 +183,14 @@ impl ClaimRegion {
             Self::Parts { gap, .. } => vec![gap.clone()],
             Self::Volume { least, most } => vec![least.clone(), most.clone()],
             Self::Surface { within, from, to } => [std::slice::from_ref(within), &from[..], &to[..]].concat(),
+            Self::Hinge { from, to, start, end, gap, .. } => [&from[..], &to[..], &[start.clone(), end.clone(), gap.clone()]].concat(),
+            Self::Slide { by: way, gap, .. } | Self::Way { toward: way, gap, .. } => [&way[..], &[gap.clone()]].concat(),
+            Self::Assembly { gap } => vec![gap.clone()],
+            Self::Reach { at, toward, diameter, length, holder } => {
+                [&at[..], &toward[..], &[diameter.clone(), length.clone(), holder.clone()]].concat()
+            }
+            Self::Walls { least, .. } => vec![least.clone()],
+            Self::Print { up, angle, .. } => [&up[..], &[angle.clone()]].concat(),
         }
     }
 
@@ -148,8 +200,9 @@ impl ClaimRegion {
             Self::Box { .. } => 6,
             Self::Rod { .. } => 7,
             Self::Tube { .. } => 8,
-            Self::Ball { .. } => 4,
-            Self::Parts { .. } => 1,
+            Self::Ball { .. } | Self::Slide { .. } | Self::Way { .. } | Self::Print { .. } => 4,
+            Self::Hinge { .. } | Self::Reach { .. } => 9,
+            Self::Parts { .. } | Self::Assembly { .. } | Self::Walls { .. } => 1,
             Self::Surface { from, to, .. } => if from.is_empty() && to.is_empty() { 1 } else { 7 },
             Self::Volume { .. } => 2,
         }
@@ -184,6 +237,7 @@ impl ClaimRegion {
             Self::Ball { .. } => Region::Ball { center: [n[0], n[1], n[2]], radius: n[3] },
             Self::Parts { .. } => return Err("The model is one formula, so it has no parts to keep apart".to_owned()),
             Self::Volume { .. } | Self::Surface { .. } => return Err(NOT_A_PAIR.to_owned()),
+            _ => return Err("How a model that is a formula moves or is made cannot be proved yet".to_owned()),
         })
     }
 }
@@ -229,11 +283,11 @@ fn unknown(text: &str) -> String {
 
 /// Whether a point is inside a closed surface, as far as it can be told.
 pub(crate) fn is_around(surface: &Surface, at: [f64; 3]) -> bool {
-    solid::read(&surface.verts, &surface.tris).is_ok_and(|mesh| between::is_inside(&mesh, solid::whole(at.map(|x| x * triangles::TICKS))))
+    solid::read(&surface.verts, &surface.tris).is_ok_and(|mesh| near::is_inside(&mesh, space::whole(at.map(|x| x * triangles::TICKS))))
 }
 
 /// The assistant's tool never makes such a claim.
-const NOT_A_PAIR: &str = "Two parts can only be apart, a volume can only be weighed, and only a surface can follow a formula";
+const NOT_A_PAIR: &str = "What is claimed does not go with where it is claimed";
 
 const NO_FORMULA: &str = "Only a model that is made from one formula can be compared with it";
 
@@ -283,13 +337,54 @@ pub(crate) fn name_solid(measured: &Measured, claims: &[Claim], number: impl Fn(
                 let [least, most] = solid::limits([numbers[0], numbers[1]])?;
                 Ok(solid::Read::Volume { least, most, is: mesh.volume6() })
             }
+            (region, ClaimKind::Moves) if region.is_motion() => sides(whole.clone()?, region).map(|sides| deed(region, &numbers, &sides)),
+            (region, ClaimKind::Made) if region.is_making() => sides(whole.clone()?, region).map(|sides| deed(region, &numbers, &sides)),
             (ClaimRegion::Surface { .. }, ClaimKind::Follows) => Err(NO_FORMULA.to_owned()),
-            (ClaimRegion::Parts { .. } | ClaimRegion::Volume { .. } | ClaimRegion::Surface { .. }, _)
-            | (_, ClaimKind::Apart | ClaimKind::Weighs | ClaimKind::Follows) => Err(NOT_A_PAIR.to_owned()),
-            (region, kind) => solid::read_by(mesh, kind, region, &numbers, stop),
+            (region, ClaimKind::Free | ClaimKind::Solid | ClaimKind::Within) if region.is_place() => solid::read_by(mesh, claim.kind, region, &numbers, stop),
+            _ => Err(NOT_A_PAIR.to_owned()),
         }
     };
     claims.iter().map(|claim| named(&read(claim))).collect()
+}
+
+/// The parts that a claim about what a model does or how it is made is about, each by its name where the answer tells it.
+fn sides(claimed: &Claimed, region: &ClaimRegion) -> Result<Vec<(String, Surface)>, String> {
+    let unnamed = |surface: Surface| (String::new(), surface);
+    let whole = || Surface { verts: claimed.mesh.verts.clone(), tris: claimed.mesh.tris.clone() };
+    Ok(match region {
+        ClaimRegion::Hinge { one, other, .. } | ClaimRegion::Slide { one, other, .. } => parts::two_parts(claimed, [one, other])?.map(unnamed).into(),
+        ClaimRegion::Way { part, .. } => parts::part_and_rest(claimed, part)?.map(unnamed).into(),
+        ClaimRegion::Assembly { .. } => parts::loose_parts(claimed),
+        ClaimRegion::Walls { part: Some(part), .. } | ClaimRegion::Print { part: Some(part), .. } => vec![unnamed(parts::one_part(claimed, part)?)],
+        _ => vec![unnamed(whole())],
+    })
+}
+
+/// All that such a claim reads, to the last bit: a slanted axis is turned upright before anything is rounded.
+fn deed(region: &ClaimRegion, numbers: &[f64], sides: &[(String, Surface)]) -> solid::Read {
+    let corners = |surface: &Surface| surface.tris.iter().map(|tri| tri.map(|corner| surface.verts[corner as usize].map(f64::to_bits))).collect();
+    solid::Read::Deed {
+        which: std::mem::discriminant(region),
+        numbers: numbers.iter().map(|x| x.to_bits()).collect(),
+        sides: sides.iter().map(|(name, surface)| (name.clone(), corners(surface))).collect(),
+    }
+}
+
+/// A claim about what a model does or how it is made.
+fn work(claimed: &Claimed, region: &ClaimRegion, n: &[f64], stop: &Stop, pieces: &mut usize) -> Result<(ClaimAnswer, String), String> {
+    let point = |start: usize| [n[start], n[start + 1], n[start + 2]];
+    let sides = sides(claimed, region)?;
+    let side = |at: usize| sides.get(at).map(|(_, surface)| surface).ok_or_else(|| NOT_A_PAIR.to_owned());
+    match region {
+        ClaimRegion::Hinge { .. } => doing::hinge(side(0)?, side(1)?, [point(0), point(3)], [n[6], n[7]], n[8], stop, pieces),
+        ClaimRegion::Slide { .. } => doing::slide(side(0)?, side(1)?, point(0), n[3], stop, pieces),
+        ClaimRegion::Way { .. } => doing::way_out(side(0)?, side(1)?, point(0), n[3], stop, pieces),
+        ClaimRegion::Assembly { .. } => doing::assembly(&sides, n[0], stop, pieces),
+        ClaimRegion::Reach { .. } => doing::reach(side(0)?, point(0), point(3), [n[6], n[7], n[8]], stop, pieces),
+        ClaimRegion::Walls { .. } => doing::walls(side(0)?, n[0], stop, pieces),
+        ClaimRegion::Print { .. } => doing::printed(side(0)?, point(0), n[3], stop, pieces),
+        _ => Err(NOT_A_PAIR.to_owned()),
+    }
 }
 
 /// Check claims about triangles, as they are. `number` says what one of a region's numbers comes to.
@@ -303,7 +398,7 @@ pub(crate) fn check_solid(
     let one = |claim: &Claim, pieces: &mut usize| {
         let mesh = mesh.as_ref().map_err(Clone::clone)?;
         let numbers = known_numbers(claim, &number)?;
-        match (&claim.region, claim.kind) {
+        let found = match (&claim.region, claim.kind) {
             (ClaimRegion::Parts { one, other, .. }, ClaimKind::Apart) => {
                 let [one, other] = parts::two_parts(whole.clone()?, [one, other])?;
                 between::decide(solid::read(&one.verts, &one.tris)?, solid::read(&other.verts, &other.tris)?, numbers[0], stop, pieces)
@@ -313,16 +408,18 @@ pub(crate) fn check_solid(
                 *pieces += mesh.faces.len();
                 solid::weigh(mesh, [numbers[0], numbers[1]])
             }
+            (region, ClaimKind::Moves) if region.is_motion() => return work(whole.clone()?, region, &numbers, stop, pieces),
+            (region, ClaimKind::Made) if region.is_making() => return work(whole.clone()?, region, &numbers, stop, pieces),
             (ClaimRegion::Surface { .. }, ClaimKind::Follows) => Err(NO_FORMULA.to_owned()),
-            (ClaimRegion::Parts { .. } | ClaimRegion::Volume { .. } | ClaimRegion::Surface { .. }, _)
-            | (_, ClaimKind::Apart | ClaimKind::Weighs | ClaimKind::Follows) => Err(NOT_A_PAIR.to_owned()),
-            (region, kind) => solid::decide(mesh, kind, region, &numbers, stop, pieces),
-        }
+            (region, ClaimKind::Free | ClaimKind::Solid | ClaimKind::Within) if region.is_place() => solid::decide(mesh, claim.kind, region, &numbers, stop, pieces),
+            _ => Err(NOT_A_PAIR.to_owned()),
+        };
+        Ok((answered(found), String::new()))
     };
     let checked = claims.iter().map(|claim| {
         let mut pieces = 0;
-        let answer = answered(one(claim, &mut pieces));
-        CheckedClaim { claim: claim.clone(), answer, sliders: Vec::new(), pieces: pieces as u64, numbers: Vec::new() }
+        let (answer, note) = one(claim, &mut pieces).unwrap_or_else(|reason| (ClaimAnswer::Open { reason }, String::new()));
+        CheckedClaim { claim: claim.clone(), answer, sliders: Vec::new(), pieces: pieces as u64, numbers: Vec::new(), note }
     });
     checked.collect()
 }
@@ -411,7 +508,7 @@ pub(crate) fn check(
             ClaimKind::Free => Kind::Free,
             ClaimKind::Solid => Kind::Solid,
             ClaimKind::Within => Kind::Within,
-            ClaimKind::Apart | ClaimKind::Weighs | ClaimKind::Follows => return (ClaimAnswer::Open { reason: NOT_A_PAIR.to_owned() }, 0),
+            ClaimKind::Apart | ClaimKind::Weighs | ClaimKind::Follows | ClaimKind::Moves | ClaimKind::Made => return (ClaimAnswer::Open { reason: NOT_A_PAIR.to_owned() }, 0),
         };
         if open.iter().any(|side| fit(side.lo.into(), side.hi.into()).is_none()) {
             return (ClaimAnswer::Open { reason: "A slider reaches too far to be checked".to_owned() }, 0);
@@ -456,6 +553,7 @@ pub(crate) fn check(
                 sliders: sliders.iter().map(|slider| slider.name.clone()).collect(),
                 pieces,
                 numbers: Vec::new(),
+                note: String::new(),
             }
         })
         .collect()

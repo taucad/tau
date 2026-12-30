@@ -7,7 +7,7 @@ use super::cells::{self, Cell, EVERYWHERE, Fault, Formula, Guide, Known, Leaf, M
 use super::form::{Form, Tape};
 use super::promise::{Model, SPACE};
 use super::search::Found;
-use super::solid::{V, along, cross, inner, less, plain, ray, unit, whole};
+use super::space::{V, along, cross, inner, less, plain, ray, unit, whole};
 use super::triangles::{Evidence, Mesh, P, TICKS, Zone};
 use crate::kernel::Stop;
 

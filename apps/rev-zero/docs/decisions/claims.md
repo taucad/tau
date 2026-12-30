@@ -142,6 +142,7 @@ The proofs hold for any numbers that follow a short list of laws about roots, si
 | A gap between two parts             | All triangles of both parts, where they stand, and the gap                                              |
 | Any claim about a `.field` model    | The whole formula in its steps, the region and the sliders. Not its text, its names or its remarks      |
 | Its volume, or that it is the shape | The same, and the grid that its triangles are made on                                                   |
+| What moves, or how it is made       | All triangles of the parts it is about, and the numbers. For putting together also the parts' names     |
 | One that cannot be checked          | The reason                                                                                              |
 
 The version of the core is in every name, so an answer never outlives the code that found it.

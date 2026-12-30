@@ -4,9 +4,11 @@ import Gap
 import FacesAsked
 import Match
 import Reads
+import Ways
+import Making
 /-!
-Answers the questions of a trace with the proved definitions, one line for each. `core/examples/promises.rs` writes the traces
-and compares its own answers with these.
+Answers the questions of a trace with the proved definitions, one line for each. `core/examples/promises.rs`, `triangles.rs` and
+`doings.rs` write the traces and compare their own answers with these.
 
 - `F <step> <arguments>`   the next formula: `ax i`, `c n d`, or a step of `F` with the numbers of earlier formulas
 - `R <formula> <lo> <hi> ...`   its bounds over a box: as it stands, and with equal parts cancelled for a bound from above and from below
@@ -39,10 +41,20 @@ and compares its own answers with these.
 - `follows <distance> <field> <six bounds> <box> <cells> <walk>`   whether that shows the mesh to follow the formula in the box
 - `fails <fault> <distance> <field> <six bounds> <point> <ray> <planes>`   whether the point shows that it does not
 
+- `H <gap> <axis> <middle> <last> <stops> <planes;...> <walk> <walk>`   whether that shows a hinge to be free up to the last stop
+- `L <gap> <step> <last> <stops> <planes;...> <walk> <walk>`   the same for a slide
+- `gone <gap> <place> <way on> <direction> <end> <width>`   whether a plane shows that the part is out for good
+- `bump <gap> <turn> <middle> <place> <spot> <spot>`   whether two places show the parts to collide in a pose
+- `thick <num,den> <least> <walls>`   whether that shows every wall to be thick enough
+- `thin <num,den> <least> <spot> <spot>`   whether two places show a wall to be too thin
+- `Q <up,bed,num,den> <steps>`   whether these steps show that a mesh prints without support
+- `Z <up,bed,num,den> <spot> <direction> <level> <middle,radius> <planes>`   whether that shows a place to hang in the air
+
 A zone is which axes are round, as in `110`, its two corners and its radius. `-` for no hole. `half` is the place of the ring's far
 point. A region is `box` and six formulas, `rod axis` and five, `tube axis` and six, or `ball` and four, joined with commas.
 Pairs are `a` with a direction, an end and a width, or `f` or `s` (the first or the second list is cut) with a place and two
-of the same. A walk is steps `s` with a triangle, a point and a ray, or `g` with a triangle. A spot is a triangle and three
+of the same. Walls are the same, or `t` for turned, or `o` for aside with a direction and an end. A stop is a cosine and a sine, or a
+count of steps. A step of a print is a triangle and three shares, seven of them for each triangle. A walk is steps `s` with a triangle, a point and a ray, or `g` with a triangle. A spot is a triangle and three
 shares. Cells are `c`, how much larger the box is whose triangles are kept, an axis and a place, and what is below and above it; or
 `l` and how much larger the room is; or `n`, the same, and four places near the cell: `i` with a part and a point, or `s` with
 a point and a ray, twice, and two points. A part is the number of a cell and `1` above its sheet, else `0`. A walk from part to
@@ -112,6 +124,21 @@ partial def pairsOf (w : List String) : Pairs × List String :=
   | "a" :: x :: y :: z :: k :: m :: r => (.apart ⟨n x, n y, n z⟩ (n k) (n m), r)
   | c :: i :: r => let (a, r) := pairsOf r; let (b, r) := pairsOf r; (if c == "f" then .first (n i).toNat a b else .second (n i).toNat a b, r)
   | _ => (.apart ⟨0, 0, 0⟩ 0 0, [])
+partial def wallsOf (w : List String) : Walls × List String :=
+  let n (s : String) : Int := s.toInt?.getD 0
+  match w with
+  | "a" :: x :: y :: z :: k :: m :: r => (.apart ⟨n x, n y, n z⟩ (n k) (n m), r)
+  | "o" :: x :: y :: z :: k :: r => (.aside ⟨n x, n y, n z⟩ (n k), r)
+  | "t" :: r => (.turned, r)
+  | c :: i :: r => let (a, r) := wallsOf r; let (b, r) := wallsOf r; (if c == "f" then .first (n i).toNat a b else .second (n i).toNat a b, r)
+  | _ => (.turned, [])
+def pointOf (s : String) : P := (pointsOf (ints s)).headD ⟨0, 0, 0⟩
+def twos : List Int → List (Int × Int) | a :: b :: r => (a, b) :: twos r | _ => []
+def planesOf (s : String) : List Pairs := if s == "-" then [] else (s.splitOn ";").map fun w => (pairsOf (w.splitOn ",")).1
+def squareOf (s : String) : Square := match ints s with | [a, b] => ⟨a, b⟩ | _ => ⟨0, 0⟩
+def printOf (s : String) : Print := match ints s with | [x, y, z, b, n, d] => ⟨⟨x, y, z⟩, b, n, d⟩ | _ => ⟨⟨0, 0, 0⟩, 0, 0, 0⟩
+def stepsOf : List Int → List Step | g :: x :: y :: z :: r => ⟨g.toNat, x, y, z⟩ :: stepsOf r | _ => []
+def sevens : List Step → List Steps | i :: ab :: bc :: ca :: a :: b :: c :: r => ⟨i, ab, bc, ca, a, b, c⟩ :: sevens r | _ => []
 partial def walkOf (w : List String) : List Walk :=
   let n (s : String) : Int := s.toInt?.getD 0
   match w with
@@ -122,8 +149,9 @@ def spotOf (s : String) : Spot := match ints s with | [f, s, t, u] => ⟨f.toNat
 def meshOf (line : String) : Mesh :=
   let w := line.splitOn " "
   ⟨(pointsOf (ints (w.getD 1 "-"))).toArray, facesOf (ints (w.getD 2 "-"))⟩
-def told (l : List Tri) : String :=
+def told (l : List Trio) : String :=
   if l.isEmpty then "-" else ",".intercalate <| l.flatMap fun t => [t.1, t.2.1, t.2.2].flatMap fun p => [p.x, p.y, p.z].map toString
+def int (s : String) : Int := s.toInt?.getD 0
 /-- `none` when the line is no question about triangles. -/
 def about (m o : Mesh) (line : String) : Option String :=
   match line.splitOn " " with
@@ -134,6 +162,21 @@ def about (m o : Mesh) (line : String) : Option String :=
     match pointsOf (ints w), pointsOf (ints e) with
     | w :: _, e :: _ => some (yes (sharedAt m o (d.toInt?.getD 0) w e))
     | _, _ => some "no"
+  | ["H", d, u, c, last, stops, planes, over, under] =>
+    let last := (twos (ints last)).headD (1, 0)
+    some (yes (hingeAt m o (int d) (pointOf u) (pointOf c) last (twos (ints stops)) (planesOf planes) (walkOf (over.splitOn ",")) (walkOf (under.splitOn ","))))
+  | ["L", d, w, last, stops, planes, over, under] =>
+    some (yes (slideAt m o (int d) (pointOf w) (int last) (ints stops) (planesOf planes) (walkOf (over.splitOn ",")) (walkOf (under.splitOn ","))))
+  | ["gone", d, at', on, n, k, w] => some (yes (goneAt m o (int d) (pointOf at') (pointOf on) (pointOf n) (int k) (int w)))
+  | ["bump", d, q, c, e, p, r] =>
+    let q : Quat Int := match ints q with | [a, b, c, d] => ⟨a, b, c, d⟩ | _ => ⟨0, 0, 0, 0⟩
+    some (yes (bumpAt m o (int d) q (pointOf c) (pointOf e) (spotOf p) (spotOf r)))
+  | ["thick", c, w, e] => some (yes (m.thickAt (squareOf c) (int w) (wallsOf (e.splitOn ",")).1))
+  | ["thin", c, w, p, q] => some (yes (m.thinAt (squareOf c) (int w) (spotOf p) (spotOf q)))
+  | ["Q", r, s] => some (yes ((printOf r).printsAt m (sevens (stepsOf (ints s)))))
+  | ["Z", r, p, n, k, z, planes] =>
+    let z : Zone := match ints z with | [x, y, z, r] => ⟨(true, true, true), ⟨x, y, z⟩, ⟨x, y, z⟩, r⟩ | _ => default
+    some (yes ((printOf r).hangsAt m (spotOf p) (pointOf n) (int k) z (pointsOf (ints planes))))
   | ["C"] => some (yes m.closed)
   | ["V", l, h] => some (toString (m.volume6 ⟨0, 0, 0⟩) ++ " " ++ yes (m.weighs (l.toInt?.getD 0) (h.toInt?.getD 0)))
   | ["N", d, p] =>

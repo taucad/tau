@@ -433,6 +433,8 @@ struct AgentBar: View {
                 HStack(spacing: 0) {
                     pill(ModelScope(app: app, project: app.document?.id, recipient: recipient).title, label: "Model", opens: .model)
                         .popover(isPresented: modelsAsCard) { models.environment(\.isCard, true).frame(width: CGFloat(modelCard.width), height: CGFloat(modelCard.height)) } // NATIVE
+                    // Where a new design begins. In a project it is settled, and waits in the menu (D576).
+                    if isMain, app.document == nil { pill(app.design.title, label: "Design for", opens: .design) }
                     // Automatic goes without saying.
                     if app.kernel != .auto { pill(app.kernel.title, label: "Kernel", opens: .kernel) }
                 }

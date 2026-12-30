@@ -1,5 +1,5 @@
 use crate::any_below;
-use crate::solids::{Corner, Side, Verdict, around, halves, inside, judge};
+use crate::solids::{CROSSED, Corner, Side, Verdict, around, crossed, halves, inside, judge, number};
 
 /// One look at the middle of a ball answers for every point of it: no other is further from it than the radius, and
 /// going some way never changes the distance to the shape by more than that way.
@@ -134,6 +134,74 @@ fn pieces_fill_what_is_inside() {
         _ => 7,
     };
     assert!(volume == expected);
+}
+
+/// Six times the volume of a tetrahedron, with a sign.
+fn six(corners: [[i8; 3]; 4]) -> i8 {
+    let way = |to: usize| -> [i8; 3] { std::array::from_fn(|axis| corners[to][axis] - corners[0][axis]) };
+    let (u, v, w) = (way(1), way(2), way(3));
+    u[0] * (v[1] * w[2] - v[2] * w[1]) - u[1] * (v[0] * w[2] - v[2] * w[0]) + u[2] * (v[0] * w[1] - v[1] * w[0])
+}
+
+/// The crossed pieces fill the box and do not overlap. Each holds a twenty-fourth of it, and only places that are furthest
+/// from the middle in one of six directions and second furthest in one of the four beside it. No two pieces have the same
+/// two directions, and a place has only one such pair but on the planes between pieces.
+#[kani::proof]
+#[kani::unwind(5)]
+fn crossed_pieces_fill_a_box() {
+    let piece = any_below(CROSSED);
+    // Seen from the middle.
+    let corners = crossed(piece).map(|spot| spot.map(|half| half as i8 - 1));
+    // A box is two halves long each way, so six times its volume is 48.
+    assert!(six(corners).abs() == 2);
+    let (axis, up) = (piece / 8, piece / 4 % 2 == 1);
+    let (beside, beside_up) = match piece % 4 {
+        0 => ((axis + 2) % 3, false),
+        1 => ((axis + 1) % 3, true),
+        2 => ((axis + 2) % 3, true),
+        _ => ((axis + 1) % 3, false),
+    };
+    // Each number of a piece gives other directions.
+    assert!(piece == 8 * axis + 4 * usize::from(up) + [[3, 1], [0, 2]][usize::from(beside == (axis + 2) % 3)][usize::from(beside_up)]);
+    for corner in corners {
+        let along = |axis: usize, up: bool| if up { corner[axis] } else { -corner[axis] };
+        assert!(along(axis, up) >= along(beside, beside_up));
+        assert!(along(beside, beside_up) >= corner[3 - axis - beside].abs());
+    }
+}
+
+/// Two boxes side by side cut the side between them into the same triangles.
+#[kani::proof]
+#[kani::unwind(5)]
+fn crossed_boxes_fit() {
+    let piece = any_below(CROSSED);
+    let axis = piece / 8;
+    let mut here = crossed(piece);
+    // The same side, seen from the box beyond it, is its other end.
+    let beyond = if piece / 4 % 2 == 0 { piece + 4 } else { piece - 4 };
+    let there = crossed(beyond);
+    for corner in 1..4 {
+        assert!(here[corner][axis] == 2 * (piece / 4 % 2) as u8);
+        here[corner][axis] = 2 - here[corner][axis];
+        assert!(here[corner] == there[corner]);
+    }
+}
+
+/// Every place has a number of its own, and the same one from every box that it belongs to.
+#[kani::proof]
+#[kani::unwind(5)]
+fn places_have_numbers_of_their_own() {
+    let count: [usize; 3] = std::array::from_fn(|_| 2 + any_below(4));
+    let any = || {
+        let low: [usize; 3] = std::array::from_fn(|axis| any_below(count[axis] - 1));
+        (low, crossed(any_below(CROSSED))[any_below(4)])
+    };
+    let place = |(low, spot): ([usize; 3], [u8; 3])| -> [usize; 3] { std::array::from_fn(|axis| 2 * low[axis] + usize::from(spot[axis])) };
+    let (one, other) = (any(), any());
+    let (here, there) = (place(one), place(other));
+    let is_same = here[0] == there[0] && here[1] == there[1] && here[2] == there[2];
+    assert!((number(count, one.0, one.1) == number(count, other.0, other.1)) == is_same);
+    assert!(number(count, one.0, one.1) < 5 * count[0] * count[1] * count[2]);
 }
 
 /// A place where the grid of a sheet can have a square: a grid of up to six boxes each way, and an edge inside it.

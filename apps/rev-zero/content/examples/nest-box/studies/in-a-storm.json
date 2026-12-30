@@ -1,0 +1,17 @@
+{
+  "study": 1,
+  "name": "A storm of 25 m/s on the front",
+  "kind": "flow",
+  "material": "air-20",
+  "loads": {
+    "storm": {
+      "what": "stream",
+      "amount": [0, 25, 0]
+    }
+  },
+  "expect": {
+    "drag": {
+      "below": 25
+    }
+  }
+}

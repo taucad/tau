@@ -192,3 +192,13 @@ fn damping_never_drives() {
     let time = damps_for(kani::any(), kani::any());
     assert!(time >= 0.0 && time.is_finite());
 }
+
+/// A solid never gives way later than its yield stress over its stiffness, nor at less than two thirds of that.
+#[kani::proof]
+fn a_solid_yields_in_time() {
+    let poisson: f64 = kani::any();
+    kani::assume((0.0..=0.49).contains(&poisson));
+    // The share alone, because it is multiplied with the strain once.
+    let share = yields_at(1.0, 1.0, poisson);
+    assert!((0.666..=1.0).contains(&share));
+}

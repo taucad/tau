@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Prepares what core/physics compiles against: MuJoCo as static libraries, without its windows, drawing and plugins.
-# It takes a few minutes the first time and is then kept in core/physics/native.
+# It takes a few minutes the first time, and after a change here or in core/physics/mujoco. It is kept in core/physics/native.
 #
 # Usage: scripts/build-physics.sh <linux|device|simulator|mac>
 set -euo pipefail
@@ -26,11 +26,13 @@ if [[ "$target" != linux ]]; then
     -DCMAKE_MACOSX_BUNDLE=OFF -DMUJOCO_ENABLE_AVX=OFF -DMUJOCO_ENABLE_AVX_INTRINSICS=OFF)
   [[ "$target" == mac ]] || apple+=(-DCMAKE_SYSTEM_NAME=iOS)
 fi
-[[ -d "$out/lib" ]] && exit 0
+# Whatever this script or a patch changes needs another build.
+made="$(cat "../../scripts/build-physics.sh" mujoco/*.patch | openssl dgst -sha256 -r | cut -d' ' -f1)"
+[[ -d "$out/lib" && "$(cat "$out/made" 2>/dev/null)" == "$made" ]] && exit 0
 mkdir -p "$work"
 [[ -d "$work/source" ]] || git clone --quiet --depth 1 --branch "$version" https://github.com/google-deepmind/mujoco.git "$work/source"
 [[ "$(git -C "$work/source" rev-parse HEAD)" == "$commit" ]]
-git -C "$work/source" checkout --quiet -- . && git -C "$work/source" apply "$PWD/mujoco/static.patch"
+git -C "$work/source" checkout --quiet -- . && git -C "$work/source" apply "$PWD/mujoco/static.patch" "$PWD/mujoco/yield.patch"
 
 rm -rf "$out"
 mkdir -p "$out"
@@ -46,5 +48,6 @@ mkdir -p "$out/ready"
 find "$out/objects" -name '*.a' -exec cp {} "$out/ready/" \;
 cp -R "$work/source/include" "$out/include"
 rm -rf "$out/objects"
-# Last, because its presence says that all went well.
 mv "$out/ready" "$out/lib"
+# Last, because its presence says that all went well.
+echo "$made" > "$out/made"

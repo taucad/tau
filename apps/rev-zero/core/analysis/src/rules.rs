@@ -54,6 +54,41 @@ pub const fn part(slot: usize) -> u32 {
     part
 }
 
+/// The pairs of corners that lie side by side.
+pub const EDGES: [[usize; 2]; 12] =
+    [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
+
+/// Which box of `size` cubes a node is in.
+pub fn boxed(at: [u32; 3], size: u32) -> [u32; 3] {
+    at.map(|v| v / size)
+}
+
+/// The next size to try for a box.
+pub fn larger(size: u32) -> u32 {
+    size.saturating_add(size / 4 + 1)
+}
+
+/// How far a place goes along `axis` for a small turn round x, y and z.
+pub fn turned<T: Copy + Default + std::ops::Neg<Output = T>>(at: [T; 3], axis: usize) -> [T; 3] {
+    let mut turned = [T::default(); 3];
+    // Turning about x moves y by -z and z by y, and so on round.
+    turned[(axis + 1) % 3] = at[(axis + 2) % 3];
+    turned[(axis + 2) % 3] = -at[(axis + 1) % 3];
+    turned
+}
+
+/// The values at the corners of a cube, `N / D` of them for each axis, counted from those at its first corner.
+pub fn from_first<T: Copy + std::ops::Sub<Output = T>, const D: usize, const N: usize>(values: &[T; N]) -> [T; N] {
+    std::array::from_fn(|q| values[q] - values[q % D])
+}
+
+/// Puts at the first corner of a cube what the others need to hold it in place, whatever was there.
+pub fn balance<T: Copy + Default + std::ops::Sub<Output = T>, const D: usize, const N: usize>(pushes: &mut [T; N]) {
+    for axis in 0..D {
+        pushes[axis] = (1..N / D).fold(T::default(), |all, c| all - pushes[c * D + axis]);
+    }
+}
+
 /// How often a round of corrections may leave more than half of what was left before it.
 pub const PATIENCE: u32 = 3;
 
@@ -92,4 +127,31 @@ pub fn next(now: Standing) -> Next {
     }
     let slow = if now.left <= 0.5 * now.before { now.slow } else { now.slow.saturating_add(1) };
     if slow > PATIENCE { Next::NotSettled } else { Next::Round(slow) }
+}
+
+/// How often all shapes of a search for modes are made better together before it is given up.
+pub const LONGEST_HUNT: u32 = 60;
+
+/// Where a search for the lowest modes stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Hunt {
+    pub wanted: u32,
+    /// How many of the lowest are good, up to the first one that is not.
+    pub good: u32,
+    /// How often they were made better.
+    pub rounds: u32,
+    pub stop: bool,
+}
+
+/// Whether to go on. The lowest modes come out only all together, so that none is missing between two others.
+pub fn hunt(now: Hunt) -> Next {
+    if now.stop {
+        Next::Stopped
+    } else if now.good >= now.wanted {
+        Next::Done
+    } else if now.rounds >= LONGEST_HUNT {
+        Next::NotSettled
+    } else {
+        Next::Round(now.rounds)
+    }
 }

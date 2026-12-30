@@ -59,6 +59,9 @@ fn every_other_name_has_a_row() {
     for (_, id, _) in usd::ALSO {
         assert!(material(id).is_some());
     }
+    for (_, id) in workshop::NAMES {
+        assert!(material(id).is_some());
+    }
 }
 
 /// The same for a fluid: its name leads to it or to none, and each can flow, warm up and carry heat.

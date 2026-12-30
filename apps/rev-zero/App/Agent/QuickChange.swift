@@ -2,7 +2,6 @@ import Decider
 import Foundation
 import os
 import RevZeroCore
-import UIKit
 
 /// Reads a request on the device and says which values it changes, when that is all it asks for. No language model, no
 /// network and no account are needed, and it takes a fraction of a second.
@@ -53,7 +52,7 @@ enum QuickChange {
     }
 
     /// iOS ends an app that uses the graphics processor from the background.
-    static var isPossible: Bool { UIApplication.shared.applicationState == .active }
+    static var isPossible: Bool { Host.isActive }
 
     private nonisolated static func answers(to request: AdjustRequest) async throws -> [AdjustAnswer] {
         let targets = request.targets.enumerated().map { Option(String($0), $1.meaning) } + [Option("nothing", adjustNothing())]

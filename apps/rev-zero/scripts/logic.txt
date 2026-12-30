@@ -27,7 +27,9 @@ App/Git/GitHubVersion.swift
 App/Git/Links.swift
 App/Git/SigningDevices.swift
 App/Git/VersionKeeper.swift
+App/Measure/Report.swift
 App/Measure/Tally.swift
+App/Model/DebugZip.swift
 App/Model/Example.swift
 App/Model/Excerpt.swift
 App/Model/FeatureFlag.swift

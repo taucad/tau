@@ -11,6 +11,9 @@ enum DemoTeam {
     /// The sessions whose models never answer, so that they can be photographed at work. The coordinator has no title.
     private static var held: Set<String> = []
 
+    /// Agents that answer nothing more while they have this many answers left.
+    private static var gates: [String: Int] = [:]
+
     /// Whether the assistant was refused a tool that its role lacks, and measured the model itself.
     private static var wasRefused = false
     private static var hasMeasured = false
@@ -23,12 +26,17 @@ enum DemoTeam {
         if member.id == 0, results.contains(where: { $0["text"]?.string?.contains(" mm") == true }) { hasMeasured = true }
         let told = member.messages.flatMap { $0["content"]?.array ?? [] }.compactMap { $0["text"]?.string }
         if member.title == "Lid", let words = told.last(where: { $0.hasPrefix("<your_earlier_work>") }) { recalled = words }
+        if unpaid.contains(member.title) { throw GatewayError.status(402, nil) }
         // It is seen after its first step.
         if held.contains(member.title), member.title.isEmpty ? script[""]?.count == 1 : member.messages.count > 1 { try await Task.sleep(for: .seconds(3_600)) }
+        while let gate = gates[member.title], script[member.title]?.count == gate { try await Task.sleep(for: .milliseconds(50)) }
         guard let replies = script[member.title], let next = replies.first else { return nil }
         if replies.count > 1 { script[member.title]?.removeFirst() }
         return next
     }
+
+    /// Those whose next answer nobody can pay for.
+    private static var unpaid: Set<String> = []
 
     static func run(in app: AppModel) async throws {
         try await app.create(named: "Stand")
@@ -146,6 +154,134 @@ enum DemoTeam {
         print("team: sent now: \((app.document?.project.chat ?? []).dropFirst(before).map { "\($0.role.rawValue): \($0.text)" }.joined(separator: " / "))") // lint: allow read by CI
         try await settleQuestions(with: lid, of: team, in: app)
         print("demo ready: team") // lint: allow read by CI
+    }
+
+    /// Two agents change the same line, each in its own idea, while the main model is on the screen and stays as it is.
+    static func workInIdeas(in app: AppModel) async throws {
+        try await app.create(named: "Stand")
+        app.team = .threaded
+        app.document?.write(Demo.plate)
+        await app.document?.settled()
+        guard let document = app.document else { return }
+        let main = document.view
+        func begin(_ idea: String, _ thread: String, _ words: String, _ height: String) async throws -> String {
+            await document.show(main)
+            await document.startIdea(named: idea, from: nil)
+            let view = document.view
+            let change: JSONValue = ["edits": [["file": .string(Project.defaultEntry), "find": "60, 6]", "replace": .string("60, \(height)]")]]]
+            script[thread] = [says(ToolCall(id: "measure", name: "measure_model", input: [:])), Demo.call("edit_model", change), says("It is \(height) mm thick now.")]
+            gates[thread] = 2
+            script[""] = [says(start(.thread, thread), wait), says("“\(thread)” is at it."), says("It is done.")]
+            app.agent.send(words)
+            try await become { !app.agent.isWorking && script[thread]?.count == 2 }
+            return view
+        }
+        let thick = try await begin("Thick", "Heavy foot", "Try a thicker plate", "10")
+        let thin = try await begin("Thin", "Light foot", "Try a thinner plate too", "3")
+        await document.show(main)
+        func height(_ view: String) -> String { ["3", "6", "10"].first { document.openPage(in: view)?.now.source.contains("60, \($0)]") == true } ?? "none" }
+        // They make their changes now, with neither idea on the screen, and are seen before their last words.
+        gates = ["Heavy foot": 1, "Light foot": 1]
+        try await become { height(thick) == "10" && height(thin) == "3" && script.values.filter { $0.count == 1 }.count >= 2 }
+        await document.settled()
+        let shown = ["3", "6", "10"].first { document.source.contains("60, \($0)]") } ?? "none"
+        let workers = [thick, thin].map { app.agent.workers(in: $0).joined(separator: " and ") }.joined(separator: ", ")
+        print("ideas: thick: \(height(thick)), thin: \(height(thin)), on the screen: \(document.idea ?? "Main") with \(shown), at work: \(workers), problem: \(app.agent.problem ?? "none")") // lint: allow read by CI
+        // What was said in an idea shows that idea again, as it was before the work.
+        if let asked = document.project.chat.first(where: { $0.text == "Try a thicker plate" }) { await document.look(like: asked) }
+        await document.settled()
+        print("ideas: at that message: \(document.idea ?? "Main") with \(document.source.contains("60, 6]") ? "6" : "another"), a look: \(document.isLook)") // lint: allow read by CI
+        await document.look(at: nil)
+        await document.show(main)
+        _ = await app.go(to: .history)
+        try await Task.sleep(for: .seconds(1))
+        await Ruler.report()
+        print("demo ready: ideas-at-work") // lint: allow read by CI
+    }
+
+    /// Two threads that each make their own version of one model at the same time, while the main one stays as it is. Then the
+    /// assistant takes one of them, and its thread goes on in a new one.
+    static func makeVariants(_ view: String, in app: AppModel) async throws {
+        try await app.create(named: "Stand")
+        app.team = .threaded
+        app.document?.write(Demo.plate)
+        await app.document?.settled()
+        guard let document = app.document else { return }
+        let names = ["Thick foot", "Thin foot"]
+        func change(from old: String, to new: String) -> Reply {
+            Demo.call("edit_model", ["edits": [["file": .string(Project.defaultEntry), "find": .string("60, \(old)]"), "replace": .string("60, \(new)]")]]])
+        }
+        script = [
+            "": [says(start(.thread, names[0], isOwn: true), start(.thread, names[1], isOwn: true), wait), says("There are two now, a thick one that stays put and a thin one that prints fast.")],
+            names[0]: [change(from: "6", to: "10"), says("It is 10 mm thick now.")], names[1]: [change(from: "6", to: "3"), says("It is 3 mm thick now.")],
+        ]
+        // They have made their change and not said so yet.
+        gates = [names[0]: 1, names[1]: 1]
+        func height(_ view: String?) -> String { ["3", "6", "8", "10"].first { document.openPage(in: view)?.now.source.contains("60, \($0)]") == true } ?? "none" }
+        func session(_ name: String) -> TeamMember? { app.agent.team?.members.first { $0.title == name } }
+        func ideas() async -> String {
+            var said: [String] = []
+            for idea in await document.past().views {
+                _ = await document.page(in: idea.view)
+                said.append("\(idea.name ?? "Main") \(idea.end == nil ? height(idea.view) : idea.end == .givenUp ? "put away" : "used")")
+            }
+            return said.sorted().joined(separator: ", ")
+        }
+        app.agent.send("Show me two ways to make the foot")
+        try await become { names.allSatisfy { height(session($0)?.variant?.view) != "none" } }
+        func atWork() -> [String] { names.filter { name in session(name)?.variant?.view.map { app.agent.workers(in: $0) == [name] } == true } }
+        try await become { atWork() == names }
+        print("variants: at once: \(await ideas()), at work: \(atWork().joined(separator: ", ")), problem: \(app.agent.problem ?? "none")") // lint: allow read by CI
+        if view != "variants-at-work" {
+            gates = [:]
+            try await become { !app.agent.isWorking && app.agent.team?.isIdle == true }
+        }
+        if view == "variants-chosen" {
+            let choice = ToolCall(id: "choose", name: "choose_variant", input: ["agent": .string(names[0])])
+            script[""] = [says(choice), says("The thick one is your model now. The thin one is still there.")]
+            try await play("Take the thick one", in: app)
+            await document.settled()
+            print("variants: chosen: \(await ideas()), answer: \(last(in: app))") // lint: allow read by CI
+            script = ["": [says("It belongs there.")], names[0]: [change(from: "10", to: "8"), says("It is 8 mm thick in a variant of its own.")]]
+            if let thick = session(names[0]) { app.agent.team?.say("Try 8 mm too", to: thick.id) }
+            try await become { session(names[0])?.chat.last?.text == "It is 8 mm thick in a variant of its own." && app.agent.team?.isIdle == true }
+            print("variants: went on: \(await ideas())") // lint: allow read by CI
+            try await turnOffVariants(of: document, in: app)
+            print("variants: while off: \(await ideas())") // lint: allow read by CI
+        }
+        _ = await app.go(to: .compare)
+        try await Task.sleep(for: .seconds(3))
+        await Ruler.report()
+        print("demo ready: \(view)") // lint: allow read by CI
+    }
+
+    /// The project goes by the settings until it has its own choice (D267), and nothing new is started while they are off.
+    private static func turnOffVariants(of document: ModelDocument, in app: AppModel) async throws {
+        let usual = app.usualVariants
+        defer { app.usualVariants = usual }
+        func offers() -> Bool {
+            let tools = TeamTool.definitions(of: .coordinator, in: AgentTopology.threaded.rules, variants: app.makesVariants(in: document)) + [AgentTool.history.definition(variants: app.makesVariants(in: document))]
+            let isOffered = ["own_variant", "start_idea"].map { word in tools.contains { $0.text.contains(word) } }
+            return isOffered == [true, true]
+        }
+        func choose(_ choice: Bool?) async -> Bool {
+            await app.note(document.id) { $0.variants = choice }
+            return offers()
+        }
+        var said: [Bool] = []
+        for choice in [Bool?.none, true, false] {
+            for isOn in [true, false] {
+                app.usualVariants = isOn
+                said.append(await choose(choice))
+            }
+        }
+        print("variants: offered as in the settings, on, off: \(said.map { $0 ? "yes" : "no" }.joined(separator: " "))") // lint: allow read by CI
+        script = ["": [says(start(.thread, "Round foot", isOwn: true)), says("Variants are off here.")]]
+        try await play("Try a round foot as well", in: app)
+        var work = TurnWork(base: 0)
+        let result = await app.run(ToolCall(id: "off", name: AgentTool.history.rawValue, input: ["do": "start_idea", "name": "Oval foot"]), work: &work, in: app.agent)
+        print("variants: off: threads \(app.agent.team?.members.count { $0.role == .thread } ?? 0), an idea was refused: \(result.failed)") // lint: allow read by CI
+        _ = await choose(nil)
     }
 
     private static func ask(_ question: String, _ kind: QuestionKind, why: String? = nil, _ choices: [JSONValue] = []) -> ToolCall {
@@ -347,7 +483,7 @@ enum DemoTeam {
         }
         app.panel = .conversation
         try await Task.sleep(for: .seconds(1))
-        Ruler.report()
+        await Ruler.report()
         print("demo ready: \(view)") // lint: allow read by CI
     }
 
@@ -420,7 +556,7 @@ enum DemoTeam {
         default: break
         }
         try await Task.sleep(for: .seconds(1))
-        Ruler.report()
+        await Ruler.report()
         print("demo ready: \(view)") // lint: allow read by CI
     }
 
@@ -501,6 +637,26 @@ enum DemoTeam {
             // What a tap on the bar does.
             if view != "threads-left" { app.showReply() }
             if view == "threads-left-open" { app.agent.team?.members.first { $0.title == "Clasp" }.map(app.open) }
+        case "threads-no-credit", "threads-no-credit-open":
+            func runOut() async throws {
+                unpaid = [""]
+                app.agent.send("Make the lid lower")
+                while app.agent.isWorking { try await Task.sleep(for: .milliseconds(50)) }
+            }
+            try await runOut()
+            print("credit: \(app.agent.problem ?? "no problem"), first \(app.agent.trouble.map { "\(remedy(trouble: $0))" } ?? "nothing")") // lint: allow read by CI
+            // Put away over the model, it can still go on from the conversation.
+            app.panel = nil
+            app.agent.putAway()
+            print("credit: put away, waits to go on: \(app.agent.waitsToGoOn)") // lint: allow read by CI
+            unpaid = []
+            app.agent.goOn()
+            while app.agent.isWorking { try await Task.sleep(for: .milliseconds(50)) }
+            print("credit: resumed, at work: \(team.isMoving), \(app.agent.problem ?? "no problem")") // lint: allow read by CI
+            try await runOut()
+            app.agent.putAway()
+            app.showReply()
+            if view == "threads-no-credit-open" { open("Clasp") }
         case "threads-list": app.showSessions()
         case "threads-held", "threads-held-main":
             app.showSessions()
@@ -556,7 +712,7 @@ enum DemoTeam {
         default: break
         }
         try await Task.sleep(for: .seconds(1))
-        Ruler.report()
+        await Ruler.report()
         print("demo ready: \(view)") // lint: allow read by CI
     }
 
@@ -587,8 +743,8 @@ enum DemoTeam {
 
     private static let wait = ToolCall(id: "wait", name: "wait", input: [:])
 
-    private static func start(_ role: AgentRole, _ title: String, _ task: String = "Change your part.", forward: Int = 0) -> ToolCall {
-        ToolCall(id: "start_\(title)", name: "start_agent", input: ["role": .string(role.name), "title": .string(title), "task": .string(task), "forward": .number(Double(forward))])
+    private static func start(_ role: AgentRole, _ title: String, _ task: String = "Change your part.", forward: Int = 0, isOwn: Bool = false) -> ToolCall {
+        ToolCall(id: "start_\(title)", name: "start_agent", input: ["role": .string(role.name), "title": .string(title), "task": .string(task), "forward": .number(Double(forward)), "own_variant": .bool(isOwn)])
     }
 
     private static func play(_ words: String, in app: AppModel) async throws {

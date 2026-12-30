@@ -8,7 +8,7 @@ use crate::world::{BodyPoint, Muscle, Pull, PullOn, Route, Guide, GuideKind, Str
 type Read<T> = Result<Result<T, String>, EngineError>;
 
 /// A list of numbers, or one of them on its own.
-fn numbers(prim: &Prim, name: &str) -> Result<Vec<f64>, EngineError> {
+pub(super) fn numbers(prim: &Prim, name: &str) -> Result<Vec<f64>, EngineError> {
     Ok(match value(prim, name)? {
         Some(Value::DoubleVec(values)) => values.to_vec(),
         Some(Value::FloatVec(values)) => values.iter().map(|value| f64::from(*value)).collect(),
@@ -26,7 +26,7 @@ fn indices(prim: &Prim, name: &str) -> Result<Option<Vec<Option<usize>>>, Engine
     })
 }
 
-fn word(prim: &Prim, name: &str) -> Result<Option<String>, EngineError> {
+pub(super) fn word(prim: &Prim, name: &str) -> Result<Option<String>, EngineError> {
     Ok(match value(prim, name)? {
         Some(Value::Token(word)) => Some(word.as_str().to_owned()),
         _ => None,

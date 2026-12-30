@@ -15,17 +15,19 @@ use crate::field::Fields;
 use crate::inspect::{self, Expectation, Inspection};
 use crate::kernel::{self, Input, Kernel, Plan, Recipe, ShapeKey, Stop};
 use crate::listing::{self, ListedPart, Look};
+use crate::materials::Material;
 use crate::matrix::Matrix;
 use crate::mesh::PartMesh;
 use crate::openrscad::OpenRscad;
 use crate::outline::{OutlineNode, outline};
 use crate::parts::DisplayMode;
-use crate::protocol::{SaveEffect, SaveEvent, SaveState, save_step};
+use crate::protocol::{Design, SaveEffect, SaveEvent, SaveState, save_step};
 use crate::reads::{Files, Planner, ProjectFiles, ReadSet, Recorder};
 use crate::saved::{Saved, build_key};
 use crate::source::{self, Parameter, ParameterOverride};
 use crate::store::{Kind, Store};
 use crate::usd::{self, Usd};
+use crate::weigh::{self, Weighing};
 
 /// Placed parts before a model is refused, so a runaway loop cannot fill the draw list.
 pub(crate) const MAXIMUM_PARTS: usize = 20_000;
@@ -69,8 +71,8 @@ pub struct Instance {
     pub color: Option<Vec<f32>>,
     pub finish: Finish,
     pub mode: DisplayMode,
-    /// Whether it is of a thing that stands beside the project's own model.
-    pub is_beside: bool,
+    /// The thing it is of, as [`crate::SceneItem::item`] names it. `None` for the project's own model.
+    pub beside: Option<String>,
     /// Byte range of the statement that made the part.
     pub source_start: Option<u32>,
     pub source_end: Option<u32>,
@@ -127,6 +129,11 @@ pub struct Handle {
 impl Finish {
     /// Satin plastic, for whatever says nothing about its material.
     pub(crate) const PLAIN: Self = Self { metalness: 0.0, roughness: 0.5, texture: None };
+
+    /// That of a material, or the usual one. A grain needs a picture, which only an assembly brings along.
+    pub(crate) fn of(row: Option<&Material>) -> Self {
+        row.map_or(Self::PLAIN, |row| Self { metalness: row.look.metalness, roughness: row.look.roughness, texture: None })
+    }
 }
 
 /// A finished build. Meshes are fetched separately, by key, so an unchanged part
@@ -403,7 +410,7 @@ impl State {
                     color: color.map(Vec::from),
                     finish: part.finish,
                     mode,
-                    is_beside: false,
+                    beside: None,
                     source_start: part.span.map(|s| s.0),
                     source_end: part.span.map(|s| s.1),
                 });
@@ -678,12 +685,14 @@ impl Engine {
     }
 
     /// Measure the model as it would be exported and report what looks wrong. Never part of a
-    /// build: it fuses every part, which dragging a slider must not wait for.
+    /// build: it fuses every part, which dragging a slider must not wait for. With a `design` it also says what would
+    /// go wrong when the model is made that way.
     pub fn inspect(
         &self,
         source: String,
         overrides: Vec<ParameterOverride>,
         expected: Option<Expectation>,
+        design: Option<Design>,
     ) -> Result<Inspection, EngineError> {
         let project = self.snapshot(&source);
         on_deep_stack(|| {
@@ -694,7 +703,22 @@ impl Engine {
             let measured =
                 self.planner.kernel(&project.entry)?.measure(&input, inspect::MAXIMUM_TRIANGLES, &self.stop);
             self.planner.trim(self.cache_bytes.saturating_sub(self.lock().trim()));
-            Ok(inspect::inspect(measured?, expected.as_ref()))
+            Ok(inspect::inspect(measured?, expected.as_ref(), design))
+        })
+    }
+
+    /// What each part weighs, and all of them. Like [`Engine::inspect`], never part of a build. It fails when
+    /// some of the model could not be made, since a part that is wrong on screen has no weight worth telling.
+    pub fn weigh(&self, source: String, overrides: Vec<ParameterOverride>) -> Result<Weighing, EngineError> {
+        let project = self.snapshot(&source);
+        on_deep_stack(|| {
+            let files: Arc<dyn Files> = Arc::new(project.files);
+            let planned = self.planner.plan(&project.entry, &overrides, &files, &self.stop)?;
+            let weighing = weigh::weigh(&planned.plan, self.store.as_ref(), &self.stop);
+            // As after a build, or every place that a slider rested at would leave a plan behind.
+            self.planner.end_build();
+            self.planner.trim(self.cache_bytes.saturating_sub(self.lock().trim()));
+            weighing
         })
     }
 

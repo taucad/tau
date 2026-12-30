@@ -57,6 +57,8 @@ struct ProjectSettings: View {
                 .closes { dismiss() }
             }
         }
+        // For the pages that open from it, too.
+        .environment(\.isCard, ThisDevice.isMac)
         .task(id: Reading(isWanted: tab == .usage, isSignedIn: app.account.isSignedIn)) {
             if tab == .usage { await reader.read(of: id, in: app) }
         }
@@ -122,6 +124,11 @@ private struct ProjectGeneral: View {
     var body: some View {
         if let source = project.source { GitHubSection(project: project, source: source) }
         if project.source == nil, project.cloudAccount != nil { LinkSection(project: project) }
+        Section {
+            NavigationLink("Reports") { ReportsPage(project: project.id) }
+        } footer: {
+            Text("Findings that the assistant wrote down here, with pictures, a PDF and files for a shop.")
+        }
         Section("Name") {
             TextField("Name", text: $name)
                 .focused($isNaming)
@@ -302,6 +309,15 @@ private struct ProjectSetup: View {
             }
         } footer: {
             Text("\((project.team ?? app.usualTeam).detail).")
+        }
+        Section {
+            Picker("Variants", selection: Binding(get: { project.variants }, set: { on in Task { await app.note(project.id) { $0.variants = on } } })) {
+                Text("As in the settings (\(app.usualVariants ? "On" : "Off"))").tag(Bool?.none)
+                Text("On").tag(Bool?.some(true))
+                Text("Off").tag(Bool?.some(false))
+            }
+        } footer: {
+            Text(variantsDetail(project.variants ?? app.usualVariants))
         }
         Section {
             ForEach(context) { item in

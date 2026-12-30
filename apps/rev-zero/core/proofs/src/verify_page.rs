@@ -104,3 +104,16 @@ fn the_short_list_hides_nothing_open() {
     let state = any_state();
     assert!(needs_a_look(state) || matches!(test_sign(state, true), CheckSign::Passes | CheckSign::SetAside));
 }
+
+/// A study without a limit never has the sign of a result, and has none only when it is answered for the model on the screen.
+/// What can be done with it is what can be done with a test, without setting it aside.
+#[kani::proof]
+fn an_answer_is_never_a_verdict() {
+    let (state, has_field, is_running, is_current): (TestState, bool, bool, bool) = (any_state(), kani::any(), kani::any(), kani::any());
+    let sign = question_sign(state, is_current);
+    let has_answer = matches!(state, TestState::Passed | TestState::Failed | TestState::Unclear);
+    assert!(!matches!(sign, Some(CheckSign::Passes | CheckSign::SoFar | CheckSign::Fails | CheckSign::Unclear)));
+    assert!(sign.is_none() == (is_current && has_answer));
+    let (question, test) = (question_doings(state, has_field, is_running, is_current), test_doings(state, has_field, is_running, is_current));
+    assert!(!question.set_aside && TestDoings { set_aside: test.set_aside, ..question } == test);
+}

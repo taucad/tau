@@ -20,6 +20,10 @@ struct ChecksPage: View {
                         header(group)
                     }
                 }
+                // They have nothing to pass, so the short list has no room for them.
+                if !isShort, !desk.questions.isEmpty {
+                    Section("Answers") { ForEach(desk.questions, id: \.test.id) { TestRow(desk: desk, test: $0) } }
+                }
                 if desk.opened?.names != nil {
                     Button("Show all checks", systemImage: "list.bullet") { withAnimation(Theme.quick) { desk.showAll() } }.frame(minHeight: Theme.target)
                 }
@@ -51,7 +55,7 @@ struct ChecksPage: View {
         #endif
     }
 
-    private var isEmpty: Bool { desk.answer?.list.parts.isEmpty == true }
+    private var isEmpty: Bool { desk.answer.map { $0.list.parts.isEmpty && $0.list.questions.isEmpty } == true }
 
     /// One part, or all of them.
     private var chosen: [ChecksDesk.Group] {
@@ -70,7 +74,7 @@ struct ChecksPage: View {
 
     private var count: TestCount { ChecksDesk.count(chosen.flatMap(\.tests), bare: chosen.reduce(0) { $0 + $1.bare }) }
     /// A check that several parts have runs once.
-    private var due: [String] { Set(chosen.flatMap(\.tests).filter { desk.doings(of: $0).run != nil }.map(\.test.id)).sorted() }
+    private var due: [String] { Set((chosen.flatMap(\.tests) + desk.questions).filter { desk.doings(of: $0).run != nil }.map(\.test.id)).sorted() }
 
     @ViewBuilder private var summary: some View {
         Section {
@@ -113,7 +117,7 @@ private struct TestRow: View {
     var body: some View {
         NavigationLink(value: ChecksDesk.Step.test(test.test.id)) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                CheckMarkSign(sign: testSign(state: test.state, isCurrent: desk.isCurrent)).frame(width: signWidth)
+                CheckMarkSign(sign: desk.sign(of: test, isCurrent: desk.isCurrent)).frame(width: signWidth)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(test.test.title).styled(.name)
                     Text(sentence).styled(.detail)
@@ -133,8 +137,8 @@ private struct TestRow: View {
 
     /// A result that no longer stands is said as one.
     private var sentence: String {
-        let state = testSign(state: test.state, isCurrent: true)
-        guard let result = test.result, state != .setAside else { return state.words }
+        let state = desk.sign(of: test, isCurrent: true)
+        guard let result = test.result, state != .setAside else { return state?.words ?? "Answered" }
         return state == .outdated ? "Out of date. Before the change: \(result.words)" : result.words
     }
 }
@@ -165,13 +169,13 @@ private struct TestPage: View {
     var body: some View {
         // It is looked up, so that the page follows a run.
         if let test = desk.test(id) {
-            let sign = testSign(state: test.state, isCurrent: desk.isCurrent)
+            let sign = desk.sign(of: test, isCurrent: desk.isCurrent)
             Form { // NATIVE
                 Section {
                     HStack(spacing: Theme.gap) {
                         CheckMarkSign(sign: sign, role: .heading).accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(sign.words).styled(.heading)
+                            Text(sign?.words ?? "Answer").styled(.heading)
                             if let result = test.result { Text(result.words).styled(.words, sign == .outdated ? .back : .usual) }
                         }
                         Spacer(minLength: 0)
@@ -202,12 +206,13 @@ private struct TestPage: View {
         }
     }
 
-    private func note(_ sign: CheckSign) -> String? {
+    private func note(_ sign: CheckSign?) -> String? {
         switch sign {
+        case nil: "It has no limit, so there is nothing to pass and no count has it. Say how much is allowed to make it a check."
         case .outdated: "Something that this check reads has changed since. Run it again to know how the model does now."
         case .unclear: "The limit lies within how far off the number can be, or nobody knows how far off it is. Running it again would say the same."
         case .setAside: "You left this check out, so the part is not called complete."
-        case .beyond: "Rev0 has no way to check this yet. Ask somebody who can before you make the part."
+        case .beyond: "Rev0 cannot tell this from the model. Ask somebody who can before you make the part."
         default: nil
         }
     }

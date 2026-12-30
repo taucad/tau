@@ -41,6 +41,12 @@ pub fn design_suits(design: Design, made: Making) -> bool {
     !matches!(design, Design::SheetMetal | Design::Machining) || made != Making::Solids
 }
 
+/// Whether a finished shape is looked at for what would go wrong when it is made that way.
+#[must_use]
+pub fn design_is_judged(design: Design) -> bool {
+    matches!(design, Design::Printing | Design::Resin | Design::Machining)
+}
+
 /// The widest underside that plastic spans between two sides without sagging much, in millimetres.
 pub const BRIDGE: f64 = 10.0;
 /// The furthest that it hangs out with one side held. The foot of a rounding of 2 mm does.
@@ -56,6 +62,40 @@ pub fn prints_unheld(wide: f64, is_bridge: bool) -> bool {
 /// millimetres; `foot` is the box around it, seen from above.
 pub fn sticks_to_bed(contact: u32, foot: u32) -> bool {
     contact >= (foot / 20).min(400)
+}
+
+/// Within this of a body's lowest point a surface lies on the bed. As thick as a coarse first layer.
+const FIRST_LAYER: f64 = 0.3;
+
+/// Smaller undersides leave no mark that anybody would see.
+const LEAST_AREA: f64 = 4.0;
+
+pub fn lies_on_bed(height: f64, lowest: f64) -> bool {
+    height <= lowest + FIRST_LAYER
+}
+
+/// Whether a face looks down and lies flatter than 45 degrees. `up` is the part of its normal that points up, and `long`
+/// how long the normal is. A bevel of exactly 45 degrees prints, so there is a little to spare. A face without a size is
+/// none.
+pub fn needs_holding(up: f64, long: f64) -> bool {
+    long >= 1e-12 && up <= -0.72 * long
+}
+
+/// Whether an underside is held like a bridge: on sides that face away from each other, and not only around a foot in its
+/// middle. `held`: how much of its edge has something below. `lean`: how far those sides face one way, at most `held`.
+/// `outward`: whether they face away from its middle, all in all.
+pub fn is_bridge(held: f64, lean: f64, outward: f64) -> bool {
+    held > 0.0 && lean < 0.5 * held && outward > 0.0
+}
+
+/// Whether an underside is as wide as the shorter side of its box. Otherwise it is a ring or a long bent strip, which is as
+/// wide as its area makes it.
+pub fn fills_its_box(area: f64, sides: [f64; 2]) -> bool {
+    area > 0.6 * sides[0] * sides[1]
+}
+
+pub fn is_worth_telling(area: f64) -> bool {
+    area >= LEAST_AREA
 }
 
 /// Whether a cutter that comes along a way can cut a face. `lean` is the cosine between the way back out and the face's

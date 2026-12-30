@@ -41,6 +41,16 @@ pub fn test_sign(state: TestState, is_current: bool) -> CheckSign {
     }
 }
 
+/// The sign of a study without a limit, which has an answer and nothing to pass. `None` once it is answered: then its numbers
+/// speak, and no sign of a test may stand beside them.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn question_sign(state: TestState, is_current: bool) -> Option<CheckSign> {
+    match test_sign(state, is_current) {
+        CheckSign::Passes | CheckSign::Fails | CheckSign::Unclear => None,
+        sign => Some(sign),
+    }
+}
+
 /// Several parts together, such as the copies of one. `states` has each test once, also when parts share it, and `bare` is how
 /// many of the parts have none.
 #[cfg_attr(not(kani), uniffi::export)]
@@ -134,6 +144,13 @@ pub fn test_doings(state: TestState, has_field: bool, is_running: bool, is_curre
         set_aside: is_current && state != TestState::SetAside,
         take_in: is_current && state == TestState::SetAside,
     }
+}
+
+/// The same for a study without a limit. Nothing waits for it, so it is not set aside. One that was set aside while it had a
+/// limit can be taken in again.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn question_doings(state: TestState, has_field: bool, is_running: bool, is_current: bool) -> TestDoings {
+    TestDoings { set_aside: false, ..test_doings(state, has_field, is_running, is_current) }
 }
 
 /// Whether a test is still shown when the person asks for those that need them.

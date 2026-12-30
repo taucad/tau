@@ -106,8 +106,6 @@ A person looks at a part and wants to know if it is all right, so each row of th
 
 There is one page, `App/Verify/ChecksPage.swift`, for everything and for one part. It shows the parts in the order of their list and does not sort by what fails, because rows that change places while checks run cannot be tapped. "Only what does not pass" makes a long list short.
 
-As long as nothing fills the list (`ChecksDesk.makeSource`), nobody sees any of this.
-
 ## D565: A sign speaks of the model on the screen, or says nothing
 
 After a change it takes a moment until the list is worked out again. Until then the old list is about another model, so every sign turns to "comparing" and nothing can be done with a check. `verify_page.rs` proves that the sign for "passes" is only on what passes for the model on the screen, that a failure is never hidden by another sign, and that "all" is said only of what is complete.
@@ -119,6 +117,8 @@ Copies of a part share their checks, and a check that several parts share is cou
 A long hold on a check, and its own page, offer what is possible now: show it on the model, share it, run it, stop it, set it aside or take it in again. A result goes on the model and into a report only when it is of the model on the screen. Old colours on a new shape would be a lie, and a report names the version it is of. An old result still shows its numbers, and says that they are from before the change.
 
 A check with an answer is not run again, whoever asks (D553), so "Run again" is there only for one that is out of date.
+
+A study without a limit has an answer and nothing to pass. The page is the one place for all of a project's studies, so it shows these too, in a group "Answers" below the parts. They have their numbers and no sign of a test, are in no count, and cannot be set aside. `verify_page.rs` proves that an answer never has the sign of a verdict.
 
 ## D567: Sharing a check makes a report
 

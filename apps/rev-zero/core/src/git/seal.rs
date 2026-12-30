@@ -38,10 +38,7 @@ impl Versions {
     /// The newest version, if this device has put no seal on it. The first time every version is read.
     pub fn unsealed(&self, device: &str) -> Result<Option<Unsealed>, HistoryError> {
         let place = place(device)?;
-        let Some(head) = self.repository.head()? else { return Ok(None) };
-        if self.newest()?.is_none() {
-            return Ok(None);
-        }
+        let Some(head) = self.own_head()? else { return Ok(None) };
         let before = self.repository.reference(&place)?;
         if let Some(seal) = before {
             let data = self.repository.need_kind(&seal, Kind::Commit)?;
@@ -121,7 +118,7 @@ impl Versions {
     /// The newest version, if the cloud has exactly that.
     fn shared_head(&self) -> Result<Option<ObjectId>, HistoryError> {
         let (head, cloud) = (self.repository.head()?, self.repository.cloud()?);
-        Ok(head.filter(|_| head == cloud))
+        Ok(cloud.filter(|cloud| *cloud == head))
     }
 }
 

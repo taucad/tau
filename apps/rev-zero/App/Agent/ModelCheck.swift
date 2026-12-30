@@ -42,7 +42,47 @@ struct TurnWork {
     var texts: [String: String]?
     /// The files that it was only told the names of, because they are long or show nothing.
     var unread: Set<String> = []
+    /// What it wrote last that does not build. The model does not have it.
+    private(set) var draft: ModelDraft?
+    /// Counts the drafts, so that each is looked at like a change: a turn never ends quietly on one.
+    private(set) var drafts = 0
     private static let mostKept = 50
+
+    mutating func keep(_ draft: ModelDraft) { (self.draft, drafts) = (draft, drafts + 1) }
+
+    /// In another turn. What comes back tells it of the draft, or is `nil` when the draft is of no use any more.
+    mutating func goesOn(from draft: ModelDraft, over now: ModelPage.Reading) -> String? {
+        guard draft.over(now) != nil else { return nil }
+        self.draft = draft
+        return "The last change you wrote is not in the model. \(draft.why) It is kept as your draft, and edit_model goes on from it. Leave it if this request is about something else."
+    }
+
+    /// What it had read when the app was closed. It is `nil` once that was compared with the model, or when there is nothing.
+    private(set) var kept: Known?
+
+    /// What there is to keep of what it knows, for when the app is closed and it goes on.
+    func known(in now: ModelPage.Reading) -> Known? {
+        if let kept { return kept }
+        guard let seen, now.view == view else { return nil }
+        // Of what somebody has changed since then nobody knows any more what it had read.
+        let names = seen.filter { now.versions[$0.key] == $0.value }.keys.sorted()
+        return Known(view: view, things: names.map { .init(name: $0, stamp: now.stamp(of: $0)) }, unread: unread, draft: draft)
+    }
+
+    /// It goes on after the app was closed.
+    mutating func wakes(knowing kept: Known?) { self.kept = kept }
+
+    /// Before the first thing that it does then. What is as it had read it, it has read.
+    mutating func recalls(_ now: ModelPage.Reading) {
+        guard let kept else { return }
+        self.kept = nil
+        guard seen != nil, kept.view == now.view else { return }
+        (seen, unread, draft) = ([:], kept.unread, kept.draft)
+        for thing in kept.things { seen?[thing.name] = landingSeenAgain(kept: thing.stamp, stamp: now.stamp(of: thing.name), now: now.versions[thing.name]) }
+    }
+
+    /// Something it wrote is in the model, so what was not is of no use any more.
+    mutating func dropDraft() { draft = nil }
 
     /// Nothing it does lands from then on.
     var isStopped: Bool { Task.isCancelled || isPutDown() }
@@ -121,6 +161,43 @@ struct TurnWork {
     }
 }
 
+/// What an agent knows of the model in its view, for as long as the app is closed: stamps, because landings are counted
+/// anew each time a project is opened.
+nonisolated struct Known: Codable, Sendable {
+    let view: String
+    let things: [Recollection.Change]
+    let unread: Set<String>
+    let draft: ModelDraft?
+
+    /// The same in an idea that was started from that view.
+    func moved(to view: String) -> Known { Known(view: view, things: things, unread: unread, draft: draft) }
+}
+
+/// Text of a model that does not build. It is kept beside the model and never in it, so that whoever wrote it can go on from
+/// it, and the person has a model that works meanwhile.
+nonisolated struct ModelDraft: Codable, Sendable {
+    private let project: UUID
+    private let view: String
+    /// The files it has otherwise, `nil` for one it takes away, and what they were when it was written.
+    private let files: [String: String?], was: [String: String?]
+    private let start: String
+    let why: String
+
+    @MainActor init(_ change: SceneChange, over now: ModelPage.Reading, why: String) {
+        files = Dictionary(uniqueKeysWithValues: change.files.map { ($0.path, $0.bytes.flatMap { String(data: $0, encoding: .utf8) }) })
+        was = Dictionary(uniqueKeysWithValues: change.files.map { ($0.path, now.files[$0.path]) })
+        (project, view, start, self.why) = (now.project.id, now.view, change.start ?? now.project.start, why)
+    }
+
+    /// The model with the draft in it. `nil` when somebody has changed one of its files since: then the draft is of no use.
+    @MainActor func over(_ now: ModelPage.Reading) -> ModelPage.Reading? {
+        guard now.project.id == project, now.view == view, was.allSatisfy({ now.files[$0.key] == $0.value }) else { return nil }
+        var all = now.files
+        for (path, text) in files { all[path] = text }
+        return now.with(all, startingIn: start)
+    }
+}
+
 /// The result of measuring the model before a request may end.
 struct ModelCheck {
     var verdict: Verdict
@@ -188,18 +265,31 @@ extension AppModel {
     func checkShape(_ work: inout TurnWork, of document: ModelDocument?) async -> ModelCheck {
         guard let document, let page = await page(for: &work, of: document) else { return .sound }
         let now = await page.built()
+        if work.drafts > 0, let draft = work.draft, draft.over(now) != nil {
+            return ModelCheck(
+                verdict: .doubtful, text: "Your last change is not in the model. \(draft.why)\nCorrect it with edit_model, which goes on from your draft, or tell the person that it was not made.",
+                plain: "The last change did not work, so you still see the version before it."
+            )
+        }
         if now.isEmpty { return .sound }
         if let failure = now.failure {
             return ModelCheck(verdict: .broken, text: "It does not build. \(failure)", plain: "The last change did not work, so you still see the version before it.")
         }
         let measured: Inspection
+        // What takes long is done once, for the text that the work ends with.
+        let (design, isNew) = (now.project.design ?? usualDesign, work.tried != now.files)
+        let joined = isNew && needsJoinedCheck(design: design.rule, parts: now.partCount, isLast: true)
         do {
-            measured = try await page.measure(now, expected: work.expected(at: now.revision), for: now.project.design ?? usualDesign)
+            measured = try await page.measure(now, expected: work.expected(at: now.revision), for: design, joined: joined)
         } catch {
             return ModelCheck(verdict: .broken, text: "It could not be measured. \(message(for: error))", plain: "The shape could not be checked.")
         }
         var findings = measured.findings.filter { $0.weight != .sound }
-        if measured.verdict != .broken, work.tried != now.files, (now.build?.milliseconds ?? 0) < Self.slowBuild {
+        if joined, !needsJoinedCheck(design: design.rule, parts: now.partCount, isLast: false) {
+            // No report of a change had these.
+            findings += measured.making.map { Finding(weight: .doubtful, text: $0, plain: "Some of it is hard to make.") }
+        }
+        if measured.verdict != .broken, isNew, (now.build?.milliseconds ?? 0) < Self.slowBuild {
             work.tried = now.files
             findings += await trials(of: now, on: page, against: measured)
         }

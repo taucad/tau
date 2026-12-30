@@ -32,6 +32,8 @@ nonisolated struct WorkStep: Codable, Hashable, Identifiable, Sendable {
     var start: Date
     var end: Date?
     var failed: Bool?
+    /// Why it did not work, or gave no answer. Missing in what is older than this.
+    var reason: String?
     /// What it saw: see `ProjectStore.picture(_:of:)`.
     var picture: UUID?
     /// Where the picture was taken from. Missing in what is older than the scene.
@@ -86,6 +88,14 @@ nonisolated struct Passed: Codable, Hashable, Identifiable, Sendable {
     var at: Date? = .now
 }
 
+/// How a step ended. One that failed says why: there is no other way to write down a failure.
+nonisolated enum StepEnd: Sendable {
+    case done
+    /// A question that the assistant asked itself had no answer. The model is as it was, so this is nothing to warn of.
+    case noAnswer(String)
+    case failed(String)
+}
+
 /// Everything that was done for one request.
 nonisolated struct WorkLog: Codable, Hashable, Sendable {
     var start = Date.now
@@ -103,12 +113,16 @@ nonisolated struct WorkLog: Codable, Hashable, Sendable {
         steps.removeFirst(max(0, steps.count - Self.limit))
     }
 
-    mutating func finish(call: String, as words: String, failed: Bool, picture: UUID? = nil, sight: Vantage? = nil, session: UInt32? = nil) {
+    mutating func finish(call: String, as words: String, _ how: StepEnd = .done, picture: UUID? = nil, sight: Vantage? = nil, session: UInt32? = nil) {
         guard let place = steps.lastIndex(where: { $0.call == call }) else { return }
         (steps[place].words, steps[place].end, steps[place].call) = (words, .now, nil)
         // What was seen on the way has the one that the agent was shown.
         if steps[place].seen == nil { (steps[place].picture, steps[place].sight) = (picture, picture == nil ? nil : sight) }
-        if failed { steps[place].failed = true }
+        switch how {
+        case .done: break
+        case .noAnswer(let why): steps[place].reason = stepReason(text: why)
+        case .failed(let why): (steps[place].failed, steps[place].reason) = (true, stepReason(text: why))
+        }
         if let session { steps[place].session = session }
     }
 
@@ -131,12 +145,16 @@ nonisolated struct WorkLog: Codable, Hashable, Sendable {
         // Nothing is wrong with the shape itself.
         if check.text.isEmpty, !check.open.isEmpty || !check.eased.isEmpty {
             let words = check.open.isEmpty ? "Went through the checks, and one asks less than before" : "Went through the checks, and not all pass"
-            return steps.append(WorkStep(words: words, detail: check.problem, start: start, end: .now))
+            return steps.append(WorkStep(words: words, start: start, end: .now, reason: stepReason(text: check.problem)))
         }
-        steps.append(WorkStep(
-            words: isSound ? "Checked the model" : "Checked the model and found a fault", detail: isSound ? nil : check.problem,
-            start: start, end: .now, failed: isSound ? nil : true
-        ))
+        // Only what is broken is a fault. The rest is a doubt, or was not looked at.
+        let words = switch check.verdict {
+        case .sound: "Checked the model"
+        case .broken: "Checked the model and found a fault"
+        case .doubtful: "Checked the model and had a doubt"
+        case .unchecked: "Could not check all of the model"
+        }
+        steps.append(WorkStep(words: words, start: start, end: .now, failed: check.verdict == .broken ? true : nil, reason: isSound ? nil : stepReason(text: check.problem)))
     }
 
     /// Words that arrive on the second try were not lost.
@@ -144,6 +162,10 @@ nonisolated struct WorkLog: Codable, Hashable, Sendable {
         let isArrival = new.isSent && (new.kind == .words || new.kind == .task)
         passed = (passed ?? []).filter { !(isArrival && $0.kind == .lost && $0.text == new.text) } + [new]
     }
+
+    /// When what it does now began: the step that is open, or the end of the last one while it thinks. A clock that counts
+    /// from here says how long this has taken, and not how long the whole request has.
+    var since: Date { steps.last { $0.end == nil }?.start ?? steps.compactMap(\.end).max() ?? start }
 
     /// Everything that was seen.
     var looks: [WorkPicture] { steps.flatMap(\.looks) }
@@ -170,6 +192,7 @@ nonisolated struct WorkLog: Codable, Hashable, Sendable {
         log.end = .now
         for place in log.steps.indices where log.steps[place].end == nil {
             (log.steps[place].end, log.steps[place].failed, log.steps[place].call) = (.now, true, nil)
+            log.steps[place].reason = "It was stopped before it was done."
         }
         return log
     }
@@ -204,6 +227,7 @@ extension AgentTool {
         case .measureModel: "Measured the model"
         case .lookAtModel: "Looked at the model"
         case .tryModel: "Tried the model"
+        case .askModel: "Worked something out from the model"
         case .runChecks: "Ran the checks"
         case .history: "Went through the history"
         case .undo: "Took back a change"
@@ -220,7 +244,7 @@ extension AgentTool {
     var showsCode: Bool {
         switch self {
         case .writeModel, .writeExactModel, .editModel, .setParameters: true
-        case .writeAssembly, .writeFeatures, .placeBeside, .changeThing, .history, .undo, .lookUpLibrary, .readModel, .measureModel, .lookAtModel, .tryModel, .runChecks, .createProject, .openProject, .renameProject, .pinProject, .show, .setAppearance, .setChoices, .setInstructions, .writeReport, .shareReport: false
+        case .writeAssembly, .writeFeatures, .placeBeside, .changeThing, .history, .undo, .lookUpLibrary, .readModel, .measureModel, .lookAtModel, .tryModel, .askModel, .runChecks, .createProject, .openProject, .renameProject, .pinProject, .show, .setAppearance, .setChoices, .setInstructions, .writeReport, .shareReport: false
         }
     }
 
@@ -243,6 +267,7 @@ extension AgentTool {
         case .lookUpLibrary: input["query"]?.string
         case .readModel: input["file"]?.string
         case .measureModel: input["part"]?.string
+        case .askModel: input["about"]?.string
         case .lookAtModel, .tryModel: input["expecting"]?.string
         case .runChecks: input["checks"]?.array?.compactMap(\.string).joined(separator: ", ")
         case .writeReport: input["title"]?.string

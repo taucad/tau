@@ -90,6 +90,7 @@ struct PartRows: View {
             if row.names.count > 1 { count(row) }
             PartChecksButton(desk: document.checks, names: row.names)
         }
+        .systemWords(on: .page)
         .contentShape(.rect)
         .onTapGesture { select(names) }
         .listRowBackground(isSelected ? Theme.accent.opacity(0.08) : Color.clear)
@@ -131,6 +132,7 @@ struct PartRows: View {
             Text(named.title ?? document.about.name)
             if !named.place.isEmpty { Text(named.place).styled(.detail) }
         }
+        .systemWords(on: .page)
         .padding(.leading, Theme.picture + Theme.gap)
         .frame(maxWidth: .infinity, minHeight: Theme.target, alignment: .leading)
         .contentShape(.rect)

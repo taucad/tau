@@ -58,6 +58,10 @@ rustix = { version = "1", features = ["fs"] }
 name = "scripts"
 required-features = ["replicad"]
 
+[[example]]
+name = "exact"
+required-features = ["replicad"]
+
 [features]
 # Replicad in TypeScript. Off until the owner has tried it (charter D24).
 replicad = ["dep:rev-zero-replicad"]
@@ -92,3 +96,7 @@ opt-level = 2
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }
+
+[[example]]
+name = "tried"
+required-features = ["replicad"]

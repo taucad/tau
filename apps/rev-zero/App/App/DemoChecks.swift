@@ -78,7 +78,7 @@ enum DemoChecks {
         try await DemoTrial.until { desk.isCurrent && desk.answer?.list.count.notRun == 0 && desk.answer?.running.isEmpty == true }
         say("\(desk.said.words). \(desk.answer?.list.count.openWords ?? "Nothing is open")")
         let file = try await ExportedFile.checked(document)
-        try FileManager.default.copyItem(at: file.url, to: .documentsDirectory.appending(path: "checked.zip"))
+        try Data(contentsOf: file.url).write(to: .documentsDirectory.appending(path: "checked.zip"))
         say("with the model: \(file.url.lastPathComponent)")
         desk.open()
         try await Task.sleep(for: .seconds(2))
@@ -123,6 +123,8 @@ private actor MadeUpChecks: ChecksSource {
         /// Its result is of an earlier model.
         var isOld = false
         var isBeyond = false
+        /// A study without a limit, which the core lists as a question.
+        var isQuestion = false
     }
 
     private let record: TestRecord
@@ -172,7 +174,7 @@ private actor MadeUpChecks: ChecksSource {
         let names = scene.build.parts.flatMap(\.names)
         let needed = tests.flatMap { test -> [NeededTest] in
             let now = test.isBeyond ? nil : Self.name(of: test, version)
-            func need(_ part: String?) -> NeededTest { NeededTest(id: test.id, title: test.title, part: part, asks: .claim(file: "checks/\(test.id).json"), limits: [], asked: nil, now: now, cost: .heavy) }
+            func need(_ part: String?) -> NeededTest { NeededTest(id: test.id, title: test.title, part: part, asks: test.isQuestion ? .study(file: "studies/\(test.id).json") : .claim(file: "checks/\(test.id).json"), limits: [], asked: nil, now: now, cost: .heavy) }
             guard let part = test.part else { return [need(nil)] }
             return names.filter { $0.contains(part) }.map(need)
         }
@@ -239,6 +241,8 @@ private actor MadeUpChecks: ChecksSource {
         Test(id: "bolts-hold", title: "Hold the cap at 6 bar", part: "Bolt", reads: ["bolts"], result: result("The most stress is 712 MPa, of 640 MPa allowed.", number("Stress", 712, "MPa", 676, 748, .below, 640), number("Stretching", 0.011, "mm", nil, nil, .below, 0.05), ago: 12)),
         Test(id: "bolts-reach", title: "A key reaches every bolt", part: "Bolt", reads: ["bolts", "cap"], result: result("The key has 1.2 mm around it, of 1 mm needed.", number("Room for the key", 1.2, "mm", 1.2, 1.2, .above, 1), ago: 200), isOld: true),
         Test(id: "bolts-tire", title: "Lasts a million changes of pressure", part: "Bolt", reads: [], result: nil, isBeyond: true),
+        Test(id: "bolts-stretch", title: "How far a bolt stretches at 6 bar", part: "Bolt", reads: ["bolts"], result: result("It stretches by 0.011 mm.", TestNumber(name: "Stretching", value: 0.011, unit: "mm", least: 0.0104, most: 0.0117, limit: nil), ago: 12), isQuestion: true),
+        Test(id: "core-heat", title: "How warm the core gets", part: "Core", reads: ["core"], result: nil, isQuestion: true),
     ]
 
     private static let bracket = [

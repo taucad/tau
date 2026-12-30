@@ -34,7 +34,9 @@ struct ProjectTitle: View {
                 Button(Act.gravity.title, systemImage: "arrow.down.to.line") { turnOnGravity?() }.disabled(turnOnGravity == nil)
                 if visit == nil, document.checks.isOffered, document.hasModel {
                     checksItem
-                } else if let check { Button(CheckRow.title(for: document.check), systemImage: CheckRow.symbol, action: check) }
+                } else if let check {
+                    Button(CheckRow.title(for: document.check), systemImage: CheckRow.symbol, action: check)
+                }
             }
             projectItems
         } label: {
@@ -130,6 +132,7 @@ struct ProjectTitle: View {
                 Button("For Apple’s viewers and AR (USDZ)") { export(.usdz) }
                 Button("For drawing and animation (OBJ)") { export(.obj) }
                 if let exportChecked { Button("Model with its checks (USD)", action: exportChecked) }
+                Button("For robot simulators (MuJoCo)") { export(.mjcf) }
             }
             .disabled(!document.hasModel || document.isBuilding || isBusy)
         }

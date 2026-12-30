@@ -407,6 +407,8 @@ pub enum ToolKind {
     LookAtModel,
     /// Numbers from physics, also for a model that cannot see.
     TryModel,
+    /// What a script says of the model that it leaves as it is.
+    AskModel,
     /// Work out the tests of the model that are due, also those that take long.
     RunChecks,
     WriteModel,
@@ -451,7 +453,7 @@ pub enum ToolKind {
 pub fn tool_needs(tool: ToolKind) -> u16 {
     match tool {
         ToolKind::CreateProject | ToolKind::OpenProject => MAY_STEER,
-        ToolKind::ReadModel | ToolKind::LookUpLibrary | ToolKind::MeasureModel | ToolKind::TryModel | ToolKind::RunChecks => MAY_READ,
+        ToolKind::ReadModel | ToolKind::LookUpLibrary | ToolKind::MeasureModel | ToolKind::TryModel | ToolKind::AskModel | ToolKind::RunChecks => MAY_READ,
         ToolKind::LookAtModel => MAY_LOOK,
         ToolKind::WriteModel
         | ToolKind::WriteExactModel

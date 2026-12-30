@@ -35,8 +35,10 @@ final class AgentSession {
     var page: ModelPage? { self.document?.openPage(in: view) }
 
     private(set) var isWorking = false
-    /// When the request under way began.
-    private(set) var began: Date?
+    /// When the request under way was asked for.
+    private var askedAt: Date?
+    /// When what is done now began. How long the whole request took is said when it is over.
+    var began: Date? { log?.since ?? askedAt }
     /// What it is doing, in a few words. Screens show it through `activity`.
     private(set) var progress = "" {
         didSet { if progress != oldValue { away.say(progress) } }
@@ -146,6 +148,8 @@ final class AgentSession {
         var step: (command: Command, project: UUID, revision: UInt64, version: String)?
     }
     private var obeyed: Obeyed?
+    /// What it wrote last that does not build, for the next turn to go on from.
+    private var unbuilt: ModelDraft?
 
     /// An example that already is what was asked for, and the request it was found for.
     private var offer: (example: Example, request: UInt64)?
@@ -666,7 +670,7 @@ final class AgentSession {
             return
         }
         isWorking = true
-        began = .now
+        askedAt = .now
         // An agent that was woken by a report may have begun already.
         if log == nil || request.team == .new { log = WorkLog() }
         needsSignIn = false
@@ -1175,13 +1179,16 @@ final class AgentSession {
         let earlier = messages.count
         let isBrief = ModelCatalog.isOnDevice(pick.model) && pack.profile(for: pick.model)?.pictures == false
         var work = TurnWork(base: 0, isBrief: isBrief)
+        // “Go on” begins another turn, and the text that did not build is nowhere else.
+        defer { unbuilt = work.draft }
         work.view = view ?? ""
         // It is told what is recorded, never what a hand still holds.
         let now = await reading(for: &work)
         view = now?.view
         let resumed = request.isResumed ? "\n\n(You were stopped while you worked on this, so some of it may be done. Look at the model before you change it.)" : ""
         let team = isLeading(topology, request) ? topology.rules : nil
-        let words: JSONValue = ["type": "text", "text": .string(app.screenDescription(for: pick, in: self, on: now, isLeading: team != nil) + "\n\n" + request.words + resumed)]
+        let left = now.flatMap { now in unbuilt.flatMap { work.goesOn(from: $0, over: now) } }.map { "\n\n(\($0))" } ?? ""
+        let words: JSONValue = ["type": "text", "text": .string(app.screenDescription(for: pick, in: self, on: now, isLeading: team != nil) + "\n\n" + request.words + resumed + left)]
         let memory = ModelCatalog.isOnDevice(pick.model) ? [] : [self.team?.memoryTitles].compactMap(\.self)
         // Another model may have heard some of it already, and not have answered.
         messages.append(["role": "user", "content": .array([words] + memory + request.pictures.map(\.block) + heard.flatMap(\.blocks))])
@@ -1281,7 +1288,7 @@ final class AgentSession {
                 progress = tool?.progress ?? "Working"
                 // What is no tool of ours did nothing, so there is nothing to tell.
                 if let tool { note { $0.begin(tool.progress, tool.detail(of: call.input), isCode: tool.showsCode, call: call.id) } }
-                let before = (project: self.document?.id, changes: work.changes)
+                let before = (project: self.document?.id, changes: work.changes, drafts: work.drafts)
                 work.see = { [weak self] in await self?.see($0, in: call.id) }
                 let result = await app.run(call, work: &work, in: self)
                 // Asked without a project, and this made or opened one: its conversation begins with the request.
@@ -1290,10 +1297,10 @@ final class AgentSession {
                 let changed = self.document != nil && self.document?.id == before.project && work.changes != before.changes
                 if changed { lastWords.hasChanged = true }
                 // Tests that ran may have put right what the last check found.
-                state = turnToolResult(state: state, failed: result.failed, changed: changed || result.ranTests && testsReopen(verdict: state.verdict))
+                state = turnToolResult(state: state, failed: result.failed, changed: changed || work.drafts != before.drafts || result.ranTests && testsReopen(verdict: state.verdict))
                 var picture: UUID?
                 if let image = result.image, log?.hasSeen(in: call.id) != true, let id = self.document?.id { picture = await app.store.keep(picture: image, of: id) }
-                if let tool { note { $0.finish(call: call.id, as: result.failed ? "\(tool.progress) did not work" : tool.done, failed: result.failed, picture: picture, sight: result.sight) } }
+                if let tool, case let end = result.end(of: tool) { note { $0.finish(call: call.id, as: end.words, end.how, picture: picture, sight: result.sight) } }
                 results.append(result.message(for: call))
             }
             guard asking == nil else {
@@ -1312,7 +1319,7 @@ final class AgentSession {
         func words(failed: Bool = false) -> String { tool.words(for: call.input, as: team.word, about: nil, failed: failed) ?? "" }
         note { $0.begin(words(), tool.detail(of: call.input), call: call.id) }
         let result = team.useMemory(tool, call.input ?? [:])
-        note { $0.finish(call: call.id, as: words(failed: result.failed), failed: result.failed) }
+        note { $0.finish(call: call.id, as: words(failed: result.failed), result.failed ? .failed(result.text) : .done) }
         return result
     }
 

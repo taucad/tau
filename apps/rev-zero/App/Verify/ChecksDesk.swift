@@ -55,7 +55,18 @@ final class ChecksDesk {
     func isRunning(_ test: ListedTest) -> Bool { answer?.running.contains(test.test.id) == true }
 
     func doings(of test: ListedTest) -> TestDoings {
-        testDoings(state: test.state, hasField: answer?.seen.contains(test.test.id) == true, isRunning: isRunning(test), isCurrent: isCurrent)
+        let hasField = answer?.seen.contains(test.test.id) == true
+        return isQuestion(test)
+            ? questionDoings(state: test.state, hasField: hasField, isRunning: isRunning(test), isCurrent: isCurrent)
+            : testDoings(state: test.state, hasField: hasField, isRunning: isRunning(test), isCurrent: isCurrent)
+    }
+
+    /// A study without a limit: it has an answer and nothing to pass.
+    func isQuestion(_ test: ListedTest) -> Bool { answer?.list.questions.contains { $0.test.id == test.test.id } == true }
+
+    /// `nil` for an answer, whose numbers speak for themselves.
+    func sign(of test: ListedTest, isCurrent: Bool) -> CheckSign? {
+        isQuestion(test) ? questionSign(state: test.state, isCurrent: isCurrent) : testSign(state: test.state, isCurrent: isCurrent)
     }
 
     // MARK: - The list as it is read
@@ -91,12 +102,19 @@ final class ChecksDesk {
         return groups
     }
 
+    /// Those of the part that is open, or all of them. They are in no count.
+    var questions: [ListedTest] {
+        let all = answer?.list.questions ?? []
+        guard let names = opened?.names else { return all }
+        return all.filter { $0.test.part.map(names.contains) == true }
+    }
+
     private static func once(_ tests: [ListedTest]) -> [ListedTest] {
         var known: Set<String> = []
         return tests.filter { known.insert($0.test.id).inserted }
     }
 
-    func test(_ id: String) -> ListedTest? { answer?.list.parts.lazy.flatMap(\.tests).first { $0.test.id == id } }
+    func test(_ id: String) -> ListedTest? { answer.flatMap { ($0.list.parts.flatMap(\.tests) + $0.list.questions).first { $0.test.id == id } } }
 
     // MARK: - What the person does
 
@@ -224,19 +242,24 @@ nonisolated protocol ChecksSource: Sendable {
 
 /// What stands beside a check, a part or the whole. Its symbol says it without colour.
 struct CheckMarkSign: View {
-    let sign: CheckSign
+    /// `nil` for an answer without a limit.
+    let sign: CheckSign?
     var role = TextRole.words
 
     var body: some View {
         Group {
             switch sign {
-            case .fails, .unclear: Image(systemName: sign.symbol).warningSign(beside: role)
-            case .passes: Image(systemName: sign.symbol).styled(role)
-            default: Image(systemName: sign.symbol).styled(role, .back)
+            case .fails, .unclear: Image(systemName: symbol).warningSign(beside: role)
+            case .passes: Image(systemName: symbol).styled(role)
+            default: Image(systemName: symbol).styled(role, .back)
             }
         }
-        .accessibilityLabel(sign.words)
+        .accessibilityLabel(sign?.words ?? "Answer")
     }
+}
+
+private extension CheckMarkSign {
+    var symbol: String { sign?.symbol ?? "equal.circle" }
 }
 
 /// At the end of a part's row. A tap opens the checks of that part.
@@ -342,7 +365,7 @@ extension CheckSign {
         case .unclear: "Not clear"
         case .outdated: "Out of date"
         case .notRun: "Not run yet"
-        case .beyond: "Rev0 cannot check this yet"
+        case .beyond: "Rev0 cannot tell"
         case .setAside: "Set aside"
         case .open: "Not complete"
         case .unknown: "Comparing with the changed model"

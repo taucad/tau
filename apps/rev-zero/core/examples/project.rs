@@ -1,12 +1,12 @@
 //! Builds a folder the way the app builds a project, and says what was reused.
 //!
-//! `cargo run --release --example project -- <folder> [entry] [--watch] [--inspect] [--trials] [<name>=<value>...] [--export <file>]`
+//! `cargo run --release --example project -- <folder> [entry] [--watch] [--inspect] [--weigh] [--trials] [<name>=<value>...] [--export <file>]`
 
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::Duration;
 
-use rev_zero_core::{Engine, ExportFormat, ParameterOverride, ProjectFile, control_trials, trial_finding};
+use rev_zero_core::{Engine, ExportFormat, ParameterOverride, ProjectFile, control_trials, trial_finding, weight_claim};
 
 type Error = Box<dyn std::error::Error>;
 
@@ -77,6 +77,16 @@ fn main() -> Result<(), Error> {
                 println!("{}", found.summary);
                 found.findings.iter().for_each(|f| println!("  {:?}: {}", f.weight, f.text));
                 found.printing.iter().for_each(|text| println!("  Printing: {text}"));
+            }
+            if arguments.iter().any(|a| a == "--weigh") {
+                let started = std::time::Instant::now();
+                let found = engine.weigh(text.clone(), set.clone())?;
+                for part in &found.parts {
+                    let name = part.name.as_deref().unwrap_or("the model");
+                    let material = part.material.as_deref().unwrap_or("no material");
+                    println!("  {name}: {material}, {:?} {}", part.weight, part.gap.map(|gap| format!("{gap:?}")).unwrap_or_default());
+                }
+                println!("weight: {:?}, {:?}, in {:?}", found.whole, weight_claim(found.whole), started.elapsed());
             }
             if trials {
                 let controls = engine.controls(text.clone(), Vec::new()).unwrap_or_default();

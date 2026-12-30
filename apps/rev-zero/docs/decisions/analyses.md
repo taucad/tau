@@ -21,16 +21,20 @@ A phone's graphics processor has no double precision. So `Runner` has one job: i
 
 The one job covers the whole search, with its trips through the coarser grids, because a graphics processor that had to report after each sum would mostly wait. A solve can also be led by hand, from one correction to the next (`Prepared::begin`), so that no thread has to wait for a graphics processor. The core makes the coarser grids, so every runner has the same ones. `Cpu` is the reference.
 
+**After each trip through the grids, the part is also moved in lumps** (`Plan::lumps`). A coarse cube cannot turn without being strained, so the coarser grids are up to ten times too stiff for anything that bends. A lump is a box of four or more cubes, split where it does not hang together, and it may only move and turn as a whole. The best moves of all lumps are found exactly. Two arms with a narrow gap went from 2,197 steps to 26, a plate from 275 to 46, and a solid block stayed at 9. Smoothing the lumps' moves saves a few more steps and costs more than that to prepare. Heat and the like do not turn, so they have none. A runner may leave the lumps out: then thin parts take longer.
+
+**A cube looks only at how its corners differ from the first one**, and that corner takes what the others leave. So a cube that moves as a whole pushes back with exactly nothing. Before, what rounding left was more than what a rod 75 times as long as thick pushes back with, and it could not be solved in single precision.
+
 Asking for a hundred or ten thousand times smaller is slower: in single precision the runner's own idea of what is left drifts away from the truth. When this was chosen, a plate with a hole took 93 steps with ten, and 121 and 131 with the others.
 
 ## D362: What is proved, and what is compared
 
-| What                                                                                                                                                                  | How                                                                                                                           |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| Cubes, nodes and their places are numbered one to one; each node takes from the right ones on the coarser grid; what goes down mirrors what comes up; none is missing | Kani, `core/proofs/src/analysis_proofs.rs`, on the source that ships                                                          |
-| An answer comes out only when what is left in double precision is within what was asked, and every solve ends                                                         | The same                                                                                                                      |
-| Bending, stress beside a hole, heat through a pipe, a fin and two walls, stress from warmth, the memory it takes                                                      | `core/analysis/examples/known.rs`, which CI runs. Each row has a formula and a band                                           |
-| That an answer is near the truth on its grid, whoever found it                                                                                                        | To come: a check with a proved bound (charter, A5). Until then an answer only says what part of the load it leaves unanswered |
+| What                                                                                                                                                                                                                                                                                   | How                                                                                                                           |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Cubes, nodes and their places are numbered one to one; each node takes from the right ones on the coarser grid; what goes down mirrors what comes up; none is missing; a cube that moves as a whole is not strained and does not push itself along; a lump that turns is not stretched | Kani, `core/proofs/src/analysis_proofs.rs`, on the source that ships                                                          |
+| An answer comes out only when what is left in double precision is within what was asked, and every solve ends                                                                                                                                                                          | The same                                                                                                                      |
+| Bending, also of thin parts and in how many steps, stress beside a hole, heat through a pipe, a fin and two walls, stress from warmth, the memory it takes                                                                                                                             | `core/analysis/examples/known.rs`, which CI runs. Each row has a formula and a band                                           |
+| That an answer is near the truth on its grid, whoever found it                                                                                                                                                                                                                         | To come: a check with a proved bound (charter, A5). Until then an answer only says what part of the load it leaves unanswered |
 
 The solver itself is not proved, and no text may say so.
 
@@ -44,6 +48,38 @@ A fine grid can need more memory than an app is given. `within` goes from coarse
 - **Warmth is a load** (`warmth`), and what a part grows by itself is not counted as stress. The inner modes of a cube are in it, so a strip one cube thick bends when one side is warmer.
 - **A prepared problem takes any load and any held values** (`Prepared::begin_case`), so a mix of loads can be added up from solves that were kept.
 
+## D370: The graphics processor does a whole correction by itself, in single precision
+
+`App/Analysis/Metal/` is the runner for a phone's graphics processor. All steps of one correction run there, with their trips through the coarser grids and their sums. The core is asked only for what is really left in double precision (D361). For a bracket that is three to six times in a solve, and not after each of some forty steps.
+
+- **The shaders do the sums and decide nothing.** `core/src/field_passes.rs` says which pass runs on which grid in which order, and `core/src/field_work.rs` checks every list before it lays it out as bytes. A place outside its buffer would be undefined behaviour in a shader.
+- **The smoother needs to know how stiff a point can be at most, and one cube tells.** The bound of a single cube holds for every grid made of such cubes, however full each is and with a film on it. So nothing is measured on the part first. Lean proves it (`specs/field-smooth`).
+- **One set of kernels serves both kinds of field**: three values at a point for how a solid moves, one for heat and the like.
+
+If the graphics processor fails or gets nowhere, `Cpu` can do the same work.
+
+Measured on 2026-12-29 on a Mac of GitHub's (a virtual M1 with three cores), to a millionth of the load: a bracket with 99,015 unknowns took 0.17 s and with 723,411 unknowns 0.69 s, where `Cpu` took 0.93 s and 3.9 s. No phone has been measured yet.
+
+## D371: Work on the graphics processor comes in short batches, and stops when the app goes away or the phone gets too hot
+
+The pictures on screen wait while a batch runs, so a batch aims at 8 ms at most. One step of a very large part takes longer than that (75 ms with 5.5 million unknowns on a virtual M1), so its passes are handed over in pieces, and pictures can come in between. The system ends an app that uses the graphics processor from the background, so nothing begins there. At the heat that iOS calls critical it waits. A correction ends after 400 steps, or when 64 in a row bring nothing. That is counted in steps and not in batches, because what is missing grows at first, and a slow phone gets one step into a batch. Between two solves nothing runs, and the memory goes with the runner.
+
+`core/src/protocol/field_run.rs` decides all of this, and `FieldWatch.swift` only carries it out.
+
+## D372: What is proved, compared and measured on the graphics processor
+
+| What                                                                                                                                                                                                                                                                                                                  | How                                                                                                                                                                          |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| No batch begins while the app is away or the phone too hot; a batch has 1 to 16 steps; a run always ends, but for want of progress not before 64 steps, and nothing follows its end                                                                                                                                   | Kani, `core/proofs/src/field_run.rs`                                                                                                                                         |
+| Every buffer is written before it is read in a step, and the correction ends up where the search reads it, for up to 10 grids with the engine's 3 moves a side and 40 on the coarsest, and anything else is refused; a list that passes the check points at nothing outside its buffer (any list of up to six places) | Kani, `core/proofs/src/field_passes_proofs.rs`                                                                                                                               |
+| The bound of one cube is a bound for the whole grid                                                                                                                                                                                                                                                                   | Lean, `specs/field-smooth/Smooth.lean`                                                                                                                                       |
+| The shaders give the engine's answer                                                                                                                                                                                                                                                                                  | Compared each time the speed test runs, in CI's simulator and on a phone: both solve the bracket to a millionth, and more than a hundred thousandth between them is an error |
+| Time, memory and heat                                                                                                                                                                                                                                                                                                 | Settings, Speed, "Time an analysis". The report carries the lines                                                                                                            |
+
+The shaders themselves are not proved. A wrong correction costs time and not truth (D361), so an answer never rests on them.
+
 ## Known limits
 
 Stress is given in the middle of a cube, and beside a hole eight cubes across it comes out a quarter too low (12% when carried on to the edge). A curved surface cannot be held at an exact temperature or place yet, only through a film; the values of the nodes nearest to it can. The runner here keeps all its cores busy only when the part is several cubes thick along z.
+
+On the graphics processor: a solid with a film on it is refused. Nothing yet asks whether the memory is there before a large part starts.

@@ -52,7 +52,7 @@ struct PiecePage<Tiles: View, Bar: View>: View {
         .safeAreaBar(edge: .bottom) { bar.overPaper() }
     }
 
-    private var isCovered: Bool { app.showsSettings || app.projectInSettings != nil }
+    private var isCovered: Bool { app.showsSettings || app.projectInSettings != nil || app.reportsInSight != nil }
 }
 
 extension PiecePage where Bar == PageBar {

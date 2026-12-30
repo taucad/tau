@@ -347,7 +347,7 @@ enum DemoTeam {
         }
         app.panel = .conversation
         try await Task.sleep(for: .seconds(1))
-        Ruler.report()
+        await Ruler.report()
         print("demo ready: \(view)") // lint: allow read by CI
     }
 
@@ -420,7 +420,7 @@ enum DemoTeam {
         default: break
         }
         try await Task.sleep(for: .seconds(1))
-        Ruler.report()
+        await Ruler.report()
         print("demo ready: \(view)") // lint: allow read by CI
     }
 
@@ -500,7 +500,6 @@ enum DemoTeam {
             print("left: waits to go on: \(app.agent.waitsToGoOn)") // lint: allow read by CI
             // What a tap on the bar does.
             if view != "threads-left" { app.showReply() }
-            if view == "threads-left-chat" { await DemoScroll.rest(in: app) }
             if view == "threads-left-open" { app.agent.team?.members.first { $0.title == "Clasp" }.map(app.open) }
         case "threads-list": app.showSessions()
         case "threads-held", "threads-held-main":
@@ -557,7 +556,7 @@ enum DemoTeam {
         default: break
         }
         try await Task.sleep(for: .seconds(1))
-        Ruler.report()
+        await Ruler.report()
         print("demo ready: \(view)") // lint: allow read by CI
     }
 

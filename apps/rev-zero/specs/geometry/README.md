@@ -67,6 +67,6 @@ Two laws look right and are false. Lean has the counterexamples. Meshes that are
 - **That another ray from the same point counts the same** in a closed mesh is not proved. `Mesh.solid` asks for one fair ray. So a point can be shown to be material, and not yet to be air.
 - **A check of units does not see a wrong meaning**: a radius for a diameter passes. An author's formula is only as good as `agrees` says.
 - **What a turn measures in degrees** is not known here, only that its cosine and sine belong together, or that four whole numbers give it.
-- **That the real numbers are such numbers** is shown with Mathlib, in a project of its own.
+- **That the real numbers are such numbers** is shown with Mathlib, in [a project of its own](../../mathlib). `mathlib/check.sh` checks it.
 - **Whoever reads a model and writes it down as a formula is trusted.** No reader is here.
 - Lengths are whole ticks of 0.0001 mm. A formula knows sums, the least, the greatest and roots of two squares, so no sines, no products of two settings and no divisions.

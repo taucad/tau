@@ -16,42 +16,26 @@ def Xform "Ramp" (
     {
         def Material "Oak" (
             prepend references = @./surfaces/materials.usda@</Materials/Oak>
-            prepend apiSchemas = ["PhysicsMaterialAPI"]
         )
         {
-            float physics:dynamicFriction = 0.48
         }
 
         def Material "Nylon" (
-            prepend apiSchemas = ["PhysicsMaterialAPI"]
+            prepend references = @./surfaces/materials.usda@</Materials/Nylon>
         )
         {
-            float physics:dynamicFriction = 0.2
-            token outputs:surface.connect = <Surface.outputs:surface>
-
-            def Shader "Surface"
-            {
-                uniform token info:id = "UsdPreviewSurface"
-                color3f inputs:diffuseColor = (0.82, 0.8, 0.74)
-                float inputs:roughness = 0.5
-                token outputs:surface
-            }
         }
 
         def Material "Rubber" (
             prepend references = @./surfaces/materials.usda@</Materials/Rubber>
-            prepend apiSchemas = ["PhysicsMaterialAPI"]
         )
         {
-            float physics:dynamicFriction = 1.16
         }
 
         def Material "CastIron" (
-            prepend references = @./surfaces/materials.usda@</Materials/BlackOxide>
-            prepend apiSchemas = ["PhysicsMaterialAPI"]
+            prepend references = @./surfaces/materials.usda@</Materials/CastIron>
         )
         {
-            float physics:dynamicFriction = 0.4
         }
     }
 

@@ -142,6 +142,7 @@ const config: KnipConfig = {
         'apps/desktop-e2e/scripts/run-completed-artifact.mts',
         'apps/react-e2e/scripts/benchmark-bundler-products.mts',
         'apps/ui-e2e/scripts/verify-safari-remote-host.mts',
+        'apps/rev-zero/mathlib/audit.ts',
         // `benchmark-bundler-products.mts` builds with this file as Vite's `configFile`.
         'apps/react-e2e/vite.bundler-products.config.ts',
         // `global-setup.ts` boots it for snapshot runs; `browser-command.ts` and

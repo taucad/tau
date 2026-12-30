@@ -429,7 +429,6 @@ enum Demo {
                 app.showReply()
                 try await Task.sleep(for: .seconds(1))
                 DemoWords.report(view)
-            case "scrolling": try await DemoScroll.run(in: app)
             case "formatting-half":
                 // In the middle of a row.
                 half = (String(DemoWords.answer(for: view).prefix { $0 != "D" }) + "Diff_lo", {})
@@ -525,6 +524,7 @@ enum Demo {
                 print("link: \(named?.host == .tau && named?.repository == TauPlace.id(of: document.project) ? "names the project" : "none")") // lint: allow read by CI
                 app.projectInSettings = app.project(document.id)
                 try await Task.sleep(for: .seconds(2))
+            case "reports", "report", "report-shared": try await DemoReports.show(view, in: app)
             case "project-debug":
                 app.projectInSettings = app.document?.project
                 try await Task.sleep(for: .seconds(1))
@@ -1282,6 +1282,8 @@ enum Demo {
         await app.close()
         app.measurements.startTrial(renderer: renderer)
         while app.measurements.trial != nil { try await Task.sleep(for: .milliseconds(100)) }
+        app.measurements.startFieldTrial(renderer: renderer)
+        while app.measurements.fieldTask != nil { try await Task.sleep(for: .milliseconds(100)) }
         let failed = app.measurements.log.trial?.rows.filter { $0.problem != nil }.map(\.example) ?? []
         print(Report(log: app.measurements.log).text) // lint: allow read by CI
         print("speed: \(app.measurements.log.trial?.rows.count ?? 0) of \(Trial.count) timed, \(failed.count) failed") // lint: allow read by CI
@@ -1635,7 +1637,7 @@ enum Demo {
         print("talk: kept \(kept)") // lint: allow read by CI
     }
 
-    static func play(_ words: String, in app: AppModel) async throws {
+    private static func play(_ words: String, in app: AppModel) async throws {
         app.agent.send(words)
         while app.agent.isWorking { try await Task.sleep(for: .milliseconds(50)) }
         print("check: \(script.count) replies left, problem: \(app.agent.problem ?? "none")") // lint: allow read by CI

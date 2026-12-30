@@ -72,16 +72,14 @@ nonisolated struct Question: Codable, Hashable, Sendable {
     mutating func renumber(to asker: UInt32) { state.asker = asker }
 
     mutating func hear(_ words: String, to agent: UInt32) {
-        guard !words.isEmpty else { return }
-        let heard = (said ?? []) + [Said(to: agent, words: String(words.prefix(2_000)))]
-        said = Array(heard.suffix(20))
+        let all = heardMore(heard: heard, new: HeardFact(to: agent, words: words))
+        said = all.isEmpty ? nil : all.map { Said(to: $0.to, words: $0.words) }
     }
 
-    /// Whether the person wrote these words to that agent since the question was asked. So an agent that answers for them has
-    /// to show where they said it.
-    func quotes(_ quote: String?, to agent: UInt32) -> Bool {
-        said?.contains { $0.to == agent && Self.holds($0.words, quote) } == true
-    }
+    private var heard: [HeardFact] { (said ?? []).map { HeardFact(to: $0.to, words: $0.words) } }
+
+    /// Whether the person wrote these words to that agent since the question was asked.
+    func quotes(_ quote: String?, to agent: UInt32) -> Bool { heardQuote(heard: heard, quote: quote, agent: agent) }
 
     /// Whether a quote stands in some words, apart from its capitals and points.
     static func holds(_ words: String, _ quote: String?) -> Bool { quote.map { holdsQuote(words: words, quote: $0) } == true }

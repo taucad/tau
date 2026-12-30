@@ -89,3 +89,49 @@ fn a_count_never_hides_a_question() {
     assert!(!tells || tasks > 0);
     assert!(state != ThreadState::WaitingOnYou || !tells);
 }
+
+/// Whatever number an agent asks for, it reads something where there is something, never more than twenty, and exactly what
+/// it asked for in between.
+#[kani::proof]
+fn an_agent_reads_back_what_it_asked_for() {
+    let (asked, there): (Option<i64>, usize) = kani::any();
+    let read = read_back(asked, there);
+    assert!(read <= there && read <= 20);
+    assert!((read == 0) == (there == 0));
+    if let Some(asked) = asked {
+        let fits = (1..=20).contains(&asked) && asked as usize <= there;
+        assert!(!fits || read == asked as usize);
+    }
+}
+
+/// Words that stay on this device are read by no other agent.
+#[kani::proof]
+fn what_stays_here_is_not_read() {
+    let stays_here: bool = kani::any();
+    assert!(others_may_read(stays_here) != stays_here);
+}
+
+/// Exactly so many sessions are named as there is room for, and none that is older than one left out. For four sessions;
+/// each more repeats the step.
+#[kani::proof]
+#[kani::unwind(6)]
+fn the_latest_sessions_are_named() {
+    let changed: [u64; 4] = kani::any();
+    let most: usize = kani::any();
+    let named = [0, 1, 2, 3].map(|place| is_among_latest(&changed, place, most));
+    let count = named.iter().filter(|named| **named).count();
+    assert!(count == most.min(4));
+    let (one, other): (usize, usize) = kani::any();
+    kani::assume(one < 4 && other < 4);
+    assert!(!named[one] || named[other] || changed[one] >= changed[other]);
+}
+
+/// What was heard never grows beyond its limit, and makes room only when it is full.
+#[kani::proof]
+fn what_was_heard_stays_small() {
+    let there: usize = kani::any();
+    kani::assume(there <= MOST_HEARD);
+    let room = heard_room(there);
+    assert!(there - room + 1 <= MOST_HEARD);
+    assert!((room > 0) == (there == MOST_HEARD));
+}

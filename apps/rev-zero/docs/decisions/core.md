@@ -113,6 +113,10 @@ Both were views' own files. `says_threads` and `doing` in `protocol/sessions.rs`
 
 The same holds for how a session stands. `may_decide` and `tells_tasks` in `protocol/roster.rs` are proved: a question that the person gives away reaches a thread that can answer it, never the one that asked, and a count of tasks never hides what a session wants of the person. The words for each mark and each line, and a question as agents read it, are in `standing.rs`.
 
+## D431: What one agent reads of the others is put together in the core
+
+`telling.rs` writes the list of sessions, a conversation as another agent reads it, and what the person said since a question was asked. The rules are in `protocol/roster.rs` and proved: words said to a model on this device are read by nobody else, an agent gets at least one message where there is one and never more than twenty, the sessions that are named are those that changed last (four sessions, each more repeats the step), and what was heard stays within twenty messages. What is left out is always counted.
+
 ## D432: Passing on words, pulling a joint and showing parts alone are decided in the core
 
 Four small files of the app that decided something are gone, and `Forwarding.swift` only gathers what a conversation holds.

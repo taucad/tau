@@ -8,7 +8,12 @@ on:
     branches: [rev-zero]
     paths:
       - apps/rev-zero/core/replicad/**
+      - apps/rev-zero/core/solidgrad/**
       - apps/rev-zero/core/src/replicad.rs
+      - apps/rev-zero/core/src/solidgrad.rs
+      - apps/rev-zero/core/src/exact.rs
+      - apps/rev-zero/core/src/protocol/maker.rs
+      - apps/rev-zero/core/examples/kernels.rs
       - apps/rev-zero/core/src/study/script.rs
       - apps/rev-zero/core/examples/scripts.rs
       - apps/rev-zero/core/examples/study-scripts/**
@@ -95,6 +100,13 @@ jobs:
           xcrun simctl spawn "$device" "$run" "${models[@]}"
           scripts="$PWD/core/target/${{ matrix.triple }}/release/examples/scripts"
           xcrun simctl spawn "$device" "$scripts" "$PWD/core/examples/study-scripts"
+          # The same models built by SolidGrad: do both kernels say the same volumes, and how long does each take?
+          kernels="$PWD/core/target/${{ matrix.triple }}/release/examples/kernels"
+          both=()
+          for name in bearing-block grab-handle control-box v8-engine copper-lamp dive-light duct; do
+            both+=("$PWD/content/examples/$name/main.ts")
+          done
+          SIMCTL_CHILD_JSC_useJIT=0 xcrun simctl spawn "$device" "$kernels" "${both[@]}"
           # An iPhone runs an app's scripts without compiling them.
           SIMCTL_CHILD_JSC_useJIT=0 xcrun simctl spawn "$device" "$run" "${models[@]}"
           xcrun simctl shutdown "$device"

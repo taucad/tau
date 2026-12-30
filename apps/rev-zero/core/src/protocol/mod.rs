@@ -45,6 +45,9 @@ mod literals;
 mod listing;
 mod send;
 pub(crate) mod maker;
+pub use maker::Maker;
+#[cfg(not(kani))]
+pub use maker::{exact_text, maker_of, names_maker};
 mod memory;
 mod merging;
 mod notice;

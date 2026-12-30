@@ -420,6 +420,10 @@ export class Drawing {
   offset(distance) {
     return this.#changed((ring, isHole) => offsetRing(ring, isHole ? -distance : distance));
   }
+  get blueprint() {
+    const [outline] = flattened(this.tree)[0];
+    return { firstPoint: outline[0].s, lastPoint: outline.at(-1).e };
+  }
   get boundingBox() {
     const points = flattened(this.tree).flatMap(([outline]) =>
       outline.flatMap((side) => {

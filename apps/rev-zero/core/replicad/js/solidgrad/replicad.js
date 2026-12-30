@@ -534,6 +534,11 @@ export const makeFace = (wire) => {
   }
   return new FlatFace(new Sketch(wire));
 };
+/** A straight push of a flat face, as far and in the direction that `by` says. */
+export const basicFaceExtrusion = (face, by) => {
+  const way = new Vector(by);
+  return face.sketch.extrude(way.Length, { extrusionDirection: way });
+};
 export const makePolygon = (corners) =>
   makeFace(new Wire(points(corners).map((a, i, all) => ({ a, b: all[(i + 1) % all.length] }))));
 
@@ -1049,6 +1054,16 @@ export const drawFaceOutline = without('drawings of a face');
 export const importSTEP = without('STEP files in a script');
 export const importSTL = without('STL files in a script');
 export const weldShellsAndFaces = without('solids from faces');
+export const complexExtrude = without('this kind of extrusion');
+export const extrudeFaceUntil = without('extruding until a face');
+export const getSingleFace = without('finding what is in a shape');
+export const iterTopo = without('finding what is in a shape');
+export const lookFromPlane = without('drawings of a solid');
+export const makePlaneFromFace = without('planes from faces');
+export const makeProjectedEdges = without('drawings of a solid');
+export const revolution = without('turning a face by itself');
+export const supportExtrude = without('this kind of extrusion');
+export const twistExtrude = without('this kind of extrusion');
 export const isPoint = (it) =>
   it instanceof Vector || (Array.isArray(it) && it.length >= 2 && it.every(Number.isFinite));
 void isSame;

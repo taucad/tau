@@ -11,17 +11,21 @@ struct MacSidebar: View {
     @Environment(AppModel.self) private var app
     @AppStorage("projectOrder") private var order = ProjectOrder.changed
     @AppStorage("projectKind") private var kind = ProjectKind.all
+    private let way = UserDefaults.standard.integer(forKey: "way")
     @State private var words = ""
     @State private var isSearching = false
     @State private var doomed: Project?
 
     var body: some View {
         List(selection: Binding(get: { here }, set: { if let place = $0 { go(to: place) } })) { // NATIVE
+            if way == 5 { Color.clear.frame(height: 8).listRowInsets(EdgeInsets()).selectionDisabled() }
             if wanted.isEmpty {
                 Section {
                     page("Projects", symbol: "square.grid.2x2").tag(Place.projects)
                     page("Examples", symbol: "books.vertical").tag(Place.examples)
                     page("Artifacts", symbol: "doc.richtext").tag(Place.artifacts)
+                } header: {
+                    if way == 4 { Color.clear.frame(height: 1) }
                 }
                 let pinned = app.projects.filter(\.isPinned)
                 if !pinned.isEmpty { Section { ForEach(pinned, content: row) } header: { heading("Pinned") } }
@@ -32,12 +36,12 @@ struct MacSidebar: View {
         }
         .listStyle(.sidebar)
         // The first row and the last keep off the lines above and below the list, also when one is chosen and filled.
-        .contentMargins(.vertical, 8, for: .scrollContent)
+        .modifier(Inset(way: way))
         .searchable(text: $words, isPresented: $isSearching, placement: .sidebar, prompt: "Search projects")
         .toolbar {
             ToolbarItem { Button("New project", systemImage: "square.and.pencil") { app.perform(.newProject) }.help(tip(.newProject)) }
         }
-        .safeAreaBar(edge: .bottom, spacing: 0) {
+        .safeAreaBar(edge: .bottom, spacing: way >= 2 ? 8 : 0) {
             VStack(spacing: 0) {
                 // As under the field to search in: the list ends here, and nothing of it shows behind the account.
                 Divider() // NATIVE
@@ -105,6 +109,21 @@ struct MacSidebar: View {
             Button("Project settings", systemImage: "gearshape") { app.projectInSettings = project }
             Divider()
             Button("Delete", systemImage: "trash", role: .destructive) { doomed = project }
+        }
+    }
+}
+
+private struct Inset: ViewModifier {
+    let way: Int
+
+    func body(content: Content) -> some View {
+        switch way {
+        case 1: content.contentMargins(.vertical, 8, for: .scrollContent)
+        case 2: content.safeAreaInset(edge: .top, spacing: 0) { Color.clear.frame(height: 8) }
+        case 3: content.safeAreaBar(edge: .top, spacing: 0) { Color.clear.frame(height: 8) }
+        case 6: content.safeAreaPadding(.top, 8)
+        case 7: content.contentMargins(.top, 8)
+        default: content
         }
     }
 }

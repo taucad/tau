@@ -15,10 +15,12 @@ codesign --display --entitlements - --xml "$app" > "$rights"
 plutil -remove 'com\.apple\.developer\.associated-domains' "$rights"
 codesign --force --sign - --entitlements "$rights" "$app"
 
-for look in light dark; do
-  log="$folder/$look.log"
+for run in light:0 light:1 light:2 light:3 light:4 light:5 light:6 light:7 dark:2; do
+  look="${run%:*}"
+  way="${run#*:}"
+  log="$folder/$look-$way.log"
   style="$([[ $look == dark ]] && echo Dark || echo Light)"
-  "$app/Contents/MacOS/Rev0" -tour YES -appearance "$look" -AppleInterfaceStyle "$style" > "$log" 2>&1 &
+  "$app/Contents/MacOS/Rev0" -tour YES -way "$way" -appearance "$look" -AppleInterfaceStyle "$style" > "$log" 2>&1 &
   running=$!
   shown=0
   for _ in $(seq 300); do

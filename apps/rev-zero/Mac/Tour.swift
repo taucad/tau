@@ -9,81 +9,17 @@ enum Tour {
         NSApp.activate(ignoringOtherApps: true)
         if let screen = NSScreen.main { NSApp.windows.first?.setFrame(screen.visibleFrame, display: true) }
         await rest(4)
-        await show("start")
-        app.perform(.examples)
-        await rest(3)
-        await show("examples")
-        // What a page looks like under the bar once it has moved.
-        for view in NSApp.windows.compactMap(\.contentView) { scroll(in: view) }
-        await rest(1)
-        await show("examples-scrolled")
-        do {
-            guard let example = Example.with(id: "gearbox") ?? Example.all.first else { return }
-            try await app.open(example)
-        } catch {
-            say("tour-problem \(error)")
-        }
-        await rest(12)
-        await show("project")
-        app.perform(.gravity)
-        await rest(3)
-        await show("gravity")
-        app.document?.trial.stop()
-        await rest(1)
-        for act in [Act.parameters, .parts, .conversation, .history] {
-            app.perform(act)
-            await rest(2)
-            await show(act.title.lowercased().replacing(" ", with: "-"))
-        }
-        app.perform(.parts)
-        await rest(1)
-        app.showsThings = true
-        await rest(2)
-        await show("real-things")
-        app.showsThings = false
-        await rest(1)
-        app.perform(.history)
-        for act in [Act.model, .kernel, .team] {
-            app.perform(act)
-            await rest(2)
-            await show(act.title.lowercased())
-        }
-        app.perform(.projectSettings)
-        await rest(2)
-        await show("project-settings")
-        app.projectInSettings = nil
-        await rest(1)
+        let way = UserDefaults.standard.integer(forKey: "way")
+        if app.projects.count < 12 { for example in Example.all.prefix(14) { try? await app.open(example) } }
+        if let second = app.projects.dropFirst().first, !second.isPaused { await app.pause(second.id) }
         app.perform(.projects)
         await rest(3)
-        await show("projects")
-        // Enough projects for the list to go on beneath the account at its foot.
-        for example in Example.all.prefix(12) { try? await app.open(example) }
-        // One of them says something under its name.
-        if let second = app.projects.dropFirst().first { await app.pause(second.id) }
-        app.perform(.projects)
-        await rest(3)
-        await show("projects-many")
-        // The text follows the width of the window. These may be wider than the screen of a Mac that builds.
-        if let window = NSApp.windows.first(where: \.isVisible) {
-            let usual = window.frame
-            for (name, width) in [("projects-narrow", 800.0), ("projects-usual", 1_280), ("projects-wide", 1_900)] {
-                window.setFrame(NSRect(origin: usual.origin, size: CGSize(width: width, height: usual.height)), display: true)
-                await rest(2)
-                await show(name)
-            }
-            window.setFrame(usual, display: true)
-        }
-        // How the list ends above the account.
-        await rest(1)
+        measure("top \(way)")
+        await show("way-\(way)-top")
         for view in NSApp.windows.compactMap(\.contentView) { scrollToEnd(in: view) }
         await rest(1)
-        await show("projects-end")
-        for page in [SettingsPage.account, .models, .appearance] {
-            app.settingsPage = page
-            if page == .account { app.perform(.settings) }
-            await rest(2)
-            await show("settings-\(page.rawValue)")
-        }
+        measure("end \(way)")
+        await show("way-\(way)-end")
         say("tour-end")
     }
 
@@ -114,6 +50,20 @@ enum Tour {
             list.reflectScrolledClipView(clip)
         }
         for part in view.subviews { scrollToEnd(in: part) }
+    }
+
+    private static func measure(_ name: String) {
+        func go(_ view: NSView) {
+            if let list = view as? NSScrollView, let page = list.documentView {
+                let clip = list.contentView
+                say("measured \(name) \(type(of: page)) list=\(list.frame) clip=\(clip.bounds) insets=\(clip.contentInsets) page=\(page.frame)")
+                if let table = page as? NSTableView {
+                    for row in [0, 1, 2, table.numberOfRows - 1] where row >= 0 { say("measured \(name) row \(row) \(table.convert(table.rect(ofRow: row), to: nil))") }
+                }
+            }
+            for part in view.subviews { go(part) }
+        }
+        for view in NSApp.windows.compactMap(\.contentView) { go(view) }
     }
 
     private static func rest(_ seconds: Double) async { try? await Task.sleep(for: .seconds(seconds)) }

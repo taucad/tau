@@ -588,6 +588,8 @@ enum Demo {
                 app.showReply()
                 try await Task.sleep(for: .seconds(1))
                 DemoWords.report(view)
+            case "scrolling": try await DemoScroll.run(in: app)
+            case "talk-long": await DemoScroll.time(in: app)
             case "formatting-half":
                 // In the middle of a row.
                 half = (String(DemoWords.answer(for: view).prefix { $0 != "D" }) + "Diff_lo", {})
@@ -1933,7 +1935,7 @@ enum Demo {
         print("talk: kept \(kept)") // lint: allow read by CI
     }
 
-    private static func play(_ words: String, in app: AppModel) async throws {
+    static func play(_ words: String, in app: AppModel) async throws {
         app.agent.send(words)
         while app.agent.isWorking { try await Task.sleep(for: .milliseconds(50)) }
         print("check: \(script.count) replies left, problem: \(app.agent.problem ?? "none")") // lint: allow read by CI

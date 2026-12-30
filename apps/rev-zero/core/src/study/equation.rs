@@ -1,7 +1,6 @@
 //! An equation of the project's own, for one number at every place: what flows is the study's law times the slope of that
 //! number, and nothing is lost on the way. That is the equation of heat at rest, so it is asked as one: the
-//! number stands for the temperature, and what a source puts in for watts. The bound of heat holds here too, for a law
-//! that is the same in every direction.
+//! number stands for the temperature, and what a source puts in for watts. The bound of heat holds here too.
 //!
 //! Nothing here decides: it gives numbers other names, and when there is an answer is in [`rules`].
 

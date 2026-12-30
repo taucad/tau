@@ -30,6 +30,8 @@ pub struct FieldRun {
     pub phase: FieldPhase,
     pub is_away: bool,
     pub is_hot: bool,
+    /// Somebody else can go on with it, so it never waits.
+    pub has_other: bool,
     /// The person or the model no longer wants it. What runs is let run out.
     pub is_stopped: bool,
     pub done: u32,
@@ -76,17 +78,17 @@ pub struct FieldStep {
 }
 
 #[cfg_attr(not(kani), uniffi::export)]
-pub fn field_run_initial(is_away: bool, is_hot: bool) -> FieldRun {
-    FieldRun { phase: FieldPhase::Resting, is_away, is_hot, is_stopped: false, done: 0, least: 1_000_000, idle: 0, pace: 1 }
+pub fn field_run_initial(is_away: bool, is_hot: bool, has_other: bool) -> FieldRun {
+    FieldRun { phase: FieldPhase::Resting, is_away, is_hot, has_other, is_stopped: false, done: 0, least: 1_000_000, idle: 0, pace: 1 }
 }
 
 #[cfg_attr(not(kani), uniffi::export)]
 pub fn field_run(state: FieldRun, event: FieldEvent) -> FieldStep {
-    let rest = |effect| FieldStep { next: field_run_initial(state.is_away, state.is_hot), effect };
+    let rest = |effect| FieldStep { next: field_run_initial(state.is_away, state.is_hot, state.has_other), effect };
     let quiet = |next| FieldStep { next, effect: FieldEffect::None };
     let works = matches!(state.phase, FieldPhase::Working { .. });
     match event {
-        FieldEvent::Asked if state.phase == FieldPhase::Resting => go_on(field_run_initial(state.is_away, state.is_hot)),
+        FieldEvent::Asked if state.phase == FieldPhase::Resting => go_on(field_run_initial(state.is_away, state.is_hot, state.has_other)),
         FieldEvent::Asked => quiet(state),
         FieldEvent::Stopped if state.phase == FieldPhase::Waiting => rest(FieldEffect::Drop),
         FieldEvent::Stopped => quiet(FieldRun { is_stopped: works, ..state }),
@@ -124,6 +126,9 @@ fn pace(steps: u32, microseconds: u32) -> u32 {
 
 fn go_on(state: FieldRun) -> FieldStep {
     if state.is_away || state.is_hot {
+        if state.has_other {
+            return FieldStep { next: field_run_initial(state.is_away, state.is_hot, true), effect: FieldEffect::GiveUp };
+        }
         return FieldStep { next: FieldRun { phase: FieldPhase::Waiting, ..state }, effect: FieldEffect::None };
     }
     let steps = state.pace.clamp(1, FIELD_BATCH_STEPS).min(FIELD_STEPS.saturating_sub(state.done).max(1));
@@ -133,4 +138,13 @@ fn go_on(state: FieldRun) -> FieldStep {
 /// The app came back or cooled down, or the other way round. A batch that runs is let run out.
 fn turn(state: FieldRun) -> FieldStep {
     if state.phase == FieldPhase::Waiting { go_on(state) } else { FieldStep { next: state, effect: FieldEffect::None } }
+}
+
+/// Numbers in the matrices of a grid's cubes from which on the graphics processor is worth asking. This is a little less
+/// than the smallest grid that a phone has solved faster with it: 33,005 nodes of a solid, 0.28 s and not 0.34 s.
+pub const FIELD_WORTH: u64 = 290_000;
+
+/// Whether a grid is large enough for it. Each of the `values` of a node acts on each of its neighbour's.
+pub fn field_is_worth(nodes: u64, values: u64) -> bool {
+    nodes.saturating_mul(values).saturating_mul(values) >= FIELD_WORTH
 }

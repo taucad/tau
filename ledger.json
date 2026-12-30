@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-30T00:38:06.346Z",
+  "updatedAt": "2026-12-30T00:39:58.458Z",
   "ingested": [
     {
       "run": 49683694711,
@@ -24,19 +24,6 @@
       "conclusion": "success",
       "artifacts": 4,
       "counted": 334,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 49684409862,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3761",
-      "sha": "6c8424210038e30dd6b05ee0c7aa3c05bb0985e4",
-      "at": "2026-12-16T00:39:27Z",
-      "conclusion": "success",
-      "artifacts": 0,
-      "counted": 0,
       "replayed": 0,
       "rejected": 0
     },
@@ -17400,6 +17387,19 @@
       "rejected": 0
     },
     {
+      "run": 52645145420,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-4349",
+      "sha": "d5116d12b7530e2c52754751a615240fc33ab20d",
+      "at": "2026-12-30T00:38:57Z",
+      "conclusion": "success",
+      "artifacts": 2,
+      "counted": 1895,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
       "run": 52646311548,
       "attempt": 1,
       "event": "merge_group",
@@ -19094,25 +19094,25 @@
       }
     },
     "scripts:test": {
-      "executions": 1340,
-      "tests": 2263638,
+      "executions": 1341,
+      "tests": 2265474,
       "failures": 5,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-30T00:34:31Z",
+      "lastSeen": "2026-12-30T00:38:57Z",
       "targets": {
-        "test linux-x64": 1294
+        "test linux-x64": 1295
       }
     },
     "scripts:test:e2e": {
-      "executions": 1415,
-      "tests": 82818,
+      "executions": 1416,
+      "tests": 82877,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-30T00:34:31Z",
+      "lastSeen": "2026-12-30T00:38:57Z",
       "targets": {
-        "test:e2e linux-x64": 1370
+        "test:e2e linux-x64": 1371
       }
     },
     "settings-ui:test": {
@@ -51537,31 +51537,31 @@
       "targetKey": "test",
       "file": "src/flake-regression-workflow.test.ts",
       "firstSeen": "2026-11-25T23:53:17Z",
-      "lastSeen": "2026-12-30T00:34:31Z",
+      "lastSeen": "2026-12-30T00:38:57Z",
       "lastFailure": "2026-11-26T08:08:04Z",
-      "executions": 1300,
+      "executions": 1301,
       "failures": 5,
       "retriedPasses": 0,
-      "passStreak": 1295,
+      "passStreak": 1296,
       "variants": {
         "linux-x64": {
-          "executions": 1300,
+          "executions": 1301,
           "failures": 5,
           "events": 0,
-          "lastSeen": "2026-12-30T00:34:31Z"
+          "lastSeen": "2026-12-30T00:38:57Z"
         }
       },
       "events": [],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 9308331986690400880",
         "linux-x64 3560661536309239688",
         "linux-x64 9917993434422793138",
         "linux-x64 10556616900403937094",
         "linux-x64 12706880716422753710",
         "linux-x64 14175654470634917473",
         "linux-x64 3525049060321111514",
-        "linux-x64 8519705552035155395"
+        "linux-x64 8519705552035155395",
+        "linux-x64 12206632957572387966"
       ],
       "failureShas": [
         "fed01aadc523f2b1064a8638e1ed6403623eee65",
@@ -152005,7 +152005,6 @@
     }
   },
   "shadowTimedRuns": [
-    51653051287,
     51655988331,
     51668288821,
     51671000919,
@@ -152404,6 +152403,7 @@
     52642977750,
     52643268520,
     52644508252,
+    52645145420,
     52646311548
   ],
   "quarantineTracks": {
@@ -152638,6 +152638,15 @@
         "attempt": 1,
         "at": "2026-12-29T23:33:06Z"
       }
+    },
+    "packages/host/quarantine.json [\"src/revisions.feed.test.ts > the disk host’s change feed (E1) > should call an in-place write dirty after the file was replaced by rename\",null,\"win32\",null] #357 2026-12-30": {
+      "path": "packages/host/quarantine.json",
+      "id": "host › src/revisions.feed.test.ts > the disk host’s change feed (E1) > should call an in-place write dirty after the file was replaced by rename",
+      "since": "2026-12-30T00:39:58.458Z",
+      "executions": 0,
+      "failures": 0,
+      "streak": 0,
+      "streakRuns": []
     },
     "packages/host/quarantine.json [\"src/revisions.release.test.ts > should refuse release when the pending queue cannot be written and keep the root usable\",null,\"win32\",null] #356 2026-12-29": {
       "path": "packages/host/quarantine.json",

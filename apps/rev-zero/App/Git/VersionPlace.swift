@@ -157,7 +157,7 @@ nonisolated struct TauCloud: Sendable {
     }
 
     func request(
-        _ path: String, method: String, _ body: Data? = nil, query: [URLQueryItem] = [], type: String = "application/json", accepts: String = "application/json"
+        _ path: String, method: String, _ body: Data? = nil, query: [URLQueryItem] = [], headers: [String: String] = [:], type: String = "application/json", accepts: String = "application/json"
     ) async throws -> Data? {
         let url = Configuration.api.appending(path: path)
         var request = URLRequest(url: query.isEmpty ? url : url.appending(queryItems: query))
@@ -165,6 +165,7 @@ nonisolated struct TauCloud: Sendable {
         request.httpBody = body
         if body != nil { request.setValue(type, forHTTPHeaderField: "Content-Type") }
         request.setValue(accepts, forHTTPHeaderField: "Accept")
+        for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
         // One retry, for an access token that ended early.
         for attempt in 0..<2 {
             let token = try await account.accessToken()
@@ -191,6 +192,8 @@ nonisolated struct TauCloud: Sendable {
         case 403: .notAllowed(words)
         case 404: .unknown
         case 410: .deleted
+        // Something is there that was not to be replaced.
+        case 412: .refused(words)
         case 413: .full(words)
         default: .later(.seconds(wait ?? 30))
         }

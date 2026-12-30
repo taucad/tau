@@ -35,6 +35,7 @@ extension AppModel {
         case .newProject: Task { await startNew() }
         case .projects: Task { await showProjects() }
         case .examples: Task { await showExamples() }
+        case .artifacts: Task { await showArtifacts() }
         #if os(iOS)
         // On a narrow screen it is a drawer.
         case .list: asked = act

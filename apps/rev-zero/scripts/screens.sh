@@ -336,6 +336,10 @@ said() {
         && grep -Eq '^beside: moved: “Second candlestick” stands in front of “Candlestick”, 10 mm away\.' "$log" \
         && grep -Fxq 'beside: at the end: 3 and 2 files' "$log"
       ;;
+    room-tried-tendons)
+      grep '^room-tried: ' "$log" || true
+      grep -Eq '^room-tried: [1-9][0-9]* parts are bent$' "$log" && grep -Fxq 'room-tried: after Stop none is' "$log"
+      ;;
     # A phone falls onto its stand on the table, and a finger lifts it off.
     room-tried*)
       grep '^room-tried: ' "$log" || true
@@ -414,6 +418,8 @@ said() {
         && grep -Fxq 'trial: kept as one step: true, one undo: true' "$log" \
         && grep -Eq '^trial: 16 trials, memory flat: true' "$log"
       ;;
+    trial-still) grep -Fxq 'trial: it says that nothing falls: true' "$log" ;;
+    trial-tendons) grep -Eq '^trial: [1-9][0-9]* parts are bent' "$log" ;;
     # The assistant's own trials: a short stand falls over with the phone, a longer one holds it, and the model stays as it is.
     trial-asked)
       grep '^asked: ' "$log" || true
@@ -491,6 +497,11 @@ said() {
       grep -E '^(analysis|report): ' "$log" || true
       grep -Fxq 'analysis: the report “300 N on the front of the shelf” has 3 pictures, and there is one of it: true' "$log" \
         && grep -Fxq 'report: the PDF has its words true, and none of their signs true' "$log"
+      ;;
+    # The core's own engine, on the question that the example brings. The answer is about 49.5 °C, and has to stay under 105.
+    analysis-real)
+      grep '^study: ' "$log" || true
+      grep -Eq '^study: offered: \[".*"\], Check heat$' "$log" && grep -Eq '^study: 2: Hottest (49|50)(\.[0-9]+)? °C, yes$' "$log"
       ;;
     analysis-slideshow) grep -Fxq 'analysis: shown 3 of 3' "$log" ;;
     # Each picture is in the step as soon as it was taken, and is not kept a second time.
@@ -613,7 +624,7 @@ if wants phone; then
   views light title-menu
 fi
 if wants work; then
-  views light assembly assembly-parameters assembly-parts assembly-copies assembly-shared alone alone-parts alone-copy alone-script engine-parts chess-parts chess-copies chess-steps quadcopter-parts arm arm-moved arm-parameters arm-broken arm-hand trial trial-pulled trial-stopped trial-asked passing analysis analysis-offered analysis-bending analysis-cut analysis-heat analysis-flow analysis-results analysis-slideshow analysis-report analysis-live analysis-steps analysis-again box box-shared vase-shared link link-refused link-private repository
+  views light assembly assembly-parameters assembly-parts assembly-copies assembly-shared alone alone-parts alone-copy alone-script engine-parts chess-parts chess-copies chess-steps quadcopter-parts arm arm-moved arm-parameters arm-broken arm-hand trial trial-pulled trial-stopped trial-asked passing analysis analysis-offered analysis-bending analysis-cut analysis-heat analysis-flow analysis-results analysis-slideshow analysis-report analysis-live analysis-steps analysis-again box box-shared vase-shared link link-refused link-private repository analysis-real
   # Copies of a part are one row with their number, from an assembly and from a script.
   grep -Fq 'Parts: Cap × 2, Bolt × 8, Housing, Core.' "$out/assembly-parts-light.log" || failed=1
   # Every part of it says what it is made of, so its weight has no reservation (D338).
@@ -641,6 +652,7 @@ if wants work; then
   # The shared file, checked by the tool that comes with macOS. For the eye: a runner without it is no failure.
   cp "$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents/shared.usdz" "$out/" || failed=1
   usdchecker --arkit "$out/shared.usdz" 2>&1 | tee "$out/shared-check.txt" || true
+  views light trial-still trial-tendons
 fi
 if wants dark; then
   views dark welcome projects preview sidebar examples examples-held model composer photos models effort kernels quick command away paused offer reply talk parameters parts assembly-parts alone conversation settings settings-usage project-setup threads-usage permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
@@ -883,7 +895,7 @@ if wants room; then
   stands 'pinched with the size locked' "$((east + 10)) $((up - 20)) $south" 100
   stands 'hardly pinched' "$((east + 10)) $((up - 20)) $south" 100
   stands pinched "$((east + 10)) $((up - 20)) $south" 200
-  views light room room-bright room-entering room-left room-parameters room-parts room-house room-beside room-tried room-tried-pulled room-gliding room-glided
+  views light room room-bright room-entering room-left room-parameters room-parts room-house room-beside room-tried room-tried-pulled room-tried-tendons room-gliding room-glided
   # Stopped first: a simulator that shuts down takes the graphics away while RealityKit draws, then kills the app for
   # not answering and writes that down as a crash.
   xcrun simctl terminate "$device" "$bundle" || true

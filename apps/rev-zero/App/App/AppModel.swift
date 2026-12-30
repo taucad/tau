@@ -346,6 +346,7 @@ final class AppModel {
         stills.release()
         touched = nil
         ready.release()
+        document?.check.release()
         Task { await releaseEngines() }
     }
 

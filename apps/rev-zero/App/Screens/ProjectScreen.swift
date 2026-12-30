@@ -200,15 +200,10 @@ struct ProjectScreen: View {
         document.check.isOn && document.keeper.question == nil && !isTalking && !app.isInRoom && (document.isolated.isEmpty || document.check.isShown)
     }
 
-    /// In the menu under the name.
-    private var offersCheck: Bool {
-        CheckDesk.makeSource != nil && !document.check.isOn && !document.trial.isOn && document.hasModel && document.keeper.question == nil
-            && !isTalking && !app.isInRoom && document.isolated.isEmpty
-    }
-
-    private var check: (() -> Void)? {
-        guard offersCheck else { return nil }
-        return { document.check.ask() }
+    /// For the menu under the name.
+    private var check: ((ProjectStudy.ID?) -> Void)? {
+        guard case .offered = actStands(act: .check, facts: app.actFacts) else { return nil }
+        return { app.check($0) }
     }
 
     private var canTry: Bool {

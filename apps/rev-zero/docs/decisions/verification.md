@@ -104,6 +104,8 @@ A test that asks less than when the turn began is said as well: one that is gone
 
 A person looks at a part and wants to know if it is all right, so each row of the parts list ends with a sign, and a tap opens that part's checks. The row above them stands for the whole. The menu under the project's name has one entry, "Checks", with the count under it, and on a Mac it is in the View menu (⌘5). Nothing stands over the bar, because few people look at checks at every moment.
 
+The page has every study of the project, so "Checks" stands in both menus where "Check heat" and "Check the model" would be (D373). Those two are offered only in an app without the page.
+
 There is one page, `App/Verify/ChecksPage.swift`, for everything and for one part. It shows the parts in the order of their list and does not sort by what fails, because rows that change places while checks run cannot be tapped. "Only what does not pass" makes a long list short.
 
 ## D565: A sign speaks of the model on the screen, or says nothing

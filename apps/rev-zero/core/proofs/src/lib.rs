@@ -54,6 +54,8 @@ mod near;
 mod physics_rules;
 #[path = "../../src/protocol/mod.rs"]
 mod protocol;
+#[path = "../../src/usd/skin.rs"]
+mod skin;
 #[path = "../../examples/physics/verdict.rs"]
 mod verdict;
 #[path = "../../src/reuse.rs"]
@@ -147,6 +149,7 @@ mod sessions;
 mod shade;
 mod sharpness;
 mod sign_in;
+mod skin_proofs;
 mod softs;
 mod solids_proofs;
 mod spacing;

@@ -170,11 +170,11 @@ actor TestRoom {
     }
 
     /// The project's own parts, without what stands beside them.
-    private func own(_ scene: ModelScene) -> [Instance] { scene.build.instances.filter { $0.beside == nil && $0.mode != .background } }
+    private func own(_ scene: ModelScene) -> [Instance] { StudyPlacedPart.places(in: scene).map { scene.build.instances[$0] } }
 
     private func pieces(of scene: ModelScene) -> [TestPiece] {
         own(scene).compactMap { one in
-            guard let name = names[one.meshKey] ?? scene.meshes[one.meshKey].map({ meshName(mesh: $0.plain) }) else { return nil }
+            guard let name = names[one.meshKey] ?? scene.meshes[one.meshKey].map({ meshName(mesh: $0.read()) }) else { return nil }
             names[one.meshKey] = name
             return TestPiece(part: one.name, mesh: name, transform: one.transform)
         }
@@ -184,18 +184,11 @@ actor TestRoom {
     private func study(_ file: AskedTests.File, _ scene: ModelScene) -> AskedStudy? {
         let reading = Reading(scene: scene.id, file: file)
         if let known = read[reading] { return known }
-        guard let study = try? studyFromJson(text: file.text) else { return nil }
-        let asked = AskedStudy(file: file.path, study: study, reads: desk.reads(study: study, parts: placed(scene)))
+        guard let study = try? studyFromJson(text: file.text), let parts = try? StudyPlacedPart.looked(at: scene).parts else { return nil }
+        let asked = AskedStudy(file: file.path, study: study, reads: desk.reads(study: study, parts: parts))
         if read.count > 64 { read = [:] }
         read[reading] = asked
         return asked
-    }
-
-    /// All of the scene's instances in their order, as the colours come back in it.
-    private func placed(_ scene: ModelScene) -> [StudyPlacedPart] {
-        scene.build.instances.compactMap { one in
-            scene.meshes[one.meshKey].map { StudyPlacedPart(mesh: $0.plain, transform: one.transform, name: one.name, material: one.material) }
-        }
     }
 
     // MARK: - Running
@@ -228,7 +221,7 @@ actor TestRoom {
             let looked = Set(testedParts(test: test, pieces: pieces))
             let drawn = own(scene).compactMap { one -> DrawnPiece? in
                 guard looked.contains(one.name), let name = names[one.meshKey], let mesh = scene.meshes[one.meshKey] else { return nil }
-                return DrawnPiece(piece: TestPiece(part: one.name, mesh: name, transform: one.transform), mesh: mesh.plain)
+                return DrawnPiece(piece: TestPiece(part: one.name, mesh: name, transform: one.transform), mesh: mesh.read())
             }
             do { _ = try record.runRule(test: test, drawn: drawn, when: UInt64(Date.now.timeIntervalSince1970)) } catch {
                 Logger(subsystem: "com.taucad.revzero", category: "tests").error("\(test.id, privacy: .private) did not run: \(error, privacy: .public)")
@@ -243,7 +236,8 @@ actor TestRoom {
         underWay = test.id
         defer { underWay = nil }
         guard let now = test.now, let study = read.values.first(where: { $0.file == file && $0.reads == now })?.study else { return }
-        let parts = placed(scene), desk = desk, start = ContinuousClock.now
+        guard let parts = try? StudyPlacedPart.looked(at: scene).parts else { return }
+        let desk = desk, start = ContinuousClock.now
         do {
             let outcome = try await withTaskCancellationHandler {
                 try await Task.detached(priority: .utility) { try desk.answerOf(study: study, parts: parts, read: now) }.value
@@ -262,7 +256,7 @@ actor TestRoom {
         guard let one = seen.first(where: { $0.id == id }), let study = read.first(where: { $0.key.scene == scene.id && $0.value.file == id })?.value, study.reads == one.read else {
             throw AppError.noColors
         }
-        return CheckOutcome(one.outcome, name: study.study.name, of: scene)
+        return CheckOutcome(one.outcome, name: study.study.name, of: scene, looked: StudyPlacedPart.places(in: scene))
     }
 
     /// Those that cost next to nothing, by themselves.
@@ -307,14 +301,6 @@ actor TestRoom {
             let colored = (list.parts.flatMap(\.tests) + list.questions).filter { one in seen.contains { $0.id == one.test.id && $0.read == one.test.now } }
             listener.tell.yield(ChecksAnswer(list: list, running: running, seen: Set(colored.map(\.test.id))))
         }
-    }
-}
-
-private nonisolated extension GPUMesh {
-    /// As the core takes it.
-    var plain: PartMesh {
-        func bytes(_ buffer: (any MTLBuffer)?) -> Data { buffer.map { Data(bytes: $0.contents(), count: $0.length) } ?? Data() }
-        return PartMesh(vertices: bytes(vertices), indices: bytes(indices), edges: Data(), triangleCount: UInt32(indexCount / 3))
     }
 }
 

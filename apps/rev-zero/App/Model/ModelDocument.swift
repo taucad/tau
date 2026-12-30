@@ -60,6 +60,10 @@ final class ModelDocument: Identifiable, ModelInWords {
     private(set) var scene: ModelScene? {
         didSet { if scene?.id != oldValue?.id { check.drew(); checks.drew() } }
     }
+    /// The questions that the project has about its model, each with the name of its content.
+    private var studies: [String: String] = [:] {
+        didSet { check.find(studies, from: stage) }
+    }
     /// What its parts weigh, as it last was at rest. `nil` until somebody asks.
     private(set) var weighing: Weighing?
     /// Whether there is one, for what need not follow each of them.
@@ -214,6 +218,7 @@ final class ModelDocument: Identifiable, ModelInWords {
         trial.document = self
         check.document = self
         checks.document = self
+        settle(\.studies, at: page.others.filter { ProjectStudy.isStudy($0.key) })
     }
 
     /// Anything else in the folder is for the engine to read, and stays as it is.
@@ -1030,6 +1035,7 @@ final class ModelDocument: Identifiable, ModelInWords {
             if step.files != files || step.start != project.start || step.overrides != project.overrides { apply(step, isChange: !isElsewhere) }
         }
         settle(\.items, at: page.items)
+        settle(\.studies, at: page.others.filter { ProjectStudy.isStudy($0.key) })
         settle(\.canUndo, at: page.canUndo)
         settle(\.canRedo, at: page.canRedo)
     }

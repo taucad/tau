@@ -1,12 +1,14 @@
 # Decisions: seeing what an analysis found
 
-A check asks how a model does under load, heat or flow, and shows the answer on the model. The app's half is `App/Analysis/`, its drawing is in `App/Viewer/`, and its rules are `check.rs`, `check_look.rs`, `check_row.rs`, `legend.rs`, `limits.rs` and `fine.rs` in `core/src/protocol/`, with their proofs. The engines are not in the app yet. Until one is, `CheckDesk.makeSource` is empty and nobody is offered a check. The views for CI show three results of the engine that was tried for the charter.
+A check asks how a model does under load, heat or flow, and shows the answer on the model. The app's half is `App/Analysis/`, its drawing is in `App/Viewer/`, and its rules are `check.rs`, `check_look.rs`, `check_row.rs`, `legend.rs`, `limits.rs` and `fine.rs` in `core/src/protocol/`, with their proofs. `CheckSource.swift` asks the core's engine (`core/src/study/desk.rs`) and turns its answer into what is shown. Most views for CI show three results of the engine that was tried for the charter, and `analysis-real` asks the real one.
 
-## D373: "Check it" is in the menu under the project's name, and a result belongs to one drawing
+## D373: A check is asked for in the menu under the project's name, and a result belongs to one drawing
 
 Nothing of it stands over the model until somebody asks. Few models are checked, and few of those often, so a button on the main screen would be in the way of everybody else. While a check is on, a row over the bar has its controls, and it goes with the result. Turning gravity on closes a result (D335). A check runs only when a person asks: it takes battery, and an answer nobody asked for is in the way.
 
-A result says something about each point of one drawing. When the model changes its colours go at once, and the menu says "Check again". `check.rs` proves that a result is never shown on another drawing, and that an answer which comes too late changes nothing. Stop works at every moment. Nothing is held in memory once the result is closed.
+What is asked stands in the project, as JSON in its folder `studies` (D365). Without one there is nothing to ask, so the menu has no such entry. It says what would be found out, such as "Check heat", because "Check it" told nobody what it does. With several questions it is "Checks", and opens a list of their names. On a Mac and an iPad with a keyboard "Check the model" is in the View menu too. `what_is_offered_can_be_done` proves that a check is offered only for a whole model at rest that has a question, and never while another one is on. While it runs, the row says what is being checked. Real things beside the model and parts that are only hinted at are left out. One engine serves an open project and keeps what it worked out until memory runs short, so the next answer costs less.
+
+A result says something about each point of one drawing. When the model changes its colours go at once, and the menu says "Check heat again". `check.rs` proves that a result is never shown on another drawing, and that an answer which comes too late changes nothing. Stop works at every moment. Nothing is held in memory once the result is closed.
 
 With a result on the model a finger reads the value under it. Without a finger the worst spot is marked, and when it is out of sight the mark says that it is behind.
 

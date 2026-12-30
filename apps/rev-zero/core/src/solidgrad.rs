@@ -67,19 +67,23 @@ fn mesh(solid: &Solid, fineness: Fineness) -> Result<Mesh, EngineError> {
     Ok(Mesh { verts: made.points, tris: made.triangles })
 }
 
-/// Side by side in one mesh. Copies that a mirror made are turned right side out.
+/// Puts a solid's triangles where the solid is, beside those of others. A copy that a mirror made is turned right side out.
+fn append(all: &mut Mesh, solid: &Solid, Mesh { verts, tris }: &Mesh) {
+    let (to, first) = (placed_at(solid), all.verts.len() as u32);
+    let is_mirrored = solid.is_mirrored();
+    all.verts.extend(verts.iter().map(|point| to.apply(*point)));
+    all.tris.extend(tris.iter().map(|&[a, b, c]| {
+        let [a, b, c] = if is_mirrored { [a, c, b] } else { [a, b, c] };
+        [a + first, b + first, c + first]
+    }));
+}
+
+/// Side by side in one mesh.
 fn together(solids: &[Arc<Solid>], fineness: Fineness, stop: &Stop) -> Result<Mesh, EngineError> {
     let mut all = Mesh { verts: Vec::new(), tris: Vec::new() };
     for solid in solids {
         stop.check()?;
-        let Mesh { verts, tris } = mesh(solid, fineness)?;
-        let (to, first) = (placed_at(solid), all.verts.len() as u32);
-        let is_mirrored = solid.is_mirrored();
-        all.verts.extend(verts.iter().map(|point| to.apply(*point)));
-        all.tris.extend(tris.iter().map(|&[a, b, c]| {
-            let [a, b, c] = if is_mirrored { [a, c, b] } else { [a, b, c] };
-            [a + first, b + first, c + first]
-        }));
+        append(&mut all, solid, &mesh(solid, fineness)?);
     }
     Ok(all)
 }
@@ -213,20 +217,19 @@ impl Kernel for SolidGrad {
         for part in &model.parts {
             // A script makes a shape over many lines, so there is no one line to point at.
             let place = Place { name: part.title.clone(), line: 1, span: None };
-            let mut points = Vec::new();
+            let mut all = Mesh { verts: Vec::new(), tris: Vec::new() };
             for solid in &part.solids {
                 stop.check()?;
                 if !meshes.contains_key(&solid.name) {
-                    meshes.insert(solid.name, mesh(solid, CHECKED)?);
+                    meshes.insert(solid.name, mesh(solid, CHECKED)?.welded(CONTACT));
                 }
-                let (mesh, to) = (&meshes[&solid.name], placed_at(solid));
-                triangles += mesh.tris.len();
-                points.extend(mesh.verts.iter().map(|point| to.apply(*point)));
+                append(&mut all, solid, &meshes[&solid.name]);
             }
-            if points.is_empty() {
+            triangles += all.tris.len();
+            if all.verts.is_empty() {
                 measured.empty.push(place);
             } else {
-                measured.parts.push(MeasuredPart { place, points, own: None });
+                measured.parts.push(MeasuredPart { place, points: all.verts, own: None, tris: Some(all.tris) });
             }
         }
         if triangles <= most

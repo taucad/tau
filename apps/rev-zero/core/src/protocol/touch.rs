@@ -1,0 +1,284 @@
+//! A finger on the model, from the moment it lands to the moment it leaves: whether it turns the view, has taken hold of a
+//! part, or was a tap.
+//!
+//! One rule for a model at rest and for one with physics on, for the viewer and the room, for a finger, a pencil and a
+//! pointer. Its beats are the same everywhere. A finger that lands on something that can move is answered at once, by the
+//! part itself. A finger that rests there for a moment has the part, which is felt and marked. From then on the part
+//! follows, an end is felt once, and when the finger leaves nothing is in a hand any more.
+//!
+//! Only one thing differs. With physics on, a finger that moves off at once pulls too, because a pull changes nothing until
+//! it is kept. Without physics the same move turns the view, because there a hand changes the model itself, and nobody is
+//! to change a model by looking at it.
+//!
+//! The app draws what `touch_marks` says, does what a step's `act` says and lets the hand feel its `feel`. It decides none
+//! of this itself.
+
+/// How long a finger rests on a part before it has it, in milliseconds. The system waits as long before it gives a touch
+/// in a list to the button under it, so every hand knows the beat.
+pub const TOUCH_REST: u32 = 150;
+/// How far a finger goes before it turns the view, in tenths of a point. The system's own measure for a drag.
+pub const TOUCH_TURNS: u32 = 100;
+/// How far it goes before it pulls, with physics on. Less than a turn, so that a pull is never a turn first, and more
+/// than a finger trembles when it only taps.
+pub const TOUCH_PULLS: u32 = 60;
+/// The least and the most of a finger's width that counts when it lands beside something thin, in tenths of a point.
+pub const TOUCH_NEAR_LEAST: u32 = 120;
+pub const TOUCH_NEAR_MOST: u32 = 220;
+
+const _: () = assert!(TOUCH_PULLS < TOUCH_TURNS);
+const _: () = assert!(TOUCH_NEAR_LEAST <= TOUCH_NEAR_MOST);
+
+/// What a finger is doing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+pub enum TouchStage {
+    /// Nothing is on the model.
+    Rest,
+    /// A pointer or a pencil is above something that can move, and nothing is down.
+    Over,
+    /// A finger has landed and has decided nothing yet.
+    Down,
+    /// The finger has the part, and the part follows it.
+    Held,
+    /// Fingers move the view, or wait to leave. None of them takes anything any more.
+    View,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Record))]
+pub struct TouchState {
+    pub stage: TouchStage,
+    /// What the finger or the pointer is on, in `Over`, `Down` and `Held`.
+    pub part: u32,
+    /// Whether a hand can move that part (`touch_can_move`).
+    pub can_move: bool,
+    /// Whether physics was on when the finger landed.
+    pub physics: bool,
+    /// Each landing has a number of its own, so that the clock of an earlier one is known as late.
+    pub touch: u32,
+    /// The part can go no further: its joint is at an end, or the pull is as hard as it gets.
+    pub is_at_end: bool,
+    /// The part is no longer where it was taken.
+    pub has_moved: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+pub enum TouchEvent {
+    /// A pointer or a pencil is above this, with nothing down.
+    Hovered { part: u32, can_move: bool },
+    /// It is above the model no more.
+    Left,
+    /// A finger lands. `part` is what `touch_pick` chose for it.
+    Landed { part: u32, can_move: bool, physics: bool },
+    /// Another finger lands beside the first.
+    Joined,
+    /// `TOUCH_REST` has passed since this landing.
+    Rested { touch: u32 },
+    /// The first finger is this far from where it landed, in tenths of a point.
+    Moved { far: u32 },
+    /// The part went after the finger. Whether it is at an end now, and whether it is somewhere else than when taken.
+    Followed { is_at_end: bool, has_moved: bool },
+    /// The first finger left.
+    Lifted,
+    /// The system took the touch away, or what the finger was on is gone: another drawing, the end of physics, another screen.
+    Lost,
+    /// No finger is on the model any more.
+    Cleared,
+}
+
+/// What the app does once for a step.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+pub enum TouchAct {
+    None,
+    /// Send `Rested` with this number after `TOUCH_REST`, and have the hand's feel ready by then.
+    Wait { touch: u32 },
+    /// The finger has the part from here on: the joint follows it, or the solver pulls.
+    Take,
+    /// Nothing has it any more. `put_back` is for a joint whose hold was taken away: it goes back to where it was taken,
+    /// because nothing was meant.
+    Release { put_back: bool },
+    /// The finger turns the view from here on. `passed` says that it began on something that a rest would have taken.
+    Turn { passed: bool },
+    /// The finger left without having done anything else: a tap, for `tap_step`.
+    Tap,
+}
+
+/// What the hand feels. Each is something the person did, never something the model does by itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+pub enum TouchFeel {
+    None,
+    /// It has the part.
+    Took,
+    /// The part can go no further.
+    End,
+    /// A joint was let go somewhere else than it was taken: the model has a new value.
+    Set,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Record))]
+pub struct TouchStep {
+    pub touch: TouchState,
+    pub act: TouchAct,
+    pub feel: TouchFeel,
+}
+
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn touch_initial() -> TouchState {
+    TouchState { stage: TouchStage::Rest, part: 0, can_move: false, physics: false, touch: 0, is_at_end: false, has_moved: false }
+}
+
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn touch_step(touch: TouchState, event: TouchEvent) -> TouchStep {
+    use TouchStage::*;
+    let stay = TouchStep { touch, act: TouchAct::None, feel: TouchFeel::None };
+    let to = |stage, act, feel| TouchStep { touch: TouchState { stage, is_at_end: false, has_moved: false, ..touch }, act, feel };
+    let rest = TouchStep { touch: TouchState { touch: touch.touch, ..touch_initial() }, act: TouchAct::None, feel: TouchFeel::None };
+    let take = to(Held, TouchAct::Take, TouchFeel::Took);
+    // A joint that was let go where it was not before is a new value of the model. A pull leaves nothing behind.
+    let let_go = |after: TouchState| {
+        let feel = if !touch.physics && touch.has_moved { TouchFeel::Set } else { TouchFeel::None };
+        TouchStep { touch: after, act: TouchAct::Release { put_back: false }, feel }
+    };
+    match (touch.stage, event) {
+        (Rest | Over, TouchEvent::Hovered { part, can_move: true }) => {
+            TouchStep { touch: TouchState { stage: Over, part, can_move: true, ..rest.touch }, ..stay }
+        }
+        (Rest | Over, TouchEvent::Hovered { can_move: false, .. }) | (Over, TouchEvent::Left) => rest,
+        (Rest | Over, TouchEvent::Landed { part, can_move, physics }) => {
+            let number = touch.touch.wrapping_add(1);
+            TouchStep {
+                touch: TouchState { stage: Down, part, can_move, physics, touch: number, is_at_end: false, has_moved: false },
+                act: if can_move { TouchAct::Wait { touch: number } } else { TouchAct::None },
+                feel: TouchFeel::None,
+            }
+        }
+        // Two fingers move the view. The first one keeps what it already holds, and takes nothing that it does not.
+        (Down, TouchEvent::Joined | TouchEvent::Landed { .. }) => to(View, TouchAct::Turn { passed: false }, TouchFeel::None),
+        (Down, TouchEvent::Rested { touch: number }) if number == touch.touch && touch.can_move => take,
+        (Down, TouchEvent::Moved { far }) if touch.can_move && touch.physics && far >= TOUCH_PULLS => take,
+        (Down, TouchEvent::Moved { far }) if far >= TOUCH_TURNS => to(View, TouchAct::Turn { passed: touch.can_move }, TouchFeel::None),
+        (Down, TouchEvent::Lifted) => to(View, TouchAct::Tap, TouchFeel::None),
+        (Down, TouchEvent::Lost) => to(View, TouchAct::None, TouchFeel::None),
+        (Held, TouchEvent::Followed { is_at_end, has_moved }) => TouchStep {
+            touch: TouchState { is_at_end, has_moved, ..touch },
+            act: TouchAct::None,
+            feel: if is_at_end && !touch.is_at_end { TouchFeel::End } else { TouchFeel::None },
+        },
+        (Held, TouchEvent::Lifted) => let_go(to(View, TouchAct::None, TouchFeel::None).touch),
+        (Held, TouchEvent::Lost) => to(View, TouchAct::Release { put_back: !touch.physics }, TouchFeel::None),
+        (Held, TouchEvent::Cleared) => let_go(rest.touch),
+        (Down | View, TouchEvent::Cleared) => rest,
+        _ => stay,
+    }
+}
+
+/// What is drawn on the model for a finger.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+pub enum TouchMark {
+    None,
+    /// The part answers: it can be taken. It grows over `TOUCH_REST`, and is whole at once where a move already pulls.
+    Answer,
+    /// The part is in a hand: its colour, the point that was taken hold of, the line to the finger, and its name and
+    /// value beside the finger.
+    Held,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Record))]
+pub struct TouchMarks {
+    pub mark: TouchMark,
+    /// The part that is marked, when one is.
+    pub part: u32,
+    /// The answer is whole from the start, because the first move already pulls.
+    pub is_whole: bool,
+    /// The point taken hold of shows that the part goes no further.
+    pub is_at_end: bool,
+}
+
+/// The marks are a function of the state alone, so nothing is ever marked that no finger is on, and nothing is ever in
+/// a hand unmarked.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn touch_marks(touch: TouchState) -> TouchMarks {
+    let mark = match touch.stage {
+        TouchStage::Held => TouchMark::Held,
+        TouchStage::Over | TouchStage::Down if touch.can_move => TouchMark::Answer,
+        _ => TouchMark::None,
+    };
+    TouchMarks {
+        mark,
+        part: touch.part,
+        is_whole: mark == TouchMark::Answer && (touch.stage == TouchStage::Over || touch.physics),
+        is_at_end: mark == TouchMark::Held && touch.is_at_end,
+    }
+}
+
+/// What the app knows of the part under a finger.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Record))]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub struct TouchFacts {
+    /// Physics is on and shows the parts where it has them.
+    pub physics: bool,
+    /// Physics can move the part: it is no part of the ground, or something in the file pulls at it.
+    pub is_loose: bool,
+    /// A joint with a slider moves the part.
+    pub has_joint: bool,
+    /// The model may not be changed by hand here: an earlier version, one of several that are compared, a result on it.
+    pub is_locked: bool,
+}
+
+/// Whether a hand can move a part now. With physics on the solver has the joints, so their sliders wait, and what is
+/// locked can still be pulled, because a pull changes nothing.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn touch_can_move(facts: TouchFacts) -> bool {
+    if facts.physics { facts.is_loose } else { facts.has_joint && !facts.is_locked }
+}
+
+/// How far from its middle a finger still counts as on something, in tenths of a point. `radius` is what the screen
+/// says of this finger, and 0 when it says nothing.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn touch_near(radius: u32) -> u32 {
+    radius.clamp(TOUCH_NEAR_LEAST, TOUCH_NEAR_MOST)
+}
+
+/// What a finger is on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Record))]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub struct TouchPick {
+    /// It is on something.
+    pub is_on: bool,
+    pub part: u32,
+    pub can_move: bool,
+}
+
+/// A finger is wider than a tendon. `under` is what its middle is on. `beside` is the nearest thing that can move, `off`
+/// tenths of a point from the middle, when there is one. What can move and lies under the finger wins over what cannot
+/// and lies under its middle, so something thin is not missed by a hair. What can move and is under the middle always wins.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn touch_pick(under: TouchPick, beside: TouchPick, off: u32, radius: u32) -> TouchPick {
+    let nothing = TouchPick { is_on: false, part: 0, can_move: false };
+    let under = if under.is_on { under } else { nothing };
+    if under.can_move {
+        under
+    } else if beside.is_on && beside.can_move && off <= touch_near(radius) {
+        beside
+    } else {
+        under
+    }
+}
+
+/// Whether the line from the point taken hold of to the finger is drawn. It is how far the part is from where the finger
+/// asks it to be: the stretch of a pull, or a joint that can go no further. A shorter one would only flicker.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn touch_line(length: u32) -> bool {
+    length >= TOUCH_LINE_LEAST
+}
+
+/// In tenths of a point.
+pub const TOUCH_LINE_LEAST: u32 = 80;

@@ -39,7 +39,7 @@ Two things are said with each answer as long as they are so. What nobody said a 
 
 ## D355: In the room it is the same trial, and the table is its floor
 
-"Turn on gravity" is also there in the room, once the model stands. It is the trial of the viewer (D333 to D335) with the same buttons, and only one of the two shows it: the room takes it over when the viewer behind it is no longer drawn, and going in or out ends it. `App/AR/RoomTrial.swift` holds what is the room's own.
+"Turn on physics" is also there in the room, once the model stands. It is the trial of the viewer (D333 to D335) with the same buttons, and only one of the two shows it: the room takes it over when the viewer behind it is no longer drawn, and going in or out ends it. `App/AR/RoomTrial.swift` holds what is the room's own.
 
 The floor of a trial is level and lies under the model's foot. In the room the foot stands on the table that ARKit found, so things fall onto that table, at life size. When the person has made the model larger or smaller, the trial is still that of the real size, seen larger or smaller, and the force beside the finger is the real one. The trial knows nothing else of the room: a thing that rolls over the edge of the table rolls on in the air, and it passes through a cup that stands there. Both would need the room's shape, which only phones with a depth sensor measure well enough.
 

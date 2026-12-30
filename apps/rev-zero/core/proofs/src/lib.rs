@@ -176,6 +176,7 @@ mod table;
 mod talk;
 mod tap;
 mod tendons;
+mod touch;
 mod trial;
 mod turns;
 mod usage;
@@ -188,6 +189,7 @@ mod signatures;
 mod excerpt;
 mod forward;
 mod grasp;
+mod hand;
 
 // How a part is best made.
 #[path = "../../analysis/src/lighter_rules.rs"]

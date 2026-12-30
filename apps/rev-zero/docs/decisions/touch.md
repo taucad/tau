@@ -1,0 +1,104 @@
+# Decisions: a finger on the model
+
+How a part is taken hold of, moved and let go, with physics on and off. The rule is `core/src/protocol/touch.rs`, and `core/src/protocol/hand.rs` keeps it in step with physics (`trial.rs`). Both are proved in `core/proofs`. The owner found that nothing said when a finger had something that would move, that the tap in the hand came only after dragging for a while, and that it was not plain which part moved. They asked for one design for all of it, seamless between moving a joint and pulling with physics.
+
+**Built so far: the rule, its proofs and the new name (D620).** The app still takes hold as it did before D621. [What the app has to do](#what-the-app-does) is the work that follows.
+
+## D620: The switch is "Turn on physics"
+
+It was "Turn on gravity". Gravity is one of the things it turns on: tendons pull, springs push, soft things bend, joints break, and in some models nothing falls at all. "Real physics" would promise more than is true, because a model may move slower than life (D334) and nothing in Rev0 calls a result real or safe. "Simulate" would be taken for "Check it", which simulates too. "Try it" was the first name, and did not say what it was for (D335).
+
+While it is on, the line says "Physics is on. Pull a part with a finger.", and "Nothing moves by itself." where everything only stands there. The names in the code (`Act::Gravity`, `turnOnGravity`) stay until the work on physics that is under way has merged.
+
+## D621: One rule for a finger, with the same beats everywhere
+
+`touch_step` holds for a model at rest and for one with physics on, in the viewer and in the room, for a finger, a pencil and a pointer.
+
+| Beat                       | What happens                                                                                          |
+| -------------------------- | ----------------------------------------------------------------------------------------------------- |
+| A finger lands             | What can move answers in the same picture (`TouchMark::Answer`). Nothing is felt yet                  |
+| It rests for `TOUCH_REST`  | The finger has the part: `Take`, and `Took` is felt, before anything has moved                        |
+| It moves                   | The part follows. The app says after each move whether the part is at an end and whether it has moved |
+| The part can go no further | `End` is felt, once                                                                                   |
+| The finger leaves          | `Release`. A joint that is somewhere new is a new value, and `Set` is felt                            |
+| The touch is taken away    | `Release`, and a joint goes back to where it was taken, because nothing was meant                     |
+
+A rest is 150 ms. The system waits as long before it gives a touch in a list to the button under it, so every hand knows the beat. It was 200 ms for a joint, and a pull had no rest at all.
+
+**One thing differs, and for a reason.** With physics on, a finger that moves off at once pulls too, after 6 points (`TOUCH_PULLS`) and not the system's 10, because a pull changes nothing until it is kept. Without physics the same move turns the view, also when it began on a part that a joint moves. There a hand changes the model itself and saves a version, and nobody is to change a model by looking at it. The other way round was weighed: a drag that bends a joint is found sooner, but turning a hand would bend its fingers. So the part glints as the finger passes (`Turn { passed: true }`), and until somebody has held a part once, the line over the bar says "Hold a part to move it".
+
+A tap selects as ever, and only a touch that did nothing else is one (`Tap`). A second finger moves the view. It never takes a second part, and never takes the first one away. The model has no menu under a long hold.
+
+## D622: The part itself answers, and what is in a hand is marked four ways
+
+Colour alone says nothing to some eyes, and a finger covers what it is on. So `TouchMark::Held` is all of these:
+
+- **Its own colour.** The whole part in teal with a bright rim, stronger than a part that is selected. A tendon is marked along all of its length. For a joint it is every part that the joint moves.
+- **A ring where it was taken hold of.** It stays on the part and goes with it. It is filled when the part is at an end.
+- **A line from the ring to the finger**, from 8 points on (`touch_line`). It is how far the part is from where the finger asks it to be: the stretch of a pull, or a joint that can go no further. It is dashed at an end. The renderer draws ring and line in the model's own picture, from the finger's newest place, so they answer at once also when physics runs slow.
+- **Its name and its value beside the finger**: "Index flexor · 2.4 N" for a pull, "Lid · 32°" for a joint. Never under the finger, never off the screen, never under the top row.
+
+The answer to a landing is the same colour, weaker, growing over the rest. It is whole at once where the first move already pulls, and under a pointer. When physics is turned on, everything loose answers once, so that it is plain what can be pulled before anything is touched. With Reduce Motion it stands still for a second.
+
+## D623: Three feels, each for something the person did
+
+| Feel   | When                                               | iPhone        | For the eye                         |
+| ------ | -------------------------------------------------- | ------------- | ----------------------------------- |
+| `Took` | The finger has the part                            | medium impact | The ring appears                    |
+| `End`  | A joint reaches its end, or a pull its most        | rigid impact  | The ring is filled, the line dashed |
+| `Set`  | A joint is let go somewhere else than it was taken | light impact  | The value stays beside the part     |
+
+What the model does by itself is never felt: no fall, no bump, no frame. A feel that comes all the time says nothing. Each has a twin for the eye, because an iPad has no such motor and people turn it off.
+
+`Host.feel` made a new generator for each feel, which has to wake the motor first. The generators are kept, and `Wait` at the landing is also the moment to wake them, so `Took` comes on time.
+
+## D624: A finger is as wide as a finger
+
+`touch_pick` takes what the middle of the finger is on and the nearest thing that can move. What can move and lies under the finger wins over what cannot and lies under its middle, within the finger's own radius as the screen gives it, between 12 and 22 points. A tendon three points wide is no longer missed by a hair. What can move and is under the middle always wins.
+
+`touch_can_move` says what can move: with physics on what is loose, and without it what a joint with a slider moves, where the model may be changed.
+
+## D625: A finger and physics never fall out of step
+
+Physics can end, start over or be kept while a finger is down, with the other hand or by itself. The viewer kept its grip then, and the next move of the finger pulled again at a part that was chosen for the run before. `hand_step` takes every event of either kind. A finger that pulls loses its hold in the step in which its run ends, and a finger on a joint when physics is turned on. The solver is told `Took` and `LetGo` by a finger's own steps and by nothing else.
+
+## D626: A pointer, a pencil, VoiceOver and the room
+
+- A pointer or a pencil above something that can move is `Over`: the part answers, and the pointer is an open hand, closed while it holds.
+- VoiceOver says what is taken, its value when the finger rests, and "as far as it goes". Whoever cannot drag asks for it: "pull the index flexor with 5 newtons" goes the way of a finger (DESIGN.md, "what a person can do by hand, they can ask for").
+- In the room the rule is the same, and a finger on nothing that moves slides the model as ever.
+
+## What is proved
+
+`core/proofs/src/touch.rs` and `hand.rs`, for every state and every event, by induction:
+
+| Claim                                                                                               | Proof                                                                                                      |
+| --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| A hold begins only with `Take` and `Took` in the same step, under a finger that is down             | `a_hold_never_begins_unfelt`                                                                               |
+| Takes and releases follow each other in turn                                                        | `every_hold_ends_with_one_release`                                                                         |
+| The part in a hand is the one the finger landed on, and it could move                               | `the_part_in_a_hand_is_the_one_touched`                                                                    |
+| A rest takes with physics on and off                                                                | `a_rest_takes_in_either_way`                                                                               |
+| Without physics no move of a finger takes anything                                                  | `a_sweep_never_changes_a_model`                                                                            |
+| With physics a pull begins as the finger moves, and never turns the view first                      | `a_pull_begins_as_the_finger_moves`                                                                        |
+| What cannot move is never taken                                                                     | `what_cannot_move_is_never_taken`                                                                          |
+| A clock of an earlier landing changes nothing                                                       | `a_late_clock_changes_nothing`                                                                             |
+| Fingers that moved the view take nothing, and a second finger changes nothing that is held          | `a_turn_never_becomes_a_hold`                                                                              |
+| Once no finger is on the model, nothing is held or marked, and what was held was released once      | `letting_go_always_lets_go`                                                                                |
+| What took a part or turned the view is no tap                                                       | `a_hold_is_never_a_tap`                                                                                    |
+| An end is felt once, a new value only when there is one, and nothing while nothing changes          | `an_end_is_felt_once`, `only_a_new_value_is_felt_as_set`, `nothing_is_felt_while_nothing_changes`          |
+| What is in a hand is marked, what can be taken answers from the landing, and nothing else is marked | `what_is_held_is_marked`                                                                                   |
+| The solver pulls exactly while a finger holds, and a hold ends in the step in which its run ends    | `hand_invariant_is_inductive`, `the_solver_pulls_while_a_finger_holds`, `a_hold_ends_with_what_it_held_in` |
+| A landing cannot be wrong about whether physics is on, and nothing in a hand is kept                | `a_landing_cannot_be_wrong_about_physics`, `nothing_in_a_hand_is_kept`                                     |
+| A finger beside something thin is on it, within its width and no further                            | `a_finger_is_as_wide_as_a_finger`                                                                          |
+
+The first run found two faults in the rule: a hold that ended with the last finger kept its part in mind at rest, and a pointer above the model was taken for a finger that had left. Breaking the rule on purpose, a sweep that takes without physics and physics that never takes a hold away, fails the proofs that name them.
+
+Not proved, because only a hand can say: whether 150 ms and 6 points feel right, and how strong the marks have to be on pale parts and in the room. Each is one number.
+
+## What the app does
+
+1. **The viewer on a phone and an iPad.** `ModelCanvas` sends landings, moves and leavings through `hand_step` in place of its own recognisers' choices, and `TrialDesk` its events. The renderer draws the answer, the colour, the ring and the line. `TrialForce` becomes the name and value, also for a joint. `Host.feel` keeps its generators and has `Set`. `touch_pick` with the finger's radius.
+2. **The room**, with the same rule and marks (`RoomLayer`, `RoomTrial`).
+3. **A pointer and a pencil**: `Over`, the hands, and the Mac's `pointer_drag` asking the rule whether it is on a joint.
+4. **VoiceOver and the assistant's tool.**
+5. Later: a second finger that turns the view while the first holds. A joint that clicks back to where it was taken. A feel when a joint breaks (D336). A word for why something does not move.

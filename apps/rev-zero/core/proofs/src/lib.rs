@@ -115,6 +115,7 @@ mod model_memory;
 mod moves_proofs;
 mod placing;
 mod pointer;
+mod previews;
 mod recall;
 mod refusal;
 mod remedy;

@@ -301,6 +301,7 @@ enum Demo {
             if view.hasPrefix("questions-") { return try await DemoTeam.showQuestions(view, in: app) }
             if view.hasPrefix("threads-") { return try await DemoTeam.show(view, in: app) }
             if ["projects", "sidebar", "preview", "tapped", "list-tapped", "turning", "leaving"].contains(where: view.hasPrefix) { try await fillList(in: app) }
+            if DemoPreviews.views.contains(view) { return try await DemoPreviews.run(view, in: app) }
             if view == "room-check" { return try await standInRoom(in: app) }
             if ["room", "room-bright", "room-entering", "room-left"].contains(view), let example = Example.with(id: "robot-arm") {
                 try await app.open(example)

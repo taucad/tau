@@ -19,7 +19,7 @@ struct WholeModelButton: View {
                         .contentShape(.capsule)
                 }
                 .buttonStyle(.plain)
-                .glassEffect(.regular.interactive(), in: .capsule) // NATIVE: Liquid Glass
+                .glass(.regular.interactive(), in: .capsule)
                 .background { SpotMark(spot: app.wayBack.bar) }
                 .opacity(app.wayBack.isFlying ? 0 : 1)
                 // The panel's own animation would fade it, so that it is seen in both places.
@@ -229,7 +229,7 @@ private struct Flyer: View {
             }
             .frame(width: point.frame.width, height: point.frame.height)
             .clipShape(.capsule)
-            .glassEffect(.regular, in: .capsule) // NATIVE: Liquid Glass
+            .glass(in: .capsule)
             .position(x: point.frame.midX, y: point.frame.midY)
         }
         .ignoresSafeArea()

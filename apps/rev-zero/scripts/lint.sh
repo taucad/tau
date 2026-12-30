@@ -41,6 +41,10 @@ forbid 'in: [a-z.]*document\?\.project\)' 'Views ask this too, and would follow 
 forbid 'quietLine\(\)|ActivityRow\(|LiveWork\(' 'A line of the app between messages is a TalkPart with a TalkLine, and line_form in the core says whether it may have words (DESIGN.md, Marks and lines of sessions).' "${swift[@]}" --exclude=Talk.swift --exclude=TrafficViews.swift --exclude=WorkViews.swift --exclude=ConversationPanel.swift --exclude=Sessions.swift
 forbid 'Rev[ ]Zero' 'The name is written Rev0.' App content project.yml docs README.md AGENTS.md
 
+# What the system lifts to open a menu is cut to a picture, and glass in that loses its edge (D579).
+forbid 'glassEffect\(|GlassEffectContainer|buttonStyle\(\.glass|GlassButtonStyle' 'Glass is drawn with .glass(in:), which keeps it out of what a menu lifts (App/DesignSystem/Lifted.swift).' "${swift[@]}" --exclude=Lifted.swift
+forbid '(^|[^A-Za-z.])Menu *(\{|\(content|$)|\.contextMenu *(\{|\()|configuration\.label.*\.glass\(' 'A menu opens from a MenuButton or .holdMenu, whose face is lifted without glass (App/DesignSystem/Lifted.swift).' "${swift[@]}" --exclude=Lifted.swift
+
 # A text says what it is for, and the core picks its size, weight and colour.
 styled=()
 while IFS= read -r file; do styled+=("$file"); done < <(

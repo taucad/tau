@@ -31,12 +31,20 @@ private struct TopRow: ViewModifier {
 /// and looks the same on every one of these pages (D252).
 extension View {
     /// `answers` is for one that is a button, and gives under the finger as the others do.
-    func titlePill(answers: Bool = false) -> some View {
+    func titlePill(answers: Bool = false) -> some View { titleRoom().titleGlass(answers: answers) }
+
+    /// The two halves of it, for a title that opens a menu: its words with the room around them are the button, and the
+    /// glass stands under that.
+    func titleRoom() -> some View {
         surface(.bar)
             .padding(.horizontal, 12)
             .frame(minHeight: Theme.target)
             .contentShape(.capsule)
-            .glassEffect(.regular.interactive(answers), in: .capsule) // NATIVE: Liquid Glass
+    }
+
+    /// The system gives a button in its bar less height than the others beside it have, so the glass takes its own.
+    func titleGlass(answers: Bool = false) -> some View {
+        frame(minHeight: Theme.target).glass(.regular.interactive(answers), in: .capsule)
     }
 }
 

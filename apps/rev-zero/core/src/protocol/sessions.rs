@@ -284,3 +284,43 @@ pub fn finished_form(started: usize, finished: usize) -> FinishedForm {
         _ => FinishedForm::All,
     }
 }
+
+/// Which of `count` sessions a number means, by its place: the one that has it now, and otherwise one that had it before.
+/// `0` is the project's own conversation, and no session.
+pub fn session_meant(number: u32, count: usize, now: impl Fn(usize) -> u32, had: impl Fn(usize) -> bool) -> Option<usize> {
+    if number == 0 {
+        return None;
+    }
+    (0..count).find(|&place| now(place) == number).or_else(|| (0..count).find(|&place| had(place)))
+}
+
+/// In which sentence the app tells of something that passed, when it says itself what was done.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WorkTold {
+    /// "I started"
+    Started,
+    /// "has finished", of one that was started for the same request.
+    Finished,
+    /// "reported back"
+    Reported,
+    /// "I wrote to"
+    Wrote,
+    Untold,
+}
+
+/// `is_main`: the other one is the project's own conversation. `was_started`: the session was started for this request.
+pub fn work_told(kind: PassedKind, is_sent: bool, is_main: bool, was_started: bool) -> WorkTold {
+    match kind {
+        PassedKind::Task if is_sent => WorkTold::Started,
+        PassedKind::Report if !is_sent && was_started => WorkTold::Finished,
+        PassedKind::Report if !is_sent => WorkTold::Reported,
+        PassedKind::Words if is_sent && !is_main && !was_started => WorkTold::Wrote,
+        _ => WorkTold::Untold,
+    }
+}
+
+/// Whether a title that was found in a text stands there as words of its own. `before` and `after` are whether the letter
+/// beside it belongs to a word, and `None` where the text ends.
+pub fn stands_alone(before: Option<bool>, after: Option<bool>) -> bool {
+    before != Some(true) && after != Some(true)
+}

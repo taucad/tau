@@ -42,7 +42,7 @@ use crate::world::{self, TrialPart, World};
 
 pub(crate) use export::{Placed, fused, measured, package};
 pub(crate) use look::COVERS as PICTURE_COVERS;
-pub(crate) use scene::{Exported, Material, Pictured, live, package as package_scene};
+pub(crate) use scene::{Exported, ItemPrims, Material, Pictured, live, package as package_scene, prims};
 use mapper::{Mapper, PARAMETERS, SOURCE};
 
 const IDENTITY: Identity = Identity { id: "usd", version: "2" };

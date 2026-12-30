@@ -41,3 +41,32 @@ fn every_amount_can_be_written() {
 fn a_share_is_within_the_whole() {
     assert!(credit_share(kani::any(), kani::any()) <= 1_000);
 }
+
+/// A balance is told only when each part of it that counts was read, and as it was read. So nobody is told of credit while
+/// a debt stands there that could not be read.
+#[kani::proof]
+fn a_balance_is_told_only_as_it_was_read() {
+    let (monthly, bought, given, owed): (Stated, Stated, Stated, Stated) = kani::any();
+    let told = balance_stated(monthly, bought, given, owed);
+    let is_read = |part| matches!(part, Stated::Atoms(_));
+    assert!(told.is_some() == (is_read(monthly) && is_read(bought) && owed != Stated::Unreadable));
+    if let Some(told) = told {
+        assert!(Stated::Atoms(told.monthly) == monthly && Stated::Atoms(told.bought) == bought);
+        assert!(if is_read(given) { Stated::Atoms(told.given) == given } else { told.given == 0 });
+        assert!(if is_read(owed) { Stated::Atoms(told.owed) == owed } else { told.owed == 0 });
+    }
+}
+
+/// The same for the short form: what is left is never told beside a debt that could not be read, and a debt that was read
+/// is always told.
+#[kani::proof]
+fn a_standing_is_told_only_as_it_was_read() {
+    let (left, owed): (Stated, Stated) = kani::any();
+    let (told, debt) = standing_stated(left, owed);
+    assert!(told.is_some() == (matches!(left, Stated::Atoms(_)) && owed != Stated::Unreadable));
+    assert!(told.is_none_or(|told| Stated::Atoms(told) == left));
+    assert!(if let Stated::Atoms(owed) = owed { debt == owed } else { debt == 0 });
+    let used = used_stated(left);
+    assert!(used.is_none_or(|used| used > 0 && Stated::Atoms(used) == left));
+    assert!(used.is_some() || !matches!(left, Stated::Atoms(1..)));
+}

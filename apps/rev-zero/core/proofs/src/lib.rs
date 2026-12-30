@@ -88,6 +88,7 @@ mod closing;
 mod columns;
 mod command;
 mod compare;
+mod composer;
 mod consent;
 mod context;
 mod credit;

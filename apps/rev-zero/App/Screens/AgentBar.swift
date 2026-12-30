@@ -513,7 +513,7 @@ struct AgentBar: View {
 
     /// The system's menu at the button, on every screen (`opens_as`).
     private var addMenu: some View {
-        Menu { // NATIVE
+        MenuButton {
             // In the room the camera is already at work, and what it sees is the picture.
             if app.roomPicture != nil {
                 Button("What you see now", systemImage: "camera.viewfinder", action: takeRoom).disabled(room == 0)

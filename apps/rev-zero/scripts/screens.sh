@@ -227,6 +227,13 @@ said() {
       grep -q '^quick: 100 and 2.8, one undo is as written and as written$' "$log" \
         && grep -q '^quick: the assistant was asked, cup as written$' "$log"
       ;;
+    # The menu of the title closes, and the glass of its button is not in the picture that the system cuts for that (D579).
+    title-menu)
+      grep '^title menu: ' "$log" || true
+      cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/title-menu-*.jpg "$out/" || return 1
+      grep -Eq '^title menu: [0-9]+ points are kept, enough: true, glass under it is 44 high, in it: false$' "$log" \
+        && grep -Fxq 'title menu: open: true' "$log" && grep -Fxq 'title menu: closed: true' "$log"
+      ;;
     # What the app answers and does by itself.
     command)
       local line
@@ -527,6 +534,7 @@ if wants phone; then
   views light no-credit-chat no-credit-typing threads-no-credit threads-no-credit-open
   views light questions-open questions-answered questions-opened questions-agent questions-forwarded questions-passed questions-own
   views light working-list
+  views light title-menu
 fi
 if wants work; then
   views light assembly assembly-parameters assembly-parts assembly-copies assembly-shared alone alone-parts alone-copy alone-script engine-parts chess-parts chess-copies chess-steps quadcopter-parts arm arm-moved arm-parameters arm-broken arm-hand trial trial-pulled trial-stopped trial-asked analysis analysis-offered analysis-bending analysis-cut analysis-heat analysis-flow analysis-results analysis-slideshow analysis-again box box-shared vase-shared link link-refused link-private repository

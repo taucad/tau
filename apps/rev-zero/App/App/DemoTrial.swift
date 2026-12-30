@@ -3,12 +3,12 @@ import RevZeroCore
 import UIKit
 import simd
 
-/// Trials for CI to photograph. `--demo trial`, `trial-pulled`, `trial-tendons`, `trial-tendon-pulled`, `trial-stopped`, `trial-still` and `trial-asked` run them.
+/// Trials for CI to photograph. `--demo trial`, `trial-pulled`, `trial-tendons`, `trial-tendon-pulled`, `trial-soft`, `trial-stopped`, `trial-still` and `trial-asked` run them.
 enum DemoTrial {
     static func run(_ view: String, in app: AppModel) async throws {
         if view == "trial-asked" { return try await ask(in: app) }
         // The arm stays as somebody leaves it, and the lid of the box falls shut.
-        let shown = ["trial-stopped": "keepsake-box", "trial-tendons": "elbow", "trial-tendon-pulled": "hand", "trial-still": "phone-stand"][view] ?? "robot-arm"
+        let shown = ["trial-stopped": "keepsake-box", "trial-tendons": "elbow", "trial-tendon-pulled": "hand", "trial-soft": "pressed-sponge", "trial-still": "phone-stand"][view] ?? "robot-arm"
         guard let example = Example.with(id: shown) else { return }
         try await app.open(example)
         await app.document?.settled()
@@ -39,6 +39,11 @@ enum DemoTrial {
             // The muscles that hold no pull lift the forearm a little by themselves.
             try await reaches(.resting, desk)
             print("trial: \(canvas.bent) parts are bent") // lint: allow read by CI
+        case "trial-soft":
+            desk.start()
+            // The plate sinks into the sponge.
+            try await reaches(.resting, desk)
+            print("trial: \(canvas.bent) soft parts are bent") // lint: allow read by CI
         case "trial-tendon-pulled":
             // A tendon on the palm's side, and its finger bends.
             desk.start()
@@ -117,6 +122,20 @@ enum DemoTrial {
         try await call("leaning", ["kind": "tilt", "towards": "front", "with": [phone], "expecting": "It holds to 15°."])
         try await call("pulled", ["kind": "pull", "part": "Phone, 6.1 inch", "towards": "up", "most": 5, "with": [phone], "expecting": "It comes off at the phone's weight."])
         try await call("a wrong name", ["kind": "pull", "part": "Lid", "expecting": ""])
+        // The tendons in the picture go where the forearm went.
+        guard let elbow = Example.with(id: "elbow") else { throw AppError.noExample }
+        try await app.open(elbow)
+        await app.document?.settled()
+        _ = await app.go(to: .model)
+        work = TurnWork(base: app.document?.revision ?? 0)
+        try await call("tendons", ["kind": "stand", "expecting": "The forearm stays."])
+        // A soft part has a finer mesh in the picture than in the drawing.
+        guard let sponge = Example.with(id: "pressed-sponge") else { throw AppError.noExample }
+        try await app.open(sponge)
+        await app.document?.settled()
+        _ = await app.go(to: .model)
+        work = TurnWork(base: app.document?.revision ?? 0)
+        try await call("soft", ["kind": "stand", "expecting": "The plate sinks into the sponge."])
         try await Task.sleep(for: .seconds(1))
         print("demo ready: trial-asked") // lint: allow read by CI
     }

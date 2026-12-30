@@ -46,7 +46,7 @@ A shape that is modelled again in another place has no such link, and its triang
 
 The rest of the model goes, what was tapped fills the view, and a button leads back (D233). For "Bolt × 8" that is all eight where they stand, and for one of its copies that one. A second tap on the row leads back too. A tap in the model still only selects, since a finger lands there by chance.
 
-It is a scene like any other (`App/Model/Excerpt.swift`): the instances that belong to it with the meshes they already have, and a glide from the scene before. So nothing is built, a slider moves the part while it stands alone, and the room shows the same. If a change leaves none of the parts, the whole model is back. If there are more or fewer copies than before, a row that was shown whole still is.
+It is a scene like any other (`ModelScene.showing`): the instances that belong to it with the meshes they already have, and a glide from the scene before. So nothing is built, a slider moves the part while it stands alone, and the room shows the same. If a change leaves none of the parts, the whole model is back. If there are more or fewer copies than before, a row that was shown whole still is.
 
 The list stays open, so that one part after another can be looked at. What is saved, exported, measured and shown to the assistant is always the whole model. The assistant is told what is alone, and `show` takes a part for the same thing.
 

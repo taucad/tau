@@ -719,6 +719,39 @@ if wants room; then
 fi
 if wants ipad; then
   start iPad Pro
+  # Only while the freeze is looked for: the views on an iPad in which it came, launched again and again.
+  named=(threads-messages threads-nested threads-open)
+  within() { perl -e 'alarm shift; exec @ARGV' "$@"; }
+  hunt() {
+  tries=0 hits=0 slow=0
+  while ((SECONDS < 1320 && hits < 3)); do
+    for view in "${named[@]}"; do
+      tries=$((tries + 1)); echo "hunt: $tries $view at $SECONDS s"; log="$out/hunt-$tries-$view.log" began=$SECONDS stuck=0
+      pid="$(within 40 xcrun simctl launch --terminate-running-process --stdout="$PWD/$log" --stderr="$PWD/$log" "$device" "$bundle" --demo "$view")" || { echo "hunt: no launch"; continue; }
+      pid="${pid##* }"
+      while ! grep -q '^demo ready' "$log" 2> /dev/null && ((SECONDS - began < 90)); do
+        sleep 0.5
+        ((SECONDS - began > 15)) || continue
+        if ps -o %cpu= -p "$pid" | awk '{ exit !($1 > 90) }'; then stuck=$((stuck + 1)); else stuck=0; fi
+        if ((stuck == 24)); then
+          within 60 sample "$pid" 5 -file "$log.calls.txt" > /dev/null 2>&1 || true
+          within 20 xcrun simctl io "$device" screenshot "$out/hunt-$tries-$view.png" > /dev/null || true
+          break
+        fi
+      done
+      if grep -q '^demo ready' "$log"; then rm -f "$log" "$log.calls.txt"; ((SECONDS - began < 30)) || slow=$((slow + 1))
+      else hits=$((hits + 1)); echo "hunt: $view stuck in try $tries after $((SECONDS - began)) s, full: $stuck"; fi
+    done
+  done
+  echo "hunt: $tries tries, $hits stuck, $slow slow"
+  }
+  hunt &
+  hunting=$!
+  while kill -0 "$hunting" 2> /dev/null && ((SECONDS < 1440)); do sleep 2; done
+  kill -9 "$hunting" 2> /dev/null || true
+  # What the main thread was in, in the log too.
+  for calls in "$out"/*.calls.txt; do [[ ! -e "$calls" ]] || { echo "== $calls"; sed -n '/Sort by top of stack/,/Binary Images/p' "$calls" | head -20; }; done
+  exit 0
   shown=
   prefix=ipad-
   views light designs
@@ -751,40 +784,6 @@ if [[ "$part" == named ]]; then
   for view in "${named[@]}"; do
     [[ "$known" == *" $view "* ]] || { echo "There is no view called $view"; exit 1; }
   done
-  # Only while the freeze is looked for: the views on an iPad in which it came, launched again and again.
-  xcrun simctl shutdown "$device" || true
-  start iPad Pro
-  within() { perl -e 'alarm shift; exec @ARGV' "$@"; }
-  hunt() {
-  tries=0 hits=0 slow=0
-  while ((SECONDS < 1320 && hits < 3)); do
-    for view in "${named[@]}"; do
-      tries=$((tries + 1)); echo "hunt: $tries $view at $SECONDS s"; log="$out/hunt-$tries-$view.log" began=$SECONDS stuck=0
-      pid="$(within 40 xcrun simctl launch --terminate-running-process --stdout="$PWD/$log" --stderr="$PWD/$log" "$device" "$bundle" --demo "$view")" || { echo "hunt: no launch"; continue; }
-      pid="${pid##* }"
-      while ! grep -q '^demo ready' "$log" 2> /dev/null && ((SECONDS - began < 90)); do
-        sleep 0.5
-        ((SECONDS - began > 15)) || continue
-        if ps -o %cpu= -p "$pid" | awk '{ exit !($1 > 90) }'; then stuck=$((stuck + 1)); else stuck=0; fi
-        if ((stuck == 24)); then
-          within 60 sample "$pid" 5 -file "$log.calls.txt" > /dev/null 2>&1 || true
-          within 20 xcrun simctl io "$device" screenshot "$out/hunt-$tries-$view.png" > /dev/null || true
-          break
-        fi
-      done
-      if grep -q '^demo ready' "$log"; then rm -f "$log" "$log.calls.txt"; ((SECONDS - began < 30)) || slow=$((slow + 1))
-      else hits=$((hits + 1)); echo "hunt: $view stuck in try $tries after $((SECONDS - began)) s, full: $stuck"; fi
-    done
-  done
-  echo "hunt: $tries tries, $hits stuck, $slow slow"
-  }
-  hunt &
-  hunting=$!
-  while kill -0 "$hunting" 2> /dev/null && ((SECONDS < 1440)); do sleep 2; done
-  kill -9 "$hunting" 2> /dev/null || true
-  # What the main thread was in, in the log too.
-  for calls in "$out"/*.calls.txt; do [[ ! -e "$calls" ]] || { echo "== $calls"; sed -n '/Sort by top of stack/,/Binary Images/p' "$calls" | head -20; }; done
-  exit 0
   views light "${named[@]}"
   views dark "${named[@]}"
   xcrun simctl ui "$device" content_size accessibility-extra-large

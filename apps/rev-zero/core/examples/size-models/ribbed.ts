@@ -1,12 +1,13 @@
 /** A plate with a rib under its middle and a round where the two meet. */
 import { draw } from 'replicad';
+import type { Shape3D } from 'replicad';
 
 export const defaultParams = {
   rib: 4.4, // How thick the rib is
   round: 4, // Where the rib meets the plate
 };
 
-export default function main(p = defaultParams) {
+export default function main(p = defaultParams): Shape3D {
   const half = p.rib / 2;
   return draw([-20, 0])
     .lineTo([-half, 0])

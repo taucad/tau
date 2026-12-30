@@ -43,8 +43,7 @@ forbid 'Rev[ ]Zero' 'The name is written Rev0.' App content project.yml docs REA
 
 # What the system lifts to open a menu is cut to a picture, and glass in that loses its edge (D579).
 forbid 'glassEffect\(|GlassEffectContainer|buttonStyle\(\.glass|GlassButtonStyle' 'Glass is drawn with .glass(in:), which keeps it out of what a menu lifts (App/DesignSystem/Lifted.swift).' "${swift[@]}" --exclude=Lifted.swift
-# PictureCarousel marks its pictures with .lifted(in:) and takes .holdMenu when the change of the live scene to it has landed.
-forbid '(^|[^A-Za-z.])Menu *(\{|\(content|$)|\.contextMenu *(\{|\()|configuration\.label.*\.glass\(' 'A menu opens from a MenuButton or .holdMenu, whose face is lifted without glass (App/DesignSystem/Lifted.swift).' "${swift[@]}" --exclude=Lifted.swift --exclude=PictureCarousel.swift
+forbid '(^|[^A-Za-z.])Menu *(\{|\(content|$)|\.contextMenu *(\{|\()|configuration\.label.*\.glass\(' 'A menu opens from a MenuButton or .holdMenu, whose face is lifted without glass (App/DesignSystem/Lifted.swift).' "${swift[@]}" --exclude=Lifted.swift
 
 # A text says what it is for, and the core picks its size, weight and colour.
 styled=()

@@ -30,8 +30,7 @@ extension View {
         lifted(in: shape).contextMenu(menuItems: items, preview: preview) // NATIVE
     }
 
-    /// `holdMenu` has this in it. It stands alone only where the menu itself is still the system's.
-    func lifted(in shape: some Shape) -> some View { lifted().contentShape(Host.menuShape, shape) }
+    private func lifted(in shape: some Shape) -> some View { lifted().contentShape(Host.menuShape, shape) }
 
     private func lifted() -> some View { environment(\.isLifted, true) }
 }

@@ -4,15 +4,27 @@ import SwiftUI
 /// The sizes and choices the model offers, in its own groups.
 struct ParametersPanel: View {
     let document: ModelDocument
+    @Environment(\.isPanelBeside) private var isPanelBeside
 
     var body: some View {
         List { // NATIVE
             ForEach(groups, id: \.name) { group in
+                #if os(macOS)
+                // A heading of the system's stands on a field of its own here, as high as a row, over the first group.
+                if !group.name.isEmpty { Text(group.name).styled(.detail).padding(.top, 8).listRowSeparator(.hidden).accessibilityAddTraits(.isHeader) }
+                ForEach(group.parameters, id: \.name) { ParameterRow(document: document, parameter: $0) }
+                #else
                 Section(group.name) {
                     ForEach(group.parameters, id: \.name) { ParameterRow(document: document, parameter: $0) }
                 }
+                #endif
             }
         }
+        #if os(macOS)
+        .listStyle(.plain)
+        #endif
+        // Beside the model it lies on the same paper as the head above it. A list has a grey of the system's.
+        .scrollContentBackground(isPanelBeside ? .hidden : .automatic)
         .overlay {
             if document.parameters.isEmpty {
                 ContentUnavailableView("No parameters yet", systemImage: "slider.horizontal.3", description: Text("Ask for a size you want to change."))
@@ -198,6 +210,8 @@ struct NumberRow: View {
                 held = isEditing ? self.scale : nil
                 if !isEditing { end() }
             }
+            // A Mac writes it beside the slider, where the row has it already.
+            .labelsHidden()
             // The system would say how far along it is, in percent.
             .accessibilityValue(words.spoken)
         }

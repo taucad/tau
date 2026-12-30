@@ -245,7 +245,7 @@ struct MessagesList: View {
                         }
                         .styled(.words)
                         .contextMenu { // NATIVE
-                            if !item.text.isEmpty { Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = item.text.withoutSessionLinks } }
+                            if !item.text.isEmpty { Button("Copy", systemImage: "doc.on.doc") { Host.copy(item.text.withoutSessionLinks) } }
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)

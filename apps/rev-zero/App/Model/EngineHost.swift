@@ -70,6 +70,9 @@ actor EngineHost {
     nonisolated static var available: Int {
         #if targetEnvironment(simulator)
         2 * 1_024 * 1_048_576
+        #elseif os(macOS)
+        // A Mac sets no limit. Half of its memory leaves room for its other apps.
+        Int(ProcessInfo.processInfo.physicalMemory / 2)
         #else
         let left = os_proc_available_memory()
         // A Mac may set no limit and say 0 too. Half of its memory leaves room for its other apps.

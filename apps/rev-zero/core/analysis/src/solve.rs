@@ -11,6 +11,7 @@ use rayon::prelude::*;
 use crate::{
     Case, Physics, Problem, Refusal, Values, Warmth, cube,
     levels::{self, Mapped},
+    lumps::Lumps,
     rules::{self, Next, Standing},
     runner::{Cubes, Plan, Ready, Runner, Step},
 };
@@ -22,6 +23,9 @@ const COARSEST: usize = 40;
 /// How far the runner brings down what is left before it is worked out afresh. Asked for more, its own idea of what is
 /// left drifts away from the truth, and a plate with a hole took 131 steps in place of 93.
 const REACH: f64 = 0.1;
+/// What rounding leaves of a load, as a share of the largest number in the matrix times all that moves. Measured on straps and
+/// plates: 1.0e-15.
+const ROUNDING: f64 = 1.5e-15;
 
 /// Tells a solve to end. It does so within a step.
 #[derive(Debug, Clone, Default)]
@@ -100,15 +104,17 @@ impl Prepared {
             .collect();
         let (levels, unit) = levels::levels(&map, &matrices, values)?;
         let most = levels[0].most;
+        let matrices: Vec<f64> = matrices.iter().flatten().map(|v| v * map.grid.side).collect();
+        let lumps = Lumps::new(&map, &matrices, values, unit);
         let prepared = Self {
             values,
-            matrices: matrices.iter().flatten().map(|v| v * map.grid.side).collect(),
+            matrices,
             map,
             unit,
             given: held.iter().map(|h| h.unwrap_or(0.0)).collect(),
             push,
         };
-        Ok((Arc::new(prepared), Plan { levels, smooth: chebyshev(most, 0.1, SMOOTH), coarsest: chebyshev(most, 0.002, COARSEST) }))
+        Ok((Arc::new(prepared), Plan { levels, smooth: chebyshev(most, 0.1, SMOOTH), coarsest: chebyshev(most, 0.002, COARSEST), lumps }))
     }
 
     /// The nodes that the part touches. Loads and answers follow this list.
@@ -261,7 +267,10 @@ impl Solve {
     fn judge(&mut self) -> Result<(), Refusal> {
         let rest = self.of.missing(&self.load, &self.field);
         let left = length(&rest);
-        let now = Standing { left, before: self.left, goal: self.goal, slow: self.slow, stop: self.stop.is_set() };
+        // No answer in double precision leaves less than its own rounding. A long thin part comes near that, because it moves
+        // so much further than any of its cubes changes shape.
+        let goal = self.goal.max(ROUNDING * length(&self.field) * self.of.unit);
+        let now = Standing { left, before: self.left, goal, slow: self.slow, stop: self.stop.is_set() };
         self.left = left;
         match rules::next(now) {
             Next::Round(slow) => {

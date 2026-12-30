@@ -25,7 +25,7 @@ Claude keeps its surface plain so that what you are thinking about fills it. Ant
 In Rev0 the work is the model.
 
 - The model has the whole screen. Controls float at the edges and panels leave it in sight.
-- The model is the only strong colour. Everything around it is black, white or grey.
+- The model is the only strong colour. Everything around it is black, white or grey. The scale beside a result has the colours of the model it explains (D374).
 - Nothing on screen promotes, congratulates or asks for a rating.
 
 ### 2. Quiet until touched
@@ -221,6 +221,7 @@ In Rev0:
 - A size stands with its unit, `80 mm` or `60°`, when the model says what it counts, and bare when it does not. A person may type any unit of the same kind. What cannot be meant stays in the field with the reason under it, and nothing changes (D472).
 - Touching a part in the model marks its row in the list, and touching the row selects it too. The parts of an assembly each turn beside their name, as the projects do in their list.
 - "Try it" stands over the bar and turns gravity on. Then Again, Stop and Keep take its place, one finger on a part pulls it with the force beside the finger, and one finger anywhere else turns the model. It gives way to "Show whole model", to a question and to an open panel (D335).
+- "Check it" stands beside "Try it", and with a result on the model a finger reads a value and selects nothing. The scale stands over the row, with its unit, and says how many times larger bending is drawn. Results opens every number with its limit and what was assumed. No result says "safe" (D373 to D376).
 - A tap on a part in the list shows it alone, as large as fits, and "Show whole model" leads back, as does a second tap on the row. While a panel is open that is a small button at its top right. When the panel closes it grows into one with words over the bar, and it shrinks back when a panel opens. The rest fades and nothing jumps. A tap in the model only selects.
 - A tap in the model selects as the finger leaves, and never waits to see if a second one follows. Two taps show the whole model and leave what was selected before.
 - A part that is there several times is one row with its number at the end, as in "Bolt × 8". A tap shows all of them, and the arrow beside the number lists each. A new list of things that repeat does the same.

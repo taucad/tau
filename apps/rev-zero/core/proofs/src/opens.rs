@@ -8,9 +8,15 @@ fn choices_open_at_the_button() {
     if what != Opens::Place && width >= PANEL + MODEL && height >= LIST_HEIGHT {
         assert!(opened == OpensAs::Menu || opened == OpensAs::Popover);
     }
-    // And a card with pages is never put where it does not fit.
-    if what == Opens::Pages && opened == OpensAs::Popover {
-        assert!(width >= PAGES + 2 * EDGE && height >= CHOICES_HIGH + 2 * EDGE);
+    // And a card with pages is never put where it does not fit, unless it can reach out of the window.
+    let card = pages_card(height);
+    if what == Opens::Pages && opened == OpensAs::Popover && !has_windows {
+        assert!(width >= card.width + 2 * EDGE && height >= card.height + 2 * EDGE);
+    }
+    assert!(card.height >= CHOICES_HIGH);
+    // Where it can, it always opens at the button.
+    if what != Opens::Place && has_windows {
+        assert!(opened == OpensAs::Menu || opened == OpensAs::Popover);
     }
 }
 

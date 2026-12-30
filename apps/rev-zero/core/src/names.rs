@@ -3,7 +3,7 @@
 
 use std::collections::HashSet;
 
-use crate::protocol::{read_letters, write_letters};
+use crate::protocol::{NameLetter, name_letters, read_letters, write_letters};
 
 /// `hole_diameter` and `holeDiameter` both read “Hole diameter”.
 #[uniffi::export]
@@ -13,16 +13,16 @@ pub fn name_words(name: &str) -> String {
         return capital(name);
     }
     let mut words = String::with_capacity(name.len() + 4);
-    for letter in name.trim_start_matches(['$', '_']).chars() {
-        if letter == '_' {
-            words.push(' ');
-            continue;
-        }
-        if letter.is_uppercase() && words.ends_with(char::is_lowercase) {
-            words.push(' ');
-        }
-        words.extend(letter.to_lowercase());
-    }
+    let kind = |letter: char| match letter {
+        '_' => NameLetter::Break,
+        _ if letter.is_uppercase() => NameLetter::Capital,
+        _ if letter.is_lowercase() => NameLetter::Small,
+        _ => NameLetter::Other,
+    };
+    name_letters(name.trim_start_matches(['$', '_']).chars(), kind, |letter| match letter {
+        Some(letter) => words.extend(letter.to_lowercase()),
+        None => words.push(' '),
+    });
     capital(&words)
 }
 

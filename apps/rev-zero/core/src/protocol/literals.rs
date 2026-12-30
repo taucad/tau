@@ -39,3 +39,35 @@ pub fn link_end(rest: &[u8]) -> Option<(Option<u32>, usize)> {
     }
     (length > 0 && length < rest.len() && rest[length] == b')').then_some((number, length + 1))
 }
+
+/// What a letter of a name is, as far as its words go.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub enum NameLetter {
+    /// It stands between two words, and is not said.
+    Break,
+    Small,
+    Capital,
+    /// A digit, a mark, or a letter of a script without capitals.
+    Other,
+}
+
+/// Cuts a name such as `hole_diameter` or `holeDiameter` into its words: `put` gets each letter in its order, and `None`
+/// for a space. Each capital right after a letter with a case begins a word.
+pub fn name_letters<Letter: Copy>(
+    letters: impl Iterator<Item = Letter>,
+    kind: impl Fn(Letter) -> NameLetter,
+    mut put: impl FnMut(Option<Letter>),
+) {
+    let mut before = NameLetter::Break;
+    for letter in letters {
+        let this = kind(letter);
+        if this == NameLetter::Break || (this == NameLetter::Capital && matches!(before, NameLetter::Small | NameLetter::Capital)) {
+            put(None);
+        }
+        if this != NameLetter::Break {
+            put(Some(letter));
+        }
+        before = this;
+    }
+}

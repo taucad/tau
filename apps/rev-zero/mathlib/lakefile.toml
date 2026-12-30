@@ -22,9 +22,23 @@ roots = [
   "Volume",
   "Turned",
   "Mesh",
+  "Air",
   "Assembly",
 ]
 
 [[lean_lib]]
 name = "Reals"
-roots = ["RealNumbers", "RealClaims", "RealVolume", "RealSpace"]
+roots = [
+  "RealNumbers",
+  "RealClaims",
+  "RealVolume",
+  "RealSpace",
+  "RealArea",
+  "RealGraph",
+  "RealClimb",
+  "RealRate",
+  "RealStructure",
+  "RealShapes",
+  "RealMesh",
+  "RealInside",
+]

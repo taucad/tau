@@ -8,7 +8,7 @@
 //! A control is named after its prim and its value: `Core.cell`, or `Top/Cap.port_height`. The
 //! prim that holds everything goes by its own name, as in `HeatExchanger.view`.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use openrscad_syntax::customizer::{self, ParamValue};
 use openusd::pcp::SpecSiteRecord;
@@ -59,6 +59,14 @@ fn written_here(stage: &Stage, sites: &[SpecSiteRecord], path: &Path, field: &st
     sites.iter().filter(here).any(|site| root.borrow().data().has_field(&site.path, field))
 }
 
+/// The files that say something of a prim: the one that is open and those that it brings in there.
+fn files_of(stage: &Stage, sites: &[SpecSiteRecord], files: &Recorder) -> BTreeSet<String> {
+    let layers = sites.iter().map(|site| &site.layer).cloned().chain([stage.root_layer()]);
+    // What was chosen by hand can lie in a layer that is no file.
+    let paths = layers.map(|layer| mapper::project_path(layer.identifier()).to_owned());
+    paths.filter(|path| files.digest(path).is_some()).collect()
+}
+
 /// The controls, with the values that the file gives them. `written` has what it says of each choice that was made by hand.
 pub(super) fn list(
     stage: &Stage,
@@ -73,7 +81,9 @@ pub(super) fn list(
         let prim = prim.map_err(failed)?;
         let Some(called) = called(prim.path(), &top) else { continue };
         let group = words(&called);
-        if written_here(stage, &prim.prim_stack().map_err(failed)?, prim.path(), "variantSetNames") {
+        let sites = prim.prim_stack().map_err(failed)?;
+        let said_in = files_of(stage, &sites, files);
+        if written_here(stage, &sites, prim.path(), "variantSetNames") {
             for name in prim.variant_sets().names().map_err(failed)? {
                 let set = prim.variant_set(name.clone());
                 let options = set.names().map_err(failed)?;
@@ -92,6 +102,7 @@ pub(super) fn list(
                     control: ParameterControl::Choice {
                         options: options.iter().map(|o| ParameterChoice { literal: quoted(o), label: words(o) }).collect(),
                     },
+                    read_from: said_in.iter().cloned().collect(),
                 });
             }
         }
@@ -108,13 +119,15 @@ pub(super) fn list(
                 name: format!("{called}.{}", parameter.name),
                 group: group.clone(),
                 literal: value.and_then(|v| mapper::parameter_value(&v)).map_or(parameter.literal, |v| literal(&v)),
+                read_from: said_in.iter().chain([&source]).cloned().collect::<BTreeSet<_>>().into_iter().collect(),
                 ..parameter
             });
         }
     }
     for joint in joints::list(stage)?.0 {
         let (Some(called), Some((min, max))) = (called(&joint.path, &top), joint.range()) else { continue };
-        let position = joints::position(&stage.prim(joint.path.clone()).map_err(failed)?)?;
+        let prim = stage.prim(joint.path.clone()).map_err(failed)?;
+        let position = joints::position(&prim)?;
         found.push(Parameter {
             name: format!("{called}.{JOINT}"),
             group: words(&called),
@@ -123,6 +136,7 @@ pub(super) fn list(
             literal: literal(&ParamValue::Number(position)),
             is_variant: false,
             control: ParameterControl::Slider { min, max, step: joint.step() },
+            read_from: files_of(stage, &prim.prim_stack().map_err(failed)?, files).into_iter().collect(),
         });
     }
     Ok(found)

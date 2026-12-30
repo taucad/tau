@@ -5,13 +5,15 @@
 //! tells of them, with those the answer rests on, each session only once. Everything else that passed is summed up in a
 //! line.
 //!
-//! `passed_place` and `stands_over` in `protocol/sessions.rs` decide. This looks up the sessions and finds the words, and
-//! how it finds a title in them has no proof yet.
+//! Nothing here decides: which session a number means, where each thing is told and what an answer rests on is in
+//! `protocol/sessions.rs`. This looks up the sessions and finds the words.
 
 use std::collections::HashSet;
 
 use crate::asking::is_accent;
-use crate::protocol::{FinishedForm, PassedKind, PassedPlace, Told, finished_form, link_end, passed_place, stands_over};
+use crate::protocol::{
+    FinishedForm, PassedKind, PassedPlace, Told, WorkTold, finished_form, link_end, passed_place, session_meant, stands_alone, stands_over, work_told,
+};
 
 /// Something that passed between two sessions, as it was written down.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
@@ -66,10 +68,8 @@ pub struct AnswerFact {
 
 /// A session by any number it ever had.
 fn session(sessions: &[SessionFact], number: u32) -> Option<&SessionFact> {
-    if number == 0 {
-        return None;
-    }
-    sessions.iter().find(|one| one.number == number).or_else(|| sessions.iter().find(|one| one.former.contains(&number)))
+    let place = session_meant(number, sessions.len(), |place| sessions[place].number, |place| sessions[place].former.contains(&number))?;
+    sessions.get(place)
 }
 
 /// The number it has now.
@@ -144,7 +144,7 @@ fn has_words(words: &str, title: &str) -> bool {
     let is_word = |one: char| one.is_alphanumeric() || is_accent(one);
     !title.is_empty()
         && words.match_indices(title).any(|(at, _)| {
-            !words[..at].chars().next_back().is_some_and(is_word) && !words[at + title.len()..].chars().next().is_some_and(is_word)
+            stands_alone(words[..at].chars().next_back().map(is_word), words[at + title.len()..].chars().next().map(is_word))
         })
 }
 
@@ -193,10 +193,14 @@ pub fn work_in_words(
     has_changed: bool,
     called: Option<TeamWords>,
 ) -> String {
-    let others = |holds: &dyn Fn(&PassedFact) -> bool| -> Vec<&PassedFact> {
+    let is_start = |one: &&PassedFact| work_told(one.kind, one.is_sent, one.other == 0, false) == WorkTold::Started;
+    let begun: HashSet<u32> = passed.iter().filter(is_start).map(|one| now(&sessions, one.other)).collect();
+    // Those that are told of in one sentence, each once.
+    let told = |sentence: WorkTold| -> Vec<&PassedFact> {
         if called.is_none() {
             return vec![];
         }
+        let holds = |one: &PassedFact| work_told(one.kind, one.is_sent, one.other == 0, begun.contains(&now(&sessions, one.other))) == sentence;
         once(&passed, &sessions, holds).into_iter().map(|at| &passed[at]).collect()
     };
     // Each name is a link that opens its session. Many are counted.
@@ -211,11 +215,9 @@ pub fn work_in_words(
         listed(&names.collect::<Vec<_>>())
     };
     let has = |count: usize| if count == 1 { "has" } else { "have" };
-    let started = others(&|one| one.is_sent && one.kind == PassedKind::Task);
-    let is_started = |one: &PassedFact| started.iter().any(|start| start.other == one.other);
-    let written: Vec<_> = others(&|one| one.is_sent && one.kind == PassedKind::Words && one.other != 0).into_iter().filter(|one| !is_started(one)).collect();
     // Of those that it started just now, only that they have finished is news.
-    let (finished, reports): (Vec<_>, Vec<_>) = others(&|one| !one.is_sent && one.kind == PassedKind::Report).into_iter().partition(|one| is_started(one));
+    let (started, finished) = (told(WorkTold::Started), told(WorkTold::Finished));
+    let (reports, written) = (told(WorkTold::Reported), told(WorkTold::Wrote));
     let mut sentences = vec![];
     if !reports.is_empty() {
         sentences.push(format!("{} {} reported back.", names(&reports), has(reports.len())));

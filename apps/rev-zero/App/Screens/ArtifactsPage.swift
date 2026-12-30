@@ -102,7 +102,7 @@ struct ArtifactsPage: View {
     private func row(_ line: ArtifactShelf.Line, namesPlace: Bool) -> some View {
         Button { app.show(line) } label: {
             HStack(spacing: Theme.gap) {
-                ReportPicture(file: line.report?.pictures.first?.file, side: 128)
+                ReportCover(file: line.report?.pictures.first?.file, side: 128)
                     .frame(width: 56, height: 56)
                     .clipShape(.rect(cornerRadius: Theme.pictureRadius))
                     .accessibilityHidden(true)

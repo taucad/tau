@@ -29,7 +29,7 @@ struct ReportsPage: View {
             ForEach(reports ?? []) { report in
                 NavigationLink { WrittenReportPage(project: project, name: report.name, isFirst: false) } label: {
                     HStack(spacing: Theme.gap) {
-                        ReportPicture(file: report.pictures.first?.file, side: 128)
+                        ReportCover(file: report.pictures.first?.file, side: 128)
                             .frame(width: 56, height: 56)
                             .clipShape(.rect(cornerRadius: Theme.rowRadius))
                             .accessibilityHidden(true)
@@ -156,7 +156,7 @@ private struct ReportPictures: View {
     }
 
     private func large(_ picture: WrittenReport.Picture) -> some View {
-        Button { open(picture.file) } label: { ReportPicture(file: picture.file, side: 1_200) }
+        Button { open(picture.file) } label: { ReportCover(file: picture.file, side: 1_200) }
             .buttonStyle(.plain)
             .accessibilityLabel(picture.caption.isEmpty ? "Picture" : picture.caption)
             .accessibilityHint("Shows it larger")
@@ -173,7 +173,7 @@ private struct ReportPictures: View {
 }
 
 /// A picture of a report, read and made small away from the screen's own work.
-struct ReportPicture: View {
+struct ReportCover: View {
     let file: URL?
     let side: CGFloat
     @State private var image: UIImage?

@@ -216,6 +216,24 @@ D239 put the page of all threads beneath every thread, also when a name in the c
 
 On a phone the page is still there to choose from, but a thread that is opened on it takes its place (`AppModel.sessionScreens`), so back leads to the project from there too. The system's stack would show it without any motion, so `SessionScreen` slides it in. A worker still lies on top of the thread that started it, because that thread is what its work belongs to. Beside the model on a wide screen nothing is stacked: "All threads" there says where it leads, and the cross closes the thread. CI walks both ways and reads where back leads (`threads-hop`).
 
+## D266: A thread can make its own variant, and the assistant or the person chooses one
+
+Several threads used to change the one model together, which is right when each makes a part of it and wrong when each tries another answer to the same question. So `start_agent` takes `own_variant` for a thread. Its work lands in an idea of its own (D260), named after the thread, and the main model stays as it is until one is chosen. Two or more work like this at the same time.
+
+Variants start with the person: they asked for several versions, or said yes to an offer. Each is a whole thread's work, and weighing them takes the person's time, so the assistant never starts them on its own.
+
+The idea is started with the first change, from the version that the thread has read, so a thread that only answers leaves nothing behind. Until then the scene gives it no right to change anything. Once its idea was used or put away it is told so, and its next change starts a new idea from where it is then. Nothing it does ever lands in the main model by itself. A thread that is set aside, stopped or resolved keeps its idea, for the person to look at.
+
+`choose_variant` takes the idea of a thread that has finished into the model of the one that started it, with care: where both changed the same thing the person is asked, as D149 says. The others stay open, because only the person puts away what they may not have seen. When the person asked for variants to pick from, the choice is theirs, and the assistant shows them side by side (D265). To compare them itself it can measure and look at the variant of any thread, with the thread's number.
+
+Who may choose is decided in the core with every other tool: one that starts threads, and the assistant where threads are left from before. Whoever is offered the tool can take the variant of every thread that it started, in any team and any tree (`every_tool_on_offer_can_be_run`), and nobody else can (`what_every_fitting_tree_is_like`).
+
+## D267: Variants are a setting, for the app and for each project
+
+The assistant may make versions beside the model, or not. The app's settings have the switch **Variants**, which is on from the start, because nothing is made before the person asks (D266). A project goes by it until it has its own choice: as in the settings, on or off, in the same words and at the same place as its team and its model.
+
+While it is off, nothing new is started: `start_agent` has no `own_variant`, `history` has no `start_idea`, and both say where to turn it on, so that the assistant can tell a person who asks. A request that was sent before the switch was turned is refused when it arrives, and a thread that has not started its variant yet does not. What there is already stays: a variant that was started goes on, and ideas can be compared, kept and put away. The person's own ideas from the history are theirs and do not depend on it.
+
 ## D285: A thread keeps what it measured last and what it changed, and is told whether that still holds
 
 This adds to D89. A turn still begins with plain words and the model as it is now. Beside them an agent now gets the files and values it changed in earlier turns, up to 24, and its last measurement. A thread that models by itself used to begin by finding out again what it had done.

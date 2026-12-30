@@ -25,6 +25,11 @@ enum Tour {
         }
         await rest(12)
         await show("project")
+        app.perform(.gravity)
+        await rest(3)
+        await show("gravity")
+        app.document?.trial.stop()
+        await rest(1)
         for act in [Act.parameters, .parts, .conversation, .history] {
             app.perform(act)
             await rest(2)

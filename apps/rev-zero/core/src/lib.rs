@@ -36,6 +36,7 @@ mod field_work;
 mod flow_places;
 mod flow_work;
 mod git;
+pub mod heat;
 mod inspect;
 mod kernel;
 mod landings;

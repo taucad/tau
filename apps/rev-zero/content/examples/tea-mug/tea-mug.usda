@@ -1,0 +1,52 @@
+#usda 1.0
+(
+    defaultPrim = "TeaMug"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# A mug of glass, and the tea in it as a part of its own. studies/ asks when it can be drunk.
+
+def Xform "TeaMug" (
+    kind = "assembly"
+)
+{
+    def Scope "Looks"
+    {
+        def Material "Glass" (
+            prepend references = @./surfaces/materials.usda@</Materials/HeatproofGlass>
+        )
+        {
+        }
+
+        def Material "Tea"
+        {
+            string tau:material:id = "water-20"
+            token outputs:surface.connect = </TeaMug/Looks/Tea/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.33, 0.13, 0.03)
+                float inputs:roughness = 0.1
+                token outputs:surface
+            }
+        }
+    }
+
+    def Xform "Mug" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./mug.scad@
+    )
+    {
+        rel material:binding = </TeaMug/Looks/Glass>
+    }
+
+    def Xform "Tea" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./tea.scad@
+    )
+    {
+        rel material:binding = </TeaMug/Looks/Tea>
+    }
+}

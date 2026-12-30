@@ -517,8 +517,7 @@ final class AgentSession {
 
     /// The question names every company that a request can go to now, so that a yes is asked for once.
     private func ask(for company: String) {
-        let voice = app.conversation.isAvailable ? [Sending.voiceRecipient] : []
-        recipients = Set(app.models.recipients + voice + [company]).sorted()
+        recipients = companiesToAsk(wanted: company, listed: app.models.recipients, talks: app.conversation.isAvailable)
         needsPermission = true
     }
 
@@ -526,7 +525,7 @@ final class AgentSession {
     func askPermission(for company: String) {
         guard !isWorking else { return }
         dismiss()
-        problem = PermissionError.question
+        problem = consentQuestion()
         ask(for: company)
     }
 
@@ -1424,8 +1423,7 @@ final class AgentSession {
         _ messages: [JSONValue], to pick: ModelPick, as system: [JSONValue], with tools: JSONValue, by agent: UInt32 = 0, atMost limit: Int? = nil,
         onText: @escaping @MainActor @Sendable (String) -> Void
     ) async throws -> Reply {
-        guard let company = app.models.recipient(of: pick.model) else { throw PermissionError.unnamed }
-        guard app.models.allowed.contains(company) else { throw PermissionError.missing(company) }
+        try PermissionError.check(app.models.recipient(of: pick.model), allowed: app.models.allowed)
         let body: JSONValue = [
             "model": .string(pick.model),
             "max_tokens": .number(Double(limit ?? app.content.pack.maximumTokens)),

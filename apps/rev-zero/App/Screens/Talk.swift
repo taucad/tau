@@ -331,7 +331,7 @@ private struct Answer: View {
         switch entry.author {
         case nil: "Model not recorded"
         case ChatEntry.app: "Answered by Rev0 itself"
-        case ChatEntry.voice: "Spoken by \(Sending.voiceRecipient)’s voice model"
+        case ChatEntry.voice: "Spoken by \(voiceRecipient())’s voice model"
         case let model?: "Answered by \(app.models.name(of: model))"
         }
     }

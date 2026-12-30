@@ -1,3 +1,4 @@
+import RevZeroCore
 import SwiftUI
 
 struct AccountPage: View {
@@ -183,7 +184,7 @@ struct PrivacyPage: View {
     @Environment(AppModel.self) private var app
 
     /// With those of a list that has changed since they were allowed.
-    private var companies: [String] { app.models.allowed.union(app.models.recipients + [Sending.voiceRecipient]).sorted() }
+    private var companies: [String] { app.models.allowed.union(app.models.recipients + [voiceRecipient()]).sorted() }
 
     var body: some View {
         Form { // NATIVE
@@ -193,8 +194,8 @@ struct PrivacyPage: View {
                 Text("When you pick a model on this device, all of a request stays here. If you pick one of Tau’s models later, it gets the model you made, but not what you said.")
             }
             Section("With a request to Tau’s models") {
-                Text(Sending.request(to: companies))
-                Text(Sending.voice)
+                Text(requestWords(companies: companies))
+                Text(voiceWords())
             }
             Section("May receive it") {
                 ForEach(companies, id: \.self) { company in

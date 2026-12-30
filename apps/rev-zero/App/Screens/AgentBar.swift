@@ -234,7 +234,7 @@ struct AgentBar: View {
             }
             #endif
             // All of the question has to be read, and two lines would cut it.
-            .alert(PermissionError.question, isPresented: Binding(get: { isMain && app.agent.needsPermission }, set: { _ in })) { // NATIVE
+            .alert(consentQuestion(), isPresented: Binding(get: { isMain && app.agent.needsPermission }, set: { _ in })) { // NATIVE
                 Button("Not now", role: .cancel) { app.agent.putAway() }
                 if let model = app.agent.standIn {
                     Button("Ask \(app.models.name(of: model)) on this \(ThisDevice.name)") { app.agent.askHere() }
@@ -260,11 +260,7 @@ struct AgentBar: View {
     }
 
     /// What a yes to the question means.
-    private var permission: String {
-        let voice = app.conversation.isAvailable ? [Sending.voice] : []
-        let parts: [String] = [Sending.request(to: app.agent.recipients)] + voice + ["You can change this in Settings, under Privacy."]
-        return parts.joined(separator: "\n\n")
-    }
+    private var permission: String { consentWords(companies: app.agent.recipients, talks: app.conversation.isAvailable) }
 
     /// The screen's own buttons that the row has room for now.
     private var buttons: [Action] {

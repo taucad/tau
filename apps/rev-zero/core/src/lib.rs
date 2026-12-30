@@ -24,6 +24,7 @@ mod bulk;
 mod circuit;
 mod codec;
 mod command;
+mod consent;
 mod cubes;
 /// Charge, current, magnets and circuits (D396).
 pub mod electric;

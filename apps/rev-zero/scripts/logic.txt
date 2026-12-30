@@ -9,7 +9,6 @@ App/Agent/Forwarding.swift
 App/Agent/Gateway.swift
 App/Agent/LastWords.swift
 App/Agent/ModelCheck.swift
-App/Agent/Permission.swift
 App/Agent/PlannedRequest.swift
 App/Agent/Providers.swift
 App/Agent/Questions.swift

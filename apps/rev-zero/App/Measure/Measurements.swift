@@ -27,6 +27,8 @@ final class Measurements {
     @ObservationIgnored private var isLoaded = false
     @ObservationIgnored private var saving: Task<Void, Never>?
     @ObservationIgnored private var trialTask: Task<Void, Never>?
+    /// The timing of an analysis, while it runs.
+    private(set) var fieldTask: Task<Void, Never>?
 
     // MARK: - Life cycle
 
@@ -53,6 +55,7 @@ final class Measurements {
         guard isLoaded else { return }
         // Work in the background is slower and would be ended by the system.
         stopTrial()
+        stopFieldTrial()
         noteHeat()
         warmth = nil
         // Nothing is drawn while the app is away, and that is no delay.
@@ -256,6 +259,30 @@ final class Measurements {
     /// What was timed so far is kept.
     func stopTrial() { trialTask?.cancel() }
 
+    // MARK: - An analysis
+
+    func startFieldTrial(renderer: Renderer) {
+        guard fieldTask == nil, trialTask == nil else { return }
+        log.analysis = []
+        fieldTask = Task { [weak self] in
+            do {
+                try await FieldTrial.lines(device: renderer.device) { [weak self] line in
+                    self?.log.analysis?.append(line)
+                    self?.noteMemory()
+                    self?.noteHeat()
+                }
+            } catch is CancellationError {
+                self?.log.analysis?.append("Stopped")
+            } catch {
+                self?.log.analysis?.append("Failed: \(error)")
+            }
+            self?.fieldTask = nil
+            self?.save()
+        }
+    }
+
+    func stopFieldTrial() { fieldTask?.cancel() }
+
     // MARK: - On disk
 
     private nonisolated static let file = URL.applicationSupportDirectory.appending(path: "measurements.json")
@@ -299,6 +326,8 @@ nonisolated struct MeasurementLog: Codable, Sendable {
     /// Seconds in each state while the app was in use.
     var heat: [String: Double] = [:]
     var trial: TrialLog?
+    /// What an analysis took (`FieldTrial`), in lines of the report.
+    var analysis: [String]?
 
     static var currentVersion: String {
         let info = Bundle.main.infoDictionary ?? [:]

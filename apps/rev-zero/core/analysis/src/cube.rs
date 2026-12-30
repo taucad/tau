@@ -3,7 +3,7 @@
 use crate::rules;
 
 /// Where the sums are taken: two points along each edge, which is exact for what is summed here.
-fn points() -> impl Iterator<Item = [f64; 3]> {
+pub(crate) fn points() -> impl Iterator<Item = [f64; 3]> {
     let g = 1.0 / 3f64.sqrt();
     (0..8).map(move |c| rules::corner(c).map(|s| if s == 1 { g } else { -g }))
 }

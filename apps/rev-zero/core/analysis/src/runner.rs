@@ -286,7 +286,7 @@ fn less(out: &mut [f32], a: &[f32], b: &[f32]) {
 }
 
 impl Level {
-    fn apply(&self, from: &[f32], to: &mut [f32]) {
+    pub(crate) fn apply(&self, from: &[f32], to: &mut [f32]) {
         let cubes = Cubes { corners: &self.cubes, full: &self.full, region: &self.region, layers: &self.layers };
         cubes.multiply(self.values, &self.matrices, from, to);
         if !self.pull.is_empty() {
@@ -320,8 +320,24 @@ impl Cubes<'_> {
     }
 
     fn sum<T: Real, const D: usize, const N: usize>(&self, matrices: &[T], from: &[T], to: &mut [T]) {
-        to.par_chunks_mut(CHUNK).for_each(|c| c.fill(T::default()));
         let matrices: &[[[T; N]; N]] = matrices.as_chunks::<N>().0.as_chunks::<N>().0;
+        self.each::<T, D, N>(from, to, |i, values| {
+            let full = T::from(self.full[i]);
+            let mut out = [T::default(); N];
+            for (v, row) in values.iter().zip(&matrices[self.region.get(i).map_or(0, |r| usize::from(*r))]) {
+                // The matrix is its own mirror image, so its rows are its columns.
+                let v = full * *v;
+                for (o, m) in out.iter_mut().zip(row) {
+                    *o += *m * v;
+                }
+            }
+            out
+        });
+    }
+
+    /// Hands each cube the values at its corners, and adds up what the cubes make of them.
+    pub fn each<T: Real, const D: usize, const N: usize>(&self, from: &[T], to: &mut [T], of: impl Fn(usize, &[T; N]) -> [T; N] + Sync) {
+        to.par_chunks_mut(CHUNK).for_each(|c| c.fill(T::default()));
         for odd in 0..2 {
             // Each task gets the nodes at the foot and at the head of its layer, which no other one of its turn has.
             let (mut tasks, mut rest, mut done) = (vec![], &mut *to, 0);
@@ -340,16 +356,7 @@ impl Cubes<'_> {
             tasks.into_par_iter().with_min_len(together).for_each(|(cubes, foot, own)| {
                 for i in cubes {
                     let corners = self.corners[i].map(|n| n as usize * D);
-                    let full = T::from(self.full[i]);
-                    let matrix = &matrices[self.region.get(i).map_or(0, |r| usize::from(*r))];
-                    let mut out = [T::default(); N];
-                    for (q, row) in matrix.iter().enumerate() {
-                        // The matrix is its own mirror image, so its rows are its columns.
-                        let v = full * from[corners[q / D] + q % D];
-                        for (o, m) in out.iter_mut().zip(row) {
-                            *o += *m * v;
-                        }
-                    }
+                    let out = of(i, &std::array::from_fn(|q| from[corners[q / D] + q % D]));
                     for (q, o) in out.iter().enumerate() {
                         own[corners[q / D] + q % D - foot] += *o;
                     }

@@ -67,7 +67,7 @@ theorem closed_cancels (m : Mesh) (h : m.closed = true) (g : Edge → Int) (a : 
 def P.sub (a b : P) : P := ⟨a.x - b.x, a.y - b.y, a.z - b.z⟩
 /-- Six times the volume of the corner that `a`, `b` and `c` make with the origin; below zero if they turn with the clock. -/
 def det (a b c : P) : Int := a.x*(b.y*c.z - b.z*c.y) - a.y*(b.x*c.z - b.z*c.x) + a.z*(b.x*c.y - b.y*c.x)
-/-- Six times the volume, added up from the point `o`. That it is one: `winds_share` in `mathlib/RealMesh.lean`. -/
+/-- Six times the volume, added up from the point `o`. That it is one: `mesh_volume` in `mathlib/RealInside.lean`. -/
 def Mesh.volume6 (m : Mesh) (o : P) : Int :=
   sumOf (fun f => det ((m.corner f.1).sub o) ((m.corner f.2.1).sub o) ((m.corner f.2.2).sub o)) m.faces
 /-- **The volume of a closed mesh does not depend on where one adds it up from.** Of an open one it does. -/
@@ -93,6 +93,18 @@ theorem inverted_volume (m : Mesh) (o : P) : m.inverted.volume6 o = - m.volume6 
     | cons f l ih => simp only [List.map_cons, sumOf, ih]; simp only [det]; grind
   exact this m.faces
 
+/-- The six times of the volume lie between the two. A mesh that is open has none, and one inside out has less than none. -/
+def Mesh.weighs (m : Mesh) (least most : Int) : Bool := m.closed && decide (least ≤ m.volume6 ⟨0, 0, 0⟩) && decide (m.volume6 ⟨0, 0, 0⟩ ≤ most)
+/-- **What passes has that volume, from wherever it is added up.** -/
+theorem weighs_sound (m : Mesh) (least most : Int) (h : m.weighs least most = true) (o : P) : least ≤ m.volume6 o ∧ m.volume6 o ≤ most := by
+  simp only [Mesh.weighs, Bool.and_eq_true, decide_eq_true_eq] at h
+  rw [volume_anywhere m h.1.1 o]; exact ⟨h.1.2, h.2⟩
+/-- What is refused of a closed mesh is outside, from wherever it is added up. -/
+theorem weighs_refused (m : Mesh) (c : m.closed = true) (least most : Int) (h : m.weighs least most = false) (o : P) : m.volume6 o < least ∨ most < m.volume6 o := by
+  rw [volume_anywhere m c o]
+  simp only [Mesh.weighs, c, Bool.true_and, Bool.and_eq_false_iff, decide_eq_false_iff_not] at h
+  omega
+
 /-! ## What a mesh stands for -/
 variable {K : Type} [Number K]
 /-- A corner as seen from `p`. -/
@@ -106,17 +118,30 @@ noncomputable def crosses (d : V K) (a b c : V K) : Int :=
   else if detV d a b < 0 ∧ detV d b c < 0 ∧ detV d c a < 0 ∧ detV a b c < 0 then -1 else 0
 noncomputable def Mesh.winds (m : Mesh) (d p : V K) : Int :=
   sumOf (fun f => crosses d ((m.corner f.1).from p) ((m.corner f.2.1).from p) ((m.corner f.2.2).from p)) m.faces
-/-- The ray meets no side or corner, and does not lie in a triangle's plane, so that counting is fair. -/
-def Mesh.fair (m : Mesh) (d p : V K) : Prop := ∀ f ∈ m.faces,
-  detV d ((m.corner f.1).from p) ((m.corner f.2.1).from p) ≠ 0 ∧ detV d ((m.corner f.2.1).from p) ((m.corner f.2.2).from p) ≠ 0 ∧
-  detV d ((m.corner f.2.2).from p) ((m.corner f.1).from p) ≠ 0 ∧ detV ((m.corner f.1).from p) ((m.corner f.2.1).from p) ((m.corner f.2.2).from p) ≠ 0
+/-- The ray passes no side of the triangle, nor the line it lies on, and does not start on the triangle itself. It may start
+elsewhere in its plane, and the triangle may be a mere line, as in many a mesh that a program wrote. -/
+def fairFace (d a b c : V K) : Prop := detV d a b ≠ 0 ∧ detV d b c ≠ 0 ∧ detV d c a ≠ 0 ∧
+  (detV a b c = 0 → ¬ (0 < detV d a b ∧ 0 < detV d b c ∧ 0 < detV d c a) ∧ ¬ (detV d a b < 0 ∧ detV d b c < 0 ∧ detV d c a < 0))
+/-- Counting is fair along this ray. -/
+def Mesh.fair (m : Mesh) (d p : V K) : Prop := ∀ f ∈ m.faces, fairFace d ((m.corner f.1).from p) ((m.corner f.2.1).from p) ((m.corner f.2.2).from p)
 /-- On a triangle: a mix of its corners, with shares that are not below zero and add up to one. -/
 def onFace (a b c p : V K) : Prop := ∃ s t u : K, 0 ≤ s ∧ 0 ≤ t ∧ 0 ≤ u ∧ s + t + u = 1 ∧
   p = ⟨s*a.x + t*b.x + u*c.x, s*a.y + t*b.y + u*c.y, s*a.z + t*b.z + u*c.z⟩
-/-- **The solid a mesh stands for**: its triangles, and every point that a fair ray leaves more often than it enters. -/
-def Mesh.solid (m : Mesh) (p : V K) : Prop :=
-  (∃ f ∈ m.faces, onFace ((m.corner f.1).from ⟨0, 0, 0⟩) ((m.corner f.2.1).from ⟨0, 0, 0⟩) ((m.corner f.2.2).from ⟨0, 0, 0⟩) p)
-  ∨ ∃ d, m.fair d p ∧ 0 < m.winds d p
+/-- Is there a triangle at this point? -/
+def Mesh.skin (m : Mesh) (p : V K) : Prop :=
+  ∃ f ∈ m.faces, onFace ((m.corner f.1).from ⟨0, 0, 0⟩) ((m.corner f.2.1).from ⟨0, 0, 0⟩) ((m.corner f.2.2).from ⟨0, 0, 0⟩) p
+def V.plus (p : V K) (e : K) (u : V K) : V K := ⟨p.x + e * u.x, p.y + e * u.y, p.z + e * u.z⟩
+/-- A region without dents: any two points of it are joined by a straight line in it, and it holds a little of what lies round
+each of its points. -/
+structure Open (R : V K → Prop) : Prop where
+  joined : ∀ p d : V K, R p → R (p.plus 1 d) → ∀ s : K, 0 ≤ s → s ≤ 1 → R (p.plus s d)
+  round : ∀ p u : V K, R p → ∃ s : K, 0 < s ∧ ∀ e, 0 < e → e < s → R (p.plus e u)
+/-- On a triangle, or left by a fair ray more often than it is entered. -/
+def Mesh.counted (m : Mesh) (p : V K) : Prop := m.skin p ∨ ∃ d, m.fair d p ∧ 0 < m.winds d p
+/-- **The solid a mesh stands for**: the points that are counted, and those with such points right beside them. From a few points,
+such as those in line with a side, no ray is fair. -/
+def Mesh.solid (m : Mesh) (p : V K) : Prop := ∀ R, Open R → R p → ∃ q, R q ∧ m.counted q
+theorem counted_solid (m : Mesh) (p : V K) (h : m.counted p) : m.solid p := fun _ _ r => ⟨p, r, h⟩
 /-- An inverted triangle is left where it was entered. So a mesh inside out holds nothing but its triangles, unless rays disagree. -/
 theorem crosses_inverted (d a b c : V K) : crosses d a c b = - crosses d a b c := by
   have e1 : detV d a c = - detV d c a := by simp only [detV]; grind
@@ -148,9 +173,10 @@ def crossesAt (d a b c : P) : Int :=
   else if det d a b < 0 ∧ det d b c < 0 ∧ det d c a < 0 ∧ det a b c < 0 then -1 else 0
 def Mesh.windsAt (m : Mesh) (d p : P) : Int :=
   sumOf (fun f => crossesAt d ((m.corner f.1).sub p) ((m.corner f.2.1).sub p) ((m.corner f.2.2).sub p)) m.faces
-def Mesh.fairAt (m : Mesh) (d p : P) : Bool := m.faces.all fun f =>
-  let a := (m.corner f.1).sub p; let b := (m.corner f.2.1).sub p; let c := (m.corner f.2.2).sub p
-  det d a b != 0 && det d b c != 0 && det d c a != 0 && det a b c != 0
+def fairFaceAt (d a b c : P) : Bool := det d a b != 0 && det d b c != 0 && det d c a != 0 &&
+  (det a b c != 0 || (!(decide (0 < det d a b) && decide (0 < det d b c) && decide (0 < det d c a))
+    && !(decide (det d a b < 0) && decide (det d b c < 0) && decide (det d c a < 0))))
+def Mesh.fairAt (m : Mesh) (d p : P) : Bool := m.faces.all fun f => fairFaceAt d ((m.corner f.1).sub p) ((m.corner f.2.1).sub p) ((m.corner f.2.2).sub p)
 def P.v (a : P) : V K := ⟨a.x, a.y, a.z⟩
 theorem from_sub (a p : P) : a.from (p.v : V K) = (a.sub p).v := by simp only [P.from, P.v, P.sub, cast_sub]
 theorem det_v (a b c : P) : detV (a.v : V K) b.v c.v = (det a b c : K) := by simp only [detV, det, P.v, cast_add, cast_sub, cast_mul]
@@ -167,15 +193,18 @@ theorem winds_at (m : Mesh) (d p : P) : m.winds (d.v : V K) p.v = m.windsAt d p 
     intro a b c
     simp only [crosses, crossesAt, from_sub, det_v, fun n => (cast_sign (K := K) n).1, fun n => (cast_sign (K := K) n).2.1]
   simp only [Mesh.winds, Mesh.windsAt, this]
-/-- One fair ray, counted in whole ticks, shows that a point is material. -/
-theorem solid_at (m : Mesh) (d p : P) (f : m.fairAt d p = true) (w : 0 < m.windsAt d p) : m.solid (p.v : V K) := by
-  refine .inr ⟨d.v, fun g hg => ?_, by rw [winds_at]; exact w⟩
+theorem fair_at (m : Mesh) (d p : P) (f : m.fairAt d p = true) : m.fair (d.v : V K) p.v := fun g hg => by
   have := List.all_eq_true.1 f g hg
-  simp only [Bool.and_eq_true, bne_iff_ne] at this
-  simp only [from_sub, det_v, ne_eq, fun n => (cast_sign (K := K) n).2.2]
-  exact ⟨this.1.1.1, this.1.1.2, this.1.2, this.2⟩
+  simp only [fairFaceAt, Bool.and_eq_true, Bool.or_eq_true, bne_iff_ne, Bool.not_eq_true', Bool.and_eq_false_iff, decide_eq_false_iff_not] at this
+  simp only [fairFace, from_sub, det_v, ne_eq, fun n => (cast_sign (K := K) n).1, fun n => (cast_sign (K := K) n).2.1, fun n => (cast_sign (K := K) n).2.2]
+  obtain ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩ := this
+  refine ⟨h1, h2, h3, fun z => ?_⟩
+  have h4 := h4.resolve_left fun k => k z
+  exact ⟨by intro k; omega, by intro k; omega⟩
+/-- One fair ray, counted in whole ticks, shows that a point is material. -/
+theorem solid_at (m : Mesh) (d p : P) (f : m.fairAt d p = true) (w : 0 < m.windsAt d p) : m.solid (p.v : V K) :=
+  counted_solid m _ (.inr ⟨d.v, fair_at m d p f, by rw [winds_at]; exact w⟩)
 end Geo
-
 #print axioms Geo.count_flip
 #print axioms Geo.sides_pair
 #print axioms Geo.sumOf_perm
@@ -183,10 +212,14 @@ end Geo
 #print axioms Geo.closed_cancels
 #print axioms Geo.volume_anywhere
 #print axioms Geo.inverted_volume
+#print axioms Geo.weighs_sound
+#print axioms Geo.weighs_refused
+#print axioms Geo.counted_solid
 #print axioms Geo.crosses_inverted
 #print axioms Geo.winds_inverted
 #print axioms Geo.from_sub
 #print axioms Geo.det_v
 #print axioms Geo.cast_sign
 #print axioms Geo.winds_at
+#print axioms Geo.fair_at
 #print axioms Geo.solid_at

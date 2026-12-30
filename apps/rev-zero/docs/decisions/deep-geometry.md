@@ -29,4 +29,13 @@ If at every value of the sliders each point of the skin has such a direction, al
 
 `Mesh.volume6` adds up a determinant for each triangle. Take from every point of space the ray that leads straight away from some point, and count how often it leaves the mesh less how often it enters. Added up over all of space that is a sixth of `Mesh.volume6` (`winds_share`), of any mesh. For a closed one it is the same from everywhere (`winds_volume`).
 
-So a mesh that goes round a place twice counts it twice, and one inside out counts below zero. That the points counted once are the solid, and all others air, needs that all rays of a point agree.
+So a mesh that goes round a place twice counts it twice, and one inside out counts below zero.
+
+## D509: A closed mesh has an inside and an outside
+
+Every point has a side, and one ray tells which (`solid_counts`). It does not matter which ray (`winds_any`, in `specs/geometry/Air.lean`). The skin of the solid is nowhere but on the triangles (`mesh_skin`), and a half of space without a triangle in it is air (`far_air`).
+
+The volume of the solid is then what the checker adds up (`mesh_volume`), if two things hold:
+
+- No triangle names one place twice. From such a triangle no ray is fair.
+- No place is gone round twice, or inside out. A mesh whose triangles are all named twice is closed, and adds up to twice its volume (`twice_refused`). For a mesh without a dent `Mesh.bulges` checks this in whole ticks, and `bulges_volume` has nothing left to assume. For one with dents no check does it yet: it would have to look at one point of each region that the triangles make.

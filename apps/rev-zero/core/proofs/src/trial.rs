@@ -165,6 +165,18 @@ fn any_good_pace() -> TrialPace {
     pace
 }
 
+/// Until somebody pulls, a trial that is on always says what it is, and it never says that nothing falls when something did.
+#[kani::proof]
+fn a_trial_says_what_it_is() {
+    let (trial, has_moved, has_pulled) = (any_trial(), kani::any::<bool>(), kani::any::<bool>());
+    let hint = trial_hint(trial.stage, has_moved, has_pulled);
+    if trial_can_be_kept(trial) {
+        assert!((hint == TrialHint::None) == has_pulled);
+    }
+    assert!(trial.stage != TrialStage::Off || hint == TrialHint::None);
+    assert!(hint != TrialHint::NothingFalls || !has_moved && trial.stage == TrialStage::Resting);
+}
+
 /// No more than a few frames ever wait, however long a trial lasts.
 #[kani::proof]
 fn pace_invariant_is_inductive() {

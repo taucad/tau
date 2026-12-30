@@ -40,10 +40,14 @@ fn read(material: &Prim, unit: f64) -> Result<Option<MadeOf>, SchemaError> {
         Some(Value::Double(density)) => Some(density / unit),
         _ => None,
     };
-    let row = match material.attribute(materials::usd::ID).get::<Value>()? {
-        Some(Value::String(id)) => materials::material(&id),
-        Some(Value::Token(id)) => materials::material(id.as_str()),
-        _ => None,
+    let id = match material.attribute(materials::usd::ID).get::<Value>()? {
+        Some(Value::String(id)) => id,
+        Some(Value::Token(id)) => id.as_str().to_owned(),
+        _ => String::new(),
     };
+    if let Some(fluid) = materials::fluid(&id) {
+        return Ok(Some(MadeOf::filled(fluid, stated)));
+    }
+    let row = materials::material(&id);
     Ok(MadeOf::new(row, material.path().name(), stated))
 }

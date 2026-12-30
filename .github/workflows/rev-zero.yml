@@ -228,6 +228,14 @@ jobs:
       - name: Spare the solves that nothing asks for
         working-directory: apps/rev-zero/core
         run: cargo run --release --example studies -- examples/study-files
+      # Fins, pipes, radiation, ice and seepage against formulas, and whole studies of parts as the app draws them.
+      - name: Compare heat with known answers
+        working-directory: apps/rev-zero/core
+        run: cargo run --release --example heat && cargo run --release --example heat_studies && cargo run --release --example content_studies -- ../content/examples
+      # Also those that nothing runs in CI.
+      - name: Check that every example compiles
+        working-directory: apps/rev-zero/core
+        run: cargo check --locked --release --examples
       # Counts what runs again when a made-up machine changes, and compares each list with one worked out from nothing.
       - name: Test nothing twice
         working-directory: apps/rev-zero/core

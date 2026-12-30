@@ -107,7 +107,8 @@ private struct ProjectPicture: View {
                 image = now
                 return
             }
-            image = await UIImage(contentsOfFile: app.store.thumbnail(of: project.id).path(percentEncoded: false))?
+            guard let still = app.still(of: .project(project.id)) else { return }
+            image = await UIImage(contentsOfFile: still.file.path(percentEncoded: false))?
                 .byPreparingThumbnail(ofSize: CGSize(width: 288, height: 288))
         }
     }
@@ -375,7 +376,7 @@ private struct ProjectSetup: View {
     /// What the choice above is for.
     private var answers: String {
         let team = project.team ?? app.usualTeam
-        let word = TeamWord(for: team).one
+        let word = TeamWords(for: team).one
         guard team.topology?.isLed == true else { return "Answers here, and in every \(word) started here." }
         return "The usual model and effort of every \(word) here. The assistant can take others for one of them. It leads with this model too, always at low effort."
     }

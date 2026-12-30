@@ -8,6 +8,15 @@ import AppKit
 /// What the app asks of the system it runs on, where a phone and a Mac have different words for it. Everything else calls
 /// this, so no screen has to know which of the two it is on.
 enum Host {
+    /// What a person takes hold of a part with.
+    static var hand: String {
+        #if os(iOS)
+        "a finger"
+        #else
+        "the pointer"
+        #endif
+    }
+
     /// What a menu lifts from the page when it opens. A Mac opens it beside the pointer and lifts nothing.
     static var menuShape: ContentShapeKinds {
         #if os(iOS)

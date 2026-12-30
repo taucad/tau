@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::Instant;
 
-use rev_zero_core::{Engine, ParameterOverride, ProjectFile, TrialRun, TrialThing};
+use rev_zero_core::{Engine, ParameterOverride, ProjectFile, SceneTrait, SceneValue, TrialRun, TrialThing};
 
 type Error = Box<dyn std::error::Error>;
 
@@ -57,7 +57,8 @@ fn main() -> Result<(), Error> {
     let engine = Engine::new(1 << 28, None);
     engine.set_entry(entry.clone());
     engine.set_files(files.clone());
-    let mut build = engine.build(source, values.clone(), Vec::new())?;
+    let mut build = engine.build(source.clone(), values.clone(), Vec::new())?;
+    let meshes: BTreeMap<_, _> = build.instances.iter().filter_map(|one| Some((one.mesh_key, engine.take_mesh(one.mesh_key)?))).collect();
     let thing = TrialThing { item: "1".into(), name: "It".into(), model: entry.clone(), values, place: None };
     let mut things = vec![thing.clone()];
     if let Some([x, y, z]) = twice.as_deref() {
@@ -69,13 +70,14 @@ fn main() -> Result<(), Error> {
         build.instances.extend(others);
         // The other way round than they are drawn, which must not matter.
         let place = Some(vec![1.0, 0.0, 0.0, *x, 0.0, 1.0, 0.0, *y, 0.0, 0.0, 1.0, *z]);
-        things.insert(0, TrialThing { item: "2".into(), name: "The other".into(), place, ..thing });
+        things.insert(0, TrialThing { item: "2".into(), name: "The other".into(), place, ..thing.clone() });
     }
     for run in 0..runs {
         let began = Instant::now();
         let trial = TrialRun::new(files.clone(), things.clone(), build.instances.clone())?;
         let ready = began.elapsed();
         let (mut worst, mut spent, mut frames, mut hardest) = (0f64, 0f64, 0u32, 0f64);
+        let mut changed = 0f32;
         let part = pull.map(|(name, by)| -> Result<_, Error> {
             let part = build.instances.iter().position(|one| one.name.as_deref().is_some_and(|own| own.contains(name)));
             let by = by.split(',').map(str::parse).collect::<Result<Vec<f64>, _>>()?;
@@ -97,6 +99,18 @@ fn main() -> Result<(), Error> {
             let moment = trial.next()?;
             let took = began.elapsed().as_secs_f64() * 1e3;
             (worst, spent, frames) = (worst.max(took), spent + took, frames + 1);
+            for shape in &moment.shapes {
+                // The indices on the graphics card are those of the mesh that was drawn.
+                let instance = &build.instances[shape.part as usize];
+                let mesh = &meshes[&instance.mesh_key];
+                if (mesh.vertices.len(), mesh.edges.len()) != (shape.vertices.len(), shape.edges.len()) {
+                    return Err("a bent part has other vertices than the drawing".into());
+                }
+                if frames == 1 {
+                    let apart = floats(&mesh.vertices).into_iter().zip(floats(&shape.vertices)).map(|(a, b)| (a - b).abs());
+                    changed = apart.fold(changed, f32::max);
+                }
+            }
             hardest = hardest.max(moment.force.unwrap_or(0.0));
             if std::env::var_os("WATCH").is_some() && frames % 60 == 0 {
                 println!("  {time:.0} s: {:?}", floats(&moment.places).chunks_exact(16).map(|place| place[12..15].to_vec()).collect::<Vec<_>>());
@@ -113,9 +127,36 @@ fn main() -> Result<(), Error> {
             let way: Vec<_> = place[12..15].iter().zip(&instance.transform[12..15]).map(|(now, then)| now - then).collect();
             println!("  {} loose: {loose}, moved {:.2} {:.2} {:.2}", instance.name.as_deref().unwrap_or("the part"), way[0], way[1], way[2]);
         }
-        let kept = trial.kept(last.places);
+        println!("  {} parts are bent, and by {changed:.4} at most in the first frame", last.shapes.len());
+        let kept = trial.kept(last.places.clone());
         kept.changes.iter().for_each(|change| println!("  keep {} {:?}", change.item, change.change));
         println!("  could not be kept: {:?}", kept.broken);
+        if !last.shapes.is_empty() && twice.is_none() {
+            // With the joints as they were kept, the files have to draw the same cords.
+            let mut values = thing.values.clone();
+            for change in &kept.changes {
+                if let SceneTrait::Value { value: SceneValue { name, literal: Some(literal) } } = &change.change {
+                    values.retain(|value| value.name != *name);
+                    values.push(ParameterOverride { name: name.clone(), literal: literal.clone() });
+                }
+            }
+            let redrawn = engine.build(source.clone(), values, Vec::new())?;
+            let mut most = (0f32, "");
+            for shape in &last.shapes {
+                let instance = &redrawn.instances[shape.part as usize];
+                let Some(mesh) = engine.take_mesh(instance.mesh_key) else { continue };
+                // A sharper bend can split a corner in two, so they are not always in the same order.
+                let again = floats(&mesh.vertices);
+                for point in floats(&shape.vertices).chunks_exact(6) {
+                    let way = |other: &[f32]| other[..3].iter().zip(point).map(|(a, b)| (a - b).powi(2)).sum::<f32>().sqrt();
+                    let apart = again.chunks_exact(6).map(way).fold(f32::INFINITY, f32::min);
+                    if apart > most.0 {
+                        most = (apart, instance.name.as_deref().unwrap_or(""));
+                    }
+                }
+            }
+            println!("  drawn from the files again, the bent parts differ by {:.3} mm at most, {}", most.0, most.1);
+        }
     }
     Ok(())
 }

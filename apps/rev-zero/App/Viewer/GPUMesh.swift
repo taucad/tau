@@ -16,22 +16,34 @@ nonisolated final class GPUMesh: Sendable {
 
     static let vertexStride = 24
 
-    init?(_ mesh: PartMesh, device: any MTLDevice) {
-        func buffer(_ data: Data) -> (any MTLBuffer)? {
-            data.withUnsafeBytes { bytes in
-                bytes.baseAddress.flatMap { device.makeBuffer(bytes: $0, length: bytes.count, options: .storageModeShared) }
-            }
+    convenience init?(_ mesh: PartMesh, device: any MTLDevice) {
+        guard let indices = Self.buffer(mesh.indices, device) else { return nil }
+        self.init(vertices: mesh.vertices, edges: mesh.edges, indices: indices, device: device)
+    }
+
+    /// Another mesh with its points somewhere else. Both have the same triangles, in one buffer.
+    convenience init?(_ mesh: GPUMesh, vertices: Data, edges: Data) {
+        guard vertices.count == mesh.vertices.length else { return nil }
+        self.init(vertices: vertices, edges: edges, indices: mesh.indices, device: mesh.vertices.device)
+    }
+
+    private static func buffer(_ data: Data, _ device: any MTLDevice) -> (any MTLBuffer)? {
+        data.withUnsafeBytes { bytes in
+            bytes.baseAddress.flatMap { device.makeBuffer(bytes: $0, length: bytes.count, options: .storageModeShared) }
         }
-        guard let vertices = buffer(mesh.vertices), let indices = buffer(mesh.indices) else { return nil }
+    }
+
+    private init?(vertices data: Data, edges lines: Data, indices: any MTLBuffer, device: any MTLDevice) {
+        guard let vertices = Self.buffer(data, device) else { return nil }
         self.vertices = vertices
         self.indices = indices
-        edges = buffer(mesh.edges)
-        indexCount = mesh.indices.count / 4
-        edgeCount = edges == nil ? 0 : mesh.edges.count / 24
-        byteCount = mesh.vertices.count + mesh.indices.count + mesh.edges.count
+        edges = Self.buffer(lines, device)
+        indexCount = indices.length / 4
+        edgeCount = edges == nil ? 0 : lines.count / 24
+        byteCount = data.count + indices.length + lines.count
         var low = SIMD3<Float>(repeating: .infinity)
         var high = -low
-        mesh.vertices.withUnsafeBytes { bytes in
+        data.withUnsafeBytes { bytes in
             for offset in stride(from: 0, to: bytes.count, by: Self.vertexStride) {
                 let point = SIMD3<Float>(
                     bytes.loadUnaligned(fromByteOffset: offset, as: Float.self),

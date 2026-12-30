@@ -76,7 +76,7 @@ extension WorkLog {
     @MainActor func inWords(hasChanged: Bool, in team: Team?) -> String {
         workInWords(
             passed: (passed ?? []).map(\.fact), sessions: team?.facts ?? [], steps: steps.map { StepFact(title: $0.title, hasFailed: $0.failed == true) },
-            hasChanged: hasChanged, called: team.map { TeamWords(one: $0.word.one, many: $0.word.many) }
+            hasChanged: hasChanged, called: team?.word
         )
     }
 }

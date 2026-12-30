@@ -20,8 +20,8 @@ final class ProjectTests: TestBench {
         app.tests = tests
         ChecksDesk.makeSource = { document in
             let id = document.id
-            return OpenChecks(room: tests.room(of: id)) { [weak document, weak tests] in
-                guard let document, let tests else { return nil }
+            return OpenChecks(room: tests.room(of: id)) { [weak document] in
+                guard let document else { return nil }
                 return tests.asked(files: document.files, of: document.about)
             }
         }

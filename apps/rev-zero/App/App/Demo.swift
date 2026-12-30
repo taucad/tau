@@ -104,7 +104,7 @@ enum Demo {
         guard view == "pictures-marked", let item = show.currentPreviewItem else { return }
         // As the system does it once somebody has drawn on a slide. That it was closed the system says by itself.
         show.previewController(show, didUpdateContentsOf: item)
-        show.dismiss(animated: true)
+        if !ProcessInfo.processInfo.arguments.contains("--by-hand") { show.dismiss(animated: true) }
         for _ in 0..<40 where app.agent.draft.pictures.isEmpty { try await Task.sleep(for: .milliseconds(500)) }
         // Time for a second one, which there must not be.
         try await Task.sleep(for: .seconds(2))

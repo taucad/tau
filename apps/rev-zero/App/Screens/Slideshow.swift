@@ -29,6 +29,11 @@ final class Slideshow: QLPreviewController, QLPreviewControllerDataSource, QLPre
 
     required init?(coder: NSCoder) { nil }
 
+    override func responds(to selector: Selector!) -> Bool {
+        if ProcessInfo.processInfo.arguments.contains("--old"), selector == #selector(QLPreviewControllerDelegate.previewController(_:transitionViewFor:)) { return false }
+        return super.responds(to: selector)
+    }
+
     func numberOfPreviewItems(in controller: QLPreviewController) -> Int { files.count }
 
     func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> any QLPreviewItem { files[index] as NSURL }

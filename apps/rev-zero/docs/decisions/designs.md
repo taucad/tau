@@ -12,13 +12,19 @@ So printing is now one of three answers to a question that every request has: wh
 | 3D printing | Prints at home without supports, fits and works as printed                                      | The assistant or the small model picks, as before |
 | Sheet metal | Cut from flat sheet and bent, with a flat pattern, so that a workshop can make it from the file | Replicad                                          |
 
-It is chosen in the settings for every project, in a project's own settings, and in the composer beside the kernel. In the composer it is always in sight, where the kernel is left out on Auto, because it decides more about the result. The choice is kept with the project. It does not change a model that exists: it counts from the next request on.
+It is chosen in the settings for every project, in a project's own settings, and in the composer's plus menu, beside the kernel (D576 amends this, which first kept it in sight in the composer). The choice is kept with the project. It does not change a model that exists: it counts from the next request on.
 
 The rules for each design are in `designs` in `content/pack.json`, so they can get better without a new app. An app that is older ignores them. The assistant gets one set of rules and never all three, because rules that do not apply are what made the toys. What was about printing left the words that every request gets.
 
 The person's words come first. Somebody who asks for a print in a project that is realistic gets a print, and one who picked OpenSCAD keeps it. `design.rs` in the core says which kernel a design leaves open, and two proofs hold that a design never picks a kernel it cannot be made in and never hides the guide its kernel needs.
 
 That the models come out better was not measured with a model that answers, because that needs a sign-in to staging. What was measured is that the parts these rules ask for can be built.
+
+## D576: What a model is designed for is chosen in the plus menu, and does not stand in the composer
+
+D257 kept the design in sight beside the assistant's model whenever somebody wrote. The owner found that it need not be there all the time: it is picked once for a project, and seldom again.
+
+So the row of the open composer has no button for it any more. "Design for" is in the plus menu with the present choice under it, and opens the same list as before. The project's settings and the settings for new projects have it as well. A design that is added later comes into that list and gets no button of its own. The kernel still shows in the row when it is not on Auto.
 
 ## D253: Every project has files for sheet metal, standard hardware and materials, written in Replicad's own words
 

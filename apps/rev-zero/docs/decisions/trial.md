@@ -20,7 +20,7 @@ When everything lies still the solver waits and nothing is drawn, until a finger
 
 A tendon is drawn again in every frame, along the bodies as they are then (D344). Its triangles stay: `Supple` in `core/src/mesh.rs` gives new places and normals to the vertices that the graphics card already has indices for. `cargo run --release --features physics --example trial` holds what it drew last against what the files draw with the joints as they were kept. For the hand and the elbow no point is further off than 0.11 mm.
 
-What stands inside something else is pushed out, sometimes at the speed of a rocket. A trial ends with a sentence when a part is a kilometre away.
+Hollow things are hollow to the solver: `world::fit` cuts them into convex pieces (D331) when the trial begins, and the pieces are kept for the next one. As filled things they threw out what stood in them, and the phone of our own example flew off its stand. What stands inside something else is pushed out, sometimes at the speed of a rocket. A trial ends with a sentence when a part is a kilometre away.
 
 ## D335: "Turn on gravity" is in the menu under the name, and has a row only while it is on
 

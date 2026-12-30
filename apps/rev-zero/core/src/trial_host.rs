@@ -6,7 +6,7 @@ mod attempt;
 
 use std::collections::HashMap;
 use std::ops::Range;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 
 use crate::engine::{EngineError, Instance, ProjectFile, on_deep_stack, planner};
 use crate::kernel::{Input, Plan, Stop};
@@ -17,6 +17,7 @@ use crate::physics::{self, Frame, Grip, Hand, Health, Simulation};
 use crate::protocol::{TRIAL_FRAME, trial_joint_holds, trial_tendon_pull};
 use crate::reads::{Files, Planner, ProjectFiles, Recorder};
 use crate::scene_host::{SceneItemChange, SceneTrait, SceneValue};
+use crate::solids::Solids;
 use crate::source::{Parameter, ParameterControl, ParameterOverride};
 use crate::usd;
 use crate::world::{Breaks, GuideKind, Hold, Kind, MILLIMETRE, Motion, Pair, Pose, PullOn, Route, World, mjcf};
@@ -44,6 +45,12 @@ const LOOKS: u32 = 8;
 const SEEN: (f64, f64) = (1e-3, 1e-2);
 /// What still counts as the same place when a trial is kept: metres, and half an angle in radians.
 const NEAR: (f64, f64) = (5e-4, 5e-3);
+
+/// Bytes. What the parts are cut into so that they can be hollow, for the next time.
+const PIECES: usize = 32 << 20;
+
+/// The pieces of what was tried, for all trials of the app.
+static SOLIDS: LazyLock<Solids> = LazyLock::new(|| Solids::new(PIECES));
 
 /// One thing in the scene and what it is made from.
 #[derive(uniffi::Record, Clone, Debug, PartialEq)]
@@ -494,6 +501,8 @@ impl<'a> Reader<'a> {
         if reader.needs_floor {
             reader.world.floor = crate::world::floor(&reader.world);
         }
+        // Without this a stand is as if filled, and throws out what stands in it.
+        reader.problems.extend(crate::world::fit(&mut reader.world, &SOLIDS));
         Ok(reader)
     }
 

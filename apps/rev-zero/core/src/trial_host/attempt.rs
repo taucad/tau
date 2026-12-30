@@ -7,8 +7,6 @@ use std::f64::consts::PI;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use openrscad_geom::{Kernel as _, Mesh, RustManifoldKernel};
-
 use super::{Reader, Run, STILL, TrialRun, TrialThing, apart, on_deep_stack, project, wrong};
 use crate::engine::{Bounds, EngineError, Instance, ProjectFile, planner};
 use crate::kernel::Stop;
@@ -20,7 +18,7 @@ use crate::protocol::{
 };
 use crate::reads::Recorder;
 use crate::usd;
-use crate::world::{Body, Form, MILLIMETRE, Mass, Pose, Surface, World};
+use crate::world::{Body, Form, MILLIMETRE, Pose, World};
 
 /// How long the solver may work on one question. Nobody waits longer for an answer, and what a slow model does in that time
 /// is told as what it is: not all of it.
@@ -33,8 +31,6 @@ const STIFFNESS: f64 = 800.0;
 const FAR: f64 = 100.0;
 /// Metres that a hand goes on once a thing has given way.
 const ON: f64 = 0.06;
-/// A thing that fills this much of its hull is as good as its hull.
-const FULL: f64 = 0.9;
 /// Metres over its lowest point that count as what a thing stands on, so that a rounded edge is all of an edge.
 const FOOT: f64 = 1e-3;
 /// Metres. Nothing that falls on level ground goes as far. What began inside something else does.
@@ -186,17 +182,6 @@ fn said(way: [f64; 3]) -> String {
     parts.join(", ")
 }
 
-/// Whether the solver takes a hollow thing for a solid one: it sees every mesh as its hull.
-fn is_filled_in(surface: &Surface) -> bool {
-    let mut mesh = Mesh::new();
-    mesh.verts = surface.points.iter().map(|point| point.map(|part| part / MILLIMETRE)).collect();
-    mesh.tris.clone_from(&surface.triangles);
-    let volume = |points: Vec<[f64; 3]>, triangles| Mass::solid(&Surface { points, triangles }).map_or(0.0, |solid| solid.kilograms);
-    let own = volume(mesh.verts.clone(), mesh.tris.clone());
-    let hull = RustManifoldKernel::new().hull(vec![mesh]);
-    hull.is_ok_and(|hull| own < FULL * volume(hull.verts, hull.tris))
-}
-
 /// The lowest and highest corner of a body that stands here, in metres.
 fn corners(body: &Body, at: &Pose) -> Option<[[f64; 3]; 2]> {
     corners_under(body, at, f64::INFINITY)
@@ -312,15 +297,8 @@ impl Attempt {
                 }
             }
             let pulled = if ask.kind == AttemptKind::Pull { Some(named(ask.part.as_deref(), &names)?) } else { None };
-            let mut unsure = read.problems;
-            let filled = |body: &Body| body.shapes.iter().any(|shape| matches!(&shape.form, Form::Mesh(surface) if is_filled_in(surface)));
-            let filled = listed(read.world.bodies.iter().zip(&names).filter(|(body, _)| filled(body)).map(|(_, name)| name));
-            if let Some(names) = filled {
-                unsure.push(format!(
-                    "what goes into or under a hollow. {names}: touched by other things as if a skin were drawn tight round each. Things \
-                     that begin inside that skin are thrown out."
-                ));
-            }
+            // Among them what is hollow and could not be cut into pieces.
+            let unsure = read.problems;
             let run = TrialRun::of(&read.world, read.parts, read.cords, read.things)?.run.into_inner().unwrap_or_else(PoisonError::into_inner);
             let began = run.bodies.iter().map(|body| body.start).collect();
             let places = instances.iter().flat_map(|instance| &instance.transform).flat_map(|value| value.to_le_bytes()).collect();

@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-30T05:29:20.090Z",
+  "updatedAt": "2026-12-30T05:40:15.488Z",
   "ingested": [
     {
       "run": 49722559558,
@@ -17003,6 +17003,31 @@
       "counted": 9717,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 52684839933,
+      "attempt": 1,
+      "event": "workflow_run",
+      "sha": "568a74b1eb277e7141fe29994f687d88eca31ba6",
+      "at": "2026-12-30T05:39:35Z",
+      "conclusion": "cancelled",
+      "artifacts": 2,
+      "counted": 140,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 52686573092,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-4389",
+      "sha": "4c54a665f757b767c58da4d8782a3177ae7b2316",
+      "at": "2026-12-30T05:40:08Z",
+      "conclusion": "success",
+      "artifacts": 2,
+      "counted": 1895,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -17459,16 +17484,16 @@
       }
     },
     "build123d:test": {
-      "executions": 1981,
-      "tests": 193177,
+      "executions": 1982,
+      "tests": 193275,
       "failures": 1,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-30T02:17:36Z",
+      "lastSeen": "2026-12-30T05:39:35Z",
       "targets": {
         "test linux-x64": 994,
         "test linux-arm64": 600,
-        "test darwin-x64": 350
+        "test darwin-x64": 351
       }
     },
     "build123d:test:native-darwin": {
@@ -18662,15 +18687,15 @@
       }
     },
     "sandbox:test:shell-conformance": {
-      "executions": 1542,
-      "tests": 40754,
-      "failures": 28,
+      "executions": 1543,
+      "tests": 40796,
+      "failures": 42,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-30T05:29:00Z",
+      "lastSeen": "2026-12-30T05:39:35Z",
       "targets": {
         "test:shell-conformance darwin-arm64": 624,
-        "test:shell-conformance win32-x64": 630,
+        "test:shell-conformance win32-x64": 631,
         "test:shell-conformance darwin-x64": 284
       }
     },
@@ -18686,25 +18711,25 @@
       }
     },
     "scripts:test": {
-      "executions": 1347,
-      "tests": 2276493,
+      "executions": 1348,
+      "tests": 2278329,
       "failures": 5,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-30T04:33:29Z",
+      "lastSeen": "2026-12-30T05:40:08Z",
       "targets": {
-        "test linux-x64": 1301
+        "test linux-x64": 1302
       }
     },
     "scripts:test:e2e": {
-      "executions": 1423,
-      "tests": 83290,
+      "executions": 1424,
+      "tests": 83349,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-30T05:06:07Z",
+      "lastSeen": "2026-12-30T05:40:08Z",
       "targets": {
-        "test:e2e linux-x64": 1378
+        "test:e2e linux-x64": 1379
       }
     },
     "settings-ui:test": {
@@ -20519,18 +20544,18 @@
       "targetKey": "test",
       "file": "src/build123d.native.integration.test.ts",
       "firstSeen": "2026-12-15T03:40:56Z",
-      "lastSeen": "2026-12-30T02:17:36Z",
+      "lastSeen": "2026-12-30T05:39:35Z",
       "lastFailure": "2026-12-15T03:40:56Z",
-      "executions": 765,
+      "executions": 766,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 764,
+      "passStreak": 765,
       "variants": {
         "darwin-x64": {
-          "executions": 146,
+          "executions": 147,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-30T02:17:36Z",
+          "lastSeen": "2026-12-30T05:39:35Z",
           "stableBefore": 204
         },
         "linux-x64": {
@@ -49663,28 +49688,84 @@
       "firstAttemptFailures": 0,
       "lastOutcome": "passed"
     },
+    "sandbox › src/shell/shell.conformance.windows.test.ts > Windows shell conformance > A22: a named pipe whose DACL grants Everyone is never reached from the sandbox": {
+      "project": "sandbox",
+      "targetKey": "test:shell-conformance",
+      "file": "src/shell/shell.conformance.windows.test.ts",
+      "firstSeen": "2026-12-30T05:39:35Z",
+      "lastSeen": "2026-12-30T05:39:35Z",
+      "lastFailure": "2026-12-30T05:39:35Z",
+      "executions": 1,
+      "failures": 0,
+      "retriedPasses": 1,
+      "passStreak": 0,
+      "variants": {
+        "win32-x64": {
+          "executions": 1,
+          "failures": 0,
+          "events": 1,
+          "lastSeen": "2026-12-30T05:39:35Z",
+          "stableBefore": 630
+        }
+      },
+      "events": [
+        {
+          "kind": "retry",
+          "at": "2026-12-30T05:39:35Z",
+          "run": 52684839933,
+          "attempt": 1,
+          "failedRun": 52684839933,
+          "failedAttempt": 1,
+          "variant": "win32-x64",
+          "hash": "10525185622894268832",
+          "execution": 1,
+          "variantExecution": 1,
+          "error": "Error: EBUSY: resource busy or locked, open 'C:\\Users\\tauconformance\\AppData\\Local\\Temp\\tau-shell-custody-ECwL1E\\pipe-qPwaCI\\count'"
+        }
+      ],
+      "openFailures": [],
+      "passHashes": [
+        "win32-x64 10525185622894268832"
+      ],
+      "failureShas": [],
+      "aliases": [],
+      "firstAttemptFailures": 1,
+      "lastOutcome": "passed"
+    },
     "sandbox › src/shell/shell.conformance.windows.test.ts > Windows shell conformance > C00: a launcher with other bytes from the same source launches against the installed runner; no bytes are compared": {
       "project": "sandbox",
       "targetKey": "test:shell-conformance",
       "file": "src/shell/shell.conformance.windows.test.ts",
       "firstSeen": "2026-12-15T09:20:31Z",
-      "lastSeen": "2026-12-30T05:29:00Z",
-      "lastFailure": "2026-12-15T09:20:31Z",
-      "executions": 328,
-      "failures": 1,
+      "lastSeen": "2026-12-30T05:39:35Z",
+      "lastFailure": "2026-12-30T05:39:35Z",
+      "executions": 329,
+      "failures": 2,
       "retriedPasses": 0,
-      "passStreak": 327,
+      "passStreak": 0,
       "variants": {
         "win32-x64": {
-          "executions": 328,
-          "failures": 1,
+          "executions": 329,
+          "failures": 2,
           "events": 0,
-          "lastSeen": "2026-12-30T05:29:00Z",
+          "lastSeen": "2026-12-30T05:39:35Z",
           "stableBefore": 302
         }
       },
       "events": [],
-      "openFailures": [],
+      "openFailures": [
+        {
+          "run": 52684839933,
+          "attempt": 1,
+          "at": "2026-12-30T05:39:35Z",
+          "hash": "10525185622894268832",
+          "variant": "win32-x64",
+          "sha": "568a74b1eb277e7141fe29994f687d88eca31ba6",
+          "execution": 329,
+          "variantExecution": 329,
+          "error": "AssertionError: {\"type\":\"refused\",\"refusal\":{\"status\":\"sandbox-unavailable\",\"message\":\"the Windows shell sandbox is not set up\"}}"
+        }
+      ],
       "passHashes": [
         "win32-x64 15523587900705691746",
         "win32-x64 9672731265017737296",
@@ -49696,34 +49777,47 @@
         "win32-x64 2581304436702232964"
       ],
       "failureShas": [
-        "96ce06f0595436688abea163666647eb818fb18f"
+        "96ce06f0595436688abea163666647eb818fb18f",
+        "568a74b1eb277e7141fe29994f687d88eca31ba6"
       ],
       "aliases": [],
-      "firstAttemptFailures": 0,
-      "lastOutcome": "passed"
+      "firstAttemptFailures": 1,
+      "lastOutcome": "failed"
     },
     "sandbox › src/shell/shell.conformance.windows.test.ts > Windows shell conformance > C01: the oldest supported launcher launches against the newest component; a launcher one protocol ahead is refused component-outdated, one behind the oldest app-outdated": {
       "project": "sandbox",
       "targetKey": "test:shell-conformance",
       "file": "src/shell/shell.conformance.windows.test.ts",
       "firstSeen": "2026-12-15T09:20:31Z",
-      "lastSeen": "2026-12-30T05:29:00Z",
-      "lastFailure": "2026-12-15T09:20:31Z",
-      "executions": 328,
-      "failures": 1,
+      "lastSeen": "2026-12-30T05:39:35Z",
+      "lastFailure": "2026-12-30T05:39:35Z",
+      "executions": 329,
+      "failures": 2,
       "retriedPasses": 0,
-      "passStreak": 327,
+      "passStreak": 0,
       "variants": {
         "win32-x64": {
-          "executions": 328,
-          "failures": 1,
+          "executions": 329,
+          "failures": 2,
           "events": 0,
-          "lastSeen": "2026-12-30T05:29:00Z",
+          "lastSeen": "2026-12-30T05:39:35Z",
           "stableBefore": 302
         }
       },
       "events": [],
-      "openFailures": [],
+      "openFailures": [
+        {
+          "run": 52684839933,
+          "attempt": 1,
+          "at": "2026-12-30T05:39:35Z",
+          "hash": "10525185622894268832",
+          "variant": "win32-x64",
+          "sha": "568a74b1eb277e7141fe29994f687d88eca31ba6",
+          "execution": 329,
+          "variantExecution": 329,
+          "error": "AssertionError: {\"installed\":false,\"launcherProtocol\":1,\"legacyInstall\":false}"
+        }
+      ],
       "passHashes": [
         "win32-x64 15523587900705691746",
         "win32-x64 9672731265017737296",
@@ -49735,34 +49829,47 @@
         "win32-x64 2581304436702232964"
       ],
       "failureShas": [
-        "96ce06f0595436688abea163666647eb818fb18f"
+        "96ce06f0595436688abea163666647eb818fb18f",
+        "568a74b1eb277e7141fe29994f687d88eca31ba6"
       ],
       "aliases": [],
-      "firstAttemptFailures": 0,
-      "lastOutcome": "passed"
+      "firstAttemptFailures": 1,
+      "lastOutcome": "failed"
     },
     "sandbox › src/shell/shell.conformance.windows.test.ts > Windows shell conformance > M01: a v1 install reaches ready after one setup, with no TauSandbox account or profile, no v1 rule or filter and no ProgramData folder left": {
       "project": "sandbox",
       "targetKey": "test:shell-conformance",
       "file": "src/shell/shell.conformance.windows.test.ts",
       "firstSeen": "2026-12-15T09:20:31Z",
-      "lastSeen": "2026-12-30T05:29:00Z",
-      "lastFailure": "2026-12-15T09:20:31Z",
-      "executions": 328,
-      "failures": 1,
+      "lastSeen": "2026-12-30T05:39:35Z",
+      "lastFailure": "2026-12-30T05:39:35Z",
+      "executions": 329,
+      "failures": 2,
       "retriedPasses": 0,
-      "passStreak": 327,
+      "passStreak": 0,
       "variants": {
         "win32-x64": {
-          "executions": 328,
-          "failures": 1,
+          "executions": 329,
+          "failures": 2,
           "events": 0,
-          "lastSeen": "2026-12-30T05:29:00Z",
+          "lastSeen": "2026-12-30T05:39:35Z",
           "stableBefore": 302
         }
       },
       "events": [],
-      "openFailures": [],
+      "openFailures": [
+        {
+          "run": 52684839933,
+          "attempt": 1,
+          "at": "2026-12-30T05:39:35Z",
+          "hash": "10525185622894268832",
+          "variant": "win32-x64",
+          "sha": "568a74b1eb277e7141fe29994f687d88eca31ba6",
+          "execution": 329,
+          "variantExecution": 329,
+          "error": "AssertionError: expected { …(7) } to strictly equal { …(7) }"
+        }
+      ],
       "passHashes": [
         "win32-x64 15523587900705691746",
         "win32-x64 9672731265017737296",
@@ -49774,34 +49881,47 @@
         "win32-x64 2581304436702232964"
       ],
       "failureShas": [
-        "96ce06f0595436688abea163666647eb818fb18f"
+        "96ce06f0595436688abea163666647eb818fb18f",
+        "568a74b1eb277e7141fe29994f687d88eca31ba6"
       ],
       "aliases": [],
-      "firstAttemptFailures": 0,
-      "lastOutcome": "passed"
+      "firstAttemptFailures": 1,
+      "lastOutcome": "failed"
     },
     "sandbox › src/shell/shell.conformance.windows.test.ts > Windows shell conformance > M02: a v1 folder that is not a real administrator-owned folder is left as it was and said so, and migration still reaches ready": {
       "project": "sandbox",
       "targetKey": "test:shell-conformance",
       "file": "src/shell/shell.conformance.windows.test.ts",
       "firstSeen": "2026-12-15T09:20:31Z",
-      "lastSeen": "2026-12-30T05:29:00Z",
-      "lastFailure": "2026-12-15T09:20:31Z",
-      "executions": 328,
-      "failures": 1,
+      "lastSeen": "2026-12-30T05:39:35Z",
+      "lastFailure": "2026-12-30T05:39:35Z",
+      "executions": 329,
+      "failures": 2,
       "retriedPasses": 0,
-      "passStreak": 327,
+      "passStreak": 0,
       "variants": {
         "win32-x64": {
-          "executions": 328,
-          "failures": 1,
+          "executions": 329,
+          "failures": 2,
           "events": 0,
-          "lastSeen": "2026-12-30T05:29:00Z",
+          "lastSeen": "2026-12-30T05:39:35Z",
           "stableBefore": 302
         }
       },
       "events": [],
-      "openFailures": [],
+      "openFailures": [
+        {
+          "run": 52684839933,
+          "attempt": 1,
+          "at": "2026-12-30T05:39:35Z",
+          "hash": "10525185622894268832",
+          "variant": "win32-x64",
+          "sha": "568a74b1eb277e7141fe29994f687d88eca31ba6",
+          "execution": 329,
+          "variantExecution": 329,
+          "error": "AssertionError: expected { …(7) } to strictly equal { …(7) }"
+        }
+      ],
       "passHashes": [
         "win32-x64 15523587900705691746",
         "win32-x64 9672731265017737296",
@@ -49813,29 +49933,30 @@
         "win32-x64 2581304436702232964"
       ],
       "failureShas": [
-        "96ce06f0595436688abea163666647eb818fb18f"
+        "96ce06f0595436688abea163666647eb818fb18f",
+        "568a74b1eb277e7141fe29994f687d88eca31ba6"
       ],
       "aliases": [],
-      "firstAttemptFailures": 0,
-      "lastOutcome": "passed"
+      "firstAttemptFailures": 1,
+      "lastOutcome": "failed"
     },
     "sandbox › src/shell/shell.conformance.windows.test.ts > Windows shell conformance > MU01: a second person's setup leaves the first person's account, credential and launches working": {
       "project": "sandbox",
       "targetKey": "test:shell-conformance",
       "file": "src/shell/shell.conformance.windows.test.ts",
       "firstSeen": "2026-12-04T06:15:07Z",
-      "lastSeen": "2026-12-30T05:29:00Z",
-      "lastFailure": "2026-12-15T09:20:31Z",
-      "executions": 533,
-      "failures": 2,
+      "lastSeen": "2026-12-30T05:39:35Z",
+      "lastFailure": "2026-12-30T05:39:35Z",
+      "executions": 534,
+      "failures": 3,
       "retriedPasses": 0,
-      "passStreak": 327,
+      "passStreak": 0,
       "variants": {
         "win32-x64": {
-          "executions": 533,
-          "failures": 2,
+          "executions": 534,
+          "failures": 3,
           "events": 1,
-          "lastSeen": "2026-12-30T05:29:00Z",
+          "lastSeen": "2026-12-30T05:39:35Z",
           "stableBefore": 96
         }
       },
@@ -49854,7 +49975,19 @@
           "error": "Error: the provider did not start the launch: {\"status\":\"sandbox-unavailable\",\"message\":\"the Windows shell sandbox is not set up\"}"
         }
       ],
-      "openFailures": [],
+      "openFailures": [
+        {
+          "run": 52684839933,
+          "attempt": 1,
+          "at": "2026-12-30T05:39:35Z",
+          "hash": "10525185622894268832",
+          "variant": "win32-x64",
+          "sha": "568a74b1eb277e7141fe29994f687d88eca31ba6",
+          "execution": 534,
+          "variantExecution": 534,
+          "error": "Error: the provider did not start the launch: {\"status\":\"sandbox-unavailable\",\"message\":\"the Windows shell sandbox is not set up\"}"
+        }
+      ],
       "passHashes": [
         "win32-x64 15523587900705691746",
         "win32-x64 9672731265017737296",
@@ -49867,29 +50000,30 @@
       ],
       "failureShas": [
         "fcffeed313b5bde3957e5e5c2f1a1a8399e847c0",
-        "96ce06f0595436688abea163666647eb818fb18f"
+        "96ce06f0595436688abea163666647eb818fb18f",
+        "568a74b1eb277e7141fe29994f687d88eca31ba6"
       ],
       "aliases": [],
-      "lastOutcome": "passed",
-      "firstAttemptFailures": 0
+      "lastOutcome": "failed",
+      "firstAttemptFailures": 1
     },
     "sandbox › src/shell/shell.conformance.windows.test.ts > Windows shell conformance > MU02: the second person's sandbox account cannot read a root granted in the first person's live launch": {
       "project": "sandbox",
       "targetKey": "test:shell-conformance",
       "file": "src/shell/shell.conformance.windows.test.ts",
       "firstSeen": "2026-12-04T06:15:07Z",
-      "lastSeen": "2026-12-30T05:29:00Z",
-      "lastFailure": "2026-12-15T09:20:31Z",
-      "executions": 533,
-      "failures": 2,
+      "lastSeen": "2026-12-30T05:39:35Z",
+      "lastFailure": "2026-12-30T05:39:35Z",
+      "executions": 534,
+      "failures": 3,
       "retriedPasses": 0,
-      "passStreak": 327,
+      "passStreak": 0,
       "variants": {
         "win32-x64": {
-          "executions": 533,
-          "failures": 2,
+          "executions": 534,
+          "failures": 3,
           "events": 1,
-          "lastSeen": "2026-12-30T05:29:00Z",
+          "lastSeen": "2026-12-30T05:39:35Z",
           "stableBefore": 96
         }
       },
@@ -49908,7 +50042,19 @@
           "error": "AssertionError: {\"installed\":false,\"launcherProtocol\":1}"
         }
       ],
-      "openFailures": [],
+      "openFailures": [
+        {
+          "run": 52684839933,
+          "attempt": 1,
+          "at": "2026-12-30T05:39:35Z",
+          "hash": "10525185622894268832",
+          "variant": "win32-x64",
+          "sha": "568a74b1eb277e7141fe29994f687d88eca31ba6",
+          "execution": 534,
+          "variantExecution": 534,
+          "error": "AssertionError: {\"installed\":false,\"launcherProtocol\":1,\"legacyInstall\":false}"
+        }
+      ],
       "passHashes": [
         "win32-x64 15523587900705691746",
         "win32-x64 9672731265017737296",
@@ -49921,34 +50067,47 @@
       ],
       "failureShas": [
         "fcffeed313b5bde3957e5e5c2f1a1a8399e847c0",
-        "96ce06f0595436688abea163666647eb818fb18f"
+        "96ce06f0595436688abea163666647eb818fb18f",
+        "568a74b1eb277e7141fe29994f687d88eca31ba6"
       ],
       "aliases": [],
-      "lastOutcome": "passed",
-      "firstAttemptFailures": 0
+      "lastOutcome": "failed",
+      "firstAttemptFailures": 1
     },
     "sandbox › src/shell/shell.conformance.windows.test.ts > Windows shell conformance > NW08: a worker's reads and library loads in its parent-filled writable closure succeed, and its process starts end as before, while another launch denies and restores the user-data tree above it": {
       "project": "sandbox",
       "targetKey": "test:shell-conformance",
       "file": "src/shell/shell.conformance.windows.test.ts",
       "firstSeen": "2026-12-15T09:20:31Z",
-      "lastSeen": "2026-12-30T05:29:00Z",
-      "lastFailure": "2026-12-15T09:20:31Z",
-      "executions": 328,
-      "failures": 1,
+      "lastSeen": "2026-12-30T05:39:35Z",
+      "lastFailure": "2026-12-30T05:39:35Z",
+      "executions": 329,
+      "failures": 2,
       "retriedPasses": 0,
-      "passStreak": 327,
+      "passStreak": 0,
       "variants": {
         "win32-x64": {
-          "executions": 328,
-          "failures": 1,
+          "executions": 329,
+          "failures": 2,
           "events": 0,
-          "lastSeen": "2026-12-30T05:29:00Z",
+          "lastSeen": "2026-12-30T05:39:35Z",
           "stableBefore": 302
         }
       },
       "events": [],
-      "openFailures": [],
+      "openFailures": [
+        {
+          "run": 52684839933,
+          "attempt": 1,
+          "at": "2026-12-30T05:39:35Z",
+          "hash": "10525185622894268832",
+          "variant": "win32-x64",
+          "sha": "568a74b1eb277e7141fe29994f687d88eca31ba6",
+          "execution": 329,
+          "variantExecution": 329,
+          "error": "AssertionError: {\"type\":\"refused\",\"refusal\":{\"status\":\"sandbox-unavailable\",\"message\":\"the Windows shell sandbox is not set up\"}}"
+        }
+      ],
       "passHashes": [
         "win32-x64 15523587900705691746",
         "win32-x64 9672731265017737296",
@@ -49960,34 +50119,47 @@
         "win32-x64 2581304436702232964"
       ],
       "failureShas": [
-        "96ce06f0595436688abea163666647eb818fb18f"
+        "96ce06f0595436688abea163666647eb818fb18f",
+        "568a74b1eb277e7141fe29994f687d88eca31ba6"
       ],
       "aliases": [],
-      "firstAttemptFailures": 0,
-      "lastOutcome": "passed"
+      "firstAttemptFailures": 1,
+      "lastOutcome": "failed"
     },
     "sandbox › src/shell/shell.conformance.windows.test.ts > Windows shell conformance > NW14: on an imaged profile whose folders are not auto-inherited, the dependency store the host made auto-inherited stays so through a launch's denial of user data, objects added meanwhile included, and a worker granted the closure reads them": {
       "project": "sandbox",
       "targetKey": "test:shell-conformance",
       "file": "src/shell/shell.conformance.windows.test.ts",
       "firstSeen": "2026-12-15T09:20:31Z",
-      "lastSeen": "2026-12-30T05:29:00Z",
-      "lastFailure": "2026-12-15T09:20:31Z",
-      "executions": 328,
-      "failures": 1,
+      "lastSeen": "2026-12-30T05:39:35Z",
+      "lastFailure": "2026-12-30T05:39:35Z",
+      "executions": 329,
+      "failures": 2,
       "retriedPasses": 0,
-      "passStreak": 327,
+      "passStreak": 0,
       "variants": {
         "win32-x64": {
-          "executions": 328,
-          "failures": 1,
+          "executions": 329,
+          "failures": 2,
           "events": 0,
-          "lastSeen": "2026-12-30T05:29:00Z",
+          "lastSeen": "2026-12-30T05:39:35Z",
           "stableBefore": 302
         }
       },
       "events": [],
-      "openFailures": [],
+      "openFailures": [
+        {
+          "run": 52684839933,
+          "attempt": 1,
+          "at": "2026-12-30T05:39:35Z",
+          "hash": "10525185622894268832",
+          "variant": "win32-x64",
+          "sha": "568a74b1eb277e7141fe29994f687d88eca31ba6",
+          "execution": 329,
+          "variantExecution": 329,
+          "error": "AssertionError: {\"type\":\"refused\",\"refusal\":{\"status\":\"sandbox-unavailable\",\"message\":\"the Windows shell sandbox is not set up\"}}"
+        }
+      ],
       "passHashes": [
         "win32-x64 15523587900705691746",
         "win32-x64 9672731265017737296",
@@ -49999,29 +50171,30 @@
         "win32-x64 2581304436702232964"
       ],
       "failureShas": [
-        "96ce06f0595436688abea163666647eb818fb18f"
+        "96ce06f0595436688abea163666647eb818fb18f",
+        "568a74b1eb277e7141fe29994f687d88eca31ba6"
       ],
       "aliases": [],
-      "firstAttemptFailures": 0,
-      "lastOutcome": "passed"
+      "firstAttemptFailures": 1,
+      "lastOutcome": "failed"
     },
     "sandbox › src/shell/shell.conformance.windows.test.ts > Windows shell conformance > P01: a standard user cannot create the install folder before setup or replace the runner after it; the old ProgramData layout is never written or run": {
       "project": "sandbox",
       "targetKey": "test:shell-conformance",
       "file": "src/shell/shell.conformance.windows.test.ts",
       "firstSeen": "2026-12-04T06:15:07Z",
-      "lastSeen": "2026-12-30T05:29:00Z",
-      "lastFailure": "2026-12-15T09:20:31Z",
-      "executions": 534,
-      "failures": 2,
+      "lastSeen": "2026-12-30T05:39:35Z",
+      "lastFailure": "2026-12-30T05:39:35Z",
+      "executions": 535,
+      "failures": 3,
       "retriedPasses": 0,
-      "passStreak": 327,
+      "passStreak": 0,
       "variants": {
         "win32-x64": {
-          "executions": 534,
-          "failures": 2,
+          "executions": 535,
+          "failures": 3,
           "events": 1,
-          "lastSeen": "2026-12-30T05:29:00Z",
+          "lastSeen": "2026-12-30T05:39:35Z",
           "stableBefore": 96
         }
       },
@@ -50040,7 +50213,19 @@
           "error": "Error: the provider did not start the launch: {\"status\":\"sandbox-unavailable\",\"message\":\"the sandbox could not be started\",\"diagnostic\":\"CreateProcessWithLogonW (Windows error 3)\"}"
         }
       ],
-      "openFailures": [],
+      "openFailures": [
+        {
+          "run": 52684839933,
+          "attempt": 1,
+          "at": "2026-12-30T05:39:35Z",
+          "hash": "10525185622894268832",
+          "variant": "win32-x64",
+          "sha": "568a74b1eb277e7141fe29994f687d88eca31ba6",
+          "execution": 535,
+          "variantExecution": 535,
+          "error": "AssertionError: {\"installed\":false,\"launcherProtocol\":1,\"legacyInstall\":false}"
+        }
+      ],
       "passHashes": [
         "win32-x64 15523587900705691746",
         "win32-x64 9672731265017737296",
@@ -50053,29 +50238,30 @@
       ],
       "failureShas": [
         "fcffeed313b5bde3957e5e5c2f1a1a8399e847c0",
-        "96ce06f0595436688abea163666647eb818fb18f"
+        "96ce06f0595436688abea163666647eb818fb18f",
+        "568a74b1eb277e7141fe29994f687d88eca31ba6"
       ],
       "aliases": [],
-      "lastOutcome": "passed",
-      "firstAttemptFailures": 0
+      "lastOutcome": "failed",
+      "firstAttemptFailures": 1
     },
     "sandbox › src/shell/shell.conformance.windows.test.ts > Windows shell conformance > P02: setup refuses an install folder that is a junction, changing nothing, and a standard user cannot make one": {
       "project": "sandbox",
       "targetKey": "test:shell-conformance",
       "file": "src/shell/shell.conformance.windows.test.ts",
       "firstSeen": "2026-12-04T06:15:07Z",
-      "lastSeen": "2026-12-30T05:29:00Z",
-      "lastFailure": "2026-12-15T09:20:31Z",
-      "executions": 534,
-      "failures": 2,
+      "lastSeen": "2026-12-30T05:39:35Z",
+      "lastFailure": "2026-12-30T05:39:35Z",
+      "executions": 535,
+      "failures": 3,
       "retriedPasses": 0,
-      "passStreak": 327,
+      "passStreak": 0,
       "variants": {
         "win32-x64": {
-          "executions": 534,
-          "failures": 2,
+          "executions": 535,
+          "failures": 3,
           "events": 1,
-          "lastSeen": "2026-12-30T05:29:00Z",
+          "lastSeen": "2026-12-30T05:39:35Z",
           "stableBefore": 96
         }
       },
@@ -50094,7 +50280,19 @@
           "error": "AssertionError: expected { …(7) } to strictly equal { …(7) }"
         }
       ],
-      "openFailures": [],
+      "openFailures": [
+        {
+          "run": 52684839933,
+          "attempt": 1,
+          "at": "2026-12-30T05:39:35Z",
+          "hash": "10525185622894268832",
+          "variant": "win32-x64",
+          "sha": "568a74b1eb277e7141fe29994f687d88eca31ba6",
+          "execution": 535,
+          "variantExecution": 535,
+          "error": "AssertionError: expected { …(7) } to strictly equal { …(7) }"
+        }
+      ],
       "passHashes": [
         "win32-x64 15523587900705691746",
         "win32-x64 9672731265017737296",
@@ -50107,29 +50305,30 @@
       ],
       "failureShas": [
         "fcffeed313b5bde3957e5e5c2f1a1a8399e847c0",
-        "96ce06f0595436688abea163666647eb818fb18f"
+        "96ce06f0595436688abea163666647eb818fb18f",
+        "568a74b1eb277e7141fe29994f687d88eca31ba6"
       ],
       "aliases": [],
-      "lastOutcome": "passed",
-      "firstAttemptFailures": 0
+      "lastOutcome": "failed",
+      "firstAttemptFailures": 1
     },
     "sandbox › src/shell/shell.conformance.windows.test.ts > Windows shell conformance > P02b: setup refuses a junction or symbolic link one level up, at Tau, changing nothing, and a standard user cannot make one": {
       "project": "sandbox",
       "targetKey": "test:shell-conformance",
       "file": "src/shell/shell.conformance.windows.test.ts",
       "firstSeen": "2026-12-04T06:15:07Z",
-      "lastSeen": "2026-12-30T05:29:00Z",
-      "lastFailure": "2026-12-15T09:20:31Z",
-      "executions": 534,
-      "failures": 2,
+      "lastSeen": "2026-12-30T05:39:35Z",
+      "lastFailure": "2026-12-30T05:39:35Z",
+      "executions": 535,
+      "failures": 3,
       "retriedPasses": 0,
-      "passStreak": 327,
+      "passStreak": 0,
       "variants": {
         "win32-x64": {
-          "executions": 534,
-          "failures": 2,
+          "executions": 535,
+          "failures": 3,
           "events": 1,
-          "lastSeen": "2026-12-30T05:29:00Z",
+          "lastSeen": "2026-12-30T05:39:35Z",
           "stableBefore": 96
         }
       },
@@ -50148,7 +50347,19 @@
           "error": "AssertionError: expected { …(7) } to strictly equal { …(7) }"
         }
       ],
-      "openFailures": [],
+      "openFailures": [
+        {
+          "run": 52684839933,
+          "attempt": 1,
+          "at": "2026-12-30T05:39:35Z",
+          "hash": "10525185622894268832",
+          "variant": "win32-x64",
+          "sha": "568a74b1eb277e7141fe29994f687d88eca31ba6",
+          "execution": 535,
+          "variantExecution": 535,
+          "error": "AssertionError: expected { …(7) } to strictly equal { …(7) }"
+        }
+      ],
       "passHashes": [
         "win32-x64 15523587900705691746",
         "win32-x64 9672731265017737296",
@@ -50161,29 +50372,30 @@
       ],
       "failureShas": [
         "fcffeed313b5bde3957e5e5c2f1a1a8399e847c0",
-        "96ce06f0595436688abea163666647eb818fb18f"
+        "96ce06f0595436688abea163666647eb818fb18f",
+        "568a74b1eb277e7141fe29994f687d88eca31ba6"
       ],
       "aliases": [],
-      "lastOutcome": "passed",
-      "firstAttemptFailures": 0
+      "lastOutcome": "failed",
+      "firstAttemptFailures": 1
     },
     "sandbox › src/shell/shell.conformance.windows.test.ts > Windows shell conformance > P03: after a clean setup none of nine tamper attempts by the standard user changes the runner, record, credential or their folders": {
       "project": "sandbox",
       "targetKey": "test:shell-conformance",
       "file": "src/shell/shell.conformance.windows.test.ts",
       "firstSeen": "2026-12-04T06:15:07Z",
-      "lastSeen": "2026-12-30T05:29:00Z",
-      "lastFailure": "2026-12-15T09:20:31Z",
-      "executions": 534,
-      "failures": 2,
+      "lastSeen": "2026-12-30T05:39:35Z",
+      "lastFailure": "2026-12-30T05:39:35Z",
+      "executions": 535,
+      "failures": 3,
       "retriedPasses": 0,
-      "passStreak": 327,
+      "passStreak": 0,
       "variants": {
         "win32-x64": {
-          "executions": 534,
-          "failures": 2,
+          "executions": 535,
+          "failures": 3,
           "events": 1,
-          "lastSeen": "2026-12-30T05:29:00Z",
+          "lastSeen": "2026-12-30T05:39:35Z",
           "stableBefore": 96
         }
       },
@@ -50202,7 +50414,19 @@
           "error": "AssertionError: {\"installed\":false,\"launcherProtocol\":1}"
         }
       ],
-      "openFailures": [],
+      "openFailures": [
+        {
+          "run": 52684839933,
+          "attempt": 1,
+          "at": "2026-12-30T05:39:35Z",
+          "hash": "10525185622894268832",
+          "variant": "win32-x64",
+          "sha": "568a74b1eb277e7141fe29994f687d88eca31ba6",
+          "execution": 535,
+          "variantExecution": 535,
+          "error": "AssertionError: {\"installed\":false,\"launcherProtocol\":1,\"legacyInstall\":false}"
+        }
+      ],
       "passHashes": [
         "win32-x64 15523587900705691746",
         "win32-x64 9672731265017737296",
@@ -50215,29 +50439,30 @@
       ],
       "failureShas": [
         "fcffeed313b5bde3957e5e5c2f1a1a8399e847c0",
-        "96ce06f0595436688abea163666647eb818fb18f"
+        "96ce06f0595436688abea163666647eb818fb18f",
+        "568a74b1eb277e7141fe29994f687d88eca31ba6"
       ],
       "aliases": [],
-      "lastOutcome": "passed",
-      "firstAttemptFailures": 0
+      "lastOutcome": "failed",
+      "firstAttemptFailures": 1
     },
     "sandbox › src/shell/shell.conformance.windows.test.ts > Windows shell conformance > T02-cache-ps51: the same module analysis cache on Windows PowerShell 5.1 at its fixed path": {
       "project": "sandbox",
       "targetKey": "test:shell-conformance",
       "file": "src/shell/shell.conformance.windows.test.ts",
       "firstSeen": "2026-12-09T01:24:29Z",
-      "lastSeen": "2026-12-30T05:29:00Z",
+      "lastSeen": "2026-12-30T05:39:35Z",
       "lastFailure": "2026-12-28T05:08:49Z",
-      "executions": 456,
+      "executions": 457,
       "failures": 2,
       "retriedPasses": 0,
-      "passStreak": 55,
+      "passStreak": 56,
       "variants": {
         "win32-x64": {
-          "executions": 456,
+          "executions": 457,
           "failures": 2,
           "events": 0,
-          "lastSeen": "2026-12-30T05:29:00Z",
+          "lastSeen": "2026-12-30T05:39:35Z",
           "stableBefore": 174
         }
       },
@@ -50256,14 +50481,14 @@
         }
       ],
       "passHashes": [
-        "win32-x64 15523587900705691746",
         "win32-x64 9672731265017737296",
         "win32-x64 7447240891831488006",
         "win32-x64 12100376751207240534",
         "win32-x64 8914157790133870307",
         "win32-x64 4814241759208582186",
         "win32-x64 16343458292667285722",
-        "win32-x64 2581304436702232964"
+        "win32-x64 2581304436702232964",
+        "win32-x64 10525185622894268832"
       ],
       "failureShas": [
         "886849083a9ab2aae9d4c493cbd50deb1400ffa6",
@@ -50278,18 +50503,18 @@
       "targetKey": "test:shell-conformance",
       "file": "src/shell/shell.conformance.windows.test.ts",
       "firstSeen": "2026-12-18T18:21:37Z",
-      "lastSeen": "2026-12-30T05:29:00Z",
+      "lastSeen": "2026-12-30T05:39:35Z",
       "lastFailure": "2026-12-18T18:21:37Z",
-      "executions": 203,
+      "executions": 204,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 202,
+      "passStreak": 203,
       "variants": {
         "win32-x64": {
-          "executions": 203,
+          "executions": 204,
           "failures": 1,
           "events": 1,
-          "lastSeen": "2026-12-30T05:29:00Z",
+          "lastSeen": "2026-12-30T05:39:35Z",
           "stableBefore": 427
         }
       },
@@ -50311,14 +50536,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "win32-x64 15523587900705691746",
         "win32-x64 9672731265017737296",
         "win32-x64 7447240891831488006",
         "win32-x64 12100376751207240534",
         "win32-x64 8914157790133870307",
         "win32-x64 4814241759208582186",
         "win32-x64 16343458292667285722",
-        "win32-x64 2581304436702232964"
+        "win32-x64 2581304436702232964",
+        "win32-x64 10525185622894268832"
       ],
       "failureShas": [
         "cde28ebe42b863f3637c163618dfad379563b39a"
@@ -50332,18 +50557,18 @@
       "targetKey": "test:shell-conformance",
       "file": "src/shell/shell.conformance.windows.test.ts",
       "firstSeen": "2026-12-09T01:24:29Z",
-      "lastSeen": "2026-12-30T05:29:00Z",
+      "lastSeen": "2026-12-30T05:39:35Z",
       "lastFailure": "2026-12-28T05:08:49Z",
-      "executions": 456,
+      "executions": 457,
       "failures": 2,
       "retriedPasses": 0,
-      "passStreak": 55,
+      "passStreak": 56,
       "variants": {
         "win32-x64": {
-          "executions": 456,
+          "executions": 457,
           "failures": 2,
           "events": 0,
-          "lastSeen": "2026-12-30T05:29:00Z",
+          "lastSeen": "2026-12-30T05:39:35Z",
           "stableBefore": 174
         }
       },
@@ -50362,14 +50587,14 @@
         }
       ],
       "passHashes": [
-        "win32-x64 15523587900705691746",
         "win32-x64 9672731265017737296",
         "win32-x64 7447240891831488006",
         "win32-x64 12100376751207240534",
         "win32-x64 8914157790133870307",
         "win32-x64 4814241759208582186",
         "win32-x64 16343458292667285722",
-        "win32-x64 2581304436702232964"
+        "win32-x64 2581304436702232964",
+        "win32-x64 10525185622894268832"
       ],
       "failureShas": [
         "886849083a9ab2aae9d4c493cbd50deb1400ffa6",
@@ -50384,18 +50609,18 @@
       "targetKey": "test:shell-conformance",
       "file": "src/shell/shell.conformance.windows.test.ts",
       "firstSeen": "2026-12-18T18:21:37Z",
-      "lastSeen": "2026-12-30T05:29:00Z",
+      "lastSeen": "2026-12-30T05:39:35Z",
       "lastFailure": "2026-12-18T18:21:37Z",
-      "executions": 203,
+      "executions": 204,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 202,
+      "passStreak": 203,
       "variants": {
         "win32-x64": {
-          "executions": 203,
+          "executions": 204,
           "failures": 1,
           "events": 1,
-          "lastSeen": "2026-12-30T05:29:00Z",
+          "lastSeen": "2026-12-30T05:39:35Z",
           "stableBefore": 427
         }
       },
@@ -50417,14 +50642,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "win32-x64 15523587900705691746",
         "win32-x64 9672731265017737296",
         "win32-x64 7447240891831488006",
         "win32-x64 12100376751207240534",
         "win32-x64 8914157790133870307",
         "win32-x64 4814241759208582186",
         "win32-x64 16343458292667285722",
-        "win32-x64 2581304436702232964"
+        "win32-x64 2581304436702232964",
+        "win32-x64 10525185622894268832"
       ],
       "failureShas": [
         "cde28ebe42b863f3637c163618dfad379563b39a"
@@ -50438,18 +50663,18 @@
       "targetKey": "test:shell-conformance",
       "file": "src/shell/shell.conformance.windows.test.ts",
       "firstSeen": "2026-12-04T06:15:07Z",
-      "lastSeen": "2026-12-30T05:29:00Z",
-      "lastFailure": "2026-12-18T05:29:48Z",
-      "executions": 533,
-      "failures": 2,
+      "lastSeen": "2026-12-30T05:39:35Z",
+      "lastFailure": "2026-12-30T05:39:35Z",
+      "executions": 534,
+      "failures": 3,
       "retriedPasses": 2,
-      "passStreak": 228,
+      "passStreak": 0,
       "variants": {
         "win32-x64": {
-          "executions": 533,
-          "failures": 2,
+          "executions": 534,
+          "failures": 3,
           "events": 3,
-          "lastSeen": "2026-12-30T05:29:00Z",
+          "lastSeen": "2026-12-30T05:39:35Z",
           "stableBefore": 96
         }
       },
@@ -50494,7 +50719,19 @@
           "error": "AssertionError: {\"error\":\"Exception of type 'Microsoft.PowerShell.Commands.InvalidPasswordException' was thrown.\"}"
         }
       ],
-      "openFailures": [],
+      "openFailures": [
+        {
+          "run": 52684839933,
+          "attempt": 1,
+          "at": "2026-12-30T05:39:35Z",
+          "hash": "10525185622894268832",
+          "variant": "win32-x64",
+          "sha": "568a74b1eb277e7141fe29994f687d88eca31ba6",
+          "execution": 534,
+          "variantExecution": 534,
+          "error": "AssertionError: {\"installed\":false,\"launcherProtocol\":1,\"legacyInstall\":false}"
+        }
+      ],
       "passHashes": [
         "win32-x64 15523587900705691746",
         "win32-x64 9672731265017737296",
@@ -50507,29 +50744,30 @@
       ],
       "failureShas": [
         "fcffeed313b5bde3957e5e5c2f1a1a8399e847c0",
-        "96ce06f0595436688abea163666647eb818fb18f"
+        "96ce06f0595436688abea163666647eb818fb18f",
+        "568a74b1eb277e7141fe29994f687d88eca31ba6"
       ],
       "aliases": [],
-      "lastOutcome": "passed",
-      "firstAttemptFailures": 0
+      "lastOutcome": "failed",
+      "firstAttemptFailures": 1
     },
     "sandbox › src/shell/shell.conformance.windows.test.ts > Windows shell conformance > W07: after every launch, each path the suite touched has exactly its original ACL": {
       "project": "sandbox",
       "targetKey": "test:shell-conformance",
       "file": "src/shell/shell.conformance.windows.test.ts",
       "firstSeen": "2026-12-04T06:15:07Z",
-      "lastSeen": "2026-12-30T05:29:00Z",
-      "lastFailure": "2026-12-15T09:20:31Z",
-      "executions": 534,
-      "failures": 2,
+      "lastSeen": "2026-12-30T05:39:35Z",
+      "lastFailure": "2026-12-30T05:39:35Z",
+      "executions": 535,
+      "failures": 3,
       "retriedPasses": 0,
-      "passStreak": 327,
+      "passStreak": 0,
       "variants": {
         "win32-x64": {
-          "executions": 534,
-          "failures": 2,
+          "executions": 535,
+          "failures": 3,
           "events": 1,
-          "lastSeen": "2026-12-30T05:29:00Z",
+          "lastSeen": "2026-12-30T05:39:35Z",
           "stableBefore": 96
         }
       },
@@ -50548,7 +50786,19 @@
           "error": "AssertionError: expected { …(7) } to strictly equal { …(7) }"
         }
       ],
-      "openFailures": [],
+      "openFailures": [
+        {
+          "run": 52684839933,
+          "attempt": 1,
+          "at": "2026-12-30T05:39:35Z",
+          "hash": "10525185622894268832",
+          "variant": "win32-x64",
+          "sha": "568a74b1eb277e7141fe29994f687d88eca31ba6",
+          "execution": 535,
+          "variantExecution": 535,
+          "error": "AssertionError: expected { …(7) } to strictly equal { …(7) }"
+        }
+      ],
       "passHashes": [
         "win32-x64 15523587900705691746",
         "win32-x64 9672731265017737296",
@@ -50561,42 +50811,43 @@
       ],
       "failureShas": [
         "fcffeed313b5bde3957e5e5c2f1a1a8399e847c0",
-        "96ce06f0595436688abea163666647eb818fb18f"
+        "96ce06f0595436688abea163666647eb818fb18f",
+        "568a74b1eb277e7141fe29994f687d88eca31ba6"
       ],
       "aliases": [],
-      "lastOutcome": "passed",
-      "firstAttemptFailures": 0
+      "lastOutcome": "failed",
+      "firstAttemptFailures": 1
     },
     "scripts › src/flake-regression-workflow.test.ts > flake regression workflow > should check out every module the CLI imports, and the project roots": {
       "project": "scripts",
       "targetKey": "test",
       "file": "src/flake-regression-workflow.test.ts",
       "firstSeen": "2026-11-25T23:53:17Z",
-      "lastSeen": "2026-12-30T04:33:29Z",
+      "lastSeen": "2026-12-30T05:40:08Z",
       "lastFailure": "2026-11-26T08:08:04Z",
-      "executions": 1307,
+      "executions": 1308,
       "failures": 5,
       "retriedPasses": 0,
-      "passStreak": 1302,
+      "passStreak": 1303,
       "variants": {
         "linux-x64": {
-          "executions": 1307,
+          "executions": 1308,
           "failures": 5,
           "events": 0,
-          "lastSeen": "2026-12-30T04:33:29Z"
+          "lastSeen": "2026-12-30T05:40:08Z"
         }
       },
       "events": [],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 8519705552035155395",
         "linux-x64 12206632957572387966",
         "linux-x64 5296208723845625057",
         "linux-x64 12368066837935657843",
         "linux-x64 11687276877339080622",
         "linux-x64 3771467997860118790",
         "linux-x64 1154155023412426722",
-        "linux-x64 14089036296801190386"
+        "linux-x64 14089036296801190386",
+        "linux-x64 12025173638415880179"
       ],
       "failureShas": [
         "fed01aadc523f2b1064a8638e1ed6403623eee65",
@@ -149518,7 +149769,6 @@
     }
   },
   "shadowTimedRuns": [
-    51691412308,
     51692628200,
     51692981267,
     51695471318,
@@ -149917,7 +150167,8 @@
     52681717602,
     52683478499,
     52683969731,
-    52684059726
+    52684059726,
+    52686573092
   ],
   "quarantineTracks": {
     "apps/cli-e2e/quarantine.json [\"src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns\",null,null,null] #346 2026-12-25": {

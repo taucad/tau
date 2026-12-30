@@ -273,3 +273,6 @@ end Contact
 #print axioms Contact.one_root_is_one_body
 #print axioms Contact.forgetting_is_harmless
 #print axioms Contact.kept_is_fresh
+#print axioms Contact.Chain.trans
+#print axioms Contact.Chain.symm
+#print axioms Contact.Chain.more

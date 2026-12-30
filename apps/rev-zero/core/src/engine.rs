@@ -741,7 +741,10 @@ impl Engine {
             let files: Arc<dyn Files> = Arc::new(project.files);
             match format {
                 ExportFormat::Usdz => return usd::package(&self.planner, &files, &project.entry, &overrides, &self.stop),
-                ExportFormat::Mjcf => return usd::simulated(&self.planner, &files, &project.entry, &overrides, &self.stop),
+                ExportFormat::Mjcf => {
+                    let only = usd::Stood { name: &project.entry, file: &project.entry, values: &overrides, moved: Matrix::IDENTITY };
+                    return usd::simulated(&self.planner, &files, &[only], &self.stop);
+                }
                 _ => {}
             }
             let files = Recorder::new(&files);

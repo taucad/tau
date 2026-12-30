@@ -33,7 +33,7 @@ use crate::reads::{Digest, Files, Planner, Recorder};
 use crate::solids::Solids;
 use crate::source::ParameterOverride;
 use crate::store::{Kind, Store};
-use crate::world::{PIECES_BUDGET, fit, mjcf_file, names};
+use crate::world::{PIECES_BUDGET, Pose, World, fit, floor, join, mjcf_file, names};
 
 /// The assembly written around a model that is not one.
 const WRAPPER: &str = "#export.usda";
@@ -133,15 +133,53 @@ pub(crate) fn package(
     write(planner, files, &stage, Spaces::one(Space::of(&stage)?.from_ours), stop)
 }
 
-/// The model as a file for MuJoCo, with its hollow parts hollow. What is left out is said at the top of it.
-pub(crate) fn simulated(
-    planner: &Planner,
-    files: &Arc<dyn Files>,
-    entry: &str,
-    overrides: &[ParameterOverride],
-    stop: &Stop,
-) -> Result<Vec<u8>, EngineError> {
-    let (mut world, mut problems) = super::world(planner, files, entry, overrides, stop)?;
+/// A model and how it was moved from where its file has it.
+pub(crate) struct Stood<'a> {
+    /// What people call it.
+    pub name: &'a str,
+    pub file: &'a str,
+    pub values: &'a [ParameterOverride],
+    pub moved: Matrix,
+}
+
+/// Models as one file for MuJoCo, on one floor, with their hollow parts hollow. What is left out is said at the top of it.
+pub(crate) fn simulated(planner: &Planner, files: &Arc<dyn Files>, items: &[Stood<'_>], stop: &Stop) -> Result<Vec<u8>, EngineError> {
+    let (mut world, mut problems) = (World::default(), Vec::new());
+    // Several of the same share their shapes.
+    let mut known: Vec<(&Stood<'_>, World)> = Vec::new();
+    let mut needs_floor = false;
+    for (index, item) in items.iter().enumerate() {
+        stop.check()?;
+        let wrong = |reason: String| EngineError::Geometry { reason: if items.len() > 1 { format!("“{}”: {reason}", item.name) } else { reason } };
+        if !item.moved.is_move() {
+            return Err(wrong("it is shown larger, smaller or mirrored, and such a thing cannot be shared for MuJoCo".to_owned()));
+        }
+        let prefix = if index == 0 { String::new() } else { format!("/Item{}", index + 1) };
+        if index > 0 {
+            problems.push(format!("The names of “{}” begin with {prefix}", item.name));
+        }
+        let same = known.iter().find(|(other, _)| other.file == item.file && other.values == item.values);
+        let one = if let Some((_, one)) = same {
+            one.clone()
+        } else {
+            let read = super::world(planner, files, item.file, item.values, stop);
+            let (one, said) = read.map_err(|error| match error {
+                EngineError::Geometry { reason } => wrong(reason),
+                error => error,
+            })?;
+            problems.extend(said.into_iter().map(|said| if items.len() > 1 { format!("“{}”: {said}", item.name) } else { said }));
+            known.push((item, one.clone()));
+            one
+        };
+        needs_floor |= one.floor.is_some();
+        join(&mut world, one, &Pose::of(&item.moved).0, &prefix);
+    }
+    if world.bodies.is_empty() && world.softs.is_empty() {
+        return Err(failed("there is nothing solid in it"));
+    }
+    if needs_floor {
+        world.floor = floor(&world);
+    }
     stop.check()?;
     problems.extend(fit(&mut world, &Solids::new(PIECES_BUDGET)));
     // Two dashes in a row would end a comment.

@@ -16,29 +16,30 @@ open RevZero.xcodeproj
 
 ## Commands
 
-| Task                              | Command                                                                          |
-| --------------------------------- | -------------------------------------------------------------------------------- |
-| Prove the rules                   | `cd core/proofs && cargo kani`                                                   |
-| Prove the live scene's core       | `scripts/scene.sh`                                                               |
-| Check the specifications          | `scripts/specs.sh`, or `scripts/specs.sh fast` for every model in seconds        |
-| Check the house rules             | `scripts/lint.sh`                                                                |
-| Build the core for Xcode (Mac)    | `scripts/build-core.sh`                                                          |
-| Make the Xcode project (Mac)      | `xcodegen generate`                                                              |
-| Photograph the screens (Mac)      | `scripts/screens.sh <RevZero.app> <folder>`, and a part such as `text` for a few |
-| Build a folder and watch it       | `cd core && cargo run --release --example project -- <folder> <entry> --watch`   |
-| Say what a change would move      | `cd core && cargo run --release --example glide -- <folder> <name>=<from>:<to>`  |
-| Write a model for MuJoCo          | `cd core && cargo run --release --example world -- <folder> <entry> <to>`        |
-| Check physics against formulas    | `scripts/world.py`, with `pip install mujoco==4.2.0 usd-core`                    |
-| Check the checks in USD           | `scripts/checks.py`, with `pip install usd-core`                                 |
-| List the licences                 | `scripts/licences.sh`, which `build-core.sh` runs                                |
-| Prepare OpenCascade, Replicad     | `scripts/build-replicad.sh linux`, or `device` or `simulator`                    |
-| Prepare MuJoCo                    | `scripts/build-physics.sh linux`, or `device` or `simulator`                     |
-| Measure the examples of physics   | `cd core && cargo run --release --features physics --example physics`            |
-| Run the physics on its own        | `cd core && cargo run --release -p rev-zero-physics --example worlds`            |
-| Measure the quick decisions (Mac) | See [docs/decider.md](docs/decider.md)                                           |
-| Measure the real things           | `cd core && cargo run --release --example things -- ../content/things`           |
-| Run Replicad models               | `cd core && cargo run --release -p rev-zero-replicad --example run -- <main.ts>` |
-| Check how sliders move surfaces   | `cd core && cargo run -rp rev-zero-replicad --example moves -- <main.ts>`        |
+| Task                              | Command                                                                           |
+| --------------------------------- | --------------------------------------------------------------------------------- |
+| Prove the rules                   | `cd core/proofs && cargo kani`                                                    |
+| Prove the live scene's core       | `scripts/scene.sh`                                                                |
+| Check the specifications          | `scripts/specs.sh`, or `scripts/specs.sh fast` for every model in seconds         |
+| Check the house rules             | `scripts/lint.sh`                                                                 |
+| Build the core for Xcode (Mac)    | `scripts/build-core.sh`                                                           |
+| Make the Xcode project (Mac)      | `xcodegen generate`                                                               |
+| Photograph the screens (Mac)      | `scripts/screens.sh <RevZero.app> <folder>`, and a part such as `text` for a few  |
+| Build a folder and watch it       | `cd core && cargo run --release --example project -- <folder> <entry> --watch`    |
+| Say what a change would move      | `cd core && cargo run --release --example glide -- <folder> <name>=<from>:<to>`   |
+| Write a model for MuJoCo          | `cd core && cargo run --release --example world -- <folder> <entry> <to>`         |
+| Check physics against formulas    | `scripts/world.py`, with `pip install mujoco==4.2.0 usd-core`                     |
+| Check the checks in USD           | `scripts/checks.py`, with `pip install usd-core`                                  |
+| List the licences                 | `scripts/licences.sh`, which `build-core.sh` runs                                 |
+| Prepare OpenCascade, Replicad     | `scripts/build-replicad.sh linux`, or `device` or `simulator`                     |
+| Prepare MuJoCo                    | `scripts/build-physics.sh linux`, or `device` or `simulator`                      |
+| Measure the examples of physics   | `cd core && cargo run --release --features physics --example physics`             |
+| Run the physics on its own        | `cd core && cargo run --release -p rev-zero-physics --example worlds`             |
+| Write several models as one file  | `cd core && cargo run --release --example together -- <file> <folder>/<entry>...` |
+| Measure the quick decisions (Mac) | See [docs/decider.md](docs/decider.md)                                            |
+| Measure the real things           | `cd core && cargo run --release --example things -- ../content/things`            |
+| Run Replicad models               | `cd core && cargo run --release -p rev-zero-replicad --example run -- <main.ts>`  |
+| Check how sliders move surfaces   | `cd core && cargo run -rp rev-zero-replicad --example moves -- <main.ts>`         |
 
 Each folder in `content/examples` holds a `thumbnail.png`, the picture on the page of examples. After changing an example or how models are drawn, take the new one from `samples/sample-<name>.png` in the `screens-long` artifact of the pull request's run. That part of CI fails when an example has none.
 

@@ -14,6 +14,7 @@ on:
       - apps/rev-zero/core/examples/exact.rs
       - apps/rev-zero/core/src/faces/**
       - apps/rev-zero/core/examples/study-scripts/**
+      - apps/rev-zero/core/examples/tried.rs
       - apps/rev-zero/core/src/kernel.rs
       - apps/rev-zero/core/Cargo.*
       - apps/rev-zero/scripts/build-replicad.sh
@@ -108,4 +109,9 @@ jobs:
           xcrun simctl spawn "$device" "$moves" "${sliders[@]}"
           # An iPhone runs an app's scripts without compiling them.
           SIMCTL_CHILD_JSC_useJIT=0 xcrun simctl spawn "$device" "$run" "${models[@]}"
+          # What this crate mends in the library, and that nothing takes a model away.
+          cargo +1.98 build --locked --release --manifest-path core/Cargo.toml --target ${{ matrix.triple }} -p rev-zero-core -p rev-zero-replicad --features rev-zero-core/replicad --example mends --example tried
+          for example in mends tried; do
+            xcrun simctl spawn "$device" "$PWD/core/target/${{ matrix.triple }}/release/examples/$example"
+          done
           xcrun simctl shutdown "$device"

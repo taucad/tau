@@ -40,3 +40,11 @@ fn only_the_oldest_are_forgotten() {
     assert!(forgotten <= known && known - forgotten + 1 <= LANDINGS_KNOWN);
     assert!((forgotten == 0) == (known < LANDINGS_KNOWN));
 }
+
+/// Closing the app takes nothing away from an agent and gives it nothing: afterwards it can write a thing exactly when what
+/// is there is what it had read, whatever number that has now.
+#[kani::proof]
+fn what_was_read_is_known_after_the_app_was_closed() {
+    let (kept, stamp, now): (Option<u64>, Option<u64>, Option<u64>) = (kani::any(), kani::any(), kani::any());
+    assert!(landing_takes(&[(landing_seen_again(kept, stamp, now), now)]) == (kept == stamp));
+}

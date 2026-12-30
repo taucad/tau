@@ -200,7 +200,7 @@ extension ModelDocument {
             }
             switch answer {
             case .landed(let into, _, _), .unchanged(let into, _): place = into
-            case .started, .done, .closed, .outOfDate, .conflict, .held, .refused, nil: return .failed
+            case .started, .done, .closed, .outOfDate, .conflict, .held, .refused, .untested, .worse, nil: return .failed
             }
         }
         let places = Dictionary(uniqueKeysWithValues: views.enumerated().map { ($1.view, UInt32($0)) })

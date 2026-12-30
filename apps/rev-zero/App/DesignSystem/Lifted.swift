@@ -22,13 +22,16 @@ extension View {
     }
 
     func holdMenu(in shape: some Shape, @ViewBuilder _ items: () -> some View) -> some View {
-        lifted().contentShape(Host.menuShape, shape).contextMenu(menuItems: items) // NATIVE
+        lifted(in: shape).contextMenu(menuItems: items) // NATIVE
     }
 
     /// The same with something to look at above the menu.
     func holdMenu(in shape: some Shape, @ViewBuilder _ items: () -> some View, @ViewBuilder preview: () -> some View) -> some View {
-        lifted().contentShape(Host.menuShape, shape).contextMenu(menuItems: items, preview: preview) // NATIVE
+        lifted(in: shape).contextMenu(menuItems: items, preview: preview) // NATIVE
     }
+
+    /// `holdMenu` has this in it. It stands alone only where the menu itself is still the system's.
+    func lifted(in shape: some Shape) -> some View { lifted().contentShape(Host.menuShape, shape) }
 
     private func lifted() -> some View { environment(\.isLifted, true) }
 }

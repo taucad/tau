@@ -216,6 +216,14 @@ pub(crate) struct Part {
 pub(crate) trait Recipe: Send + Sync {
     fn key(&self) -> ShapeKey;
     fn build(&self, stop: &Stop) -> Result<Shape, EngineError>;
+
+    /// The two sides of the sheet it is cut from and how thick that is, in mm, before the part is placed. `None` when it
+    /// is no sheet metal or cannot be laid flat. Takes a run of the model the first time. Where a part has several
+    /// recipes, only the first knows.
+    #[expect(dead_code, reason = "the weight for each design goal asks for it next")]
+    fn sheet(&self, _stop: &Stop) -> Result<Option<[f64; 3]>, EngineError> {
+        Ok(None)
+    }
 }
 
 #[derive(Default)]

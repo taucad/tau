@@ -100,7 +100,7 @@ unsafe extern "C" {
         entry: Text,
         values: Text,
         font: Text,
-        flat: bool,
+        want: u32,
         stop: StopCall,
     ) -> *mut RawPlan;
     fn rz_plan_error(plan: *const RawPlan, message: *mut Text, trace: *mut Text) -> u32;
@@ -202,6 +202,14 @@ pub struct Mesh {
     pub faces: Vec<u32>,
 }
 
+/// What a run is for, as `RzWant` in kernel.h.
+#[derive(Clone, Copy)]
+pub(crate) enum Want {
+    Parts = 0,
+    Flat = 1,
+    Sides = 2,
+}
+
 pub(crate) struct Engine(Option<Owned<RawEngine>>);
 
 fn outcome(code: u32, message: Text) -> Result<(), Error> {
@@ -229,7 +237,7 @@ impl Engine {
         program: &Program,
         values: &str,
         font: &str,
-        flat: bool,
+        want: Want,
         stop: Asked<'_>,
     ) -> Result<Model, Error> {
         let modules = program.modules.iter();
@@ -244,7 +252,7 @@ impl Engine {
                 Text::of(&program.entry),
                 Text::of(values),
                 Text::of(font),
-                flat,
+                want as u32,
                 StopCall::new(&stop),
             );
             let plan = Owned::new(made, rz_plan_free)?;

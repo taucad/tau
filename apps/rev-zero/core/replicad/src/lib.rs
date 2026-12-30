@@ -119,6 +119,11 @@ impl Program {
         Self::load(ASKS, &|path| if path == ASKS { Some(ask.clone()) } else { read(path) })
     }
 
+    /// Whether a part may have a flat pattern. A part that has one is given it by this name.
+    pub fn may_be_flat(&self) -> bool {
+        self.modules.values().any(|script| script.code.contains("flat"))
+    }
+
     /// The files it is made of, by path.
     pub fn files(&self) -> impl Iterator<Item = &str> {
         self.modules.keys().map(String::as_str).filter(|path| is_file(path))
@@ -179,19 +184,30 @@ impl Default for Engine {
 impl Engine {
     /// `values` is a JSON object that replaces the model's own default values.
     pub fn run(&self, program: &Program, values: &str, stop: Asked<'_>) -> Result<Model, Error> {
-        self.start(program, values, false, stop)
+        self.start(program, values, ffi::Want::Parts, stop)
     }
 
     /// The flat patterns of the model's sheet metal as a DXF file, in millimetres: what is cut, and each bend on a layer
     /// of its own.
     pub fn flat(&self, program: &Program, values: &str, stop: Asked<'_>) -> Result<String, Error> {
-        self.start(program, values, true, stop).map(|model| model.flat)
+        self.start(program, values, ffi::Want::Flat, stop).map(|model| model.flat)
     }
 
-    fn start(&self, program: &Program, values: &str, flat: bool, stop: Asked<'_>) -> Result<Model, Error> {
+    /// For each part of the model the two sides of the sheet it is cut from and how thick that is, in mm. `None` for a
+    /// part that is no sheet metal, or that cannot be laid flat. The model runs again for it.
+    pub fn sides(&self, program: &Program, values: &str, stop: Asked<'_>) -> Result<Vec<Option<[f64; 3]>>, Error> {
+        let read = |line: &str| {
+            let mut numbers = line.split(' ').map(|number| number.parse().ok().filter(|side: &f64| side.is_finite()));
+            Some([numbers.next()??, numbers.next()??, numbers.next()??])
+        };
+        let model = self.start(program, values, ffi::Want::Sides, stop)?;
+        Ok(model.flat.split('\n').map(read).collect())
+    }
+
+    fn start(&self, program: &Program, values: &str, want: ffi::Want, stop: Asked<'_>) -> Result<Model, Error> {
         // Every function of Replicad that writes text has the word in its name.
         let writes = program.modules.values().any(|it| it.code.contains("text") || it.code.contains("Text"));
-        self.0.run(program, values, if writes { FONT } else { "" }, flat, stop)
+        self.0.run(program, values, if writes { FONT } else { "" }, want, stop)
     }
 
     /// Runs a study ([`Program::study`]). `asked` is JSON: what its measures should look at, or `null` for the study

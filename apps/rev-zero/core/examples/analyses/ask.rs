@@ -43,7 +43,12 @@ pub fn part(name: &str, material: &str, source: &str) -> Result<Vec<StudyPlacedP
 
 /// What a study finds, by its word.
 pub fn ask(parts: Vec<StudyPlacedPart>, study: &str, word: &str) -> Result<(f64, StudyUnit), Error> {
-    let outcome = StudyDesk::new(BYTES).answer(study_from_json(study.into())?, parts)?;
+    ask_within(BYTES, parts, study, word)
+}
+
+/// The same on the grid that fits so many bytes.
+pub fn ask_within(bytes: u64, parts: Vec<StudyPlacedPart>, study: &str, word: &str) -> Result<(f64, StudyUnit), Error> {
+    let outcome = StudyDesk::new(bytes).answer(study_from_json(study.into())?, parts)?;
     let finding = outcome.findings.iter().find(|finding| finding.name == word).ok_or_else(|| format!("nothing was found of {word}"))?;
     Ok((finding.value, finding.unit))
 }

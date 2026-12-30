@@ -2,7 +2,7 @@
 
 use crate::{Analysis, How};
 
-const fn waits(id: &'static str, group: &'static str, name: &'static str, source: &'static str, band: f64, reason: &'static str) -> Analysis {
+pub const fn waits(id: &'static str, group: &'static str, name: &'static str, source: &'static str, band: f64, reason: &'static str) -> Analysis {
     Analysis { id, group, name, example: None, source, band, how: How::Waits(reason) }
 }
 
@@ -23,15 +23,6 @@ pub const VIBRATION: &[Analysis] = &[
     waits("V2", "Vibration and sound", "How strongly it shakes", "Formula for one mass on one spring", 0.05, "Tones and buckling"),
     waits("V3", "Vibration and sound", "A drop or a knock", "Formula for a shock in the form of half a wave", 0.15, "Tones and buckling"),
     waits("V4", "Vibration and sound", "The tones of a room or a hollow", "Formulas for a box and a pipe", 0.02, "Tones and buckling"),
-];
-
-pub const FLOW: &[Analysis] = &[
-    waits("Q1", "Flow", "Flow through something, and the pressure it costs", "Law of Hagen and Poiseuille for a round pipe", 0.03, "Flow"),
-    waits("Q2", "Flow", "Flow round something: drag and lift", "M. Schäfer and S. Turek, 1996, case 2D-1", 0.05, "Flow"),
-    waits("Q3", "Flow", "Whirls that shake", "M. Schäfer and S. Turek, 1996, case 2D-2", 0.05, "Flow"),
-    waits("Q4", "Flow", "Fast flow with many small whirls", "Measured drag of a box, S. F. Hoerner", 0.2, "Flow"),
-    waits("Q5", "Flow", "Water with a surface", "Measured collapse of a column of water", 0.1, "Flow"),
-    waits("Q7", "Flow", "Propellers", "Measured propellers, University of Illinois", 0.15, "Flow"),
 ];
 
 pub const ELECTRICITY: &[Analysis] = &[

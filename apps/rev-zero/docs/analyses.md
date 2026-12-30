@@ -33,6 +33,8 @@ Most are formulas, written out in the source beside the question. These are not:
 
 **The hole.** Books give 3.14, from the curve that R. C. J. Howland worked out by hand in 1930 for an endless strip. We could not read his paper itself. An endless strip comes out at 3.153 here, and our plate at 3.156, so the check now uses that.
 
+**Air, water and oil.** The studies are held against a round pipe, the measured drag of a ball and that of a box. The post between walls is what the engine itself is compared with, in `core/analysis/examples/flow.rs`. The curve for the ball and the number for the box come from the lane that brought them, and are not looked up again here.
+
 **Not looked up yet:** the published cases for rubber, antennas and the least material. Their lanes have not begun.
 
 ## Asked of other programs

@@ -5,6 +5,7 @@
 //! `cargo run --release --example analyses -- [H1 ...]`, and `--write` to write the file anew.
 
 mod ask;
+mod flow;
 mod heat;
 #[path = "../physics/verdict.rs"]
 mod verdict;
@@ -46,7 +47,7 @@ pub struct Analysis {
     pub how: How,
 }
 
-const EVERY: &[&[Analysis]] = &[waiting::STRENGTH, heat::HEAT, waiting::VIBRATION, waiting::FLOW, heat::SEEPAGE, waiting::ELECTRICITY, waiting::MAKING];
+const EVERY: &[&[Analysis]] = &[waiting::STRENGTH, heat::HEAT, waiting::VIBRATION, flow::FLOW, heat::SEEPAGE, waiting::ELECTRICITY, waiting::MAKING];
 
 /// As many digits as the app shows, so that another processor's last digit changes nothing.
 fn shown(value: f64) -> f64 {
@@ -83,7 +84,7 @@ fn is_same(one: &Value, other: &Value) -> bool {
     match (one, other) {
         (Value::Number(a), Value::Number(b)) => {
             let (a, b) = (a.as_f64().unwrap_or(f64::NAN), b.as_f64().unwrap_or(f64::NAN));
-            is_inside(a, b, (2e-3 * b.abs()).max(1e-3))
+            is_inside(a, b, (2e-3 * b.abs()).max(1e-6))
         }
         (Value::Array(a), Value::Array(b)) => a.len() == b.len() && a.iter().zip(b).all(|(a, b)| is_same(a, b)),
         (Value::Object(a), Value::Object(b)) => a.len() == b.len() && a.iter().all(|(key, a)| b.get(key).is_some_and(|b| is_same(a, b))),

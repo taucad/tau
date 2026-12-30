@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 use std::hash::Hasher as _;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use openrscad_geom::Mesh;
 use rev_zero_replicad::{self as replicad, Error, Program};
@@ -158,14 +158,14 @@ fn placed_at(piece: &replicad::Piece) -> Matrix {
 
 impl Replicad {
     fn run(&self, input: &Input<'_>, stop: &Stop) -> Result<(replicad::Model, Vec<String>), EngineError> {
-        self.start(input, |program, values| self.engine.run(program, values, &|| stop.check().is_err()))
+        self.start(input, |program, values| self.engine.run(&program, values, &|| stop.check().is_err()))
     }
 
     /// Runs the model with the person's values, and says which of those were left out.
     fn start<T>(
         &self,
         input: &Input<'_>,
-        run: impl FnOnce(&Program, &str) -> Result<T, Error>,
+        run: impl FnOnce(Program, &str) -> Result<T, Error>,
     ) -> Result<(T, Vec<String>), EngineError> {
         let read = |path: &str| Some(std::str::from_utf8(&input.files.read(path)?).ok()?.to_owned());
         let program = Program::load(input.path, &read).map_err(|error| placed(error, input, &read))?;
@@ -177,7 +177,7 @@ impl Replicad {
                 None => warnings.push(format!("{} has a value that is not a plain literal", entry.name)),
             }
         }
-        let made = run(&program, &format!("{{{}}}", values.join(",")));
+        let made = run(program, &format!("{{{}}}", values.join(",")));
         Ok((made.map_err(|error| placed(error, input, &read))?, warnings))
     }
 
@@ -208,13 +208,20 @@ impl Kernel for Replicad {
     }
 
     fn plan(&self, input: &Input<'_>, stop: &Stop) -> Result<Plan, EngineError> {
-        let (mut model, mut warnings) = self.run(input, stop)?;
+        let ((mut model, sheets), mut warnings) = self.start(input, |program, values| {
+            let model = self.engine.run(&program, values, &|| stop.check().is_err())?;
+            let (engine, values) = (Arc::clone(&self.engine), values.to_owned());
+            let may_be_flat = program.may_be_flat();
+            let sheets = move || Arc::new(Sheets { engine, program, values, sides: OnceLock::new() });
+            Ok((model, may_be_flat.then(sheets)))
+        })?;
         let (said, echoes) = told(std::mem::take(&mut model.echoes));
         warnings.extend(said);
         let fineness = self.fineness(&model)?;
         let names = names(&model.parts);
         let mut parts = Vec::new();
-        for ((pieces, color, finish), name) in pieces(model.parts).into_iter().zip(names) {
+        for (index, ((pieces, color, finish), name)) in pieces(model.parts).into_iter().zip(names).enumerate() {
+            let mut sheet = sheets.clone().map(|sheets| (sheets, index));
             parts.extend(pieces.into_iter().map(|piece| {
                 let mut hasher = KeyHasher::new(IDENTITY);
                 hasher.write(&piece.name);
@@ -227,6 +234,7 @@ impl Kernel for Replicad {
                         shape: piece.shape,
                         fineness,
                         engine: Arc::clone(&self.engine),
+                        sheet: sheet.take(),
                     }),
                     color: color.map(|color| color.map(|channel| channel as f32)),
                     finish,
@@ -241,7 +249,7 @@ impl Kernel for Replicad {
 
     fn export(&self, input: &Input<'_>, format: ExportFormat, stop: &Stop) -> Result<Vec<u8>, EngineError> {
         if format == ExportFormat::Dxf {
-            let flat = |program: &Program, values: &str| self.engine.flat(program, values, &|| stop.check().is_err());
+            let flat = |program: Program, values: &str| self.engine.flat(&program, values, &|| stop.check().is_err());
             return self.start(input, flat).map(|(file, _)| file.into_bytes());
         }
         let (model, _) = self.run(input, stop)?;
@@ -306,12 +314,34 @@ impl Kernel for Replicad {
     }
 }
 
+/// The flat patterns of one plan's parts. They are measured when the first is asked for.
+struct Sheets {
+    engine: Arc<replicad::Engine>,
+    program: Program,
+    values: String,
+    sides: OnceLock<Vec<Option<[f64; 3]>>>,
+}
+
+impl Sheets {
+    fn sides(&self, part: usize, stop: &Stop) -> Result<Option<[f64; 3]>, EngineError> {
+        if self.sides.get().is_none() {
+            let sides = self.engine.sides(&self.program, &self.values, &|| stop.check().is_err()).map_err(failed)?;
+            // A pattern that was stopped halfway looks like one that is not there.
+            stop.check()?;
+            let _ = self.sides.set(sides);
+        }
+        Ok(self.sides.get().and_then(|sides| *sides.get(part)?))
+    }
+}
+
 /// One finished shape, waiting for its triangles.
 struct Solid {
     key: ShapeKey,
     shape: replicad::Shape,
     fineness: Fineness,
     engine: Arc<replicad::Engine>,
+    /// Where to ask for its flat pattern, and as which part.
+    sheet: Option<(Arc<Sheets>, usize)>,
 }
 
 impl Recipe for Solid {
@@ -323,5 +353,9 @@ impl Recipe for Solid {
         let mesh = mesh(&self.engine, &[&self.shape], self.fineness, stop)?;
         let regions = Region::new(&mesh, None, DisplayMode::Solid);
         Ok(Shape { regions: regions.into_iter().collect(), ..Shape::default() })
+    }
+
+    fn sheet(&self, stop: &Stop) -> Result<Option<[f64; 3]>, EngineError> {
+        self.sheet.as_ref().map_or(Ok(None), |(sheets, part)| sheets.sides(*part, stop))
     }
 }

@@ -37,7 +37,8 @@ enum DemoChecks {
         case "checks-held":
             desk.open()
             try await Task.sleep(for: .seconds(2))
-            try await DemoHold.run(on: "Keeps 6 bar inside")
+            // The first row, as a list makes only those that are on the screen.
+            try await DemoHold.run(on: "Weighs at most 1 kg")
         case "checks-ran": try await runDue(desk, source, document)
         case "checks-shown":
             desk.open()
@@ -50,7 +51,9 @@ enum DemoChecks {
             try await Task.sleep(for: .seconds(1))
             for _ in 0..<2 {
                 guard let test = desk.test("shelf") else { throw AppError.noExample }
+                // The way back is over before the next page comes, as it is for a finger.
                 desk.path = []
+                try await Task.sleep(for: .seconds(1))
                 desk.share(test, in: app)
                 try await DemoTrial.until { desk.busy == nil }
             }

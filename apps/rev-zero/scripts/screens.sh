@@ -399,7 +399,7 @@ said() {
         grep -Fxq "checks: $line" "$log" || { echo "checks: not said: $line"; return 1; }
       done
       ;;
-    checks-held) grep -Fxq 'hold: Keeps 6 bar inside, menu shown: true' "$log" ;;
+    checks-held) grep -Fxq 'hold: Weighs at most 1 kg, menu shown: true' "$log" ;;
     checks-ran)
       grep '^checks: ' "$log" || true
       grep -Eq '^checks: ran 2, ' "$log" && grep -Eq '^checks: after a change of the bolts: bolts-hold, bolts-reach, drop, weight, ' "$log" \

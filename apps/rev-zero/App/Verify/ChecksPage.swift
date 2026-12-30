@@ -9,7 +9,7 @@ struct ChecksPage: View {
     var body: some View {
         NavigationStack(path: $desk.path) {
             List { // NATIVE
-                summary
+                if !isEmpty { summary }
                 ForEach(groups) { group in
                     Section {
                         let tests = isShort ? group.tests.filter { needsALook(state: $0.state) } : group.tests
@@ -21,12 +21,12 @@ struct ChecksPage: View {
                     }
                 }
                 if desk.opened?.names != nil {
-                    Button("Show all checks") { withAnimation(Theme.quick) { desk.showAll() } }.frame(minHeight: Theme.target)
+                    Button("Show all checks", systemImage: "list.bullet") { withAnimation(Theme.quick) { desk.showAll() } }.frame(minHeight: Theme.target)
                 }
             }
             .page("Checks")
             .overlay {
-                if desk.answer?.list.parts.isEmpty == true {
+                if isEmpty {
                     ContentUnavailableView("No checks yet", systemImage: CheckRow.symbol, description: Text("Say what the model has to withstand, such as “it has to hold 20 kg”.")) // NATIVE
                 }
             }
@@ -50,6 +50,8 @@ struct ChecksPage: View {
         .frame(minWidth: 520, minHeight: 560)
         #endif
     }
+
+    private var isEmpty: Bool { desk.answer?.list.parts.isEmpty == true }
 
     /// One part, or all of them.
     private var chosen: [ChecksDesk.Group] {
@@ -82,7 +84,7 @@ struct ChecksPage: View {
             .frame(minHeight: Theme.target)
             .accessibilityElement(children: .combine)
             if !due.isEmpty {
-                Button(due.count == 1 ? "Run the check that is due" : "Run the \(due.count) checks that are due") { desk.run(due) }
+                Button(due.count == 1 ? "Run the check that is due" : "Run the \(due.count) checks that are due", systemImage: "play") { desk.run(due) }
                     .frame(minHeight: Theme.target)
             }
         } footer: {
@@ -253,6 +255,7 @@ private extension TestNumber {
     /// Between which two the true number is. One side alone can be known.
     var sure: String {
         switch (least, most) {
+        case (let least?, let most?) where Self.words(least, unit) == Self.words(most, unit): "Right to every digit shown"
         case (let least?, let most?): "Between \(Self.words(least, "")) and \(Self.words(most, unit))"
         case (let least?, nil): "At least \(Self.words(least, unit))"
         case (nil, let most?): "At most \(Self.words(most, unit))"

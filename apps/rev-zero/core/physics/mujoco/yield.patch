@@ -1,0 +1,187 @@
+diff --git a/src/engine/engine_core_util.c b/src/engine/engine_core_util.c
+index 8c755fd..34d1f11 100644
+--- a/src/engine/engine_core_util.c
++++ b/src/engine/engine_core_util.c
+@@ -11,6 +11,7 @@
+ // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ // See the License for the specific language governing permissions and
+ // limitations under the License.
++// Changed for Rev0 by Tau, 2026: tetrahedra that yield do so in the shape they have flowed to.
+ 
+ #include "engine/engine_core_util.h"
+ 
+@@ -2992,6 +2993,10 @@ void mj_flexHessian(const mjModel* m, mjData* d, int f) {
+       const mjtNum* eplastic = plastic ? plastic + 6*t : NULL;
+       const int* te = eelem + 6*t;
+       mjtNum edges[6][3], elongation[6], tension[6];
++      mjtNum flowed[21];
++      if (eplastic) {
++        packed = mj_flowedMetric(flowed, packed, rest, te, eplastic);
++      }
+       mj_stretchEdgeVectors(edges, xpos, vert, 3);
+       if (eplastic) {
+         for (int e=0; e < 6; e++) elongation[e] = edge_dsq[te[e]] - eplastic[e];
+diff --git a/src/engine/engine_core_util.h b/src/engine/engine_core_util.h
+index 215dd25..9a10b98 100644
+--- a/src/engine/engine_core_util.h
++++ b/src/engine/engine_core_util.h
+@@ -11,6 +11,7 @@
+ // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ // See the License for the specific language governing permissions and
+ // limitations under the License.
++// Changed for Rev0 by Tau, 2026: tetrahedra that yield do so in the shape they have flowed to.
+ 
+ #ifndef MUJOCO_SRC_ENGINE_ENGINE_CORE_UTIL_H_
+ #define MUJOCO_SRC_ENGINE_ENGINE_CORE_UTIL_H_
+@@ -610,6 +611,74 @@ static inline void mj_stretchTension(mjtNum tension[6], const mjtNum metric[36],
+ }
+ 
+ 
++// Metric of a plastic tetrahedron in the shape it has flowed to. The rest metric measures strain and
++// stress in the first shape, where the true stress at yield would change with the square of the stretch.
++// q: squared edge lengths of the plastic shape, which holds the volume of the first; mv, lv: volume times
++// the first Lame parameter and half the second. With H_ij = grad(l_i) . grad(l_j) of the barycentric
++// coordinates, K_ab = mv*(H_ik*H_jl + H_il*H_jk)/2 + lv*H_ij*H_kl for the edges a = ij and b = kl.
++// Returns 0 if the plastic shape is flat.
++static inline int mj_plasticMetric6(mjtNum p[21], const mjtNum q[6], mjtNum mv, mjtNum lv) {
++  static const int edge[6][2] = {{0, 1}, {1, 2}, {2, 0}, {2, 3}, {0, 3}, {1, 3}};
++  mjtNum a = q[0], b = q[2], c = q[4];
++  mjtNum d = (a + b - q[1])/2, e = (a + c - q[5])/2, f = (b + c - q[3])/2;
++  mjtNum c0 = b*c - f*f, c1 = a*c - e*e, c2 = a*b - d*d;
++  mjtNum c3 = e*f - c*d, c4 = d*f - b*e, c5 = d*e - a*f;
++  mjtNum det = a*c0 + d*c3 + e*c4;
++  if (!(det > 0)) {
++    return 0;
++  }
++  mjtNum i = 1/det;
++  mjtNum H[4][4] = {{(c0 + c1 + c2 + 2*(c3 + c4 + c5))*i, -(c0 + c3 + c4)*i, -(c3 + c1 + c5)*i, -(c4 + c5 + c2)*i},
++                    {-(c0 + c3 + c4)*i, c0*i, c3*i, c4*i},
++                    {-(c3 + c1 + c5)*i, c3*i, c1*i, c5*i},
++                    {-(c4 + c5 + c2)*i, c4*i, c5*i, c2*i}};
++  int id = 0;
++  for (int x = 0; x < 6; x++) {
++    int i0 = edge[x][0], i1 = edge[x][1];
++    for (int y = x; y < 6; y++) {
++      int j0 = edge[y][0], j1 = edge[y][1];
++      p[id++] = mv*(H[i0][j0]*H[i1][j1] + H[i0][j1]*H[i1][j0])/2 + lv*H[i0][i1]*H[j0][j1];
++    }
++  }
++  return 1;
++}
++
++
++// volume times the first Lame parameter and half the second, from the metric k in the first shape with
++// the squared edge lengths g. With s = g the strain is the identity: g' K g = 3*mv + 9*lv. Together with
++// K_00 = mv*(H_00*H_11 + H_01^2)/2 + lv*H_01^2 that gives both; what divides is above 0.
++static inline void mj_plasticLame(mjtNum* mv, mjtNum* lv, const mjtNum k[21], const mjtNum g[6]) {
++  mjtNum one[6], w[21], u[21], whole = 0;
++  *mv = *lv = 0;
++  if (!mj_plasticMetric6(w, g, 1, 0) || !mj_plasticMetric6(u, g, 0, 1)) {
++    return;
++  }
++  mj_stretchTension6(one, k, g);
++  for (int e = 0; e < 6; e++) {
++    whole += g[e]*one[e];
++  }
++  *mv = (k[0] - whole/9*u[0])/(w[0] - u[0]/3);
++  *lv = (whole - 3*(*mv))/9;
++}
++
++
++// the metric of tetrahedron with edges te and plastic offsets ep, or the first one where it has not flowed
++static inline const mjtNum* mj_flowedMetric(mjtNum out[21], const mjtNum* k, const mjtNum* rest,
++                                            const int te[6], const mjtNum ep[6]) {
++  mjtNum g[6], q[6], mv, lv, any = 0;
++  for (int e = 0; e < 6; e++) {
++    g[e] = rest[te[e]]*rest[te[e]];
++    q[e] = g[e] + ep[e];
++    any += mju_abs(ep[e]);
++  }
++  if (any == 0) {
++    return k;
++  }
++  mj_plasticLame(&mv, &lv, k, g);
++  return mv > 0 && mj_plasticMetric6(out, q, mv, lv) ? out : k;
++}
++
++
+ // quadratic energy s' K s / 4: its edge tension is K s, for both StVK and SNH
+ static inline void mj_stretchElasticity(mjtNum metric[36], mjtNum tension[6],
+                                         const mjtNum* packed, const mjtNum elongation[6],
+diff --git a/src/engine/engine_forward.c b/src/engine/engine_forward.c
+index da980a1..9a74bbb 100644
+--- a/src/engine/engine_forward.c
++++ b/src/engine/engine_forward.c
+@@ -11,6 +11,7 @@
+ // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ // See the License for the specific language governing permissions and
+ // limitations under the License.
++// Changed for Rev0 by Tau, 2026: tetrahedra that yield do so in the shape they have flowed to.
+ 
+ #include "engine/engine_forward.h"
+ 
+@@ -1954,6 +1955,41 @@ static void advanceFinish(const mjModel* m, mjData* d, const mjtNum* qvel) {
+           mjtNum* splastic = plastic + nedge * t;
+ 
+           mjtNum g[6], s_el[6], f_vec[6], h_vec[6], trPK = 0;
++          // a tetrahedron yields in the shape that it has flowed to, and keeps the volume of the first
++          if (dim == 3 && packed[21] == 0) {
++            mjtNum q[6], flowed[21], tension[6];
++            for (int e = 0; e < 6; e++) {
++              g[e] = rest_sq[te[e]];
++              q[e] = g[e] + splastic[e];
++              s_el[e] = deformed_sq[te[e]] - q[e];
++            }
++            if (!mj_plasticMetric6(flowed, q, 1, 0)) {
++              continue;
++            }
++            // s = 2 E: with K for mv = 1 and lv = 0, s' K s = 4 tr(E E)
++            mj_stretchTension6(tension, flowed, s_el);
++            mjtNum mean = mju_dot(q, tension, 6)/3;
++            for (int e = 0; e < 6; e++) {
++              s_el[e] -= mean*q[e];
++            }
++            mj_stretchTension6(tension, flowed, s_el);
++            mjtNum equal = mju_sqrt(mju_max(0, mju_dot(s_el, tension, 6))/6);
++            if (equal > yield) {
++              mjtNum scale = 1 - yield/equal;
++              for (int e = 0; e < 6; e++) {
++                q[e] += scale*s_el[e];
++              }
++              mjtNum now = gramDet3D(NULL, q);
++              if (now > 0) {
++                mjtNum back = mju_pow(gramDet3D(NULL, g)/now, 1.0/3.0);
++                for (int e = 0; e < 6; e++) {
++                  splastic[e] = back*q[e] - g[e];
++                }
++                d->flex_hessian_valid[f] = 0;
++              }
++            }
++            continue;
++          }
+           if (dim == 3) {
+             for (int e = 0; e < 6; e++) {
+               int idx = te[e];
+diff --git a/src/engine/engine_passive.c b/src/engine/engine_passive.c
+index e631a0e..399f4a2 100644
+--- a/src/engine/engine_passive.c
++++ b/src/engine/engine_passive.c
+@@ -11,6 +11,7 @@
+ // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ // See the License for the specific language governing permissions and
+ // limitations under the License.
++// Changed for Rev0 by Tau, 2026: tetrahedra that yield do so in the shape they have flowed to.
+ 
+ #include "engine/engine_passive.h"
+ 
+@@ -662,6 +663,10 @@ static void mj_flexPassiveStretch(const mjModel* m, mjData* d, int f,
+       const int* vert = elem + 4*t;
+       const int* te = edgeelem + 6*t;
+       const mjtNum* packed = k + 24*t;
++      mjtNum flowed[21];
++      if (plastic) {
++        packed = mj_flowedMetric(flowed, packed, reference, te, plastic + 6*t);
++      }
+       mjtNum edgevec[6][3];
+       mj_stretchEdgeVectors(edgevec, xpos, vert, 3);
+ 

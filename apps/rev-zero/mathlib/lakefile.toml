@@ -41,4 +41,5 @@ roots = [
   "RealShapes",
   "RealMesh",
   "RealInside",
+  "RealYield",
 ]

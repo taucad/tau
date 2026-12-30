@@ -13,12 +13,10 @@ pub const EXAMPLES: &[Example] = &[
     Example { id: "D3", folder: "pressed-sponge", entry: "pressed-sponge.usda", fails: None, measure: squeezes },
     Example { id: "D4", folder: "table-cloth", entry: "table-cloth.usda", fails: None, measure: drapes },
     Example { id: "D5", folder: "cable-clip", entry: "cable-clip.usda", fails: None, measure: hangs },
-    Example { id: "D6", folder: "thumb-in-clay", entry: "thumb-in-clay.usda", fails: Some(TOO_SHALLOW), measure: keeps_a_dent },
+    Example { id: "D6", folder: "thumb-in-clay", entry: "thumb-in-clay.usda", fails: None, measure: keeps_a_dent },
     Example { id: "D7", folder: "crushed-can", entry: "crushed-can.usda", fails: None, measure: stays_crushed },
     Example { id: "D8", folder: "bent-metal", entry: "bent-metal.usda", fails: None, measure: springs_back },
 ];
-
-const TOO_SHALLOW: &str = "the clay is divided into pieces too coarse to keep all of a dent (E6 of the charter)";
 
 const GRAVITY: f64 = 9.81;
 

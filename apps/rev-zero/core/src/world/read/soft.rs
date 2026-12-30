@@ -7,7 +7,7 @@ use openrscad_geom::Kernel as _;
 
 use super::*;
 use crate::protocol::softs::{PIECE, cells, clamped};
-use crate::solids::{self, Solids};
+use crate::solids::{self, Cut, Solids};
 use crate::world::Held;
 
 /// How much of a grid is kept in memory. It serves one reading.
@@ -139,7 +139,8 @@ impl Reader<'_> {
                 let long = size.into_iter().fold(0.0, f64::max);
                 let takes_dents = material.yields.is_some() && material.young.is_some_and(|young| young < TAKES_DENTS);
                 let spacing = if takes_dents { (thin / 5.0).max(long / 25.0) } else { (thin / 2.0).max(long / 20.0) };
-                match solids.solid(key, &shape, spacing) {
+                let cut = if takes_dents { Cut::Crossed } else { Cut::Along };
+                match solids.solid(key, &shape, spacing, cut) {
                     Ok(solid) => {
                         let cells = (!takes_dents).then(|| cells(size.map(|long| (long * 1e3).round() as u32)));
                         (metres(&solid.points), SoftForm::Solid { tetrahedra: solid.tetrahedra.clone(), cells })

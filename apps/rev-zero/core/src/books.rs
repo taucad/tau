@@ -1,8 +1,11 @@
 //! Reading what Tau's books answer. Amounts come as text, because they can outgrow a number of JavaScript's.
+//!
+//! Nothing here decides: what an amount means that is missing or cannot be read is in `protocol/books.rs`. This only finds
+//! each in its place.
 
 use serde_json::Value;
 
-use crate::protocol::CreditBalance;
+use crate::protocol::{CreditBalance, Stated, balance_stated, standing_stated, used_stated};
 
 /// What the assistant has used, and what is left.
 #[derive(Clone, Debug, Default, PartialEq, uniffi::Record)]
@@ -53,6 +56,10 @@ pub(crate) fn atoms(value: &Value) -> Option<i64> {
     value.as_str()?.parse().ok()
 }
 
+fn stated(value: &Value) -> Stated {
+    if value.is_null() { Stated::Missing } else { atoms(value).map_or(Stated::Unreadable, Stated::Atoms) }
+}
+
 fn text(value: &Value) -> Option<String> {
     value.as_str().map(str::to_owned)
 }
@@ -69,7 +76,7 @@ pub fn read_usage(usage: String, credits: Option<String>, rights: Option<String>
         .into_iter()
         .flatten()
         .filter_map(|item| {
-            let atoms = atoms(&item["netUsedCreditAtoms"]).filter(|atoms| *atoms > 0)?;
+            let atoms = used_stated(stated(&item["netUsedCreditAtoms"]))?;
             Some(UsageShare { id: text(&item["modelId"])?, name: text(&item["modelDisplayName"]), atoms })
         })
         .collect();
@@ -86,12 +93,8 @@ pub fn read_usage(usage: String, credits: Option<String>, rights: Option<String>
 fn balance(answer: &str) -> Option<CreditBalance> {
     let answer = read(answer);
     let balance = &answer["balance"];
-    Some(CreditBalance {
-        monthly: atoms(&balance["planGrantCreditAtoms"])?,
-        bought: atoms(&balance["purchasedCreditAtoms"])?,
-        given: atoms(&balance["promoGrantCreditAtoms"]).unwrap_or(0),
-        owed: atoms(&balance["debtCreditAtoms"]).unwrap_or(0),
-    })
+    let stated = |name: &str| stated(&balance[name]);
+    balance_stated(stated("planGrantCreditAtoms"), stated("purchasedCreditAtoms"), stated("promoGrantCreditAtoms"), stated("debtCreditAtoms"))
 }
 
 fn plan(answer: &str) -> Option<String> {
@@ -107,7 +110,8 @@ fn plan(answer: &str) -> Option<String> {
 pub fn read_credit_standing(answer: String) -> CreditStanding {
     let answer = read(&answer);
     let balance = &answer["balance"];
-    CreditStanding { left: atoms(&balance["eligibleAvailableCreditAtoms"]), owed: atoms(&balance["debtCreditAtoms"]).unwrap_or(0) }
+    let (left, owed) = standing_stated(stated(&balance["eligibleAvailableCreditAtoms"]), stated(&balance["debtCreditAtoms"]));
+    CreditStanding { left, owed }
 }
 
 /// The credit that a purchase brought. `None` when Tau has not added it.

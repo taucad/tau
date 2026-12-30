@@ -5,7 +5,7 @@
 
 use serde_json::Value;
 
-use crate::protocol::{CreditBalance, Stated, balance_stated, standing_stated, used_stated};
+use crate::protocol::{CreditBalance, Stated, balance_stated, held_stated, standing_stated, used_stated};
 
 /// What the assistant has used, and what is left.
 #[derive(Clone, Debug, Default, PartialEq, uniffi::Record)]
@@ -111,7 +111,8 @@ pub fn read_credit_standing(answer: String) -> CreditStanding {
     let answer = read(&answer);
     let balance = &answer["balance"];
     let (left, owed) = standing_stated(stated(&balance["eligibleAvailableCreditAtoms"]), stated(&balance["debtCreditAtoms"]));
-    CreditStanding { left, owed }
+    let held = held_stated(["promoHeldCreditAtoms", "planHeldCreditAtoms", "purchasedHeldCreditAtoms"].map(|name| stated(&balance[name])));
+    CreditStanding { left, owed, held }
 }
 
 /// The credit that a purchase brought. `None` when Tau has not added it.

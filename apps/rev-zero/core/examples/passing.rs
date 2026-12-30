@@ -205,7 +205,7 @@ fn main() -> Result<(), Fault> {
     let end = turn_of_tests(Some(whole.clone()), two, about);
     assert!(end.verdict == Some(Verdict::Sound) && end.eased.is_empty() && end.to_assistant.is_empty());
     let none = turn_of_tests(Some(whole.clone()), bench.record.checklist(Vec::new(), Vec::new()), about);
-    assert!(none.verdict == Some(Verdict::Doubtful) && none.eased.starts_with("This was removed from the checks: ") && none.eased.ends_with(", and 3 more."), "{}", none.eased);
+    assert!(none.verdict == Some(Verdict::Broken) && none.eased.starts_with("This was removed from the checks: ") && none.eased.ends_with(", and 3 more."), "{}", none.eased);
     let same = turn_of_tests(Some(whole.clone()), whole, about);
     assert!(same.verdict == Some(Verdict::Sound) && same.eased.is_empty());
     println!("eased: a test that was removed is told once and named, and one goes quietly only with its part");

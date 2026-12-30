@@ -33,11 +33,15 @@ struct MacSidebar: View {
             ToolbarItem { Button("New project", systemImage: "square.and.pencil") { app.perform(.newProject) }.help(tip(.newProject)) }
         }
         .safeAreaBar(edge: .bottom, spacing: 0) {
-            Button { app.perform(.settings) } label: { AccountLabel().contentShape(.rect) }
-                .buttonStyle(.plain)
-                .padding(8)
-                .help(tip(.settings))
-                .overPaper()
+            VStack(spacing: 0) {
+                // As under the field to search in: the list ends here, and nothing of it shows behind the account.
+                Divider() // NATIVE
+                Button { app.perform(.settings) } label: { AccountLabel().contentShape(.rect) }
+                    .buttonStyle(.plain)
+                    .padding(8)
+                    .help(tip(.settings))
+            }
+            .background(Theme.canvas)
         }
         .deletesProject($doomed)
         .onChange(of: app.asked, initial: true) {

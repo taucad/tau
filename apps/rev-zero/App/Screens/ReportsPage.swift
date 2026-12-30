@@ -10,7 +10,7 @@ struct ReportsSheet: View {
     var body: some View {
         NavigationStack {
             Group {
-                if let name = place.name { WrittenReportPage(project: place.project, name: name) } else { ReportsPage(project: place.project) }
+                if let shown = place.shown { ShownArtifactPage(shown: shown) } else if let name = place.name { WrittenReportPage(project: place.project, name: name) } else { ReportsPage(project: place.project) }
             }
             .closes { dismiss() }
         }
@@ -75,7 +75,10 @@ struct WrittenReportPage: View {
                 } footer: {
                     Text("Written \(report.written.formatted(date: .long, time: .omitted)).")
                 }
-                if let project = app.project(project) { ReportLinkSection(report: report, project: project) }
+                if let project = app.project(project) {
+                    ReportLinkSection(report: report, project: project)
+                    ArtifactPlaceSection(name: project.name, project: project)
+                }
                 if !report.files.isEmpty {
                     Section("Files with it") {
                         ForEach(report.files, id: \.self) { file in
@@ -168,7 +171,7 @@ private struct ReportPictures: View {
 }
 
 /// A picture of a report, read and made small away from the screen's own work.
-private struct ReportPicture: View {
+struct ReportPicture: View {
     let file: URL?
     let side: CGFloat
     @State private var image: UIImage?
@@ -191,6 +194,8 @@ private struct ReportLinkSection: View {
     let project: Project
     @Environment(AppModel.self) private var app
     @State private var shown: CloudArtifact?
+    /// The link still shows what the report said before it was written again.
+    @State private var isOlder = false
     @State private var isLooking = true
     @State private var isAtWork = false
     @State private var problem: String?
@@ -226,12 +231,13 @@ private struct ReportLinkSection: View {
         .task(id: "\(way) \(app.reportChanges)") {
             guard way == .ready else { return }
             defer { isLooking = false }
-            do { (shown, problem) = (try await app.artifact(of: report, in: project), nil) } catch { if !Task.isCancelled { problem = message(for: error) } }
+            do {
+                let found = try await app.artifact(of: report, in: project)
+                isOlder = if let found { await app.isNewest(found, of: report, in: project) == false } else { false }
+                (shown, problem) = (found, nil)
+            } catch { if !Task.isCancelled { problem = message(for: error) } }
         }
     }
-
-    /// The link still shows what the report said before it was written again.
-    private var isOlder: Bool { shown.map { report.written > $0.published } ?? false }
 
     private func hint(_ way: ReportLink) -> String {
         switch way {
@@ -251,6 +257,8 @@ private struct ReportLinkSection: View {
             defer { isAtWork = false }
             do {
                 (shown, problem) = (try await isShared ? app.share(report, of: project) : app.takeBack(report, of: project), nil)
+                isOlder = false
+                app.reportsChanged()
             } catch { problem = message(for: error) }
         }
     }

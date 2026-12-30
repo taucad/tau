@@ -66,6 +66,18 @@ impl Versions {
         Ok(self.shared_head()?.map(|head| head.to_string()))
     }
 
+    /// Whether a folder has the same files in a version as in the newest one. An error when the version is not on this device.
+    pub fn has_same(&self, folder: &str, version: &str) -> Result<bool, HistoryError> {
+        let Some(head) = self.repository.head()? else { return Ok(false) };
+        let version = super::wire::id(version)?;
+        if version == head {
+            return Ok(true);
+        }
+        let within = format!("{folder}/").into_bytes();
+        let of = |version| -> Result<Vec<_>, HistoryError> { Ok(self.files_of(version)?.into_iter().filter(|(path, _)| path.starts_with(&within)).map(|(path, side)| (path, side.id)).collect()) };
+        Ok(of(version)? == of(head)?)
+    }
+
     /// Keep a signed seal as the device's newest.
     pub fn seal(&self, device: &str, seal: &[u8]) -> Result<(), HistoryError> {
         let place = place(device)?;

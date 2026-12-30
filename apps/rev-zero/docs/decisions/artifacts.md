@@ -35,3 +35,19 @@ The system's own ways to a PDF print a web page or a view, and both cut lines an
 ## One page has the pictures, the PDF, the link and the files (D465)
 
 It opens from the name of the report in an answer, from the project's settings, or when the assistant shows it. The pictures come one at a time, with their captions; a tap shows them as large as the screen. The PDF can be shared as a file, which needs no account and no network. The switch for the link says who can see the report, and what is missing when there can be no link.
+
+## All artifacts stand in one place, each with its project (D466)
+
+"Artifacts" in the list of projects opens a page with the reports of every project, the newest first or by project. Each line says which project it belongs to and, where that is more than the people in the project, who can see it. A tap opens its page, with the link, the PDF and the way to the project. A long hold shares it, turns its link off or deletes it.
+
+The page puts two lists together. The reports come from the projects on this device, so it works without a network and without an account. Who can see them comes from Tau, which also knows artifacts of projects that are only on another device. `core/src/protocol/artifacts.rs` decides what stands in which line, and Kani proves it: every artifact of both lists is there once, and what stands in one line is the same report. A report is said to be private only when that is known. When Tau does not answer, the page says so, and the choice "With a link" keeps what is not known in sight.
+
+A report that was never shared and is only in a project of another device is not on the page before that project is opened here. Tau hears of a report when it is shared, not before.
+
+## One question for all projects, and no second list (D467)
+
+`GET /v1/artifacts` answers with the artifacts of all projects the person may read. Tau's API asks its Git server for each project's own list at that moment. A table of all artifacts would answer sooner, and could say that a link is gone which still works. A project that could not be read is named in the answer, so that nothing is left out quietly.
+
+## Whether a link shows the newest is read from the versions (D468)
+
+The app compares the files of the report in the version that the link shows with those in the newest version. The time a file was written says nothing about that, because a project that was just downloaded has new files with old words. When this device does not have the version, the app claims nothing. For a report that is the same, turning the link on again needs no new version, so it also works for a project that is not open.

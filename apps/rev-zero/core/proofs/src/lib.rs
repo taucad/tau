@@ -56,6 +56,7 @@ mod agents;
 mod aim;
 mod analysis_proofs;
 mod flow_proofs;
+mod artifacts;
 mod away;
 mod attempt;
 mod beat;

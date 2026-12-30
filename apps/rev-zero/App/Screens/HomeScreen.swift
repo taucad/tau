@@ -90,6 +90,8 @@ struct HomeScreen: View {
                     ProjectsPage(isBesideList: isWide && showsList)
                 } else if app.isAtExamples {
                     ExamplesPage()
+                } else if app.isAtArtifacts {
+                    ArtifactsPage()
                 } else {
                     // Another start of something new is another bar, with nothing of the one before.
                     NewProject().id(ObjectIdentifier(app.agent))

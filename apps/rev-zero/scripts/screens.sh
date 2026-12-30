@@ -459,6 +459,11 @@ said() {
     report | reports) grep '^report: ' "$log" || true; grep -Fxq 'report: the PDF has its words true, and none of their signs true' "$log" ;;
     # A link taken back is gone, the next one is another, and it shows the newest version.
     report-shared) grep '^report: ' "$log" || true; grep -Fxq 'report: shared true, taken back true, again by another link true, at the newest version true' "$log" ;;
+    # Every report is in the list once, with who can see it, also one of a project that only another device has.
+    artifacts*)
+      grep '^report: ' "$log" || true
+      grep -Fxq 'report: artifacts: What fits in the tray, private; Making the desk tidy, linkedOlder; What the hinge holds, linked' "$log"
+      ;;
     link-refused) grep '^link: ' "$log" || true; grep -Fxq 'link: This version is not on GitHub, or its repository is private.' "$log" ;;
     # A repository's models are found and one opens as a project, straight from GitHub. The link to it opens the same.
     repository) grep -E '^(repository|shared): ' "$log" || true; grep -Fxq 'repository: opened Fluted Vase from main, built' "$log" && grep -Fxq 'shared: opened Fluted Vase, built' "$log" ;;
@@ -607,7 +612,7 @@ if wants text; then
   views light working-list projects-working
   views light settings-flags project-zip settings-github project-github
   prefix=
-  prefix=large-text- views light projects-search projects-pick
+  prefix=large-text- views light projects-search projects-pick artifacts
   prefix=large-text- views light alone alone-parameters
   prefix=large-text- views light analysis analysis-cut analysis-results
   xcrun simctl ui "$device" content_size large
@@ -656,8 +661,8 @@ fi
 if wants phone; then views light project-linked; fi
 if wants dark; then views dark project-linked; fi
 # The flag, the row it adds to a project's settings, and what the zip says about itself.
-if wants phone; then views light settings-flags project-debug project-zip project-before project-versions project-question project-brought reports report report-shared settings-github settings-github-new settings-github-models project-github; fi
-if wants dark; then views dark project-zip project-question report-shared settings-github; fi
+if wants phone; then views light settings-flags project-debug project-zip project-before project-versions project-question project-brought reports report report-shared artifacts artifacts-other settings-github settings-github-new settings-github-models project-github; fi
+if wants dark; then views dark project-zip project-question report-shared artifacts settings-github; fi
 # The second page of the model list, and the list for one project.
 if wants phone; then views light more-models models-project; fi
 if wants hard; then

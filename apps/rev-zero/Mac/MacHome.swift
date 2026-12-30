@@ -39,6 +39,8 @@ struct MacHome: View {
             ProjectsPage(isBesideList: true)
         } else if app.isAtExamples {
             ExamplesPage()
+        } else if app.isAtArtifacts {
+            ArtifactsPage()
         } else {
             NewProject().id(ObjectIdentifier(app.agent))
         }

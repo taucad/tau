@@ -44,7 +44,6 @@ pub fn passed_on(asked: i64) -> u32 {
 
 /// Whether a message can be passed on as the person's. `by_agent`: an agent wrote it to another. `is_question`: it stands for
 /// a question of a session. `stays_here`: it was said to a model on this device.
-#[cfg_attr(not(kani), uniffi::export)]
 pub fn is_persons_to_pass(by_person: bool, by_agent: bool, is_question: bool, stays_here: bool) -> bool {
     by_person && !by_agent && !is_question && !stays_here
 }

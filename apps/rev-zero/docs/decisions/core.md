@@ -112,3 +112,14 @@ The app keeps the words for each case. The path to a session and the texts that 
 Both were views' own files. `says_threads` and `doing` in `protocol/sessions.rs` are proved: the word follows the person's choice, and a project where nobody works never looks busy. The words are in `traffic.rs`, beside those for what sessions passed on, so no platform writes its own.
 
 The same holds for how a session stands. `may_decide` and `tells_tasks` in `protocol/roster.rs` are proved: a question that the person gives away reaches a thread that can answer it, never the one that asked, and a count of tasks never hides what a session wants of the person. The words for each mark and each line, and a question as agents read it, are in `standing.rs`.
+
+## D432: Passing on words, pulling a joint and showing parts alone are decided in the core
+
+Four small files of the app that decided something are gone, and `Forwarding.swift` only gathers what a conversation holds.
+
+- **Passing on** (`protocol/forward.rs`): the newest five at most, nothing twice, and the newest always reaches the one it is meant for.
+- **A hand on a joint** (`protocol/grasp.rs`): the joint never leaves its limits, goes the way it is pulled, and stays where it is when the finger says nothing. The geometry is in `grasp.rs` and is not proved. It now counts in 64 bits. In 32 bits, one pull in 500 went to another place, most often with a joint that moves a part by a few millimetres.
+- **Parts alone** (`protocol/excerpt.rs`): only what was chosen, and only where something else is left out. A part that stood alone with all its copies keeps every new copy.
+- **What is measured** (`measure.rs`): a wait counts only when it is one, and a new time takes the place of the oldest.
+
+The words around a message that is passed on, or that comes while an agent works, are in `forwarding.rs`, so no platform writes its own.

@@ -172,6 +172,7 @@ mod verify;
 mod visit;
 mod weight;
 mod wire;
+mod signatures;
 mod excerpt;
 mod forward;
 mod grasp;

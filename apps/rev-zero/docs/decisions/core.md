@@ -123,3 +123,11 @@ Four small files of the app that decided something are gone, and `Forwarding.swi
 - **What is measured** (`measure.rs`): a wait counts only when it is one, and a new time takes the place of the oldest.
 
 The words around a message that is passed on, or that comes while an agent works, are in `forwarding.rs`, so no platform writes its own.
+
+## D433: When a device's signatures count is decided in the core
+
+`protocol/signatures.rs` is proved for every input. A device that was removed from the account's list joins again only with new keys. A change to GitHub is signed only where GitHub has the key and knows the address in it. Someone who comes back from GitHub without allowing the mark is not asked beside a project again, until the mark was on. A kept key goes on only for the same person on the same place of the list.
+
+`github_answer` in `protocol/github.rs` says what an answer of GitHub is worth: its content is read only when it is whole, and only when its size is known and under 64 MB. The words for what stands in the way of a link are in `signatures.rs`, in the core.
+
+`SigningDevices.swift`, `GitHubKeys.swift` and `GitHubVersion.swift` stay on `scripts/logic.txt`. They still speak to the network and the keychain, which the check does not see.

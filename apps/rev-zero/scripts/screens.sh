@@ -754,7 +754,7 @@ if [[ "$part" == named ]]; then
   # Only while the freeze is looked for: the views on an iPad in which it came, launched again and again.
   start iPad Pro
   tries=0 hits=0 slow=0
-  while ((SECONDS < 3000 && hits < 4)); do
+  while ((SECONDS < 1320 && hits < 3)); do
     for view in "${named[@]}"; do
       tries=$((tries + 1)) log="$out/hunt-$tries-$view.log" began=$SECONDS stuck=0
       pid="$(xcrun simctl launch --terminate-running-process --stdout="$PWD/$log" --stderr="$PWD/$log" "$device" "$bundle" --demo "$view")" || { echo "hunt: no launch"; boot; continue; }

@@ -232,6 +232,12 @@ struct ProjectScreen: View {
         return min(max(bar - (isTalking ? 150 : isRoomOpen ? 200 : 250), 90), 360)
     }
 
+    /// For the menu under the name, while gravity can be turned on.
+    private var turnOnGravity: (() -> Void)? {
+        guard canTry, !document.trial.isOn else { return nil }
+        return { document.turnOnGravity() }
+    }
+
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .principal) {
             ProjectTitle(
@@ -242,7 +248,8 @@ struct ProjectScreen: View {
                     if isCovered { app.panel = nil }
                     app.projectInSettings = document.about
                 },
-                export: export
+                export: export,
+                turnOnGravity: turnOnGravity
             )
             .environment(app)
             .environment(\.colorScheme, scheme)

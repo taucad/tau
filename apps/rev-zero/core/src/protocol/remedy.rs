@@ -26,6 +26,8 @@ pub struct Trouble {
     pub is_shared: bool,
     /// The person has signed in or added credit since.
     pub is_cleared: bool,
+    /// Credit is paid for, and Tau is adding it.
+    pub is_coming: bool,
     /// Another model can take over.
     pub has_other: bool,
 }
@@ -36,6 +38,8 @@ pub struct Trouble {
 pub enum RemedyStep {
     SignIn,
     AddCredit,
+    /// Ask Tau now whether the credit is there.
+    CheckCredit,
     OtherModel,
     /// Have the assistant put the model right.
     Mend,
@@ -60,7 +64,10 @@ pub fn remedy(trouble: Trouble) -> Remedy {
     let resume = if trouble.waits { Some(RemedyStep::Resume) } else { None };
     let way = match trouble.cause {
         TroubleCause::SignedOut if !trouble.is_cleared => Some(RemedyStep::SignIn),
-        TroubleCause::NoCredit if !trouble.is_cleared => Some(RemedyStep::AddCredit),
+        TroubleCause::NoCredit if trouble.is_cleared => None,
+        // Nobody is asked to pay again for what is on its way.
+        TroubleCause::NoCredit if trouble.is_coming => Some(RemedyStep::CheckCredit),
+        TroubleCause::NoCredit => Some(RemedyStep::AddCredit),
         TroubleCause::NoAnswer if trouble.waits && trouble.has_other => Some(RemedyStep::OtherModel),
         TroubleCause::NotBuilt => Some(RemedyStep::Mend),
         _ => None,

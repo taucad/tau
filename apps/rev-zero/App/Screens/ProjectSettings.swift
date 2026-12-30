@@ -333,7 +333,7 @@ private struct ProjectSetup: View {
                 }
                 .listRowInsets(EdgeInsets(top: 0, leading: Theme.pad, bottom: 0, trailing: 4))
             }
-            Menu { // NATIVE
+            MenuButton {
                 Button("Photos", systemImage: "photo") { picksPhotos = true }
                 Button("Files", systemImage: "doc") { picksFiles = true }
             } label: {

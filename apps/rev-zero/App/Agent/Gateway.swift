@@ -38,12 +38,15 @@ nonisolated extension Reply {
 
 nonisolated enum GatewayError: LocalizedError {
     case status(Int, String?)
+    /// The account has too little for this request, which would have set aside `needs`.
+    case credit(needs: Int64?)
     case stream(String?)
     case unfinished
 
     var errorDescription: String? {
         switch self {
         case .status(let code, let reason): gatewayWords(status: UInt16(clamping: code), reason: reason)
+        case .credit: gatewayWords(status: 402, reason: nil)
         case .stream(let reason): faultWords(fault: .Stopped(reason: reason))
         case .unfinished: faultWords(fault: .Unfinished)
         }
@@ -112,7 +115,9 @@ nonisolated enum Gateway {
         guard status == 200 else {
             var data = Data()
             for try await byte in bytes.prefix(16_384) { data.append(byte) }
-            throw GatewayError.status(status, gatewayReason(answer: String(decoding: data, as: UTF8.self)))
+            let answer = String(decoding: data, as: UTF8.self)
+            if status == 402 { throw GatewayError.credit(needs: readCreditNeeded(answer: answer)) }
+            throw GatewayError.status(status, gatewayReason(answer: answer))
         }
         let reader = ReplyReader(wire: sealed.wire)
         do {

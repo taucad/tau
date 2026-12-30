@@ -131,6 +131,7 @@ final class Conversation {
                 if !Task.isCancelled {
                     log.error("Conversation stopped: \(error, privacy: .public)")
                     problem = message(for: error)
+                    if needsCredit { app.credit.refused(needs: nil) }
                 }
             }
             listening?.cancel()

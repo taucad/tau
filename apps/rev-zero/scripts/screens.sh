@@ -720,7 +720,9 @@ fi
 if wants ipad; then
   start iPad Pro
   # Only while the freeze is looked for: the views on an iPad in which it came, launched again and again.
-  named=(threads-messages threads-nested threads-open)
+  named=(threads-messages threads-nested threads-messages)
+  # The freeze came on Macs that were busy.
+  [[ "$share" -lt 3 ]] || for _ in {1..4}; do yes > /dev/null & done
   within() { perl -e 'alarm shift; exec @ARGV' "$@"; }
   hunt() {
   tries=0 hits=0 slow=0
@@ -734,7 +736,8 @@ if wants ipad; then
         ((SECONDS - began > 15)) || continue
         if ps -o %cpu= -p "$pid" | awk '{ exit !($1 > 90) }'; then stuck=$((stuck + 1)); else stuck=0; fi
         if ((stuck == 24)); then
-          within 60 sample "$pid" 5 -file "$log.calls.txt" > /dev/null 2>&1 || true
+          for _ in {1..40}; do kill -USR1 "$pid" || true; sleep 0.25; done
+          within 200 sample "$pid" 2 -file "$log.calls.txt" > /dev/null 2>&1 || true
           within 20 xcrun simctl io "$device" screenshot "$out/hunt-$tries-$view.png" > /dev/null || true
           break
         fi

@@ -1,6 +1,21 @@
 #if DEBUG
 import SwiftUI
 
+/// Only while the freeze is looked for: says on a signal which calls the main thread is in.
+private nonisolated func sayCalls(_: Int32) {
+    withUnsafeTemporaryAllocation(of: UnsafeMutableRawPointer?.self, capacity: 700) { frames in
+        guard let first = frames.baseAddress else { return }
+        frames.initialize(repeating: nil)
+        let count = backtrace(first, 700)
+        write(2, "== calls\n", 9)
+        backtrace_symbols_fd(first, count, 2)
+    }
+}
+
+enum DemoCalls {
+    static func listen() { _ = signal(SIGUSR1, sayCalls) }
+}
+
 /// Scrolls through a long conversation as a finger would, and counts how often the ways up and down come and go.
 enum DemoScroll {
     static func run(in app: AppModel) async throws {

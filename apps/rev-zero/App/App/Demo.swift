@@ -192,6 +192,7 @@ enum Demo {
         app.models.allowed = view == "permission" ? [] : ["Anthropic", "OpenAI"]
         // Written straight away, so CI sees it even if the app then stops.
         setvbuf(stdout, nil, _IONBF, 0)
+        DemoCalls.listen()
         print("button shapes: \(UIAccessibility.buttonShapesEnabled ? "on" : "off")") // lint: allow read by CI
         if view == "welcome" { return print("demo ready: welcome") } // lint: allow read by CI
         do {

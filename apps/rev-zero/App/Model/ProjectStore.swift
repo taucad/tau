@@ -81,8 +81,8 @@ actor ProjectStore {
     }
 
     /// The model's files: the one it starts in and those it may use.
-    func files(of project: Project) throws -> [ProjectFile] {
-        let files = try Self.modelFiles(in: folder(project.id))
+    func files(of project: Project, withReports: Bool = false) throws -> [ProjectFile] {
+        let files = try Self.modelFiles(in: folder(project.id), withReports: withReports)
         // Opened without its text, the model would be saved as an empty one.
         guard let start = files.first(where: { $0.path == project.start })?.bytes, String(data: start, encoding: .utf8) != nil
         else { throw CocoaError(.fileReadCorruptFile) }
@@ -90,14 +90,15 @@ actor ProjectStore {
     }
 
     /// Those in a project's folder that are not the app's own.
-    static func modelFiles(in folder: URL) throws -> [ProjectFile] {
+    /// Reports belong to the project and not to the model, so they are left out unless they are asked for.
+    static func modelFiles(in folder: URL, withReports: Bool = false) throws -> [ProjectFile] {
         // The list comes back with links resolved, so the folder's own path must be too.
         let root = folder.resolvingSymlinksInPath().path(percentEncoded: false)
         let found = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.isRegularFileKey])
         return try (found?.compactMap { $0 as? URL } ?? []).compactMap { url in
             guard try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else { return nil }
             let path = String(url.resolvingSymlinksInPath().path(percentEncoded: false).dropFirst(root.count).drop { $0 == "/" })
-            guard ![ProjectParts.former, ProjectParts.manifest, "thumbnail.png", "turntable.plist", "tile.plist"].contains(path), !path.hasPrefix("\(ContextItem.folder)/"), !path.hasPrefix(".") else { return nil }
+            guard ![ProjectParts.former, ProjectParts.manifest, "thumbnail.png", "turntable.plist", "tile.plist"].contains(path), !path.hasPrefix("\(ContextItem.folder)/"), !path.hasPrefix("."), withReports || !WrittenReport.holds(path, in: folder) else { return nil }
             return ProjectFile(path: path, bytes: try Data(contentsOf: url))
         }
     }

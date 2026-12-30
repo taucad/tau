@@ -19,6 +19,13 @@ mod analysis;
 mod lighter;
 #[path = "../../analysis/src/printed_rules.rs"]
 mod printed;
+#[path = "../../analysis/src/flow"]
+mod flow {
+    pub mod exchange;
+    pub mod plan;
+    pub mod rules;
+    pub mod water;
+}
 #[path = "../../src/cubes.rs"]
 mod cubes;
 #[path = "../../src/electric/rules.rs"]
@@ -45,6 +52,7 @@ mod adjust;
 #[cfg(feature = "agents")]
 mod agents;
 mod analysis_proofs;
+mod flow_proofs;
 mod away;
 mod beat;
 mod behind;
@@ -81,6 +89,7 @@ mod merging;
 mod notice;
 mod offer;
 mod opens;
+mod pages;
 mod partners;
 mod physics;
 mod question;
@@ -88,6 +97,7 @@ mod model_memory;
 mod placing;
 mod recall;
 mod refusal;
+mod report;
 mod remember;
 mod replay;
 mod reuse_proofs;
@@ -114,6 +124,7 @@ mod trial;
 mod turns;
 mod verdict_proofs;
 mod visit;
+mod weight;
 mod wire;
 
 fn any_below(limit: usize) -> usize {

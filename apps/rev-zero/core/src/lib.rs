@@ -60,6 +60,7 @@ mod scene_build;
 mod scene_draw;
 mod scene_host;
 mod reply;
+mod reports;
 mod scene_log;
 pub mod scene_view;
 mod sealing;
@@ -78,6 +79,7 @@ mod traffic;
 mod trial_host;
 mod usd;
 mod version;
+mod weigh;
 mod wire;
 pub mod world;
 
@@ -109,6 +111,7 @@ pub use protocol::*;
 pub use reads::model_path;
 pub use refusal::*;
 pub use reply::*;
+pub use reports::*;
 pub use scene_build::*;
 pub use scene_host::*;
 pub use scene_log::*;
@@ -125,6 +128,7 @@ pub use traffic::*;
 #[cfg(feature = "physics")]
 pub use trial_host::*;
 pub use version::*;
+pub use weigh::*;
 pub use wire::*;
 
 uniffi::setup_scaffolding!();

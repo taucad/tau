@@ -32,7 +32,7 @@ fn any_thing() -> Thing {
 }
 
 /// Whether all of it is seen while the picture is on its way: what is in the picture has to be inside the cut, and what is not
-/// stands on the page, where nothing cuts it.
+/// is drawn by the page, where nothing cuts it.
 fn is_whole(thing: &Thing, cut: Reach, has_glass_in_picture: bool) -> bool {
     cut.has(thing.words) && (!has_glass_in_picture || cut.has(thing.glass))
 }

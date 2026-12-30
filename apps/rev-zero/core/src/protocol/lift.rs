@@ -6,8 +6,8 @@
 //! button that is `TARGET` high. Glass has its edge and its shadow at the rim and beyond, so glass in that picture loses
 //! them until the menu is gone.
 //!
-//! So glass is never in the picture. It stands under what is lifted and stays where it is, and what is lifted has only its
-//! words and symbols, with room around them. Then nothing stands at the rim that a cut could take away.
+//! So glass is never in the picture. It stands under what is lifted, where the page draws it and nothing cuts it, and what is
+//! lifted has only its words and symbols, with room around them. Then nothing stands at the rim that a cut could take away.
 //!
 //! The proofs hold for every cut that keeps the words. That the system's does is no proof but a measurement, and CI makes it
 //! again on the title of a project (`title-menu`).

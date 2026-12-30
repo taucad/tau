@@ -11,6 +11,7 @@
 use std::fmt;
 use std::hash::Hasher;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use manifold_rust::cancel::CancelToken;
 use openrscad_geom::Mesh;
@@ -24,6 +25,7 @@ use crate::matrix::Matrix;
 use crate::mesh::{CREASE_COSINE, PartMesh};
 use crate::parts::DisplayMode;
 use crate::reads::{Files, Planner, Recorder};
+use crate::second::SecondOpinion;
 use crate::source::{Parameter, ParameterOverride};
 
 /// Names one shape for good: the same on every launch and every device.
@@ -111,20 +113,28 @@ pub(crate) struct Identity {
 /// Says that nobody wants the answer any more. A kernel looks between steps and returns
 /// [`EngineError::Cancelled`].
 #[derive(Clone, Debug, Default)]
-pub(crate) struct Stop(CancelToken);
+pub(crate) struct Stop {
+    token: CancelToken,
+    until: Option<Instant>,
+}
 
 impl Stop {
     pub fn now(&self) {
-        self.0.cancel();
+        self.token.cancel();
     }
 
     /// For a kernel whose booleans can stop part-way.
     pub fn token(&self) -> CancelToken {
-        self.0.clone()
+        self.token.clone()
+    }
+
+    /// The same, and nobody wants the answer after this long either.
+    pub fn within(&self, time: Duration) -> Self {
+        Self { token: self.token.clone(), until: Instant::now().checked_add(time) }
     }
 
     pub fn check(&self) -> Result<(), EngineError> {
-        if self.0.is_cancelled() { Err(EngineError::Cancelled) } else { Ok(()) }
+        if self.token.is_cancelled() || self.until.is_some_and(|until| Instant::now() >= until) { Err(EngineError::Cancelled) } else { Ok(()) }
     }
 }
 
@@ -174,6 +184,11 @@ pub(crate) trait Kernel: Send + Sync {
     /// The model as [`Kernel::export`] would write it, with the parts it came from. A kernel that
     /// finds more than `most` triangles in the parts leaves the fused surface out.
     fn measure(&self, input: &Input<'_>, most: usize, stop: &Stop) -> Result<Measured, EngineError>;
+
+    /// The volumes of the parts, by this kernel and by another one that builds the same model.
+    fn second_opinion(&self, _input: &Input<'_>, _stop: &Stop) -> Result<SecondOpinion, EngineError> {
+        Err(EngineError::Geometry { reason: "Only a model of exact shapes in one script can be built by a second kernel".to_owned() })
+    }
 
     // What a kernel keeps between builds to speed up the next one is its own affair, within
     // the budget it is given.

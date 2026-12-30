@@ -19,3 +19,17 @@ The owner approved it on 2026-12-30, after a trial in which it gave no wrong num
 If the setting decided at each build, the same model would have another shape on another device, and a change in the settings would change every model a person has. So the setting, “Kernel for exact shapes”, is only what a new model gets; one that is written again keeps its own. A person can also ask for a kernel by name, and the assistant writes the line. Because it is part of the text, it goes with a copy, a share, a step back and an export to GitHub.
 
 The rules are in `core/src/protocol/maker.rs`. Proved: a model is built by the kernel that its line names, whatever follows it; one without a line is Replicad's; and the setting never changes a model that has a kernel.
+
+## D479: The second kernel checks the volumes of the first, when somebody asks
+
+Nothing else in Rev0 can tell that a kernel made a wrong solid with clean triangles. Two kernels that share no code are unlikely to be wrong in the same way. So the assistant's `measure_model` can build an exact model with the other kernel too (`second_kernel`) and compare the volume of every part.
+
+- **Only on request.** It builds the model twice, and the second kernel can be slow. It gets 45 seconds, but a step of SolidGrad cannot be stopped halfway. Other models go on meanwhile.
+- **The volumes come from the exact surfaces**, not from the triangles. OpenCascade works them out to an accuracy of 1e-5. With 1e-3 it was 0.03% off on a lamp shade, and with 1e-7 it said the same as with 1e-5.
+- **Two volumes are the same when they are within 0.05%** of the larger one. On our examples that both kernels build, the widest gap is 0.015%. On a spur gear from Tau's examples it is 0.019%, and OpenCascade alone gives volumes 0.024% apart for that gear, depending on how it works them out. A finer limit would blame a model for that. A missing detail smaller than this limit is not noticed.
+- **What the second kernel cannot build is not held against the model.** The answer then says why there is nothing to compare. The same goes for parts that do not pair up, because the comparison would mean nothing.
+- **It says that the kernels agree, not that the script is right.** Both read the same script, and a mistake in it is in both.
+
+It works for a model that is one script. An assembly of several files is not compared yet.
+
+The rules are in `core/src/protocol/agree.rs`. Proved: it does not matter which kernel is asked first; “the same” is never said of two volumes further apart than that, nor of a number that no volume can have; and a whole model is the same only if every part is.

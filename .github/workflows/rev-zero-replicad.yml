@@ -13,6 +13,8 @@ on:
       - apps/rev-zero/core/src/solidgrad.rs
       - apps/rev-zero/core/src/exact.rs
       - apps/rev-zero/core/src/protocol/maker.rs
+      - apps/rev-zero/core/src/protocol/agree.rs
+      - apps/rev-zero/core/src/second.rs
       - apps/rev-zero/core/examples/kernels.rs
       - apps/rev-zero/core/src/study/script.rs
       - apps/rev-zero/core/examples/scripts.rs
@@ -101,7 +103,7 @@ jobs:
           xcrun simctl spawn "$device" "$run" "${models[@]}"
           scripts="$PWD/core/target/${{ matrix.triple }}/release/examples/scripts"
           xcrun simctl spawn "$device" "$scripts" "$PWD/core/examples/study-scripts"
-          # The same models built by SolidGrad: do both kernels say the same volumes, and how long does each take?
+          # Models built by both kernels: do they say the same volumes?
           kernels="$PWD/core/target/${{ matrix.triple }}/release/examples/kernels"
           both=()
           for name in bearing-block grab-handle control-box v8-engine copper-lamp dive-light duct; do

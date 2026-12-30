@@ -148,6 +148,8 @@ actor SceneKeeper {
     private let queue = DispatchSerialQueue(label: "com.taucad.revzero.scene", qos: .userInitiated)
     nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
     private let jobs = DispatchQueue(label: "com.taucad.revzero.scene.jobs", qos: .userInitiated)
+    /// For work that can take a minute, which no other job should wait for.
+    private let longJobs = DispatchQueue(label: "com.taucad.revzero.scene.long-jobs", qos: .utility)
 
     /// The viewer and the room draw what this one shows. A picture for an agent has a camera of its own.
     private static let surface: UInt32 = 0
@@ -329,6 +331,14 @@ actor SceneKeeper {
     func weigh(_ version: String) async -> Weighing? {
         await withCheckedContinuation { continuation in
             jobs.async { [host] in continuation.resume(returning: (try? host.weighAt(version: version)) ?? nil) }
+        }
+    }
+
+    /// The project's own model in a version, made by a second kernel too. It throws when it does not build, or is of no kind that two
+    /// kernels make.
+    func secondOpinion(_ version: String) async throws -> SecondOpinion? {
+        try await withCheckedThrowingContinuation { continuation in
+            longJobs.async { [host] in continuation.resume(with: Result { try host.secondOpinionAt(version: version) }) }
         }
     }
 
@@ -768,6 +778,9 @@ final class ModelPage {
 
     /// What each part of a version weighs.
     func weigh(_ reading: Reading) async -> Weighing? { reading.isEmpty ? nil : await stage.weigh(reading.version) }
+
+    /// A version made by a second kernel too, to compare the volumes.
+    func secondOpinion(_ reading: Reading) async throws -> SecondOpinion? { try await stage.secondOpinion(reading.version) }
 
     /// What can be changed in one thing of a version that is not the first.
     func controls(of item: SceneItem, in reading: Reading) async -> [Parameter] { await stage.controls(of: reading.version, item: item.item) }

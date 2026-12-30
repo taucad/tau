@@ -446,3 +446,23 @@ nonisolated enum Kernel: String, CaseIterable, Identifiable, Sendable {
         }
     }
 }
+
+nonisolated extension SecondOpinion {
+    /// For the assistant.
+    var report: String {
+        let start = "Second kernel: \(second.title) built the model too, beside \(first.title)."
+        if let gap { return "Second kernel: \(second.title) could not check the volumes. \(gap). That says nothing against the model." }
+        let most = 20
+        let doubtful = parts.filter { $0.agreement != .same }
+        let lines = doubtful.prefix(most).map { part in
+            let share = writtenNumber(number: abs(part.first - part.second) / max(part.first, part.second) * 100)
+            let apart = part.agreement == .different ? ", \(share)% apart" : ""
+            return "- \(part.title): \(writtenNumber(number: part.first)) mm³ by \(first.title), \(writtenNumber(number: part.second)) mm³ by \(second.title)\(apart)"
+        } + (doubtful.count > most ? ["- and \(doubtful.count - most) more"] : [])
+        switch whole {
+        case .same: return "\(start) \(parts.count == 1 ? "The volume is" : "The volumes of all \(parts.count) parts are") the same, to 0.05%."
+        case .different: return (["\(start) These parts differ, so one of the two may not have made them as the script says:"] + lines).joined(separator: "\n")
+        case .notKnown: return (["\(start) These parts have no volume that can be compared:"] + lines).joined(separator: "\n")
+        }
+    }
+}

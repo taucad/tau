@@ -19,6 +19,7 @@ use crate::kernel::{
 use crate::matrix::Matrix;
 use crate::parts::DisplayMode;
 use crate::replicad::{CHECKED, EXPORTED, Fineness, Said, Stuff, controls, high, names, parameter, start, told, unknown_materials};
+use crate::second::Volume;
 use crate::source::Parameter;
 
 const IDENTITY: Identity = Identity { id: "solidgrad", version: "SolidGrad 0.11.0, 3d8de71" };
@@ -122,6 +123,16 @@ impl SolidGrad {
             })
         };
         Ok(Model { parts: parts.iter().map(read).collect::<Result<_, EngineError>>()?, warnings, echoes })
+    }
+
+    /// The volume of each part, by its exact solids.
+    pub fn volumes(&self, input: &Input<'_>, stop: &Stop) -> Result<Vec<Volume>, EngineError> {
+        let measure = |part: Made| {
+            stop.check()?;
+            let volume = part.solids.iter().map(|solid| solid.volume()).sum::<Result<f64, String>>().map_err(failed)?;
+            Ok(Volume { title: part.title, volume })
+        };
+        self.run(input, stop)?.parts.into_iter().map(measure).collect()
     }
 }
 

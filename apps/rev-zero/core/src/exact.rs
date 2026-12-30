@@ -7,6 +7,7 @@ use crate::engine::{EngineError, ExportFormat};
 use crate::inspect::Measured;
 use crate::kernel::{Identity, Input, Kernel, Plan, Stop};
 use crate::protocol::maker::{Maker, named};
+use crate::second::{self, PATIENCE, SecondOpinion, Volume};
 use crate::replicad::Replicad;
 use crate::solidgrad::SolidGrad;
 use crate::source::Parameter;
@@ -19,14 +20,26 @@ pub(crate) struct Exact {
 
 impl Exact {
     fn maker(&self, input: &Input<'_>) -> Result<&dyn Kernel, EngineError> {
-        match named(input.text()?.as_bytes()) {
-            Ok(Maker::Replicad) => Ok(&self.replicad),
-            Ok(Maker::SolidGrad) => Ok(&self.solidgrad),
-            Err(()) => Err(EngineError::Source {
+        Ok(match Self::named(input)? {
+            Maker::Replicad => &self.replicad,
+            Maker::SolidGrad => &self.solidgrad,
+        })
+    }
+
+    fn volumes(&self, maker: Maker, input: &Input<'_>, stop: &Stop) -> Result<Vec<Volume>, EngineError> {
+        match maker {
+            Maker::Replicad => self.replicad.volumes(input, stop),
+            Maker::SolidGrad => self.solidgrad.volumes(input, stop),
+        }
+    }
+
+    fn named(input: &Input<'_>) -> Result<Maker, EngineError> {
+        named(input.text()?.as_bytes()).map_err(|()| {
+            EngineError::Source {
                 line: 1,
                 reason: "The model names a kernel that Rev0 does not have. It can be replicad or solidgrad".to_owned(),
-            }),
-        }
+            }
+        })
     }
 }
 
@@ -57,6 +70,23 @@ impl Kernel for Exact {
 
     fn measure(&self, input: &Input<'_>, most: usize, stop: &Stop) -> Result<Measured, EngineError> {
         self.maker(input)?.measure(input, most, stop)
+    }
+
+    fn second_opinion(&self, input: &Input<'_>, stop: &Stop) -> Result<SecondOpinion, EngineError> {
+        let first = Self::named(input)?;
+        let second = match first {
+            Maker::Replicad => Maker::SolidGrad,
+            Maker::SolidGrad => Maker::Replicad,
+        };
+        let usual = self.volumes(first, input, stop)?;
+        let other = match self.volumes(second, input, &stop.within(PATIENCE)) {
+            Err(EngineError::Cancelled) => {
+                stop.check()?;
+                Err(format!("It took longer than {} seconds", PATIENCE.as_secs()))
+            }
+            made => made.map_err(|error| error.to_string()),
+        };
+        Ok(second::compare([first, second], usual, other))
     }
 
     fn trim(&self, bytes: usize) {

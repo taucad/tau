@@ -256,7 +256,10 @@ enum AgentTool: String, CaseIterable {
                 "idea": ["type": "string", "description": "For go_to_idea, use_idea and put_away: its name. The model itself is called Main."],
             ], required: ["do"])
         case .measureModel:
-            return object(["part": ["type": "string", "description": "The name of one part. Leave out for the whole model."]], required: [])
+            return object([
+                "part": ["type": "string", "description": "The name of one part. Leave out for the whole model."],
+                "second_kernel": ["type": "boolean", "description": "Also build an exact model with the other kernel, and compare the volume of every part. It can take a minute, so only when the person wants to be sure of the numbers or a volume looks wrong."],
+            ], required: [])
         case .undo:
             return object([:], required: [])
         case .writeFeatures:
@@ -476,6 +479,7 @@ extension AppModel {
             }
             var result = await report(on: page, work: &work, withSource: false)
             if let weighing = await page.weigh(now) { result.text += "\n\(weighing.report)" }
+            if input["second_kernel"]?.bool == true { result.text += "\n\(await twiceMade(now, on: page))" }
             if let part {
                 let size = zip(part.min, part.max).map { writtenNumber(number: $1 - $0) }.joined(separator: " × ")
                 let words = "\nThe part \(part.name) is \(size) mm, with its lowest corner at (\(part.min.map(writtenNumber).joined(separator: ", ")))."
@@ -926,6 +930,19 @@ extension AppModel {
             return .failure(.init(words: "No part is called \(name). The parts are: \(parts.prefix(40).map(\.name).joined(separator: ", "))."))
         }
         return .success(part)
+    }
+
+    /// What a second kernel makes of the model, in words.
+    private func twiceMade(_ now: ModelPage.Reading, on page: ModelPage) async -> String {
+        do {
+            let opinion = try await Router.answer(within: .seconds(90)) { try await page.secondOpinion(now) }
+            guard let opinion, let opinion else { return "Second kernel: it took too long, so the volumes are not checked." }
+            return opinion.report
+        } catch EngineError.Geometry(let reason) {
+            return "Second kernel: not checked. \(reason)."
+        } catch {
+            return "Second kernel: the volumes could not be checked."
+        }
     }
 
     /// The model's files as a tool wants them. Nothing is changed yet.

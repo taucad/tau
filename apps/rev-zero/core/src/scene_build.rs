@@ -36,6 +36,7 @@ use crate::saved::{
 };
 use crate::source::{Parameter, ParameterOverride};
 use crate::store::{Kind, Store};
+use crate::second::SecondOpinion;
 use crate::weigh::{self, Weighing};
 use crate::usd::{Exported, Material, Pictured, live, package_scene};
 
@@ -845,6 +846,23 @@ impl SceneEngine {
         });
         self.planner.end_build();
         weighed
+    }
+
+    /// The volumes of an item's parts by two kernels ([`SecondOpinion`]).
+    pub fn second_opinion(&self, reading: &Arc<dyn Reading>, item: Item) -> Result<SecondOpinion, EngineError> {
+        let looked = look(self, &Version { engine: self, reading }, &Key::Item(item));
+        let Some(Body::Item(look)) = looked.as_ref().and_then(|looked| looked.value.body.as_deref()) else {
+            return Err(EngineError::Internal { reason: TOO_DEEP.to_owned() });
+        };
+        if let Err(reason) = &look.model {
+            return Err(EngineError::Geometry { reason: reason.clone() });
+        }
+        let made = self.reads_files(reading, |files| {
+            let input = Input { path: &look.file, files, overrides: &look.values, planner: &self.planner };
+            self.planner.kernel(&look.file)?.second_opinion(&input, &self.stop)
+        });
+        self.planner.end_build();
+        made
     }
 
     /// Runs a kernel over the files of a version for an answer that is not kept.

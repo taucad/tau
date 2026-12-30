@@ -27,6 +27,7 @@ use crate::saved::{Saved, build_key};
 use crate::source::{self, Parameter, ParameterOverride};
 use crate::store::{Kind, Store};
 use crate::usd::{self, Usd};
+use crate::second::SecondOpinion;
 use crate::weigh::{self, Weighing};
 
 /// Placed parts before a model is refused, so a runaway loop cannot fill the draw list.
@@ -719,6 +720,19 @@ impl Engine {
             self.planner.end_build();
             self.planner.trim(self.cache_bytes.saturating_sub(self.lock().trim()));
             weighing
+        })
+    }
+
+    /// The volumes of the parts by two kernels ([`SecondOpinion`]). Never part of a build.
+    pub fn second_opinion(&self, source: String, overrides: Vec<ParameterOverride>) -> Result<SecondOpinion, EngineError> {
+        let project = self.snapshot(&source);
+        on_deep_stack(|| {
+            let files = Recorder::new(&(Arc::new(project.files) as Arc<dyn Files>));
+            let input =
+                Input { path: &project.entry, files: &files, overrides: &overrides, planner: &self.planner };
+            let made = self.planner.kernel(&project.entry)?.second_opinion(&input, &self.stop);
+            self.planner.trim(self.cache_bytes.saturating_sub(self.lock().trim()));
+            made
         })
     }
 

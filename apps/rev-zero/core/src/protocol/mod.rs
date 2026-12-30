@@ -48,6 +48,8 @@ pub(crate) mod linkage;
 mod literals;
 mod listing;
 mod send;
+pub(crate) mod agree;
+pub use agree::Agreement;
 pub(crate) mod maker;
 pub use maker::Maker;
 #[cfg(not(kani))]

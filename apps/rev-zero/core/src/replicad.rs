@@ -21,6 +21,7 @@ use crate::materials::{self, MadeOf};
 use crate::matrix::Matrix;
 use crate::parts::DisplayMode;
 use crate::reads::Files as _;
+use crate::second::Volume;
 use crate::source::{self, Parameter};
 
 const IDENTITY: Identity = Identity { id: "replicad", version: "OpenCascade 8.0.2" };
@@ -231,6 +232,17 @@ pub(crate) fn controls(input: &Input<'_>) -> Result<Vec<Parameter>, EngineError>
 impl Replicad {
     fn run(&self, input: &Input<'_>, stop: &Stop) -> Result<(replicad::Model, Vec<String>), EngineError> {
         start(input, |program, values| self.engine.run(program, values, &|| stop.check().is_err()))
+    }
+
+    /// The volume of each part, by its exact solids.
+    pub fn volumes(&self, input: &Input<'_>, stop: &Stop) -> Result<Vec<Volume>, EngineError> {
+        let measure = |part: &replicad::Part| {
+            stop.check()?;
+            // With 1e-3 it is still 0.03% off on a lamp shade, and with 1e-7 it says the same as with this one.
+            let (volume, _) = self.engine.volume(&part.shape, 1e-5).map_err(failed)?;
+            Ok(Volume { title: title(part, "Part"), volume })
+        };
+        self.run(input, stop)?.0.parts.iter().map(measure).collect()
     }
 
     /// For all the parts together, as Tau has it.

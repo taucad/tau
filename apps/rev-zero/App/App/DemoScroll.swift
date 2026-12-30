@@ -101,6 +101,41 @@ enum DemoScroll {
         await pause(500)
     }
 
+    /// How long the app stands still when a long conversation is opened, when an answer in it is written, and when it is scrolled.
+    static func time(in app: AppModel) async {
+        for turns in [30, 100, 300] {
+            app.panel = nil
+            await pause(800)
+            let have = (app.document?.project.chat.count ?? 0) / 2
+            app.document?.note { project in
+                for turn in have..<max(turns, have) {
+                    project.chat.append(ChatEntry(role: .person, text: Array(repeating: "Which sliders are there?", count: turn % 9 + 1).joined(separator: " ")))
+                    project.chat.append(ChatEntry(role: .assistant, text: turn.isMultiple(of: 3) ? DemoWords.answer(for: "formatting-lists") : "It is a little taller now, and it stands on four feet. \(turn)"))
+                }
+            }
+            let opened = await stall { app.panel = .conversation }
+            guard let list = longest() else { return print("demo failed: no list to scroll") } // lint: allow read by CI
+            var said: Double = 0
+            for word in 0..<8 { said = max(said, await stall(300) { app.document?.note { $0.chat[$0.chat.count - 1].text += " more \(word)" } }) }
+            var scrolled: Double = 0
+            for _ in 0..<30 { scrolled = max(scrolled, await stall(30) { list.contentOffset.y -= 40 }) }
+            print("long: \(turns) turns, \(Int(list.contentSize.height)) high: opened \(Int(opened)) ms, a word \(Int(said)) ms, a step \(Int(scrolled)) ms") // lint: allow read by CI
+        }
+    }
+
+    /// The longest time in milliseconds in which nothing else got its turn, after `change`.
+    private static func stall(_ length: Int = 2_000, _ change: () -> Void) async -> Double {
+        let start = ContinuousClock.now
+        var (last, longest) = (start, Duration.zero)
+        change()
+        while last - start < .milliseconds(length) {
+            await pause(1)
+            let now = ContinuousClock.now
+            (longest, last) = (max(longest, now - last), now)
+        }
+        return longest / .milliseconds(1)
+    }
+
     /// Opens and closes a thread beside the conversation, over and over, and now and then leaves the project and comes back.
     static func change(in app: AppModel, open: () -> Void) async {
         let start = ContinuousClock.now

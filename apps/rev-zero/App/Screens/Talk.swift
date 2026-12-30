@@ -37,10 +37,6 @@ struct Talk<Now: View>: View {
                 if $1 == .idle { follow(in: list) }
             }
             .scrollDismissesKeyboard(.interactively)
-            .overlay {
-                Color.clear.allowsHitTesting(false)
-                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { ends.top = $0 }
-            }
             // The start of a long message is far away once its end has been read.
             .overlay(alignment: .top) {
                 Way(isOffered: previous != nil, alignment: .top) {
@@ -66,22 +62,25 @@ struct Talk<Now: View>: View {
     }
 
     private var lines: some View {
-        LazyVStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(parts.enumerated()), id: \.element.id) { place, part in
-                view(of: part)
-                    .ruled(part, in: column)
-                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { ends.starts[part.id] = $0 }
-                    .onDisappear { ends.starts[part.id] = nil }
-                    .padding(.top, place == 0 ? 0 : TalkPart.space(parts[place - 1], part))
-            }
-        }
+        Group { if TalkTrial.isLazy { LazyVStack(alignment: .leading, spacing: 0) { rows } } else { VStack(alignment: .leading, spacing: 0) { rows } } }
         .styled(.words)
         .surface(.talk)
         .padding(Theme.talk.margin)
         // A line of words stays short enough to read on an iPad.
         .frame(maxWidth: Theme.barWidth)
         .frame(maxWidth: .infinity)
+        .coordinateSpace(.named(TalkEnd.end))
         .id(TalkEnd.end)
+    }
+
+    private var rows: some View {
+        ForEach(Array(parts.enumerated()), id: \.element.id) { place, part in
+            view(of: part)
+                .ruled(part, in: column)
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(TalkEnd.end)).minY } action: { ends.starts[part.id] = $0 }
+                .onDisappear { ends.starts[part.id] = nil }
+                .padding(.top, place == 0 ? 0 : TalkPart.space(parts[place - 1], part))
+        }
     }
 
     private func go(to part: TalkPart.ID, in list: ScrollViewProxy, isShown: Bool = true) async {
@@ -102,12 +101,11 @@ struct Talk<Now: View>: View {
     /// The list moved, or its height did. The core says how much of that the person did, whether the end is left, and when the
     /// way to the start before is offered.
     private func turn(from before: Stand, to stand: Stand, in list: ScrollViewProxy) {
-        // All parts move alike, and in hundredths a slow finger is seen too.
-        let guide = ends.starts.keys.first { ends.before[$0] != nil }
-        let drawn = guide.map { (ends.before[$0] ?? 0) - (ends.starts[$0] ?? 0) } ?? 0
-        ends.before = ends.starts
-        let (step, went) = (Int32(clamping: Int((stand.place - before.place) * 100)), Int32(clamping: Int(drawn * 100)))
-        ends.moved = movedBy(moved: ends.moved, step: step, drawn: went)
+        // In hundredths a slow finger is seen too.
+        let isResized = before.height != stand.height || before.room != stand.room || before.top != stand.top
+        let step = isResized ? 0 : Int32(clamping: Int((stand.place - before.place) * 100))
+        ends.top = stand.place + stand.top
+        ends.moved = movedBy(moved: ends.moved, step: step, drawn: step)
         let below = Int(min(max(stand.below, -1_000_000), 1_000_000))
         let isFar = hasLeftEnd(hadLeft: isBehind, behind: UInt32(max(below, 0)))
         // For a moment nothing may be drawn that has a place. That says nothing about what is above.
@@ -122,8 +120,7 @@ struct Talk<Now: View>: View {
         #endif
         if now != previous { previous = now }
         if isFar != isBehind { isBehind = isFar }
-        let isResized = before.height != stand.height || before.room != stand.room || before.top != stand.top
-        let isUp = ends.isSent || goesUp(step: step, drawn: went, isHeld: isHeld, resized: isResized)
+        let isUp = ends.isSent || goesUp(step: step, drawn: step, isHeld: isHeld, resized: isResized)
         ends.isFollowed = followsEnd(followed: ends.isFollowed, below: Int32(below), up: isUp)
         ends.stand = stand
         follow(in: list)
@@ -223,14 +220,15 @@ private nonisolated enum TalkEnd { case end }
 private struct TalkTrial: ViewModifier {
     @Binding var position: ScrollPosition
     static let way = Demo.view?.hasPrefix("threads-resized-") == true ? Demo.view?.split(separator: "-").last.map(String.init) ?? "" : ""
+    static let isLazy = way == "old"
     static let follows = way != "old" && way != "edge"
 
     func body(content: Content) -> some View {
         switch Self.way {
         case "old": content.defaultScrollAnchor(.bottom)
-        case "placed": content.scrollPosition($position).defaultScrollAnchor(.bottom, for: .alignment)
         case "still": content.defaultScrollAnchor(.bottom, for: .initialOffset).defaultScrollAnchor(.bottom, for: .alignment)
-        default: content.scrollPosition($position)
+        case "edge": content.scrollPosition($position)
+        default: content.scrollPosition($position).defaultScrollAnchor(.bottom, for: .alignment)
         }
     }
 }
@@ -288,8 +286,6 @@ private final class Ends {
     var top: CGFloat = 0
     /// Where each part that is drawn begins.
     var starts: [TalkPart.ID: CGFloat] = [:]
-    /// And began when the list last moved.
-    var before: [TalkPart.ID: CGFloat] = [:]
     /// How far the person has moved the list since they last turned round, in hundredths of a point.
     var moved: Int32 = 0
     /// The list is held, or still on its way.

@@ -86,6 +86,7 @@ take() {
     sleep 0.5
   done
   ready=$((SECONDS - began))
+  grep '^long: ' "$log" || true
   sleep 2
   xcrun simctl io "$device" screenshot "$out/$prefix$view-$look.png" > /dev/null || return 2
   echo "$prefix$view ($look): ready after $ready s, photographed after $((SECONDS - began)) s"
@@ -471,7 +472,7 @@ if wants phone; then
   views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-pictures threads-forwarded threads-previous
   views light threads-writing threads-model
   views light threads-hop threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
-  views light threads-left threads-left-chat threads-left-open threads-resized threads-changed threads-resized-changed-old threads-resized-old threads-resized-edge threads-resized-placed threads-resized-still
+  views light threads-left threads-left-chat threads-left-open threads-resized threads-changed threads-resized-changed-old threads-timed threads-resized-timed-old
   views light questions-open questions-answered questions-opened questions-agent questions-forwarded questions-passed questions-own
   views light working-list
 fi
@@ -744,7 +745,6 @@ if wants ipad; then
   start iPad Pro
   # Only while the freeze is looked for: the views on an iPad in which it came, launched again and again.
   named=(threads-changed)
-  [[ "$share" != 4 ]] || named=(threads-resized-changed-old)
   # The freeze came on Macs that were busy.
   [[ "$share" != 3 ]] || for _ in {1..4}; do yes > /dev/null & done
   within() { perl -e 'alarm shift; exec @ARGV' "$@"; }

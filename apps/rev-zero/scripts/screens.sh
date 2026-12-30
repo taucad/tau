@@ -62,7 +62,7 @@ shape=
 
 # Fails with 2 when the simulator gave up, and with 1 when the app did.
 take() {
-  local view="$1" look="$2" log="$out/$prefix$1-$2.log" patience="${3:-240}" token="" started began=$SECONDS ready asked=0
+  local view="$1" look="$2" log="$out/$prefix$1-$2.log" patience="${3:-240}" token="" started began=$SECONDS ready
   # It times every example and an analysis first, also when a draft names it.
   # On a stalled Mac that took nine minutes.
   [[ "$view" != speed ]] || patience=2000
@@ -82,11 +82,6 @@ take() {
     # A view that is still not ready after a minute and a half may never let the app draw again. The calls say where it is.
     if { ((SECONDS - began > 90)) || grep -qE '^(page: busy|leaving: once more)' "$log" 2> /dev/null; } && [[ ! -e "$log.calls.txt" ]]; then
       sample "${started##* }" 6 -file "$log.calls.txt" > /dev/null 2>&1 || touch "$log.calls.txt"
-    fi
-    # After so long at a full processor it may go round in a circle. Then it says itself in which: `sample` takes too long.
-    if ((asked < 10 && SECONDS - began > 60)) && ps -o %cpu= -p "${started##* }" | awk '{ exit !($1 > 90) }'; then
-      kill -USR1 "${started##* }" 2> /dev/null || true
-      asked=$((asked + 1))
     fi
     sleep 0.5
   done

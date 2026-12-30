@@ -85,3 +85,14 @@ What a sealed answer keeps is the seventh (`replay_ends` and `replay_needs_mark`
 The words of a name are the eighth (`name_letters` in `literals.rs`). Proved: every letter is said once and in its order, and a space stands exactly where a mark was or a capital follows a letter with a case (six letters, each more repeats the step). Which letters are capitals is left to Rust's own tables.
 
 Whom an agent is told of is the ninth (`briefs.rs`). Proved: the coordinator, itself and all that they can start, directly or through others, and nobody else, for four roles that start each other in any way.
+
+## D429: What sessions know and say of each other is decided in the core
+
+`protocol/roster.rs` has four rules that were spread over the views' own files, and each is proved for every input it can have.
+
+- **Where a session is listed**: in exactly one place, under the one that started it, or in the main conversation when that one is gone.
+- **Who may write to whom**: never to itself, a worker only to those it started, and to one that has finished only when it may start it again.
+- **What goes on in the person's name**: only what they wrote themselves, never what was said to a model on this device, and one to five messages at once.
+- **The line about a session**: it agrees with the mark beside it. One that failed, stopped or waits for the person never reads as done.
+
+The app keeps the words for each case. The path to a session and the texts that agents read are still in Swift.

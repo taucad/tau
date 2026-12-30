@@ -29,6 +29,8 @@ pub struct StudyDesk {
     bytes: u64,
     /// Who does the sums.
     runner: Box<dyn Runner + Send>,
+    /// The same help, for flows.
+    help: Option<Arc<dyn FieldHelp>>,
 }
 
 fn open<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -46,6 +48,7 @@ impl StudyDesk {
             stop: Mutex::default(),
             bytes,
             runner: Box::new(Cpu),
+            help: None,
         }
     }
 
@@ -53,7 +56,7 @@ impl StudyDesk {
     /// node of a grid, until [`Self::clear`].
     #[uniffi::constructor]
     pub fn helped(bytes: u64, help: Arc<dyn FieldHelp>) -> Self {
-        Self { runner: Box::new(Helped::new(help)), ..Self::new(bytes) }
+        Self { runner: Box::new(Helped::new(help.clone())), help: Some(help), ..Self::new(bytes) }
     }
 
     /// Works a study out, which can take seconds, so never on the main thread. Fields are in the order of `parts`. One
@@ -76,7 +79,7 @@ impl StudyDesk {
         match study.kind {
             StudyKind::Heat => open(&self.heat).answer(&study, &model, runner, &stop),
             StudyKind::Seepage => seepage(&mut open(&self.heat), self.bytes / 2, &study, &model, runner, &stop),
-            StudyKind::Flow => open(&self.flow).answer(&study, &model, &stop),
+            StudyKind::Flow => open(&self.flow).answer(&study, &model, self.help.as_ref(), &stop),
             StudyKind::Equation => equation(&mut open(&self.heat), &study, &model, runner, &stop),
             _ => Err(StudyFault::one(format!("The app cannot work out a study of {} yet.", row.word))),
         }

@@ -3,12 +3,13 @@ import RevZeroCore
 import UIKit
 import simd
 
-/// Trials for CI to photograph. `--demo trial`, `trial-pulled`, `trial-stopped` and `trial-asked` run them.
+/// Trials for CI to photograph. `--demo trial`, `trial-pulled`, `trial-tendons`, `trial-stopped`, `trial-still` and `trial-asked` run them.
 enum DemoTrial {
     static func run(_ view: String, in app: AppModel) async throws {
         if view == "trial-asked" { return try await ask(in: app) }
         // The arm stays as somebody leaves it, and the lid of the box falls shut.
-        guard let example = Example.with(id: view == "trial-stopped" ? "keepsake-box" : "robot-arm") else { return }
+        let shown = ["trial-stopped": "keepsake-box", "trial-tendons": "elbow", "trial-still": "phone-stand"][view] ?? "robot-arm"
+        guard let example = Example.with(id: shown) else { return }
         try await app.open(example)
         await app.document?.settled()
         _ = await app.go(to: .model)
@@ -33,6 +34,16 @@ enum DemoTrial {
             // The arm comes after the finger.
             try await Task.sleep(for: .seconds(1))
             print("trial: \(desk.state.isHeld ? "a finger holds a part" : "nothing is held")") // lint: allow read by CI
+        case "trial-tendons":
+            desk.start()
+            // The muscles that hold no pull lift the forearm a little by themselves.
+            try await reaches(.resting, desk)
+            print("trial: \(canvas.bent) parts are bent") // lint: allow read by CI
+        case "trial-still":
+            // The phone stands in a hollow of its stand. It stays there, and that is said.
+            desk.start()
+            try await reaches(.resting, desk)
+            print("trial: it says that nothing falls: \(desk.hint == .nothingFalls)") // lint: allow read by CI
         case "trial-stopped":
             desk.start()
             try await reaches(.resting, desk)
@@ -99,6 +110,7 @@ enum DemoTrial {
 
     /// A phone over its stand, on the simulator's table. It falls onto the stand, and a finger lifts it off again.
     static func inRoom(_ view: String, in app: AppModel) async throws {
+        if view == "room-tried-tendons" { return try await tendonsInRoom(app) }
         try await app.create(named: "Phone stand")
         guard let document = app.document, let phone = RealThing.with(id: "phone-6-1") else { return }
         document.write(stand(depth: 90))
@@ -140,6 +152,28 @@ enum DemoTrial {
             try await Task.sleep(for: .seconds(1))
         }
         print("demo ready: \(view)") // lint: allow read by CI
+    }
+
+    /// The muscles bend with the arm on the table too, and Stop has them straight again.
+    private static func tendonsInRoom(_ app: AppModel) async throws {
+        guard let example = Example.with(id: "elbow") else { return }
+        try await app.open(example)
+        await app.document?.settled()
+        guard try await Demo.enterRoom(in: app), let document = app.document, let visit = RoomVisit.newest else { return }
+        let desk = document.trial, room = visit.room
+        try await until { room.isPlaced && !visit.needsViewer }
+        try await Task.sleep(for: .seconds(1))
+        desk.start()
+        try await reaches(.resting, desk)
+        print("room-tried: \(room.trial.bent.count) parts are bent") // lint: allow read by CI
+        desk.stop()
+        try await until { !room.trial.isOn && !room.moment.isMoving }
+        print("room-tried: after Stop none is") // lint: allow read by CI
+        desk.start()
+        try await reaches(.resting, desk)
+        // Light and shadow follow what came to rest.
+        try await Task.sleep(for: .seconds(1))
+        print("demo ready: room-tried-tendons") // lint: allow read by CI
     }
 
     /// The first trials fill what is kept anyway, such as the buffers of the picture.

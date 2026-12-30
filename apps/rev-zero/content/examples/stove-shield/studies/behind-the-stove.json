@@ -1,0 +1,37 @@
+{
+  "study": 1,
+  "name": "Behind a hot stove",
+  "kind": "heat",
+  "held": [
+    {
+      "how": "temperature",
+      "on": "Stove",
+      "amount": 300
+    },
+    {
+      "how": "radiates",
+      "on": "Stove",
+      "amount": [22, 0.9]
+    },
+    {
+      "how": "radiates",
+      "on": "Shield",
+      "amount": [22, 0.8]
+    },
+    {
+      "how": "radiates",
+      "on": "Wall",
+      "amount": [22, 0.9]
+    },
+    {
+      "how": "film",
+      "on": "Shield",
+      "amount": [22, 6]
+    },
+    {
+      "how": "film",
+      "on": "Wall",
+      "amount": [22, 6]
+    }
+  ]
+}

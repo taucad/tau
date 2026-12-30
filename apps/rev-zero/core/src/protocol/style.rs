@@ -228,6 +228,26 @@ pub fn points_at(size: TextSize) -> [u32; SETTINGS] {
     }
 }
 
+/// Narrower than this a Mac's window has text a step smaller, and from `WIDE` on a step larger. The window the app opens
+/// lies between the two.
+pub const NARROW: u32 = 1_000;
+pub const WIDE: u32 = 1_800;
+/// The largest of the seven settings that are not for people who need large text.
+pub const LARGEST_USUAL_SETTING: usize = 6;
+
+/// The setting for the text of a Mac's window, from its width in points and the setting the person has (`asked`). The
+/// system's own text styles are a third smaller on a Mac than on a phone, and do not grow, so there the app draws the sizes
+/// of `points_at`. Who asked for larger text never gets smaller text for the window's sake. A width of 0 is not known yet.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn setting_in_window(width: u32, asked: u32) -> u32 {
+    let asked = asked.min(SETTINGS as u32 - 1);
+    match width {
+        1..NARROW if asked <= USUAL_SETTING as u32 => asked.saturating_sub(1),
+        WIDE.. if asked < LARGEST_USUAL_SETTING as u32 => asked + 1,
+        _ => asked,
+    }
+}
+
 #[cfg(not(kani))]
 #[uniffi::export]
 pub fn points(size: TextSize) -> Vec<u32> {

@@ -39,9 +39,9 @@ pub struct TrialState {
 pub enum TrialEvent {
     /// "Turn on gravity".
     Try,
-    /// "Again": from the start.
+    /// "Start over": from the start.
     Again,
-    /// "Stop", or the screen is left.
+    /// "Put back", or the screen is left.
     Stop,
     /// "Keep".
     Keep,
@@ -136,6 +136,30 @@ pub fn trial_step(trial: TrialState, event: TrialEvent) -> TrialStep {
             if trial.drawing == trial.newest { to(Resting, TrialEffect::Wait { run }) } else { start(trial) }
         }
         _ => stay,
+    }
+}
+
+/// What is written over the buttons of a trial. The words are the app's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+pub enum TrialHint {
+    None,
+    /// The model is being read.
+    Reading,
+    /// Gravity is on, and a finger can pull.
+    Pull,
+    /// The same, and nothing falls by itself.
+    NothingFalls,
+}
+
+/// Whoever has pulled at something knows how it goes, and is told nothing more.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn trial_hint(stage: TrialStage, has_moved: bool, has_pulled: bool) -> TrialHint {
+    match stage {
+        TrialStage::Preparing => TrialHint::Reading,
+        TrialStage::Resting if !has_moved && !has_pulled => TrialHint::NothingFalls,
+        TrialStage::Running | TrialStage::Resting if !has_pulled => TrialHint::Pull,
+        _ => TrialHint::None,
     }
 }
 

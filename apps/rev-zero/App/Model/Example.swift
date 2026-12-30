@@ -79,6 +79,13 @@ nonisolated struct Example: Identifiable, Hashable, Sendable {
             Example("led-board", "LED board", "cpu", "Parts on one side", is: "a circuit board with lights", entry: "main.circuit.json"),
             Example("two-sided-board", "Two-sided board", "memorychip", "Parts on both sides", is: "a circuit board with parts on both sides", entry: "main.circuit.json"),
         ]),
+        Group(name: "Put to the test", detail: "Each brings a question with it, in its folder of studies.", examples: [
+            Example("heat-sink", "Heat sink", "fan", "Fins that keep a chip cool", is: "cooling fins for a computer chip", entry: "heat-sink.usda"),
+            Example("tea-mug", "Glass of tea", "cup.and.saucer", "When it has cooled enough to drink", is: "a glass mug with hot tea", entry: "tea-mug.usda"),
+            Example("stove-shield", "Stove shield", "flame", "A sheet that keeps heat from a wooden wall", is: "a heat shield behind a stove", entry: "stove-shield.usda"),
+            Example("ice-tray", "Ice tray", "snowflake", "Whether the water has frozen through", is: "a tray for ice cubes", entry: "ice-tray.usda"),
+            Example("plant-pot", "Plant pot", "drop", "Whether water seeps through as fast as it is poured", is: "a pot for a cactus", entry: "plant-pot.usda"),
+        ]),
         Group(name: "Moving parts", detail: "Take hold of a part and move it.", examples: [
             Example("robot-arm", "Robot arm", "gearshape.arrow.triangle.2.circlepath", "Four joints and a gripper", is: "a robotic arm with a gripper", entry: "robot-arm.usda"),
             Example("keepsake-box", "Keepsake box", "shippingbox", "Wood, stone and brass, with a hinged lid", is: "a small jewellery box with a hinged lid", entry: "keepsake-box.usda"),
@@ -111,6 +118,16 @@ nonisolated struct Example: Identifiable, Hashable, Sendable {
             Example("bouncing-balls", "Bouncing balls", "basketball", "Rubber, oak and steel from the same height", entry: "bouncing-balls.usda"),
             Example("ball-and-glass", "Ball at a pane", "square.split.2x1", "A spring shoots it at 12 metres a second", entry: "ball-and-glass.usda"),
             Example("note-magnet", "Magnet and a note", "note.text", "It holds almost six kilograms", entry: "note-magnet.usda"),
+        ]),
+        Group(name: "Things that bend", detail: "Real materials that give way, spring back or stay bent.", examples: [
+            Example("phone-case", "Phone case", "iphone", "Two clips hold a phone", entry: "phone-case.usda"),
+            Example("sagging-shelf", "Sagging shelf", "books.vertical", "An oak board under 6 kg", entry: "sagging-shelf.usda"),
+            Example("pressed-sponge", "Pressed sponge", "square.stack.3d.down.right", "Soft foam under a steel plate", entry: "pressed-sponge.usda"),
+            Example("table-cloth", "Tablecloth", "table.furniture", "Cotton that falls over a table", entry: "table-cloth.usda"),
+            Example("cable-clip", "Cable in a clip", "cable.connector", "It bends under its own weight", entry: "cable-clip.usda"),
+            Example("thumb-in-clay", "Thumb in clay", "hand.point.down", "The dent stays", entry: "thumb-in-clay.usda"),
+            Example("crushed-can", "Crushed can", "arrow.down.to.line", "Thin metal that folds and stays folded", entry: "crushed-can.usda"),
+            Example("bent-metal", "Bent metal", "angle", "It springs back a little, and stays bent", entry: "bent-metal.usda"),
         ]),
     ]
 

@@ -336,6 +336,10 @@ said() {
         && grep -Eq '^beside: moved: “Second candlestick” stands in front of “Candlestick”, 10 mm away\.' "$log" \
         && grep -Fxq 'beside: at the end: 3 and 2 files' "$log"
       ;;
+    room-tried-tendons)
+      grep '^room-tried: ' "$log" || true
+      grep -Eq '^room-tried: [1-9][0-9]* parts are bent$' "$log" && grep -Fxq 'room-tried: after Stop none is' "$log"
+      ;;
     # A phone falls onto its stand on the table, and a finger lifts it off.
     room-tried*)
       grep '^room-tried: ' "$log" || true
@@ -409,6 +413,8 @@ said() {
         && grep -Fxq 'trial: kept as one step: true, one undo: true' "$log" \
         && grep -Eq '^trial: 16 trials, memory flat: true' "$log"
       ;;
+    trial-still) grep -Fxq 'trial: it says that nothing falls: true' "$log" ;;
+    trial-tendons) grep -Eq '^trial: [1-9][0-9]* parts are bent' "$log" ;;
     # The assistant's own trials: a short stand falls over with the phone, a longer one holds it, and the model stays as it is.
     trial-asked)
       grep '^asked: ' "$log" || true
@@ -587,6 +593,7 @@ if wants work; then
   # The shared file, checked by the tool that comes with macOS. For the eye: a runner without it is no failure.
   cp "$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents/shared.usdz" "$out/" || failed=1
   usdchecker --arkit "$out/shared.usdz" 2>&1 | tee "$out/shared-check.txt" || true
+  views light trial-still trial-tendons
 fi
 if wants dark; then
   views dark welcome projects preview sidebar examples examples-held model composer photos models effort kernels quick command away paused offer reply talk parameters parts assembly-parts alone conversation settings settings-usage project-setup threads-usage permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
@@ -830,7 +837,7 @@ if wants room; then
   stands 'pinched with the size locked' "$((east + 10)) $((up - 20)) $south" 100
   stands 'hardly pinched' "$((east + 10)) $((up - 20)) $south" 100
   stands pinched "$((east + 10)) $((up - 20)) $south" 200
-  views light room room-bright room-entering room-left room-parameters room-parts room-house room-beside room-tried room-tried-pulled room-gliding room-glided
+  views light room room-bright room-entering room-left room-parameters room-parts room-house room-beside room-tried room-tried-pulled room-tried-tendons room-gliding room-glided
   # Stopped first: a simulator that shuts down takes the graphics away while RealityKit draws, then kills the app for
   # not answering and writes that down as a crash.
   xcrun simctl terminate "$device" "$bundle" || true

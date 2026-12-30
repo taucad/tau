@@ -12,6 +12,7 @@ use openrscad_geom::Mesh;
 use rev_zero_replicad::{self as replicad, Error, Program};
 
 use crate::engine::{EngineError, ExportFormat, Finish};
+use crate::faces;
 use crate::inspect::{self, CONTACT, Measured, MeasuredPart, Place, Surface};
 use crate::kernel::{
     Identity, Input, Kernel, KeyHasher, Part, Plan, Recipe, Region, Shape, ShapeKey, Stop, no_exact_surfaces,
@@ -20,6 +21,7 @@ use crate::kernel::{
 use crate::materials::{self, MadeOf};
 use crate::matrix::Matrix;
 use crate::parts::DisplayMode;
+use crate::protocol::FaceStray;
 use crate::reads::Files as _;
 use crate::source::{self, Parameter};
 
@@ -96,6 +98,40 @@ fn mesh(
 ) -> Result<Mesh, EngineError> {
     let mesh = engine.mesh(shapes, fineness.stray, fineness.turn, &|| stop.check().is_err()).map_err(failed)?;
     Ok(Mesh { verts: mesh.points, tris: mesh.triangles })
+}
+
+/// How far the triangles are from the exact faces they were made for, as a number that is proved.
+pub fn face_stray(mesh: &replicad::Mesh) -> FaceStray {
+    let surfaces: Vec<_> = mesh.surfaces.iter().map(exact_surface).collect();
+    faces::stray(&mesh.points, &mesh.triangles, &mesh.faces, &surfaces)
+}
+
+/// For each exact face, how far the exact skin is at most from the triangles made for it, up to its edges and with them. The mesh has
+/// to come with its edges.
+pub fn skin_stray(mesh: &replicad::Mesh) -> Vec<FaceStray> {
+    let surfaces: Vec<_> = mesh.surfaces.iter().map(exact_surface).collect();
+    let sides = mesh.sides.iter().map(|side| faces::Side { face: side.face, ends: [side.a, side.b], controls: &side.controls, tolerance: side.tolerance });
+    let (points, triangles, faces) = (&mesh.points[..], &mesh.triangles[..], &mesh.faces[..]);
+    faces::skin(&faces::Skin { points, triangles, faces, surfaces: &surfaces, sides: sides.collect() })
+}
+
+
+/// Between which two numbers the volume of the exact part lies, in cubic millimetres, or None when that is not known. The part has to
+/// be one closed solid, meshed with its edges (D521).
+pub fn exact_volume(mesh: &replicad::Mesh) -> Option<[f64; 2]> {
+    faces::volume(&mesh.points, &mesh.triangles, &mesh.faces, &skin_stray(mesh))
+}
+
+fn exact_surface(surface: &replicad::ExactSurface) -> Option<faces::find::Surface> {
+    use faces::find::Surface;
+    Some(match *surface {
+        replicad::ExactSurface::Plane { at, along } => Surface::Plane { at, along },
+        replicad::ExactSurface::Cylinder { at, along, radius } => Surface::Cylinder { at, along, radius },
+        replicad::ExactSurface::Cone { at, along, radius, growth } => Surface::Cone { at, along, radius, growth },
+        replicad::ExactSurface::Ball { at, radius } => Surface::Ball { at, radius },
+        replicad::ExactSurface::Torus { at, along, ring, tube } => Surface::Torus { at, along, ring, tube },
+        replicad::ExactSurface::Free => return None,
+    })
 }
 
 /// Names for the parts of a script that makes several, as an assembly has them. Each is told from the others, because a
@@ -294,7 +330,9 @@ impl Kernel for Replicad {
             ExportFormat::Obj => mesh.to_obj().into_bytes(),
             ExportFormat::Step => return Err(no_exact_surfaces()),
             ExportFormat::Dxf => return Err(no_flat_pattern()),
-            ExportFormat::Usdz => return Err(EngineError::Internal { reason: "USDZ is packaged from the plan".to_owned() }),
+            ExportFormat::Usdz | ExportFormat::Mjcf => {
+                return Err(EngineError::Internal { reason: "It is written from the plan".to_owned() });
+            }
         })
     }
 

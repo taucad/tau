@@ -24,6 +24,10 @@ mod flow {
 }
 #[path = "../../src/cubes.rs"]
 mod cubes;
+#[path = "../../src/heat/rules.rs"]
+mod heat_rules;
+#[path = "../../src/study/rules.rs"]
+mod study_rules;
 #[path = "../../src/electric/rules.rs"]
 mod electric;
 #[path = "../../src/field_passes.rs"]
@@ -40,10 +44,18 @@ mod materials;
 mod measure;
 #[path = "../../replicad/src/moves_rules.rs"]
 mod moves;
+#[path = "../../src/faces/around.rs"]
+mod around;
+#[path = "../../src/faces/edge.rs"]
+mod edge;
+#[path = "../../src/faces/near.rs"]
+mod near;
 #[path = "../../physics/src/rules.rs"]
 mod physics_rules;
 #[path = "../../src/protocol/mod.rs"]
 mod protocol;
+#[path = "../../src/usd/skin.rs"]
+mod skin;
 #[path = "../../examples/physics/verdict.rs"]
 mod verdict;
 #[path = "../../src/reuse.rs"]
@@ -81,6 +93,7 @@ mod cubes_proofs;
 mod design;
 mod dictate;
 mod electric_proofs;
+mod faces;
 mod field_passes_proofs;
 mod field_run;
 mod flow_places_proofs;
@@ -89,6 +102,7 @@ mod gather;
 mod github;
 mod glide;
 mod glow;
+mod heat;
 mod install;
 mod kernel;
 mod landings;
@@ -135,6 +149,7 @@ mod sessions;
 mod shade;
 mod sharpness;
 mod sign_in;
+mod skin_proofs;
 mod slideshow;
 mod softs;
 mod solids_proofs;
@@ -143,6 +158,7 @@ mod spin;
 mod storage;
 mod strength;
 mod study;
+mod study_places;
 mod style;
 mod table;
 mod talk;

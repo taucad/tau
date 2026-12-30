@@ -77,3 +77,11 @@ fn a_change_is_offered_only_where_github_takes_it() {
     assert!((offer == RepositoryOffer::Change) == (access == RepositoryAccess::Write && !is_archived && !is_disabled));
     assert!((offer == RepositoryOffer::Nothing) == (access == RepositoryAccess::Unknown || is_disabled));
 }
+
+/// Only a whole answer is read, and one of unknown size never fills the memory.
+#[kani::proof]
+fn only_a_whole_answer_is_read() {
+    let (status, size): (Option<i64>, Option<i64>) = kani::any();
+    assert!((github_answer(status) == GitHubAnswer::Whole) == (status == Some(200)));
+    assert!(packed_version_fits(size) == matches!(size, Some(0..=67_108_864)));
+}

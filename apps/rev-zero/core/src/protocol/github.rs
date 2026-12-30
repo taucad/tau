@@ -119,3 +119,32 @@ pub fn repository_offer(access: RepositoryAccess, is_archived: bool, is_disabled
         RepositoryAccess::Read | RepositoryAccess::Write => RepositoryOffer::Look,
     }
 }
+
+/// What an answer of GitHub is worth.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+pub enum GitHubAnswer {
+    /// Its content can be read.
+    Whole,
+    /// It is not there, or nobody may say that it is.
+    Missing,
+    Busy,
+    Unreachable,
+}
+
+/// `status` is `None` when what answered was no web server.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn github_answer(status: Option<i64>) -> GitHubAnswer {
+    match status {
+        Some(200) => GitHubAnswer::Whole,
+        Some(401 | 404) => GitHubAnswer::Missing,
+        Some(403 | 429) => GitHubAnswer::Busy,
+        _ => GitHubAnswer::Unreachable,
+    }
+}
+
+/// Whether a packed version is small enough to be read into memory: no more than 64 MB.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn packed_version_fits(size: Option<i64>) -> bool {
+    size.is_some_and(|size| (0..=64 << 20).contains(&size))
+}

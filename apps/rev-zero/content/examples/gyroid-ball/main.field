@@ -6,6 +6,7 @@ cell = 15; // [10:1:30]
 // Thickness of the wall
 wall = 1.6; // [1:0.1:4]
 /* [Hidden] */
+material = "resin";
 radius = size / 2;
 step = max(size / 90, min(cell / 16, wall * 0.7));
 bounds = [[-radius, -radius, 0], [radius, radius, size]];

@@ -17,6 +17,7 @@
       "Assembly",
       "ShapeCases",
       "Air",
+      "Moves",
       "Reach",
       "Wall",
       "Reads",
@@ -27,8 +28,7 @@
       "Waves",
       "Fields",
       "Steps",
-      "Promises",
-      "Moves"
+      "Promises"
     ],
     "axioms": ["propext", "Quot.sound", "Classical.choice"],
     "oracle": "PromisesOracle.lean"

@@ -108,7 +108,7 @@ enum AgentTool: String, CaseIterable {
         case .tryModel: Self.trySummary
         case .history: "The steps of the open model and its ideas. An idea is a copy under a name of its own, in which you change what you like while the model it was started from stays as it is. Start one for each when the person wants several versions to compare or wants to try something, and otherwise change the model itself. What you do next lands in the idea you are in, which is also what the person sees, so say in your answer which one that is. Use an idea or put one away only when the person chose. `list` says what there is and changes nothing. To take back the last change, list the steps and go back to the one before it."
         case .undo: "Take back the last change to the model that you made yourself. It is refused when somebody has changed the same since."
-        case .show: "Take the person to a view: the model, its parameters, its parts, the conversation, the room (augmented reality), the list of their projects, the app's settings, the settings of the open project or its reports."
+        case .show: "Take the person to a view: the model, its parameters, its parts, the conversation, the room (augmented reality), the list of their projects, the app's settings, the settings of the open project, its reports, or compare: the main model and every open idea side by side, where the person can keep one."
         case .setAppearance: "Make the app light, dark, or follow the phone."
         case .setChoices: "Change how the app works, only when the person asks for it: the kernel new models are made with, what models are designed for (in the open project, or in every new one when none is open), the model that answers from their next request on and how hard it thinks (in the open project, or in every project when none is open), and whether the viewer draws lines on the model's edges and a grid under it."
         case .setInstructions: "Write down what the person wants you to keep in mind from now on, only when they ask you to remember something or to always do it. It replaces the instructions for that place, which you have been given if there are any, so repeat what should stay. An empty text clears them."
@@ -217,7 +217,7 @@ enum AgentTool: String, CaseIterable {
         case .setChoices:
             return object([
                 "kernel": ["type": "string", "enum": .array(Kernel.allCases.map { .string($0.rawValue) })],
-                "design": ["type": "string", "enum": .array(DesignGoal.allCases.map { .string($0.rawValue) }), "description": "What models are designed for: like the real product, for a 3D printer, or cut and bent from sheet metal."],
+                "design": ["type": "string", "enum": .array(DesignGoal.allCases.map { .string($0.rawValue) }), "description": "What models are designed for: like the real product, for a 3D printer that lays plastic, for one that hardens resin, cut and bent from sheet metal, or cut from a block by a CNC machine."],
                 "model": ["type": "string", "description": "The model's name, such as GPT-6.2 Sol, or Auto, which picks a model for each request."],
                 "effort": ["type": "string", "enum": .array(Effort.allCases.map { .string($0.rawValue) })],
                 "lines": ["type": "boolean", "description": "Lines on the edges of the model."],
@@ -298,6 +298,38 @@ enum AgentTool: String, CaseIterable {
     }
 
     var definition: JSONValue { ["name": .string(rawValue), "description": .string(summary), "input_schema": input] }
+}
+
+/// What is said to an agent that may make no versions beside the model (D267).
+nonisolated let variantsAreOff = "Variants are off here, so make no version beside the model. When the person asks for several versions, say that they can turn on Variants in the settings of the project."
+
+extension AgentTool {
+    /// Whether it only looks at a model, so that it can look at somebody else's.
+    var isLook: Bool { self == .readModel || self == .measureModel || self == .lookAtModel }
+
+    /// As it is sent where the person has variants on or off. One that starts threads can look at the variants they make,
+    /// also at those from before they were turned off.
+    func definition(variants: Bool, among: Bool = false) -> JSONValue {
+        if self == .history, !variants { return withoutVariants }
+        guard among, isLook, case .object(var whole) = definition, case .object(var schema)? = whole["input_schema"], case .object(var properties)? = schema["properties"] else { return definition }
+        properties["variant"] = ["type": "integer", "description": "The number of a thread with a variant of its own, to see that one. Leave out for the model you work on."]
+        schema["properties"] = .object(properties)
+        whole["input_schema"] = .object(schema)
+        return .object(whole)
+    }
+
+    /// The history of a model, whose ideas can be used and left, but none can be started.
+    private var withoutVariants: JSONValue {
+        guard case .object(var whole) = definition, case .object(var schema)? = whole["input_schema"], case .object(var properties)? = schema["properties"], case .object(var deed)? = properties["do"] else { return definition }
+        deed["enum"] = .array(HistoryDeed.allCases.filter { $0 != .startIdea }.map { .string($0.rawValue) })
+        properties["do"] = .object(deed)
+        properties["name"] = nil
+        properties["step"] = ["type": "integer", "description": "The number of a step in the list. Needed for go_back."]
+        schema["properties"] = .object(properties)
+        whole["input_schema"] = .object(schema)
+        whole["description"] = .string("The steps of the open model and its ideas. An idea is a copy under a name of its own, beside the model it was started from. \(variantsAreOff) What you do lands in the idea you are in, which is also what the person sees, so say in your answer which one that is. Use an idea or put one away only when the person chose. `list` says what there is and changes nothing. To take back the last change, list the steps and go back to the one before it.")
+        return .object(whole)
+    }
 }
 
 nonisolated extension AgentTool {
@@ -383,7 +415,9 @@ extension AppModel {
             // The screen is the person's own while they are elsewhere.
             guard session === agent else { return .failure("The person is in another part of the app, so nothing was shown. Go on without it.") }
             guard destination != .room || RoomCamera.isSupported else { return .failure("This \(ThisDevice.name) cannot show a model in the room. An iPhone or an iPad can.") }
-            guard await go(to: destination) else { return .failure("Open or create a project first.") }
+            guard await go(to: destination) else {
+                return .failure(destination == .compare && document != nil ? "There is nothing to compare: no idea is open beside the main model." : "Open or create a project first.")
+            }
             if destination == .model, let document {
                 await document.settled()
                 let part = input["part"]?.string ?? ""
@@ -570,7 +604,7 @@ extension AppModel {
         guard let page = await document.page(in: work.view.isEmpty ? document.view : work.view) else { return nil }
         work.moves(to: page.view)
         // One that was stopped has nothing to change any more.
-        if let author = work.author, author.number != 0, !work.isStopped { document.seat(author.number, named: author.name, in: page.view) }
+        if let author = work.author, author.number != 0, !work.isStopped { document.seat(author.number, named: author.name, in: work.isOnlyReading ? nil : page.view) }
         return page
     }
 
@@ -647,7 +681,16 @@ extension AppModel {
         return await report(on: page, work: &work, withSource: true)
     }
 
-    private func goThroughHistory(_ input: JSONValue, in document: ModelDocument, _ now: ModelPage.Reading, work: inout TurnWork) async -> ToolResult {
+    /// Take an idea in for an agent that chose it, as the tool for the history does.
+    func use(_ idea: SceneViewed, in document: ModelDocument, work: inout TurnWork) async -> ToolResult {
+        guard let page = await page(for: &work, of: document) else { return .failure("The project was closed.") }
+        return await goThroughHistory(["do": .string(HistoryDeed.useIdea.rawValue)], on: idea, in: document, await page.read(), work: &work)
+    }
+
+    /// - Parameter chosen: The idea that is meant, where it is known by more than its name.
+    private func goThroughHistory(
+        _ input: JSONValue, on chosen: SceneViewed? = nil, in document: ModelDocument, _ now: ModelPage.Reading, work: inout TurnWork
+    ) async -> ToolResult {
         guard let deed = input["do"]?.string.flatMap(HistoryDeed.init(rawValue:)) else { return .failure("Say what to do.") }
         let here = now.view
         let past = await document.past(of: here)
@@ -679,7 +722,7 @@ extension AppModel {
             guard let place = Int(exactly: step), steps.indices.contains(place - 1) else { return .failure("There is no step \(writtenNumber(number: step)).\n\(list())") }
             version = steps[place - 1].version
         }
-        var idea: SceneViewed?
+        var idea = chosen
         if let name = input["idea"]?.string, !name.isEmpty {
             // Two can have one name when the person gave it twice. The one that is still open is meant.
             let named = past.views.filter { title($0).localizedCaseInsensitiveCompare(name) == .orderedSame }
@@ -723,6 +766,8 @@ extension AppModel {
             answer = await page.ask(work.author.map { .takeBack(version, at: seen, by: $0) } ?? .restore(version), while: isWanted)
             done = "The model is what it was at that step.\(undoes(answer))"
         case .startIdea:
+            // It may have been turned off since the request was sent.
+            guard makesVariants(in: document) else { return .failure(variantsAreOff) }
             guard let name = input["name"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return .failure("Give it a name.") }
             guard !past.views.contains(where: { title($0).localizedCaseInsensitiveCompare(name) == .orderedSame }) else {
                 return .failure("There is a “\(name)” already. Take another name, or go to that one.")
@@ -989,7 +1034,7 @@ extension AppModel {
         var result = ToolResult(text: now.summary(isWhole ? .source : .values), failed: now.failure != nil)
         guard !result.failed, !now.isEmpty else { return result }
         do {
-            let found = try await page.measure(now, expected: work.expected(at: now.revision)).report(for: now.project.design ?? usualDesign)
+            let found = try await page.measure(now, expected: work.expected(at: now.revision), for: now.project.design ?? usualDesign).report
             result.text += "\n" + found
             result.measured = Measured(text: found, before: now.stamp, after: now.stamp)
             if (now.build?.milliseconds ?? 0) >= Self.slowBuild {

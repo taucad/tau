@@ -11,6 +11,7 @@ use openusd_schemas::SchemaError;
 use openusd_schemas::shade::MaterialBindingAPI;
 
 use crate::engine::{Finish, Texture};
+use crate::materials::shown;
 use crate::reads::{Files, Recorder};
 
 /// Where a kind of surface keeps what the viewer draws.
@@ -143,7 +144,7 @@ pub(super) fn of(prim: &Prim, files: &Recorder) -> Result<Look, SchemaError> {
 
 /// USD states colours as light; the viewer and OpenSCAD state them as a screen does.
 fn encoded(color: Vec3f, alpha: f32) -> [f32; 4] {
-    let [r, g, b] = <[f32; 3]>::from(color).map(|c| c.max(0.0).powf(1.0 / 2.2));
+    let [r, g, b] = shown(color.into());
     [r, g, b, alpha]
 }
 

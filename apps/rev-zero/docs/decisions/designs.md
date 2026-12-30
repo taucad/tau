@@ -60,3 +60,39 @@ The rules for 3D printing ask for undersides of 45 degrees or steeper and a flat
 At most five are named, the largest first, with where they are. They are for the assistant, which is told to correct them. They do not hold its answer back and the person does not see them, because somebody may want supports, and because a model that is shown put together is not printed as it stands. Each body is judged as it stands.
 
 The two limits are in `design.rs`. Proofs hold that making an underside narrower, holding it on a second side or giving a body a larger foot never brings a new complaint. Walls that are too thin are not measured yet.
+
+## D292: Models can also be designed for resin printing and for CNC machining
+
+The owner asked for both. They ask for the opposite of what the other designs do, so each has rules of its own, beside the three of D257:
+
+| Design         | What it means                                                                              | Kernel while it is on Auto                        |
+| -------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------- |
+| Resin printing | Fine detail, thin even walls, holes for the resin to run out, one side for supports        | The assistant or the small model picks, as before |
+| CNC machining  | Cut from a block, plate or bar, where a cutter reaches, with its radius in upright corners | Replicad, because a shop works from a STEP file   |
+
+"3D printing" keeps its name and stands for melted plastic, which is what most people have at home. Its rules about undersides do not count for resin, where supports are usual and bevels only cost detail.
+
+Each check of a model now also names what its design cannot be made with, as D291 does for printing:
+
+- **Resin:** hollows that nothing leads into. Liquid stays in them and breaks the print later.
+- **CNC:** the same hollows, places of 30 mm² or more that no straight cutter reaches, and sharp inside corners of 3 mm or longer. A place is reached when the way out of the model is free straight up from the face or along it, in the direction of an axis, of a hole or of a bent face. A corner is good when a cutter that does not stand along it gets there. So the corners of a pocket have to be round, and a step or an open slot may be sharp.
+
+The parts of an exact model are judged one by one, because each is made by itself. Parts whose name ends in screw, nut, bearing or the like are bought and left out. How far a cutter has to reach, how thin a wall is and how a part is held are not measured; the rules speak of them. A turned groove is named although a lathe can cut it, and the text says so.
+
+The check found real mistakes in the first versions of both new examples: a screw's seat with a roof over it in the bike stem, and craters of the keycap that were closed.
+
+A project from a newer app may have a design that this app does not know. It then counts as realistic, and the project opens.
+
+## D293: A design says how much material a part takes
+
+What a part weighs depends on how it is made: a print is mostly air, and a milled part leaves most of its block on the floor. `material_needed` in `design.rs` answers with two volumes, what the finished part holds and what has to be there to make it. The weight is worked out from the first, with the density of the part's material, by the part of the core that knows materials.
+
+| Design         | In the part                                      | To be there                                 |
+| -------------- | ------------------------------------------------ | ------------------------------------------- |
+| Realistic      | Its volume                                       | The same                                    |
+| 3D printing    | Walls of 1.2 mm on every surface, and 15% inside | The same                                    |
+| Resin printing | Its volume                                       | A fifth more, for supports                  |
+| Sheet metal    | Its volume                                       | The box around the flat pattern             |
+| CNC machining  | Its volume                                       | The box around it, 3 mm larger on each side |
+
+These are estimates. A slicer counts brims, purges and its own supports, and a shop buys the next size of bar. Walls and infill are arguments, so that they can become settings. Proofs hold that a part never holds more than its shape or more than was bought for it, and that more wall or more infill never makes a print lighter.

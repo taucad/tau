@@ -211,8 +211,8 @@ struct ModelCheck {
 }
 
 extension Inspection {
-    /// Lines for the assistant, worst first. What a printer would have trouble with is only for a model made for one.
-    func report(for design: DesignGoal) -> String {
+    /// Lines for the assistant, worst first.
+    var report: String {
         let lines = findings.map { finding in
             switch finding.weight {
             case .broken: "BROKEN: \(finding.text)"
@@ -220,8 +220,7 @@ extension Inspection {
             case .sound: "Note: \(finding.text)"
             }
         }
-        let prints = design == .printing ? printing.map { "CHECK THIS: \($0)" } : []
-        return ([summary] + lines + prints).filter { !$0.isEmpty }.joined(separator: "\n")
+        return ([summary] + lines + making.map { "CHECK THIS: \($0)" }).filter { !$0.isEmpty }.joined(separator: "\n")
     }
 }
 
@@ -247,7 +246,7 @@ extension AppModel {
         }
         let measured: Inspection
         do {
-            measured = try await page.measure(now, expected: work.expected(at: now.revision))
+            measured = try await page.measure(now, expected: work.expected(at: now.revision), for: now.project.design ?? usualDesign)
         } catch {
             return ModelCheck(verdict: .broken, text: "It could not be measured. \(message(for: error))", plain: "The shape could not be checked.")
         }

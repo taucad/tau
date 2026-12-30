@@ -235,6 +235,7 @@ impl Kernel for OpenRscad {
             triangles += mesh.tris.len();
             measured.parts.push(MeasuredPart {
                 own: None,
+                tris: None,
                 place: places.at(piece.span),
                 points: mesh.verts.iter().map(|v| piece.transform.apply(*v)).collect(),
             });

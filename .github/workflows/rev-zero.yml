@@ -195,7 +195,7 @@ jobs:
       # The same for charge, current, magnets and circuits.
       - name: Compare electricity with known answers
         working-directory: apps/rev-zero/core
-        run: cargo run --locked --release --example electric
+        run: cargo run --locked --release --example electric && cargo run --locked --release --example electric_studies
       - name: Refuse the broken ones
         working-directory: apps/rev-zero/core
         run: cargo run --release --example features -- --refused ../content/features/refused.jsonl
@@ -209,6 +209,7 @@ jobs:
         run: |
           cargo run --locked --release -p rev-zero-analysis --example holds
           cargo run --locked --release --example strength
+          cargo run --locked --release --example strength_studies
       # Each has to be as large and as heavy as its source says.
       - name: Measure the real things
         working-directory: apps/rev-zero/core

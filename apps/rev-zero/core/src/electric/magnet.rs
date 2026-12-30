@@ -36,6 +36,8 @@ pub struct Magnets {
     strength: Vec<[f64; 3]>,
     wound: Vec<[f64; 3]>,
     pub steps: u32,
+    /// What is left of the load that the last solve does not account for, as a share of it.
+    pub residual: f64,
     /// How often iron was asked again how well it passes the field on.
     pub rounds: u32,
 }
@@ -142,7 +144,7 @@ impl Magnets {
                 (apart / field.iter().map(|b| dot(*b, *b)).sum::<f64>().max(f64::MIN_POSITIVE)).sqrt()
             });
             if !bends || far <= 1e-3 {
-                return Ok(Self { space, field, strength, wound, steps, rounds: round });
+                return Ok(Self { space, field, strength, wound, steps, residual: answer.residual, rounds: round });
             }
             for (p, kind) in kinds.iter().enumerate() {
                 if let Kind::Iron { saturation: Some(_), .. } = kind {

@@ -6,9 +6,12 @@
 //! [`keep`] finds what has to be solved for it and what is there already.
 
 mod desk;
+mod electric;
 mod equation;
 mod flow;
 mod heat;
+mod solid;
+mod strength;
 mod json;
 mod keep;
 mod law;
@@ -25,8 +28,10 @@ mod words;
 use std::fmt;
 
 pub use desk::*;
+pub use electric::*;
 pub use flow::StudyFlow;
 pub use heat::*;
+pub use strength::*;
 pub use json::{study_from_json, study_schema, study_to_json};
 pub use keep::*;
 pub use law::*;

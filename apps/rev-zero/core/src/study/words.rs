@@ -83,6 +83,8 @@ pub enum StudyCause {
     Warmth,
     Amperes,
     Stream,
+    /// Which way a magnet's north looks.
+    Magnet,
     /// What an equation of one's own gets here.
     Source,
 }
@@ -136,6 +138,12 @@ pub(crate) const CAUSES: &[Row<StudyCause>] = &[
     row(StudyCause::Warmth, "warmth", &["W"], "heat that goes in here; on a part by its name, or on all of it, it is made inside"),
     row(StudyCause::Amperes, "current", &["A"], "current that goes in here"),
     towards(StudyCause::Stream, "stream", &["m/s", "m/s", "m/s"], "fluid that comes in here, or at the part from far away"),
+    towards(
+        StudyCause::Magnet,
+        "magnet",
+        &["×", "×", "×"],
+        "the way that the north of this magnet looks, on a part by its name; how strong it is comes from its material",
+    ),
     row(StudyCause::Source, "source", &["×"], "how much of what your equation moves goes in here"),
 ];
 
@@ -273,8 +281,12 @@ pub(crate) const MEASURES: &[Measure] = &[
     measure("fastest", StudyUnit::MetrePerSecond, "the highest speed of the fluid"),
     measure("capacity", StudyUnit::Picofarad, "the charge it holds for each volt"),
     measure("field", StudyUnit::VoltPerMillimetre, "the strongest electric field"),
+    measure("sparks_at", StudyUnit::Times, "at how many times these volts a spark goes through"),
     measure("resistance", StudyUnit::Ohm, "its resistance"),
     measure("loss", StudyUnit::Watt, "the heat that the current makes"),
+    measure("drop", StudyUnit::Volt, "the volts that the current costs on its way"),
+    measure("density", StudyUnit::AmperePerSquareMillimetre, "the most current for its area at any place"),
+    measure("pull", StudyUnit::Newton, "how hard the magnet is pulled that the first load names"),
     measure("flux", StudyUnit::Tesla, "the strongest magnetic field"),
     measure("warp", StudyUnit::Millimetre, "how far it bends when it cools"),
     measure("tips_at", StudyUnit::Degree, "the slope at which it falls over"),
@@ -283,6 +295,10 @@ pub(crate) const MEASURES: &[Measure] = &[
 ];
 
 const SOLID: &[StudyHold] = &[StudyHold::Fixed, StudyHold::Slides];
+/// What a study of strength knows besides: how warm the part is, as in one of heat.
+const SOLID_OR_WARM: &[StudyHold] =
+    &[StudyHold::Fixed, StudyHold::Slides, StudyHold::Temperature, StudyHold::Film, StudyHold::Radiates, StudyHold::Starts];
+const PULLS_OR_WARMTH: &[StudyCause] = &[StudyCause::Push, StudyCause::Pressure, StudyCause::Twist, StudyCause::Gravity, StudyCause::Spin, StudyCause::Warmth];
 const PULLS: &[StudyCause] = &[StudyCause::Push, StudyCause::Pressure, StudyCause::Twist, StudyCause::Gravity, StudyCause::Spin];
 
 const fn kind(
@@ -305,15 +321,15 @@ const fn ready(mut row: KindRow) -> KindRow {
 
 /// In the order a person should see them.
 pub(crate) const KINDS: &[KindRow] = &[
-    kind(
+    ready(kind(
         StudyKind::Strength,
         "strength",
         true,
-        SOLID,
-        PULLS,
-        &["safety", "bend", "stress", "mass"],
-        "how far it bends, how hard it is stressed, and whether it holds",
-    ),
+        SOLID_OR_WARM,
+        PULLS_OR_WARMTH,
+        &["safety", "bend", "stress", "mass", "hottest", "coldest"],
+        "how far it bends, how hard it is stressed, and whether it holds, also when parts of it are warmer than others",
+    )),
     kind(StudyKind::Buckling, "buckling", false, SOLID, PULLS, &["buckles"], "when a slender part gives way sideways"),
     kind(StudyKind::Tones, "tones", false, SOLID, &[], &["lowest_tone"], "the tones it rings at"),
     kind(StudyKind::Sound, "sound", false, &[StudyHold::Open], &[], &["lowest_tone"], "the tones of the air inside it"),
@@ -344,25 +360,33 @@ pub(crate) const KINDS: &[KindRow] = &[
         &["pressure_loss"],
         "water that seeps through sand, foam or a filter",
     )),
-    kind(
+    ready(kind(
         StudyKind::Charge,
         "charge",
         true,
         &[StudyHold::Voltage],
         &[],
-        &["capacity", "field"],
-        "charge and voltage between conductors",
-    ),
-    kind(
+        &["capacity", "field", "sparks_at"],
+        "charge and voltage between conductors; “voltage” is on a whole part, by its name",
+    )),
+    ready(kind(
         StudyKind::Current,
         "current",
         true,
         &[StudyHold::Voltage],
         &[StudyCause::Amperes],
-        &["resistance", "loss"],
-        "current through a solid, and what is lost of it",
-    ),
-    kind(StudyKind::Magnetism, "magnetism", false, &[], &[], &["flux"], "magnets and coils at rest"),
+        &["resistance", "loss", "drop", "density"],
+        "current through a solid, and what is lost of it; keep the place where it leaves at 0 V",
+    )),
+    ready(kind(
+        StudyKind::Magnetism,
+        "magnetism",
+        false,
+        &[],
+        &[StudyCause::Magnet],
+        &["pull", "flux"],
+        "magnets, and the steel round them, at rest; a load “magnet” for each magnet",
+    )),
     kind(
         StudyKind::Lightest,
         "lightest",

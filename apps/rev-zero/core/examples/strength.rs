@@ -82,7 +82,7 @@ fn part(mesh: Mesh, stuff: Stuff, holds: &[Hold], loads: Vec<Pull>) -> Loaded {
     for (how, face) in holds {
         on(&mesh, face).0.into_iter().for_each(|t| held[t as usize] = *how);
     }
-    Loaded { mesh, stuff, held, loads }
+    Loaded { mesh, stuff, held, loads, heated: None }
 }
 
 fn work(stop: &Stop, good: f64) -> Work<'_> {
@@ -105,7 +105,7 @@ fn hardest(strength: &Strength) -> Result<&Hardest, Refusal> {
 }
 
 fn stuff(id: &str) -> Result<Stuff, Refusal> {
-    material(id).and_then(Stuff::new).ok_or(Refusal::Unusable("a material"))
+    material(id).and_then(|m| Stuff::new(m, UP, [1.0, 0.0, 0.0])).ok_or(Refusal::Unusable("a material"))
 }
 
 /// F2 and F1: a wall hook, taken as a bar of 60 x 8 x 8 mm held at the wall. It starts to stay bent when the stress at
@@ -141,7 +141,7 @@ fn hook(table: &mut Table) -> Result<(), Refusal> {
 fn snaps(table: &mut Table) -> Result<(), Refusal> {
     let size = [0.054, 0.015, 0.008];
     let mesh = block(size, 27);
-    let stuff = Stuff { young: 0.5e9, poisson: 0.35, density: 1300.0, yields: None, breaks: Some(1.5e6), across: None, trials: vec![] };
+    let stuff = Stuff { young: 0.5e9, poisson: 0.35, density: 1300.0, grows: None, yields: None, breaks: Some(1.5e6), across: None, trials: vec![] };
     let load = push(&mesh, [0.0, 0.0, -1.0], |p| p[2] > size[2] - 1e-9 && p[0] < 0.004 + 1e-9);
     // Its end cannot move down but can turn, and the push is 4 mm wide to each side of the middle.
     let known = 1.5e6 * size[1] * size[2].powi(2) / 6.0 / (size[0] - 0.002);
@@ -193,10 +193,10 @@ fn shelf(table: &mut Table) -> Result<(), Refusal> {
 
 /// F5: how often a load can be put on and taken off, for a print of PLA (Azadi and Dadashi, 2022) and by hand.
 fn clip(table: &mut Table) -> Result<(), Refusal> {
-    let ([hard, few], [mild, many]) = ([10e6, 5e4], [5e6, 1.5e6]);
-    let stuff = Stuff { young: 2.3e9, poisson: 0.35, density: 1240.0, yields: Some(51e6), breaks: None, across: None, trials: vec![[hard, few], [mild, many]] };
+    let stuff = stuff("pla")?;
+    let [[hard, few], [mild, many]] = [stuff.trials[0], stuff.trials[1]];
     // 12 MPa swings by 6 round 6, which counts as 6 / (1 - 6 / strength).
-    let swing = 6e6 / (1.0 - 6e6 / 51e6);
+    let swing = 6e6 / (1.0 - 6e6 / stuff.breaks.or(stuff.yields).ok_or(Refusal::Empty)?);
     let slope = (many / few).log10() / (hard / mild).log10();
     let known = few * (hard / swing).powf(slope);
     let Lasts::About(times) = stuff.lasts(12e6) else { return Err(Refusal::Empty) };
@@ -214,7 +214,7 @@ fn printed(table: &mut Table) -> Result<(), Refusal> {
         let mesh = block(size, 10);
         let load = push(&mesh, [100.0, 0.0, 0.0], |p| p[0] > size[0] - 1e-9);
         let across = Some(Across { made, axis, young: Some(across), breaks: Some(parts) });
-        let stuff = Stuff { young: along, poisson: 0.35, density: 1240.0, yields: None, breaks: Some(breaks), across, trials: vec![] };
+        let stuff = Stuff { young: along, poisson: 0.35, density: 1240.0, grows: None, yields: None, breaks: Some(breaks), across, trials: vec![] };
         // It can grow thinner, so that nothing disturbs the pull.
         let held: [Hold; 3] = [([true, false, false], &|p| p[0] < 1e-9), ([false, true, false], &|p| p[1] < 1e-9), ([false, false, true], &|p| p[2] < 1e-9)];
         part(mesh, stuff, &held, vec![load])

@@ -37,7 +37,7 @@ fn sagged(across: u32, sag: f32) -> (StudySurface, StudyOutcome) {
     let bend = field("bend", StudyUnit::Millimetre, bytes(points().map(|(x, _)| sag * share(x))), Some(down));
     let stress = field("stress", StudyUnit::Megapascal, bytes(points().map(|(_, y)| y)), None);
     let check = StudyCheck { imbalance: 0.0, residual: 0.0, off: None, steps: 0 };
-    let outcome = StudyOutcome { study: 0, findings: Vec::new(), longest: 1.0, fields: vec![bend, stress], check, assumed: Vec::new() };
+    let outcome = StudyOutcome { study: 0, findings: Vec::new(), longest: 1.0, fields: vec![bend, stress], check, found: Vec::new(), assumed: Vec::new() };
     // The face is the half of the plate with the smaller x. Its points come after the 3 of the other part.
     let half = (0..across * across).filter(|i| i % across <= across / 2).map(|i| i + 3).collect();
     let places = vec![StudyNamedPoints { name: "shelf".to_owned(), points: half }];

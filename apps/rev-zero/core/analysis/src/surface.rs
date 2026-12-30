@@ -222,6 +222,32 @@ fn at_bit(ways: &Ways, part: &Part, problem: &Problem, answer: &Answer, bits: &[
     if seen.len() < 4 {
         return None;
     }
+    // As warm as it is here, all of it would grow alike, which takes no stress: that comes off first. The rest of the growth
+    // pushes at the inside and at the surface as if it were a load, and is no stress either in the end.
+    let warm = match &part.warm {
+        None => None,
+        Some(warm) => {
+            let terms = |at: [f64; 3]| [1.0, at[0], at[1], at[2], at[0] * at[0], at[1] * at[1], at[2] * at[2], at[1] * at[2], at[2] * at[0], at[0] * at[1]];
+            let here = (warm.above)(bit.at);
+            let (mut square, mut known) = (vec![0.0; 100], vec![0.0; 10]);
+            for (at, weight, _) in &seen {
+                let terms = terms(*at);
+                let more = (warm.above)(std::array::from_fn(|x| bit.at[x] + scale * at[x])) - here;
+                for i in 0..10 {
+                    known[i] += weight * terms[i] * more;
+                    (0..10).for_each(|j| square[i * 10 + j] += weight * terms[i] * terms[j]);
+                }
+            }
+            let shares = settle(square, known, 1e-9)?;
+            let [x, y, z, yz, zx, xy] = warm.growth.map(|g| g * here * scale);
+            let grows = [[x, xy / 2.0, zx / 2.0], [xy / 2.0, y, yz / 2.0], [zx / 2.0, yz / 2.0, z]];
+            for (at, _, moved) in &mut seen {
+                moved.iter_mut().zip(grows).for_each(|(m, g)| *m -= dot(g, *at));
+            }
+            Some((cube::times(&ways.stiffness, &warm.growth), shares, terms))
+        }
+    };
+
     let first = seen[0].2;
 
     // One way that balances what pulls at the inside; the others come on top of it.
@@ -232,6 +258,18 @@ fn at_bit(ways: &Ways, part: &Part, problem: &Problem, answer: &Answer, bits: &[
         right[axis * 4] = -body[axis];
         for x in 0..3 {
             right[axis * 4 + 1 + x] = -part.body.grows[axis][x] * scale;
+        }
+    }
+    if let Some((push, shares, _)) = &warm {
+        // How fast it gets warmer, there and for each axis further on.
+        let slopes = [
+            [shares[1], shares[2], shares[3]],
+            [2.0 * shares[4], shares[9], shares[8]],
+            [shares[9], 2.0 * shares[5], shares[7]],
+            [shares[8], shares[7], 2.0 * shares[6]],
+        ];
+        for (m, slope) in slopes.into_iter().enumerate() {
+            pulls(push, slope).into_iter().enumerate().for_each(|(axis, p)| right[axis * 4 + m] += p / scale);
         }
     }
     if right.iter().any(|v| *v != 0.0) {
@@ -266,6 +304,9 @@ fn at_bit(ways: &Ways, part: &Part, problem: &Problem, answer: &Answer, bits: &[
         if weight == 0.0 {
             continue;
         }
+        let swells = warm.as_ref().map_or([0.0; 3], |(push, shares, terms)| {
+            pulls(push, other.facing).map(|p| p * cube::dot(shares, &terms(at)))
+        });
         let mut rows = [[0.0; FREE]; 3];
         let mut there = [0.0; 3];
         for (i, stress) in ways.stresses(at, scale).iter().enumerate() {
@@ -276,7 +317,7 @@ fn at_bit(ways: &Ways, part: &Part, problem: &Problem, answer: &Answer, bits: &[
         }
         for axis in 0..3 {
             if let Some(pull) = other.pull[axis] {
-                add(&rows[axis], pull - there[axis], weight * weight);
+                add(&rows[axis], pull + swells[axis] - there[axis], weight * weight);
             }
         }
     }
@@ -285,6 +326,9 @@ fn at_bit(ways: &Ways, part: &Part, problem: &Problem, answer: &Answer, bits: &[
     for (i, one) in ways.stresses([0.0; 3], scale).iter().enumerate() {
         let share = whole[i] + cube::dot(&ways.ways[i], &shares);
         stress.iter_mut().zip(one).for_each(|(s, o)| *s += share * o);
+    }
+    if let Some((push, shares, _)) = &warm {
+        stress.iter_mut().zip(push).for_each(|(s, p)| *s -= p * shares[0]);
     }
     stress.iter().all(|s| s.is_finite()).then_some(stress)
 }

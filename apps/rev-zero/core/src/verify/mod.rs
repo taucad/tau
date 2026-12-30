@@ -13,7 +13,7 @@ mod names;
 mod record;
 
 pub use file::{
-    ChecksFault, ChecksFile, SaidResult, TestAsks, TestSaid, WrittenTest, check_report, checks_asked, checks_report,
+    ChecksFault, ChecksFile, SaidResult, TestAsks, TestSaid, WrittenTest, test_report, checks_asked, checks_report,
 };
 pub use json::{checks_from_json, checks_to_json};
 pub use layer::{checks_from_usd, checks_over_model, checks_to_usd};

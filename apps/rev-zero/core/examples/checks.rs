@@ -142,7 +142,7 @@ fn forms() -> Result<(), Error> {
         assert!(asked.tests.iter().all(|test| test.said.is_none() && test.asks != TestAsks::Rule));
         round(&asked)?;
         for test in list.parts.iter().flat_map(|row| &row.tests) {
-            round(&check_report(test))?;
+            round(&test_report(test))?;
         }
     }
     println!("{LISTS} lists with {tests} tests went from USD to JSON and back without a change");

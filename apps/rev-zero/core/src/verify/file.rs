@@ -98,7 +98,7 @@ pub fn checks_asked(list: &Checklist) -> ChecksFile {
 
 /// One test with what came out, such as for the `study.json` of a report.
 #[uniffi::export]
-pub fn check_report(test: &ListedTest) -> ChecksFile {
+pub fn test_report(test: &ListedTest) -> ChecksFile {
     ChecksFile { parts: test.test.part.iter().cloned().collect(), tests: vec![written(test, true)] }
 }
 

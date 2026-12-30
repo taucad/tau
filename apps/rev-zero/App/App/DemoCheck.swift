@@ -43,7 +43,7 @@ enum DemoCheck {
             try await DemoTrial.until { AppModel.slideshow != nil }
             try await Task.sleep(for: .seconds(3))
             guard let show = AppModel.slideshow else { break }
-            print("analysis: shown \(show.currentPreviewItemIndex + 1) of \(show.numberOfPreviewItems(in: show))") // lint: allow read by CI
+            print("analysis: shown \(show.slides.place + 1) of \(show.slides.count)") // lint: allow read by CI
         case "analysis-report":
             desk.showsFindings = true
             try await Task.sleep(for: .seconds(1))
@@ -75,7 +75,7 @@ enum DemoCheck {
         app.panel = .conversation
         session.note { log in
             log.begin(AgentTool.readModel.done, call: "read")
-            log.finish(call: "read", as: AgentTool.readModel.done, failed: false)
+            log.finish(call: "read", as: AgentTool.readModel.done)
             log.begin("Working out the stress", call: call)
         }
         var counts: [Int] = []
@@ -86,7 +86,7 @@ enum DemoCheck {
         }
         print("analysis: while it works: \(counts), the assistant got the first: \(first != nil), kept apart: \(session.log?.hasSeen(in: call) == true)") // lint: allow read by CI
         if view == "analysis-steps" {
-            session.note { $0.finish(call: call, as: "Worked out the stress", failed: false) }
+            session.note { $0.finish(call: call, as: "Worked out the stress") }
             let log = session.log?.closed
             app.drawer = log.map { .work($0) }
             // What was written down is read again.
@@ -104,6 +104,8 @@ enum DemoCheck {
 
     /// What is read under a finger is what the result says at that point.
     private static func read(_ canvas: ModelCanvas, _ desk: CheckDesk, _ example: CheckedExample) async throws {
+        // The view gets the colors a moment after the desk has them.
+        try await DemoTrial.until { canvas.paint != nil }
         var worst = 0.0, found = 0
         for column in 1..<8 {
             for row in 1..<12 {

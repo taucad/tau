@@ -107,7 +107,8 @@ private struct ProjectPicture: View {
                 image = now
                 return
             }
-            image = await UIImage(contentsOfFile: app.store.thumbnail(of: project.id).path(percentEncoded: false))?
+            guard let still = app.still(of: .project(project.id)) else { return }
+            image = await UIImage(contentsOfFile: still.file.path(percentEncoded: false))?
                 .byPreparingThumbnail(ofSize: CGSize(width: 288, height: 288))
         }
     }

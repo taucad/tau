@@ -214,7 +214,7 @@ impl Versions {
     }
 
     /// Every file of the project that a version has, with its content stored.
-    fn look(&self, folder: &Path, path: &mut Vec<u8>, state: &mut State, there: &mut Files) -> Result<(), HistoryError> {
+    pub(super) fn look(&self, folder: &Path, path: &mut Vec<u8>, state: &mut State, there: &mut Files) -> Result<(), HistoryError> {
         for entry in fs::read_dir(folder)? {
             let entry = entry?;
             // Every name on Apple's disks is Unicode.

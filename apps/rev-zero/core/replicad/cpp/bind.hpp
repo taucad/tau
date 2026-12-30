@@ -11,6 +11,9 @@
 #include <Standard_Type.hxx>
 #include <Precision.hxx>
 #include <Geom2d_Curve.hxx>
+#include <TopoDS_Shape.hxx>
+#include <algorithm>
+#include <chrono>
 #include <cstring>
 #include <functional>
 #include <map>
@@ -90,6 +93,11 @@ struct Slot { std::string label; Class* owner; std::vector<Overload>* calls; boo
 struct Step {
   Name name; const Overload* call; Class* owner; Ref<State> self; std::vector<In> in; Out out;
   std::weak_ptr<State> selfAfter; std::vector<std::weak_ptr<State>> after;
+  double worth = 0;  // microseconds it took for each kilobyte it keeps
+  size_t bytes = 0; Ref<size_t> kept;  // about how many it keeps, and the sum over all that are alive
+  Step(Name n, const Overload* c, Class* w, Ref<State> s, std::vector<In> i) : name(n), call(c), owner(w), self(std::move(s)), in(std::move(i)), after(in.size()) {}
+  void count(size_t b, const Ref<size_t>& k) { kept = k; bytes = b; *kept += b; }
+  ~Step() { if (kept) *kept -= bytes; }
 };
 struct Box { Class* type; Ref<State> state; };
 
@@ -109,22 +117,35 @@ inline void* cast(void* p, const Class* have, const Class* want) {
 struct Memory {
   // `strong` keeps a call and its results. `weak` finds one that something else still keeps, so an
   // edge remembered from a solid always belongs to the solid the script is given.
-  struct Entry { std::weak_ptr<Step> weak; Ref<Step> strong; std::vector<Ref<State>> results; int used = 0; };
+  // `stays` says what goes first: how much work a call saves for its room, on top of what was last let go. So what is
+  // not asked for again sinks below what is, however dear it was (GreedyDual, Young 1991, with sizes).
+  struct Entry { std::weak_ptr<Step> weak; Ref<Step> strong; std::vector<Ref<State>> results; double stays = 0; };
   std::unordered_map<Name, Entry, NameHash> steps;
-  int run = 0;
+  double floor = 0;
+  Ref<size_t> kept = std::make_shared<size_t>(0);
   size_t calls = 0, ran = 0;
 
   void collect(Out& o, std::vector<Ref<State>>& to) { if (auto s = o.state.lock()) to.push_back(s); for (auto& f : o.fields) collect(f.second, to); }
-  // Ends a run. Forgets what the last `keep` runs did not use, and every finished builder.
-  void finish(int keep) {
-    for (auto& [n, e] : steps) {
-      if (e.used + keep <= run) { e.strong.reset(); e.results.clear(); }
-      for (auto& s : e.results) if (s->type->working) s->value.reset();
-    }
+  // Ends a run. Forgets every finished builder. An assembly runs one script after another, so how many runs ago a call
+  // was made says nothing about whether it is wanted again.
+  void finish() { for (auto& [n, e] : steps) for (auto& s : e.results) if (s->type->working) s->value.reset(); }
+  // Lets go of what is worth least until about `bytes` are left. The dearest keep a quarter of the room whatever else
+  // is alive, because parts that are on screen can fill all of it and would push out what took longest.
+  void forget(size_t bytes) {
+    if (!bytes) { steps.clear(); floor = 0; return; }
+    if (*kept <= bytes) return;
+    std::vector<std::pair<double, Entry*>> order;
+    for (auto& [n, e] : steps) if (e.strong) order.push_back({e.stays, &e});
+    std::sort(order.begin(), order.end(), [](auto& a, auto& b) { return a.first < b.first; });
+    size_t end = order.size();
+    for (size_t held = 0; end > 0 && (held += order[end - 1].second->strong->bytes) <= bytes / 4; end--) {}
+    // What a call was made from lives as long as its answer, so letting go of one can free many or none.
+    for (size_t at = 0; at < end && *kept > bytes; at++) { floor = order[at].first; order[at].second->strong.reset(); order[at].second->results.clear(); }
     for (auto i = steps.begin(); i != steps.end();) i = i->second.weak.expired() ? steps.erase(i) : std::next(i);
-    run++;
   }
 };
+// What a boolean of many shapes gives the script.
+struct BatchResult { TopoDS_Shape shape; bool done = false, errors = false; std::string message; };
 struct Stopped : std::runtime_error { Stopped() : std::runtime_error("stopped") {} };
 // One engine: what it remembers, the script context of the run it is in, and how it is told to stop.
 struct Runtime {
@@ -141,6 +162,10 @@ struct Runtime {
 void declare();
 JSObjectRef install(JSGlobalContextRef c, Runtime& r);
 
+// About how many bytes a step takes with what is small in it, and the shapes in some states. Both were measured over
+// large models. Counting is the same on every device, and asking the system walks all of memory.
+inline constexpr size_t STEP = 750;
+size_t bulk(const std::vector<Ref<State>>& made);
 inline void perform(Step& s);
 inline void* need(const Ref<State>& s) { if (!s->value) { perform(*s->made); } if (!s->value) throw std::runtime_error("lost " + s->type->name); return s->value.get(); }
 inline void give(Out& o) { if (auto s = o.state.lock()) if (!s->value) s->value = o.value; o.value.reset(); for (auto& f : o.fields) give(f.second); }
@@ -303,17 +328,24 @@ inline Val dispatch(Ctx c, Slot& slot, Box* self, size_t n, const Val* v, Val* e
     std::vector<Ref<State>> keep;
     Ref<State> selfAfter; std::vector<Ref<State>> after(n);
     if (step) { selfAfter = step->selfAfter.lock(); for (size_t i = 0; i < n; i++) after[i] = step->after[i].lock(); }
-    if (!step) step = std::make_shared<Step>(Step{k, call, slot.owner, self ? self->state : nullptr, in, {}, {}, std::vector<std::weak_ptr<State>>(n)});
+    if (!step) step = std::make_shared<Step>(k, call, slot.owner, self ? self->state : nullptr, in);
     bool known = at != m.steps.end() && !at->second.weak.expired();
     // The states this call leaves behind.
     auto next = [&](Class* t, uint64_t tag) { Name q = k; return std::make_shared<State>(State{q.add(~tag), t, nullptr, step}); };
     if (call->changesSelf) { if (!selfAfter) step->selfAfter = selfAfter = next(self->state->type, 0); keep.push_back(selfAfter); }
     for (size_t i = 0; i < n; i++) if (call->changes[i]) { if (!after[i]) step->after[i] = after[i] = next(in[i].o->type, i + 1); keep.push_back(after[i]); }
     int made = 0;
-    if (!known) { perform(*step); m.ran++; name(step->out, step, made, keep); }
+    if (!known) {
+      auto began = std::chrono::steady_clock::now();
+      perform(*step); m.ran++; name(step->out, step, made, keep);
+      double took = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - began).count();
+      // Counting a shape takes time too, so only of those that took more.
+      step->count(STEP + (took > 1'000 ? bulk(keep) : 0), m.kept);
+      step->worth = took * 1'024 / static_cast<double>(step->bytes);
+    }
     made = 0;
     Val out = show(c, step->out, step, made);
-    Memory::Entry& e = m.steps[k]; e.used = m.run;
+    Memory::Entry& e = m.steps[k]; e.stays = m.floor + step->worth;
     if (!e.strong) { e.weak = step; e.strong = step; if (known) m.collect(step->out, keep); e.results = keep; }
     if (selfAfter) self->state = selfAfter;
     for (size_t i = 0; i < n; i++) if (after[i]) boxes[i]->state = after[i];

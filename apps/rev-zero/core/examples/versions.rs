@@ -44,6 +44,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut dice = Dice(0x9e37_79b9_7f4a_7c15);
     let mut files: BTreeMap<String, String> = BTreeMap::new();
     let (mut recorded, mut same) = (0, 0);
+    let (mut past, mut compared) = (Vec::new(), [0, 0]);
     for round in 0..rounds {
         for _ in 0..dice.below(4) {
             let path = PLACES[dice.below(PLACES.len() as u64) as usize];
@@ -73,6 +74,17 @@ fn main() -> Result<(), Box<dyn Error>> {
             1 => drop(versions.prepare(&author, 5, None)?),
             _ => {}
         }
+        // Whether a folder is as it was in some earlier version, with changes that no version has yet.
+        if !past.is_empty() {
+            let (name, then): &(String, BTreeMap<String, String>) = &past[dice.below(past.len() as u64) as usize];
+            for folder in ["lib", "lib/deep", "shared", "nowhere"] {
+                let within = format!("{folder}/");
+                let of = |files: &BTreeMap<String, String>| files.iter().filter(|(path, _)| path.starts_with(&within)).map(|(path, text)| (path.clone(), text.clone())).collect::<Vec<_>>();
+                let is_same = of(then) == of(&files);
+                assert_eq!(versions.has_same(folder, name)?, is_same, "round {round}: {folder}");
+                compared[usize::from(is_same)] += 1;
+            }
+        }
         let before = versions.newest()?;
         match versions.prepare(&author, 1_800_000_000 + u64::from(round), None)? {
             Some(prepared) => {
@@ -92,10 +104,12 @@ fn main() -> Result<(), Box<dyn Error>> {
             .map(|(about, path)| Ok((path.to_owned(), git(&project, &["cat-file", "blob", about.rsplit(' ').next().unwrap_or_default()])?)))
             .collect::<Result<_, Box<dyn Error>>>()?;
         assert_eq!(listed, files, "round {round}");
+        past.extend(versions.newest()?.map(|name| (name, files.clone())));
     }
     git(&project, &["fsck", "--strict", "--full"])?;
     let count = git(&project, &["rev-list", "--count", "HEAD"])?;
     println!("{rounds} rounds: {recorded} versions, {same} times nothing to record, {} in Git's own count with the start", count.trim());
+    println!("folders compared with earlier versions: {} the same, {} not", compared[1], compared[0]);
     println!("{}", git(&project, &["log", "-1", "--format=%an | %ae | %ai | %s"])?.trim());
     println!("start: {}", git(&project, &["rev-list", "--max-parents=0", "HEAD"])?.trim());
 

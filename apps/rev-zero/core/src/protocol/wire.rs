@@ -124,3 +124,71 @@ pub fn hears(thinks: Thinks, marked: bool, opens: bool, closes: bool) -> (Thinks
         _ => (thinks, Heard::Nothing),
     }
 }
+
+/// How the reply stands once a piece says why the model stopped. A supplier may say it more than once. An answer that was
+/// cut off or taken away stays that, also when "done" follows.
+pub fn ended_so_far(before: Option<Ended>, told: Option<Ended>) -> Option<Ended> {
+    match (before, told) {
+        (Some(Ended::CutOff | Ended::Filtered), Some(Ended::Done)) | (_, None) => before,
+        _ => told,
+    }
+}
+
+/// What the written input of a call is worth.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GivenInput {
+    /// Nothing was written, so nothing is asked for: the call runs with an empty input.
+    Empty,
+    AsWritten,
+    /// It broke off. The call cannot run.
+    Broken,
+}
+
+pub fn given_input(has_words: bool, is_whole: bool) -> GivenInput {
+    match (has_words, is_whole) {
+        (false, _) => GivenInput::Empty,
+        (true, true) => GivenInput::AsWritten,
+        (true, false) => GivenInput::Broken,
+    }
+}
+
+/// The kinds of item that an answer of OpenAI's is made of, as far as the app knows them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub enum ItemKind {
+    Reasoning,
+    Call,
+    Message,
+    Unknown,
+}
+
+/// The members of a finished item that go back with the conversation, and `None` where the item does not.
+pub fn item_keeps(kind: ItemKind, has_words: bool) -> Option<&'static [&'static str]> {
+    match kind {
+        ItemKind::Reasoning => Some(&["type", "id", "summary", "encrypted_content"]),
+        ItemKind::Call => Some(&["call_id", "name", "arguments"]),
+        ItemKind::Message => has_words.then_some(&["content"]),
+        ItemKind::Unknown => None,
+    }
+}
+
+/// What the person is told when Tau answers with an error.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GatewayTold {
+    NoCredit,
+    /// The reason that came with it.
+    Reason,
+    TooMany,
+    /// Only its number is known.
+    Number,
+}
+
+/// Missing credit is always told in the same words, because the person can do something about it.
+pub fn gateway_told(status: u16, has_reason: bool) -> GatewayTold {
+    match status {
+        402 => GatewayTold::NoCredit,
+        _ if has_reason => GatewayTold::Reason,
+        429 => GatewayTold::TooMany,
+        _ => GatewayTold::Number,
+    }
+}

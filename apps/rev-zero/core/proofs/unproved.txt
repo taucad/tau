@@ -1,6 +1,5 @@
 # Files of the core that no proof reads (D428). What they decide is to move into core/src/protocol. This list only gets shorter.
 adjust.rs
-asking.rs
 bulk.rs
 circuit.rs
 codec.rs
@@ -46,7 +45,6 @@ printing.rs
 reads.rs
 refusal.rs
 replicad.rs
-reply.rs
 reports.rs
 repository.rs
 saved.rs

@@ -198,9 +198,11 @@ struct ProjectScreen: View {
         document.check.isOn && document.keeper.question == nil && !isTalking && !app.isInRoom && (document.isolated.isEmpty || document.check.isShown)
     }
 
-    /// For the menu under the name.
+    /// For the menu under the name. `app.check` asks the rule once more. All of its facts are not read here, because some of them
+    /// change with every step of a slider, and this whole screen would be laid out again each time.
     private var check: ((ProjectStudy.ID?) -> Void)? {
-        guard case .offered = actStands(act: .check, facts: app.actFacts) else { return nil }
+        guard document.check.isOffered, !document.check.isOn, !document.trial.isOn, document.hasModel, document.isolated.isEmpty,
+              document.keeper.question == nil, !document.isFixed, !app.isInRoom else { return nil }
         return { app.check($0) }
     }
 

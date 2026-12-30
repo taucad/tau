@@ -37,6 +37,8 @@ A result of a check is closed when gravity is turned on, because its colours bel
 
 One finger on a part that can move pulls it, and anywhere else it turns the model as ever. The point that was taken hold of follows the finger across the view and stays as far from the eye as it was. It pulls like a spring, with 20 N at most, or three times the weight of what hangs together where that is more. The force is written above the finger. The sliders of joints wait during a trial, because the solver has the joints then.
 
+A soft part is held at one point of the solver's grid, which weighs so little that a spring has to be weak there or the point shakes. So what is left to go adds up while the finger waits, until the part follows, with 5 N at most or three times the part's weight. When the point is faster than 0.3 m/s or past the finger, that sum shrinks at once, or a sponge of a few grams would be thrown.
+
 ## D336: A joint that breaks is let go by our rule
 
 USD can say at what force a joint breaks, and MuJoCo has no such joint. The rule compares the force in the joint with what it bears and has the solver let go. It stays broken until the trial starts again. The solver can let go only of what it was given as a constraint between two bodies, so the reader of USD has to write such joints that way.

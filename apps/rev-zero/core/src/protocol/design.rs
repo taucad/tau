@@ -41,6 +41,12 @@ pub fn design_suits(design: Design, made: Making) -> bool {
     !matches!(design, Design::SheetMetal | Design::Machining) || made != Making::Solids
 }
 
+/// Whether a finished shape is looked at for what would go wrong when it is made that way.
+#[must_use]
+pub fn design_is_judged(design: Design) -> bool {
+    matches!(design, Design::Printing | Design::Resin | Design::Machining)
+}
+
 /// The widest underside that plastic spans between two sides without sagging much, in millimetres.
 pub const BRIDGE: f64 = 10.0;
 /// The furthest that it hangs out with one side held. The foot of a rounding of 2 mm does.

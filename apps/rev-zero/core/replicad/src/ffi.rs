@@ -137,6 +137,7 @@ unsafe extern "C" {
     fn rz_mesh_error(mesh: *const RawMesh, message: *mut Text) -> u32;
     fn rz_mesh_points(mesh: *const RawMesh, count: *mut usize) -> *const f64;
     fn rz_mesh_triangles(mesh: *const RawMesh, count: *mut usize) -> *const u32;
+    fn rz_mesh_flat(mesh: *const RawMesh) -> *const u8;
     fn rz_mesh_faces(mesh: *const RawMesh) -> *const u32;
     fn rz_mesh_free(mesh: *mut RawMesh);
     fn rz_corners(
@@ -199,6 +200,8 @@ pub(crate) struct Corners(Owned<RawCorners>);
 pub struct Mesh {
     pub points: Vec<[f64; 3]>,
     pub triangles: Vec<[u32; 3]>,
+    /// For each triangle whether its face is flat. It is part of the true surface then.
+    pub flat: Vec<bool>,
     /// For each triangle the number of the face it is on, counted from 0 in the order OpenCascade walks through them.
     pub faces: Vec<u32>,
 }
@@ -316,6 +319,7 @@ impl Engine {
             Ok(Mesh {
                 points: slice::from_raw_parts(at.cast::<[f64; 3]>(), points).to_vec(),
                 triangles: slice::from_raw_parts(corners.cast::<[u32; 3]>(), triangles).to_vec(),
+                flat: slice::from_raw_parts(rz_mesh_flat(raw), triangles).iter().map(|flat| *flat != 0).collect(),
                 faces: slice::from_raw_parts(rz_mesh_faces(raw), triangles).to_vec(),
             })
         }
@@ -323,7 +327,7 @@ impl Engine {
 
     /// Also gives the area of each triangle, as seen along the outward normals of its corners.
     pub fn corners(&self, shape: &Shape, mesh: &Mesh, stop: Asked<'_>) -> Result<(Corners, Vec<f64>), Error> {
-        let Mesh { points, triangles, faces } = mesh;
+        let Mesh { points, triangles, faces, .. } = mesh;
         let count = u32::try_from(points.len()).unwrap_or(u32::MAX);
         if faces.len() != triangles.len() || triangles.iter().flatten().any(|corner| *corner >= count) {
             return Err(Error::Failed("The triangles do not belong together".to_owned()));

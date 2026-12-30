@@ -1,5 +1,6 @@
 // The rest of the tables: solids, features and curve conversions.
 #include "occt.hpp"
+#include "simplify.hpp"
 #include <Adaptor2d_Curve2d.hxx>
 #include <Adaptor3d_Curve.hxx>
 #include <BRepAdaptor_Curve2d.hxx>
@@ -164,11 +165,11 @@ void declareShapes() {
   MAKE(BRepOffsetAPI_DraftAngle).ctor<TopoDS_Shape&>().m("Add", [](BRepOffsetAPI_DraftAngle& s, const TopoDS_Face& f, const gp_Dir& d, double a, const gp_Pln& p, bool k) { s.Add(f, d, a, p, k); }).m("ModifiedShape", [](const BRepOffsetAPI_DraftAngle& s, const TopoDS_Shape& v) { return s.ModifiedShape(v); });
   MAKE(BRepOffsetAPI_MakeFilling).ctor<int, int, int, bool, double, double, double, double, int, int>().m("Add", [](BRepOffsetAPI_MakeFilling& s, const TopoDS_Edge& e, GeomAbs_Shape c, bool b) { return s.Add(e, c, b); }).m("Add", [](BRepOffsetAPI_MakeFilling& s, const gp_Pnt& p) { return s.Add(p); });
   MAKE(BRepFeat_MakeDPrism).ctor<TopoDS_Shape&, TopoDS_Face&, TopoDS_Face&, double, int, bool>().m("Perform", [](BRepFeat_MakeDPrism& s, double h) { s.Perform(h); }).m("PerformThruAll", [](BRepFeat_MakeDPrism& s) { s.PerformThruAll(); });
-  declareBoolean<BRepAlgoAPI_Fuse>("BRepAlgoAPI_Fuse");
-  declareBoolean<BRepAlgoAPI_Cut>("BRepAlgoAPI_Cut");
-  declareBoolean<BRepAlgoAPI_Common>("BRepAlgoAPI_Common");
-  declareBoolean<BRepAlgoAPI_Splitter>("BRepAlgoAPI_Splitter");
-  Def<BRepAlgoAPI_Cut>().ctor<TopoDS_Shape&, TopoDS_Shape&>();
+  declareBoolean<Kept<BRepAlgoAPI_Fuse>>("BRepAlgoAPI_Fuse");
+  declareBoolean<Kept<BRepAlgoAPI_Cut>>("BRepAlgoAPI_Cut");
+  declareBoolean<Kept<BRepAlgoAPI_Common>>("BRepAlgoAPI_Common");
+  declareBoolean<Kept<BRepAlgoAPI_Splitter>>("BRepAlgoAPI_Splitter");
+  Def<Kept<BRepAlgoAPI_Cut>>().ctor<TopoDS_Shape&, TopoDS_Shape&>();
 
   Def<BRepOffsetAPI_ThruSections>().m("AddVertex", [](BRepOffsetAPI_ThruSections& s, const TopoDS_Vertex& v) { s.AddVertex(v); });
   Def<Law_Function>("Law_Function").m("Trim", [](const Law_Function& s, double a, double b, double t) { return s.Trim(a, b, t); });
@@ -178,7 +179,8 @@ void declareShapes() {
       .m("FirstShape", [](BRepOffsetAPI_MakePipeShell& s) { return s.FirstShape(); }).m("LastShape", [](BRepOffsetAPI_MakePipeShell& s) { return s.LastShape(); });
 
   Def<ShapeFix_Face>("ShapeFix_Face").working().ctor<TopoDS_Face&>().m("FixOrientation", [](ShapeFix_Face& s) { return s.FixOrientation(); }).m("Face", [](const ShapeFix_Face& s) { return TopoDS_Face(s.Face()); });
-  Def<ShapeUpgrade_UnifySameDomain>("ShapeUpgrade_UnifySameDomain").working().ctor<TopoDS_Shape&, bool, bool, bool>().m("Build", [](ShapeUpgrade_UnifySameDomain& s) { s.Build(); }).m("Shape", [](const ShapeUpgrade_UnifySameDomain& s) { return TopoDS_Shape(s.Shape()); });
+  struct Unify : ShapeUpgrade_UnifySameDomain { Unify(const TopoDS_Shape& s, bool e, bool f, bool c) : ShapeUpgrade_UnifySameDomain(apart(s, nullptr), e, f, c) {} };
+  Def<Unify>("ShapeUpgrade_UnifySameDomain").working().ctor<TopoDS_Shape&, bool, bool, bool>().m("Build", [](Unify& s) { s.Build(); }).m("Shape", [](const Unify& s) { return TopoDS_Shape(s.Shape()); });
   Def<BRepCheck_Analyzer>("BRepCheck_Analyzer").working().ctor<TopoDS_Shape&, bool>().m("IsValid", [](const BRepCheck_Analyzer& s) { return s.IsValid(); });
 
   Def<HLRAlgo_Projector>("HLRAlgo_Projector").ctor<gp_Ax2&>();

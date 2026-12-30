@@ -247,7 +247,7 @@ In Rev0:
 - The title of a page in a project is a pill in the middle of the top row (`titlePill`), as high as the buttons: the project's name over the model, over the conversation and in the room, a session's name, and "Threads" (D252). No page writes its title large over its content. A sheet and a panel are not pages, and have plain words.
 - A button on glass that opens a menu is a `MenuButton` with `.glass(in:)` on the outside. The system cuts a picture of the button when the menu closes, and glass in it would lose its edge (D579). What a long hold opens a menu on takes `.holdMenu`.
 - What does not fit goes into the title's menu (`ProjectTitle`). The buttons that stay are those that are pressed often, and the way out.
-- Words in a row are two lines at most, and a tap shows all of them. For a problem that is the conversation, never an alert: there a card over the bar has the whole sentence and the buttons that put it right (`RemedyCard`, D545). A page without a conversation shows the same card at once.
+- Words in a row are two lines at most, and a tap shows all of them. For a problem that is the conversation, never an alert: there a card over the bar has the whole sentence and the buttons that put it right (`RemedyCard`, D545). A page without a conversation shows the same card at once. While credit is coming in it says how far that is, and it says with a tick when there is enough (D581).
 
 ### The name
 

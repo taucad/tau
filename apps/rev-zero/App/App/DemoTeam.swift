@@ -11,6 +11,9 @@ enum DemoTeam {
     /// The sessions whose models never answer, so that they can be photographed at work. The coordinator has no title.
     private static var held: Set<String> = []
 
+    /// Those whose next answer nobody can pay for.
+    private static var unpaid: Set<String> = []
+
     /// Whether the assistant was refused a tool that its role lacks, and measured the model itself.
     private static var wasRefused = false
     private static var hasMeasured = false
@@ -23,6 +26,7 @@ enum DemoTeam {
         if member.id == 0, results.contains(where: { $0["text"]?.string?.contains(" mm") == true }) { hasMeasured = true }
         let told = member.messages.flatMap { $0["content"]?.array ?? [] }.compactMap { $0["text"]?.string }
         if member.title == "Lid", let words = told.last(where: { $0.hasPrefix("<your_earlier_work>") }) { recalled = words }
+        if unpaid.contains(member.title) { throw GatewayError.status(402, nil) }
         // It is seen after its first step.
         if held.contains(member.title), member.title.isEmpty ? script[""]?.count == 1 : member.messages.count > 1 { try await Task.sleep(for: .seconds(3_600)) }
         guard let replies = script[member.title], let next = replies.first else { return nil }
@@ -501,6 +505,26 @@ enum DemoTeam {
             // What a tap on the bar does.
             if view != "threads-left" { app.showReply() }
             if view == "threads-left-open" { app.agent.team?.members.first { $0.title == "Clasp" }.map(app.open) }
+        case "threads-no-credit", "threads-no-credit-open":
+            func runOut() async throws {
+                unpaid = [""]
+                app.agent.send("Make the lid lower")
+                while app.agent.isWorking { try await Task.sleep(for: .milliseconds(50)) }
+            }
+            try await runOut()
+            print("credit: \(app.agent.problem ?? "no problem"), first \(app.agent.trouble.map { "\(remedy(trouble: $0))" } ?? "nothing")") // lint: allow read by CI
+            // Put away over the model, it can still go on from the conversation.
+            app.panel = nil
+            app.agent.putAway()
+            print("credit: put away, waits to go on: \(app.agent.waitsToGoOn)") // lint: allow read by CI
+            unpaid = []
+            app.agent.goOn()
+            while app.agent.isWorking { try await Task.sleep(for: .milliseconds(50)) }
+            print("credit: resumed, at work: \(team.isMoving), \(app.agent.problem ?? "no problem")") // lint: allow read by CI
+            try await runOut()
+            app.agent.putAway()
+            app.showReply()
+            if view == "threads-no-credit-open" { open("Clasp") }
         case "threads-list": app.showSessions()
         case "threads-held", "threads-held-main":
             app.showSessions()

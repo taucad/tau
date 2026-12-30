@@ -1396,13 +1396,23 @@ final class AppModel {
         drawer = nil
     }
 
+    /// Ask the person who they are. Closing the page is a choice, not a fault.
+    func signIn() async {
+        do {
+            try await account.signIn()
+            agent.signedIn()
+        } catch {
+            if (error as NSError).domain != "com.apple.AuthenticationServices.WebAuthenticationSession" { problem = message(for: error) }
+        }
+    }
+
     /// Open the conversation at what the assistant just said. The card over the bar has then done its work, unless it
     /// holds something to act on.
     func showReply() {
-        // Work that stands still is at the end, with the button that lets it go on.
-        messageToShow = agent.isWorking || agent.wasLeftOpen ? nil : document?.project.chat.last { $0.role != .person }?.id
+        // What went wrong is at the end, over the buttons that put it right.
+        messageToShow = agent.isWorking || agent.problem != nil ? nil : document?.project.chat.last { $0.role != .person }?.id
         panel = .conversation
-        if !agent.isWorking, agent.problem == nil { agent.dismiss() }
+        if !agent.isWorking, agent.problem == nil { agent.putAway() }
     }
 
     /// Open a project's reports, or one of them.

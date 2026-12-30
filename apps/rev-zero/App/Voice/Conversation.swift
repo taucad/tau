@@ -115,7 +115,7 @@ final class Conversation {
     }
 
     private func open(_ epoch: UInt64) {
-        app.agent.dismiss()
+        app.agent.putAway()
         problem = nil
         caption = ""
         talked.begin()
@@ -355,7 +355,7 @@ final class Conversation {
         send(["type": "say", "task": errandName, "text": .string(String(words.prefix(1_500)))])
         errand = nil
         // It is being said, so the card over the bar need not.
-        if app.agent.problem == nil { app.agent.dismiss() }
+        if app.agent.problem == nil { app.agent.putAway() }
     }
 
     private var errandName: JSONValue { if let errand { .string(errand) } else { .null } }

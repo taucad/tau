@@ -103,6 +103,7 @@ mod model_memory;
 mod placing;
 mod recall;
 mod refusal;
+mod remedy;
 mod report;
 mod remember;
 mod replay;

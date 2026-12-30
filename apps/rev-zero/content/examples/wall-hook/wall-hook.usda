@@ -1,0 +1,51 @@
+#usda 1.0
+(
+    defaultPrim = "WallHook"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# A hook of aluminium on a wall. studies/ asks how many times over it takes a heavy coat.
+
+def Xform "WallHook" (
+    kind = "assembly"
+)
+{
+    def Scope "Looks"
+    {
+        def Material "Aluminium" (
+            prepend references = @./surfaces/materials.usda@</Materials/Aluminium>
+        )
+        {
+        }
+
+        def Material "Wall"
+        {
+            token outputs:surface.connect = </WallHook/Looks/Wall/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.86, 0.84, 0.8)
+                float inputs:roughness = 0.9
+                token outputs:surface
+            }
+        }
+    }
+
+    def Xform "Hook" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./hook.scad@
+    )
+    {
+        rel material:binding = </WallHook/Looks/Aluminium>
+    }
+
+    def Xform "Wall" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./wall.scad@
+    )
+    {
+        rel material:binding = </WallHook/Looks/Wall>
+    }
+}

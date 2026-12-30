@@ -1,0 +1,38 @@
+#usda 1.0
+(
+    defaultPrim = "ChocolateBar"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# A bar with grooves to snap it at. studies/ rests it on one half and presses on the other.
+
+def Xform "ChocolateBar" (
+    kind = "assembly"
+)
+{
+    def Scope "Looks"
+    {
+        def Material "Chocolate"
+        {
+            string tau:material:id = "chocolate"
+            token outputs:surface.connect = </ChocolateBar/Looks/Chocolate/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.12, 0.05, 0.025)
+                float inputs:roughness = 0.35
+                token outputs:surface
+            }
+        }
+    }
+
+    def Xform "Bar" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./bar.scad@
+    )
+    {
+        rel material:binding = </ChocolateBar/Looks/Chocolate>
+    }
+}

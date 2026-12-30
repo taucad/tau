@@ -1,0 +1,54 @@
+#usda 1.0
+(
+    defaultPrim = "PrintedHook"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# The same hook, printed lying and standing. studies/ hangs the same towel on both.
+
+def Xform "PrintedHook" (
+    kind = "assembly"
+)
+{
+    def Scope "Looks"
+    {
+        def Material "PLA" (
+            prepend references = @./surfaces/materials.usda@</Materials/PLA>
+        )
+        {
+        }
+
+        def Material "Orange"
+        {
+            string tau:material:id = "pla"
+            token outputs:surface.connect = </PrintedHook/Looks/Orange/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.95, 0.42, 0.12)
+                float inputs:roughness = 0.5
+                token outputs:surface
+            }
+        }
+    }
+
+    def Xform "Lying" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./lying.scad@
+    )
+    {
+        rel material:binding = </PrintedHook/Looks/PLA>
+    }
+
+    def Xform "Standing" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./standing.scad@
+    )
+    {
+        rel material:binding = </PrintedHook/Looks/Orange>
+        double3 xformOp:translate = (0, 60, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}

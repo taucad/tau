@@ -138,7 +138,7 @@ impl StudyElectric {
     pub fn current(&mut self, study: &Study, model: &StudyModel, runner: &dyn Runner, stop: &Stop) -> Result<StudyOutcome, StudyFault> {
         let mut assumed = vec![];
         let (stuff, looked) = conducting(study, model, &mut assumed)?;
-        let model = &StudyModel { bodies: model.bodies, looked };
+        let model = &model.only(looked);
         let kind = Currents::new(study, model, stuff, runner, stop, &mut assumed)?;
         let finest = model.finest(Physics::Flux, self.bytes).map_err(|refusal| study_refused(&refusal))?;
         answer(study, model, &kind, &mut self.current, finest, &mut self.solved, assumed)
@@ -255,7 +255,7 @@ fn answer<K: Kind>(
             scripts: [0; 16],
             rest: [0; 16],
         };
-        return Ok(StudyOutcome { study: study_plan(study, &part).name(), findings, fields, longest, check, assumed });
+        return Ok(StudyOutcome { study: study_plan(study, &part).name(), findings, fields, longest, check, found: vec![], assumed });
     }
     Err(StudyFault::one("The part is too thin for the finest grid."))
 }

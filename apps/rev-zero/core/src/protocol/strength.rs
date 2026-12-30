@@ -1,6 +1,8 @@
 //! What may be said of a part under load. The numbers come from an analysis that can be off, and what is said has to be
 //! true for every number that it could be instead.
 
+use super::StudyMet;
+
 /// Just what the material takes. How hard a part is stressed is counted in such small shares, about a millionth each. It
 /// is a power of two, so that nothing has to be divided.
 pub const STRENGTH_ALL: u32 = 1 << 20;
@@ -70,6 +72,44 @@ pub fn strength_verdict(seen: StrengthSeen) -> StrengthState {
     let off = strength_off(seen);
     let (least, most) = strength_range(seen.hard, off.unwrap_or(0));
     strength_state(least, off.map(|_| most))
+}
+
+/// Whether a part takes its load, for somebody who named no limit. `is_bound` says that the sums behind the number were
+/// checked, or that what they leave is known to be small.
+pub fn strength_met(state: Option<StrengthState>, is_bound: bool) -> StudyMet {
+    match state {
+        Some(StrengthState::Under) if is_bound => StudyMet::Yes,
+        Some(StrengthState::Over) => StudyMet::No,
+        _ => StudyMet::TooClose,
+    }
+}
+
+/// No solve is asked for less than this share of its load. Rounding leaves about as much.
+pub const STRENGTH_LEAST: f64 = 1e-11;
+
+/// What to ask of the next solve when the last one was asked for `ask` and its error is still too large. `less` is the share of
+/// that which should do, and is taken down to the next step of four times less, a thousandth at most. `None` when there is
+/// nothing more to be had, so a study always ends.
+pub fn strength_again(ask: f64, less: f64) -> Option<f64> {
+    if !(ask > STRENGTH_LEAST) {
+        return None;
+    }
+    let next = if less >= 0.25 {
+        ask * 0.25
+    } else if less >= 0.0625 {
+        ask * 0.0625
+    } else if less >= 0.015625 {
+        ask * 0.015625
+    } else {
+        ask * 0.0009765625
+    };
+    Some(if next > STRENGTH_LEAST { next } else { STRENGTH_LEAST })
+}
+
+/// How far off a stress from warmth can be, where the strength of a part that hot is known. `keeps` is how warm its material may
+/// get for the table to be true of it.
+pub fn strength_warm(hottest: f64, keeps: f64, off: Option<f64>) -> Option<f64> {
+    off.filter(|_| hottest <= keeps)
 }
 
 /// Which of several ways to give way is nearest, and how near, from what each has reached. A way that the table knows nothing

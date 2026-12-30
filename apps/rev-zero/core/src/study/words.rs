@@ -295,6 +295,10 @@ pub(crate) const MEASURES: &[Measure] = &[
 ];
 
 const SOLID: &[StudyHold] = &[StudyHold::Fixed, StudyHold::Slides];
+/// What a study of strength knows besides: how warm the part is, as in one of heat.
+const SOLID_OR_WARM: &[StudyHold] =
+    &[StudyHold::Fixed, StudyHold::Slides, StudyHold::Temperature, StudyHold::Film, StudyHold::Radiates, StudyHold::Starts];
+const PULLS_OR_WARMTH: &[StudyCause] = &[StudyCause::Push, StudyCause::Pressure, StudyCause::Twist, StudyCause::Gravity, StudyCause::Spin, StudyCause::Warmth];
 const PULLS: &[StudyCause] = &[StudyCause::Push, StudyCause::Pressure, StudyCause::Twist, StudyCause::Gravity, StudyCause::Spin];
 
 const fn kind(
@@ -317,15 +321,15 @@ const fn ready(mut row: KindRow) -> KindRow {
 
 /// In the order a person should see them.
 pub(crate) const KINDS: &[KindRow] = &[
-    kind(
+    ready(kind(
         StudyKind::Strength,
         "strength",
         true,
-        SOLID,
-        PULLS,
-        &["safety", "bend", "stress", "mass"],
-        "how far it bends, how hard it is stressed, and whether it holds",
-    ),
+        SOLID_OR_WARM,
+        PULLS_OR_WARMTH,
+        &["safety", "bend", "stress", "mass", "hottest", "coldest"],
+        "how far it bends, how hard it is stressed, and whether it holds, also when parts of it are warmer than others",
+    )),
     kind(StudyKind::Buckling, "buckling", false, SOLID, PULLS, &["buckles"], "when a slender part gives way sideways"),
     kind(StudyKind::Tones, "tones", false, SOLID, &[], &["lowest_tone"], "the tones it rings at"),
     kind(StudyKind::Sound, "sound", false, &[StudyHold::Open], &[], &["lowest_tone"], "the tones of the air inside it"),

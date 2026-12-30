@@ -25,8 +25,8 @@ enum DemoTrial {
             // What can be pulled answers a finger before that has moved.
             desk.start()
             try await reaches(.resting, desk)
-            guard let start = canvas.movable().first else { throw AppError.noExample }
-            canvas.fingerLanded(at: start)
+            guard let start = canvas.hand.places().first else { throw AppError.noExample }
+            canvas.landed(at: start)
             print("trial: it answers as the finger lands: \(touchMarks(touch: desk.touch).mark == .answer), and nothing is held yet: \(!desk.state.isHeld)") // lint: allow read by CI
             try await Task.sleep(for: .milliseconds(400))
             print("trial: after a rest it is held: \(desk.state.isHeld)") // lint: allow read by CI
@@ -34,10 +34,10 @@ enum DemoTrial {
             desk.start()
             try await reaches(.running, desk)
             try await Task.sleep(for: .milliseconds(600))
-            guard let start = canvas.movable().first else { throw AppError.noExample }
-            canvas.fingerLanded(at: start)
+            guard let start = canvas.hand.places().first else { throw AppError.noExample }
+            canvas.landed(at: start)
             for step in 0..<12 {
-                canvas.fingerMoved(to: CGPoint(x: start.x + CGFloat(step) * 3, y: start.y - CGFloat(step) * 4), at: CACurrentMediaTime())
+                canvas.hand.moved(to: CGPoint(x: start.x + CGFloat(step) * 3, y: start.y - CGFloat(step) * 4), at: CACurrentMediaTime())
                 try await Task.sleep(for: .milliseconds(16))
             }
             try await until { desk.grip?.force != nil }
@@ -58,10 +58,10 @@ enum DemoTrial {
             // A tendon on the palm's side, and its finger bends.
             desk.start()
             try await reaches(.resting, desk)
-            guard let start = canvas.movable("deep_flexor").first else { throw AppError.noExample }
-            canvas.fingerLanded(at: start)
+            guard let start = canvas.hand.places(of: "deep_flexor").first else { throw AppError.noExample }
+            canvas.landed(at: start)
             for step in 0..<12 {
-                canvas.fingerMoved(to: CGPoint(x: start.x + CGFloat(step), y: start.y + CGFloat(step) * 3), at: CACurrentMediaTime())
+                canvas.hand.moved(to: CGPoint(x: start.x + CGFloat(step), y: start.y + CGFloat(step) * 3), at: CACurrentMediaTime())
                 try await Task.sleep(for: .milliseconds(16))
             }
             try await until { (desk.grip?.force ?? 0) > 1 }
@@ -165,7 +165,7 @@ enum DemoTrial {
         let (along, up) = (cos(70 * Double.pi / 180), sin(70 * Double.pi / 180))
         _ = await document.change(item, [.place(rows: [1, 0, 0, 0, 0, along, -up, 10.6, 0, up, along, 87.6])])
         await document.settled()
-        guard try await Demo.enterRoom(in: app), let visit = RoomVisit.newest, let camera = visit.camera else { return }
+        guard try await Demo.enterRoom(in: app), let visit = RoomVisit.newest else { return }
         let desk = document.trial, room = visit.room
         try await until { room.isPlaced && !visit.needsViewer }
         // It is on its way down to the table.
@@ -179,12 +179,11 @@ enum DemoTrial {
         let after = height()
         print("room-tried: the phone came down by \(Int((before - after).rounded())) mm and rests on its stand: \((5...25).contains(before - after))") // lint: allow read by CI
         if view == "room-tried-pulled" {
-            let middle = camera.middle
-            let points = stride(from: -240.0, to: 160, by: 10).flatMap { y in stride(from: -120.0, to: 120, by: 15).map { CGPoint(x: middle.x + $0, y: middle.y + y) } }
-            guard let start = points.first(where: { room.take(at: $0, with: camera) }) else { throw AppError.noExample }
+            guard let start = room.hand.places().first else { throw AppError.noExample }
             let foot = room.foot
+            room.hand.landed(at: start)
             for step in 0..<20 {
-                room.trial.pull(to: CGPoint(x: start.x, y: start.y - CGFloat(step) * 4))
+                room.hand.moved(to: CGPoint(x: start.x, y: start.y - CGFloat(step) * 4), at: CACurrentMediaTime())
                 try await Task.sleep(for: .milliseconds(16))
             }
             try await until { desk.grip?.force != nil }

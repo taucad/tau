@@ -37,6 +37,8 @@ struct RoomMoment {
     var isCarried = false
     /// The middle of the model, in the room.
     var middle = SIMD3<Float>.zero
+    /// What marks a part that is in a hand, in the picture's points.
+    var hand: HandUniforms?
 }
 
 #if !targetEnvironment(simulator)
@@ -157,6 +159,7 @@ final class RoomCamera {
 
     // MARK: - Looking
 
+    var size: CGSize { stage.view.bounds.size }
     var middle: CGPoint { CGPoint(x: stage.view.bounds.midX, y: (stage.view.bounds.height - bottomInset) / 2) }
 
     func ray(at place: CGPoint) -> (origin: SIMD3<Float>, direction: SIMD3<Float>)? {

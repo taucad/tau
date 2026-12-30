@@ -64,21 +64,28 @@ final class RoomScreen: UIView {
         let queue: any MTLCommandQueue
         let camera: any MTLRenderPipelineState
         let turned: any MTLRenderPipelineState
+        let hand: any MTLRenderPipelineState
 
         init?() {
             guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue(), let library = device.makeDefaultLibrary()
             else { return nil }
-            func pipeline(_ name: String) throws -> any MTLRenderPipelineState {
+            func pipeline(_ name: String, vertex: String = "room_frame", isOver: Bool = false) throws -> any MTLRenderPipelineState {
                 let pipeline = MTLRenderPipelineDescriptor()
                 pipeline.label = name
-                pipeline.vertexFunction = library.makeFunction(name: "room_frame")
+                pipeline.vertexFunction = library.makeFunction(name: vertex)
                 pipeline.fragmentFunction = library.makeFunction(name: name)
-                pipeline.colorAttachments[0].pixelFormat = .bgra8Unorm
+                pipeline.colorAttachments[0].pixelFormat = isOver ? .bgra8Unorm_srgb : .bgra8Unorm
+                if isOver, let color = pipeline.colorAttachments[0] {
+                    color.isBlendingEnabled = true
+                    (color.sourceRGBBlendFactor, color.sourceAlphaBlendFactor) = (.one, .one)
+                    (color.destinationRGBBlendFactor, color.destinationAlphaBlendFactor) = (.oneMinusSourceAlpha, .oneMinusSourceAlpha)
+                }
                 return try device.makeRenderPipelineState(descriptor: pipeline)
             }
             do {
                 camera = try pipeline("room_camera")
                 turned = try pipeline("room_turned")
+                hand = try pipeline("hand_fragment", vertex: "hand_vertex", isOver: true)
             } catch {
                 return nil
             }
@@ -235,6 +242,7 @@ final class RoomScreen: UIView {
         commands.label = "show"
         let turn = self.turn
         commands.encodeWaitForEvent(event, value: turn)
+        if wasDrawn, let mark = moment().hand { draw(mark, on: picture.texture, in: commands) }
         let map = ahead > 0 ? turned(after: Float(ahead) / 1_000_000, of: shot, for: moment()) : nil
         fill(drawable.texture, in: commands, with: tools.turned, reading: [picture.plain], map: map ?? matrix_identity_float3x3)
         let rate = self.rate
@@ -245,6 +253,22 @@ final class RoomScreen: UIView {
             Task { @MainActor in self?.finish(turn, from: start, to: end, wasDrawn: wasDrawn) }
         }
         commands.commit()
+    }
+
+    /// The ring and the line of what is in a hand, over the model and in the same picture, so that they stay on it.
+    private func draw(_ mark: HandUniforms, on target: any MTLTexture, in commands: any MTLCommandBuffer) {
+        let pass = MTLRenderPassDescriptor()
+        pass.colorAttachments[0].texture = target
+        pass.colorAttachments[0].loadAction = .load
+        pass.colorAttachments[0].storeAction = .store
+        guard let encoder = commands.makeRenderCommandEncoder(descriptor: pass) else { return }
+        // Over a camera's picture all controls are dark.
+        var mark = mark.scaled(by: Float(target.width) / Float(max(bounds.width, 1)), viewport: [Float(target.width), Float(target.height)], palette: .dark)
+        encoder.setRenderPipelineState(tools.hand)
+        encoder.setVertexBytes(&mark, length: MemoryLayout<HandUniforms>.stride, index: 0)
+        encoder.setFragmentBytes(&mark, length: MemoryLayout<HandUniforms>.stride, index: 0)
+        encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+        encoder.endEncoding()
     }
 
     private func finish(_ turn: UInt64, from start: CFTimeInterval, to end: CFTimeInterval, wasDrawn: Bool) {

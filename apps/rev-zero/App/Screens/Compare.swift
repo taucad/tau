@@ -253,7 +253,7 @@ private struct ComparedModel: ViewOfSystem {
     #endif
 
     private func make() -> ModelCanvas {
-        let canvas = ModelCanvas(renderer: renderer, onShow: { _, _, _ in }, onDrawn: { _ in }, onSelect: { _ in {} }, onWork: { _, _ in }, onLetGo: {})
+        let canvas = ModelCanvas(renderer: renderer, onShow: { _, _, _ in }, onDrawn: { _ in }, onSelect: { _ in {} })
         canvas.isOnlyTurned = true
         turning.join(canvas)
         return canvas

@@ -1244,17 +1244,17 @@ enum Demo {
     private static func passOver(in app: AppModel) async throws {
         try await Task.sleep(for: .seconds(1))
         TrialDesk.forgetHands()
-        guard let document = app.document, let canvas = DemoTrial.canvas(), let start = canvas.movable().first else {
+        guard let document = app.document, let canvas = DemoTrial.canvas(), let start = canvas.hand.places().first else {
             return print("hand: found nothing that moves") // lint: allow read by CI
         }
         let before = canvas.camera
-        canvas.fingerLanded(at: start)
+        canvas.landed(at: start)
         for step in 1...12 {
-            canvas.fingerMoved(to: CGPoint(x: start.x + CGFloat(step) * 4, y: start.y), at: CACurrentMediaTime())
+            canvas.hand.moved(to: CGPoint(x: start.x + CGFloat(step) * 4, y: start.y), at: CACurrentMediaTime())
             try await Task.sleep(for: .milliseconds(8))
         }
-        canvas.fingerLifted(at: CACurrentMediaTime())
-        canvas.fingersLeft()
+        canvas.hand.lifted(at: CACurrentMediaTime())
+        canvas.hand.left()
         try await Task.sleep(for: .seconds(1))
         print("hand: a finger that passes turns the view: \(canvas.camera != before), changes nothing: \(document.project.overrides.isEmpty), and is told to hold: \(document.trial.teaches)") // lint: allow read by CI
     }
@@ -1270,14 +1270,14 @@ enum Demo {
         guard let document = app.document, let window = scene?.keyWindow, let canvas = canvas(in: window) else {
             return print("hand: no view") // lint: allow read by CI
         }
-        let forearm = canvas.movable().filter { canvas.control(at: $0) == "Elbow.position" }
+        let forearm = canvas.hand.places().filter { canvas.hand.control(at: $0) == "Elbow.position" }
         func position() -> String { document.project.overrides["Elbow.position"] ?? "as written" }
         func pull(from start: CGPoint) async throws {
-            canvas.fingerLanded(at: start)
+            canvas.landed(at: start)
             // It rests there until it has the part.
-            for _ in 0..<40 where canvas.control == nil { try await Task.sleep(for: .milliseconds(25)) }
+            for _ in 0..<40 where canvas.hand.control == nil { try await Task.sleep(for: .milliseconds(25)) }
             for step in 1...12 {
-                canvas.fingerMoved(to: CGPoint(x: start.x - CGFloat(step) * 4, y: start.y - CGFloat(step) * 7), at: CACurrentMediaTime())
+                canvas.hand.moved(to: CGPoint(x: start.x - CGFloat(step) * 4, y: start.y - CGFloat(step) * 7), at: CACurrentMediaTime())
                 try await Task.sleep(for: .milliseconds(16))
             }
         }
@@ -1285,8 +1285,8 @@ enum Demo {
         let far = forearm.sorted { $0.x < $1.x }.suffix(forearm.count / 3).sorted { $0.y < $1.y }
         guard let start = far.isEmpty ? nil : far[far.count / 2] else { return print("hand: found no forearm") } // lint: allow read by CI
         try await pull(from: start)
-        canvas.fingerLifted(at: CACurrentMediaTime())
-        canvas.fingersLeft()
+        canvas.hand.lifted(at: CACurrentMediaTime())
+        canvas.hand.left()
         let pulled = position()
         await document.undo()
         let undone = position()

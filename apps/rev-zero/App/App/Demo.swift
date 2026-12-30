@@ -40,7 +40,7 @@ enum Demo {
     }
 
     static func composer() async -> Composer? {
-        guard let view, ["composer", "composer-pictures", "photos", "working-typing", "models", "models-project", "more-models", "effort", "designs", "kernels", "teams", "threads-writing", "threads-model"].contains(view) else { return nil }
+        guard let view, ["composer", "composer-pictures", "photos", "working-typing", "models", "models-project", "more-models", "effort", "designs", "kernels", "teams", "composer-projects", "threads-writing", "threads-model"].contains(view) else { return nil }
         while prepared == nil {
             do { try await Task.sleep(for: .milliseconds(200)) } catch { return nil }
         }
@@ -410,6 +410,12 @@ enum Demo {
                 let picture = await closeUp(in: app, from: .front)
                 try await Task.sleep(for: .seconds(1))
                 prepared = Composer(draft: "Make the cup taller, like the one in this picture", pictures: [picture].compactMap(\.self))
+                try await Task.sleep(for: .seconds(2))
+            case "composer-projects":
+                // Where a new design begins: the row names what it is designed for.
+                await app.close()
+                try await Task.sleep(for: .seconds(1))
+                prepared = Composer(draft: "A shelf bracket for a heavy plant")
                 try await Task.sleep(for: .seconds(2))
             case "composer-pictures":
                 try await Task.sleep(for: .seconds(1))

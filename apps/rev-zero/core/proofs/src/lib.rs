@@ -184,6 +184,7 @@ mod verify;
 mod visit;
 mod weight;
 mod wire;
+mod bubbles;
 mod signatures;
 mod excerpt;
 mod forward;

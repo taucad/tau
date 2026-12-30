@@ -95,7 +95,7 @@ nonisolated struct ReportPages {
         guard blocks.indices.contains(first) else { return }
         if let mark = line.mark {
             let sign = switch mark {
-            case .sign(let sign): sign
+            case .dot(let sign), .number(let sign): sign
             case .task(let isDone): isDone ? "☑" : "☐"
             }
             let words = Self.line(Self.text(AttributedString(sign), size: Paper.words))

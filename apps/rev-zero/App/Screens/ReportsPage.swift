@@ -75,7 +75,7 @@ struct WrittenReportPage: View {
                     Button { opened = report.pdf } label: { Label("Read the report", systemImage: "doc.richtext").contentShape(.rect) }
                     ShareLink(item: report.pdf) { Label("Share as a PDF", systemImage: "square.and.arrow.up") } // NATIVE
                 } footer: {
-                    Text("Written \(report.written.formatted(date: .long, time: .omitted)).")
+                    Text("Written \(report.written.formatted(date: .long, time: .omitted)).").footnote()
                 }
                 if let project = app.project(project) { ReportLinkSection(report: report, project: project) }
                 if !report.files.isEmpty {
@@ -223,7 +223,7 @@ private struct ReportLinkSection: View {
         } header: {
             Text("Link")
         } footer: {
-            Text(hint(way))
+            Text(hint(way)).footnote()
         }
         .task(id: "\(way) \(app.reportChanges)") {
             guard way == .ready else { return }

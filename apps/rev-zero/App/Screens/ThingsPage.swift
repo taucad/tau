@@ -13,7 +13,7 @@ struct ThingsPage: View {
         NavigationStack {
             List { // NATIVE
                 ForEach(RealThing.groups) { group in
-                    Section(group.name) { ForEach(group.things, content: row) }
+                    Section { ForEach(group.things, content: row) } header: { Text(group.name).systemWords(on: .page, as: .detail) }
                 }
             }
             .scrollContentBackground(.hidden)

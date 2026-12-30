@@ -22,7 +22,7 @@ struct HistoryPanel: View {
                     ForEach(open, id: \.view, content: idea)
                 } header: {
                     HStack {
-                        Text("Ideas")
+                        Text("Ideas").systemWords(on: .rows, as: .detail)
                         Spacer()
                         if open.count > 1 {
                             Button("Compare", systemImage: "rectangle.split.2x1") { app.isComparing = true }
@@ -35,7 +35,7 @@ struct HistoryPanel: View {
                 ForEach(past.steps, id: \.version, content: step)
             } header: {
                 HStack {
-                    Text("Steps")
+                    Text("Steps").systemWords(on: .rows, as: .detail)
                     Spacer()
                     // What is looked at has the same button above.
                     if !document.isFixed, document.sight == nil {
@@ -44,7 +44,7 @@ struct HistoryPanel: View {
                     }
                 }
             }
-            if !ended.isEmpty { Section("Used or put away") { ForEach(ended, id: \.view, content: idea) } }
+            if !ended.isEmpty { Section { ForEach(ended, id: \.view, content: idea) } header: { Text("Used or put away").systemWords(on: .rows, as: .detail) } }
         }
         .listStyle(.plain)
         .surface(.rows)

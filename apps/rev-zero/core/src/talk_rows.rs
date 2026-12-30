@@ -3,7 +3,7 @@
 //!
 //! Nothing here decides: `protocol/rows.rs` says what hangs, and `protocol/sessions.rs` which lines are seen.
 
-use crate::protocol::{LineForm, TalkLine, TalkPiece, line_form, sent_hangs};
+use crate::protocol::{LineForm, StartedFor, TalkLine, TalkPiece, TalkTurn, heard_by, line_form, sent_hangs, told_at};
 
 /// One thing that could stand in a conversation.
 #[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
@@ -51,4 +51,16 @@ pub fn talk_rows(parts: Vec<TalkFact>, is_led: bool) -> Vec<TalkRow> {
         rows[place].hangs = sent_hangs(all_sent, above.piece, above.message == its.message, its.is_live, above.is_persons);
     }
     rows
+}
+
+/// Which answer rests on what came in for each message (`heard_by`). `None` where that is still open.
+#[uniffi::export]
+pub fn heard_places(turns: Vec<TalkTurn>) -> Vec<Option<u32>> {
+    (0..turns.len()).map(|place| heard_by(&turns, place).map(|at| at as u32)).collect()
+}
+
+/// The message that tells of each session that nobody wrote down (`told_at`).
+#[uniffi::export]
+pub fn unnamed_places(turns: Vec<TalkTurn>, sessions: Vec<StartedFor>) -> Vec<Option<u32>> {
+    sessions.into_iter().map(|one| told_at(&turns, one).map(|at| at as u32)).collect()
 }

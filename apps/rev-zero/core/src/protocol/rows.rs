@@ -152,3 +152,61 @@ pub fn sent_hangs(all_sent: bool, above: TalkPiece, is_same_message: bool, is_li
 pub fn is_said_again(is_problem: bool, is_next_problem: bool, has_same_words: bool) -> bool {
     is_problem && is_next_problem && has_same_words
 }
+
+/// What a message is for one that tells of sessions.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub enum TalkTurn {
+    /// Written by the person or by another session. What came in for it waits for an answer.
+    Asks,
+    Answers,
+    /// The card of a question. It names its session itself, and is no answer that rests on others.
+    Card,
+}
+
+/// Which answer rests on what came in at `place`: the next one. `None` while there is none, and when nothing waits for an
+/// answer there.
+pub fn heard_by(turns: &[TalkTurn], place: usize) -> Option<usize> {
+    if *turns.get(place)? != TalkTurn::Asks {
+        return None;
+    }
+    (place + 1..turns.len()).find(|&later| turns[later] == TalkTurn::Answers)
+}
+
+/// What a session was started for, in a conversation from before the app wrote down what passed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub enum StartedFor {
+    /// Nobody wrote it down.
+    Unknown,
+    /// A message that is not here any more.
+    Gone,
+    /// The message at this place.
+    Message { place: u32 },
+}
+
+/// The message that tells of such a session: the last one about the request it was started for, or else the first or the last
+/// of the conversation that ends a request. `None` only where nothing was said.
+pub fn told_at(turns: &[TalkTurn], started_for: StartedFor) -> Option<usize> {
+    let mut request = None;
+    for (place, turn) in turns.iter().enumerate() {
+        if *turn == TalkTurn::Asks {
+            request = Some(place);
+        }
+        let is_last = place + 1 == turns.len();
+        if !is_last && turns[place + 1] != TalkTurn::Asks {
+            continue;
+        }
+        let is_its = match started_for {
+            StartedFor::Unknown => true,
+            StartedFor::Gone => false,
+            StartedFor::Message { place } => request == Some(place as usize),
+        };
+        if is_last || is_its {
+            return Some(place);
+        }
+    }
+    None
+}

@@ -117,3 +117,40 @@ fn only_a_repeated_problem_is_left_out() {
     assert!(is_said_again(problem, next, same) == (problem && next && same));
     assert!(!is_said_again(problem, false, same));
 }
+
+/// What came in is told by the next answer, by no other, and never by the card of a question. Four messages, each more
+/// repeats the step.
+#[kani::proof]
+#[kani::unwind(6)]
+fn the_next_answer_rests_on_it() {
+    let turns: [TalkTurn; 4] = kani::any();
+    let (place, probe): (usize, usize) = (kani::any(), kani::any());
+    kani::assume(place < 4 && probe < 4);
+    let is_between = place < probe && turns[probe] == TalkTurn::Answers;
+    match heard_by(&turns, place) {
+        Some(at) => assert!(turns[place] == TalkTurn::Asks && at > place && turns[at] == TalkTurn::Answers && (!is_between || probe >= at)),
+        None => assert!(turns[place] != TalkTurn::Asks || !is_between),
+    }
+}
+
+/// Every session is told of where anything was said, and one whose request is here at the end of that request. Four messages,
+/// each more repeats the step.
+#[kani::proof]
+#[kani::unwind(6)]
+fn every_session_is_told_of() {
+    let turns: [TalkTurn; 4] = kani::any();
+    let started_for: StartedFor = kani::any();
+    let probe: usize = kani::any();
+    kani::assume(probe < 4);
+    let at = told_at(&turns, started_for).unwrap();
+    assert!(at == 3 || turns[at + 1] == TalkTurn::Asks);
+    match started_for {
+        StartedFor::Message { place } if (place as usize) < 4 && turns[place as usize] == TalkTurn::Asks => {
+            let place = place as usize;
+            assert!(at >= place && (probe <= place || probe > at || turns[probe] != TalkTurn::Asks));
+        }
+        StartedFor::Unknown => assert!(probe >= at || turns[probe + 1] != TalkTurn::Asks),
+        _ => assert!(at == 3),
+    }
+    assert!(told_at(&[], started_for).is_none());
+}

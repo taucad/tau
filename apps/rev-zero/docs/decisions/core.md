@@ -151,3 +151,5 @@ Two faults are gone. A heading in a quote is bold, as one in a list was. A `•`
 It is proved for every input: everything a message has is shown exactly once, words are missing only where the card of a question shows them, the names of sessions stand at the words, sessions that were just started do not move when the answer comes, and what came in never hangs as if it had been sent. The rules before gave the same parts in all 896 cases, and the same rows for 200,000 made-up conversations.
 
 Who said something and which session goes on with work of the same title (`last_alike`, proved) are in the core too, with the words for it.
+
+Which answer rests on what came in before it (`heard_by`), and which message tells of a session from before that was written down (`told_at`), are there as well and proved for four messages, each more repeats the step.

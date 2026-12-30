@@ -203,7 +203,7 @@ In Rev0:
 
 - **There is one composer** (D251), `AgentBar`, for the projects page, a project, its panels, the room and a thread. A screen gives it a hint and, for a thread, a recipient. Nothing else to write to the assistant in is drawn anywhere, and what is added to its controls is there everywhere.
 - **The hint says what to write there**: "What do you want to make?" on the projects page, "Describe it" in an empty project, "Ask for a change" over a model, "Reply in" with its name in a thread.
-- **At rest** it is one row, 52 points high (`ROW`): the screen's own buttons, as high as the box beside them, then the box with its hint and the microphone. What stands in that place instead, such as a search, is as high.
+- **At rest** it is one row, 52 points high (`ROW`): the screen's own buttons, as high as the box beside them, then the box with its hint and the microphone. In a wide window, such as an iPad's, the box also has the plus menu before the hint and, where they fit, the names of the assistant's model and of the design (D582). On a phone they come with the keyboard. What stands in that place instead, such as a search, is as high.
 - What the model is designed for (D257) is chosen in the plus menu, which says the present choice under "Design for". On the projects page, where a new design begins, it also stands beside the assistant's model; in a project and its threads it does not (D576). The kernel follows it, unless it is on Auto.
 - The names stand in a row that scrolls, so a long name or one more choice never pushes the microphone and Send away.
 - **Tapped**, it opens to the full width with the words on top and one row of controls below. It closes to the same row, and keeps an unsent draft.

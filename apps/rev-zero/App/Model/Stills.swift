@@ -1,6 +1,9 @@
+import Foundation
 import Observation
 import RevZeroCore
+#if os(iOS)
 import UIKit
+#endif
 
 /// The still pictures of projects and examples in memory, as large as a tile, so that a page of them is there at once.
 ///

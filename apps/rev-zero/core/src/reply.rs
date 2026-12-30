@@ -249,22 +249,23 @@ impl Reading {
 
     fn finish_block(&mut self) {
         let mut block = std::mem::take(&mut self.block);
-        // Only the fields the gateway accepts back, and nothing of what it may add later.
-        let kept: &[&str] = match block.get("type").map_or("", text) {
-            "tool_use" => {
-                let input = input(&self.input);
-                let read = input.as_deref().and_then(|input| serde_json::from_str(input).ok());
-                block.insert("input".into(), read.unwrap_or_else(|| json!({})));
-                let member = |name| block.get(name).map_or("", text).to_owned();
-                self.calls.push(CalledTool { id: member("id"), name: member("name"), input });
-                &["type", "id", "name", "input"]
-            }
-            // An empty text block is refused when it is sent back.
-            "text" if !block.get("text").map_or("", text).is_empty() => &["type", "text"],
-            "thinking" => &["type", "thinking", "signature"],
-            "redacted_thinking" => &["type", "data"],
-            _ => return,
+        // Nothing goes back of what the gateway may add later.
+        let block_kind = match block.get("type").map_or("", text) {
+            "text" => BlockKind::Text,
+            "tool_use" => BlockKind::Call,
+            "thinking" => BlockKind::Thought,
+            "redacted_thinking" => BlockKind::SealedThought,
+            _ => BlockKind::Unknown,
         };
+        let has_words = !block.get("text").map_or("", text).is_empty();
+        let Some(kept) = block_keeps(block_kind, has_words) else { return };
+        if block_kind == BlockKind::Call {
+            let input = input(&self.input);
+            let read = input.as_deref().and_then(|input| serde_json::from_str(input).ok());
+            block.insert("input".into(), read.unwrap_or_else(|| json!({})));
+            let member = |name| block.get(name).map_or("", text).to_owned();
+            self.calls.push(CalledTool { id: member("id"), name: member("name"), input });
+        }
         block.retain(|name, _| kept.contains(&name.as_str()));
         self.content.push(block.into());
     }
@@ -345,15 +346,12 @@ impl Reading {
     /// The pieces of a call share its index, and only the first has to carry its id.
     fn take_piece(&mut self, piece: &Value) {
         let (index, id) = (piece["index"].as_u64().unwrap_or(0), text(&piece["id"]));
-        let place = self.pieces.iter().rposition(|call| call.index == index);
-        let differs = place.is_some_and(|place| !id.is_empty() && !self.pieces[place].id.is_empty() && self.pieces[place].id != id);
-        let place = match place {
-            Some(place) if piece_goes_on(true, differs) => place,
-            _ => {
-                self.pieces.push(Pieces { index, ..Pieces::default() });
-                self.pieces.len() - 1
-            }
-        };
+        let known = |id: &str| (!id.is_empty()).then(|| id.to_owned());
+        let calls: Vec<_> = self.pieces.iter().map(|call| (call.index, known(&call.id))).collect();
+        let place = piece_place(&calls, index, known(id)).unwrap_or_else(|| {
+            self.pieces.push(Pieces { index, ..Pieces::default() });
+            self.pieces.len() - 1
+        });
         let call = &mut self.pieces[place];
         if call.id.is_empty() {
             call.id = id.to_owned();

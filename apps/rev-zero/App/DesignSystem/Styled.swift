@@ -110,16 +110,8 @@ enum Styles {
     static let problemMark = color(problemMarkShades())
 
     private static func color(_ shades: Shades) -> Color {
-        let (light, dark) = (UIColor(shade: shades.light), UIColor(shade: shades.dark))
-        // SwiftUI asks for the colour on its drawing thread, where a closure of the main actor stops the app.
-        return Color(uiColor: UIColor { @Sendable traits in traits.userInterfaceStyle == .dark ? dark : light })
-    }
-}
-
-private extension UIColor {
-    /// From `0xRRGGBB`.
-    convenience init(shade: UInt32) {
-        self.init(red: CGFloat(shade >> 16 & 0xFF) / 255, green: CGFloat(shade >> 8 & 0xFF) / 255, blue: CGFloat(shade & 0xFF) / 255, alpha: 1)
+        let (light, dark) = (Color.Ink(shade: shades.light), Color.Ink(shade: shades.dark))
+        return Color.varying { isDark, _ in isDark ? dark : light }
     }
 }
 

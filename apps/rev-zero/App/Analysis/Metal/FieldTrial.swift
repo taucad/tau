@@ -3,7 +3,7 @@ import Metal
 import RevZeroCore
 
 /// Times an analysis on this device: a wall bracket with 300 N on it, worked out on the graphics processor and on the
-/// processor, then for a while without a rest, and how fast air could flow. The lines go into the speed report.
+/// processor, then for a while without a rest, and a box in the wind. The lines go into the speed report.
 nonisolated enum FieldTrial {
     /// How long it goes on without a rest, to see what heat does.
     private static let long = Duration.seconds(30)
@@ -32,11 +32,42 @@ nonisolated enum FieldTrial {
                 try await add(rest(bench, on: runner))
             }
         }
-        for (name, bytes) in [("flow_full", 4), ("flow_half", 2)] {
-            let speed = try await FlowSpeed.measure(name, bytes: bytes, side: 96, steps: 60, device: device, library: library)
-            await add("Flow, 96 cubes a side, \(bytes) bytes a number: \(Report.whole(speed)) million cubes a second")
-        }
+        try await flow(device: device, library: library, add: add)
         await add("Heat: \(Measurements.name(of: before)) at the start, \(Measurements.name(of: ProcessInfo.processInfo.thermalState)) at the end")
+    }
+
+    /// A box in the wind, with the steps done on the graphics processor and then all on the processor.
+    private static func flow(device: any MTLDevice, library: any MTLLibrary, add: @MainActor @Sendable (String) -> Void) async throws {
+        let bench = try flowBench()
+        let lists = try bench.lists()
+        let watch = await FieldWatch()
+        defer { Task { @MainActor in watch.stopListening() } }
+        let start = ContinuousClock.now
+        let runner = try await FlowRunner(FlowPlan(lists), from: lists.now, kept: .half, device: device, library: library)
+        var spent: [FlowRunner.Kept: (steps: Int, time: Double)] = [:]
+        while let batch = bench.next() {
+            let kept: FlowRunner.Kept = batch.isExact ? .full : .half, before = await watch.time
+            try await runner.keep(kept)
+            try bench.take(steps: batch.steps, felt: try await watch.flow(Int(batch.steps), on: runner))
+            let took = await watch.time - before
+            spent[kept, default: (0, 0)].steps += Int(batch.steps)
+            spent[kept, default: (0, 0)].time += took
+        }
+        let answer = try bench.finish(now: try await runner.now())
+        let took = ContinuousClock.now - start
+        await add("Box in the wind, \(answer.cubes) cubes, \(answer.steps) steps: \(ms(took)), drag \(answer.drag[1]) N, \(answer.unaccounted) of it unaccounted for")
+        for (kept, one) in spent where one.time > 0 {
+            await add("  \(kept.stride) bytes a number: \(Report.whole(Double(one.steps) * Double(answer.cubes) / one.time / 1e6)) million cubes a second")
+        }
+        // The core does the last step itself, so it knows whether the push on the box is what the air lost.
+        guard abs(answer.unaccounted) < 0.02 else { throw FieldError.disagrees }
+        #if !targetEnvironment(simulator)
+        // The simulator on a busy Mac takes up to eight minutes for this.
+        let again = ContinuousClock.now
+        let own = try flowBenchHere()
+        await add("  on the processor alone: \(ms(ContinuousClock.now - again)), drag \(own.drag[1]) N")
+        guard abs(answer.drag[1] - own.drag[1]) <= 0.02 * abs(own.drag[1]) else { throw FieldError.disagrees }
+        #endif
     }
 
     private struct One {
@@ -56,7 +87,7 @@ nonisolated enum FieldTrial {
         try bench.begin(good: good)
         while let round = try bench.round() {
             let before = await watch.steps
-            let found = try await watch.correct(round.right, isFresh: round.isFresh, to: round.share, on: runner)
+            let found = try await watch.correct(round.right, isFresh: round.isFresh, to: round.share, on: runner) { try bench.moves(missing: $0) }
             try bench.take(correction: found, steps: UInt32(await watch.steps - before))
             one.rounds += 1
         }
@@ -91,7 +122,17 @@ nonisolated extension FieldPlan {
             },
             passes: lists.passes.compactMap { pass in
                 Kernel(rawValue: pass.kernel).map { Pass(kernel: $0, level: Int(pass.level), a: pass.a, b: pass.b, isSwapped: pass.isSwapped, isBreak: pass.isBreak) }
-            }
+            },
+            lumps: lists.lumps.map { Lumps(count: Int($0.count), of: $0.of, away: $0.away, order: $0.order, starts: $0.starts) }
+        )
+    }
+}
+
+nonisolated extension FlowPlan {
+    init(_ lists: FlowLists) {
+        self.init(
+            size: SIMD3(Int(lists.size[0]), Int(lists.size[1]), Int(lists.size[2])), links: lists.links, first: lists.first, air: lists.air,
+            sides: lists.sides.map { Side(end: $0.end, outside: $0.outside, width: Int($0.width), height: Int($0.height)) }
         )
     }
 }

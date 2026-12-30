@@ -35,7 +35,7 @@ private struct HoldsPreview<Preview: View, Actions: View>: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .contentShape(.contextMenuPreview, .rect(cornerRadius: Theme.rowRadius))
+            .contentShape(Host.menuShape, .rect(cornerRadius: Theme.rowRadius))
             .contextMenu { // NATIVE
                 actions(app).environment(app)
             } preview: {
@@ -45,7 +45,7 @@ private struct HoldsPreview<Preview: View, Actions: View>: ViewModifier {
                     .frame(minWidth: 0, idealWidth: size.width, maxWidth: size.width, minHeight: 0, idealHeight: size.height, maxHeight: size.height)
                     .background(Theme.canvas)
             }
-            #if DEBUG
+            #if DEBUG && os(iOS)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { DemoHold.places[name] = $0 }
             #endif
     }

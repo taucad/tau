@@ -2,6 +2,7 @@ name: RevZero
 options:
   deploymentTarget:
     iOS: '26.0'
+    macOS: '26.0'
   createIntermediateGroups: true
   developmentLanguage: en
 settings:
@@ -86,14 +87,97 @@ targets:
         TARGETED_DEVICE_FAMILY: '1,2'
         CODE_SIGN_ENTITLEMENTS: App/RevZero.entitlements
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # Results of analyses that only the views for CI show.
+        EXCLUDED_SOURCE_FILE_NAMES[config=Release]: DemoCheck.bin
         # What the system draws for the app outside it, such as the photo picker, with white on it. The app has Theme.accent.
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: SystemAccent
+
+  # The same app for a Mac: the same state and most of the same screens, in the system's own windows, menus and panels
+  # (Mac/). What only a phone has is left out here, and not by hand in each file.
+  RevZeroMac:
+    type: application
+    platform: macOS
+    sources:
+      - path: App
+        excludes:
+          - AGENTS.md
+          - RevZero.entitlements
+          - AR/**
+          - App/Demo*.swift
+          - App/DemoCheck.bin
+          - App/Stress*.swift
+          - App/Glides.swift
+          - App/RevZeroApp.swift
+          - Agent/AwayWork.swift
+          - DesignSystem/SlideOver.swift
+          - DesignSystem/Specimen.swift
+          - Screens/CameraPicker.swift
+          - Screens/HomeScreen.swift
+          - Screens/ProjectFlight.swift
+          - Screens/ProjectList.swift
+          - Screens/ProjectScreen.swift
+          - Screens/ProjectTitle.swift
+          - Screens/SettingsScreen.swift
+          - Screens/Slideshow.swift
+      - path: Mac
+        excludes: ['*.entitlements', Info.plist]
+      - path: Icon/AppIcon.icon
+        type: file
+        buildPhase: resources
+      - path: content/pack.json
+        buildPhase: resources
+      - path: content/examples
+        type: folder
+        buildPhase: resources
+      - path: content/things
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - package: RevZeroCore
+      - package: Decider
+      - package: DeviceModels
+    info:
+      path: Mac/Info.plist
+      properties:
+        CFBundleDisplayName: Rev0
+        CFBundleName: Rev0
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ITSAppUsesNonExemptEncryption: false
+        LSApplicationCategoryType: public.app-category.graphics-design
+        LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
+        NSMicrophoneUsageDescription: Rev0 listens while you describe a change or talk with the assistant.
+        NSSpeechRecognitionUsageDescription: Rev0 turns what you say into text on this Mac.
+        RevZeroContentPack: https://raw.githubusercontent.com/taucad/tau/rev-zero/apps/rev-zero/content/pack.json
+    settings:
+      base:
+        PRODUCT_NAME: Rev0
+        PRODUCT_MODULE_NAME: RevZeroMac
+        PRODUCT_BUNDLE_IDENTIFIER: com.taucad.revzero
+        CODE_SIGN_ENTITLEMENTS: Mac/RevZeroMac.entitlements
+        ENABLE_HARDENED_RUNTIME: YES
+        # The core has no build for a Mac with an Intel processor.
+        ARCHS: arm64
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: SystemAccent
+      configs:
+        # The demos that CI photographs are written for a phone. A Mac has a tour of its own (`Mac/Tour.swift`).
+        Debug:
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: TOUR
 
 schemes:
   RevZero:
     build:
       targets:
         RevZero: all
+    run:
+      config: Debug
+    archive:
+      config: Release
+  RevZeroMac:
+    build:
+      targets:
+        RevZeroMac: all
     run:
       config: Debug
     archive:

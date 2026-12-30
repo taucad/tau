@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Compiles core/ for iPhone and the simulator, and writes the Swift package the app links
+# Compiles core/ for iPhone, the simulator and the Mac, and writes the Swift package the app links
 # and the list of licences it shows. The first time it also builds MuJoCo and OpenCascade, which takes a while.
 #
 # KERNELS= (empty) leaves Replicad and OpenCascade out (charter D24).
 #
-# Usage: scripts/build-core.sh [device|simulator|all]   (default: all)
+# Usage: scripts/build-core.sh [device|simulator|mac|all]   (default: all)
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -12,19 +12,20 @@ which="${1:-all}"
 case "$which" in
   device) targets=(aarch64-apple-ios) ;;
   simulator) targets=(aarch64-apple-ios-sim) ;;
-  all) targets=(aarch64-apple-ios aarch64-apple-ios-sim) ;;
-  *) echo "usage: $0 [device|simulator|all]" >&2; exit 2 ;;
+  mac) targets=(aarch64-apple-darwin) ;;
+  all) targets=(aarch64-apple-ios aarch64-apple-ios-sim aarch64-apple-darwin) ;;
+  *) echo "usage: $0 [device|simulator|mac|all]" >&2; exit 2 ;;
 esac
 
 kernels="${KERNELS-replicad}"
 scripts/licences.sh "$kernels"
 
-place() { case "$1" in *-sim) echo simulator ;; *) echo device ;; esac; }
+place() { case "$1" in *-sim) echo simulator ;; *-darwin) echo mac ;; *) echo device ;; esac; }
 
 package=Packages/RevZeroCore
 generated="$(mktemp -d)"
 trap 'rm -rf "$generated"' EXIT
-export IPHONEOS_DEPLOYMENT_TARGET=26.0
+export IPHONEOS_DEPLOYMENT_TARGET=26.0 MACOSX_DEPLOYMENT_TARGET=26.0
 
 # Cargo goes by a file's time, and a fresh checkout gives every file a new one. So when the kernel's files are the
 # ones that were compiled last time, they get back an old time, and its C++ is not compiled again.

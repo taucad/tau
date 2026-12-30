@@ -22,6 +22,6 @@ One question takes 90 seconds at most. When it takes longer the answer is that i
 
 Nothing on the screen changes, as for its trials (D353). It checks the idea that it works in. Its engine is another one than that of the person's own checks, because there a new question stops the one before. The questions of several agents wait for each other, so that they do not fill the memory together, and the engine keeps what it worked out until memory runs short. So a check after a small correction costs less.
 
-With `keep` the question goes into the project's folder `studies`, as a step that can be undone. From then on the person can ask it in the menu under the project's name, with the colours, the cut and the pictures. The assistant does that once, when the model is right, and not for each try on the way.
+With `keep` the question goes into the project's folder `studies`, as a step that can be undone. From then on it is one of the project's checks ([verification.md](verification.md)): `run_checks` runs it again after a change, and the person finds it under "Checks" in the menu under the project's name, with the colours, the cut and the pictures. The assistant does that once, when the model is right, and not for each try on the way.
 
 The picture is of what has to be mended: the field of a limit that is broken, then one that is not known, then the first.

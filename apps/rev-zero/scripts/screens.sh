@@ -357,6 +357,11 @@ said() {
     threads-silent) grep '^threads: ' "$log" || true; grep -Eq '^threads: answers: ([2-9]), by the app: \1, blank: 0$' "$log" ;;
     threads-gathered | threads-marks | threads-search | threads-failed | threads-stopped | threads-unfinished | threads-news) grep '^threads: ' "$log" || true; grep -Fxq 'threads: messages that went by title: 3' "$log" && grep -Fxq 'threads: their line: 2 threads' "$log" ;;
     threads-lost | threads-steps) grep '^threads: ' "$log" || true; grep -Fxq 'threads: lost: 1, step: A message did not arrive' "$log" ;;
+    # What does not build is refused with the reason, and the model stays.
+    steps-refused)
+      grep '^steps: ' "$log" || true
+      [[ "$(grep -c '^steps: .*: true$' "$log")" == 7 ]] || return 1
+      ;;
     # What was seen stands in rows, opens as large as the screen, and what was drawn on goes into the next message.
     pictures*)
       grep '^pictures: ' "$log" || true
@@ -431,6 +436,19 @@ said() {
         && grep -Eq '^asked: pulled: IT GOES at [0-9.]+ N on “Phone, 6\.1 inch”, up\.' "$log" \
         && grep -q '^asked: a wrong name: failed, .*Nothing that moves by itself is called' "$log"
       ;;
+    # The assistant is sent back until what it changed passes, three times at most, and a turn that ends open says what is open.
+    passing)
+      grep '^passing: ' "$log" || true
+      for line in 'corrected: ends well, left 0, ran made 2, made 5, holds 5, made 8, holds 8' \
+        'stubborn: This does not pass: “Thick enough to make”. This has not been checked since the last change: “Holds a full row of books”., left 0, ran ' \
+        'hopeless: This has not been checked since the last change: “Holds a full row of books”., left 1, ran made 1, made 4, made 6' \
+        'only asked: ends well, left 0, ran ' \
+        'eased: This was removed from the checks: “Holds a full row of books”., left 0, ran made 10' \
+        'silent: This has not been checked since the last change: “Thick enough to make”, “Holds a full row of books”., left 0, ran ' \
+        'with a worker: ends well, ran made 9, holds 9'; do
+        grep -Fxq "passing: $line" "$log" || { echo "passing: not said: $line"; return 1; }
+      done
+      ;;
     # The value under a finger is the one of the result, another model has none of its colours, and nothing is left behind.
     analysis)
       grep '^analysis: ' "$log" || true
@@ -443,6 +461,41 @@ said() {
       cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/analysis-results-*.jpg "$out/" || return 1
       (("$(grep -c '^analysis: picture: ' "$log")" == 3)) \
         && grep -Fxq 'analysis: picture: Stress with 300 N on the front of the shelf. The most is 11.5 MPa. Bending is drawn 200 times larger.' "$log"
+      ;;
+    # The page of checks. The core counts them, runs only what is due, and gives an undo its results back.
+    checks)
+      grep '^checks: ' "$log" || true
+      grep -Eq '^checks: 5 of 10 checks pass\. 1 fails, ' "$log"
+      ;;
+    checks-parts)
+      grep '^checks: ' "$log" || true
+      for line in 'Housing: Passes' 'Bolt: Fails' 'Core: Not complete' 'Cap: Passes so far'; do
+        grep -Fxq "checks: $line" "$log" || { echo "checks: not said: $line"; return 1; }
+      done
+      ;;
+    # Nothing made up: the app's own tests of each part, run by themselves.
+    checks-real)
+      grep '^checks: ' "$log" || true
+      grep -Eq '^checks: 18 of 20 checks pass' "$log" && grep -Fxq 'checks: with the model: Heat exchanger with checks.zip' "$log" || return 1
+      # The file that goes to somebody else: the model, and over it the layer with its checks.
+      cp "$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents/checked.zip" "$out/" || return 1
+      unzip -l "$out/checked.zip" | tee "$out/checked.txt"
+      grep -q 'model.usdz' "$out/checked.txt" && grep -q 'checks.usda' "$out/checked.txt"
+      ;;
+    checks-held) grep -Fxq 'hold: Weighs at most 1 kg, menu shown: true' "$log" ;;
+    checks-ran)
+      grep '^checks: ' "$log" || true
+      grep -Eq '^checks: ran 2, ' "$log" && grep -Eq '^checks: after a change of the bolts: bolts-hold, bolts-reach, drop, weight, ' "$log" \
+        && grep -Eq '^checks: after an undo: .*, ran 2$' "$log"
+      ;;
+    checks-shown)
+      grep '^checks: ' "$log" || true
+      grep -Fxq 'checks: on the model: 300 N on the front of the shelf, the page is closed' "$log"
+      ;;
+    # Shared twice, and there is one report of it.
+    checks-shared)
+      grep '^checks: ' "$log" || true
+      grep -Fxq 'checks: reports: 300 N on the front of the shelf, 3 pictures, open: true' "$log"
       ;;
     # The result as a report: every picture is in it, one limit is kept and one broken, and a second tap writes no second one.
     analysis-report)
@@ -582,7 +635,7 @@ if wants phone; then
   views light settings-notifications
   views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-pictures threads-forwarded threads-previous
   views light threads-writing threads-model
-  views light threads-hop threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
+  views light steps-refused threads-hop threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
   views light threads-left threads-left-chat threads-left-open
   views light no-credit-chat no-credit-typing threads-no-credit threads-no-credit-open
   views light no-credit-coming no-credit-short no-credit-added no-credit-enough
@@ -591,7 +644,7 @@ if wants phone; then
   views light title-menu
 fi
 if wants work; then
-  views light assembly assembly-parameters assembly-parts assembly-copies assembly-shared alone alone-parts alone-copy alone-script engine-parts chess-parts chess-copies chess-steps quadcopter-parts arm arm-moved arm-parameters arm-broken arm-hand trial trial-pulled trial-stopped trial-asked analysis analysis-offered analysis-bending analysis-cut analysis-heat analysis-flow analysis-results analysis-slideshow analysis-report analysis-live analysis-steps analysis-again analysis-real analysis-asked box box-shared vase-shared link link-refused link-private repository
+  views light assembly assembly-parameters assembly-parts assembly-copies assembly-shared alone alone-parts alone-copy alone-script engine-parts chess-parts chess-copies chess-steps quadcopter-parts arm arm-moved arm-parameters arm-broken arm-hand trial trial-pulled trial-stopped trial-asked passing analysis analysis-offered analysis-bending analysis-cut analysis-heat analysis-flow analysis-results analysis-slideshow analysis-report analysis-live analysis-steps analysis-again analysis-asked box box-shared vase-shared link link-refused link-private repository analysis-real
   # Copies of a part are one row with their number, from an assembly and from a script.
   grep -Fq 'Parts: Cap × 2, Bolt × 8, Housing, Core.' "$out/assembly-parts-light.log" || failed=1
   # Every part of it says what it is made of, so its weight has no reservation (D338).
@@ -611,6 +664,7 @@ if wants work; then
   grep -Fq 'Parts: Board, Rook × 2, Pawn × 8, Knight × 2, Bishop × 2, Queen 1, King 1, Rook × 2, Pawn × 8,' "$out/chess-parts-light.log" || failed=1
   grep -Fq 'demo ready: chess-copies Pawn 3 selected' "$out/chess-copies-light.log" || failed=1
   grep -Fq 'M3 shcs × 16' "$out/quadcopter-parts-light.log" || failed=1
+  views light passing
   # RealityKit has to find the body, its weight and the box it rests on.
   grep -Eq '^shared: 1 bodies of 0\.[1-9][0-9]* kg, 1 colliders' "$out/assembly-shared-light.log" || failed=1
   # A hand moves the forearm in one step that undo takes back.
@@ -625,7 +679,7 @@ if wants dark; then
   views dark settings-notifications
   views dark composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-pictures threads-forwarded threads-previous
   views dark threads-writing threads-model
-  views dark threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
+  views dark steps-refused threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
   views dark threads-left-chat
   views dark no-credit-chat threads-no-credit
   views dark no-credit-coming no-credit-added no-credit-enough
@@ -645,6 +699,9 @@ if wants text; then prefix=large-text- views light pictures pictures-shown pictu
 if wants phone; then views light preview-list preview-landed tapped list-tapped turning leaving; fi
 if wants dark; then views dark analysis analysis-cut analysis-heat analysis-results analysis-live; fi
 if wants dark; then views dark preview-list preview-landed list-tapped turning; fi
+# Every check of a model, and the signs in its list of parts.
+if wants phone; then views light checks checks-real checks-part checks-test checks-held checks-parts checks-ran checks-shown checks-shared checks-none; fi
+if wants dark; then views dark checks checks-test checks-held checks-parts; fi
 # The steps of a model and its ideas.
 if wants phone; then views light history history-look history-picture history-ideas ideas-at-work compare compare-two compare-kept variants-at-work variants-made variants-chosen things things-open things-turning real-things real-things-page; fi
 if wants dark; then views dark history-look compare variants-at-work things things-open real-things-page; fi
@@ -711,6 +768,7 @@ if wants text; then
   prefix=large-text- views light composer-projects
   prefix=large-text- views light trial trial-menu
   prefix=large-text- views light analysis analysis-cut analysis-results analysis-live
+  prefix=large-text- views light checks checks-test checks-parts
   xcrun simctl ui "$device" content_size large
   # Button Shapes, where the system draws a shape of its own behind a button that has no style.
   xcrun simctl spawn "$device" defaults write com.apple.Accessibility ButtonShapesEnabled -bool true
@@ -889,6 +947,7 @@ if wants ipad; then
   views light projects-working list-tapped formatting formatting-wide
   views light things things-open real-things real-things-page history-ideas compare
   views light analysis analysis-cut analysis-results analysis-live
+  views light checks checks-part checks-test checks-parts
   views dark projects sidebar
   views light threads-held threads-held-main
 

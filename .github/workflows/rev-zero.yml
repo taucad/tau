@@ -230,10 +230,26 @@ jobs:
       - name: Test nothing twice
         working-directory: apps/rev-zero/core
         run: cargo run --release --example checklist
+      # Real parts: a model that was moved runs nothing again, and one part that was moved only what its neighbours read.
+      - name: Test the parts of the examples
+        working-directory: apps/rev-zero/core
+        run: cargo run --release --example tested -- ../content/examples
       # The checks of a model as USD and as JSON: neither may lose anything, and a file that says "passed" may pass nothing.
       - name: Write checks into USD and back
         working-directory: apps/rev-zero/core
         run: cargo run --release --example checks -- ../content/examples/kitchen-scale kitchen-scale.usda
+      # A played assistant ends its turns with tests that fail, are due or never answer.
+      - name: End every turn, and never quietly with a test open
+        working-directory: apps/rev-zero/core
+        run: cargo run --release --example passing
+      # Fins, pipes, radiation, ice and seepage against formulas, and whole studies of parts as the app draws them.
+      - name: Compare heat with known answers
+        working-directory: apps/rev-zero/core
+        run: cargo run --release --example heat && cargo run --release --example heat_studies && cargo run --release --example content_studies -- ../content/examples
+      # Also those that nothing runs in CI.
+      - name: Check that every example compiles
+        working-directory: apps/rev-zero/core
+        run: cargo check --locked --release --examples
       # Air and water: pipes, posts, a box in the wind, warm air, a breaking dam and propellers, against formulas and published measurements.
       - name: Compare flows with known answers
         working-directory: apps/rev-zero/core

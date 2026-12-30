@@ -200,11 +200,15 @@ actor StudySource: CheckSource {
 }
 
 nonisolated extension StudyPlacedPart {
+    /// Real things beside the model and parts that are only hinted at are not what is asked about.
+    static func places(in scene: ModelScene) -> [Int] {
+        scene.build.instances.indices.filter { scene.build.instances[$0].beside == nil && scene.build.instances[$0].mode != .background }
+    }
+
     /// What a study is asked about, and the places of those parts among the scene's instances. Copies what is drawn, so not on the
     /// main thread.
     static func looked(at scene: ModelScene) throws -> (places: [Int], parts: [StudyPlacedPart]) {
-        // Real things beside the model and parts that are only hinted at are not what is asked about.
-        let looked = scene.build.instances.indices.filter { scene.build.instances[$0].beside == nil && scene.build.instances[$0].mode != .background }
+        let looked = places(in: scene)
         // Alike parts share one mesh.
         var meshes: [UInt64: PartMesh] = [:]
         let parts = try looked.map { index in

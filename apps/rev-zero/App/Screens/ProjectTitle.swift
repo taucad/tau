@@ -17,6 +17,8 @@ struct ProjectTitle: View {
     let rename: () -> Void
     let showSettings: () -> Void
     let export: (ExportFormat) -> Void
+    /// Shares the model together with how its checks stand. Nothing while there are none of the model on the screen.
+    var exportChecked: (() -> Void)?
     /// Nothing while the model on the screen cannot be tried.
     var turnOnGravity: (() -> Void)?
     /// Works out how the model does: the study with this name, or the only one. None while there is nothing to check.
@@ -30,7 +32,9 @@ struct ProjectTitle: View {
             if let visit { roomItems(visit.room) } else { viewerItems }
             Section {
                 Button(Act.gravity.title, systemImage: "arrow.down.to.line") { turnOnGravity?() }.disabled(turnOnGravity == nil)
-                if let check {
+                if visit == nil, document.checks.isOffered, document.hasModel {
+                    checksItem
+                } else if let check {
                     if document.check.studies.count > 1 {
                         Menu(CheckRow.title(for: document.check), systemImage: CheckRow.symbol) { // NATIVE
                             ForEach(document.check.studies) { study in Button(study.name) { check(study.id) } }
@@ -112,6 +116,15 @@ struct ProjectTitle: View {
         .menuActionDismissBehavior(.disabled)
     }
 
+    /// The page of all checks, with how they stand under its name.
+    private var checksItem: some View {
+        Button { document.checks.open() } label: {
+            Text("Checks")
+            Text(document.checks.said.words)
+            Image(systemName: CheckRow.symbol)
+        }
+    }
+
     private var projectItems: some View {
         Section(document.about.name) {
             Button("Rename", systemImage: "pencil", action: rename)
@@ -124,6 +137,7 @@ struct ProjectTitle: View {
                 if document.hasFlatPattern { Button("For a sheet metal workshop (DXF)") { export(.dxf) } }
                 Button("For Apple’s viewers and AR (USDZ)") { export(.usdz) }
                 Button("For drawing and animation (OBJ)") { export(.obj) }
+                if let exportChecked { Button("Model with its checks (USD)", action: exportChecked) }
                 Button("For robot simulators (MuJoCo)") { export(.mjcf) }
             }
             .disabled(!document.hasModel || document.isBuilding || isBusy)

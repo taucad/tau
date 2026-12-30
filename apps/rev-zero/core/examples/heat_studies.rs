@@ -392,6 +392,64 @@ fn main() -> Result<ExitCode, Error> {
     }
     table.must("  22 questions one after another, each as a new desk answers it", agree);
 
+    // What a study reads has a name, and only what it reads.
+    let desk = StudyDesk::new(bytes);
+    let asked = study_from_json(study(only, "", &plate("bottom", 60.0), &warm(r#""Pad""#, 10.0)))?;
+    let around = r#"{ "near": [20, 20, 10], "within": 8 }"#;
+    let spot = |at: [f64; 3]| study_from_json(study(only, "", &plate("bottom", 60.0), &warm(&around.replace("20, 20, 10", &format!("{}, {}, {}", at[0], at[1], at[2])), 10.0)));
+    let moved = |part: &StudyPlacedPart, by: [f32; 3]| {
+        let mut part = part.clone();
+        part.transform[12..15].iter_mut().zip(by).for_each(|(at, by)| *at += by);
+        part
+    };
+    let far = [812.3, -77.7, 1250.1_f32];
+    let lid = placed("Lid", "abs", block([90.0, 95.0], [0.0, 5.0], [0.0, 5.0]));
+    let here = vec![foot.clone(), pad("copper-c110", 25.0)];
+    let there: Vec<_> = here.iter().map(|part| moved(part, far)).collect();
+    let first = desk.answer(asked.clone(), here.clone())?;
+    let solves = desk.heat_counts().0;
+    let second = desk.answer(asked.clone(), there.clone())?;
+    table.must("moved as a whole: no solve", desk.heat_counts().0 == solves && second.study == first.study);
+    let at = |outcome: &StudyOutcome| outcome.findings.iter().find(|finding| finding.name == "hottest").and_then(|finding| finding.at);
+    let shift = at(&first).zip(at(&second)).map(|(a, b)| [b.x - a.x, b.y - a.y, b.z - a.z]);
+    table.must("    and its hottest place moved with it", shift.is_some_and(|shift| shift.iter().zip(far).all(|(got, by)| (got - f64::from(by)).abs() < 1e-3)));
+    table.must("    and so did a spot that was named by where it is", {
+        let own = desk.reads(spot([20.0, 20.0, 10.0])?, here.clone());
+        let other = desk.reads(spot([832.3, -57.7, 1260.1])?, there.clone());
+        own == other && own != desk.reads(spot([20.0, 21.0, 10.0])?, here.clone())
+    });
+    let name = |study: &Study, parts: &[StudyPlacedPart]| desk.reads(study.clone(), parts.to_vec());
+    let own = name(&asked, &here);
+    let with = |change: &dyn Fn(&mut Study)| { let mut other = asked.clone(); change(&mut other); other };
+    let limit = StudyLimit { what: "hottest".into(), bound: StudyBound::Below, value: 70.0 };
+    let same = [
+        name(&asked, &there),
+        name(&asked, &[here[0].clone(), here[1].clone(), lid.clone()]),
+        name(&with(&|study| study.expect.push(limit.clone())), &here),
+        name(&with(&|study| study.name = "b".into()), &here),
+        name(&with(&|study| study.pictures.push("warmth".into())), &here),
+    ];
+    table.must("    a part that it does not look at, a limit, a title and a picture change nothing", same.iter().all(|name| *name == own));
+    let others = [
+        name(&asked, &[moved(&here[0], [0.0, 0.0, 0.01]), here[1].clone()]),
+        name(&asked, &[here[0].clone(), pad("copper-c110", 25.5)]),
+        name(&asked, &[placed("Foot", "abs", foot.mesh.clone()), here[1].clone()]),
+        name(&with(&|study| study.loads[0].amount[0] = 11.0), &here),
+        name(&with(&|study| study.accuracy = 0.04), &here),
+    ];
+    table.must("    and everything else does", others.iter().enumerate().all(|(i, name)| *name != own && !others[..i].contains(name)));
+    // A part in the way that the study does not declare: no solver may get it, so the answer is the same to the last digit.
+    let shut = placed("Lid", "abs", foot.mesh.clone());
+    let alone = StudyDesk::new(bytes).answer(asked.clone(), here.clone())?;
+    let beside = StudyDesk::new(bytes).answer(asked.clone(), vec![shut.clone(), here[0].clone(), here[1].clone()])?;
+    let is_named = |outcome: &StudyOutcome| outcome.fields.iter().map(|field| field.parts.len()).collect::<Vec<_>>();
+    table.must("    what it does not declare changes no number", alone.findings == beside.findings && is_named(&alone) != is_named(&beside));
+    let read = own.clone().ok_or("the study has no name")?;
+    table.must("    an answer is given for its own name only", desk.answer_of(asked.clone(), here.clone(), read.clone()).is_ok()
+        && desk.answer_of(asked.clone(), there.clone(), read.clone()).is_ok()
+        && desk.answer_of(asked.clone(), vec![here[0].clone(), pad("copper-c110", 25.5)], read.clone()).is_err()
+        && desk.answer_of(with(&|study| study.loads[0].amount[0] = 11.0), here.clone(), read).is_err());
+
     // Where a thin peg stands on a plate, a little above it, as drawings often have it.
     let post = StudyShape::new(&block([48.5, 51.5], [48.5, 51.5], [5.1, 20.0]), &parts[0].transform);
     let peg = StudyPlace::Named { name: "Peg".into() };

@@ -76,24 +76,32 @@ private struct FindingRow: View {
             } label: {
                 Text(finding.name).styled(.words)
             }
-            if let limit = finding.limitWords, let verdict = finding.verdict {
-                let isMet = verdict == .yes
-                Label {
-                    Text("\(words(verdict)) \(limit)")
-                        .styled(.detail, isMet ? .usual : .problem)
-                } icon: {
-                    // The symbol says the same as the words, so nothing rests on its colour.
-                    if isMet { Image(systemName: "checkmark").mark(beside: .detail) } else {
-                        Image(systemName: verdict == .no ? "xmark.octagon" : "questionmark.circle").warningSign(beside: .detail)
-                    }
-                }
-            }
+            if let limit = finding.limitWords, let verdict = finding.verdict { LimitLine(verdict: verdict, limit: limit) }
             if finding.range == nil { Text(finding.offWords.map { "Can be off by \($0)" } ?? "Nobody knows how far off it is").styled(.detail) }
         }
         .accessibilityElement(children: .combine)
     }
+}
 
-    private func words(_ verdict: StudyMet) -> String {
+/// Whether a number keeps to its limit.
+struct LimitLine: View {
+    let verdict: StudyMet
+    /// `at most 10 MPa`
+    let limit: String
+
+    var body: some View {
+        let isMet = verdict == .yes
+        Label {
+            Text("\(words) \(limit)").styled(.detail, isMet ? .usual : .problem)
+        } icon: {
+            // The symbol says the same as the words, so nothing rests on its colour.
+            if isMet { Image(systemName: "checkmark").mark(beside: .detail) } else {
+                Image(systemName: verdict == .no ? "xmark.octagon" : "questionmark.circle").warningSign(beside: .detail)
+            }
+        }
+    }
+
+    private var words: String {
         switch verdict {
         case .yes: "Keeps to the limit of"
         case .no: "Breaks the limit of"

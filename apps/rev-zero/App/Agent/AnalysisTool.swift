@@ -9,7 +9,7 @@ import UIKit
 /// It is the sister of `try_model`. The words that the two share are in `docs/decisions/trial-tool.md`. What it takes and what it
 /// says are the core's (`core/src/study/tell.rs`), so a new kind of study needs nothing here.
 extension AgentTool {
-    static let checkSummary = "Work out how the open model does in use, with an analysis of its parts at rest: \(studyKindsReady().joined(separator: ", ")). Use it before you say that something bears a load, stays cool enough or does any other such work, and again after a change that was to mend it. When the person gave a number, such as 300 N, put it in as they said it, and set the limit in `expect` before you see the answer. Say how it is held as it will be in use: a face that is held turns nowhere, so do not hold more than the wall or the screws do. Each part says what it is made of in the model; correct that first when it is missing. For whether something stands, tips, slides or is pulled off, use try_model instead. It changes nothing in the model. The result says first whether the limits are kept, then every number with how far off it can be and where the worst spot is, and what was assumed, with a picture in colours."
+    static let checkSummary = "Work out how the open model does in use, with an analysis of its parts at rest: \(studyKindsReady().joined(separator: ", ")). Use it before you say that something bears a load, stays cool enough or does any other such work, and again after a change that was to mend it. When the person gave a number, such as 300 N, put it in as they said it, and set the limit in `expect` before you see the answer. Say how it is held as it will be in use: a face that is held turns nowhere, so do not hold more than the wall or the screws do. Each part says what it is made of in the model; correct that first when it is missing. For whether something stands, tips, slides or is pulled off, use try_model instead. For a check that the project has already, use run_checks. It changes nothing in the model. The result says first whether the limits are kept, then every number with how far off it can be and where the worst spot is, and what was assumed, with a picture in colours."
 
     /// Written once, since it is the same in every request.
     static let checkInput: JSONValue = (try? JSONDecoder().decode(JSONValue.self, from: Data(studyToolSchema().utf8))) ?? [:]
@@ -88,6 +88,6 @@ extension AppModel {
         let texts = work.texts
         work.landed(answer, change, on: now.version, of: page, undoneBy: await page.before([told.path], in: now))
         work.texts = texts
-        return "The question is kept as “\(told.name)”. The person can ask it in the menu under the project's name, and sees the colours on the model."
+        return "The question is kept as “\(told.name)”. It is one of the project's checks now: the person finds it under “Checks” in the menu under the project's name, and sees the colours on the model there."
     }
 }

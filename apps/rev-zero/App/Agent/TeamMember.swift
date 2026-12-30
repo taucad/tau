@@ -64,7 +64,13 @@ final class TeamMember: Identifiable {
     /// What the last check found, until its model has read it.
     @ObservationIgnored var finding: ModelCheck?
     @ObservationIgnored var plain = ""
+    /// The tests that ask less than when its turn began, for the person.
+    @ObservationIgnored var eased = ""
+    /// Somebody it started has changed the model in this turn.
+    @ObservationIgnored var hasChangedBelow = false
     @ObservationIgnored var work = TurnWork(base: 0, seen: [:])
+    /// The same as it was saved last. A project that is being closed has no page to ask any more.
+    @ObservationIgnored private var known: Known?
     /// The last thing its model said in this turn.
     @ObservationIgnored var said = ""
     /// What the person was not told yet in this turn.
@@ -83,8 +89,9 @@ final class TeamMember: Identifiable {
     /// A turn begins, or its work is over: what was its last turn is words from now on.
     func forget() {
         (messages, answer, results, running) = ([], nil, [:], [:])
-        (finding, plain, said, asking, failure, added) = (nil, "", "", nil, nil, nil)
-        (work, lastWords) = (TurnWork(base: 0, seen: [:], own: work.own), LastWords())
+        (finding, plain, eased, said, asking, failure, added) = (nil, "", "", "", nil, nil, nil)
+        (work, known, lastWords) = (TurnWork(base: 0, seen: [:], own: work.own), nil, LastWords())
+        hasChangedBelow = false
     }
 }
 
@@ -116,6 +123,8 @@ nonisolated struct TeamRecord: Codable, Sendable {
         var view: String?
         var variant: Variant?
         var recollection: Recollection?
+        /// What it has read of the model in the turn that goes on.
+        var known: Known?
     }
 
     /// The idea that a thread has to itself. It is started with its first change, and again with the next one after it was
@@ -173,12 +182,14 @@ nonisolated struct MemoryEntry: Codable, Hashable, Identifiable, Sendable {
 }
 
 extension TeamMember {
-    var record: TeamRecord.Member {
-        TeamRecord.Member(
+    /// `now` is the view that it works in, if the project is still open.
+    func record(in now: ModelPage.Reading?) -> TeamRecord.Member {
+        if let now { known = work.known(in: now) }
+        return TeamRecord.Member(
             id: id, role: role, starter: starter, title: title, model: pick.model, effort: pick.effort.rawValue, chat: chat, tasksPlace: tasksPlace,
             messages: messages, arrived: arrived, calls: answer?.calls ?? [], results: results.mapValues(\.kept), aside: aside,
             request: request, changedAt: changedAt, seenAt: seenAt, log: log, tasks: tasks, former: former, asked: asked, halt: halt, view: view, variant: variant,
-            recollection: recollection
+            recollection: recollection, known: known
         )
     }
 
@@ -202,6 +213,8 @@ extension TeamMember {
         asked = record.asked ?? .init()
         (halt, view, variant) = (record.halt, record.view, record.variant)
         recollection = record.recollection ?? .init()
+        known = record.known
+        work.wakes(knowing: known)
         guard !record.calls.isEmpty else { return }
         answer = Reply(calls: record.calls)
         // What was running when the app ended may have changed the model or not. The agent has to look.

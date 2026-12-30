@@ -227,6 +227,7 @@ In Rev0:
 - A tap in the model selects as the finger leaves, and never waits to see if a second one follows. Two taps show the whole model and leave what was selected before.
 - A part that is there several times is one row with its number at the end, as in "Bolt × 8". A tap shows all of them, and the arrow beside the number lists each. A new list of things that repeat does the same.
 - The weight of the whole stands above the parts, and that of each under its name with its material. What is missing from a sum, or assumed, is said in the line below it and in the number itself: "at least 220 g", "about 220 g" (D338).
+- Every part ends with the sign of its checks, and a tap on it opens them. A row above the parts says it for the whole: "10 of 12 checks pass". The same page opens from "Checks" in the menu under the project's name, and nothing of it stands over the bar (D564, D565). Each sign has a shape of its own, and "All pass" is said only when nothing is open, left out or without a check.
 - A model written as steps shows its parts above the steps if it has any of them more than once. The heading hides them, so that the steps are never far.
 - Versions of one model are compared side by side (`ComparePage`, D265): to one scale, turned together by one finger, each with its name, its size and Keep. Everything else about a model is done on the main screen.
 

@@ -115,6 +115,8 @@ final class AppModel {
     var shelf = ArtifactShelf()
     /// Where reports are shown to others. A demo has its own.
     @ObservationIgnored lazy var artifactPlace: any ArtifactPlace = TauCloud(account: account)
+    /// The tests of the models. Without it a turn ends as soon as the shape is sound.
+    @ObservationIgnored var tests: (any TestBench)?
     /// What a long hold has picked up.
     private(set) var peek: Peek?
     @ObservationIgnored let places = ProjectPlaces()
@@ -316,6 +318,7 @@ final class AppModel {
     func start() async {
         language.app = self
         await measurements.start()
+        ProjectTests.open(in: self)
         await reload()
         await store.dropTiles()
         credit.onEnough = { [weak self] in self?.agent.creditArrived() }
@@ -1292,6 +1295,7 @@ final class AppModel {
         if elsewhere[project.id] == nil {
             do {
                 try await store.delete(project.id)
+                tests?.forget(project.id)
                 // A reading that began before that would bring it back.
                 projects.removeAll { $0.id == project.id }
                 noteWritten(project.id, since: noteAhead(project.id))
@@ -1610,6 +1614,9 @@ final class AppModel {
             lines.append("The reports of the project “\(project.name)” are open on top\(reportsInSight.name.map { ", at the one called \($0)" } ?? ""): its pictures, its PDF, the files with it, and a switch that lets anyone with the link see it.")
         }
         if showsThings, document != nil { lines.append("The page of real things is open on top: phones, coins, tools and more at their real size, of which a tap puts one beside the model. You can do the same with place_beside.") }
+        if let checks = document?.checks, checks.opened != nil {
+            lines.append("The page of the model's checks is open on top: \(checks.said.words). It has each check with its number, its limit and when it ran. Only they can set a check aside.")
+        }
         if showsCredit { lines.append("The page where they buy credit is open on top. Only they can buy; you cannot do it for them.") }
         return "<screen>\n\(lines.joined(separator: "\n"))\n</screen>"
     }
@@ -1622,12 +1629,14 @@ nonisolated enum News {
 }
 
 nonisolated enum AppError: LocalizedError {
-    case noGraphics, noExample, atWork, left
+    case noGraphics, noExample, atWork, left, noColors, comparing
     var errorDescription: String? {
         switch self {
         case .noGraphics: "This device cannot draw 3D models."
         case .atWork: "The assistant is at work in that project."
         case .left: "This project was closed."
+        case .noColors: "This result has only numbers, and nothing to show on the model."
+        case .comparing: "The checks are still being compared with the model. Try again in a moment."
         case .noExample: "That example is not in this version of the app."
         }
     }

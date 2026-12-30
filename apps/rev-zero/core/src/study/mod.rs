@@ -19,6 +19,7 @@ mod outcome;
 mod rules;
 mod script;
 mod seepage;
+mod stand;
 mod tell;
 mod words;
 
@@ -27,6 +28,7 @@ use std::fmt;
 pub use desk::*;
 pub use heat::*;
 pub use json::{study_from_json, study_schema, study_to_json};
+pub(crate) use keep::Namer;
 pub use keep::*;
 pub use law::*;
 pub use layer::{study_from_usd, study_to_usd};
@@ -34,6 +36,7 @@ pub use model::*;
 pub use on_grid::*;
 pub use outcome::*;
 pub use script::*;
+pub(crate) use stand::question_name;
 pub use tell::*;
 pub use words::*;
 

@@ -65,7 +65,7 @@ pub fn study_tool_schema() -> String {
         "keep".into(),
         json!({
             "type": "boolean",
-            "description": "Keep the question in the project, so that the person can ask it again in the menu under the project's name and see the colours on the model. Do it once the model is right. A question of the same name is replaced.",
+            "description": "Keep the question in the project, as one of its checks: run_checks runs it again after a change, and the person finds it under “Checks” with the colours on the model. Do it once the model is right. A question of the same name is replaced.",
         }),
     );
     if let Some(load) = fields.get_mut("loads").and_then(|loads| loads.pointer_mut("/additionalProperties/properties")).and_then(Value::as_object_mut) {

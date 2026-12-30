@@ -127,6 +127,8 @@ extension AgentTool {
         case .lookAtModel: .lookAtModel
         case .tryModel: .tryModel
         case .checkModel: .checkModel
+        case .askModel: .askModel
+        case .runChecks: .runChecks
         case .history: .history
         case .undo: .undo
         case .show: .show
@@ -140,9 +142,9 @@ extension AgentTool {
     }
 
     /// Those an agent of this role has. `sees` is whether its model takes pictures, and `others` whether somebody works on
-    /// the project beside it.
-    static func offered(to role: AgentRole, in topology: Topology, sees: Bool = true, others: Bool = false) -> [AgentTool] {
-        allCases.filter { toolOffered(topology: topology, role: role.rawValue, sees: sees, others: others, tool: $0.kind) }
+    /// the project beside it. `tests` is whether the app has tests to run.
+    static func offered(to role: AgentRole, in topology: Topology, sees: Bool = true, others: Bool = false, tests: Bool = false) -> [AgentTool] {
+        allCases.filter { (tests || $0 != .runChecks) && toolOffered(topology: topology, role: role.rawValue, sees: sees, others: others, tool: $0.kind) }
     }
 }
 

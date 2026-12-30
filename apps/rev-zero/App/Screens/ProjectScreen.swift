@@ -66,6 +66,8 @@ struct ProjectScreen: View {
         }
         // One sheet for every panel, so its buttons change what is in it and it stays up.
         .sheet(isPresented: Binding(get: { isCovered }, set: { if !$0, isCovered { app.panel = nil } })) { PanelSheet(document: document).environment(app).environment(\.isInPanelSheet, true).preferredColorScheme(isRoomOpen ? .dark : app.appearance.scheme) }
+        .showsChecks(of: document, here: !isCovered)
+        .followsChecks(of: document)
         .sheet(item: $exported) { ShareSheet(file: $0.url) }
         .toolbarColorScheme(scheme, for: .navigationBar)
         .onChange(of: wayBack) { old, new in
@@ -259,6 +261,7 @@ struct ProjectScreen: View {
                     app.projectInSettings = document.about
                 },
                 export: export,
+                exportChecked: exportChecked,
                 turnOnGravity: turnOnGravity,
                 check: check
             )
@@ -316,12 +319,21 @@ struct ProjectScreen: View {
     }
 
     private func export(_ format: ExportFormat) {
+        export { try await ExportedFile.write(data: document.export(format), name: document.about.name, format: format) }
+    }
+
+    /// The model with its checks. `nil` while the list is of another model or empty.
+    private var exportChecked: (() -> Void)? {
+        guard document.checks.isCurrent, let list = document.checks.answer?.list, list.parts.contains(where: { !$0.tests.isEmpty }) else { return nil }
+        return { export { try await ExportedFile.checked(document) } }
+    }
+
+    private func export(_ write: @escaping () async throws -> ExportedFile) {
         isExporting = true
         Task {
             defer { isExporting = false }
             do {
-                let data = try await document.export(format)
-                exported = try await ExportedFile.write(data: data, name: document.about.name, format: format)
+                exported = try await write()
             } catch {
                 app.problem = message(for: error)
             }
@@ -395,6 +407,7 @@ struct PanelSheet: View {
                 stays: { if app.wayBack.isPanelLeaving { app.wayBack.isPanelLeaving = false } }
             )
         }
+        .showsChecks(of: document)
         .onChange(of: app.panel, initial: true) { last = panel }
         // Pulled up it hides the model, and with it the part that was tapped.
         .onChange(of: document.isolated) { if !document.isolated.isEmpty { height = .medium } }

@@ -44,6 +44,8 @@ final class CheckDesk {
     var problem: String?
 
     @ObservationIgnored weak var document: ModelDocument?
+    /// Takes the place of the next run.
+    @ObservationIgnored private var kept: CheckOutcome?
     @ObservationIgnored private var work: Task<Void, Never>?
     @ObservationIgnored private var coloring: Task<Void, Never>?
     @ObservationIgnored private var picturing: Task<Void, Never>?
@@ -102,6 +104,14 @@ final class CheckDesk {
     }
 
     func close() { send(.close) }
+
+    /// Puts a result on the model that was worked out before, for the model as it is. It goes when the model changes, as one
+    /// does that was asked for here.
+    func show(_ outcome: CheckOutcome) {
+        close()
+        kept = outcome
+        ask()
+    }
 
     func show(_ place: Int) {
         guard isShown, place != self.place else { return }
@@ -225,6 +235,10 @@ final class CheckDesk {
     private func begin(_ run: UInt32) {
         clear()
         problem = nil
+        if let kept {
+            (outcome, self.kept) = (kept, nil)
+            return send(.done(run: run))
+        }
         guard let scene = document?.scene, let source = source() else { return send(.failed(run: run)) }
         work = Task { [weak self] in
             do {

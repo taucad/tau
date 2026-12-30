@@ -36,6 +36,16 @@ impl StudyBody {
         Self { name, shape: StudyShape::new(&mesh, &transform), key, material: made_of.and_then(material), fluid: made_of.and_then(fluid), mesh, transform }
     }
 
+    /// In the place of a part that a study does not see.
+    pub(super) fn nothing() -> Self {
+        let mesh = PartMesh { vertices: vec![], indices: vec![], edges: vec![], triangle_count: 0 };
+        Self { name: None, shape: StudyShape::default(), key: [0; 16], material: None, fluid: None, mesh, transform: vec![] }
+    }
+
+    pub(super) fn is_nothing(&self) -> bool {
+        self.key == [0; 16]
+    }
+
     /// The points that a field has values for, with no side of a triangle longer than `longest` millimetres.
     pub fn drawn(&self, longest: f64) -> StudyShape {
         StudyShape::new(&fine_mesh(&self.mesh, longest), &self.transform)
@@ -43,12 +53,16 @@ impl StudyBody {
 
     /// `/HeatSink/Chip` goes by `Chip` and by `HeatSink` too.
     fn is_called(&self, name: &str) -> bool {
-        self.name.as_deref().is_some_and(|own| own == name || own.split('/').any(|piece| piece == name))
+        is_called(self.name.as_deref(), name)
     }
 
     pub fn called(&self) -> &str {
         self.name.as_deref().map_or("the part", |name| name.rsplit('/').next().unwrap_or(name))
     }
+}
+
+pub(super) fn is_called(own: Option<&str>, name: &str) -> bool {
+    own.is_some_and(|own| own == name || own.split('/').any(|piece| piece == name))
 }
 
 /// The parts that a study looks at, and those round them.

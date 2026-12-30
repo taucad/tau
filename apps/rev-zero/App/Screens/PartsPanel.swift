@@ -16,7 +16,10 @@ struct PartsPanel: View {
         ScrollViewReader { reader in
             List { // NATIVE
                 ThingRows(document: document)
-                if document.hasModel { WeightRow(document: document) }
+                if document.hasModel {
+                    WeightRow(document: document)
+                    ChecksRow(desk: document.checks)
+                }
                 if hasCopies {
                     Section {
                         if !hidesParts { PartRows(document: document, shown: $shown) }

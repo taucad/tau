@@ -16,6 +16,8 @@
       "Mesh",
       "Assembly",
       "ShapeCases",
+      "Air",
+      "Moved",
       "Faces",
       "FaceCases",
       "Edges",

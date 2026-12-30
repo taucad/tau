@@ -151,20 +151,33 @@ final class SpinSurface: MTKView, MTKViewDelegate {
         drawableSize = CGSize(width: Stills.size, height: Stills.size)
         isPaused = true
         enableSetNeedsDisplay = false
+        #if os(iOS)
         isOpaque = false
         layer.isOpaque = false
         backgroundColor = .clear
         isUserInteractionEnabled = false
         isAccessibilityElement = false
+        #else
+        layer?.isOpaque = false
+        setAccessibilityElement(false)
+        #endif
     }
 
     @available(*, unavailable)
     required init(coder: NSCoder) { fatalError("Never loaded from a nib") } // lint: allow required by UIKit, unavailable to call
 
+    #if os(iOS)
     override func didMoveToWindow() {
         super.didMoveToWindow()
         if let screen = window?.windowScene?.screen { preferredFramesPerSecond = screen.maximumFramesPerSecond }
     }
+    #else
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if let screen = window?.screen { preferredFramesPerSecond = screen.maximumFramesPerSecond }
+    }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    #endif
 
     func show(_ scene: ModelScene) {
         (drawing, camera) = renderer.portrait(of: scene)
@@ -259,6 +272,7 @@ struct SpinPicture: View {
         }
     }
 
+    #if os(iOS)
     private struct Place: UIViewRepresentable {
         let surface: SpinSurface
         let isHere: Bool
@@ -278,4 +292,25 @@ struct SpinPicture: View {
             for view in subviews { view.frame = bounds }
         }
     }
+    #else
+    private struct Place: NSViewRepresentable {
+        let surface: SpinSurface
+        let isHere: Bool
+
+        func makeNSView(context: Context) -> Holder { Holder() }
+
+        func updateNSView(_ holder: Holder, context: Context) {
+            guard isHere, surface.superview !== holder else { return }
+            holder.addSubview(surface)
+            surface.frame = holder.bounds
+        }
+    }
+
+    private final class Holder: NSView {
+        override func layout() {
+            super.layout()
+            for view in subviews { view.frame = bounds }
+        }
+    }
+    #endif
 }

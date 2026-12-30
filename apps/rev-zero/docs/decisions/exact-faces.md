@@ -30,7 +30,7 @@ A plane, a cylinder, a cone, a ball and a torus have a check. A part with one fr
 
 `core/src/faces/find.rs` searches with ordinary numbers for a direction in which all three corners lie. `near.rs` checks what it found, in whole numbers and with no root. Lean proves that check (`near_sound`, `far_sound`), for every triangle, every place and every turn of a face, and also that no sum in it is longer than 128 bits.
 
-The check is written twice, in Lean and in Rust. Both answer the same 23,000 questions, at the edge of what is true and one tick beyond it, and the build fails when one answer differs. 204 single changes to the Rust check were tried: the questions noticed all but 13, and those alter no answer that matters, such as whether a direction of no length may be used where nothing is far.
+The check is written twice, in Lean and in Rust. Both answer the same 27,000 questions, at the edge of what is true and one tick beyond it, and the build fails when one answer differs. 204 single changes to the Rust check were tried: the questions noticed all but 13, and those alter no answer that matters, such as whether a direction of no length may be used where nothing is far.
 
 It takes 0.1 to 60 ms for most models on one core of a server, and 0.3 s for the slowest. The time on a phone is still to be measured.
 
@@ -40,7 +40,7 @@ An exact face arrives in millimetres and is rounded to whole ticks, seen from th
 
 ## D519: Not yet a claim about the part
 
-A triangle near an endless cylinder says nothing about where the face stops, or about a hole. "This wall is there" and "the volume lies between" for the exact part need that the triangles cover the faces, edge by edge. D520 follows the edges. The step from there to what is material comes with the check of claims a person reads.
+A triangle near an endless cylinder says nothing about where the face stops, or about a hole. D520 follows the faces to their edges, and D521 says what that gives for the volume. "This wall is there" for the exact part comes with the check of claims a person reads.
 
 ## D520: A face is followed to its edges, and any form of edge has a number
 
@@ -54,3 +54,15 @@ Where a face stops, the straight sides of its triangles stand in for an exact ed
 - On a round face the number counts only when twice of it fits in the radius. Otherwise the far side of a thin pipe might be meant. A tube wider than its ring has no such radius here, so it is "not known": this leaves out ten faces in all the examples.
 
 In the 55 example files that make a solid every other face without free-form edges or insides has a number. In 50 of them the edges are no further off than the faces.
+
+## D521: The volume of an exact part lies between two proved numbers
+
+OpenCascade gives one number for a volume, and it can be 0.1% off or more without saying so. The mesh gives a sum that is exact for the mesh. The two solids differ only where a triangle is near, and the space near a triangle is at most its area on both sides, a strip along its three sides, and its corners. Lean proves that with Mathlib (`exact_volume` in `mathlib/RealMoved.lean`), and `core/src/faces/around.rs` checks the sum.
+
+- 637 parts of the examples have such a pair of numbers. Half of them are within 1.1% either way, and nine in ten within 4.3%. For thin parts it can be much more, because triangles 1 mm off say little about a sheet of 2 mm.
+- A finer mesh brings the numbers together: with an eighth of the distance half are within 0.08%, with a 64th within 0.02%. So whoever needs a close number asks for a finer mesh.
+- For all 637, the volume of both finer meshes lies between the numbers of the coarse one.
+- A triangle that rounding made into a line goes round nothing and is left out. Its distance is lent to the triangles beside it.
+- Of 35 single changes to the Rust check the questions noticed all but three, and those alter no answer.
+
+What is assumed: the exact skin is that of the mesh, moved by no more than the proved numbers (D518, D520). The mesh is closed, which is checked where it is used, and it goes round no place twice. The last is proved for meshes without a dent only.

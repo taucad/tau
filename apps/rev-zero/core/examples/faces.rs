@@ -5,6 +5,7 @@
 //! which `node tools/formal/src/cli.ts update apps/rev-zero` has Lean answer them.
 
 // The check's own source, as the app has it.
+#[allow(dead_code, reason = "the sum over a whole model is for the core")]
 #[path = "../src/faces/around.rs"]
 mod around;
 #[path = "../src/faces/edge.rs"]
@@ -160,6 +161,13 @@ fn round(trace: &mut Trace, chance: &mut Chance) {
     // As large as may be, and one more.
     let largest = (1 << 126) / shown.low;
     ask(trace, e, largest + i128::from(chance.one_in(2)), shown, corners);
+    // A line has no space near it that this can tell, and beyond the last place nothing is looked at.
+    ask(trace, 0, most, Around { low: 0, ..shown }, corners);
+    let mut far = corners;
+    far[chance.below(3) as usize][chance.below(3) as usize] = (1 << 31) + 1;
+    if let Some((most, shown)) = find::around(e, far.map(|corner| corner.map(|side| side.min(1 << 31)))) {
+        ask(trace, e, most * 2, Around { sides: shown.sides.map(|side| side + 2), high: shown.high + (1 << 40), ..shown }, far);
+    }
     for _ in 0..4 {
         let (mut e, mut shown, mut corners, i) = (e, shown, corners, chance.below(3) as usize);
         let axis = chance.below(3) as usize;

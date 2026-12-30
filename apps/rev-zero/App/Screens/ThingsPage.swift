@@ -18,11 +18,12 @@ struct ThingsPage: View {
             }
             .scrollContentBackground(.hidden)
             .background(Theme.canvas)
-            .navigationTitle("Bring in")
-            .navigationBarTitleDisplayMode(.inline)
+            .titled("Bring in")
             .closes { dismiss() }
             .alert("Not brought in", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {} message: { Text(problem ?? "") }
         }
+        // A Mac gives a sheet no more room than its content asks for, and a list asks for none.
+        .frame(minWidth: ThisDevice.isMac ? 460 : nil, minHeight: ThisDevice.isMac ? 540 : nil)
     }
 
     /// A tap anywhere on it brings it in.

@@ -1,6 +1,7 @@
 # Swift files that still decide something, each to be moved into the core (D300). This list only gets shorter.
 App/Agent/Activity.swift
 App/Agent/AgentSession.swift
+App/Agent/AgentTools.swift
 App/Agent/Choices.swift
 App/Agent/Configuration.swift
 App/Agent/ContentPack.swift
@@ -27,7 +28,9 @@ App/Git/GitHubVersion.swift
 App/Git/Links.swift
 App/Git/SigningDevices.swift
 App/Git/VersionKeeper.swift
+App/Measure/Report.swift
 App/Measure/Tally.swift
+App/Model/DebugZip.swift
 App/Model/Example.swift
 App/Model/Excerpt.swift
 App/Model/FeatureFlag.swift

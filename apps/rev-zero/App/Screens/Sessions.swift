@@ -227,7 +227,7 @@ struct SessionTalk: View {
                     SessionSymbol(team: team, session: session)
                 } words: {
                     Text(team.status(of: session)).styled(.words, .back).contentTransition(.opacity)
-                    if let start = session.log?.start, team.isMoving(session) {
+                    if let start = session.log?.since, team.isMoving(session) {
                         Text(start, style: .timer).monospacedDigit().styled(.words, .back)
                     }
                 }

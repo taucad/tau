@@ -1,5 +1,4 @@
 import Gap
-import Turned
 /-! Parts that move. A hinge, a slide and a way in are a path of whole-number poses, and between two of them a part goes
 through every pose that lies between. Planes that hold at a few control values hold on the whole way, so nothing is tried
 at single moments. Core Lean only. -/
@@ -256,6 +255,7 @@ theorem Tame.mul {f g : K → K} (hf : Tame f) (hg : Tame g) : Tame (fun t => f 
   · have p := mul_between (a t ht).1 (a t ht).2 (d s t hs ht l).1 (d s t hs ht l).2
     have q := mul_between (c s hs).1 (c s hs).2 (b s t hs ht l).1 (b s t hs ht l).2
     constructor <;> grind
+theorem two_ones : ((2 : Int) : K) = 1 + 1 := by rw [show (2:Int) = 1 + 1 from rfl, cast_add, cast_one]
 /-- One divided by what is never below a half. -/
 theorem Tame.inv {f : K → K} (hf : Tame f) (low : ∀ t, During t → 1 ≤ (1+1) * f t) : Tame (fun t => (f t)⁻¹) := by
   obtain ⟨m, m0, a, b⟩ := hf
@@ -268,7 +268,7 @@ theorem Tame.inv {f : K → K} (hf : Tame f) (low : ∀ t, During t → 1 ≤ (1
     have p : 0 < (f t)⁻¹ := (Field.IsOrdered.inv_pos_iff).2 (by grind)
     have := OrderedRing.mul_nonneg (show 0 ≤ (f t)⁻¹ by grind) (show 0 ≤ (1+1) * f t - 1 by grind)
     exact ⟨one, by grind, by grind⟩
-  have c4 : ((m + m + m + m + 2 : Int) : K) = m + m + m + m + (1 + 1) := by rw [cast_add, cast_add, cast_add, cast_add, cast_two]
+  have c4 : ((m + m + m + m + 2 : Int) : K) = m + m + m + m + (1 + 1) := by rw [cast_add, cast_add, cast_add, cast_add, two_ones]
   refine ⟨m + m + m + m + 2, by omega, fun t h => ?_, fun s t hs ht l => ?_⟩ <;> rw [c4]
   · have := i t h; grind
   · obtain ⟨o1, p1, q1⟩ := i s hs; obtain ⟨o2, p2, q2⟩ := i t ht
@@ -365,7 +365,7 @@ theorem pose_tame {q : K → Quat K} {c e : K → V K} (hq : TameTurn q) (low : 
     {v : V K} (hv : Small v.x ∧ Small v.y ∧ Small v.z) : TamePath fun t => pose (q t) (c t) (e t) v := by
   have aa := hq.a.mul hq.a; have bb := hq.b.mul hq.b; have cc := hq.c.mul hq.c; have dd := hq.d.mul hq.d
   have i := ((((aa.add bb).add cc).add dd)).inv (fun t h => low t h)
-  have two : Tame fun _ : K => (1 : K) + 1 := by have := (small_int (K := K) 2).tame; rwa [cast_two] at this
+  have two : Tame fun _ : K => (1 : K) + 1 := by have := (small_int (K := K) 2).tame; rwa [two_ones] at this
   have x := hv.1.tame.sub hc.a; have y := hv.2.1.tame.sub hc.b; have z := hv.2.2.tame.sub hc.c
   have ab := hq.a.mul hq.b; have ac := hq.a.mul hq.c; have ad := hq.a.mul hq.d
   have bc := hq.b.mul hq.c; have bd := hq.b.mul hq.d; have cd := hq.c.mul hq.d
@@ -441,3 +441,36 @@ theorem leg_apart (A B : Mesh) (hA : A.closed = true) (hB : B.closed = true) (d 
   have := first v _ sv then'
   rw [(mo 0 zero).redo, dist_self] at this; grind
 end Geo
+#print axioms Geo.pose_motion
+#print axioms Geo.size_cast
+#print axioms Geo.mix_size
+#print axioms Geo.size_half
+#print axioms Geo.leg_motion
+#print axioms Geo.pose_dot
+#print axioms Geo.mix_seen
+#print axioms Geo.weighed
+#print axioms Geo.beyond_at
+#print axioms Geo.posed_beyond
+#print axioms Geo.slab_gap
+#print axioms Geo.pairs_on
+#print axioms Geo.small_int
+#print axioms Geo.Small.tame
+#print axioms Geo.tame_time
+#print axioms Geo.Tame.add
+#print axioms Geo.Tame.neg
+#print axioms Geo.Tame.sub
+#print axioms Geo.mul_between
+#print axioms Geo.Tame.mul
+#print axioms Geo.two_ones
+#print axioms Geo.Tame.inv
+#print axioms Geo.by_steps
+#print axioms Geo.ball_same
+#print axioms Geo.kept_side
+#print axioms Geo.TameTurn.back
+#print axioms Geo.pose_tame
+#print axioms Geo.mix_tame
+#print axioms Geo.leg_tame
+#print axioms Geo.corners_under
+#print axioms Geo.solid_small
+#print axioms Geo.skin_solid
+#print axioms Geo.leg_apart

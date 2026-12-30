@@ -259,65 +259,156 @@ fn part_names(measured: &Measured) -> Vec<String> {
     names
 }
 
+/// The surface of a model by the pieces that hang together, and which of them each part is.
+struct Taken<'a> {
+    mesh: &'a Surface,
+    /// The piece of every corner.
+    owner: Vec<usize>,
+    /// For each part, by its place, the pieces it is or is joined into, with the hollows in them.
+    parts: Vec<HashSet<usize>>,
+}
+
+impl<'a> Taken<'a> {
+    /// `wanted` are the parts that matter.
+    fn new(measured: &'a Measured, wanted: &[usize]) -> Result<Self, String> {
+        let mesh = measured.fused.as_ref().ok_or("The model has too much detail to be checked")?;
+        let (bodies, owner) = pieces(mesh);
+        let parts = pieces_of_parts(mesh, &bodies, &owner, &measured.parts);
+        // A hollow goes with the piece it is in. What is joined to its wall is joined to that piece.
+        let is_whole = |part: &usize| measured.parts[*part].own.is_some();
+        let hollows: Vec<usize> = if wanted.iter().all(is_whole) { Vec::new() } else { (0..bodies.len()).filter(|id| bodies[*id].volume <= 0.0).collect() };
+        let mut around: HashMap<usize, usize> = HashMap::new();
+        if !hollows.is_empty() {
+            let mut solids: Vec<usize> = (0..bodies.len()).filter(|id| bodies[*id].volume > 0.0).collect();
+            solids.sort_by(|a, b| bodies[*a].volume.total_cmp(&bodies[*b].volume));
+            let corner: HashMap<usize, Point> = mesh.tris.iter().map(|tri| (owner[tri[0] as usize], mesh.verts[tri[0] as usize])).collect();
+            for id in solids {
+                let within = |inner: &Body, outer: &Body| (0..3).all(|axis| outer.min[axis] <= inner.min[axis] && inner.max[axis] <= outer.max[axis]);
+                let left: Vec<usize> = hollows.iter().copied().filter(|hollow| !around.contains_key(hollow) && within(&bodies[*hollow], &bodies[id])).collect();
+                if !left.is_empty() {
+                    let own = Surface {
+                        verts: mesh.verts.clone(),
+                        tris: mesh.tris.iter().filter(|tri| owner[tri[0] as usize] == id).copied().collect(),
+                    };
+                    around.extend(left.into_iter().filter(|hollow| crate::claims::is_around(&own, corner[hollow])).map(|hollow| (hollow, id)));
+                }
+            }
+        }
+        let whole = |part: &Vec<usize>| {
+            let mut ids: HashSet<usize> = part.iter().map(|id| around.get(id).copied().unwrap_or(*id)).collect();
+            ids.extend(around.iter().filter(|(_, outer)| ids.contains(outer)).map(|(hollow, _)| *hollow).collect::<Vec<_>>());
+            ids
+        };
+        let parts = parts.iter().map(whole).collect();
+        Ok(Self { mesh, owner, parts })
+    }
+
+    fn ids(&self, parts: &[usize]) -> HashSet<usize> {
+        parts.iter().flat_map(|part| self.parts[*part].iter().copied()).collect()
+    }
+
+    fn surface(&self, is_in: impl Fn(usize) -> bool) -> Surface {
+        Surface { verts: self.mesh.verts.clone(), tris: self.mesh.tris.iter().filter(|tri| is_in(self.owner[tri[0] as usize])).copied().collect() }
+    }
+}
+
+/// The parts that go by a name: one of several by its number, or all that share it.
+fn places(measured: &Measured, asked: &str) -> Result<Vec<usize>, String> {
+    let names = part_names(measured);
+    let asked = asked.trim();
+    let find = |is_it: &dyn Fn(usize) -> bool| -> Vec<usize> {
+        (0..names.len()).filter(|index| !measured.parts[*index].points.is_empty() && is_it(*index)).collect()
+    };
+    let found = [
+        find(&|index| names[index] == asked),
+        find(&|index| measured.parts[index].place.name == asked),
+        find(&|index| names[index].eq_ignore_ascii_case(asked)),
+    ];
+    found.into_iter().find(|found| !found.is_empty()).ok_or_else(|| {
+        let known: Vec<&str> = names.iter().take(MAXIMUM_ROWS).map(String::as_str).collect();
+        format!("There is no part called “{asked}”. The parts are: {}", known.join(", "))
+    })
+}
+
 /// The surfaces of two parts, each with all that is joined to it, or why there is no such pair.
 pub(crate) fn two_parts(measured: &Measured, asked: [&str; 2]) -> Result<[Surface; 2], String> {
-    let mesh = measured.fused.as_ref().ok_or("The model has too much detail to be checked")?;
-    let names = part_names(measured);
-    // One of several by its number, or all that go by one name.
-    let places = |asked: &str| {
-        let asked = asked.trim();
-        let find = |is_it: &dyn Fn(usize) -> bool| -> Vec<usize> {
-            (0..names.len()).filter(|index| !measured.parts[*index].points.is_empty() && is_it(*index)).collect()
-        };
-        let found = [
-            find(&|index| names[index] == asked),
-            find(&|index| measured.parts[index].place.name == asked),
-            find(&|index| names[index].eq_ignore_ascii_case(asked)),
-        ];
-        found.into_iter().find(|found| !found.is_empty()).ok_or_else(|| {
-            let known: Vec<&str> = names.iter().take(MAXIMUM_ROWS).map(String::as_str).collect();
-            format!("There is no part called “{asked}”. The parts are: {}", known.join(", "))
-        })
-    };
-    let [one, other] = [places(asked[0])?, places(asked[1])?];
+    let [one, other] = [places(measured, asked[0])?, places(measured, asked[1])?];
     if one.iter().any(|part| other.contains(part)) {
         return Err("Both are the same part".to_owned());
     }
-    let (bodies, owner) = pieces(mesh);
-    let parts = pieces_of_parts(mesh, &bodies, &owner, &measured.parts);
-    // A hollow goes with the piece it is in. What is joined to its wall is joined to that piece.
-    let surface = |id: usize| Surface {
-        verts: mesh.verts.clone(),
-        tris: mesh.tris.iter().filter(|tri| owner[tri[0] as usize] == id).copied().collect(),
-    };
-    let is_whole = |part: &usize| measured.parts[*part].own.is_some();
-    let hollows: Vec<usize> = if one.iter().chain(&other).all(is_whole) { Vec::new() } else { (0..bodies.len()).filter(|id| bodies[*id].volume <= 0.0).collect() };
-    let mut around: HashMap<usize, usize> = HashMap::new();
-    if !hollows.is_empty() {
-        let mut solids: Vec<usize> = (0..bodies.len()).filter(|id| bodies[*id].volume > 0.0).collect();
-        solids.sort_by(|a, b| bodies[*a].volume.total_cmp(&bodies[*b].volume));
-        let corner: HashMap<usize, Point> = mesh.tris.iter().map(|tri| (owner[tri[0] as usize], mesh.verts[tri[0] as usize])).collect();
-        for id in solids {
-            let within = |inner: &Body, outer: &Body| (0..3).all(|axis| outer.min[axis] <= inner.min[axis] && inner.max[axis] <= outer.max[axis]);
-            let left: Vec<usize> = hollows.iter().copied().filter(|hollow| !around.contains_key(hollow) && within(&bodies[*hollow], &bodies[id])).collect();
-            if !left.is_empty() {
-                let own = surface(id);
-                around.extend(left.into_iter().filter(|hollow| crate::claims::is_around(&own, corner[hollow])).map(|hollow| (hollow, id)));
-            }
-        }
-    }
-    let sides = [one, other].map(|side| {
-        let mut ids: HashSet<usize> = side.iter().flat_map(|part| parts[*part].iter()).map(|id| around.get(id).copied().unwrap_or(*id)).collect();
-        ids.extend(around.iter().filter(|(_, outer)| ids.contains(outer)).map(|(hollow, _)| *hollow).collect::<Vec<_>>());
-        ids
-    });
+    let taken = Taken::new(measured, &[&one[..], &other[..]].concat())?;
+    let sides = [taken.ids(&one), taken.ids(&other)];
     if !sides[0].is_disjoint(&sides[1]) {
         return Err("The two are joined into one piece, so there is no gap between them".to_owned());
     }
-    Ok(sides.map(|side| Surface {
-        verts: mesh.verts.clone(),
-        tris: mesh.tris.iter().filter(|tri| side.contains(&owner[tri[0] as usize])).copied().collect(),
-    }))
+    Ok(sides.map(|side| taken.surface(|id| side.contains(&id))))
+}
+
+/// One part with all that is joined to it.
+pub(crate) fn one_part(measured: &Measured, asked: &str) -> Result<Surface, String> {
+    let part = places(measured, asked)?;
+    let taken = Taken::new(measured, &part)?;
+    let side = taken.ids(&part);
+    Ok(taken.surface(|id| side.contains(&id)))
+}
+
+/// All but one part, and that part with all that is joined to it.
+pub(crate) fn part_and_rest(measured: &Measured, asked: &str) -> Result<[Surface; 2], String> {
+    let part = places(measured, asked)?;
+    let taken = Taken::new(measured, &(0..measured.parts.len()).collect::<Vec<_>>())?;
+    let side = taken.ids(&part);
+    // What it is one piece with would come along, and nothing would be said about the two.
+    let own = &measured.parts[part[0]].place.name;
+    let joined = |other: &usize| !part.contains(other) && measured.parts[*other].place.name != *own && !taken.parts[*other].is_disjoint(&side);
+    if let Some(other) = (0..measured.parts.len()).find(joined) {
+        return Err(format!("{asked} and {} are joined into one piece, or touch, so the one cannot leave the other", measured.parts[other].place.name));
+    }
+    let rest = taken.surface(|id| !side.contains(&id));
+    if rest.tris.is_empty() {
+        return Err("There is nothing else in the model that is not joined to it".to_owned());
+    }
+    Ok([rest, taken.surface(|id| side.contains(&id))])
+}
+
+/// Every part that comes apart from the others, by its name. Parts that are joined go by all their names.
+pub(crate) fn loose_parts(measured: &Measured) -> Result<Vec<(String, Surface)>, String> {
+    let names = part_names(measured);
+    let there: Vec<usize> = (0..names.len()).filter(|index| !measured.parts[*index].points.is_empty()).collect();
+    let taken = Taken::new(measured, &there)?;
+    let mut groups: Vec<(Vec<usize>, HashSet<usize>)> = Vec::new();
+    for part in there {
+        let mut own = (vec![part], taken.parts[part].clone());
+        let (joined, apart): (Vec<_>, Vec<_>) = groups.into_iter().partition(|(_, ids)| !ids.is_disjoint(&own.1));
+        for (parts, ids) in joined.into_iter().rev() {
+            own.0.splice(0..0, parts);
+            own.1.extend(ids);
+        }
+        groups = apart;
+        groups.push(own);
+    }
+    let known: HashSet<usize> = groups.iter().flat_map(|(_, ids)| ids.iter().copied()).collect();
+    let rest = taken.surface(|id| !known.contains(&id));
+    let mut all: Vec<(String, Surface)> = groups
+        .into_iter()
+        .map(|(parts, ids)| {
+            // Several shapes of one name are one part to a person.
+            let one = &measured.parts[parts[0]].place.name;
+            let is_alone = parts.iter().all(|part| measured.parts[*part].place.name == *one)
+                && !(0..names.len()).any(|part| !parts.contains(&part) && measured.parts[part].place.name == *one);
+            let name = match &parts[..] {
+                _ if is_alone => one.clone(),
+                [part] => names[*part].clone(),
+                [part, rest @ ..] if rest.len() > 2 => format!("{} with {} more", names[*part], rest.len()),
+                parts => parts.iter().map(|part| names[*part].as_str()).collect::<Vec<_>>().join(" with "),
+            };
+            (name, taken.surface(|id| ids.contains(&id)))
+        })
+        .filter(|(_, surface)| !surface.tris.is_empty())
+        .collect();
+    if !rest.tris.is_empty() {
+        all.push(("the rest".to_owned(), rest));
+    }
+    Ok(all)
 }
 
 /// The box around edges that do not close, if any.

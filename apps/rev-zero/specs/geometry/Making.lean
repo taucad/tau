@@ -10,6 +10,81 @@ variable {K : Type} [Number K]
 def P.cross (a b : P) : P := ⟨a.y*b.z - a.z*b.y, a.z*b.x - a.x*b.z, a.x*b.y - a.y*b.x⟩
 def Mesh.out (m : Mesh) (f : Face) : P := ((m.corner f.2.1).sub (m.corner f.1)).cross ((m.corner f.2.2).sub (m.corner f.1))
 
+/-! ## A step that is steep enough -/
+def lenV (v : V K) : K := dotV v v
+theorem len_nonneg (v : V K) : 0 ≤ lenV v := by
+  have := square_nonneg v.x; have := square_nonneg v.y; have := square_nonneg v.z; simp only [lenV, dotV]; grind
+/-- `up` is away from the bed, which reaches to `bed` along it. A step may lean from straight down as far as the angle whose
+cosine, squared, is `num / den`. -/
+structure Print where
+  up : P
+  bed : Int
+  num : Int
+  den : Int
+deriving Repr, Inhabited
+def Print.Down (r : Print) (v : V K) : Prop := dotV r.up.v v < 0 ∧ (r.num : K) * (lenV v * lenV r.up.v) ≤ r.den * (dotV r.up.v v * dotV r.up.v v)
+/-- Every step down leads to the side where `n` points. -/
+def Print.faces (r : Print) (n : P) : Bool :=
+  decide (0 < r.num) && decide (r.num ≤ r.den) && decide (r.up.dot n < 0) && decide ((r.den - r.num) * (n.dot n * r.up.dot r.up) < r.den * (r.up.dot n * r.up.dot n))
+/-- A step down and a direction that faces down enough go the same way, whatever lies across. -/
+theorem ahead_numbers (a b l c e N M D : K) (a0 : a < 0) (b0 : b < 0) (l0 : 0 < l) (c0 : 0 < c) (ce : c ≤ e) (h1 : (e - c) * (N * l) < e * (a * a)) (h2 : c * (M * l) ≤ e * (b * b))
+    (cs : l * (l * D - a * b) * (l * (l * D - a * b)) ≤ l * (l * N - a * a) * (l * (l * M - b * b))) (xx : 0 ≤ l * (l * N - a * a)) (yy : 0 ≤ l * (l * M - b * b)) : 0 < D := by
+  have cut : ∀ x : K, 0 ≤ l * x → 0 ≤ x := fun x h => Classical.byContradiction fun no => by
+    have := OrderedRing.mul_pos l0 (show 0 < -x by grind); grind
+  have xx := cut _ xx; have yy := cut _ yy
+  have ll := OrderedRing.mul_pos l0 l0
+  have cs : (l * D - a * b) * (l * D - a * b) ≤ (l * N - a * a) * (l * M - b * b) := by
+    refine Classical.byContradiction fun no => ?_
+    have := OrderedRing.mul_pos ll (show 0 < (l * D - a * b) * (l * D - a * b) - (l * N - a * a) * (l * M - b * b) by grind); grind
+  have ab := OrderedRing.mul_pos (show 0 < -a by grind) (show 0 < -b by grind)
+  have aa := OrderedRing.mul_pos (show 0 < -a by grind) (show 0 < -a by grind)
+  have bb := OrderedRing.mul_pos (show 0 < -b by grind) (show 0 < -b by grind)
+  refine Classical.byContradiction fun no => ?_
+  have ld := OrderedRing.mul_nonneg (show 0 ≤ l by grind) (show 0 ≤ -D by grind)
+  have s : (a * b) * (a * b) ≤ (l * D - a * b) * (l * D - a * b) := by
+    have := sq_le (show 0 ≤ a * b by grind) (show a * b ≤ -(l * D - a * b) by grind); grind
+  generalize hX : l * N - a * a = X at *; generalize hY : l * M - b * b = Y at *
+  have p1 : c * Y ≤ (e - c) * (b * b) := by rw [← hY]; clear hX hY cs s xx yy ld cut; grind
+  have p2 : (e - c) * X < c * (a * a) := by rw [← hX]; clear hX hY cs s xx yy ld cut p1; grind
+  have q1 := OrderedRing.mul_nonneg xx (show 0 ≤ (e - c) * (b * b) - c * Y by grind)
+  have q2 := OrderedRing.mul_pos (show 0 < b * b by grind) (show 0 < c * (a * a) - (e - c) * X by grind)
+  have q3 := OrderedRing.mul_nonneg (show 0 ≤ c by grind) (show 0 ≤ X * Y - a * b * (a * b) by grind)
+  clear hX hY p1 p2 h1 h2 cs s; grind
+theorem faces_sound (r : Print) (n : P) (h : r.faces n = true) (v : V K) (d : r.Down v) : 0 < dotV n.v v := by
+  simp only [Print.faces, Bool.and_eq_true, decide_eq_true_eq] at h
+  obtain ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩ := h
+  have h1 := cast_lt (K := K) h1; have h2 := cast_le (K := K) h2; have h3 := cast_lt (K := K) h3; have h4 := cast_lt (K := K) h4
+  simp only [cast_mul, cast_sub, cast_zero] at h1 h3 h4; rw [← dot_v] at h3; rw [← dot_v, ← dot_v, ← dot_v] at h4
+  obtain ⟨d1, d2⟩ := d
+  simp only [lenV] at d2
+  -- What of the two lies across `up`.
+  let a := dotV (r.up.v : V K) n.v; let b := dotV (r.up.v : V K) v; let l := dotV (r.up.v : V K) r.up.v
+  let x : V K := ⟨l*(n.v : V K).x - a*(r.up.v : V K).x, l*(n.v : V K).y - a*(r.up.v : V K).y, l*(n.v : V K).z - a*(r.up.v : V K).z⟩
+  let y : V K := ⟨l*v.x - b*(r.up.v : V K).x, l*v.y - b*(r.up.v : V K).y, l*v.z - b*(r.up.v : V K).z⟩
+  have ex : lenV x = l * (l * dotV n.v n.v - a * a) := by simp only [lenV, dotV, x, a, l]; grind
+  have ey : lenV y = l * (l * dotV v v - b * b) := by simp only [lenV, dotV, y, b, l]; grind
+  have exy : dotV x y = l * (l * dotV n.v v - a * b) := by simp only [dotV, x, y, a, b, l]; grind
+  have cs : dotV x y * dotV x y ≤ lenV x * lenV y := by
+    have := mix3_le (true, true, true) x y
+    simp only [mix3, sq3, ite_true] at this; simp only [lenV, dotV]; grind
+  have l0 : 0 ≤ l := len_nonneg r.up.v
+  have xx := len_nonneg x; have yy := len_nonneg y
+  rw [ex] at cs xx; rw [ey] at cs yy; rw [exy] at cs
+  change a < 0 at h3; change b < 0 at d1
+  change _ * (_ * l) < _ * (a * a) at h4; change _ * (_ * l) ≤ _ * (b * b) at d2
+  generalize dotV (n.v : V K) n.v = N at *; generalize dotV v v = M at *; generalize dotV (n.v : V K) v = D at *
+  have l1 : 0 < l := by
+    by_cases z : l = 0
+    · exfalso
+      have : a * a ≤ l * lenV n.v := by
+        have := mix3_le (true, true, true) (r.up.v : V K) n.v; simp only [mix3, sq3, ite_true] at this
+        simp only [a, l, lenV, dotV]; grind
+      rw [z] at this
+      have := OrderedRing.mul_pos (show 0 < -a by grind) (show 0 < -a by grind); grind
+    · grind
+  clear ex ey exy; clear_value a b l; clear x y
+  exact ahead_numbers a b l r.num r.den N M D h3 d1 l1 h1 h2 h4 d2 cs xx yy
+
 /-! ## Walls -/
 /-- How near to square a line has to meet a face to go through a wall: the cosine of the angle, squared, is `num / den`. -/
 structure Square where
@@ -17,7 +92,6 @@ structure Square where
   den : Int
 deriving Repr, Inhabited
 def Square.sane (c : Square) : Bool := decide (0 < c.den) && decide (c.den < c.num + c.num) && decide (c.num ≤ c.den)
-def lenV (v : V K) : K := dotV v v
 /-- The line `u` leaves a face with the normal `n` on the side where it points, near to square. -/
 def Leaves (c : Square) (n u : V K) : Prop := 0 < dotV n u ∧ (c.num : K) * (lenV n * lenV u) ≤ c.den * (dotV n u * dotV n u)
 def V.back (v : V K) : V K := ⟨-v.x, -v.y, -v.z⟩
@@ -33,21 +107,26 @@ def Square.skew (c : Square) (n k : P) : Bool :=
 def Mesh.ahead (m : Mesh) (f g : Face) : Bool :=
   let n := m.out f
   [m.corner g.1, m.corner g.2.1, m.corner g.2.2].all fun b => decide (n.dot (m.corner f.1) ≤ n.dot b)
+/-- Whatever leaves the face `o` near to square goes on along `n`. -/
+def Square.sees (c : Square) (n o : P) : Bool := (⟨⟨-o.x, -o.y, -o.z⟩, 0, c.num, c.den⟩ : Print).faces n
+/-- Why no line that goes through two triangles is too short: a slab parts them, they are turned too far from each other, or a plane
+parts them that every line through the one, or through the other, would have to cross the wrong way. -/
 inductive Walls
   | apart (n : P) (k m : Int)
   | turned
+  | aside (n : P) (k : Int)
   | first (i : Nat) (a b : Walls)
   | second (i : Nat) (a b : Walls)
 deriving Repr, Inhabited
 def Walls.hold (m : Mesh) (c : Square) (w : Int) : Walls → List Face → List Face → Bool
   | apart n k t, r, s => decide (0 < t) && decide (w*w * n.dot n ≤ t*t) && r.all (m.upTo n k) && s.all (m.from n (k + t))
   | turned, r, s => r.all fun f => s.all fun g => c.skew (m.out f) (m.out g) || m.ahead f g || m.ahead g f
+  | aside n k, r, s => r.all (m.upTo n k) && s.all (m.from n k)
+    && (r.all (fun f => c.sees n (m.out f)) || s.all fun g => c.sees ⟨-n.x, -n.y, -n.z⟩ (m.out g))
   | first i a b, r, s => a.hold m c w (r.take i) s && b.hold m c w (r.drop i) s
   | second i a b, r, s => a.hold m c w r (s.take i) && b.hold m c w r (s.drop i)
 def Mesh.thickAt (m : Mesh) (c : Square) (w : Int) (e : Walls) : Bool := c.sane && e.hold m c w m.faces m.faces
 theorem dot_back (n u : V K) : dotV n u.back = - dotV n u := by simp only [dotV, V.back]; grind
-theorem len_nonneg (v : V K) : 0 ≤ lenV v := by
-  have := square_nonneg v.x; have := square_nonneg v.y; have := square_nonneg v.z; simp only [lenV, dotV]; grind
 /-- The same in numbers: `a` and `b` are the shares along a line of length `l`, `N`, `M` and `D` the products. -/
 theorem near_numbers (a b l c e N M D : K) (a0 : 0 < a) (b0 : 0 < b) (l0 : 0 < l) (e0 : 0 < e) (r0 : e < c + c) (n0 : 0 ≤ N) (m0 : 0 ≤ M)
     (h1 : c * (N * l) ≤ e * (a * a)) (h2 : c * (M * l) ≤ e * (b * b)) (cs : l * (l * D - a * b) * (l * (l * D - a * b)) ≤ l * (l * N - a * a) * (l * (l * M - b * b)))
@@ -140,6 +219,14 @@ theorem near_both (n k u : V K) (c e : K) (e0 : 0 < e) (r0 : e < c + c) (hn : 0 
   generalize lenV n = N at *; generalize lenV k = M at *; generalize dotV n k = D at *
   clear ex ey exy; clear_value a b l; clear x y hn hk
   exact near_numbers a b l c e N M D a0 b0 lp e0 r0 n0 k0 h1 h2 cs xx yy
+theorem sees_sound (c : Square) (n o : P) (h : c.sees n o = true) (u : V K) (l : Leaves c o.v u) : 0 < dotV n.v u := by
+  have e : ((⟨-o.x, -o.y, -o.z⟩ : P).v : V K) = o.v.back := by simp only [P.v, V.back, cast_neg]
+  refine faces_sound _ n h u ⟨?_, ?_⟩
+  · rw [e]; have := l.1; simp only [dotV, V.back] at *; grind
+  · have := l.2; rw [e]
+    have e1 : lenV (o.v.back : V K) = lenV o.v := by simp only [lenV, dotV, V.back]; grind
+    have e2 : dotV (o.v.back : V K) u * dotV o.v.back u = dotV o.v u * dotV o.v u := by simp only [dotV, V.back]; grind
+    rw [e1, e2]; grind
 theorem thick_pairs (m : Mesh) (c : Square) (w : Int) (hc : c.sane = true) (e : Walls) : ∀ r s : List Face, e.hold m c w r s = true →
     ∀ f ∈ r, ∀ g ∈ s, ∀ p q : V K, m.on f p → m.on g q → Leaves c (m.out f).v (p.plus (-1) q) → Leaves c (m.out g).v (q.plus (-1) p) → (w : K) * w ≤ dist p q := by
   simp only [Square.sane, Bool.and_eq_true, decide_eq_true_eq] at hc
@@ -186,6 +273,15 @@ theorem thick_pairs (m : Mesh) (c : Square) (w : Int) (hc : c.sane = true) (e : 
       · have := cast_lt (K := K) h; simp only [cast_mul, cast_add, cast_sub] at this; grind
     · exact absurd a.1 (front f g p q h hp hq)
     · exact absurd b.1 (front g f q p h hq hp)
+  | aside n k =>
+    intro r s h f hf g hg p q hp hq a b
+    simp only [Walls.hold, Bool.and_eq_true, Bool.or_eq_true] at h
+    have h1 := up_to (K := K) m n k f (List.all_eq_true.1 h.1.1 f hf) p hp
+    have h2 := from_on (K := K) m n k g (List.all_eq_true.1 h.1.2 g hg) q hq
+    exfalso
+    rcases h.2 with h | h
+    · have := sees_sound c n _ (List.all_eq_true.1 h f hf) _ a; simp only [dotV, V.plus] at *; grind
+    · have := sees_sound c _ _ (List.all_eq_true.1 h g hg) _ b; simp only [dotV, V.plus, P.v, cast_neg] at *; grind
   | first i a b iha ihb =>
     intro r s h f hf
     simp only [Walls.hold, Bool.and_eq_true] at h
@@ -259,15 +355,6 @@ theorem thin_refused (m : Mesh) (c : Square) (w : Int) (p q : Spot) (h : m.thinA
     grind
 
 /-! ## Printing without support -/
-/-- `up` is away from the bed, which reaches to `bed` along it. A step may lean from straight down as far as the angle whose
-cosine, squared, is `num / den`. -/
-structure Print where
-  up : P
-  bed : Int
-  num : Int
-  den : Int
-deriving Repr, Inhabited
-def Print.Down (r : Print) (v : V K) : Prop := dotV r.up.v v < 0 ∧ (r.num : K) * (lenV v * lenV r.up.v) ≤ r.den * (dotV r.up.v v * dotV r.up.v v)
 /-- On a triangle that looks down. -/
 def Print.Under (r : Print) (m : Mesh) (p : V K) : Prop := ∃ f ∈ m.faces, m.on f p ∧ r.up.dot (m.out f) < 0
 /-- **A place that is held**: from it a step leads down along the skin, steep enough for the layer below to carry it. -/
@@ -322,30 +409,6 @@ theorem sum_three (l : List Nat) (w x : Nat → K) (a b c : Nat) (d1 : a ≠ b) 
     · simp only [List.mem_cons, true_or, ite_true, nd.1, ite_false, d1, Ne.symm d2, false_or]; grind
     · simp only [List.mem_cons, true_or, ite_true, nd.1, ite_false, d2, Ne.symm d3, false_or]; grind
 def P.times' (p : P) (n : Int) : P := ⟨n * p.x, n * p.y, n * p.z⟩
-/-- A step down and a direction that faces down enough go the same way, whatever lies across. -/
-theorem ahead_numbers (a b l c e N M D : K) (a0 : a < 0) (b0 : b < 0) (l0 : 0 < l) (c0 : 0 < c) (ce : c ≤ e) (h1 : (e - c) * (N * l) < e * (a * a)) (h2 : c * (M * l) ≤ e * (b * b))
-    (cs : l * (l * D - a * b) * (l * (l * D - a * b)) ≤ l * (l * N - a * a) * (l * (l * M - b * b))) (xx : 0 ≤ l * (l * N - a * a)) (yy : 0 ≤ l * (l * M - b * b)) : 0 < D := by
-  have cut : ∀ x : K, 0 ≤ l * x → 0 ≤ x := fun x h => Classical.byContradiction fun no => by
-    have := OrderedRing.mul_pos l0 (show 0 < -x by grind); grind
-  have xx := cut _ xx; have yy := cut _ yy
-  have ll := OrderedRing.mul_pos l0 l0
-  have cs : (l * D - a * b) * (l * D - a * b) ≤ (l * N - a * a) * (l * M - b * b) := by
-    refine Classical.byContradiction fun no => ?_
-    have := OrderedRing.mul_pos ll (show 0 < (l * D - a * b) * (l * D - a * b) - (l * N - a * a) * (l * M - b * b) by grind); grind
-  have ab := OrderedRing.mul_pos (show 0 < -a by grind) (show 0 < -b by grind)
-  have aa := OrderedRing.mul_pos (show 0 < -a by grind) (show 0 < -a by grind)
-  have bb := OrderedRing.mul_pos (show 0 < -b by grind) (show 0 < -b by grind)
-  refine Classical.byContradiction fun no => ?_
-  have ld := OrderedRing.mul_nonneg (show 0 ≤ l by grind) (show 0 ≤ -D by grind)
-  have s : (a * b) * (a * b) ≤ (l * D - a * b) * (l * D - a * b) := by
-    have := sq_le (show 0 ≤ a * b by grind) (show a * b ≤ -(l * D - a * b) by grind); grind
-  generalize hX : l * N - a * a = X at *; generalize hY : l * M - b * b = Y at *
-  have p1 : c * Y ≤ (e - c) * (b * b) := by rw [← hY]; clear hX hY cs s xx yy ld cut; grind
-  have p2 : (e - c) * X < c * (a * a) := by rw [← hX]; clear hX hY cs s xx yy ld cut p1; grind
-  have q1 := OrderedRing.mul_nonneg xx (show 0 ≤ (e - c) * (b * b) - c * Y by grind)
-  have q2 := OrderedRing.mul_pos (show 0 < b * b by grind) (show 0 < c * (a * a) - (e - c) * X by grind)
-  have q3 := OrderedRing.mul_nonneg (show 0 ≤ c by grind) (show 0 ≤ X * Y - a * b * (a * b) by grind)
-  clear hX hY p1 p2 h1 h2 cs s; grind
 theorem step_on (m : Mesh) (g : Face) (s : Step) (x y z : K) (x0 : 0 ≤ x) (y0 : 0 ≤ y) (z0 : 0 ≤ z) (one : x + y + z = 1) (sum : s.x + s.y + s.z = 0)
     (hx : 0 < x ∨ 0 ≤ s.x) (hy : 0 < y ∨ 0 ≤ s.y) (hz : 0 < z ∨ 0 ≤ s.z) :
     let a := m.corner g.1; let b := m.corner g.2.1; let c := m.corner g.2.2
@@ -466,9 +529,6 @@ theorem prints_sound (r : Print) (m : Mesh) (l : List Steps) (h : r.printsAt m l
     · congr 1 <;> grind
 
 /-! ## A place that hangs in the air -/
-/-- Every step down leads to the side where `n` points. -/
-def Print.faces (r : Print) (n : P) : Bool :=
-  decide (0 < r.num) && decide (r.num ≤ r.den) && decide (r.up.dot n < 0) && decide ((r.den - r.num) * (n.dot n * r.up.dot r.up) < r.den * (r.up.dot n * r.up.dot n))
 /-- Around the place, in a ball `z` about it, every triangle keeps to the side of `n` where nothing is below. -/
 def Print.hangsAt (r : Print) (m : Mesh) (p : Spot) (n : P) (k : Int) (z : Zone) (planes : List P) : Bool :=
   let f := m.faces.getD p.f (0, 0, 0)
@@ -477,40 +537,6 @@ def Print.hangsAt (r : Print) (m : Mesh) (p : Spot) (n : P) (k : Int) (z : Zone)
   && (p.s == 0 || n.dot (m.corner f.1) == k) && (p.t == 0 || n.dot (m.corner f.2.1) == k) && (p.u == 0 || n.dot (m.corner f.2.2) == k)
   && z.round == (true, true, true) && decide (v.dot v < (z.r * p.all) * (z.r * p.all)) && decide (m.faces.length ≤ planes.length)
   && (m.faces.zip planes).all fun g => m.upTo n k g.1 || z.parted g.2 (m.corner g.1.1) (m.corner g.1.2.1) (m.corner g.1.2.2)
-theorem faces_sound (r : Print) (n : P) (h : r.faces n = true) (v : V K) (d : r.Down v) : 0 < dotV n.v v := by
-  simp only [Print.faces, Bool.and_eq_true, decide_eq_true_eq] at h
-  obtain ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩ := h
-  have h1 := cast_lt (K := K) h1; have h2 := cast_le (K := K) h2; have h3 := cast_lt (K := K) h3; have h4 := cast_lt (K := K) h4
-  simp only [cast_mul, cast_sub, cast_zero] at h1 h3 h4; rw [← dot_v] at h3; rw [← dot_v, ← dot_v, ← dot_v] at h4
-  obtain ⟨d1, d2⟩ := d
-  simp only [lenV] at d2
-  -- What of the two lies across `up`.
-  let a := dotV (r.up.v : V K) n.v; let b := dotV (r.up.v : V K) v; let l := dotV (r.up.v : V K) r.up.v
-  let x : V K := ⟨l*(n.v : V K).x - a*(r.up.v : V K).x, l*(n.v : V K).y - a*(r.up.v : V K).y, l*(n.v : V K).z - a*(r.up.v : V K).z⟩
-  let y : V K := ⟨l*v.x - b*(r.up.v : V K).x, l*v.y - b*(r.up.v : V K).y, l*v.z - b*(r.up.v : V K).z⟩
-  have ex : lenV x = l * (l * dotV n.v n.v - a * a) := by simp only [lenV, dotV, x, a, l]; grind
-  have ey : lenV y = l * (l * dotV v v - b * b) := by simp only [lenV, dotV, y, b, l]; grind
-  have exy : dotV x y = l * (l * dotV n.v v - a * b) := by simp only [dotV, x, y, a, b, l]; grind
-  have cs : dotV x y * dotV x y ≤ lenV x * lenV y := by
-    have := mix3_le (true, true, true) x y
-    simp only [mix3, sq3, ite_true] at this; simp only [lenV, dotV]; grind
-  have l0 : 0 ≤ l := len_nonneg r.up.v
-  have xx := len_nonneg x; have yy := len_nonneg y
-  rw [ex] at cs xx; rw [ey] at cs yy; rw [exy] at cs
-  change a < 0 at h3; change b < 0 at d1
-  change _ * (_ * l) < _ * (a * a) at h4; change _ * (_ * l) ≤ _ * (b * b) at d2
-  generalize dotV (n.v : V K) n.v = N at *; generalize dotV v v = M at *; generalize dotV (n.v : V K) v = D at *
-  have l1 : 0 < l := by
-    by_cases z : l = 0
-    · exfalso
-      have : a * a ≤ l * lenV n.v := by
-        have := mix3_le (true, true, true) (r.up.v : V K) n.v; simp only [mix3, sq3, ite_true] at this
-        simp only [a, l, lenV, dotV]; grind
-      rw [z] at this
-      have := OrderedRing.mul_pos (show 0 < -a by grind) (show 0 < -a by grind); grind
-    · grind
-  clear ex ey exy; clear_value a b l; clear x y
-  exact ahead_numbers a b l r.num r.den N M D h3 d1 l1 h1 h2 h4 d2 cs xx yy
 theorem hangs_refused (r : Print) (m : Mesh) (p : Spot) (n : P) (k : Int) (z : Zone) (planes : List P) (h : r.hangsAt m p n k z planes = true) :
     r.Under m (p.at m : V K) ∧ (r.bed : K) < dotV r.up.v (p.at m) ∧ ¬ r.Held m (p.at m : V K) := by
   simp only [Print.hangsAt, Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq, decide_eq_true_eq] at h
@@ -569,4 +595,68 @@ theorem hangs_refused (r : Print) (m : Mesh) (p : Spot) (n : P) (k : Int) (z : Z
       have := OrderedRing.mul_pos ic.1 go
       rw [e, level] at low; grind
     · exact parted_sound z b _ _ _ j _ k2 k1
+
+/-! ## It fits in 128 bits, or in two halves of them -/
+theorem dot_fits (a b : P) (m n : Int) (ha : a.under m) (hb : b.under n) : -(3*(m*n)) ≤ a.dot b ∧ a.dot b ≤ 3*(m*n) := by
+  obtain ⟨a1, a2, a3, a4, a5, a6⟩ := ha; obtain ⟨b1, b2, b3, b4, b5, b6⟩ := hb
+  have p1 := fits_mul a1 a2 b1 b2; have p2 := fits_mul a3 a4 b3 b4; have p3 := fits_mul a5 a6 b5 b6
+  simp only [P.dot]; omega
+/-- Sides up to 2³² give a direction out of a triangle that is far below what a sum may be. The check goes on only up to 2⁵⁶. -/
+theorem out_fits (u v : P) (hu : u.under (2^32)) (hv : v.under (2^32)) : (u.cross v).under (2^65) := by
+  obtain ⟨a1, a2, a3, a4, a5, a6⟩ := hu; obtain ⟨b1, b2, b3, b4, b5, b6⟩ := hv
+  have p1 := fits_mul a3 a4 b5 b6; have p2 := fits_mul a5 a6 b3 b4; have p3 := fits_mul a5 a6 b1 b2; have p4 := fits_mul a1 a2 b5 b6
+  have p5 := fits_mul a1 a2 b3 b4; have p6 := fits_mul a3 a4 b1 b2
+  simp only [P.under, P.cross]; omega
+/-- Two directions out of triangles, a place and a line between two places: each product, with a number up to 1000 beside it. -/
+theorem made_fits (n k u : P) (c : Int) (hn : n.under (2^56)) (hk : k.under (2^56)) (hu : u.under (2^53)) (c0 : 0 ≤ c) (c1 : c ≤ 1000) :
+    (-(2^124) ≤ c * n.dot k ∧ c * n.dot k ≤ 2^124) ∧ (-(2^121) ≤ c * n.dot u ∧ c * n.dot u ≤ 2^121) ∧ c * u.dot u ≤ 2^118 := by
+  have p1 := dot_fits n k _ _ hn hk; have p2 := dot_fits n u _ _ hn hu; have p3 := dot_fits u u _ _ hu hu
+  have q1 := fits_mul (a := c) (m := 1000) (by omega) c1 p1.1 p1.2; have q2 := fits_mul (a := c) (m := 1000) (by omega) c1 p2.1 p2.2
+  have q3 := fits_mul (a := c) (m := 1000) (by omega) c1 p3.1 p3.2; omega
+/-- A step of shares up to 2¹⁶, weighed as `Print.down` does with `up` within 4 and numbers up to 1000. -/
+theorem step_fits (r : Print) (v : P) (hv : v.under (2^49)) (hu : r.up.under 4) (n0 : 0 ≤ r.num) (n1 : r.num ≤ 1000) (d0 : 0 ≤ r.den) (d1 : r.den ≤ 1000) :
+    -(2^116) ≤ r.num * (v.dot v * r.up.dot r.up) ∧ r.num * (v.dot v * r.up.dot r.up) ≤ 2^116 ∧ -(2^116) ≤ r.den * (r.up.dot v * r.up.dot v) ∧ r.den * (r.up.dot v * r.up.dot v) ≤ 2^116 := by
+  have p1 := dot_fits v v _ _ hv hv; have p2 := dot_fits r.up r.up _ _ hu hu; have p3 := dot_fits r.up v _ _ hu hv
+  have q1 := fits_mul p1.1 p1.2 p2.1 p2.2; have q2 := fits_mul p3.1 p3.2 p3.1 p3.2
+  have q3 := fits_mul (a := r.num) (m := 1000) (by omega) n1 q1.1 q1.2; have q4 := fits_mul (a := r.den) (m := 1000) (by omega) d1 q2.1 q2.2; omega
+/-- **A product in two halves is the product**: with numbers of two halves each, what `wide` adds up is all of it, and no sum on the way is too long. -/
+theorem wide_sound (a1 a0 b1 b0 : Nat) (h1 : a1 < 2^64) (h2 : a0 < 2^64) (h3 : b1 < 2^64) (h4 : b0 < 2^64) :
+    let x := a0*b0; let y := a1*b0; let z := a0*b1
+    let m := x / 2^64 + y % 2^64 + z % 2^64
+    let hi := a1*b1 + y / 2^64 + z / 2^64 + m / 2^64; let lo := (m % 2^64) * 2^64 + x % 2^64
+    hi * 2^128 + lo = (a1 * 2^64 + a0) * (b1 * 2^64 + b0) ∧ lo < 2^128 ∧ hi < 2^128 ∧ m < 2^66 := by
+  intro x y z m hi lo
+  have e : (a1 * 2^64 + a0) * (b1 * 2^64 + b0) = (a1*b1) * 2^128 + y * 2^64 + z * 2^64 + x := by simp only [x, y, z]; grind
+  have w : a1*b1 ≤ (2^64 - 1) * (2^64 - 1) := Nat.mul_le_mul (by omega) (by omega)
+  have w1 : x ≤ (2^64 - 1) * (2^64 - 1) := Nat.mul_le_mul (by omega) (by omega)
+  have w2 : y ≤ (2^64 - 1) * (2^64 - 1) := Nat.mul_le_mul (by omega) (by omega)
+  have w3 : z ≤ (2^64 - 1) * (2^64 - 1) := Nat.mul_le_mul (by omega) (by omega)
+  rw [e]; simp only [hi, lo, m]
+  generalize a1*b1 = t at *; clear e; clear_value x y z; clear hi lo m
+  omega
+/-- So comparing the halves, the upper ones first, compares the products. -/
+theorem wide_less (a b c d : Nat) (h1 : b < 2^128) (h2 : d < 2^128) : a * 2^128 + b < c * 2^128 + d ↔ a < c ∨ a = c ∧ b < d := by omega
 end Geo
+#print axioms Geo.len_nonneg
+#print axioms Geo.ahead_numbers
+#print axioms Geo.faces_sound
+#print axioms Geo.dot_back
+#print axioms Geo.near_numbers
+#print axioms Geo.near_both
+#print axioms Geo.sees_sound
+#print axioms Geo.thick_pairs
+#print axioms Geo.thick_sound
+#print axioms Geo.spot_on
+#print axioms Geo.thin_refused
+#print axioms Geo.sum_three
+#print axioms Geo.step_on
+#print axioms Geo.down_sound
+#print axioms Geo.steps_sound
+#print axioms Geo.prints_sound
+#print axioms Geo.hangs_refused
+#print axioms Geo.dot_fits
+#print axioms Geo.out_fits
+#print axioms Geo.made_fits
+#print axioms Geo.step_fits
+#print axioms Geo.wide_sound
+#print axioms Geo.wide_less

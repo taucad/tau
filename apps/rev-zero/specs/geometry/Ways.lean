@@ -195,6 +195,35 @@ theorem hinge_sound (A B : Mesh) (d : Int) (u c : P) (last : Int × Int) (stops 
   intro v w sv sw
   rw [← e]; exact all _ hp t ht v w sv sw
 
+/-- **The same hinge seen from the part that moves**: when the other part, turned the other way about the axis, passes against
+this one, this one never collides either. Long triangles that sweep past a thin pin need many short legs, the pin past them few. -/
+theorem hinge_other (A B : Mesh) (d : Int) (u c : P) (hu : 0 < u.dot u) (last : Int × Int) (stops : List (Int × Int)) (planes : List Pairs) (over under : List Walk)
+    (h : hingeAt B A d ⟨-u.x, -u.y, -u.z⟩ c last stops planes over under = true) (a b : K) (k : UpTo last a b) :
+    ∀ v w : V K, A.solid v → B.solid w → (d : K) * d ≤ dist v (pose (turnBy u a b) c.v c.v w) := by
+  intro v w sv sw
+  have back : (turnBy ⟨-u.x, -u.y, -u.z⟩ a b : Quat K) = (turnBy u a b).turnedBack := by
+    simp only [turnBy, Quat.turnedBack, cast_neg]; congr 1 <;> grind
+  have near := hinge_sound (K := K) B A d ⟨-u.x, -u.y, -u.z⟩ c last stops planes over under h a b k w v sw sv
+  rw [back] at near
+  have pos : 0 < (turnBy u a b : Quat K).size (turnBy u a b) := by
+    have hu := cast_lt (K := K) hu
+    rw [cast_zero, ← dot_v] at hu; simp only [dotV, P.v] at hu
+    have s : (turnBy u a b : Quat K).size (turnBy u a b) = a * a + b * b * ((u.x : K) * u.x + u.y * u.y + u.z * u.z) := by simp only [Quat.size, turnBy]; grind
+    rw [s]
+    have a0 := square_nonneg a; have b0 := square_nonneg b
+    have square_pos : ∀ {x : K}, x ≠ 0 → 0 < x * x := by
+      intro x n; have := square_nonneg x
+      exact Std.lt_of_le_of_ne this fun e => n (by rcases Field.of_mul_eq_zero e.symm with e | e <;> exact e)
+    by_cases z : b = 0
+    · have n : a ≠ 0 := by rcases k.1 with n | n; exact n; exact absurd z n
+      subst z
+      have := square_pos n; grind
+    · have := OrderedRing.mul_pos (square_pos z) hu; grind
+  have m := pose_motion (turnBy u a b : Quat K) c.v c.v pos
+  have same := m.dist w (pose (turnBy u a b).turnedBack c.v c.v v)
+  rw [m.redo] at same
+  rw [dist_comm, same]; grind
+
 /-! ## A slide -/
 def P.times (p : P) (n : Int) : P := ⟨n * p.x, n * p.y, n * p.z⟩
 def P.add (a b : P) : P := ⟨a.x + b.x, a.y + b.y, a.z + b.z⟩
@@ -322,9 +351,9 @@ theorem gone_sound (A B : Mesh) (d : Int) (at' on n : P) (k m : Int) (h : goneAt
 
 /-! ## A way that is not free -/
 /-- A quotient, rounded away from zero, without its sign. -/
-def up (x n : Int) : Int := (x.natAbs + n - 1) / n
-theorem up_far (x n : Int) (h : 0 < n) : x.natAbs ≤ up x n * n := by
-  unfold up
+def roundUp (x n : Int) : Int := (x.natAbs + n - 1) / n
+theorem roundUp_far (x n : Int) (h : 0 < n) : x.natAbs ≤ roundUp x n * n := by
+  unfold roundUp
   have h1 := Int.emod_add_mul_ediv (x.natAbs + n - 1) n
   have h2 := Int.emod_lt_of_pos (x.natAbs + n - 1) h
   rw [Int.mul_comm n] at h1; omega
@@ -334,7 +363,7 @@ def bumpAt (A B : Mesh) (d : Int) (q : Quat Int) (c e : P) (p r : Spot) : Bool :
   let v := (r.times B).sub (c.times r.all)
   let w := (p.times A).sub (e.times p.all)
   let t := (⟨q.a, -q.b, -q.c, -q.d⟩ : Quat Int).seen ⟨q.a, -q.b, -q.c, -q.d⟩ v.x v.y v.z
-  let x := up (n * w.x - t.1) n; let y := up (n * w.y - t.2.1) n; let z := up (n * w.z - t.2.2) n
+  let x := roundUp (n * w.x - t.1) n; let y := roundUp (n * w.y - t.2.1) n; let z := roundUp (n * w.z - t.2.2) n
   decide (0 < n) && p.sane A && r.sane B && p.all == r.all && decide (x*x + y*y + z*z < d*d * (p.all*p.all))
 theorem natAbs_sq (x y : Int) (h : x.natAbs ≤ y) : (x : K) * x ≤ (y : K) * y := by
   have a := cast_le (K := K) (show x ≤ y by omega); have b := cast_le (K := K) (show -y ≤ x by omega); rw [cast_neg] at b
@@ -369,11 +398,11 @@ theorem bump_refused (A B : Mesh) (d : Int) (q : Quat Int) (c e : P) (p r : Spot
     have pull : ∀ u v w : K, (n*l)*(n*l)*(u*u + (v*v + w*w)) = (n*l*u)*(n*l*u) + ((n*l*v)*(n*l*v) + (n*l*w)*(n*l*w)) := by intro u v w; grind
     rw [pull]
     exact go _ _ _ _ _ _ (by grind) (by grind) (by grind)
-  have u1 := natAbs_sq (K := K) _ _ (up_far x _ hn); have u2 := natAbs_sq (K := K) _ _ (up_far y _ hn); have u3 := natAbs_sq (K := K) _ _ (up_far z _ hn)
+  have u1 := natAbs_sq (K := K) _ _ (roundUp_far x _ hn); have u2 := natAbs_sq (K := K) _ _ (roundUp_far y _ hn); have u3 := natAbs_sq (K := K) _ _ (roundUp_far z _ hn)
   have k := cast_lt (K := K) h
   simp only [cast_mul, cast_add] at k u1 u2 u3
   have nn := OrderedRing.mul_pos n0 n0
-  have m1 := OrderedRing.mul_pos nn (show 0 < (d : K) * d * (p.all * p.all) - ((up x (q.size q) : K) * up x (q.size q) + (up y (q.size q) : K) * up y (q.size q) + (up z (q.size q) : K) * up z (q.size q)) by grind)
+  have m1 := OrderedRing.mul_pos nn (show 0 < (d : K) * d * (p.all * p.all) - ((roundUp x (q.size q) : K) * roundUp x (q.size q) + (roundUp y (q.size q) : K) * roundUp y (q.size q) + (roundUp z (q.size q) : K) * roundUp z (q.size q)) by grind)
   refine Classical.byContradiction fun no => ?_
   have w0 := OrderedRing.mul_pos (OrderedRing.mul_pos n0 a0) (OrderedRing.mul_pos n0 a0)
   have m2 := OrderedRing.mul_nonneg (show 0 ≤ (q.size q : K) * p.all * ((q.size q : K) * p.all) by grind) (show 0 ≤ dist (p.at A) (pose q.k c.v e.v (r.at B)) - (d : K) * d by grind)
@@ -406,4 +435,79 @@ theorem slide_refused (A B : Mesh) (d : Int) (w : P) (last s : Int) (p r : Spot)
     simp only [pose, Quat.size, Quat.k, cast_one, cast_zero, i1, P.v, P.times, V.plus, cast_mul]
     apply vext <;> simp only <;> grind
   rw [e] at k; grind
+
+/-! ## It fits in 128 bits -/
+def Quat.under (q : Quat Int) (m : Int) : Prop := (-m ≤ q.a ∧ q.a ≤ m) ∧ (-m ≤ q.b ∧ q.b ≤ m) ∧ (-m ≤ q.c ∧ q.c ≤ m) ∧ (-m ≤ q.d ∧ q.d ≤ m)
+theorem size_fits (q r : Quat Int) (hq : q.under (2^24)) (hr : r.under (2^24)) : -(2^50) ≤ q.size r ∧ q.size r ≤ 2^50 := by
+  obtain ⟨⟨a1, a2⟩, ⟨b1, b2⟩, ⟨c1, c2⟩, d1, d2⟩ := hq; obtain ⟨⟨e1, e2⟩, ⟨f1, f2⟩, ⟨g1, g2⟩, h1, h2⟩ := hr
+  have p1 := fits_mul a1 a2 e1 e2; have p2 := fits_mul b1 b2 f1 f2; have p3 := fits_mul c1 c2 g1 g2; have p4 := fits_mul d1 d2 h1 h2
+  simp only [Quat.size]; omega
+/-- A direction up to `m`, turned back, has no number above `2⁵² m`. -/
+theorem seen_fits (q r : Quat Int) (x y z m : Int) (hq : q.under (2^24)) (hr : r.under (2^24)) (hx : -m ≤ x ∧ x ≤ m) (hy : -m ≤ y ∧ y ≤ m) (hz : -m ≤ z ∧ z ≤ m) :
+    let s := q.seen r x y z
+    (-(2^52 * m) ≤ s.1 ∧ s.1 ≤ 2^52 * m) ∧ (-(2^52 * m) ≤ s.2.1 ∧ s.2.1 ≤ 2^52 * m) ∧ (-(2^52 * m) ≤ s.2.2 ∧ s.2.2 ≤ 2^52 * m) := by
+  obtain ⟨⟨a1, a2⟩, ⟨b1, b2⟩, ⟨c1, c2⟩, d1, d2⟩ := hq; obtain ⟨⟨e1, e2⟩, ⟨f1, f2⟩, ⟨g1, g2⟩, h1, h2⟩ := hr
+  have aa := fits_mul a1 a2 e1 e2; have bb := fits_mul b1 b2 f1 f2; have cc := fits_mul c1 c2 g1 g2; have dd := fits_mul d1 d2 h1 h2
+  have ab := fits_mul a1 a2 f1 f2; have ba := fits_mul b1 b2 e1 e2; have ac := fits_mul a1 a2 g1 g2; have ca := fits_mul c1 c2 e1 e2
+  have ad := fits_mul a1 a2 h1 h2; have da := fits_mul d1 d2 e1 e2; have bc := fits_mul b1 b2 g1 g2; have cb := fits_mul c1 c2 f1 f2
+  have bd := fits_mul b1 b2 h1 h2; have db := fits_mul d1 d2 f1 f2; have cd := fits_mul c1 c2 h1 h2; have dc := fits_mul d1 d2 g1 g2
+  simp only [Quat.seen]
+  generalize q.a*r.a = AA at *; generalize q.b*r.b = BB at *; generalize q.c*r.c = CC at *; generalize q.d*r.d = DD at *
+  generalize q.a*r.b = AB at *; generalize q.b*r.a = BA at *; generalize q.a*r.c = AC at *; generalize q.c*r.a = CA at *
+  generalize q.a*r.d = AD at *; generalize q.d*r.a = DA at *; generalize q.b*r.c = BC at *; generalize q.c*r.b = CB at *
+  generalize q.b*r.d = BD at *; generalize q.d*r.b = DB at *; generalize q.c*r.d = CD at *; generalize q.d*r.c = DC at *
+  have by' : ∀ w v : Int, -(2^50) ≤ w → w ≤ 2^50 → -m ≤ v ∧ v ≤ m → -(2^50 * m) ≤ w * v ∧ w * v ≤ 2^50 * m := fun w v h1 h2 h => fits_mul h1 h2 h.1 h.2
+  refine ⟨?_, ?_, ?_⟩
+  · have p := by' (AA + BB - CC - DD) x (by omega) (by omega) hx; have q := by' ((BC + CB) + (AD + DA)) y (by omega) (by omega) hy
+    have r := by' ((BD + DB) - (AC + CA)) z (by omega) (by omega) hz; omega
+  · have p := by' ((BC + CB) - (AD + DA)) x (by omega) (by omega) hx; have q := by' (AA - BB + CC - DD) y (by omega) (by omega) hy
+    have r := by' ((CD + DC) + (AB + BA)) z (by omega) (by omega) hz; omega
+  · have p := by' ((BD + DB) + (AC + CA)) x (by omega) (by omega) hx; have q := by' ((CD + DC) - (AB + BA)) y (by omega) (by omega) hy
+    have r := by' (AA - BB - CC + DD) z (by omega) (by omega) hz; omega
+/-- With turns up to 2²⁴ and the rest as for parts at rest, no sum of the check of a leg is longer. -/
+theorem swept_fits (q r : Quat Int) (n e v : P) (k : Int) (hq : q.under (2^24)) (hr : r.under (2^24)) (hn : n.under (2^26)) (he : e.under (2^31)) (hv : v.under (2^32))
+    (k0 : -(2^61) ≤ k) (k1 : k ≤ 2^61) :
+    let s := q.seen r n.x n.y n.z
+    (-(2^112) ≤ s.1*v.x + s.2.1*v.y + s.2.2*v.z ∧ s.1*v.x + s.2.1*v.y + s.2.2*v.z ≤ 2^112) ∧ (-(2^112) ≤ (k - n.dot e) * q.size r ∧ (k - n.dot e) * q.size r ≤ 2^112) := by
+  obtain ⟨n1, n2, n3, n4, n5, n6⟩ := hn; obtain ⟨e1, e2, e3, e4, e5, e6⟩ := he; obtain ⟨v1, v2, v3, v4, v5, v6⟩ := hv
+  have s := seen_fits q r n.x n.y n.z (2^26) hq hr ⟨n1, n2⟩ ⟨n3, n4⟩ ⟨n5, n6⟩
+  have z := size_fits q r hq hr
+  have p1 := fits_mul n1 n2 e1 e2; have p2 := fits_mul n3 n4 e3 e4; have p3 := fits_mul n5 n6 e5 e6
+  simp only at s ⊢
+  have x1 := fits_mul s.1.1 s.1.2 v1 v2; have x2 := fits_mul s.2.1.1 s.2.1.2 v3 v4; have x3 := fits_mul s.2.2.1 s.2.2.2 v5 v6
+  have y := fits_mul (a := k - n.dot e) (b := q.size r) (m := 2^62) (n := 2^50) (by simp only [P.dot]; omega) (by simp only [P.dot]; omega) z.1 z.2
+  omega
+/-- Nor is one of the check of two places in a pose, before they are divided. -/
+theorem bump_fits (q : Quat Int) (v : P) (w : Int) (hq : q.under (2^24)) (hv : v.under (2^53)) (w0 : -(2^53) ≤ w) (w1 : w ≤ 2^53) :
+    let t := q.seen q v.x v.y v.z
+    ∀ x, x = t.1 ∨ x = t.2.1 ∨ x = t.2.2 → -(2^106) ≤ q.size q * w - x ∧ q.size q * w - x ≤ 2^106 := by
+  obtain ⟨v1, v2, v3, v4, v5, v6⟩ := hv
+  have s := seen_fits q q v.x v.y v.z (2^53) hq hq ⟨v1, v2⟩ ⟨v3, v4⟩ ⟨v5, v6⟩
+  have z := size_fits q q hq hq
+  have y := fits_mul z.1 z.2 w0 w1
+  intro t x hx; simp only at s
+  rcases hx with hx | hx | hx <;> simp only [t] at hx <;> omega
 end Geo
+#print axioms Geo.at_rest
+#print axioms Geo.at_joint
+#print axioms Geo.way_sound
+#print axioms Geo.turnBy_cast
+#print axioms Geo.pose_scale
+#print axioms Geo.hinge_covers
+#print axioms Geo.legs_length
+#print axioms Geo.hinge_sound
+#print axioms Geo.hinge_other
+#print axioms Geo.slides_length
+#print axioms Geo.slide_covers
+#print axioms Geo.slide_sound
+#print axioms Geo.solid_half
+#print axioms Geo.gone_sound
+#print axioms Geo.roundUp_far
+#print axioms Geo.natAbs_sq
+#print axioms Geo.bump_refused
+#print axioms Geo.hinge_refused
+#print axioms Geo.slide_refused
+#print axioms Geo.size_fits
+#print axioms Geo.seen_fits
+#print axioms Geo.swept_fits
+#print axioms Geo.bump_fits

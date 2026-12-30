@@ -24,6 +24,8 @@ mod flow {
 }
 #[path = "../../src/cubes.rs"]
 mod cubes;
+#[path = "../../src/faces/edge.rs"]
+mod edge;
 #[path = "../../src/electric/rules.rs"]
 mod electric;
 #[path = "../../src/field_passes.rs"]

@@ -42,8 +42,8 @@ void rz_shape_free(RzShape*);
 // The diagonal of the box around all the shapes, in mm. From their exact surfaces, so a little generous.
 RzError rz_size(RzEngine*, const RzShape* const* shapes, size_t count, double* size);
 
-// Triangles of one shape, or of several fused into one. They face outward.
-RzMesh* rz_mesh(RzEngine*, const RzShape* const* shapes, size_t count, double tolerance, double angle, RzStop);
+// Triangles of one shape, or of several fused into one. They face outward. `edges` asks for `rz_mesh_sides` as well.
+RzMesh* rz_mesh(RzEngine*, const RzShape* const* shapes, size_t count, double tolerance, double angle, bool edges, RzStop);
 RzError rz_mesh_error(const RzMesh*, RzText* message);
 const double* rz_mesh_points(const RzMesh*, size_t* count);
 const uint32_t* rz_mesh_triangles(const RzMesh*, size_t* count);
@@ -56,6 +56,12 @@ enum RzKind : uint32_t { RzFree = 0, RzPlane = 1, RzCylinder = 2, RzCone = 3, Rz
 // millimetre along the axis; for a torus the radius of the ring and that of its tube.
 struct RzSurface { double at[3]; double along[3]; double sizes[2]; uint32_t kind; };
 const RzSurface* rz_mesh_surfaces(const RzMesh*, size_t* count);
+// The sides of triangles that follow an exact edge, from corner `a` to corner `b` of the face `face`. The edge lies between its
+// control points, `controls` of them in the order of the way, which follow those of the side before. There are none when the edge
+// is of a kind that has no exact ones. The model leaves open by `tolerance` where the edge is.
+struct RzSide { uint32_t a, b, face, controls; double tolerance; };
+const RzSide* rz_mesh_sides(const RzMesh*, size_t* count);
+const double* rz_mesh_controls(const RzMesh*, size_t* count);
 void rz_mesh_free(RzMesh*);
 
 // The shapes as a STEP file, each a product with the title beside it. Exact, in millimetres.

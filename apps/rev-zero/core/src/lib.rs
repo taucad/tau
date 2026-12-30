@@ -128,7 +128,7 @@ pub use source::{Parameter, ParameterChoice, ParameterControl, ParameterOverride
 pub use spoken::*;
 pub use study::*;
 #[cfg(feature = "replicad")]
-pub use replicad::face_stray;
+pub use replicad::{face_stray, skin_stray};
 pub use repository::*;
 pub use talked::*;
 pub use token_use::*;

@@ -105,6 +105,15 @@ pub fn face_stray(mesh: &replicad::Mesh) -> FaceStray {
     faces::stray(&mesh.points, &mesh.triangles, &mesh.faces, &surfaces)
 }
 
+/// For each exact face, how far the exact skin is at most from the triangles made for it, up to its edges and with them. The mesh has
+/// to come with its edges.
+pub fn skin_stray(mesh: &replicad::Mesh) -> Vec<FaceStray> {
+    let surfaces: Vec<_> = mesh.surfaces.iter().map(exact_surface).collect();
+    let sides = mesh.sides.iter().map(|side| faces::Side { face: side.face, ends: [side.a, side.b], controls: &side.controls, tolerance: side.tolerance });
+    let (points, triangles, faces) = (&mesh.points[..], &mesh.triangles[..], &mesh.faces[..]);
+    faces::skin(&faces::Skin { points, triangles, faces, surfaces: &surfaces, sides: sides.collect() })
+}
+
 fn exact_surface(surface: &replicad::Surface) -> Option<faces::find::Surface> {
     use faces::find::Surface;
     Some(match *surface {

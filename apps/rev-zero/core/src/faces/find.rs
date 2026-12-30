@@ -1,6 +1,7 @@
 //! Finds how far triangles are from their exact faces, and what shows it. Nothing here decides: what it finds counts only when
 //! `near.rs` says yes, and a bad guess makes a bound wider or leaves it open, never wrong.
 
+use super::edge::{self, PARTS, Pin};
 use super::near::{FAR, Exact, Look, P, Q, SHARES, Shown, Stray, TICKS, TURN, WIDE, cross, mul, reach, square, sub};
 
 /// An exact surface as a kernel has it, in millimetres. `along` has length one.
@@ -52,6 +53,15 @@ fn divided_up(a: i128, b: i128) -> i128 {
 }
 
 impl Surface {
+    /// The smallest radius by which it turns, in millimetres. Nothing for a plane, and for a cone, which goes on to its tip.
+    pub fn tight(&self) -> Option<f64> {
+        match *self {
+            Self::Plane { .. } | Self::Cone { .. } => None,
+            Self::Cylinder { radius, .. } | Self::Ball { radius, .. } => Some(radius),
+            Self::Torus { ring, tube, .. } => Some(tube.min(ring - tube).max(0.0)),
+        }
+    }
+
     /// The face in whole numbers, seen from a point of its axis beside `near`, which makes them small.
     pub fn face(&self, near: [f64; 3]) -> Option<Exact> {
         let beside = |at: [f64; 3], along: [f64; 3]| {
@@ -246,4 +256,24 @@ pub fn far(face: &Exact, corners: [P; 3]) -> Option<(i64, Stray)> {
         }
     }
     best
+}
+
+/// How far the edge between these control points is from the side at most, in ticks, and the places that show it.
+pub fn side(a: P, b: P, controls: &[P]) -> Option<(i64, Vec<Pin>)> {
+    let way = sub(b, a)?;
+    let long = square(way.map(i128::from)) as f64;
+    let last = controls.len().checked_sub(1)?;
+    let mut at = 0;
+    let mut pins = Vec::with_capacity(controls.len());
+    for (place, control) in controls.iter().enumerate() {
+        let share = mul(way, sub(*control, a)?) as f64 / long.max(1.0);
+        at = if place == 0 { 0 } else { at.max((share.clamp(0.0, 1.0) * PARTS as f64).round() as i64) };
+        // What lies between is not told from its ends when there is only one of them.
+        pins.push((*control, if place == last { PARTS } else { at }));
+    }
+    if last == 0 {
+        pins.insert(0, (controls[0], 0));
+    }
+    let most = pins.iter().map(|(control, share)| edge::gap(a, b, *control, *share)).max()?;
+    Some((divided_up(root_above(most), i128::from(PARTS)) as i64, pins))
 }

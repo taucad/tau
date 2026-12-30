@@ -9,7 +9,7 @@ mod prepare;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-pub use ffi::{Mesh, Shape, Surface};
+pub use ffi::{Mesh, Shape, Side, Surface};
 use prepare::Script;
 pub use prepare::{Fault, Value, defaults};
 
@@ -215,7 +215,12 @@ impl Engine {
     /// triangles within `tolerance` mm of the true surface and to turn by no more than `angle` radians from one to the next. It
     /// does not always: some were four times as far off. `faces` in the core shows how far they are.
     pub fn mesh(&self, shapes: &[&Shape], tolerance: f64, angle: f64, stop: Asked<'_>) -> Result<Mesh, Error> {
-        self.0.mesh(shapes, tolerance, angle, stop)
+        self.0.mesh(shapes, tolerance, angle, false, stop)
+    }
+
+    /// The same with the exact edges that the sides of the triangles follow.
+    pub fn mesh_with_edges(&self, shapes: &[&Shape], tolerance: f64, angle: f64, stop: Asked<'_>) -> Result<Mesh, Error> {
+        self.0.mesh(shapes, tolerance, angle, true, stop)
     }
 
     /// The parts as a STEP file: exact surfaces, in millimetres, each under its title.

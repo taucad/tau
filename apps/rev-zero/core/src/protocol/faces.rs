@@ -31,6 +31,30 @@ pub enum FaceStray {
     Open,
 }
 
+impl FaceMet {
+    /// What is known of a side of a triangle that is met so many times this way and that way on its face. One that two triangles
+    /// share lies within the face. Any other has to follow an edge of it.
+    pub fn of_side(this: u32, back: u32, edge: Option<Self>) -> Self {
+        match (this, back, edge) {
+            (1, 1, _) => Self::Within(0),
+            (1, 0, Some(edge)) => edge,
+            _ => Self::Open,
+        }
+    }
+}
+
+impl FaceStray {
+    /// On a face that turns by a radius of `tight`, a distance says where the face is only if it is small beside that. From
+    /// further off the other side of a pipe might be meant.
+    #[must_use]
+    pub fn where_round(self, tight: Option<u32>) -> Self {
+        match (self, tight) {
+            (Self::Within(most), Some(tight)) if tight / 2 < most => Self::Open,
+            _ => self,
+        }
+    }
+}
+
 impl FacesMet {
     #[must_use]
     pub fn meet(self, met: FaceMet) -> Self {

@@ -7,7 +7,7 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::time::Instant;
 
-use rev_zero_core::{FaceStray, face_stray};
+use rev_zero_core::{FaceStray, face_stray, skin_stray};
 use rev_zero_replicad::{Engine, Error, Program};
 
 /// Ticks in a millimetre.
@@ -28,19 +28,29 @@ fn model(engine: &Engine, path: &str) -> Result<(String, bool), Error> {
     // As fine as the app shows them.
     let (asked, turn) = ((engine.size(&shapes)? / 8_000.0).clamp(0.001, 50.0), 12_f64.to_radians());
     let (mut most, mut free, mut open, mut spent) = (0_u32, 0, 0, 0.0);
+    let (mut skin, mut freely, mut unknown) = (0_u32, 0, 0);
     for shape in &shapes {
-        let mesh = engine.mesh(&[*shape], asked, turn, &|| false)?;
+        let mesh = engine.mesh_with_edges(&[*shape], asked, turn, &|| false)?;
         let started = Instant::now();
         match face_stray(&mesh) {
             FaceStray::Within(ticks) => most = most.max(ticks),
             FaceStray::FreeForm => free += 1,
             FaceStray::Open => open += 1,
         }
+        // The skin may stray further than the faces, by its edges.
+        for face in skin_stray(&mesh) {
+            match face {
+                FaceStray::Within(ticks) => skin = skin.max(ticks),
+                FaceStray::FreeForm => freely += 1,
+                FaceStray::Open => unknown += 1,
+            }
+        }
         spent += started.elapsed().as_secs_f64() * 1_000.0;
     }
     let known = shapes.len() - free - open;
     let within = if known == 0 { "nothing known".to_owned() } else { format!("within {:.4} mm", f64::from(most) / TICKS) };
     let line = format!("{within}, asked for {asked:.4}; {known} of {} parts, {free} with free-form faces, {open} open; {spent:.1} ms", shapes.len());
+    let line = format!("{line}\n    with edges within {:.4} mm, {freely} faces with something free-form, {unknown} open", f64::from(skin) / TICKS);
     Ok((line, open == 0))
 }
 

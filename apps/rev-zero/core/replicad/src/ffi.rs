@@ -127,12 +127,15 @@ unsafe extern "C" {
         count: usize,
         tolerance: f64,
         angle: f64,
+        edges: bool,
         stop: StopCall,
     ) -> *mut RawMesh;
     fn rz_mesh_error(mesh: *const RawMesh, message: *mut Text) -> u32;
     fn rz_mesh_points(mesh: *const RawMesh, count: *mut usize) -> *const f64;
     fn rz_mesh_triangles(mesh: *const RawMesh, count: *mut usize) -> *const u32;
     fn rz_mesh_faces(mesh: *const RawMesh, count: *mut usize) -> *const u32;
+    fn rz_mesh_sides(mesh: *const RawMesh, count: *mut usize) -> *const RawSide;
+    fn rz_mesh_controls(mesh: *const RawMesh, count: *mut usize) -> *const f64;
     fn rz_mesh_surfaces(mesh: *const RawMesh, count: *mut usize) -> *const RawSurface;
     fn rz_mesh_free(mesh: *mut RawMesh);
     fn rz_step(
@@ -178,6 +181,31 @@ pub struct Mesh {
     pub faces: Vec<u32>,
     /// The exact surface of each face.
     pub surfaces: Vec<Surface>,
+    /// The sides of triangles that follow an exact edge, when they were asked for.
+    pub sides: Vec<Side>,
+}
+
+/// A side of a triangle that follows an exact edge, from the corner `a` to the corner `b`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Side {
+    pub a: u32,
+    pub b: u32,
+    pub face: u32,
+    /// The edge lies between these points, which are in the order of the way. There are none when it is of a kind that has no
+    /// exact ones.
+    pub controls: Vec<[f64; 3]>,
+    /// By how much the model leaves open where the edge is, in millimetres.
+    pub tolerance: f64,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct RawSide {
+    a: u32,
+    b: u32,
+    face: u32,
+    controls: u32,
+    tolerance: f64,
 }
 
 /// An exact surface, in millimetres. `along` has length one.
@@ -306,7 +334,7 @@ impl Engine {
         }
     }
 
-    pub fn mesh(&self, shapes: &[&Shape], tolerance: f64, angle: f64, stop: Asked<'_>) -> Result<Mesh, Error> {
+    pub fn mesh(&self, shapes: &[&Shape], tolerance: f64, angle: f64, with_edges: bool, stop: Asked<'_>) -> Result<Mesh, Error> {
         if shapes.is_empty() {
             return Ok(Mesh::default());
         }
@@ -314,7 +342,7 @@ impl Engine {
         // SAFETY: as in `run`. The counts are of triples.
         unsafe {
             let made =
-                rz_mesh(self.raw()?, shapes.as_ptr(), shapes.len(), tolerance, angle, StopCall::new(&stop));
+                rz_mesh(self.raw()?, shapes.as_ptr(), shapes.len(), tolerance, angle, with_edges, StopCall::new(&stop));
             let mesh = Owned::new(made, rz_mesh_free)?;
             let raw = mesh.0.as_ptr();
             let mut message = Text::EMPTY;
@@ -326,7 +354,17 @@ impl Engine {
             }
             let (mut each, mut all) = (0, 0);
             let (faces, surfaces) = (rz_mesh_faces(raw, &raw mut each), rz_mesh_surfaces(raw, &raw mut all));
+            let (mut follow, mut hold) = (0, 0);
+            let (sides, controls) = (rz_mesh_sides(raw, &raw mut follow), rz_mesh_controls(raw, &raw mut hold));
+            let mut controls = if hold == 0 { &[] } else { slice::from_raw_parts(controls.cast::<[f64; 3]>(), hold) };
+            let sides = if follow == 0 { &[] } else { slice::from_raw_parts(sides, follow) };
+            let sides = sides.iter().map(|&RawSide { a, b, face, controls: count, tolerance }| {
+                let (own, rest) = controls.split_at((count as usize).min(controls.len()));
+                controls = rest;
+                Side { a, b, face, controls: own.to_vec(), tolerance }
+            });
             Ok(Mesh {
+                sides: sides.collect(),
                 points: slice::from_raw_parts(at.cast::<[f64; 3]>(), points).to_vec(),
                 triangles: slice::from_raw_parts(corners.cast::<[u32; 3]>(), triangles).to_vec(),
                 faces: slice::from_raw_parts(faces, each).to_vec(),

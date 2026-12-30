@@ -1,3 +1,4 @@
+use crate::edge;
 use crate::near::{Exact, FAR, Look, P, SHARES, Shown, Stray, TURN, WIDE, mul, sub};
 use crate::protocol::*;
 
@@ -138,4 +139,50 @@ fn a_place_that_is_not_refused_fits() {
     if let Some(place) = spot.place(any_corners(), kani::any()) {
         assert!(place.iter().all(|side| (-FAR..=FAR).contains(side)));
     }
+}
+
+/// A side of a triangle counts as inside its face only when just one other triangle meets it, the other way round. Otherwise it is as
+/// far off as its edge, and if it has none, or more meet there, nothing is known.
+#[kani::proof]
+fn a_side_is_shared_or_follows_an_edge() {
+    let (this, back) = (kani::any(), kani::any());
+    let edge = if kani::any() { Some(any_met()) } else { None };
+    let met = FaceMet::of_side(this, back, edge);
+    if this == 1 && back == 1 {
+        assert!(met == FaceMet::Within(0));
+    } else if this == 1 && back == 0 {
+        assert!(met == edge.unwrap_or(FaceMet::Open));
+    } else {
+        assert!(met == FaceMet::Open);
+    }
+}
+
+/// A distance on a round face is given only when two of them are no more than its radius, and it is never changed.
+#[kani::proof]
+fn a_distance_is_small_beside_the_radius() {
+    let (answer, tight) = (any_faces().answer(), if kani::any() { Some(kani::any::<u32>()) } else { None });
+    let kept = answer.where_round(tight);
+    match (kept, tight) {
+        (FaceStray::Within(most), Some(tight)) => assert!(2 * u64::from(most) <= u64::from(tight) && kept == answer),
+        (_, None) => assert!(kept == answer),
+        (FaceStray::FreeForm, _) => assert!(answer == FaceStray::FreeForm),
+        (FaceStray::Open, Some(tight)) => {
+            assert!(!matches!(answer, FaceStray::Within(most) if 2 * u64::from(most) <= u64::from(tight)));
+        }
+    }
+}
+
+/// An edge with a number that is too large is refused, and so is one that is matched beyond the side or comes back on its way.
+/// That the rest fits is `Geo.side_fits`.
+#[kani::proof]
+#[kani::unwind(5)]
+fn a_large_edge_is_refused() {
+    let (e, a, b): (i64, P, P) = (kani::any(), kani::any(), kani::any());
+    let pins: [edge::Pin; 2] = kani::any();
+    let large = |point: P| point.iter().any(|side| turn(*side, FAR));
+    let is_large = large(a) || large(b) || pins.iter().any(|pin| large(pin.0)) || !(0..=FAR).contains(&e);
+    if is_large || pins[0].1 != 0 || pins[1].1 != edge::PARTS {
+        assert!(!edge::is_near(e, a, b, &pins));
+    }
+    assert!(!edge::is_near(e, a, b, &[]));
 }

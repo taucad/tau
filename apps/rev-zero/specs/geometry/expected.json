@@ -18,6 +18,7 @@
       "ShapeCases",
       "Faces",
       "FaceCases",
+      "Edges",
       "FacesAsked"
     ],
     "axioms": ["propext", "Quot.sound", "Classical.choice"],

@@ -1,16 +1,19 @@
-//! Compares the check of triangles against exact faces with the one that is proved: the same questions, answered here and by Lean.
+//! Compares the check of triangles and their sides against exact faces and edges with the one that is proved: the same questions, answered here and by Lean.
 //!
 //! `cargo run --release --example faces` asks made-up questions about made-up faces, and fails when an answer differs from
 //! `specs/geometry/corpus/faces.expected`, which `FacesOracle.lean` gave. With `--write` it writes the questions anew, after
 //! which `node tools/formal/src/cli.ts update apps/rev-zero` has Lean answer them.
 
 // The check's own source, as the app has it.
+#[path = "../src/faces/edge.rs"]
+mod edge;
 #[allow(dead_code)]
 #[path = "../src/faces/find.rs"]
 mod find;
 #[path = "../src/faces/near.rs"]
 mod near;
 
+use edge::{PARTS, Pin};
 use find::Surface;
 use near::{Exact, FAR, P, SHARES, Shown, Stray, TURN, WIDE};
 
@@ -96,6 +99,43 @@ impl Trace {
         let Stray { shares, k, l, lo, hi, gap } = place;
         let question = format!("J {} {e} {} {},{k},{l},{lo},{hi},{gap}", written(face), listed(corners.as_flattened()), listed(shares));
         self.ask(&question, face.is_far(e, place, corners));
+    }
+}
+
+/// The ends of a side and the control points of an edge from one to the other, some of which are in one line. Then the numbers that
+/// show how far off it is, and others beside those.
+fn side(trace: &mut Trace, chance: &mut Chance) {
+    let size = [4, 60, 40_000, FAR as u64 - 1][chance.below(4) as usize];
+    let any = |chance: &mut Chance| -> P { [0; 3].map(|_| chance.below(2 * size + 1) as i64 - size as i64) };
+    let (a, b) = (any(chance), any(chance));
+    let bow = if chance.one_in(4) { 0 } else { size / 4 + 1 };
+    let count = chance.below(6) as i64 + 1;
+    let controls: Vec<P> = (0..=count)
+        .map(|place| {
+            std::array::from_fn(|axis| {
+                let straight = a[axis] + (b[axis] - a[axis]) / count * place;
+                (straight + chance.below(2 * bow + 1) as i64 - bow as i64).clamp(-FAR, FAR)
+            })
+        })
+        .collect();
+    let Some((e, pins)) = find::side(a, b, &controls) else { return };
+    let ask = |trace: &mut Trace, e: i64, a: P, b: P, pins: &[Pin]| {
+        let listed_pins = pins.iter().map(|([x, y, z], share)| format!("{x},{y},{z},{share}")).collect::<Vec<_>>().join(",");
+        trace.ask(&format!("E {e} {},{} {listed_pins}", listed(&a), listed(&b)), edge::is_near(e, a, b, pins));
+    };
+    ask(trace, e, a, b, &pins);
+    ask(trace, e - 1, a, b, &pins);
+    ask(trace, if chance.one_in(2) { FAR } else { FAR + 1 }, a, b, &pins);
+    for _ in 0..3 {
+        let (mut ends, mut pins) = ([a, b], pins.clone());
+        let (place, axis) = (chance.below(pins.len() as u64) as usize, chance.below(3) as usize);
+        match chance.below(4) {
+            0 => move_whole(&mut ends[place % 2][axis], FAR, chance),
+            1 => move_whole(&mut pins[place].0[axis], FAR, chance),
+            2 => move_whole(&mut pins[place].1, PARTS, chance),
+            _ => pins[place].1 = chance.below(PARTS as u64 + 1) as i64,
+        }
+        ask(trace, if chance.one_in(2) { e } else { FAR }, ends[0], ends[1], &pins);
     }
 }
 
@@ -313,6 +353,9 @@ fn main() {
         few(&mut trace, &mut chance);
     }
     largest(&mut trace);
+    for _ in 0..600 {
+        side(&mut trace, &mut chance);
+    }
     let (asked, expected) = (format!("{corpus}/faces.trace"), format!("{corpus}/faces.expected"));
     if std::env::args().any(|word| word == "--write") {
         std::fs::write(&asked, &trace.asked).expect("the corpus can be written");
@@ -329,7 +372,7 @@ fn main() {
         println!("answer {}: here {rust}, in Lean {lean}: {}", at + 1, asked[*at]);
     }
     println!("{} answers, {} of them different from Lean's", trace.answered.len(), differ.len());
-    for kind in ["K plane", "K cylinder", "K cone", "K ball", "K torus", "J plane", "J cylinder", "J cone", "J ball", "J torus"] {
+    for kind in ["K plane", "K cylinder", "K cone", "K ball", "K torus", "J plane", "J cylinder", "J cone", "J ball", "J torus", "E "] {
         let of = |answer: &str| asked.iter().zip(&trace.answered).filter(|(line, given)| line.starts_with(kind) && **given == answer).count();
         println!("{kind}: {} times yes, {} times no", of("yes"), of("no"));
     }

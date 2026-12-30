@@ -11,13 +11,23 @@
 #include <BRep_Tool.hxx>
 #include <BRepBndLib.hxx>
 #include <Bnd_Box.hxx>
+#include <GeomConvert.hxx>
+#include <GeomConvert_BSplineCurveToBezierCurve.hxx>
+#include <Geom_BSplineCurve.hxx>
+#include <Geom_BezierCurve.hxx>
+#include <Geom_Conic.hxx>
+#include <Geom_Line.hxx>
+#include <Geom_TrimmedCurve.hxx>
 #include <Interface_Static.hxx>
 #include <Message.hxx>
 #include <Message_Messenger.hxx>
 #include <Message_ProgressIndicator.hxx>
+#include <Poly_PolygonOnTriangulation.hxx>
 #include <Poly_Triangulation.hxx>
 #include <STEPControl_Controller.hxx>
 #include <STEPControl_Writer.hxx>
+#include <Precision.hxx>
+#include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS_Iterator.hxx>
 #include <TopoDS.hxx>
@@ -58,7 +68,7 @@ struct RzPlan {
   std::vector<Part> parts; std::vector<std::string> echoes;
   int looks = 0;
 };
-struct RzMesh { RzError error = RzFine; std::string message; std::vector<double> points; std::vector<uint32_t> triangles, faces; std::vector<RzSurface> surfaces; };
+struct RzMesh { RzError error = RzFine; std::string message; std::vector<double> points; std::vector<uint32_t> triangles, faces; std::vector<RzSurface> surfaces; std::vector<RzSide> sides; std::vector<double> controls; };
 
 struct RzFile { RzError error = RzFine; std::string message, text; };
 
@@ -257,7 +267,47 @@ static RzSurface surface(const TopoDS_Face& face) {
   }
   return s;
 }
-static void mesh(RzMesh& out, const RzShape* const* shapes, size_t count, double tolerance, double angle) {
+// The control points of a curve between two of its times, in the order of these. None if it has no exact ones.
+static std::vector<gp_Pnt> controls(opencascade::handle<Geom_Curve> curve, double from, double to) {
+  std::vector<gp_Pnt> out;
+  while (auto part = opencascade::handle<Geom_TrimmedCurve>::DownCast(curve)) curve = part->BasisCurve();
+  if (!curve->IsKind(STANDARD_TYPE(Geom_BSplineCurve)) && !curve->IsKind(STANDARD_TYPE(Geom_BezierCurve)) && !curve->IsKind(STANDARD_TYPE(Geom_Conic)) && !curve->IsKind(STANDARD_TYPE(Geom_Line))) return out;
+  if (curve->IsKind(STANDARD_TYPE(Geom_Line)) || std::abs(to - from) < Precision::PConfusion()) return {curve->Value(from), curve->Value(to)};
+  // In two halves, for then the control points of a circle are no further from the side than the circle.
+  double low = std::min(from, to), high = std::max(from, to), half = (low + high) / 2;
+  for (auto [start, end] : {std::pair(low, half), std::pair(half, high)}) {
+    GeomConvert_BSplineCurveToBezierCurve pieces(GeomConvert::CurveToBSplineCurve(new Geom_TrimmedCurve(curve, start, end)));
+    for (int i = 1; i <= pieces.NbArcs(); i++) {
+      auto piece = pieces.Arc(i);
+      // Every point of the piece lies between its control points, but only while no weight is below zero.
+      for (int k = 1; k <= piece->NbPoles(); k++) { if (!(piece->Weight(k) > 0)) return {}; out.push_back(piece->Pole(k)); }
+    }
+  }
+  if (from > to) std::reverse(out.begin(), out.end());
+  return out;
+}
+// Each side of a triangle that follows an edge of the face.
+static void sides(RzMesh& out, const TopoDS_Face& face, uint32_t number, uint32_t base, const opencascade::handle<Poly_Triangulation>& t, const TopLoc_Location& at) {
+  for (TopExp_Explorer e(face, TopAbs_EDGE); e.More(); e.Next()) {
+    const TopoDS_Edge& edge = TopoDS::Edge(e.Current());
+    auto along = BRep_Tool::PolygonOnTriangulation(edge, t, at);
+    if (along.IsNull()) continue;
+    double first, last; auto curve = BRep_Tool::Curve(edge, first, last);
+    // An edge that is one point, as at the pole of a ball, has no curve.
+    bool point = BRep_Tool::Degenerated(edge);
+    for (int i = 1; i < along->NbNodes(); i++) {
+      RzSide side{base + along->Node(i), base + along->Node(i + 1), number, 0, BRep_Tool::Tolerance(edge)};
+      std::vector<gp_Pnt> points;
+      if (point) points = {BRep_Tool::Pnt(TopExp::FirstVertex(edge))};
+      else if (!curve.IsNull() && along->HasParameters()) points = controls(curve, along->Parameter(i), along->Parameter(i + 1));
+      side.controls = static_cast<uint32_t>(points.size());
+      for (const gp_Pnt& p : points) out.controls.insert(out.controls.end(), {p.X(), p.Y(), p.Z()});
+      out.sides.push_back(side);
+    }
+  }
+}
+
+static void mesh(RzMesh& out, const RzShape* const* shapes, size_t count, double tolerance, double angle, bool edges) {
   auto check = [] { if (runtime()->stop()) throw Stopped(); };
   opencascade::handle<Watch> watch = new Watch;
   TopoDS_Shape whole;
@@ -289,6 +339,7 @@ static void mesh(RzMesh& out, const RzShape* const* shapes, size_t count, double
     for (int i = 1; i <= t->NbNodes(); i++) { gp_Pnt p = t->Node(i).Transformed(move); out.points.insert(out.points.end(), {p.X(), p.Y(), p.Z()}); }
     bool flip = (face.Orientation() == TopAbs_REVERSED) != move.IsNegative();
     for (int i = 1; i <= t->NbTriangles(); i++) { int a, b, c; t->Triangle(i).Get(a, b, c); if (flip) std::swap(b, c); out.triangles.insert(out.triangles.end(), {base + a, base + b, base + c}); out.faces.push_back(number); }
+    if (edges) sides(out, face, number, base, t, at);
   }
 }
 
@@ -359,9 +410,9 @@ RzError rz_size(RzEngine* e, const RzShape* const* shapes, size_t count, double*
   catch (const Standard_Failure&) { return RzFailed; }
   catch (const std::exception&) { return RzFailed; }
 }
-RzMesh* rz_mesh(RzEngine* e, const RzShape* const* shapes, size_t count, double tolerance, double angle, RzStop stop) {
+RzMesh* rz_mesh(RzEngine* e, const RzShape* const* shapes, size_t count, double tolerance, double angle, bool edges, RzStop stop) {
   auto* m = new RzMesh; Turn t(e, stop);
-  try { guarded([&] { mesh(*m, shapes, count, tolerance, angle); }); }
+  try { guarded([&] { mesh(*m, shapes, count, tolerance, angle, edges); }); }
   catch (const Stopped&) { m->error = RzStopped; }
   catch (const Standard_OutOfMemory&) { m->error = RzMemory; }
   catch (const std::bad_alloc&) { m->error = RzMemory; }
@@ -374,6 +425,8 @@ const double* rz_mesh_points(const RzMesh* m, size_t* n) { *n = m->points.size()
 const uint32_t* rz_mesh_triangles(const RzMesh* m, size_t* n) { *n = m->triangles.size() / 3; return m->triangles.data(); }
 const uint32_t* rz_mesh_faces(const RzMesh* m, size_t* n) { *n = m->faces.size(); return m->faces.data(); }
 const RzSurface* rz_mesh_surfaces(const RzMesh* m, size_t* n) { *n = m->surfaces.size(); return m->surfaces.data(); }
+const RzSide* rz_mesh_sides(const RzMesh* m, size_t* n) { *n = m->sides.size(); return m->sides.data(); }
+const double* rz_mesh_controls(const RzMesh* m, size_t* n) { *n = m->controls.size() / 3; return m->controls.data(); }
 void rz_mesh_free(RzMesh* m) { delete m; }
 RzFile* rz_step(RzEngine* e, const RzShape* const* shapes, const RzText* titles, size_t count, RzStop stop) {
   auto* f = new RzFile; Turn t(e, stop);

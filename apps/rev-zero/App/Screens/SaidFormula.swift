@@ -136,7 +136,7 @@ extension Formulas {
     /// In whole pixels, with the line that the words stand on between two of them, so that it is sharp.
     private static func size(of piece: FormulaPiece, points: CGFloat, scale: CGFloat) -> (width: CGFloat, above: CGFloat, below: CGFloat) {
         func whole(_ length: Float) -> CGFloat { (CGFloat(length) * points * scale).rounded(.up) / scale }
-        return (max(whole(piece.width), 1 / scale), whole(piece.ascent) + 1 / scale, whole(piece.descent) + 1 / scale)
+        return (max(whole(piece.width), 1 / scale), whole(piece.ascent), whole(piece.descent))
     }
 
     private static func drawn(_ piece: FormulaPiece, points: CGFloat, scale: CGFloat, ink: CGColor) -> CGImage? {

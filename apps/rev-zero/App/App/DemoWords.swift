@@ -63,9 +63,12 @@ enum DemoWords {
         """
 
     /// The answer that the owner sent a picture of, when formulas were still seen as they are written.
-    static let weighed = #"""
+    private static let weighed = #"""
         I calculated them rather than measuring the forces directly: the 25.4 g lid weighs \(0.0254 \times 9.81 \approx 0.249\ \text{N}\). Assuming 30 strands at 45° share that load equally, each carries \(0.249 \div (30 \sin 45^\circ) \approx 0.0117\ \text{N}\) axially; uneven loading could make some forces higher.
         """#
+
+    /// Short enough for the card over the model.
+    static let brief = #"The lid weighs \(0.0254 \times 9.81 \approx 0.249\ \text{N}\), so each strand carries \(\frac{1}{30}\) of it."#
 
     private static let formulas = weighed + "\n\n" + #"""
         ### Will a strand buckle?

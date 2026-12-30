@@ -18,7 +18,7 @@ use std::sync::LazyLock;
 use ttf_parser::{Face, GlyphId, OutlineBuilder};
 
 /// The letters of a book are smaller than those of a phone at the same size. So high they stand well beside them.
-const SCALE: f64 = 1.13;
+const SCALE: f64 = 1.08;
 /// Wider than this, in sizes of the words, it does not fit in a line of a bubble on a phone.
 const LINE: f64 = 16.0;
 /// Narrower than this, it goes into the next line whole.

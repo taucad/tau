@@ -497,7 +497,7 @@ enum Demo {
                 try await Task.sleep(for: .seconds(4))
             case "reply", "reply-parameters", "reply-conversation", "reply-formula":
                 // Said without touching the model, so there is nothing to check.
-                let answer = view == "reply-formula" ? DemoWords.weighed : answer
+                let answer = view == "reply-formula" ? DemoWords.brief : answer
                 script = [Reply(content: [["type": "text", "text": .string(answer)]], text: answer, stopReason: "end_turn")]
                 try await play("How do I print it?", in: app)
                 if view == "reply-parameters" { app.panel = .parameters }

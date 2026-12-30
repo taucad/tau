@@ -132,12 +132,14 @@ private nonisolated struct TableLayout: Layout {
         let widths = widths(in: bounds.width, cache)
         var top = bounds.minY
         for (row, height) in heights(widths, subviews).enumerated() {
+            let line = above(row, widths, subviews)
             subviews[sides.count + row].place(at: CGPoint(x: bounds.minX, y: top), proposal: ProposedViewSize(width: bounds.width, height: height))
             var left = bounds.minX
             for (column, width) in widths.enumerated() {
                 let share = sides[column].share
+                let drop = line - size(row, column, width, subviews)[.firstTextBaseline]
                 cell(row, column, subviews).place(
-                    at: CGPoint(x: left + width * share, y: top + (row == 0 ? 0 : air)), anchor: UnitPoint(x: share, y: 0),
+                    at: CGPoint(x: left + width * share, y: top + (row == 0 ? 0 : air) + drop), anchor: UnitPoint(x: share, y: 0),
                     proposal: ProposedViewSize(width: width, height: nil)
                 )
                 left += width + gap
@@ -157,9 +159,22 @@ private nonisolated struct TableLayout: Layout {
         return tableColumns(columns: columns, width: room).map { CGFloat($0) }
     }
 
+    private func size(_ row: Int, _ column: Int, _ width: CGFloat, _ subviews: Subviews) -> ViewDimensions {
+        cell(row, column, subviews).dimensions(in: ProposedViewSize(width: width, height: nil))
+    }
+
+    /// How far the first line of a row lies below its top. All its cells stand on it, also beside a fraction.
+    private func above(_ row: Int, _ widths: [CGFloat], _ subviews: Subviews) -> CGFloat {
+        widths.enumerated().map { size(row, $0, $1, subviews)[.firstTextBaseline] }.max() ?? 0
+    }
+
     private func heights(_ widths: [CGFloat], _ subviews: Subviews) -> [CGFloat] {
         (0..<rows).map { row in
-            let words = widths.enumerated().map { cell(row, $0, subviews).sizeThatFits(ProposedViewSize(width: $1, height: nil)).height }.max() ?? 0
+            let line = above(row, widths, subviews)
+            let words = widths.enumerated().map { column, width in
+                let size = size(row, column, width, subviews)
+                return line - size[.firstTextBaseline] + size.height
+            }.max() ?? 0
             return words + (row == 0 ? 0 : air) + (row == rows - 1 ? 0 : air)
         }
     }

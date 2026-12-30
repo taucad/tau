@@ -162,6 +162,8 @@ final class TrialDesk {
     }
 
     private func clear() {
+        // Cutting up a hollow model takes seconds, and nobody waits for it any more.
+        if work != nil, source == nil { trialGivenUp() }
         work?.cancel()
         holding?.cancel()
         (work, holding, source, reading, scene, basis, shown) = (nil, nil, nil, nil, nil, nil, nil)
@@ -252,9 +254,9 @@ final class TrialDesk {
             // The scene draws it before the trial lets go, or everything would be seen to jump back for a moment.
             await document.settled()
             send(.kept(run: run))
-            if !kept.broken.isEmpty {
-                problem = "What came apart inside \(kept.broken.map { "“\($0)”" }.formatted(.list(type: .and))) could not be kept. The rest stands where the trial left it."
-            }
+            func named(_ things: [String]) -> String { things.map { "“\($0)”" }.formatted(.list(type: .and)) }
+            let lost = [kept.broken.isEmpty ? nil : "What came apart inside \(named(kept.broken)) could not be kept.", kept.bent.isEmpty ? nil : "How \(named(kept.bent)) bent could not be kept."].compactMap(\.self)
+            if !lost.isEmpty { problem = (lost + ["The rest stands where the trial left it."]).joined(separator: " ") }
         }
     }
 }

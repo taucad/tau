@@ -115,10 +115,38 @@ enum Demo {
         let mended = await call(.editModel, ["edits": [["find": "module pen_cup() {{", "replace": "module pen_cup() {"]], "expect": expect])
         await document.settled()
         says("a correction goes on from the draft and lands", !mended.failed && document.source.contains("rim = 3;") && document.failure == nil)
+        try await comeBack(to: document, in: app, says: says)
         app.panel = .conversation
         try await Task.sleep(for: .seconds(1))
         if let log = log.closed { app.drawer = .work(log) }
         try await Task.sleep(for: .seconds(2))
+    }
+
+    /// The project is closed while one of its agents is at work, and opened again. It goes on with what it had read, and what
+    /// somebody has changed meanwhile it has to read first.
+    private static func comeBack(to former: ModelDocument, in app: AppModel, says: (String, Bool) -> Void) async throws {
+        guard let read = await former.page(in: former.view)?.now else { return }
+        var work = TurnWork(base: 0, seen: [:])
+        work.saw(read)
+        guard let known = work.known(in: read) else { return says("what an agent had read is kept", false) }
+        let kept = try JSONDecoder().decode(Known.self, from: JSONEncoder().encode(known))
+        await app.close()
+        try await app.open(former.project)
+        guard let document = app.document, document !== former else { return says("the project is open again", false) }
+        await document.settled()
+        func edit(_ find: String, _ replace: String) async -> ToolResult {
+            var work = TurnWork(base: 0, isBrief: true, seen: [:])
+            (work.view, work.author) = (document.view, SceneAuthor(name: "Rim", request: UUID(), number: 1))
+            work.wakes(knowing: kept)
+            let input: JSONValue = ["edits": [["find": .string(find), "replace": .string(replace)]], "expect": ["size": [120, 80, 80], "bodies": 1, "look": "The cup."]]
+            return await app.run(ToolCall(id: "edit", name: AgentTool.editModel.rawValue, input: input), work: &work, in: app.agent)
+        }
+        let first = await edit("rim = 3;", "rim = 4;")
+        await document.settled()
+        says("after the project was closed an agent goes on where it was", !first.failed && document.source.contains("rim = 4;"))
+        let second = await edit("rim = 4;", "rim = 5;")
+        await document.settled()
+        says("what was changed meanwhile it has to read first", second.failed && document.source.contains("rim = 4;"))
     }
 
     /// The pictures of the work in their rows, then as large as the screen, and one that was drawn on in the next message.

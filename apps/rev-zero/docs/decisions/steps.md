@@ -8,6 +8,7 @@ A person saw one red step after another while the assistant worked, and the mode
 | What it wrote did not build, and took the place of a model that did                          | The app        | D607              |
 | It could not open the files that its guide told it to use                                    | The app        | D609              |
 | The library failed on a shape that is sound                                                  | The library    | D605, D606        |
+| The app was closed and opened, and forgot what each agent had read                           | The app        | D611              |
 | Its text was wrong                                                                           | The assistant  | D607, D610        |
 | Nobody could read why a step had failed                                                      | The app        | D610              |
 
@@ -40,3 +41,9 @@ Try it on Linux with `cargo run --release --features replicad --example tried`, 
 ## D610: A step that fails says why
 
 `StepEnd.failed` has the reason in it, so a failure cannot be written down without one. It is the first line of what the assistant was told (`step_reason`, proved in `why.rs`: one line, whole letters, never empty while there are words), and the list of steps shows it under the step without a tap. The text of the model stays behind one.
+
+## D611: What an agent has read is known after the app was closed
+
+A change is refused when somebody else has changed the same file since the agent read it. That goes by the numbers of the landings, which are counted anew whenever a project is opened. The agents went on with their conversations but not with those numbers, so the first change of each was refused with the reason that somebody had changed the file, when nobody had, and it wrote the whole file a second time.
+
+With each agent the app now keeps stamps of what it had read (`Known` in `App/Agent/ModelCheck.swift`), the files that it only knows by name, and its draft. `landing_seen_again` in `core/src/protocol/landings.rs` compares them with what is there when the agent goes on. Its proof says that the agent can then write a file exactly when what is there is what it had read. Two texts with the same stamp count as the same, and a stamp is 8 bytes of a SHA-256.

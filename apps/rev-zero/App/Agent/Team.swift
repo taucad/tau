@@ -674,7 +674,13 @@ final class Team {
 
     private var record: TeamRecord {
         if let view = session.view, session.document?.id == project { member(0)?.view = view }
-        return TeamRecord(tree: tree, topology: topology, members: members.map(\.record), notes: memory)
+        return TeamRecord(tree: tree, topology: topology, members: members.map { $0.record(in: reading(of: $0)) }, notes: memory)
+    }
+
+    /// The view that an agent works in as it stands. `nil` when it has read nothing of it, or the project was closed.
+    private func reading(of member: TeamMember) -> ModelPage.Reading? {
+        guard !member.messages.isEmpty, let document = session.document, document.id == project else { return nil }
+        return document.openPage(in: view(of: member))?.now
     }
 
     /// The one place where work begins.

@@ -427,6 +427,7 @@ extension AppModel {
         let (former, began) = (work.view, work.base)
         guard let page = await page(for: &work, of: document) else { return .failure("The project was closed.") }
         let now = await page.read()
+        work.recalls(now)
         // It was made after the assistant was told that there is none. An empty model has nothing to overlook.
         if began == 0, now.isEmpty { work.saw(now) }
         if !former.isEmpty, former != work.view {
@@ -904,7 +905,7 @@ extension AppModel {
         guard let name, !name.isEmpty else { return .success(nil) }
         let parts = (try? await page.measure(now))?.parts ?? []
         guard let part = parts.first(where: { $0.name == name }) ?? InspectedPart(statement: name, in: parts) else {
-            return .failure(.init(words: "No part is called \(name). The parts are: \(parts.prefix(40).map(\.name).joined(separator: ", "))."))
+            return .failure(.init(words: "No part is called \(name). The parts are: \(parts.prefix(40).map(\.name).joined(separator: ", ")). Name one of these, or ask for a body inside one with ask_model."))
         }
         return .success(part)
     }

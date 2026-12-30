@@ -50,6 +50,30 @@ struct TurnWork {
         return "The last change you wrote is not in the model. \(draft.why) It is kept as your draft, and edit_model goes on from it. Leave it if this request is about something else."
     }
 
+    /// What it had read when the app was closed. It is `nil` once that was compared with the model, or when there is nothing.
+    private(set) var kept: Known?
+
+    /// What there is to keep of what it knows, for when the app is closed and it goes on.
+    func known(in now: ModelPage.Reading) -> Known? {
+        if let kept { return kept }
+        guard let seen, now.view == view else { return nil }
+        // Of what somebody has changed since then nobody knows any more what it had read.
+        let names = seen.filter { now.versions[$0.key] == $0.value }.keys.sorted()
+        return Known(view: view, things: names.map { .init(name: $0, stamp: now.stamp(of: $0)) }, unread: unread, draft: draft)
+    }
+
+    /// It goes on after the app was closed.
+    mutating func wakes(knowing kept: Known?) { self.kept = kept }
+
+    /// Before the first thing that it does then. What is as it had read it, it has read.
+    mutating func recalls(_ now: ModelPage.Reading) {
+        guard let kept else { return }
+        self.kept = nil
+        guard seen != nil, kept.view == now.view else { return }
+        (seen, unread, draft) = ([:], kept.unread, kept.draft)
+        for thing in kept.things { seen?[thing.name] = landingSeenAgain(kept: thing.stamp, stamp: now.stamp(of: thing.name), now: now.versions[thing.name]) }
+    }
+
     /// Something it wrote is in the model, so what was not is of no use any more.
     mutating func dropDraft() { draft = nil }
 
@@ -122,9 +146,18 @@ struct TurnWork {
     }
 }
 
+/// What an agent knows of the model in its view, for as long as the app is closed: stamps, because landings are counted
+/// anew each time a project is opened.
+nonisolated struct Known: Codable, Sendable {
+    let view: String
+    let things: [Recollection.Change]
+    let unread: Set<String>
+    let draft: ModelDraft?
+}
+
 /// Text of a model that does not build. It is kept beside the model and never in it, so that whoever wrote it can go on from
 /// it, and the person has a model that works meanwhile.
-struct ModelDraft {
+nonisolated struct ModelDraft: Codable, Sendable {
     private let project: UUID
     private let view: String
     /// The files it has otherwise, `nil` for one it takes away, and what they were when it was written.
@@ -132,14 +165,14 @@ struct ModelDraft {
     private let start: String
     let why: String
 
-    init(_ change: SceneChange, over now: ModelPage.Reading, why: String) {
+    @MainActor init(_ change: SceneChange, over now: ModelPage.Reading, why: String) {
         files = Dictionary(uniqueKeysWithValues: change.files.map { ($0.path, $0.bytes.flatMap { String(data: $0, encoding: .utf8) }) })
         was = Dictionary(uniqueKeysWithValues: change.files.map { ($0.path, now.files[$0.path]) })
         (project, view, start, self.why) = (now.project.id, now.view, change.start ?? now.project.start, why)
     }
 
     /// The model with the draft in it. `nil` when somebody has changed one of its files since: then the draft is of no use.
-    func over(_ now: ModelPage.Reading) -> ModelPage.Reading? {
+    @MainActor func over(_ now: ModelPage.Reading) -> ModelPage.Reading? {
         guard now.project.id == project, now.view == view, was.allSatisfy({ now.files[$0.key] == $0.value }) else { return nil }
         var all = now.files
         for (path, text) in files { all[path] = text }

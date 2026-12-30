@@ -312,7 +312,7 @@ said() {
     # What does not build is refused with the reason, and the model stays.
     steps-refused)
       grep '^steps: ' "$log" || true
-      [[ "$(grep -c '^steps: .*: true$' "$log")" == 5 ]] || return 1
+      [[ "$(grep -c '^steps: .*: true$' "$log")" == 7 ]] || return 1
       ;;
     # What was seen stands in rows, opens as large as the screen, and what was drawn on goes into the next message.
     pictures*)

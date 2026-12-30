@@ -1,7 +1,7 @@
 #if DEBUG
 import SwiftUI
 
-/// Only while the freeze is looked for: says on a signal which calls the main thread is in.
+/// Says on a signal which calls the main thread is in. CI sends it to an app that never comes to rest.
 private nonisolated func sayCalls(_: Int32) {
     withUnsafeTemporaryAllocation(of: UnsafeMutableRawPointer?.self, capacity: 700) { frames in
         guard let first = frames.baseAddress else { return }

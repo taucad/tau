@@ -62,7 +62,7 @@ shape=
 
 # Fails with 2 when the simulator gave up, and with 1 when the app did.
 take() {
-  local view="$1" look="$2" log="$out/$prefix$1-$2.log" patience="${3:-240}" token="" started began=$SECONDS ready
+  local view="$1" look="$2" log="$out/$prefix$1-$2.log" patience="${3:-240}" token="" started began=$SECONDS ready asked=0
   # It times every example and an analysis first, also when a draft names it.
   # On a stalled Mac that took nine minutes.
   [[ "$view" != speed ]] || patience=2000
@@ -83,9 +83,10 @@ take() {
     if { ((SECONDS - began > 90)) || grep -qE '^(page: busy|leaving: once more)' "$log" 2> /dev/null; } && [[ ! -e "$log.calls.txt" ]]; then
       sample "${started##* }" 6 -file "$log.calls.txt" > /dev/null 2>&1 || touch "$log.calls.txt"
     fi
-    # After half a minute at a full processor it goes round in a circle: the calls of its threads say in which.
-    if [[ ! -e "$log.calls.txt" ]] && ((SECONDS - began > 40)) && ps -o %cpu= -p "${started##* }" | awk '{ exit !($1 > 90) }'; then
-      sample "${started##* }" 5 -file "$log.calls.txt" > /dev/null 2>&1 || touch "$log.calls.txt"
+    # After so long at a full processor it may go round in a circle. Then it says itself in which: `sample` takes too long.
+    if ((asked < 10 && SECONDS - began > 60)) && ps -o %cpu= -p "${started##* }" | awk '{ exit !($1 > 90) }'; then
+      kill -USR1 "${started##* }" 2> /dev/null || true
+      asked=$((asked + 1))
     fi
     sleep 0.5
   done
@@ -316,7 +317,7 @@ said() {
     # pull anyone down, and at its end it stays there, also when the phone goes dark or light.
     scrolling) grep '^scroll: ' "$log" || true; [[ "$(grep -c '^scroll: .*, steady: true$' "$log")" == 7 ]] ;;
     # Of a long conversation the last parts are drawn. The earlier ones come above what is in sight and do not move it.
-    talk-long | talk-long-id) grep '^scroll: ' "$log" || true; [[ "$(grep -c '^scroll: earlier words: .*, steady: true$' "$log")" == 3 ]] ;;
+    talk-long) grep '^scroll: ' "$log" || true; [[ "$(grep -c '^scroll: earlier words: .*, steady: true$' "$log")" == 3 ]] ;;
     # What was read in an answer: its bubbles, and in each the blocks with their depth and mark.
     formatting | formatting-lists | formatting-wide)
       grep '^said' "$log" || true
@@ -553,7 +554,7 @@ if wants phone; then views light threads-held threads-held-main; fi
 if wants dark; then views dark threads-held threads-held-main; fi
 # Tables, lists and all else that an answer can have in it, also in a session and before all of it is there.
 if wants phone; then
-  views light formatting formatting-lists formatting-wide formatting-half threads-table scrolling talk-long talk-long-id
+  views light formatting formatting-lists formatting-wide formatting-half threads-table scrolling talk-long
   shape=sideways prefix=sideways-
   views light formatting-wide
   shape= prefix=

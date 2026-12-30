@@ -1,0 +1,10 @@
+{
+  "study": 1,
+  "name": "On a shelf",
+  "kind": "balance",
+  "expect": {
+    "tips_at": {
+      "above": 25
+    }
+  }
+}

@@ -227,9 +227,10 @@ pub struct CheckedNumber {
     pub verdict: Option<StudyMet>,
 }
 
-/// An analysis in the words of a report: the limits first, then every number, the pictures, and what was assumed.
+/// An analysis in the words of a report: the limits first, then every number, what no number says, the pictures,
+/// and what was assumed.
 #[uniffi::export]
-pub fn check_report(numbers: Vec<CheckedNumber>, assumed: Vec<String>, pictures: Vec<ReportPicture>) -> String {
+pub fn check_report(numbers: Vec<CheckedNumber>, found: Vec<String>, assumed: Vec<String>, pictures: Vec<ReportPicture>) -> String {
     let limits = match limits_said(&numbers.iter().map(|number| number.verdict).collect::<Vec<_>>()) {
         LimitsSaid::NoLimit => "No limit was set, so this only says what was found.".into(),
         LimitsSaid::AllKept { all: 1 } => "The limit is kept.".into(),
@@ -251,6 +252,12 @@ pub fn check_report(numbers: Vec<CheckedNumber>, assumed: Vec<String>, pictures:
         };
         let limit = number.limit.as_deref().map_or("None".into(), plain);
         words.push_str(&format!("| {} | {} | {} | {limit} | {verdict} |\n", plain(&number.name), plain(&number.amount), plain(&number.off)));
+    }
+    if !found.is_empty() {
+        words.push('\n');
+        for sentence in &found {
+            words.push_str(&format!("- {}\n", plain(sentence)));
+        }
     }
     if !pictures.is_empty() {
         words.push_str("\n## Pictures\n");

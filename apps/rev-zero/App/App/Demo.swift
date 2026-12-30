@@ -308,7 +308,7 @@ enum Demo {
                 await app.showExamples()
                 app.showsKnownAnswers = true
                 try await Task.sleep(for: .seconds(1))
-                return print("demo ready: known-answers, \(KnownAnswers.ready.count) ready, \(KnownAnswers.shipped?.waiting.count ?? 0) not yet, without a model: \(KnownAnswers.ready.filter { $0.example.flatMap(Example.with(id:)) == nil }.map(\.id).joined(separator: ", "))") // lint: allow read by CI
+                return print("demo ready: known-answers, \(KnownAnswers.ready.count) ready, \(KnownAnswers.shipped?.waiting.count ?? 0) not yet, without a model: \(KnownAnswers.ready.compactMap(\.example).filter { Example.with(id: $0) == nil }.joined(separator: ", "))") // lint: allow read by CI
             }
             // One of those in sight without scrolling.
             if view.hasPrefix("examples"), let example = Example.with(id: "gearbox") {

@@ -1,0 +1,58 @@
+#usda 1.0
+(
+    defaultPrim = "BusBar"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# A copper bar that feeds a cabinet, on two feet that insulate. studies/ asks what 400 A costs.
+
+def Xform "BusBar" (
+    kind = "assembly"
+)
+{
+    def Scope "Looks"
+    {
+        def Material "Copper" (
+            prepend references = @./surfaces/materials.usda@</Materials/Copper>
+        )
+        {
+        }
+
+        def Material "Nylon" (
+            prepend references = @./surfaces/materials.usda@</Materials/Nylon>
+        )
+        {
+        }
+    }
+
+    def Xform "Bar" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./bar.scad@
+    )
+    {
+        rel material:binding = </BusBar/Looks/Copper>
+        double3 xformOp:translate = (0, 0, 25)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "LeftFoot" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./foot.scad@
+    )
+    {
+        rel material:binding = </BusBar/Looks/Nylon>
+        double3 xformOp:translate = (-45, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "RightFoot" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./foot.scad@
+    )
+    {
+        rel material:binding = </BusBar/Looks/Nylon>
+        double3 xformOp:translate = (45, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}

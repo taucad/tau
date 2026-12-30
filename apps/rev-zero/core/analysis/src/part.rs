@@ -1,9 +1,11 @@
 //! A solid part, with what is said of its surface: where it is held and what pulls at it. Unlike a [`Problem`] it knows
 //! no grid, so it can be put on a coarse one, and a piece of it on a finer one.
 
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, fmt, sync::Arc};
 
-use crate::{Fill, Grid, Held, Load, Mesh, Physics, Problem, Refusal, Values, fill, grid, rules, spread};
+use rayon::prelude::*;
+
+use crate::{Answer, Fill, Grid, Held, Load, Mesh, Physics, Problem, Refusal, Values, Warmth, fill, grid, rules, spread, warmth};
 
 /// What touches a triangle of the surface.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -60,6 +62,30 @@ impl Body {
     }
 }
 
+/// How warm a part is inside. It grows where it is warm, and what keeps it from growing puts it under stress.
+#[derive(Clone)]
+pub struct Warm {
+    /// The strain for each kelvin (xx, yy, zz, yz, zx, xy), see [`crate::grows`].
+    pub growth: [f64; 6],
+    /// Kelvin above the temperature at which it has no stress, at a place in metres.
+    pub above: Arc<dyn Fn([f64; 3]) -> f64 + Send + Sync>,
+}
+
+impl fmt::Debug for Warm {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Warm").field("growth", &self.growth).finish_non_exhaustive()
+    }
+}
+
+impl Warm {
+    /// The same at the nodes of a problem.
+    pub(crate) fn on(&self, problem: &Problem) -> Warmth {
+        let nodes = problem.nodes();
+        let field = nodes.par_iter().map(|node| (self.above)(problem.grid.at(*node))).collect();
+        Warmth { above: Answer { nodes, field, steps: 0, residual: 0.0 }, growth: vec![self.growth] }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Part {
     pub mesh: Mesh,
@@ -68,9 +94,44 @@ pub struct Part {
     pub body: Body,
     /// [`Values::Solid`].
     pub material: Values,
+    pub warm: Option<Warm>,
 }
 
 impl Part {
+    /// With each flat face that is held moved onto the nearest layer of nodes, if it faces along an axis. Only nodes can be
+    /// held. A sliver of the part beyond them would be free, or one that is missing would leave them hanging in the air, and
+    /// both would stress what is beside them.
+    #[must_use]
+    pub fn snapped(mut self, grid: &Grid) -> Self {
+        let points = &mut self.mesh.points;
+        for axis in 0..3 {
+            let near = |a: f64, b: f64| (a - b).abs() < 1e-6 * grid.side;
+            let mut planes: Vec<(f64, bool)> = vec![];
+            for (triangle, _) in self.mesh.triangles.iter().zip(&self.touch).filter(|(_, touch)| touch.is_held()) {
+                let corners = triangle.map(|c| points[c as usize]);
+                let [a, b, c] = corners.map(|p| p[axis]);
+                if near(a, b) && near(b, c) && !planes.iter().any(|(plane, _)| near(*plane, a)) {
+                    planes.push((a, grid::facing(corners)[axis] > 0.0));
+                }
+            }
+            for (plane, is_upper) in planes {
+                let at = (plane - grid.origin[axis]) / grid.side;
+                let to = |layer: f64| grid.origin[axis] + layer * grid.side;
+                let (inner, outer) = if is_upper { (at.floor(), at.ceil()) } else { (at.ceil(), at.floor()) };
+                // It must not be pushed past something else of the part.
+                let is_clear = |layer: f64| {
+                    let (low, high) = (plane.min(to(layer)), plane.max(to(layer)));
+                    !points.iter().any(|p| p[axis] > low - 1e-6 * grid.side && p[axis] < high + 1e-6 * grid.side && !near(p[axis], plane))
+                };
+                let layer = if (at - inner).abs() <= 0.5 && is_clear(inner) { inner } else { outer };
+                if (0.0..=f64::from(grid.cells[axis])).contains(&layer) {
+                    points.iter_mut().filter(|p| near(p[axis], plane)).for_each(|p| p[axis] = to(layer));
+                }
+            }
+        }
+        self
+    }
+
     /// The part on a grid. Where it is held, the nodes nearest to its surface are.
     pub fn on(&self, grid: &Grid) -> Result<Problem, Refusal> {
         self.laid(grid, false)
@@ -79,7 +140,17 @@ impl Part {
     pub(crate) fn laid(&self, grid: &Grid, is_piece: bool) -> Result<Problem, Refusal> {
         let fill = fill(&self.mesh, grid)?;
         let (held, loads) = (self.held(grid, &fill)?, self.loads(grid, &fill, is_piece)?);
-        Ok(Problem { grid: *grid, fill, region: vec![], physics: Physics::Solid, material: vec![self.material], held, loads, film: vec![] })
+        let mut problem =
+            Problem { grid: *grid, fill, region: vec![], physics: Physics::Solid, material: vec![self.material], held, loads, film: vec![] };
+        if let Some(warm) = self.warmth(&problem) {
+            problem.loads.extend(warmth(&problem, &warm)?);
+        }
+        Ok(problem)
+    }
+
+    /// How warm it is at the nodes of a problem, for [`crate::inside`].
+    pub fn warmth(&self, problem: &Problem) -> Option<Warmth> {
+        self.warm.as_ref().map(|warm| warm.on(problem))
     }
 
     fn held(&self, grid: &Grid, fill: &Fill) -> Result<Vec<Held>, Refusal> {
@@ -193,7 +264,7 @@ impl Part {
     }
 
     fn clone_without_mesh(&self) -> Self {
-        Self { mesh: Mesh::default(), touch: vec![], body: self.body, material: self.material }
+        Self { mesh: Mesh::default(), touch: vec![], body: self.body, material: self.material, warm: self.warm.clone() }
     }
 }
 

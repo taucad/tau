@@ -1,4 +1,4 @@
-use crate::study_rules::{self as rules, Has, Takes, Whose};
+use crate::study_rules::{self as rules, Has, Heard, Takes, Whose};
 
 /// At rest there is an answer only when something is kept somewhere.
 #[kani::proof]
@@ -110,4 +110,109 @@ fn a_triangle_closes() {
     let across = (0..3).filter(|i| rules::spans(corners[*i], corners[(*i + 1) % 3], line)).count();
     assert!(across == 0 || across == 2);
     assert!(!rules::is_odd(across));
+}
+
+/// A tone that lasts longer is never heard less, one that is no number is not heard, and a closed hollow rings.
+#[kani::proof]
+fn what_lasts_longer_is_heard_as_well() {
+    let rank = |lasts| match rules::heard(lasts) {
+        Heard::Not => 0,
+        Heard::Fades => 1,
+        Heard::Rings => 2,
+    };
+    let (short, long): (f64, f64) = (kani::any(), kani::any());
+    assert!(rank(None) == 2 && rank(Some(f64::NAN)) == 0);
+    assert!(!(short <= long) || rank(Some(short)) <= rank(Some(long)));
+    assert!((rank(Some(short)) == 0) == !(short >= rules::RINGS));
+}
+
+/// A finer grid is begun only when all of it fits, for any size.
+#[kani::proof]
+fn a_finer_grid_fits() {
+    let (needs, room): (u64, u64) = (kani::any(), kani::any());
+    assert_eq!(rules::has_room_for_finer(needs, room), 8 * u128::from(needs) <= u128::from(room));
+}
+
+/// Tones are settled only when two grids agree on how many there are and the lowest is near enough, which nothing unknown
+/// and no wrong number is. That there are none takes three grids.
+#[kani::proof]
+fn tones_settle_on_two_grids_that_agree() {
+    let (before, now, grids): (Option<usize>, usize, usize) = (kani::any(), kani::any(), kani::any());
+    let (lowest, enough): (Option<f64>, f64) = (kani::any(), kani::any());
+    if rules::is_settled(before, now, lowest, enough, grids) {
+        assert!(before == Some(now));
+        assert!(if now == 0 { grids >= 3 } else { matches!(lowest, Some(off) if off <= enough && !off.is_nan()) });
+    }
+    assert!(now == 0 || !rules::is_settled(before, now, None, enough, grids));
+}
+
+/// Parts are weighed one by one only when they fill at most a five-hundredth more than all of them do together. Whatever is
+/// no number is not taken for that.
+#[kani::proof]
+fn nothing_is_weighed_twice() {
+    let (apart, together): (f64, f64) = (kani::any(), kani::any());
+    kani::assume(together >= 0.0 && together < 1e9);
+    assert!(rules::counts_twice(apart, together) || apart <= together + together / 256.0);
+    assert!(rules::counts_twice(f64::NAN, together) && rules::counts_twice(apart, f64::NAN));
+}
+
+/// What sinks, fills, or has an arm that is no number never counts as coming back.
+#[kani::proof]
+fn only_an_arm_turns_back() {
+    let (arm, least): (f64, f64) = (kani::any(), kani::any());
+    kani::assume(least >= 0.0);
+    assert!(!rules::turns_back(None, least));
+    assert!(!rules::turns_back(Some(arm), least) || arm > 0.0);
+}
+
+/// The search for the last angle it comes back from goes forward or closes in, so it ends, and it never leaves what is
+/// known: every angle it tries is past one that it comes back from and before one that it does not.
+#[kani::proof]
+fn a_lean_is_closed_in_on() {
+    let back: f64 = kani::any();
+    let lost: Option<f64> = kani::any();
+    kani::assume(back >= 0.0 && back <= 180.0 && lost.is_none_or(|lost| lost > back && lost <= 180.0));
+    match rules::next_lean(back, lost) {
+        Some(next) => assert!(next > back && next <= 180.0 && lost.is_none_or(|lost| next < lost)),
+        None => assert!(lost.map_or(back == 180.0, |lost| lost - back <= 0.5)),
+    }
+}
+
+/// A print comes off the bed above its foot and below its top.
+#[kani::proof]
+fn a_print_comes_off_on_the_way() {
+    let high: f64 = kani::any();
+    kani::assume(high > 1e-9 && high < 1e3);
+    let loose = rules::loose_at(high);
+    assert!(loose > 0.0 && loose <= high / 2.0);
+    assert!(loose >= 2e-3 || loose == high / 2.0);
+}
+
+/// It always grows, and is done after as many steps as were allowed.
+#[kani::proof]
+fn a_print_is_done_in_time() {
+    let layers: u32 = kani::any();
+    let most = 24;
+    let by = rules::grows_by(layers, most);
+    assert!(by > 0 && u64::from(by) * u64::from(most) >= u64::from(layers));
+}
+
+/// No more cubes are solved for than were allowed, unless one layer is all there is.
+#[kani::proof]
+fn a_print_has_few_enough_cubes() {
+    let (many, most): (f64, f64) = (kani::any(), kani::any());
+    match rules::layers_until_loose(many, most) {
+        4 => assert!(many <= most),
+        2 => assert!(many / 8.0 <= most && !(many <= most)),
+        layers => assert!(layers == 1),
+    }
+}
+
+/// What is added for thinner layers is never less than nothing and never more than the whole change.
+#[kani::proof]
+fn thinner_layers_add_a_share() {
+    let (thick, real): (f64, f64) = (kani::any(), kani::any());
+    kani::assume(real > 0.0 && real.is_finite() && thick.is_finite());
+    let share = rules::still_to_come(thick, real);
+    assert!((0.0..=1.0).contains(&share));
 }

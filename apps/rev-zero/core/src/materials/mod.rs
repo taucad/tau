@@ -74,6 +74,9 @@ pub struct Heat {
     pub specific_heat: Option<f64>,
     /// Share of its length that it grows by for each kelvin.
     pub expansion: Option<f64>,
+    /// °C. Where a plastic without crystals turns from soft to hard as it cools, its glass transition. One with crystals
+    /// shrinks as they grow, which this does not say.
+    pub sets_at: Option<f64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -202,6 +205,8 @@ const fn is_sound(material: &Material) -> bool {
         && match material.heat.specific_heat { Some(heat) => heat > 50.0 && heat < 4184.0, None => true }
         // This catches a value in millionths.
         && match material.heat.expansion { Some(share) => share > 0.0 && share < 1e-3, None => true }
+        // A value in kelvin would get past no plastic here.
+        && match material.heat.sets_at { Some(degrees) => degrees > 20.0 && degrees < 250.0, None => true }
         && is_positive(material.electric.resistivity)
         // Nothing solid is below empty space.
         && match material.electric.permittivity { Some(times) => times >= 1.0, None => true }
@@ -248,7 +253,7 @@ const fn knows_no_more(material: &Material) -> bool {
         && matches!(across, Across { young: None, tensile_strength: None })
         && matches!(
             heat,
-            Heat { conductivity: None, conductivity_along: None, specific_heat: None, expansion: None }
+            Heat { conductivity: None, conductivity_along: None, specific_heat: None, expansion: None, sets_at: None }
         )
         && matches!(
             electric,

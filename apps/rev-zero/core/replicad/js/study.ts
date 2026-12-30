@@ -90,6 +90,10 @@ export const hold = {
   open: (on?: Place): Held => ({ how: 'open', on }),
   /** For an equation of your own. */
   value: (on: Place | undefined, value: number): Held => ({ how: 'value', on, amount: value }),
+  /** It lies in water, for a study of `balance`. */
+  floats: (): Held => ({ how: 'floats' }),
+  /** The printer's bed holds it until it is so many mm high, for a study of `printing`. Without it both ends are worked out. */
+  sticks: (high: number): Held => ({ how: 'sticks', amount: high }),
 };
 
 export const push = (on: Place, force: Direction): Load => ({ what: 'push', on, amount: towards(force) });

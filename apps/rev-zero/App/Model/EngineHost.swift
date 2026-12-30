@@ -70,6 +70,9 @@ actor EngineHost {
     nonisolated static var available: Int {
         #if targetEnvironment(simulator)
         2 * 1_024 * 1_048_576
+        #elseif os(macOS)
+        // A Mac sets no limit. Half of its memory leaves room for its other apps.
+        Int(ProcessInfo.processInfo.physicalMemory / 2)
         #else
         let left = os_proc_available_memory()
         // A Mac may set no limit and say 0 too. Half of its memory leaves room for its other apps.
@@ -130,11 +133,6 @@ actor EngineHost {
     /// Measure the model. Meshes stay in the engine, so nothing on screen changes.
     func inspect(source: String, overrides: [ParameterOverride], expected: Expectation?) throws -> Inspection {
         try engine.inspect(source: source, overrides: overrides, expected: expected)
-    }
-
-    /// Prove or refuse what is said about the model. With `everywhere`, for every position of its sliders.
-    func check(_ claims: [Claim], source: String, overrides: [ParameterOverride], everywhere: Bool) throws -> [CheckedClaim] {
-        try engine.checkClaims(source: source, overrides: overrides, claims: claims, everywhere: everywhere)
     }
 
     /// What each part weighs. Nothing on screen changes.

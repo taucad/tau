@@ -1,4 +1,4 @@
-import Moves
+import Poses
 /-! Hinges, slides and ways out: what a whole path of poses says about every angle, every stretch and every order of parts.
 Core Lean only. -/
 namespace Geo

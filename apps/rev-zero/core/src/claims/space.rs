@@ -1,4 +1,6 @@
 //! Points and directions as numbers of a computer, for the searches. They are not exact, and nothing rests on them.
+//!
+//! Nothing here decides: it only helps the searches, whose finds are judged by proved checks.
 
 use super::triangles::{Mesh, P};
 

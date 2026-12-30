@@ -149,3 +149,32 @@ pub fn question_step(state: QuestionState, event: QuestionEvent) -> QuestionStep
     };
     QuestionStep { next, effect }
 }
+
+/// What is wrong with a question as an agent puts it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AskedFlaw {
+    NoQuestion,
+    Choices,
+    Advice,
+}
+
+/// `given`: how many choices came with it. `read`: how many of them can be shown. `differ`: no two have one title.
+/// `advised`: how many the agent advises.
+pub fn asked_flaw(has_words: bool, given: usize, read: usize, differ: bool, advised: usize) -> Option<AskedFlaw> {
+    match given {
+        _ if !has_words => Some(AskedFlaw::NoQuestion),
+        _ if read != given || !differ => Some(AskedFlaw::Choices),
+        1 | 5.. => Some(AskedFlaw::Choices),
+        _ if advised > 1 => Some(AskedFlaw::Advice),
+        _ => None,
+    }
+}
+
+/// The place that each choice comes to: the advised one first, and the others in their order.
+pub fn choice_place(place: usize, advised: Option<usize>) -> usize {
+    match advised {
+        Some(advised) if place == advised => 0,
+        Some(advised) if place < advised => place + 1,
+        _ => place,
+    }
+}

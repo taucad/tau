@@ -1,0 +1,216 @@
+//! The checklist of a part: how each of its tests stands, when the part is complete, what runs, and when the assistant may stop.
+//!
+//! A test has a name for what it reads of the model as it is now: the shape, how other parts lie to it, the material, the
+//! loads, the limit, and the code that works it out. A result is kept under the name that it was worked out from. So how a
+//! test stands is worked out each time from the names, and nothing is ever marked as out of date. `specs/verify/Checklist.lean`
+//! proves for any model and any history that such a result is the true one, that a change leaves alone what does not read it,
+//! and that nothing is worked out twice.
+//!
+//! `N` is a name: 16 bytes in the app, a small number in the proofs.
+
+use super::StudyMet;
+
+/// How a test stands for the model as it is now. That one is running is no state: until it is done, this holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+pub enum TestState {
+    /// It keeps its limit, with how far off the answer can be counted in.
+    Passed,
+    Failed,
+    /// It was worked out, and nobody can say: the limit lies within the error, or the error is not known, or the question has
+    /// no answer. Running it again would say the same.
+    Unclear,
+    /// There is a result, of a model that read differently.
+    Outdated { was: StudyMet },
+    NotRun,
+    /// The app has no way to test this yet.
+    Beyond,
+    /// The person said that it is not needed.
+    SetAside,
+}
+
+/// What is known of a test beside its results.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TestKnown<N> {
+    /// The name of what it reads now. `None` when the app cannot test this.
+    pub now: Option<N>,
+    /// Only a person's tap sets this ([`may_set_aside`]).
+    pub is_set_aside: bool,
+}
+
+/// `kept` holds the results of this test, the newest first. Results of other tests are not in it.
+pub fn test_state<N: PartialEq>(known: &TestKnown<N>, kept: &[(N, StudyMet)]) -> TestState {
+    if known.is_set_aside {
+        return TestState::SetAside;
+    }
+    let Some(now) = &known.now else { return TestState::Beyond };
+    let mut place = 0;
+    while place < kept.len() {
+        if kept[place].0 == *now {
+            return match kept[place].1 {
+                StudyMet::Yes => TestState::Passed,
+                StudyMet::No => TestState::Failed,
+                StudyMet::TooClose => TestState::Unclear,
+            };
+        }
+        place += 1;
+    }
+    match kept.first() {
+        Some((_, was)) => TestState::Outdated { was: *was },
+        None => TestState::NotRun,
+    }
+}
+
+/// Results that are kept of one test. Each is of another state of the model, so an undo finds the one it had.
+pub const MOST_KEPT: usize = 32;
+
+/// Whether an older result, at this place in the list, stays when a new one is put in front.
+pub fn result_stays<N: PartialEq>(older: &N, place: usize, new: &N) -> bool {
+    older != new && place < MOST_KEPT - 1
+}
+
+/// Whoever asks for a test to be left out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+pub enum TestAsker {
+    Person,
+    Assistant,
+}
+
+/// The easiest way to pass is to drop the test, so the one who has to pass cannot.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn may_set_aside(who: TestAsker) -> bool {
+    who == TestAsker::Person
+}
+
+/// The tests of a part, or of several parts together, counted.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Record))]
+pub struct TestCount {
+    pub passed: u32,
+    pub failed: u32,
+    pub unclear: u32,
+    pub outdated: u32,
+    pub not_run: u32,
+    pub beyond: u32,
+    pub set_aside: u32,
+    /// Parts that nothing at all was tested or asked of. A sum would hide them otherwise.
+    pub bare: u32,
+}
+
+/// What may be said of a part, or of the whole.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+pub enum PartStanding {
+    /// Every test that it needs passes, and none was left out.
+    Complete,
+    /// Every test that ran passes and none is open, but some were set aside or are beyond the app. Those are named with it.
+    PassedSoFar,
+    /// At least one test fails.
+    Failing,
+    /// None fails, and at least one is not clear, out of date or not run. Also when there is nothing to go by.
+    Open,
+}
+
+/// Counts one part.
+pub fn count_part(tests: &[TestState]) -> TestCount {
+    let mut count = TestCount { bare: u32::from(tests.is_empty()), ..TestCount::default() };
+    let mut place = 0;
+    while place < tests.len() {
+        let of = match tests[place] {
+            TestState::Passed => &mut count.passed,
+            TestState::Failed => &mut count.failed,
+            TestState::Unclear => &mut count.unclear,
+            TestState::Outdated { .. } => &mut count.outdated,
+            TestState::NotRun => &mut count.not_run,
+            TestState::Beyond => &mut count.beyond,
+            TestState::SetAside => &mut count.set_aside,
+        };
+        *of = of.saturating_add(1);
+        place += 1;
+    }
+    count
+}
+
+/// Several parts together, or the parts and the tests of the whole.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn count_together(one: TestCount, other: TestCount) -> TestCount {
+    // Every field is named, so that a new one cannot be forgotten here.
+    let TestCount { passed, failed, unclear, outdated, not_run, beyond, set_aside, bare } = other;
+    TestCount {
+        passed: one.passed.saturating_add(passed),
+        failed: one.failed.saturating_add(failed),
+        unclear: one.unclear.saturating_add(unclear),
+        outdated: one.outdated.saturating_add(outdated),
+        not_run: one.not_run.saturating_add(not_run),
+        beyond: one.beyond.saturating_add(beyond),
+        set_aside: one.set_aside.saturating_add(set_aside),
+        bare: one.bare.saturating_add(bare),
+    }
+}
+
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn standing(count: TestCount) -> PartStanding {
+    let TestCount { passed, failed, unclear, outdated, not_run, beyond, set_aside, bare } = count;
+    if failed > 0 {
+        PartStanding::Failing
+    } else if unclear > 0 || outdated > 0 || not_run > 0 || bare > 0 || passed == 0 {
+        PartStanding::Open
+    } else if beyond > 0 || set_aside > 0 {
+        PartStanding::PassedSoFar
+    } else {
+        PartStanding::Complete
+    }
+}
+
+/// What a test costs. The queue goes by what it measured and not by the kind of the test.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+pub enum TestCost {
+    Quick,
+    /// It costs battery and heat, so somebody has to ask for it.
+    Heavy,
+}
+
+/// Whether a test is to run now. One with an answer for the model as it is never does, whoever asks.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn is_due(state: TestState, cost: TestCost, is_asked: bool) -> bool {
+    let is_open = match state {
+        TestState::Outdated { .. } | TestState::NotRun => true,
+        TestState::Passed | TestState::Failed | TestState::Unclear | TestState::Beyond | TestState::SetAside => false,
+    };
+    is_open && (is_asked || cost == TestCost::Quick)
+}
+
+/// Times that the assistant is sent back to a model whose tests do not pass, in one turn.
+pub const MOST_SENT_BACK: u32 = 3;
+
+/// What happens when the assistant wants to end its turn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+pub enum TurnTests {
+    /// Quick tests are due or run. They are waited for, because they take a moment.
+    Wait,
+    /// It is told how the tests stand and goes on.
+    SendBack,
+    End,
+    /// The turn ends, and what does not pass is said in it.
+    EndOpen,
+}
+
+/// `changed` says whether this turn changed the model: what somebody else left open is not this turn's work. `quick` counts the
+/// quick tests that are due or run, and `sent_back` how often it was told already.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn turn_tests(changed: bool, count: TestCount, quick: u32, sent_back: u32) -> TurnTests {
+    if !changed {
+        return TurnTests::End;
+    }
+    if quick > 0 {
+        return TurnTests::Wait;
+    }
+    match standing(count) {
+        PartStanding::Complete | PartStanding::PassedSoFar => TurnTests::End,
+        _ if sent_back < MOST_SENT_BACK => TurnTests::SendBack,
+        _ => TurnTests::EndOpen,
+    }
+}

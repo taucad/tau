@@ -11,6 +11,9 @@ enum DemoTeam {
     /// The sessions whose models never answer, so that they can be photographed at work. The coordinator has no title.
     private static var held: Set<String> = []
 
+    /// Agents that answer nothing more while they have this many answers left.
+    private static var gates: [String: Int] = [:]
+
     /// Whether the assistant was refused a tool that its role lacks, and measured the model itself.
     private static var wasRefused = false
     private static var hasMeasured = false
@@ -23,12 +26,17 @@ enum DemoTeam {
         if member.id == 0, results.contains(where: { $0["text"]?.string?.contains(" mm") == true }) { hasMeasured = true }
         let told = member.messages.flatMap { $0["content"]?.array ?? [] }.compactMap { $0["text"]?.string }
         if member.title == "Lid", let words = told.last(where: { $0.hasPrefix("<your_earlier_work>") }) { recalled = words }
+        if unpaid.contains(member.title) { throw GatewayError.status(402, nil) }
         // It is seen after its first step.
         if held.contains(member.title), member.title.isEmpty ? script[""]?.count == 1 : member.messages.count > 1 { try await Task.sleep(for: .seconds(3_600)) }
+        while let gate = gates[member.title], script[member.title]?.count == gate { try await Task.sleep(for: .milliseconds(50)) }
         guard let replies = script[member.title], let next = replies.first else { return nil }
         if replies.count > 1 { script[member.title]?.removeFirst() }
         return next
     }
+
+    /// Those whose next answer nobody can pay for.
+    private static var unpaid: Set<String> = []
 
     static func run(in app: AppModel) async throws {
         try await app.create(named: "Stand")
@@ -146,6 +154,49 @@ enum DemoTeam {
         print("team: sent now: \((app.document?.project.chat ?? []).dropFirst(before).map { "\($0.role.rawValue): \($0.text)" }.joined(separator: " / "))") // lint: allow read by CI
         try await settleQuestions(with: lid, of: team, in: app)
         print("demo ready: team") // lint: allow read by CI
+    }
+
+    /// Two agents change the same line, each in its own idea, while the main model is on the screen and stays as it is.
+    static func workInIdeas(in app: AppModel) async throws {
+        try await app.create(named: "Stand")
+        app.team = .threaded
+        app.document?.write(Demo.plate)
+        await app.document?.settled()
+        guard let document = app.document else { return }
+        let main = document.view
+        func begin(_ idea: String, _ thread: String, _ words: String, _ height: String) async throws -> String {
+            await document.show(main)
+            await document.startIdea(named: idea, from: nil)
+            let view = document.view
+            let change: JSONValue = ["edits": [["file": .string(Project.defaultEntry), "find": "60, 6]", "replace": .string("60, \(height)]")]]]
+            script[thread] = [says(ToolCall(id: "measure", name: "measure_model", input: [:])), Demo.call("edit_model", change), says("It is \(height) mm thick now.")]
+            gates[thread] = 2
+            script[""] = [says(start(.thread, thread), wait), says("“\(thread)” is at it."), says("It is done.")]
+            app.agent.send(words)
+            try await become { !app.agent.isWorking && script[thread]?.count == 2 }
+            return view
+        }
+        let thick = try await begin("Thick", "Heavy foot", "Try a thicker plate", "10")
+        let thin = try await begin("Thin", "Light foot", "Try a thinner plate too", "3")
+        await document.show(main)
+        func height(_ view: String) -> String { ["3", "6", "10"].first { document.openPage(in: view)?.now.source.contains("60, \($0)]") == true } ?? "none" }
+        // They make their changes now, with neither idea on the screen, and are seen before their last words.
+        gates = ["Heavy foot": 1, "Light foot": 1]
+        try await become { height(thick) == "10" && height(thin) == "3" && script.values.filter { $0.count == 1 }.count >= 2 }
+        await document.settled()
+        let shown = ["3", "6", "10"].first { document.source.contains("60, \($0)]") } ?? "none"
+        let workers = [thick, thin].map { app.agent.workers(in: $0).joined(separator: " and ") }.joined(separator: ", ")
+        print("ideas: thick: \(height(thick)), thin: \(height(thin)), on the screen: \(document.idea ?? "Main") with \(shown), at work: \(workers), problem: \(app.agent.problem ?? "none")") // lint: allow read by CI
+        // What was said in an idea shows that idea again, as it was before the work.
+        if let asked = document.project.chat.first(where: { $0.text == "Try a thicker plate" }) { await document.look(like: asked) }
+        await document.settled()
+        print("ideas: at that message: \(document.idea ?? "Main") with \(document.source.contains("60, 6]") ? "6" : "another"), a look: \(document.isLook)") // lint: allow read by CI
+        await document.look(at: nil)
+        await document.show(main)
+        _ = await app.go(to: .history)
+        try await Task.sleep(for: .seconds(1))
+        await Ruler.report()
+        print("demo ready: ideas-at-work") // lint: allow read by CI
     }
 
     private static func ask(_ question: String, _ kind: QuestionKind, why: String? = nil, _ choices: [JSONValue] = []) -> ToolCall {
@@ -347,7 +398,7 @@ enum DemoTeam {
         }
         app.panel = .conversation
         try await Task.sleep(for: .seconds(1))
-        Ruler.report()
+        await Ruler.report()
         print("demo ready: \(view)") // lint: allow read by CI
     }
 
@@ -420,7 +471,7 @@ enum DemoTeam {
         default: break
         }
         try await Task.sleep(for: .seconds(1))
-        Ruler.report()
+        await Ruler.report()
         print("demo ready: \(view)") // lint: allow read by CI
     }
 
@@ -500,8 +551,27 @@ enum DemoTeam {
             print("left: waits to go on: \(app.agent.waitsToGoOn)") // lint: allow read by CI
             // What a tap on the bar does.
             if view != "threads-left" { app.showReply() }
-            if view == "threads-left-chat" { await DemoScroll.rest(in: app) }
             if view == "threads-left-open" { app.agent.team?.members.first { $0.title == "Clasp" }.map(app.open) }
+        case "threads-no-credit", "threads-no-credit-open":
+            func runOut() async throws {
+                unpaid = [""]
+                app.agent.send("Make the lid lower")
+                while app.agent.isWorking { try await Task.sleep(for: .milliseconds(50)) }
+            }
+            try await runOut()
+            print("credit: \(app.agent.problem ?? "no problem"), first \(app.agent.trouble.map { "\(remedy(trouble: $0))" } ?? "nothing")") // lint: allow read by CI
+            // Put away over the model, it can still go on from the conversation.
+            app.panel = nil
+            app.agent.putAway()
+            print("credit: put away, waits to go on: \(app.agent.waitsToGoOn)") // lint: allow read by CI
+            unpaid = []
+            app.agent.goOn()
+            while app.agent.isWorking { try await Task.sleep(for: .milliseconds(50)) }
+            print("credit: resumed, at work: \(team.isMoving), \(app.agent.problem ?? "no problem")") // lint: allow read by CI
+            try await runOut()
+            app.agent.putAway()
+            app.showReply()
+            if view == "threads-no-credit-open" { open("Clasp") }
         case "threads-list": app.showSessions()
         case "threads-held", "threads-held-main":
             app.showSessions()
@@ -557,7 +627,7 @@ enum DemoTeam {
         default: break
         }
         try await Task.sleep(for: .seconds(1))
-        Ruler.report()
+        await Ruler.report()
         print("demo ready: \(view)") // lint: allow read by CI
     }
 

@@ -25,7 +25,7 @@ Claude keeps its surface plain so that what you are thinking about fills it. Ant
 In Rev0 the work is the model.
 
 - The model has the whole screen. Controls float at the edges and panels leave it in sight.
-- The model is the only strong colour. Everything around it is black, white or grey.
+- The model is the only strong colour. Everything around it is black, white or grey. The scale beside a result has the colours of the model it explains (D374).
 - Nothing on screen promotes, congratulates or asks for a rating.
 
 ### 2. Quiet until touched
@@ -219,7 +219,8 @@ In Rev0:
 - What closes a sheet or a panel is a cross at its top left, everywhere (D233). A sheet gets it from `.closes`, and a panel beside the model from `PanelHeader`. `scripts/lint.sh` refuses one drawn by hand. A row at the bottom, such as the search, still ends with its way out.
 - What acts on everything in a panel is a button at its top right, such as "Reset all" for the parameters. It is pale while there is nothing to do, and asks first if something would be lost.
 - Touching a part in the model marks its row in the list, and touching the row selects it too. The parts of an assembly each turn beside their name, as the projects do in their list.
-- "Try it" stands over the bar and turns gravity on. Then Again, Stop and Keep take its place, one finger on a part pulls it with the force beside the finger, and one finger anywhere else turns the model. It gives way to "Show whole model", to a question and to an open panel (D335).
+- "Turn on gravity" is in the menu under the name, and in the menu bar of a Mac and an iPad. It never stands on the model's own screen, because it is wanted now and then and not all the time. While it is on, Start over, Put back and Keep stand over the bar, one finger on a part pulls it with the force beside the finger, and one finger anywhere else turns the model. They give way to "Show whole model" and to a question (D335).
+- "Check it" stands over the bar, and with a result on the model a finger reads a value and selects nothing. The scale stands over the row, with its unit, and says how many times larger bending is drawn. Results opens every number with its limit and what was assumed. No result says "safe" (D373 to D376).
 - A tap on a part in the list shows it alone, as large as fits, and "Show whole model" leads back, as does a second tap on the row. While a panel is open that is a small button at its top right. When the panel closes it grows into one with words over the bar, and it shrinks back when a panel opens. The rest fades and nothing jumps. A tap in the model only selects.
 - A tap in the model selects as the finger leaves, and never waits to see if a second one follows. Two taps show the whole model and leave what was selected before.
 - A part that is there several times is one row with its number at the end, as in "Bolt × 8". A tap shows all of them, and the arrow beside the number lists each. A new list of things that repeat does the same.
@@ -243,7 +244,7 @@ In Rev0:
 - What a row holds follows what is going on. Over the drawn model the top row has the name and what was done, in the room the size and "Place again". Over a conversation, which covers the model, it has the name and one button for all sessions, with a dot when one waits for the person. Undo, redo and the room come back with the model. The bottom row has the composer, and in its place what is heard, what is being done, what the assistant answered or what went wrong.
 - The title of a page in a project is a pill in the middle of the top row (`titlePill`), as high as the buttons: the project's name over the model, over the conversation and in the room, a session's name, and "Threads" (D252). No page writes its title large over its content. A sheet and a panel are not pages, and have plain words.
 - What does not fit goes into the title's menu (`ProjectTitle`). The buttons that stay are those that are pressed often, and the way out.
-- Words in a row are two lines at most, and a tap shows all of them.
+- Words in a row are two lines at most, and a tap shows all of them. For a problem that is the conversation, never an alert: there a card over the bar has the whole sentence and the buttons that put it right (`RemedyCard`, D545). A page without a conversation shows the same card at once.
 
 ### The name
 
@@ -314,7 +315,7 @@ In Rev0:
 - Pictures that were sent stand over the words of their message, large when there are few.
 - What the assistant saw stands in one row that moves under a finger: under the last of the steps that follow one another, and while it works under all of them, with the newest in sight. The next picture is always cut at the edge.
 - A tap on any picture shows it as large as the screen, with the others of its message or work a swipe away (`Slideshow`). This also goes for a message that is still being written, where a picture that was drawn on is changed in its place. The system's viewer zooms, shares and draws on it. What was drawn on goes into the message that is written next, and the original stays as it was. A long hold on what the assistant saw shows the model as it was then.
-- On the way up "Previous message" leads to the start of the message above. On the way down it is gone. New words never move a conversation under somebody who reads further up; only one that stands at its end follows them.
+- On the way up "Previous message" leads to the start of the message above. On the way down it is gone.
 - Answers are read as Markdown by the system, and `SaidWords` draws all that a model commonly writes: tables, lists in lists, numbers, boxes to tick, quotes, code, lines across, links and words that are struck out. No sign of it is ever seen, also while the answer is still coming in (D235).
 - [A table](#where-things-stand) keeps its short columns whole and breaks the lines of the long ones. One that is still too wide moves under a finger, to the edge of its bubble. VoiceOver hears a row at a time, each value with the name of its column.
 - What is written in one session and not sent waits there while the person looks at another.
@@ -353,7 +354,7 @@ The app's own lines between messages have a form that depends on whose conversat
 | What was done          | Not there. Under Show steps              | "Worked for 8s, 3 steps"                    |
 | Where a session stands | Not there                                | "Desk tidy › Lid"                           |
 
-Work that was left open when the app was closed is "Paused" in the bar, with Go on beside it. A tap opens the conversation at its end, where the pause mark and Go on stand in the place of what goes on now, and the bar is free to write in. No message covers the screen for it.
+Work that was left open when the app was closed is "Paused" in the bar, with Resume beside it. A tap opens the conversation, where a card over the bar says it in full, with Resume, and the bar is free to write in. The same card stands there for whatever else keeps work from going on, and what can go on always has Resume on it (D545). No message covers the screen for it.
 
 Names on one arc belong together, so 4 points lie between them (`SESSIONS_BETWEEN`), and the line beside them is one line without marks where the rows meet. Each name can be tapped over the whole width, 24 points high, which is the least that WCAG 2.2 asks for.
 

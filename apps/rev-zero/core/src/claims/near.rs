@@ -1,4 +1,6 @@
 //! What is near to what in a mesh, and a walk over its skin, for the searches. Nothing rests on how it looks.
+//!
+//! Nothing here decides: it only helps the searches, whose finds are judged by proved checks.
 
 use super::gap::{Spot, WHOLE, Walk};
 use super::space::{V, along, cross, inner, less, nearest, plain, ray, unit, whole};

@@ -1,6 +1,9 @@
 //! Claims about what a model does and how it is made: a part that turns, slides or comes out, a tool that gets in, walls that
 //! are thick enough and shapes that print without support. The model is laid so that the axis is the z axis, and the part that
 //! moves is set to where it begins; then what is claimed is proved of the triangles as they lie there, in whole ticks.
+//!
+//! Nothing here decides: `moving.rs` and `made.rs` answer, by the proved checks. That a model is turned upright and rounded is trusted
+//! (D526).
 
 use super::ClaimAnswer;
 use super::made::{Made, prints, thick};

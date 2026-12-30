@@ -6,7 +6,7 @@ A trial is the model with gravity on: things fall, rest on each other and can be
 
 A trial says where each part of a drawing is, by its place in the list of parts. For another drawing the same numbers would send every part somewhere else. So when the scene has a new drawing, the trial starts again from that one, and `two_drawings_never_mix` proves that no frame of the old one is shown on it. Each start has a number, and an answer that belongs to an earlier start changes nothing.
 
-Stop works at every moment, also while the model is still being read. The parts then glide back to where they belong. With Reduce Motion they are simply there.
+Put back works at every moment, also while the model is still being read. The parts then glide back to where they belong. With Reduce Motion they are simply there.
 
 Keep asks the scene for one change, so one Undo takes it back. It is refused when the things in the scene, or the values of the first one, are no longer what the trial began with. What moved inside a thing, and shapes that were bent, cannot be kept, because the scene has no place to write them down.
 
@@ -20,9 +20,15 @@ When everything lies still the solver waits and nothing is drawn, until a finger
 
 What stands inside something else is pushed out, sometimes at the speed of a rocket. A trial ends with a sentence when a part is a kilometre away.
 
-## D335: "Try it" has a row of its own over the bar
+## D335: "Turn on gravity" is in the menu under the name, and has a row only while it is on
 
-The three buttons in the bar already take almost half of a narrow phone, and a fourth would leave the field too little. So it stands over the bar, where "Show whole model" stands, and gives way to that one. During a trial Again, Stop and Keep are there. On a phone on its side the row goes while the keyboard is up.
+It was called "Try it" and stood over the bar with every model. The owner met it on a car that is one solid thing, could not tell what it was for, and then ruled that it is not to stand on the main screen all the time. So:
+
+- **It is in the menu under the project's name**, in the room's own menu too, and in the View menu of a Mac and an iPad (`Act::Gravity`). It is there for every model, and grey with a reason while it cannot be used.
+- **The name says what happens.** Again and Stop became Start over and Put back.
+- **While it is on, its three buttons stand over the bar**, where "Show whole model" stands, and give way to that one. On a phone on its side the row goes while the keyboard is up. Afterwards nothing is left of it.
+
+A result of a check is closed when gravity is turned on, because its colours belong to the model at rest.
 
 One finger on a part that can move pulls it, and anywhere else it turns the model as ever. The point that was taken hold of follows the finger across the view and stays as far from the eye as it was. It pulls like a spring, with 20 N at most, or three times the weight of what hangs together where that is more. The force is written above the finger. The sliders of joints wait during a trial, because the solver has the joints then.
 

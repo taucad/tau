@@ -1,5 +1,7 @@
 //! Whether walls are thick enough and undersides print without support, step by step as `specs/geometry/Making.lean` proves it.
 //! No product is longer than 128 bits, or it is taken in two halves. What is too large for that is refused.
+//!
+//! Proved in `specs/geometry/Making.lean`, and compared by the example `doings`.
 
 use super::gap::{Spot, WIDEST, is_short};
 use super::triangles::{FAR, Mesh, P, Zone, dot, sub};

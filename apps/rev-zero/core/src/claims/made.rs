@@ -1,5 +1,7 @@
 //! Looks for what `making.rs` can check: a plane through every wall, or two places on either side of one that is too thin, and
 //! a step down from every place on an underside, or a place that hangs in the air. Nothing rests on how it looks.
+//!
+//! Nothing here decides: what it finds is judged by the proved `making.rs`, and what it misses is said to be open.
 
 use super::gap::{LONGEST, Spot, WHOLE};
 use super::making::{MOST_OF, Print, SIDES, Square, Step, Steps, Walls, is_thick, is_thin, is_turned, out};

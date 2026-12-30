@@ -3,6 +3,8 @@
 //!
 //! It takes a stretch, and all the places a corner passes on it, which lie among three points. Where no plane goes between
 //! those and the other part, it cuts the stretch in half.
+//!
+//! Nothing here decides: what it finds is judged by the proved `ways.rs`, and what it misses is said to be open.
 
 use super::gap::{LONGEST, Pairs, Spot, is_shared};
 use super::near::{Node, Tree, nearest_of, spot, walk};

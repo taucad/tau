@@ -1,5 +1,7 @@
-//! Whether a part that moves keeps its distance from another on its whole way, step by step as `specs/geometry/Moves.lean` and
+//! Whether a part that moves keeps its distance from another on its whole way, step by step as `specs/geometry/Poses.lean` and
 //! `Ways.lean` prove it. Every sum fits in 128 bits: `Geo.swept_fits`, `Geo.bump_fits`.
+//!
+//! Proved in `specs/geometry/Ways.lean`, and compared by the example `doings`.
 
 use super::gap::{Pairs, Spot, WIDEST, Walk, is_outside, is_short};
 use super::triangles::{FAR, Mesh, P, dot, sub};

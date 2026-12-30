@@ -14,4 +14,6 @@ mod resume;
 mod rights;
 mod step;
 mod types;
+mod heir;
+mod views;
 mod world;

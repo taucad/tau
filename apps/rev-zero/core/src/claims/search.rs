@@ -2,6 +2,8 @@
 //!
 //! Nothing here is trusted. A point it finds is looked at again with exact bounds, and however it cuts, what the check
 //! in `promise.rs` settles is true. A bad choice costs time and ends in "not decided".
+//!
+//! Nothing here decides.
 
 use super::bounds::{Bounds, Maybe, ONE};
 use super::promise::{Cut, Goal, Promise};

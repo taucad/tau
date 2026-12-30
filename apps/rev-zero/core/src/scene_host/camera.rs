@@ -97,6 +97,23 @@ impl Placed {
 }
 
 impl Owner {
+    /// A version as it is recorded, with something laid over it that is recorded nowhere. `None` when there is no such
+    /// version, or when that could not be proposed.
+    pub(super) fn laid_over(&self, version: &str, laid: SceneChange) -> Option<Page> {
+        let base = unhex(version).filter(|base| self.log.event(*base).is_some())?;
+        let (writes, contents) = writes(laid)?;
+        if !writes.iter().all(|(register, value)| register.takes(value.as_ref())) {
+            return None;
+        }
+        let registers = self.log.set_in(Some(base)).into_iter();
+        let recorded = registers.filter_map(|register| {
+            let value = self.log.read_at(Some(base), &register)?;
+            Some((register, value))
+        });
+        let recorded = Arc::new(recorded.collect());
+        Some(Page { recorded, hand: writes, contents: self.log.contents().with(contents) })
+    }
+
     fn placed(&self, name: SurfaceName) -> Vec<Placed> {
         let place = |drawing: Drawing| {
             let model = drawing.draws.as_ref().and_then(|looked| looked.look.model.as_ref().ok());
@@ -135,19 +152,11 @@ impl Owner {
 impl SceneHost {
     fn camera(&self, name: u32, version: &str, laid: SceneChange, kind: Kind) -> bool {
         let mut owner = self.owner();
-        let Some(base) = unhex(version).filter(|base| owner.log.event(*base).is_some()) else { return false };
-        let Some((writes, contents)) = writes(laid) else { return false };
-        if owner.is_taken(name) || !writes.iter().all(|(register, value)| register.takes(value.as_ref())) {
+        if owner.is_taken(name) {
             return false;
         }
-        let registers = owner.log.set_in(Some(base)).into_iter();
-        let recorded = registers.filter_map(|register| {
-            let value = owner.log.read_at(Some(base), &register)?;
-            Some((register, value))
-        });
-        let recorded = Arc::new(recorded.collect());
-        let laid = writes.iter().map(|(register, _)| register.clone()).collect();
-        let page = Arc::new(Page { recorded, hand: writes, contents: owner.log.contents().with(contents) });
+        let Some(page) = owner.laid_over(version, laid).map(Arc::new) else { return false };
+        let laid = page.hand.iter().map(|(register, _)| register.clone()).collect();
         owner.cameras.insert(name, Camera { page: Arc::clone(&page), laid });
         let items = items(&page.registers());
         let work = owner.view.make(name, kind, page, items);

@@ -2,6 +2,8 @@
 //!
 //! The name of a claim is the assistant's, so it proves nothing. Beside it always stands what was looked at, by its place and
 //! its size.
+//!
+//! Nothing here decides: what several answers come to together is proved in `outcome.rs`, and this puts it into words.
 
 use super::outcome::{ClaimsOutcome, Verdict, outcome};
 use super::doing::OFF_SEAT;

@@ -2,7 +2,6 @@ import AVFoundation
 import Observation
 import os
 import RevZeroCore
-import UIKit
 
 /// A spoken conversation with the assistant, both ways at once.
 ///
@@ -115,11 +114,11 @@ final class Conversation {
     }
 
     private func open(_ epoch: UInt64) {
-        app.agent.dismiss()
+        app.agent.putAway()
         problem = nil
         caption = ""
         talked.begin()
-        UIApplication.shared.isIdleTimerDisabled = true
+        Host.isKeptAwake = true
         let earlier = call
         call = Task {
             await earlier?.value
@@ -144,7 +143,7 @@ final class Conversation {
     }
 
     private func close() {
-        UIApplication.shared.isIdleTimerDisabled = false
+        Host.isKeptAwake = false
         listening?.cancel()
         call?.cancel()
         caption = ""
@@ -221,9 +220,11 @@ final class Conversation {
                 }
             }
             let calls = Task {
+                #if os(iOS)
                 for await _ in NotificationCenter.default.notifications(named: AVAudioSession.interruptionNotification).map({ _ in true }) {
                     step(.lost(epoch: epoch))
                 }
+                #endif
             }
             defer {
                 levels.cancel()
@@ -355,7 +356,7 @@ final class Conversation {
         send(["type": "say", "task": errandName, "text": .string(String(words.prefix(1_500)))])
         errand = nil
         // It is being said, so the card over the bar need not.
-        if app.agent.problem == nil { app.agent.dismiss() }
+        if app.agent.problem == nil { app.agent.putAway() }
     }
 
     private var errandName: JSONValue { if let errand { .string(errand) } else { .null } }
@@ -422,10 +423,10 @@ nonisolated enum TalkError: LocalizedError {
         switch self {
         case .limit: "That was all the talking time for today. You can still dictate or type."
         case .credit: "There is not enough credit left to talk. You can still dictate."
-        case .quiet: "Nobody spoke for two minutes, so the conversation ended. Tap to talk again."
-        case .expired: "The conversation reached its longest time. Tap to go on."
+        case .quiet: "Nobody spoke for two minutes, so the conversation ended. \(ThisDevice.tap) to talk again."
+        case .expired: "The conversation reached its longest time. \(ThisDevice.tap) to go on."
         case .refused: "The voice could not go on with this. You can type instead."
-        case .failed: "The conversation was cut off. Your model is safe. Tap to talk again, or type."
+        case .failed: "The conversation was cut off. Your model is safe. \(ThisDevice.tap) to talk again, or type."
         }
     }
 }

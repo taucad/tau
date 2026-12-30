@@ -51,7 +51,7 @@ enum MatterSign {
         case .problem: Image(systemName: "exclamationmark.triangle.fill").warningSign(beside: role).accessibilityLabel("Problem")
         case .paused: Image(systemName: "pause.fill").mark(beside: role).accessibilityHidden(true)
         case .waiting: Image(systemName: "clock").mark(beside: role).accessibilityHidden(true)
-        case .coming: ProgressView().controlSize(.small).accessibilityHidden(true) // NATIVE
+        case .coming: ProgressView().controlSize(.small).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 2 }.accessibilityHidden(true) // NATIVE
         case .done: Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.taskMark).styled(role).accessibilityHidden(true)
         }
     }
@@ -70,18 +70,18 @@ struct TopUpWords {
         switch credit.topUp {
         case .missing: return nil
         case .asked:
-            (heading, sign) = ("Your top-up waits for approval", .waiting)
+            (heading, sign) = ("Top-up waits for approval", .waiting)
             detail = "It shows here when it was approved and the credit has arrived."
         case .coming:
-            (heading, sign) = ("Your top-up is on its way", .coming)
+            (heading, sign) = ("Top-up on its way", .coming)
             detail = "Apple has taken the payment, and Tau is adding the credit. It shows here when it has arrived."
         case .short:
-            (heading, sign) = ("Your top-up is not enough yet", .problem)
+            (heading, sign) = ("Not enough credit yet", .problem)
             detail = credit.owed > 0 ? "\(Text.credits(credit.owed)) credits are still owed."
                 : [has, refusal.needs.map { "To go on, \(Text.credits($0)) are needed." }].compactMap(\.self).joined(separator: " ")
         case .enough:
-            (heading, sign) = (refusal.added > 0 ? "\(Text.credits(refusal.added)) credits added" : "You have enough credit again", .done)
-            detail = has ?? "Tau has added them to your account."
+            (heading, sign) = (refusal.added > 0 ? "\(Text.credits(refusal.added)) credits added" : "Credit has arrived", .done)
+            detail = has ?? ""
         }
     }
 }

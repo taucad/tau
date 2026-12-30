@@ -268,6 +268,7 @@ final class CreditStore {
             // What was read before it says nothing any more.
             if !isRead { news.left = nil }
         }
+        look()
     }
 
     private func step(_ id: UInt64, _ event: PurchaseEvent) -> PurchaseEffect {

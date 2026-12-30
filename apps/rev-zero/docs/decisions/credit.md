@@ -25,7 +25,7 @@ Until now the card changed only after a purchase in the app, on the word that so
 - **Not enough yet**, with what there is and what the request needs.
 - **Added**, with a tick, how much came and how much there is. Resume is then the main button. The page for buying closes by itself, and the note over the model comes back if it was put away, because this is news.
 
-**Tau's number decides, not the purchase.** A refusal says what the request would have set aside. The app keeps that number, also when it is closed, and compares it with what can be spent. That makes credit from the web count, and a purchase that is too small not. It is the price of the request that was refused: threads that go on together can need more, and then the card says so again.
+**Tau's number decides, not the purchase.** A refusal says what the request would have set aside. The app keeps that number, also when it is closed, and compares it with what can be spent. That makes credit from the web count, and a purchase that is too small not. Until the number has been read, a purchase that was added is still "on its way". It is the price of the request that was refused: threads that go on together can need more, and then the card says so again.
 
 **When Tau is asked.** At once, when the app comes to the front, after every purchase, and in between after 5 seconds and then less and less often, up to once a minute, for about half an hour. `top_up` and `next_credit_look` in `core/src/protocol/credit.rs` decide both, with proofs that enough is never said too early and always seen, that money that was taken is never passed over, and that the asking slows down and ends.
 

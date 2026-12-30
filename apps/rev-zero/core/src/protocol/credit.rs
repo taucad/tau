@@ -77,7 +77,7 @@ pub enum TopUp {
     Missing,
     /// It waits for approval, which may never come.
     Asked,
-    /// It is paid for, and Tau is adding it.
+    /// It is paid for, and Tau is adding it or has not yet said how much there is now.
     Coming,
     /// Some has come, and it is not enough.
     Short,
@@ -86,17 +86,17 @@ pub enum TopUp {
 }
 
 /// Tau's own number decides, and not that something was bought: credit can come from the web, and a purchase can be too
-/// small. Only where Tau has not said the number does its word that the purchase was added have to do.
+/// small. Until Tau has said how much there is, nothing is called enough.
 #[cfg_attr(not(kani), uniffi::export)]
 pub fn top_up(news: CreditNews) -> TopUp {
     let is_enough = match (news.left, news.needs) {
         (Some(left), Some(needs)) => left > 0 && left >= needs,
         (Some(left), None) => left > 0 && news.was_added,
-        (None, _) => news.was_added,
+        (None, _) => false,
     };
     if is_enough {
         TopUp::Enough
-    } else if news.is_paid {
+    } else if news.is_paid || news.was_added && news.left.is_none() {
         TopUp::Coming
     } else if news.was_added {
         TopUp::Short

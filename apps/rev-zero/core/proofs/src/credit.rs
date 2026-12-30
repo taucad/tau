@@ -42,8 +42,8 @@ fn any_news() -> CreditNews {
     CreditNews { needs: kani::any(), left: kani::any(), was_added: kani::any(), is_paid: kani::any(), is_asked: kani::any() }
 }
 
-/// "You can go on" is said only when Tau's number covers what was refused, or, where Tau gave no number, on its word that a
-/// purchase was added.
+/// "You can go on" is said only when Tau's number covers what was refused, or, where the refusal gave none, when there is
+/// something and a purchase was added.
 #[kani::proof]
 fn enough_is_never_said_too_early() {
     let news = any_news();
@@ -51,7 +51,7 @@ fn enough_is_never_said_too_early() {
         match (news.left, news.needs) {
             (Some(left), Some(needs)) => assert!(left > 0 && left >= needs),
             (Some(left), None) => assert!(left > 0 && news.was_added),
-            (None, _) => assert!(news.was_added),
+            (None, _) => assert!(false),
         }
     }
 }
@@ -74,7 +74,7 @@ fn a_payment_is_never_passed_over() {
     let state = top_up(news);
     assert!(!news.is_paid || state == TopUp::Coming || state == TopUp::Enough);
     assert!(!news.was_added || state != TopUp::Missing && state != TopUp::Asked);
-    assert!(state != TopUp::Coming || news.is_paid);
+    assert!(state != TopUp::Coming || news.is_paid || news.was_added);
     assert!(state != TopUp::Short || news.was_added);
 }
 

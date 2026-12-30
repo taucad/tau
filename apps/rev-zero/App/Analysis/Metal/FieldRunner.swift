@@ -16,7 +16,7 @@ nonisolated struct FieldPlan: Sendable {
     }
 
     /// In the core's order.
-    enum Kernel: UInt8, CaseIterable, Sendable { case first, turn, rest, down, up, weigh, aim, across, go, total }
+    enum Kernel: UInt8, CaseIterable, Sendable { case first, turn, rest, down, up, weigh, aim, across, go, total, collect, shift }
 
     struct Pass: Sendable {
         var kernel: Kernel
@@ -28,11 +28,21 @@ nonisolated struct FieldPlan: Sendable {
         var isBreak: Bool
     }
 
+    /// The parts of a solid that also move and turn as a whole.
+    struct Lumps: Sendable {
+        var count: Int
+        var of: Data
+        var away: Data
+        var order: Data
+        var starts: Data
+    }
+
     /// At each point: three for how a solid moves, one for heat, charge and the like.
     var unknowns: Int
     var levels: [Level]
     /// One step of the solve.
     var passes: [Pass]
+    var lumps: Lumps?
 }
 
 nonisolated enum FieldError: Error { case noGraphics, noMemory, stuck, disagrees, stopped(String) }
@@ -58,14 +68,22 @@ actor FieldRunner {
         let answer, missing, step, next: any MTLBuffer
     }
 
+    private struct Lumps {
+        let count: Int
+        let of, away, order, starts, moves: any MTLBuffer
+    }
+
     private let plan: FieldPlan
     private let queue: any MTLCommandQueue
     private let pipelines: [any MTLComputePipelineState]
     private let grids: [Grid]
+    private let lumps: Lumps?
     private let sums, tally: any MTLBuffer
     private let answer, missing, way, pushes: any MTLBuffer
     /// Points whose shares of a sum are added up together.
     private static let group = 128
+    /// How a lump moves and turns, in bytes.
+    private static let move = 6 * MemoryLayout<Float>.stride
 
     /// What its buffers hold, in bytes.
     let size: Int
@@ -74,7 +92,7 @@ actor FieldRunner {
         guard let queue = device.makeCommandQueue(), let finest = plan.levels.first else { throw FieldError.noGraphics }
         let kind = plan.unknowns == 3 ? "solid" : "flux"
         pipelines = try FieldPlan.Kernel.allCases.map { kernel in
-            let name = kernel == .total ? "total" : "\(kind)_\(kernel)"
+            let name = kernel.isPlain ? "\(kernel)" : "\(kind)_\(kernel)"
             guard let function = library.makeFunction(name: name) else { throw FieldError.noGraphics }
             return try device.makeComputePipelineState(function: function)
         }
@@ -101,6 +119,12 @@ actor FieldRunner {
                 answer: try room(length), missing: try room(length), step: try room(length), next: try room(length)
             )
         }
+        lumps = try plan.lumps.map { lumps in
+            Lumps(
+                count: lumps.count, of: try filled(lumps.of), away: try filled(lumps.away), order: try filled(lumps.order),
+                starts: try filled(lumps.starts), moves: try room(lumps.count * Self.move)
+            )
+        }
         let length = finest.points * stride
         (answer, missing, way, pushes) = (try room(length), try room(length), try room(length), try room(length))
         sums = try room((finest.points / Self.group + 1) * MemoryLayout<SIMD2<Float>>.stride)
@@ -113,8 +137,9 @@ actor FieldRunner {
     /// A correction for `right`, which has a value for each unknown of the finest grid.
     ///
     /// Before each batch of steps it asks `next` how many to do, and it ends when that says none.
+    /// In each step `moves` says how the lumps go, for what is missing on them.
     /// `isFresh` says that a new solve begins; without it the search goes on from the way it was on.
-    func correct(_ right: Data, isFresh: Bool, next: @Sendable (FieldProgress) async throws -> Int) async throws -> Data {
+    func correct(_ right: Data, isFresh: Bool, moves: @Sendable (Data) throws -> Data, next: @Sendable (FieldProgress) async throws -> Int) async throws -> Data {
         guard let finest = grids.first, right.count <= missing.length else { throw FieldError.noMemory }
         for buffer in isFresh ? [answer, way, pushes] : [answer] { memset(buffer.contents(), 0, buffer.length) }
         let first = right.withUnsafeBytes { bytes in
@@ -130,7 +155,7 @@ actor FieldRunner {
             let count = try await next(progress)
             guard count > 0 else { break }
             let start = ContinuousClock.now
-            let time = try Self.time(of: try await hand(count), since: start)
+            let time = try Self.time(of: try await hand(count, moves: moves), since: start)
             let now = tally.contents().load(as: FieldTally.self)
             progress = FieldProgress(
                 steps: Int(now.steps), missing: (Double(now.missing) / first).squareRoot(), time: time, count: count
@@ -152,20 +177,26 @@ actor FieldRunner {
         #endif
     }
 
-    /// Hands over so many steps, in as many pieces as the plan has breaks, and comes back when the last is done.
-    private func hand(_ count: Int) async throws -> [any MTLCommandBuffer] {
+    /// Hands over so many steps, in as many pieces as the plan has breaks and the lumps need, and comes back when the last is done.
+    private func hand(_ count: Int, moves: @Sendable (Data) throws -> Data) async throws -> [any MTLCommandBuffer] {
         var pieces: [any MTLCommandBuffer] = []
         var rest = (0..<count).flatMap { _ in plan.passes }[...]
         while !rest.isEmpty {
-            let end = rest.firstIndex(where: \.isBreak).map { $0 + 1 } ?? rest.endIndex
+            let end = rest.firstIndex { $0.isBreak || $0.kernel == .collect }.map { $0 + 1 } ?? rest.endIndex
             guard let commands = queue.makeCommandBuffer(), let encoder = commands.makeComputeCommandEncoder() else { throw FieldError.noGraphics }
             encoder.setThreadgroupMemoryLength(Self.group * MemoryLayout<SIMD2<Float>>.stride, index: 0)
             for pass in rest[..<end] { encode(pass, in: encoder) }
             encoder.endEncoding()
+            let isAsking = rest[end - 1].kernel == .collect
             rest = rest[end...]
             pieces.append(commands)
             // They are done in the order in which they were handed over.
-            if rest.isEmpty { await commands.run() } else { commands.commit() }
+            if rest.isEmpty || isAsking { await commands.run() } else { commands.commit() }
+            if isAsking, let lumps {
+                let found = try moves(Data(bytes: lumps.moves.contents(), count: lumps.count * Self.move))
+                guard found.count == lumps.count * Self.move else { throw FieldError.stopped("the lumps got a list of the wrong length") }
+                found.withUnsafeBytes { if let start = $0.baseAddress { lumps.moves.contents().copyMemory(from: start, byteCount: $0.count) } }
+            }
         }
         return pieces
     }
@@ -186,6 +217,13 @@ actor FieldRunner {
         case .up:
             taken[0] = grid.parents
             taken[3] = grids[pass.level + 1].answer
+        case .collect, .shift:
+            guard let lumps else { return }
+            let isShift = pass.kernel == .shift
+            taken = [
+                isShift ? lumps.of : lumps.order, isShift ? nil : lumps.starts, nil, isShift ? grid.inverse : grid.missing, lumps.away,
+                isShift ? grid.answer : nil, nil, nil, lumps.moves,
+            ]
         case .weigh, .aim, .across, .go, .total:
             taken[3] = missing
             taken[6] = way
@@ -196,15 +234,21 @@ actor FieldRunner {
         }
         encoder.setComputePipelineState(pipelines[Int(pass.kernel.rawValue)])
         for (index, buffer) in taken.enumerated() where buffer != nil { encoder.setBuffer(buffer, offset: 0, index: index) }
-        if pass.kernel != .go { encoder.setBytes(&turn, length: MemoryLayout<FieldTurn>.stride, index: 2) }
+        if pass.kernel != .go, pass.kernel != .collect, pass.kernel != .shift { encoder.setBytes(&turn, length: MemoryLayout<FieldTurn>.stride, index: 2) }
         if pass.kernel == .total {
             var groups = UInt32((grid.points + Self.group - 1) / Self.group)
             encoder.setBytes(&groups, length: MemoryLayout<UInt32>.stride, index: 0)
         }
         let one = MTLSize(width: 1, height: 1, depth: 1)
-        let threads = pass.kernel == .total ? one : MTLSize(width: grid.points, height: 1, depth: 1)
+        let many = pass.kernel == .collect ? lumps?.count ?? 0 : grid.points
+        let threads = pass.kernel == .total ? one : MTLSize(width: many, height: 1, depth: 1)
         encoder.dispatchThreads(threads, threadsPerThreadgroup: pass.kernel == .total ? one : MTLSize(width: Self.group, height: 1, depth: 1))
     }
+}
+
+private nonisolated extension FieldPlan.Kernel {
+    /// There is only one of it, not one for each kind of field.
+    var isPlain: Bool { self == .total || self == .collect || self == .shift }
 }
 
 extension MTLCommandBuffer {

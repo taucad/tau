@@ -63,6 +63,9 @@ shape=
 # Fails with 2 when the simulator gave up, and with 1 when the app did.
 take() {
   local view="$1" look="$2" log="$out/$prefix$1-$2.log" patience="${3:-240}" token="" started began=$SECONDS ready
+  # It times every example and an analysis first, also when a draft names it.
+  # On a stalled Mac that took nine minutes.
+  [[ "$view" != speed ]] || patience=2000
   # Only a change is worth the second it takes.
   [[ "$look" == "$shown" ]] || xcrun simctl ui "$device" appearance "$look" || return 2
   shown="$look"
@@ -604,7 +607,7 @@ if wants use; then
 fi
 if wants speed; then
   # The Speed page: a slider is moved, every example is timed, and the report is the one a person would share.
-  shoot speed light 1200 || failed=1
+  shoot speed light || failed=1
   cat "$out/speed-light.log"
   grep -Eq '^speed: ([0-9]+) of \1 timed, 0 failed' "$out/speed-light.log" || failed=1
   # An analysis on the graphics processor, against the same on the processor.

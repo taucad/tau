@@ -137,8 +137,9 @@ struct Talk<Now: View>: View {
     /// The list moved, or its height did. The core says how much of that the person did, whether the end is left, and when the
     /// way to the start before is offered.
     private func turn(from before: Stand, to stand: Stand, in list: ScrollViewProxy) {
-        // In hundredths a slow finger is seen too. A list that changes its size puts its place right by itself.
-        let isResized = before.height != stand.height || before.room != stand.room || before.top != stand.top
+        // In hundredths a slow finger is seen too. A list puts its place right by itself when it changes its size or a bar does,
+        // such as the one below when a card comes in it.
+        let isResized = (before.height, before.room, before.top, before.bottom) != (stand.height, stand.room, stand.top, stand.bottom)
         let step = isResized || isGrowing ? 0 : Int32(clamping: Int((stand.place - before.place) * 100))
         ends.top = stand.place + stand.top
         ends.moved = movedBy(moved: ends.moved, step: step)

@@ -189,7 +189,7 @@ struct ProjectList: View {
         HStack {
             Text("Recents").accessibilityAddTraits(.isHeader)
             Spacer()
-            Menu { // NATIVE
+            MenuButton {
                 Picker("Sort by", selection: $order) { ForEach(ProjectOrder.allCases) { Text($0.title).tag($0) } }
                 Picker("Show", selection: $kind) { ForEach(ProjectKind.inList) { Text($0.title).tag($0) } }
             } label: {

@@ -11,7 +11,7 @@ struct ReadingLink: View {
             Button("Cancel") { app.links.cancel() }.frame(minWidth: Theme.target, minHeight: Theme.target)
         }
         .padding(Theme.pad)
-        .glassEffect(.regular, in: .rect(cornerRadius: Theme.cardRadius)) // NATIVE: Liquid Glass
+        .glass(in: .rect(cornerRadius: Theme.cardRadius))
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
     }

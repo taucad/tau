@@ -24,40 +24,76 @@ enum CheckPictures {
     static func make(of outcome: CheckOutcome, on scene: ModelScene, renderer: Renderer, next: (CheckPicture) -> Void) async throws {
         let folder = URL.temporaryDirectory.appending(path: "Checks/\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let row = checkPictures(fields: outcome.fields.map { field in
-            CheckSeenOn(surface: field.parts.contains { !$0.onSurface.isEmpty }, inside: field.inside != nil)
-        })
+        let row = checkPictures(fields: seen(outcome))
         var missing: Missing?
         for (place, wanted) in row.enumerated() {
             let file = folder.appending(path: "\(place + 1).jpg")
-            // The graphics processor gives up now and then, such as when the app has just come back.
-            for attempt in 1...3 {
-                try Task.checkCancellation()
-                do {
-                    next(try await picture(place, wanted, of: outcome, on: scene, renderer: renderer, file: file))
-                    break
-                } catch let reason as Missing {
-                    #if DEBUG
-                    print("check: picture \(place + 1) failed at \(reason), attempt \(attempt)") // lint: allow read by CI
-                    #endif
-                    if attempt == 3 { missing = reason } else { try await Task.sleep(for: .milliseconds(200)) }
-                }
-            }
+            do {
+                next(try await patiently(place) { try await picture(place, wanted, of: outcome, on: scene, renderer: renderer, file: file) })
+            } catch let reason as Missing { missing = reason }
         }
         // The others are there, and nobody is left to think that they are all.
         if let missing { throw missing }
     }
 
+    /// For the assistant that asked, and for the person who follows it: `see` gets each picture as soon as it is there. The first
+    /// is the one of the field `first`, which this gives back for the assistant itself. `nil` when that could not be drawn.
+    static func along(_ outcome: CheckOutcome, first: Int, on scene: ModelScene, renderer: Renderer, see: @MainActor (TakenPicture) async -> Void) async throws -> TakenPicture? {
+        var shown: TakenPicture?
+        for (place, wanted) in stepPictures(fields: seen(outcome), first: UInt32(clamping: first)).enumerated() {
+            do {
+                let taken = try await patiently(place) {
+                    let (whole, _, shot) = try await laid(wanted, of: outcome, on: scene, renderer: renderer, scale: 1.5)
+                    guard let data = await jpeg(whole) else { throw Missing.file }
+                    let field = outcome.fields[Int(wanted.field)], finding = outcome.findings.first { $0.name == field.name }
+                    return TakenPicture(data: data, title: title(field, finding, shot), words: caption(of: outcome, field, finding, shot))
+                }
+                try Task.checkCancellation()
+                if Int(wanted.field) == first, place == 0 { shown = taken }
+                await see(taken)
+            } catch is Missing { continue }
+        }
+        return shown
+    }
+
+    /// What each field can be seen on.
+    private static func seen(_ outcome: CheckOutcome) -> [CheckSeenOn] {
+        outcome.fields.map { field in CheckSeenOn(surface: field.parts.contains { !$0.onSurface.isEmpty }, inside: field.inside != nil) }
+    }
+
+    /// The graphics processor gives up now and then, such as when the app has just come back.
+    private static func patiently<Drawn>(_ place: Int, _ draw: @MainActor () async throws -> Drawn) async throws -> Drawn {
+        for attempt in 1... {
+            try Task.checkCancellation()
+            do { return try await draw() } catch let reason as Missing {
+                #if DEBUG
+                print("check: picture \(place + 1) failed at \(reason), attempt \(attempt)") // lint: allow read by CI
+                #endif
+                if attempt == 3 { throw reason }
+                try await Task.sleep(for: .milliseconds(200))
+            }
+        }
+        throw Missing.drawing
+    }
+
     private enum Missing: Error { case colours, drawing, layout, file }
 
-    private static func picture(_ place: Int, _ wanted: CheckPictureOf, of outcome: CheckOutcome, on scene: ModelScene, renderer: Renderer, file: URL) async throws -> CheckPicture {
+    /// The model in its colours, and the same with the scale and the worst spot around it.
+    private static func laid(_ wanted: CheckPictureOf, of outcome: CheckOutcome, on scene: ModelScene, renderer: Renderer, scale: CGFloat) async throws -> (whole: UIImage, model: CGImage, shot: Shot) {
         let field = outcome.fields[Int(wanted.field)], finding = outcome.findings.first { $0.name == field.name }
         guard let paint = await FieldPaint.make(field, of: outcome.meshes, finding: finding, on: scene, device: renderer.device) else { throw Missing.colours }
         let shot = Shot(paint, isCut: wanted.isCut, on: scene)
         guard let image = await renderer.picture(of: scene, in: paint, bending: shot.bending, camera: shot.camera, cut: shot.cut, size: side) else { throw Missing.drawing }
         let drawn = ImageRenderer(content: CheckPictureView(outcome: outcome, finding: finding, paint: paint, shot: shot, image: image))
-        drawn.scale = 2
-        guard let whole = drawn.uiImage, let preview = await UIImage(cgImage: image).byPreparingThumbnail(ofSize: CGSize(width: 480, height: 480)) else { throw Missing.layout }
+        drawn.scale = scale
+        guard let whole = drawn.uiImage else { throw Missing.layout }
+        return (whole, image, shot)
+    }
+
+    private static func picture(_ place: Int, _ wanted: CheckPictureOf, of outcome: CheckOutcome, on scene: ModelScene, renderer: Renderer, file: URL) async throws -> CheckPicture {
+        let field = outcome.fields[Int(wanted.field)], finding = outcome.findings.first { $0.name == field.name }
+        let (whole, image, shot) = try await laid(wanted, of: outcome, on: scene, renderer: renderer, scale: 2)
+        guard let preview = await UIImage(cgImage: image).byPreparingThumbnail(ofSize: CGSize(width: 480, height: 480)) else { throw Missing.layout }
         guard let data = await jpeg(whole) else { throw Missing.file }
         try data.write(to: file)
         try Task.checkCancellation()
@@ -70,6 +106,12 @@ enum CheckPictures {
 
     /// Those of earlier results.
     static func forget() { try? FileManager.default.removeItem(at: URL.temporaryDirectory.appending(path: "Checks", directoryHint: .isDirectory)) }
+
+    /// Under a small picture, where its scale cannot be read.
+    private static func title(_ field: CheckField, _ finding: CheckFinding?, _ shot: Shot) -> String {
+        if shot.cut != nil { return "\(field.name), cut open" }
+        return finding.map { "\(field.name), at most \($0.amount)" } ?? field.name
+    }
 
     private static func caption(of outcome: CheckOutcome, _ field: CheckField, _ finding: CheckFinding?, _ shot: Shot) -> String {
         var words = "\(field.name) with \(outcome.name)"

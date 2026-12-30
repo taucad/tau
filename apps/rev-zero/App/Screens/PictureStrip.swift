@@ -80,7 +80,7 @@ struct SmallPictureStrip: View {
                             .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
-                    .contextMenu { // NATIVE
+                    .holdMenu {
                         Button("Show it larger", systemImage: "arrow.up.left.and.arrow.down.right") { Task { await app.show($pictures, from: picture) } }
                     }
                     .accessibilityLabel("Remove the picture")

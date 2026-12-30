@@ -4,7 +4,8 @@ import UIKit
 import simd
 
 /// Checks for CI to photograph: `--demo analysis`, `analysis-bending`, `analysis-cut`, `analysis-heat`, `analysis-flow`,
-/// `analysis-results`, `analysis-slideshow`, `analysis-offered` and `analysis-again`.
+/// `analysis-results`, `analysis-slideshow`, `analysis-report`, `analysis-offered`, `analysis-again`,
+/// `analysis-live` and `analysis-steps`.
 enum DemoCheck {
     static func run(_ view: String, in app: AppModel) async throws {
         let example: CheckedExample = view == "analysis-heat" ? .sink : view == "analysis-flow" ? .post : .bracket
@@ -19,6 +20,7 @@ enum DemoCheck {
         guard let canvas = DemoTrial.canvas() else { throw AppError.noExample }
         let desk = document.check
         if view == "analysis-offered" { return print("demo ready: \(view)") } // lint: allow read by CI
+        if view == "analysis-live" || view == "analysis-steps" { return try await follow(view, example, in: app) }
         try await shows(desk)
         print("analysis: \(desk.field?.name ?? "nothing"), \(desk.paint?.legend.bands ?? 0) bands, bending \(desk.paint?.enlarged ?? 0) times") // lint: allow read by CI
         switch view {
@@ -42,11 +44,56 @@ enum DemoCheck {
             try await Task.sleep(for: .seconds(3))
             guard let show = AppModel.slideshow else { break }
             print("analysis: shown \(show.slides.place + 1) of \(show.slides.count)") // lint: allow read by CI
+        case "analysis-report":
+            desk.showsFindings = true
+            try await Task.sleep(for: .seconds(1))
+            await desk.writeReport(in: app)
+            let reports = await app.store.reports(of: document.id)
+            guard let name = desk.report, let report = reports.first(where: { $0.name == name }) else { throw AppError.noExample }
+            await desk.writeReport(in: app)
+            let count = await app.store.reports(of: document.id).count
+            print("analysis: the report “\(report.title)” has \(report.pictures.count) pictures, and there is one of it: \(count == 1)") // lint: allow read by CI
+            try DemoReports.keepPages(of: report, with: "aluminium")
+            desk.openedReport = name
+            try await Task.sleep(for: .seconds(2))
         case "analysis-again": try await again(document)
         default: break
         }
         // The camera is on its way to a cut.
         try await Task.sleep(for: .seconds(1))
+        print("demo ready: \(view)") // lint: allow read by CI
+    }
+
+    /// The pictures that the assistant takes while it checks: in the conversation as they come, or in the steps of what is done.
+    private static func follow(_ view: String, _ example: CheckedExample, in app: AppModel) async throws {
+        guard let document = app.document, let scene = document.scene, let renderer = app.renderer else { throw AppError.noExample }
+        let session = app.agent, call = "demo", outcome = try await example.check(scene)
+        if view == "analysis-live" {
+            session.send("Does the shelf hold 300 N at the front?")
+            try await Task.sleep(for: .seconds(1))
+        }
+        app.panel = .conversation
+        session.note { log in
+            log.begin(AgentTool.readModel.done, call: "read")
+            log.finish(call: "read", as: AgentTool.readModel.done, failed: false)
+            log.begin("Working out the stress", call: call)
+        }
+        var counts: [Int] = []
+        let first = try await CheckPictures.along(outcome, first: 0, on: scene, renderer: renderer) { taken in
+            await session.see(taken, in: call)
+            counts.append(session.log?.looks.count ?? 0)
+            print("analysis: seen: \(taken.title ?? "") / \(taken.words ?? "")") // lint: allow read by CI
+        }
+        print("analysis: while it works: \(counts), the assistant got the first: \(first != nil), kept apart: \(session.log?.hasSeen(in: call) == true)") // lint: allow read by CI
+        if view == "analysis-steps" {
+            session.note { $0.finish(call: call, as: "Worked out the stress", failed: false) }
+            let log = session.log?.closed
+            app.drawer = log.map { .work($0) }
+            // What was written down is read again.
+            let again = try JSONDecoder().decode(WorkLog?.self, from: JSONEncoder().encode(log))
+            print("analysis: in the steps: \(again?.looks.compactMap(\.title) ?? [])") // lint: allow read by CI
+        }
+        try await Task.sleep(for: .seconds(2))
         print("demo ready: \(view)") // lint: allow read by CI
     }
 

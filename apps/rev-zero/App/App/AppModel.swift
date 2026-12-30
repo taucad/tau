@@ -119,6 +119,10 @@ final class AppModel {
     private(set) var peek: Peek?
     @ObservationIgnored let places = ProjectPlaces()
     @ObservationIgnored let stills = Stills()
+    @ObservationIgnored let previews = Previews()
+    /// Where the pictures of projects are for other devices. A demo has its own.
+    @ObservationIgnored lazy var previewPlace: any PreviewPlace = TauCloud(account: account)
+    @ObservationIgnored private var previewing: Task<Void, Never>?
     /// Which project is on its way from a tap to the screen. The rule is in the core (`visit`).
     private var visiting = visitInitial()
     /// Those tapped since nothing was on its way. The core knows them by their place here.
@@ -404,7 +408,7 @@ final class AppModel {
     /// Where the picture of a project or an example is, and how often it was written.
     func still(of piece: Piece.ID) -> Stills.Want? {
         switch piece {
-        case .project(let id): Stills.Want(piece: piece, file: store.thumbnail(of: id), version: photos[id, default: 0])
+        case .project(let id): Stills.Want(piece: piece, file: elsewhere[id] == nil ? store.thumbnail(of: id) : previews.picture(of: id), version: photos[id, default: 0])
         case .example(let id): Example.with(id: id)?.picture.map { Stills.Want(piece: piece, file: $0) }
         }
     }
@@ -712,7 +716,26 @@ final class AppModel {
     // MARK: - Other devices
 
     /// The account whose cloud keeps the projects, if the person wants that.
-    private var cloudOwner: String? { flags.contains(.syncing) && account.isSignedIn ? account.id : nil }
+    private var cloudOwner: String? {
+        #if DEBUG
+        if let pretended { return pretended }
+        #endif
+        return flags.contains(.syncing) && account.isSignedIn ? account.id : nil
+    }
+
+    #if DEBUG
+    /// An account for the photographs of CI, where nobody can sign in.
+    @ObservationIgnored private var pretended: String?
+
+    /// What the cloud lists for that account, without asking it. Returns once every picture is where it belongs.
+    func pretend(_ listed: [CloudProject], of owner: String) async {
+        (pretended, cloud) = (owner, listed)
+        await reload()
+        await previewing?.value
+        exchangePreviews()
+        await previewing?.value
+    }
+    #endif
 
     /// Send an open project's versions there and bring in those of other devices.
     private func sync(_ document: ModelDocument) {
@@ -767,7 +790,9 @@ final class AppModel {
     private func lookAround() async {
         guard let owner = cloudOwner else {
             if !elsewhere.isEmpty { await reload() }
-            return
+            previewing?.cancel()
+            await previewing?.value
+            return await previews.forget()
         }
         let tau = TauCloud(account: account)
         guard let listed = try? await tau.projects(), owner == cloudOwner else { return }
@@ -777,6 +802,7 @@ final class AppModel {
             await tellApart(listed, of: owner)
             await reload()
         }
+        exchangePreviews()
         let names = Set(listed.map(\.id))
         // One that is missing there may never have been sent, or be another account's. Only a deletion says that it is one.
         for project in projects where project.cloudAccount == owner && !names.contains(TauPlace.id(of: project)) {
@@ -790,6 +816,20 @@ final class AppModel {
             let keeper = VersionKeeper(of: project.id, in: store)
             keeper.onDeleted = { [weak self] stays in Task { await self?.wasDeleted(project.id, TauPlace.id(of: project), stays: stays) } }
             await keeper.wasDeleted()
+        }
+    }
+
+    /// Send the pictures of this device's projects and get those of the others. One round at a time: what it misses is for
+    /// the next.
+    private func exchangePreviews() {
+        guard previewing == nil, let owner = cloudOwner else { return }
+        let there = Set(cloud.filter(\.isOpen).map(\.id))
+        let own = projects.filter { elsewhere[$0.id] == nil && $0.cloudAccount == owner && there.contains(TauPlace.id(of: $0)) }
+            .map { Previews.Own(name: TauPlace.id(of: $0), picture: store.thumbnail(of: $0.id)) }
+        let others = projects.compactMap { elsewhere[$0.id] }
+        previewing = Task { [weak self, previews, previewPlace] in
+            await previews.exchange(own, others, with: previewPlace, of: owner) { [weak self] id in self?.photos[id, default: 0] += 1 }
+            self?.previewing = nil
         }
     }
 
@@ -874,6 +914,8 @@ final class AppModel {
         guard let there = elsewhere[project.id] else { return project }
         guard let owner = cloudOwner else { throw AccountError.signedOut }
         let project = try await store.download(there, from: place(of: project), of: owner)
+        // Before its place in the list is that of a project that is here, so that its picture never goes.
+        if let picture = await previews.take(there) { try? await store.saveThumbnail(picture, of: project.id) }
         elsewhere[project.id] = nil
         if let index = projects.firstIndex(where: { $0.id == project.id }) { projects[index] = project }
         noteWritten(project.id, since: noteAhead(project.id))
@@ -982,6 +1024,8 @@ final class AppModel {
         photos[document.id, default: 0] += 1
         // In memory too, so that the page has it when it comes.
         if let still = still(of: .project(document.id)) { await stills.load([still]) }
+        await previews.drew(TauPlace.id(of: document.project))
+        exchangePreviews()
     }
 
     private func keep(_ document: ModelDocument) async {

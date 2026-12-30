@@ -252,7 +252,7 @@ struct ProjectList: View {
         let state = activity?.words ?? (project.isPaused ? "Paused" : nil) ?? app.news(in: project.id)?.words ?? (isArriving ? "Downloading" : nil)
         return Button { app.choose(.project(project)) } label: {
             HStack(spacing: Theme.gap) {
-                TurningPicture(project: project.id, store: app.store, version: app.pictures[project.id, default: 0], open: app.document?.id)
+                TurningPicture(project: project.id, store: app.store, version: app.pictures[project.id, default: 0], away: app.elsewhere[project.id] == nil ? nil : app.still(of: .project(project.id)), open: app.document?.id)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(project.name).styled(.name).lineLimit(state == nil ? 2 : 1)
                     if let state {

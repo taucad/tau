@@ -295,6 +295,11 @@ said() {
       grep '^page: ' "$log" || true
       grep -q '^page: at rest' "$log"
       ;;
+    # Projects of another device, before they are downloaded: each has the picture that was sent, and is asked for once.
+    projects-elsewhere*)
+      grep '^previews: ' "$log" || true
+      grep -Fxq 'previews: sent 6 of 6' "$log" && grep -Fxq 'previews: not here 6, with a picture 6, asked 6' "$log"
+      ;;
     # The model that was touched last turns, and nothing is drawn once the page is covered. A picture
     # may take the main thread no longer than a screen shows it, at 120 a second.
     turning)
@@ -629,6 +634,9 @@ if wants dark; then views dark projects-search projects-pick; fi
 # A project the assistant has just made, while it goes on.
 if wants phone; then views light started; fi
 if wants dark; then views dark started; fi
+# Projects of another device that are not downloaded yet.
+if wants phone; then views light projects-elsewhere projects-elsewhere-list; fi
+if wants dark; then views dark projects-elsewhere projects-elsewhere-list; fi
 # Several projects at work at the same time.
 if wants phone; then views light together projects-working projects-working-list named named-working; fi
 if wants dark; then views dark projects-working projects-working-list; fi

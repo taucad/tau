@@ -157,10 +157,10 @@ export const flagRegistry = {
   },
   tauVersionLinks: {
     showInExperimental: false,
-    schema: z.boolean().default(false),
+    schema: z.boolean().default(true),
     label: 'Links to versions kept in Tau',
     description:
-      'Copy a link to one version of a project in Tau Cloud. Off until production serves Git through tau-git, which alone knows the names such links carry',
+      'Copy a link to one version of a project in Tau Cloud. Turn off if production ever stops serving Git through tau-git, which alone knows the names such links carry',
   },
   tauDebug: {
     showInExperimental: true,

@@ -190,7 +190,8 @@ fn eased<'a>(before: Option<&'a Checklist>, now: &Checklist) -> Vec<(TestEased, 
         .filter(|one| one.state != TestState::SetAside)
         .filter_map(|one| {
             let was_about = before.parts.iter().filter(|part| part.tests.iter().any(|test| test.test.id == one.test.id));
-            let part_stays = was_about.into_iter().any(|old| old.part.is_none() || now.parts.iter().any(|part| part.part == old.part));
+            // Without named parts the list is about the whole, and nobody can say that one was taken out.
+            let part_stays = was_about.into_iter().any(|old| old.part.is_none() || now.parts.iter().all(|part| part.part.is_none()) || now.parts.iter().any(|part| part.part == old.part));
             let can = now.parts.iter().flat_map(|part| &part.tests).find(|test| test.test.id == one.test.id).map(|test| test.test.now.is_some());
             test_eased(part_stays, one.test.now.is_some(), can, false).map(|how| (how, one))
         })

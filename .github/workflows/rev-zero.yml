@@ -169,6 +169,10 @@ jobs:
         run: |
           cargo run --locked --release -p rev-zero-analysis --example printed
           cargo run --locked --release -p rev-zero-analysis --example balance
+      # The check of an answer counts as its proof counts, and keeps the truth between its bounds when an answer is spoiled.
+      - name: Compare the check of an analysis with its proof
+        working-directory: apps/rev-zero/core
+        run: cargo run --locked --release -p rev-zero-analysis --example checked -- ../specs/analysis/corpus
       # Bending, stress and heat, from surfaces of triangles, against formulas. Each has a band that it may not leave.
       - name: Compare analyses with known answers
         working-directory: apps/rev-zero/core

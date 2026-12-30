@@ -199,6 +199,91 @@ enum DemoTeam {
         print("demo ready: ideas-at-work") // lint: allow read by CI
     }
 
+    /// Two threads that each make their own version of one model at the same time, while the main one stays as it is. Then the
+    /// assistant takes one of them, and its thread goes on in a new one.
+    static func makeVariants(_ view: String, in app: AppModel) async throws {
+        try await app.create(named: "Stand")
+        app.team = .threaded
+        app.document?.write(Demo.plate)
+        await app.document?.settled()
+        guard let document = app.document else { return }
+        let names = ["Thick foot", "Thin foot"]
+        func change(from old: String, to new: String) -> Reply {
+            Demo.call("edit_model", ["edits": [["file": .string(Project.defaultEntry), "find": .string("60, \(old)]"), "replace": .string("60, \(new)]")]]])
+        }
+        script = [
+            "": [says(start(.thread, names[0], isOwn: true), start(.thread, names[1], isOwn: true), wait), says("There are two now, a thick one that stays put and a thin one that prints fast.")],
+            names[0]: [change(from: "6", to: "10"), says("It is 10 mm thick now.")], names[1]: [change(from: "6", to: "3"), says("It is 3 mm thick now.")],
+        ]
+        // They have made their change and not said so yet.
+        gates = [names[0]: 1, names[1]: 1]
+        func height(_ view: String?) -> String { ["3", "6", "8", "10"].first { document.openPage(in: view)?.now.source.contains("60, \($0)]") == true } ?? "none" }
+        func session(_ name: String) -> TeamMember? { app.agent.team?.members.first { $0.title == name } }
+        func ideas() async -> String {
+            var said: [String] = []
+            for idea in await document.past().views {
+                _ = await document.page(in: idea.view)
+                said.append("\(idea.name ?? "Main") \(idea.end == nil ? height(idea.view) : idea.end == .givenUp ? "put away" : "used")")
+            }
+            return said.sorted().joined(separator: ", ")
+        }
+        app.agent.send("Show me two ways to make the foot")
+        try await become { names.allSatisfy { height(session($0)?.variant?.view) != "none" } }
+        func atWork() -> [String] { names.filter { name in session(name)?.variant?.view.map { app.agent.workers(in: $0) == [name] } == true } }
+        try await become { atWork() == names }
+        print("variants: at once: \(await ideas()), at work: \(atWork().joined(separator: ", ")), problem: \(app.agent.problem ?? "none")") // lint: allow read by CI
+        if view != "variants-at-work" {
+            gates = [:]
+            try await become { !app.agent.isWorking && app.agent.team?.isIdle == true }
+        }
+        if view == "variants-chosen" {
+            let choice = ToolCall(id: "choose", name: "choose_variant", input: ["agent": .string(names[0])])
+            script[""] = [says(choice), says("The thick one is your model now. The thin one is still there.")]
+            try await play("Take the thick one", in: app)
+            await document.settled()
+            print("variants: chosen: \(await ideas()), answer: \(last(in: app))") // lint: allow read by CI
+            script = ["": [says("It belongs there.")], names[0]: [change(from: "10", to: "8"), says("It is 8 mm thick in a variant of its own.")]]
+            if let thick = session(names[0]) { app.agent.team?.say("Try 8 mm too", to: thick.id) }
+            try await become { session(names[0])?.chat.last?.text == "It is 8 mm thick in a variant of its own." && app.agent.team?.isIdle == true }
+            print("variants: went on: \(await ideas())") // lint: allow read by CI
+            try await turnOffVariants(of: document, in: app)
+            print("variants: while off: \(await ideas())") // lint: allow read by CI
+        }
+        _ = await app.go(to: .compare)
+        try await Task.sleep(for: .seconds(3))
+        await Ruler.report()
+        print("demo ready: \(view)") // lint: allow read by CI
+    }
+
+    /// The project goes by the settings until it has its own choice (D267), and nothing new is started while they are off.
+    private static func turnOffVariants(of document: ModelDocument, in app: AppModel) async throws {
+        let usual = app.usualVariants
+        defer { app.usualVariants = usual }
+        func offers() -> Bool {
+            let tools = TeamTool.definitions(of: .coordinator, in: AgentTopology.threaded.rules, variants: app.makesVariants(in: document)) + [AgentTool.history.definition(variants: app.makesVariants(in: document))]
+            let isOffered = ["own_variant", "start_idea"].map { word in tools.contains { $0.text.contains(word) } }
+            return isOffered == [true, true]
+        }
+        func choose(_ choice: Bool?) async -> Bool {
+            await app.note(document.id) { $0.variants = choice }
+            return offers()
+        }
+        var said: [Bool] = []
+        for choice in [Bool?.none, true, false] {
+            for isOn in [true, false] {
+                app.usualVariants = isOn
+                said.append(await choose(choice))
+            }
+        }
+        print("variants: offered as in the settings, on, off: \(said.map { $0 ? "yes" : "no" }.joined(separator: " "))") // lint: allow read by CI
+        script = ["": [says(start(.thread, "Round foot", isOwn: true)), says("Variants are off here.")]]
+        try await play("Try a round foot as well", in: app)
+        var work = TurnWork(base: 0)
+        let result = await app.run(ToolCall(id: "off", name: AgentTool.history.rawValue, input: ["do": "start_idea", "name": "Oval foot"]), work: &work, in: app.agent)
+        print("variants: off: threads \(app.agent.team?.members.count { $0.role == .thread } ?? 0), an idea was refused: \(result.failed)") // lint: allow read by CI
+        _ = await choose(nil)
+    }
+
     private static func ask(_ question: String, _ kind: QuestionKind, why: String? = nil, _ choices: [JSONValue] = []) -> ToolCall {
         var input: [String: JSONValue] = ["question": .string(question), "kind": .string("\(kind)")]
         if let why { input["why"] = .string(why) }
@@ -658,8 +743,8 @@ enum DemoTeam {
 
     private static let wait = ToolCall(id: "wait", name: "wait", input: [:])
 
-    private static func start(_ role: AgentRole, _ title: String, _ task: String = "Change your part.", forward: Int = 0) -> ToolCall {
-        ToolCall(id: "start_\(title)", name: "start_agent", input: ["role": .string(role.name), "title": .string(title), "task": .string(task), "forward": .number(Double(forward))])
+    private static func start(_ role: AgentRole, _ title: String, _ task: String = "Change your part.", forward: Int = 0, isOwn: Bool = false) -> ToolCall {
+        ToolCall(id: "start_\(title)", name: "start_agent", input: ["role": .string(role.name), "title": .string(title), "task": .string(task), "forward": .number(Double(forward)), "own_variant": .bool(isOwn)])
     }
 
     private static func play(_ words: String, in app: AppModel) async throws {

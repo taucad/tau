@@ -324,6 +324,7 @@ In Rev0:
 - A formula is set as in a textbook and never seen as it was written (D590): among the words, or on a line of its own when it was meant so or is too wide. A long one goes on in the next line after `=` or `+`, or moves under a finger. This goes for whatever a person, an agent or a report says. A notice, which has only letters, says `0.0254 × 9.81 ≈ 0.249 N`, and VoiceOver hears it in words.
 - [A table](#where-things-stand) keeps its short columns whole and breaks the lines of the long ones. One that is still too wide moves under a finger, to the edge of its bubble. VoiceOver hears a row at a time, each value with the name of its column.
 - What is written in one session and not sent waits there while the person looks at another.
+- New words never move a conversation under somebody who reads further up. Only one that stands at its end follows them. A long one opens with its last part, and what was said before comes above it on the way up, without moving what is in sight.
 
 ### Marks and lines of sessions
 

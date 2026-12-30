@@ -522,7 +522,7 @@ enum DemoTeam {
             // The same from the page of all of them.
             app.showSessions()
             await DemoHop.run(in: app) { open("Lid") }
-        case "threads-resized": await DemoScroll.resize(in: app) { open("Clasp") }
+        case "threads-resized", "threads-resized-old", "threads-resized-edge", "threads-resized-placed", "threads-resized-still": await DemoScroll.resize(in: app) { open("Clasp") }
         case "threads-messages", "threads-message":
             open("Clasp")
             try await Task.sleep(for: .seconds(1))

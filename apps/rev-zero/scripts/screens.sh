@@ -450,7 +450,7 @@ if wants phone; then
   views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-pictures threads-forwarded threads-previous
   views light threads-writing threads-model
   views light threads-hop threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
-  views light threads-left threads-left-chat threads-left-open threads-resized
+  views light threads-left threads-left-chat threads-left-open threads-resized threads-resized-old threads-resized-edge threads-resized-placed threads-resized-still
   views light questions-open questions-answered questions-opened questions-agent questions-forwarded questions-passed questions-own
   views light working-list
 fi

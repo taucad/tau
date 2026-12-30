@@ -43,7 +43,7 @@ struct Talk<Now: View>: View {
             }
             // It begins at the end. `defaultScrollAnchor` does too, but goes there again with every change, away from what somebody
             // reads further up. So it does not follow the end by itself: `turn` does.
-            .scrollPosition($position)
+            .modifier(TalkTrial(position: $position))
             .onScrollGeometryChange(for: Stand.self) { Stand($0) } action: { turn(from: $0, to: $1, in: list) }
             .onScrollPhaseChange {
                 ends.isMoving = $1 != .idle
@@ -143,7 +143,7 @@ struct Talk<Now: View>: View {
     /// or find another height, tell that, be sent again, and never get to draw. So it is sent after it, with a rest between, and
     /// not for ever if it will not go there.
     private func follow(in list: ScrollViewProxy) {
-        guard ends.way == nil, belongsAtEnd else { return }
+        guard TalkTrial.follows, ends.way == nil, belongsAtEnd else { return }
         ends.way = Task {
             for _ in 0..<20 where belongsAtEnd {
                 list.scrollTo(TalkEnd.end, anchor: .bottom)
@@ -214,6 +214,22 @@ struct Talk<Now: View>: View {
 }
 
 private nonisolated enum TalkEnd { case end }
+
+/// Only while the freeze is looked for: which of the ways to hold the end the view `threads-resized-…` stands on.
+private struct TalkTrial: ViewModifier {
+    @Binding var position: ScrollPosition
+    static let way = Demo.view?.hasPrefix("threads-resized-") == true ? Demo.view?.split(separator: "-").last.map(String.init) ?? "" : ""
+    static let follows = way != "old" && way != "edge"
+
+    func body(content: Content) -> some View {
+        switch Self.way {
+        case "old": content.defaultScrollAnchor(.bottom)
+        case "placed": content.scrollPosition($position).defaultScrollAnchor(.bottom, for: .alignment)
+        case "still": content.defaultScrollAnchor(.bottom, for: .initialOffset).defaultScrollAnchor(.bottom, for: .alignment)
+        default: content.scrollPosition($position)
+        }
+    }
+}
 
 /// Where a list stands, how high it and its room are, and how much of that room the bars above and below it cover.
 private nonisolated struct Stand: Equatable {

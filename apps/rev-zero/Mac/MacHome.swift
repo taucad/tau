@@ -26,7 +26,8 @@ struct MacHome: View {
         .modifier(SaysAnswers())
         .modifier(OpensSettings())
         .sheet(item: $app.projectInSettings) { ProjectSettings(id: $0.id).environment(app).frame(minWidth: 520, minHeight: 560) }
-        .problemAlert(isOn: app.projectInSettings == nil)
+        .sheet(item: $app.reportsInSight) { ReportsSheet(place: $0).environment(app).frame(minWidth: 520, minHeight: 560) }
+        .problemAlert(isOn: app.projectInSettings == nil && app.reportsInSight == nil)
     }
 
     @ViewBuilder private var screen: some View {

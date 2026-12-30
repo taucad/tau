@@ -143,9 +143,13 @@ views() {
   done
 }
 
+# Whoever has the keyboard has the tools (D582).
+opened() { grep -Fxq 'composer: the field has the keyboard: true' "$1" && grep '^composer: focus' "$1" | tail -1 | grep -q 'open true'; }
+
 said() {
   local log="$out/$1-light.log"
   case "$1" in
+    composer-tapped) opened "$log" ;;
     # What a project's settings add to every request. A model on the device gets the same without the pictures, and
     # the instructions even when there is no room for the rest.
     project-setup)
@@ -585,7 +589,7 @@ if wants phone; then
 fi
 if wants dark; then views dark formatting formatting-lists formatting-wide; fi
 # The choice of what models are designed for.
-if wants phone; then views light designs composer-projects; fi
+if wants phone; then views light designs composer-projects composer-tapped; fi
 if wants dark; then views dark designs composer-projects; fi
 # Every style of text on every surface.
 if wants phone; then views light styles styles-more; fi
@@ -779,7 +783,7 @@ if wants ipad; then
   start iPad Pro
   shown=
   prefix=ipad-
-  views light designs
+  views light designs composer-projects composer-tapped
   views light projects-search projects-pick settings-github
   views light welcome projects examples model composer photos models
   views light kernels reply-parameters parameters parts conversation settings settings-usage settings-assistant settings-models project-setup threads-usage permission credit "${downloads[@]}" assembly-parts alone-parts room room-parameters sidebar sidebar-conversation teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working threads-paused
@@ -799,9 +803,13 @@ if wants ipad; then
   views light parameters sidebar threads-open
   # On its side there is room for the sessions, the model and the open session.
   shape=1194x834 prefix=ipad-sideways-
-  views light threads-conversation threads-open threads-nested
+  views light threads-conversation threads-open threads-nested projects model kernels composer-tapped
   shape=507x900 prefix=ipad-507-
-  views light composer parameters
+  views light composer parameters composer-tapped
+  # In a window of every width. A share of the list has only some of them.
+  for log in "$out"/ipad-*composer-tapped-light.log; do
+    [[ ! -e "$log" ]] || opened "$log" || { echo "$log: the card did not open"; failed=1; }
+  done
   xcrun simctl terminate "$device" "$bundle" || true
 fi
 # What a draft pull request asks for. A name that is in no list would be photographed as the model, so it is a mistake.

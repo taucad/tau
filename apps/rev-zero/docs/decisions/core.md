@@ -106,3 +106,7 @@ Putting a conversation right and the printing check are off the list too (`seali
 - **The line about a session**: it agrees with the mark beside it. One that failed, stopped or waits for the person never reads as done.
 
 The app keeps the words for each case. The path to a session and the texts that agents read are still in Swift.
+
+## D430: What the agents of a project are called, and what it is doing, is decided in the core
+
+Both were views' own files. `says_threads` and `doing` in `protocol/sessions.rs` are proved: the word follows the person's choice, and a project where nobody works never looks busy. The words are in `traffic.rs`, beside those for what sessions passed on, so no platform writes its own.

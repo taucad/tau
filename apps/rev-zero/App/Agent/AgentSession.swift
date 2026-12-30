@@ -1608,3 +1608,21 @@ private extension [JSONValue] {
         self[count - 1] = .object(last)
     }
 }
+
+/// What the assistant is doing now. There is one for each project, and every place that shows it reads the same: the
+/// conversation, the project's row in the list, the bar, and the Lock Screen through `AwayWork`.
+struct Activity: Equatable {
+    /// In the person's words, such as “Building the model”.
+    let words: String
+    /// When the request began.
+    let start: Date
+}
+
+extension AgentSession {
+    /// Nothing while nobody has asked for anything.
+    var activity: Activity? {
+        guard let began else { return nil }
+        let now = doing(isAtWork: isAtWork, isAnswering: isWorking, isOpen: app.agent === self, isLoading: app.language.isLoading, isTold: !progress.isEmpty)
+        return doingWords(doing: now, words: team?.word ?? .sessions, told: progress).map { Activity(words: $0, start: began) }
+    }
+}

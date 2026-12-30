@@ -77,7 +77,7 @@ struct QuestionCard: View {
     }
 
     private static let youDecide = "You decide"
-    private var word: TeamWord { team?.word ?? .session }
+    private var word: TeamWords { team?.word ?? .sessions }
 
     /// Which session asks. A tap leads to it.
     private func source(_ title: String, _ session: TeamMember?) -> some View {

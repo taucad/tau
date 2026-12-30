@@ -21,7 +21,7 @@ struct ProjectUseSections: View {
     }
 
     var body: some View {
-        let word = TeamWord(for: app.project(id)?.team ?? app.usualTeam, hasThreads: sessions?.hasThreads == true)
+        let word = TeamWords(for: app.project(id)?.team ?? app.usualTeam, hasThreads: sessions?.hasThreads == true)
         Section {
             if let sessions {
                 row(word.titles, sessions.count.formatted())
@@ -107,7 +107,7 @@ struct ProjectUseSections: View {
         .padding(.vertical, 6)
     }
 
-    private func name(of who: UseWho, _ word: TeamWord) -> String {
+    private func name(of who: UseWho, _ word: TeamWords) -> String {
         switch who {
         case .main: "Main conversation"
         case .session(_, let title): title.isEmpty ? word.title : title
@@ -117,7 +117,7 @@ struct ProjectUseSections: View {
     }
 
     /// What the numbers leave out.
-    private func note(_ word: TeamWord) -> String {
+    private func note(_ word: TeamWords) -> String {
         var words: [String] = []
         if let sessions, sessions.count > 0, tokensTotal(tokens: use.untold) > 0 { words.append("Rev0 did not always count by \(word.one). What came before that is one row.") }
         if use.uncounted > 0 { words.append("Tau has no token count for \(use.uncounted == 1 ? "1 request" : "\(use.uncounted.formatted()) requests").") }

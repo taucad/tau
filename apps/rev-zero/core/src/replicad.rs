@@ -156,6 +156,18 @@ fn placed_at(piece: &replicad::Piece) -> Matrix {
     Matrix([x, y, z, [0.0, 0.0, 0.0, 1.0]])
 }
 
+/// The values set by hand as JSON, and which of those were left out.
+fn given(input: &Input<'_>) -> (String, Vec<String>) {
+    let (mut values, mut warnings) = (Vec::new(), Vec::new());
+    for entry in input.overrides {
+        match source::json(&entry.literal) {
+            Some(value) => values.push(format!("{:?}:{value}", entry.name)),
+            None => warnings.push(format!("{} has a value that is not a plain literal", entry.name)),
+        }
+    }
+    (format!("{{{}}}", values.join(",")), warnings)
+}
+
 impl Replicad {
     fn run(&self, input: &Input<'_>, stop: &Stop) -> Result<(replicad::Model, Vec<String>), EngineError> {
         self.start(input, |program, values| self.engine.run(program, values, &|| stop.check().is_err()))
@@ -169,15 +181,8 @@ impl Replicad {
     ) -> Result<(T, Vec<String>), EngineError> {
         let read = |path: &str| Some(std::str::from_utf8(&input.files.read(path)?).ok()?.to_owned());
         let program = Program::load(input.path, &read).map_err(|error| placed(error, input, &read))?;
-        let mut warnings = Vec::new();
-        let mut values = Vec::new();
-        for entry in input.overrides {
-            match source::json(&entry.literal) {
-                Some(value) => values.push(format!("{:?}:{value}", entry.name)),
-                None => warnings.push(format!("{} has a value that is not a plain literal", entry.name)),
-            }
-        }
-        let made = run(&program, &format!("{{{}}}", values.join(",")));
+        let (values, warnings) = given(input);
+        let made = run(&program, &values);
         Ok((made.map_err(|error| placed(error, input, &read))?, warnings))
     }
 
@@ -237,6 +242,18 @@ impl Kernel for Replicad {
             }));
         }
         Ok(Plan { parts, warnings, echoes, ..Plan::default() })
+    }
+
+    fn ask(&self, input: &Input<'_>, about: &str, stop: &Stop) -> Result<Vec<String>, EngineError> {
+        let read = |path: &str| Some(std::str::from_utf8(&input.files.read(path)?).ok()?.to_owned());
+        let failed = |error| placed(error, input, &read);
+        let program = Program::question(input.path, about, &read).map_err(failed)?;
+        let (values, mut lines) = given(input);
+        let (answer, printed) = self.engine.ask(&program, &values, &|| stop.check().is_err()).map_err(failed)?;
+        lines.extend(printed);
+        // It is text in JSON, because only plain letters come through whole.
+        lines.extend(serde_json::from_str::<String>(&answer).ok());
+        Ok(lines)
     }
 
     fn export(&self, input: &Input<'_>, format: ExportFormat, stop: &Stop) -> Result<Vec<u8>, EngineError> {

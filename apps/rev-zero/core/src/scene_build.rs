@@ -829,6 +829,16 @@ impl SceneEngine {
         Ok(inspect::inspect(measured?, expected))
     }
 
+    /// Runs a question about a model of a version ([`crate::kernel::Kernel::ask`]).
+    pub fn ask(&self, reading: &Arc<dyn Reading>, question: &str, about: &str, values: &[ParameterOverride]) -> Result<Vec<String>, EngineError> {
+        let answer = self.reads_files(reading, |files| {
+            let input = Input { path: question, files, overrides: values, planner: &self.planner };
+            self.planner.kernel(about)?.ask(&input, about, &self.stop)
+        });
+        self.planner.end_build();
+        answer
+    }
+
     /// What each part of an item's model weighs, and all of them ([`crate::Engine::weigh`]).
     pub fn weigh(&self, reading: &Arc<dyn Reading>, item: Item) -> Result<Weighing, EngineError> {
         let looked = look(self, &Version { engine: self, reading }, &Key::Item(item));

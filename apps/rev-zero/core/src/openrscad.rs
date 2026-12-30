@@ -121,7 +121,10 @@ fn restart_random_numbers(resolver: &Resolver<'_>) -> Result<(), EngineError> {
 }
 
 fn evaluate(input: &Input<'_>) -> Result<(EvalOutput, Program, Vec<String>), EngineError> {
-    let text = &*input.text()?;
+    evaluate_text(&input.text()?, input)
+}
+
+fn evaluate_text(text: &str, input: &Input<'_>) -> Result<(EvalOutput, Program, Vec<String>), EngineError> {
     let mut program = openrscad_syntax::parse(text)
         .map_err(|e| EngineError::Source { line: source::line_of(text, e.span.start), reason: e.message })?;
     let mut warnings = source::apply_overrides(&mut program, input.overrides);
@@ -169,6 +172,21 @@ impl Kernel for OpenRscad {
             })
             .collect();
         Ok(Plan { parts, warnings, errors: Vec::new(), echoes: output.echoes, ..Plan::default() })
+    }
+
+    /// The question comes after the model in the same text, so it sees all of its values, modules and functions.
+    fn ask(&self, input: &Input<'_>, about: &str, stop: &Stop) -> Result<Vec<String>, EngineError> {
+        let question = input.text()?;
+        let model = Input { path: about, ..*input }.text()?;
+        let above = model.matches('\n').count() as u32 + 1;
+        let (output, _, warnings) = evaluate_text(&format!("{model}\n{question}"), input).map_err(|error| match error {
+            EngineError::Source { line, reason } if line > above => EngineError::Source { line: line - above, reason },
+            EngineError::Source { line, reason } => EngineError::Geometry { reason: format!("{about}, line {line}: {reason}") },
+            error => error,
+        })?;
+        stop.check()?;
+        let said = output.echoes.iter().map(|line| line.strip_prefix("ECHO: ").unwrap_or(line).to_owned());
+        Ok(said.chain(warnings.into_iter().map(|warning| format!("Warning: {warning}"))).collect())
     }
 
     fn export(&self, input: &Input<'_>, format: ExportFormat, stop: &Stop) -> Result<Vec<u8>, EngineError> {

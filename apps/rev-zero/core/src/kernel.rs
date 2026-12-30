@@ -175,6 +175,12 @@ pub(crate) trait Kernel: Send + Sync {
     /// finds more than `most` triangles in the parts leaves the fused surface out.
     fn measure(&self, input: &Input<'_>, most: usize, stop: &Stop) -> Result<Measured, EngineError>;
 
+    /// Runs the text at `input.path` as a question about the model at `about`, and gives what it answers, a line for each
+    /// thing. No shape comes of it, and nothing is kept.
+    fn ask(&self, _input: &Input<'_>, _about: &str, _stop: &Stop) -> Result<Vec<String>, EngineError> {
+        Err(EngineError::Geometry { reason: "A model in this language cannot be asked. Ask about one of its parts".to_owned() })
+    }
+
     // What a kernel keeps between builds to speed up the next one is its own affair, within
     // the budget it is given.
     fn trim(&self, bytes: usize);

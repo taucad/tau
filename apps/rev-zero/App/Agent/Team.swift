@@ -908,7 +908,7 @@ final class Team {
     private func runTools(of member: TeamMember, _ seat: UInt8, _ ticket: UInt32) async {
         let calls = member.answer?.calls ?? []
         for call in calls where member.results[call.id] == nil {
-            let before = member.work.changes
+            let before = (changes: member.work.changes, drafts: member.work.drafts)
             let result: ToolResult
             if let tool = TeamTool(calledAs: call.name) {
                 await placeIsFree(for: tool, call.input ?? [:], by: member, seat, ticket)
@@ -920,7 +920,7 @@ final class Team {
                 result = run(tool, call.input ?? [:], by: member, seat, ticket)
                 if let words = tool.words(for: call.input, as: word, about: other, failed: result.failed) {
                     let started = tool == .startAgent && !result.failed ? members.last?.id : nil
-                    note(for: member) { $0.finish(call: call.id, as: words, failed: result.failed, session: started) }
+                    note(for: member) { $0.finish(call: call.id, as: words, result.failed ? .failed(result.text) : .done, session: started) }
                 }
                 if tool == .messageAgent, result.failed, let detail, named !== member {
                     note(for: member) { $0.pass(Passed(kind: .lost, isSent: true, other: named?.id ?? .max, title: named?.title ?? "", text: detail)) }
@@ -932,8 +932,8 @@ final class Team {
                 guard let ran = await run(call, by: member, seat, ticket) else { return }
                 result = ran
             }
-            if member.work.changes != before { member.lastWords.hasChanged = true }
-            step(.toolResult(agent: seat, ticket: ticket, failed: result.failed, changed: member.work.changes != before))
+            if member.work.changes != before.changes { member.lastWords.hasChanged = true }
+            step(.toolResult(agent: seat, ticket: ticket, failed: result.failed, changed: (member.work.changes, member.work.drafts) != before))
         }
         guard isCurrent(seat, ticket) else { return }
         var results = calls.map { (member.results[$0.id] ?? .failure("It did not run.")).message(for: $0) }
@@ -993,7 +993,8 @@ final class Team {
             }
             var picture: UUID?
             if let image = result.image { picture = await app.store.keep(picture: image, of: project) }
-            note(for: member) { $0.finish(call: call.id, as: result.failed ? "\(tool.progress) did not work" : tool.done, failed: result.failed, picture: picture, sight: result.sight) }
+            let end = result.end(of: tool)
+            note(for: member) { $0.finish(call: call.id, as: end.words, end.how, picture: picture, sight: result.sight) }
             return keep(result, of: call, for: member)
         }
         member.running[call.id] = task
@@ -1280,7 +1281,7 @@ final class Team {
             let words = "“\(old.title)” made room in the project memory"
             let tell: (inout WorkLog) -> Void = { log in
                 log.begin(words, old.text, call: old.title)
-                log.finish(call: old.title, as: words, failed: false)
+                log.finish(call: old.title, as: words)
             }
             if let member { note(for: member, tell) } else { session.note(tell) }
             return ToolResult(text: "Kept. The memory was full, so its oldest entry made room and is gone: “\(old.title)”: \(old.text)\nIf that still matters, save it again and take away something that does not.")

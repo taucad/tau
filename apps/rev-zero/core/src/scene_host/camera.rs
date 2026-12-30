@@ -8,6 +8,7 @@ use std::sync::Arc;
 use super::*;
 use crate::matrix::Matrix;
 use crate::parts::DisplayMode;
+use crate::protocol::{ChangeFate, Wholeness, change_fate, wholeness};
 use crate::scene_draw::stands;
 use crate::scene_view::Drawing;
 
@@ -58,6 +59,8 @@ pub enum SceneSpot {
 /// What one camera reads.
 pub(super) struct Camera {
     pub(super) page: Arc<Page>,
+    /// The version that something was laid over.
+    base: Version,
     /// What was laid over the version.
     laid: Vec<Register>,
 }
@@ -137,6 +140,17 @@ impl Owner {
         self.view.drawings(name).into_iter().map(place).collect()
     }
 
+    /// How every item stands that the camera reads. `None` while something of it is still being built.
+    fn standing(&self, name: SurfaceName) -> Option<Vec<(Item, Wholeness, Option<Trouble>)>> {
+        self.view.is_settled(name).then(|| {
+            let how = |placed: Placed| {
+                let trouble = placed.drawing.trouble;
+                (placed.drawing.item, wholeness(trouble.is_some(), placed.solid.is_some()), trouble)
+            };
+            self.placed(name).into_iter().map(how).collect()
+        })
+    }
+
     /// What an item's box was worked out from, without what the camera laid over the version.
     fn behind(&self, camera: &Camera, placed: &Placed, read: &mut Vec<Register>) {
         let item = placed.drawing.item;
@@ -150,14 +164,48 @@ impl Owner {
 }
 
 impl SceneHost {
+    /// Whether an agent's change may land in `view`, going by a camera that read the newest version with the change laid over
+    /// it, and by one that read that version as it is. `None` when it may. A camera that is missing, that is not done, or
+    /// that read something else says nothing.
+    pub(super) fn withheld(&self, owner: &Owner, view: View, writes: &[(Register, Option<Value>)], tested: SceneTest) -> Option<SceneAnswer> {
+        // Where a thing stands decides nothing about its shape, and it is known only once the camera was asked for it.
+        let shapes = |(register, _): &&(Register, Option<Value>)| !matches!(register, Register::Property { property: Property::Place, .. });
+        let newest = owner.newest(view);
+        let read = |name: Option<u32>, laid: &[(Register, Option<Value>)]| {
+            let camera = owner.cameras.get(&name?)?;
+            let (one, other) = (camera.page.hand.iter().filter(shapes), laid.iter().filter(shapes));
+            (camera.base == newest && one.eq(other)).then(|| owner.standing(name?).map(|items| (camera, items)))?
+        };
+        let after = read(tested.after, writes);
+        let before = read(tested.before, &[]).map(|(_, items)| items);
+        let Some((camera, after)) = after else { return Some(SceneAnswer::Untested) };
+        for (item, stands, trouble) in after {
+            // Of a thing that is not there yet nothing can be lost.
+            let stood = match &before {
+                Some(before) => Some(before.iter().find(|(there, ..)| *there == item).map_or(Wholeness::Nothing, |(_, stood, _)| *stood)),
+                None => None,
+            };
+            match change_fate(stood, stands) {
+                ChangeFate::Lands => {}
+                ChangeFate::Untested => return Some(SceneAnswer::Untested),
+                ChangeFate::Worse => {
+                    let why = trouble.map(|trouble| self.trouble(owner, &camera.page, item, trouble).unwrap_or_else(|| UNSAID.to_owned()));
+                    return Some(SceneAnswer::Worse { item: item_text(item), why });
+                }
+            }
+        }
+        None
+    }
+
     fn camera(&self, name: u32, version: &str, laid: SceneChange, kind: Kind) -> bool {
         let mut owner = self.owner();
         if owner.is_taken(name) {
             return false;
         }
         let Some(page) = owner.laid_over(version, laid).map(Arc::new) else { return false };
+        let base = unhex(version);
         let laid = page.hand.iter().map(|(register, _)| register.clone()).collect();
-        owner.cameras.insert(name, Camera { page: Arc::clone(&page), laid });
+        owner.cameras.insert(name, Camera { page: Arc::clone(&page), base, laid });
         let items = items(&page.registers());
         let work = owner.view.make(name, kind, page, items);
         owner.went_on(work);

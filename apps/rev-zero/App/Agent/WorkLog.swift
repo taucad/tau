@@ -12,6 +12,8 @@ nonisolated struct WorkStep: Codable, Hashable, Identifiable, Sendable {
     var start: Date
     var end: Date?
     var failed: Bool?
+    /// Why it did not work, or gave no answer. Missing in what is older than this.
+    var reason: String?
     /// What it saw: see `ProjectStore.picture(_:of:)`.
     var picture: UUID?
     /// Where the picture was taken from. Missing in what is older than the scene.
@@ -61,6 +63,14 @@ nonisolated struct Passed: Codable, Hashable, Identifiable, Sendable {
     var at: Date? = .now
 }
 
+/// How a step ended. One that failed says why: there is no other way to write down a failure.
+nonisolated enum StepEnd: Sendable {
+    case done
+    /// A question that the assistant asked itself had no answer. The model is as it was, so this is nothing to warn of.
+    case noAnswer(String)
+    case failed(String)
+}
+
 /// Everything that was done for one request.
 nonisolated struct WorkLog: Codable, Hashable, Sendable {
     var start = Date.now
@@ -78,11 +88,15 @@ nonisolated struct WorkLog: Codable, Hashable, Sendable {
         steps.removeFirst(max(0, steps.count - Self.limit))
     }
 
-    mutating func finish(call: String, as words: String, failed: Bool, picture: UUID? = nil, sight: Vantage? = nil, session: UInt32? = nil) {
+    mutating func finish(call: String, as words: String, _ how: StepEnd = .done, picture: UUID? = nil, sight: Vantage? = nil, session: UInt32? = nil) {
         guard let place = steps.lastIndex(where: { $0.call == call }) else { return }
         (steps[place].words, steps[place].end, steps[place].picture, steps[place].call) = (words, .now, picture, nil)
         steps[place].sight = picture == nil ? nil : sight
-        if failed { steps[place].failed = true }
+        switch how {
+        case .done: break
+        case .noAnswer(let why): steps[place].reason = stepReason(text: why)
+        case .failed(let why): (steps[place].failed, steps[place].reason) = (true, stepReason(text: why))
+        }
         if let session { steps[place].session = session }
     }
 
@@ -91,8 +105,8 @@ nonisolated struct WorkLog: Codable, Hashable, Sendable {
         let isSound = check.verdict == .sound
         guard !isSound || Date.now.timeIntervalSince(start) >= 0.5 else { return }
         steps.append(WorkStep(
-            words: isSound ? "Checked the model" : "Checked the model and found a fault", detail: isSound ? nil : check.plain,
-            start: start, end: .now, failed: isSound ? nil : true
+            words: isSound ? "Checked the model" : "Checked the model and found a fault",
+            start: start, end: .now, failed: isSound ? nil : true, reason: isSound ? nil : stepReason(text: check.plain)
         ))
     }
 
@@ -127,6 +141,7 @@ nonisolated struct WorkLog: Codable, Hashable, Sendable {
         log.end = .now
         for place in log.steps.indices where log.steps[place].end == nil {
             (log.steps[place].end, log.steps[place].failed, log.steps[place].call) = (.now, true, nil)
+            log.steps[place].reason = "It was stopped before it was done."
         }
         return log
     }
@@ -161,6 +176,7 @@ extension AgentTool {
         case .measureModel: "Measured the model"
         case .lookAtModel: "Looked at the model"
         case .tryModel: "Tried the model"
+        case .askModel: "Worked something out from the model"
         case .history: "Went through the history"
         case .undo: "Took back a change"
         case .show: "Moved to another view"
@@ -176,7 +192,7 @@ extension AgentTool {
     var showsCode: Bool {
         switch self {
         case .writeModel, .writeExactModel, .editModel, .setParameters: true
-        case .writeAssembly, .writeFeatures, .placeBeside, .changeThing, .history, .undo, .lookUpLibrary, .readModel, .measureModel, .lookAtModel, .tryModel, .createProject, .openProject, .renameProject, .pinProject, .show, .setAppearance, .setChoices, .setInstructions, .writeReport, .shareReport: false
+        case .writeAssembly, .writeFeatures, .placeBeside, .changeThing, .history, .undo, .lookUpLibrary, .readModel, .measureModel, .lookAtModel, .tryModel, .askModel, .createProject, .openProject, .renameProject, .pinProject, .show, .setAppearance, .setChoices, .setInstructions, .writeReport, .shareReport: false
         }
     }
 
@@ -199,6 +215,7 @@ extension AgentTool {
         case .lookUpLibrary: input["query"]?.string
         case .readModel: input["file"]?.string
         case .measureModel: input["part"]?.string
+        case .askModel: input["about"]?.string
         case .lookAtModel, .tryModel: input["expecting"]?.string
         case .writeReport: input["title"]?.string
         // What they did says it all.

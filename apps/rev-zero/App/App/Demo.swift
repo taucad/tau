@@ -76,13 +76,49 @@ enum Demo {
             var picture: UUID?
             if let direction, let data = await closeUp(in: app, from: direction) { picture = await app.store.keep(picture: data, of: project) }
             log.begin(words, call: words)
-            log.finish(call: words, as: words, failed: false, picture: picture)
+            log.finish(call: words, as: words, picture: picture)
         }
         await add(AgentTool.readModel.done)
         for direction in [ViewDirection.front, .corner, .top] { await add(AgentTool.lookAtModel.done, direction) }
         await add(AgentTool.setParameters.done)
         await add(AgentTool.lookAtModel.done, .right)
         return isOver ? log.closed : log
+    }
+
+    /// The assistant writes what does not build, asks its model something, and corrects what it wrote. The model is there all
+    /// the time, and the step that failed says why.
+    private static func refuse(in app: AppModel) async throws {
+        guard let document = app.document else { return }
+        await document.settled()
+        var work = TurnWork(base: document.revision), log = WorkLog(start: .now.addingTimeInterval(-40))
+        func call(_ tool: AgentTool, _ input: JSONValue) async -> ToolResult {
+            log.begin(tool.progress, tool.detail(of: input), isCode: tool.showsCode, call: tool.rawValue)
+            let result = await app.run(ToolCall(id: tool.rawValue, name: tool.rawValue, input: input), work: &work, in: app.agent)
+            let end = result.end(of: tool)
+            log.finish(call: tool.rawValue, as: end.words, end.how)
+            return result
+        }
+        func says(_ what: String, _ isSo: Bool) { print("steps: \(what): \(isSo)") } // lint: allow read by CI
+        _ = await call(.readModel, [:])
+        let (version, source) = (document.version, document.source)
+        let expect: JSONValue = ["size": [120, 80, 80], "bodies": 1, "look": "The pen cup on its tray."]
+        let broken = await call(.editModel, ["edits": [["find": "module pen_cup() {", "replace": "rim = 3;\nmodule pen_cup() {{"]], "expect": expect])
+        await document.settled()
+        says("what does not build is refused, and the model stays", broken.failed && document.version == version && document.source == source && document.failure == nil)
+        let check = await app.check(&work, of: document)
+        says("the turn does not end quietly on it", check.verdict == .doubtful)
+        let asked = await call(.askModel, ["about": "How wide the cup is inside", "script": "echo(inside = cup_width - wall * 2);"])
+        says("a question has an answer, and the model stays", asked.text == "inside = 59.2" && document.version == version)
+        _ = await call(.askModel, ["about": "How thick the rim is", "script": "echo("])
+        let hardware = await call(.readModel, ["file": "workshop/hardware.ts"])
+        says("a file that every project has can be read", !hardware.failed && hardware.text.contains("screwHole"))
+        let mended = await call(.editModel, ["edits": [["find": "module pen_cup() {{", "replace": "module pen_cup() {"]], "expect": expect])
+        await document.settled()
+        says("a correction goes on from the draft and lands", !mended.failed && document.source.contains("rim = 3;") && document.failure == nil)
+        app.panel = .conversation
+        try await Task.sleep(for: .seconds(1))
+        if let log = log.closed { app.drawer = .work(log) }
+        try await Task.sleep(for: .seconds(2))
     }
 
     /// The pictures of the work in their rows, then as large as the screen, and one that was drawn on in the next message.
@@ -439,6 +475,7 @@ enum Demo {
                 app.showReply()
                 try await Task.sleep(for: .seconds(2))
             case "pictures", "pictures-shown", "pictures-marked": try await lookThrough(in: app)
+            case "steps-refused": try await refuse(in: app)
             case "talk", "talk-working": try await talk(in: app)
             case "working", "working-conversation", "working-list", "working-parameters":
                 app.agent.send("Round every edge that a hand touches")

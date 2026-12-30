@@ -309,6 +309,11 @@ said() {
     threads-silent) grep '^threads: ' "$log" || true; grep -Eq '^threads: answers: ([2-9]), by the app: \1, blank: 0$' "$log" ;;
     threads-gathered | threads-marks | threads-search | threads-failed | threads-stopped | threads-unfinished | threads-news) grep '^threads: ' "$log" || true; grep -Fxq 'threads: messages that went by title: 3' "$log" && grep -Fxq 'threads: their line: 2 threads' "$log" ;;
     threads-lost | threads-steps) grep '^threads: ' "$log" || true; grep -Fxq 'threads: lost: 1, step: A message did not arrive' "$log" ;;
+    # What does not build is refused with the reason, and the model stays.
+    steps-refused)
+      grep '^steps: ' "$log" || true
+      [[ "$(grep -c '^steps: .*: true$' "$log")" == 5 ]] || return 1
+      ;;
     # What was seen stands in rows, opens as large as the screen, and what was drawn on goes into the next message.
     pictures*)
       grep '^pictures: ' "$log" || true
@@ -543,8 +548,8 @@ if wants dark; then
   views dark working-conversation working-list working-typing working-waiting
 fi
 # What the assistant saw: in the list of its work, as large as the screen, drawn on, and while it works.
-if wants phone; then views light pictures pictures-shown pictures-marked threads-looks; fi
-if wants dark; then views dark pictures pictures-shown threads-looks; fi
+if wants phone; then views light pictures pictures-shown pictures-marked threads-looks steps-refused; fi
+if wants dark; then views dark pictures pictures-shown threads-looks steps-refused; fi
 if wants text; then prefix=large-text- views light pictures threads-looks; fi
 # A project picked up from the list, and its picture where the viewer takes over.
 if wants phone; then views light preview-list preview-landed tapped list-tapped turning leaving; fi

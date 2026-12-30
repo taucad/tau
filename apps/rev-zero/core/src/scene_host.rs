@@ -20,7 +20,7 @@ use crate::inspect::{Expectation, Inspection};
 use crate::kernel::{Shape as BuiltShape, ShapeKey};
 use crate::mesh::PartMesh;
 use crate::protocol::scene::*;
-use crate::reads::surface;
+use crate::reads::{folder, surface};
 use crate::scene_build::{Mended, Model, Reading, SceneEngine};
 use crate::scene_draw::{CardShape, compose, picture_content};
 use crate::scene_log::{Contents, Copied, Reply, SceneError, SceneLog, address_of};
@@ -171,8 +171,36 @@ pub enum SceneAnswer {
     Held {
         things: Vec<SceneThing>,
     },
+    /// An agent's change was not tried on the newest version, so nobody knows whether the model still builds with it. Try it
+    /// and ask again.
+    Untested,
+    /// An agent's change would have left this item without the shape that it has. `why` is what the kernel says, or `None`
+    /// when nothing solid would be left of it.
+    Worse {
+        item: String,
+        why: Option<String>,
+    },
     /// It could not be right, or whoever asked may not do it.
     Refused,
+}
+
+/// Most bytes of an answer. An agent reads all of it, and more than this is a list that should have been summed up.
+const ANSWER: usize = 6_000;
+
+fn capped(text: &str, most: usize) -> String {
+    match text.len() <= most {
+        true => text.to_owned(),
+        false => format!("{}\n(The rest is left out. Ask for less.)", &text[..text.floor_char_boundary(most)]),
+    }
+}
+
+/// The cameras that an agent's change was tried with: see [`SceneHost::propose`].
+#[derive(uniffi::Record, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SceneTest {
+    /// It read the newest version of the view with the change laid over it.
+    pub after: Option<u32>,
+    /// It read that version as it is. Needed only when something in the other has no shape.
+    pub before: Option<u32>,
 }
 
 /// An agent that asks, and the message of the person that it works for.
@@ -1241,6 +1269,10 @@ impl SceneHost {
 
     /// A change by an agent, or by the person when none is named, who looked at `version` and worked this out from `read`
     /// and from what it writes. It is refused when any of that reads otherwise now.
+    ///
+    /// An agent's change also has to be `tested`: cameras have built the newest version with it, where nobody sees that. So
+    /// no agent can take away a shape that is there. Between this look at the cameras and the landing nothing can happen,
+    /// because both have the same owner.
     pub fn propose(
         &self,
         by: Option<SceneAgent>,
@@ -1248,8 +1280,10 @@ impl SceneHost {
         version: String,
         read: Vec<SceneThing>,
         change: SceneChange,
+        tested: SceneTest,
     ) -> Result<SceneAnswer, SceneFault> {
         let mut owner = self.owner();
+        let is_agents = by.is_some();
         let (Some(who), Some(view), Some(base)) = (owner.who(by), view_of(&view), unhex(&version)) else {
             return Ok(SceneAnswer::Refused);
         };
@@ -1266,6 +1300,9 @@ impl SceneHost {
         // What it says about an item it says of one that is there.
         let of = writes.iter().filter_map(|(register, _)| shown_by(register));
         let reads = owner.seen(Some(base), written.chain(of).chain(read));
+        if is_agents && let Some(answer) = self.withheld(&owner, view, &writes, tested) {
+            return Ok(answer);
+        }
         owner.ask_with(who, Ask::Propose { view, base: Some(base), reads, listed, writes }, contents, None)
     }
 
@@ -1535,6 +1572,32 @@ impl SceneHost {
         let laid = SceneChange { files: Vec::new(), start: None, values, items: Vec::new() };
         let Some(page) = self.owner().laid_over(&version, laid).map(Arc::new) else { return Ok(None) };
         self.engine.inspect(&(page as Arc<dyn Reading>), Item::FIRST, expected.as_ref()).map(Some)
+    }
+
+    /// Runs `text` as a question about the model in the file `about` of `version`, or about the first item when that is
+    /// `None`, and gives what it answers in at most [`ANSWER`] bytes. It is a script in the language of that file and stands
+    /// beside it, so it can use everything the file has. It is recorded nowhere, so whatever it says the model stays as it
+    /// is. `None` when there is no such version. It takes its turn where the jobs run.
+    pub fn ask_at(&self, version: String, about: Option<String>, text: String) -> Result<Option<String>, EngineError> {
+        let nothing = || SceneChange { files: Vec::new(), start: None, values: Vec::new(), items: Vec::new() };
+        let Some(page) = self.owner().laid_over(&version, nothing()).map(Arc::new) else { return Ok(None) };
+        let start = match page.value(&Register::Start) {
+            Some(Value::Text(start)) => start,
+            _ => return Ok(None),
+        };
+        let about = about.unwrap_or_else(|| start.clone());
+        let values = if about == start { values_of(&page, Item::FIRST) } else { Vec::new() };
+        let ending = about.rsplit_once('.').map_or("", |(_, ending)| ending);
+        let is_free = |path: &String| page.value(&Register::File(path.clone())).is_none();
+        let named = |number: u32| match folder(&about) {
+            "" => format!("question{number}.{ending}"),
+            folder => format!("{folder}/question{number}.{ending}"),
+        };
+        let Some(path) = (1..).map(named).find(is_free) else { return Ok(None) };
+        let laid = SceneChange { files: vec![ProjectFile { path: path.clone(), bytes: Some(text.into_bytes()) }], ..nothing() };
+        let Some(page) = self.owner().laid_over(&version, laid).map(Arc::new) else { return Ok(None) };
+        let lines = self.engine.ask(&(page as Arc<dyn Reading>), &path, &about, &values)?;
+        Ok(Some(capped(&lines.join("\n"), ANSWER)))
     }
 
     /// What each part of the first item of `version` weighs. `None` when there is no such version.

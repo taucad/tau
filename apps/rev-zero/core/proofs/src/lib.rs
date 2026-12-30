@@ -131,6 +131,8 @@ mod sign_in;
 mod solids_proofs;
 mod spacing;
 mod spin;
+mod whole;
+mod why;
 mod storage;
 mod strength;
 mod study;

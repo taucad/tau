@@ -35,7 +35,23 @@ struct TurnWork {
     var texts: [String: String]?
     /// The files that it was only told the names of, because they are long or show nothing.
     var unread: Set<String> = []
+    /// What it wrote last that does not build. The model does not have it.
+    private(set) var draft: ModelDraft?
+    /// Counts the drafts, so that each is looked at like a change: a turn never ends quietly on one.
+    private(set) var drafts = 0
     private static let mostKept = 50
+
+    mutating func keep(_ draft: ModelDraft) { (self.draft, drafts) = (draft, drafts + 1) }
+
+    /// In another turn. What comes back tells it of the draft, or is `nil` when the draft is of no use any more.
+    mutating func goesOn(from draft: ModelDraft, over now: ModelPage.Reading) -> String? {
+        guard draft.over(now) != nil else { return nil }
+        self.draft = draft
+        return "The last change you wrote is not in the model. \(draft.why) It is kept as your draft, and edit_model goes on from it. Leave it if this request is about something else."
+    }
+
+    /// Something it wrote is in the model, so what was not is of no use any more.
+    mutating func dropDraft() { draft = nil }
 
     /// Nothing it does lands from then on.
     var isStopped: Bool { Task.isCancelled || isPutDown() }
@@ -106,6 +122,31 @@ struct TurnWork {
     }
 }
 
+/// Text of a model that does not build. It is kept beside the model and never in it, so that whoever wrote it can go on from
+/// it, and the person has a model that works meanwhile.
+struct ModelDraft {
+    private let project: UUID
+    private let view: String
+    /// The files it has otherwise, `nil` for one it takes away, and what they were when it was written.
+    private let files: [String: String?], was: [String: String?]
+    private let start: String
+    let why: String
+
+    init(_ change: SceneChange, over now: ModelPage.Reading, why: String) {
+        files = Dictionary(uniqueKeysWithValues: change.files.map { ($0.path, $0.bytes.flatMap { String(data: $0, encoding: .utf8) }) })
+        was = Dictionary(uniqueKeysWithValues: change.files.map { ($0.path, now.files[$0.path]) })
+        (project, view, start, self.why) = (now.project.id, now.view, change.start ?? now.project.start, why)
+    }
+
+    /// The model with the draft in it. `nil` when somebody has changed one of its files since: then the draft is of no use.
+    func over(_ now: ModelPage.Reading) -> ModelPage.Reading? {
+        guard now.project.id == project, now.view == view, was.allSatisfy({ now.files[$0.key] == $0.value }) else { return nil }
+        var all = now.files
+        for (path, text) in files { all[path] = text }
+        return now.with(all, startingIn: start)
+    }
+}
+
 /// The result of measuring the model before a request may end.
 struct ModelCheck {
     var verdict: Verdict
@@ -161,6 +202,12 @@ extension AppModel {
     func check(_ work: inout TurnWork, of document: ModelDocument?) async -> ModelCheck {
         guard let document, let page = await page(for: &work, of: document) else { return .sound }
         let now = await page.built()
+        if work.drafts > 0, let draft = work.draft, draft.over(now) != nil {
+            return ModelCheck(
+                verdict: .doubtful, text: "Your last change is not in the model. \(draft.why)\nCorrect it with edit_model, which goes on from your draft, or tell the person that it was not made.",
+                plain: "The last change did not work, so you still see the version before it."
+            )
+        }
         if now.isEmpty { return .sound }
         if let failure = now.failure {
             return ModelCheck(verdict: .broken, text: "It does not build. \(failure)", plain: "The last change did not work, so you still see the version before it.")

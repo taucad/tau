@@ -11,6 +11,7 @@ on:
       - apps/rev-zero/core/src/replicad.rs
       - apps/rev-zero/core/src/study/script.rs
       - apps/rev-zero/core/examples/scripts.rs
+      - apps/rev-zero/core/examples/tried.rs
       - apps/rev-zero/core/examples/study-scripts/**
       - apps/rev-zero/core/src/kernel.rs
       - apps/rev-zero/core/Cargo.*
@@ -96,6 +97,7 @@ jobs:
           scripts="$PWD/core/target/${{ matrix.triple }}/release/examples/scripts"
           xcrun simctl spawn "$device" "$scripts" "$PWD/core/examples/study-scripts"
           xcrun simctl spawn "$device" "$PWD/core/target/${{ matrix.triple }}/release/examples/mends"
+          xcrun simctl spawn "$device" "$PWD/core/target/${{ matrix.triple }}/release/examples/tried"
           # An iPhone runs an app's scripts without compiling them.
           SIMCTL_CHILD_JSC_useJIT=0 xcrun simctl spawn "$device" "$run" "${models[@]}"
           xcrun simctl shutdown "$device"

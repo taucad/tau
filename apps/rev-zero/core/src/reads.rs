@@ -77,6 +77,22 @@ pub(crate) fn surface(path: &str) -> Option<&'static [u8]> {
     }
 }
 
+/// The text of a file that every project has without holding it, for whoever wants to read how to use it. `None` when there
+/// is none at that path, or when it is a picture.
+#[uniffi::export]
+pub fn library_file(path: String) -> Option<String> {
+    let path = resolve(&path, "")?;
+    std::str::from_utf8(surface(&path)?).ok().map(str::to_owned)
+}
+
+/// The paths of those files.
+#[uniffi::export]
+pub fn library_files() -> Vec<String> {
+    LIBRARY.map(str::to_owned).to_vec()
+}
+
+const LIBRARY: [&str; 4] = ["surfaces/materials.usda", "workshop/sheet-metal.ts", "workshop/hardware.ts", "workshop/materials.ts"];
+
 /// The files of the open project. Each is digested once, when it is set.
 #[derive(Clone, Default)]
 pub(crate) struct ProjectFiles(BTreeMap<String, (Digest, Arc<[u8]>)>);

@@ -43,7 +43,7 @@ nonisolated struct CheckFinding: Sendable {
     }
 }
 
-/// One quantity all over the model. The finding with the same name is its worst spot.
+/// One quantity all over the model.
 nonisolated struct CheckField: Sendable {
     struct Part: Sendable {
         /// A little-endian `Float` for each point of the mesh that was looked at.
@@ -74,6 +74,8 @@ nonisolated struct CheckField: Sendable {
     }
 
     var name: String
+    /// The finding that is its worst spot, where that has a name of its own: "Hottest" for a temperature.
+    var most: String?
     var unit: String
     /// In the order of the scene's instances. None for what only goes on around the model.
     var parts: [Part]
@@ -82,6 +84,8 @@ nonisolated struct CheckField: Sendable {
     var top: Double?
 
     func amount(_ value: Double) -> String { "\(value.formatted(.number.precision(.significantDigits(1...3)))) \(unit)" }
+
+    func worst(in outcome: CheckOutcome) -> CheckFinding? { outcome.findings.first { $0.name == most ?? name } }
 }
 
 nonisolated extension GPUMesh {
@@ -130,7 +134,8 @@ nonisolated private extension CheckFinding {
 
 nonisolated private extension CheckField {
     init(_ field: StudyField, instances: [Instance], looked: [Int]) {
-        name = studyTitle(word: field.name, mix: field.mix)
+        name = studyFieldTitle(word: field.name, mix: field.mix)
+        most = studyTitle(word: field.name, mix: field.mix)
         unit = studyUnitSign(unit: field.unit)
         top = field.top
         func last(_ data: Data) -> Data { Data(data.suffix(Int(lastMoment(bytes: UInt32(clamping: data.count), moments: field.frames)))) }

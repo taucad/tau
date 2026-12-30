@@ -245,7 +245,7 @@ final class CheckDesk {
     private func color() {
         coloring?.cancel()
         guard let scene = document?.scene, let outcome, let field, let device = scene.meshes.values.first?.vertices.device else { return }
-        let finding = outcome.findings.first { $0.name == field.name }
+        let finding = field.worst(in: outcome)
         coloring = Task { [weak self, run = state.run, place] in
             let paint = await FieldPaint.make(field, of: outcome.meshes, finding: finding, on: scene, device: device)
             guard let self, !Task.isCancelled, state.run == run, isShown, self.place == place else { return }

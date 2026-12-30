@@ -50,15 +50,16 @@ struct ProjectTitle: View {
             .titlePill()
             .frame(maxWidth: width)
             .contentShape(.rect)
-            #if DEBUG
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { DemoHold.places["title"] = $0 }
-            #endif
         }
         .buttonStyle(.plain)
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .animation(Theme.quick, value: title)
         .accessibilityHint(visit == nil ? "Project and viewer settings" : "Size and project settings")
         .accessibilityShowsLargeContentViewer { Text(title) }
+        #if DEBUG
+        // It is empty for a moment while the system makes the bar.
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { if !$0.isEmpty { DemoHold.places["title"] = $0 } }
+        #endif
     }
 
     private var title: String {

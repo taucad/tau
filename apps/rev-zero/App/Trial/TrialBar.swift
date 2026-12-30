@@ -19,13 +19,13 @@ struct TrialBar: View {
                     .transition(.opacity)
             }
             if desk.isOn, !(isLow && isTyping) {
-                HStack(spacing: 0) {
-                    button("Start over", desk.again).disabled(desk.isPreparing).accessibilityHint("Lets it fall again from where it stood")
-                    button("Put back", desk.stop).accessibilityHint("Turns gravity off, and everything is where it was")
-                    button("Keep", desk.keep).disabled(!desk.canKeep).accessibilityHint("Turns gravity off and leaves everything where it is now")
+                // The largest letters have no room beside each other.
+                ViewThatFits(in: .horizontal) { // NATIVE
+                    HStack(spacing: 0) { buttons }
+                    VStack(spacing: 0) { buttons }
                 }
                 .padding(.horizontal, 6)
-                .glassEffect(.regular.interactive(), in: .capsule) // NATIVE: Liquid Glass
+                .glassEffect(.regular.interactive(), in: .rect(cornerRadius: Theme.target / 2)) // NATIVE: Liquid Glass
                 .transition(.scale(scale: 0.8).combined(with: .opacity))
             }
         }
@@ -37,6 +37,12 @@ struct TrialBar: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in isTyping = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in isTyping = false }
         #endif
+    }
+
+    @ViewBuilder private var buttons: some View {
+        button("Start over", desk.again).disabled(desk.isPreparing).accessibilityHint("Lets it fall again from where it stood")
+        button("Put back", desk.stop).accessibilityHint("Turns gravity off, and everything is where it was")
+        button("Keep", desk.keep).disabled(!desk.canKeep).accessibilityHint("Turns gravity off and leaves everything where it is now")
     }
 
     private func button(_ title: String, _ action: @escaping () -> Void) -> some View { TrialButton(title: title, action: action) }

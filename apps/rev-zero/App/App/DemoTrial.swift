@@ -8,7 +8,7 @@ enum DemoTrial {
     static func run(_ view: String, in app: AppModel) async throws {
         if view == "trial-asked" { return try await ask(in: app) }
         // The arm stays as somebody leaves it, and the lid of the box falls shut.
-        let shown = ["trial-stopped": "keepsake-box", "trial-tendons": "elbow", "trial-still": "fluted-vase"][view] ?? "robot-arm"
+        let shown = ["trial-stopped": "keepsake-box", "trial-tendons": "elbow", "trial-still": "phone-stand"][view] ?? "robot-arm"
         guard let example = Example.with(id: shown) else { return }
         try await app.open(example)
         await app.document?.settled()
@@ -40,7 +40,7 @@ enum DemoTrial {
             try await reaches(.resting, desk)
             print("trial: \(canvas.bent) parts are bent") // lint: allow read by CI
         case "trial-still":
-            // It only stands there, and that is said.
+            // The phone stands in a hollow of its stand. It stays there, and that is said.
             desk.start()
             try await reaches(.resting, desk)
             print("trial: it says that nothing falls: \(desk.hint == .nothingFalls)") // lint: allow read by CI

@@ -35,7 +35,7 @@ What counts as going has two measures. A thing that is put on its stand by recko
 
 The angle or the force at which something goes is that of its last moment of rest, not of the moment in which it had gone far enough to be sure. A phone that slips half a millimetre at the start and then holds was first reported to go at 8°, and does so at 22°. What creeps before it slips is not at rest any more, so the number errs to the safe side, by about 2° in a lean to 45°. The load grows slowly for that: 15 seconds for a lean, 10 for a pull.
 
-Two things are said with each answer as long as they are so. What nobody said a material for slides and weighs like printed PLA. And a hollow part is touched as if a skin were drawn tight round it, until the solver gets its true shape in pieces (D331).
+Two things are said with each answer as long as they are so. What nobody said a material for slides and weighs like printed PLA. And a hollow part that could not be cut into pieces (D331) is touched as if a skin were drawn tight round it.
 
 ## D355: In the room it is the same trial, and the table is its floor
 

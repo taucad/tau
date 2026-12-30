@@ -1,16 +1,36 @@
 //! Air or water through a part: how fast it goes inside, and the pressure it costs.
 
 use super::plan::{self, Ask, Kind, Next, Refused};
+use super::stream::beside;
 use super::{Flow, Fluid, Setup, Side};
 use crate::{Grid, Mesh, Refusal, Stop, fill};
+use std::collections::BTreeSet;
 
 /// Where the channel of a part ends. It has to end flat at one side of the box round the part.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Opening {
     /// Any place in the middle of the opening, in metres.
     pub at: [f64; 3],
-    /// Cubic metres a second that are pushed in here. Without, it is open to the outside.
-    pub pushed: Option<f64>,
+    /// What is pushed in here. Without, it is open to the outside.
+    pub pushed: Option<Pushed>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Pushed {
+    /// Cubic metres a second.
+    Volume(f64),
+    /// Metres a second, the mean over the opening, and where it goes. What only runs along the opening does not come in.
+    Stream([f64; 3]),
+}
+
+impl Pushed {
+    /// Cubic metres a second, through an opening of so many square metres in this side of the box.
+    fn volume(self, area: f64, axis: usize, far: bool) -> f64 {
+        match self {
+            Self::Volume(volume) => volume,
+            Self::Stream(speed) => area * if far { -speed[axis] } else { speed[axis] },
+        }
+    }
 }
 
 pub struct Duct<'a> {
@@ -38,6 +58,15 @@ pub struct Ducted {
     /// Of each cube, x fastest: metres a second, and pascals over that of the outside. Solid ones have 0.
     pub speeds: Vec<[f32; 3]>,
     pub pressures: Vec<f32>,
+    /// Whether nothing flows through a cube, because it is the part or lies outside of the channel.
+    pub solid: Vec<bool>,
+}
+
+impl Ducted {
+    /// What the cubes round points on the walls say, see [`beside`].
+    pub fn at_walls(&self, points: &[[f64; 3]], of: &(dyn Fn(usize) -> f32 + Sync)) -> Vec<Option<f32>> {
+        beside(&self.grid, &|cube| self.solid[cube], points, of)
+    }
 }
 
 /// Straight pieces before and behind the part, in widths of the opening.
@@ -202,9 +231,7 @@ impl Duct<'_> {
         if ![density, viscosity, sound].iter().all(|x| x.is_finite() && *x > 0.0) {
             return Err(Refusal::Unusable("the fluid"));
         }
-        let pushed: f64 = self.openings.iter().filter_map(|o| o.pushed).sum();
-        let usable = self.openings.iter().filter_map(|o| o.pushed).all(|q| q.is_finite() && q > 0.0);
-        if !(usable && pushed > 0.0) || self.openings.iter().all(|o| o.pushed.is_some()) {
+        if self.openings.iter().all(|o| o.pushed.is_some()) || self.openings.iter().all(|o| o.pushed.is_none()) {
             return Err(Refusal::Unusable("the openings: one has to be pushed and one open"));
         }
         let (low, high) = self.bounds();
@@ -215,22 +242,44 @@ impl Duct<'_> {
 
         // A rough look first, to find how wide the openings are.
         let rough = self.lay(longest / 96.0, 1)?;
+        // With what is free of the cubes at its edge, which the wall cuts.
         let area = |ch: &Channel, m: usize| {
-            ch.mouths[m].2.iter().map(|c| 1.0 - f64::from(ch.fill[*c])).sum::<f64>() * ch.grid.side * ch.grid.side
+            let (axis, _, mouth) = &ch.mouths[m];
+            let size = ch.grid.cells.map(|n| n as usize);
+            let mut all: BTreeSet<usize> = BTreeSet::new();
+            for c in mouth {
+                let p = place(size, *c);
+                for step in 0..9 {
+                    let mut q = p;
+                    for (a, step) in [(axis + 1) % 3, (axis + 2) % 3].into_iter().zip([step % 3, step / 3]) {
+                        q[a] = (p[a] + step).saturating_sub(1).min(size[a] - 1);
+                    }
+                    all.insert(cell(size, q));
+                }
+            }
+            all.iter().map(|c| 1.0 - f64::from(ch.fill[*c]).min(1.0)).sum::<f64>() * ch.grid.side * ch.grid.side
         };
         let areas: Vec<f64> = (0..self.openings.len()).map(|m| area(&rough, m)).collect();
         let narrow = areas.iter().copied().fold(f64::INFINITY, f64::min);
         let width = (4.0 * narrow / std::f64::consts::PI).sqrt();
-        let speed = pushed / narrow;
+        let volume = |ch: &Channel, m: usize| {
+            let (axis, far, _) = ch.mouths[m];
+            self.openings[m].pushed.map(|pushed| pushed.volume(area(ch, m), axis, far))
+        };
+        let comes: Vec<f64> = (0..self.openings.len()).filter_map(|m| volume(&rough, m)).collect();
+        if !comes.iter().all(|q| q.is_finite() && *q > 0.0) {
+            return Err(Refusal::Unusable("a stream that does not go into the part"));
+        }
+        let speed = comes.iter().sum::<f64>() / narrow;
         let reynolds = speed * width / viscosity;
         let up = |x: f64| x.ceil() as u32;
-        let volume: f64 = (0..3)
+        let room: f64 = (0..3)
             .map(|a| {
-                let ends = rough.mouths.iter().map(|m| (m.0, m.1)).collect::<std::collections::BTreeSet<_>>();
+                let ends = rough.mouths.iter().map(|m| (m.0, m.1)).collect::<BTreeSet<_>>();
                 (high[a] - low[a]) / width + STRAIGHT * ends.iter().filter(|m| m.0 == a).count() as f64 + 0.25
             })
             .product();
-        let ask = Ask { reynolds: up(reynolds), mach: up(1000.0 * speed / sound), block: (self.cubes as f64 / volume) as u32 };
+        let ask = Ask { reynolds: up(reynolds), mach: up(1000.0 * speed / sound), block: (self.cubes as f64 / room) as u32 };
         let choice = plan::choose(ask).map_err(|why| match why {
             Refused::Squeezed => Refusal::TooFast,
             Refused::TooLarge => Refusal::TooLarge,
@@ -250,8 +299,8 @@ impl Duct<'_> {
         let quicker = mean / speed;
         let mut blows = [[0.0f32; 2]; 3];
         let mut comes = vec![0.0f32; cells];
-        for (o, (axis, far, mouth)) in self.openings.iter().zip(&channel.mouths) {
-            if let Some(q) = o.pushed {
+        for (m, (axis, far, mouth)) in channel.mouths.iter().enumerate() {
+            if let Some(q) = volume(&channel, m) {
                 let inwards = if *far { -1.0 } else { 1.0 };
                 let free = mouth.len() as f64 * side * side;
                 blows[*axis][usize::from(*far)] = 1.0;
@@ -341,6 +390,7 @@ impl Duct<'_> {
             steps: flow.steps,
             speeds: (0..cells).map(|c| seen(c).1.map(|x| x * faster)).collect(),
             pressures: (0..cells).map(|c| if solid(c) { 0.0 } else { (f64::from(seen(c).0) * pressing - outside) as f32 }).collect(),
+            solid: (0..cells).map(solid).collect(),
             grid: channel.grid,
         })
     }

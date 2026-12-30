@@ -253,3 +253,13 @@ fn a_trade_makes_no_water() {
     let (a, b, came, went) = (part(), part(), part(), part());
     assert!(trade([a, b], came, went) == -trade([b, a], went, came));
 }
+
+/// A picture has no more cubes across the part than it may, and no cube is left out.
+#[kani::proof]
+fn a_picture_is_never_finer_than_it_may_be() {
+    let (across, most): (u32, u32) = (kani::any(), kani::any());
+    kani::assume((1..=1024).contains(&across) && (1..=64).contains(&most));
+    let by = plan::thinned(across, most);
+    assert!(by >= 1 && across.div_ceil(by) <= most);
+    assert!(by == 1 || across.div_ceil(by - 1) > most, "and no coarser than it has to be");
+}

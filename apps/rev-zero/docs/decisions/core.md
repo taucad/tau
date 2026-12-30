@@ -153,3 +153,9 @@ It is proved for every input: everything a message has is shown exactly once, wo
 Who said something and which session goes on with work of the same title (`last_alike`, proved) are in the core too, with the words for it.
 
 Which answer rests on what came in before it (`heard_by`), and which message tells of a session from before that was written down (`told_at`), are there as well and proved for four messages, each more repeats the step.
+
+## D436: Which instructions the assistant works with, and what a small model gets, are decided in the core
+
+`protocol/pack.rs` says which content pack counts and which takes the place of another. The version in use only rises, a look for a newer one follows within the hour, also after the clock was set back, and a pause holds only on staging and ends by itself. Of several profiles for a model, the one with the longest beginning of its name counts (`longest_fit`, proved for four, each more repeats the step). Until now a clock that was set back stopped the app from looking for a newer pack.
+
+`cut_parts` in `protocol/context.rs` says what a request to a model on the device holds at each level. It is proved to be what was counted when the level was chosen.

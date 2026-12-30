@@ -64,6 +64,7 @@ mod modules;
 mod names;
 mod openrscad;
 mod outline;
+mod packs;
 mod parts;
 mod preview_picture;
 mod printing;

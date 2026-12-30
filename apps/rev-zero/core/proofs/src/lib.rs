@@ -131,6 +131,7 @@ mod merging;
 mod notice;
 mod offer;
 mod opens;
+mod pack;
 mod pages;
 mod partners;
 mod physics;

@@ -22,6 +22,7 @@ use std::sync::Arc;
 use crate::engine::{EngineError, ExportFormat, Finish};
 use crate::inspect::Measured;
 use crate::kernel::{Identity, Input, Kernel, KeyHasher, Part, Plan, Recipe, Region, Shape, ShapeKey, Stop};
+use crate::materials::MadeOf;
 use crate::matrix::Matrix;
 use crate::parts::DisplayMode;
 use crate::source::{self, Parameter};
@@ -50,15 +51,16 @@ impl Kernel for Fields {
 
     fn plan(&self, input: &Input<'_>, _stop: &Stop) -> Result<Plan, EngineError> {
         let (program, warnings) = program::compile(input)?;
+        let row = program.material;
         let solid = Solid::new(program)?;
         let part = Part {
             name: None,
             recipe: Arc::new(solid),
             transform: Matrix::IDENTITY,
-            color: None,
-            finish: Finish::PLAIN,
+            color: row.map(|row| row.look.shown()),
+            finish: Finish::of(row),
             mode: DisplayMode::Solid,
-            made_of: None,
+            made_of: row.map(MadeOf::from),
             span: None,
         };
         Ok(Plan { parts: vec![part], warnings, ..Plan::default() })

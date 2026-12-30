@@ -11,14 +11,14 @@ use rev_zero_replicad::Scripts;
 use rev_zero_solidgrad::{Session, Shape as Solid};
 use serde_json::Value;
 
-use crate::engine::{EngineError, ExportFormat, Finish};
+use crate::engine::{EngineError, ExportFormat};
 use crate::inspect::{CONTACT, Measured, MeasuredPart, Place, Surface};
 use crate::kernel::{
     Identity, Input, Kernel, KeyHasher, Part, Plan, Recipe, Region, Shape, ShapeKey, Stop, no_flat_pattern,
 };
 use crate::matrix::Matrix;
 use crate::parts::DisplayMode;
-use crate::replicad::{CHECKED, EXPORTED, Fineness, controls, finish, high, names, parameter, start, told};
+use crate::replicad::{CHECKED, EXPORTED, Fineness, Said, Stuff, controls, high, names, parameter, start, told, unknown_materials};
 use crate::source::Parameter;
 
 const IDENTITY: Identity = Identity { id: "solidgrad", version: "SolidGrad 0.11.0, 3d8de71" };
@@ -42,8 +42,7 @@ impl Default for SolidGrad {
 struct Made {
     solids: Vec<Arc<Solid>>,
     title: String,
-    color: Option<[f32; 4]>,
-    finish: Finish,
+    stuff: Stuff,
 }
 
 struct Model {
@@ -88,6 +87,18 @@ fn together(solids: &[Arc<Solid>], fineness: Fineness, stop: &Stop) -> Result<Me
     Ok(all)
 }
 
+/// What the script says about a part beside its shape.
+fn said(part: &Value) -> Said<'_> {
+    let number = |value: &Value| value.as_f64().unwrap_or(0.0);
+    let list = |name: &str, length: usize| part[name].as_array().filter(|list| list.len() == length);
+    Said {
+        color: list("color", 3).map(|color| [number(&color[0]), number(&color[1]), number(&color[2]), number(&part["opacity"])]),
+        finish: list("finish", 2).map(|given| [number(&given[0]), number(&given[1])]),
+        material: part["material"].as_str().unwrap_or_default(),
+        density: part["density"].as_f64().filter(|density| *density > 0.0),
+    }
+}
+
 impl SolidGrad {
     fn run(&self, input: &Input<'_>, stop: &Stop) -> Result<Model, EngineError> {
         let _turn = self.turn.lock().unwrap_or_else(PoisonError::into_inner);
@@ -95,22 +106,19 @@ impl SolidGrad {
         self.session.begin();
         let ((parts, echoes), mut warnings) =
             start(input, |program, values| self.scripts.run(program, values, &|| stop.check().is_err()))?;
-        let (said, echoes) = told(echoes);
-        warnings.extend(said);
+        let (warned, echoes) = told(echoes);
+        warnings.extend(warned);
         let lost = || EngineError::Internal { reason: "the parts of the model were lost".to_owned() };
         let parts: Vec<Value> = serde_json::from_str(&parts).map_err(|_| lost())?;
-        let number = |value: &Value| value.as_f64().unwrap_or(0.0) as f32;
+        warnings.extend(unknown_materials(parts.iter().map(said)));
         let read = |part: &Value| {
             let shape = &part["shape"];
             let names = shape.as_array().map_or(std::slice::from_ref(shape), Vec::as_slice);
             let solids = names.iter().map(|name| name.as_str().and_then(|name| self.session.shape(name)).ok_or_else(lost));
-            let color = part["color"].as_array().filter(|color| color.len() == 3);
-            let given = part["finish"].as_array().filter(|given| given.len() == 2);
             Ok(Made {
                 solids: solids.collect::<Result<_, EngineError>>()?,
                 title: part["name"].as_str().filter(|title| !title.is_empty()).unwrap_or("Part").to_owned(),
-                color: color.map(|color| [number(&color[0]), number(&color[1]), number(&color[2]), number(&part["opacity"])]),
-                finish: finish(given.map(|given| [0, 1].map(|at| f64::from(number(&given[at]))))),
+                stuff: Stuff::of(&said(part)),
             })
         };
         Ok(Model { parts: parts.iter().map(read).collect::<Result<_, EngineError>>()?, warnings, echoes })
@@ -167,10 +175,10 @@ impl Kernel for SolidGrad {
                     name: name.clone(),
                     transform: placed_at(&solid),
                     recipe: Arc::new(Waiting { key: hasher.key(), solid, fineness }),
-                    color: part.color,
-                    finish: part.finish,
+                    color: part.stuff.color,
+                    finish: part.stuff.finish.clone(),
                     mode: DisplayMode::Solid,
-                    made_of: None,
+                    made_of: part.stuff.made_of.clone(),
                     span: None,
                 }
             }));

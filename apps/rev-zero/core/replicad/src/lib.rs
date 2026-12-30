@@ -51,6 +51,10 @@ pub struct Part {
     pub finish: Option<[f64; 2]>,
     /// What the model calls it. Empty when it does not.
     pub title: String,
+    /// What it is made of, as the model names it. Empty when it does not.
+    pub material: String,
+    /// kg/m³, if the model gives one.
+    pub density: Option<f64>,
     /// The shape it is a copy of.
     pub whole: Piece,
     /// If it is a compound, each shape that the script put into it. Otherwise empty.

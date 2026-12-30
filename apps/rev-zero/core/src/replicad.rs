@@ -17,6 +17,7 @@ use crate::kernel::{
     Identity, Input, Kernel, KeyHasher, Part, Plan, Recipe, Region, Shape, ShapeKey, Stop, no_exact_surfaces,
     no_flat_pattern,
 };
+use crate::materials::{self, MadeOf};
 use crate::matrix::Matrix;
 use crate::parts::DisplayMode;
 use crate::reads::Files as _;
@@ -119,7 +120,7 @@ const MOST_PIECES: usize = 2_000;
 
 /// What to make triangles for. A compound is taken apart if any of its pieces is in the model again, so that eight springs
 /// in one part need the triangles of one.
-fn pieces(parts: Vec<replicad::Part>) -> Vec<(Vec<replicad::Piece>, Option<[f64; 4]>, Finish)> {
+fn pieces(parts: Vec<replicad::Part>) -> Vec<(Vec<replicad::Piece>, Stuff)> {
     let mut uses: HashMap<[u8; 16], usize> = HashMap::new();
     let mut total = 0;
     for piece in parts.iter().flat_map(|part| &part.pieces) {
@@ -130,18 +131,64 @@ fn pieces(parts: Vec<replicad::Part>) -> Vec<(Vec<replicad::Piece>, Option<[f64;
     parts
         .into_iter()
         .map(|part| {
+            let stuff = Stuff::of(&Said::from(&part));
             let pieces = if part.pieces.iter().any(repeats) { part.pieces } else { vec![part.whole] };
-            (pieces, part.color, finish(part.finish))
+            (pieces, stuff)
         })
         .collect()
 }
 
-pub(crate) fn finish(given: Option<[f64; 2]>) -> Finish {
-    given.map_or(Finish::PLAIN, |[metalness, roughness]| Finish {
-        metalness: metalness as f32,
-        roughness: roughness as f32,
-        texture: None,
-    })
+/// How a part looks and what it is made of.
+#[derive(Clone)]
+pub(crate) struct Stuff {
+    pub color: Option<[f32; 4]>,
+    pub finish: Finish,
+    pub made_of: Option<MadeOf>,
+}
+
+/// What a script says about a part beside its shape.
+pub(crate) struct Said<'a> {
+    pub color: Option<[f64; 4]>,
+    pub finish: Option<[f64; 2]>,
+    /// Empty when it names none.
+    pub material: &'a str,
+    /// kg/m³.
+    pub density: Option<f64>,
+}
+
+impl<'a> From<&'a replicad::Part> for Said<'a> {
+    fn from(part: &'a replicad::Part) -> Self {
+        Self { color: part.color, finish: part.finish, material: &part.material, density: part.density }
+    }
+}
+
+impl Stuff {
+    /// A part that says what it is made of and gives no colour looks like that material.
+    pub fn of(part: &Said<'_>) -> Self {
+        let row = materials::material(part.material);
+        let bare = row.filter(|_| part.color.is_none());
+        let name = Some(part.material).filter(|name| !name.is_empty());
+        Self {
+            color: part.color.map(|color| color.map(|channel| channel as f32)).or(bare.map(|row| row.look.shown())),
+            finish: part.finish.map_or_else(
+                || Finish::of(bare),
+                |[metalness, roughness]| Finish { metalness: metalness as f32, roughness: roughness as f32, texture: None },
+            ),
+            made_of: MadeOf::new(row, name, part.density),
+        }
+    }
+}
+
+/// A name that the table does not have, unless the part gives a density itself.
+pub(crate) fn unknown_materials<'a>(parts: impl Iterator<Item = Said<'a>>) -> Vec<String> {
+    let mut names: Vec<_> = parts
+        .filter(|part| !part.material.is_empty() && part.density.is_none() && materials::material(part.material).is_none())
+        .map(|part| part.material)
+        .collect();
+    names.sort_unstable();
+    names.dedup();
+    let about = |name| format!("There is no material \"{name}\". workshop/materials.ts has their names");
+    names.into_iter().map(about).collect()
 }
 
 /// What a script says with `console.warn` is for whoever wrote it, and the rest it writes is not.
@@ -214,10 +261,11 @@ impl Kernel for Replicad {
         let (mut model, mut warnings) = self.run(input, stop)?;
         let (said, echoes) = told(std::mem::take(&mut model.echoes));
         warnings.extend(said);
+        warnings.extend(unknown_materials(model.parts.iter().map(Said::from)));
         let fineness = self.fineness(&model)?;
         let names = names(model.parts.iter().map(|part| title(part, "Part")).collect());
         let mut parts = Vec::new();
-        for ((pieces, color, finish), name) in pieces(model.parts).into_iter().zip(names) {
+        for ((pieces, Stuff { color, finish, made_of }), name) in pieces(model.parts).into_iter().zip(names) {
             parts.extend(pieces.into_iter().map(|piece| {
                 let mut hasher = KeyHasher::new(IDENTITY);
                 hasher.write(&piece.name);
@@ -231,10 +279,10 @@ impl Kernel for Replicad {
                         fineness,
                         engine: Arc::clone(&self.engine),
                     }),
-                    color: color.map(|color| color.map(|channel| channel as f32)),
+                    color,
                     finish,
                     mode: DisplayMode::Solid,
-                    made_of: None,
+                    made_of: made_of.clone(),
                     span: None,
                 }
             }));

@@ -173,7 +173,7 @@ extension AppModel {
     func isNewest(_ shown: CloudArtifact, of report: WrittenReport, in project: Project) async -> Bool? {
         guard shown.title == report.title else { return false }
         // A version is taken a few seconds after a change, and this may be asked at once.
-        await session(of: project.id)?.document.keeper.record()
+        await session(of: project.id)?.document?.keeper.record()
         return await store.hasSame(report.path, in: project.id, as: shown.commit)
     }
 

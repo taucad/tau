@@ -71,6 +71,7 @@ pub mod scene_view;
 mod sealing;
 mod shared;
 mod signing;
+pub mod shaping;
 pub mod solids;
 mod source;
 mod spoken;

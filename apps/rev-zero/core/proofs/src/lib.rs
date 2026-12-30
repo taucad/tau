@@ -138,6 +138,14 @@ mod visit;
 mod weight;
 mod wire;
 
+// How a part is best made.
+#[path = "../../analysis/src/lighter_rules.rs"]
+mod lighter;
+mod lighter_proofs;
+#[path = "../../analysis/src/printed_rules.rs"]
+mod printed;
+mod printed_proofs;
+
 fn any_below(limit: usize) -> usize {
     let value = kani::any();
     kani::assume(value < limit);

@@ -46,3 +46,10 @@ The second line compares the Rust code. Its `--write` makes the problems of the 
 - **The average over a cube** is taken by Simpson's rule. `mean1_exact` proves that rule for each power up to the third against the known value `1 / (n + 1)`, and strain energy has second powers. That the known value is the integral is not proved here, because Lean's own library has no integrals.
 - **Flow** is proved for exact numbers and for the aim of a collision only. A whole flow has no bound of this kind.
 - **No result may say "safe".**
+
+## Lighter shapes and fits
+
+What the decisions on [lighter and better shapes](../../docs/decisions/shaping.md) rest on. The check of an answer does not use it.
+
+- `Lighter.no_shape`, `least`: no shape of the same weight on the same grid gives way less than a number that any answer at all provides. It holds for loads that stay the same whatever is taken away, so not for a part's own weight. The code works that number out in ordinary double precision. It is not rounded safely yet, and nothing compares it with Lean.
+- `Fits.between`, `always`: if every size is within its limits, the gap between parts is between its two worst cases. How often parts fit is not proved: it takes sizes to be off by chance, each on its own.

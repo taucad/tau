@@ -155,6 +155,20 @@ jobs:
       - name: Build what the lists describe
         working-directory: apps/rev-zero/core
         run: cargo run --release --example features -- --check ../content/features/*.json
+      # The least material that still carries a load, against a published beam and against every shape of a tiny part.
+      - name: Compare lighter shapes with known answers
+        working-directory: apps/rev-zero/core
+        run: cargo run --locked --release -p rev-zero-analysis --example lighter
+      # A block becomes a model of bars. The surface that the app draws has to carry the load as well as it was sized to.
+      - name: Check a lighter part as a finished model
+        working-directory: apps/rev-zero/core
+        run: cargo run --release --example shaping
+      # Warping, falling over, floating and fitting, against formulas.
+      - name: Compare printing, balance and fits with known answers
+        working-directory: apps/rev-zero/core
+        run: |
+          cargo run --locked --release -p rev-zero-analysis --example printed
+          cargo run --locked --release -p rev-zero-analysis --example balance
       # The check of an answer counts as its proof counts, and keeps the truth between its bounds when an answer is spoiled.
       - name: Compare the check of an analysis with its proof
         working-directory: apps/rev-zero/core

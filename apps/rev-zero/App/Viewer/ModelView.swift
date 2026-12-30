@@ -181,7 +181,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
     }
     /// What an analysis found, when it is on the model.
     weak var check: CheckDesk?
-    private var paint: FieldPaint?
+    private(set) var paint: FieldPaint?
     private var bending: Float = 0
     /// The cut through a result, and the side it is seen from.
     private var cut: SIMD4<Float>?

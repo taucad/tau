@@ -36,7 +36,7 @@ final class UsageReader {
 extension AppModel {
     /// A project's agents, whether it is open or not.
     fileprivate func members(of project: UUID) async -> [TeamRecord.Member] {
-        if let team = session(of: project)?.team, team.project == project { return team.members.map(\.record) }
+        if let team = session(of: project)?.team, team.project == project { return team.members.map { $0.record(in: nil) } }
         return await store.team(of: project)?.members ?? []
     }
 }

@@ -563,7 +563,7 @@ enum Demo {
                 }
             default: _ = await app.go(to: Destination(rawValue: view) ?? .model)
             }
-            Ruler.report()
+            await Ruler.report()
             print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
         } catch {
             print("demo failed: \(error)") // lint: allow read by CI

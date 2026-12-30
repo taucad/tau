@@ -34,6 +34,10 @@ extension Image {
     init(uiImage: NSImage) { self.init(nsImage: uiImage) }
 }
 
+extension ImageRenderer {
+    var uiImage: NSImage? { nsImage }
+}
+
 /// A Mac's window has one kind of title.
 enum BarTitle { case automatic, inline, large }
 /// A Mac has one keyboard.

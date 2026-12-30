@@ -17,9 +17,10 @@ struct MacProject: View {
             if let renderer = app.renderer {
                 ModelView(
                     document: document, renderer: renderer, lines: app.showsLines, grid: app.showsGrid, viewpoint: viewpoint,
-                    onSight: { [document] in document.isInSight = true }, bottomInset: ModelView.restInset
+                    onSight: { [document] in document.isInSight = true }, bottomInset: ModelView.restInset + (document.check.isShown ? CheckRow.height : 0)
                 )
                 .overlay { TrialForce(desk: document.trial).allowsHitTesting(false) }
+                .overlay { CheckMark(desk: document.check).allowsHitTesting(false) }
                 // Not under the inspector, or the model would not stand in the middle of what is seen.
                 .ignoresSafeArea(edges: .vertical)
                 .onDisappear { document.isInSight = false }
@@ -32,6 +33,7 @@ struct MacProject: View {
             VStack(spacing: 0) {
                 WholeModelButton(document: document)
                 if let question = document.keeper.question { OtherVersionCard(document: document, question: question).id(question.version) }
+                if offersCheck { CheckRow(check: document.check, trial: canTry ? document.trial : nil) }
                 if offersTrial { TrialBar(desk: document.trial) }
                 AgentBar()
             }
@@ -67,7 +69,14 @@ struct MacProject: View {
     }
 
     /// Over the bar there is one thing at a time, and the way back to the whole model and a question come first.
-    private var offersTrial: Bool {
+    private var offersTrial: Bool { canTry && !offersCheck }
+
+    /// The same for what an analysis finds. With both there is one row for the two (`CheckRow`).
+    private var offersCheck: Bool {
+        CheckDesk.makeSource != nil && document.hasModel && document.keeper.question == nil && (document.isolated.isEmpty || document.check.isShown)
+    }
+
+    private var canTry: Bool {
         document.hasModel && document.isolated.isEmpty && document.keeper.question == nil
             && (document.trial.isOn || !document.isFixed)
     }

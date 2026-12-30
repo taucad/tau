@@ -1,163 +1,7 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-30T02:17:56.248Z",
+  "updatedAt": "2026-12-30T02:51:55.549Z",
   "ingested": [
-    {
-      "run": 49697722735,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3763",
-      "sha": "a75b326a5461995eacbd19a28bab5eeec99de7e9",
-      "at": "2026-12-16T02:19:35Z",
-      "conclusion": "success",
-      "artifacts": 36,
-      "counted": 39689,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 49697857784,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "71adde8ee6e32d85a991b16a389de0f19acea660",
-      "at": "2026-12-16T02:38:58Z",
-      "conclusion": "failure",
-      "artifacts": 26,
-      "counted": 3441,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 49698782023,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3764",
-      "sha": "ccbcf06a2f9f9c7d7405524f6cf2f66fe7102e55",
-      "at": "2026-12-16T02:26:16Z",
-      "conclusion": "success",
-      "artifacts": 22,
-      "counted": 26174,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 49700358469,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3767",
-      "sha": "be997f0aa85f613d61cc7dfeb7e5e15946974d28",
-      "at": "2026-12-16T02:36:46Z",
-      "conclusion": "success",
-      "artifacts": 37,
-      "counted": 32377,
-      "replayed": 14852,
-      "rejected": 0
-    },
-    {
-      "run": 49700567807,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "a75b326a5461995eacbd19a28bab5eeec99de7e9",
-      "at": "2026-12-16T02:26:22Z",
-      "conclusion": "cancelled",
-      "artifacts": 0,
-      "counted": 0,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 49700567905,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "a75b326a5461995eacbd19a28bab5eeec99de7e9",
-      "at": "2026-12-16T02:26:05Z",
-      "conclusion": "success",
-      "artifacts": 1,
-      "counted": 1,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 49701137124,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3768",
-      "sha": "3d5bf2cfb45cb01224662862d6f8b95910872e9e",
-      "at": "2026-12-16T02:27:59Z",
-      "conclusion": "cancelled",
-      "artifacts": 4,
-      "counted": 2801,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 49701254233,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3765",
-      "sha": "0cdb0d3c4e41f0b8ccd6f4cb150ce9606322e1fa",
-      "at": "2026-12-16T02:37:48Z",
-      "conclusion": "cancelled",
-      "artifacts": 27,
-      "counted": 39684,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 49701514817,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "ccbcf06a2f9f9c7d7405524f6cf2f66fe7102e55",
-      "at": "2026-12-16T02:36:52Z",
-      "conclusion": "cancelled",
-      "artifacts": 0,
-      "counted": 0,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 49701514996,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "ccbcf06a2f9f9c7d7405524f6cf2f66fe7102e55",
-      "at": "2026-12-16T02:32:17Z",
-      "conclusion": "success",
-      "artifacts": 1,
-      "counted": 1,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 49701969656,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3766",
-      "sha": "c8158c2f98bc5d188d7266c50903f987f2f7a54e",
-      "at": "2026-12-16T02:37:46Z",
-      "conclusion": "cancelled",
-      "artifacts": 11,
-      "counted": 23829,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 49702586876,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3771",
-      "sha": "e6ca81632671d8c4a5f138ad19c540a51819a2e9",
-      "at": "2026-12-16T02:37:52Z",
-      "conclusion": "cancelled",
-      "artifacts": 4,
-      "counted": 2330,
-      "replayed": 0,
-      "rejected": 0
-    },
     {
       "run": 49703051706,
       "attempt": 1,
@@ -17310,6 +17154,19 @@
       "counted": 1895,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 52664005386,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-4351",
+      "sha": "0a3d3489f47b50265ca515a2eee159ff938f1042",
+      "at": "2026-12-30T02:51:37Z",
+      "conclusion": "success",
+      "artifacts": 2,
+      "counted": 1896,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -18993,25 +18850,25 @@
       }
     },
     "scripts:test": {
-      "executions": 1343,
-      "tests": 2269147,
+      "executions": 1344,
+      "tests": 2270984,
       "failures": 5,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-30T02:13:35Z",
+      "lastSeen": "2026-12-30T02:51:37Z",
       "targets": {
-        "test linux-x64": 1297
+        "test linux-x64": 1298
       }
     },
     "scripts:test:e2e": {
-      "executions": 1418,
-      "tests": 82995,
+      "executions": 1419,
+      "tests": 83054,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-30T02:13:35Z",
+      "lastSeen": "2026-12-30T02:51:37Z",
       "targets": {
-        "test:e2e linux-x64": 1373
+        "test:e2e linux-x64": 1374
       }
     },
     "settings-ui:test": {
@@ -26796,19 +26653,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 49697857784,
-          "attempt": 1,
-          "at": "2026-12-16T02:38:58Z",
-          "hash": "15991461847575502421",
-          "variant": "linux-x64",
-          "sha": "71adde8ee6e32d85a991b16a389de0f19acea660",
-          "lineage": "push:main",
-          "execution": 71,
-          "variantExecution": 71,
-          "error": "TimeoutError: locator.waitFor: Timeout 120000ms exceeded.",
-          "shadow": true
-        },
-        {
           "run": 49703051706,
           "attempt": 1,
           "at": "2026-12-16T03:05:58Z",
@@ -29836,19 +29680,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 49697857784,
-          "attempt": 1,
-          "at": "2026-12-16T02:38:58Z",
-          "hash": "15991461847575502421",
-          "variant": "linux-x64",
-          "sha": "71adde8ee6e32d85a991b16a389de0f19acea660",
-          "lineage": "push:main",
-          "execution": 71,
-          "variantExecution": 71,
-          "error": "TimeoutError: locator.textContent: Timeout 60000ms exceeded.",
-          "shadow": true
-        },
-        {
           "run": 49703051706,
           "attempt": 1,
           "at": "2026-12-16T03:05:58Z",
@@ -32875,19 +32706,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 49697857784,
-          "attempt": 1,
-          "at": "2026-12-16T02:38:58Z",
-          "hash": "15991461847575502421",
-          "variant": "linux-x64",
-          "sha": "71adde8ee6e32d85a991b16a389de0f19acea660",
-          "lineage": "push:main",
-          "execution": 71,
-          "variantExecution": 71,
-          "error": "TimeoutError: locator.waitFor: Timeout 120000ms exceeded.",
-          "shadow": true
-        },
         {
           "run": 49703051706,
           "attempt": 1,
@@ -51358,31 +51176,31 @@
       "targetKey": "test",
       "file": "src/flake-regression-workflow.test.ts",
       "firstSeen": "2026-11-25T23:53:17Z",
-      "lastSeen": "2026-12-30T02:13:35Z",
+      "lastSeen": "2026-12-30T02:51:37Z",
       "lastFailure": "2026-11-26T08:08:04Z",
-      "executions": 1303,
+      "executions": 1304,
       "failures": 5,
       "retriedPasses": 0,
-      "passStreak": 1298,
+      "passStreak": 1299,
       "variants": {
         "linux-x64": {
-          "executions": 1303,
+          "executions": 1304,
           "failures": 5,
           "events": 0,
-          "lastSeen": "2026-12-30T02:13:35Z"
+          "lastSeen": "2026-12-30T02:51:37Z"
         }
       },
       "events": [],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 10556616900403937094",
         "linux-x64 12706880716422753710",
         "linux-x64 14175654470634917473",
         "linux-x64 3525049060321111514",
         "linux-x64 8519705552035155395",
         "linux-x64 12206632957572387966",
         "linux-x64 5296208723845625057",
-        "linux-x64 12368066837935657843"
+        "linux-x64 12368066837935657843",
+        "linux-x64 11687276877339080622"
       ],
       "failureShas": [
         "fed01aadc523f2b1064a8638e1ed6403623eee65",
@@ -111985,19 +111803,6 @@
       ],
       "openFailures": [
         {
-          "run": 49697857784,
-          "attempt": 1,
-          "at": "2026-12-16T02:38:58Z",
-          "hash": "6340638240912505901",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "71adde8ee6e32d85a991b16a389de0f19acea660",
-          "lineage": "push:main",
-          "execution": 681,
-          "variantExecution": 680,
-          "error": "AssertionError: expected [ 'tau-versions-v3' ] to deeply equal []",
-          "shadow": true
-        },
-        {
           "run": 49703051706,
           "attempt": 1,
           "at": "2026-12-16T03:05:58Z",
@@ -151898,7 +151703,6 @@
     }
   },
   "shadowTimedRuns": [
-    51677156192,
     51677278605,
     51678467953,
     51679629964,
@@ -152297,7 +152101,8 @@
     52652614305,
     52654826179,
     52658230720,
-    52658763101
+    52658763101,
+    52664005386
   ],
   "quarantineTracks": {
     "apps/cli-e2e/quarantine.json [\"src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns\",null,null,null] #346 2026-12-25": {

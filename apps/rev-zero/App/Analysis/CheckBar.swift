@@ -1,31 +1,24 @@
 import RevZeroCore
 import SwiftUI
 
-/// The row over the bar that asks for a check, and what there is to do with its result. While nothing goes on, "Try it"
-/// stands beside it. While one of the two is on, it has the row to itself.
+/// The row over the bar while a check is on: what there is to do with its result. A check begins in the menu under the
+/// project's name, so nothing of it stands over the model before (D373).
 struct CheckRow: View {
-    let check: CheckDesk
-    /// The model with gravity on, where that is offered.
-    let trial: TrialDesk?
-    @Environment(AppModel.self) private var app
-
+    /// In that menu.
+    static func title(for desk: CheckDesk) -> String { desk.isOutdated ? "Check again" : "Check it" }
+    static let symbol = "gauge.with.needle"
     /// What the scale and the row cover of the model.
     static let height: CGFloat = 150
 
+    let check: CheckDesk
+    @Environment(AppModel.self) private var app
+
     var body: some View {
-        HStack(spacing: 8) {
-            if let trial, !check.isOn { TrialBar(desk: trial) }
-            if trial?.isOn != true { CheckBar(desk: check) }
-        }
-        .padding(.horizontal, Theme.pad)
-        .onChange(of: check.problem) {
-            guard let problem = check.problem else { return }
-            app.problem = problem
-            check.problem = nil
-        }
-        .sheet(isPresented: Binding(get: { check.showsFindings }, set: { check.showsFindings = $0 })) {
-            CheckFindings(desk: check).environment(app).preferredColorScheme(app.appearance.scheme)
-        }
+        CheckBar(desk: check)
+            .padding(.horizontal, Theme.pad)
+            .sheet(isPresented: Binding(get: { check.showsFindings }, set: { check.showsFindings = $0 })) {
+                CheckFindings(desk: check).environment(app).preferredColorScheme(app.appearance.scheme)
+            }
     }
 }
 
@@ -46,9 +39,7 @@ struct CheckBar: View {
                 }
                 HStack(spacing: 0) {
                     switch desk.stage {
-                    case .off:
-                        CheckButton(title: desk.isOutdated ? "Check again" : "Check it", action: desk.ask)
-                            .accessibilityHint("Works out how the model does under load, heat or flow")
+                    case .off: EmptyView()
                     case .working:
                         HStack(spacing: 8) {
                             ProgressView().controlSize(.small)

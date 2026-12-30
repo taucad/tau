@@ -96,6 +96,8 @@ nonisolated struct Example: Identifiable, Hashable, Sendable {
             Example("tuning-fork", "Tuning fork", "tuningfork", "Which tone it gives when it is struck", is: "a tuning fork of aluminium", entry: "tuning-fork.usda"),
             Example("side-table", "Side table", "table.furniture", "At what weight its thin column gives way", is: "a side table on one thin column", entry: "side-table.usda"),
             Example("pan-flute", "Pan flute", "music.note", "The chord that its four pipes give", is: "a small pan flute", entry: "pan-flute.usda"),
+            Example("nest-box", "Nest box", "bird", "How hard a storm pushes on it", is: "a birdhouse", entry: "main.scad"),
+            Example("oil-block", "Oil block", "arrow.triangle.branch", "What pressure it takes to share oil between two hoses", is: "a splitter for hydraulic hoses", entry: "main.scad"),
         ]),
         Group(name: "Moving parts", detail: "Take hold of a part and move it.", examples: [
             Example("robot-arm", "Robot arm", "gearshape.arrow.triangle.2.circlepath", "Four joints and a gripper", is: "a robotic arm with a gripper", entry: "robot-arm.usda"),

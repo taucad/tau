@@ -235,10 +235,10 @@ jobs:
       - name: Write checks into USD and back
         working-directory: apps/rev-zero/core
         run: cargo run --release --example checks -- ../content/examples/kitchen-scale kitchen-scale.usda
-      # Air and water: pipes, posts, a box in the wind, warm air, a breaking dam and propellers, against formulas and published measurements.
+      # Air and water: pipes, posts, a box in the wind, warm air, a breaking dam and propellers, against formulas and published measurements. Then whole studies of flow.
       - name: Compare flows with known answers
         working-directory: apps/rev-zero/core
-        run: cargo run --locked --release -p rev-zero-analysis --example flow
+        run: cargo run --locked --release -p rev-zero-analysis --example flow && cargo run --locked --release --example flow_studies
       # The core is for every system. Without Replicad, whose script engine is another one on each.
       - name: Check the core for a Mac, Android and Windows
         working-directory: apps/rev-zero/core

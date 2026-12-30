@@ -189,7 +189,8 @@ fn main() -> Result<ExitCode, Error> {
                 is_fine &= met.is_none_or(|met| met == StudyMet::Yes);
                 let percent = |v: Option<f64>| v.map_or("unknown".into(), |v| format!("{:.2}%", 100.0 * v));
                 let (solver, grid) = (percent(finding.off.solver), percent(finding.off.grid));
-                println!("  {:<10} {:>9.2} {:<3} sums {solver}, grid {grid} {}", finding.name, finding.value, study_unit_sign(finding.unit), met.map_or(String::new(), |met| format!("{met:?}")));
+                let range = finding.range.map_or(String::new(), |range| format!("from {:.2} to {:.2}, ", range.lowest, range.highest));
+                println!("  {:<10} {:>9.2} {:<3} {range}sums {solver}, grid {grid} {}", finding.name, finding.value, study_unit_sign(finding.unit), met.map_or(String::new(), |met| format!("{met:?}")));
             }
             for known in known().iter().filter(|known| known.example == name && path == format!("studies/{}.json", known.study)) {
                 let is_it = |finding: &&StudyFinding| finding.name == known.what && finding.mix.as_deref() == known.mix;

@@ -334,7 +334,7 @@ pub(crate) const KINDS: &[KindRow] = &[
         &["hottest", "coldest", "gives_off", "frozen"],
         "how hot it gets, in the end or after “seconds”",
     )),
-    kind(
+    ready(kind(
         StudyKind::Flow,
         "flow",
         false,
@@ -342,7 +342,7 @@ pub(crate) const KINDS: &[KindRow] = &[
         &[StudyCause::Stream],
         &["drag", "lift", "pressure_loss", "fastest"],
         "air or water that flows through or round it",
-    ),
+    )),
     ready(kind(
         StudyKind::Seepage,
         "seepage",

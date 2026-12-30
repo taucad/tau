@@ -7,6 +7,7 @@
 
 mod desk;
 mod equation;
+mod flow;
 mod heat;
 mod solid;
 mod strength;
@@ -27,6 +28,7 @@ mod words;
 use std::fmt;
 
 pub use desk::*;
+pub use flow::StudyFlow;
 pub use heat::*;
 pub use strength::*;
 pub use json::{study_from_json, study_schema, study_to_json};

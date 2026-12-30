@@ -11,9 +11,7 @@
 use std::collections::HashSet;
 
 use crate::asking::is_accent;
-use crate::protocol::{
-    FinishedForm, PassedKind, PassedPlace, Told, WorkTold, finished_form, link_end, passed_place, session_meant, stands_alone, stands_over, work_told,
-};
+use crate::protocol::{Doing, FinishedForm, PassedKind, PassedPlace, Told, WorkTold, finished_form, link_end, passed_place, says_threads, session_meant, stands_alone, stands_over, work_told};
 
 /// Something that passed between two sessions, as it was written down.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
@@ -177,11 +175,42 @@ pub struct StepFact {
     pub has_failed: bool,
 }
 
-/// What the project calls the agents that work beside the assistant, one of them and several.
+/// What the project calls the agents that work beside the assistant, one of them and several, and both as a title. No
+/// screen writes any of these by itself.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct TeamWords {
     pub one: String,
     pub many: String,
+    pub title: String,
+    pub titles: String,
+}
+
+/// Threads or sessions, as `says_threads` has it.
+#[uniffi::export]
+pub fn team_words(chosen_threads: Option<bool>, has_threads: bool) -> TeamWords {
+    let [one, many, title, titles] = if says_threads(chosen_threads, has_threads) {
+        ["thread", "threads", "Thread", "Threads"]
+    } else {
+        ["session", "sessions", "Session", "Sessions"]
+    };
+    TeamWords { one: one.into(), many: many.into(), title: title.into(), titles: titles.into() }
+}
+
+/// “2 threads”.
+#[uniffi::export]
+pub fn team_count(words: TeamWords, number: u32) -> String {
+    format!("{number} {}", if number == 1 { words.one } else { words.many })
+}
+
+/// What a project is doing, in words. `told` is what the assistant says that it does. `None` while there is nothing to show.
+#[uniffi::export]
+pub fn doing_words(doing: Doing, words: TeamWords, told: String) -> Option<String> {
+    match doing {
+        Doing::Nothing => None,
+        Doing::OthersWork => Some(format!("Its {} are at work", words.many)),
+        Doing::GetsReady => Some("Getting the model ready".into()),
+        Doing::AsTold => Some(told),
+    }
 }
 
 /// What was done, as the app itself can say it. Never empty. Without a team, `called` is `None`.

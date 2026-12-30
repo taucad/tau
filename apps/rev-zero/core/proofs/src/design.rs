@@ -70,6 +70,34 @@ fn a_larger_foot_still_sticks() {
     assert!(sticks_to_bed(foot, foot));
 }
 
+/// What looks up, stands upright or has no size never needs anything below it. A flat ceiling of any size always does.
+#[kani::proof]
+fn only_what_faces_down_needs_holding() {
+    let (up, long) = (any_length(), any_length());
+    assert!(!needs_holding(up, long) || long >= 1e-12);
+    assert!(!needs_holding(up, long));
+    assert!(!needs_holding(-up, 0.0));
+    assert!(long < 1e-12 || needs_holding(-long, long));
+}
+
+/// What nothing holds is no bridge, and neither is a ledge, whose edges all face one way.
+#[kani::proof]
+fn a_ledge_is_no_bridge() {
+    let (held, lean, outward) = (any_length(), any_length(), any_length());
+    assert!(!is_bridge(0.0, lean, outward));
+    assert!(!is_bridge(held, held, outward));
+    assert!(!is_bridge(held, lean, 0.0));
+}
+
+/// The lowest point of a body lies on the bed, and so does all that is lower than something that does.
+#[kani::proof]
+fn a_body_lies_on_its_lowest_point() {
+    let (height, lower, lowest) = (any_length(), any_length(), any_length());
+    assert!(lies_on_bed(lowest, lowest));
+    kani::assume(lower <= height);
+    assert!(!lies_on_bed(height, lowest) || lies_on_bed(lower, lowest));
+}
+
 /// Nothing is cut from behind or through the part, and turning a face towards the cutter never takes it out of reach.
 #[kani::proof]
 fn a_cutter_comes_from_the_front_and_a_free_way() {

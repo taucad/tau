@@ -1,4 +1,7 @@
 //! Puts a streamed reply back together, whichever form it comes in. The app hands over the lines as they arrive.
+//!
+//! Nothing here decides: `protocol/wire.rs` says what the stream means, which call a piece belongs to, what is a thought
+//! and what goes back. This reads each supplier's names for it and joins the text.
 
 use std::sync::{Mutex, PoisonError};
 
@@ -53,11 +56,11 @@ pub fn gateway_reason(answer: String) -> Option<String> {
 /// The same in words for the person.
 #[uniffi::export]
 pub fn gateway_words(status: u16, reason: Option<String>) -> String {
-    match (status, reason) {
-        (402, _) => "Not enough Tau credit.".into(),
-        (_, Some(reason)) => reason,
-        (429, None) => "Too many requests just now. Wait a moment and try again.".into(),
-        (_, None) => format!("Tau answered with an error ({status}). Try again."),
+    match gateway_told(status, reason.is_some()) {
+        GatewayTold::NoCredit => "Not enough Tau credit.".into(),
+        GatewayTold::Reason => reason.unwrap_or_default(),
+        GatewayTold::TooMany => "Too many requests just now. Wait a moment and try again.".into(),
+        GatewayTold::Number => format!("Tau answered with an error ({status}). Try again."),
     }
 }
 
@@ -160,12 +163,13 @@ fn stopped(error: &Value) -> ReplyFault {
     ReplyFault::Stopped { reason: error["message"].as_str().map(str::to_owned) }
 }
 
-/// The input of a call as it was written. Nothing written means nothing asked for.
+/// The input of a call, where it can run.
 fn input(written: &str) -> Option<String> {
-    if written.is_empty() {
-        return Some("{}".into());
+    match given_input(!written.is_empty(), serde_json::from_str::<Value>(written).is_ok()) {
+        GivenInput::Empty => Some("{}".into()),
+        GivenInput::AsWritten => Some(written.to_owned()),
+        GivenInput::Broken => None,
     }
-    serde_json::from_str::<Value>(written).is_ok().then(|| written.to_owned())
 }
 
 fn reason(stopped: Stopped) -> String {
@@ -294,29 +298,28 @@ impl Reading {
 
     /// Only the fields the gateway accepts back.
     fn keep(&mut self, mut item: Value) {
-        match kind(&item) {
-            "reasoning" => {
-                if let Value::Object(members) = &mut item {
-                    members.retain(|name, value| {
-                        matches!(name.as_str(), "type" | "id" | "summary" | "encrypted_content") && !value.is_null()
-                    });
-                }
-                self.content.push(item);
-            }
-            "function_call" => {
+        let item_kind = match kind(&item) {
+            "reasoning" => ItemKind::Reasoning,
+            "function_call" => ItemKind::Call,
+            "message" => ItemKind::Message,
+            _ => ItemKind::Unknown,
+        };
+        let parts = item["content"].as_array().map_or(&[][..], Vec::as_slice);
+        self.declined |= item_kind == ItemKind::Message && parts.iter().any(|part| kind(part) == "refusal");
+        let words: String = parts.iter().map(|part| part.get("text").map_or("", text)).collect();
+        let Some(kept) = item_keeps(item_kind, !words.is_empty()) else { return };
+        if let Value::Object(members) = &mut item {
+            members.retain(|name, value| kept.contains(&name.as_str()) && !value.is_null());
+        }
+        match item_kind {
+            ItemKind::Reasoning => self.content.push(item),
+            ItemKind::Call => {
                 let (id, name, arguments) = (text(&item["call_id"]), text(&item["name"]), text(&item["arguments"]));
                 self.calls.push(CalledTool { id: id.to_owned(), name: name.to_owned(), input: input(arguments) });
                 self.content.push(call(id, name, arguments, None));
             }
-            "message" => {
-                let parts = item["content"].as_array().map_or(&[][..], Vec::as_slice);
-                self.declined |= parts.iter().any(|part| kind(part) == "refusal");
-                let words: String = parts.iter().map(|part| part.get("text").map_or("", text)).collect();
-                if !words.is_empty() {
-                    self.content.push(said(&words));
-                }
-            }
-            _ => {}
+            ItemKind::Message => self.content.push(said(&words)),
+            ItemKind::Unknown => {}
         }
     }
 
@@ -327,12 +330,12 @@ impl Reading {
             return Err(stopped(&event["error"]));
         }
         let choice = &event["choices"][0];
-        match choice["finish_reason"].as_str() {
-            None => {}
-            Some("length") => self.ended = Some(Ended::CutOff),
-            Some("content_filter") => self.ended = Some(Ended::Filtered),
-            Some(_) => self.ended = Some(Ended::Done),
-        }
+        let told = choice["finish_reason"].as_str().map(|reason| match reason {
+            "length" => Ended::CutOff,
+            "content_filter" => Ended::Filtered,
+            _ => Ended::Done,
+        });
+        self.ended = ended_so_far(self.ended, told);
         let delta = &choice["delta"];
         self.reasoning += delta["reasoning_content"].as_str().unwrap_or_else(|| text(&delta["reasoning"]));
         for piece in delta["tool_calls"].as_array().into_iter().flatten() {

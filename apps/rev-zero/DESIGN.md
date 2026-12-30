@@ -159,6 +159,8 @@ The reasons are rules that hold everywhere, and each is proved for every surface
 | A detail differs from its words in size and in colour      | At the smallest setting the system draws both sizes alike, and the colour still tells them apart |
 | Words are never as small as a mark, and never faint        | 11 points and the faint tone are for arrows, which repeat what the row says                      |
 
+On a Mac the graph and its sizes are the same. The system's own text styles are a third smaller there and do not grow with a setting, so the app draws the sizes of the core's table, and the lists and forms of the system take theirs from it too (`systemWords` on a row, `footnote` under a group). The text also follows the window: a step smaller where that is narrower than 1000 points, and a step larger from 1800 (`setting_in_window`, proved with the rest).
+
 Four tones are enough. Whether they can be read on the canvas, a card and both bubbles, on light and dark, is checked when the core is compiled, so a colour that fails does not build:
 
 | Tone    | What                                                           | Contrast at least | With Increase Contrast |
@@ -220,7 +222,7 @@ In Rev0:
 - What acts on everything in a panel is a button at its top right, such as "Reset all" for the parameters. It is pale while there is nothing to do, and asks first if something would be lost.
 - Touching a part in the model marks its row in the list, and touching the row selects it too. The parts of an assembly each turn beside their name, as the projects do in their list.
 - "Turn on gravity" is in the menu under the name, and in the menu bar of a Mac and an iPad. It never stands on the model's own screen, because it is wanted now and then and not all the time. While it is on, Start over, Put back and Keep stand over the bar, one finger on a part pulls it with the force beside the finger, and one finger anywhere else turns the model. They give way to "Show whole model" and to a question (D335).
-- "Check it" stands over the bar, and with a result on the model a finger reads a value and selects nothing. The scale stands over the row, with its unit, and says how many times larger bending is drawn. Results opens every number with its limit and what was assumed. No result says "safe" (D373 to D376).
+- "Check it" is in the menu under the project's name. With a result on the model a finger reads a value and selects nothing. The scale stands over the row, with its unit, and says how many times larger bending is drawn. Results opens every number with its limit and what was assumed. No result says "safe" (D373 to D376). What the assistant sees of a simulation stands in its step as it is taken, with a few words under each picture (D415).
 - A tap on a part in the list shows it alone, as large as fits, and "Show whole model" leads back, as does a second tap on the row. While a panel is open that is a small button at its top right. When the panel closes it grows into one with words over the bar, and it shrinks back when a panel opens. The rest fades and nothing jumps. A tap in the model only selects.
 - A tap in the model selects as the finger leaves, and never waits to see if a second one follows. Two taps show the whole model and leave what was selected before.
 - A part that is there several times is one row with its number at the end, as in "Bolt × 8". A tap shows all of them, and the arrow beside the number lists each. A new list of things that repeat does the same.

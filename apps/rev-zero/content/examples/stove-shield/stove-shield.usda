@@ -1,0 +1,62 @@
+#usda 1.0
+(
+    defaultPrim = "StoveShield"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# The back of a stove, a sheet of steel in front of a wooden wall, and air between them. studies/ asks how warm the wall gets.
+
+def Xform "StoveShield" (
+    kind = "assembly"
+)
+{
+    def Scope "Looks"
+    {
+        def Material "BlackIron" (
+            prepend references = @./surfaces/materials.usda@</Materials/BlackOxide>
+        )
+        {
+        }
+
+        def Material "Steel" (
+            prepend references = @./surfaces/materials.usda@</Materials/Steel>
+        )
+        {
+        }
+
+        def Material "Oak" (
+            prepend references = @./surfaces/materials.usda@</Materials/Oak>
+        )
+        {
+        }
+    }
+
+    def Xform "Stove" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./stove.scad@
+    )
+    {
+        rel material:binding = </StoveShield/Looks/BlackIron>
+    }
+
+    def Xform "Shield" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./shield.scad@
+    )
+    {
+        rel material:binding = </StoveShield/Looks/Steel>
+        double3 xformOp:translate = (0, 90, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Wall" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./wall.scad@
+    )
+    {
+        rel material:binding = </StoveShield/Looks/Oak>
+        double3 xformOp:translate = (0, 120, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}

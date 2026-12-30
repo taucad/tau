@@ -95,3 +95,89 @@ fn a_link_needs_the_cloud() {
         ReportLink::Elsewhere => assert!(elsewhere || (signed_in && syncing)),
     }
 }
+
+/// Words of up to four signs, written into a report and read again as Markdown reads them, are the same words on one
+/// line. No sign in them has a meaning of its own, and they begin neither a list nor code.
+#[kani::proof]
+#[kani::unwind(10)]
+fn words_are_read_as_they_were_said() {
+    let (words, length): ([u8; 4], usize) = (kani::any(), kani::any());
+    kani::assume(length <= words.len());
+    let words = &words[..length];
+    let (mut place, mut written, mut end) = (PlainPlace::default(), [0u8; 8], 0);
+    for sign in words {
+        let (next, how) = plain_sign(place, *sign);
+        place = next;
+        match how {
+            PlainSign::Nothing => {}
+            PlainSign::Space => (written[end], end) = (b' ', end + 1),
+            PlainSign::AsItIs => (written[end], end) = (*sign, end + 1),
+            PlainSign::AfterBackslash => {
+                assert!(sign.is_ascii_punctuation());
+                (written[end], written[end + 1], end) = (b'\\', *sign, end + 2);
+            }
+        }
+    }
+    let written = &written[..end];
+
+    // How Markdown reads it: a backslash takes the meaning from the sign after it.
+    let is_blank = |sign: u8| sign == b' ' || sign.is_ascii_control();
+    let (mut at, mut from, mut digits) = (0, 0, true);
+    while from < words.len() && is_blank(words[from]) {
+        from += 1;
+    }
+    while at < written.len() {
+        let is_taken = written[at] == b'\\';
+        at += usize::from(is_taken);
+        let sign = written[at];
+        assert!(is_taken || !matches!(sign, b'`' | b'*' | b'_' | b'~' | b'[' | b']' | b'<' | b'>' | b'|' | b'#' | b'&' | b'$'));
+        assert!(!sign.is_ascii_control());
+        // At the start: `- `, `+ ` and `1. ` are lists, `=` makes a heading and room makes code.
+        assert!(at > 0 || !matches!(sign, b'-' | b'+' | b'=' | b' '));
+        assert!(is_taken || !(digits && matches!(sign, b'.' | b')')) || at == 0);
+        digits = digits && sign.is_ascii_digit();
+        assert!(from < words.len() && if is_blank(words[from]) { sign == b' ' } else { sign == words[from] });
+        (at, from) = (at + 1, from + 1);
+    }
+    assert!(from == words.len());
+}
+
+/// A caption of up to four signs is read whole from its line, whatever is in it, and the file after it too.
+#[kani::proof]
+#[kani::unwind(12)]
+fn a_caption_never_ends_early() {
+    let (caption, length): ([u8; 4], usize) = (kani::any(), kani::any());
+    kani::assume(length <= caption.len());
+    let mut line = [0u8; 10];
+    (line[0], line[1]) = (b'!', b'[');
+    for place in 0..length {
+        line[2 + place] = caption_sign(caption[place]);
+    }
+    let end = 2 + length;
+    (line[end], line[end + 1], line[end + 2], line[end + 3]) = (b']', b'(', b'a', b')');
+    assert!(picture_line(&line[..end + 4]) == Some((2..end, end + 2..end + 3)));
+    assert!(!line[2..end].contains(&b'\\') && !line[2..end].contains(&b'\n'));
+}
+
+/// A report says that all limits are kept only when each one is, and says so of every limit that is broken or too close.
+/// For up to four numbers.
+#[kani::proof]
+#[kani::unwind(6)]
+fn no_limit_is_kept_quiet() {
+    let any = || match kani::any::<u8>() % 4 {
+        0 => None,
+        1 => Some(StudyMet::Yes),
+        2 => Some(StudyMet::No),
+        _ => Some(StudyMet::TooClose),
+    };
+    let verdicts = [any(), any(), any(), any()];
+    let verdicts = &verdicts[..crate::any_below(5)];
+    let count = |wanted: Option<StudyMet>| verdicts.iter().filter(|verdict| **verdict == wanted).count();
+    let limits = verdicts.len() - count(None);
+    match limits_said(verdicts) {
+        LimitsSaid::NoLimit => assert!(limits == 0),
+        LimitsSaid::AllKept { all } => assert!(all > 0 && all == limits && verdicts.iter().flatten().all(|verdict| *verdict == StudyMet::Yes)),
+        LimitsSaid::Close { close, all } => assert!(close > 0 && count(Some(StudyMet::No)) == 0 && close == count(Some(StudyMet::TooClose)) && all == limits),
+        LimitsSaid::Broken { broken, close, all } => assert!(broken > 0 && broken == count(Some(StudyMet::No)) && close == count(Some(StudyMet::TooClose)) && all == limits),
+    }
+}

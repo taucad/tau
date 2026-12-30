@@ -92,3 +92,10 @@ fn a_name_keeps_its_letters() {
     });
     assert!(next == count && !spaced);
 }
+
+/// Places are counted only where there are several, so "1 places" is never said, and no more than two are ever listed.
+#[kani::proof]
+fn few_places_are_named() {
+    let places: usize = kani::any();
+    assert!(counts_places(places) == (places >= 3));
+}

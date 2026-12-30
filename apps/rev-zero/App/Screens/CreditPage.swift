@@ -50,7 +50,7 @@ struct CreditPage: View {
         } header: {
             Text("Add credit")
         } footer: {
-            Text("Each answer of the assistant uses some credit. A stronger model or more effort uses more. Bought credit does not expire while your account is open.")
+            Text("Each answer of the assistant uses some credit. A stronger model or more effort uses more. Bought credit does not expire while your account is open.").footnote()
         }
     }
 

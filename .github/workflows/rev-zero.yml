@@ -516,7 +516,8 @@ jobs:
     name: Screens (${{ matrix.part }})
     needs: [plan, turn]
     runs-on: xcode-27
-    timeout-minutes: 30
+    # The longest part takes up to 30 on a slow Mac.
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:

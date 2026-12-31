@@ -391,6 +391,22 @@ export function* interpret(
   const solids: RuleSolid[] = [];
   /** The numbers of each shell and fillet, once for those that are the same. */
   const offers = new Map<string, readonly Term[]>();
+  /** An argument of a clause by what it says: a word or a number of the program. Any other is like none before it. */
+  const nameOf = (value: unknown): string => {
+    if (typeof value === 'string') {
+      return value;
+    }
+    try {
+      if (isLiftExpression(value)) {
+        return `#${String(lower(value).r)}`;
+      }
+    } catch (error) {
+      if (!(error instanceof Unliftable)) {
+        throw error;
+      }
+    }
+    return `new ${String(offers.size)}`;
+  };
 
   const guard = (name: string, value: Term): void => {
     if (tape.live(value)) {
@@ -1735,7 +1751,11 @@ export function* interpret(
           const radius = rule === 'solid.fillet' && isPrism(operand) ? amount : undefined;
           const numbers = [amount, ...numbersOf(operand)];
           // The same again of a solid that is the same comes out the same: one name for both.
-          const name = [rule, ...numbers.map(({ r }) => r)].join(' ');
+          const name = [
+            rule,
+            ...numbers.map(({ r }) => r),
+            ...clauses.flatMap((clause) => [clause.rule, clause.args.map((value) => nameOf(value))]),
+          ].join(' ');
           const offer = offers.get(name) ?? numbers;
           offers.set(name, offer);
           if (elements ?? radius) {

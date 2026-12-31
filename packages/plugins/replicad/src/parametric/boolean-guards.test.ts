@@ -175,6 +175,9 @@ const moved: Record<string, string> = {
     makeBaseBox(20, 30, 20 + p.x).translate([20, 0, 0]).shell(3, (f) => f.inPlane('XY', 20 + p.x))])`,
   'tray-and-boss.ts': `((body) => [body.clone(), body.fuse(makeBaseBox(4, 4, 30))])(
     makeBaseBox(20, 30, 20).shell(p.x + 2, (f) => f.inPlane('XY', 20)))`,
+  // Each opens other faces of the same box, so what the kernel made of one says nothing of the other.
+  'trays-other-ends.ts': `[makeBaseBox(20, 30, 20).shell(p.x + 2, (f) => f.inPlane('XY', 20)),
+    makeBaseBox(20, 30, 20).shell(p.x + 2, (f) => f.parallelTo('XY'))]`,
   'closed-ring.ts': `draw([8, 0]).hLine(5 - p.x).vLine(20).hLineTo(8).close().sketchOnPlane('XZ').revolve()
     .shell(1, (f) => f.inPlane('XY', 20))`,
   // The corner at the bottom turns by 5 degrees; the side of the hollow after it is 0.02 mm long at 4.5455.
@@ -670,6 +673,7 @@ describe('boolean guards', () => {
     ['two-shells-fuse.ts', 'the same in a fuse', 1],
     ['two-shells-group-fuse.ts', 'the same in a compound, after a fuse', 1],
     ['unshelled-group.ts', 'the kernel leaves a solid whole, where others have a wall for each side of its hollow', 2],
+    ['trays-other-ends.ts', 'no face tells which of two trays in one place it is of', 3],
     ['square-rim.ts', 'a wall comes to stand square on the opened face', 4.98],
     ['short-side.ts', 'the kernel joins two corners of a hollow', 4.5455],
     ['flat-arc.ts', 'an arc sweeps too little for the kernel', 2.995],

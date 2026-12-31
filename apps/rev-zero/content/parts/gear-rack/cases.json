@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project. The limit of what is kept is above that of the class, for a reason: the number that is measured adds up over the cases of one run, and each of the largest here keeps 7 to 8 MB alone. A case can say what the datasheet refuses, and not yet which rule of the model is broken. Sizes that break one: {\"m\": \"3\", \"height\": 9} (The teeth are 6.75 deep, and a module of 3 has to stay below them).",
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project. The limit of what is kept is above that of the class, for a reason: the number that is measured adds up over the cases of one run, and each of the largest here keeps 7 to 8 MB alone.",
   "sources": [
     {
       "name": "ISO 53:1974 and ISO 53:1998 (the standard followed; not bought, not copied)",
@@ -453,6 +453,16 @@
         "notFree m"
       ],
       "from": "The datasheet: a module is chosen, not typed"
+    },
+    {
+      "set": {
+        "m": "3",
+        "height": 9
+      },
+      "refused": [
+        "unfit A module of metal is left under the teeth"
+      ],
+      "from": "The teeth are 2.25 x 3 = 6.75 deep, and with a module of metal under them that is 9.75"
     }
   ]
 }

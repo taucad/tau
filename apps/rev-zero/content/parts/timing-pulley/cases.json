@@ -370,6 +370,17 @@
         "notAmong bore"
       ],
       "from": "The datasheet: no bore of 7"
+    },
+    {
+      "set": {
+        "profile": "GT2",
+        "teeth": 12,
+        "bore": 5
+      },
+      "refused": [
+        "unfit A millimetre of metal is left between the bore and the grooves of the teeth"
+      ],
+      "from": "Under the grooves there are 12 x 2 / pi - 0.508 - 1.5 - 0.4 = 5.231, and the bore with a millimetre on both sides is 7"
     }
   ]
 }

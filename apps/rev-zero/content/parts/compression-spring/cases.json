@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project. The part is a tube, so it weighs more than the spring that it stands for. A case can say what the datasheet refuses, and not yet which rule of the model is broken. Sizes that break one: {\"wire\": 3, \"outside\": 10, \"length\": 60} (the wire is more than a quarter of the outside); {\"wire\": 1, \"outside\": 10, \"length\": 15, \"coils\": 20} (the coils touch before the spring is this short).",
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project. The part is a tube, so it weighs more than the spring that it stands for.",
   "sources": [
     {
       "name": "EN 13906-1 (what the sizes of a spring are called; it fixes no size, and the part claims none; not bought, not copied)",
@@ -218,6 +218,29 @@
         "above coils"
       ],
       "from": "The datasheet: 2 to 40"
+    },
+    {
+      "set": {
+        "wire": 3,
+        "outside": 10,
+        "length": 60
+      },
+      "refused": [
+        "unfit The outside is at least four times the wire"
+      ],
+      "from": "Four times 3 is 12. The 11 coils need 33 of the 60, so only this rule is broken"
+    },
+    {
+      "set": {
+        "wire": 1,
+        "outside": 10,
+        "length": 15,
+        "coils": 20
+      },
+      "refused": [
+        "unfit The coils do not touch at the free length"
+      ],
+      "from": "20 coils and the closed ones at the ends are longer than 15 already"
     }
   ]
 }

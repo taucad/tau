@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project. The limit of what is kept is above that of the class, for a reason: the number that is measured adds up over the cases of one run, and each of the largest here keeps 7 to 8 MB alone. A case can say what the datasheet refuses, and not yet which rule of the model is broken. Sizes that break one: {\"teeth\": 20, \"bore\": 16} (The root circle is 17.5, and 16 + 2 is more).",
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project. The limit of what is kept is above that of the class, for a reason: the number that is measured adds up over the cases of one run, and each of the largest here keeps 7 to 8 MB alone.",
   "sources": [
     {
       "name": "ISO 53:1974 and ISO 53:1998 (the standard followed; not bought, not copied)",
@@ -372,6 +372,16 @@
         "above bore"
       ],
       "from": "The datasheet: up to 40 mm"
+    },
+    {
+      "set": {
+        "teeth": 20,
+        "bore": 16
+      },
+      "refused": [
+        "unfit A module of metal is left between the bore and the root of the teeth"
+      ],
+      "from": "The root circle is 20 - 2.5 = 17.5, and the bore with a module on both sides is 18"
     }
   ]
 }

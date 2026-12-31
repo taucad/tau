@@ -198,7 +198,16 @@ struct ShareSheet: View {
 
     var body: some View {
         VStack(spacing: Theme.gap) {
-            Text(file.lastPathComponent).styled(.heading)
+            // The file itself, to be dragged to a folder or into another app.
+            VStack(spacing: Theme.gap) {
+                Image(nsImage: NSWorkspace.shared.icon(forFile: file.path(percentEncoded: false)))
+                    .resizable().frame(width: Theme.picture, height: Theme.picture)
+                    .accessibilityHidden(true)
+                Text(file.lastPathComponent).styled(.heading)
+            }
+            .contentShape(.rect)
+            .dragsOut(file)
+            .help("Drag it to a folder or into another app")
             HStack {
                 Button("Cancel", role: .cancel) { dismiss() }
                 ShareLink(item: file)

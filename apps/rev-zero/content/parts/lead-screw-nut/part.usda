@@ -1,0 +1,179 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["MaterialBindingAPI"]
+    variants = {
+        string thread = "Tr8x8"
+    }
+    prepend variantSets = ["thread"]
+)
+{
+    custom string tau:part:name = "Flanged nut for a lead screw"
+    custom string tau:part:summary = "Its axis is Z. The flange lies on Z = 0, the long side of the body goes up and the short one through the hole below."
+    custom token tau:part:category = "motion/leadscrews"
+    custom string[] tau:part:words = ["T8 nut", "brass lead screw nut", "T8 flange nut"]
+    custom string tau:part:designation = "{thread} flanged nut"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["helical thread"]
+    custom string[] tau:part:dimensions = ["Handson Technology, T8 nut, drawing: flange, body, holes and lengths", "HTA3D, T8x2 nut: the same", "Chamfers of 0.3 and 0.5: the model's own"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+    rel material:binding = </Part/Brass>
+
+    custom string tau:part:params:thread (
+        doc = "Thread: diameter by lead"
+    )
+    custom double tau:part:params:lead (
+        doc = "Travel for one turn"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:d = 8 (
+        doc = "Diameter of its screw"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:body = 10.2 (
+        doc = "Body"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:flange = 22 (
+        doc = "Flange"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:thick = 3.5 (
+        doc = "Thickness of the flange"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:over = 10 (
+        doc = "Length of the body above the flange"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:below = 1.5 (
+        doc = "Length of the body below the flange"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:circle = 16 (
+        doc = "Circle of the four holes"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:hole = 3.5 (
+        doc = "Mounting hole"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+
+    variantSet "thread" = {
+        "Tr8x2" {
+            custom string tau:part:params:thread = "Tr8x2"
+            custom double tau:part:params:lead = 2
+        }
+        "Tr8x4" {
+            custom string tau:part:params:thread = "Tr8x4"
+            custom double tau:part:params:lead = 4
+        }
+        "Tr8x8" {
+            custom string tau:part:params:thread = "Tr8x8"
+            custom double tau:part:params:lead = 8
+        }
+    }
+
+    def Material "Brass"
+    {
+        custom string tau:material:id = "brass-c360"
+    }
+
+    def Xform "Seat"
+    {
+        custom token tau:mate:kind = "seat"
+    }
+
+    def Xform "Thread"
+    {
+        custom token tau:mate:kind = "thread-internal"
+        custom string tau:mate:size = "{thread}"
+    }
+
+    def Xform "Hole_1"
+    {
+        custom token tau:mate:kind = "hole"
+        custom string tau:mate:size = "{hole}"
+        double3 xformOp:translate = (8, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Hole_2"
+    {
+        custom token tau:mate:kind = "hole"
+        custom string tau:mate:size = "{hole}"
+        double3 xformOp:translate = (0, 8, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Hole_3"
+    {
+        custom token tau:mate:kind = "hole"
+        custom string tau:mate:size = "{hole}"
+        double3 xformOp:translate = (-8, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Hole_4"
+    {
+        custom token tau:mate:kind = "hole"
+        custom string tau:mate:size = "{hole}"
+        double3 xformOp:translate = (0, -8, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}

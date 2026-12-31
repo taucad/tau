@@ -1,0 +1,134 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["MaterialBindingAPI"]
+    variants = {
+        string thread = "Tr8x8"
+    }
+    prepend variantSets = ["thread"]
+)
+{
+    custom string tau:part:name = "Trapezoidal lead screw"
+    custom string tau:part:summary = "Runs along +Z from Z = 0, centred on Z."
+    custom token tau:part:category = "motion/leadscrews"
+    custom string[] tau:part:words = ["T8 lead screw", "T10 lead screw", "T12 lead screw", "trapezoidal screw", "spindle", "leadscrew"]
+    custom string tau:part:designation = "{thread} x {length}"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["helical thread"]
+    custom string[] tau:part:dimensions = ["Makers' and sellers' pages for T8, T10 and T12 screws: diameter, pitch, lead and starts, each from two, as cases.json lists them", "The chamfer of the ends, 0.5: the model's own"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+    rel material:binding = </Part/Stainless>
+
+    custom string tau:part:params:thread (
+        doc = "Thread: diameter by lead"
+    )
+    custom double tau:part:params:length = 300 (
+        doc = "Length"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                double least = 50
+                double most = 1000
+            }
+        }
+    )
+    custom double tau:part:params:d (
+        doc = "Outside diameter"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:pitch (
+        doc = "Pitch"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:lead (
+        doc = "Travel for one turn"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom int tau:part:params:starts (
+        doc = "Starts of the thread"
+        customData = {
+            dictionary tau = {
+                string role = "fixed"
+            }
+        }
+    )
+
+    variantSet "thread" = {
+        "Tr8x2" {
+            custom string tau:part:params:thread = "Tr8x2"
+            custom double tau:part:params:d = 8
+            custom double tau:part:params:pitch = 2
+            custom double tau:part:params:lead = 2
+            custom int tau:part:params:starts = 1
+        }
+        "Tr8x4" {
+            custom string tau:part:params:thread = "Tr8x4"
+            custom double tau:part:params:d = 8
+            custom double tau:part:params:pitch = 2
+            custom double tau:part:params:lead = 4
+            custom int tau:part:params:starts = 2
+        }
+        "Tr8x8" {
+            custom string tau:part:params:thread = "Tr8x8"
+            custom double tau:part:params:d = 8
+            custom double tau:part:params:pitch = 2
+            custom double tau:part:params:lead = 8
+            custom int tau:part:params:starts = 4
+        }
+        "Tr10x2" {
+            custom string tau:part:params:thread = "Tr10x2"
+            custom double tau:part:params:d = 10
+            custom double tau:part:params:pitch = 2
+            custom double tau:part:params:lead = 2
+            custom int tau:part:params:starts = 1
+        }
+        "Tr12x3" {
+            custom string tau:part:params:thread = "Tr12x3"
+            custom double tau:part:params:d = 12
+            custom double tau:part:params:pitch = 3
+            custom double tau:part:params:lead = 3
+            custom int tau:part:params:starts = 1
+        }
+    }
+
+    def Material "Stainless"
+    {
+        custom string tau:material:id = "stainless-304"
+    }
+
+    def Xform "Axis"
+    {
+        custom token tau:mate:kind = "axis"
+    }
+
+    def Xform "Thread"
+    {
+        custom token tau:mate:kind = "thread-external"
+        custom string tau:mate:size = "{thread}"
+    }
+}

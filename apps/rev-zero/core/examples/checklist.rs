@@ -67,7 +67,7 @@ fn run(test: &NeededTest) -> StudyMet {
 fn found(test: &NeededTest) -> TestResult {
     let limit = TestLimit { side: LimitSide::Below, value: 40.0 };
     let number = TestNumber { name: "stress".into(), value: 12.5, unit: "MPa".into(), least: Some(12.0), most: None, limit: Some(limit) };
-    TestResult { met: run(test), words: format!("{:?}", test.now), numbers: vec![number], when: 1, took_milliseconds: 5 }
+    TestResult { met: run(test), words: format!("{:?}", test.now), numbers: vec![number], when: 1, took_milliseconds: 5, found: vec![], assumed: vec![] }
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {

@@ -259,6 +259,19 @@ When an idea is used that has other states of the same parts, the person says fo
 
 The view `part-pictures` of `scripts/screens.sh` adds every part to a project as a person does, and draws it as the examples are drawn. It runs on a Mac when a part has no picture. The pictures lie in `content/parts-pictures` and not in the packages, so a better picture changes no pin. Where one is missing, a symbol of the part's kind stands there.
 
+## D751: A person adds parts of their other projects from the catalogue
+
+The first row of the catalogue leads to the projects on this device that have parts of their own, and to a field for a link. The parts of the chosen one are rows with a plus, which places the part and brings what it is made of (D721).
+
+- **The project is saved first.** What is read is its newest saved version, so one is made of what it has now, unless somebody is in the middle of something there.
+- **A part that is here already is placed as it is here** (D706). If it was changed there since, the row says so and has _Update_ (`part_goods`).
+- **What cannot come says so before it is asked for**, when all files are here. Of a project on GitHub that shows after the tap, because only the files of what is chosen are fetched.
+- **A clash has a button for each way out that was tried and goes**, with what comes of it below the reason: update the other part too, update it here first, keep both, or open the other project. Where nothing can be done here, that is said without a button (`part_tap`). What has to change here first goes into the same change, so one Undo takes back all of it.
+- **Nobody knows what a project has that is only on another device.** It is listed once it was opened here, and a line says that.
+- **Tau gives one answer for a version without parts and for one that is not shared or gone**, so the page names all three.
+
+Proved: what is held can always be placed again, nothing is offered that is known not to come, something is said of every clash, and a button that adds was tried (`core/proofs/src/part_page.rs`). `core/examples/warehouse_remote.rs` presses each button and takes it back.
+
 ## D756: A part in a trial weighs what it weighs on the scales
 
 An added part falls as one body once the project puts `PhysicsRigidBodyAPI` on it, and the mass is the one in its datasheet. A Raspberry Pi Pico W of four pieces with its radio chip is one body of 4 g. In a housing that is itself the body, it adds its 4 g to that, once.

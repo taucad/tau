@@ -825,6 +825,38 @@ final class ModelDocument: Identifiable, ModelInWords {
         return nil
     }
 
+    // MARK: - Parts of other projects
+
+    func goods(of source: PartsSource) async -> PartsGoods? {
+        await answered()
+        return await stage.goods(of: source, in: view)
+    }
+
+    /// Take a part from another project and place it. Returns what stands in the way.
+    func add(_ theirs: PartsBringing, named name: String) async -> PartsClash? {
+        await answered()
+        if let clash = await stage.clash(theirs, in: view) { return clash }
+        return await added(await add(named: name) { .part(name: $0, part: theirs.part, values: [], theirs: theirs) })
+    }
+
+    /// One more of a part that is here already, as it is here.
+    func add(held part: String, named name: String) async -> PartsClash? {
+        await added(await add(named: name, path: partsPlace(part: part), files: [], traits: []))
+    }
+
+    private func added(_ problem: String?) async -> PartsClash? {
+        if let problem { return PartsClash(words: problem, ways: []) }
+        await showAll()
+        return nil
+    }
+
+    /// Take a part that is here as the other project has it now, and place nothing. Returns what stands in the way.
+    func update(_ theirs: PartsBringing) async -> PartsClash? {
+        await answered()
+        if let clash = await stage.clash(theirs, in: view) { return clash }
+        return await change { [stage, view] in await stage.plan(theirs, in: view) }.map { PartsClash(words: $0, ways: []) }
+    }
+
     private func readParts() {
         readingParts?.cancel()
         readingParts = Task { [weak self, stage] in
@@ -875,13 +907,15 @@ final class ModelDocument: Identifiable, ModelInWords {
     private static let notDone = "That could not be done. Try again."
 
     /// Change the parts of the project as one step, once it was built with that and nothing lost its shape.
-    private func change(_ wish: PartsWish) async -> String? {
+    private func change(_ wish: PartsWish) async -> String? { await change { [stage, view] in await stage.plan(wish, in: view) } }
+
+    private func change(by plan: () async -> PartsPlan) async -> String? {
         guard !isFixed else { return Self.notDone }
         endGesture()
         // Something can land while it is built.
         for _ in 0..<3 {
             await answered()
-            switch await stage.plan(wish, in: view) {
+            switch await plan() {
             case .refused(let words): return words
             case .ready(let proposal):
                 switch await ask(.propose(proposal, by: nil)).value {

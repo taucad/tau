@@ -106,7 +106,7 @@ impl Tree for Page {
     }
 }
 
-fn nothing() -> SceneChange {
+pub(super) fn nothing() -> SceneChange {
     SceneChange { files: Vec::new(), start: None, values: Vec::new(), items: Vec::new() }
 }
 
@@ -122,6 +122,11 @@ fn uses(title: &str, page: &Page) -> Vec<PartUse> {
     uses.sort();
     uses.dedup();
     uses
+}
+
+/// The parts of a page that the library has a newer state of, each with those that go with it.
+fn updates(page: &Page, library: Option<&Library>) -> Vec<Vec<String>> {
+    store::updates(&Project { tree: page, uses: &[], library, history: &|_| None })
 }
 
 /// The lines of the project's own parts, set right in the plain files before the scene takes those in.
@@ -275,6 +280,14 @@ impl Owner {
         asked(self.propose(who, view, writes, contents)?)
     }
 
+    pub(super) fn library(&self) -> Option<&Library> {
+        self.shelf.library.as_deref()
+    }
+
+    pub(super) fn updates_of(&self, page: &Page) -> Vec<Vec<String>> {
+        updates(page, self.library())
+    }
+
     pub(super) fn app_library(&self) -> Option<&Index> {
         self.shelf.library.as_ref().map(|library| &library.index)
     }
@@ -295,7 +308,7 @@ impl Owner {
     }
 
     /// Has the search know the packages that only the project has: its own, and those of libraries other than the app's.
-    fn search_project(&mut self) {
+    pub(super) fn search_project(&mut self) {
         let page = Arc::clone(&self.page);
         let of_others = |path: &String| package_of(path).is_some_and(|(place, _)| !place.starts_with(&format!("{APP_LIBRARY}/")));
         let paths: Vec<String> = page.paths().into_iter().filter(of_others).collect();
@@ -392,7 +405,7 @@ impl SceneHost {
             let owner = self.owner();
             (Arc::clone(&owner.page), owner.shelf.library.clone())
         };
-        store::updates(&Project { tree: &*page, uses: &[], library: library.as_deref(), history: &|_| None })
+        updates(&page, library.as_deref())
     }
 
     /// What the person has to choose before an alternative can be taken in: groups of parts that both changed. `mine` is what is

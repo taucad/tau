@@ -669,6 +669,7 @@ enum DemoTeam {
             print("left: waits to go on: \(app.agent.waitsToGoOn)") // lint: allow read by CI
             // What a tap on the bar does.
             if view != "threads-left" { app.showReply() }
+            if view == "threads-left-chat" { await DemoScroll.rest(in: app) }
             if view == "threads-left-open" { app.agent.team?.members.first { $0.title == "Clasp" }.map(app.open) }
         case "threads-no-credit", "threads-no-credit-open":
             Demo.balance = 0
@@ -725,6 +726,27 @@ enum DemoTeam {
             open("Clasp")
             app.session?.log = await Demo.looks(in: app, isOver: false)
         case "threads-nested": open("Spring")
+        case "threads-loops":
+            // Every page comes and goes, each time at another moment of the way of the one before.
+            let start = ContinuousClock.now
+            var rounds = 0
+            func rest() async { try? await Task.sleep(for: .milliseconds(Int.random(in: 0...500))) }
+            while ContinuousClock.now - start < .seconds(300) {
+                rounds += 1
+                app.panel = nil
+                await rest()
+                app.showReply()
+                await rest()
+                for title in ["Lid", "Clasp", "Spring", "Base"].shuffled().prefix(Int.random(in: 1...3)) {
+                    open(title)
+                    await rest()
+                }
+                if Bool.random() { app.showsProjects.toggle() }
+                await rest()
+                app.closeSessions()
+                await rest()
+            }
+            print("loops: \(rounds) rounds") // lint: allow read by CI
         case "threads-hop":
             await DemoHop.run(in: app) { open("Spring") }
             // The same from the page of all of them.

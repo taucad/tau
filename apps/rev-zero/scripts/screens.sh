@@ -72,6 +72,8 @@ take() {
   # It times every example and an analysis first, also when a draft names it.
   # On a stalled Mac that took nine minutes.
   [[ "$view" != speed ]] || patience=2000
+  # It opens and closes threads for minutes.
+  [[ "$view" != threads-loops ]] || patience=1200
   # Only a change is worth the second it takes.
   [[ "$look" == "$shown" ]] || xcrun simctl ui "$device" appearance "$look" || return 2
   shown="$look"
@@ -92,6 +94,7 @@ take() {
     sleep 0.5
   done
   ready=$((SECONDS - began))
+  grep '^long: ' "$log" || true
   sleep 2
   xcrun simctl io "$device" screenshot "$out/$prefix$view-$look.png" > /dev/null || return 2
   echo "$prefix$view ($look): ready after $ready s, photographed after $((SECONDS - began)) s"
@@ -280,7 +283,12 @@ said() {
         && grep -Fxq 'paused: resumed: The cup has a handle now.' "$log"
       ;;
     # The app was closed while threads were at work. The bar and the end of the conversation offer to go on.
-    threads-left | threads-left-chat | threads-left-open) grep -Fxq 'left: waits to go on: true' "$log" ;;
+    # The conversation opens at that end.
+    threads-left-chat)
+      grep '^scroll: ' "$log" || true
+      grep -Fxq 'left: waits to go on: true' "$log" && grep -q '^scroll: opened: .*, steady: true$' "$log"
+      ;;
+    threads-left | threads-left-open) grep -Fxq 'left: waits to go on: true' "$log" ;;
     # Every session stands still while the project is paused, and goes on from there.
     no-credit-chat | no-credit-typing) grep -Fxq 'credit: opened again, waits to go on: true, needs credit: true' "$log" ;;
     # Credit that comes in is seen, also from the web, and only then is resuming the main button.
@@ -412,6 +420,11 @@ said() {
     threads-held | threads-held-main) grep '^hold: ' "$log" || true; grep -Eq '^hold: (Clasp|Box), menu shown: true$' "$log" ;;
     # A thread is in every place where it can stand.
     threads-*) grep -Fxq 'threads: asks_person: Lid; working: Clasp; idle: Base; closed: Feet; Memory: Wall and floor' "$log" ;;
+    # On one way through a long conversation, and at its end, each button comes and goes once at most. New words never
+    # pull anyone down, and at its end it stays there, also when the phone goes dark or light.
+    scrolling) grep '^scroll: ' "$log" || true; [[ "$(grep -c '^scroll: .*, steady: true$' "$log")" == 7 ]] ;;
+    # Of a long conversation the last parts are drawn. The earlier ones come above what is in sight and do not move it.
+    talk-long) grep '^scroll: ' "$log" || true; [[ "$(grep -c '^scroll: earlier words: .*, steady: true$' "$log")" == 3 ]] ;;
     # What was read in an answer: its bubbles, and in each the blocks with their depth and mark.
     formatting | formatting-lists | formatting-wide | formatting-formulas | formatting-formulas-more)
       grep '^said' "$log" || true
@@ -611,7 +624,7 @@ if wants phone; then
   views light welcome projects preview sidebar examples examples-held examples-tapped model plain composer photos models effort kernels teams selection quick command away paused offer reply reply-parameters reply-conversation talk talk-working working working-parameters working-conversation working-typing working-waiting follow parameters parts conversation settings settings-usage settings-assistant settings-models settings-account settings-privacy settings-about settings-signatures project-general project-setup project-usage threads-usage threads-usage-list permission credit no-credit refused licences threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working threads-paused "${downloads[@]}"
   views light settings-notifications
   views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-pictures threads-forwarded threads-previous
-  views light threads-writing threads-model
+  views light threads-writing threads-model threads-loops
   views light steps-refused threads-hop threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
   views light threads-left threads-left-chat threads-left-open
   views light no-credit-chat no-credit-typing threads-no-credit threads-no-credit-open
@@ -717,7 +730,7 @@ if wants phone; then views light threads-held threads-held-main; fi
 if wants dark; then views dark threads-held threads-held-main; fi
 # Tables, lists and all else that an answer can have in it, also in a session and before all of it is there.
 if wants phone; then
-  views light formatting formatting-lists formatting-wide formatting-half formatting-formulas formatting-formulas-more reply-formula threads-table
+  views light formatting formatting-lists formatting-wide formatting-half formatting-formulas formatting-formulas-more reply-formula threads-table scrolling talk-long
   shape=sideways prefix=sideways-
   views light formatting-wide
   shape= prefix=
@@ -921,6 +934,20 @@ if wants ipad; then
   start iPad Pro
   shown=
   prefix=ipad-
+  # TEMPORARY, only while the freeze is looked for: the same few views again and again, for half an hour.
+  hunted=0 found=0
+  until ((SECONDS > 1750)); do
+    ((++hunted))
+    if ((share == 1)); then hunt=(threads-loops); else hunt=(threads-writing threads-open threads-nested threads-messages); fi
+    if ((hunted % 3 == 2)); then shape=1194x834; elif ((hunted % 3 == 0)); then shape=678x900; else shape=; fi
+    prefix="hunt-$hunted-"
+    for view in "${hunt[@]}"; do
+      if shoot "$view" light && ! grep -q '^loop: ' "$out/$prefix$view-light.log"; then rm -f "$out/$prefix$view-light".*; else ((++found)); fi
+    done
+  done
+  echo "hunt: $hunted rounds of ${hunt[*]}, $found froze or failed"
+  cp ~/Library/Logs/DiagnosticReports/RevZero*.ips "$out/" 2> /dev/null || true
+  exit "$((found > 0))"
   views light designs composer-projects composer-tapped
   views light projects-search projects-pick settings-github
   views light welcome projects examples model composer photos models

@@ -372,7 +372,10 @@ struct SessionsColumn: View {
         }
         // As high as the room it is given, whatever is in it.
         .frame(minHeight: 0, maxHeight: .infinity)
-        .onGeometryChange(for: Bool.self) { $0.size.height >= Theme.talk.titled } action: { isTitled = $0 }
+        .onGeometryChange(for: Bool.self) { $0.size.height >= Theme.talk.titled } action: {
+            Loops.note("titled", "\($0)")
+            isTitled = $0
+        }
     }
 }
 

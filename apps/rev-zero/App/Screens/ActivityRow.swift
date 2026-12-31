@@ -28,7 +28,10 @@ struct ActivityRow: View {
         .accessibilityLabel(activity.words)
         .accessibilityAddTraits(.updatesFrequently)
         // Scrolled away, it leaves the words to the bar.
-        .onScrollVisibilityChange(threshold: 0.5) { app.isActivityInSight = $0 }
+        .onScrollVisibilityChange(threshold: 0.5) {
+            Loops.note("activity in sight", "\($0)")
+            app.isActivityInSight = $0
+        }
         .onDisappear { app.isActivityInSight = false }
     }
 }

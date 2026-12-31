@@ -77,6 +77,30 @@ export type LatestRenderingOutcome = 'success' | 'failure' | undefined;
 
 type CadTag = 'cad-loading' | 'cad-runtime-error';
 
+/**
+ * The action of `specs/parameter-lane/ParameterLane.tla` a transition of the parameter lane refines (MC-R27). The rest
+ * of the machine is not modelled, and its transitions name none.
+ */
+type ParameterLaneAction =
+  | 'Scrub'
+  | 'EstimateAhead'
+  | 'Commit'
+  | 'Restored'
+  | 'Refuse'
+  | 'Answered'
+  | 'ProgramAnswers'
+  | 'PaneShows'
+  | 'PaneLeaves'
+  | 'Compared';
+
+/**
+ * `{ to, meta }` (MC-R27), typed as its transition function.
+ * ponytail: alpha.59's `setup` types omit the `{ to, meta }` form the runtime takes; drop the cast when xstate types it.
+ */
+const refines = <F>(tla: ParameterLaneAction, to: F): F =>
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- see above.
+  ({ meta: { tla }, to }) as unknown as F;
+
 export type CadContext = {
   entryPath: string | undefined;
   screenshot: string | undefined;
@@ -504,6 +528,10 @@ const estimatePatch = (context: CadContext, sample: TableSample): CadPatch => {
     preview: parameterRender?.kind === 'scrub' ? planned : { ...planned, isReleased: true },
   };
 };
+
+/** The lane once there is no value left that the picture should show ahead of the kernel. */
+const withoutWanted = (lane: ParameterLane): ParameterLane =>
+  lane.anchors.wanted === undefined ? lane : { ...lane, anchors: { ...lane.anchors, wanted: undefined } };
 
 /** What a change of the panes' tables leaves of the preview: it ends in each pane alone, and with the last of them. */
 const tablesPatch = ({ preview }: CadContext, parameterLane: ParameterLane): CadPatch => ({
@@ -1393,6 +1421,8 @@ const renderRequestPatch = (context: CadContext, event: RenderTrigger): CadPatch
       return {
         ...bumped,
         parameterRender: { kind: 'commit', stage: event.stage },
+        // A value typed, or drawn by the program alone: what an earlier drag last wanted is not what is committed.
+        ...(context.parameterRender?.kind === 'scrub' ? {} : { parameterLane: withoutWanted(context.parameterLane) }),
         ...(isTablePreview(context.preview) ? { preview: { ...context.preview, isReleased: true } } : {}),
         latestRenderingOutcome: undefined,
       };
@@ -1527,8 +1557,9 @@ const refusedPreview =
     if (event.preview.isKernelFree) {
       return { context: { ...withLaneStep(context, step), preview: undefined } };
     }
+    const { parameters, record } = event.preview;
     const requested = renderRequest(target, options)(
-      { context, event: { type: 'scrubParameters', parameters: event.preview.parameters } },
+      { context, event: { type: 'scrubParameters', parameters, record } },
       enq,
     );
     const next = { ...context, ...requested.context };
@@ -1674,7 +1705,7 @@ const resultSignals = {
     };
     return { context: patch };
   },
-  documentEvaluated: ({ context, event }: CadArgs<'documentEvaluated'>) => {
+  documentEvaluated: refines('Answered', ({ context, event }: CadArgs<'documentEvaluated'>) => {
     const { document, parameterRender } = context;
     const patch: CadPatch = {
       evaluation: event.evaluation,
@@ -1712,17 +1743,18 @@ const resultSignals = {
       }),
     };
     return { context: patch };
-  },
+  }),
   documentDescribed: ({ event }: CadArgs<'documentDescribed'>) => ({
     context: {
       activeKernelId: event.description.kernelId,
       ...(event.description.success ? { parameterManifest: event.description.parameters } : {}),
     },
   }),
-  tableProgramAnswered: ({ context, event }: CadArgs<'tableProgramAnswered'>) =>
+  tableProgramAnswered: refines('ProgramAnswers', ({ context, event }: CadArgs<'tableProgramAnswered'>) =>
     event.asked.documentId === context.document?.id
       ? { context: { parameterLane: answerTable(context.parameterLane, event, buildFacts(context)) } }
       : {},
+  ),
   parametersParsed: ({ event }: CadArgs<'parametersParsed'>) => ({
     context: { parameterManifest: event.manifest },
   }),
@@ -1776,6 +1808,7 @@ export const cadMachine = setup({
   },
 }).createMachine({
   id: 'cad',
+  version: '1',
   context: ({ input }) => ({
     entryPath: undefined,
     screenshot: undefined,
@@ -1888,7 +1921,7 @@ export const cadMachine = setup({
     },
     parkRuntime: { context: { parkWhenIdle: true } },
     resumeRuntime: { context: { parkWhenIdle: false } },
-    tableShown: ({ context, event }) => {
+    tableShown: refines('PaneShows', ({ context, event }) => {
       if (event.shown.documentId !== context.document?.id) {
         return {};
       }
@@ -1903,8 +1936,8 @@ export const cadMachine = setup({
       const { rendering, content } = event.shown;
       const isEnded = isEstimate(next.preview) && !rendering.transient && next.preview.content === content;
       return { context: { ...patch, ...(isEnded ? { preview: undefined } : {}) } };
-    },
-    estimateParameters: ({ context, event }) => {
+    }),
+    estimateParameters: refines('EstimateAhead', ({ context, event }) => {
       if (context.parameterRender?.kind !== 'scrub') {
         return {};
       }
@@ -1914,22 +1947,22 @@ export const cadMachine = setup({
       const { parameterLane, preview } = context;
       return {
         context: {
-          parameterLane: { ...parameterLane, anchors: { ...parameterLane.anchors, wanted: undefined } },
+          parameterLane: withoutWanted(parameterLane),
           ...(isEstimate(preview) ? { preview: undefined } : {}),
         },
       };
-    },
+    }),
     /* The pane may still draw the table before, but it is not this build's: the kernel answers until one comes. */
-    tableUnavailable: ({ context, event }) => ({
+    tableUnavailable: refines('PaneLeaves', ({ context, event }) => ({
       context: tablesPatch(context, leaveTable(context.parameterLane, event.viewer)),
-    }),
-    tableCompared: ({ context, event }) => ({
+    })),
+    tableCompared: refines('Compared', ({ context, event }) => ({
       context: { parameterLane: answerComparison(context.parameterLane, event.comparison, event.check) },
-    }),
+    })),
     gpuIssuesReported: ({ event }) => ({
       context: { gpuIssues: event.issues },
     }),
-    restoreParameters: ({ context }) =>
+    restoreParameters: refines('Restored', ({ context }) =>
       // The committed rendering is still the kernel's last unless a sample reached it: ending the drag needs no render
       // then, whether its preview is still drawn or a pane refused it.
       context.parameterRender?.kind === 'scrub'
@@ -1941,15 +1974,15 @@ export const cadMachine = setup({
               supersededEvaluationId: context.evaluation?.id,
               preview: cancelledPreview(context),
               latestRenderingOutcome: undefined,
-              ...(isEstimate(context.preview)
-                ? estimatePatch(
-                    { ...context, parameterRender: undefined },
-                    { parameters: {}, record: context.parameterRender.record ?? {} },
-                  )
-                : {}),
+              // Whatever is drawn now: a sample's table that comes late is not to bring the cancelled value back.
+              ...estimatePatch(
+                { ...context, parameterRender: undefined },
+                { parameters: {}, record: context.parameterRender.record ?? {} },
+              ),
             },
           }
         : { context: { preview: undefined } },
+    ),
     /* Re-entering from the root runs the root's `exit`, which releases the
      * kernel; releasing it here as well would dispose the same client twice,
      * because this transition reads the context from before that exit (S12). */
@@ -2166,10 +2199,10 @@ export const cadMachine = setup({
         parkRuntime: { target: 'parked', context: { parkWhenIdle: false } },
         initializeModel: renderRequest(),
         setEntryPath: renderRequest(),
-        commitParameters: renderRequest(),
+        commitParameters: refines('Commit', renderRequest()),
         setPreviewParameters: renderRequest(),
-        scrubParameters: scrubRequest(),
-        previewRefused: refusedPreview(),
+        scrubParameters: refines('Scrub', scrubRequest()),
+        previewRefused: refines('Refuse', refusedPreview()),
         restoreParameters: ({ context }) => ({
           context: {
             openAttempt: context.openAttempt + 1,
@@ -2206,10 +2239,10 @@ export const cadMachine = setup({
         }),
         initializeModel: renderRequest('#cad.rendering.submitting'),
         setEntryPath: renderRequest('#cad.rendering.submitting'),
-        commitParameters: renderRequest('#cad.rendering.submitting'),
+        commitParameters: refines('Commit', renderRequest('#cad.rendering.submitting')),
         setPreviewParameters: renderRequest('#cad.rendering.submitting'),
-        scrubParameters: scrubRequest('#cad.rendering.submitting'),
-        previewRefused: refusedPreview('#cad.rendering.submitting'),
+        scrubParameters: refines('Scrub', scrubRequest('#cad.rendering.submitting')),
+        previewRefused: refines('Refuse', refusedPreview('#cad.rendering.submitting')),
         ...resultSignals,
       },
     },
@@ -2219,10 +2252,10 @@ export const cadMachine = setup({
       on: {
         initializeModel: renderRequest('#cad.rendering.submitting'),
         setEntryPath: renderRequest('#cad.rendering.submitting'),
-        commitParameters: renderRequest('#cad.rendering.submitting'),
+        commitParameters: refines('Commit', renderRequest('#cad.rendering.submitting')),
         setPreviewParameters: renderRequest('#cad.rendering.submitting'),
-        scrubParameters: scrubRequest('#cad.rendering.submitting'),
-        previewRefused: refusedPreview('#cad.rendering.submitting'),
+        scrubParameters: refines('Scrub', scrubRequest('#cad.rendering.submitting')),
+        previewRefused: refines('Refuse', refusedPreview('#cad.rendering.submitting')),
         ...resultSignals,
       },
     },
@@ -2278,18 +2311,27 @@ export const cadMachine = setup({
         setEntryPath: renderRequest('#cad.rendering.submitting', {
           reenter: true,
         }),
-        commitParameters: renderRequest('#cad.rendering.submitting', {
-          reenter: true,
-        }),
+        commitParameters: refines(
+          'Commit',
+          renderRequest('#cad.rendering.submitting', {
+            reenter: true,
+          }),
+        ),
         setPreviewParameters: renderRequest('#cad.rendering.submitting', {
           reenter: true,
         }),
-        scrubParameters: scrubRequest('#cad.rendering.submitting', {
-          reenter: true,
-        }),
-        previewRefused: refusedPreview('#cad.rendering.submitting', {
-          reenter: true,
-        }),
+        scrubParameters: refines(
+          'Scrub',
+          scrubRequest('#cad.rendering.submitting', {
+            reenter: true,
+          }),
+        ),
+        previewRefused: refines(
+          'Refuse',
+          refusedPreview('#cad.rendering.submitting', {
+            reenter: true,
+          }),
+        ),
         ...resultSignals,
       },
     },
@@ -2310,10 +2352,10 @@ export const cadMachine = setup({
         },
         /* Changes while parked retarget the unit; rendering happens on resume. */
         setEntryPath: renderRequest(),
-        commitParameters: renderRequest(),
+        commitParameters: refines('Commit', renderRequest()),
         setPreviewParameters: renderRequest(),
-        scrubParameters: scrubRequest(),
-        previewRefused: refusedPreview(),
+        scrubParameters: refines('Scrub', scrubRequest()),
+        previewRefused: refines('Refuse', refusedPreview()),
         /* The root's `restoreParameters` renders, and there is no client to render
          * with: take the intent (drop the staged values) and leave the render to
          * the reconnect, instead of failing into `error` (V1-4). */
@@ -2331,8 +2373,14 @@ export const cadMachine = setup({
 
     error: {
       tags: ['cad-runtime-error'],
-      /* No table will come to end the preview with. */
-      entry: ({ context }) => (isTablePreview(context.preview) ? { context: { preview: undefined } } : {}),
+      /* No table will come to end the preview with. One from before the failure still can, and no estimate goes on
+       * from it. */
+      entry: ({ context }) => ({
+        context: {
+          parameterLane: withoutWanted(context.parameterLane),
+          ...(isTablePreview(context.preview) ? { preview: undefined } : {}),
+        },
+      }),
       always: ({ context }, enq) =>
         context.parkWhenIdle
           ? {
@@ -2357,7 +2405,9 @@ export const cadMachine = setup({
         setPreviewParameters: renderRequest('connecting', { destroy: true }),
         /* The watched document builds the committed record itself. What ends here is the drag whose last value failed:
          * its successors would else keep the kernel lane, with no program asked for. */
-        commitParameters: ({ event }) => ({ context: { parameterRender: { kind: 'commit', stage: event.stage } } }),
+        commitParameters: refines('Commit', ({ event }) => ({
+          context: { parameterRender: { kind: 'commit', stage: event.stage } },
+        })),
         ...resultSignals,
       },
     },

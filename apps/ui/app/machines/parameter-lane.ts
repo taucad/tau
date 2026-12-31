@@ -136,6 +136,8 @@ export type TablePreview = Readonly<{
   plan: Extract<ScalarPreviewPlan, { lane: 'program' }>;
   /** The sample itself, for the kernel lane when the view refuses the step. */
   parameters: Record<string, unknown>;
+  /** The record under it: what the kernel builds, and so what its answer is an answer for, is the two together. */
+  record?: TableSample['record'];
   /** The sample was allowed only because it runs no kernel, so a refusal drops it. */
   isKernelFree: boolean;
   /** The value was committed, and the kernel's table is on its way. */
@@ -802,8 +804,9 @@ export function planTableStep(
     return undefined;
   }
   if (plan.lane === 'program') {
-    const { parameters, isKernelFree = false } = sample;
-    return { preview: { hash: shown.rendering.hash, content: program.content, plan, parameters, isKernelFree } };
+    const { parameters, record, isKernelFree = false } = sample;
+    const { hash } = shown.rendering;
+    return { preview: { hash, content: program.content, plan, parameters, record, isKernelFree } };
   }
   return {
     step:

@@ -1139,6 +1139,8 @@ describe('the program lane of a table view', () => {
       await vi.waitFor(() => {
         expect(unit.update).toHaveBeenLastCalledWith({ parameters, transient: true });
       });
+      // Its answer is one at these values over the record, whoever sent the sample.
+      expect(unit.actor.getSnapshot().context.parameterRender).toEqual({ kind: 'scrub', parameters, record: wide });
       // It stays there, with no wait and no program asked for.
       const { length } = unit.asked;
       // oxlint-disable-next-line no-await-in-loop -- as above.
@@ -1744,6 +1746,19 @@ describe('the picture between two kernel answers', () => {
     expect(unit.update.mock.calls).toEqual([[{}]]);
     unit.evaluate('restored');
     unit.showIn('pane', 'restored', { table: tracedArtifact().table });
+    expect(unit.previewIn()).toBeUndefined();
+    unit.actor.stop();
+  });
+
+  it('should not go on from a cancelled drag when a value is committed that no drag sent', async () => {
+    const unit = await anchoredUnit();
+    const table = await unit.runKernel(42);
+    unit.actor.send({ type: 'restoreParameters' });
+    await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
+    unit.evaluate('cancelled');
+    unit.actor.send({ type: 'commitParameters', stage: {} });
+    // The cancelled sample's table is late, and what the cancel wanted is the record before the commit.
+    unit.showIn('pane', 'w-42', { table, transient: true });
     expect(unit.previewIn()).toBeUndefined();
     unit.actor.stop();
   });

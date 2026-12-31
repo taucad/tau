@@ -198,6 +198,13 @@ fn main() -> Result<ExitCode, Error> {
     table.row("    fastest, in the middle", value(&outcome, "fastest"), 0.04, "m/s", 0.05);
     table.sound(&outcome, "pressure_loss", known, began);
 
+    // The square one that the app times in Settings.
+    let began = Instant::now();
+    let StudyBench { study, parts: square, known } = study_bench()?;
+    let outcome = desk.answer(study, square)?;
+    table.row("Oil through a square tube, pressure loss", value(&outcome, "pressure_loss"), known, "Pa", 0.05);
+    table.sound(&outcome, "pressure_loss", known, began);
+
     // What it says no to, in words that help.
     for (what, text, words) in [
         ("a stream that comes in at the wall", r#"{ "name": "No", "kind": "flow", "loads": { "a": { "what": "stream", "on": { "side": "left" }, "amount": [1, 0, 0] } } }"#, "far away"),

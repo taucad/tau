@@ -58,7 +58,7 @@ A fine grid can need more memory than an app is given. `within` goes from coarse
 
 - **The lumps of a solid are solved in the core** (`Plan::lumps`). In each step the shaders add up what is missing on each lump, the core works out in double precision how the lumps go, and the shaders move them. That is one short wait in a step. A rod of 300 x 4 x 4 cubes, which bends by a fifth of its length, then takes 40 steps to a millionth.
 
-**Studies ask for it themselves** (`core/src/field_help.rs`, `StudyDesk::helped`). The app gives the desk a `FieldHelper`, and the solvers ask it for one correction after another, or for the steps of a flow. When it fails, gets nowhere or may not work, `Cpu` goes on from the same place, and a flow begins again there. So an answer never depends on it.
+**Studies ask for it themselves** (`core/src/field_help.rs`, `StudyDesk::helped`). The app gives a `FieldHelper` to both of its desks, for the study that a person asks for and for those in the list of checks (`StudyDesk.onDevice`), and the solvers ask it for one correction after another, or for the steps of a flow. When it fails, gets nowhere or may not work, `Cpu` goes on from the same place, and a flow begins again there. So an answer never depends on it.
 
 - **Small grids stay on the processor**: solids under about 32,000 nodes, and heat under 290,000. That is where a phone was last measured to gain (`field_is_worth`).
 - **So do ice that melts and surfaces that radiate**, because each round there is a new problem, and handing it over costs more than solving it.

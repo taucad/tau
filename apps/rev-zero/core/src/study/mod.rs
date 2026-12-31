@@ -6,6 +6,7 @@
 //! [`keep`] finds what has to be solved for it and what is there already.
 
 mod balance;
+mod bench;
 mod desk;
 mod electric;
 mod equation;
@@ -31,6 +32,7 @@ mod words;
 
 use std::fmt;
 
+pub use bench::*;
 pub use desk::*;
 pub use electric::*;
 pub use flow::StudyFlow;

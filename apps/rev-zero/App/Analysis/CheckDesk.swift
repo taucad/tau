@@ -98,7 +98,7 @@ final class CheckDesk {
     private func source() -> (any CheckSource)? {
         if let makeSource = Self.makeSource { return makeSource() }
         guard let study else { return nil }
-        let engine = engine ?? StudyDesk(bytes: memoryPlan(available: UInt64(EngineHost.available)).engineCacheBytes)
+        let engine = engine ?? StudyDesk.onDevice()
         self.engine = engine
         return StudySource(study, at: engine)
     }

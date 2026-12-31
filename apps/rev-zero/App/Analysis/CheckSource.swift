@@ -182,6 +182,16 @@ nonisolated struct ProjectStudy: Identifiable, Sendable {
     static func isStudy(_ path: String) -> Bool { path.hasPrefix(folder) && path.hasSuffix(".json") }
 }
 
+nonisolated extension StudyDesk {
+    /// With the graphics processor for what is large enough, where there is one. Its answers have to be asked for on a thread
+    /// that may wait.
+    static func onDevice(_ help: FieldHelper? = MTLCreateSystemDefaultDevice().flatMap(FieldHelper.init)) -> StudyDesk {
+        let bytes = memoryPlan(available: UInt64(EngineHost.available)).engineCacheBytes
+        guard let help else { return StudyDesk(bytes: bytes) }
+        return .helped(bytes: bytes, help: help)
+    }
+}
+
 /// Answers from the core (`core/src/study/desk.rs`).
 actor StudySource: CheckSource {
     /// An answer takes seconds. On a thread of its own it holds up nobody else.

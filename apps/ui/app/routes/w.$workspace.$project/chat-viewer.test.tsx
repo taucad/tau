@@ -948,7 +948,7 @@ describe('ChatViewer reopen-renderer overlay', () => {
     }
   });
 
-  it('should tell its unit which table is on screen, and of a mesh what it always did', () => {
+  it('should tell its unit which table is on screen until its view fails, and of a mesh what it always did', () => {
     const table: Rendering = {
       ...mockRendering,
       success: true,
@@ -964,7 +964,7 @@ describe('ChatViewer reopen-renderer overlay', () => {
       brepTablePresentedModel: {},
       canvas: { ref: { getSnapshot: () => snapshot, subscribe: () => ({ unsubscribe: () => undefined }) } },
     };
-    const sentOf = (rendering: Rendering): unknown[] => {
+    const sentOf = (rendering: Rendering, isFailing = false): unknown[] => {
       const runtime = createMockRuntimeDocument();
       const actor = createMockCadActor({ rendering, runtime });
       mockGeometryUnits.set(helperEntryPath, actor);
@@ -972,6 +972,11 @@ describe('ChatViewer reopen-renderer overlay', () => {
       act(() => {
         runtime.emitRendered(rendering);
       });
+      if (isFailing) {
+        act(() => {
+          runtime.emitViewStatus('error');
+        });
+      }
       viewer.unmount();
       return vi.mocked(actor.send).mock.calls.map(([event]) => event);
     };
@@ -979,6 +984,8 @@ describe('ChatViewer reopen-renderer overlay', () => {
     const closed = { ...lines, shown: undefined };
     try {
       expect(sentOf(table)).toEqual([lines, { ...lines, shownTable: 'test-evaluation' }, closed]);
+      // No drag waits for a view that failed, although the last table is still drawn.
+      expect(sentOf(table, true)).toEqual([lines, { ...lines, shownTable: 'test-evaluation' }, lines, closed]);
       expect(sentOf(mockRendering)).toEqual([lines, closed]);
     } finally {
       mockTableGraphics = {};

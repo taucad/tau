@@ -1,0 +1,303 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or this file says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project. The thread is a plain bore of its nominal diameter, so that a screw of the warehouse, whose thread is a cylinder of the same diameter, fits it without cutting into it. The corners of the hexagon are turned off at 30 degrees from a circle of 0.95 of the width across flats; the standard leaves the angle between 15 and 30 degrees and the circle to the maker, so this is a usual choice and not a number of the standard. DIN 439 is wider at M10 (17) and M12 (19). Below M3 the standard leaves the class of a steel nut to agreement.",
+  "sources": [
+    {
+      "name": "ISO 4035 (the standard followed; not bought, not copied)",
+      "kind": "standard"
+    },
+    {
+      "name": "ISO 4035:1999, the pages shown before buying",
+      "kind": "standard's preview",
+      "address": "https://cdn.standards.iteh.ai/samples/26385/7721755cf7884ffc9d25e1fc4b666a06/ISO-4035-1999.pdf",
+      "read": "2026-12-31",
+      "note": "Table 1: P, da, s and m; table 3: the classes; how a nut is designated"
+    },
+    {
+      "name": "fasten.it, DIN EN ISO 4035",
+      "kind": "public table",
+      "address": "https://fasten.it/norms/norm/din_en_iso_4035",
+      "read": "2026-12-31",
+      "note": "P, s and m: all equal"
+    },
+    {
+      "name": "Westfield Fasteners, hexagon nuts to DIN 934",
+      "kind": "public table",
+      "address": "https://www.westfieldfasteners.co.uk/Standards/Nut-Hex-M.html",
+      "read": "2026-12-31",
+      "note": "da: all equal"
+    }
+  ],
+  "limits": {
+    "class": "plain",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 100,
+    "triangles": 4000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "thread": "M1.6",
+        "material": "04"
+      },
+      "designation": "ISO 4035 - M1.6 - 04",
+      "size": [
+        3.2,
+        3.695,
+        1.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 6.4971,
+        "to": 6.696,
+        "why": "Hexagon (sqrt(3)/2) x 3.2^2 x 1 = 8.87; less the bore pi x 0.8^2 x 1 = 2.01, the turned corners of both faces 2 x 0.092 and the two countersinks 2 x 0.022. Together 6.63 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "s max 3.2, so 3.695 across the corners, which lie along Y as in every hexagon the app draws; m max 1, d 1.6, da max 1.84; the nut lies on Z = 0"
+    },
+    {
+      "set": {
+        "thread": "M2",
+        "material": "05"
+      },
+      "designation": "ISO 4035 - M2 - 05",
+      "size": [
+        4.0,
+        4.6188,
+        1.2
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 12.1646,
+        "to": 12.537,
+        "why": "Hexagon (sqrt(3)/2) x 4^2 x 1.2 = 16.63; less the bore pi x 1^2 x 1.2 = 3.77, the turned corners of both faces 2 x 0.180 and the two countersinks 2 x 0.043. Together 12.41 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "s max 4, so 4.619 across the corners, which lie along Y as in every hexagon the app draws; m max 1.2, d 2, da max 2.3; the nut lies on Z = 0"
+    },
+    {
+      "set": {
+        "thread": "M2.5",
+        "material": "A2-035"
+      },
+      "designation": "ISO 4035 - M2.5 - A2-035",
+      "size": [
+        5.0,
+        5.7735,
+        1.6
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 25.3764,
+        "to": 26.1533,
+        "why": "Hexagon (sqrt(3)/2) x 5^2 x 1.6 = 34.64; less the bore pi x 1.25^2 x 1.6 = 7.85, the turned corners of both faces 2 x 0.351 and the two countersinks 2 x 0.096. Together 25.89 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "s max 5, so 5.774 across the corners, which lie along Y as in every hexagon the app draws; m max 1.6, d 2.5, da max 2.9; the nut lies on Z = 0"
+    },
+    {
+      "set": {
+        "thread": "M3",
+        "material": "A4-035"
+      },
+      "designation": "ISO 4035 - M3 - A4-035",
+      "size": [
+        5.5,
+        6.3509,
+        1.8
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 32.5443,
+        "to": 33.5406,
+        "why": "Hexagon (sqrt(3)/2) x 5.5^2 x 1.8 = 47.16; less the bore pi x 1.5^2 x 1.8 = 12.72, the turned corners of both faces 2 x 0.467 and the two countersinks 2 x 0.145. Together 33.21 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "s max 5.5, so 6.351 across the corners, which lie along Y as in every hexagon the app draws; m max 1.8, d 3, da max 3.45; the nut lies on Z = 0"
+    },
+    {
+      "set": {
+        "thread": "M4",
+        "material": "04"
+      },
+      "designation": "ISO 4035 - M4 - 04",
+      "size": [
+        7.0,
+        8.0829,
+        2.2
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 61.8385,
+        "to": 63.7316,
+        "why": "Hexagon (sqrt(3)/2) x 7^2 x 2.2 = 93.36; less the bore pi x 2^2 x 2.2 = 27.65, the turned corners of both faces 2 x 0.963 and the two countersinks 2 x 0.343. Together 63.10 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "s max 7, so 8.083 across the corners, which lie along Y as in every hexagon the app draws; m max 2.2, d 4, da max 4.6; the nut lies on Z = 0"
+    },
+    {
+      "set": {
+        "thread": "M5",
+        "material": "05"
+      },
+      "designation": "ISO 4035 - M5 - 05",
+      "size": [
+        8.0,
+        9.2376,
+        2.7
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 90.5733,
+        "to": 93.3459,
+        "why": "Hexagon (sqrt(3)/2) x 8^2 x 2.7 = 149.65; less the bore pi x 2.5^2 x 2.7 = 53.01, the turned corners of both faces 2 x 1.437 and the two countersinks 2 x 0.670. Together 92.42 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "s max 8, so 9.238 across the corners, which lie along Y as in every hexagon the app draws; m max 2.7, d 5, da max 5.75; the nut lies on Z = 0"
+    },
+    {
+      "set": {
+        "thread": "M6",
+        "material": "A2-035"
+      },
+      "designation": "ISO 4035 - M6 - A2-035",
+      "size": [
+        10.0,
+        11.547,
+        3.2
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 175.8539,
+        "to": 181.2372,
+        "why": "Hexagon (sqrt(3)/2) x 10^2 x 3.2 = 277.13; less the bore pi x 3^2 x 3.2 = 90.48, the turned corners of both faces 2 x 2.807 and the two countersinks 2 x 0.797. Together 179.44 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "s max 10, so 11.547 across the corners, which lie along Y as in every hexagon the app draws; m max 3.2, d 6, da max 6.75; the nut lies on Z = 0"
+    },
+    {
+      "set": {
+        "thread": "M8",
+        "material": "A4-035"
+      },
+      "designation": "ISO 4035 - M8 - A4-035",
+      "size": [
+        13.0,
+        15.0111,
+        4.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 362.5358,
+        "to": 373.6339,
+        "why": "Hexagon (sqrt(3)/2) x 13^2 x 4 = 585.43; less the bore pi x 4^2 x 4 = 201.06, the turned corners of both faces 2 x 6.166 and the two countersinks 2 x 1.052. Together 369.93 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "s max 13, so 15.011 across the corners, which lie along Y as in every hexagon the app draws; m max 4, d 8, da max 8.75; the nut lies on Z = 0"
+    },
+    {
+      "set": {
+        "thread": "M10",
+        "material": "04"
+      },
+      "designation": "ISO 4035 - M10 - 04",
+      "size": [
+        16.0,
+        18.4752,
+        5.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 676.0451,
+        "to": 696.7403,
+        "why": "Hexagon (sqrt(3)/2) x 16^2 x 5 = 1108.51; less the bore pi x 5^2 x 5 = 392.70, the turned corners of both faces 2 x 11.496 and the two countersinks 2 x 1.490. Together 689.84 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "s max 16, so 18.475 across the corners, which lie along Y as in every hexagon the app draws; m max 5, d 10, da max 10.8; the nut lies on Z = 0"
+    },
+    {
+      "set": {
+        "thread": "M12",
+        "material": "05"
+      },
+      "designation": "ISO 4035 - M12 - 05",
+      "size": [
+        18.0,
+        20.7846,
+        6.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 947.3073,
+        "to": 976.3065,
+        "why": "Hexagon (sqrt(3)/2) x 18^2 x 6 = 1683.55; less the bore pi x 6^2 x 6 = 678.58, the turned corners of both faces 2 x 16.368 and the two countersinks 2 x 2.796. Together 966.64 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "s max 18, so 20.785 across the corners, which lie along Y as in every hexagon the app draws; m max 6, d 12, da max 13; the nut lies on Z = 0"
+    },
+    {
+      "set": {
+        "thread": "M7"
+      },
+      "refused": [
+        "notAmong thread"
+      ],
+      "from": "The datasheet: there is no M7 here"
+    },
+    {
+      "set": {
+        "thread": "M4",
+        "m": 3
+      },
+      "refused": [
+        "notFree m"
+      ],
+      "from": "The datasheet: this size is fixed by the thread"
+    },
+    {
+      "set": {
+        "thread": "M4",
+        "material": "12.9"
+      },
+      "refused": [
+        "notAmong material"
+      ],
+      "from": "The datasheet: 12.9 is none of its materials"
+    },
+    {
+      "set": {
+        "thread": "M4"
+      },
+      "typed": {
+        "thread": "M5"
+      },
+      "refused": [
+        "notFree thread"
+      ],
+      "from": "The datasheet: a thread is chosen, not typed; the selection is M4 and the value written is M5"
+    }
+  ]
+}

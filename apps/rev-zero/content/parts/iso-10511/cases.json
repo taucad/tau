@@ -1,0 +1,245 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or this file says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project. The thread is a plain bore of its nominal diameter, so that a screw of the warehouse, whose thread is a cylinder of the same diameter, fits it without cutting into it. The corners of the hexagon are turned off at 30 degrees from a circle of 0.95 of the width across flats; the standard leaves the angle between 15 and 30 degrees and the circle to the maker, so this is a usual choice and not a number of the standard. The standard gives the height of the thread and the height over all, and nothing between them: the collar, 0.9 of the width across flats with a wall of 0.04 of it, and the ring in it are generic. DIN 985 is another nut: its thread is higher, and it is wider at M10 (17) and M12 (19).",
+  "sources": [
+    {
+      "name": "ISO 10511 (the standard followed; not bought, not copied)",
+      "kind": "standard"
+    },
+    {
+      "name": "fasten.it, DIN EN ISO 10511",
+      "kind": "public table",
+      "address": "https://fasten.it/norms/norm/din_en_iso_10511",
+      "read": "2026-12-31",
+      "note": "P, s, m min and h max. It gives the pitch of M10 as 1.75, which is a slip: ISO 261 has 1.5"
+    },
+    {
+      "name": "McMaster-Carr, thin nylon-insert locknuts to ISO 10511",
+      "kind": "seller's table",
+      "address": "https://www.mcmaster.com/products/locknuts/specifications-met~iso-10511/",
+      "read": "2026-12-31",
+      "note": "P, s and the height over all, to one decimal: equal for M3 to M10 (6.8 and 8.6 for M8 and M10); M12 is 10.3 for 10.23"
+    },
+    {
+      "name": "ISO 4035:1999, the pages shown before buying",
+      "kind": "standard's preview",
+      "address": "https://cdn.standards.iteh.ai/samples/26385/7721755cf7884ffc9d25e1fc4b666a06/ISO-4035-1999.pdf",
+      "read": "2026-12-31",
+      "note": "The thread of ISO 10511 is that of ISO 4035: its s, m min and da, with s and m min equal to the first source"
+    },
+    {
+      "name": "ISO 10511:2025, the scope shown by the shop",
+      "kind": "standard's page",
+      "address": "https://www.boutique.afnor.org/en-gb/standard/iso-105112025/fasteners-prevailing-torque-hexagon-nuts-thin-nuts-with-nonmetallic-insert/xs145751/446047",
+      "read": "2026-12-31",
+      "note": "The sizes are those of ISO 4035 with the insert added; the edition of 2012 has the classes 04 and 05"
+    }
+  ],
+  "limits": {
+    "class": "plain",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 100,
+    "triangles": 8000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536,
+    "reason": "More triangles: the nut, its collar and its insert are two solids with nine turned faces between them, where a nut has five."
+  },
+  "cases": [
+    {
+      "set": {
+        "thread": "M3",
+        "material": "04"
+      },
+      "designation": "ISO 10511 - M3 - 04",
+      "size": [
+        5.5,
+        6.3509,
+        3.9
+      ],
+      "solids": 2,
+      "volume": {
+        "from": 54.4011,
+        "to": 56.0665,
+        "why": "Hexagon 5.5 by 1.55 less its bore, its turned corners and one countersink: 28.57; collar 4.95 wide with a wall of 0.22, turned in at the top: 7.97; insert from 3 to 4.51 over 2.13: 18.97. Together 55.51 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "s max 5.5, so 6.351 across the corners, which lie along Y as in every hexagon the app draws; h max 3.9, m min 1.55, d 3; the nut lies on Z = 0. Two solids: the nut and its insert"
+    },
+    {
+      "set": {
+        "thread": "M4",
+        "material": "05"
+      },
+      "designation": "ISO 10511 - M4 - 05",
+      "size": [
+        7.0,
+        8.0829,
+        5.0
+      ],
+      "solids": 2,
+      "volume": {
+        "from": 107.3979,
+        "to": 110.6856,
+        "why": "Hexagon 7 by 1.95 less its bore, its turned corners and one countersink: 55.98; collar 6.3 wide with a wall of 0.28, turned in at the top: 16.74; insert from 4 to 5.74 over 2.77: 36.87. Together 109.59 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "s max 7, so 8.083 across the corners, which lie along Y as in every hexagon the app draws; h max 5, m min 1.95, d 4; the nut lies on Z = 0. Two solids: the nut and its insert"
+    },
+    {
+      "set": {
+        "thread": "M5",
+        "material": "04"
+      },
+      "designation": "ISO 10511 - M5 - 04",
+      "size": [
+        8.0,
+        9.2376,
+        5.0
+      ],
+      "solids": 2,
+      "volume": {
+        "from": 131.5641,
+        "to": 135.5916,
+        "why": "Hexagon 8 by 2.45 less its bore, its turned corners and one countersink: 84.14; collar 7.2 wide with a wall of 0.32, turned in at the top: 18.52; insert from 5 to 6.56 over 2.23: 31.58. Together 134.25 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "s max 8, so 9.238 across the corners, which lie along Y as in every hexagon the app draws; h max 5, m min 2.45, d 5; the nut lies on Z = 0. Two solids: the nut and its insert"
+    },
+    {
+      "set": {
+        "thread": "M6",
+        "material": "05"
+      },
+      "designation": "ISO 10511 - M6 - 05",
+      "size": [
+        10.0,
+        11.547,
+        6.0
+      ],
+      "solids": 2,
+      "volume": {
+        "from": 258.9316,
+        "to": 266.8581,
+        "why": "Hexagon 10 by 2.9 less its bore, its turned corners and one countersink: 162.74; collar 9 wide with a wall of 0.4, turned in at the top: 35.23; insert from 6 to 8.2 over 2.7: 66.25. Together 264.22 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "s max 10, so 11.547 across the corners, which lie along Y as in every hexagon the app draws; h max 6, m min 2.9, d 6; the nut lies on Z = 0. Two solids: the nut and its insert"
+    },
+    {
+      "set": {
+        "thread": "M8",
+        "material": "04"
+      },
+      "designation": "ISO 10511 - M8 - 04",
+      "size": [
+        13.0,
+        15.0111,
+        6.76
+      ],
+      "solids": 2,
+      "volume": {
+        "from": 490.8396,
+        "to": 505.8653,
+        "why": "Hexagon 13 by 3.7 less its bore, its turned corners and one countersink: 342.16; collar 11.7 wide with a wall of 0.52, turned in at the top: 59.68; insert from 8 to 10.66 over 2.54: 99.02. Together 500.86 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "s max 13, so 15.011 across the corners, which lie along Y as in every hexagon the app draws; h max 6.76, m min 3.7, d 8; the nut lies on Z = 0. Two solids: the nut and its insert"
+    },
+    {
+      "set": {
+        "thread": "M10",
+        "material": "05"
+      },
+      "designation": "ISO 10511 - M10 - 05",
+      "size": [
+        16.0,
+        18.4752,
+        8.56
+      ],
+      "solids": 2,
+      "volume": {
+        "from": 925.7761,
+        "to": 954.1161,
+        "why": "Hexagon 16 by 4.7 less its bore, its turned corners and one countersink: 648.38; collar 14.4 wide with a wall of 0.64, turned in at the top: 113.86; insert from 10 to 13.12 over 3.22: 182.43. Together 944.67 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "s max 16, so 18.475 across the corners, which lie along Y as in every hexagon the app draws; h max 8.56, m min 4.7, d 10; the nut lies on Z = 0. Two solids: the nut and its insert"
+    },
+    {
+      "set": {
+        "thread": "M12",
+        "material": "04"
+      },
+      "designation": "ISO 10511 - M12 - 04",
+      "size": [
+        18.0,
+        20.7846,
+        10.23
+      ],
+      "solids": 2,
+      "volume": {
+        "from": 1282.7017,
+        "to": 1321.9681,
+        "why": "Hexagon 18 by 5.7 less its bore, its turned corners and one countersink: 919.19; collar 16.2 wide with a wall of 0.72, turned in at the top: 168.68; insert from 12 to 14.76 over 3.81: 221.01. Together 1308.88 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "s max 18, so 20.785 across the corners, which lie along Y as in every hexagon the app draws; h max 10.23, m min 5.7, d 12; the nut lies on Z = 0. Two solids: the nut and its insert"
+    },
+    {
+      "set": {
+        "thread": "M2"
+      },
+      "refused": [
+        "notAmong thread"
+      ],
+      "from": "The datasheet: there is no M2 here"
+    },
+    {
+      "set": {
+        "thread": "M4",
+        "h": 6
+      },
+      "refused": [
+        "notFree h"
+      ],
+      "from": "The datasheet: this size is fixed by the thread"
+    },
+    {
+      "set": {
+        "thread": "M4",
+        "material": "8"
+      },
+      "refused": [
+        "notAmong material"
+      ],
+      "from": "The datasheet: 8 is none of its materials"
+    },
+    {
+      "set": {
+        "thread": "M4"
+      },
+      "typed": {
+        "thread": "M5"
+      },
+      "refused": [
+        "notFree thread"
+      ],
+      "from": "The datasheet: a thread is chosen, not typed; the selection is M4 and the value written is M5"
+    }
+  ]
+}

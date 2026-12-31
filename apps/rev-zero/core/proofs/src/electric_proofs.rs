@@ -111,3 +111,26 @@ fn a_bound_is_never_lost() {
         assert!(off == f64::INFINITY);
     }
 }
+
+/// From the moment that is found on, everything is near the end, and the moment before is not.
+#[kani::proof]
+#[kani::unwind(10)]
+fn what_rests_stays_at_rest() {
+    let near: [bool; 8] = kani::any();
+    let from = rules::rests_from(near.len(), |at| near[at]);
+    assert!(from < near.len());
+    let at: usize = kani::any();
+    kani::assume(at >= from && at < near.len() - 1);
+    assert!(near[at]);
+    assert!(from == 0 || !near[from - 1]);
+}
+
+/// A circuit is always followed for a time that is more than nothing and ends, and longer than its slowest part takes.
+#[kani::proof]
+fn waiting_ends() {
+    let slowest: f64 = kani::any();
+    kani::assume(slowest >= 0.0);
+    let long = rules::waits(slowest);
+    assert!(long > 0.0 && long <= 1e6);
+    assert!(slowest > 1e4 || long >= slowest);
+}

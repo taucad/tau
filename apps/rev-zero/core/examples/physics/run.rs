@@ -90,7 +90,7 @@ impl Example {
                 meshes.insert(instance.mesh_key, mesh);
             }
             let mesh = meshes.get(&instance.mesh_key).ok_or("a part has no mesh")?.clone();
-            parts.push(StudyPlacedPart { mesh, transform: instance.transform, name: instance.name, material: instance.material });
+            parts.push(StudyPlacedPart { mesh, transform: instance.transform, name: instance.name, material: instance.material, circuits: build.circuits.clone() });
         }
         let outcome = StudyDesk::new(600_000_000).answer(study.clone(), parts)?;
         Ok((study, outcome))

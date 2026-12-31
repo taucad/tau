@@ -647,29 +647,87 @@ theorem fall_speed {g t height speed : K} (far : height = g * (t * t) / 2) (fast
 
 /-- What each cause says, directly. `t` is the time, `far` how far the place is from the axis of a spin, and `ground` how what
 holds a part goes, which `shaken_course`, `knock_course` and `stopped_course` in `mathlib/RealLaws.lean` prove for the sines. -/
-def StudyCause.says (amount times far t : K) (ground : Ground K → Course K) : StudyCause → (h r a e : K) → Prop
+def StudyCause.says (amount times share far t : K) (ground : Ground K → Course K) (wave : Wave K → Course K) :
+    StudyCause → (h r a e : K) → Prop
   | .Spin, _, _, _, e => e = -(amount * far)
   | .Stream, h, r, a, _ => h = amount * t ∧ r = amount ∧ a = 0
   | .Shake, h, r, a, _ | .Sweep, h, r, a, _ =>
       let c := ground (.ToAndFro amount times); h = c.sum t ∧ r = c.value t ∧ a = c.slope t
   | .Knock, h, r, a, _ => let c := ground (.Knocked amount times); h = c.sum t ∧ r = c.value t ∧ a = c.slope t
   | .Fall, h, r, a, _ => let c := ground (.Stopped amount times); h = c.sum t ∧ r = c.value t ∧ a = c.slope t
+  | .Pulses, h, r, a, _ =>
+      let c := wave (pulses amount times share); h = c.sum t ∧ r = c.value t ∧ a = c.slope t
+  | .Alternates, h, r, a, _ => let c := wave (alternates amount times); h = c.sum t ∧ r = c.value t ∧ a = c.slope t
   | .Push, _, _, _, e | .Pressure, _, _, _, e | .Twist, _, _, _, e | .Gravity, _, _, _, e | .Warmth, _, _, _, e
   | .Amperes, _, _, _, e | .Magnet, _, _, _, e | .Source, _, _, _, e => e = -amount
 
 /-- **Each cause is what it says:** an effort from outside, or for a stream and for what shakes a part a motion from
 outside. A sweep is the shake at every number of times a second. -/
-theorem cause_means (cause : StudyCause) (amount times : K) (far : M K) (ground : Ground K → Course K) (n : Nat) (μ : Moment K Prim) (o : Outside K)
-    (h r a e : Nat → K) :
-    match cause.meets amount times far ground with
+theorem cause_means (cause : StudyCause) (amount times share : K) (far : M K) (ground : Ground K → Course K)
+    (wave : Wave K → Course K) (n : Nat) (μ : Moment K Prim) (o : Outside K) (h r a e : Nat → K) :
+    match cause.meets amount times share far ground wave with
     | .until _ _ _ => False
     | .shape sh _ =>
-        ((sh.now n μ o).admits 1 h r a e ↔ cause.says amount times (far.val μ.see) o.time ground (h 0) (r 0) (a 0) (e 0))
+        ((sh.now n μ o).admits 1 h r a e ↔
+          cause.says amount times share (far.val μ.see) o.time ground wave (h 0) (r 0) (a 0) (e 0))
     | .worst sh _ => cause = .Sweep ∧ ∀ hertz,
-        (((sh hertz).now n μ o).admits 1 h r a e ↔ cause.says amount hertz (far.val μ.see) o.time ground (h 0) (r 0) (a 0) (e 0))
+        (((sh hertz).now n μ o).admits 1 h r a e ↔
+          cause.says amount hertz share (far.val μ.see) o.time ground wave (h 0) (r 0) (a 0) (e 0))
     | .begins => False := by
   cases cause <;>
     simp [StudyCause.meets, StudyCause.says, follows, sets1, gives1, Shape.now, Signal.now, Law.admits]
+
+/-- **What feeds a pin.** With the ground at nought, a pin that is kept at a voltage, switched or swung has that voltage, and the
+effort of the source is free. A source of current takes away from the pin's balance just what it sends in, so that the board
+draws as much there. -/
+theorem pin_means {pin n : Nat} (id : Nat) (at0 : 0 < pin) (hp : pin < n) (wave : Wave K → Course K) (bent : K → K → K → K)
+    (o : Outside K) {q v acc : Nat → K} {eff : Nat → Nat → K} (none : q 0 = 0 ∧ v 0 = 0 ∧ acc 0 = 0) (w : Wave K) :
+    (∀ p ∈ (Is.Volts w).parts id ((Is.Volts w).fed pin).1 ((Is.Volts w).fed pin).2 wave bent,
+      ((p.now n (at_ q v acc eff) o).Kept n (at_ q v acc eff) ↔
+        q pin = (wave w).sum o.time ∧ v pin = (wave w).value o.time ∧ acc pin = (wave w).slope o.time)) ∧
+    ∀ p ∈ (Is.Amps w).parts id ((Is.Amps w).fed pin).1 ((Is.Amps w).fed pin).2 wave bent,
+      (p.now n (at_ q v acc eff) o).Kept n (at_ q v acc eff) →
+        (p.now n (at_ q v acc eff) o).push (at_ q v acc eff) pin = -(wave w).value o.time := by
+  obtain ⟨q0, v0, a0⟩ := none
+  have pick : ∀ x : Nat → K, x 0 = 0 → sum n (fun i => ((if i = pin then 1 else 0) + -1 * (if i = 0 then 1 else 0)) * x i) = x pin := by
+    intro x x0
+    rw [← sum_pick hp x]
+    refine sum_same fun i _ => ?_
+    by_cases z : i = 0
+    · subst z; rw [x0]; grind
+    · simp only [z, ite_false]; grind
+  constructor
+  · intro p mem
+    simp only [Is.parts, Is.fed, List.mem_cons, List.not_mem_nil, or_false] at mem
+    subst mem
+    have rate := pick v v0
+    have gain := pick acc a0
+    simp [Element.Kept, Element.off, at_, Part.now, one, sets1, Shape.now, Signal.now, Law.admits, Element.Bears,
+      Element.h, Element.r, Element.a, across, less, Measure.val, Measure.rate, Measure.gain, Measure.row, Measure.drift, plain, q0]
+    grind
+  · intro p mem kept
+    simp only [Is.parts, Is.fed, List.mem_cons, List.not_mem_nil, or_false] at mem
+    subst mem
+    have far : ¬ pin = 0 := by omega
+    simp [Element.Kept, Element.off, at_, Part.now, one, gives1, Shape.now, Signal.now, Law.admits, Element.Bears,
+      Element.e] at kept
+    simp [Element.push, Part.now, one, at_, Element.e, across, less, Measure.row, plain, sum, far, kept]
+    grind
+
+/-- **What a study does to a pin** is one of these two, and a voltage is the one that `StudyCause.meets` has. -/
+theorem pinned_means (amount times share : K) (far : M K) (ground : Ground K → Course K) (wave : Wave K → Course K) :
+    (∀ (hold : StudyHold) (is : Is K), hold.pinned amount = some is ↔ hold = .Voltage ∧ is = .Volts (.Steady amount)) ∧
+    ∀ (cause : StudyCause) (is : Is K), cause.pinned amount times share = some is →
+      (cause = .Amperes ∧ is = .Amps (.Steady amount)) ∨
+      ((cause = .Pulses ∨ cause = .Alternates) ∧ ∃ w, is = .Volts w ∧
+        cause.meets amount times share far ground wave = .shape (follows (wave w)) 1) := by
+  constructor
+  · intro hold is; cases hold <;> simp [StudyHold.pinned, eq_comm]
+  · intro cause is said
+    cases cause <;> simp only [StudyCause.pinned, reduceCtorEq, Option.some.injEq] at said <;> subst said
+    · exact .inl ⟨rfl, rfl⟩
+    · exact .inr ⟨.inl rfl, _, rfl, rfl⟩
+    · exact .inr ⟨.inr rfl, _, rfl, rfl⟩
 
 /-- **The three lists of a problem on a grid are a value that is set, an effort that is given and a linear law.** -/
 theorem grid_means (id field node way n : Nat) (value pull toward : K) (μ : Moment K Prim) (o : Outside K)
@@ -764,6 +822,8 @@ theorem holdsUntil_means (time : K) (bed others : List (P K)) (n : Nat) (o : Out
 #print axioms Phys.fades_swings
 #print axioms Phys.fall_speed
 #print axioms Phys.cause_means
+#print axioms Phys.pin_means
+#print axioms Phys.pinned_means
 #print axioms Phys.grid_means
 #print axioms Phys.flow_means
 #print axioms Phys.laid_means

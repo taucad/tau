@@ -110,3 +110,34 @@ pub fn is_bounded(held: usize, fed: usize) -> bool {
 pub fn of_true(part: f64) -> f64 {
     if part < 1.0 { part / (1.0 - part) } else { f64::INFINITY }
 }
+
+/// Moments of each turn of a swing at which it is looked at. So its peak is missed by less than [`MISSED`] of it.
+pub const TURN: f64 = 72.0;
+pub const MISSED: f64 = 1e-3;
+
+/// Something is at rest once it is within this share of all that it moved from where it ends.
+pub const RESTS: f64 = 0.02;
+
+/// The first of so many moments from which on all are near the last one.
+pub fn rests_from(moments: usize, is_near: impl Fn(usize) -> bool) -> usize {
+    let mut from = moments.saturating_sub(1);
+    while from > 0 && is_near(from - 1) {
+        from -= 1;
+    }
+    from
+}
+
+/// Whether it was followed for long enough after it came to rest, to believe that it stays.
+pub fn has_come_to_rest(from: f64, long: f64) -> bool {
+    from <= long / 2.0
+}
+
+/// How long to follow what fades in at most `slowest` seconds to a third. After so many times that, nothing is left to see.
+pub fn waits(slowest: f64) -> f64 {
+    (20.0 * slowest).clamp(1e-6, 1e6)
+}
+
+/// How much a stricter run changed a number, as a share of it. Nothing that stays nothing did not change.
+pub fn changed(rough: f64, strict: f64) -> f64 {
+    if rough == strict { 0.0 } else { ((rough - strict) / strict).abs() }
+}

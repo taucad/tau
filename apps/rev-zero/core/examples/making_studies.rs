@@ -57,7 +57,7 @@ fn block(low: [f64; 3], high: [f64; 3], hollow: Option<([f64; 3], [f64; 3])>) ->
 
 fn placed(name: &str, material: &str, mesh: PartMesh) -> StudyPlacedPart {
     let transform = (0..16).map(|i| if i % 5 == 0 { 1.0 } else { 0.0 }).collect();
-    StudyPlacedPart { mesh, transform, name: Some(format!("/Model/{name}")), material: Some(material.into()) }
+    StudyPlacedPart { mesh, transform, name: Some(format!("/Model/{name}")), material: Some(material.into()), circuits: vec![] }
 }
 
 #[derive(Default)]

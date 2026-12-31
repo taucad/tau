@@ -124,14 +124,17 @@ pub struct Model {
     /// The parts that could not be worked out and are missing.
     pub errors: Vec<String>,
     pub echoes: Vec<String>,
+    /// The circuits of its boards, as Circuit JSON: which components there are and what is wired to what.
+    pub circuits: Vec<String>,
 }
 
 impl Model {
-    /// Whether two show the same: the same parts, each in the same place and with the same looks. The statements that
+    /// Whether two show the same: the same parts, each in the same place and with the same looks, and the same circuits. The statements that
     /// made them, and all that stands beside the list, may differ.
     pub fn same_shape(&self, other: &Model) -> bool {
         let bare = |part: &ModelPart| ModelPart { span: None, ..part.clone() };
-        self.parts.len() == other.parts.len()
+        self.circuits == other.circuits
+            && self.parts.len() == other.parts.len()
             && self.parts.iter().zip(&other.parts).all(|(ours, theirs)| bare(ours) == bare(theirs))
     }
 
@@ -167,6 +170,7 @@ impl Model {
             warnings: plan.warnings.clone(),
             errors: plan.errors.clone(),
             echoes: plan.echoes.clone(),
+            circuits: plan.circuits.clone(),
         })
     }
 
@@ -191,6 +195,7 @@ impl Model {
         w.texts(&self.warnings);
         w.texts(&self.errors);
         w.texts(&self.echoes);
+        w.texts(&self.circuits);
     }
 
     fn decode(r: &mut Reader<'_>) -> Option<Model> {
@@ -214,6 +219,7 @@ impl Model {
             warnings: r.texts()?,
             errors: r.texts()?,
             echoes: r.texts()?,
+            circuits: r.texts()?,
         })
     }
 }

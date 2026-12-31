@@ -2,7 +2,7 @@
 
 How a part is taken hold of, moved and let go, with physics on and off. The rule is `core/src/protocol/touch.rs`, and `core/src/protocol/hand.rs` keeps it in step with physics (`trial.rs`). Both are proved in `core/proofs`. The owner found that nothing said when a finger had something that would move, that the tap in the hand came only after dragging for a while, and that it was not plain which part moved. They asked for one design for all of it, seamless between moving a joint and pulling with physics.
 
-**Built so far: the rule, its proofs and the new name (D620).** The app still takes hold as it did before D621. [What the app has to do](#what-the-app-does) is the work that follows.
+**Built: the rule, its proofs, the new name (D620), the viewer, the room, a pointer and a pencil, VoiceOver, and a pull that somebody asks for in words.** [What the app does](#what-the-app-does) says how, and what may come later.
 
 ## D620: The switch is "Turn on physics"
 
@@ -102,6 +102,11 @@ Left out: copies of the part at both ends, which cover the model and cost a seco
 | The solver pulls exactly while a finger holds, and a hold ends in the step in which its run ends                 | `hand_invariant_is_inductive`, `the_solver_pulls_while_a_finger_holds`, `a_hold_ends_with_what_it_held_in` |
 | A landing cannot be wrong about whether physics is on, and nothing in a hand is kept                             | `a_landing_cannot_be_wrong_about_physics`, `nothing_in_a_hand_is_kept`                                     |
 | A finger beside something thin is on it, within its width and no further                                         | `a_finger_is_as_wide_as_a_finger`                                                                          |
+| A glow is whole at the moment in which the finger has the part, and one that comes by itself goes                | `a_glow_comes_and_goes`                                                                                    |
+| A joint that was taken at its end is at an end only when the finger asks for more                                | `a_shut_lid_does_not_knock`                                                                                |
+| The words beside a finger are never under it, off the view or under the top row                                  | `the_words_are_seen_beside_the_finger`                                                                     |
+| "Hold a part to move it" is said only where a rest would have helped                                             | `the_rest_is_taught_where_it_would_have_helped`                                                            |
+| A pull that is asked for in words is no harder than was said, and no harder than a finger may pull               | `nobody_asks_for_more_than_a_finger_may`                                                                   |
 | A pull that trembles at its most is one end and not many                                                         | `a_pull_at_its_most_does_not_tremble`                                                                      |
 | What is no number is no force, and a pull with no number in it is never at an end                                | `what_is_no_number_pulls_nothing`                                                                          |
 | How far a part can go is drawn only for what a finger is on or what is selected, at full strength only in a hand | `how_far_is_shown_only_for_what_is_marked`                                                                 |
@@ -116,8 +121,10 @@ Not proved, because only a hand can say: whether 150 ms and 6 points feel right,
 
 The ring needs to know where the point that was taken is in each frame. On a rigid part that is the part's place times the point. On something soft and on a tendon it is the drawn corner nearest to where the finger landed, followed through the frame's shapes, because the solver holds a node of its coarse grid there and a tendon has no point of its own. A pull is at its most by `touch_at_most`, from the frame's force and the most of what is held, which `Run::hold` knows, each made a whole number of thousandths by `touch_force`.
 
-1. **The viewer on a phone and an iPad.** `ModelCanvas` sends landings, moves and leavings through `hand_step` in place of its own recognisers' choices, and `TrialDesk` its events. The renderer draws the answer, the colour, the ring, the line and the way of the joint (`touch_travel`, from the handle's `min`, `max`, `ratio`, `pivot` and `axis`, or the trial's slider). `TrialForce` becomes the name and value, also for a joint. `Host.feel` keeps its generators and has `Set`. `touch_pick` with the finger's radius.
-2. **The room**, with the same rule and marks (`RoomLayer`, `RoomTrial`).
-3. **A pointer and a pencil**: `Over`, the hands, and the Mac's `pointer_drag` asking the rule whether it is on a joint.
-4. **VoiceOver and the assistant's tool.**
-5. Later: a second finger that turns the view while the first holds. A joint that clicks back to where it was taken. A feel when a joint breaks (D336). A word for why something does not move.
+1. **One hand for the viewer and the room** (`ModelHand`). `FingerRecognizer` hands it every landing, move and leaving. It finds what is under the finger, sends events through `TrialDesk` and `hand_step`, and does with the part what the step says. Whoever shows the model (`HandHolder`) says how it is seen, turns or slides it, and draws the marks. `HandWords` has the name and the value. The main button of a Mac goes the same way.
+2. **The viewer** (`ModelCanvas`) draws ring, line and the way of the joint with `Hand.metal`. The core lays that way out in the picture (`grasp_way`), from the joint's handle, or with physics from where the solver has the joint now. What the finger does not take turns the view.
+3. **The room** (`Room`) draws the same ring and line into the same picture as the model, so that they stay on the part between two pictures of the camera. Its shader has the same colour and rim, and a little light of its own for a dark room. What the finger does not take slides the model. A pull goes on while the finger rests and the phone moves. A joint waits for the finger, or a hand that trembles with the phone would change the model.
+4. **A pointer and a pencil.** What is under them is looked for 30 times a second at most. On a Mac the pointer is an open hand over what can be taken and a closed one while it holds. An iPad's own pointer has no such shapes, and there the part answers.
+5. **VoiceOver** says "Holding", the name, the value once the finger rests, and "As far as it goes".
+6. **Asked for in words**, with `pull` in the assistant's tool `show`: "pull the index flexor with 5 newtons". It turns physics on, pulls evenly for 2 s in sight of the person with the same marks, lets go, and says which parts went how far (`trial_host/asked.rs`). Nothing is felt, because no finger is on it. A finger of the person's goes first. No part is pulled harder than a finger may, and the answer says so. `try_model` stays the one for the assistant's own questions.
+7. Later: a second finger that turns the view while the first holds. A joint that clicks back to where it was taken. A feel when a joint breaks (D336). A word for why something does not move.

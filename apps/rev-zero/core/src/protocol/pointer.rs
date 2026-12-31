@@ -31,20 +31,24 @@ pub enum PointerAct {
     Pan,
     /// Come nearer or go back.
     Zoom,
-    /// Move the part under the pointer along its joint.
-    Work,
 }
 
-/// A drag. `on_joint` is whether it began on a part that a joint moves, after a moment's hold.
+/// A drag. Whether the main button took hold of a part instead is the rule of every finger (`touch.rs`).
 #[cfg_attr(not(kani), uniffi::export)]
-pub fn pointer_drag(button: PointerButton, keys: PointerKeys, on_joint: bool) -> PointerAct {
+pub fn pointer_drag(button: PointerButton, keys: PointerKeys) -> PointerAct {
     match button {
         PointerButton::Main if keys.shift => PointerAct::Pan,
         PointerButton::Main if keys.command => PointerAct::Zoom,
-        PointerButton::Main if on_joint => PointerAct::Work,
         PointerButton::Main => PointerAct::Orbit,
         PointerButton::Second | PointerButton::Middle => PointerAct::Pan,
     }
+}
+
+/// Whether a press takes the way of a finger (`touch.rs`), which may take hold of a part. With a key or another button it
+/// only looks round.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn pointer_touches(button: PointerButton, keys: PointerKeys) -> bool {
+    button == PointerButton::Main && !keys.shift && !keys.command
 }
 
 /// A scroll. `is_smooth` tells the fingers on a trackpad from a wheel with steps.

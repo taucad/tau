@@ -4,14 +4,16 @@
 //! [at=<x>,<y>,<z>] [runs=<count>]`
 //!
 //! `twice=<x>,<y>,<z>` sets a second one down that far from the first, in millimetres.
-//! `pull` moves a finger that far, in millimetres, over the first second and lets go after the second. `at=<x>,<y>,<z>` is where
-//! it holds the part, in the part's own millimetres.
+//! `press=<part>:<newtons>:<side>` pulls evenly for two seconds, as somebody asks for it in words, and prints the answer.
+//! `pull` moves a finger that far, in millimetres, over the first second and lets go after the second. It also says how far
+//! the joint can go that the part hangs on, and where that is by then.
+//! `at=<x>,<y>,<z>` is where it holds the part, in the part's own millimetres.
 
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::Instant;
 
-use rev_zero_core::{Engine, ParameterOverride, ProjectFile, SceneTrait, SceneValue, TrialRun, TrialThing};
+use rev_zero_core::{AttemptSide, Engine, ParameterOverride, ProjectFile, SceneTrait, SceneValue, TrialRun, TrialThing};
 
 type Error = Box<dyn std::error::Error>;
 
@@ -41,12 +43,24 @@ fn floats(places: &[u8]) -> Vec<f32> {
 fn main() -> Result<(), Error> {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let [folder, entry, set @ ..] = &arguments[..] else { return Err("name a folder and the file to start with".into()) };
-    let (mut values, mut pull, mut grip, mut runs) = (Vec::new(), None, vec![0f64; 3], 1);
-    let mut twice = None;
+    let (mut values, mut pull, mut runs) = (Vec::new(), None, 1);
+    let (mut twice, mut press, mut grip) = (None, None, vec![0f64; 3]);
     for (name, value) in set.iter().filter_map(|word| word.split_once('=')) {
         match name {
             "pull" => pull = value.split_once(':'),
             "at" => grip = value.split(',').map(str::parse).collect::<Result<_, _>>()?,
+            "press" => {
+                let [name, newtons, side] = value.split(':').collect::<Vec<_>>()[..] else { return Err("press=<part>:<newtons>:<side>".into()) };
+                let side = match side {
+                    "left" => AttemptSide::Left,
+                    "right" => AttemptSide::Right,
+                    "front" => AttemptSide::Front,
+                    "behind" => AttemptSide::Behind,
+                    "down" => AttemptSide::Down,
+                    _ => AttemptSide::Up,
+                };
+                press = Some((name, newtons.parse::<f64>()?, side));
+            }
             "twice" => twice = Some(value.split(',').map(str::parse).collect::<Result<Vec<f64>, _>>()?),
             "runs" => runs = value.parse()?,
             _ => values.push(ParameterOverride { name: name.to_owned(), literal: value.to_owned() }),
@@ -92,12 +106,25 @@ fn main() -> Result<(), Error> {
         let last = loop {
             let time = f64::from(frames) / 60.0;
             if let Some((part, by)) = &part {
+                if frames == 0 || frames == 119 {
+                    let said = |way: rev_zero_core::Handle| format!("{} is {:.2} of {:.2} to {:.2}, about {:.2?} along {:.3?}", way.control, way.position, way.min, way.max, way.pivot, way.axis);
+                    println!("  after {time:.2} s: {}", trial.look(Some(*part as u32)).map_or("no way of its own".into(), |way| said(way.handle)));
+                }
                 if time < 2.0 {
                     let place = &build.instances[*part].transform;
                     let at = (0..3).map(|row| (0..3).map(|i| f64::from(place[i * 4 + row]) * grip[i]).sum::<f64>() + f64::from(place[12 + row]));
                     let to = at.zip(by).map(|(at, by)| at + by * time.min(1.0)).collect();
                     trial.hold(*part as u32, grip.clone(), to);
                 } else {
+                    trial.let_go();
+                }
+            }
+            if let Some((name, newtons, side)) = press {
+                if frames == 0 {
+                    let part = build.instances.iter().position(|one| one.name.as_deref().is_some_and(|own| own.contains(name)));
+                    trial.press(part.ok_or("no such part")? as u32, vec![0.0; 3], side, newtons);
+                } else if frames == 120 {
+                    println!("{}", trial.pressed().unwrap_or_default());
                     trial.let_go();
                 }
             }

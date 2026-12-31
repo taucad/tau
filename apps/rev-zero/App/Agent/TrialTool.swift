@@ -153,3 +153,54 @@ extension AppModel {
         return result
     }
 }
+
+// MARK: - A pull that the person sees
+
+extension AgentTool {
+    static var pullInput: JSONValue {
+        [
+            "type": "object",
+            "properties": [
+                "part": ["type": "string", "description": "The part, by its name in the list of parts."],
+                "newtons": ["type": "number", "exclusiveMinimum": 0, "description": "A finger gives about 10. A part takes no more than it can bear, and the result says so."],
+                "towards": ["type": "string", "enum": .array(TrialQuestion.sides.map { .string($0.word) }), "description": "Up if left out. A tendon has a way of its own."],
+                "seconds": ["type": "number", "minimum": .number(0.5), "maximum": 10, "description": "2 if left out. Then it is let go."],
+            ],
+            "required": ["part", "newtons"], "additionalProperties": false,
+            "description": "With the view of the model, and only when the person asks to have a part pulled or moved with physics, or to see that.",
+        ]
+    }
+}
+
+extension AppModel {
+    /// What a finger does, for whoever cannot drag or wants a certain force (D626).
+    func pullPart(_ input: JSONValue, of document: ModelDocument, work: TurnWork) async -> ToolResult {
+        guard let named = input["part"]?.string, let newtons = input["newtons"]?.number, newtons > 0 else { return .failure("Say which part to pull, and with how many newtons.") }
+        let word = input["towards"]?.string ?? "up"
+        guard let side = TrialQuestion.sides.first(where: { $0.word == word })?.side else { return .failure("Pull towards one of \(TrialQuestion.sides.map(\.word).joined(separator: ", ")).") }
+        let desk = document.trial
+        if !desk.isOn { document.turnOnGravity() }
+        // Cutting up a hollow model takes a while.
+        let end = ContinuousClock.now + .seconds(40)
+        while desk.seenHand?.pulledParts.isEmpty != false {
+            guard desk.isOn, ContinuousClock.now < end, !work.isStopped else {
+                return .failure(work.isStopped ? AgentTool.stopped : desk.problem ?? "Physics could not be turned on.")
+            }
+            do { try await Task.sleep(for: .milliseconds(50)) } catch { return .failure(AgentTool.stopped) }
+            // It is on, and everything is part of the ground.
+            if desk.seenHand?.isTried == true { break }
+        }
+        guard let hand = desk.seenHand else { return .failure("The model is not on the screen.") }
+        let parts = hand.pulledParts
+        guard !parts.isEmpty else { return .failure("Physics is on, but nothing in this model can be pulled.") }
+        guard let part = parts.first(where: { $0.title.localizedCaseInsensitiveCompare(named) == .orderedSame }) ?? parts.first(where: { $0.title.localizedCaseInsensitiveContains(named) }) else {
+            let titles = parts.map(\.title).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+            return .failure("No part that can be pulled is called “\(named)”. There are: \(titles.prefix(40).joined(separator: ", ")).")
+        }
+        let seconds = min(max(input["seconds"]?.number ?? 2, 0.5), 10)
+        guard let came = await hand.press(part.part, towards: side, newtons: newtons, for: .seconds(seconds)) else {
+            return .failure("The person has a finger on the model, or physics ended, so “\(part.title)” was not pulled to the end.")
+        }
+        return ToolResult(text: "“\(part.title)” was pulled for \(writtenNumber(number: seconds)) s and let go, and the person saw it. \(came)\nPhysics is still on. Nothing in the model has changed. The person can keep how it lies now, or turn physics off.")
+    }
+}

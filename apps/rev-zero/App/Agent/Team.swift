@@ -868,12 +868,7 @@ final class Team {
     }
 
     private func take(_ reply: Reply, for member: TeamMember, _ seat: UInt8, _ ticket: UInt32) {
-        let ending: Ending = switch reply.stopReason {
-        case "tool_use": .tools
-        case "max_tokens": .cutOff
-        case "refusal": .refused
-        default: .done
-        }
+        let ending = answerEnding(reason: reply.stopReason)
         member.messages.append(reply.message)
         if !reply.text.isEmpty { member.said = reply.text }
         member.lastWords.hear(reply)

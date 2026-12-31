@@ -179,6 +179,7 @@ mod saving;
 mod scene;
 mod sessions;
 mod shade;
+mod sharing;
 mod sharpness;
 mod sign_in;
 mod skin_proofs;

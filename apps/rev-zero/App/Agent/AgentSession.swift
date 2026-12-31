@@ -979,19 +979,17 @@ final class AgentSession {
 
     /// Whether the project's agents get a request, and not the assistant alone. They do when they are at work already.
     private func isForTeam(_ topology: AgentTopology, _ request: Request) -> Bool {
-        guard let team, team.project == self.document?.id else { return false }
-        guard mayShare(request) else {
-            // Nothing may leave the device any more, so nobody goes on with what was begun elsewhere.
-            team.stop()
-            return false
-        }
-        // The assistant alone can write to the threads there are, whether they are at work or not.
-        return topology != .solo || !team.isIdle || team.hasThreads
+        let team = team.flatMap { $0.project == self.document?.id ? $0 : nil }
+        let taker = requestTaker(
+            mayShare: mayShare(request), hasTeam: team != nil, isSolo: topology == .solo, isIdle: team?.isIdle ?? true, hasThreads: team?.hasThreads ?? false
+        )
+        if taker == .assistantAlone { team?.stop() }
+        return taker == .team
     }
 
     /// Whether other agents may have a part of a request. None may where nothing leaves the device.
     private func mayShare(_ request: Request) -> Bool {
-        request.standIn == nil && !app.models.isPrivate(app.content.pack, in: own) && hasRoles
+        RevZeroCore.mayShare(standsIn: request.standIn != nil, isPrivate: app.models.isPrivate(app.content.pack, in: own), hasRoles: hasRoles)
     }
 
     /// Whether the assistant leads others in a request, and so leaves the change of the model to them, also before there is a project.
@@ -1213,9 +1211,10 @@ final class AgentSession {
             lastWords.hear(answer)
             app.models.answered(pick.model)
             try Task.checkCancellation()
-            if answer.stopReason == "max_tokens" { throw GatewayError.stream("That was too much for one go. Ask for a smaller step.") }
-            if answer.stopReason == "refusal" { throw GatewayError.stream(Self.declined) }
-            var step = turnStep(state: state, wantsTools: answer.stopReason == "tool_use", stopped: Task.isCancelled)
+            let ending = answerEnding(reason: answer.stopReason)
+            if ending == .cutOff { throw GatewayError.stream("That was too much for one go. Ask for a smaller step.") }
+            if ending == .refused { throw GatewayError.stream(Self.declined) }
+            var step = turnStep(state: state, wantsTools: ending == .tools, stopped: Task.isCancelled)
             if step.decision == .check {
                 progress = "Checking the model"
                 let start = Date.now

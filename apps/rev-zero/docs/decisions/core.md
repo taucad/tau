@@ -184,6 +184,8 @@ Proved for every fault and every status: a request that was refused as wrong is 
 
 `protocol/recounting.rs` says which earlier entries go with a request: the newest 20, beginning with the person and ending with an answer. Proved for five entries: nothing said to a model on the device goes to Tau, no more is told than allowed, and an answered request is not left out while there is room. It also has the pace at which an answer comes on the screen, proved for every length.
 
+`protocol/sharing.rs` says who takes a request: the assistant alone or the project's agents. Proved: a request that must stay on the device reaches no agent, and those at work are stopped then. How an answer ended is read in one place too, `answer_ending`; the conversation and the team each compared the supplier's words before.
+
 That the app names a fault rightly is not proved. The one place that does is `answerFault` in `Gateway.swift`.
 
 ## D590: The core sets formulas

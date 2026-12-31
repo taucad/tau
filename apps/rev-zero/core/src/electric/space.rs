@@ -17,12 +17,16 @@ impl Space {
     /// `room` is the space left on both sides along each axis, in metres. Along an axis without room the world goes on as
     /// a mirror would show it, as for a slice of a long cable.
     pub fn new(parts: &[&Mesh], side: f64, room: [f64; 3]) -> Result<Self, Refusal> {
+        let points = || parts.iter().flat_map(|m| &m.points);
+        let bound = |pick: fn(f64, f64) -> f64, from: f64| points().fold([from; 3], |b, p| std::array::from_fn(|x| pick(b[x], p[x])));
+        Self::round(parts, side, [bound(f64::min, f64::INFINITY), bound(f64::max, f64::NEG_INFINITY)], room)
+    }
+
+    /// The same with the room left round a box, from its low corner to its high one, that all parts lie in.
+    pub fn round(parts: &[&Mesh], side: f64, [low, high]: [[f64; 3]; 2], room: [f64; 3]) -> Result<Self, Refusal> {
         if parts.is_empty() || parts.len() > 200 {
             return Err(Refusal::Unusable("the number of parts"));
         }
-        let points = || parts.iter().flat_map(|m| &m.points);
-        let bound = |pick: fn(f64, f64) -> f64, from: f64| points().fold([from; 3], |b, p| std::array::from_fn(|x| pick(b[x], p[x])));
-        let (low, high) = (bound(f64::min, f64::INFINITY), bound(f64::max, f64::NEG_INFINITY));
         let grid = Grid::round(std::array::from_fn(|x| low[x] - room[x]), std::array::from_fn(|x| high[x] + room[x]), side)?;
         // The cube round each node, so that how full it is says whether the node lies inside.
         let round = Grid { cells: grid.nodes(), side, origin: grid.origin.map(|o| o - side / 2.0) };

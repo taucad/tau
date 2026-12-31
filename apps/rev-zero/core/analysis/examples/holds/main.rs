@@ -4,9 +4,9 @@
 
 mod shapes;
 
-use std::{f64::consts::PI, time::Instant};
+use std::{f64::consts::PI, sync::Arc, time::Instant};
 
-use rev_zero_analysis::{Bit, Body, Cpu, Grid, Mesh, Part, Refusal, Solved, Spot, Stop, Touch, Values, pulls, worst};
+use rev_zero_analysis::{Bit, Body, Cpu, Grid, Mesh, Part, Refusal, Solved, Spot, Stop, Touch, Values, Warm, grows, pulls, worst};
 use shapes::{bar, hollow, plate, quarter, rectangle, touch};
 
 type Face<'a> = &'a dyn Fn([f64; 3]) -> bool;
@@ -29,13 +29,13 @@ fn steel(mesh: Mesh, touches: &[(Touch, Face)]) -> Part {
     for (with, face) in touches {
         touch(&mesh, &mut all, *with, face);
     }
-    Part { mesh, touch: all, body: Body::default(), material: Values::stiff(210e9, 0.3) }
+    Part { mesh, touch: all, body: Body::default(), material: Values::stiff(210e9, 0.3), warm: None }
 }
 
 fn solved(part: &Part, side: f64) -> Result<Solved, Refusal> {
     let bound = |pick: fn(f64, f64) -> f64, from: f64| part.mesh.points.iter().fold([from; 3], |b, p| std::array::from_fn(|x| pick(b[x], p[x])));
     let grid = Grid::round(bound(f64::min, f64::INFINITY), bound(f64::max, f64::NEG_INFINITY), side)?;
-    Solved::new(part.clone(), &grid, 1e-3, &Cpu, &Stop::default())
+    Solved::new(part.clone(), &grid, if part.warm.is_some() { 1e-5 } else { 1e-3 }, &Cpu, &Stop::default())
 }
 
 fn hardest(solved: &Solved, measure: &(dyn Fn(&[f64; 6]) -> f64 + Sync)) -> Result<Spot, Refusal> {
@@ -207,6 +207,58 @@ fn hangs(table: &mut Table) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// What steel pushes with for each kelvin that it cannot grow, in pascals.
+const PUSH: f64 = 210e9 * 12e-6;
+
+fn warm(above: impl Fn([f64; 3]) -> f64 + Send + Sync + 'static) -> Option<Warm> {
+    Some(Warm { growth: grows(12e-6), above: Arc::new(above) })
+}
+
+/// H3: the pipe of F6, 100 K warmer inside than outside, that cannot grow longer.
+fn hot_pipe(table: &mut Table) -> Result<(), Refusal> {
+    let part = quarter(0.01, |a| [0.02 * a.cos(), 0.02 * a.sin()], 0.003, 64);
+    let flat: [(Touch, Face); 2] = [(slides(2), &|p| p[2] < 1e-9), (slides(2), &|p| p[2] > 0.003 - 1e-9)];
+    let mut part = steel(part, &[&HALVES[..], &flat[..]].concat());
+    let far = |p: [f64; 3]| p[0].hypot(p[1]);
+    part.warm = warm(move |p| 100.0 * (0.02 / far(p)).ln() / 2f64.ln());
+    let round = |r: f64| PUSH * 100.0 / (2.0 * 0.7 * 2f64.ln()) * (1.0 - 2.0 * r * r / (4.0 - 1.0) * 2f64.ln());
+    for side in [0.00125, 0.00065] {
+        let solved = solved(&part, side)?;
+        let pulled = hardest(&solved, &along([1.0, 0.0, 0.0]))?;
+        table.row(&format!("H3 a pipe that is hot inside is pulled outside, cubes of {side}"), pulled.hard, round(1.0), 0.05);
+        let pressed = hardest(&solved, &|s| -s[2])?;
+        table.row("    and pressed along its length inside", pressed.hard, PUSH * 100.0 - 0.3 * round(2.0), 0.05);
+    }
+    Ok(())
+}
+
+/// H3: a plate of 10 mm that is 100 K warmer on both faces than in its middle, and free to grow.
+fn hot_plate(table: &mut Table) -> Result<(), Refusal> {
+    let bottom: (Touch, Face) = (slides(2), &|p| p[2] < 1e-9);
+    let mut part = steel(bar(0.05, 0.05, 0.005), &[&[bottom], &HALVES[..]].concat());
+    part.warm = warm(|p| 100.0 * (p[2] / 0.005).powi(2));
+    let top = |b: &Bit| (b.facing[2] > 0.9 && b.at[0].max(b.at[1]) < 0.03).then_some(-PUSH * 100.0 / 0.7 * 2.0 / 3.0);
+    table.all("H3 the faces of a plate that is cold inside", &solved(&part, 0.00125)?, top, |_, s| s[0], 0.03);
+    Ok(())
+}
+
+/// H3: a bar askew to the grid that is free to grow. An even warmth, and one that rises evenly, take no stress.
+fn grown(table: &mut Table) -> Result<(), Refusal> {
+    let (sin, cos) = 0.35f64.sin_cos();
+    let mut part = steel(bar(0.05, 0.01, 0.01), &[(Touch::FIXED, &|p| p[0] < 1e-9)]);
+    for p in &mut part.mesh.points {
+        *p = [cos * p[0] - sin * p[2], p[1], sin * p[0] + cos * p[2]];
+    }
+    for (what, above) in [("evenly", warm(|_| 100.0)), ("more towards one end", warm(|p| 2000.0 * p[0] + 1000.0 * p[1]))] {
+        part.warm = above;
+        let solved = solved(&part, 0.00125)?;
+        let away = |b: &Bit| cos * b.at[0] + sin * b.at[2] > 0.025;
+        let most = solved.bits.iter().zip(&solved.stress).filter(|(b, _)| away(b)).filter_map(|(_, s)| *s).flatten().fold(0.0, |m: f64, v| m.max(v.abs()));
+        table.must(&format!("H3 a free bar that is warmed {what} is stressed by less than a hundredth of what a held one is"), most < 1e-2 * PUSH * 100.0);
+    }
+    Ok(())
+}
+
 fn main() -> Result<(), Refusal> {
     let mut table = Table { failed: false };
     println!("  {:<66} {:>9} {:>9}", "what", "measured", "known");
@@ -220,6 +272,9 @@ fn main() -> Result<(), Refusal> {
     pipe(&mut table)?;
     disc(&mut table)?;
     hangs(&mut table)?;
+    hot_pipe(&mut table)?;
+    hot_plate(&mut table)?;
+    grown(&mut table)?;
     if table.failed {
         eprintln!("A stress left its band (marked with !).");
         std::process::exit(1);

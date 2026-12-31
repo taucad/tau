@@ -435,7 +435,7 @@ enum Demo {
                 await app.showExamples()
                 app.showsKnownAnswers = true
                 try await Task.sleep(for: .seconds(1))
-                return print("demo ready: known-answers, \(KnownAnswers.ready.count) ready, \(KnownAnswers.shipped?.waiting.count ?? 0) not yet, without a model: \(KnownAnswers.ready.filter { $0.example.flatMap(Example.with(id:)) == nil }.map(\.id).joined(separator: ", "))") // lint: allow read by CI
+                return print("demo ready: known-answers, \(KnownAnswers.ready.count) ready, \(KnownAnswers.shipped?.waiting.count ?? 0) not yet, without a model: \(KnownAnswers.ready.compactMap(\.example).filter { Example.with(id: $0) == nil }.joined(separator: ", "))") // lint: allow read by CI
             }
             // One of those in sight without scrolling.
             if view.hasPrefix("examples"), let example = Example.with(id: "gearbox") {
@@ -643,16 +643,18 @@ enum Demo {
                 try await Task.sleep(for: .seconds(1))
                 prepared = Composer(draft: "Make a stand for this", showsPhotos: true)
                 try await Task.sleep(for: .seconds(4))
-            case "reply", "reply-parameters", "reply-conversation":
+            case "reply", "reply-parameters", "reply-conversation", "reply-formula":
                 // Said without touching the model, so there is nothing to check.
+                let answer = view == "reply-formula" ? DemoWords.brief : answer
                 script = [Reply(content: [["type": "text", "text": .string(answer)]], text: answer, stopReason: "end_turn")]
                 try await play("How do I print it?", in: app)
                 if view == "reply-parameters" { app.panel = .parameters }
                 if view == "reply-conversation" { app.showReply() }
-            case "formatting", "formatting-lists", "formatting-wide":
+            case "formatting", "formatting-lists", "formatting-wide", "formatting-formulas", "formatting-formulas-more":
                 let words = DemoWords.answer(for: view)
+                let request = view == "formatting-formulas" ? #"Is \(F = m \cdot g\) all that the strands carry?"# : "Which sliders are there?"
                 script = [Reply(content: [["type": "text", "text": .string(words)]], text: words, stopReason: "end_turn")]
-                try await play("Which sliders are there?", in: app)
+                try await play(request, in: app)
                 app.showReply()
                 try await Task.sleep(for: .seconds(1))
                 DemoWords.report(view)
@@ -2143,7 +2145,7 @@ enum Demo {
 
     /// What a request sets aside, and what the account has, in the demonstrations of a request that was refused.
     static let price: Int64 = 1_200_000
-    private static var balance: Int64?
+    static var balance: Int64?
 
     /// Credit comes in after a request was refused: from the web, or bought here. The simulator has no store, so Apple's part
     /// is only said. The balance is read, and the state found, as always.

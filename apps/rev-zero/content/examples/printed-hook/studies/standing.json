@@ -1,0 +1,24 @@
+{
+  "study": 1,
+  "name": "A wet towel, printed standing",
+  "of": "Standing",
+  "kind": "strength",
+  "held": [
+    {
+      "how": "fixed",
+      "on": {
+        "side": "bottom"
+      }
+    }
+  ],
+  "loads": {
+    "towel": {
+      "what": "push",
+      "on": {
+        "near": [10, 66, 45],
+        "within": 5
+      },
+      "amount": [-20, 0, 0]
+    }
+  }
+}

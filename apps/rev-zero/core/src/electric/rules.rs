@@ -55,3 +55,58 @@ pub fn wire(group: &mut [usize], one: usize, other: usize) {
         }
     }
 }
+
+/// Ω·m. What resists more than this is no conductor: metals and magnets lie far below, plastics and glass far above.
+pub const RESISTS: f64 = 1e-2;
+/// Air passes a field on as empty space does. What is nearer to that than this counts as air, such as aluminium and plastic.
+pub const PASSES: f64 = 1.5;
+
+/// Whether a material conducts. A metal does, also when no source says how well.
+pub fn conducts(resists: Option<f64>, is_metal: bool) -> bool {
+    match resists {
+        Some(resists) => resists < RESISTS,
+        None => is_metal,
+    }
+}
+
+/// Whether a field from a magnet notices a material.
+pub fn is_noticed(permeability: f64) -> bool {
+    permeability > PASSES
+}
+
+/// Whether a voltage is on a part: on one that is named in any case, and of “all” only on what conducts.
+pub fn is_wired(is_named: bool, conducts: bool) -> bool {
+    is_named || conducts
+}
+
+/// What a study of current lacks before it has an answer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Flows {
+    Yes,
+    NoWayOut,
+    OnePlace,
+    /// Every voltage is given, and they are all the same.
+    AllAlike,
+}
+
+/// `held` places have a voltage, and at `fed` ones a current goes in or out.
+pub fn flows(held: usize, fed: usize, is_alike: bool) -> Flows {
+    match (held, fed) {
+        (0, _) => Flows::NoWayOut,
+        (1, 0) => Flows::OnePlace,
+        (_, 0) if is_alike => Flows::AllAlike,
+        _ => Flows::Yes,
+    }
+}
+
+/// Whether what is known of each sum tells how far off a loss is: between two places, or when every voltage is given
+/// (`mix_off` and `turned_off` in `specs/electric/Electric.lean`).
+pub fn is_bounded(held: usize, fed: usize) -> bool {
+    fed == 0 || (held, fed) == (1, 1)
+}
+
+/// How far off a number can be as a share of what is true, when it can be off by `part` of what came out. Endless when that
+/// is all of it, or no number.
+pub fn of_true(part: f64) -> f64 {
+    if part < 1.0 { part / (1.0 - part) } else { f64::INFINITY }
+}

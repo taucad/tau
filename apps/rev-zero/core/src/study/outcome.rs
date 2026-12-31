@@ -15,6 +15,8 @@ pub struct StudyOutcome {
     pub longest: f64,
     pub fields: Vec<StudyField>,
     pub check: StudyCheck,
+    /// What came out that no number says, in sentences: it breaks, or how often it can be loaded.
+    pub found: Vec<String>,
     /// What was taken for granted, in sentences: a material nobody chose, a load that is spread evenly.
     pub assumed: Vec<String>,
 }
@@ -40,7 +42,8 @@ pub struct StudyFinding {
 /// How far off a number can be, as shares of it: 0.05 is 5%. `None` when nobody knows, which the person is told.
 #[derive(uniffi::Record, Clone, Copy, Debug, PartialEq)]
 pub struct StudyOff {
-    /// Between this answer and the exact one on this grid. Proved for every answer (`StudyCheck`).
+    /// Between this answer and the exact one on this grid. Proved where [`StudyCheck::off`] is given, and an
+    /// estimate where not.
     pub solver: Option<f64>,
     /// Between this grid and an endlessly fine one. An estimate.
     pub grid: Option<f64>,

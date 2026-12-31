@@ -1,0 +1,24 @@
+{
+  "study": 1,
+  "name": "400 A through the bar",
+  "kind": "current",
+  "held": [
+    {
+      "how": "voltage",
+      "on": { "side": "right" },
+      "amount": 0
+    }
+  ],
+  "loads": {
+    "feed": {
+      "what": "current",
+      "on": { "side": "left" },
+      "amount": 400
+    }
+  },
+  "expect": {
+    "loss": {
+      "below": 8
+    }
+  }
+}

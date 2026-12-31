@@ -1,0 +1,67 @@
+#usda 1.0
+(
+    defaultPrim = "PotLid"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# A glass lid that is wider than its pot. Steam warms the middle and the rim stays cooler, so the middle pulls the rim apart.
+# studies/ asks whether the glass bears that.
+
+def Xform "PotLid" (
+    kind = "assembly"
+)
+{
+    def Scope "Looks"
+    {
+        def Material "Glass" (
+            prepend references = @./surfaces/materials.usda@</Materials/Glass>
+        )
+        {
+        }
+
+        def Material "Steel" (
+            prepend references = @./surfaces/materials.usda@</Materials/Steel>
+        )
+        {
+        }
+
+        def Material "Steam"
+        {
+            token outputs:surface.connect = </PotLid/Looks/Steam/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.9, 0.94, 0.96)
+                float inputs:opacity = 0.2
+                float inputs:roughness = 0.9
+                token outputs:surface
+            }
+        }
+    }
+
+    def Xform "Lid" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./lid.scad@
+    )
+    {
+        rel material:binding = </PotLid/Looks/Glass>
+    }
+
+    def Xform "Pot" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./pot.scad@
+    )
+    {
+        rel material:binding = </PotLid/Looks/Steel>
+    }
+
+    def Xform "Steam" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./steam.scad@
+    )
+    {
+        rel material:binding = </PotLid/Looks/Steam>
+    }
+}

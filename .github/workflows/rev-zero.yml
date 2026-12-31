@@ -46,8 +46,8 @@ jobs:
   proofs:
     name: Proofs
     runs-on: ubuntu-latest
-    # Every proof takes 13 to 20 minutes together, by the machine.
-    timeout-minutes: 40
+    # The rules have grown to more than seven hundred proofs, which take 17 to 19 minutes here.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -173,6 +173,10 @@ jobs:
         run: |
           cargo run --locked --release -p rev-zero-analysis --example printed
           cargo run --locked --release -p rev-zero-analysis --example balance
+      # The same asked as studies, of parts as the app draws them.
+      - name: Compare studies of balance, floating and printing with known answers
+        working-directory: apps/rev-zero/core
+        run: cargo run --release --example making_studies
       # What a thicker rib does, from one answer, against the difference of two.
       - name: Compare the effect of a size with two solves
         working-directory: apps/rev-zero/core
@@ -192,11 +196,11 @@ jobs:
       # Tones, buckling, shaking and knocks, in the same way.
       - name: Compare tones and buckling with known answers
         working-directory: apps/rev-zero/core
-        run: cargo run --locked --release -p rev-zero-analysis --example rings
+        run: cargo run --locked --release -p rev-zero-analysis --example rings && cargo run --release --example ring_studies
       # The same for charge, current, magnets and circuits.
       - name: Compare electricity with known answers
         working-directory: apps/rev-zero/core
-        run: cargo run --locked --release --example electric
+        run: cargo run --locked --release --example electric && cargo run --locked --release --example electric_studies
       - name: Refuse the broken ones
         working-directory: apps/rev-zero/core
         run: cargo run --release --example features -- --refused ../content/features/refused.jsonl
@@ -210,6 +214,7 @@ jobs:
         run: |
           cargo run --locked --release -p rev-zero-analysis --example holds
           cargo run --locked --release --example strength
+          cargo run --locked --release --example strength_studies
       # Each has to be as large and as heavy as its source says.
       - name: Measure the real things
         working-directory: apps/rev-zero/core

@@ -3,6 +3,7 @@
 use rev_zero_analysis::{Answer, Fill, Mesh, Physics, Problem, Refusal, Runner, SLIVER, Stop, Values, cube, inside, spread};
 
 use super::{Space, Terminals};
+use crate::heat::kept;
 
 /// A place on a part where a wire or a bolt touches it. All of it has one voltage.
 pub struct Contact<'a> {
@@ -65,6 +66,12 @@ impl Carrying {
         Ok(Self { solid, terminals: Terminals::new(problem, &held, good, runner, stop)? })
     }
 
+    /// The same for a solid that is on its grid already, with contacts as surfaces of their own that need not lie on it.
+    pub fn through(problem: Problem, contacts: &[Mesh], good: f64, runner: &dyn Runner, stop: &Stop) -> Result<Self, Refusal> {
+        let films = contacts.iter().map(|contact| kept(contact, &problem, 0.0)).collect::<Result<Vec<_>, _>>()?;
+        Ok(Self { solid: problem.fill.clone(), terminals: Terminals::through(problem, &films, good, runner, stop)? })
+    }
+
     /// The resistance between two contacts when nothing else is connected, in ohms.
     pub fn resistance(&self, from: usize, to: usize) -> Result<f64, Refusal> {
         let given: Vec<_> = (0..self.terminals.between.len())
@@ -75,13 +82,17 @@ impl Carrying {
 
     pub fn lost(&self, answer: &Answer) -> Result<Lost, Refusal> {
         let p = &self.terminals.problem;
-        let Values::Flux(conducts) = p.material[0] else { return Err(Refusal::Unusable("a material")) };
-        let matrix = cube::flux(&conducts);
+        let matrix = |values: &Values| match values {
+            Values::Flux(conducts) => Ok(cube::flux(conducts)),
+            Values::Solid(_) => Err(Refusal::Unusable("a material")),
+        };
+        let matrices = p.material.iter().map(matrix).collect::<Result<Vec<_>, _>>()?;
         let side = p.grid.side;
         let mut watts = 0.0;
         let mut heat = Vec::with_capacity(p.fill.cubes.len());
         for (i, cube) in p.fill.cubes.iter().enumerate() {
             let volts = p.grid.corners(*cube).map(|n| answer.at(n).map_or(0.0, |v| v[0]));
+            let matrix = &matrices[p.region.get(i).map_or(0, |r| usize::from(*r))];
             let row = |a: usize| (0..8).map(|b| matrix[a * 8 + b] * volts[b]).sum::<f64>();
             let here = (0..8).map(|a| volts[a] * row(a)).sum::<f64>() * f64::from(p.fill.full[i]) * side;
             watts += here;

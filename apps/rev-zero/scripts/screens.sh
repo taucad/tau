@@ -932,20 +932,6 @@ if wants ipad; then
   start iPad Pro
   shown=
   prefix=ipad-
-  # TEMPORARY, only while the freeze is looked for: the same few views again and again, for half an hour.
-  hunted=0 found=0
-  until ((SECONDS > 1750)); do
-    ((++hunted))
-    hunt=(threads-open threads-writing threads-open threads-nested threads-open threads-messages)
-    if ((hunted % 5 == 4)); then shape=1194x834; elif ((hunted % 5 == 0)); then shape=678x900; else shape=; fi
-    prefix="hunt-$hunted-"
-    for view in "${hunt[@]}"; do
-      if shoot "$view" light && ! grep -q '^loop: ' "$out/$prefix$view-light.log"; then rm -f "$out/$prefix$view-light".*; else ((++found)); fi
-    done
-  done
-  echo "hunt: $hunted rounds of ${hunt[*]}, $found froze or failed"
-  cp ~/Library/Logs/DiagnosticReports/RevZero*.ips "$out/" 2> /dev/null || true
-  exit "$((found > 0))"
   views light designs composer-projects composer-tapped
   views light projects-search projects-pick settings-github
   views light welcome projects examples model composer photos models

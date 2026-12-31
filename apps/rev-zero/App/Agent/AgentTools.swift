@@ -54,6 +54,7 @@ enum AgentTool: String, CaseIterable {
     case checkClaims = "check_claims"
     case lookAtModel = "look_at_model"
     case tryModel = "try_model"
+    case checkModel = "check_model"
     case askModel = "ask_model"
     case runChecks = "run_checks"
     case history
@@ -86,6 +87,7 @@ enum AgentTool: String, CaseIterable {
         case .checkClaims: "Checking what it says about the model"
         case .lookAtModel: "Looking at the model"
         case .tryModel: "Trying the model"
+        case .checkModel: "Checking whether it holds up"
         case .askModel: "Working something out from the model"
         case .runChecks: "Running the checks"
         case .history: "Going through the history"
@@ -118,6 +120,7 @@ enum AgentTool: String, CaseIterable {
         case .checkClaims: "Prove what you are about to say about the open model, or find where it is false: that a bolt, a shaft or a phone fits, that nothing stands in the way of a movement, that a wall round a hole is solid, that a hinge, a lid or a wheel has its play and is not joined to what holds it, that everything stays within a printer's size, that a door or a drawer never collides on its whole way, that parts can be put together, that a tool gets to where it has to cut, that no wall is too thin, that it prints without support. Use it before you tell the person that something fits or holds; a picture or a measurement cannot show it. Each claim is about the material in one simple region, about the gap between two parts as they stand, about a motion, or about how it is made. The answer is proved, not true with a place where it is false, or not decided, which is no pass. It changes nothing. A round hole made of flat pieces is a little narrower than its size, so claim a part with the play it needs, such as 19.8 for a shaft in a bore of 20."
         case .lookAtModel: "See the open model from another side, close up on one part, or cut open. Use it for what the picture you already have cannot show: a hidden side, a small feature, a wall or hollow inside. Every picture has a number. To go on from one, give its number in `like` and only what is to change: turn, come closer, or move the cut."
         case .tryModel: Self.trySummary
+        case .checkModel: Self.checkSummary
         case .askModel: Self.askSummary
         case .runChecks: Self.runChecksSummary
         case .history: "The steps of the open model and its ideas. An idea is a copy under a name of its own, in which you change what you like while the model it was started from stays as it is. Start one for each when the person wants several versions to compare or wants to try something, and otherwise change the model itself. What you do next lands in the idea you are in, which is also what the person sees, so say in your answer which one that is. Use an idea or put one away only when the person chose. `list` says what there is and changes nothing. To take back the last change, list the steps and go back to the one before it."
@@ -219,6 +222,7 @@ enum AgentTool: String, CaseIterable {
                 "expecting": ["type": "string", "description": "What this picture shows if the model is right."],
             ], required: ["expecting"])
         case .tryModel: return Self.tryInput
+        case .checkModel: return Self.checkInput
         case .askModel: return Self.askInput
         case .runChecks: return Self.runChecksInput
         case .show:
@@ -585,6 +589,7 @@ extension AppModel {
         case .history: return await goThroughHistory(input, in: document, now, work: &work)
         case .undo: return await takeBack(in: document, on: page, work: &work)
         case .tryModel: return await tryModel(input, on: page, work: work)
+        case .checkModel: return await checkModel(input, on: page, work: &work)
         case .askModel: return await askModel(input, on: page, now)
         case .runChecks: return await runChecks(input, of: now, on: page, work: work)
         case .writeReport: return await writeReport(input, in: document, on: page, now, work: work)

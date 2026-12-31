@@ -386,6 +386,14 @@ actor SceneKeeper {
 
     func content(_ name: String) -> Data? { host.content(content: name) }
 
+    /// The questions about the model among `others`, by path. They are no text of it, so `ScenePlain.files` does not have them.
+    func studies(in others: [String: String]) -> [String: String] {
+        others.reduce(into: [:]) { studies, other in
+            guard ProjectStudy.isStudy(other.key) else { return }
+            studies[other.key] = content(other.value).map { String(decoding: $0, as: UTF8.self) }
+        }
+    }
+
     /// Whether some of the project's history could not be read when it was opened.
     func hasLost() -> Bool { host.hasLost() }
 
@@ -880,9 +888,23 @@ final class ModelPage {
 
     private static let tries = 4
 
+    /// The questions that a version keeps about its model, by path.
+    func studies(in reading: Reading) async -> [String: String] { await stage.studies(in: reading.plain.others) }
+
     /// What a question says of the model as it was read. `file` is the one it is about, or `nil` for where the model starts.
     func answer(to question: String, about file: String?, of reading: Reading) async throws -> String {
         try await stage.answer(to: question, about: file, in: reading.version)
+    }
+
+    /// What makes these files, which are no text of a model, again what they were in a version, or takes them away.
+    func before(_ paths: [String], in reading: Reading) async -> SceneChange {
+        var files: [ProjectFile] = []
+        for path in paths {
+            var bytes: Data?
+            if let name = reading.plain.others[path] { bytes = await stage.content(name) }
+            files.append(ProjectFile(path: path, bytes: bytes))
+        }
+        return SceneChange(files: files, start: nil, values: [], items: [])
     }
 
     /// Something was asked for that may have changed this view or ended it. Only the document calls it, after each answer
@@ -933,7 +955,7 @@ nonisolated extension SceneChange {
 
 private extension Build {
     nonisolated static let nothing = Build(
-        instances: [], parts: [], handles: [], pictures: [], bounds: nil, triangleCount: 0, warnings: [], degradations: [], echoes: [],
+        instances: [], parts: [], handles: [], pictures: [], bounds: nil, triangleCount: 0, warnings: [], degradations: [], echoes: [], circuits: [],
         rebuiltParts: 0, reusedParts: 0, plannedFiles: 0, readFiles: [], milliseconds: 0
     )
 }

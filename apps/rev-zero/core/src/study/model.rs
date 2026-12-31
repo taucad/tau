@@ -56,6 +56,11 @@ impl StudyBody {
         StudyShape::new(&fine_mesh(&self.mesh, longest), &self.transform)
     }
 
+    /// How many points it is drawn with.
+    pub(super) fn points(&self) -> usize {
+        self.mesh.vertices.len() / 24
+    }
+
     /// `/HeatSink/Chip` goes by `Chip` and by `HeatSink` too.
     fn is_called(&self, name: &str) -> bool {
         is_called(self.name.as_deref(), name)

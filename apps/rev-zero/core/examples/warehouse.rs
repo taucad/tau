@@ -1,0 +1,857 @@
+//! Checks the parts of the app's library, `content/parts/`: that each is admitted, that each of its cases measures what was worked
+//! out by hand, and that nothing changed under a number that is out already (docs/decisions/warehouse.md).
+//!
+//! `cargo run --release --features replicad --example warehouse -- <the folder of the parts> [<part>...]`
+//!
+//! With parts named, only those are built. After them, in any order:
+//!
+//! - `--step <folder>` writes the STEP of each case there.
+//! - `--index <file>` writes the index of the library.
+//! - `--record` writes the pins of now in `number`, and raises the number where one is another.
+//! - `--since <file>` is an older `number`: with other pins the number has to be higher than there.
+//! - `--spoil` spoils the parts in the ways that have to be refused, one at a time, and builds nothing.
+//!
+//! Nothing of it is in the app.
+
+use std::cell::Cell;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::fmt::Write as _;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::rc::Rc;
+use std::time::Instant;
+
+use rev_zero_core::warehouse::datasheet::{self, DATASHEET, Says, Sheet, number, text};
+use rev_zero_core::warehouse::index::{self, Index, Indexed};
+use rev_zero_core::warehouse::pin::{hash_of, pin_of};
+use rev_zero_core::{
+    Engine, ParameterOverride, PartChoice, PartDatasheet as _, PartFile, PartHash, PartPin, PartValue, ProjectFile, part_check_instance, part_chosen,
+    part_for_model, part_hash_text, part_model_agrees, part_name_ok, part_nearest, part_parameter_ok, part_resolved, part_ticks,
+};
+use rev_zero_replicad as replicad;
+use serde_json::{Map, Value, json};
+
+/// What the app's own library is called in a project.
+const LIBRARY: &str = "rev0";
+/// Beside a package and no part of it: neither pinned nor copied into a project.
+const CASES: &str = "cases.json";
+const MOST_FILES: usize = 64;
+const MOST_BYTES: usize = 256 << 10;
+
+type Values = Vec<(String, PartValue<String>)>;
+type Files = BTreeMap<String, Vec<u8>>;
+
+/// The packages of the library, by their names, with their files.
+#[derive(Clone, Default)]
+struct Shelf(Rc<BTreeMap<String, Files>>);
+
+impl Shelf {
+    fn read(root: &Path) -> Result<Self, String> {
+        let mut parts = BTreeMap::new();
+        for (name, folder) in entries(root)? {
+            if !folder.is_dir() {
+                continue;
+            }
+            let mut files = Files::new();
+            for (file, path) in entries(&folder)? {
+                files.insert(file, std::fs::read(&path).map_err(|error| format!("{}: {error}", path.display()))?);
+            }
+            parts.insert(name, files);
+        }
+        Ok(Self(Rc::new(parts)))
+    }
+
+    /// With other texts in one file.
+    fn spoiled(&self, part: &str, file: &str, edits: &[(&str, &str)]) -> Result<Self, String> {
+        let mut parts = (*self.0).clone();
+        let bytes = parts.get_mut(part).and_then(|files| files.get_mut(file)).ok_or_else(|| format!("There is no {part}/{file}."))?;
+        let mut text = String::from_utf8(std::mem::take(bytes)).map_err(|error| error.to_string())?;
+        for (find, put) in edits {
+            if !text.contains(find) {
+                return Err(format!("{part}/{file} has no “{find}”."));
+            }
+            text = text.replacen(find, put, 1);
+        }
+        *bytes = text.into_bytes();
+        Ok(Self(Rc::new(parts)))
+    }
+
+    /// A file by its place in a project, `rev0/iso-4762/part.usda`.
+    fn file(&self, place: &str) -> Option<Vec<u8>> {
+        let (part, file) = place.strip_prefix(LIBRARY)?.strip_prefix('/')?.split_once('/')?;
+        self.0.get(part)?.get(file).filter(|_| file != CASES).cloned()
+    }
+
+    fn text(&self, part: &str, file: &str) -> Option<String> {
+        String::from_utf8(self.0.get(part)?.get(file)?.clone()).ok()
+    }
+
+    /// The files of the package.
+    fn package(&self, part: &str) -> impl Iterator<Item = (&String, &Vec<u8>)> {
+        self.0.get(part).into_iter().flatten().filter(|(name, _)| *name != CASES)
+    }
+
+    fn sheet(&self, part: &str) -> Result<Sheet, String> {
+        let shelf = self.clone();
+        datasheet::open(&format!("{LIBRARY}/{part}/{DATASHEET}"), move |place| shelf.file(place))
+    }
+}
+
+fn entries(folder: &Path) -> Result<Vec<(String, PathBuf)>, String> {
+    let failed = |error: std::io::Error| format!("{}: {error}", folder.display());
+    let mut all = Vec::new();
+    for entry in std::fs::read_dir(folder).map_err(failed)? {
+        let path = entry.map_err(failed)?.path();
+        all.push((path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default(), path));
+    }
+    all.sort();
+    Ok(all)
+}
+
+fn json(path: &Path) -> Result<Value, String> {
+    let text = std::fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
+    serde_json::from_str(&text).map_err(|error| format!("{}: {error}", path.display()))
+}
+
+/// What holds for all parts.
+struct Lists {
+    /// `<kind>/<variety>`.
+    categories: BTreeSet<String>,
+    /// The id of each label of a material.
+    materials: Map<String, Value>,
+}
+
+impl Lists {
+    fn read(root: &Path) -> Result<Self, String> {
+        let mut categories = BTreeSet::new();
+        for (kind, varieties) in json(&root.join("categories.json"))?["categories"].as_object().into_iter().flatten() {
+            let all = ["now", "later"].into_iter().flat_map(|when| varieties[when].as_array().into_iter().flatten());
+            categories.extend(all.filter_map(Value::as_str).map(|variety| format!("{kind}/{variety}")));
+        }
+        let materials = json(&root.join("materials.json"))?["materials"].as_object().cloned().unwrap_or_default();
+        for (label, id) in &materials {
+            if !id.as_str().is_some_and(datasheet::has_material) {
+                return Err(format!("materials.json: “{label}” is {id}, which the app does not have."));
+            }
+        }
+        Ok(Self { categories, materials })
+    }
+}
+
+/// Everything that keeps a part out of the library, in words.
+fn refusals(shelf: &Shelf, lists: &Lists, part: &str, sheet: &Sheet) -> Vec<String> {
+    let mut told = sheet.refusals();
+    if !part_name_ok(part.as_bytes()) {
+        told.push(format!("{part} is no name for a part"));
+    }
+    let (mut count, mut bytes) = (0, 0);
+    for (name, file) in shelf.package(part) {
+        count += 1;
+        bytes += file.len();
+        let (stem, ending) = name.rsplit_once('.').unwrap_or((name, ""));
+        if !part_name_ok(stem.as_bytes()) || !["usda", "ts", "scad", "field"].contains(&ending) {
+            told.push(format!("{name} is no file of a package"));
+        }
+        if file.contains(&b'\r') || file.starts_with(b"\xef\xbb\xbf") {
+            told.push(format!("{name} has a carriage return or a byte-order mark"));
+        }
+    }
+    if count > MOST_FILES || bytes > MOST_BYTES {
+        told.push(format!("the package has {count} files with {bytes} bytes, more than {MOST_FILES} with {MOST_BYTES}"));
+    }
+    for says in sheet.all() {
+        if !lists.categories.contains(&says.category) {
+            told.push(format!("the category “{}” is none of the list", says.category));
+        }
+        // The same grade is the same material in every part.
+        if let Some(PartValue::Text(label)) = says.declared.iter().find(|one| one.name == "material").map(|one| &one.own)
+            && let Some(id) = lists.materials.get(label).and_then(Value::as_str)
+            && says.materials.iter().any(|own| own != id)
+        {
+            told.push(format!("the material {label} is {}, and {id} in materials.json", says.materials.join(", ")));
+        }
+    }
+    if let Some(own) = sheet.own() {
+        told.extend(disagreements(shelf, part, own));
+    }
+    let mut seen = BTreeSet::new();
+    told.retain(|fault| seen.insert(fault.clone()));
+    told
+}
+
+/// Where a model says other values than the datasheet as it is (D715).
+fn disagreements(shelf: &Shelf, part: &str, own: &Says) -> Vec<String> {
+    let Some(file) = &own.model else { return Vec::new() };
+    let Some(source) = shelf.text(part, file) else { return vec![format!("the model {file} is not there")] };
+    let all = declared(file, &source);
+    let mut told = Vec::new();
+    // What the reader leaves out would pass unseen: a value that has to be worked out, or a unit that is not imported.
+    let given = source.lines().skip_while(|line| !line.contains("const defaultParams")).skip(1).take_while(|line| !line.starts_with('}'));
+    for (name, _) in given.filter_map(|line| line.trim().split_once(':')).filter(|(name, _)| part_parameter_ok(name.as_bytes())) {
+        if !all.iter().any(|one| one.name == name) {
+            told.push(format!("{file} gives {name} no plain value"));
+        }
+    }
+    for model in all {
+        let at = own.declared.iter().position(|one| one.name == model.name);
+        let Some((one, about)) = at.map(|at| (&own.declared[at], &own.about[at])) else {
+            told.push(format!("{file} declares {}, which the datasheet does not", model.name));
+            continue;
+        };
+        let unit = about.unit.as_ref().map(|(_, unit)| *unit);
+        let (inside, written) = model.unit.unzip();
+        if !part_model_agrees((unit, &one.own), (written, inside, &model.value)) {
+            told.push(format!(
+                "{file} declares {} as {}, and the datasheet as {} {}",
+                model.name,
+                model.said,
+                text(&one.own),
+                about.unit.as_ref().map_or("", |(word, _)| word),
+            ));
+        }
+    }
+    told
+}
+
+/// A value that a model takes.
+struct Declared {
+    name: String,
+    value: PartValue<String>,
+    /// What the model counts in, and what it was written in.
+    unit: Option<(rev_zero_core::units::ModelUnit, rev_zero_core::units::ModelUnit)>,
+    /// `0.5 cm`.
+    said: String,
+}
+
+fn declared(file: &str, source: &str) -> Vec<Declared> {
+    if !file.ends_with(".ts") {
+        let all = rev_zero_core::parameters(source.to_owned()).into_iter().map(|one| Declared {
+            value: serde_json::from_str(&one.literal).map_or(PartValue::Nothing, |value| read(&value)),
+            unit: one.unit.map(|unit| (unit, one.shown_in.unwrap_or(unit))),
+            said: one.literal,
+            name: one.name,
+        });
+        return all.collect();
+    }
+    let all = replicad::defaults(source).unwrap_or_default().into_iter().map(|one| {
+        let value = serde_json::from_str(&one.value).map_or(PartValue::Nothing, |value| read(&value));
+        let unit = one.said.unit.and_then(datasheet::helper);
+        // As it is written, and not as the model counts it.
+        let shown = match (&value, unit) {
+            (PartValue::Number(_), Some((inside, written))) => part_for_model(Some(inside), Some(written), &value).unwrap_or(PartValue::Nothing),
+            _ => value.clone(),
+        };
+        Declared { name: one.name, value, unit, said: format!("{} {}", text(&shown), one.said.unit.unwrap_or_default()).trim_end().to_owned() }
+    });
+    all.collect()
+}
+
+fn read(value: &Value) -> PartValue<String> {
+    match value {
+        Value::Bool(flag) => PartValue::Flag(*flag),
+        Value::String(text) => PartValue::Text(text.clone()),
+        Value::Number(number) => number.as_f64().and_then(part_ticks).map_or(PartValue::Nothing, PartValue::Number),
+        _ => PartValue::Nothing,
+    }
+}
+
+fn values(of: &Value) -> Values {
+    of.as_object().into_iter().flatten().map(|(name, value)| (name.clone(), read(value))).collect()
+}
+
+/// The pin of every part, or why it can have none.
+struct Pins<'a> {
+    shelf: &'a Shelf,
+    sheets: &'a BTreeMap<String, Sheet>,
+    known: BTreeMap<String, (PartPin, BTreeMap<String, PartPin>)>,
+}
+
+impl Pins<'_> {
+    /// `over` are the parts that need this one.
+    fn of(&mut self, part: &str, over: &[&str]) -> Result<PartPin, String> {
+        if let Some((pin, _)) = self.known.get(part) {
+            return Ok(*pin);
+        }
+        if over.contains(&part) {
+            return Err(format!("{} needs itself: {}", part, over.join(" needs ")));
+        }
+        let sheet = self.sheets.get(part).ok_or_else(|| format!("there is no {part}, which {} needs", over.last().unwrap_or(&"nothing")))?;
+        let over = [over, &[part]].concat();
+        let mut needs = BTreeMap::new();
+        for need in sheet.needs() {
+            let of = need.strip_prefix(&format!("{LIBRARY}/")).ok_or_else(|| format!("{part} needs {need} of another library"))?;
+            needs.insert(need.clone(), self.of(of, &over)?);
+        }
+        let pin = pin_of(&index::listed(&self.files(part)), &index::needed(&needs));
+        self.known.insert(part.to_owned(), (pin, needs));
+        Ok(pin)
+    }
+
+    fn files(&self, part: &str) -> BTreeMap<String, PartHash> {
+        self.shelf.package(part).map(|(name, bytes)| (name.clone(), hash_of(bytes))).collect()
+    }
+
+    fn index(self, number: u64) -> Index {
+        let one = |(part, sheet): (&String, &Sheet)| {
+            let (_, needs) = self.known.get(part)?;
+            Some((part.clone(), Indexed::of(sheet, self.files(part), needs.clone())?))
+        };
+        Index { library: LIBRARY.to_owned(), number, parts: self.sheets.iter().filter_map(one).collect() }
+    }
+}
+
+/// `content/parts/number`: the number of the library, and under it the pin of every part that it had then.
+#[derive(Clone, PartialEq)]
+struct Record {
+    number: u64,
+    pins: BTreeMap<String, String>,
+}
+
+impl Record {
+    fn read(text: &str) -> Option<Self> {
+        let mut lines = text.lines();
+        let number = lines.next()?.parse().ok()?;
+        let pins = lines.map(|line| line.split_once("  ").map(|(pin, part)| (part.to_owned(), pin.to_owned())));
+        Some(Self { number, pins: pins.collect::<Option<_>>()? })
+    }
+
+    fn text(&self) -> String {
+        let mut text = format!("{}\n", self.number);
+        for (part, pin) in &self.pins {
+            let _ = writeln!(text, "{pin}  {part}");
+        }
+        text
+    }
+
+    /// The parts whose pins are others.
+    fn apart(&self, other: &Self) -> Vec<String> {
+        let all: BTreeSet<_> = self.pins.keys().chain(other.pins.keys()).collect();
+        all.into_iter().filter(|part| self.pins.get(*part) != other.pins.get(*part)).cloned().collect()
+    }
+}
+
+fn pin_text(pin: PartPin) -> String {
+    part_hash_text(pin.0).iter().map(|byte| char::from(*byte)).collect()
+}
+
+/// What a case came to.
+struct Built {
+    size: [f64; 3],
+    solids: usize,
+    volume: f64,
+    triangles: usize,
+    first: f64,
+    again: f64,
+    meshed: f64,
+    kept: usize,
+    step: Option<String>,
+}
+
+struct Run<'a> {
+    shelf: &'a Shelf,
+    part: &'a str,
+    sheet: &'a Sheet,
+    exact: &'a replicad::Engine,
+    step: Option<&'a Path>,
+}
+
+impl Run<'_> {
+    fn cases(&self, line: &mut String) -> Vec<String> {
+        let started = Instant::now();
+        let text = self.shelf.text(self.part, CASES);
+        let Some(all) = text.and_then(|text| serde_json::from_str::<Value>(&text).ok()) else { return vec![format!("{CASES} is not there or cannot be read")] };
+        let mut told = Vec::new();
+        if all["schema"] != json!(2) {
+            told.push(format!("{CASES} has the schema {}", all["schema"]));
+        }
+        let limits = &all["limits"];
+        let bytes: usize = self.shelf.package(self.part).map(|(_, file)| file.len()).sum();
+        if limits["package_bytes"].as_u64().is_none_or(|most| most < bytes as u64) {
+            told.push(format!("the package has {bytes} bytes, over its limit"));
+        }
+        let mut worst = [("first_build_ms", 0.0_f64), ("build_again_ms", 0.0), ("mesh_ms", 0.0), ("triangles", 0.0), ("kept_bytes", 0.0)];
+        let (mut built, mut refused) = (Vec::new(), 0);
+        for (at, case) in all["cases"].as_array().into_iter().flatten().enumerate() {
+            let label = format!("case {} {}", at + 1, case["set"]);
+            match self.case(case, at) {
+                Ok(None) => refused += 1,
+                Ok(Some((values, choice, made))) => {
+                    for ((_, worst), now) in worst.iter_mut().zip([made.first, made.again, made.meshed, made.triangles as f64, made.kept as f64]) {
+                        *worst = worst.max(now);
+                    }
+                    told.extend(compare(case, &made).into_iter().map(|fault| format!("{label}: {fault}")));
+                    built.push((values, choice));
+                }
+                Err(faults) => told.extend(faults.into_iter().map(|fault| format!("{label}: {fault}"))),
+            }
+        }
+        for (name, worst) in worst {
+            match limits[name].as_f64() {
+                Some(most) if worst <= most => {}
+                most => told.push(format!("{name} is {worst:.1}, and its class has {}", most.unwrap_or_default())),
+            }
+        }
+        // What failed is not missing as well.
+        if told.is_empty() {
+            told.extend(self.missing(&built));
+        }
+        let _ = write!(
+            line,
+            "{} cases built and {refused} refused in {:.1} s; at most {:.0} ms at first, {:.0} ms again, {:.0} ms for {} triangles, {} KB kept",
+            built.len(),
+            started.elapsed().as_secs_f64(),
+            worst[0].1,
+            worst[1].1,
+            worst[2].1,
+            worst[3].1,
+            worst[4].1 as usize >> 10,
+        );
+        told
+    }
+
+    /// Builds one case. `None` when it was refused as it has to be.
+    fn case(&self, case: &Value, at: usize) -> Result<Option<(Values, PartChoice, Built)>, Vec<String>> {
+        let (picks, mut given): (Values, Values) = values(&case["set"]).into_iter().partition(|(name, _)| self.sheet.has_set(name));
+        given.extend(values(&case["typed"]));
+        let mut faults = Vec::new();
+        let mut words = BTreeSet::new();
+        part_check_instance(self.sheet, &picks, &given, &mut |fault| {
+            words.insert(format!("{} {}", fault.kind.word(), fault.name));
+            faults.push(format!("{} is {}{}", fault.name, fault.kind.word(), self.nearest(&picks, &given, &fault.name)));
+        });
+        if let Some(expected) = case["refused"].as_array() {
+            let expected: BTreeSet<String> = expected.iter().filter_map(Value::as_str).map(str::to_owned).collect();
+            return if expected == words { Ok(None) } else { Err(vec![format!("refused for {words:?} and not for {expected:?}")]) };
+        }
+        if !faults.is_empty() {
+            return Err(faults);
+        }
+        let choice = part_chosen(self.sheet, &picks);
+        let says = self.sheet.says(&choice).ok_or_else(|| vec!["the datasheet says nothing of this".to_owned()])?;
+        let mut resolved = Values::new();
+        part_resolved(&says.declared, &given, &mut |name, value| resolved.push((name.clone(), value.clone())));
+
+        let designation = says.designation.as_ref().and_then(|pattern| says.filled(pattern, &resolved));
+        if designation.as_deref() != case["designation"].as_str() {
+            faults.push(format!("the designation is {designation:?} and not {}", case["designation"]));
+        }
+        faults.extend(self.children(case, says));
+        let made = self.build(says, &resolved).map_err(|error| vec![error])?;
+        if let (Some(folder), Some(step)) = (self.step, &made.step) {
+            let path = folder.join(format!("{}-{}.step", self.part, at + 1));
+            std::fs::create_dir_all(folder).and_then(|()| std::fs::write(&path, step)).map_err(|error| vec![format!("{}: {error}", path.display())])?;
+        }
+        if faults.is_empty() { Ok(Some((resolved, choice, made))) } else { Err(faults) }
+    }
+
+    /// `, and there is 12 and 16`.
+    fn nearest(&self, picks: &Values, given: &Values, name: &str) -> String {
+        let declared = self.sheet.declared(&part_chosen(self.sheet, picks));
+        let value = given.iter().find(|(one, _)| one == name).map(|(_, value)| value);
+        let (Some(one), Some(PartValue::Number(value))) = (declared.iter().find(|one| one.name == name), value) else { return String::new() };
+        let (under, over) = part_nearest(one, *value);
+        let all: Vec<_> = under.into_iter().chain(over).map(|ticks| number(ticks).to_string()).collect();
+        if all.is_empty() { String::new() } else { format!(", and there is {}", all.join(" and ")) }
+    }
+
+    fn children(&self, case: &Value, says: &Says) -> Vec<String> {
+        let mut faults = Vec::new();
+        let expected: &[Value] = case["children"].as_array().map_or(&[], Vec::as_slice);
+        if expected.len() != says.children.len() {
+            let there: Vec<_> = says.children.iter().map(|child| child.name.as_str()).collect();
+            faults.push(format!("the parts in it are {there:?} and not {} parts", expected.len()));
+        }
+        for child in expected {
+            let found = says.children.iter().find(|one| Some(one.name.as_str()) == child["prim"].as_str());
+            let Some(found) = found.filter(|one| Some(one.part.as_str()) == child["part"].as_str()) else {
+                faults.push(format!("there is no {} at {}", child["part"], child["prim"]));
+                continue;
+            };
+            for one in values(&child["set"]) {
+                if !found.values.contains(&one) {
+                    faults.push(format!("{} has not {} at {}", child["prim"], text(&one.1), one.0));
+                }
+            }
+        }
+        faults
+    }
+
+    /// What of the part no case builds: a label of a set, or an end of a range.
+    fn missing(&self, built: &[(Values, PartChoice)]) -> Vec<String> {
+        let (mut wanted, mut have) = (BTreeSet::new(), BTreeSet::new());
+        let labels = |choice: &PartChoice, into: &mut BTreeSet<String>| {
+            let outer = self.sheet.outer().iter().zip(choice.outer());
+            let label = |(set, at): (&rev_zero_core::PartSet<String>, &usize)| format!("{} {}", set.name, set.labels.get(*at).map_or(String::new(), text));
+            let over: Vec<_> = outer.map(label).collect();
+            for one in self.sheet.inner(choice.outer()).iter().zip(choice.inner()) {
+                into.insert(format!("{} with {}", label(one), over.join(", ")));
+            }
+            into.extend(over);
+        };
+        rev_zero_core::part_combinations(self.sheet, &mut |choice| labels(choice, &mut wanted));
+        for (_, choice) in built {
+            labels(choice, &mut have);
+        }
+        let ends = |choice: &PartChoice| {
+            let one = |one: &rev_zero_core::PartParameter<String>| {
+                let inside = |end: i64, other: i64| {
+                    let among = one.among.iter().flatten().copied().filter(|n| (end.min(other)..=end.max(other)).contains(n));
+                    among.min_by_key(|n| (n - end).abs()).unwrap_or(end)
+                };
+                let (least, most) = (one.least?, one.most?);
+                one.free.then(|| (one.name.clone(), [inside(least, most), inside(most, least)]))
+            };
+            self.sheet.declared(choice).iter().filter_map(one).collect::<Vec<_>>()
+        };
+        rev_zero_core::part_combinations(self.sheet, &mut |choice| {
+            wanted.extend(ends(choice).into_iter().flat_map(|(name, ends)| ends.map(|end| format!("{name} {} of {} to {}", number(end), number(ends[0]), number(ends[1])))));
+        });
+        for (values, choice) in built {
+            for (name, ends) in ends(choice) {
+                let value = values.iter().find(|(one, _)| *one == name).map(|(_, value)| value);
+                for end in ends {
+                    if value == Some(&PartValue::Number(end)) {
+                        have.insert(format!("{name} {} of {} to {}", number(end), number(ends[0]), number(ends[1])));
+                    }
+                }
+            }
+        }
+        wanted.difference(&have).map(|what| format!("no case builds {what}")).collect()
+    }
+
+    fn build(&self, says: &Says, values: &Values) -> Result<Built, String> {
+        let file = says.model.as_deref().ok_or("the part has no model of its own")?;
+        let source = self.shelf.text(self.part, file).ok_or("the model is not there")?;
+        let mut taken = Map::new();
+        for model in declared(file, &source) {
+            let at = says.declared.iter().position(|one| one.name == model.name).ok_or("the model takes what the datasheet does not have")?;
+            let value = values.iter().find(|(name, _)| *name == model.name).map(|(_, value)| value).ok_or("a value is missing")?;
+            let unit = says.about[at].unit.as_ref().map(|(_, unit)| *unit);
+            let value = part_for_model(unit, model.unit.map(|(inside, _)| inside), value).ok_or("a value is too large for the model")?;
+            let value = match value {
+                PartValue::Number(ticks) => json!(number(ticks)),
+                PartValue::Flag(flag) => json!(flag),
+                PartValue::Text(text) => json!(text),
+                PartValue::Nothing => return Err("a value is nothing".to_owned()),
+            };
+            taken.insert(model.name, value);
+        }
+        self.rules(file, &source, &taken)?;
+        if file.ends_with(".ts") { self.exactly(file, &taken) } else { self.engine(file, &source).and_then(|engine| meshed(&engine, &source, &taken)) }
+    }
+
+    /// The app's engine with the files of the package.
+    fn engine(&self, file: &str, _: &str) -> Result<Engine, String> {
+        let engine = Engine::new(256 << 20, None);
+        engine.set_entry(file.to_owned());
+        engine.set_files(self.shelf.package(self.part).map(|(path, bytes)| ProjectFile { path: path.clone(), bytes: Some(bytes.clone()) }).collect());
+        Ok(engine)
+    }
+
+    /// A rule that the model says of its sizes holds for what can be bought (D712).
+    fn rules(&self, file: &str, source: &str, taken: &Map<String, Value>) -> Result<(), String> {
+        let facts = self.engine(file, source)?.facts(source.to_owned(), overrides(taken));
+        match facts.rules.iter().find(|rule| !rule.holds) {
+            Some(broken) => Err(format!("a rule of the model does not hold: {}", broken.name)),
+            None => Ok(()),
+        }
+    }
+
+    fn exactly(&self, file: &str, taken: &Map<String, Value>) -> Result<Built, String> {
+        let failed = |error: replicad::Error| format!("{file} does not build: {error:?}");
+        let program = replicad::Program::load(file, &|name| self.shelf.text(self.part, name)).map_err(failed)?;
+        let values = Value::Object(taken.clone()).to_string();
+        let engine = self.exact;
+        let build = || {
+            let started = Instant::now();
+            let model = engine.run(&program, &values, &|| false).map_err(failed)?;
+            Ok::<_, String>((model, milliseconds(started)))
+        };
+        // The best of three, because what else the machine does is no part of the model.
+        let (mut first, mut again) = (f64::INFINITY, f64::INFINITY);
+        for _ in 0..3 {
+            engine.trim(0);
+            first = first.min(build()?.1);
+            again = again.min(build()?.1);
+        }
+        let model = build()?.0;
+        let started = Instant::now();
+        // As fine as the app shows it.
+        let size = engine.size(&model.parts.iter().map(|part| &part.shape).collect::<Vec<_>>()).map_err(failed)?;
+        let (stray, turn) = (size / 8_000.0, 12_f64.to_radians());
+        let meshes = model.parts.iter().map(|part| engine.mesh(&[&part.shape], stray, turn, &|| false));
+        let meshes = meshes.collect::<Result<Vec<_>, _>>().map_err(failed)?;
+        let mesh_ms = milliseconds(started);
+        let corners = meshes.iter().flat_map(|mesh| mesh.triangles.iter().map(|triangle| triangle.map(|at| mesh.points[at as usize])));
+        let step = self.step.map(|_| engine.step(&model.parts, &|| false)).transpose().map_err(failed)?;
+        Ok(Built { solids: model.parts.iter().map(|part| part.pieces.len().max(1)).sum(), first, again, meshed: mesh_ms, kept: engine.trim(usize::MAX), step, ..measured(corners) })
+    }
+}
+
+fn overrides(taken: &Map<String, Value>) -> Vec<ParameterOverride> {
+    taken.iter().map(|(name, value)| ParameterOverride { name: name.clone(), literal: value.to_string() }).collect()
+}
+
+/// A model in `OpenSCAD`, which has no exact surfaces and so no STEP.
+fn meshed(engine: &Engine, source: &str, taken: &Map<String, Value>) -> Result<Built, String> {
+    let failed = |error: rev_zero_core::EngineError| format!("it does not build: {error}");
+    let build = engine.build(source.to_owned(), overrides(taken), Vec::new()).map_err(failed)?;
+    let mut corners = Vec::new();
+    for instance in &build.instances {
+        let mesh = engine.take_mesh(instance.mesh_key).ok_or("a mesh is missing")?;
+        let number = |bytes: &[u8]| f64::from(f32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]));
+        for index in mesh.indices.chunks_exact(12) {
+            let corner = |at: usize| {
+                let from = u32::from_le_bytes([index[at], index[at + 1], index[at + 2], index[at + 3]]) as usize * 24;
+                [0, 4, 8].map(|axis| number(&mesh.vertices[from + axis..]))
+            };
+            corners.push([corner(0), corner(4), corner(8)]);
+        }
+    }
+    if !build.degradations.is_empty() {
+        return Err(format!("it is wrong somewhere: {}", build.degradations.join("; ")));
+    }
+    let again = engine.build(source.to_owned(), overrides(taken), Vec::new()).map_err(failed)?.milliseconds;
+    // The mesh is what is built.
+    Ok(Built { solids: build.instances.len(), first: build.milliseconds, again, ..measured(corners.into_iter()) })
+}
+
+fn measured(corners: impl Iterator<Item = [[f64; 3]; 3]>) -> Built {
+    let (mut low, mut high, mut volume, mut triangles) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3], 0.0, 0);
+    for [a, b, c] in corners {
+        triangles += 1;
+        volume += a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
+        for axis in 0..3 {
+            low[axis] = low[axis].min(a[axis]).min(b[axis]).min(c[axis]);
+            high[axis] = high[axis].max(a[axis]).max(b[axis]).max(c[axis]);
+        }
+    }
+    let size = std::array::from_fn(|axis| high[axis] - low[axis]);
+    Built { size, volume: volume / 6.0, triangles, solids: 0, first: 0.0, again: 0.0, meshed: 0.0, kept: 0, step: None }
+}
+
+/// Where what was built is not what was worked out by hand.
+fn compare(case: &Value, made: &Built) -> Vec<String> {
+    let mut faults = Vec::new();
+    let stray = case["tolerance"]["size"].as_f64().unwrap_or(0.0);
+    for (axis, name) in ["X", "Y", "Z"].into_iter().enumerate() {
+        let wanted = case["size"][axis].as_f64().unwrap_or(f64::NAN);
+        if (made.size[axis] - wanted).abs().is_nan() || (made.size[axis] - wanted).abs() > stray {
+            faults.push(format!("it is {:.3} long in {name} and not {wanted}", made.size[axis]));
+        }
+    }
+    if case["solids"].as_u64() != Some(made.solids as u64) {
+        faults.push(format!("it has {} solids and not {}", made.solids, case["solids"]));
+    }
+    let end = |end: &str| case["volume"][end].as_f64().unwrap_or(f64::NAN);
+    if !(end("from")..=end("to")).contains(&made.volume) {
+        faults.push(format!("its volume is {:.2} and not {} to {}", made.volume, end("from"), end("to")));
+    }
+    faults
+}
+
+fn milliseconds(from: Instant) -> f64 {
+    from.elapsed().as_secs_f64() * 1e3
+}
+
+/// Holds the table of `core/workshop/hardware.ts` against the datasheets that there are, and only says what differs.
+fn hardware(sheets: &BTreeMap<String, Sheet>) -> Vec<String> {
+    let source = include_str!("../workshop/hardware.ts");
+    let mut rows: BTreeMap<String, HashMap<String, Vec<f64>>> = BTreeMap::new();
+    let mut thread = String::new();
+    for line in source.lines().map(str::trim).skip_while(|line| *line != "const sizes = {").take_while(|line| *line != "} as const;") {
+        let Some((name, rest)) = line.split_once(':') else { continue };
+        let (name, rest) = (name.trim_matches('\'').to_owned(), rest.trim());
+        if rest == "{" {
+            thread = name;
+        } else {
+            let numbers = rest.trim_matches(|c| "[],".contains(c)).split(',').filter_map(|one| one.trim().parse().ok()).collect();
+            rows.entry(thread.clone()).or_default().insert(name, numbers);
+        }
+    }
+    // The name there, its place in the row, and the name in the datasheet.
+    const SAME: [(&str, &[(&str, usize, &str)]); 2] = [
+        ("iso-4762", &[("d", 0, "d"), ("pitch", 0, "pitch"), ("socket", 0, "dk"), ("socket", 1, "k"), ("key", 0, "s")]),
+        ("iso-7089", &[("washer", 0, "d2"), ("washer", 1, "h")]),
+    ];
+    let mut told = Vec::new();
+    let mut compared = 0;
+    for (part, names) in SAME {
+        let Some(sheet) = sheets.get(part) else { continue };
+        let mut seen = BTreeSet::new();
+        for says in sheet.all() {
+            let value = |name: &str| says.declared.iter().find(|one| one.name == name).map(|one| text(&one.own));
+            let Some(thread) = value("thread").filter(|thread| seen.insert(thread.clone())) else { continue };
+            let Some(row) = rows.get(&thread) else {
+                told.push(format!("{part}: hardware.ts has no {thread}"));
+                continue;
+            };
+            for (there, at, here) in names {
+                compared += 1;
+                let there = row.get(*there).and_then(|numbers| numbers.get(*at)).map(f64::to_string);
+                if there != value(here) {
+                    told.push(format!("{part}: {here} of {thread} is {} and in hardware.ts {}", value(here).unwrap_or_default(), there.unwrap_or_default()));
+                }
+            }
+        }
+    }
+    told.push(format!("{compared} sizes of hardware.ts were compared"));
+    told
+}
+
+/// One way to spoil a part, and words of the reason that it has to be refused for.
+type Spoil = (&'static str, &'static str, &'static str, &'static [(&'static str, &'static str)], &'static str);
+
+const SPOILS: [Spoil; 10] = [
+    ("the label of another variant", "iso-7089", DATASHEET, &[("tau:part:params:thread = \"M3\"", "tau:part:params:thread = \"M3.5\"")], "whose name is M3_5"),
+    ("a value written twice", "iso-7089", DATASHEET, &[("tau:part:params:d1 (", "tau:part:params:d1 = 3.2 (")], "its value written twice"),
+    ("a unit the app does not have", "iso-7089", DATASHEET, &[("string unit = \"mm\"", "string unit = \"furlong\"")], "which the app does not have"),
+    ("a word that is none of a declaration", "iso-7089", DATASHEET, &[("string role = \"fixed\"", "string role = \"fixed\"\n                string colour = \"red\"")], "no word of a declaration"),
+    ("a model with another first value", "iso-7089", "model.ts", &[("d2: mm(7)", "d2: mm(8)")], "declares d2 as 8 mm"),
+    ("a model with another unit", "iso-7089", "model.ts", &[("{ mm }", "{ cm, mm }"), ("h: mm(0.5)", "h: cm(0.5)")], "declares h as 0.5 cm"),
+    ("a model with a value of its own", "iso-7089", "model.ts", &[("h: mm(0.5),", "h: mm(0.5),\n  bevel: mm(0.1),")], "declares bevel, which the datasheet does not"),
+    ("a model with a value that is worked out", "iso-7089", "model.ts", &[("h: mm(0.5)", "h: mm(Math.min(0.5, 1))")], "gives h no plain value"),
+    ("a mass of nought and no material", "cyw43439", DATASHEET, &[("float physics:mass = ", "float physics:mass = 0 # ")], "above nought"),
+    ("no mass and no material", "cyw43439", DATASHEET, &[("float physics:mass = ", "# ")], "the part has no weight"),
+];
+
+fn spoil(shelf: &Shelf, lists: &Lists) -> bool {
+    let mut good = true;
+    for (name, part, file, edits, words) in SPOILS {
+        let told = shelf.spoiled(part, file, edits).and_then(|shelf| Ok(refusals(&shelf, lists, part, &shelf.sheet(part)?)));
+        let told = told.unwrap_or_else(|error| vec![format!("(could not be read) {error}")]);
+        let found = told.iter().find(|fault| fault.contains(words));
+        good &= found.is_some();
+        match found {
+            Some(fault) => println!("refused: {name}: {fault}"),
+            None => println!("FAULT: {name}: “{words}” was expected, and it was refused for {told:?}"),
+        }
+    }
+    // And one byte more, without a word of it in `number`.
+    let files = |shelf: &Shelf| shelf.package("iso-7089").map(|(name, bytes)| PartFile { name: name.clone(), hash: hash_of(bytes) }).collect::<Vec<_>>();
+    let pin = |shelf: &Shelf| pin_of(&files(shelf), &[]);
+    let changed = shelf.spoiled("iso-7089", "model.ts", &[("\n", "\n\n")]).is_ok_and(|other| pin(&other) != pin(shelf));
+    println!("{}: a byte more gives another pin", if changed { "refused" } else { "FAULT" });
+    good && changed
+}
+
+struct Asked {
+    root: PathBuf,
+    parts: Vec<String>,
+    step: Option<PathBuf>,
+    index: Option<PathBuf>,
+    since: Option<PathBuf>,
+    record: bool,
+    spoil: bool,
+}
+
+fn asked() -> Result<Asked, String> {
+    let mut words = std::env::args().skip(1);
+    let root = words.next().ok_or("Name the folder of the parts.")?.into();
+    let mut asked = Asked { root, parts: Vec::new(), step: None, index: None, since: None, record: false, spoil: false };
+    while let Some(word) = words.next() {
+        let mut path = || words.next().map(PathBuf::from).ok_or_else(|| format!("{word} needs a path."));
+        match word.as_str() {
+            "--step" => asked.step = Some(path()?),
+            "--index" => asked.index = Some(path()?),
+            "--since" => asked.since = Some(path()?),
+            "--record" => asked.record = true,
+            "--spoil" => asked.spoil = true,
+            _ if word.starts_with('-') => return Err(format!("There is no {word}.")),
+            _ => asked.parts.push(word.trim_end_matches('/').rsplit('/').next().unwrap_or_default().to_owned()),
+        }
+    }
+    Ok(asked)
+}
+
+fn run(asked: &Asked) -> Result<bool, String> {
+    let shelf = Shelf::read(&asked.root)?;
+    let lists = Lists::read(&asked.root)?;
+    if asked.spoil {
+        return Ok(spoil(&shelf, &lists));
+    }
+    if let Some(unknown) = asked.parts.iter().find(|part| !shelf.0.contains_key(*part)) {
+        return Err(format!("There is no part {unknown}."));
+    }
+    let good = Cell::new(true);
+    let fault = |part: &str, fault: &str| {
+        good.set(false);
+        println!("  FAULT: {part}: {fault}");
+    };
+    let mut sheets = BTreeMap::new();
+    for part in shelf.0.keys() {
+        match shelf.sheet(part) {
+            Ok(sheet) => drop(sheets.insert(part.clone(), sheet)),
+            Err(error) => fault(part, &error),
+        }
+    }
+    let mut pins = Pins { shelf: &shelf, sheets: &sheets, known: BTreeMap::new() };
+    for part in sheets.keys() {
+        if let Err(error) = pins.of(part, &[]) {
+            fault(part, &error);
+        }
+    }
+    let exact = replicad::Engine::default();
+    for (part, sheet) in sheets.iter().filter(|(part, _)| asked.parts.is_empty() || asked.parts.contains(part)) {
+        let refused = refusals(&shelf, &lists, part, sheet);
+        let mut line = format!("{part}: {} combinations, {}", sheet.all().len(), if refused.is_empty() { "admitted; " } else { "REFUSED" });
+        let told = if refused.is_empty() {
+            Run { shelf: &shelf, part, sheet, exact: &exact, step: asked.step.as_deref() }.cases(&mut line)
+        } else {
+            refused
+        };
+        println!("{line}");
+        told.iter().for_each(|told| fault(part, told));
+    }
+    if asked.parts.is_empty() {
+        hardware(&sheets).iter().for_each(|told| println!("hardware.ts: {told}"));
+    }
+
+    // The number and what it stands for.
+    let path = asked.root.join("number");
+    let known = std::fs::read_to_string(&path).ok().and_then(|text| Record::read(&text));
+    let mut now = Record { number: 0, pins: pins.known.iter().map(|(part, (pin, _))| (part.clone(), pin_text(*pin))).collect() };
+    let since = match &asked.since {
+        Some(path) => Record::read(&std::fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?),
+        None => None,
+    };
+    now.number = known.as_ref().map_or(1, |known| known.number);
+    // A part that is refused gets no number.
+    if asked.record && good.get() {
+        let older = since.as_ref().or(known.as_ref());
+        if let Some(older) = older.filter(|older| !older.apart(&now).is_empty()) {
+            now.number = older.number + 1;
+        }
+        std::fs::write(&path, now.text()).map_err(|error| format!("{}: {error}", path.display()))?;
+        println!("number {} with {} pins is written", now.number, now.pins.len());
+    } else {
+        let apart = known.map_or_else(|| now.pins.keys().cloned().collect(), |known| known.apart(&now));
+        if !apart.is_empty() {
+            fault("number", &format!("other files than number {} was given for: {}. Run with --record.", now.number, apart.join(", ")));
+        }
+    }
+    if let Some(since) = since.filter(|since| !since.apart(&now).is_empty() && now.number <= since.number) {
+        fault("number", &format!("{} was out already with other files, and the number has to rise", since.number));
+    }
+    if let Some(path) = &asked.index {
+        let index = pins.index(now.number);
+        let text = index.text();
+        if Index::read(&text).as_ref() != Ok(&index) {
+            fault("index", "it does not read back as it was written");
+        }
+        std::fs::write(path, text).map_err(|error| format!("{}: {error}", path.display()))?;
+        println!("the index of number {} with {} parts is written", index.number, index.parts.len());
+    }
+    Ok(good.get())
+}
+
+fn main() -> ExitCode {
+    match asked().and_then(|asked| run(&asked)) {
+        Ok(true) => ExitCode::SUCCESS,
+        Ok(false) => ExitCode::FAILURE,
+        Err(error) => {
+            eprintln!("{error}");
+            ExitCode::from(2)
+        }
+    }
+}

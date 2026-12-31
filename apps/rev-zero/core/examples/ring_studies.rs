@@ -68,7 +68,7 @@ fn turned(outline: &[[f64; 2]]) -> PartMesh {
 
 fn placed(material: &str, mesh: PartMesh) -> Vec<StudyPlacedPart> {
     let transform = (0..16).map(|i| if i % 5 == 0 { 1.0 } else { 0.0 }).collect();
-    vec![StudyPlacedPart { mesh, transform, name: Some("/Model/Part".into()), material: Some(material.into()) }]
+    vec![StudyPlacedPart { mesh, transform, name: Some("/Model/Part".into()), material: Some(material.into()), circuits: vec![] }]
 }
 
 #[derive(Default)]

@@ -1,0 +1,106 @@
+name: Rev0 Warehouse parts
+
+# Builds the parts of the app's library (apps/rev-zero/content/parts) and measures them against what was worked out by hand.
+# Apart from the proofs of the warehouse's rules, so that a change of a part does not start those. It ships nothing.
+
+on:
+  pull_request:
+    branches: [rev-zero]
+    paths: &paths
+      - apps/rev-zero/content/parts/**
+      - apps/rev-zero/core/examples/warehouse.rs
+      - apps/rev-zero/core/src/warehouse/**
+      - apps/rev-zero/core/src/protocol/part_datasheet.rs
+      - apps/rev-zero/core/src/protocol/part_pin.rs
+      - apps/rev-zero/core/src/protocol/units.rs
+      - apps/rev-zero/core/src/materials/**
+      - apps/rev-zero/core/replicad/**
+      - apps/rev-zero/core/workshop/hardware.ts
+      - apps/rev-zero/core/Cargo.*
+      - apps/rev-zero/scripts/build-replicad.sh
+      - apps/rev-zero/scripts/kept.sh
+      - apps/rev-zero/scripts/warehouse-check.sh
+      - .github/workflows/rev-zero-warehouse-parts.yml
+  push:
+    branches: [rev-zero]
+    paths: *paths
+
+concurrency:
+  group: rev-zero-warehouse-parts-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
+
+permissions:
+  contents: read
+  # To fetch the OpenCascade that an earlier run built.
+  actions: read
+
+defaults:
+  run:
+    working-directory: apps/rev-zero
+
+jobs:
+  parts:
+    name: Parts
+    runs-on: ubuntu-latest
+    # OpenCascade takes 25 minutes of it, the first time.
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          # The number of the library is held against the one before this change.
+          fetch-depth: 2
+          sparse-checkout: |
+            .github/actions
+            apps/rev-zero
+            libs/git-engine
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            apps/rev-zero/core/target
+          key: rev-zero-warehouse-parts-${{ runner.os }}-${{ hashFiles('apps/rev-zero/core/Cargo.lock') }}
+          restore-keys: rev-zero-warehouse-parts-${{ runner.os }}-
+      - name: Fetch OpenCascade
+        id: opencascade
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/kept.sh fetch opencascade linux
+      - name: Toolchain
+        run: |
+          rustup toolchain install 1.98 --profile minimal
+          rustup default 1.98
+      - uses: ./.github/actions/apt-install
+        with:
+          packages: --no-install-recommends libjavascriptcoregtk-4.1-dev ninja-build
+      - name: Prepare OpenCascade and Replicad
+        run: scripts/build-replicad.sh linux
+      - name: Pack OpenCascade
+        if: steps.opencascade.outputs.found != 'true'
+        run: scripts/kept.sh pack opencascade linux
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.opencascade.outputs.found != 'true'
+        with:
+          name: ${{ steps.opencascade.outputs.name }}
+          path: apps/rev-zero/kept.tar.zst
+          retention-days: 90
+          compression-level: 0
+          overwrite: true
+      - name: Spoiled parts are refused
+        run: scripts/warehouse-check.sh --spoil
+      - name: Build and measure the parts
+        run: |
+          since=()
+          # The first change that brings the number has none before it.
+          if git show HEAD^:./content/parts/number > "$RUNNER_TEMP/number" 2> /dev/null; then since=(--since "$RUNNER_TEMP/number"); fi
+          scripts/warehouse-check.sh "${since[@]}" --step "$RUNNER_TEMP/step" --index "$RUNNER_TEMP/index.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: parts
+          path: |
+            ${{ runner.temp }}/step
+            ${{ runner.temp }}/index.json
+          if-no-files-found: ignore
+          retention-days: 7

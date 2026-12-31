@@ -27,6 +27,8 @@ pub enum StudyKind {
     Charge,
     /// Current through a solid, and what is lost of it.
     Current,
+    /// What a circuit board does from the moment that it is fed.
+    Circuit,
     /// Magnets and coils at rest.
     Magnetism,
     /// The least material that still holds.
@@ -107,6 +109,10 @@ pub enum StudyCause {
     Fall,
     /// What holds the part goes to and fro, slowly and faster, until every speed has had its turn. The worst counts.
     Sweep,
+    /// A pin is switched on and off again and again.
+    Pulses,
+    /// The voltage of a pin swings to and fro, as from a socket.
+    Alternates,
 }
 
 /// How many numbers something takes, and what they are.
@@ -206,6 +212,8 @@ pub(crate) const CAUSES: &[Row<StudyCause>] = &[
         &["m/s²", "m/s²", "m/s²"],
         "what holds the part shakes it this hard along x, y and z at every speed, and the worst counts, as with a motor that starts from rest",
     ),
+    row(StudyCause::Pulses, "pulses", &["V", "Hz", "×"], "a pin of a circuit goes to this voltage and back to 0, so many times a second, and is on for this share of the time"),
+    row(StudyCause::Alternates, "alternates", &["V", "Hz"], "the voltage of a pin swings between this above 0 and as much below, so many times a second; 230 V from a socket peak at 325"),
 ];
 
 /// Something a study can put a limit on.
@@ -376,7 +384,10 @@ pub(crate) const MEASURES: &[Measure] = &[
     measure("field", StudyUnit::VoltPerMillimetre, "the strongest electric field"),
     measure("sparks_at", StudyUnit::Times, "at how many times these volts a spark goes through"),
     measure("resistance", StudyUnit::Ohm, "its resistance"),
-    measure("loss", StudyUnit::Watt, "the heat that the current makes"),
+    measure("loss", StudyUnit::Watt, "the heat that the current makes; in a circuit at the end, or on average when it is switched"),
+    measure("current", StudyUnit::Ampere, "the most current at any moment: through the component of the circuit that “of” names, or into the whole board"),
+    measure("voltage", StudyUnit::Volt, "the most volts at any moment over the component of the circuit that “of” names"),
+    measure("settles_after", StudyUnit::Second, "how long until the voltages of a circuit stay within 2% of where they end"),
     measure("drop", StudyUnit::Volt, "the volts that the current costs on its way"),
     measure("density", StudyUnit::AmperePerSquareMillimetre, "the most current for its area at any place"),
     measure("pull", StudyUnit::Newton, "how hard the magnet is pulled that the first load names"),
@@ -495,6 +506,15 @@ pub(crate) const KINDS: &[KindRow] = &[
         "current through a solid, and what is lost of it; keep the place where it leaves at 0 V",
     )),
     ready(kind(
+        StudyKind::Circuit,
+        "circuit",
+        false,
+        &[StudyHold::Voltage],
+        &[StudyCause::Amperes, StudyCause::Pulses, StudyCause::Alternates],
+        &["current", "voltage", "loss", "settles_after"],
+        "what a circuit board does from the moment that it is fed; “of” is a component such as LED1, “on” a pin such as R1.1 or a net such as GND; without “seconds” until it comes to rest. What a chip does is not known, so say what its pins do",
+    )),
+    ready(kind(
         StudyKind::Magnetism,
         "magnetism",
         false,
@@ -597,5 +617,5 @@ const _: () = {
     // A name that is one more than the last row would read past the table.
     assert!(StudyKind::Equation as usize + 1 == KINDS.len());
     assert!(StudyHold::Fades as usize + 1 == HOLDS.len());
-    assert!(StudyCause::Sweep as usize + 1 == CAUSES.len());
+    assert!(StudyCause::Alternates as usize + 1 == CAUSES.len());
 };

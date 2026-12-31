@@ -26,7 +26,7 @@ fn drawn(entry: &str, files: Vec<ProjectFile>) -> Result<Vec<StudyPlacedPart>, E
             meshes.insert(instance.mesh_key, mesh);
         }
         let mesh = meshes.get(&instance.mesh_key).ok_or("a part has no mesh")?.clone();
-        Ok(StudyPlacedPart { mesh, transform: instance.transform.clone(), name: instance.name.clone(), material: instance.material.clone() })
+        Ok(StudyPlacedPart { mesh, transform: instance.transform.clone(), name: instance.name.clone(), material: instance.material.clone(), circuits: build.circuits.clone() })
     });
     placed.collect()
 }
@@ -54,6 +54,13 @@ pub fn ask_within(bytes: u64, parts: Vec<StudyPlacedPart>, study: &str, word: &s
 /// What it finds by that word in every mix of the loads.
 pub fn every(parts: Vec<StudyPlacedPart>, study: &str, word: &str) -> Result<Vec<(f64, StudyUnit)>, Error> {
     found(BYTES, parts, study, word)
+}
+
+/// What a study finds of a circuit board, by its word.
+pub fn on_board(wiring: &str, study: &str, word: &str) -> Result<(f64, StudyUnit), Error> {
+    let board = StudyPlacedPart { circuits: vec![wiring.into()], ..part("Board", "fr4", "cube([20, 10, 1.6]);")?.remove(0) };
+    let outcome = StudyDesk::new(BYTES).answer(study_from_json(study.into())?, vec![board])?;
+    outcome.findings.iter().find(|finding| finding.name == word).map(|finding| (finding.value, finding.unit)).ok_or_else(|| format!("nothing was found of {word}").into())
 }
 
 /// All that a study says.
@@ -89,7 +96,7 @@ pub fn example(folder: &Path) -> Result<Vec<(String, StudyOutcome)>, Error> {
     files.sort_by(|a, b| a.path.cmp(&b.path));
     let studies: Vec<_> = files.iter().filter(|file| file.path.starts_with("studies/")).filter_map(|file| file.bytes.clone()).collect();
     let name = folder.file_name().unwrap_or_default().to_string_lossy();
-    let entry = [format!("{name}.usda"), "main.scad".into()].into_iter().find(|entry| files.iter().any(|file| file.path == *entry)).ok_or("no model")?;
+    let entry = [format!("{name}.usda"), "main.scad".into(), "main.circuit.json".into()].into_iter().find(|entry| files.iter().any(|file| file.path == *entry)).ok_or("no model")?;
     let parts = drawn(&entry, files)?;
     let desk = StudyDesk::new(BYTES);
     let answers = studies.into_iter().map(|text| {

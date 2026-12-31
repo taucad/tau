@@ -63,7 +63,7 @@ fn pipe(inner: f64, outer: f64, low: f64, high: f64) -> PartMesh {
 
 fn placed(name: &str, material: Option<&str>, mesh: PartMesh) -> StudyPlacedPart {
     let transform = (0..16).map(|i| if i % 5 == 0 { 1.0 } else { 0.0 }).collect();
-    StudyPlacedPart { mesh, transform, name: Some(format!("/Model/{name}")), material: material.map(Into::into) }
+    StudyPlacedPart { mesh, transform, name: Some(format!("/Model/{name}")), material: material.map(Into::into), circuits: vec![] }
 }
 
 struct Table {

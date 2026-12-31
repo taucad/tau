@@ -2,11 +2,11 @@
 # For CI. Keeps what is slow to build as artifacts of the runs, for later runs to fetch: the repository's cache
 # is shared with all of Tau and drops an entry within the hour.
 #
-# Usage: scripts/kept.sh fetch <what> <device|simulator|mac>   writes `name` and `found` for later steps
-#        scripts/kept.sh name <what> <device|simulator|mac>    writes `name` alone
+# Usage: scripts/kept.sh fetch <what> <device|simulator|mac|linux>   writes `name` and `found` for later steps
+#        scripts/kept.sh name <what> <device|simulator|mac|linux>    writes `name` alone
 #        scripts/kept.sh seen archive device               writes `seen` when the merged pull request's run took every
 #                                                          photograph of exactly these files
-#        scripts/kept.sh pack <what> <device|simulator|mac>    writes kept.tar.zst, to upload under `name`
+#        scripts/kept.sh pack <what> <device|simulator|mac|linux>    writes kept.tar.zst, to upload under `name`
 #
 #   opencascade  the OpenCascade libraries (25 minutes)
 #   core         the compiled core as the app links it, for exactly these files (up to 11 minutes)
@@ -52,14 +52,16 @@ case "$what" in
     root=.
     paths=(build/RevZero.xcarchive)
     ;;
-  *) echo "usage: $0 <fetch|pack> <opencascade|core|crates|packages|archive> <device|simulator|mac>" >&2; exit 2 ;;
+  *) echo "usage: $0 <fetch|pack> <opencascade|core|crates|packages|archive> <device|simulator|mac|linux>" >&2; exit 2 ;;
 esac
 
 if [[ "$action" == pack ]]; then
   # The core's own library is made anew each time.
   [[ "$what" != crates ]] || find core/target -name 'librev_zero_core*' -type f -delete
-  # Cargo unpacks the sources again by itself.
-  tar --zstd --options zstd:compression-level=3 --exclude .cargo/registry/src -cf "$file" -C "$root" "${paths[@]}"
+  # Cargo unpacks the sources again by itself. The tar of Linux takes no options of zstd, whose own level is 3.
+  options=(--options zstd:compression-level=3)
+  [[ "$target" != linux ]] || options=()
+  tar --zstd ${options[@]+"${options[@]}"} --exclude .cargo/registry/src -cf "$file" -C "$root" "${paths[@]}"
   ls -lh "$file"
   exit 0
 fi
@@ -72,8 +74,11 @@ echo "name=$name" >> "$GITHUB_OUTPUT"
 # repository's own branches count. What goes to a phone is held to more: it comes from this app's workflow, and from
 # the trunk, the merge queue, the branch of the change at hand or a change that was merged. An archive comes from the last run of the pull request merged here,
 # or from the merge queue's run of the very commit that landed; nobody can push to a branch of the queue.
+# Nothing of a simulator or of Linux goes to a phone.
+is_shipped=true
+[[ "$target" != simulator && "$target" != linux ]] || is_shipped=false
 filter='(.expired | not) and .workflow_run.head_repository_id == .workflow_run.repository_id'
-if [[ "$target" != simulator ]]; then
+if [[ "$is_shipped" == true ]]; then
   branch="${GITHUB_HEAD_REF:-}"
   if [[ "$GITHUB_EVENT_NAME" == push ]]; then
     read -r branch head <<< "$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq '[.[]
@@ -92,7 +97,7 @@ if [[ "$target" != simulator ]]; then
 fi
 # What the trunk fetched from a merged change it does not keep again, so later changes look there too.
 trusted() {
-  [[ "$target" == simulator || "$what" == archive || "$from" == rev-zero || "$from" == "$branch" \
+  [[ "$is_shipped" == false || "$what" == archive || "$from" == rev-zero || "$from" == "$branch" \
     || "$from" == gh-readonly-queue/rev-zero/* ]] && return
   gh api "repos/$GITHUB_REPOSITORY/commits/$sha/pulls" \
     --jq 'any(.[]; .merged_at and .base.ref == "rev-zero" and .head.repo.id == .base.repo.id)' | grep -qx true
@@ -101,7 +106,7 @@ found=
 while read -r id run sha from; do
   [[ -n "$id" ]] || continue
   workflow="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq .path)" || continue
-  if [[ "$target" == simulator || "$workflow" == .github/workflows/rev-zero.yml ]] && trusted; then
+  if [[ "$is_shipped" == false || "$workflow" == .github/workflows/rev-zero.yml ]] && trusted; then
     found=1
     break
   fi

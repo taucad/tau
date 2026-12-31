@@ -163,7 +163,7 @@ fn main() -> Result<ExitCode, Error> {
         read(example, example, &mut files)?;
         let studies: Vec<(String, Vec<u8>)> =
             files.iter().filter(|file| file.path.starts_with("studies/")).filter_map(|file| Some((file.path.clone(), file.bytes.clone()?))).collect();
-        let entry = [format!("{name}.usda"), "main.scad".into()].into_iter().find(|entry| files.iter().any(|file| file.path == *entry)).ok_or("no model")?;
+        let entry = [format!("{name}.usda"), "main.scad".into(), "main.circuit.json".into()].into_iter().find(|entry| files.iter().any(|file| file.path == *entry)).ok_or("no model")?;
         let source = files.iter().find(|file| file.path == entry).and_then(|file| file.bytes.clone()).ok_or("no model")?;
         let engine = Engine::new(256 << 20, None);
         engine.set_entry(entry);
@@ -179,7 +179,7 @@ fn main() -> Result<ExitCode, Error> {
             }
             let mesh = meshes.get(&instance.mesh_key).ok_or("a part has no mesh")?.clone();
             let (transform, name, material) = (instance.transform.clone(), instance.name.clone(), instance.material.clone());
-            parts.push(StudyPlacedPart { mesh, transform, name, material });
+            parts.push(StudyPlacedPart { mesh, transform, name, material, circuits: build.circuits.clone() });
         }
         let desk = StudyDesk::new(600_000_000);
         for (path, text) in studies {

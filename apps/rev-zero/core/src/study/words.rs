@@ -13,6 +13,10 @@ pub enum StudyKind {
     Tones,
     /// The tones of the air inside it.
     Sound,
+    /// How hard it is shaken by what holds it.
+    Shaking,
+    /// What a knock or a fall does to it.
+    Knock,
     /// How hot it gets.
     Heat,
     /// Air or water that flows through or round it.
@@ -74,6 +78,10 @@ pub enum StudyHold {
     Sticks,
     /// It is this warm when the time begins.
     Starts,
+    /// Something heavy is fixed here, and moves along.
+    Weighs,
+    /// It stops swinging as fast as this.
+    Fades,
 }
 
 /// What pulls, warms or pushes.
@@ -91,6 +99,14 @@ pub enum StudyCause {
     Magnet,
     /// What an equation of one's own gets here.
     Source,
+    /// What holds the part goes to and fro: how it speeds up, as a sine over time, with its peak.
+    Shake,
+    /// What holds it gets one knock: how it speeds up, as half a sine from nothing to its peak and back.
+    Knock,
+    /// It falls together with what holds it, and that stops as under a knock: half a sine that takes away all its speed.
+    Fall,
+    /// What holds the part goes to and fro, slowly and faster, until every speed has had its turn. The worst counts.
+    Sweep,
 }
 
 /// How many numbers something takes, and what they are.
@@ -102,6 +118,9 @@ pub(crate) struct Row<T> {
     /// Whether they are the three parts of one direction.
     pub is_direction: bool,
 }
+
+/// A direction, and how often or how long.
+pub(crate) const MOST_NUMBERS: usize = 4;
 
 const fn row<T>(is: T, word: &'static str, units: &'static [&'static str], about: &'static str) -> Row<T> {
     Row { is, word, about, units, is_direction: false }
@@ -133,6 +152,13 @@ pub(crate) const HOLDS: &[Row<StudyHold>] = &[
         "the printer's bed holds it until it is this high; its full height if it stays on to the end. Leave it out unless somebody said so, and both are worked out",
     ),
     row(StudyHold::Starts, "starts", &["°C"], "is this warm at the start, inside too; on a part by its name, or on all of it"),
+    row(StudyHold::Weighs, "weighs", &["g"], "something this heavy is fixed here and moves along, such as a camera or a motor; it holds nothing"),
+    row(
+        StudyHold::Fades,
+        "fades",
+        &["×"],
+        "how fast it stops swinging, as a share of the damping at which it would not swing at all: about 0.01 for metal, 0.03 for plastic, 0.1 for rubber; on all of it. Leave it out unless somebody measured it",
+    ),
 ];
 
 pub(crate) const CAUSES: &[Row<StudyCause>] = &[
@@ -156,6 +182,30 @@ pub(crate) const CAUSES: &[Row<StudyCause>] = &[
         "the way that the north of this magnet looks, on a part by its name; how strong it is comes from its material",
     ),
     row(StudyCause::Source, "source", &["×"], "how much of what your equation moves goes in here"),
+    row(
+        StudyCause::Shake,
+        "shake",
+        &["m/s²", "m/s²", "m/s²", "Hz"],
+        "what holds the part shakes it this hard along x, y and z, so many times a second",
+    ),
+    row(
+        StudyCause::Knock,
+        "knock",
+        &["m/s²", "m/s²", "m/s²", "ms"],
+        "what holds the part gets one knock, this hard along x, y and z at its peak, and so long",
+    ),
+    row(
+        StudyCause::Fall,
+        "fall",
+        &["mm", "mm", "mm", "ms"],
+        "it falls this far along x, y and z, such as [0, 0, -1000], and what holds it stops within so many ms: about 1 on stone, 3 on wood, 10 on foam",
+    ),
+    row(
+        StudyCause::Sweep,
+        "sweep",
+        &["m/s²", "m/s²", "m/s²"],
+        "what holds the part shakes it this hard along x, y and z at every speed, and the worst counts, as with a motor that starts from rest",
+    ),
 ];
 
 /// Something a study can put a limit on.
@@ -284,6 +334,8 @@ pub(crate) const MEASURES: &[Measure] = &[
     measure("lowest_tone", StudyUnit::Hertz, "the lowest tone it rings at"),
     measure("second_tone", StudyUnit::Hertz, "the next one above it"),
     measure("third_tone", StudyUnit::Hertz, "the one above that"),
+    // How a place speeds up as somebody sees it who stands still. Gravity is not in it: at rest it is 0.
+    measure("feels", StudyUnit::Times, "how hard the place is shaken that is shaken hardest, as many times its own weight; at rest it is 0"),
     measure("hottest", StudyUnit::Celsius, "the highest temperature in it"),
     measure("coldest", StudyUnit::Celsius, "the lowest temperature in it"),
     measure("frozen", StudyUnit::Times, "the share of the water in it that is ice; 1 is all of it"),
@@ -318,6 +370,10 @@ const SOLID_OR_WARM: &[StudyHold] =
 const PULLS_OR_WARMTH: &[StudyCause] = &[StudyCause::Push, StudyCause::Pressure, StudyCause::Twist, StudyCause::Gravity, StudyCause::Spin, StudyCause::Warmth];
 const PULLS: &[StudyCause] = &[StudyCause::Push, StudyCause::Pressure, StudyCause::Twist, StudyCause::Gravity, StudyCause::Spin];
 
+const SOLID_AND_HEAVY: &[StudyHold] = &[StudyHold::Fixed, StudyHold::Slides, StudyHold::Weighs];
+const SWINGING: &[StudyHold] = &[StudyHold::Fixed, StudyHold::Slides, StudyHold::Weighs, StudyHold::Fades];
+
+const SHAKEN: &[&str] = &["safety", "bend", "stress", "feels", "lowest_tone"];
 const RINGING: &[&str] = &["lowest_tone", "second_tone", "third_tone"];
 
 const fn kind(
@@ -350,8 +406,18 @@ pub(crate) const KINDS: &[KindRow] = &[
         "how far it bends, how hard it is stressed, and whether it holds, also when parts of it are warmer than others",
     )),
     ready(kind(StudyKind::Buckling, "buckling", false, SOLID, PULLS, &["buckles"], "when a slender part gives way sideways")),
-    ready(kind(StudyKind::Tones, "tones", false, SOLID, &[], RINGING, "the tones it rings at")),
+    ready(kind(StudyKind::Tones, "tones", false, SOLID_AND_HEAVY, &[], RINGING, "the tones it rings at")),
     ready(kind(StudyKind::Sound, "sound", false, &[StudyHold::Open], &[], RINGING, "the tones of the air inside it")),
+    ready(kind(
+        StudyKind::Shaking,
+        "shaking",
+        false,
+        SWINGING,
+        &[StudyCause::Shake, StudyCause::Sweep],
+        SHAKEN,
+        "how hard it shakes when a motor, a road or a hand shakes what holds it, and whether it takes that",
+    )),
+    ready(kind(StudyKind::Knock, "knock", false, SWINGING, &[StudyCause::Knock, StudyCause::Fall], SHAKEN, "what a knock or a fall does to it")),
     ready(kind(
         StudyKind::Heat,
         "heat",
@@ -488,7 +554,7 @@ const _: () = {
     while at < CAUSES.len() {
         assert!(CAUSES[at].is as usize == at, "a load is not in its place");
         assert!(!CAUSES[at].is_direction || CAUSES[at].units.len() == 3, "a direction has three parts");
-        assert!(!CAUSES[at].units.is_empty() && CAUSES[at].units.len() <= 3, "a load has a size");
+        assert!(!CAUSES[at].units.is_empty() && CAUSES[at].units.len() <= MOST_NUMBERS, "a load has a size");
         at += 1;
     }
     at = 0;
@@ -499,6 +565,6 @@ const _: () = {
     assert!(StudyUnit::Tesla as usize + 1 == StudyUnit::ALL.len());
     // A name that is one more than the last row would read past the table.
     assert!(StudyKind::Equation as usize + 1 == KINDS.len());
-    assert!(StudyHold::Starts as usize + 1 == HOLDS.len());
-    assert!(StudyCause::Source as usize + 1 == CAUSES.len());
+    assert!(StudyHold::Fades as usize + 1 == HOLDS.len());
+    assert!(StudyCause::Sweep as usize + 1 == CAUSES.len());
 };

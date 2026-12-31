@@ -86,18 +86,53 @@ impl Warm {
     }
 }
 
+/// What pulls at the inside in a way that changes from place to place, such as a part's own mass while it swings.
+#[derive(Clone)]
+pub struct Swing(
+    /// In N/m³, at a place in metres.
+    pub Arc<dyn Fn([f64; 3]) -> [f64; 3] + Send + Sync>,
+);
+
+impl fmt::Debug for Swing {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Swing").finish_non_exhaustive()
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Part {
     pub mesh: Mesh,
     /// One for each triangle.
     pub touch: Vec<Touch>,
     pub body: Body,
+    /// On top of `body`.
+    pub swing: Option<Swing>,
     /// [`Values::Solid`].
     pub material: Values,
     pub warm: Option<Warm>,
 }
 
 impl Part {
+    /// Whether anything pulls at the inside.
+    pub(crate) fn has_body(&self) -> bool {
+        self.swing.is_some() || !self.body.is_nothing()
+    }
+
+    /// What pulls at the inside near a place, as if it grew evenly from there on: right in the middle, and as it changes
+    /// over `side`.
+    pub(crate) fn body_near(&self, at: [f64; 3], side: f64) -> Body {
+        let Some(Swing(swing)) = &self.swing else { return self.body };
+        let here = swing(at);
+        let beside = |x: usize, by: f64| swing(std::array::from_fn(|i| if i == x { at[i] + by } else { at[i] }));
+        let slopes: [[f64; 3]; 3] = std::array::from_fn(|x| {
+            let (low, high) = (beside(x, -side / 2.0), beside(x, side / 2.0));
+            std::array::from_fn(|i| (high[i] - low[i]) / side)
+        });
+        let grows: [[f64; 3]; 3] = std::array::from_fn(|i| std::array::from_fn(|x| self.body.grows[i][x] + slopes[x][i]));
+        let still = std::array::from_fn(|i| self.body.still[i] + here[i] - (0..3).map(|x| slopes[x][i] * at[x]).sum::<f64>());
+        Body { still, grows }
+    }
+
     /// With each flat face that is held moved onto the nearest layer of nodes, if it faces along an axis. Only nodes can be
     /// held. A sliver of the part beyond them would be free, or one that is missing would leave them hanging in the air, and
     /// both would stress what is beside them.
@@ -208,12 +243,14 @@ impl Part {
                 }),
             }
         }
-        if !self.body.is_nothing() {
+        if self.has_body() {
             for (cube, full) in fill.cubes.iter().zip(&fill.full) {
                 let at = grid.cube_place(*cube);
                 let middle = std::array::from_fn(|x| grid.origin[x] + (f64::from(at[x]) + 0.5) * grid.side);
                 let eighth = f64::from(*full) * grid.side.powi(3) / 8.0;
-                let force = self.body.at(middle).map(|v| v * eighth);
+                let more = self.swing.as_ref().map_or([0.0; 3], |Swing(swing)| swing(middle));
+                let still = self.body.at(middle);
+                let force: [f64; 3] = std::array::from_fn(|x| (still[x] + more[x]) * eighth);
                 grid.corners(*cube).into_iter().for_each(|node| put(node, force));
             }
         }
@@ -264,7 +301,7 @@ impl Part {
     }
 
     fn clone_without_mesh(&self) -> Self {
-        Self { mesh: Mesh::default(), touch: vec![], body: self.body, material: self.material, warm: self.warm.clone() }
+        Self { mesh: Mesh::default(), touch: vec![], body: self.body, swing: self.swing.clone(), material: self.material, warm: self.warm.clone() }
     }
 }
 

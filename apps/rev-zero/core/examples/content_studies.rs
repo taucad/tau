@@ -205,7 +205,7 @@ fn main() -> Result<ExitCode, Error> {
             }
             // How warm the outside of each part is in the end.
             for field in &outcome.fields {
-                for (part, shown) in parts.iter().zip(&field.parts) {
+                for (part, shown) in parts.iter().zip(&field.parts).filter(|(_, shown)| !shown.on_surface.is_empty()) {
                     let last = shown.on_surface.len() / field.frames.max(1) as usize;
                     let values = shown.on_surface[shown.on_surface.len() - last..].chunks_exact(4).map(|v| f32::from_le_bytes([v[0], v[1], v[2], v[3]]));
                     let (low, high) = values.fold((f32::INFINITY, f32::NEG_INFINITY), |(low, high), v| (low.min(v), high.max(v)));

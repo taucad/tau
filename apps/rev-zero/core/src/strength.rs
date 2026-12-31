@@ -14,7 +14,7 @@ mod stuff;
 pub use stuff::{Across, GivesWay, Lasts, Made, Stuff, ends, even, parting, splitting};
 
 use crate::{
-    analysis::{Answer, Body, Grid, Mesh, Part, Refusal, Runner, Solved, Spot, Stop, Touch, Warm, sharpen, solve, worst},
+    analysis::{Answer, Body, Fill, Grid, Mass, Mesh, Part, Refusal, Runner, Solved, Spot, Stop, Swing, Touch, Warm, sharpen, solve, spread, worst},
     protocol::{STRENGTH_ALL, StrengthSeen, StrengthState, strength_off, strength_verdict},
 };
 
@@ -37,6 +37,25 @@ pub struct Loaded {
     pub held: Vec<[bool; 3]>,
     pub loads: Vec<Pull>,
     pub heated: Option<Heated>,
+    pub swing: Option<Swings>,
+    /// What is fixed to the part and moves along.
+    pub riders: Vec<Rider>,
+}
+
+/// A part that swings, at one moment: its own mass pulls at it as if it were a load.
+#[derive(Clone, Debug)]
+pub struct Swings {
+    pub pull: Swing,
+    /// By what share all stress can be off because of what is not known of the movement. `None` when nobody can say.
+    pub off: Option<f64>,
+}
+
+/// Something heavy that is fixed to a part. It does not stiffen it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Rider {
+    /// The triangles it is fixed to.
+    pub on: Vec<u32>,
+    pub kilograms: f64,
 }
 
 /// How warm a part is, on top of its loads.
@@ -118,7 +137,38 @@ impl Loaded {
             body.grows.iter_mut().flatten().zip(load.body.grows.iter().flatten()).for_each(|(a, m)| *a += times * m);
         }
         let warm = self.heated.as_ref().map(|heated| heated.warm.clone());
-        Part { mesh: self.mesh.clone(), touch, body, material: self.stuff.values(), warm }
+        let swing = self.swing.as_ref().map(|swings| swings.pull.clone());
+        if let Some(Swing(pull)) = &swing {
+            for Rider { on, kilograms } in &self.riders {
+                let bits: Vec<_> = on.iter().map(|t| (*t, self.triangle(*t))).collect();
+                let all: f64 = bits.iter().map(|(_, (_, area))| area).sum();
+                for (triangle, (middle, _)) in bits {
+                    // It is pulled along just as the part is there.
+                    let more = pull(middle).map(|v| v / self.stuff.density * kilograms / all);
+                    touch[triangle as usize].pull.iter_mut().zip(more).for_each(|(a, m)| *a += m);
+                }
+            }
+        }
+        Part { mesh: self.mesh.clone(), touch, body, swing, material: self.stuff.values(), warm }
+    }
+
+    /// What is fixed to the part, on the nodes of a grid.
+    pub fn masses(&self, grid: &Grid, fill: &Fill) -> Result<Vec<Mass>, Refusal> {
+        let mut all = vec![];
+        for Rider { on, kilograms } in &self.riders {
+            let shares = spread(&self.mesh, on, grid, fill)?;
+            let area: f64 = shares.iter().map(|share| share.area).sum();
+            all.extend(shares.iter().map(|share| Mass { node: share.node, amount: kilograms * share.area / area }));
+        }
+        Ok(all)
+    }
+
+    /// The middle of a triangle, and its area.
+    fn triangle(&self, at: u32) -> ([f64; 3], f64) {
+        let [a, b, c] = self.mesh.triangles[at as usize].map(|c| self.mesh.points[c as usize]);
+        let [u, v]: [[f64; 3]; 2] = [b, c].map(|p| std::array::from_fn(|x| p[x] - a[x]));
+        let across: [f64; 3] = std::array::from_fn(|x| u[(x + 1) % 3] * v[(x + 2) % 3] - u[(x + 2) % 3] * v[(x + 1) % 3]);
+        (std::array::from_fn(|x| (a[x] + b[x] + c[x]) / 3.0), across.iter().map(|v| v * v).sum::<f64>().sqrt() / 2.0)
     }
 
     /// Solves for each load by itself.
@@ -190,7 +240,7 @@ impl Loaded {
         };
         let spot = spot.map(|spot| Spot { off: spot.off.or(is_noise(&spot).then_some(1.0)), ..spot });
         let is_crushed = solved.stress.iter().flatten().any(|s| stuff.is_crushed(s));
-        let hardest = spot.map(|spot| judged(stuff, spot, bend_off, is_crushed, self.heated.as_ref().map_or(Some(0.0), |heated| heated.off)));
+        let hardest = spot.map(|spot| judged(stuff, spot, bend_off, is_crushed, self.heated.as_ref().map_or(Some(0.0), |heated| heated.off), self.swing.as_ref().map_or(Some(0.0), |swings| swings.off)));
         Ok(Strength { solved, bend, bend_off, hardest })
     }
 
@@ -206,12 +256,12 @@ pub(crate) fn wider(grid: &Grid) -> Grid {
     Grid { cells: grid.cells.map(|n| n.div_ceil(2)), side: 2.0 * grid.side, origin: grid.origin }
 }
 
-fn judged(stuff: &Stuff, spot: Spot, bend_off: Option<f64>, is_crushed: bool, warmth_off: Option<f64>) -> Hardest {
+fn judged(stuff: &Stuff, spot: Spot, bend_off: Option<f64>, is_crushed: bool, warmth_off: Option<f64>, swing_off: Option<f64>) -> Hardest {
     let way = stuff.hard(&spot.stress).1;
     let takes = stuff.takes(way);
     // A part that bends otherwise on a coarser grid also passes its load on otherwise.
     let warmth = warmth_off.map(|off| off / (spot.hard * takes.unwrap_or(1.0)));
-    let read = spot.off.zip(bend_off).zip(warmth).map(|((look, bend), warmth)| look + bend + warmth + if spot.edge.is_some() { BESIDE } else { METHOD });
+    let read = spot.off.zip(bend_off).zip(warmth.zip(swing_off)).map(|((look, bend), (warmth, swing))| look + bend + warmth + swing + if spot.edge.is_some() { BESIDE } else { METHOD });
     let count = |share: f64| (share * f64::from(STRENGTH_ALL)).ceil().min(f64::from(u32::MAX)) as u32;
     let seen = StrengthSeen {
         hard: count(spot.hard),

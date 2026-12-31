@@ -193,9 +193,9 @@ jobs:
         working-directory: apps/rev-zero/core
         run: cargo run --release --example faces
       # Tones, buckling, shaking and knocks, in the same way.
-      - name: Compare tones and buckling with known answers
+      - name: Compare tones, buckling, shaking and knocks with known answers
         working-directory: apps/rev-zero/core
-        run: cargo run --locked --release -p rev-zero-analysis --example rings && cargo run --release --example ring_studies
+        run: cargo run --locked --release -p rev-zero-analysis --example rings && cargo run --release --example ring_studies && cargo run --release --example shake_studies
       # The same for charge, current, magnets and circuits.
       - name: Compare electricity with known answers
         working-directory: apps/rev-zero/core

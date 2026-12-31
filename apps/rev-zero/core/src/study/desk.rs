@@ -6,7 +6,7 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use super::{
-    Study, StudyBody, StudyElectric, StudyFault, StudyFlow, StudyHeat, StudyKind, StudyModel, StudyOutcome, StudyRing, StudyStrength,
+    Study, StudyBody, StudyElectric, StudyFault, StudyFlow, StudyHeat, StudyKind, StudyModel, StudyOutcome, StudyRing, StudyShake, StudyStrength,
     equation::equation, kind_row, seepage::seepage, study_problems,
 };
 use crate::analysis::{Cpu, Runner, Stop};
@@ -32,6 +32,7 @@ pub struct StudyDesk {
     strength: Mutex<StudyStrength>,
     electric: Mutex<StudyElectric>,
     ring: Mutex<StudyRing>,
+    shake: Mutex<StudyShake>,
     flow: Mutex<StudyFlow>,
     stop: Mutex<Stop>,
     bytes: u64,
@@ -53,6 +54,7 @@ impl StudyDesk {
             strength: Mutex::new(StudyStrength::new(bytes)),
             electric: Mutex::new(StudyElectric::new(bytes)),
             ring: Mutex::new(StudyRing::new(bytes)),
+            shake: Mutex::new(StudyShake::new(bytes)),
             flow: Mutex::new(StudyFlow::new(bytes / 2)),
             stop: Mutex::default(),
             bytes,
@@ -94,6 +96,7 @@ impl StudyDesk {
             StudyKind::Flow => open(&self.flow).answer(&study, &model, &stop),
             StudyKind::Equation => equation(&mut open(&self.heat), &study, &model, runner, &stop),
             StudyKind::Tones | StudyKind::Sound | StudyKind::Buckling => open(&self.ring).answer(&study, &model, runner, &stop),
+            StudyKind::Shaking | StudyKind::Knock => open(&self.shake).answer(&study, &model, runner, &stop),
             StudyKind::Balance => balance(&study, &model),
             StudyKind::Printing => printing(self.bytes, &study, &model, runner, &stop),
             _ => Err(StudyFault::one(format!("The app cannot work out a study of {} yet.", row.word))),
@@ -118,6 +121,9 @@ impl StudyDesk {
         }
         if let Ok(mut ring) = self.ring.try_lock() {
             ring.clear();
+        }
+        if let Ok(mut shake) = self.shake.try_lock() {
+            shake.clear();
         }
         if let Ok(mut flow) = self.flow.try_lock() {
             flow.clear();

@@ -35,7 +35,7 @@ pub fn work_rate(solved: &Solved, speeds: &Speeds) -> Result<f64, Refusal> {
     if speeds.len() != part.mesh.triangles.len() || !speeds.iter().flatten().all(|v| v.is_finite()) {
         return Err(Refusal::Unusable("how the surface moves"));
     }
-    if part.body != Default::default() {
+    if part.has_body() {
         return Err(Refusal::Unusable("a load on the inside"));
     }
     let moves = |t: usize| speeds[t].iter().any(|v| *v != 0.0);

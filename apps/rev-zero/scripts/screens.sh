@@ -992,17 +992,6 @@ if [[ "$part" == named ]]; then
   for view in "${named[@]}"; do
     [[ "$known" == *" $view "* ]] || { echo "There is no view called $view"; exit 1; }
   done
-  # TEMPORARY, only for the draft that compares the two: the same view on a Mac that is kept busy, the old way and the new.
-  for late in 0 100 200 250 400 1000; do
-    for way in old new; do
-      if [[ "$way" == old ]]; then export SIMCTL_CHILD_OLD_GROWTH=1; else unset SIMCTL_CHILD_OLD_GROWTH; fi
-      export SIMCTL_CHILD_LATE="$late"
-      prefix="$way-$late-"
-      take talk-long light > /dev/null 2>&1 || echo "compare: $way $late did not get ready"
-      grep '^scroll: earlier' "$out/$prefix"talk-long-light.log | sed "s/^/compare: $way, $late ms late: /" || true
-    done
-  done
-  exit 0
   views light "${named[@]}"
   if [[ " ${named[*]} " == *" samples "* ]]; then keep_samples; fi
   views dark "${named[@]}"

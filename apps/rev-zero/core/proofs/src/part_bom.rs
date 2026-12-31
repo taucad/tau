@@ -2,7 +2,7 @@
 
 use crate::any_below;
 use crate::protocol::{
-    PART_ON_NO_LINE, PART_WAYS, PartKey, PartKind, PartOnLine, PartParameter, PartPlaced, PartValue, PartWay, part_bom, part_counted, part_key,
+    PART_ON_NO_LINE, PART_WAYS, PartKey, PartKind, PartOnLine, PartParameter, PartPlaced, PartValue, PartWay, part_bom, part_counted, part_resolved,
 };
 
 fn any_way() -> Option<PartWay> {
@@ -138,6 +138,13 @@ fn the_project_of_the_brief_has_three_lines() {
 
 type Key = PartKey<u8, u8>;
 
+/// As `core/src/listing.rs` makes one, from what the part is in the end.
+fn part_key(part: u8, pin: Option<u8>, way: Option<PartWay>, declared: &[PartParameter<u8>], values: &[(u8, PartValue<u8>)]) -> Key {
+    let mut all = Vec::with_capacity(3);
+    part_resolved(declared, values, &mut |_, value| all.push(*value));
+    PartKey::Package { part, pin, way, values: all }
+}
+
 fn number(name: u8, own: i8, free: bool) -> PartParameter<u8> {
     let own = PartValue::Number(i64::from(own));
     PartParameter { name, kind: PartKind::Number, own, free, least: None, most: None, step: None, among: None }
@@ -174,7 +181,7 @@ fn three_ways_to_write_a_bolt_are_one_line() {
     let value = |name: u8, number: i64| (name, PartValue::Number(number));
     let bolt = |values: &[(u8, PartValue<u8>)], way| PartPlaced {
         holder: None,
-        key: part_key(4_u8, Some(1_u8), Some(way), &declared, values),
+        key: part_key(4, Some(1), Some(way), &declared, values),
         shaped: true,
         way: Some(way),
     };

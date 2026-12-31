@@ -15,7 +15,7 @@ use crate::claims::{self, CheckedClaim, Claim};
 use crate::field::Fields;
 use crate::inspect::{self, Depth, Expectation, Inspection};
 use crate::kernel::{self, Input, Kernel, Plan, Recipe, ShapeKey, Stop};
-use crate::listing::{self, ListedPart, Look};
+use crate::listing::{self, Drawn, ListedPart, Look, NeededParts};
 use crate::materials::Material;
 use crate::matrix::Matrix;
 use crate::mesh::PartMesh;
@@ -787,6 +787,40 @@ impl Engine {
             self.planner.end_build();
             self.planner.trim(self.cache_bytes.saturating_sub(self.lock().trim()));
             weighing
+        })
+    }
+
+    /// Every use of a part of the warehouse in the model, as a JSON list of `{ "name", "part", "set", "follows", "place" }`.
+    pub fn part_uses(&self, source: String, overrides: Vec<ParameterOverride>) -> Result<String, EngineError> {
+        let project = self.snapshot(&source);
+        on_deep_stack(|| {
+            let files: Arc<dyn Files> = Arc::new(project.files);
+            usd::uses(&self.planner, &files, &project.entry, &overrides)
+        })
+    }
+
+    /// What there is to buy and to make for the model. `parts` is what the build with the same values listed. The `ways` say
+    /// how its parts are made, and with that what is bought with all that is in it.
+    pub fn needed_parts(
+        &self,
+        source: String,
+        overrides: Vec<ParameterOverride>,
+        parts: Vec<ListedPart>,
+        ways: Ways,
+    ) -> Result<NeededParts, EngineError> {
+        let project = self.snapshot(&source);
+        on_deep_stack(|| {
+            let files: Arc<dyn Files> = Arc::new(project.files);
+            let planned = self.planner.plan(&project.entry, &overrides, &files, &self.stop)?;
+            let drawn: Vec<_> = planned.plan.parts.iter().map(|part| Drawn {
+                name: part.name.as_deref().unwrap_or_default().to_owned(),
+                made: part.made,
+                material: part.made_of.as_ref().and_then(|made_of| made_of.id),
+            }).collect();
+            let needed = NeededParts::of(&parts, &drawn, &planned.plan.used, files.read(listing::LOCK).as_deref(), &ways);
+            // As after a build.
+            self.planner.end_build();
+            Ok(needed)
         })
     }
 

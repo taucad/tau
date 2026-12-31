@@ -2,9 +2,8 @@
 //!
 //! The same as `bom` in `specs/warehouse-lean/Bom.lean`, which has it for a project of any size (docs/decisions/warehouse.md,
 //! D720). `core/src/listing.rs` says what stands where, and this says what comes of it.
-#![allow(dead_code)] // Until the app shows the list.
 
-use super::{PartParameter, PartValue, PartWay, part_resolved};
+use super::{PartValue, PartWay};
 
 /// Whether a thing is a line of the list, and whether what is inside it is counted too.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,24 +26,12 @@ pub fn part_counted(shaped: bool, way: Option<PartWay>) -> PartCounted {
 pub enum PartKey<T, P> {
     /// One package at one pin, made in one way, with the same value for everything that it can be set to. A project's own part
     /// has no pin. Nor has a copy that the lock file does not name.
+    ///
+    /// The `values` are those of `part_resolved`, in the datasheet's order. So the order in which somebody wrote them is not
+    /// in the key, and nor is whether they wrote one that the part has anyway.
     Package { part: T, pin: Option<P>, way: Option<PartWay>, values: Vec<PartValue<T>> },
     /// What is no package goes by its shape (D211), which is the `line` that it has among those, and by how it is made.
     Shape { line: usize, way: Option<PartWay> },
-}
-
-/// The key of a use of a package. `values` have passed `part_check_instance`, and `declared` is what the part declares under the
-/// choices made, with every choice among it. So the order in which somebody wrote the values is not in the key, and nor is
-/// whether they wrote one that the part has anyway.
-pub fn part_key<T: Clone + PartialEq, P>(
-    part: T,
-    pin: Option<P>,
-    way: Option<PartWay>,
-    declared: &[PartParameter<T>],
-    values: &[(T, PartValue<T>)],
-) -> PartKey<T, P> {
-    let mut all = Vec::with_capacity(declared.len());
-    part_resolved(declared, values, &mut |_, value| all.push(value.clone()));
-    PartKey::Package { part, pin, way, values: all }
 }
 
 /// A thing of the project, where the list meets it.

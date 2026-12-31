@@ -7,6 +7,8 @@
  * the host keeps the last answer on screen.
  */
 
+import { admittedAnswers, anchorWeights, chosenAnswers, isReordered, isTogether, isTurned } from '#anchor-rules.js';
+import type { CurveRange } from '#anchor-rules.js';
 import { ownersOf } from '#apply.js';
 import type { ArtifactOutput, WritableSection } from '#artifact.js';
 import { curveType, faceKind, recordWords } from '#constants.js';
@@ -45,23 +47,11 @@ export type AnchoredWords = Readonly<{
   valuesAt: (value: number) => Float64Array<ArrayBuffer> | undefined;
 }>;
 
-/** How many anchors one picture is combined from: more than three gain nothing on recorded drags. */
-const combined = 3;
-
-/** How far past the newest anchor, in distances to the next one, a value is still combined: past it, rounding grows. */
-const reach = 32;
-
 /** How far corners that meet in an anchor may come apart, as a share of the model's size. */
 const looseness = 3e-3;
 
 /** Corners nearer than this meet, in millimetres: ten times the table's word tolerance. */
 const meeting = 1e-3;
-
-/** Squared millimetres below which nothing moved. */
-const still = 1e-6;
-
-/** Things of one shape beyond which their order is not looked at, and nothing is combined: the work is quadratic. */
-const orderLimit = 1024;
 
 /** The most words one picture writes: more take over 4 ms a step, a quarter of a frame, and the kernel's answer stays. */
 const wordLimit = 8192;
@@ -78,7 +68,7 @@ const isPlaced = (corners: ArrayLike<number>, curve: number): boolean => !Number
 const sections = ['faces', 'surfaces', 'curves', 'trimPoles'] as const satisfies readonly WritableSection[];
 
 /** Curves of a part from `first` on: a loop's, a face's or the whole part's, and what else has the same shape. */
-type Run = Readonly<{ first: number; count: number; shape: string }>;
+type Run = CurveRange & Readonly<{ shape: string }>;
 
 const startOf = (words: PartWords, surface: Surface, curve: number): Vector3 => {
   const at = curve * recordWords.curve;
@@ -131,11 +121,6 @@ const cornersOf = (words: PartWords): Float64Array<ArrayBuffer> => {
   return corners;
 };
 
-/** The square of the distance between two points of two lists. */
-// oxlint-disable-next-line max-params -- a point of each of two lists.
-const apart = (a: ArrayLike<number>, i: number, b: ArrayLike<number>, j: number): number =>
-  (a[i * 3]! - b[j * 3]!) ** 2 + (a[i * 3 + 1]! - b[j * 3 + 1]!) ** 2 + (a[i * 3 + 2]! - b[j * 3 + 2]!) ** 2;
-
 const middlesOf = (corners: Float64Array, runs: readonly Run[]): Float64Array => {
   const middles = new Float64Array(runs.length * 3);
   for (const [index, { first, count }] of runs.entries()) {
@@ -149,71 +134,6 @@ const middlesOf = (corners: Float64Array, runs: readonly Run[]): Float64Array =>
     }
   }
   return middles;
-};
-
-/** Places about their own middle, so that a shift of all of them counts for nothing. */
-const centred = (places: ArrayLike<number>): Float64Array => {
-  const middle = [0, 0, 0];
-  for (let at = 0; at < places.length; at++) {
-    middle[at % 3]! += (places[at]! * 3) / places.length;
-  }
-  return Float64Array.from(places, (place, at) => place - middle[at % 3]!);
-};
-
-/**
- * Whether another pairing of the same places is shorter, by the sum of squares. A shift or a stretch of all of them
- * never makes one shorter, however far it goes, and things that change places in the list always do.
- */
-const isReordered = (from: ArrayLike<number>, to: ArrayLike<number>): boolean => {
-  const [before, after] = [centred(from), centred(to)];
-  const count = before.length / 3;
-  let direct = 0;
-  for (let index = 0; index < count; index++) {
-    direct += apart(before, index, after, index);
-  }
-  if (direct <= still) {
-    return false;
-  }
-  if (count > orderLimit) {
-    return true;
-  }
-  let nearest = 0;
-  const taken = new Set<number>();
-  for (let i = 0; i < count; i++) {
-    const own = apart(before, i, after, i);
-    let [least, place] = [own, i];
-    for (let j = 0; j < count; j++) {
-      const other = apart(before, i, after, j);
-      if (other < least) {
-        [least, place] = [other, j];
-      }
-      if (j > i && other + apart(before, j, after, i) < own + apart(before, j, after, j) - still) {
-        return true;
-      }
-    }
-    nearest += least;
-    taken.add(place);
-  }
-  // Three or more that go round, where no two of them gain by changing places.
-  return taken.size === count && nearest < direct - still;
-};
-
-/** Whether a loop starts at another corner. */
-const isTurned = (before: Float64Array, after: Float64Array, { first, count }: Run): boolean => {
-  const turned = (by: number): number => {
-    let sum = 0;
-    for (let index = 0; index < count; index++) {
-      sum += apart(before, first + index, after, first + ((index + by) % count));
-    }
-    return sum;
-  };
-  const own = turned(0);
-  if (own <= still) {
-    return false;
-  }
-  return (
-    count > orderLimit || Array.from({ length: count - 1 }, (_, by) => turned(by + 1)).some((sum) => sum < own - still)
-  );
 };
 
 type Listing = Readonly<{ loops: readonly Run[]; groups: ReadonlyArray<readonly Run[]> }>;
@@ -423,10 +343,12 @@ const meetingsOf = (corners: Float64Array): number[][] => {
 };
 
 /**
- * How far corners that meet in an anchor come apart once the outputs hold other values: words that follow the parameter
- * along a curve, or that jump between two anchors, tear the faces from each other.
+ * Whether corners that meet in the newest anchor still do once the outputs hold other values: words that follow the
+ * parameter along a curve, or that jump between two anchors, tear the faces from each other.
  */
-const tearOf = (newest: Read, outputs: readonly ArtifactOutput[]): ((values: Float64Array) => number) => {
+const wholeAt = (newest: Read, outputs: readonly ArtifactOutput[]): ((values: Float64Array) => boolean) => {
+  const [x0, y0, z0, x1, y1, z1] = newest.table.header.bounds;
+  const bound = looseness * Math.hypot(x1 - x0, y1 - y0, z1 - z0);
   const scratch = scratchOf(newest.table);
   const writes: Array<readonly [floats: Float32Array, word: number, index: number]> = [];
   const parts: Array<
@@ -462,17 +384,10 @@ const tearOf = (newest: Read, outputs: readonly ArtifactOutput[]): ((values: Flo
     for (const [floats, word, index] of writes) {
       floats[word] = values[index]!;
     }
-    let widest = 0;
-    for (const { words, faces, corners, meetings } of parts) {
+    return parts.every(({ words, faces, corners, meetings }) => {
       placeCorners(words, faces, corners);
-      for (const [first, ...others] of meetings) {
-        for (const other of others) {
-          const gap = apart(corners, first!, corners, other);
-          widest = gap > widest ? gap : widest;
-        }
-      }
-    }
-    return Math.sqrt(widest);
+      return isTogether(corners, meetings, bound);
+    });
   };
 };
 
@@ -507,15 +422,12 @@ const tearOf = (newest: Read, outputs: readonly ArtifactOutput[]): ((values: Flo
  * ```
  */
 export function combineAnchors(anchors: readonly TableAnchor[]): AnchoredWords | undefined {
-  const [first, ...others] = anchors;
+  const [first] = anchors;
   if (first === undefined) {
     return undefined;
   }
-  const { structure, bounds } = first.table.header;
-  // Of two at one value the later holds.
-  const alike = others.filter(
-    ({ value, table }, index) =>
-      table.header.structure === structure && anchors.findIndex((anchor) => anchor.value === value) === index + 1,
+  const alike = admittedAnswers(anchors.map(({ value, table }) => ({ value, structure: table.header.structure }))).map(
+    (index) => anchors[index]!,
   );
   // Before anything slower: a table with too many moving words is not read further.
   if (alike.length === 0 || (movedWords([first, alike[0]!])?.length ?? Infinity) > wordLimit) {
@@ -531,7 +443,8 @@ export function combineAnchors(anchors: readonly TableAnchor[]): AnchoredWords |
   if (outputs === undefined || outputs.length > wordLimit) {
     return undefined;
   }
-  const [base, ...rest] = used.map(({ value, table }) => ({ value, words: valuesOf(table, outputs) }));
+  const known = used.map(({ value, table }) => ({ value, words: valuesOf(table, outputs) }));
+  const [base, ...rest] = known;
   for (const index of arcWords(newest.words, outputs, 4)) {
     for (const { words } of rest) {
       words[index]! -= tau * Math.round((words[index]! - base!.words[index]!) / tau);
@@ -541,30 +454,28 @@ export function combineAnchors(anchors: readonly TableAnchor[]): AnchoredWords |
   if (rest.some(({ words }) => sweeps.some((index) => Math.sign(words[index]!) !== Math.sign(base!.words[index]!)))) {
     return undefined;
   }
-  const tear = tearOf(newest, outputs);
-  const [x0, y0, z0, x1, y1, z1] = bounds;
-  const widest = looseness * Math.hypot(x1 - x0, y1 - y0, z1 - z0);
+  const isWhole = wholeAt(newest, outputs);
+  const builtAt = known.map(({ value }) => value);
   return {
     outputs,
     valuesAt(value) {
-      const near = rest
-        .toSorted((a, b) => Math.abs(a.value - value) - Math.abs(b.value - value))
-        .slice(0, combined - 1);
-      if (Math.abs(value - base!.value) > reach * Math.abs(near[0]!.value - base!.value)) {
+      const chosen = chosenAnswers(builtAt, value);
+      if (chosen === undefined) {
         return undefined;
       }
+      const from = chosen.map((index) => known[index]!);
+      const weights = anchorWeights(
+        from.map((anchor) => anchor.value),
+        value,
+      );
       const values = new Float64Array(outputs.length);
-      const from = [base!, ...near];
-      for (const anchor of from) {
-        let weight = 1;
-        for (const other of from) {
-          weight *= other === anchor ? 1 : (value - other.value) / (anchor.value - other.value);
-        }
-        for (const [index, word] of anchor.words.entries()) {
+      for (const [place, { words }] of from.entries()) {
+        const weight = weights[place]!;
+        for (const [index, word] of words.entries()) {
           values[index]! += weight * word;
         }
       }
-      return tear(values) <= widest ? values : undefined;
+      return isWhole(values) ? values : undefined;
     },
   };
 }

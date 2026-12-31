@@ -14,11 +14,15 @@ use serde_json::Value;
 use super::datasheet::{self, DATASHEET, Notes, Sheet, Supply};
 use super::index::{Index, Indexed};
 use super::search::{Asked, Search};
-use super::store::{APP_LIBRARY, PARTS, PartsRefusal, PartsWhy};
+use super::remote::PartsTheirs;
+use super::store::{APP_LIBRARY, PARTS, PartsRefusal, PartsRemedy, PartsWhy};
 use crate::name_words;
-use crate::protocol::{PartValue, part_asked_words, part_chosen, part_fitting, part_meant, part_question, part_words};
+use crate::protocol::{
+    PART_OWN, PartGoods, PartTap, PartValue, part_asked_words, part_chosen, part_fitting, part_meant, part_question, part_words,
+};
 use crate::source::{Parameter, ParameterOverride};
 use crate::usd::part_controls;
+use crate::version::{VersionLink, read_version_link};
 
 /// The parts that the app comes with, as a person looks through them. It belongs to no project.
 #[derive(uniffi::Object)]
@@ -449,6 +453,197 @@ pub(crate) fn refusal_words(refusal: &PartsRefusal, named: &dyn Fn(&str) -> Stri
         PartsWhy::Damaged => format!("“{part}” in this app is damaged. Install the app again."),
         PartsWhy::Unsound => format!("“{part}” is not finished in the project it comes from, so it cannot be taken into another one yet."),
     }
+}
+
+// MARK: Parts of another project
+
+/// What another project has for the open one, as a person looks through it.
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct PartsGoods {
+    pub parts: Vec<PartsGood>,
+    /// What stands there when it has none.
+    pub empty: Option<String>,
+}
+
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct PartsGood {
+    pub tile: PartsTile,
+    pub goods: PartGoods,
+    /// What there is to know before it is added.
+    pub note: Option<String>,
+}
+
+/// Why a part of another project was not added, and what a person can do about it.
+#[derive(uniffi::Record, Clone, Debug, PartialEq, Eq)]
+pub struct PartsClash {
+    pub words: String,
+    /// The best first.
+    pub ways: Vec<PartsWay>,
+}
+
+#[derive(uniffi::Record, Clone, Debug, PartialEq, Eq)]
+pub struct PartsWay {
+    pub remedy: PartsRemedy,
+    pub tap: PartTap,
+    /// What its button says.
+    pub title: String,
+    /// What comes of it.
+    pub words: String,
+}
+
+/// What a pasted text leads to.
+#[derive(uniffi::Enum, Clone, Debug, PartialEq, Eq)]
+pub enum PartsLead {
+    /// Nowhere, and why.
+    Nowhere { words: String },
+    /// To a project on this device, by its id in Tau. Its parts are taken from here, because only here its history is known.
+    Here { project: String },
+    Link { link: VersionLink },
+}
+
+/// Finds the link in a text that somebody pasted. `open` is the id in Tau of the project that is open, and `here` those of the others
+/// on this device.
+#[uniffi::export]
+pub fn parts_lead(text: String, open: String, here: Vec<String>) -> PartsLead {
+    let path = |word: &str| {
+        let word = word.split_once("://").map_or(word, |(_, rest)| rest);
+        let path = word.get(word.find('/')?..)?.split(['?', '#']).next()?.trim_end_matches(['.', ',', ')', '>', '"', '”']);
+        read_version_link(path.replace("%7E", "~").replace("%7e", "~"))
+    };
+    let nowhere = |words: &str| PartsLead::Nowhere { words: words.to_owned() };
+    match text.split_whitespace().find_map(path) {
+        None => nowhere("This is not a link to a project. The other project has one in its settings, under “Share a link”."),
+        Some(link) if link.repository == open => nowhere("This link leads to the project that you are in."),
+        Some(link) if here.contains(&link.repository) => PartsLead::Here { project: link.repository },
+        Some(link) => PartsLead::Link { link },
+    }
+}
+
+/// Why the parts of another project cannot be shown.
+#[derive(uniffi::Enum, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PartsLost {
+    /// Its saved versions on this device cannot be read.
+    Unreadable,
+    SignedOut,
+    /// Tau says the same of a version without parts and of one that is not there or not shared.
+    NotInTau,
+    NotOnGitHub,
+    /// GitHub takes no more questions for now.
+    Busy,
+    Unreachable,
+    /// What arrived is not what the link names.
+    Damaged,
+    TooLarge,
+}
+
+#[uniffi::export]
+pub fn parts_lost_said(lost: PartsLost) -> String {
+    let said = match lost {
+        PartsLost::Unreadable => "The project could not be read. Open it once, and then come back here.",
+        PartsLost::SignedOut => "Sign in to see this project. It is kept in Tau.",
+        PartsLost::NotInTau => "Nothing was found at this link. The project has no parts of its own, or it is not shared with you, or this version is not in Tau any more.",
+        PartsLost::NotOnGitHub => "This version is not on GitHub any more, or you may not see the project.",
+        PartsLost::Busy => "GitHub answers no more questions for now. Try again in an hour.",
+        PartsLost::Unreachable => "The project could not be reached. Check that you are online, and try again.",
+        PartsLost::Damaged => "What arrived is not what the link names, so nothing was taken from it.",
+        PartsLost::TooLarge => "This project is too large to look into from a link.",
+    };
+    said.to_owned()
+}
+
+/// How many parts of its own the project in this folder has, in words. `None` when it has none.
+#[uniffi::export]
+pub fn own_parts_said(folder: String) -> Option<String> {
+    let parts = std::fs::read_dir(PathBuf::from(folder).join(PARTS).join(PART_OWN)).ok()?;
+    match parts.flatten().filter(|part| part.path().join(DATASHEET).is_file()).count() {
+        0 => None,
+        1 => Some("1 part".to_owned()),
+        count => Some(format!("{count} parts")),
+    }
+}
+
+/// What stands below the projects that have parts of their own. `has_away` says that there are projects which are only on another
+/// device, and nobody knows of these what they have.
+#[uniffi::export]
+pub fn parts_projects_said(has_any: bool, has_away: bool) -> Option<String> {
+    let none = "No other project has parts of its own yet. Open one and ask the assistant to make a part of its model one.";
+    let away = "A project from another device is listed here once you have opened it on this one.";
+    let said: Vec<&str> = [(!has_any).then_some(none), has_away.then_some(away)].into_iter().flatten().collect();
+    (!said.is_empty()).then(|| said.join(" "))
+}
+
+/// What stands there when another project has no parts.
+pub(crate) fn no_goods(from: &str) -> String {
+    format!("“{from}” has no parts of its own yet. Open it and ask the assistant to make a part of its model one.")
+}
+
+/// A part of another project in the list. `unfit` says why it cannot be taken, if that is known.
+pub(crate) fn good(theirs: &PartsTheirs, goods: PartGoods, unfit: Option<String>, from: &str) -> PartsGood {
+    let title = if theirs.name.is_empty() { name_words(theirs.part.rsplit('/').next().unwrap_or_default()) } else { theirs.name.clone() };
+    let note = match goods {
+        PartGoods::New => None,
+        PartGoods::Held => Some("In this project".to_owned()),
+        PartGoods::Newer => Some(format!("In this project, and changed in “{from}” since")),
+        PartGoods::Unfit => Some(unfit.unwrap_or_else(|| unfinished(&title, from))),
+    };
+    let summary = for_person(&theirs.summary);
+    let detail = if summary.is_empty() { variety_title(theirs.category.rsplit('/').next().unwrap_or_default()) } else { summary };
+    PartsGood { tile: PartsTile { part: theirs.part.clone(), kind: kind_of(&theirs.category).to_owned(), title, detail, values: Vec::new() }, goods, note }
+}
+
+fn unfinished(part: &str, from: &str) -> String {
+    format!("“{part}” cannot leave “{from}” yet: it is not finished, or it needs something else of that project. Ask the assistant there to make it stand by itself.")
+}
+
+/// Why a part of the project called `from` was not added, for a person.
+pub(crate) fn brought_words(refusal: &PartsRefusal, from: &str, named: &dyn Fn(&str) -> String) -> String {
+    let part = named(&refusal.part);
+    let other = refusal.other.as_deref().map_or_else(|| "something else".to_owned(), |other| format!("“{}”", named(other)));
+    match refusal.why {
+        PartsWhy::NotThere => format!("“{from}” does not have all of “{part}”. Ask the assistant there to look at it."),
+        PartsWhy::Moves => format!("“{part}” in this project would have to change with it. Nothing was changed."),
+        PartsWhy::Older => format!("This project has “{part}” from a later version of “{from}” already."),
+        PartsWhy::Differs => format!("“{from}” has another “{part}” than this project, though both should be the same. Nothing was changed."),
+        PartsWhy::Open => format!("“{part}” needs {other} as it is in “{from}”, and this project has another version of it."),
+        PartsWhy::Unreadable => format!("What “{from}” says of its parts cannot be read. Go back to an earlier version of it."),
+        PartsWhy::Damaged => format!("“{part}” was changed in “{from}” after it was added there. Put that right there first."),
+        PartsWhy::Unsound => unfinished(&part, from),
+        PartsWhy::NotHeld | PartsWhy::Own | PartsWhy::Circle | PartsWhy::TooMany | PartsWhy::Needed | PartsWhy::Used | PartsWhy::Lost => {
+            refusal_words(refusal, named)
+        }
+    }
+}
+
+/// A way out of a clash about `part`, as a person reads it.
+pub(crate) fn way(remedy: PartsRemedy, tap: PartTap, part: &str, from: &str, named: &dyn Fn(&str) -> String) -> PartsWay {
+    let part = format!("“{part}”");
+    let (title, words) = match &remedy {
+        PartsRemedy::TakeTogether { parts } if parts.len() > 2 => {
+            ("Update the others too".to_owned(), format!("Adds {part}, and takes what it needs from “{from}” in its newer form."))
+        }
+        PartsRemedy::TakeTogether { parts } => {
+            let other = parts.last().map(|other| named(other)).unwrap_or_default();
+            (format!("Update “{other}” too"), format!("Adds {part}, and takes the newer “{other}” from “{from}” with it."))
+        }
+        PartsRemedy::UpdateHere { part: place } => {
+            let other = named(place);
+            let is_apps = place.split_once('/').is_some_and(|(library, _)| library == APP_LIBRARY);
+            let words = match tap {
+                PartTap::Adds => format!("Takes the newer “{other}” of the catalogue, and then adds {part}."),
+                _ if is_apps => format!("“{other}” is older in this project, and so is the one in the catalogue. Update Rev0, and then add {part} again."),
+                _ => format!("“{other}” is older in this project. Take it again from where it came from, and then add {part}."),
+            };
+            (format!("Update “{other}” first"), words)
+        }
+        PartsRemedy::UpdateThere { part: other } => {
+            (format!("Open “{from}”"), format!("“{}” is older in “{from}”. Update it there, and then add {part} here again.", named(other)))
+        }
+        PartsRemedy::MakeYours { part: other } => {
+            let other = named(other);
+            ("Keep both".to_owned(), format!("“{other}” as it is here becomes your own part, and {part} brings the other one."))
+        }
+    };
+    PartsWay { remedy, tap, title, words }
 }
 
 /// What is made of a part, by its name in words. Where only a file says it, it has no name for a person.

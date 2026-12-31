@@ -1,8 +1,9 @@
 //! The page of parts and the sheet of one. Words, names and labels are letters here: the rules only ever compare them.
 
 use crate::protocol::{
-    PART_REMEDIES, PartChoice, PartDatasheet, PartKind, PartParameter, PartRemedy, PartSet, PartStop, PartValue, part_check_instance,
-    part_fitting, part_meant, part_parts_at, part_question, part_remedy_helps,
+    LinkUpdate, PART_REMEDIES, PartChoice, PartDatasheet, PartGoods, PartKind, PartParameter, PartRemedy, PartSet, PartStop, PartTap,
+    PartValue, link_remedies, part_check_instance, part_fitting, part_goods, part_meant, part_parts_at, part_question, part_remedy_helps,
+    part_tap,
 };
 
 /// What is taken out of a word of up to 6 letters is an `x` between two digits or the `mm` after one, and never a digit.
@@ -192,4 +193,30 @@ fn there_is_something_to_do() {
     assert!(!helps(PartRemedy::Take) || is_offered);
     assert!(stop != PartStop::Changed || is_own || helps(PartRemedy::PutBack) && helps(PartRemedy::MakeYours));
     assert!(stop != PartStop::Values || helps(PartRemedy::Set) == is_thing);
+}
+
+/// Whatever is held can be placed again, nothing is offered as new or newer that cannot be taken, and nothing that is held is taken
+/// as if it were new.
+#[kani::proof]
+fn what_is_held_can_be_placed_again() {
+    let (is_fit, is_held, differs) = (kani::any(), kani::any(), kani::any());
+    let goods = part_goods(is_fit, is_held, differs);
+    assert!(is_held == matches!(goods, PartGoods::Held | PartGoods::Newer));
+    assert!(is_fit || matches!(goods, PartGoods::Held | PartGoods::Unfit));
+    assert!((goods == PartGoods::Newer) == (is_held && is_fit && differs));
+}
+
+/// Of every clash something is said, a tap that adds the part was tried and goes, and only a project on this device is opened.
+#[kani::proof]
+fn a_clash_has_a_way_out() {
+    let (update, own) = link_remedies(kani::any(), kani::any(), kani::any(), kani::any());
+    let (goes, is_near): (bool, bool) = (kani::any(), kani::any());
+    let tap = part_tap(update == LinkUpdate::There, false, goes, is_near);
+    assert!(tap.is_some());
+    assert!(tap != Some(PartTap::Opens) || update == LinkUpdate::There && is_near);
+    assert!(tap != Some(PartTap::Adds) || goes);
+    // An own copy is one that goes, or it is not spoken of.
+    if own {
+        assert!(part_tap(false, true, goes, is_near) == goes.then_some(PartTap::Adds));
+    }
 }

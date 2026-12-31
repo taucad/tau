@@ -79,7 +79,7 @@ pub fn part_meet<'a, N: PartialEq, P: Copy + PartialEq, F>(
     used: &[N],
     chosen: &[(N, PartSide)],
 ) -> PartMeeting<'a, N, P, F> {
-    let group = grouped(mine, theirs);
+    let group = part_grouped(mine, theirs);
     let is_used = |name: &N| part_some(used.len(), |at| used[at] == *name) || part_some(own.len(), |at| own[at].name == *name);
     let both = Both { mine, theirs };
     // Package by package first: what the side has that changed it.
@@ -106,23 +106,23 @@ pub fn part_meet<'a, N: PartialEq, P: Copy + PartialEq, F>(
     both.tear_open(&stays, &mut torn);
     let (mut whole, mut is_mine, mut asks, mut at) = (PartMarks::new(), PartMarks::new(), PartMarks::new(), 0);
     while at < both.count() {
-        let in_group = |other: usize| group[other] == group[at];
-        whole.push(part_some(both.count(), |other| in_group(other) && torn[other]));
-        let (mut without_mine, mut without_theirs, mut other) = (false, false, 0);
+        let (mut is_torn, mut without_mine, mut without_theirs, mut answer, mut other) = (false, false, false, None, 0);
         while other < both.count() {
-            without_mine |= in_group(other) && alone[other] && !both.is_mine(other);
-            without_theirs |= in_group(other) && alone[other] && both.is_mine(other);
+            let in_group = group[other] == group[at];
+            is_torn |= in_group && torn[other];
+            without_mine |= in_group && alone[other] && !both.is_mine(other);
+            without_theirs |= in_group && alone[other] && both.is_mine(other);
+            let mut pick = 0;
+            while pick < chosen.len() {
+                answer = if in_group && both.line(other).name == chosen[pick].0 { Some(chosen[pick].1) } else { answer };
+                pick += 1;
+            }
             other += 1;
         }
-        let (mut answer, mut pick) = (None, 0);
-        while pick < chosen.len() {
-            let about = part_some(both.count(), |other| in_group(other) && both.line(other).name == chosen[pick].0);
-            answer = if about { Some(chosen[pick].1) } else { answer };
-            pick += 1;
-        }
         let forced = without_mine != without_theirs;
+        whole.push(is_torn);
         is_mine.push(if forced { without_theirs } else { answer == Some(PartSide::Mine) });
-        asks.push(whole[at] && !forced && answer.is_none());
+        asks.push(is_torn && !forced && answer.is_none());
         at += 1;
     }
     let mut at = 0;
@@ -195,7 +195,7 @@ impl<'a, N: PartialEq, P: Copy + PartialEq, F> Both<'a, N, P, F> {
 
 /// For each line the number of its group. Two packages are in one group if one needs the other, straight or through others, on
 /// either side.
-fn grouped<N: PartialEq, P: Copy + PartialEq, F>(mine: PartLock<N, P, F>, theirs: PartLock<N, P, F>) -> PartPlaces {
+pub fn part_grouped<N: PartialEq, P: Copy + PartialEq, F>(mine: PartLock<N, P, F>, theirs: PartLock<N, P, F>) -> PartPlaces {
     let both = Both { mine, theirs };
     let (mut group, mut at) = (PartPlaces::new(), 0);
     while at < both.count() {

@@ -1,0 +1,81 @@
+// @vitest-environment node
+/** The check of a drawn step against the real kernel: what it refuses at the base, and at a step no guard refuses. */
+import { applyOutputs, createDrawnCheck, readParametricArtifact } from '@taucad/brep-table-core';
+import type { TracedArtifact } from '@taucad/brep-table-core';
+import { esbuildBundler } from '@taucad/esbuild';
+import { createRuntimeClient } from '@taucad/runtime/client';
+import { fromMemoryFs } from '@taucad/runtime/filesystem';
+import { inProcessTransport } from '@taucad/runtime/transport/in-process';
+import { defineRuntime } from '@taucad/runtime/worker';
+import { planPreview } from '@taucad/scalar-core';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+
+import { replicadKernel } from '#replicad.kernel.js';
+
+vi.setConfig({ testTimeout: 120_000 });
+
+const blocks = (from: number): string => `
+  import { makeBox, makeCompound } from 'replicad';
+  export const defaultParams = { from: ${String(from)}, height: 9, far: 7 };
+  export default (p: typeof defaultParams) => makeCompound([
+    makeBox([0, 0, 0], [10, 10, 5]),
+    makeBox([p.from, 0, 0], [p.from + 10, 8, p.height]),
+    makeBox([60, 0, 30], [65, 5, 30 + p.far]),
+  ]);
+`;
+const client = createRuntimeClient({
+  transport: inProcessTransport({
+    runtime: defineRuntime({ kernels: [replicadKernel({ wasm: 'single' })], bundlers: [esbuildBundler()] }),
+    fileSystem: fromMemoryFs({ 'apart.ts': blocks(20), 'over.ts': blocks(5) }),
+    compute: { mode: 'memory' },
+  }),
+});
+afterAll(async () => client.shutdown());
+
+const tracedOf = async (path: string): Promise<TracedArtifact> => {
+  const document = client.open({ source: { path }, watch: false, parameters: {} });
+  try {
+    const outcome = await document.view('brep', { options: { parametric: true } }).rendering();
+    if (outcome.superseded || !outcome.rendering.success) {
+      throw new Error(`Expected a table: ${JSON.stringify(outcome)}`);
+    }
+    const read = readParametricArtifact(outcome.rendering.artifact.content as Uint8Array<ArrayBuffer>);
+    if (!read.ok || read.value.capability !== 'traced') {
+      throw new Error('Expected a traced artifact');
+    }
+    return read.value;
+  } finally {
+    document.close();
+  }
+};
+const levelsOf = ({ slots }: TracedArtifact): Record<string, string> =>
+  Object.fromEntries(slots.map(({ name, level, reason }) => [name, `${level}/${reason}`]));
+
+describe('the check of a drawn step', () => {
+  it('refuses a step that slides one block of a shape into another, and draws the ones around it', async () => {
+    const artifact = await tracedOf('apart.ts');
+    expect(levelsOf(artifact)).toEqual({ from: 'exact/lifted', height: 'exact/lifted', far: 'exact/lifted' });
+    const { table, outputs } = artifact;
+    const check = createDrawnCheck(table);
+    expect(check.base).toEqual([]);
+    const draw = (from: number) => {
+      const plan = planPreview(artifact, { '/from': from });
+      if (plan.lane !== 'program') {
+        throw new Error(`Expected the program at ${String(from)}`);
+      }
+      return applyOutputs(table, outputs, plan, check);
+    };
+    expect(draw(12).faces.length).toBeGreaterThan(0);
+    // The two undersides lie over each other, in the kernel's own table too, and no guard says so.
+    expect(() => draw(6)).toThrow(/is not sound \(overlap\)/u);
+    expect(draw(11).faces.length).toBeGreaterThan(0);
+  });
+
+  it('offers no drag of what reaches two faces that lie over each other at the base, and keeps the rest', async () => {
+    expect(levelsOf(await tracedOf('over.ts'))).toEqual({
+      from: 'first-order/check-failed',
+      height: 'first-order/check-failed',
+      far: 'exact/lifted',
+    });
+  });
+});

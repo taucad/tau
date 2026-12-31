@@ -1,3 +1,4 @@
+import RevZeroCore
 import SwiftUI
 
 /// The work of others inside the app and on this device, and the terms it comes under. The first list is made by `scripts/licences.sh`.

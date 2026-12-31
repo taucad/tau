@@ -42,6 +42,7 @@ fn known() -> Result<Vec<Known>, Error> {
         Ok(parts)
     };
     let arm = part("Arm", "steel-s235", "cube([100, 20, 5]);")?;
+    let block = part("Block", "aluminium-6061-t6", "cube([40, 8, 16]);")?;
     let disc = |name, low: f64| part(name, "magnet-n42", &format!("translate([0, 0, {low}]) cylinder(d = 10, h = 5, $fn = 64);"));
     let ball = |name, material, hollow: &str, d: f64| part(name, material, &format!("difference() {{ sphere(d = {d}, $fn = 48); {hollow} }}"));
     let balls = [ball("Core", "brass-c360", "", 10.0)?, ball("Nylon", "nylon-12", "sphere(d = 10, $fn = 48);", 20.0)?, ball("Shell", "brass-c360", "sphere(d = 20, $fn = 48);", 24.0)?];
@@ -57,6 +58,14 @@ fn known() -> Result<Vec<Known>, Error> {
         ("the same without a limit", arm, r#"{"kind":"strength","name":"Only asks","expecting":"2.3 mm","held":[{"how":"fixed","on":{"side":"left"}}],
             "loads":{"hand":{"what":"push","on":{"side":"right"},"towards":"down","amount":300}}}"#,
             "IT DOES NOT KEEP A LIMIT: Safety is 0."),
+        // What is left takes five times the load (`examples/analyses`), which is far more than a hundredth of the block.
+        ("a block with too much in it", block.clone(), r#"{"kind":"lightest","name":"Lighter","expecting":"about two thirds","held":[{"how":"fixed","on":{"side":"left"}}],
+            "loads":{"hand":{"what":"push","on":{"side":"right"},"towards":"down","amount":400}},"expect":{"safety":{"above":5},"stays":{"below":0.01}}}"#,
+            "IT DOES NOT KEEP A LIMIT: Stays is 0.6"),
+        // What is left is a sketch of a shape, and nobody can say how strong a sketch is.
+        ("the same with room", block, r#"{"kind":"lightest","name":"Sketch","expecting":"about a third","held":[{"how":"fixed","on":{"side":"left"}}],
+            "loads":{"hand":{"what":"push","on":{"side":"right"},"towards":"down","amount":400}},"expect":{"stays":{"below":0.9}}}"#,
+            "NOT KNOWN: Safety is "),
         // π²·E·I/(4·L²) is 2699 N.
         ("a leg", part("Leg", "steel-s235", "cube([5, 5, 100]);")?, r#"{"kind":"buckling","name":"Stands","expecting":"2.7 times","held":[{"how":"fixed","on":{"side":"bottom"}}],
             "loads":{"weight":{"what":"push","on":{"side":"top"},"towards":"down","amount":1000}},"expect":{"buckles":{"above":2}}}"#,

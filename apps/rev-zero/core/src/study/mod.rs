@@ -49,6 +49,7 @@ pub use outcome::*;
 pub use ring::*;
 pub use script::*;
 pub(crate) use stand::question_name;
+pub(crate) use tell::GIVES_WAY;
 pub use tell::*;
 pub use words::*;
 

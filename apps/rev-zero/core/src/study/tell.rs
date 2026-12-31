@@ -173,6 +173,10 @@ fn off(finding: &StudyFinding) -> String {
     }
 }
 
+/// How many times its load a part takes, and with how many it gives way.
+const SAFETY: &str = "safety";
+pub(crate) const GIVES_WAY: f64 = 1.0;
+
 /// Whether this number keeps the limit, by the same rule as the project's checks, so that the two never disagree about what is
 /// kept. The engine may still know that it is broken.
 fn kept(finding: &StudyFinding, limit: &StudyLimit, engine: Option<StudyMet>) -> StudyMet {
@@ -246,17 +250,21 @@ fn told(study: Study, json: String, outcome: StudyOutcome, read: Option<Vec<u8>>
                 }
                 StudyMet::TooClose => {
                     is_close |= finding.sure.is_some();
-                    unsure.push(format!("{what}, which has to be {wanted}, and it is {}", off(finding)));
+                    unsure.push(format!("{what}, which has to be {wanted}: {}", off(finding)));
                     shows_unsure = shows_unsure.or(field(finding));
                 }
             }
         }
     }
-    // What the engine asks by itself: that a part does not give way.
+    // What holds though nobody asks for it: that a part does not give way. The engine says so of some kinds by itself, and the
+    // project's checks of all.
+    let asks_safety = study.expect.iter().any(|limit| limit.what == SAFETY);
     for finding in &outcome.findings {
-        let Some(own) = finding.limit.filter(|own| !study.expect.iter().any(|limit| is_of(limit, &finding.name, own))) else { continue };
-        let limit = StudyLimit { what: finding.name.clone(), bound: own.bound, value: own.value };
-        let met = kept(finding, &limit, Some(own.met));
+        let engine = finding.limit.filter(|own| !study.expect.iter().any(|limit| is_of(limit, &finding.name, own)));
+        let own = engine.map(|own| (own.bound, own.value, Some(own.met)));
+        let Some((bound, value, engine)) = own.or((finding.name == SAFETY && !asks_safety).then_some((StudyBound::Above, GIVES_WAY, None))) else { continue };
+        let limit = StudyLimit { what: finding.name.clone(), bound, value };
+        let met = kept(finding, &limit, engine);
         end = study_end_own(end, met);
         let what = format!("{} is {}, and has to be {}", title(finding), amount(finding), wanted(&limit, finding.unit.sign()));
         match met {
@@ -267,7 +275,7 @@ fn told(study: Study, json: String, outcome: StudyOutcome, read: Option<Vec<u8>>
             }
             StudyMet::TooClose => {
                 is_close |= finding.sure.is_some();
-                unsure.push(format!("{what}, and it is {}", off(finding)));
+                unsure.push(format!("{what}: {}", off(finding)));
                 shows_unsure = shows_unsure.or(field(finding));
             }
         }

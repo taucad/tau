@@ -291,7 +291,7 @@ fn short(value: f64) -> String {
 
 /// What has to hold of every study with a limit, also when nobody asks for it: the part does not give way under its load. A
 /// study without any limit is a question, and has nothing to pass.
-const OWN_LIMIT: (&str, f64) = ("Safety", 1.0);
+const OWN_LIMIT: (&str, f64) = ("Safety", crate::study::GIVES_WAY);
 
 /// Whether a number is the one that a limit is on. A mix of loads comes after a comma, and a limit holds for each of them.
 fn is_of(what: &str, name: &str) -> bool {

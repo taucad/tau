@@ -58,10 +58,12 @@ One difference stays, on purpose. The engine may know that a part gives way wher
 
 ## D673: A part that gives way keeps nothing
 
-A steel arm that may bend by 5 mm bends by 2.3 mm under 300 N, and stays bent. The limit is kept, and the arm is ruined. So a study of strength has a limit that nobody has to give: a safety above 1. `check_model` counts it, also when no limit was given at all. When it is kept, that alone never makes the answer "it keeps every limit", because nobody asked. Kani proves both.
+A steel arm that may bend by 5 mm bends by 2.3 mm under 300 N, and stays bent. The limit is kept, and the arm is ruined. So a study that says how many times its load a part takes has a limit that nobody has to give: a safety above 1. `check_model` counts it, also when no limit was given at all. When it is kept, that alone never makes the answer "it keeps every limit", because nobody asked. Kani proves both.
 
 The project's checks count it as well, for every study with a limit. A study without one stays a question, with no pass and no fail. Whoever wants another safety gives it, and then that one counts.
 
 ## D674: What nobody can know is not tried again
 
 "Not known" has two causes. When the limit lies within the error, a better model moves the number away from it, and the assistant is told to change the model. When nobody knows how far off the number can be, as for the pull of a magnet, no model would help, and the assistant would go on for ever. So it is told that, and to give the person the number and what is not known about it.
+
+The lightest shape is such a case too. What the analysis leaves of a block is a sketch, and nobody can say how strong a sketch is, so a limit there never ends as kept. The answer says how much of the material is enough, and the drawn part is checked with a study of strength. A question whose limit nobody can judge would keep the project from ever being complete, so the assistant is told to keep it without the limit.

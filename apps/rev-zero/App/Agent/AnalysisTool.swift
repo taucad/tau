@@ -93,7 +93,8 @@ extension AppModel {
         await tests?.file(told, took: took, for: page.id)
         let stands = switch told.end {
         case .kept: "It passes for the model as it is."
-        case .broken, .unknown: "It does not pass yet, so the model is not complete until it does."
+        case .broken: "It does not pass yet, so the model is not complete until it does."
+        case .unknown: "It is not clear whether it passes, so the model is not complete. Where nobody can say it, keep the question without the limit: then it has nothing to pass."
         case .noLimit: "It has no limit, so it is a question with an answer, and nothing that has to pass."
         }
         return "The question is kept as “\(told.name)”, as one of the project's checks. \(stands) The person finds it under “Checks” in the menu under the project's name."

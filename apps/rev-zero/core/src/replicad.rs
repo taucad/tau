@@ -30,7 +30,7 @@ use crate::reads::Files as _;
 use crate::scripted::{self, Maker, failed};
 use crate::second::Volume;
 use crate::source::Parameter;
-use crate::values::ModelFacts;
+use crate::values::{ModelFacts, RuleNow};
 use crate::ways::unknown_way;
 use crate::protocol::{FaceStray, PartWay, SURE};
 
@@ -314,6 +314,10 @@ impl Kernel for Replicad {
 
     fn facts(&self, input: &Input<'_>) -> Result<ModelFacts, EngineError> {
         scripted::facts(input)
+    }
+
+    fn rules(&self, input: &Input<'_>) -> Result<Vec<RuleNow>, EngineError> {
+        scripted::rules(input)
     }
 
     fn controls(&self, input: &Input<'_>) -> Result<Vec<Parameter>, EngineError> {

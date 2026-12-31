@@ -29,7 +29,7 @@ use crate::kernel::{Identity, Input, KeyHasher, Plan, Shape as BuiltShape, Shape
 use crate::matrix::Matrix;
 use crate::parts::DisplayMode;
 use crate::protocol::scene::*;
-use crate::protocol::{PartWay, storage_budget};
+use crate::protocol::{PartValue, PartWay, storage_budget};
 use crate::ways::Ways;
 use crate::reads::{Digest, Files, Planner, Recorder, surface};
 use crate::scene_draw::picture_path;
@@ -40,6 +40,7 @@ use crate::source::{Parameter, ParameterOverride};
 use crate::values::ModelFacts;
 use crate::store::{Kind, Store};
 use crate::second::SecondOpinion;
+use crate::warehouse::datasheet::{Card, Fault, Held, Supply, Trouble as OfPart, Used};
 use crate::weigh::{self, Weighing};
 use crate::usd::{Exported, ItemPrims, Material, Pictured, live, package_scene, prims};
 
@@ -124,6 +125,8 @@ pub struct Model {
     /// The parts that could not be worked out and are missing.
     pub errors: Vec<String>,
     pub echoes: Vec<String>,
+    /// Every use of a part from the warehouse, as in the plan.
+    pub used: Vec<Arc<Used>>,
 }
 
 impl Model {
@@ -167,6 +170,7 @@ impl Model {
             warnings: plan.warnings.clone(),
             errors: plan.errors.clone(),
             echoes: plan.echoes.clone(),
+            used: plan.used.clone(),
         })
     }
 
@@ -191,6 +195,7 @@ impl Model {
         w.texts(&self.warnings);
         w.texts(&self.errors);
         w.texts(&self.echoes);
+        w.list(&self.used, |w, used| used_out(w, used));
     }
 
     fn decode(r: &mut Reader<'_>) -> Option<Model> {
@@ -214,8 +219,92 @@ impl Model {
             warnings: r.texts()?,
             errors: r.texts()?,
             echoes: r.texts()?,
+            used: r.list(119, |r| used_in(r).map(Arc::new))?,
         })
     }
+}
+
+fn value_out(w: &mut Writer, value: &PartValue<String>) {
+    match value {
+        PartValue::Nothing => w.u8(0),
+        PartValue::Number(ticks) => {
+            w.u8(1);
+            w.u64(ticks.cast_unsigned());
+        }
+        PartValue::Flag(flag) => w.u8(2 + u8::from(*flag)),
+        PartValue::Text(text) => {
+            w.u8(4);
+            w.bytes(text.as_bytes());
+        }
+    }
+}
+
+fn value_in(r: &mut Reader<'_>) -> Option<PartValue<String>> {
+    Some(match r.u8()? {
+        0 => PartValue::Nothing,
+        1 => PartValue::Number(r.u64()?.cast_signed()),
+        flag @ (2 | 3) => PartValue::Flag(flag == 3),
+        4 => PartValue::Text(r.text()?),
+        _ => return None,
+    })
+}
+
+fn values_out(w: &mut Writer, values: &[(String, PartValue<String>)]) {
+    w.list(values, |w, (name, value)| {
+        w.bytes(name.as_bytes());
+        value_out(w, value);
+    });
+}
+
+fn values_in(r: &mut Reader<'_>) -> Option<Vec<(String, PartValue<String>)>> {
+    r.list(9, |r| Some((r.text()?, value_in(r)?)))
+}
+
+fn word_out(w: &mut Writer, word: &Option<String>) {
+    w.option(word, |w, word| w.bytes(word.as_bytes()));
+}
+
+fn used_out(w: &mut Writer, used: &Used) {
+    let Used { name, part, supply, chosen, resolved, faults, mass, made, card } = used;
+    [name, part, made].into_iter().for_each(|text| w.bytes(text.as_bytes()));
+    values_out(w, &supply.picks);
+    values_out(w, &supply.values);
+    pairs_out(w, &supply.follows);
+    word_out(w, &supply.made);
+    pairs_out(w, &supply.lines);
+    values_out(w, chosen);
+    w.list(resolved, |w, held| {
+        w.bytes(held.name.as_bytes());
+        value_out(w, &held.value);
+        word_out(w, &held.unit);
+    });
+    w.list(faults, |w, fault| [fault.kind.word(), &fault.about, &fault.told, &fault.said].into_iter().for_each(|text| w.bytes(text.as_bytes())));
+    w.option(mass, |w, mass| w.f64(*mass));
+    [&card.name, &card.category].into_iter().for_each(|text| w.bytes(text.as_bytes()));
+    w.texts(&card.standard);
+    [&card.designation, &card.maker, &card.mpn, &card.licence, &card.author].into_iter().for_each(|word| word_out(w, word));
+    pairs_out(w, &card.lines);
+}
+
+fn used_in(r: &mut Reader<'_>) -> Option<Used> {
+    let (name, part, made) = (r.text()?, r.text()?, r.text()?);
+    let supply = Supply { picks: values_in(r)?, values: values_in(r)?, follows: pairs_in(r)?, made: r.option(Reader::text)?, lines: pairs_in(r)? };
+    let chosen = values_in(r)?;
+    let resolved = r.list(10, |r| Some(Held { name: r.text()?, value: value_in(r)?, unit: r.option(Reader::text)? }))?;
+    let faults = r.list(32, |r| Some(Fault { kind: OfPart::named(&r.text()?)?, about: r.text()?, told: r.text()?, said: r.text()? }))?;
+    let mass = r.option(Reader::f64)?;
+    let card = Card {
+        name: r.text()?,
+        category: r.text()?,
+        standard: r.texts()?,
+        designation: r.option(Reader::text)?,
+        maker: r.option(Reader::text)?,
+        mpn: r.option(Reader::text)?,
+        licence: r.option(Reader::text)?,
+        author: r.option(Reader::text)?,
+        lines: pairs_in(r)?,
+    };
+    Some(Used { name, part, supply, chosen, resolved, faults, mass, made, card })
 }
 
 fn matrix_out(w: &mut Writer, matrix: &Matrix) {

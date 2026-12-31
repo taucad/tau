@@ -1,19 +1,27 @@
 use crate::protocol::{FlowMeasure, FlowWay, flow_seen};
 
-/// A stream has a place exactly when there is an opening to leave by. Only what goes round a part pushes it along, and only
-/// what goes through one costs pressure.
+/// A stream has a place exactly when there is an opening to leave by. Only what goes round a part pushes it along, only what
+/// goes through one costs pressure, and only what is shut in slows down with time.
 #[kani::proof]
 #[kani::unwind(4)]
-fn a_stream_goes_round_or_through() {
-    let openings: usize = kani::any();
-    let way = FlowWay::of(openings);
-    let is_through = openings > 0;
+fn a_flow_goes_one_way() {
+    let [openings, streams, spins]: [usize; 3] = kani::any();
+    let Some(way) = FlowWay::of(openings, streams, spins) else {
+        // Something turns, and something also comes in or can leave.
+        assert!(spins > 0 && (openings > 0 || streams > 0));
+        return;
+    };
+    let (is_within, is_through) = (spins > 0, openings > 0);
+    assert!(!(is_within && (is_through || streams > 0)));
     let is_placed: bool = kani::any();
     assert!(way.takes(is_placed) == (is_placed == is_through));
+    assert!(way.is_over_time() == is_within);
     let has = |what: FlowMeasure| way.measures().contains(&what);
     assert!(has(FlowMeasure::Fastest));
     assert!(has(FlowMeasure::PressureLoss) == is_through);
-    assert!(has(FlowMeasure::Drag) != is_through && has(FlowMeasure::Lift) != is_through);
+    assert!(has(FlowMeasure::Left) == is_within);
+    let is_round = !is_within && !is_through;
+    assert!(has(FlowMeasure::Drag) == is_round && has(FlowMeasure::Lift) == is_round);
 }
 
 /// A picture shows all of the part and nothing outside of the box, for every size of either.

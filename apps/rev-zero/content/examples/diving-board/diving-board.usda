@@ -1,0 +1,80 @@
+#usda 1.0
+(
+    defaultPrim = "DivingBoard"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# A board of aluminium with 1 kg on its end. studies/sag.json works out how far it bends, and that says how stiff the spring
+# is on which the board swings when physics is on. Turn it on and it swings, six times a second. Press the block down and let go.
+
+def Xform "DivingBoard" (
+    kind = "assembly"
+)
+{
+    def Scope "Looks"
+    {
+        def Material "Oak" (
+            prepend references = @./surfaces/materials.usda@</Materials/Oak>
+        )
+        {
+        }
+
+        def Material "Aluminium" (
+            prepend references = @./surfaces/materials.usda@</Materials/Aluminium>
+        )
+        {
+        }
+
+        def Material "CastIron" (
+            prepend references = @./surfaces/materials.usda@</Materials/CastIron>
+        )
+        {
+        }
+    }
+
+    def Xform "Stand" (
+        prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+        prepend payload = @./stand.scad@
+    )
+    {
+        rel material:binding = </DivingBoard/Looks/Oak>
+    }
+
+    def Xform "Plank" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI"]
+    )
+    {
+        def Xform "Board" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+            prepend payload = @./board.scad@
+        )
+        {
+            rel material:binding = </DivingBoard/Looks/Aluminium>
+        }
+
+        def Xform "Block" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+            prepend payload = @./block.scad@
+        )
+        {
+            rel material:binding = </DivingBoard/Looks/CastIron>
+        }
+    }
+
+    # The board bends by 6.3 mm under the block in the study. A stiff board on this spring gives way as far there:
+    # 9.81 N x 250 mm / (6.3 mm / 250 mm) is 97 N m for a radian, or 1.69 N m for a degree.
+    def PhysicsRevoluteJoint "Bend"
+    {
+        rel physics:body0 = </DivingBoard/Stand>
+        rel physics:body1 = </DivingBoard/Plank>
+        uniform token physics:axis = "X"
+        point3f physics:localPos0 = (0, 0, 151.5)
+        point3f physics:localPos1 = (0, 0, 151.5)
+        float physics:lowerLimit = -20
+        float physics:upperLimit = 20
+        float drive:angular:physics:stiffness = 1690000
+        float drive:angular:physics:damping = 900
+        float drive:angular:physics:targetPosition = 0
+    }
+}

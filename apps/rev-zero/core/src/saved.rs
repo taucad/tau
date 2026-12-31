@@ -177,6 +177,7 @@ impl Saved {
         w.texts(&build.warnings);
         w.texts(&build.degradations);
         w.texts(&build.echoes);
+        w.texts(&build.circuits);
         w.0
     }
 
@@ -205,7 +206,7 @@ impl Saved {
         let pictures = r.list(9, picture_in)?;
         let bounds = r.option(|r| Some(Bounds { min: point_in(r)?.to_vec(), max: point_in(r)?.to_vec() }))?;
         let triangle_count = r.u64()?;
-        let (warnings, degradations, echoes) = (r.texts()?, r.texts()?, r.texts()?);
+        let (warnings, degradations, echoes, circuits) = (r.texts()?, r.texts()?, r.texts()?, r.texts()?);
         let reused_parts = u32::try_from(shapes.len()).ok()?;
         r.0.is_empty().then_some(Self {
             reads,
@@ -220,6 +221,7 @@ impl Saved {
                 warnings,
                 degradations,
                 echoes,
+                circuits,
                 rebuilt_parts: 0,
                 reused_parts,
                 planned_files: 0,

@@ -15,7 +15,7 @@
 use serde_json::{Map, Value, json};
 
 use super::{
-    CAUSES, HOLDS, KINDS, MEASURES, Row, SIDES, Study, StudyBound, StudyCause, StudyFault, StudyHeld, StudyHold,
+    CAUSES, HOLDS, KINDS, MEASURES, MOST_NUMBERS, Row, SIDES, Study, StudyBound, StudyCause, StudyFault, StudyHeld, StudyHold,
     StudyLimit, StudyLoad, StudyMix, StudyOwn, StudyPlace, StudyPortion, StudyUnit, USUAL_ACCURACY, cause_row, checked, hold_row, kind_row, law_size,
 };
 
@@ -330,7 +330,7 @@ pub fn study_schema(all: bool) -> String {
     let measures: Vec<_> = MEASURES.iter().filter(|row| kinds.iter().any(|kind| kind.measures.contains(&row.word))).collect();
     let words = |words: Vec<&str>, text: String| json!({ "type": "string", "enum": words, "description": text });
     let amount = json!({
-        "anyOf": [{ "type": "number" }, { "type": "array", "items": { "type": "number" }, "minItems": 1, "maxItems": 3 }],
+        "anyOf": [{ "type": "number" }, { "type": "array", "items": { "type": "number" }, "minItems": 1, "maxItems": MOST_NUMBERS }],
     });
     let on = json!({
         "description": "Where. A name of a face or of the part that touches there, a side, or a point in mm. Left out: all of it.",

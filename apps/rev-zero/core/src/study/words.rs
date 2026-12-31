@@ -13,6 +13,10 @@ pub enum StudyKind {
     Tones,
     /// The tones of the air inside it.
     Sound,
+    /// How hard it is shaken by what holds it.
+    Shaking,
+    /// What a knock or a fall does to it.
+    Knock,
     /// How hot it gets.
     Heat,
     /// Air or water that flows through or round it.
@@ -23,6 +27,8 @@ pub enum StudyKind {
     Charge,
     /// Current through a solid, and what is lost of it.
     Current,
+    /// What a circuit board does from the moment that it is fed.
+    Circuit,
     /// Magnets and coils at rest.
     Magnetism,
     /// The least material that still holds.
@@ -74,6 +80,10 @@ pub enum StudyHold {
     Sticks,
     /// It is this warm when the time begins.
     Starts,
+    /// Something heavy is fixed here, and moves along.
+    Weighs,
+    /// It stops swinging as fast as this.
+    Fades,
 }
 
 /// What pulls, warms or pushes.
@@ -91,6 +101,18 @@ pub enum StudyCause {
     Magnet,
     /// What an equation of one's own gets here.
     Source,
+    /// What holds the part goes to and fro: how it speeds up, as a sine over time, with its peak.
+    Shake,
+    /// What holds it gets one knock: how it speeds up, as half a sine from nothing to its peak and back.
+    Knock,
+    /// It falls together with what holds it, and that stops as under a knock: half a sine that takes away all its speed.
+    Fall,
+    /// What holds the part goes to and fro, slowly and faster, until every speed has had its turn. The worst counts.
+    Sweep,
+    /// A pin is switched on and off again and again.
+    Pulses,
+    /// The voltage of a pin swings to and fro, as from a socket.
+    Alternates,
 }
 
 /// How many numbers something takes, and what they are.
@@ -102,6 +124,9 @@ pub(crate) struct Row<T> {
     /// Whether they are the three parts of one direction.
     pub is_direction: bool,
 }
+
+/// A direction, and how often or how long.
+pub(crate) const MOST_NUMBERS: usize = 4;
 
 const fn row<T>(is: T, word: &'static str, units: &'static [&'static str], about: &'static str) -> Row<T> {
     Row { is, word, about, units, is_direction: false }
@@ -133,6 +158,13 @@ pub(crate) const HOLDS: &[Row<StudyHold>] = &[
         "the printer's bed holds it until it is this high; its full height if it stays on to the end. Leave it out unless somebody said so, and both are worked out",
     ),
     row(StudyHold::Starts, "starts", &["°C"], "is this warm at the start, inside too; on a part by its name, or on all of it"),
+    row(StudyHold::Weighs, "weighs", &["g"], "something this heavy is fixed here and moves along, such as a camera or a motor; it holds nothing"),
+    row(
+        StudyHold::Fades,
+        "fades",
+        &["×"],
+        "how fast it stops swinging, as a share of the damping at which it would not swing at all: about 0.01 for metal, 0.03 for plastic, 0.1 for rubber; on all of it. Leave it out unless somebody measured it",
+    ),
 ];
 
 pub(crate) const CAUSES: &[Row<StudyCause>] = &[
@@ -156,6 +188,32 @@ pub(crate) const CAUSES: &[Row<StudyCause>] = &[
         "the way that the north of this magnet looks, on a part by its name; how strong it is comes from its material",
     ),
     row(StudyCause::Source, "source", &["×"], "how much of what your equation moves goes in here"),
+    row(
+        StudyCause::Shake,
+        "shake",
+        &["m/s²", "m/s²", "m/s²", "Hz"],
+        "what holds the part shakes it this hard along x, y and z, so many times a second",
+    ),
+    row(
+        StudyCause::Knock,
+        "knock",
+        &["m/s²", "m/s²", "m/s²", "ms"],
+        "what holds the part gets one knock, this hard along x, y and z at its peak, and so long",
+    ),
+    row(
+        StudyCause::Fall,
+        "fall",
+        &["mm", "mm", "mm", "ms"],
+        "it falls this far along x, y and z, such as [0, 0, -1000], and what holds it stops within so many ms: about 1 on stone, 3 on wood, 10 on foam",
+    ),
+    row(
+        StudyCause::Sweep,
+        "sweep",
+        &["m/s²", "m/s²", "m/s²"],
+        "what holds the part shakes it this hard along x, y and z at every speed, and the worst counts, as with a motor that starts from rest",
+    ),
+    row(StudyCause::Pulses, "pulses", &["V", "Hz", "×"], "a pin of a circuit goes to this voltage and back to 0, so many times a second, and is on for this share of the time"),
+    row(StudyCause::Alternates, "alternates", &["V", "Hz"], "the voltage of a pin swings between this above 0 and as much below, so many times a second; 230 V from a socket peak at 325"),
 ];
 
 /// Something a study can put a limit on.
@@ -305,11 +363,14 @@ pub(crate) const MEASURES: &[Measure] = &[
     measure("safety", StudyUnit::Times, "how many times the load it could take before it gives way"),
     measure("bend", StudyUnit::Millimetre, "how far any point of it moves"),
     measure("stress", StudyUnit::Megapascal, "the highest stress in it"),
+    measure("stays", StudyUnit::Times, "the share of its material that is needed"),
     measure("mass", StudyUnit::Gram, "what it weighs"),
     measure("buckles", StudyUnit::Times, "at how many times the load it gives way sideways"),
     measure("lowest_tone", StudyUnit::Hertz, "the lowest tone it rings at"),
     measure("second_tone", StudyUnit::Hertz, "the next one above it"),
     measure("third_tone", StudyUnit::Hertz, "the one above that"),
+    // How a place speeds up as somebody sees it who stands still. Gravity is not in it: at rest it is 0.
+    measure("feels", StudyUnit::Times, "how hard the place is shaken that is shaken hardest, as many times its own weight; at rest it is 0"),
     measure("hottest", StudyUnit::Celsius, "the highest temperature in it"),
     measure("coldest", StudyUnit::Celsius, "the lowest temperature in it"),
     measure("frozen", StudyUnit::Times, "the share of the water in it that is ice; 1 is all of it"),
@@ -318,11 +379,15 @@ pub(crate) const MEASURES: &[Measure] = &[
     measure("lift", StudyUnit::Newton, "the push of the stream across its way"),
     measure("pressure_loss", StudyUnit::Pascal, "the pressure that the way through costs"),
     measure("fastest", StudyUnit::MetrePerSecond, "the highest speed of the fluid"),
+    measure("left", StudyUnit::Times, "the share of its energy of motion that a whirl still has after “seconds”; 1 is all of it"),
     measure("capacity", StudyUnit::Picofarad, "the charge it holds for each volt"),
     measure("field", StudyUnit::VoltPerMillimetre, "the strongest electric field"),
     measure("sparks_at", StudyUnit::Times, "at how many times these volts a spark goes through"),
     measure("resistance", StudyUnit::Ohm, "its resistance"),
-    measure("loss", StudyUnit::Watt, "the heat that the current makes"),
+    measure("loss", StudyUnit::Watt, "the heat that the current makes; in a circuit at the end, or on average when it is switched"),
+    measure("current", StudyUnit::Ampere, "the most current at any moment: through the component of the circuit that “of” names, or into the whole board"),
+    measure("voltage", StudyUnit::Volt, "the most volts at any moment over the component of the circuit that “of” names"),
+    measure("settles_after", StudyUnit::Second, "how long until the voltages of a circuit stay within 2% of where they end"),
     measure("drop", StudyUnit::Volt, "the volts that the current costs on its way"),
     measure("density", StudyUnit::AmperePerSquareMillimetre, "the most current for its area at any place"),
     measure("pull", StudyUnit::Newton, "how hard the magnet is pulled that the first load names"),
@@ -344,6 +409,13 @@ const SOLID_OR_WARM: &[StudyHold] =
 const PULLS_OR_WARMTH: &[StudyCause] = &[StudyCause::Push, StudyCause::Pressure, StudyCause::Twist, StudyCause::Gravity, StudyCause::Spin, StudyCause::Warmth];
 const PULLS: &[StudyCause] = &[StudyCause::Push, StudyCause::Pressure, StudyCause::Twist, StudyCause::Gravity, StudyCause::Spin];
 
+/// What does not grow less with the part.
+const PUSHES: &[StudyCause] = &[StudyCause::Push, StudyCause::Pressure, StudyCause::Twist];
+
+const SOLID_AND_HEAVY: &[StudyHold] = &[StudyHold::Fixed, StudyHold::Slides, StudyHold::Weighs];
+const SWINGING: &[StudyHold] = &[StudyHold::Fixed, StudyHold::Slides, StudyHold::Weighs, StudyHold::Fades];
+
+const SHAKEN: &[&str] = &["safety", "bend", "stress", "feels", "lowest_tone"];
 const RINGING: &[&str] = &["lowest_tone", "second_tone", "third_tone"];
 
 const fn kind(
@@ -376,8 +448,18 @@ pub(crate) const KINDS: &[KindRow] = &[
         "how far it bends, how hard it is stressed, and whether it holds, also when parts of it are warmer than others",
     )),
     ready(kind(StudyKind::Buckling, "buckling", false, SOLID, PULLS, &["buckles"], "when a slender part gives way sideways")),
-    ready(kind(StudyKind::Tones, "tones", false, SOLID, &[], RINGING, "the tones it rings at")),
+    ready(kind(StudyKind::Tones, "tones", false, SOLID_AND_HEAVY, &[], RINGING, "the tones it rings at")),
     ready(kind(StudyKind::Sound, "sound", false, &[StudyHold::Open], &[], RINGING, "the tones of the air inside it")),
+    ready(kind(
+        StudyKind::Shaking,
+        "shaking",
+        false,
+        SWINGING,
+        &[StudyCause::Shake, StudyCause::Sweep],
+        SHAKEN,
+        "how hard it shakes when a motor, a road or a hand shakes what holds it, and whether it takes that",
+    )),
+    ready(kind(StudyKind::Knock, "knock", false, SWINGING, &[StudyCause::Knock, StudyCause::Fall], SHAKEN, "what a knock or a fall does to it")),
     ready(kind(
         StudyKind::Heat,
         "heat",
@@ -392,9 +474,9 @@ pub(crate) const KINDS: &[KindRow] = &[
         "flow",
         false,
         &[StudyHold::Open],
-        &[StudyCause::Stream],
-        &["drag", "lift", "pressure_loss", "fastest"],
-        "air or water that flows through or round it",
+        &[StudyCause::Stream, StudyCause::Spin],
+        &["drag", "lift", "pressure_loss", "fastest", "left"],
+        "air or water that flows through or round it, or that fills “of”, spins at the start and slows down for “seconds”",
     )),
     ready(kind(
         StudyKind::Seepage,
@@ -424,6 +506,15 @@ pub(crate) const KINDS: &[KindRow] = &[
         "current through a solid, and what is lost of it; keep the place where it leaves at 0 V",
     )),
     ready(kind(
+        StudyKind::Circuit,
+        "circuit",
+        false,
+        &[StudyHold::Voltage],
+        &[StudyCause::Amperes, StudyCause::Pulses, StudyCause::Alternates],
+        &["current", "voltage", "loss", "settles_after"],
+        "what a circuit board does from the moment that it is fed; “of” is a component such as LED1, “on” a pin such as R1.1 or a net such as GND; without “seconds” until it comes to rest. What a chip does is not known, so say what its pins do",
+    )),
+    ready(kind(
         StudyKind::Magnetism,
         "magnetism",
         false,
@@ -432,15 +523,15 @@ pub(crate) const KINDS: &[KindRow] = &[
         &["pull", "flux"],
         "magnets, and the steel round them, at rest; a load “magnet” for each magnet",
     )),
-    kind(
+    ready(kind(
         StudyKind::Lightest,
         "lightest",
         false,
         SOLID,
-        PULLS,
-        &["safety", "bend", "mass"],
-        "the least material that still holds",
-    ),
+        PUSHES,
+        &["stays", "mass", "safety", "bend"],
+        "which of its material is needed; put limits on “safety” or “bend”, and it finds the least that keeps them",
+    )),
     ready(kind(StudyKind::Printing, "printing", false, &[StudyHold::Sticks], &[], &["warp"], "the warping that printing leaves")),
     ready(kind(
         StudyKind::Balance,
@@ -514,7 +605,7 @@ const _: () = {
     while at < CAUSES.len() {
         assert!(CAUSES[at].is as usize == at, "a load is not in its place");
         assert!(!CAUSES[at].is_direction || CAUSES[at].units.len() == 3, "a direction has three parts");
-        assert!(!CAUSES[at].units.is_empty() && CAUSES[at].units.len() <= 3, "a load has a size");
+        assert!(!CAUSES[at].units.is_empty() && CAUSES[at].units.len() <= MOST_NUMBERS, "a load has a size");
         at += 1;
     }
     at = 0;
@@ -525,6 +616,6 @@ const _: () = {
     assert!(StudyUnit::Tesla as usize + 1 == StudyUnit::ALL.len());
     // A name that is one more than the last row would read past the table.
     assert!(StudyKind::Equation as usize + 1 == KINDS.len());
-    assert!(StudyHold::Starts as usize + 1 == HOLDS.len());
-    assert!(StudyCause::Source as usize + 1 == CAUSES.len());
+    assert!(StudyHold::Fades as usize + 1 == HOLDS.len());
+    assert!(StudyCause::Alternates as usize + 1 == CAUSES.len());
 };

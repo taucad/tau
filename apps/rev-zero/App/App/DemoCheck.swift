@@ -53,6 +53,7 @@ enum DemoCheck {
             guard let name = desk.report, let report = reports.first(where: { $0.name == name }) else { throw AppError.noExample }
             await desk.writeReport(in: app)
             let count = await app.store.reports(of: document.id).count
+            print("analysis: beside it: \(try DemoReports.record(of: report))") // lint: allow read by CI
             print("analysis: the report “\(report.title)” has \(report.pictures.count) pictures, and there is one of it: \(count == 1)") // lint: allow read by CI
             try DemoReports.keepPages(of: report, with: "aluminium")
             desk.openedReport = name
@@ -233,7 +234,7 @@ nonisolated enum CheckedExample: CheckSource {
                     CheckField(name: "Bending", unit: "mm", parts: parts({ simd_length(bends($0)) }, moves: bends), inside: nil, top: nil),
                 ],
                 meshes: meshes,
-                assumed: ["It is made of aluminium 6061.", "The load is spread evenly over the front of the shelf.", "Four screws hold it to a wall that does not give way."]
+                assumed: Self.taken, answer: try Self.shelf(worst: Double(worst.value))
             )
         case .sink:
             let worst = grids.heat.most
@@ -252,6 +253,26 @@ nonisolated enum CheckedExample: CheckSource {
                 assumed: ["The post stands between two walls.", "The water has a Reynolds number of 20, so it flows without eddies that come and go."]
             )
         }
+    }
+
+    private static let taken = ["It is made of aluminium 6061.", "The load is spread evenly over the front of the shelf.", "Four screws hold it to a wall that does not give way."]
+
+    /// The bracket's question with its made-up answer, for the record beside a report.
+    private static func shelf(worst: Double) throws -> StudyAnswer {
+        let study = try studyFromJson(text: """
+        {
+          "name": "300 N on the front of the shelf", "kind": "strength", "material": "aluminium-6061-t6",
+          "held": [{ "how": "fixed", "on": { "side": "left" } }],
+          "loads": { "shelf": { "what": "push", "on": { "side": "right" }, "amount": [0, 0, -300] } },
+          "expect": { "stress": { "below": 138 }, "bend": { "below": 0.02 } }
+        }
+        """)
+        func number(_ name: String, _ value: Double, _ unit: String, off: Double) -> TestNumber {
+            TestNumber(name: name, value: value, unit: unit, least: value * (1 - off), most: value * (1 + off), limit: nil)
+        }
+        let numbers = [number("Stress", worst, "MPa", off: 0.15), number("Bending", 0.0246, "mm", off: 0.02)]
+        let result = TestResult(met: .no, words: "The shelf bends by 0.0246 mm, of 0.02 mm allowed.", numbers: numbers, when: UInt64(Date.now.timeIntervalSince1970), tookMilliseconds: 14_200, assumed: taken)
+        return StudyAnswer(asked: AskedStudy(file: "studies/shelf.json", study: study, reads: Data("bracket".utf8)), result: result)
     }
 
     func stress(at point: SIMD3<Float>) throws -> Float { try Self.grids().stress.value(at: point) }

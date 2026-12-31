@@ -32,7 +32,7 @@ mod small;
 mod solve;
 
 pub use check::{Check, check, reading};
-pub use grid::{Fill, Grid, Mesh, SLIVER, Share, fill, join, spread};
+pub use grid::{Fill, Grid, Mesh, SLIVER, Share, facing, fill, join, spread};
 pub use hollow::{Hollow, Mouth, Tone, hollows};
 pub use near::{near, under};
 pub use modes::{Mass, Mode, Modes, buckles, rings};
@@ -49,8 +49,8 @@ mod sharp;
 mod surface;
 mod worst;
 
-pub use closer::Solved;
-pub use part::{Body, Part, Touch, Warm};
+pub use closer::{Solved, furthest};
+pub use part::{Body, Part, Swing, Touch, Warm};
 pub use sharp::sharpen;
 pub use surface::{Bit, bits, drawn, on_surface, pulls};
 pub use worst::{Spot, worst};

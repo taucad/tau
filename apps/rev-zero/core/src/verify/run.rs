@@ -91,7 +91,7 @@ impl TestRecord {
 }
 
 fn result(met: StudyMet, words: String, when: u64, start: Instant) -> TestResult {
-    TestResult { met, words, numbers: vec![], when, took_milliseconds: u32::try_from(start.elapsed().as_millis()).unwrap_or(u32::MAX) }
+    TestResult { met, words, numbers: vec![], when, took_milliseconds: u32::try_from(start.elapsed().as_millis()).unwrap_or(u32::MAX), found: vec![], assumed: vec![] }
 }
 
 /// A part as one welded surface, in its own space or in the one that `to` brings it into.
@@ -280,7 +280,7 @@ pub fn study_result(outcome: &StudyOutcome, when: u64, took_milliseconds: u32) -
     let numbers = once;
     let said: Vec<String> = numbers.iter().take(3).map(|number| format!("{} {} {}", number.name, short(number.value), number.unit).trim_end().to_owned()).collect();
     // An answer alone is no pass. With limits this is judged anew each time.
-    TestResult { met: StudyMet::TooClose, words: said.join(", "), numbers, when, took_milliseconds }
+    TestResult { met: StudyMet::TooClose, words: said.join(", "), numbers, when, took_milliseconds, found: outcome.found.clone(), assumed: outcome.assumed.clone() }
 }
 
 /// Three digits that count.

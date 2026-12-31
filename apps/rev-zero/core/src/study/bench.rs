@@ -34,7 +34,7 @@ pub fn study_bench() -> Result<StudyBench, StudyFault> {
             "loads": {{ "oil": {{ "what": "stream", "on": {{ "side": "left" }}, "amount": [{SPEED}, 0, 0] }} }} }}"#
     ))?;
     let transform = (0..16).map(|i| if i % 5 == 0 { 1.0 } else { 0.0 }).collect();
-    let part = StudyPlacedPart { mesh: tube(), transform, name: Some("/Model/Tube".into()), material: Some("pla".into()) };
+    let part = StudyPlacedPart { mesh: tube(), transform, name: Some("/Model/Tube".into()), material: Some("pla".into()), circuits: vec![] };
     let width = f64::from(2.0 * INSIDE) / 1e3;
     Ok(StudyBench { study, parts: vec![part], known: SQUARE * oil.viscosity * SPEED * f64::from(LONG) / 1e3 / (width * width) })
 }

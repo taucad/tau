@@ -38,12 +38,12 @@ impl Reader<'_> {
         found: &mut BTreeSet<Path>,
     ) {
         let (Some(first), Some(second)) = (first, second) else {
-            self.leave_out(joint.path(), "a soft part is held by a body, and this joint names only one of the two");
+            self.leave_out(joint.path(), Unread::SoftNeedsTwo);
             return;
         };
         let (soft, body) = if self.softs.contains_key(&second) { (second, first) } else { (first, second) };
         if self.softs.contains_key(&body) || kind != WrittenKind::Holds {
-            self.leave_out(joint.path(), format!("a soft part can only be held by a body, with a {}", names::HOLDS));
+            self.leave_out(joint.path(), Unread::SoftHeldBy);
             return;
         }
         if !body.ancestors().any(|path| found.contains(&path)) {
@@ -81,19 +81,19 @@ impl Reader<'_> {
         parts: &[TrialPart],
         pieces: Vec<usize>,
         solids: &Solids,
-    ) -> Result<Result<Soft, String>, EngineError> {
+    ) -> Result<Result<Soft, Unread>, EngineError> {
         let part = &parts[pieces[0]];
         let material = self.material(&self.stage.prim(Path::new(&part.name).map_err(failed)?).map_err(failed)?)?;
         if material.young.is_none() {
-            return Ok(Err(format!("nothing says how stiff it is: give its material {}", names::YOUNG)));
+            return Ok(Err(Unread::NoStiffness));
         }
         let Some(joined) = joined(parts, &pieces) else {
-            return Ok(Err("its pieces cannot be joined into one".to_owned()));
+            return Ok(Err(Unread::Unjoined));
         };
         let Some((shape, solid)) = Surfaces::default().shape(joined.as_ref().unwrap_or(part), &Pose::HERE, material.clone()) else {
-            return Ok(Err("it is too thin to weigh anything or to be touched".to_owned()));
+            return Ok(Err(Unread::TooThin));
         };
-        let Form::Mesh(surface) = &shape.form else { return Ok(Err("it has no shape".to_owned())) };
+        let Form::Mesh(surface) = &shape.form else { return Ok(Err(Unread::NoShape)) };
         let points: Vec<Vector> = surface.points.iter().map(|point| times(*point, 1.0 / MILLIMETRE)).collect();
         let shape = solids::Shape { points, triangles: surface.triangles.clone() };
         // The size of the part is in the points already.
@@ -116,12 +116,12 @@ impl Reader<'_> {
                     Ok(sheet) => {
                         let found = sheet.thickness * MILLIMETRE;
                         if stated.is_some_and(|stated| (stated / found - 1.0).abs() > 0.2) {
-                            self.warn(owner.path(), format!("it says that it is not {:.2} mm thick, which its shape is", sheet.thickness));
+                            self.warn(owner.path(), Unread::OtherThickness(sheet.thickness));
                         }
                         let thickness = stated.unwrap_or(found);
                         (metres(&sheet.points), SoftForm::Sheet { triangles: sheet.triangles.clone(), thickness })
                     }
-                    Err(problem) => return Ok(Err(problem.to_string())),
+                    Err(problem) => return Ok(Err(Unread::Uncut(problem))),
                 }
             }
             "wire" => {
@@ -131,7 +131,7 @@ impl Reader<'_> {
                         let radius = stated.map_or(wire.radius * MILLIMETRE, |thickness| thickness / 2.0);
                         (metres(&wire.points), SoftForm::Wire { radius })
                     }
-                    Err(problem) => return Ok(Err(problem.to_string())),
+                    Err(problem) => return Ok(Err(Unread::Uncut(problem))),
                 }
             }
             "solid" => {
@@ -145,10 +145,10 @@ impl Reader<'_> {
                         let cells = (!takes_dents).then(|| cells(size.map(|long| (long * 1e3).round() as u32)));
                         (metres(&solid.points), SoftForm::Solid { tetrahedra: solid.tetrahedra.clone(), cells })
                     }
-                    Err(problem) => return Ok(Err(problem.to_string())),
+                    Err(problem) => return Ok(Err(Unread::Uncut(problem))),
                 }
             }
-            other => return Ok(Err(format!("“{other}” is no form of a soft part; it is a solid, a sheet or a wire"))),
+            other => return Ok(Err(Unread::NoForm(other.to_string()))),
         };
         let mut soft = Soft {
             name: owner.path().to_string(),
@@ -169,7 +169,7 @@ impl Reader<'_> {
             let points = self.touched(&soft, body);
             if points.is_empty() {
                 let name = self.world.bodies[body].name.clone();
-                self.warn(&soft.name, format!("nothing of it is in {name} or touches it, so that does not hold it"));
+                self.warn(&soft.name, Unread::HoldsNothing(name.to_string()));
             } else {
                 soft.held.push(Held { body, points });
             }

@@ -252,12 +252,13 @@ fn at_bit(ways: &Ways, part: &Part, problem: &Problem, answer: &Answer, bits: &[
 
     // One way that balances what pulls at the inside; the others come on top of it.
     let mut whole = [0.0; ALL];
-    let body = part.body.at(bit.at);
+    let inner = part.body_near(bit.at, scale);
+    let body = inner.at(bit.at);
     let mut right = [0.0; BALANCE];
     for axis in 0..3 {
         right[axis * 4] = -body[axis];
         for x in 0..3 {
-            right[axis * 4 + 1 + x] = -part.body.grows[axis][x] * scale;
+            right[axis * 4 + 1 + x] = -inner.grows[axis][x] * scale;
         }
     }
     if let Some((push, shares, _)) = &warm {

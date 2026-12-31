@@ -285,9 +285,11 @@ enum Demo {
         print("pictures: shown \(show.slides.place + 1) of \(show.slides.count)") // lint: allow read by CI
         guard view != "pictures-shown" else { return }
         guard view != "pictures-alone" else { return show.tap() }
-        // As with a finger.
+        // As with a finger. A Mac with much to do may take long to read the picture, and nobody can draw on it before.
+        for _ in 0..<40 where !show.isThere { try await Task.sleep(for: .milliseconds(500)) }
         show.pencil()
         show.drawRing()
+        for _ in 0..<40 where !show.isMarked { try await Task.sleep(for: .milliseconds(500)) }
         guard view == "pictures-marked" else { return }
         try await Task.sleep(for: .seconds(1))
         show.dismiss(animated: true)

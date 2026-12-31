@@ -171,6 +171,55 @@ theorem sine_course (middle height hertz t : ℝ) (hz : hertz ≠ 0) :
     field_simp
   · exact ((inner.sin.const_mul height).const_add middle).congr_deriv (by ring)
 
+/-- **What shakes a part for ever.** It speeds up by a sine with the peak `peak`, `hertz` times a second. Its speed and its place
+are what that adds up to, so that it goes to and fro about one place. -/
+theorem shaken_course (peak hertz t : ℝ) (hz : hertz ≠ 0) :
+    HasDerivAt (fun t => -(peak / (2 * Real.pi * hertz) ^ 2) * Real.sin (2 * Real.pi * hertz * t))
+        (-(peak / (2 * Real.pi * hertz)) * Real.cos (2 * Real.pi * hertz * t)) t ∧
+      HasDerivAt (fun t => -(peak / (2 * Real.pi * hertz)) * Real.cos (2 * Real.pi * hertz * t))
+        (peak * Real.sin (2 * Real.pi * hertz * t)) t := by
+  have inner : HasDerivAt (fun t : ℝ => 2 * Real.pi * hertz * t) (2 * Real.pi * hertz) t := by
+    simpa using (hasDerivAt_id t).const_mul (2 * Real.pi * hertz)
+  have pi := Real.pi_ne_zero
+  constructor
+  · exact (inner.sin.const_mul _).congr_deriv (by field_simp)
+  · exact (inner.cos.const_mul _).congr_deriv (by field_simp)
+
+/-- **A knock.** For `long` seconds what holds the part speeds up by half a sine with the peak `peak`. It starts at rest, and at the
+end nothing speeds it up any more and it goes at `2 * peak * long / π`. -/
+theorem knock_course (peak long : ℝ) (hl : long ≠ 0) :
+    let place := fun t => peak * long / Real.pi * (t - long / Real.pi * Real.sin (Real.pi / long * t))
+    let speed := fun t => peak * long / Real.pi * (1 - Real.cos (Real.pi / long * t))
+    let more := fun t => peak * Real.sin (Real.pi / long * t)
+    (∀ t, HasDerivAt place (speed t) t ∧ HasDerivAt speed (more t) t) ∧
+      place 0 = 0 ∧ speed 0 = 0 ∧ more 0 = 0 ∧ more long = 0 ∧ speed long = 2 * peak * long / Real.pi := by
+  have pi := Real.pi_ne_zero
+  have whole : Real.pi / long * long = Real.pi := by field_simp
+  refine ⟨fun t => ?_, by simp, by simp, by simp, by simp [whole], ?_⟩
+  · have inner : HasDerivAt (fun t : ℝ => Real.pi / long * t) (Real.pi / long) t := by
+      simpa using (hasDerivAt_id t).const_mul (Real.pi / long)
+    constructor
+    · exact (((hasDerivAt_id t).sub (inner.sin.const_mul (long / Real.pi))).const_mul _).congr_deriv (by field_simp)
+    · exact ((inner.cos.const_sub 1).const_mul _).congr_deriv (by field_simp)
+  · simp only [whole, Real.cos_pi]; ring
+
+/-- **A fall that is stopped.** What lands at `speed` is at rest `long` seconds later, when half a sine slows it down whose
+peak is `π * speed / (2 * long)`. That is the peak that `stops_with` in `core/src/study/rules.rs` gives. -/
+theorem stopped_course (speed long : ℝ) (hl : long ≠ 0) :
+    let place := fun t => speed / 2 * (t + long / Real.pi * Real.sin (Real.pi / long * t))
+    let goes := fun t => speed / 2 * (1 + Real.cos (Real.pi / long * t))
+    let more := fun t => -(Real.pi * speed / (2 * long)) * Real.sin (Real.pi / long * t)
+    (∀ t, HasDerivAt place (goes t) t ∧ HasDerivAt goes (more t) t) ∧
+      place 0 = 0 ∧ goes 0 = speed ∧ more 0 = 0 ∧ more long = 0 ∧ goes long = 0 := by
+  have pi := Real.pi_ne_zero
+  have whole : Real.pi / long * long = Real.pi := by field_simp
+  refine ⟨fun t => ?_, by simp, by simp; ring, by simp, by simp [whole], by simp [whole]⟩
+  have inner : HasDerivAt (fun t : ℝ => Real.pi / long * t) (Real.pi / long) t := by
+    simpa using (hasDerivAt_id t).const_mul (Real.pi / long)
+  constructor
+  · exact (((hasDerivAt_id t).add (inner.sin.const_mul (long / Real.pi))).const_mul _).congr_deriv (by field_simp)
+  · exact ((inner.cos.const_add 1).const_mul _).congr_deriv (by field_simp)
+
 open scoped MatrixOrder in
 /-- **Every table of stiffnesses that takes work is a sum of mixes.** Whatever the material, there are as many mixes of
 its ways as it has ways, each a spring by itself, that answer together as the table does. -/
@@ -241,6 +290,9 @@ theorem a_stretch : ∃ (parts : List (Part ℝ ℕ)) (o : ℝ → Outside ℝ) 
 #print axioms Phys.fourth_rises
 #print axioms Phys.round_a_post
 #print axioms Phys.sine_course
+#print axioms Phys.shaken_course
+#print axioms Phys.knock_course
+#print axioms Phys.stopped_course
 #print axioms Phys.table_is_mixes
 #print axioms Phys.a_stretch
 end Phys

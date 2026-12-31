@@ -203,3 +203,53 @@ pub fn grows_by(layers: u32, most: u32) -> u32 {
 pub fn still_to_come(thick: f64, real: f64) -> f64 {
     if thick > real { (thick - real) / thick } else { 0.0 }
 }
+
+/// The search for the least share of material that holds, in thousandths: which to try next when `fails` is too little and
+/// `holds` is enough. `guess` is what the last answer makes likely. It ends when `holds` is as near to
+/// its limits as was asked, or when the two are no further apart than one part in `fine` of it.
+pub fn next_share(fails: u32, holds: u32, guess: u32, fine: u32, is_close: bool) -> Option<u32> {
+    let near = (holds / fine.max(1)).max(1);
+    if is_close || holds <= fails.saturating_add(near) {
+        return None;
+    }
+    // A guess at an end would tell nothing new, and one near it little.
+    let step = ((holds - fails) / 16).max(1);
+    Some(guess.clamp(fails + step, holds - step))
+}
+
+/// Moments that are looked at of one swing to and fro. Between two of them no swing is more than 0.1% higher.
+pub const TURNS: usize = 72;
+/// Moments that a knock is followed for, at most.
+pub const MOMENTS: usize = 20_000;
+
+/// How far apart the moments of a knock are, in seconds, and how many of them. They are close enough for the fastest tone and
+/// for the knock itself, and go on until the slowest tone has swung twice after it.
+pub fn follows(seconds: f64, lowest: f64, highest: f64) -> (f64, usize) {
+    let until = seconds + 2.0 / lowest;
+    let step = (seconds / 100.0).min(1.0 / highest / 24.0).max(until / (MOMENTS - 1) as f64);
+    (step, ((until / step).ceil() as usize + 1).clamp(2, MOMENTS))
+}
+
+/// The push at the peak of half a wave that takes this speed away in this time.
+pub fn stops_with(speed: f64, seconds: f64) -> f64 {
+    speed * std::f64::consts::PI / (2.0 * seconds)
+}
+
+/// By what share an answer may be off because of the tones that were not looked for. They have `missing` of the mass, and
+/// were taken to follow at once, as if they swung endlessly fast. `ratio` is how fast it is shaken beside the last tone that
+/// was looked for: the next one is no lower, so it does no more than that one would. `None` when it is shaken faster than
+/// about that.
+pub fn left_out(missing: f64, ratio: f64) -> Option<f64> {
+    (ratio < 0.9).then(|| missing * (ratio * ratio / (1.0 - ratio * ratio)))
+}
+
+/// The same for one knock. Under half a wave nothing goes further than 1.77 times as far as it would if it followed at once.
+pub fn left_out_of_a_knock(missing: f64) -> Option<f64> {
+    (missing <= 1.0).then_some(0.77 * missing)
+}
+
+/// The damping of a part that is fixed to something, as a share of that at which it would not swing, when nobody says. What
+/// holds it takes some of the swing too, so it is never less than 1%, which few metals reach by themselves.
+pub fn usual_damping(of_material: f64) -> f64 {
+    of_material.max(0.01)
+}

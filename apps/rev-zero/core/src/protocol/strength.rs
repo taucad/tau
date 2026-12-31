@@ -7,6 +7,16 @@ use super::StudyMet;
 /// is a power of two, so that nothing has to be divided.
 pub const STRENGTH_ALL: u32 = 1 << 20;
 
+/// How many cubes thick a part is that is held on two sides, when `most` of the size that there is room for fit into it.
+/// An even number, so that a grid of cubes twice as wide shows it as thick, or one. `None` when not even one fits.
+pub fn cubes_across(most: u32) -> Option<u32> {
+    match most {
+        0 => None,
+        1 => Some(1),
+        _ => Some(most - most % 2),
+    }
+}
+
 /// How the hardest place of a part compares with what its material takes. No case says that a part is safe.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(not(kani), derive(uniffi::Enum))]

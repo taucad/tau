@@ -9,6 +9,7 @@ use crate::run::{Example, Outcome, Report, Run, Vector, length, less};
 
 pub const EXAMPLES: &[Example] = &[
     Example { id: "D1", folder: "sagging-shelf", entry: "sagging-shelf.usda", fails: None, measure: sags },
+    Example { id: "D9", folder: "two-ways", entry: "two-ways.usda", fails: None, measure: agrees },
     Example { id: "D2", folder: "phone-case", entry: "phone-case.usda", fails: None, measure: clips },
     Example { id: "D3", folder: "pressed-sponge", entry: "pressed-sponge.usda", fails: None, measure: squeezes },
     Example { id: "D4", folder: "table-cloth", entry: "table-cloth.usda", fails: None, measure: drapes },
@@ -58,6 +59,24 @@ fn sags(example: &Example, report: &mut Report) -> Outcome {
     let own = run.world.softs[0].material.density * wide * thick * GRAVITY;
     let expected = load * at * at * (3.0 * long - at) / (6.0 * bends) + own * long.powi(4) / (8.0 * bends);
     report.within("sag of the front edge, mm", sag * 1e3, AS_WIDE_AS_IT_IS * expected * 1e3, 0.05);
+    Ok(())
+}
+
+/// The same shelf by two solvers: MuJoCo bends it over time, and the study solves it at rest on a grid.
+fn agrees(example: &Example, report: &mut Report) -> Outcome {
+    sags(example, report)?;
+    let mut run = example.run()?;
+    let (board, weight) = (run.soft("Board")?, run.body("Weight")?);
+    let (study, outcome) = example.study("at-rest")?;
+    let load = study.loads.iter().find(|load| load.name == "weight").and_then(|load| load.amount.get(2)).ok_or("the study has no weight")?;
+    report.within("weight in the study, N", -load, run.mass(weight) * GRAVITY, 0.02);
+    let start = run.points(board).to_vec();
+    run.go(1.5)?;
+    // The study says how far the point goes that goes furthest.
+    let far = |(point, before): (&Vector, &Vector)| (0..3).map(|axis| (point[axis] - before[axis]).powi(2)).sum::<f64>().sqrt();
+    let furthest = run.points(board).iter().zip(&start).map(far).fold(0.0, f64::max);
+    let bend = outcome.findings.iter().find(|finding| finding.name == "bend").ok_or("the study says nothing of bending")?;
+    report.within("how far it bends in MuJoCo and in the study, mm", furthest * 1e3, bend.value, 0.05);
     Ok(())
 }
 
@@ -226,6 +245,8 @@ fn drapes(example: &Example, report: &mut Report) -> Outcome {
         side < table - 0.001 && under > 0.002 && under < 0.021
     });
     report.near("points of the cloth that are in the table top", inside.len() as f64, 0.0, 0.0);
+    run.moves(&[], &["Table"], report)?;
+    run.tug("Cloth", [-1.0, -1.0, 0.0], 0.2, report)?;
     Ok(())
 }
 

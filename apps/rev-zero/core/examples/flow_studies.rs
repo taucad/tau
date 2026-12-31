@@ -77,7 +77,7 @@ fn block(low: [f64; 3], high: [f64; 3]) -> PartMesh {
 
 fn placed(name: &str, mesh: PartMesh) -> Vec<StudyPlacedPart> {
     let transform = (0..16).map(|i| if i % 5 == 0 { 1.0 } else { 0.0 }).collect();
-    vec![StudyPlacedPart { mesh, transform, name: Some(format!("/Model/{name}")), material: Some("pla".into()) }]
+    vec![StudyPlacedPart { mesh, transform, name: Some(format!("/Model/{name}")), material: Some("pla".into()), circuits: vec![] }]
 }
 
 #[derive(Default)]

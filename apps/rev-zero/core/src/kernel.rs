@@ -290,6 +290,8 @@ pub(crate) struct Plan {
     /// Parts that could not be planned and are missing from the model.
     pub errors: Vec<String>,
     pub echoes: Vec<String>,
+    /// The circuits of its boards, as Circuit JSON: which components there are and what is wired to what.
+    pub circuits: Vec<String>,
 }
 
 /// One placed part. A kernel keeps the place out of the recipe wherever it can: all copies of a shape then have one key, and

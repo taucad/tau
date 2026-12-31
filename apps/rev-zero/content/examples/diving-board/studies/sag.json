@@ -1,0 +1,24 @@
+{
+  "study": 1,
+  "name": "The block at rest",
+  "of": "Board",
+  "kind": "strength",
+  "held": [
+    {
+      "how": "fixed",
+      "on": "Stand"
+    }
+  ],
+  "loads": {
+    "block": {
+      "what": "push",
+      "on": "Block",
+      "amount": [0, 0, -9.81]
+    }
+  },
+  "expect": {
+    "safety": {
+      "above": 2
+    }
+  }
+}

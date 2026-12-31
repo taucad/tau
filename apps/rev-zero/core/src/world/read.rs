@@ -29,7 +29,7 @@ use super::mass::Mass;
 use super::pose::{Pose, Vector, add, bounds, cross, dot, length, less, times, unit};
 use super::{
     FAR,
-    Body, Breaks, Drive, Form, Hold, Joint, Kind, MILLIMETRE, MaterialValues, Motion, Pair, STEP, Shape, Soft, SoftForm, Surface, Tie, TrialPart, World,
+    Body, Breaks, Drive, Form, Hold, Joint, Kind, MILLIMETRE, MaterialValues, Motion, Pair, STEP, Shape, Soft, SoftForm, Surface, Tie, Told, TrialPart, Unread, World,
     names,
 };
 use crate::engine::EngineError;
@@ -144,12 +144,12 @@ struct Reader<'a> {
     /// The soft parts that the file names, with what holds each.
     softs: BTreeMap<Path, Vec<Path>>,
     step_is_stated: bool,
-    warnings: Vec<String>,
+    warnings: Vec<Told>,
     world: World,
 }
 
 /// The world of a stage with its joints posed. `to_ours` takes the stage's space to millimetres with Z up.
-pub(crate) fn read(stage: &Stage, to_ours: &Matrix, parts: &[TrialPart]) -> Result<(World, Vec<String>), EngineError> {
+pub(crate) fn read(stage: &Stage, to_ours: &Matrix, parts: &[TrialPart]) -> Result<(World, Vec<Told>), EngineError> {
     let top = stage.prim("/").map_err(failed)?;
     let every = PrimPredicate::DEFAULT.with_instance_proxies(true);
     let prims = top.filtered_descendants(every).map_err(failed)?.collect::<Result<Vec<_>, _>>().map_err(failed)?;
@@ -260,12 +260,12 @@ fn center(world: &mut World) {
 }
 
 impl Reader<'_> {
-    fn warn(&mut self, prim: impl Display, problem: impl Display) {
-        self.warnings.push(format!("{prim}: {problem}"));
+    fn warn(&mut self, prim: impl Display, what: Unread) {
+        self.warnings.push(Told::new(prim, what));
     }
 
     /// Says why a prim is not taken at all.
-    fn leave_out(&mut self, prim: &Path, why: impl Display) {
+    fn leave_out(&mut self, prim: &Path, why: Unread) {
         self.file.leave(prim);
         self.warn(prim, why);
     }
@@ -351,7 +351,7 @@ impl Reader<'_> {
             if is_whole {
                 whole.push((prim, kind, [first, second]));
             } else {
-                self.leave_out(prim.path(), "it names a part that is not there");
+                self.leave_out(prim.path(), Unread::NoSuchPart);
             }
         }
         let starts = self.starts(&found)?;
@@ -407,7 +407,7 @@ impl Reader<'_> {
                 unit(less(place.apply(v), origin))
             };
             let (Some(axis), Some(across)) = (way(along(own)), way(along((own + 1) % 3))) else {
-                self.warn(prim.path(), "it is on a part that is flattened to nothing");
+                self.warn(prim.path(), Unread::Flattened);
                 return Ok(None);
             };
             let at_metres = times(place.apply(at.unwrap_or([0.0; 3])), MILLIMETRE);
@@ -423,12 +423,12 @@ impl Reader<'_> {
             None => bodies[1].as_ref().and_then(Path::parent).and_then(|path| self.owner(&path)).filter(|body| Some(*body) != to),
         };
         if from == to {
-            self.warn(prim.path(), "both its sides are on the same part");
+            self.warn(prim.path(), Unread::SameSides);
             return Ok(None);
         }
         let apart = length(less(sides[0].at, sides[1].at));
         if kind == WrittenKind::Ball && sides[0].has_place && sides[1].has_place && apart > TOGETHER {
-            self.warn(prim.path(), format!("its two sides are {:.2} mm apart", apart / MILLIMETRE));
+            self.warn(prim.path(), Unread::Apart(apart / MILLIMETRE));
         }
         let Units { metre, kilogram } = self.units;
         let (force, torque) = (kilogram * metre, kilogram * metre * metre);
@@ -449,7 +449,7 @@ impl Reader<'_> {
                 if let [Some(one), Some(other)] = cones
                     && one != other
                 {
-                    self.warn(prim.path(), "it leans as far to every side, by the smaller of its two angles");
+                    self.warn(prim.path(), Unread::RoundCone);
                 }
                 cones.into_iter().flatten().reduce(f64::min).map(|cone| [0.0, cone.min(180.0).to_radians()])
             }
@@ -469,7 +469,7 @@ impl Reader<'_> {
             torque: breaks[1].map_or(f64::INFINITY, |most| most * torque),
         });
         if applies(&prim, names::JOINT_EQUALITY)? {
-            self.warn(prim.path(), format!("{} is not read; use {}", names::JOINT_EQUALITY, names::FOLLOWS));
+            self.warn(prim.path(), Unread::Equality);
         }
         let follows = if moves { self.file.targets(&prim, names::FOLLOWS)?.into_iter().next() } else { None };
         Ok(Some(Written { prim, kind, from, to, sides, ours, limits, drive, friction, breaks, follows, ways: if single.is_some() { Vec::new() } else { ways } }))
@@ -482,7 +482,7 @@ impl Reader<'_> {
             return Ok(None);
         }
         if matches!(self.file.value(prim, names.kind)?, Some(Value::Token(kind)) if kind == "acceleration") {
-            self.warn(prim.path(), "its drive is taken as a force, not as an acceleration");
+            self.warn(prim.path(), Unread::AsForce);
         }
         Ok(Some(Drive {
             stiffness,
@@ -517,7 +517,7 @@ impl Reader<'_> {
 
         let (united, unclear) = united(parts);
         for name in unclear {
-            self.warn(name, "its pieces may overlap and are too detailed to unite, so it may be taken as heavier than it is");
+            self.warn(name, Unread::MayOverlap);
         }
         let mut surfaces = Surfaces::default();
         let mut loose = None;
@@ -563,7 +563,7 @@ impl Reader<'_> {
             let density = material.density;
             let place = self.world.bodies[body].place;
             let Some((shape, solid)) = surfaces.shape(part, &place, material) else {
-                self.warn(&part.name, "it is too thin to weigh anything or to be touched");
+                self.warn(&part.name, Unread::TooThin);
                 continue;
             };
             // Where two pieces of a part overlap there is material once, so the first weighs what all of them do.
@@ -596,7 +596,7 @@ impl Reader<'_> {
                 body.mass = body.mass.with(&own);
             }
             if matches!(form, Form::Plane) && self.world.bodies[body].kind != Kind::Fixed {
-                self.leave_out(prim.path(), "a plane without an end cannot move, so it is left out");
+                self.leave_out(prim.path(), Unread::EndlessPlane);
                 continue;
             }
             let name = prim.path().to_string();
@@ -655,7 +655,7 @@ impl Reader<'_> {
                 (shape.form, shape.place)
             }
             "Cone" => {
-                self.leave_out(prim.path(), "a cone cannot be touched yet; use a mesh");
+                self.leave_out(prim.path(), Unread::Cone);
                 return Ok(None);
             }
             _ => return Ok(None),
@@ -701,7 +701,7 @@ impl Reader<'_> {
             }
             if mass.kilograms <= 0.0 {
                 if self.world.bodies[index].kind == Kind::Free {
-                    self.warn(&path, "nothing says what it weighs: give it a part or physics:mass");
+                    self.warn(&path, Unread::Weightless);
                 }
                 mass = Mass::ball(ALMOST_NOTHING);
             }
@@ -791,7 +791,7 @@ impl Reader<'_> {
             let joint = &written[link.joint];
             let side = joint.sides[joint.ours];
             if matches!(joint.kind, WrittenKind::Slides | WrittenKind::Ways) && joint.breaks.is_some() {
-                self.warnings.push(format!("{}: only a joint that turns, meets or holds can break", joint.prim.path()));
+                self.warnings.push(Told::new(joint.prim.path(), Unread::OthersBreak));
             }
             if joint.kind == WrittenKind::Ways {
                 self.world.joints.extend(joint.chain(link.from.checked_sub(1), body, link.is_reversed, self.world.joints.len()));
@@ -827,12 +827,12 @@ impl Reader<'_> {
             let Some(leader) = &joint.follows else { continue };
             let path = joint.prim.path();
             let (Some(own), Some(leader)) = (self.joints.get(path).copied(), self.joints.get(leader).copied()) else {
-                self.warn(path, "it cannot follow a joint that is not there or closes a loop");
+                self.warn(path, Unread::FollowsNothing);
                 continue;
             };
             if self.file.flag(&joint.prim, names::BY_LOOP, false)? {
                 if !self.is_kept(own) {
-                    self.warn(path, "it says that a loop moves it, but no joint closes one, so nothing holds it");
+                    self.warn(path, Unread::NoLoop);
                 }
                 continue;
             }
@@ -919,16 +919,16 @@ impl Reader<'_> {
                 Hold::Reach { bodies, points, least, most: (most < FAR).then_some(most) }
             }
             WrittenKind::Slides | WrittenKind::Ways => {
-                self.leave_out(path, "a loop cannot be closed by a joint that slides or moves in several ways, so it is left out");
+                self.leave_out(path, Unread::LoopBy);
                 return;
             }
         };
         let loses = joint.kind != WrittenKind::Distance && (joint.limits.is_some() || joint.drive.is_some() || joint.friction > 0.0);
         if loses {
-            self.warn(path, "it closes a loop or can break, so its limits, drive and friction do nothing");
+            self.warn(path, Unread::LoopIsBare);
         }
         if joint.kind == WrittenKind::Distance && joint.breaks.is_some() {
-            self.warn(path, "a joint that only keeps a distance cannot break");
+            self.warn(path, Unread::DistanceBreaks);
         }
         let breaks = joint.breaks.filter(|_| joint.kind != WrittenKind::Distance);
         self.world.ties.push(Tie { name: path.to_string(), hold, breaks });

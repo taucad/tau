@@ -541,14 +541,29 @@ def Physics.ways : Physics → Nat
   | .Flux => 1
 
 inductive StudyKind
-  | Strength | Buckling | Tones | Sound | Heat | Flow | Seepage | Charge | Current | Magnetism | Lightest | Printing
-  | Balance | Equation
+  | Strength | Buckling | Tones | Sound | Shaking | Knock | Heat | Flow | Seepage | Charge | Current | Magnetism | Lightest | Printing
+  | Balance | Equation | Circuit
 
 inductive StudyHold
-  | Fixed | Slides | Temperature | Film | Voltage | Open | Value | Radiates | Floats | Sticks | Starts
+  | Fixed | Slides | Temperature | Film | Voltage | Open | Value | Radiates | Floats | Sticks | Starts | Weighs | Fades
 
 inductive StudyCause
-  | Push | Pressure | Twist | Gravity | Spin | Warmth | Amperes | Stream | Magnet | Source
+  | Push | Pressure | Twist | Gravity | Spin | Warmth | Amperes | Stream | Magnet | Source | Shake | Knock | Fall | Sweep | Pulses | Alternates
+
+/-- How what holds a part goes along one way: to and fro for ever, once with half a sine from rest, or from the speed that it has to
+rest with half a sine. `long` is how many seconds the half sine takes. -/
+inductive Ground (K : Type)
+  | ToAndFro (peak hertz : K)
+  | Knocked (peak long : K)
+  | Stopped (speed long : K)
+
+/-- A motion from outside: the sum of the course is the place, its value the speed and its slope how that speeds up. -/
+def follows (c : Course K) : Shape K Prim := sets1 (.clock c.sum) (.clock c.value) (.clock c.slope)
+
+/-- The voltage of a pin that is switched, or that swings: `volts` at its most, `hertz` times a second, and on for the share `share` of the
+time. It takes a thousandth of its turn to go up, and as long to go down. -/
+def pulses (volts hertz share : K) : Wave K := .Pulse 0 volts 0 (share / hertz) (1 / 1000 / hertz) (1 / hertz)
+def alternates (volts hertz : K) : Wave K := .Sine 0 volts hertz
 
 /-- What a kind of study asks, and of how many values at a point. A study and a trial are one model with different
 questions. `lasts` says whether the study states for how long: heat without it asks where the model settles. -/
@@ -557,6 +572,8 @@ def StudyKind.asks (lasts : Bool) : StudyKind → Asked × Nat
   | .Buckling => (.ways, 3)
   | .Tones => (.ways, 3)
   | .Sound => (.ways, 1)
+  | .Shaking => (.overTime, 3)
+  | .Knock => (.overTime, 3)
   | .Heat => (if lasts then .overTime else .steady, 1)
   | .Flow => (.steady, 3)
   | .Seepage => (.steady, 1)
@@ -567,25 +584,29 @@ def StudyKind.asks (lasts : Bool) : StudyKind → Asked × Nat
   | .Printing => (.overTime, 3)
   | .Balance => (.steady, 3)
   | .Equation => (.steady, 1)
+  | .Circuit => (if lasts then .overTime else .steady, 1)
 
 /-- What the coordinates of a kind of study count. The grid of a flow stays where it is and the matter moves through it, so
-a flow that is settled still goes on. A circuit is the other one that adds up (`Is.parts`). -/
+a flow that is settled still goes on. A point of a circuit adds up its voltage (`Is.parts`). -/
 def StudyKind.counts : StudyKind → Counts
   | .Flow => .passed
+  | .Circuit => .passed
   | _ => .now
 
 /-- How a word of a study meets the core: a shape of law on each of some ways, a shape that is there only
-until a print is so high, or a part of the question. -/
+until a print is so high, one shape for each number of which the worst counts, or a part of the question. -/
 inductive Meets (K : Type)
   | shape (sh : Shape K Prim) (ways : Nat)
   | until (height : K) (sh : Shape K Prim) (ways : Nat)
+  | worst (sh : K → Shape K Prim) (ways : Nat)
   | begins
 
 /-- What holds a place. `value` is the number given, and `toward` is the value of the surroundings. For a place that
 radiates, `fourth` is the curve of the fourth power and `kept` is the energy whose slope at `x` is
 `fourth x - fourth toward`; the reader of the file gives both, and continues the fourth power below nothing so that it
 keeps rising. For a cell that floats, `value` is the weight of the water in its place, `toward` how high the water stands,
-`high` how high the cell is and `per` one over `value / high`. -/
+`high` how high the cell is and `per` one over `value / high`. For something heavy, `value` is its mass in kilograms. What fades is
+the coordinate of one tone: `value` is the share, and `high` the damping at which that tone would just not swing (`fades_swings`). -/
 noncomputable def StudyHold.meets (value toward high per : K) (fourth kept : K → K) : StudyHold → Meets K
   | .Fixed => .shape (sets1 (.steady 0) (.steady 0) (.steady 0)) 3
   | .Slides => .shape (sets1 (.steady 0) (.steady 0) (.steady 0)) 1
@@ -599,10 +620,16 @@ noncomputable def StudyHold.meets (value toward high per : K) (fourth kept : K �
   | .Floats => .shape (oneShape (One.afloat value high per toward)) 1
   | .Sticks => .until value (sets1 (.steady 0) (.steady 0) (.steady 0)) 3
   | .Starts => .begins
+  | .Weighs => .shape (.carries value) 3
+  | .Fades => .shape (oneShape (One.linear 0 0 (value * high))) 1
 
 /-- What acts on a place. `amount` is the number given, and `far` measures how far a point is from the axis of a
-spin. A magnet acts on the slopes of the level, by so much as it is magnetised along each way. A stream sets how fast the matter at a place moves: the coordinate there is how far it has moved. -/
-def StudyCause.meets (amount : K) (far : M K) : StudyCause → Meets K
+spin. A magnet acts on the slopes of the level, by so much as it is magnetised along each way. A stream sets how fast the matter at a place moves: the coordinate there is how far it has moved.
+What shakes a part moves what holds it, along each of the three ways. `ground` gives the course of that, and `times` is how many times a
+second it goes to and fro, or how many seconds a knock takes. The `amount` is how much it speeds up at the peak, and for a fall the
+speed at which it lands (`fall_speed`), both along the way. A pin that is switched is on for the share `share` of the time, and
+`wave` gives the course of its voltage. -/
+def StudyCause.meets (amount times share : K) (far : M K) (ground : Ground K → Course K) (wave : Wave K → Course K) : StudyCause → Meets K
   | .Push => .shape (gives1 (.steady amount)) 3
   | .Pressure => .shape (gives1 (.steady amount)) 1
   | .Twist => .shape (gives1 (.steady amount)) 1
@@ -613,6 +640,29 @@ def StudyCause.meets (amount : K) (far : M K) : StudyCause → Meets K
   | .Stream => .shape (sets1 (.clock (fun t => amount * t)) (.steady amount) (.steady 0)) 1
   | .Magnet => .shape (gives1 (.steady amount)) 3
   | .Source => .shape (gives1 (.steady amount)) 1
+  | .Shake => .shape (follows (ground (.ToAndFro amount times))) 3
+  | .Knock => .shape (follows (ground (.Knocked amount times))) 3
+  | .Fall => .shape (follows (ground (.Stopped amount times))) 3
+  | .Sweep => .worst (fun hertz => follows (ground (.ToAndFro amount hertz))) 3
+  | .Pulses => .shape (follows (wave (pulses amount times share))) 1
+  | .Alternates => .shape (follows (wave (alternates amount times))) 1
+
+/-- What is done to a pin of a circuit is an element of the circuit between the pin and the ground. A voltage that is held is a
+steady wave here, because the coordinate of a pin adds its voltage up. -/
+def StudyHold.pinned (value : K) : StudyHold → Option (Is K)
+  | .Voltage => some (.Volts (.Steady value))
+  | _ => none
+def StudyCause.pinned (amount times share : K) : StudyCause → Option (Is K)
+  | .Amperes => some (.Amps (.Steady amount))
+  | .Pulses => some (.Volts (pulses amount times share))
+  | .Alternates => some (.Volts (alternates amount times))
+  | _ => none
+
+/-- Where such an element lies: a source of current runs from the ground into the pin, and a voltage is that of the pin above the
+ground. -/
+def Is.fed (pin : Nat) : Is K → Nat × Nat
+  | .Amps _ => (0, pin)
+  | _ => (pin, 0)
 
 /-- The three lists of a problem on a grid: a value that is held, a load, and a film that pulls toward a value. -/
 def gridHeld (id field node way : Nat) (value : K) : P K :=

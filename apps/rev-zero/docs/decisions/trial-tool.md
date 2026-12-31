@@ -50,3 +50,9 @@ Parts that the trial can move are drawn by themselves for as long as it runs, an
 A part that is bent, such as a tendon, has a mesh of its own there for as long as the trial runs (`RoomTrial.Skin`). Its points are written anew in each picture, and after Stop it glides back like the rest (`RoomGlide`). `--demo room-tried-tendons` tries the elbow on the table.
 
 The simulator has a table of its own but no camera: `--demo room-tried` lets a phone fall onto its stand on it, and `room-tried-pulled` lifts it off with a finger. How it looks on a real table only a phone can show.
+
+## D664: The assistant is told how to write what moves by itself, and what it is told is tried
+
+`write_assembly` taught hinges and slides only, so nobody who asked for a spring, a motor, a cord or something soft got one that works. The guide of `try_model` in `content/pack.json` now has those words, with one example and the units, which are the usual mistake. It goes with that tool, so an agent that cannot try a model does not read it.
+
+A guide with a mistake in it makes the same mistake in many models. So the check of the physics examples takes the example out of the guide as it is, puts it between the parts that it speaks of (`core/examples/physics/guide`) and holds what the lever does against the sum by hand that the guide asks for (G1). The first run found that the guide named silicone as a soft material, though nobody knows how stiff it is.

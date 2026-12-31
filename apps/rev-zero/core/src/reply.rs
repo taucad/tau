@@ -172,6 +172,19 @@ fn input(written: &str) -> Option<String> {
     }
 }
 
+/// How an answer ended, from the reason that came with it. One that nobody knows is an end like any other.
+#[uniffi::export]
+pub fn answer_ending(reason: Option<String>) -> Ending {
+    let known = [Stopped::ToolUse, Stopped::MaxTokens, Stopped::Refusal];
+    ending_of(known.into_iter().find(|stopped| reason.as_deref() == Some(&self::reason(*stopped))).unwrap_or(Stopped::EndTurn))
+}
+
+/// What an answer does with its calls. `None` is a tool that nobody knows.
+#[uniffi::export]
+pub fn answer_does(calls: Vec<Option<ToolKind>>) -> TurnDoes {
+    calls_do(&calls)
+}
+
 fn reason(stopped: Stopped) -> String {
     match stopped {
         Stopped::EndTurn => "end_turn",

@@ -81,7 +81,7 @@ impl Bench {
             let limit = TestLimit { side: LimitSide::Above, value: f64::from(least) };
             let number = TestNumber { name: "wall".into(), value: f64::from(thick), unit: "mm".into(), least: None, most: None, limit: Some(limit) };
             let words = format!("The wall is {thick} mm, and has to be {least} mm.");
-            self.record.keep(&test.id, read, TestResult { met, words, numbers: vec![number], when: 1, took_milliseconds: 5 })?;
+            self.record.keep(&test.id, read, TestResult { met, words, numbers: vec![number], when: 1, took_milliseconds: 5, found: vec![], assumed: vec![] })?;
         }
         Ok(())
     }

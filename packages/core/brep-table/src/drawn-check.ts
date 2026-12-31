@@ -6,9 +6,10 @@
  * tests on the 32-bit words find what such a picture has in common:
  *
  * - `outside`: a line or an arc leaves its face's parameter box by more than rule V15 allows;
- * - `crossing`: two lines or arcs of a face cross more than {@link endDistance} from their ends;
+ * - `crossing`: two lines or arcs of a face cross more than {@link endDistance} from their ends, where they are drawn;
  * - `hole`: a point of an inner loop lies outside the outer loop, or inside another inner one: a point on every trim, for
- *   two holes that slide along a common line cross nowhere but at their ends;
+ *   two holes that slide along a common line cross nowhere but at their ends. On a closed face also two loops that cross a
+ *   whole turn apart;
  * - `overlap`: two faces of a part on one surface share an inside point, sampled 5 by 5 in the overlap of their boxes.
  *
  * The tests know outlines, not kernels: a sound shape that is not the kernel's passes, and so do solids that pass
@@ -62,7 +63,7 @@ export type DrawnFinding = Readonly<{
   /**
    * - `outside`: a trim leaves its face's parameter box.
    * - `crossing`: two trims of a face cross.
-   * - `hole`: a hole lies outside its face's outline, or in another hole.
+   * - `hole`: a hole lies outside its face's outline or in another hole, or crosses a loop a whole turn on.
    * - `overlap`: the face and `other` lie over each other on one surface.
    * - `limit`: the step writes too many faces and curves to test them in its time; `face` is the first of them.
    */
@@ -370,6 +371,8 @@ type PartCheck = Readonly<{
   known: Readonly<{ crossing: Set<number>; hole: Set<number> }>;
   /** By face: its lines and arcs, and its loops at each turn, in the order of the last step, so that the next sorts little. */
   order: Readonly<{ curves: Map<number, number[]>; loops: Map<number, number[]> }>;
+  /** By face, the direction its lines and arcs, and its loops, are sorted along: 0 for `u`, 2 for `v`, as in a box. */
+  sweep: Readonly<{ curves: Uint8Array<ArrayBuffer>; loops: Uint8Array<ArrayBuffer> }>;
   /** The work done on the base so far, of all parts. */
   spent: { units: number };
 }>;
@@ -526,6 +529,30 @@ const sortBy = (list: number[], numbers: Float64Array<ArrayBuffer>, offset: numb
   }
 };
 
+/**
+ * The direction along which boxes overlap least, so that a sweep along it compares few: 0 for `u`, 2 for `v`. A box is
+ * four numbers, `offset` after its place. Slots stacked along `v` all overlap along `u`.
+ */
+const sweepOf = (places: readonly number[], boxes: Float64Array<ArrayBuffer>, offset: number): 0 | 2 => {
+  const shareOf = (axis: 0 | 2): number => {
+    let low = Infinity;
+    let high = -Infinity;
+    let sum = 0;
+    for (const place of places) {
+      const from = boxes[place + offset + axis]!;
+      const to = boxes[place + offset + axis + 1]!;
+      // A loop with no line or arc has no box.
+      if (from <= to) {
+        low = Math.min(low, from);
+        high = Math.max(high, to);
+        sum += to - from;
+      }
+    }
+    return sum / (high - low);
+  };
+  return shareOf(2) < shareOf(0) ? 2 : 0;
+};
+
 /** A face's lines and arcs, by the first word of their records. */
 const curvesOfFace = ({ part: { curves, order }, words }: Drawn, face: number): number[] => {
   const known = order.curves.get(face);
@@ -546,23 +573,28 @@ const curvesOfFace = ({ part: { curves, order }, words }: Drawn, face: number): 
   return list;
 };
 
-const hasCrossing = (drawn: Drawn, face: number): boolean => {
+/** Whether two lines or arcs of a face cross where the face is drawn. */
+const hasCrossingInPlace = (drawn: Drawn, face: number): boolean => {
   const { part, step } = drawn;
-  const { curves } = part;
+  const { curves, sweep } = part;
   const list = curvesOfFace(drawn, face);
   const isSorted = list.length > sortedFrom;
   if (isSorted) {
-    sortBy(list, curves, at.box);
+    if (step === baseStep) {
+      sweep.curves[face] = sweepOf(list, curves, at.box);
+    }
+    sortBy(list, curves, at.box + sweep.curves[face]!);
   }
+  const along = at.box + sweep.curves[face]!;
   let work = 0;
   let isFound = false;
   for (let i = 0; i < list.length && !isTooMuch(step, work); i++) {
     const a = list[i]!;
-    const high = curves[a + at.box + 1]!;
+    const high = curves[a + along + 1]!;
     for (let j = i + 1; j < list.length; j++) {
       const b = list[j]!;
       work += 1;
-      if (curves[b + at.box]! > high) {
+      if (curves[b + along]! > high) {
         if (isSorted) {
           break;
         }
@@ -570,6 +602,7 @@ const hasCrossing = (drawn: Drawn, face: number): boolean => {
       }
       if (
         curves[a + at.box]! <= curves[b + at.box + 1]! &&
+        curves[b + at.box]! <= curves[a + at.box + 1]! &&
         curves[a + at.box + 2]! <= curves[b + at.box + 3]! &&
         curves[b + at.box + 2]! <= curves[a + at.box + 3]! &&
         doCurvesCross(curves, a, b) &&
@@ -643,6 +676,13 @@ const isOneBox = (loops: Float64Array<ArrayBuffer>, a: number, b: number, u: num
   Math.abs(loops[a + 2]! - loops[b + 2]! - v) < endDistance &&
   Math.abs(loops[a + 3]! - loops[b + 3]! - v) < endDistance;
 
+/** Whether two boxes overlap, `b` moved by whole turns. */
+const doLoopBoxesMeet = (loops: Float64Array<ArrayBuffer>, a: number, b: number, u: number, v: number): boolean =>
+  loops[b]! + u <= loops[a + 1]! &&
+  loops[a]! <= loops[b + 1]! + u &&
+  loops[b + 2]! + v <= loops[a + 3]! &&
+  loops[a + 2]! <= loops[b + 3]! + v;
+
 /** Whether a point of a trim of `loop`, moved by `(u, v)`, is inside the loop `other`. */
 const hasPointIn = (drawn: Drawn, loop: number, other: number, u: number, v: number): boolean => {
   const [first, end] = curvesOfLoop(drawn.words, loop);
@@ -692,39 +732,98 @@ const hasHoleOutside = (drawn: Drawn, face: number, outline: number): boolean =>
     work += countOf(words, loop) * countOf(words, outline);
     if (isOutOf(drawn, loop, outline, flags) && isNews(part.known.hole, step, pairOf(loop, outline))) {
       isFound = true;
+      if (step !== baseStep) {
+        break;
+      }
     }
   }
   count(part, step, face, work);
   return isFound;
 };
 
-const hasHoleInHole = (drawn: Drawn, face: number, outline: number): boolean => {
-  const { part, words, step } = drawn;
-  const { loops, known } = part;
+/** Whether a trim of `loop` crosses one of `other`, the second moved by whole turns `(u, v)`. */
+const doLoopsCross = (
+  { part: { curves }, words }: Drawn,
+  [loop, other]: readonly [number, number],
+  u: number,
+  v: number,
+) => {
+  const [first, end] = curvesOfLoop(words, loop);
+  const [firstOther, endOther] = curvesOfLoop(words, other);
+  // The record after the last curve's holds the moved one.
+  const moved = curves.length - stride;
+  for (let b = firstOther; b < endOther; b += stride) {
+    if (curves[b]! > curveType.arc) {
+      continue;
+    }
+    curves.copyWithin(moved, b, b + stride);
+    for (const place of [at.start, at.end, at.centre]) {
+      curves[moved + place]! += u;
+      curves[moved + place + 1]! += v;
+    }
+    for (let a = first; a < end; a += stride) {
+      if (curves[a]! <= curveType.arc && doCurvesCross(curves, a, moved)) {
+        return true;
+      }
+    }
+  }
+  return false;
+};
+
+/** Whether one of two holes, the second moved by whole turns `(u, v)`, lies in the other, or in its place. */
+const isHoleOver = (drawn: Drawn, [hole, other]: readonly [number, number], u: number, v: number): boolean =>
+  isOneBox(drawn.part.loops, hole * loopStride, other * loopStride, u, v) ||
+  hasPointIn(drawn, hole, other, -u, -v) ||
+  hasPointIn(drawn, other, hole, u, v);
+
+/** Each loop of a face at each whole turn, the two in one number, sorted by where its box starts in the sweep. */
+const placesOf = (
+  { part: { loops, order, sweep }, words, step }: Drawn,
+  face: number,
+  turns: ReadonlyArray<readonly [number, number]>,
+): Readonly<{ places: readonly number[]; starts: Float64Array<ArrayBuffer>; along: number }> => {
   const [first, end] = loopsOf(words, face);
-  const turns = turnsOf(words.faces[face * recordWords.face + 4]!);
+  if (step === baseStep) {
+    const all = Array.from({ length: end - first }, (_, index) => (first + index) * loopStride);
+    sweep.loops[face] = sweepOf(all, loops, 0);
+  }
+  const along = sweep.loops[face]!;
   // Each loop at each turn: the two in one number, and where its box begins.
   const starts = new Float64Array((end - first) * turns.length);
-  for (let hole = 0; hole < starts.length; hole++) {
-    starts[hole] = loops[(first + Math.floor(hole / turns.length)) * loopStride]! + turns[hole % turns.length]![0];
+  for (let place = 0; place < starts.length; place++) {
+    const box = (first + Math.floor(place / turns.length)) * loopStride;
+    starts[place] = loops[box + along]! + turns[place % turns.length]![along / 2]!;
   }
-  const holes = part.order.loops.get(face) ?? [...starts.keys()];
-  part.order.loops.set(face, holes);
-  sortBy(holes, starts, 0);
+  const places = order.loops.get(face) ?? [...starts.keys()];
+  order.loops.set(face, places);
+  sortBy(places, starts, 0);
+  return { places, starts, along };
+};
+
+/**
+ * Whether a hole lies in another one, or two loops of a closed face cross a whole turn apart. The loops whose boxes
+ * overlap are found in sorted time.
+ */
+const hasLoopOverAnother = (drawn: Drawn, face: number, outline: number, isPlain: boolean): boolean => {
+  const { part, words, step } = drawn;
+  const { loops, known } = part;
+  const [first] = loopsOf(words, face);
+  const turns = turnsOf(words.faces[face * recordWords.face + 4]!);
+  const { places, starts, along } = placesOf(drawn, face, turns);
   let work = 0;
   let isFound = false;
-  for (let i = 0; i < holes.length && !isTooMuch(step, work); i++) {
-    const hole = holes[i]!;
-    const loop = first + Math.floor(hole / turns.length);
-    if (loop === outline) {
+  for (let i = 0; i < places.length && !isTooMuch(step, work); i++) {
+    const place = places[i]!;
+    const loop = first + Math.floor(place / turns.length);
+    // In its own turn the outline is compared with each hole already.
+    if (loop === outline && turns.length === 1) {
       continue;
     }
     const one = loop * loopStride;
-    const [byU, byV] = turns[hole % turns.length]!;
-    const high = loops[one + 1]! + byU;
-    const [v0, v1] = [loops[one + 2]! + byV, loops[one + 3]! + byV];
-    for (let j = i + 1; j < holes.length; j++) {
-      const next = holes[j]!;
+    const [byU, byV] = turns[place % turns.length]!;
+    const high = loops[one + along + 1]! + (along === 0 ? byU : byV);
+    for (let j = i + 1; j < places.length; j++) {
+      const next = places[j]!;
       work += 1;
       if (starts[next]! > high) {
         break;
@@ -732,18 +831,26 @@ const hasHoleInHole = (drawn: Drawn, face: number, outline: number): boolean => 
       const other = first + Math.floor(next / turns.length);
       const two = other * loopStride;
       const by = turns[next % turns.length]!;
-      if (other === loop || other === outline || loops[two + 2]! + by[1] > v1 || v0 > loops[two + 3]! + by[1]) {
+      const u = by[0] - byU;
+      const v = by[1] - byV;
+      if (!doLoopBoxesMeet(loops, one, two, u, v) || other === loop) {
         continue;
       }
-      work += 2 * countOf(words, loop) * countOf(words, other);
-      const [u, v] = [by[0] - byU, by[1] - byV];
+      const isTurned = u !== 0 || v !== 0;
+      const isOfHoles = isPlain && loop !== outline && other !== outline;
+      if (!isTurned && !isOfHoles) {
+        continue;
+      }
+      work += (isTurned ? 3 : 2) * countOf(words, loop) * countOf(words, other);
       if (
-        (isOneBox(loops, one, two, u, v) ||
-          hasPointIn(drawn, loop, other, -u, -v) ||
-          hasPointIn(drawn, other, loop, u, v)) &&
+        ((isOfHoles && isHoleOver(drawn, [loop, other], u, v)) ||
+          (isTurned && doLoopsCross(drawn, [loop, other], u, v))) &&
         isNews(known.hole, step, pairOf(loop, other))
       ) {
         isFound = true;
+        if (step !== baseStep) {
+          return true;
+        }
       }
     }
   }
@@ -753,13 +860,21 @@ const hasHoleInHole = (drawn: Drawn, face: number, outline: number): boolean => 
 
 const hasMisplacedHole = (drawn: Drawn, face: number): boolean => {
   const [first, end] = loopsOf(drawn.words, face);
-  if (end - first < 2 || !isPlainFace(drawn, face)) {
+  if (end - first < 2) {
+    return false;
+  }
+  const isPlain = isPlainFace(drawn, face);
+  const isClosed = (drawn.words.faces[face * recordWords.face + 4]! & (faceFlag.closedU | faceFlag.closedV)) !== 0;
+  if (!isPlain && !isClosed) {
     return false;
   }
   const outline = outlineOf(drawn, first, end);
-  const isOneOutside = hasHoleOutside(drawn, face, outline);
-  // Both, for the base notes every pair that either finds.
-  return hasHoleInHole(drawn, face, outline) || isOneOutside;
+  const isOneOutside = isPlain && hasHoleOutside(drawn, face, outline);
+  if (isOneOutside && drawn.step !== baseStep) {
+    return true;
+  }
+  // The base notes every pair that either finds.
+  return hasLoopOverAnother(drawn, face, outline, isPlain) || isOneOutside;
 };
 
 const dot = (a: readonly number[], b: readonly number[]): number => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
@@ -1063,15 +1178,18 @@ export function createDrawnCheck(table: FaceTable): DrawnCheck {
   const parts = table.header.parts.map((_, index): PartCheck => {
     const words = partWordsOf(table, index);
     const pairs = pairsOf(words);
+    const faceCount = words.faces.length / recordWords.face;
     return {
       // A part with too many pairs to list has none that a step could compare.
-      work: new Float64Array(words.faces.length / recordWords.face).fill(pairs ? 0 : Infinity),
-      curves: new Float64Array((words.curves.length / recordWords.curve) * stride),
+      work: new Float64Array(faceCount).fill(pairs ? 0 : Infinity),
+      // One record more than the part has curves: `doLoopsCross` moves a curve there.
+      curves: new Float64Array((words.curves.length / recordWords.curve + 1) * stride),
       loops: new Float64Array((words.loops.length / recordWords.loop) * loopStride),
-      read: new Uint32Array(words.faces.length / recordWords.face),
+      read: new Uint32Array(faceCount),
       pairs: pairs ?? [],
       known: { crossing: new Set(), hole: new Set() },
       order: { curves: new Map(), loops: new Map() },
+      sweep: { curves: new Uint8Array(faceCount), loops: new Uint8Array(faceCount) },
       spent,
     };
   });
@@ -1091,7 +1209,7 @@ export function createDrawnCheck(table: FaceTable): DrawnCheck {
       loadFace(drawn, face);
       if (
         (isOutside(drawn, face) && report({ test: 'outside', part: index, face })) ||
-        (hasCrossing(drawn, face) && report({ test: 'crossing', part: index, face })) ||
+        (hasCrossingInPlace(drawn, face) && report({ test: 'crossing', part: index, face })) ||
         (hasMisplacedHole(drawn, face) && report({ test: 'hole', part: index, face }))
       ) {
         return true;

@@ -206,21 +206,28 @@ type Refusal = Readonly<{ reason: ScalarReason; detail: string }>;
 const curveLimit = 8192;
 const curveWords = 8;
 
-/** The levels after the step check has read the base table: a step that it would refuse there is not a drag to offer. */
+/**
+ * The levels after the step check has read the base table: a step that it would refuse there is not a drag to offer.
+ * Where two faces lie over each other the base itself is not sound, so `at-base` goes as well; a step that is
+ * only too large to check takes nothing back from it, for no drag is drawn from that reason.
+ */
 const sound = (table: FaceTable, program: Omit<AssembledProgram, 'structural'>): readonly ScalarSlot[] => {
   const unsound = unsoundSlots({ table, ...program });
   if (!unsound) {
     return program.slots;
   }
+  const { test, pointers } = unsound;
   const [reason, detail] =
-    unsound.test === 'limit'
+    test === 'limit'
       ? (['program-too-large', 'the faces it moves are too many to check at every step'] as const)
       : (['check-failed', 'two faces of the base lie over each other'] as const);
-  return program.slots.map((slot) =>
-    unsound.pointers.includes(slot.pointer) && (slot.level === 'exact' || slot.level === 'pose')
-      ? lowered(slot, reason, detail)
-      : slot,
-  );
+  return program.slots.map((slot) => {
+    const isClaimed =
+      slot.level === 'exact' || slot.level === 'pose' || (test === 'overlap' && slot.reason === 'at-base');
+    return isClaimed && pointers.includes(slot.pointer)
+      ? { ...slot, level: slot.level === 'structural' ? 'structural' : 'first-order', reason, detail }
+      : slot;
+  });
 };
 
 type TableInput = Readonly<{

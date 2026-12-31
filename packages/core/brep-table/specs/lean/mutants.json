@@ -99,8 +99,8 @@
     "id": "hole-asks-one-hole-of-two",
     "drift": "of two holes only the points of the first are looked for in the other",
     "file": "src/drawn-check.ts",
-    "find": "          hasPointIn(drawn, other, loop, u, v)) &&",
-    "replace": "          (false as boolean)) &&",
+    "find": "  hasPointIn(drawn, other, hole, u, v);",
+    "replace": "  (false as boolean);",
     "test": "src/drawn-check.differential.test.ts"
   },
   {
@@ -123,8 +123,8 @@
     "id": "one-place-passes",
     "drift": "two holes in one place pass, their points on each other's edges",
     "file": "src/drawn-check.ts",
-    "find": "        (isOneBox(loops, one, two, u, v) ||\n",
-    "replace": "        (one === two ||\n",
+    "find": "  isOneBox(drawn.part.loops, hole * loopStride, other * loopStride, u, v) ||\n",
+    "replace": "",
     "test": "src/drawn-check.test.ts"
   },
   {
@@ -203,16 +203,88 @@
     "id": "crossing-keeps-the-order-of-the-base",
     "drift": "trims are compared in the order they had at the base",
     "file": "src/drawn-check.ts",
-    "find": "  if (isSorted) {\n    sortBy(",
-    "replace": "  if (isSorted && step === baseStep) {\n    sortBy(",
+    "find": "    sortBy(list, curves, at.box + sweep.curves[face]!);",
+    "replace": "    if (step === baseStep) sortBy(list, curves, at.box + sweep.curves[face]!);",
     "test": "src/drawn-check.test.ts"
   },
   {
     "id": "hole-keeps-the-order-of-the-base",
     "drift": "holes are compared in the order they had at the base",
     "file": "src/drawn-check.ts",
-    "find": "  sortBy(holes, starts, 0);",
-    "replace": "  if (step === baseStep) sortBy(holes, starts, 0);",
+    "find": "  sortBy(places, starts, 0);",
+    "replace": "  if (step === baseStep) sortBy(places, starts, 0);",
+    "test": "src/drawn-check.test.ts"
+  },
+  {
+    "id": "sweep-along-u-alone",
+    "drift": "trims and holes are sorted along U, however they are stacked",
+    "file": "src/drawn-check.ts",
+    "find": "  return shareOf(2) < shareOf(0) ? 2 : 0;",
+    "replace": "  return shareOf(2) < shareOf(0) ? 0 : 0;",
+    "test": "src/drawn-check.test.ts"
+  },
+  {
+    "id": "crossing-forgets-the-turn",
+    "drift": "two loops of a closed face that only cross a whole turn apart pass",
+    "file": "src/drawn-check.ts",
+    "find": "(isTurned && doLoopsCross(drawn, [loop, other], u, v))",
+    "replace": "(false as boolean)",
+    "test": "src/drawn-check.test.ts"
+  },
+  {
+    "id": "crossing-turns-the-other-way",
+    "drift": "the second of two loops is moved by the whole turn the wrong way",
+    "file": "src/drawn-check.ts",
+    "find": "      curves[moved + place]! += u;",
+    "replace": "      curves[moved + place]! -= u;",
+    "test": "src/drawn-check.test.ts"
+  },
+  {
+    "id": "base-notes-one-kind-of-hole",
+    "drift": "a hole outside the outline keeps the base from noting one in another hole",
+    "file": "src/drawn-check.ts",
+    "find": "  if (isOneOutside && drawn.step !== baseStep) {",
+    "replace": "  if (isOneOutside) {",
+    "test": "src/drawn-check.test.ts"
+  },
+  {
+    "id": "hole-excused-by-loop",
+    "drift": "a hole out of place in the base is excused in every loop",
+    "file": "src/drawn-check.ts",
+    "find": "isNews(part.known.hole, step, pairOf(loop, outline))",
+    "replace": "isNews(part.known.hole, step, pairOf(loop, loop))",
+    "test": "src/drawn-check.test.ts"
+  },
+  {
+    "id": "hole-asks-a-bezier-loop",
+    "drift": "a loop with a Bézier curve is asked what it holds",
+    "file": "src/drawn-check.ts",
+    "find": "  const isPlain = isPlainFace(drawn, face);",
+    "replace": "  const isPlain = isPlainFace(drawn, face) || end > first;",
+    "test": "src/drawn-check.test.ts"
+  },
+  {
+    "id": "half-tested-face-is-drawn",
+    "drift": "a face whose pairs were tested in part at the base is drawn",
+    "file": "src/drawn-check.ts",
+    "find": "          part.work[face] = Infinity;\n          break;",
+    "replace": "          break;",
+    "test": "src/drawn-check.test.ts"
+  },
+  {
+    "id": "outline-work-uncounted",
+    "drift": "a hole's points are looked for in an outline of any size, uncounted",
+    "file": "src/drawn-check.ts",
+    "find": "    work += countOf(words, loop) * countOf(words, outline);\n",
+    "replace": "",
+    "test": "src/drawn-check.test.ts"
+  },
+  {
+    "id": "hole-pair-work-uncounted",
+    "drift": "two holes of any size are compared, uncounted",
+    "file": "src/drawn-check.ts",
+    "find": "      work += (isTurned ? 3 : 2) * countOf(words, loop) * countOf(words, other);\n",
+    "replace": "",
     "test": "src/drawn-check.test.ts"
   }
 ]

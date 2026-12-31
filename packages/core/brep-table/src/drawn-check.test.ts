@@ -213,6 +213,96 @@ describe('createDrawnCheck', () => {
     expect(findingOf(base, [tube(circle(1 + turn, 5, 0.2), circle(1, 5, 0.6))])?.test).toBe('hole');
   });
 
+  it('finds two loops of a closed face that cross a whole turn apart', () => {
+    const turn = 2 * Math.PI;
+    const faceWith =
+      (outline: readonly Curve[], ...more: FaceSpec['loops']) =>
+      (...holes: ReadonlyArray<readonly Curve[]>): FaceSpec => ({
+        kind: faceKind.cylinder,
+        surface: [...level(0), 5],
+        flags: faceFlag.closedU,
+        box: [0, turn, 0, 10],
+        loops: [outline, ...holes, ...more],
+      });
+    // The point of neither is in the other: they only cross.
+    const [hole, near, far] = [circle(1, 5, 0.6), circle(2.1 + turn, 5, 0.6), circle(3 + turn, 5, 0.6)];
+    const tube = faceWith(rectangle([0, turn, 0, 10]));
+    expect(findingOf([tube(hole, far)], [tube(hole, far)])).toBeUndefined();
+    expect(findingOf([tube(hole, far)], [tube(hole, near)])?.test).toBe('hole');
+    expect(findingOf([tube(hole, far)], [tube(near, hole)])?.test).toBe('hole');
+    // A crossing of the base is held against no step.
+    expect(findingOf([tube(hole, near)], [tube(hole, near)])).toBeUndefined();
+    // So with a trim that no test reads in the face: a Bézier curve hides no other.
+    const curved = faceWith(rectangle([0, turn, 0, 10]), [
+      {
+        type: 'bezier',
+        poles: [
+          [5, 1],
+          [6, 1],
+          [5, 2],
+        ],
+      },
+      { type: 'line', from: [5, 2], to: [5, 1] },
+    ]);
+    expect(findingOf([curved(hole, far)], [curved(hole, far)])).toBeUndefined();
+    expect(findingOf([curved(hole, far)], [curved(hole, near)])?.test).toBe('hole');
+    // And with the outline: the top of the hole passes a step of it, and its point does not.
+    const stepped = faceWith([
+      { type: 'line', from: [0, 0], to: [turn, 0] },
+      { type: 'line', from: [turn, 0], to: [turn, 5] },
+      { type: 'line', from: [turn, 5], to: [3, 5] },
+      { type: 'line', from: [3, 5], to: [3, 10] },
+      { type: 'line', from: [3, 10], to: [0, 10] },
+      { type: 'line', from: [0, 10], to: [0, 0] },
+    ]);
+    expect(findingOf([stepped(circle(4.5 + turn, 3, 0.6))], [stepped(circle(4.5 + turn, 4, 0.6))])).toBeUndefined();
+    expect(findingOf([stepped(circle(4.5 + turn, 3, 0.6))], [stepped(circle(4.5 + turn, 4.5, 0.6))])?.test).toBe(
+      'hole',
+    );
+  });
+
+  it('tells of each hole out of place in the base, so that it holds none of them against a step', () => {
+    const box: Box = [0, 30, 0, 30];
+    const base = plane(box, [rectangle(square), circle(20, 20, 1), circle(3, 3, 1), circle(3, 3, 0.5)]);
+    expect(findingOf([base], [base])).toBeUndefined();
+  });
+
+  it('excuses a hole of the base with the outline it was out of, not with another', () => {
+    const box: Box = [-5, 30, -5, 30];
+    // No loop is flagged as the outer one: the largest is.
+    const faceWith = (third: Box): FaceSpec => ({
+      ...plane(box, [rectangle(square), circle(20, 20, 1), rectangle(third)]),
+      outers: [],
+    });
+    const base = [faceWith([2, 8, 2, 8])];
+    expect(findingOf(base, base)).toBeUndefined();
+    expect(findingOf(base, [faceWith([-1, 11, -1, 11])])?.test).toBe('hole');
+  });
+
+  it('asks no loop with a Bézier curve what it holds', () => {
+    // The right side of the outline bulges: without it, a ray from the moved hole leaves by no trim.
+    const faceWith = (u: number): FaceSpec => ({
+      ...plane([0, 20, 0, 10]),
+      loops: [
+        [
+          { type: 'line', from: [0, 0], to: [10, 0] },
+          {
+            type: 'bezier',
+            poles: [
+              [10, 0],
+              [20, 5],
+              [10, 10],
+            ],
+          },
+          { type: 'line', from: [10, 10], to: [0, 10] },
+          { type: 'line', from: [0, 10], to: [0, 0] },
+        ],
+        circle(u, 5, 1),
+      ],
+    });
+    expect(findingOf([faceWith(3)], [faceWith(8)])).toBeUndefined();
+  });
+
   it('holds against a step each pair of trims or loops that the base does not have, whatever else it has', () => {
     const box: Box = [0, 30, 0, 30];
     const crossed = rectangle([5, 15, 2, 4]);
@@ -284,18 +374,88 @@ describe('createDrawnCheck', () => {
     expect(check.findingOf(table, faces.slice(0, 200))).toBeUndefined();
   });
 
+  /** A plate with round holes of radius 1 in rows and columns, 3 apart. */
+  const plate = (columns: number, rows: number): FaceTable => {
+    const box: Box = [0, 3 * columns + 1, 0, 3 * rows + 1];
+    const holes = Array.from({ length: columns * rows }, (_, index) =>
+      circle(3 * (index % columns) + 2, 3 * Math.floor(index / columns) + 2, 1),
+    );
+    return tableOf(plane(box, [rectangle(box), ...holes]));
+  };
+  const testOf = (table: FaceTable) => createDrawnCheck(table).findingOf(table, [[0, 0]])?.test;
+
   it('counts the holes of a face, and has room for a perforated plate', () => {
-    const plate = (columns: number, rows: number): FaceTable => {
-      const box: Box = [0, 3 * columns + 1, 0, 3 * rows + 1];
-      const holes = Array.from({ length: columns * rows }, (_, index) =>
-        circle(3 * (index % columns) + 2, 3 * Math.floor(index / columns) + 2, 1),
+    expect(testOf(plate(16, 15))).toBeUndefined();
+    // 1,296 holes: under the limit but for what the holes' own test takes.
+    expect(testOf(plate(36, 36))).toBe('limit');
+  });
+
+  it('has room for a plate whichever way its holes are in a row', () => {
+    expect(testOf(plate(244, 1))).toBeUndefined();
+    expect(testOf(plate(1, 244))).toBeUndefined();
+    const slots = (isAlongU: boolean): FaceTable => {
+      const size = 3 * 120 + 1;
+      const box: Box = isAlongU ? [0, size, 0, 10] : [0, 10, 0, size];
+      const holes = Array.from({ length: 120 }, (_, index) =>
+        rectangle(isAlongU ? [3 * index + 1, 3 * index + 3, 1, 9] : [1, 9, 3 * index + 1, 3 * index + 3]),
       );
       return tableOf(plane(box, [rectangle(box), ...holes]));
     };
-    const testOf = (table: FaceTable) => createDrawnCheck(table).findingOf(table, [[0, 0]])?.test;
-    expect(testOf(plate(16, 15))).toBeUndefined();
-    // 860 holes in columns of 43: 46,000 in all, and under the limit but for what the holes' own test takes.
-    expect(testOf(plate(20, 43))).toBe('limit');
+    expect(testOf(slots(true))).toBeUndefined();
+    expect(testOf(slots(false))).toBeUndefined();
+  });
+
+  it('compares what overlaps along the way that it is sorted, as well as across', () => {
+    // Stacked along `v`: the boxes of 30 slots are compared along `u` too.
+    const box: Box = [0, 40, 0, 100];
+    const stack = (u: number, v: number): FaceSpec =>
+      plane(box, [
+        rectangle(box),
+        ...Array.from({ length: 30 }, (_, index) =>
+          index === 0 ? rectangle([u, u + 8, v, v + 2]) : rectangle([1, 9, 3 * index + 1, 3 * index + 3]),
+        ),
+      ]);
+    const base = [stack(1, 1)];
+    expect(findingOf(base, [stack(20, 40)])).toBeUndefined();
+    expect(findingOf(base, [stack(5, 41)])?.test).toBe('crossing');
+    expect(findingOf(base, [stack(1, 40)])?.test).toBe('hole');
+  });
+
+  it('counts what the tests of the holes take: every trim of a hole with every trim of the other loop', () => {
+    const polygon = (corners: ReadonlyArray<readonly [number, number]>): Curve[] =>
+      corners.map((from, index) => ({ type: 'line', from, to: corners[(index + 1) % corners.length]! }));
+    const round = polygon(
+      Array.from({ length: 1000 }, (_, index) => {
+        const angle = (2 * Math.PI * index) / 1000;
+        return [100 + 100 * Math.cos(angle), 100 + 100 * Math.sin(angle)];
+      }),
+    );
+    const disc = (holes: number): FaceTable =>
+      tableOf(
+        plane(
+          [0, 200, 0, 200],
+          [round, ...Array.from({ length: holes }, (_, index) => circle(40 + 3 * index, 100, 1))],
+        ),
+      );
+    expect(testOf(disc(10))).toBeUndefined();
+    expect(testOf(disc(40))).toBe('limit');
+    // Two triangles, side by side along a diagonal of many trims: their boxes overlap and they do not.
+    const halves = (steps: number): FaceTable => {
+      const diagonal = (sum: number) =>
+        Array.from({ length: steps + 1 }, (_, index): readonly [number, number] => {
+          const u = 1 + (8 * index) / steps;
+          return [u, sum - u];
+        });
+      return tableOf(
+        plane(square, [
+          rectangle(square),
+          polygon([[1, 1], ...diagonal(10).toReversed()]),
+          polygon([[9.2, 9.2], ...diagonal(10.2)]),
+        ]),
+      );
+    };
+    expect(testOf(halves(50))).toBeUndefined();
+    expect(testOf(halves(150))).toBe('limit');
   });
 
   it('leaves what is too much to test at the base to the kernel', () => {
@@ -312,6 +472,23 @@ describe('createDrawnCheck', () => {
     const check = createDrawnCheck(many);
     expect(check.base).toEqual([]);
     expect(check.findingOf(many, [[0, 299]])?.test).toBe('limit');
+  });
+
+  it('leaves a face to the kernel when creating the check stops halfway through its pairs', () => {
+    const count = 300;
+    const discs = tableOf(
+      ...Array.from({ length: count }, (_, index) => plane([-1, 1, -1, 1], [circle(0, 0, 1 - index / 1000)])),
+    );
+    const { base, findingOf: findingAt } = createDrawnCheck(discs);
+    const told = new Set(base.map(({ face, other }) => `${String(face)},${String(other)}`));
+    for (let face = 0; face < 50; face++) {
+      const isTold = Array.from({ length: count - face - 1 }, (_, index) => face + index + 1).every((other) =>
+        told.has(`${String(face)},${String(other)}`),
+      );
+      // Each two discs lie over each other: a face is tested with all of the others, or not drawn.
+      expect(isTold || findingAt(discs, [[0, face]])?.test === 'limit', String(face)).toBe(true);
+    }
+    expect(told.size).toBeGreaterThan(0);
   });
 
   it('answers the same for one face of a part with too many pairs of faces to list', () => {

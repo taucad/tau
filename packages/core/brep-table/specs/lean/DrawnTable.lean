@@ -18,7 +18,7 @@ compared squared.
 
 Bounds. The code has doubles read from 32-bit words, and its loops close to within their rounding. An arc comes with its
 two ends and with how much of its circle it covers: the angles that give them are not modelled, and the test beside the
-code holds the ends against the records. Nor are the whole turns at which the code compares the holes of a closed face,
+code holds the ends against the records. Nor are the whole turns at which the code compares the loops of a closed face,
 the pairs of the base that it does not tell of again, and the limits of its work; its unit tests have those. That two
 trims share no point does not follow from `nothing_crosses`: of a trim that touches the outline or another hole, nothing
 is said but for its own point. What a kernel would draw is not modelled at all.
@@ -1394,16 +1394,17 @@ theorem line_keeps_side {root : K → K} (roots : Roots root) {n : Pt K} (nn : 0
   exact loop_steady roots nn closed fun c m => free_part (free c m) t0 t1 s0 s1
 
 /-- **Not proved: an assumption.** So is an arc: a hole's arc that shares no point with a closed run of lines and arcs is on
-one side of it. `hole_stays` and `hole_apart` take it, as `KeepsSide`, for the arcs of a hole alone. -/
-def ArcsKeepSide (n : Pt K) : Prop :=
-  ∀ c r p q span, Sound (.arc c r p q span) → KeepsSide n (.arc c r p q span)
+one side of it. Without `Roots` it is false: two circles can cross where no fraction is. `hole_stays` and `hole_apart`
+take it, as `KeepsSide`, for the arcs of a hole alone. -/
+def ArcsKeepSide (root : K → K) (n : Pt K) : Prop :=
+  Roots root → ∀ c r p q span, Sound (.arc c r p q span) → KeepsSide n (.arc c r p q span)
 
 /-- With it, every trim of a hole keeps its side. -/
-theorem trim_keeps_side {root : K → K} (roots : Roots root) {n : Pt K} (nn : 0 < n.dot n) (arcs : ArcsKeepSide n)
+theorem trim_keeps_side {root : K → K} (roots : Roots root) {n : Pt K} (nn : 0 < n.dot n) (arcs : ArcsKeepSide root n)
     {d : Curve K} (s : Sound d) : KeepsSide n d := by
   cases d with
   | line a b => exact line_keeps_side roots nn a b
-  | arc c r p q span => exact arcs c r p q span s
+  | arc c r p q span => exact arcs roots c r p q span s
 
 /-- Where the circle around the origin through `p` meets a way from `p` between its tangent and the chord to `q`. -/
 def between_ends (p q : Pt K) : Pt K :=

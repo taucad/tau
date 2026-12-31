@@ -23,10 +23,25 @@ const blocks = (from: number): string => `
     makeBox([60, 0, 30], [65, 5, 30 + p.far]),
   ]);
 `;
+/** A plate whose ring-shaped tool has a hole of its own: the lift follows `width` and has no guard for it. */
+const ring = (from: number): string => `
+  import { drawCircle, drawRectangle, makeBox, makeCompound } from 'replicad';
+  export const defaultParams = { width: 40, far: 7 };
+  export default (p: typeof defaultParams) => makeCompound([
+    drawRectangle(p.width, 40).cut(drawCircle(8).cut(drawCircle(4))).sketchOnPlane('XY').extrude(5),
+    makeBox([${String(from)}, -5, 0], [${String(from)} + 10, 5, 9]),
+    makeBox([60, 0, 30], [65, 5, 30 + p.far]),
+  ]);
+`;
 const client = createRuntimeClient({
   transport: inProcessTransport({
     runtime: defineRuntime({ kernels: [replicadKernel({ wasm: 'single' })], bundlers: [esbuildBundler()] }),
-    fileSystem: fromMemoryFs({ 'apart.ts': blocks(20), 'over.ts': blocks(5) }),
+    fileSystem: fromMemoryFs({
+      'apart.ts': blocks(20),
+      'over.ts': blocks(5),
+      'ring-apart.ts': ring(30),
+      'ring-over.ts': ring(15),
+    }),
     compute: { mode: 'memory' },
   }),
 });
@@ -75,6 +90,14 @@ describe('the check of a drawn step', () => {
     expect(levelsOf(await tracedOf('over.ts'))).toEqual({
       from: 'first-order/check-failed',
       height: 'first-order/check-failed',
+      far: 'exact/lifted',
+    });
+  });
+
+  it('takes `at-base` back too where two faces lie over each other: that base has no sound rate', async () => {
+    expect(levelsOf(await tracedOf('ring-apart.ts'))).toEqual({ width: 'first-order/at-base', far: 'exact/lifted' });
+    expect(levelsOf(await tracedOf('ring-over.ts'))).toEqual({
+      width: 'first-order/check-failed',
       far: 'exact/lifted',
     });
   });

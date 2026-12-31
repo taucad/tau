@@ -291,9 +291,10 @@ enum DemoStream {
     /// What a conversation says after each of its layouts.
     static func stood(_ below: CGFloat, height: CGFloat, isFollowed: Bool, in column: UUID) {
         defer { lists[column] = height }
-        guard seen != nil, isFollowed, !Ruler.covered.contains(column) else { return }
-        seen?.below = max(seen?.below ?? 0, below)
-        if let before = lists[column] { seen?.lower = max(seen?.lower ?? 0, before - height) }
+        guard var now = seen, isFollowed, !Ruler.covered.contains(column) else { return }
+        now.below = max(now.below, below)
+        if let before = lists[column] { now.lower = max(now.lower, before - height) }
+        seen = now
     }
 
     /// Looks at everything that is written during `change`.

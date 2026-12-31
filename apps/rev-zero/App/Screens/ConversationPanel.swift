@@ -18,7 +18,7 @@ struct ConversationPanel: View {
         // least 4.5 to 1 over a black part in light and over a white one in dark.
         .background { Theme.canvas.opacity(isOpaque ? 0.96 : 0.6).ignoresSafeArea() }
         .opensSessions(of: team, in: app)
-        .modifier(SessionDrawers(isInFront: app.path.isEmpty && (isPanelBeside || !app.showsSessions)))
+        .modifier(SessionDrawers(isInFront: isPanelBeside ? app.session == nil : !app.isAtSessions))
         .overlay {
             // Nothing was said, and nothing goes on that the list shows.
             if parts.isEmpty {

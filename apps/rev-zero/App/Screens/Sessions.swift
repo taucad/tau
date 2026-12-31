@@ -136,6 +136,8 @@ private struct Branch: Shape {
 struct SessionPage: View {
     let team: Team
     let session: TeamMember
+    /// No other screen lies on it. The same session can lie beneath as well.
+    let isInFront: Bool
     @Environment(AppModel.self) private var app
     @Environment(\.isPanelBeside) private var isPanelBeside
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -160,7 +162,7 @@ struct SessionPage: View {
                 .frame(maxWidth: Theme.barWidth)
                 .overPaper()
             }
-            .modifier(SessionDrawers(isInFront: app.session === session))
+            .modifier(SessionDrawers(isInFront: isInFront))
             .onAppear { team.saw(session) }
             .onDisappear { team.saw(session) }
             .onChange(of: session.chat.count) { if app.session === session { team.saw(session) } }
@@ -346,8 +348,9 @@ struct SessionsColumn: View {
             if isTitled {
                 PanelHeader(close: app.closeSessions) {
                     if let session = app.session {
-                        RoundButton(app.path.count > 1 ? "Back" : "All \(team.word.many)", symbol: "chevron.left") {
-                            app.path.removeLast()
+                        // Opened from the project itself, the way back is the cross.
+                        if let beneath = app.trail.dropLast().last {
+                            RoundButton(beneath.session.map { "Back to \($0.title)" } ?? "All \(team.word.many)", symbol: "chevron.left") { app.goBack() }
                         }
                         SessionTitle(team: team, session: session)
                     } else {
@@ -365,7 +368,7 @@ struct SessionsColumn: View {
                 .padding(.top, 8).padding(.bottom, Theme.gap)
             }
             if let session = app.session {
-                SessionPage(team: team, session: session).id(ObjectIdentifier(session))
+                SessionPage(team: team, session: session, isInFront: true).id(app.trail.last)
             } else {
                 SessionsList(team: team)
             }
@@ -379,20 +382,14 @@ struct SessionsColumn: View {
     }
 }
 
-/// The same as screens of their own, where there is no room beside the model: the page of all sessions on top of the project,
-/// or a session in its place, so the way back from a session leads to the project (D249). One that another session started lies
-/// on top of that one, so the way back leads up.
-///
-/// The stack is told of all of them at once (`AppModel.sessionScreens`). So a jump past some of them is one slide, and they still
-/// lie beneath.
+/// The same as screens of their own, where there is no room beside the model: what the person opened, each on top of where they
+/// opened it from (D249).
 struct SessionScreens: ViewModifier {
     @Environment(AppModel.self) private var app
 
     func body(content: Content) -> some View {
         content.navigationDestination(for: SessionPlace.self) { place in // NATIVE
-            if let team = app.agent.team {
-                SessionScreen(team: team, depth: place.depth, session: app.path.indices.contains(place.depth) ? app.path[place.depth] : nil)
-            }
+            if let team = app.agent.team { SessionScreen(team: team, place: place) }
         }
     }
 }
@@ -400,68 +397,51 @@ struct SessionScreens: ViewModifier {
 /// One of those screens: a session, or the page of all of them.
 private struct SessionScreen: View {
     let team: Team
-    let depth: Int
-    /// What is shown. It stays while the screen slides away, when the app has already forgotten it.
-    @State private var session: TeamMember?
+    let place: SessionPlace
     @Environment(AppModel.self) private var app
-    @Environment(\.accessibilityReduceMotion) private var isStill
-
-    init(team: Team, depth: Int, session: TeamMember?) {
-        (self.team, self.depth) = (team, depth)
-        _session = State(initialValue: session)
-    }
 
     var body: some View {
-        // CUSTOM: the stack slides only what lies on top of a screen, and shows what takes its place without any motion.
-        ZStack {
-            if let session {
-                SessionPage(team: team, session: session)
-                    .id(ObjectIdentifier(session))
-                    .transition(isStill ? .opacity : .asymmetric(insertion: .move(edge: .trailing), removal: .opacity))
-                    .zIndex(1)
+        Group {
+            if let session = place.session {
+                SessionPage(team: team, session: session, isInFront: app.trail.last == place)
             } else {
-                SessionsList(team: team)
-                    .background(Theme.canvas)
-                    .transition(.opacity)
+                SessionsList(team: team).background(Theme.canvas)
             }
         }
-        .navigationTitle(session?.title ?? team.word.titles)
+        .navigationTitle(place.session?.title ?? team.word.titles)
         .navigationBarTitleDisplayMode(.inline)
-        // Here and not on the two pages: while one takes the other's place both are there, and the bar has one title.
-        .barTitle(between: .one, and: session == nil ? .none : .one) {
-            Group { if let session { SessionTitle(team: team, session: session) } else { PageTitle(words: team.word.titles) } }.environment(app)
+        .barTitle(between: .one, and: place.session == nil ? .none : .one) {
+            Group { if let session = place.session { SessionTitle(team: team, session: session) } else { PageTitle(words: team.word.titles) } }.environment(app)
         }
         .toolbar {
-            if let session {
+            if let session = place.session {
                 ToolbarItem(placement: .topBarTrailing) { SessionMenu(team: team, session: session).environment(app) }
             }
-        }
-        .onChange(of: app.path.map(ObjectIdentifier.init)) {
-            // The person went back from it.
-            guard app.sessionScreens.indices.contains(depth) else { return }
-            // Beneath another screen nobody sees it change.
-            withAnimation(depth == app.sessionScreens.count - 1 ? Theme.slide : nil) { session = app.path.isEmpty ? nil : app.path[depth] }
         }
     }
 }
 
-/// A screen on top of the project, by how many lie beneath it. What it shows is in `AppModel.path`.
+/// Something the person opened on top of the project: a session, or the page of all of them.
 nonisolated struct SessionPlace: Hashable {
+    /// How many lie beneath it. The same session can be opened again further up.
     let depth: Int
+    /// `nil` is the page of all.
+    let session: TeamMember?
+
+    static func == (one: Self, other: Self) -> Bool { one.depth == other.depth && one.session === other.session }
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(depth)
+        hasher.combine(session.map(ObjectIdentifier.init))
+    }
 }
 
 extension AppModel {
     /// The screens on top of the project, the last one in front.
     var sessionScreens: [SessionPlace] {
-        get {
-            guard document != nil, agent.team != nil, isAtSessions else { return [] }
-            // The page of all sessions is never beneath one of them.
-            return (0..<max(path.count, 1)).map { SessionPlace(depth: $0) }
-        }
+        get { document != nil && agent.team != nil ? trail : [] }
         set {
             // The person went back.
-            guard newValue != sessionScreens else { return }
-            if newValue.isEmpty { closeSessions() } else { path = Array(path.prefix(newValue.count)) }
+            if newValue.count < sessionScreens.count { goBack(leaving: newValue.count) }
         }
     }
 }

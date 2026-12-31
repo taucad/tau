@@ -255,6 +255,7 @@ mod tendons;
 mod teamwork;
 mod tooling;
 mod touch;
+mod trail;
 mod trial;
 mod turns;
 mod usage;

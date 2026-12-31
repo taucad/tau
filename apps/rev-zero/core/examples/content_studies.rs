@@ -1,5 +1,5 @@
 //! Builds each example of the app that has studies, answers them as the app does, and prints what came out. Fails when one
-//! has no answer, does not keep its limits, or is not what a formula says of it.
+//! has no answer, does not keep its limits though it should, or is not what a formula says of it.
 //!
 //! `cargo run --release --example content_studies -- ../content/examples [name…]`
 
@@ -12,6 +12,9 @@ use std::time::Instant;
 use rev_zero_core::*;
 
 type Error = Box<dyn std::error::Error>;
+
+/// Those that show a model which does not keep its limits. They have to say so.
+const BROKEN: [(&str, &str); 1] = [("servo-on-a-pico", "studies/supply-carries-the-servo.json")];
 
 fn read(root: &Path, folder: &Path, out: &mut Vec<ProjectFile>) -> Result<(), Error> {
     for entry in std::fs::read_dir(folder)? {
@@ -240,14 +243,16 @@ fn main() -> Result<ExitCode, Error> {
                 }
             };
             println!("  {:.1} s, cubes of {:.2} mm, {} steps", began.elapsed().as_secs_f64(), outcome.longest / 2.0, outcome.check.steps);
+            let mut is_kept = true;
             for finding in &outcome.findings {
                 let met = finding.limit.map(|limit| limit.met);
-                is_fine &= met.is_none_or(|met| met == StudyMet::Yes);
+                is_kept &= met.is_none_or(|met| met == StudyMet::Yes);
                 let percent = |v: Option<f64>| v.map_or("unknown".into(), |v| format!("{:.2}%", 100.0 * v));
                 let (solver, grid) = (percent(finding.off.solver), percent(finding.off.grid));
                 let range = finding.range.map_or(String::new(), |range| format!("from {:.2} to {:.2}, ", range.lowest, range.highest));
                 println!("  {:<10} {:>9.2} {:<3} {range}sums {solver}, grid {grid} {}", finding.name, finding.value, study_unit_sign(finding.unit), met.map_or(String::new(), |met| format!("{met:?}")));
             }
+            is_fine &= is_kept != BROKEN.contains(&(name.as_str(), path.as_str()));
             for known in known().iter().filter(|known| known.example == name && path == format!("studies/{}.json", known.study)) {
                 let is_it = |finding: &&StudyFinding| finding.name == known.what && finding.mix.as_deref() == known.mix;
                 let found = match known.at {

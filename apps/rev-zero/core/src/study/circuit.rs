@@ -16,7 +16,7 @@ const GOOD: [f64; 2] = [1e-4, 1e-5];
 /// How long a switch takes, as a share of one turn. No switch is faster than nothing.
 const EDGE: f64 = 1e-3;
 /// Nothing is seen of a colour that is finer than a part.
-const UNCUT: f64 = 1e6;
+pub(super) const UNCUT: f64 = 1e6;
 
 /// What one mix came to.
 struct Ran {

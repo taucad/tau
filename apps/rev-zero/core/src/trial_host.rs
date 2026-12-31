@@ -5,6 +5,7 @@
 mod asked;
 mod attempt;
 mod bends;
+mod boards;
 mod halves;
 
 use std::collections::HashMap;
@@ -28,6 +29,8 @@ use crate::world::{Breaks, Hold, Kind, MILLIMETRE, Motion, Pose, PullOn, Soft, W
 
 pub use attempt::*;
 use bends::Bend;
+use boards::Boards;
+pub use boards::TrialServo;
 
 /// For so many seconds nothing may have gone anywhere before it counts as still. A thing on the point of falling over is
 /// slow.
@@ -124,6 +127,8 @@ pub struct TrialMoment {
     pub is_still: bool,
     /// Something is, or was at some time, where it did not begin.
     pub has_moved: bool,
+    /// Why a board's servo does not move, or that its supply held it back.
+    pub says: Option<String>,
 }
 
 /// The joint that a part hangs on, with everything where it is now.
@@ -162,6 +167,7 @@ struct Run {
     /// The parts of the drawing that are tendons a finger can pull.
     leads: HashMap<usize, Lead>,
     breaks: Vec<Weak>,
+    boards: Boards,
     things: Vec<Thing>,
     bodies: Vec<Moving>,
     /// The most that what is held can be pulled with, while something is.
@@ -440,6 +446,7 @@ struct Reader<'a> {
     skins: Vec<Vec<Skin>>,
     finer: Vec<TrialSkin>,
     things: Vec<Thing>,
+    boards: Boards,
     needs_floor: bool,
     /// What is wrong with the physics in the files, in sentences.
     problems: Vec<String>,
@@ -508,6 +515,7 @@ impl<'a> Reader<'a> {
             skins: Vec::new(),
             finer: Vec::new(),
             things: Vec::new(),
+            boards: Boards::default(),
             needs_floor: false,
             problems: Vec::new(),
         };
@@ -547,8 +555,11 @@ impl<'a> Reader<'a> {
 
     fn thing(&mut self, read: &Read<'_>, found: &[(Option<usize>, Matrix)], recorder: &Recorder) -> Result<(), EngineError> {
         let Read { thing, stands, .. } = *read;
-        let (one, problems) = usd::world(&self.planner, &self.files, &thing.model, &thing.values, &Stop::default())?;
+        let (mut one, problems) = usd::world(&self.planner, &self.files, &thing.model, &thing.values, &Stop::default())?;
         self.problems.extend(problems.iter().map(ToString::to_string));
+        let has = |joint: &str| one.joints.iter().any(|own| own.name == joint);
+        let drives = usd::drives(&self.planner, &self.files, &thing.model, &thing.values, &has)?;
+        self.boards.take(drives, &mut one, self.world.servos.len());
         let place = Pose::of(&read.shift).0;
         let first = self.world.bodies.len();
         let mut owner = HashMap::new();
@@ -646,7 +657,7 @@ impl TrialRun {
         let files = project(&files);
         on_deep_stack(move || {
             let read = Reader::read(files, &things, &instances)?;
-            let made = Self::of(&read.world, read.parts, read.cords, read.skins, read.things)?;
+            let made = Self::of(&read.world, read.parts, read.cords, read.skins, read.things, read.boards)?;
             Ok(Self { skins: Mutex::new(read.finer), ..made })
         })
     }
@@ -659,6 +670,20 @@ impl TrialRun {
     /// The parts that need a finer mesh than the drawing has. Told once.
     pub fn take_skins(&self) -> Vec<TrialSkin> {
         std::mem::take(&mut *self.skins.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    /// The servos that boards drive in it, and how each stands.
+    pub fn servos(&self) -> Vec<TrialServo> {
+        self.lock().boards.servos()
+    }
+
+    /// The slider of a value of a board's program was moved. The program goes there no faster than it states.
+    pub fn slide(&self, name: &str, to: f64) {
+        let mut run = self.lock();
+        if run.boards.slide(name, to) {
+            // What has rested has something to do again.
+            run.moved = run.frame.time;
+        }
     }
 
     /// Go on by one frame of the trial.
@@ -690,9 +715,10 @@ impl TrialRun {
 }
 
 impl TrialRun {
-    fn of(world: &World, parts: Vec<Drawn>, cords: Vec<Cord>, skins: Vec<Vec<Skin>>, things: Vec<Thing>) -> Result<Self, EngineError> {
+    fn of(world: &World, parts: Vec<Drawn>, cords: Vec<Cord>, skins: Vec<Vec<Skin>>, things: Vec<Thing>, mut boards: Boards) -> Result<Self, EngineError> {
         let written = mjcf(world).map_err(|refusal| wrong(format!("This cannot be tried. {refusal}")))?;
-        let simulation = written.stand().map_err(|refusal| wrong(format!("This cannot be tried: {refusal}")))?;
+        let mut simulation = written.stand().map_err(|refusal| wrong(format!("This cannot be tried: {refusal}")))?;
+        boards.stand(world, &mut simulation).ok_or_else(|| wrong("A servo is lost to the solver"))?;
         let mut known: HashMap<&str, usize> = HashMap::new();
         for (index, name) in simulation.bodies().iter().enumerate().skip(1) {
             known.insert(name, index);
@@ -723,7 +749,7 @@ impl TrialRun {
         });
         let softs = softs.collect::<Result<Vec<_>, EngineError>>()?;
         let breaks = world.ties.iter().enumerate().filter_map(|(tie, one)| Some(Weak { tie, bears: one.breaks?, holds: true })).collect();
-        let run = Run { simulation, frame: Frame::default(), parts, cords, softs, leads, breaks, things, bodies, most: None, pinch: None, tug: None, looked: None, asked: None, moved: 0.0, has_moved: false, ends: Ends::default() };
+        let run = Run { simulation, frame: Frame::default(), parts, cords, softs, leads, breaks, boards, things, bodies, most: None, pinch: None, tug: None, looked: None, asked: None, moved: 0.0, has_moved: false, ends: Ends::default() };
         Ok(Self { loose, skins: Mutex::default(), run: Mutex::new(run) })
     }
 
@@ -735,11 +761,21 @@ impl TrialRun {
 impl Run {
     fn next(&mut self) -> Result<TrialMoment, EngineError> {
         let looks = if self.breaks.iter().any(|weak| weak.holds) { LOOKS } else { 1 };
-        for _ in 0..looks {
-            if let Health::Diverged { what, .. } = self.simulation.step(f64::from(TRIAL_FRAME) * 1e-6 / f64::from(looks)) {
-                return Err(wrong(format!("{what}, so the trial has ended")));
+        let step = |simulation: &mut Simulation, seconds: f64| match simulation.step(seconds) {
+            Health::Fine => Ok(()),
+            Health::Diverged { what, .. } => Err(wrong(format!("{what}, so the trial has ended"))),
+        };
+        for look in 0..looks {
+            if self.boards.is_empty() {
+                step(&mut self.simulation, f64::from(TRIAL_FRAME) * 1e-6 / f64::from(looks))?;
+                self.simulation.frame(&mut self.frame);
+            } else {
+                // The looks of a frame add up to it.
+                let left = TRIAL_FRAME * (look + 1) / looks - TRIAL_FRAME * look / looks;
+                if self.boards.go_on(left, &mut self.simulation, &mut self.frame, step)? {
+                    self.moved = self.frame.time;
+                }
             }
-            self.simulation.frame(&mut self.frame);
             for weak in &mut self.breaks {
                 let strain = self.frame.ties.get(weak.tie).copied().unwrap_or_default();
                 let still = trial_joint_holds(weak.holds, strain.force, weak.bears.force)
@@ -761,7 +797,7 @@ impl Run {
         let force = self.tug.as_ref().map_or(self.frame.hand, |tug| self.frame.pulls.get(tug.lead.pull).map_or(0.0, |pull| pull.abs()));
         let force = self.most.map(|_| force);
         let is_at_end = self.is_at_end(force);
-        Ok(TrialMoment { places, shapes, force, most: self.most, is_at_end, way: self.way(), is_still: self.most.is_none() && self.frame.time - self.moved >= STILL, has_moved: self.has_moved })
+        Ok(TrialMoment { places, shapes, force, most: self.most, is_at_end, way: self.way(), is_still: self.most.is_none() && self.frame.time - self.moved >= STILL, has_moved: self.has_moved, says: self.boards.said().cloned() })
     }
 
     /// The tendons, round where the bodies are now. A pull stretches one by a hundredth at most, which nobody sees.

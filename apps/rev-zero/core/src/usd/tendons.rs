@@ -398,6 +398,25 @@ impl Recipe for Cord {
     }
 }
 
+/// A cord of one thickness along a line of points, in millimetres, such as a jumper. `None` when the line has no length.
+pub(super) fn along_line(line: &[V3], radius: f64) -> Option<Cord> {
+    let ends = line.windows(2).find(|pair| pair[0] != pair[1])?;
+    let path = line.iter().map(|point| Step { passes: Passes::Through(*point), on: None, beside: None }).collect();
+    let drawn = Drawn { path, area: PI * radius * radius, muscle: None, coil: None, across: least_along(way(ends[0], ends[1])) };
+    Some(shaped(&drawn))
+}
+
+fn shaped(drawn: &Drawn) -> Cord {
+    let (muscle, cord) = drawn.rings(&|_| Matrix::IDENTITY, 0.0);
+    let (muscle, cord) = (muscle.map(|rings| closed(&rings)), closed(&cord));
+    let mut hasher = KeyHasher::new(IDENTITY);
+    for mesh in muscle.iter().chain([&cord]) {
+        hasher.write_usize(mesh.verts.len());
+        mesh.verts.as_flattened().iter().for_each(|v| hasher.write_u64(v.to_bits()));
+    }
+    Cord { key: hasher.key(), muscle, cord }
+}
+
 fn number(prim: &Prim, name: &str) -> Result<Option<f64>, EngineError> {
     Ok(match prim.attribute(name).get::<Value>().map_err(failed)? {
         Some(Value::Float(value)) => Some(f64::from(value)),
@@ -442,14 +461,7 @@ pub(super) fn recipe(
         Ok(drawn) => drawn,
         Err(problem) => return Ok(Err(problem)),
     };
-    let (muscle, cord) = drawn.rings(&|_| Matrix::IDENTITY, 0.0);
-    let (muscle, cord) = (muscle.map(|rings| closed(&rings)), closed(&cord));
-    let mut hasher = KeyHasher::new(IDENTITY);
-    for mesh in muscle.iter().chain([&cord]) {
-        hasher.write_usize(mesh.verts.len());
-        mesh.verts.as_flattened().iter().for_each(|v| hasher.write_u64(v.to_bits()));
-    }
-    Ok(Ok(Cord { key: hasher.key(), muscle, cord }))
+    Ok(Ok(shaped(&drawn)))
 }
 
 /// All tendons that are shown, each under the path of its prim. `body` says which body carries what is at a path.

@@ -22,11 +22,13 @@ pub(super) const ACCURACY: &str = "tau:study:accuracy";
 pub(super) const GRID: &str = "tau:study:grid";
 pub(super) const SECONDS: &str = "tau:study:seconds";
 pub(super) const PICTURES: &str = "tau:study:pictures";
+/// In which states of a circuit at rest.
+pub(super) const STATES: &str = "tau:study:states";
 
 /// How something is held, what a load is, or what a limit is put on.
 pub(super) const WHAT: &str = "tau:study:what";
 pub(super) const AMOUNT: &str = "tau:study:amount";
-/// The same as for the part.
+/// The same as for the part. Of a limit it is a part or a pin of a circuit.
 pub(super) const ON: &str = "tau:study:on";
 pub(super) const ON_NAME: &str = "tau:study:on:name";
 pub(super) const NEAR: &str = "tau:study:on:near";

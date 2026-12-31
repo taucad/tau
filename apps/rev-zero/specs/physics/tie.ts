@@ -118,6 +118,7 @@ const files: ReadonlyMap<string, string> = new Map([
   ...['StudyKind', 'StudyHold', 'StudyCause'].map((name) => [name, words] as const),
   ...['Wave', 'Is'].map((name) => [name, circuit] as const),
   ['Physics', 'core/analysis/src/problem.rs'] as const,
+  ['Stood', 'core/src/electronics/parts.rs'] as const,
 ]);
 const structs = ['Drive', 'Tendon', 'Pull', 'Muscle', 'Breaks'];
 const compare = (name: string, ours: readonly string[], theirs: readonly string[]): void => {
@@ -129,7 +130,7 @@ const compare = (name: string, ours: readonly string[], theirs: readonly string[
 const program = new Map<string, Named[]>();
 for (const [name, file] of files) {
   program.set(name, rust(file, name));
-  compare(name, leanCases(name), program.get(name)?.map((item) => item.name) ?? []);
+  compare(name, leanCases(name, spoken), program.get(name)?.map((item) => item.name) ?? []);
 }
 for (const name of [...structs, 'MaterialValues']) {
   // What a thing is called has no place in physics.

@@ -489,7 +489,7 @@ final class ModelHand: NSObject {
         guard touch.stage == .held, let landing, let at = place(of: landing, isDrawn: true), let ring = holder?.outlook?.place(of: at) else { return nil }
         let gap = grasp?.gap ?? hypot(ring.x - landing.goal.x, ring.y - landing.goal.y)
         return HandUniforms(
-            ring: SIMD2(Float(ring.x), Float(ring.y)), finger: SIMD2(Float(landing.goal.x), Float(landing.goal.y)),
+            ring: ring, finger: landing.goal,
             hasLine: touchLine(length: UInt32(clamping: Int(gap * 10))), isAtEnd: touchMarks(touch: touch).isAtEnd
         )
     }

@@ -315,7 +315,8 @@ jobs:
         run: |
           xcrun --sdk iphoneos swiftc -typecheck -swift-version 6 -default-isolation MainActor \
             -enable-upcoming-feature InferIsolatedConformances -enable-upcoming-feature NonisolatedNonsendingByDefault \
-            -target arm64-apple-ios26.0 App/AR/RoomCamera.swift App/Viewer/PictureClock.swift
+            -target arm64-apple-ios26.0 App/AR/RoomCamera.swift App/Viewer/PictureClock.swift \
+            App/Viewer/HandUniforms.swift
 
   # Whether the change can alter the app or a specification, and whether its pull request already built and photographed
   # exactly these files: the queue then does not build them again. The trunk does neither, because the queue checked the

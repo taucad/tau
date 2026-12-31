@@ -24,23 +24,7 @@ nonisolated struct FrameUniforms {
     var glow = SIMD4<Float>.zero
 }
 
-/// Laid out like `Mark` in Hand.metal: what is in a hand. In pixels, from the top left.
-nonisolated struct HandUniforms {
-    var ring: SIMD2<Float>
-    var finger: SIMD2<Float>
-    var viewport: SIMD2<Float> = .zero
-    var radius: Float = 9
-    var width: Float = 2.5
-    var color = SIMD4<Float>.zero
-    var halo = SIMD4<Float>.zero
-    var hasLine: UInt32
-    var isAtEnd: UInt32
-
-    /// In points, until the size of a point is known.
-    init(ring: SIMD2<Float>, finger: SIMD2<Float>, hasLine: Bool, isAtEnd: Bool) {
-        (self.ring, self.finger, self.hasLine, self.isAtEnd) = (ring, finger, hasLine ? 1 : 0, isAtEnd ? 1 : 0)
-    }
-
+nonisolated extension HandUniforms {
     func scaled(by scale: Float, viewport: SIMD2<Float>, palette: Renderer.Palette) -> Self {
         var one = self
         (one.ring, one.finger, one.viewport, one.radius, one.width) = (ring * scale, finger * scale, viewport, radius * scale, width * scale)

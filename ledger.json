@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-31T18:56:04.306Z",
+  "updatedAt": "2026-12-31T19:00:40.773Z",
   "ingested": [
     {
       "run": 50122116478,
@@ -16257,6 +16257,19 @@
       "lineage": "push:main",
       "sha": "c056955586c5554cb8963a7d838a40010fcb4f68",
       "at": "2026-12-31T18:54:26Z",
+      "conclusion": "cancelled",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 53020236449,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-4473",
+      "sha": "f83a860048cd2345b2dbfc66879b1f0c1e66d717",
+      "at": "2026-12-31T19:00:26Z",
       "conclusion": "cancelled",
       "artifacts": 0,
       "counted": 0,

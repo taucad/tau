@@ -110,6 +110,7 @@ struct TheirPartsPage: View {
     /// Called once a part is there.
     let done: () -> Void
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var theirs: TheirParts?
     @State private var goods: PartsGoods?
     /// Why nothing can be seen.
@@ -203,7 +204,7 @@ struct TheirPartsPage: View {
                 PartPicture(part: one.tile.part, kind: one.tile.kind)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(one.tile.title).styled(.name)
-                    Text(one.tile.detail).styled(.detail).lineLimit(2)
+                    Text(one.tile.detail).styled(.detail).lineLimit(textSize.isAccessibilitySize ? nil : 2)
                     if let note = one.note { Text(note).styled(.detail) }
                 }
                 .accessibilityElement(children: .combine)
@@ -240,11 +241,11 @@ struct TheirPartsPage: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Image(systemName: "exclamationmark.triangle.fill").warningSign(beside: .detail).accessibilityHidden(true)
-                Text(clash.said.words).styled(.detail)
+                Text(clash.said.words).styled(.detail).fixedSize(horizontal: false, vertical: true)
             }
             ForEach(clash.said.ways, id: \.self) { way in
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(way.words).styled(.detail)
+                    Text(way.words).styled(.detail).fixedSize(horizontal: false, vertical: true)
                     if way.tap != .nothing {
                         Button(way.title) { take(way, for: one, isUpdate: clash.isUpdate) }
                             .buttonStyle(.bordered) // NATIVE

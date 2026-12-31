@@ -7,6 +7,7 @@ import SwiftUI
 struct CataloguePage: View {
     let document: ModelDocument
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var kinds: [PartsKind]?
     @State private var words: String
     /// `nil` until the words were looked up.
@@ -156,7 +157,7 @@ struct CataloguePage: View {
                     PartPicture(part: tile.part, kind: tile.kind)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(tile.title).styled(.name)
-                        Text(tile.detail).styled(.detail).lineLimit(2)
+                        Text(tile.detail).styled(.detail).lineLimit(textSize.isAccessibilitySize ? nil : 2)
                     }
                     // A button would centre the lines.
                     .multilineTextAlignment(.leading)

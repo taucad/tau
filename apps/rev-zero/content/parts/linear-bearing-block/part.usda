@@ -176,9 +176,15 @@ def Xform "Part" (
             custom double tau:part:params:pitch = 0.7
             float physics:mass = 0.052
 
-            over "Bearing"
+            def Xform "Bearing" (
+                references = @../linear-ball-bearing/part.usda@
+                variants = {
+                    string size = "LM8UU"
+                }
+            )
             {
-                custom string tau:part:params:size = "LM8UU"
+                float xformOp:rotateY = 90
+                uniform token[] xformOpOrder = ["xformOp:rotateY"]
             }
 
             def Xform "Mount"
@@ -238,9 +244,15 @@ def Xform "Part" (
             custom double tau:part:params:pitch = 0.8
             float physics:mass = 0.092
 
-            over "Bearing"
+            def Xform "Bearing" (
+                references = @../linear-ball-bearing/part.usda@
+                variants = {
+                    string size = "LM10UU"
+                }
+            )
             {
-                custom string tau:part:params:size = "LM10UU"
+                float xformOp:rotateY = 90
+                uniform token[] xformOpOrder = ["xformOp:rotateY"]
             }
 
             def Xform "Mount"
@@ -300,9 +312,15 @@ def Xform "Part" (
             custom double tau:part:params:pitch = 0.8
             float physics:mass = 0.102
 
-            over "Bearing"
+            def Xform "Bearing" (
+                references = @../linear-ball-bearing/part.usda@
+                variants = {
+                    string size = "LM12UU"
+                }
+            )
             {
-                custom string tau:part:params:size = "LM12UU"
+                float xformOp:rotateY = 90
+                uniform token[] xformOpOrder = ["xformOp:rotateY"]
             }
 
             def Xform "Mount"
@@ -362,9 +380,15 @@ def Xform "Part" (
             custom double tau:part:params:pitch = 0.8
             float physics:mass = 0.2
 
-            over "Bearing"
+            def Xform "Bearing" (
+                references = @../linear-ball-bearing/part.usda@
+                variants = {
+                    string size = "LM16UU"
+                }
+            )
             {
-                custom string tau:part:params:size = "LM16UU"
+                float xformOp:rotateY = 90
+                uniform token[] xformOpOrder = ["xformOp:rotateY"]
             }
 
             def Xform "Mount"
@@ -412,14 +436,6 @@ def Xform "Part" (
         payload = @./model.ts@
     )
     {
-    }
-
-    def Xform "Bearing" (
-        references = @../linear-ball-bearing/part.usda@
-    )
-    {
-        float xformOp:rotateY = 90
-        uniform token[] xformOpOrder = ["xformOp:rotateY"]
     }
 
     def Xform "Shaft"

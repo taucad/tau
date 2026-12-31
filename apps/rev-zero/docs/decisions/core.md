@@ -165,6 +165,15 @@ Which answer rests on what came in before it (`heard_by`), and which message tel
 `protocol/lineage.rs` says which session stands inside which and under which heading it is found. It is proved for four sessions, however they stand to each other, each more repeats the step. Records that go round in a circle end too; the app would have called itself without end.
 
 One fault is gone. A session with one part that failed and another that was still at work stood under "Done", because only its most unresolved part was looked at. Now every part counts that goes on or waits for the person, however deep it is.
+## D438: The core says who answers for a model, and has no way out for one on the device
+
+`answerer` in `protocol/answering.rs` reads it from the model's id, and the app asks only that. Proved for ids of up to 14 letters, two more than Apple's has: Tau is asked for a model exactly when its id does not begin with `device-`. Before, three places of the app each knew a piece of this, and what kept a conversation on the device was the order they were asked in. `seal_request` now gives no request for such a model, so a mistake in the app ends in an error on the screen and sends nothing.
+
+`renews_sign_in` says when a refused request is sent again with a new token: once, and only for an ended sign-in. The app had this rule in four places.
+
+`protocol/arranging.rs` says which projects a list shows and in what order. Proved for every project: none is missing from both "Single models" and "Assemblies", none is both among the pinned and the recent ones, and pinned ones come first. How names are sorted in a language stays the system's to say.
+
+The sides an agent can ask a picture from are in the core too: `side_of` in `protocol/aim.rs` has where each looks from and what it cuts open, and `sights.rs` has its name and its words. Proved: each is a place that there is, and one that cuts the model open sees its cut. The app keeps the names and does the geometry of drawing.
 ## D590: The core sets formulas
 
 The owner sent a picture of an answer with `\times` and `\text{N}` in it and asked for formulas to be shown properly wherever they can occur.

@@ -11,8 +11,6 @@ final class DownloadedProvider: AssistantProvider {
         self.host = host
     }
 
-    func answers(_ id: String) -> Bool { ModelCatalog.isOnDevice(id) && id != AppleProvider.id }
-
     var models: [AssistantModel] {
         library.offered.map { AssistantModel(id: $0.id, name: $0.name, provider: .init(name: $0.maker)) }
     }

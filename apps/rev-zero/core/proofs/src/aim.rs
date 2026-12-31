@@ -129,3 +129,24 @@ fn a_picture_can_be_taken_again() {
         answer => assert!(answer == AimAnswer::OutOfReach),
     }
 }
+
+/// Every side with a name is a place that there is, and one that cuts the model open sees its cut.
+#[kani::proof]
+fn a_side_with_a_name_sees_its_cut() {
+    let named: NamedSide = match kani::any::<u8>() {
+        0 => NamedSide::Corner,
+        1 => NamedSide::Front,
+        2 => NamedSide::Back,
+        3 => NamedSide::Left,
+        4 => NamedSide::Right,
+        5 => NamedSide::Top,
+        6 => NamedSide::Bottom,
+        7 => NamedSide::InsideFromFront,
+        8 => NamedSide::InsideFromRight,
+        _ => NamedSide::InsideFromTop,
+    };
+    let side = side_of(named);
+    assert!(aim_turned(side.aim, 0, 0) == side.aim);
+    assert!(side.cut.is_none_or(|axis| aim_side(side.aim, axis).is_some()));
+    kani::cover!(side.cut.is_some());
+}

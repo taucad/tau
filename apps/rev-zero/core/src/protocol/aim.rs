@@ -92,6 +92,39 @@ pub struct AimSide {
     pub cut: Option<AimAxis>,
 }
 
+/// The sides that have a name an agent can ask for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NamedSide {
+    Corner,
+    Front,
+    Back,
+    Left,
+    Right,
+    Top,
+    Bottom,
+    InsideFromFront,
+    InsideFromRight,
+    InsideFromTop,
+}
+
+/// Where the camera is for a name, and what it cuts open.
+pub fn side_of(named: NamedSide) -> AimSide {
+    let (yaw, pitch, cut) = match named {
+        // A little more from the front than from the left, and not steep, so that three sides are seen.
+        NamedSide::Corner => (TURN - 3_600, 2_571, None),
+        NamedSide::Front => (0, 0, None),
+        NamedSide::Right => (UPRIGHT, 0, None),
+        NamedSide::Back => (TURN / 2, 0, None),
+        NamedSide::Left => (TURN - UPRIGHT, 0, None),
+        NamedSide::Top => (0, UPRIGHT, None),
+        NamedSide::Bottom => (0, -UPRIGHT, None),
+        NamedSide::InsideFromFront => (0, 0, Some(AimAxis::Y)),
+        NamedSide::InsideFromRight => (UPRIGHT, 0, Some(AimAxis::X)),
+        NamedSide::InsideFromTop => (0, UPRIGHT, Some(AimAxis::Z)),
+    };
+    AimSide { aim: Aim { yaw, pitch }, cut }
+}
+
 /// What is said of a cut.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(not(kani), derive(uniffi::Enum))]

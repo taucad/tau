@@ -149,7 +149,7 @@ extension AppModel {
         let sight = Vantage(version: "", direction: .corner, low: low, high: high)
         guard let picture = await renderer?.closeUp(of: end, like: sight, focus: nil, size: 768) else { return result }
         result.image = picture
-        result.text += "\nThe picture shows how it ended, \(ViewDirection.corner.caption). It is \(writtenNumber(number: Double(sight.width.rounded()))) mm wide at its middle."
+        result.text += "\nThe picture shows how it ended, \(aimWords(aim: ViewDirection.corner.aim)). It is \(writtenNumber(number: Double(sight.width.rounded()))) mm wide at its middle."
         return result
     }
 }

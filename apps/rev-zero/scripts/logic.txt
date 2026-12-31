@@ -29,7 +29,6 @@ App/Model/Example.swift
 App/Model/FeatureFlag.swift
 App/Model/JSONValue.swift
 App/Model/Project.swift
-App/Model/ProjectChoice.swift
 App/Model/ProjectParts.swift
 App/Model/ProjectStore.swift
 App/Model/RealThing.swift

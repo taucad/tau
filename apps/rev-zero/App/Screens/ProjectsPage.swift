@@ -1,3 +1,4 @@
+import RevZeroCore
 import SwiftUI
 
 /// Every project as a picture, and one place to ask for the next. The app opens here.
@@ -69,7 +70,7 @@ struct ProjectsPage: View {
             }
             .pickerStyle(.inline)
             .labelsHidden()
-            Picker("Sort by", systemImage: "arrow.up.arrow.down", selection: $order) { ForEach(ProjectOrder.allCases) { Text($0.title).tag($0) } }
+            Picker("Sort by", systemImage: "arrow.up.arrow.down", selection: $order) { OrderChoices() }
                 .pickerStyle(.menu)
             Section {
                 Button("Select projects", systemImage: "checkmark.circle") {
@@ -90,9 +91,7 @@ struct ProjectsPage: View {
 
     /// Pinned ones first, as in the list. A search looks through all of them, whatever is left out otherwise.
     private var projects: [Project] {
-        let found = wanted.isEmpty ? app.projects.filter(app.projectKind.holds) : app.projects.named(wanted)
-        let sorted = order.sorted(found)
-        return sorted.filter(\.isPinned) + sorted.filter { !$0.isPinned }
+        wanted.isEmpty ? app.projects.shown(app.projectKind, by: order, in: .page) : app.projects.named(wanted).shown(.all, by: order, in: .page)
     }
 
     private var nothing: some View {

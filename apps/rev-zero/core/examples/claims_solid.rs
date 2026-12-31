@@ -134,6 +134,11 @@ fn own(asked: &str) -> (usize, usize) {
                 continue;
             }
         };
+        // An assembly leaves out what a kernel that is not here would make, and says nothing when that is all of it.
+        if cfg!(not(feature = "replicad")) && seen.parts.is_empty() && paths.iter().any(|path| path.ends_with(".ts")) {
+            println!("      own {name}: {entry} has only exact shapes, which do not build here");
+            continue;
+        }
         let sides = |of: fn(f64, f64) -> f64, end: fn(&InspectedPart) -> &Vec<f64>, start: f64, by: f64| -> Vec<String> {
             (0..3).map(|axis| (seen.parts.iter().map(|part| end(part)[axis]).fold(start, of) + by).to_string()).collect()
         };

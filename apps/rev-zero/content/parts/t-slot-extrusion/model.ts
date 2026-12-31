@@ -24,7 +24,20 @@ const polygon = ([first, ...rest]: Point2D[]) => rest.reduce((pen, point) => pen
 const mirrored = (points: Point2D[], turn: (point: Point2D) => Point2D) => points.map(turn).toReversed();
 
 export default function main({
-  length, columns, rows, cell, slot, depth, bore, lip, pocket, web, skin, wall, corner, hollow,
+  length,
+  columns,
+  rows,
+  cell,
+  slot,
+  depth,
+  bore,
+  lip,
+  pocket,
+  web,
+  skin,
+  wall,
+  corner,
+  hollow,
 } = defaultParams) {
   const half = cell / 2;
   const hub = half - depth;
@@ -32,7 +45,11 @@ export default function main({
 
   // Half a slot from its opening to its floor: how far from its middle, and how deep.
   const flank: Point2D[] = [
-    [slot / 2, 0], [slot / 2, lip], [wide, lip], [wide, half - wide - web], [hub - web, depth],
+    [slot / 2, 0],
+    [slot / 2, lip],
+    [wide, lip],
+    [wide, half - wide - web],
+    [hub - web, depth],
   ];
   const slotPoints: Point2D[] = [...flank.map(([x, y]): Point2D => [-x, y]), ...flank.toReversed()];
 
@@ -62,17 +79,31 @@ export default function main({
   }
   const inset = (half - wide) / 2;
   if (hollow > 0) {
-    for (const [x, y] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) {
+    for (const [x, y] of [
+      [1, 1],
+      [-1, 1],
+      [-1, -1],
+      [1, -1],
+    ]) {
       holes.push(drawRectangle(hollow, hollow).translate(x * (X - inset), y * (Y - inset)));
     }
   }
   // Where cells meet there is no slot but one closed hollow: between two cells, or a cross in the middle of four.
   if (rows > columns) {
-    const right: Point2D[] = [[half - skin, half], [half - skin, half - wide - wall], [wide, half - wide - wall], [hub - wall, depth]];
+    const right: Point2D[] = [
+      [half - skin, half],
+      [half - skin, half - wide - wall],
+      [wide, half - wide - wall],
+      [hub - wall, depth],
+    ];
     const up = [...right.slice(1), ...mirrored(right.slice(1), ([x, y]) => [-x, y])];
     holes.push(polygon([...up, ...mirrored(up, ([x, y]) => [x, -y])]));
   } else if (rows > 1) {
-    const arm: Point2D[] = [[half - wide - wall, cell - skin], [half - wide - wall, half + wide], [depth, half + hub - wall]];
+    const arm: Point2D[] = [
+      [half - wide - wall, cell - skin],
+      [half - wide - wall, half + wide],
+      [depth, half + hub - wall],
+    ];
     const quarter: Point2D[] = [...arm, [depth, depth], ...mirrored(arm, ([x, y]) => [y, x])];
     const above = [...quarter.toReversed(), ...quarter.map(([x, y]): Point2D => [-x, y])];
     holes.push(polygon([...above, ...above.map(([x, y]): Point2D => [-x, -y])]));

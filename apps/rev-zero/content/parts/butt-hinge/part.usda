@@ -1,0 +1,168 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["MaterialBindingAPI"]
+    variants = {
+        string size = "75_x_50"
+    }
+    prepend variantSets = ["size"]
+)
+{
+    custom string tau:part:name = "Butt hinge"
+    custom string tau:part:summary = "Steel hinge with a fixed pin, drawn open. The axis of the pin is Z, the open leaves lie in the plane Y = 0, and the screw heads go in at +Y. It stands on Z = 0."
+    custom token tau:part:category = "hardware/hinges"
+    custom string[] tau:part:words = ["hinge", "door hinge", "leaf hinge", "cabinet hinge", "fixed pin hinge", "1838 hinge"]
+    custom string tau:part:designation = "Butt hinge {size}, steel, fixed pin"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:dimensions = ["Makers' tables: the height, the open width, the thickness, the knuckle and the holes", "Generic: the places of the holes, the countersinks and the number of knuckles", "The pin fills the knuckle: its diameter is the knuckle less twice the leaf"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+    rel material:binding = </Part/Steel>
+
+    custom string tau:part:params:size (
+        doc = "Height by open width"
+    )
+    custom double tau:part:params:height (
+        doc = "Height"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:open (
+        doc = "Width when open"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:leaf (
+        doc = "Thickness of a leaf"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:knuckle (
+        doc = "Diameter of the knuckle"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:hole (
+        doc = "Diameter of the screw holes"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom int tau:part:params:holes (
+        doc = "Screw holes in a leaf"
+        customData = {
+            dictionary tau = {
+                string role = "fixed"
+            }
+        }
+    )
+    custom int tau:part:params:knuckles (
+        doc = "Knuckles of the two leaves together, generic"
+        customData = {
+            dictionary tau = {
+                string role = "fixed"
+            }
+        }
+    )
+
+    variantSet "size" = {
+        "25_x_25" {
+            custom string tau:part:params:size = "25 x 25"
+            custom double tau:part:params:height = 25
+            custom double tau:part:params:open = 25
+            custom double tau:part:params:leaf = 1.2
+            custom double tau:part:params:knuckle = 5
+            custom double tau:part:params:hole = 3.7
+            custom int tau:part:params:holes = 2
+            custom int tau:part:params:knuckles = 3
+        }
+        "38_x_34" {
+            custom string tau:part:params:size = "38 x 34"
+            custom double tau:part:params:height = 38
+            custom double tau:part:params:open = 34
+            custom double tau:part:params:leaf = 1.2
+            custom double tau:part:params:knuckle = 5.6
+            custom double tau:part:params:hole = 4.3
+            custom int tau:part:params:holes = 2
+            custom int tau:part:params:knuckles = 3
+        }
+        "63_x_44" {
+            custom string tau:part:params:size = "63 x 44"
+            custom double tau:part:params:height = 63
+            custom double tau:part:params:open = 44
+            custom double tau:part:params:leaf = 1.5
+            custom double tau:part:params:knuckle = 6.8
+            custom double tau:part:params:hole = 4.5
+            custom int tau:part:params:holes = 3
+            custom int tau:part:params:knuckles = 5
+        }
+        "75_x_50" {
+            custom string tau:part:params:size = "75 x 50"
+            custom double tau:part:params:height = 75
+            custom double tau:part:params:open = 50
+            custom double tau:part:params:leaf = 1.5
+            custom double tau:part:params:knuckle = 7.3
+            custom double tau:part:params:hole = 5.7
+            custom int tau:part:params:holes = 3
+            custom int tau:part:params:knuckles = 5
+        }
+        "90_x_60" {
+            custom string tau:part:params:size = "90 x 60"
+            custom double tau:part:params:height = 90
+            custom double tau:part:params:open = 60
+            custom double tau:part:params:leaf = 1.7
+            custom double tau:part:params:knuckle = 8.7
+            custom double tau:part:params:hole = 6.2
+            custom int tau:part:params:holes = 3
+            custom int tau:part:params:knuckles = 5
+        }
+        "100_x_70" {
+            custom string tau:part:params:size = "100 x 70"
+            custom double tau:part:params:height = 100
+            custom double tau:part:params:open = 70
+            custom double tau:part:params:leaf = 1.7
+            custom double tau:part:params:knuckle = 9.3
+            custom double tau:part:params:hole = 6
+            custom int tau:part:params:holes = 4
+            custom int tau:part:params:knuckles = 5
+        }
+    }
+
+    def Material "Steel"
+    {
+        custom string tau:material:id = "steel-s235"
+    }
+
+    def Xform "Pin"
+    {
+        custom token tau:mate:kind = "axis"
+    }
+}

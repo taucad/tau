@@ -25,5 +25,8 @@ export default function main({ width, depth, height, fins, fin, base } = default
     pen.vLineTo(height).customCorner(r).hLine(-fin).customCorner(r);
     if (i < fins - 1) pen.vLineTo(base).hLine(-gap);
   }
-  return pen.close().sketchOnPlane('XZ', depth / 2).extrude(-depth);
+  return pen
+    .close()
+    .sketchOnPlane('XZ', depth / 2)
+    .extrude(-depth);
 }

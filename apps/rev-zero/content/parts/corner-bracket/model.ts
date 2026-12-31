@@ -15,7 +15,10 @@ export const defaultParams = {
 export default function main({ leg, width, wall, side, slot, near, far } = defaultParams) {
   // Seen from the side: two legs and the wall that slopes from the tip of one to the tip of the other.
   const outline = draw().hLine(leg).vLine(wall).lineTo([wall, leg]).hLine(-wall).close();
-  const between = draw([wall, wall]).hLine(leg - wall).lineTo([wall, leg]).close();
+  const between = draw([wall, wall])
+    .hLine(leg - wall)
+    .lineTo([wall, leg])
+    .close();
   const body = outline.sketchOnPlane('XZ', width / 2).extrude(-width);
   const room = between.sketchOnPlane('XZ', width / 2 - side).extrude(2 * side - width);
   const hole = drawRoundedRectangle(far - near, slot, slot / 2).translate((near + far) / 2, 0);

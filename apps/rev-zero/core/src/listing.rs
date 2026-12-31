@@ -24,6 +24,7 @@ use crate::parts::DisplayMode;
 use crate::protocol::{PART_CODE, PART_ON_NO_LINE, PartKey, PartPlaced, PartWay, part_bom};
 use crate::warehouse::datasheet::{Used, is_at, used_at};
 use crate::warehouse::json;
+use crate::warehouse::page::{PartsShop, suppliers};
 use crate::ways::Ways;
 
 /// A part, however often the model has it.
@@ -159,6 +160,8 @@ pub struct NeededPackage {
     pub mpn: Option<String>,
     pub licence: Option<String>,
     pub author: Option<String>,
+    /// Who sells it, as the part and the uses of it say.
+    pub shops: Vec<PartsShop>,
 }
 
 /// [`NeededPart`]s with the same as JSON, for the assistant.
@@ -262,6 +265,11 @@ pub(crate) fn needed(
     for needed in lines.iter_mut().filter(|needed| needed.package.is_none()) {
         needed.line.title = title(&needed.line.names);
     }
+    for Needed { line, package } in &mut lines {
+        if let (Some(shown), Some((_, lines))) = (&mut line.package, package) {
+            shown.shops = suppliers(lines);
+        }
+    }
     lines
 }
 
@@ -289,6 +297,7 @@ impl Needed {
             mpn: used.card.mpn.clone(),
             licence: used.card.licence.clone(),
             author: used.card.author.clone(),
+            shops: Vec::new(),
         });
         let title = thing.used.map(|used| used.card.name.clone()).unwrap_or_default();
         let line = NeededPart { title, names: Vec::new(), count: 0, made, package };

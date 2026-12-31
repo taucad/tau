@@ -24,10 +24,11 @@ use super::mapper::{self, PARAMETERS, SOURCE};
 use super::used::Found;
 use super::{driven, failed, joints, source_of};
 use crate::engine::EngineError;
-use crate::protocol::{PartKind, PartParameter, PartValue, part_chosen};
+use crate::protocol::{PartKind, PartParameter, PartSet, PartValue, part_chosen};
 use crate::reads::{Files as _, Kernels, Recorder};
 use crate::source::{Parameter, ParameterChoice, ParameterControl, ParameterOverride, literal};
-use crate::warehouse::datasheet::{self, About};
+use crate::warehouse::datasheet::{self, About, Sheet, Supply};
+use crate::warehouse::page::heading;
 
 /// What a joint's own control is called, after the joint: `Hinge.position`.
 pub(super) const JOINT: &str = "position";
@@ -112,6 +113,7 @@ pub(super) fn list(
                 };
                 found.push(Parameter {
                     name,
+                    title: None,
                     group: group.clone(),
                     summary: None,
                     unit: None,
@@ -162,6 +164,7 @@ pub(super) fn list(
         let position = joints::position(&prim)?;
         found.push(Parameter {
             name: format!("{called}.{JOINT}"),
+            title: None,
             group: words(&called),
             summary: None,
             unit: joint.unit(stage),
@@ -212,18 +215,7 @@ fn of_part(
                 set.labels.iter().find(|label| quoted(&datasheet::label_name(label)) == *variant)
             });
             let own = if part.is_thing() { set.labels.get(set.own) } else { None };
-            let options = set.labels.iter().map(|label| ParameterChoice { literal: shown(label), label: datasheet::text(label) });
-            found.push(Parameter {
-                name: named(&set.name),
-                group: String::new(),
-                summary: Some(about.doc.clone()).filter(|doc| !doc.is_empty()),
-                unit: None,
-                shown_in: None,
-                literal: before.or(own).or(set.labels.get(at)).map(shown).unwrap_or_default(),
-                is_variant: true,
-                control: ParameterControl::Choice { options: options.collect() },
-                read_from: Vec::new(),
-            });
+            found.push(chosen(named(&set.name), set, about, before.or(own).or(set.labels.get(at))));
             continue;
         }
         let attribute = prim.attribute(format!("{PARAMETERS}{}", one.name));
@@ -236,6 +228,42 @@ fn of_part(
         found.push(Parameter { literal, ..declared(named(&one.name), one, about, false) });
     }
     Ok(found)
+}
+
+/// What a part offers before it is placed, with the choices and values of `supply`, which all fit.
+pub(crate) fn part_controls(sheet: &Sheet, supply: &Supply) -> Vec<Parameter> {
+    let choice = part_chosen(sheet, &supply.picks);
+    let Some(says) = sheet.says(&choice) else { return Vec::new() };
+    let control = |(one, about): (&PartParameter<String>, &About)| {
+        if let Some((set, at)) = sheet.in_force(&choice).find(|(set, _)| set.name == one.name) {
+            // Where there is one there is nothing to choose.
+            return (set.labels.len() > 1).then(|| chosen(one.name.clone(), set, about, set.labels.get(at)));
+        }
+        let now = supply.values.iter().find(|(name, _)| *name == one.name).and_then(|(_, value)| datasheet::literal(value));
+        let own = one.free.then(|| declared(one.name.clone(), one, about, false))?;
+        Some(Parameter { literal: now.unwrap_or(own.literal), ..own })
+    };
+    says.declared.iter().zip(&says.about).filter_map(control).collect()
+}
+
+/// A choice as a control, with the label that is in force.
+fn chosen(name: String, set: &PartSet<String>, about: &About, now: Option<&PartValue<String>>) -> Parameter {
+    let shown = |label: &PartValue<String>| datasheet::literal(label).unwrap_or_default();
+    let (title, summary) = heading(&about.doc);
+    Parameter {
+        name,
+        title,
+        group: String::new(),
+        summary,
+        unit: None,
+        shown_in: None,
+        literal: now.map(shown).unwrap_or_default(),
+        is_variant: true,
+        control: ParameterControl::Choice {
+            options: set.labels.iter().map(|label| ParameterChoice { literal: shown(label), label: datasheet::text(label) }).collect(),
+        },
+        read_from: Vec::new(),
+    }
 }
 
 /// A parameter of a datasheet as a control. `goes_between` leaves out that only some numbers between the ends are there, for whoever
@@ -263,10 +291,12 @@ fn declared(name: String, one: &PartParameter<String>, about: &About, goes_betwe
         }
         (PartKind::Number, _) => ParameterControl::Number,
     };
+    let (title, summary) = heading(&about.doc);
     Parameter {
         name,
+        title,
         group: String::new(),
-        summary: Some(about.doc.clone()).filter(|doc| !doc.is_empty()),
+        summary,
         unit,
         shown_in: None,
         literal: datasheet::literal(&one.own).unwrap_or_default(),

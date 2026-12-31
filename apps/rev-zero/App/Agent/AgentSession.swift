@@ -793,7 +793,7 @@ final class AgentSession {
             await endPlacing()
             // The conversation keeps all of it, also after a stop.
             finishWriting()
-            let ending: RequestEnd = isLeaving ? .left : isPaused || wasHeld ? .failed : isAnswered ? .answered : Task.isCancelled && !wasCutShort ? .stopped : .failed
+            let ending = requestEnded(isLeaving: isLeaving, isHeld: isPaused || wasHeld, isAnswered: isAnswered, isCancelled: Task.isCancelled, wasCutShort: wasCutShort)
             if isAnswered || isHeld || isLeaving {
                 // Agents that stand still keep it, and read it when they go on.
                 handedAreRead(after: false)

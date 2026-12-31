@@ -206,6 +206,7 @@ mod table;
 mod talk;
 mod tap;
 mod tendons;
+mod tooling;
 mod touch;
 mod trial;
 mod turns;

@@ -947,16 +947,18 @@ struct AgentNote: View {
             } else if let sign = content.matter?.sign {
                 sign.mark(beside: .choice).padding(.trailing, 8).dynamicTypeSize(...DynamicTypeSize.xxLarge)
             }
-            Text(LocalizedStringKey(content.text.replacing(/\s*\n\s*/, with: " ")))
+            words
                 .styled(.choice)
                 .lineLimit(2)
                 // Beside two buttons and one of its own there is no room for a long word in large text.
-                .minimumScaleFactor(textSize.isAccessibilitySize ? 0.7 : 1)
+                // A formula does not shrink with the words around it, so the largest text is not used with one.
+                .minimumScaleFactor(textSize.isAccessibilitySize && formula == nil ? 0.7 : 1)
+                .dynamicTypeSize(...(formula == nil ? DynamicTypeSize.accessibility5 : .accessibility2))
                 .padding(.vertical, 4)
                 .frame(maxWidth: .infinity, minHeight: Theme.target, alignment: .leading)
                 .contentShape(.rect)
                 .onTapGesture(perform: open)
-                .accessibilityLabel(Text(LocalizedStringKey(content.matter?.whole ?? content.text)))
+                .accessibilityLabel(formula == nil ? Text(LocalizedStringKey(content.matter?.whole ?? content.text)) : Text(saidAloud(words: content.text)))
                 .accessibilityAddTraits(.isButton)
                 .accessibilityHint(content.open != nil ? "Opens the conversation" : "Shows all of it")
                 .accessibilityAction(.default, open)
@@ -976,7 +978,14 @@ struct AgentNote: View {
         }
         .padding(.leading, Theme.pad)
         // Only for an answer that was given where there is no conversation. A problem never covers the screen (D545).
-        .alert("Answer", isPresented: $isWhole) {} message: { Text(content.text) }
+        .alert("Answer", isPresented: $isWhole) {} message: { Text(formulasPlain(words: content.text)) }
+    }
+
+    /// The answer when it has a formula in it. What went wrong has none.
+    private var formula: AttributedString? { content.matter == nil ? .line(of: content.text) : nil }
+
+    @ViewBuilder private var words: some View {
+        if let formula { SaidLine(words: formula) } else { Text(LocalizedStringKey(content.text.replacing(/\s*\n\s*/, with: " "))) }
     }
 
     private func open() { if let open = content.open { open() } else if content.matter == nil { isWhole = true } }

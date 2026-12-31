@@ -404,12 +404,15 @@ said() {
     # Of a long conversation the last parts are drawn. The earlier ones come above what is in sight and do not move it.
     talk-long) grep '^scroll: ' "$log" || true; [[ "$(grep -c '^scroll: earlier words: .*, steady: true$' "$log")" == 3 ]] ;;
     # What was read in an answer: its bubbles, and in each the blocks with their depth and mark.
-    formatting | formatting-lists | formatting-wide)
+    formatting | formatting-lists | formatting-wide | formatting-formulas | formatting-formulas-more)
       grep '^said' "$log" || true
       local line lines
       case "$1" in
         formatting) lines=('said 0: [0 141] [0 table3x6]' 'said 1: # Changed from before [1• 31]' 'said first: The steering wheel has no slider of its own. It follows Steering at exactly 20 to 1, so ±18° at the road wheels gives one full turn each way.') ;;
         formatting-lists) lines=('said 0: # Print it [11. 43] [2• 19] [3◦ 22] [2• 19] [12. 14]' 'said 1: # Still to do [1done 13] [1open 12]' 'said 2: # Good to know [0 quote([0 30] [1• 14])] [0 rule] [0 46]') ;;
+        # No formula is seen as it was written, prices stay prices, and a voice says it in words.
+        formatting-formulas) lines=('said 1: # Will a strand buckle? [0 27] [0 formula(F crit equals the fraction pi squared E I, over (K L) squared, end of fraction, I equals the fraction pi d to the power 4, over 64, end of fraction)] [0 56] [0 table3x2]') ;;
+        formatting-formulas-more) lines=('said 0: [1• 52] [1• 22] [1 formula(the integral from 0 to L of w (x) d x equals the sum from i equals 1 to n of F i)] [0 quote([0 18])] [0 formula(sigma v equals the square root of 1 over 2 [(sigma 1 minus sigma 2) squared plus (sigma 2 minus sigma 3) squared plus (sigma 3 minus sigma 1) squared] is at most the fraction R p 0.2, over S, end of fraction)] [0 formula((x prime; y prime) equals (cos theta minus sin theta; sin theta cos theta) (x; y))]') ;;
         formatting-wide) lines=('said 0: [0 table7x2] [0 code3]') ;;
       esac
       for line in "${lines[@]}"; do grep -Fxq "$line" "$log" || { echo "$1: not read: $line"; return 1; }; done
@@ -694,12 +697,12 @@ if wants phone; then views light threads-held threads-held-main; fi
 if wants dark; then views dark threads-held threads-held-main; fi
 # Tables, lists and all else that an answer can have in it, also in a session and before all of it is there.
 if wants phone; then
-  views light formatting formatting-lists formatting-wide formatting-half threads-table scrolling talk-long
+  views light formatting formatting-lists formatting-wide formatting-half formatting-formulas formatting-formulas-more reply-formula threads-table scrolling talk-long
   shape=sideways prefix=sideways-
   views light formatting-wide
   shape= prefix=
 fi
-if wants dark; then views dark formatting formatting-lists formatting-wide; fi
+if wants dark; then views dark formatting formatting-lists formatting-wide formatting-formulas formatting-formulas-more reply-formula; fi
 # The choice of what models are designed for.
 if wants phone; then views light designs composer-projects composer-tapped; fi
 if wants dark; then views dark designs composer-projects; fi
@@ -712,7 +715,7 @@ if wants text; then
   prefix=large-text-
   views light styles
   views light threads-held threads-held-main
-  views light formatting formatting-lists formatting-wide
+  views light formatting formatting-lists formatting-wide formatting-formulas
   views light welcome projects examples model composer models quick command away offer reply-parameters talk-working working-conversation working-typing working-waiting follow parameters parts alone-parts conversation settings settings-usage project-setup threads-usage permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
   views light settings-notifications
   views light things history-look history-ideas compare

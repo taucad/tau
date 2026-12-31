@@ -507,16 +507,18 @@ enum Demo {
                 try await Task.sleep(for: .seconds(1))
                 prepared = Composer(draft: "Make a stand for this", showsPhotos: true)
                 try await Task.sleep(for: .seconds(4))
-            case "reply", "reply-parameters", "reply-conversation":
+            case "reply", "reply-parameters", "reply-conversation", "reply-formula":
                 // Said without touching the model, so there is nothing to check.
+                let answer = view == "reply-formula" ? DemoWords.brief : answer
                 script = [Reply(content: [["type": "text", "text": .string(answer)]], text: answer, stopReason: "end_turn")]
                 try await play("How do I print it?", in: app)
                 if view == "reply-parameters" { app.panel = .parameters }
                 if view == "reply-conversation" { app.showReply() }
-            case "formatting", "formatting-lists", "formatting-wide":
+            case "formatting", "formatting-lists", "formatting-wide", "formatting-formulas", "formatting-formulas-more":
                 let words = DemoWords.answer(for: view)
+                let request = view == "formatting-formulas" ? #"Is \(F = m \cdot g\) all that the strands carry?"# : "Which sliders are there?"
                 script = [Reply(content: [["type": "text", "text": .string(words)]], text: words, stopReason: "end_turn")]
-                try await play("Which sliders are there?", in: app)
+                try await play(request, in: app)
                 app.showReply()
                 try await Task.sleep(for: .seconds(1))
                 DemoWords.report(view)

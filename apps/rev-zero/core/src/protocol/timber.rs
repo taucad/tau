@@ -1,7 +1,7 @@
 //! What timber and sheets are sold, whether a piece can be cut from them, and what has to be bought for all the pieces.
 //!
 //! Lengths are whole tenths of a millimetre. The sizes are those of a piece as it is sold, not the name that it goes by: a
-//! two by four is 38 by 89. Where each comes from is in docs/decisions/designs.md, D903.
+//! two by four is 38 by 89. Where each comes from is in docs/decisions/designs.md, D1003.
 
 /// Where timber is bought. Each has sizes of its own, and nobody finds those of another in their shop.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

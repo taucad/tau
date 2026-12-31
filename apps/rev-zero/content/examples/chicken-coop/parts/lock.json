@@ -4,7 +4,7 @@
   "parts": {
     "rev0/din-571": {
       "pin": "sha256:491257b16ad10e1e0d7ca725284b9141a9b748cc80cf8fa283da8f95b045e822",
-      "at": 2,
+      "at": 4,
       "files": {
         "model.ts": "b90efd1bd01fe0fe0e981f052a6190f8353baa66edc03ae2dd41c1b90de6dcea",
         "part.usda": "c69a7ad21227d5ff037c99005f6c80d79207b127c1145201c23e61fd432ac155"
@@ -13,7 +13,7 @@
     },
     "rev0/joist-hanger": {
       "pin": "sha256:4074d8dde57bfc9c1de76ea092973b820865aceefc61ef1e8eacd1a42fa01c8f",
-      "at": 2,
+      "at": 4,
       "files": {
         "model.ts": "60f546d637a00e99f3dae63107b561adaed2365bea29a994cad313eb8d33d4d9",
         "part.usda": "46bb8d4adc9daf09d36156946872bcebaf5d3be116e9e09749232ab2b6cceded"
@@ -22,7 +22,7 @@
     },
     "rev0/tee-hinge": {
       "pin": "sha256:eed5c8d6769d7c093e9795767fb2f9cc822af7a9071e722a707197090b0ed4ce",
-      "at": 2,
+      "at": 4,
       "files": {
         "model.ts": "926fe4ec671b629dcb186d876c0ae00c7277229140a308f1e4bedb6ac6079d1f",
         "part.usda": "e80a34a35fe8c771a8ec8c429f7a967f54f08a32b773c02ddca24bfd3ca8a872"
@@ -31,7 +31,7 @@
     },
     "rev0/tower-bolt": {
       "pin": "sha256:53a7dfec44814b722e0f852fe892cdac2d5e9f9778efae92b4fe01ae5f3e7a93",
-      "at": 2,
+      "at": 4,
       "files": {
         "model.ts": "dd809a006f9361775aa6c0b85e87775b5eed329c1c559f38ae9b2afc7e75b587",
         "part.usda": "88b6f9e8095af5fee016a22696a1b928f806c7df41c32fc95962ca80a49fbad1"

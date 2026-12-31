@@ -29,7 +29,7 @@
     },
     {
       "name": "Bossard, DIN 1587",
-      "kind": "maker's page, read when the part was planned",
+      "kind": "dealer's page; read when the part was planned, and not again",
       "address": "https://www.nederland.bossard.com/en/metric-fasteners/cap-nuts/high-cap-nuts/1587006x0040000",
       "read": "2026-12-31",
       "note": "Steel of class 6"

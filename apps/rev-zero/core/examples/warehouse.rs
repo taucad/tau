@@ -635,10 +635,6 @@ impl Run<'_> {
             first = first.min(build()?.1);
             again = again.min(build()?.1);
         }
-        if self.once {
-            // Nothing of the case before is taken over.
-            engine.trim(0);
-        }
         let model = build()?.0;
         let started = Instant::now();
         // As fine as the app shows it.

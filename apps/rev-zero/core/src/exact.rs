@@ -48,7 +48,7 @@ impl Exact {
 
 impl Kernel for Exact {
     fn identity(&self) -> Identity {
-        Identity { id: "exact", version: "Replicad mended 1 and SolidGrad" }
+        Identity { id: "exact", version: "Replicad mended 2 and SolidGrad" }
     }
 
     fn extensions(&self) -> &'static [&'static str] {

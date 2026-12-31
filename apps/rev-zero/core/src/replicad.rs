@@ -34,7 +34,7 @@ use crate::values::{ModelFacts, RuleNow};
 use crate::ways::unknown_way;
 use crate::protocol::{FaceStray, PartWay, SURE};
 
-const IDENTITY: Identity = Identity { id: "replicad", version: "OpenCascade 8.0.2, mended 1" };
+const IDENTITY: Identity = Identity { id: "replicad", version: "OpenCascade 8.0.2, mended 2" };
 
 /// How closely triangles follow the true surface.
 #[derive(Clone, Copy)]

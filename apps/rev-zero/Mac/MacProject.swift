@@ -65,6 +65,7 @@ struct MacProject: View {
         }
         .showsChecks(of: document)
         .followsChecks(of: document)
+        .stopsBench(of: document)
         .confirmationDialog("Reset all parameters?", isPresented: $isResetting) {
             Button("Reset all", role: .destructive, action: document.resetParameters)
         } message: {
@@ -115,7 +116,7 @@ struct MacProject: View {
         }
         ToolbarSpacer(.fixed, placement: .primaryAction)
         ToolbarItemGroup(placement: .primaryAction) {
-            ForEach([Act.parameters, .parts, .conversation, .history], id: \.self) { act in
+            ForEach([Act.parameters, .parts, .conversation, .history] + (document.bench.isCircuit ? [.bench] : []), id: \.self) { act in
                 Toggle(act.title, systemImage: symbol(of: act), isOn: Binding(get: { app.isOn(act) == true }, set: { _ in app.perform(act) }))
                     .help(tip(act))
                     .disabled(actStands(act: act, facts: app.actFacts) != .offered && app.isOn(act) != true)
@@ -134,6 +135,7 @@ struct MacProject: View {
         case .parts: Panel.parts.symbol
         case .conversation: Panel.conversation.symbol
         case .history: Panel.history.symbol
+        case .bench: Panel.bench.symbol
         default: Panel.parameters.symbol
         }
     }

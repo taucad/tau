@@ -20,6 +20,8 @@ nonisolated struct TrialFrame: Sendable {
     var isStill = false
     /// Something has gone anywhere since the start.
     var hasMoved = false
+    /// Why a board's servo does not move, or that its supply held it back.
+    var says: String?
 }
 
 /// A finger on a part.
@@ -55,6 +57,8 @@ nonisolated protocol TrialSource: Sendable {
     func next() async throws -> TrialFrame
     /// Pull with this hand from now on, or let go.
     func hold(_ hand: TrialHand?) async
+    /// The slider of a program's value was moved.
+    func slide(_ name: String, to value: Double) async
     /// Say with each frame from now on how far this part can go, and say it now.
     func look(at part: Int?) async -> TrialWay?
     /// Pull like this until told to let go.

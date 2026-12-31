@@ -275,7 +275,7 @@ theorem source_means (source : Source K) {n id plus minus inside : Nat} (hp : pl
     rw [same] at drop
     exact ⟨by grind, by grind⟩
 
-/-- What a part takes by itself, from its least to its most. -/
+/-- What a part takes by itself, from its least to its most. A least below nought says that it may give as much back. -/
 structure Draw (K : Type) where
   least : K
   most : K
@@ -283,27 +283,63 @@ structure Draw (K : Type) where
 /-- Where between the two it stands is a signal, `asks`, which nothing in a circuit fixes. -/
 noncomputable def Draw.now (asks : Signal K Prim) (d : Draw K) : Signal K Prim :=
   .curve (heldBetween (some (d.least, d.most))) asks
-noncomputable def Draw.part (id supply back : Nat) (asks : Signal K Prim) (d : Draw K) : P K :=
-  one id (across supply back) (gives1 (.times (.steady (-1)) (d.now asks)))
 
-/-- **A part draws no less than its least and no more than its most, whatever the volts,** and any current between the two
-is one that it may draw. What it takes at its supply it gives back at its return. -/
+open Classical in
+/-- One while a current flows through the part and nought while none does. What a part uses up flows only while its supply is
+above its return, so it never pulls the one below the other. A part that also gives back does so whatever the volts. -/
+noncomputable def Draw.flows (supply back : Nat) (d : Draw K) : Signal K Prim :=
+  if d.least < 0 then .steady 1 else .curve (fun u => if 0 < u then 1 else 0) (.rate (across supply back))
+noncomputable def Draw.part (id supply back : Nat) (asks : Signal K Prim) (d : Draw K) : P K :=
+  one id (across supply back) (gives1 (.times (.steady (-1)) (.times (d.flows supply back) (d.now asks))))
+
+open Classical in
+theorem flows_now (d : Draw K) (n supply back : Nat) (μ : Moment K Prim) (o : Outside K) :
+    (d.flows supply back).now n μ o
+      = if d.least < 0 ∨ 0 < (across supply back : M K).rate n μ.see μ.v then 1 else 0 := by
+  unfold Draw.flows
+  by_cases low : d.least < 0
+  · simp only [low, true_or, ite_true, Signal.now]
+  · simp only [low, false_or, ite_false, Signal.now]
+    congr
+
+/-- **A part draws no less than its least and no more than its most while its supply is above its return, and nothing at all
+when it is not.** Any current between the two is one that it may draw. What it takes at its supply it gives back at its
+return, and it uses up power and never makes any. Only a part whose least is below nought, which may give back, draws
+whatever the volts. -/
 theorem draw_means (d : Draw K) (order : d.least ≤ d.most) (asks : Signal K Prim) {n id supply back : Nat} (hs : supply < n)
     (hb : back < n) (sb : supply ≠ back) {rest : List (P K)} {o : Outside K} {μ : Moment K Prim} (w : Owns μ)
     (s : Holds n ([d.part id supply back asks] ++ rest) o μ) :
-    d.least ≤ -Takes n rest o μ supply ∧ -Takes n rest o μ supply ≤ d.most ∧
-      Takes n rest o μ back = -Takes n rest o μ supply ∧
-      (d.least ≤ asks.now n μ o → asks.now n μ o ≤ d.most → -Takes n rest o μ supply = asks.now n μ o) := by
+    let taken := -Takes n rest o μ supply
+    let over := μ.v supply - μ.v back
+    Takes n rest o μ back = taken ∧
+      (0 < over ∨ d.least < 0 → d.least ≤ taken ∧ taken ≤ d.most ∧
+        (d.least ≤ asks.now n μ o → asks.now n μ o ≤ d.most → taken = asks.now n μ o)) ∧
+      (0 ≤ d.least → ¬ 0 < over → taken = 0) ∧ (0 ≤ d.least → 0 ≤ over * taken) := by
+  intro taken over
   obtain ⟨kept, bal⟩ := seen_from (fun p m => by cases List.mem_singleton.1 m; rfl) s
   have k := one_kept (kept _ List.mem_cons_self)
-  simp only [gives1, Draw.now, Shape.now, Signal.now, Law.admits, all_one] at k
+  simp only [gives1, Shape.now, Signal.now, Law.admits, all_one, flows_now] at k
+  rw [across_rate w hs hb] at k
+  simp only [Draw.now, Signal.now] at k
   have a := bal supply hs
   have b := bal back hb
   simp only [total, Draw.part, one_push, across_row w] at a b
   obtain ⟨x, y, z⟩ := heldBetween_within order (asks.now n μ o)
-  have e : -Takes n rest o μ supply = heldBetween (some (d.least, d.most)) (asks.now n μ o) := by grind
-  rw [e]
-  exact ⟨x, y, by grind, z⟩
+  have gone : Takes n rest o μ back = taken := by grind
+  by_cases up : d.least < 0 ∨ 0 < μ.v supply - μ.v back
+  · simp only [up, ite_true] at k
+    have e : taken = heldBetween (some (d.least, d.most)) (asks.now n μ o) := by grind
+    refine ⟨gone, fun _ => by rw [e]; exact ⟨x, y, z⟩, fun h0 no => ?_, fun h0 => ?_⟩
+    · rcases up with up | up
+      · grind
+      · exact absurd up no
+    · rcases up with up | up
+      · grind
+      · exact mul_nonneg (show 0 ≤ over by grind) (by rw [e]; grind)
+  · simp only [up, ite_false] at k
+    have e : taken = 0 := by grind
+    refine ⟨gone, fun h => ?_, fun _ _ => e, fun _ => by rw [e]; grind⟩
+    exact absurd (h.symm) up
 
 /-- How a regulator makes its volts. A linear one takes the current that it gives and needs its input so far above its
 output. A switching one takes the power that it gives, over the least share of it that comes out. -/
@@ -463,6 +499,102 @@ theorem diode_between {leak softness volts amperes : K} {bent : K → K → K �
     · exact mul_nonneg (by grind) up
   · have := mul_nonneg (show 0 ≤ -e 0 by grind) (show 0 ≤ -r 0 by grind)
     grind
+
+/-! ## At rest
+
+What the steady solver is given. In one state of a circuit at rest, with each range at one of its ends, everything between two
+points is one of three things. -/
+
+/-- What a law is while nothing changes. The volts are those of the first point over the second, and the amperes run through
+it from the first to the second. A closed switch is nought ohms. A source, a regulator's output and a diode that conducts
+are a difference of volts. -/
+inductive Stood (K : Type)
+  | Ohms (ohms : K)
+  | Gap (volts : K)
+  | Flows (amps : K)
+
+/-- Gives the rate of what `own` counts to the points as a current, and the volts between them to `own`. -/
+def counting (id a b own : Nat) : P K :=
+  { id := id, k := 2, measure := fun j => if j = 0 then across a b else .prim (.own own),
+    shape := .passes (fun j i => .steady (if j = 0 then (if i = 0 then 0 else 1) else (if i = 0 then -1 else 0))) }
+
+/-- Ohms are said without a division, so that fractions stay exact and nought is a number like another: `own` counts what has
+passed through, and its rate is the current. -/
+def Stood.parts (id a b own : Nat) : Stood K → List (P K)
+  | .Ohms ohms =>
+      [counting id a b own, one (id + 1) (.prim (.own own)) (oneShape (One.resists (fun r => ohms * r)))]
+  | .Gap volts => [one id (across a b) (sets1 (.clock (fun t => volts * t)) (.steady volts) (.steady 0))]
+  | .Flows amps => [one id (across a b) (gives1 (.steady (-amps)))]
+
+/-- What each says of the volts `u` across it and the current `i` through it. -/
+def Stood.says (u i : K) : Stood K → Prop
+  | .Ohms ohms => u = ohms * i
+  | .Gap volts => u = volts
+  | .Flows amps => i = amps
+
+theorem sum_two (f : Nat → K) : sum 2 f = f 0 + f 1 := by simp only [sum]; grind
+
+theorem counting_push (n id a b own : Nat) (o : Outside K) (μ : Moment K Prim) (i : Nat) :
+    ((counting id a b own).now n μ o).push μ i = (across a b : M K).row μ.see i * μ.eff id 0 + (μ.see (.own own)).row i * μ.eff id 1 := by
+  simp only [Element.push, Part.now, counting, sum_two, Element.e, ite_true, show ¬ (1 : Nat) = 0 by omega, ite_false, Measure.row]
+
+theorem counting_kept {n id a b own : Nat} {o : Outside K} {μ : Moment K Prim} (w : Owns μ) (ha : a < n) (hb : b < n) (ho : own < n)
+    (kept : ((counting id a b own).now n μ o).Kept n μ) : μ.eff id 0 = μ.v own ∧ μ.eff id 1 = -(μ.v a - μ.v b) := by
+  have k := no_group_holds rfl kept
+  simp only [Part.now, counting, Shape.now, Signal.now, Law.admits] at k
+  have k0 := k 0 (by omega)
+  have k1 := k 1 (by omega)
+  simp only [sum_two, Element.r, Element.e, ite_true, show ¬ (1 : Nat) = 0 by omega, ite_false, across_rate w ha hb, own_rate w ho] at k0 k1
+  exact ⟨by grind, by grind⟩
+
+/-- **At rest a law is Ohm's, a given difference or a given current.** What goes in at the one point comes out at the other,
+and with ohms that are not below nought it takes up power. -/
+theorem stood_means (law : Stood K) {n id a b own : Nat} (ha : a < n) (hb : b < n) (ho : own < n) (ab : a ≠ b) (ao : own ≠ a)
+    (bo : own ≠ b) {rest : List (P K)} {o : Outside K} {μ : Moment K Prim} (w : Owns μ) (alone : Takes n rest o μ own = 0)
+    (s : Holds n (law.parts id a b own ++ rest) o μ) :
+    Takes n rest o μ a = -Takes n rest o μ b ∧ law.says (μ.v a - μ.v b) (Takes n rest o μ b) ∧
+      (∀ ohms, law = .Ohms ohms → 0 ≤ ohms → 0 ≤ (μ.v a - μ.v b) * Takes n rest o μ b) := by
+  cases law with
+  | Ohms ohms =>
+    simp only [Stood.parts] at s
+    obtain ⟨kept, bal⟩ := seen_from (fun p m => by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at m
+      rcases m with rfl | rfl <;> rfl) s
+    obtain ⟨k0, k1⟩ := counting_kept w ha hb ho (kept _ List.mem_cons_self)
+    have k2 := (oneShape_admits _ _ _ _ _ _ _ _).1 (one_kept (kept _ (List.mem_cons_of_mem _ List.mem_cons_self)))
+    simp only [One.resists] at k2
+    rw [own_rate w ho] at k2
+    have pa := bal a ha
+    have pb := bal b hb
+    have pc := bal own ho
+    simp only [total, one_push, counting_push, across_row w, Measure.row, w own _] at pa pb pc
+    simp only [ab, Ne.symm ab, ao, Ne.symm ao, bo, Ne.symm bo, ite_true, ite_false] at pa pb pc
+    clear kept bal s
+    have i : Takes n rest o μ b = μ.v own := by grind
+    have u : μ.v a - μ.v b = ohms * μ.v own := by grind
+    refine ⟨by grind, by simp only [Stood.says]; rw [i, u], fun x e h0 => ?_⟩
+    cases e
+    rw [i, u]
+    have := mul_nonneg h0 (square_nonneg (μ.v own)); grind
+  | Gap volts =>
+    simp only [Stood.parts] at s
+    obtain ⟨kept, bal⟩ := seen_from (fun p m => by cases List.mem_singleton.1 m; rfl) s
+    have k := one_kept (kept _ List.mem_cons_self)
+    simp only [sets1, Shape.now, Signal.now, Law.admits, all_one] at k
+    rw [across_rate w ha hb] at k
+    have pa := bal a ha
+    have pb := bal b hb
+    simp only [total, one_push, across_row w] at pa pb
+    exact ⟨by grind, k.2.1, fun _ e => nomatch e⟩
+  | Flows amps =>
+    simp only [Stood.parts] at s
+    obtain ⟨kept, bal⟩ := seen_from (fun p m => by cases List.mem_singleton.1 m; rfl) s
+    have k := one_kept (kept _ List.mem_cons_self)
+    simp only [gives1, Shape.now, Signal.now, Law.admits, all_one] at k
+    have pa := bal a ha
+    have pb := bal b hb
+    simp only [total, one_push, across_row w] at pa pb
+    exact ⟨by grind, by simp only [Stood.says]; grind, fun _ e => nomatch e⟩
 
 /-! ## Pins and programs -/
 
@@ -645,7 +777,7 @@ theorem reader_means (d : Reader K) (splits : d.Splits) (leaks : 0 ≤ d.leak) (
     rcases m with rfl | rfl <;> rfl) s
   have k := one_kept (kept _ List.mem_cons_self)
   have k2 := one_kept (kept _ (List.mem_cons_of_mem _ List.mem_cons_self))
-  simp only [gives1, Draw.now, Shape.now, Signal.now, Law.admits, all_one] at k k2
+  simp only [gives1, Draw.now, Shape.now, Signal.now, Law.admits, all_one, flows_now] at k k2
   have a := bal pin hp
   have b := bal back hb
   simp only [total, Reader.parts, Draw.part, one_push, across_row w] at a b
@@ -1338,10 +1470,12 @@ theorem bench_holds : Holds 5 bench ⟨0, fun _ => 0⟩ benchNow := by
 #print axioms Phys.strips_mean
 #print axioms Phys.wire_means
 #print axioms Phys.source_means
+#print axioms Phys.flows_now
 #print axioms Phys.draw_means
 #print axioms Phys.regulator_means
 #print axioms Phys.regulator_unfed
 #print axioms Phys.diode_between
+#print axioms Phys.stood_means
 #print axioms Phys.num_grows
 #print axioms Phys.sinceStart_is
 #print axioms Phys.channel_means
@@ -1368,3 +1502,6 @@ theorem bench_holds : Holds 5 bench ⟨0, fun _ => 0⟩ benchNow := by
 #print axioms Phys.bench_each
 #print axioms Phys.bench_holds
 end Phys
+#print axioms Phys.sum_two
+#print axioms Phys.counting_push
+#print axioms Phys.counting_kept

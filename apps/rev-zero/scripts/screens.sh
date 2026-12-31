@@ -235,6 +235,11 @@ said() {
         grep -Fxq "$line" "$log" || { echo "history: not said: $line"; return 1; }
       done
       ;;
+    # While something may move, "Stop" is there whatever is open.
+    bench-moving | bench-over) grep -Fxq 'bench: It may move, stop in sight: true' "$log" ;;
+    # What the core says of the example itself, and of the example with one wire in the wrong hole.
+    bench) grep -Fxq 'wiring: passed, 6 plugged, 1 to move, ' "$log" ;;
+    bench-refused) grep -Fq 'wiring: failed, 6 plugged, 1 to move, Pico GP15 and Servo orange should be joined and are not.' "$log" ;;
     # Two values changed by words, taken back in one step, and a request that is more than values handed on.
     quick)
       grep -q '^quick: 100 and 2.8, one undo is as written and as written$' "$log" \
@@ -886,6 +891,7 @@ if wants text; then
   prefix=large-text- views light trial trial-menu
   prefix=large-text- views light analysis analysis-cut analysis-results analysis-live
   prefix=large-text- views light checks checks-test checks-parts
+  prefix=large-text- views light bench bench-refused bench-moving bench-over bench-install bench-choose
   xcrun simctl ui "$device" content_size large
   # Button Shapes, where the system draws a shape of its own behind a button that has no style.
   xcrun simctl spawn "$device" defaults write com.apple.Accessibility ButtonShapesEnabled -bool true
@@ -933,6 +939,9 @@ if wants dark; then views dark project-linked; fi
 # The flag, the row it adds to a project's settings, and what the zip says about itself.
 if wants phone; then views light settings-flags project-debug project-zip project-before project-versions project-question project-brought reports report report-shared artifacts artifacts-other settings-github settings-github-new settings-github-models project-github; fi
 if wants dark; then views dark project-zip project-question report-shared artifacts settings-github; fi
+# A board on the desk, and the sheet that puts Rev0 on one.
+if wants phone; then views light bench bench-none bench-refused bench-moving bench-over bench-stopped bench-install bench-choose bench-installed bench-late bench-not-in-build; fi
+if wants dark; then views dark bench bench-refused bench-moving bench-over bench-choose; fi
 # The second page of the model list, and the list for one project.
 if wants phone; then views light more-models models-project; fi
 if wants hard; then
@@ -1065,6 +1074,7 @@ if wants ipad; then
   views light things things-open real-things real-things-page history-ideas compare
   views light analysis analysis-cut analysis-results analysis-live
   views light checks checks-part checks-test checks-parts
+  views light bench bench-moving bench-over bench-choose
   views dark projects sidebar
   views light threads-held threads-held-main
 

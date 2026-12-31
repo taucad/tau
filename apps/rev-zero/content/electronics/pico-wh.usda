@@ -1,0 +1,1177 @@
+#usda 1.0
+(
+    "WRITTEN BY scripts/electronics.py. Do not change it here."
+    defaultPrim = "PicoWH"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# A Raspberry Pi Pico WH. Pin 1 is at the origin where it enters a hole, and the rows run towards -Y. Inside it is what its supply
+# goes through: from the plug's 5 V through a diode to VSYS, and from there through a regulator to the chip's 3.3 V.
+def Xform "PicoWH" (
+    kind = "component"
+    prepend apiSchemas = ["TauElecPartAPI", "TauElecControllerAPI"]
+    customData = {
+        dictionary tau = {
+            string source = "Raspberry Pi Pico W data sheet, chapters 2.1 and 2.3, https://datasheets.raspberrypi.com/picow/pico-w-datasheet.pdf"
+        }
+    }
+)
+{
+    uniform token tau:elec:part:kind = "module"
+    uniform string tau:elec:part:model = "Raspberry Pi Pico WH"
+    uniform token tau:elec:controller:board = "rp2040-pico-w"
+    custom string tau:part:made = "bought"
+    # Amperes that the board takes, with its chip, its radio and what its pins give, and between which pins it takes them.
+    rel tau:elec:part:supply = <Pins/VSYS>
+    rel tau:elec:part:return = <Pins/GND38>
+    double tau:elec:part:current:idle = 0.05 (
+        customData = {
+            dictionary tau = {
+                bool assumed = 1
+                string source = "An order of size with the radio on. The sheet prints no number, and it is to be measured"
+            }
+        }
+    )
+    double tau:elec:part:current:max = 0.35 (
+        customData = {
+            dictionary tau = {
+                bool assumed = 1
+                string source = "An order of size with the radio on. The sheet prints no number, and it is to be measured"
+            }
+        }
+    )
+    # Amperes that all its pads may give together.
+    double tau:elec:part:pins:current:max = 0.05 (
+        customData = {
+            dictionary tau = {
+                string source = "RP2040 data sheet, tables of absolute maximum ratings and of digital IO in chapter 5.5.3, at 3.3 V, https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf"
+            }
+        }
+    )
+
+    def Xform "Body" (
+        prepend apiSchemas = ["PhysicsCollisionAPI"]
+        prepend payload = @./pico-wh.scad@
+    )
+    {
+    }
+
+    def Scope "Pins"
+    {
+        def Xform "GP0" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+            customData = {
+                dictionary tau = {
+                    string source = "RP2040 data sheet, tables of absolute maximum ratings and of digital IO in chapter 5.5.3, at 3.3 V, https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf"
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (0, 0, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 1
+            uniform token tau:elec:pin:role = "bidirectional"
+            uniform token[] tau:elec:pin:functions = ["gpio", "pwm"]
+            uniform int tau:elec:pin:gpio = 0
+            rel tau:elec:pin:domain = <../P3V3>
+            double tau:elec:pin:voltage:min = -0.5
+            double tau:elec:pin:voltage:max = 3.8
+            double tau:elec:pin:high:min = 2
+            double tau:elec:pin:low:max = 0.8
+            double tau:elec:pin:out:high:min = 2.62
+            double tau:elec:pin:out:low:max = 0.5
+            double tau:elec:pin:out:resistance = 40 (
+                customData = {
+                    dictionary tau = {
+                        bool assumed = 1
+                        string source = "Not printed. With it a pad that gives 12 mA stays within both levels that are printed"
+                    }
+                }
+            )
+            double tau:elec:pin:current:max = 0.012
+        }
+        def Xform "GP1" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+            customData = {
+                dictionary tau = {
+                    string source = "RP2040 data sheet, tables of absolute maximum ratings and of digital IO in chapter 5.5.3, at 3.3 V, https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf"
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (0, -2.54, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 2
+            uniform token tau:elec:pin:role = "bidirectional"
+            uniform token[] tau:elec:pin:functions = ["gpio", "pwm"]
+            uniform int tau:elec:pin:gpio = 1
+            rel tau:elec:pin:domain = <../P3V3>
+            double tau:elec:pin:voltage:min = -0.5
+            double tau:elec:pin:voltage:max = 3.8
+            double tau:elec:pin:high:min = 2
+            double tau:elec:pin:low:max = 0.8
+            double tau:elec:pin:out:high:min = 2.62
+            double tau:elec:pin:out:low:max = 0.5
+            double tau:elec:pin:out:resistance = 40 (
+                customData = {
+                    dictionary tau = {
+                        bool assumed = 1
+                        string source = "Not printed. With it a pad that gives 12 mA stays within both levels that are printed"
+                    }
+                }
+            )
+            double tau:elec:pin:current:max = 0.012
+        }
+        def Xform "GND3" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+        )
+        {
+            double3 xformOp:translate = (0, -5.08, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 3
+            uniform token tau:elec:pin:role = "ground"
+        }
+        def Xform "GP2" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+            customData = {
+                dictionary tau = {
+                    string source = "RP2040 data sheet, tables of absolute maximum ratings and of digital IO in chapter 5.5.3, at 3.3 V, https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf"
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (0, -7.62, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 4
+            uniform token tau:elec:pin:role = "bidirectional"
+            uniform token[] tau:elec:pin:functions = ["gpio", "pwm"]
+            uniform int tau:elec:pin:gpio = 2
+            rel tau:elec:pin:domain = <../P3V3>
+            double tau:elec:pin:voltage:min = -0.5
+            double tau:elec:pin:voltage:max = 3.8
+            double tau:elec:pin:high:min = 2
+            double tau:elec:pin:low:max = 0.8
+            double tau:elec:pin:out:high:min = 2.62
+            double tau:elec:pin:out:low:max = 0.5
+            double tau:elec:pin:out:resistance = 40 (
+                customData = {
+                    dictionary tau = {
+                        bool assumed = 1
+                        string source = "Not printed. With it a pad that gives 12 mA stays within both levels that are printed"
+                    }
+                }
+            )
+            double tau:elec:pin:current:max = 0.012
+        }
+        def Xform "GP3" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+            customData = {
+                dictionary tau = {
+                    string source = "RP2040 data sheet, tables of absolute maximum ratings and of digital IO in chapter 5.5.3, at 3.3 V, https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf"
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (0, -10.16, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 5
+            uniform token tau:elec:pin:role = "bidirectional"
+            uniform token[] tau:elec:pin:functions = ["gpio", "pwm"]
+            uniform int tau:elec:pin:gpio = 3
+            rel tau:elec:pin:domain = <../P3V3>
+            double tau:elec:pin:voltage:min = -0.5
+            double tau:elec:pin:voltage:max = 3.8
+            double tau:elec:pin:high:min = 2
+            double tau:elec:pin:low:max = 0.8
+            double tau:elec:pin:out:high:min = 2.62
+            double tau:elec:pin:out:low:max = 0.5
+            double tau:elec:pin:out:resistance = 40 (
+                customData = {
+                    dictionary tau = {
+                        bool assumed = 1
+                        string source = "Not printed. With it a pad that gives 12 mA stays within both levels that are printed"
+                    }
+                }
+            )
+            double tau:elec:pin:current:max = 0.012
+        }
+        def Xform "GP4" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+            customData = {
+                dictionary tau = {
+                    string source = "RP2040 data sheet, tables of absolute maximum ratings and of digital IO in chapter 5.5.3, at 3.3 V, https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf"
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (0, -12.7, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 6
+            uniform token tau:elec:pin:role = "bidirectional"
+            uniform token[] tau:elec:pin:functions = ["gpio", "pwm"]
+            uniform int tau:elec:pin:gpio = 4
+            rel tau:elec:pin:domain = <../P3V3>
+            double tau:elec:pin:voltage:min = -0.5
+            double tau:elec:pin:voltage:max = 3.8
+            double tau:elec:pin:high:min = 2
+            double tau:elec:pin:low:max = 0.8
+            double tau:elec:pin:out:high:min = 2.62
+            double tau:elec:pin:out:low:max = 0.5
+            double tau:elec:pin:out:resistance = 40 (
+                customData = {
+                    dictionary tau = {
+                        bool assumed = 1
+                        string source = "Not printed. With it a pad that gives 12 mA stays within both levels that are printed"
+                    }
+                }
+            )
+            double tau:elec:pin:current:max = 0.012
+        }
+        def Xform "GP5" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+            customData = {
+                dictionary tau = {
+                    string source = "RP2040 data sheet, tables of absolute maximum ratings and of digital IO in chapter 5.5.3, at 3.3 V, https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf"
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (0, -15.24, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 7
+            uniform token tau:elec:pin:role = "bidirectional"
+            uniform token[] tau:elec:pin:functions = ["gpio", "pwm"]
+            uniform int tau:elec:pin:gpio = 5
+            rel tau:elec:pin:domain = <../P3V3>
+            double tau:elec:pin:voltage:min = -0.5
+            double tau:elec:pin:voltage:max = 3.8
+            double tau:elec:pin:high:min = 2
+            double tau:elec:pin:low:max = 0.8
+            double tau:elec:pin:out:high:min = 2.62
+            double tau:elec:pin:out:low:max = 0.5
+            double tau:elec:pin:out:resistance = 40 (
+                customData = {
+                    dictionary tau = {
+                        bool assumed = 1
+                        string source = "Not printed. With it a pad that gives 12 mA stays within both levels that are printed"
+                    }
+                }
+            )
+            double tau:elec:pin:current:max = 0.012
+        }
+        def Xform "GND8" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+        )
+        {
+            double3 xformOp:translate = (0, -17.78, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 8
+            uniform token tau:elec:pin:role = "ground"
+        }
+        def Xform "GP6" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+            customData = {
+                dictionary tau = {
+                    string source = "RP2040 data sheet, tables of absolute maximum ratings and of digital IO in chapter 5.5.3, at 3.3 V, https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf"
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (0, -20.32, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 9
+            uniform token tau:elec:pin:role = "bidirectional"
+            uniform token[] tau:elec:pin:functions = ["gpio", "pwm"]
+            uniform int tau:elec:pin:gpio = 6
+            rel tau:elec:pin:domain = <../P3V3>
+            double tau:elec:pin:voltage:min = -0.5
+            double tau:elec:pin:voltage:max = 3.8
+            double tau:elec:pin:high:min = 2
+            double tau:elec:pin:low:max = 0.8
+            double tau:elec:pin:out:high:min = 2.62
+            double tau:elec:pin:out:low:max = 0.5
+            double tau:elec:pin:out:resistance = 40 (
+                customData = {
+                    dictionary tau = {
+                        bool assumed = 1
+                        string source = "Not printed. With it a pad that gives 12 mA stays within both levels that are printed"
+                    }
+                }
+            )
+            double tau:elec:pin:current:max = 0.012
+        }
+        def Xform "GP7" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+            customData = {
+                dictionary tau = {
+                    string source = "RP2040 data sheet, tables of absolute maximum ratings and of digital IO in chapter 5.5.3, at 3.3 V, https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf"
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (0, -22.86, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 10
+            uniform token tau:elec:pin:role = "bidirectional"
+            uniform token[] tau:elec:pin:functions = ["gpio", "pwm"]
+            uniform int tau:elec:pin:gpio = 7
+            rel tau:elec:pin:domain = <../P3V3>
+            double tau:elec:pin:voltage:min = -0.5
+            double tau:elec:pin:voltage:max = 3.8
+            double tau:elec:pin:high:min = 2
+            double tau:elec:pin:low:max = 0.8
+            double tau:elec:pin:out:high:min = 2.62
+            double tau:elec:pin:out:low:max = 0.5
+            double tau:elec:pin:out:resistance = 40 (
+                customData = {
+                    dictionary tau = {
+                        bool assumed = 1
+                        string source = "Not printed. With it a pad that gives 12 mA stays within both levels that are printed"
+                    }
+                }
+            )
+            double tau:elec:pin:current:max = 0.012
+        }
+        def Xform "GP8" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+            customData = {
+                dictionary tau = {
+                    string source = "RP2040 data sheet, tables of absolute maximum ratings and of digital IO in chapter 5.5.3, at 3.3 V, https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf"
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (0, -25.4, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 11
+            uniform token tau:elec:pin:role = "bidirectional"
+            uniform token[] tau:elec:pin:functions = ["gpio", "pwm"]
+            uniform int tau:elec:pin:gpio = 8
+            rel tau:elec:pin:domain = <../P3V3>
+            double tau:elec:pin:voltage:min = -0.5
+            double tau:elec:pin:voltage:max = 3.8
+            double tau:elec:pin:high:min = 2
+            double tau:elec:pin:low:max = 0.8
+            double tau:elec:pin:out:high:min = 2.62
+            double tau:elec:pin:out:low:max = 0.5
+            double tau:elec:pin:out:resistance = 40 (
+                customData = {
+                    dictionary tau = {
+                        bool assumed = 1
+                        string source = "Not printed. With it a pad that gives 12 mA stays within both levels that are printed"
+                    }
+                }
+            )
+            double tau:elec:pin:current:max = 0.012
+        }
+        def Xform "GP9" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+            customData = {
+                dictionary tau = {
+                    string source = "RP2040 data sheet, tables of absolute maximum ratings and of digital IO in chapter 5.5.3, at 3.3 V, https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf"
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (0, -27.94, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 12
+            uniform token tau:elec:pin:role = "bidirectional"
+            uniform token[] tau:elec:pin:functions = ["gpio", "pwm"]
+            uniform int tau:elec:pin:gpio = 9
+            rel tau:elec:pin:domain = <../P3V3>
+            double tau:elec:pin:voltage:min = -0.5
+            double tau:elec:pin:voltage:max = 3.8
+            double tau:elec:pin:high:min = 2
+            double tau:elec:pin:low:max = 0.8
+            double tau:elec:pin:out:high:min = 2.62
+            double tau:elec:pin:out:low:max = 0.5
+            double tau:elec:pin:out:resistance = 40 (
+                customData = {
+                    dictionary tau = {
+                        bool assumed = 1
+                        string source = "Not printed. With it a pad that gives 12 mA stays within both levels that are printed"
+                    }
+                }
+            )
+            double tau:elec:pin:current:max = 0.012
+        }
+        def Xform "GND13" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+        )
+        {
+            double3 xformOp:translate = (0, -30.48, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 13
+            uniform token tau:elec:pin:role = "ground"
+        }
+        def Xform "GP10" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+            customData = {
+                dictionary tau = {
+                    string source = "RP2040 data sheet, tables of absolute maximum ratings and of digital IO in chapter 5.5.3, at 3.3 V, https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf"
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (0, -33.02, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 14
+            uniform token tau:elec:pin:role = "bidirectional"
+            uniform token[] tau:elec:pin:functions = ["gpio", "pwm"]
+            uniform int tau:elec:pin:gpio = 10
+            rel tau:elec:pin:domain = <../P3V3>
+            double tau:elec:pin:voltage:min = -0.5
+            double tau:elec:pin:voltage:max = 3.8
+            double tau:elec:pin:high:min = 2
+            double tau:elec:pin:low:max = 0.8
+            double tau:elec:pin:out:high:min = 2.62
+            double tau:elec:pin:out:low:max = 0.5
+            double tau:elec:pin:out:resistance = 40 (
+                customData = {
+                    dictionary tau = {
+                        bool assumed = 1
+                        string source = "Not printed. With it a pad that gives 12 mA stays within both levels that are printed"
+                    }
+                }
+            )
+            double tau:elec:pin:current:max = 0.012
+        }
+        def Xform "GP11" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+            customData = {
+                dictionary tau = {
+                    string source = "RP2040 data sheet, tables of absolute maximum ratings and of digital IO in chapter 5.5.3, at 3.3 V, https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf"
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (0, -35.56, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 15
+            uniform token tau:elec:pin:role = "bidirectional"
+            uniform token[] tau:elec:pin:functions = ["gpio", "pwm"]
+            uniform int tau:elec:pin:gpio = 11
+            rel tau:elec:pin:domain = <../P3V3>
+            double tau:elec:pin:voltage:min = -0.5
+            double tau:elec:pin:voltage:max = 3.8
+            double tau:elec:pin:high:min = 2
+            double tau:elec:pin:low:max = 0.8
+            double tau:elec:pin:out:high:min = 2.62
+            double tau:elec:pin:out:low:max = 0.5
+            double tau:elec:pin:out:resistance = 40 (
+                customData = {
+                    dictionary tau = {
+                        bool assumed = 1
+                        string source = "Not printed. With it a pad that gives 12 mA stays within both levels that are printed"
+                    }
+                }
+            )
+            double tau:elec:pin:current:max = 0.012
+        }
+        def Xform "GP12" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+            customData = {
+                dictionary tau = {
+                    string source = "RP2040 data sheet, tables of absolute maximum ratings and of digital IO in chapter 5.5.3, at 3.3 V, https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf"
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (0, -38.1, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 16
+            uniform token tau:elec:pin:role = "bidirectional"
+            uniform token[] tau:elec:pin:functions = ["gpio", "pwm"]
+            uniform int tau:elec:pin:gpio = 12
+            rel tau:elec:pin:domain = <../P3V3>
+            double tau:elec:pin:voltage:min = -0.5
+            double tau:elec:pin:voltage:max = 3.8
+            double tau:elec:pin:high:min = 2
+            double tau:elec:pin:low:max = 0.8
+            double tau:elec:pin:out:high:min = 2.62
+            double tau:elec:pin:out:low:max = 0.5
+            double tau:elec:pin:out:resistance = 40 (
+                customData = {
+                    dictionary tau = {
+                        bool assumed = 1
+                        string source = "Not printed. With it a pad that gives 12 mA stays within both levels that are printed"
+                    }
+                }
+            )
+            double tau:elec:pin:current:max = 0.012
+        }
+        def Xform "GP13" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+            customData = {
+                dictionary tau = {
+                    string source = "RP2040 data sheet, tables of absolute maximum ratings and of digital IO in chapter 5.5.3, at 3.3 V, https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf"
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (0, -40.64, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 17
+            uniform token tau:elec:pin:role = "bidirectional"
+            uniform token[] tau:elec:pin:functions = ["gpio", "pwm"]
+            uniform int tau:elec:pin:gpio = 13
+            rel tau:elec:pin:domain = <../P3V3>
+            double tau:elec:pin:voltage:min = -0.5
+            double tau:elec:pin:voltage:max = 3.8
+            double tau:elec:pin:high:min = 2
+            double tau:elec:pin:low:max = 0.8
+            double tau:elec:pin:out:high:min = 2.62
+            double tau:elec:pin:out:low:max = 0.5
+            double tau:elec:pin:out:resistance = 40 (
+                customData = {
+                    dictionary tau = {
+                        bool assumed = 1
+                        string source = "Not printed. With it a pad that gives 12 mA stays within both levels that are printed"
+                    }
+                }
+            )
+            double tau:elec:pin:current:max = 0.012
+        }
+        def Xform "GND18" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+        )
+        {
+            double3 xformOp:translate = (0, -43.18, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 18
+            uniform token tau:elec:pin:role = "ground"
+        }
+        def Xform "GP14" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+            customData = {
+                dictionary tau = {
+                    string source = "RP2040 data sheet, tables of absolute maximum ratings and of digital IO in chapter 5.5.3, at 3.3 V, https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf"
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (0, -45.72, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 19
+            uniform token tau:elec:pin:role = "bidirectional"
+            uniform token[] tau:elec:pin:functions = ["gpio", "pwm"]
+            uniform int tau:elec:pin:gpio = 14
+            rel tau:elec:pin:domain = <../P3V3>
+            double tau:elec:pin:voltage:min = -0.5
+            double tau:elec:pin:voltage:max = 3.8
+            double tau:elec:pin:high:min = 2
+            double tau:elec:pin:low:max = 0.8
+            double tau:elec:pin:out:high:min = 2.62
+            double tau:elec:pin:out:low:max = 0.5
+            double tau:elec:pin:out:resistance = 40 (
+                customData = {
+                    dictionary tau = {
+                        bool assumed = 1
+                        string source = "Not printed. With it a pad that gives 12 mA stays within both levels that are printed"
+                    }
+                }
+            )
+            double tau:elec:pin:current:max = 0.012
+        }
+        def Xform "GP15" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+            customData = {
+                dictionary tau = {
+                    string source = "RP2040 data sheet, tables of absolute maximum ratings and of digital IO in chapter 5.5.3, at 3.3 V, https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf"
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (0, -48.26, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 20
+            uniform token tau:elec:pin:role = "bidirectional"
+            uniform token[] tau:elec:pin:functions = ["gpio", "pwm"]
+            uniform int tau:elec:pin:gpio = 15
+            rel tau:elec:pin:domain = <../P3V3>
+            double tau:elec:pin:voltage:min = -0.5
+            double tau:elec:pin:voltage:max = 3.8
+            double tau:elec:pin:high:min = 2
+            double tau:elec:pin:low:max = 0.8
+            double tau:elec:pin:out:high:min = 2.62
+            double tau:elec:pin:out:low:max = 0.5
+            double tau:elec:pin:out:resistance = 40 (
+                customData = {
+                    dictionary tau = {
+                        bool assumed = 1
+                        string source = "Not printed. With it a pad that gives 12 mA stays within both levels that are printed"
+                    }
+                }
+            )
+            double tau:elec:pin:current:max = 0.012
+        }
+        def Xform "GP16" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+            customData = {
+                dictionary tau = {
+                    string source = "RP2040 data sheet, tables of absolute maximum ratings and of digital IO in chapter 5.5.3, at 3.3 V, https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf"
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (17.78, -48.26, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 21
+            uniform token tau:elec:pin:role = "bidirectional"
+            uniform token[] tau:elec:pin:functions = ["gpio", "pwm"]
+            uniform int tau:elec:pin:gpio = 16
+            rel tau:elec:pin:domain = <../P3V3>
+            double tau:elec:pin:voltage:min = -0.5
+            double tau:elec:pin:voltage:max = 3.8
+            double tau:elec:pin:high:min = 2
+            double tau:elec:pin:low:max = 0.8
+            double tau:elec:pin:out:high:min = 2.62
+            double tau:elec:pin:out:low:max = 0.5
+            double tau:elec:pin:out:resistance = 40 (
+                customData = {
+                    dictionary tau = {
+                        bool assumed = 1
+                        string source = "Not printed. With it a pad that gives 12 mA stays within both levels that are printed"
+                    }
+                }
+            )
+            double tau:elec:pin:current:max = 0.012
+        }
+        def Xform "GP17" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+            customData = {
+                dictionary tau = {
+                    string source = "RP2040 data sheet, tables of absolute maximum ratings and of digital IO in chapter 5.5.3, at 3.3 V, https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf"
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (17.78, -45.72, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 22
+            uniform token tau:elec:pin:role = "bidirectional"
+            uniform token[] tau:elec:pin:functions = ["gpio", "pwm"]
+            uniform int tau:elec:pin:gpio = 17
+            rel tau:elec:pin:domain = <../P3V3>
+            double tau:elec:pin:voltage:min = -0.5
+            double tau:elec:pin:voltage:max = 3.8
+            double tau:elec:pin:high:min = 2
+            double tau:elec:pin:low:max = 0.8
+            double tau:elec:pin:out:high:min = 2.62
+            double tau:elec:pin:out:low:max = 0.5
+            double tau:elec:pin:out:resistance = 40 (
+                customData = {
+                    dictionary tau = {
+                        bool assumed = 1
+                        string source = "Not printed. With it a pad that gives 12 mA stays within both levels that are printed"
+                    }
+                }
+            )
+            double tau:elec:pin:current:max = 0.012
+        }
+        def Xform "GND23" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+        )
+        {
+            double3 xformOp:translate = (17.78, -43.18, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 23
+            uniform token tau:elec:pin:role = "ground"
+        }
+        def Xform "GP18" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+            customData = {
+                dictionary tau = {
+                    string source = "RP2040 data sheet, tables of absolute maximum ratings and of digital IO in chapter 5.5.3, at 3.3 V, https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf"
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (17.78, -40.64, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 24
+            uniform token tau:elec:pin:role = "bidirectional"
+            uniform token[] tau:elec:pin:functions = ["gpio", "pwm"]
+            uniform int tau:elec:pin:gpio = 18
+            rel tau:elec:pin:domain = <../P3V3>
+            double tau:elec:pin:voltage:min = -0.5
+            double tau:elec:pin:voltage:max = 3.8
+            double tau:elec:pin:high:min = 2
+            double tau:elec:pin:low:max = 0.8
+            double tau:elec:pin:out:high:min = 2.62
+            double tau:elec:pin:out:low:max = 0.5
+            double tau:elec:pin:out:resistance = 40 (
+                customData = {
+                    dictionary tau = {
+                        bool assumed = 1
+                        string source = "Not printed. With it a pad that gives 12 mA stays within both levels that are printed"
+                    }
+                }
+            )
+            double tau:elec:pin:current:max = 0.012
+        }
+        def Xform "GP19" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+            customData = {
+                dictionary tau = {
+                    string source = "RP2040 data sheet, tables of absolute maximum ratings and of digital IO in chapter 5.5.3, at 3.3 V, https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf"
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (17.78, -38.1, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 25
+            uniform token tau:elec:pin:role = "bidirectional"
+            uniform token[] tau:elec:pin:functions = ["gpio", "pwm"]
+            uniform int tau:elec:pin:gpio = 19
+            rel tau:elec:pin:domain = <../P3V3>
+            double tau:elec:pin:voltage:min = -0.5
+            double tau:elec:pin:voltage:max = 3.8
+            double tau:elec:pin:high:min = 2
+            double tau:elec:pin:low:max = 0.8
+            double tau:elec:pin:out:high:min = 2.62
+            double tau:elec:pin:out:low:max = 0.5
+            double tau:elec:pin:out:resistance = 40 (
+                customData = {
+                    dictionary tau = {
+                        bool assumed = 1
+                        string source = "Not printed. With it a pad that gives 12 mA stays within both levels that are printed"
+                    }
+                }
+            )
+            double tau:elec:pin:current:max = 0.012
+        }
+        def Xform "GP20" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+            customData = {
+                dictionary tau = {
+                    string source = "RP2040 data sheet, tables of absolute maximum ratings and of digital IO in chapter 5.5.3, at 3.3 V, https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf"
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (17.78, -35.56, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 26
+            uniform token tau:elec:pin:role = "bidirectional"
+            uniform token[] tau:elec:pin:functions = ["gpio", "pwm"]
+            uniform int tau:elec:pin:gpio = 20
+            rel tau:elec:pin:domain = <../P3V3>
+            double tau:elec:pin:voltage:min = -0.5
+            double tau:elec:pin:voltage:max = 3.8
+            double tau:elec:pin:high:min = 2
+            double tau:elec:pin:low:max = 0.8
+            double tau:elec:pin:out:high:min = 2.62
+            double tau:elec:pin:out:low:max = 0.5
+            double tau:elec:pin:out:resistance = 40 (
+                customData = {
+                    dictionary tau = {
+                        bool assumed = 1
+                        string source = "Not printed. With it a pad that gives 12 mA stays within both levels that are printed"
+                    }
+                }
+            )
+            double tau:elec:pin:current:max = 0.012
+        }
+        def Xform "GP21" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+            customData = {
+                dictionary tau = {
+                    string source = "RP2040 data sheet, tables of absolute maximum ratings and of digital IO in chapter 5.5.3, at 3.3 V, https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf"
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (17.78, -33.02, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 27
+            uniform token tau:elec:pin:role = "bidirectional"
+            uniform token[] tau:elec:pin:functions = ["gpio", "pwm"]
+            uniform int tau:elec:pin:gpio = 21
+            rel tau:elec:pin:domain = <../P3V3>
+            double tau:elec:pin:voltage:min = -0.5
+            double tau:elec:pin:voltage:max = 3.8
+            double tau:elec:pin:high:min = 2
+            double tau:elec:pin:low:max = 0.8
+            double tau:elec:pin:out:high:min = 2.62
+            double tau:elec:pin:out:low:max = 0.5
+            double tau:elec:pin:out:resistance = 40 (
+                customData = {
+                    dictionary tau = {
+                        bool assumed = 1
+                        string source = "Not printed. With it a pad that gives 12 mA stays within both levels that are printed"
+                    }
+                }
+            )
+            double tau:elec:pin:current:max = 0.012
+        }
+        def Xform "GND28" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+        )
+        {
+            double3 xformOp:translate = (17.78, -30.48, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 28
+            uniform token tau:elec:pin:role = "ground"
+        }
+        def Xform "GP22" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+            customData = {
+                dictionary tau = {
+                    string source = "RP2040 data sheet, tables of absolute maximum ratings and of digital IO in chapter 5.5.3, at 3.3 V, https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf"
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (17.78, -27.94, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 29
+            uniform token tau:elec:pin:role = "bidirectional"
+            uniform token[] tau:elec:pin:functions = ["gpio", "pwm"]
+            uniform int tau:elec:pin:gpio = 22
+            rel tau:elec:pin:domain = <../P3V3>
+            double tau:elec:pin:voltage:min = -0.5
+            double tau:elec:pin:voltage:max = 3.8
+            double tau:elec:pin:high:min = 2
+            double tau:elec:pin:low:max = 0.8
+            double tau:elec:pin:out:high:min = 2.62
+            double tau:elec:pin:out:low:max = 0.5
+            double tau:elec:pin:out:resistance = 40 (
+                customData = {
+                    dictionary tau = {
+                        bool assumed = 1
+                        string source = "Not printed. With it a pad that gives 12 mA stays within both levels that are printed"
+                    }
+                }
+            )
+            double tau:elec:pin:current:max = 0.012
+        }
+        def Xform "RUN" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+        )
+        {
+            double3 xformOp:translate = (17.78, -25.4, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 30
+            uniform token tau:elec:pin:role = "input"
+            uniform token tau:elec:pin:pull = "up"
+            double tau:elec:pin:pull:resistance = 50000
+        }
+        def Xform "GP26" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+            customData = {
+                dictionary tau = {
+                    string source = "RP2040 data sheet, tables of absolute maximum ratings and of digital IO in chapter 5.5.3, at 3.3 V, https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf"
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (17.78, -22.86, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 31
+            uniform token tau:elec:pin:role = "bidirectional"
+            uniform token[] tau:elec:pin:functions = ["gpio", "pwm", "adc"]
+            uniform int tau:elec:pin:gpio = 26
+            rel tau:elec:pin:domain = <../P3V3>
+            double tau:elec:pin:voltage:min = -0.5
+            double tau:elec:pin:voltage:max = 3.8
+            double tau:elec:pin:high:min = 2
+            double tau:elec:pin:low:max = 0.8
+            double tau:elec:pin:out:high:min = 2.62
+            double tau:elec:pin:out:low:max = 0.5
+            double tau:elec:pin:out:resistance = 40 (
+                customData = {
+                    dictionary tau = {
+                        bool assumed = 1
+                        string source = "Not printed. With it a pad that gives 12 mA stays within both levels that are printed"
+                    }
+                }
+            )
+            double tau:elec:pin:current:max = 0.012
+        }
+        def Xform "GP27" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+            customData = {
+                dictionary tau = {
+                    string source = "RP2040 data sheet, tables of absolute maximum ratings and of digital IO in chapter 5.5.3, at 3.3 V, https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf"
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (17.78, -20.32, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 32
+            uniform token tau:elec:pin:role = "bidirectional"
+            uniform token[] tau:elec:pin:functions = ["gpio", "pwm", "adc"]
+            uniform int tau:elec:pin:gpio = 27
+            rel tau:elec:pin:domain = <../P3V3>
+            double tau:elec:pin:voltage:min = -0.5
+            double tau:elec:pin:voltage:max = 3.8
+            double tau:elec:pin:high:min = 2
+            double tau:elec:pin:low:max = 0.8
+            double tau:elec:pin:out:high:min = 2.62
+            double tau:elec:pin:out:low:max = 0.5
+            double tau:elec:pin:out:resistance = 40 (
+                customData = {
+                    dictionary tau = {
+                        bool assumed = 1
+                        string source = "Not printed. With it a pad that gives 12 mA stays within both levels that are printed"
+                    }
+                }
+            )
+            double tau:elec:pin:current:max = 0.012
+        }
+        def Xform "AGND" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+        )
+        {
+            double3 xformOp:translate = (17.78, -17.78, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 33
+            uniform token tau:elec:pin:role = "ground"
+        }
+        def Xform "GP28" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+            customData = {
+                dictionary tau = {
+                    string source = "RP2040 data sheet, tables of absolute maximum ratings and of digital IO in chapter 5.5.3, at 3.3 V, https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf"
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (17.78, -15.24, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 34
+            uniform token tau:elec:pin:role = "bidirectional"
+            uniform token[] tau:elec:pin:functions = ["gpio", "pwm", "adc"]
+            uniform int tau:elec:pin:gpio = 28
+            rel tau:elec:pin:domain = <../P3V3>
+            double tau:elec:pin:voltage:min = -0.5
+            double tau:elec:pin:voltage:max = 3.8
+            double tau:elec:pin:high:min = 2
+            double tau:elec:pin:low:max = 0.8
+            double tau:elec:pin:out:high:min = 2.62
+            double tau:elec:pin:out:low:max = 0.5
+            double tau:elec:pin:out:resistance = 40 (
+                customData = {
+                    dictionary tau = {
+                        bool assumed = 1
+                        string source = "Not printed. With it a pad that gives 12 mA stays within both levels that are printed"
+                    }
+                }
+            )
+            double tau:elec:pin:current:max = 0.012
+        }
+        def Xform "ADC_VREF" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+        )
+        {
+            double3 xformOp:translate = (17.78, -12.7, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 35
+            uniform token tau:elec:pin:role = "passive"
+        }
+        def Xform "P3V3" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+        )
+        {
+            double3 xformOp:translate = (17.78, -10.16, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 36
+            uniform token tau:elec:pin:role = "power"
+            uniform bool tau:elec:pin:logicSupply = true
+            double tau:elec:pin:voltage = 3.3
+            double tau:elec:pin:voltage:max = 3.63 (
+                customData = {
+                    dictionary tau = {
+                        string source = "RP2040 data sheet, tables of absolute maximum ratings and of digital IO in chapter 5.5.3, at 3.3 V, https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf"
+                    }
+                }
+            )
+            double tau:elec:pin:current:max = 0.3
+        }
+        def Xform "P3V3_EN" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+        )
+        {
+            double3 xformOp:translate = (17.78, -7.62, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 37
+            uniform token tau:elec:pin:role = "input"
+            uniform token tau:elec:pin:pull = "up"
+            double tau:elec:pin:pull:resistance = 100000
+        }
+        def Xform "GND38" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+        )
+        {
+            double3 xformOp:translate = (17.78, -5.08, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 38
+            uniform token tau:elec:pin:role = "ground"
+        }
+        def Xform "VSYS" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+        )
+        {
+            double3 xformOp:translate = (17.78, -2.54, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 39
+            uniform token tau:elec:pin:role = "power_in"
+            double tau:elec:pin:voltage:max = 5.5
+            double tau:elec:pin:works:min = 1.8
+            double tau:elec:pin:works:max = 5.5
+        }
+        def Xform "VBUS" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+        )
+        {
+            double3 xformOp:translate = (17.78, 0, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 40
+            uniform token tau:elec:pin:role = "power"
+            double tau:elec:pin:voltage:max = 5.5
+        }
+        def Xform "USB_VBUS" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+        )
+        {
+            double3 xformOp:translate = (8.89, 2.67, 4.99)
+            float xformOp:rotateX = -90
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+            uniform token tau:elec:pin:role = "power_in"
+            double tau:elec:pin:voltage:max = 5.5
+        }
+        def Xform "USB_GND" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+        )
+        {
+            double3 xformOp:translate = (8.89, 2.67, 4.99)
+            float xformOp:rotateX = -90
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+            uniform token tau:elec:pin:role = "ground"
+        }
+    }
+
+    def Scope "Inside"
+    {
+        def Xform "D1" (
+            prepend apiSchemas = ["TauElecPartAPI"]
+        )
+        {
+            uniform token tau:elec:part:kind = "diode"
+            uniform string tau:elec:part:model = "MBR120VLSFT1G"
+            double tau:elec:part:forward:voltage = 0.34 (
+                customData = {
+                    dictionary tau = {
+                        string source = "onsemi MBR120VLSFT1/D, the most at 1 A and 25 degrees C; the Pico W's schematic names the diode"
+                    }
+                }
+            )
+            double tau:elec:part:forward:current = 1 (
+                customData = {
+                    dictionary tau = {
+                        string source = "onsemi MBR120VLSFT1/D, the most at 1 A and 25 degrees C; the Pico W's schematic names the diode"
+                    }
+                }
+            )
+
+            def Scope "Pins"
+            {
+                def Xform "A" (
+                    prepend apiSchemas = ["TauElecPinAPI"]
+                )
+                {
+                    uniform token tau:elec:pin:role = "passive"
+                }
+                def Xform "K" (
+                    prepend apiSchemas = ["TauElecPinAPI"]
+                )
+                {
+                    uniform token tau:elec:pin:role = "passive"
+                }
+            }
+        }
+        def Xform "Reg" (
+            prepend apiSchemas = ["TauElecPartAPI", "TauElecRegulatorAPI"]
+        )
+        {
+            uniform token tau:elec:part:kind = "regulator"
+            uniform string tau:elec:part:model = "RT6154AGQW"
+            rel tau:elec:regulator:input = <Pins/IN>
+            rel tau:elec:regulator:output = <Pins/OUT>
+            rel tau:elec:regulator:return = <Pins/GND>
+            uniform token tau:elec:regulator:way = "switching"
+            double tau:elec:regulator:voltage = 3.3
+            double tau:elec:regulator:input:min = 1.8
+            double tau:elec:regulator:input:max = 5.5
+            double tau:elec:regulator:efficiency:min = 0.8 (
+                customData = {
+                    dictionary tau = {
+                        bool assumed = 1
+                        string source = "The regulator's sheet prints up to 96 percent and no least. Taken well below that"
+                    }
+                }
+            )
+            # What others may take from the 3.3 V pin.
+            double tau:elec:regulator:current:max = 0.3
+
+            def Scope "Pins"
+            {
+                def Xform "IN" (
+                    prepend apiSchemas = ["TauElecPinAPI"]
+                )
+                {
+                    uniform token tau:elec:pin:role = "power_in"
+                }
+                def Xform "OUT" (
+                    prepend apiSchemas = ["TauElecPinAPI"]
+                )
+                {
+                    uniform token tau:elec:pin:role = "power_out"
+                }
+                def Xform "GND" (
+                    prepend apiSchemas = ["TauElecPinAPI"]
+                )
+                {
+                    uniform token tau:elec:pin:role = "ground"
+                }
+            }
+        }
+    }
+
+    def Scope "Joined"
+    {
+        def Scope "ground" (
+            prepend apiSchemas = ["TauElecNetAPI"]
+        )
+        {
+            uniform token tau:elec:net:role = "ground"
+            rel tau:elec:net:pins = [<../../Pins/GND3>, <../../Pins/GND8>, <../../Pins/GND13>, <../../Pins/GND18>, <../../Pins/GND23>, <../../Pins/GND28>, <../../Pins/GND38>, <../../Pins/AGND>, <../../Pins/USB_GND>, <../../Inside/Reg/Pins/GND>]
+        }
+        def Scope "vbus" (
+            prepend apiSchemas = ["TauElecNetAPI"]
+        )
+        {
+            uniform token tau:elec:net:role = "power"
+            rel tau:elec:net:pins = [<../../Pins/VBUS>, <../../Pins/USB_VBUS>, <../../Inside/D1/Pins/A>]
+        }
+        def Scope "vsys" (
+            prepend apiSchemas = ["TauElecNetAPI"]
+        )
+        {
+            uniform token tau:elec:net:role = "power"
+            rel tau:elec:net:pins = [<../../Pins/VSYS>, <../../Inside/D1/Pins/K>, <../../Inside/Reg/Pins/IN>]
+        }
+        def Scope "v3" (
+            prepend apiSchemas = ["TauElecNetAPI"]
+        )
+        {
+            uniform token tau:elec:net:role = "power"
+            rel tau:elec:net:pins = [<../../Pins/P3V3>, <../../Inside/Reg/Pins/OUT>]
+        }
+    }
+}

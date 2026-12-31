@@ -115,6 +115,7 @@ struct ProjectTitle: View {
     private var projectItems: some View {
         Section(document.about.name) {
             Button("History and ideas", systemImage: Panel.history.symbol) { app.panel = .history }
+            if document.bench.isCircuit { Button(Act.bench.title, systemImage: Panel.bench.symbol) { app.panel = .bench } }
             Button("Project settings", systemImage: "gearshape", action: showSettings)
             Menu("Share", systemImage: "square.and.arrow.up") {
                 Button("For 3D printing (3MF)") { export(.threeMf) }

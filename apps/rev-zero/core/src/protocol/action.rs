@@ -26,6 +26,8 @@ pub enum Act {
     History,
     /// Every test of the model, on one page.
     Checks,
+    /// The circuit beside a board on the desk.
+    Bench,
     Room,
     /// All of the model at once, in the middle.
     Fit,
@@ -53,7 +55,7 @@ pub enum Act {
 }
 
 /// In the order of the menus.
-pub const ACTS: [Act; 33] = [
+pub const ACTS: [Act; 34] = [
     Act::NewProject,
     Act::Projects,
     Act::Examples,
@@ -70,6 +72,7 @@ pub const ACTS: [Act; 33] = [
     Act::Conversation,
     Act::History,
     Act::Checks,
+    Act::Bench,
     Act::Room,
     Act::Fit,
     Act::Whole,
@@ -130,6 +133,8 @@ pub struct ActFacts {
     pub has_parameters: bool,
     /// One of them is not as the assistant set it.
     pub has_changed_parameters: bool,
+    /// The project has a circuit in it.
+    pub has_circuit: bool,
     /// Some parts are shown alone.
     pub is_apart: bool,
     pub is_in_room: bool,
@@ -179,6 +184,7 @@ pub enum WhyOff {
     NothingToRedo,
     NoParameters,
     NothingChanged,
+    NoCircuit,
     AllShown,
     InRoom,
     Apart,
@@ -229,6 +235,7 @@ pub fn act_stands(act: Act, facts: ActFacts) -> ActStands {
 
         Act::ProjectSettings | Act::Conversation | Act::History | Act::Parts => lacks(&[(f.has_project, NoProject)]),
         Act::Parameters => lacks(&[(f.has_project, NoProject), (f.has_parameters, NoParameters)]),
+        Act::Bench => lacks(&[(f.has_project, NoProject), (f.has_circuit, NoCircuit)]),
         Act::ResetParameters => {
             lacks(&[(f.has_project, NoProject), (f.has_parameters, NoParameters), (f.has_changed_parameters, NothingChanged)])
         }
@@ -277,7 +284,7 @@ pub fn act_menu(act: Act) -> ActMenu {
         Settings => ActMenu::App,
         NewProject | Projects | Examples | Artifacts | ProjectSettings | Share => ActMenu::File,
         Undo | Redo | FindProject => ActMenu::Edit,
-        List | Parameters | Parts | Conversation | History | Checks | Check | Room | Fit | Whole | Lines | Grid | Gravity | ResetParameters => ActMenu::View,
+        List | Parameters | Parts | Conversation | History | Checks | Bench | Check | Room | Fit | Whole | Lines | Grid | Gravity | ResetParameters => ActMenu::View,
         Write | Photos | Files | Dictate | Talk | Stop | Model | Kernel | Team => ActMenu::Assistant,
     }
 }
@@ -303,6 +310,7 @@ pub fn act_shortcut(act: Act) -> Option<Shortcut> {
         Act::Conversation => plain(b'3'),
         Act::History => plain(b'4'),
         Act::Checks => plain(b'5'),
+        Act::Bench => plain(b'6'),
         Act::Room => shift(b'r'),
         Act::Fit => plain(b'9'),
         Act::Whole => option(b'9'),
@@ -376,6 +384,7 @@ pub fn act_title(act: Act) -> String {
         Act::Conversation => "Conversation",
         Act::History => "History and ideas",
         Act::Checks => "Checks",
+        Act::Bench => "Bench",
         Act::Room => "See it in the room",
         Act::Fit => "Fit to window",
         Act::Whole => "Show whole model",
@@ -413,6 +422,7 @@ pub fn why_off(why: WhyOff) -> String {
         WhyOff::NothingToRedo => "There is nothing to redo.",
         WhyOff::NoParameters => "This model has no parameters.",
         WhyOff::NothingChanged => "No parameter was changed.",
+        WhyOff::NoCircuit => "This project has no circuit.",
         WhyOff::AllShown => "The whole model is shown.",
         WhyOff::InRoom => "Not while the model is in the room.",
         WhyOff::Apart => "Only some parts are shown.",

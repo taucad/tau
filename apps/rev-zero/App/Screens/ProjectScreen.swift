@@ -64,6 +64,7 @@ struct ProjectScreen: View {
         .sheet(isPresented: Binding(get: { isCovered }, set: { if !$0, isCovered { app.panel = nil } })) { PanelSheet(document: document).environment(app).environment(\.isInPanelSheet, true).preferredColorScheme(isRoomOpen ? .dark : app.appearance.scheme) }
         .showsChecks(of: document, here: !isCovered)
         .followsChecks(of: document)
+        .stopsBench(of: document)
         .sheet(item: $exported) { ShareSheet(file: $0.url) }
         .toolbarColorScheme(scheme, for: .navigationBar)
         .onChange(of: wayBack) { old, new in

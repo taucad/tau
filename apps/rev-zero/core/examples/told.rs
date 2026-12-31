@@ -138,7 +138,7 @@ fn checked(desk: &StudyDesk, record: &TestRecord, parts: &[StudyPlacedPart], tol
     record.keep(&told.path, read.clone(), study_result(outcome, 1, 1))?;
     let study = study_from_json(told.json.clone())?;
     let asked = AskedStudy { file: told.path.clone(), reads: desk.reads(study.clone(), parts.to_vec()), study };
-    let list = record.checklist(vec![], needed_tests(&[], false, &Ways { design: Design::Realistic, picked: Default::default() }, &[asked]));
+    let list = record.checklist(vec![], needed_tests(&[], false, &Ways { design: Design::Realistic, picked: Default::default() }, &[asked], &[]));
     let states: Vec<_> = list.parts.iter().flat_map(|part| &part.tests).chain(&list.questions).map(|test| (test.state, test.is_due_when_asked)).collect();
     let is_question = !list.questions.is_empty();
     let [(state, is_due)] = states[..] else { return Ok(vec![format!("the project has {} checks of it", states.len())]) };

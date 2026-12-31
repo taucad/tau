@@ -77,8 +77,8 @@ pub(crate) fn folder(path: &str) -> &str {
     path.rsplit_once('/').map_or("", |(folder, _)| folder)
 }
 
-/// Materials and their pictures, and what exact models are helped with. Every project has them unless it has a file of the
-/// same name. The materials are the table in `materials`, and `scripts/surfaces.py` makes the pictures.
+/// Materials and their pictures, what exact models are helped with, and the parts of circuits. Every project has them unless it
+/// has a file of the same name. The materials are the table in `materials`, and `scripts/surfaces.py` makes the pictures.
 pub(crate) fn surface(path: &str) -> Option<&'static [u8]> {
     match path {
         "surfaces/materials.usda" => Some(crate::materials::usd::library()),
@@ -88,7 +88,7 @@ pub(crate) fn surface(path: &str) -> Option<&'static [u8]> {
         "workshop/sheet-metal.ts" => Some(include_bytes!("../workshop/sheet-metal.ts")),
         "workshop/hardware.ts" => Some(include_bytes!("../workshop/hardware.ts")),
         "workshop/materials.ts" => Some(crate::materials::workshop::script()),
-        _ => None,
+        _ => crate::electronics::library::file(path),
     }
 }
 
@@ -106,7 +106,17 @@ pub fn library_files() -> Vec<String> {
     LIBRARY.map(str::to_owned).to_vec()
 }
 
-const LIBRARY: [&str; 4] = ["surfaces/materials.usda", "workshop/sheet-metal.ts", "workshop/hardware.ts", "workshop/materials.ts"];
+const LIBRARY: [&str; 9] = [
+    "surfaces/materials.usda",
+    "workshop/sheet-metal.ts",
+    "workshop/hardware.ts",
+    "workshop/materials.ts",
+    "electronics/breadboard-830.usda",
+    "electronics/pico-wh.usda",
+    "electronics/sg90.usda",
+    "electronics/jumper.usda",
+    "electronics/usb-host.usda",
+];
 
 /// The files of the open project. Each is digested once, when it is set.
 #[derive(Clone, Default)]

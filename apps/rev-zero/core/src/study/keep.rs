@@ -257,8 +257,8 @@ pub fn study_plan_whole(study: &Study, part: &StudyPart) -> StudyPlan {
 
 fn plan(study: &Study, part: &StudyPart, may_add: bool) -> StudyPlan {
     // Every field is named, so that a new one cannot be forgotten here. Whatever a solver sees is in a name below.
-    // The material, a law of the study's own and the grid are in `part`, as they turned out.
-    let Study { name, of, kind, material: _, law: _, held, loads, mixes, own, expect, accuracy, grid: _, seconds, pictures } = study;
+    // The material, a law of the study's own and the grid are in `part`, as they turned out. A circuit in its states has no plan.
+    let Study { name, of, kind, material: _, law: _, held, loads, mixes, own, expect, accuracy, grid: _, seconds, pictures, states: _ } = study;
     let StudyPart { shape, grid, stuff, places, judged_by, scripts, rest } = part;
     let row = kind_row(*kind);
     let has_film = held.iter().any(|held| held.how == StudyHold::Film);

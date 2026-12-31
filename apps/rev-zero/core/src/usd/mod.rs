@@ -9,6 +9,7 @@ mod controls;
 mod driven;
 pub(crate) mod export;
 mod joints;
+mod jumpers;
 mod look;
 mod mapper;
 mod polygons;
@@ -19,7 +20,7 @@ mod tendons;
 
 #[cfg(feature = "physics")]
 pub(crate) use tendons::Drawn as DrawnTendon;
-pub(crate) use tendons::is_one as is_tendon;
+pub(crate) use jumpers::is_cord;
 
 use std::collections::hash_map::Entry;
 use std::collections::{BTreeSet, HashMap};
@@ -32,6 +33,9 @@ use openusd::vt::Value;
 use openusd_schemas::geom::{self, ImageableExt as _};
 
 use crate::claims::exactly::Skin;
+#[cfg(feature = "physics")]
+use crate::electronics::driven::{Drives, driven};
+use crate::electronics::{self, BenchProblem, BenchReading, OpenCircuits};
 use crate::engine::{EngineError, ExportFormat, Finish, Handle, Picture, Texture};
 use crate::inspect::{Depth, Measured};
 use crate::kernel::{ExactShape, Identity, Input, Kernel, Part, Plan, Stop};
@@ -50,7 +54,7 @@ pub(crate) use look::COVERS as PICTURE_COVERS;
 pub(crate) use scene::{Exported, ItemPrims, Material, Pictured, live, package as package_scene, prims};
 use mapper::{Mapper, PARAMETERS, SOURCE};
 
-const IDENTITY: Identity = Identity { id: "usd", version: "2" };
+const IDENTITY: Identity = Identity { id: "usd", version: "3" };
 
 pub(crate) struct Usd;
 
@@ -281,6 +285,62 @@ pub(crate) fn world(
     world::read(&stage, &Space::of(&stage)?.to_ours, &parts)
 }
 
+/// What a person is told of the circuits of a model. A model that is no assembly has none.
+pub(crate) fn circuits(planner: &Planner, files: &Arc<dyn Files>, entry: &str, overrides: &[ParameterOverride]) -> Result<OpenCircuits, EngineError> {
+    if !mapper::is_layer(entry) {
+        return Ok(OpenCircuits::default());
+    }
+    let (stage, _) = open_set(entry, &Recorder::new(files), &planner.kernels, overrides)?;
+    Ok(electronics::open::said(electronics::open::read(&stage)))
+}
+
+/// The circuit of a model beside a board, with every value that is in force. A value that could not be set, or a file
+/// that is not there, leaves another circuit than the one that the person has, so then none is read.
+pub(crate) fn bench(
+    planner: &Planner,
+    files: &Arc<dyn Files>,
+    entry: &str,
+    overrides: &[ParameterOverride],
+) -> Result<Option<BenchReading>, BenchProblem> {
+    if !mapper::is_layer(entry) {
+        return Ok(None);
+    }
+    let (stage, problems) = open_set(entry, &Recorder::new(files), &planner.kernels, overrides).map_err(electronics::problem)?;
+    let read = BenchReading::of(electronics::open::read(&stage))?;
+    let missing = stage.composition_errors().first().map(ToString::to_string);
+    match missing.or(problems.into_iter().next()) {
+        Some(problem) if read.is_some() => Err(electronics::problem(problem)),
+        _ => Ok(read),
+    }
+}
+
+/// What the programs of a model's circuits drive, for a trial. `has` says whether the trial can turn a joint. A circuit that
+/// cannot be read is an error: which joints its servos turn is not known then, and none may pull without a supply.
+#[cfg(feature = "physics")]
+pub(crate) fn drives(
+    planner: &Planner,
+    files: &Arc<dyn Files>,
+    entry: &str,
+    overrides: &[ParameterOverride],
+    has: &dyn Fn(&str) -> bool,
+) -> Result<Drives, EngineError> {
+    let mut all = Drives::default();
+    if !mapper::is_layer(entry) {
+        return Ok(all);
+    }
+    let (stage, _) = open_set(entry, &Recorder::new(files), &planner.kernels, overrides)?;
+    if !electronics::open::has_circuit(&stage).map_err(failed)? {
+        return Ok(all);
+    }
+    let untried = |why: String| EngineError::Geometry { reason: format!("Its circuit cannot be read, so it cannot be tried. {why}") };
+    let reading = electronics::open::read(&stage).map_err(|refused| untried(refused.to_string()))?;
+    if let Some(newer) = reading.newer.first() {
+        return Err(untried(format!("{newer}.")));
+    }
+    reading.circuits.iter().for_each(|circuit| all.add(driven(circuit, has)));
+    Ok(all)
+}
+
 /// The tendons of an assembly that are shown, to be drawn again when things have moved. `bodies` are the paths of what
 /// moves, and a tendon knows each by its place among them.
 #[cfg(feature = "physics")]
@@ -424,6 +484,7 @@ impl Kernel for Usd {
                 },
             }
         }
+        jumpers::draw(&stage, &space, input, stop, &mut plan)?;
         plan.handles = handles(&stage, grips, &space, &plan.parts);
         plan.errors.extend(stage.composition_errors().iter().map(ToString::to_string));
         plan.warnings.extend(mixed_units(&stage));

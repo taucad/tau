@@ -1,7 +1,7 @@
 //! The parts of the warehouse that an assembly uses: which prims are one, what each is given, and what is wrong with it.
 //!
 //! Nothing here decides: what fits a part is in `protocol/part_datasheet.rs` and what a project may say of one in
-//! `protocol/part_seal.rs`. `warehouse/datasheet.rs` and `warehouse/seal.rs` read a single one; this finds them on a stage and
+//! `protocol/part_seal.rs`, and which model builds one in `protocol/part_model.rs`. `warehouse/datasheet.rs` and `warehouse/seal.rs` read a single one; this finds them on a stage and
 //! gives each its turn (docs/decisions/warehouse.md, D714 and D716).
 
 use std::collections::HashMap;
@@ -13,10 +13,11 @@ use openusd::usd::{Prim, PrimPredicate, Stage};
 use super::controls::top;
 use super::driven::Came;
 use super::mapper::{self, PARAMETERS, SOURCE};
-use super::{failed, source_of};
+use super::{failed, shown, source_of};
 use crate::engine::EngineError;
-use crate::kernel::Input;
-use crate::reads::{Files as _, Recorder};
+use crate::kernel::{Input, Stop};
+use crate::protocol::{part_choose, part_refused};
+use crate::reads::{Files as _, Kernels, Recorder};
 use crate::source::ParameterOverride;
 use crate::warehouse::datasheet::{self, DATASHEET, Fault, Notes, Opened, Sheet, Supply, Trouble, Used, used_at};
 use crate::warehouse::seal::{self, Brought, IN_PROJECT};
@@ -146,37 +147,80 @@ pub(super) fn check(stage: &Stage, found: Vec<Found>, came: &Came) -> Result<Vec
     Ok(all)
 }
 
-/// The rules of the models of each part, from their text and before anything is built (D712). A part that breaks one is not built.
-pub(super) fn rules(stage: &Stage, used: &mut [Arc<Used>], input: &Input<'_>) -> Result<(), EngineError> {
+/// The file that a prim of a part is built from here, where `source` is the one that it points at: the first of the part's models
+/// that a kernel of this device reads (D727). When there is none, the endings of them all.
+pub(super) fn model(prim: &Prim, source: String, used: &Used, kernels: &Kernels) -> Result<Result<String, Vec<String>>, EngineError> {
+    let (within, file) = source.rsplit_once('/').unwrap_or(("", &source));
+    let part = prim.stage().prim(used.name.as_str()).map_err(failed)?;
+    let named = datasheet::named_models(&part).map_err(failed)?;
+    let all = if named.iter().any(|one| one == file) { named.iter().map(|one| format!("{within}/{one}")).collect() } else { vec![source.clone()] };
+    let reads: Vec<bool> = all.iter().map(|one| kernels.reading(one).is_some_and(|_| !mapper::is_layer(one))).collect();
+    let ending = |one: &String| one.rsplit_once('.').map_or(one.as_str(), |(_, ending)| ending).to_owned();
+    Ok(part_choose(&reads).and_then(|at| all.get(at).cloned()).ok_or_else(|| all.iter().map(ending).collect()))
+}
+
+/// What the models of each part say to what it is given: whether this device reads one, whether the rules in its text hold, which
+/// is asked before anything is built (D712), and whether it refuses by itself when it runs. A part with any of it is not built.
+pub(super) fn models(stage: &Stage, used: &mut [Arc<Used>], input: &Input<'_>, stop: &Stop) -> Result<(), EngineError> {
     for at in 0..used.len() {
         let one = Arc::clone(&used[at]);
         if !one.faults.is_empty() {
             continue;
         }
         let prim = stage.prim(one.name.as_str()).map_err(failed)?;
-        let mut broken = Vec::new();
+        let mut faults = Vec::new();
         for prim in prim.filtered_subtree(PrimPredicate::DEFAULT.with_instance_proxies(true)).map_err(failed)? {
             let prim = prim.map_err(failed)?;
             let Some(source) = source_of(&prim.attribute(SOURCE)) else { continue };
             if used_at(used, prim.path().as_str()).is_none_or(|inner| inner.name != one.name) {
                 continue;
             }
-            let (Some(kernel), Some(bytes)) = (input.planner.kernels.reading(&source), input.files.read(&source)) else { continue };
-            let Ok(text) = std::str::from_utf8(&bytes) else { continue };
-            let (overrides, _) = mapper::given(&kernel.parameters(text), &one, &own_values(&prim, &one)?);
-            let input = Input { path: &source, files: input.files, overrides: &overrides, planner: input.planner };
-            let rules = kernel.rules(&input)?;
-            broken.extend(rules.into_iter().filter(|rule| !rule.holds).map(|rule| rule.name));
+            match model(&prim, source, &one, &input.planner.kernels)? {
+                Ok(source) => faults.extend(refused(&prim, &source, &one, input, stop)?),
+                Err(endings) => faults.push(Fault {
+                    kind: Trouble::Unreadable,
+                    about: String::new(),
+                    told: format!("unreadable {}: {}", one.part, endings.join(", ")),
+                    said: "this device cannot build it yet".to_owned(),
+                }),
+            }
         }
-        if broken.is_empty() {
-            continue;
+        if !faults.is_empty() {
+            let one = Arc::unwrap_or_clone(one);
+            used[at] = Arc::new(Used { resolved: Vec::new(), faults, ..one });
         }
-        let mut one = Arc::unwrap_or_clone(one);
-        one.resolved.clear();
-        one.faults = broken.into_iter().map(|rule| Fault { kind: Trouble::Unfit, about: String::new(), told: format!("unfit: {rule}"), said: format!("this has to hold: {rule}") }).collect();
-        used[at] = Arc::new(one);
     }
     Ok(())
+}
+
+/// Why this model does not build the part with what it is given.
+fn refused(prim: &Prim, source: &str, used: &Used, input: &Input<'_>, stop: &Stop) -> Result<Vec<Fault>, EngineError> {
+    let (Some(kernel), Some(bytes)) = (input.planner.kernels.reading(source), input.files.read(source)) else { return Ok(Vec::new()) };
+    let Ok(text) = std::str::from_utf8(&bytes) else { return Ok(Vec::new()) };
+    let (overrides, _) = mapper::given(&kernel.parameters(text), used, &own_values(prim, used)?);
+    let rules = kernel.rules(&Input { path: source, files: input.files, overrides: &overrides, planner: input.planner })?;
+    let broken: Vec<Fault> = rules.into_iter().filter(|rule| !rule.holds).map(|rule| of_model(&rule.name, used).unwrap_or_else(|| unfit("", &rule.name))).collect();
+    if !broken.is_empty() || !shown(prim)? {
+        return Ok(broken);
+    }
+    // The plan is kept, so whoever builds the part has it at once. Any other failure is told where it is built.
+    match input.planner.plan_within(source, &overrides, input.files, stop) {
+        Err(EngineError::Source { reason, .. } | EngineError::Geometry { reason }) => Ok(of_model(&reason, used).into_iter().collect()),
+        Err(error) => Err(error),
+        Ok(_) => Ok(Vec::new()),
+    }
+}
+
+/// What a model says of one of the part's parameters in its own words. Anything else is no refusal.
+fn of_model(said: &str, used: &Used) -> Option<Fault> {
+    let (name, words) = part_refused(said.as_bytes())?;
+    let (name, words) = (said.get(name)?, said.get(words)?);
+    used.resolved.iter().any(|held| held.name == name).then(|| unfit(name, words))
+}
+
+fn unfit(about: &str, words: &str) -> Fault {
+    let (told, said) = if about.is_empty() { (format!("unfit: {words}"), format!("this has to hold: {words}")) } else { (format!("unfit {about}: {words}"), words.to_owned()) };
+    Fault { kind: Trouble::Unfit, about: about.to_owned(), told, said }
 }
 
 /// The values that a part writes for one of several models inside it, where these are not the part's own of the same name.

@@ -3,6 +3,9 @@
 //!
 //! `cargo run --release --features replicad --example warehouse -- <the folder of the parts> [<part>...]`
 //!
+//! A case with `refused` has to be refused for exactly the faults that it lists: `above length` for a value that does not fit, or
+//! `unfit` with the words of the rule in the model that is broken, or with the parameter that the model refuses by itself.
+//!
 //! With parts named, only those are built. After them, in any order:
 //!
 //! - `--step <folder>` writes the STEP of each case there.
@@ -26,7 +29,7 @@ use rev_zero_core::warehouse::index::{self, Index, Indexed};
 use rev_zero_core::warehouse::pin::{hash_of, pin_of};
 use rev_zero_core::{
     Engine, ParameterOverride, PartChoice, PartDatasheet as _, PartFile, PartHash, PartPin, PartValue, ProjectFile, part_check_instance, part_chosen,
-    part_for_model, part_hash_text, part_model_agrees, part_name_ok, part_nearest, part_parameter_ok, part_resolved, part_ticks,
+    part_for_model, part_hash_text, part_model_agrees, part_name_ok, part_nearest, part_parameter_ok, part_refused, part_resolved, part_ticks,
 };
 use rev_zero_replicad as replicad;
 use serde_json::{Map, Value, json};
@@ -184,7 +187,10 @@ fn refusals(shelf: &Shelf, lists: &Lists, part: &str, sheet: &Sheet) -> Vec<Stri
 
 /// Where a model says other values than the datasheet as it is (D715).
 fn disagreements(shelf: &Shelf, part: &str, own: &Says) -> Vec<String> {
-    let Some(file) = &own.model else { return Vec::new() };
+    own.models.iter().flat_map(|file| disagrees(shelf, part, own, file)).collect()
+}
+
+fn disagrees(shelf: &Shelf, part: &str, own: &Says, file: &str) -> Vec<String> {
     let Some(source) = shelf.text(part, file) else { return vec![format!("the model {file} is not there")] };
     let all = declared(file, &source);
     let mut told = Vec::new();
@@ -379,10 +385,12 @@ impl Run<'_> {
             match self.case(case, at) {
                 Ok(None) => refused += 1,
                 Ok(Some((values, choice, made))) => {
-                    for ((_, worst), now) in worst.iter_mut().zip([made.first, made.again, made.meshed, made.triangles as f64, made.kept as f64]) {
-                        *worst = worst.max(now);
+                    for (file, made) in &made {
+                        for ((_, worst), now) in worst.iter_mut().zip([made.first, made.again, made.meshed, made.triangles as f64, made.kept as f64]) {
+                            *worst = worst.max(now);
+                        }
+                        told.extend(compare(case, made).into_iter().map(|fault| format!("{label}: {file}: {fault}")));
                     }
-                    told.extend(compare(case, &made).into_iter().map(|fault| format!("{label}: {fault}")));
                     built.push((values, choice));
                 }
                 Err(faults) => told.extend(faults.into_iter().map(|fault| format!("{label}: {fault}"))),
@@ -412,8 +420,8 @@ impl Run<'_> {
         told
     }
 
-    /// Builds one case. `None` when it was refused as it has to be.
-    fn case(&self, case: &Value, at: usize) -> Result<Option<(Values, PartChoice, Built)>, Vec<String>> {
+    /// Builds one case with every model of the part. `None` when it was refused as it has to be.
+    fn case(&self, case: &Value, at: usize) -> Result<Option<(Values, PartChoice, Vec<(String, Built)>)>, Vec<String>> {
         let (picks, mut given): (Values, Values) = values(&case["set"]).into_iter().partition(|(name, _)| self.sheet.has_set(name));
         given.extend(values(&case["typed"]));
         let mut faults = Vec::new();
@@ -422,9 +430,14 @@ impl Run<'_> {
             words.insert(format!("{} {}", fault.kind.word(), fault.name));
             faults.push(format!("{} is {}{}", fault.name, fault.kind.word(), self.nearest(&picks, &given, &fault.name)));
         });
+        // The rules of a model are asked of values that fit, as in the app.
         if let Some(expected) = case["refused"].as_array() {
             let expected: BTreeSet<String> = expected.iter().filter_map(Value::as_str).map(str::to_owned).collect();
-            return if expected == words { Ok(None) } else { Err(vec![format!("refused for {words:?} and not for {expected:?}")]) };
+            let all = if words.is_empty() { self.unfit(&picks, &given).map_err(|error| vec![error])? } else { vec![words] };
+            return match all.iter().find(|words| **words != expected) {
+                Some(words) => Err(vec![format!("refused for {words:?} and not for {expected:?}")]),
+                None => Ok(None),
+            };
         }
         if !faults.is_empty() {
             return Err(faults);
@@ -439,10 +452,21 @@ impl Run<'_> {
             faults.push(format!("the designation is {designation:?} and not {}", case["designation"]));
         }
         faults.extend(self.children(case, says));
-        let made = self.build(says, &resolved).map_err(|error| vec![error])?;
-        if let (Some(folder), Some(step)) = (self.step, &made.step) {
-            let path = folder.join(format!("{}-{}.step", self.part, at + 1));
-            std::fs::create_dir_all(folder).and_then(|()| std::fs::write(&path, step)).map_err(|error| vec![format!("{}: {error}", path.display())])?;
+        if says.models.is_empty() {
+            return Err(vec!["the part has no model of its own".to_owned()]);
+        }
+        let mut made = Vec::new();
+        for file in &says.models {
+            let (source, taken) = self.taken(says, file, &resolved).map_err(|error| vec![error])?;
+            if let Some(broken) = self.rules(file, &source, &taken).first() {
+                return Err(vec![format!("a rule of {file} does not hold: {broken}")]);
+            }
+            let built = self.build(file, &source, &taken).map_err(|error| vec![format!("{file} does not build: {error}")])?;
+            if let (Some(folder), Some(step)) = (self.step, &built.step) {
+                let path = folder.join(format!("{}-{}.step", self.part, at + 1));
+                std::fs::create_dir_all(folder).and_then(|()| std::fs::write(&path, step)).map_err(|error| vec![format!("{}: {error}", path.display())])?;
+            }
+            made.push((file.clone(), built));
         }
         if faults.is_empty() { Ok(Some((resolved, choice, made))) } else { Err(faults) }
     }
@@ -522,8 +546,29 @@ impl Run<'_> {
         wanted.difference(&have).map(|what| format!("no case builds {what}")).collect()
     }
 
-    fn build(&self, says: &Says, values: &Values) -> Result<Built, String> {
-        let file = says.model.as_deref().ok_or("the part has no model of its own")?;
+    /// What each model of the part refuses of values that fit: `unfit` with the rule that is broken, or with the parameter that the
+    /// model names itself when it runs. Every model has to say the same.
+    fn unfit(&self, picks: &Values, given: &Values) -> Result<Vec<BTreeSet<String>>, String> {
+        let says = self.sheet.says(&part_chosen(self.sheet, picks)).ok_or("the datasheet says nothing of this")?;
+        let mut resolved = Values::new();
+        part_resolved(&says.declared, given, &mut |name, value| resolved.push((name.clone(), value.clone())));
+        let of = |file: &String| {
+            let (source, taken) = self.taken(says, file, &resolved)?;
+            let mut broken = self.rules(file, &source, &taken);
+            if broken.is_empty()
+                && let Err(error) = self.build(file, &source, &taken)
+            {
+                broken.push(refusal(&error).filter(|name| resolved.iter().any(|(one, _)| one == name)).ok_or(error.clone())?.to_owned());
+            }
+            Ok(broken.iter().map(|rule| format!("unfit {}", refusal(rule).unwrap_or(rule))).collect())
+        };
+        let all = says.models.iter().map(of).collect::<Result<Vec<_>, String>>()?;
+        // A part without a model refuses nothing.
+        Ok(if all.is_empty() { vec![BTreeSet::new()] } else { all })
+    }
+
+    /// The text of a model, and the values that it takes as the app gives them.
+    fn taken(&self, says: &Says, file: &str, values: &Values) -> Result<(String, Map<String, Value>), String> {
         let source = self.shelf.text(self.part, file).ok_or("the model is not there")?;
         let mut taken = Map::new();
         for model in declared(file, &source) {
@@ -539,29 +584,33 @@ impl Run<'_> {
             };
             taken.insert(model.name, value);
         }
-        self.rules(file, &source, &taken)?;
-        if file.ends_with(".ts") { self.exactly(file, &taken) } else { self.engine(file, &source).and_then(|engine| meshed(&engine, &source, &taken)) }
+        Ok((source, taken))
+    }
+
+    fn build(&self, file: &str, source: &str, taken: &Map<String, Value>) -> Result<Built, String> {
+        if file.ends_with(".ts") { self.exactly(file, taken) } else { meshed(&self.engine(file), source, taken) }
     }
 
     /// The app's engine with the files of the package.
-    fn engine(&self, file: &str, _: &str) -> Result<Engine, String> {
+    fn engine(&self, file: &str) -> Engine {
         let engine = Engine::new(256 << 20, None);
         engine.set_entry(file.to_owned());
         engine.set_files(self.shelf.package(self.part).map(|(path, bytes)| ProjectFile { path: path.clone(), bytes: Some(bytes.clone()) }).collect());
-        Ok(engine)
+        engine
     }
 
-    /// A rule that the model says of its sizes holds for what can be bought (D712).
-    fn rules(&self, file: &str, source: &str, taken: &Map<String, Value>) -> Result<(), String> {
-        let facts = self.engine(file, source)?.facts(source.to_owned(), overrides(taken));
-        match facts.rules.iter().find(|rule| !rule.holds) {
-            Some(broken) => Err(format!("a rule of the model does not hold: {}", broken.name)),
-            None => Ok(()),
-        }
+    /// The rules that the model says of its sizes and that do not hold for these (D712).
+    fn rules(&self, file: &str, source: &str, taken: &Map<String, Value>) -> Vec<String> {
+        let facts = self.engine(file).facts(source.to_owned(), overrides(taken));
+        facts.rules.into_iter().filter(|rule| !rule.holds).map(|rule| rule.name).collect()
     }
 
     fn exactly(&self, file: &str, taken: &Map<String, Value>) -> Result<Built, String> {
-        let failed = |error: replicad::Error| format!("{file} does not build: {error:?}");
+        // Only its reason, because a refusal is told by how that begins.
+        let failed = |error: replicad::Error| match error {
+            replicad::Error::Failed(reason) | replicad::Error::Script { fault: replicad::Fault { reason, .. }, .. } => reason,
+            error => format!("{error:?}"),
+        };
         let program = replicad::Program::load(file, &|name| self.shelf.text(self.part, name)).map_err(failed)?;
         let values = Value::Object(taken.clone()).to_string();
         let engine = self.exact;
@@ -591,13 +640,21 @@ impl Run<'_> {
     }
 }
 
+/// The parameter that a model refuses in its own words.
+fn refusal(said: &str) -> Option<&str> {
+    part_refused(said.as_bytes()).and_then(|(name, _)| said.get(name))
+}
+
 fn overrides(taken: &Map<String, Value>) -> Vec<ParameterOverride> {
     taken.iter().map(|(name, value)| ParameterOverride { name: name.clone(), literal: value.to_string() }).collect()
 }
 
 /// A model in `OpenSCAD`, which has no exact surfaces and so no STEP.
 fn meshed(engine: &Engine, source: &str, taken: &Map<String, Value>) -> Result<Built, String> {
-    let failed = |error: rev_zero_core::EngineError| format!("it does not build: {error}");
+    let failed = |error: rev_zero_core::EngineError| match error {
+        rev_zero_core::EngineError::Source { reason, .. } | rev_zero_core::EngineError::Geometry { reason } => reason,
+        error => error.to_string(),
+    };
     let build = engine.build(source.to_owned(), overrides(taken), Vec::new()).map_err(failed)?;
     let mut corners = Vec::new();
     for instance in &build.instances {
@@ -705,7 +762,7 @@ fn hardware(sheets: &BTreeMap<String, Sheet>) -> Vec<String> {
 /// One way to spoil a part, and words of the reason that it has to be refused for.
 type Spoil = (&'static str, &'static str, &'static str, &'static [(&'static str, &'static str)], &'static str);
 
-const SPOILS: [Spoil; 11] = [
+const SPOILS: [Spoil; 13] = [
     ("the label of another variant", "iso-7089", DATASHEET, &[("tau:part:params:thread = \"M3\"", "tau:part:params:thread = \"M3.5\"")], "whose name is M3_5"),
     ("a value written twice", "iso-7089", DATASHEET, &[("tau:part:params:d1 (", "tau:part:params:d1 = 3.2 (")], "its value written twice"),
     ("a unit the app does not have", "iso-7089", DATASHEET, &[("string unit = \"mm\"", "string unit = \"furlong\"")], "which the app does not have"),
@@ -714,6 +771,8 @@ const SPOILS: [Spoil; 11] = [
     ("a model with another unit", "iso-7089", "model.ts", &[("{ mm }", "{ cm, mm }"), ("h: mm(0.5)", "h: cm(0.5)")], "declares h as 0.5 cm"),
     ("a model with a value of its own", "iso-7089", "model.ts", &[("h: mm(0.5),", "h: mm(0.5),\n  bevel: mm(0.1),")], "declares bevel, which the datasheet does not"),
     ("a model with a value that is worked out", "iso-7089", "model.ts", &[("h: mm(0.5)", "h: mm(Math.min(0.5, 1))")], "gives h no plain value"),
+    ("a list of models without the one it points at", "iso-7089", DATASHEET, &[("    custom string tau:part:version", "    custom string[] tau:part:models = [\"model.scad\"]\n    custom string tau:part:version")], "its payload is none of tau:part:models"),
+    ("a joint in it", "iso-7089", DATASHEET, &[("    def Xform \"Under\"\n", "    def PhysicsRevoluteJoint \"Pin\"\n    {\n    }\n\n    def Xform \"Under\"\n")], "Pin is a joint"),
     ("a part inside it that is changed", "raspberry-pi-pico", DATASHEET, &[("def Xform \"Radio\" (\n", "def Xform \"Radio\" (\n                    kind = \"group\"\n")], "sealed kind"),
     ("a mass of nought and no material", "cyw43439", DATASHEET, &[("float physics:mass = ", "float physics:mass = 0 # ")], "above nought"),
     ("no mass and no material", "cyw43439", DATASHEET, &[("float physics:mass = ", "# ")], "the part has no weight"),

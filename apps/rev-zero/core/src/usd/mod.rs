@@ -123,7 +123,7 @@ fn open_set(
 struct Checked {
     stage: Stage,
     problems: Vec<String>,
-    /// The rules of the parts' models are not among what was checked: [`used::rules`] asks them.
+    /// What the parts' models say is not among what was checked: [`used::models`] asks them.
     used: Vec<Arc<Used>>,
 }
 
@@ -369,7 +369,7 @@ impl Kernel for Usd {
             return Err(EngineError::Geometry { reason: format!("There is no file “{}”", input.path) });
         }
         let Checked { stage, problems, mut used } = open_checked(input.path, input.files, &input.planner.kernels, input.overrides)?;
-        used::rules(&stage, &mut used, input)?;
+        used::models(&stage, &mut used, input, stop)?;
         let mut plan = Plan { warnings: problems, ..Plan::default() };
         plan.errors.extend(used.iter().flat_map(|one| one.told()));
         // A part with a fault is not there, with all that is in it. The others are (D714).
@@ -435,6 +435,11 @@ impl Kernel for Usd {
             match source {
                 Some(source) => {
                     let used = used_at(&used, prim.path().as_str()).map(|used| &**used);
+                    let source = match used {
+                        // That there is none has been told.
+                        Some(used) => used::model(&prim, source, used, &input.planner.kernels)?.unwrap_or_default(),
+                        None => source,
+                    };
                     Self::part(&prim, &source, &placed.then_inside(&space.from_ours), (made_of, made), used, input, stop, &mut plan)?;
                 }
                 None => match polygons::recipe(&prim).map_err(failed)? {

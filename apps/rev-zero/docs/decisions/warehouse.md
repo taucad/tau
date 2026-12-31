@@ -68,6 +68,8 @@ A thread, a material or a length class is a variant set of OpenUSD. It is a tabl
 
 “The hole is inside the washer” is a rule as in D474, and the app works it out before it builds. In a person's own model a typed value may break a rule. A part of a package that breaks one is not built, because what is ordered has to exist.
 
+What no rule in the text can say, a model refuses when it runs, in one form: `unfit bore: The hub is thinner than the bore`. A script throws it and OpenSCAD asserts it. The app names the parameter and shows the words. If the part has no such parameter, or a model fails in any other way, that is a mistake in the model and is told as one (`part_refused` in `part_model.rs`). A case of a part is refused for `unfit` with the words of the rule, or with the parameter that the model names.
+
 ## D713: The warehouse has no rule for numbers of its own
 
 A size is whole millionths of its unit, as everywhere in the app (D471). So two equal bolts compare as equal, and one reader says what is a number.
@@ -143,6 +145,8 @@ It has the datasheet and the model of a part, the values, what the app measured,
 
 A device builds the first that it reads, in the part's order, and says so when it reads none (`part_model.rs`). The datasheet says what the part is, so a new kernel is a new file and changes no project.
 
+`string[] tau:part:models` has the files in that order, and the payload is one of them. A part with one model needs no list. Every model declares what the datasheet does and passes the same cases, or the part does not get into a library. A file in a language that this device does not read is no error of the assembly: the part says which languages it has, and the rest is built.
+
 ## D728: The library comes with the app
 
 It is a resource like the real things. A part's model is code, and code reaches a device only with the app (D12). Its number is the one in `content/parts/number`, which goes up with every change of a part (D706). The app's build number would offer an update where nothing has changed. No server keeps old parts. A project's own saved versions hold every one it ever had.
@@ -190,3 +194,19 @@ A datasheet writes `tau:part:made` with one of the five words of D613. A project
 ## D738: A person never reads the name of a file or of a value
 
 They read what they called the thing, what the part is called and what the value is in words: “Lid screw: with thread M3 the length under the head goes from 5 to 30 mm.” The assistant gets the names.
+
+## D756: A part in a trial weighs what it weighs on the scales
+
+An added part falls as one body once the project puts `PhysicsRigidBodyAPI` on it, and the mass is the one in its datasheet. A Raspberry Pi Pico W of four pieces with its radio chip is one body of 4 g. In a housing that is itself the body, it adds its 4 g to that, once.
+
+The outermost mass counts here as well (D735). All pieces under it share it, each by its volume and its material, so the weight lies where the material is. USD gives a mass to a body, so a body has its own, and the search goes no further out than that. What is given around several bodies is shared by them (`core/src/world/read.rs`).
+
+## D757: No part of the library has a joint in it yet
+
+This was tried with a hinge: two leaves, each a part with a mass, a pin between them in the hinge's own datasheet, and a mass for the whole.
+
+- **The joint travels.** Its two sides follow the reference, two hinges in one project turn by themselves, and each has its slider. In a trial a finger lifts one leaf and the other hangs from it. The leaves weigh together what the hinge gives.
+- **Its position does not.** The slider writes where the joint is on a prim inside the part, and a project may say nothing there but colour and notes (D716). So the hinge is refused as changed from outside as soon as somebody moves it, and as a thing of the scene it is refused because no parameter has that name. A trial cannot keep where it ended either.
+- **The whole hinge as one body is stiff.** `PhysicsRigidBodyAPI` on it takes both leaves into one body, and the app says that both sides of the joint are on the same part. Such a part has to be placed without it.
+
+So a datasheet with a joint in it does not get into a library. What would open it is one more word in the list of D716, the position of a joint that the part has, with its proof in `Compose.lean`, and the same word for a thing of the scene. A person's own part may have joints today and its sliders work, because what a project says of its own parts is its own affair.

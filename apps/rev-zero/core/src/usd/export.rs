@@ -192,7 +192,7 @@ pub(crate) fn package(
     let is_assembly = mapper::is_layer(entry) && entry != WRAPPER;
     let overrides = if is_assembly { overrides } else { &[] };
     let Checked { stage, mut used, .. } = open_checked(entry, &files, &planner.kernels, overrides)?;
-    used::rules(&stage, &mut used, &Input { path: entry, files: &files, overrides, planner })?;
+    used::models(&stage, &mut used, &Input { path: entry, files: &files, overrides, planner }, stop)?;
     // Others cannot see that something is missing.
     if let Some((one, fault)) = used.iter().find_map(|one| Some((one, one.faults.first()?))) {
         return Err(EngineError::Geometry { reason: format!("{}: {}", one.name, fault.told) });
@@ -212,19 +212,26 @@ pub(crate) fn uses(planner: &Planner, files: &Arc<dyn Files>, entry: &str, overr
     }
     let files = Recorder::new(files);
     let Checked { stage, mut used, .. } = open_checked(entry, &files, &planner.kernels, overrides)?;
-    used::rules(&stage, &mut used, &Input { path: entry, files: &files, overrides, planner })?;
+    used::models(&stage, &mut used, &Input { path: entry, files: &files, overrides, planner }, &Stop::default())?;
     let prims = used.into_iter().map(|one| Ok((stage.prim(one.name.as_str()).map_err(failed)?, one)));
     Ok(json::uses(&prims.collect::<Result<Vec<_>, EngineError>>()?).to_string())
 }
 
-/// What each model of a part from the warehouse is built with, by its prim: the checked values in the model's own units, as in
-/// the build ([`mapper::given`]). The file has the values of the datasheet.
+/// A model of a part from the warehouse as it is built here.
+#[derive(Clone)]
+pub(super) struct Given {
+    file: String,
+    values: Vec<ParameterOverride>,
+}
+
+/// What each model of a part from the warehouse is built with, by its prim: the file that this device reads, and the checked
+/// values in the model's own units, as in the build ([`mapper::given`]). The stage has the values of the datasheet.
 pub(super) fn given(
     planner: &Planner,
     files: &Recorder,
     stage: &Stage,
     used: &[Arc<Used>],
-) -> Result<HashMap<Path, Vec<ParameterOverride>>, EngineError> {
+) -> Result<HashMap<Path, Given>, EngineError> {
     let mut found = HashMap::new();
     if used.is_empty() {
         return Ok(found);
@@ -233,10 +240,11 @@ pub(super) fn given(
     for prim in stage.prim("/").map_err(failed)?.filtered_descendants(all).map_err(failed)? {
         let prim = prim.map_err(failed)?;
         let (Some(one), Some(source)) = (used_at(used, prim.path().as_str()), source_of(&prim.attribute(SOURCE))) else { continue };
+        let Ok(source) = used::model(&prim, source, one, &planner.kernels)? else { continue };
         let (Some(kernel), Some(bytes)) = (planner.kernels.reading(&source), files.read(&source)) else { continue };
         let Ok(text) = std::str::from_utf8(&bytes) else { continue };
         let (values, _) = mapper::given(&kernel.parameters(text), one, &used::own_values(&prim, one)?);
-        found.insert(prim.path().clone(), values);
+        found.insert(prim.path().clone(), Given { file: source, values });
     }
     Ok(found)
 }
@@ -304,7 +312,7 @@ pub(super) struct Spaces {
     pub all: Matrix,
     pub items: Vec<ItemPrim>,
     /// [`given`] of the stage as it was put together.
-    pub given: HashMap<Path, Vec<ParameterOverride>>,
+    pub given: HashMap<Path, Given>,
 }
 
 /// An item of a scene in the stage that is written out.
@@ -648,11 +656,13 @@ impl Writer<'_> {
 
     fn model(&mut self, prim: &Path, source: &str, values: Vec<(String, Value)>) -> Result<(), EngineError> {
         self.stop.check()?;
+        let given = self.spaces.given.get(prim).cloned();
+        let source = given.as_ref().map_or(source, |given| &given.file);
         let kernel = self.planner.kernel(source)?;
         let text = self.files.read(source).ok_or_else(|| failed(format!("“{source}” is not there yet")))?;
         let text = std::str::from_utf8(&text).map_err(failed)?;
         let set = self.spaces.items.iter().find(|item| item.prim == *prim).and_then(|item| item.values.clone());
-        let overrides = set.or_else(|| self.spaces.given.get(prim).cloned()).unwrap_or_else(|| mapper::overrides(&kernel.parameters(text), values).0);
+        let overrides = set.or_else(|| given.as_ref().map(|given| given.values.clone())).unwrap_or_else(|| mapper::overrides(&kernel.parameters(text), values).0);
         let from_ours = self.spaces.from_ours(prim);
         let plan = self.planner.plan_within(source, &overrides, &self.files, self.stop)?;
         let painted = self.painted(prim);

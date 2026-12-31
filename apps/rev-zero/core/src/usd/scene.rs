@@ -345,7 +345,7 @@ struct ItemLayer {
     /// Where the file puts its root, from its own units into millimetres with Z up.
     placed: Matrix,
     /// [`export::given`], by what comes after the root in the name of a prim.
-    given: Vec<(String, Vec<ParameterOverride>)>,
+    given: Vec<(String, export::Given)>,
 }
 
 /// `drawn` are the prims that its parts come from.

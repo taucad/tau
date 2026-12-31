@@ -73,8 +73,8 @@ pub struct Says {
     pub materials: Vec<String>,
     pub mates: Vec<Mate>,
     pub children: Vec<Child>,
-    /// The file of the package that builds it.
-    pub model: Option<String>,
+    /// The files of the package that build it, in the part's order. A device takes the first that it reads.
+    pub models: Vec<String>,
 }
 
 /// What a declaration says to people and to a model.
@@ -1168,6 +1168,10 @@ fn beneath(part: &Prim, prim: &Prim, says: &mut Says, faults: &mut Vec<String>) 
     if says.children.iter().any(|child| name.starts_with(&format!("{}/", child.name))) {
         return Ok(());
     }
+    // Its position would be the project's to say, and that is not on the list of what a project may (D757).
+    if prim.type_name().map_err(failed)?.is_some_and(|kind| kind.as_str().starts_with("Physics") && kind.as_str().ends_with("Joint")) {
+        faults.push(format!("{name} is a joint, and a part of a library has none yet"));
+    }
     if let Some(kind) = get("tau:mate:kind")? {
         says.mates.push(Mate { name: name.clone(), kind, size: get("tau:mate:size")? });
     }
@@ -1200,7 +1204,16 @@ fn beneath(part: &Prim, prim: &Prim, says: &mut Says, faults: &mut Vec<String>) 
     Ok(())
 }
 
-/// The file that builds the part: the payload of the part, or of a prim below it that is no part itself.
+/// Says which files of the package build the part, where there are several (D727).
+const MODELS: &str = "tau:part:models";
+
+/// The files that a part names there.
+pub fn named_models(part: &Prim) -> Result<Vec<String>, String> {
+    Ok(part.attribute(MODELS).get::<Value>().map_err(failed)?.as_ref().map(words).unwrap_or_default())
+}
+
+/// The files that build the part: the payload of the part, or of a prim below it that is no part itself, and the others that
+/// stand for it.
 fn models(part: &Prim, says: &mut Says, faults: &mut Vec<String>) -> Result<(), String> {
     let own = part.path().to_string();
     let mut found = BTreeSet::new();
@@ -1220,9 +1233,22 @@ fn models(part: &Prim, says: &mut Says, faults: &mut Vec<String>) -> Result<(), 
         faults.push("a model lies outside the package".to_owned());
     }
     if found.len() > 1 {
-        faults.push("the part has more than one model".to_owned());
+        faults.push("the part has more than one payload".to_owned());
     }
-    says.model = found.into_iter().next();
+    says.models = named_models(part)?;
+    if says.models.is_empty() {
+        says.models.extend(found.into_iter().next());
+        return Ok(());
+    }
+    if found.iter().any(|file| !says.models.contains(file)) || found.is_empty() {
+        faults.push(format!("its payload is none of {MODELS}"));
+    }
+    if says.models.iter().collect::<BTreeSet<_>>().len() < says.models.len() {
+        faults.push(format!("{MODELS} has a model twice"));
+    }
+    if says.models.iter().any(|file| file.contains('/')) {
+        faults.push("a model lies outside the package".to_owned());
+    }
     Ok(())
 }
 

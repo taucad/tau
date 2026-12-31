@@ -28,6 +28,7 @@ use crate::protocol::units::ModelUnit;
 use crate::protocol::{PartValue, part_for_model};
 use crate::source::{Parameter, ParameterControl, ParameterOverride, literal};
 use crate::warehouse::datasheet::{self, Used};
+use crate::warehouse::seal::IN_PROJECT;
 
 pub(super) const SOURCE: &str = "tau:part:source";
 pub(super) const PARAMETERS: &str = "tau:part:params:";
@@ -83,7 +84,8 @@ impl Resolver for Mapper {
     fn resolve(&self, path: &str) -> Option<ResolvedPath> {
         let key = project_path(path);
         self.files.digest(key)?;
-        let mapped = !is_layer(key) && self.kernels.reading(key).is_some();
+        // A part's model in a language that nobody here reads has a layer too, so the part can still say what else builds it.
+        let mapped = !is_layer(key) && (self.kernels.reading(key).is_some() || key.starts_with(IN_PROJECT));
         Some(ResolvedPath::new(format!("/{key}{}", if mapped { MAPPED } else { "" })))
     }
 
@@ -96,11 +98,12 @@ impl Resolver for Mapper {
         let key = project_path(&resolved);
         let bytes: Arc<[u8]> = self.files.read(key).ok_or(io::ErrorKind::NotFound)?;
         let bytes = match self.kernels.reading(key) {
-            Some(kernel) if resolved.ends_with(MAPPED) => {
+            _ if !resolved.ends_with(MAPPED) => bytes.to_vec(),
+            Some(kernel) => {
                 let text = std::str::from_utf8(&bytes).map_err(|_| io::ErrorKind::InvalidData)?;
                 layer(key, &kernel.parameters(text)).into_bytes()
             }
-            _ => bytes.to_vec(),
+            None => layer(key, &[]).into_bytes(),
         };
         Ok(Box::new(Bytes(Cursor::new(bytes))))
     }

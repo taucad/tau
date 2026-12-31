@@ -24,6 +24,7 @@ open RevZero.xcodeproj
 | Write the index of the parts      | `scripts/warehouse-index.sh`                                                     |
 | Try the parts in a project        | `cd core && cargo run --release --example warehouse_store -- <empty folder>`     |
 | Try the assistant's door to parts | `cd core && cargo run --release --example warehouse_door -- <empty folder>`      |
+| Add parts of another project      | `cd core && cargo run --release --example warehouse_remote -- <empty folder>`    |
 | Check the specifications          | `scripts/specs.sh`, or `scripts/specs.sh fast` for every model in seconds        |
 | Check the house rules             | `scripts/lint.sh`                                                                |
 | Build the core for Xcode (Mac)    | `scripts/build-core.sh`                                                          |

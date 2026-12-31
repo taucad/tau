@@ -5,6 +5,7 @@
 //! everything else.
 
 use std::collections::{BTreeSet, HashSet, VecDeque};
+use std::sync::Arc;
 
 use tau_git_engine::object::{Commit, Mode};
 use tau_git_engine::tree::Side;
@@ -17,6 +18,7 @@ use super::repository::Repository;
 use crate::engine::ProjectFile;
 use crate::protocol::{PartFile, PartHash, PartSide};
 use crate::warehouse::pin::{hash_of, pin_of};
+use crate::warehouse::remote::{Found, PartsSource, count};
 use crate::warehouse::store::{self, LOCK, Lock, PartUse, PartsQuestion, Tree, is_copy, package_of};
 
 /// Two versions as one.
@@ -146,6 +148,24 @@ impl Versions {
 
 #[uniffi::export]
 impl Versions {
+    /// The project's own parts as its newest saved version has them, for adding them to another project. `name` is what the project
+    /// is called and `project` its id in Tau, whether Tau has it or not. A change that is not saved is not in it.
+    pub fn parts_source(&self, name: String, project: String) -> Result<Arc<PartsSource>, HistoryError> {
+        let mut state = self.state();
+        let head = self.catch_up(&mut state)?;
+        let held = Held { repository: &self.repository, files: &state.files };
+        let mut found = Found::default();
+        for (path, side) in &state.files {
+            let Ok(path) = String::from_utf8(path.clone()) else { continue };
+            if found.see(&path, is_file(side)) && let Some(bytes) = held.read(&path) {
+                found.files.insert(path, bytes);
+            }
+        }
+        found.counted = Some(count(head, |version| Ok::<_, HistoryError>(self.repository.need_kind(&version, Kind::Commit)?.to_vec()))?);
+        let source = PartsSource::of_project(name, &project, found);
+        source.map(Arc::new).ok_or_else(|| HistoryError::Damaged("the project's id is not one".to_owned()))
+    }
+
     /// The files of a part as they were added, from the newest saved version that has them so. Empty if none has. It is for putting a
     /// part back that the scene's own history does not have, on a device that got the project from another.
     // ponytail: reads version after version until one fits. Fine for some thousand, and it is asked once for a broken part.

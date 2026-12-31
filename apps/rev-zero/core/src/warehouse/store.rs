@@ -35,7 +35,7 @@ pub(crate) const PARTS: &str = "parts/";
 const SCHEMA: u64 = 1;
 /// The app's own library, and how the lock file says where that is from.
 pub const APP_LIBRARY: &str = "rev0";
-const APP: &str = "app";
+pub(crate) const APP: &str = "app";
 
 /// The files of one state of a project.
 pub trait Tree {
@@ -224,7 +224,7 @@ impl Lock {
         self
     }
 
-    fn line(&self, name: &str) -> Option<&PartLine> {
+    pub(crate) fn line(&self, name: &str) -> Option<&PartLine> {
         self.lines.iter().find(|line| line.name == name)
     }
 }
@@ -366,7 +366,7 @@ fn texts<'a>(tree: &'a dyn Tree, wants: impl Fn(&str) -> bool + 'a) -> impl Iter
 }
 
 /// The project's own parts, each with the packages that its files name.
-pub(super) fn own_needs(tree: &dyn Tree) -> Vec<(String, BTreeSet<String>)> {
+pub(crate) fn own_needs(tree: &dyn Tree) -> Vec<(String, BTreeSet<String>)> {
     let paths = tree.paths();
     let own = paths.iter().filter_map(|path| package_of(path)).filter(|(place, file)| is_own(place) && *file == DATASHEET);
     let mut own: BTreeMap<String, BTreeSet<String>> = own.map(|(place, _)| (place.to_owned(), BTreeSet::new())).collect();
@@ -377,6 +377,32 @@ pub(super) fn own_needs(tree: &dyn Tree) -> Vec<(String, BTreeSet<String>)> {
         needs.remove(place);
     }
     own.into_iter().collect()
+}
+
+/// What a part of the project's own names that would not be there, or would be something else, in a project that calls this one's
+/// parts `library`: a file outside every package, or another part by the name `own`. `is_there` says which files the project has.
+pub(crate) fn astray(tree: &dyn Tree, place: &str, library: &str, is_there: &dyn Fn(&str) -> bool) -> Option<String> {
+    let moved = |path: &str| path.strip_prefix("parts/own/").map_or_else(|| path.to_owned(), |rest| format!("{PARTS}{library}/{rest}"));
+    for (path, text) in texts(tree, |path| package_of(path).is_some_and(|(of, _)| of == place)) {
+        let found = if path.ends_with(".usda") { named_in_usd(&text) } else { named_in_script(&text, path.ends_with(".py")) };
+        for (at, _) in found {
+            let written = &text[at];
+            let from = |path: &str| resolve(written, if written.starts_with('/') { "" } else { folder(path) });
+            // A script has many texts that are no paths.
+            let is_path = path.ends_with(".usda") || written.starts_with("./") || written.starts_with("../");
+            let fits = match from(&path) {
+                None => !is_path,
+                Some(to) => match package_of(&to) {
+                    Some((_, file)) => (part_file_ok(file.as_bytes()) || !is_there(&to)) && from(&moved(&path)) == Some(moved(&to)),
+                    None => !is_path && !is_there(&to),
+                },
+            };
+            if !fits {
+                return Some(written.to_owned());
+            }
+        }
+    }
+    None
 }
 
 /// A package, and what in the project is made of it.
@@ -415,13 +441,20 @@ pub fn prims_of(tree: &dyn Tree, part: &str) -> Vec<PartsPrim> {
     prims
 }
 
+/// Where the packages of a library lie.
+enum Place {
+    /// Each in a folder of its own, by its name.
+    Folder(PathBuf),
+    /// In memory, by `<library>/<part>/<file>`.
+    Files(Files),
+}
+
 /// A library that parts can be taken from.
 pub struct Library {
     pub index: Index,
-    /// Where its packages lie, each in a folder of its own.
-    folder: PathBuf,
-    /// How the lock file says where it is from.
-    from: String,
+    place: Place,
+    /// How the lock file says where it is from, and where the other libraries are from that it brings parts of.
+    named: Vec<(String, String)>,
     lines: Vec<PartLine>,
     needs: Vec<PartNeed>,
 }
@@ -429,7 +462,24 @@ pub struct Library {
 impl Library {
     pub fn new(index: Index, folder: PathBuf, from: String) -> Self {
         let (lines, needs) = offered(&index);
-        Self { index, folder, from, lines, needs }
+        Self { named: vec![(index.library.clone(), from)], index, place: Place::Folder(folder), lines, needs }
+    }
+
+    /// Parts of another project. `named` begins with that project itself, and goes on with the libraries of what its parts need.
+    /// `lines` has those as well, each as that project holds it.
+    pub fn of_project(named: Vec<(String, String)>, lines: Vec<PartLine>, needs: Vec<PartNeed>, files: Files) -> Self {
+        let library = named.first().map(|(name, _)| name.clone()).unwrap_or_default();
+        Self { index: Index { library, number: 0, parts: BTreeMap::new() }, place: Place::Files(files), named, lines, needs }
+    }
+
+    pub(crate) fn line(&self, name: &str) -> Option<&PartLine> {
+        self.lines.iter().find(|line| line.name == name)
+    }
+
+    /// The first of these, or of what they need, that needs this one.
+    pub(crate) fn needing(&self, name: &str, asked: &[String]) -> Option<&str> {
+        let (_, needs) = self.around(asked.iter().cloned().collect());
+        needs.iter().find(|need| need.name == name).and_then(|need| self.line(&need.by)).map(|line| line.name.as_str())
     }
 
     /// The app's own, with the text of its index.
@@ -458,12 +508,18 @@ impl Library {
     pub fn file(&self, place: &str) -> Option<Vec<u8>> {
         let (part, file) = place.rsplit_once('/')?;
         let (_, folder) = part.split_once('/').filter(|_| self.offers(part) && part_file_ok(file.as_bytes()))?;
-        std::fs::read(self.folder.join(folder).join(file)).ok()
+        match &self.place {
+            Place::Folder(parts) => std::fs::read(parts.join(folder).join(file)).ok(),
+            Place::Files(files) => files.get(place).cloned(),
+        }
     }
 
     fn read(&self, line: &PartLine) -> Option<Vec<(String, Vec<u8>)>> {
         let (_, part) = line.name.split_once('/')?;
-        listed_bytes(line, |file| std::fs::read(self.folder.join(part).join(&file.name)).ok())
+        listed_bytes(line, |file| match &self.place {
+            Place::Folder(folder) => std::fs::read(folder.join(part).join(&file.name)).ok(),
+            Place::Files(files) => files.get(&format!("{}/{}", line.name, file.name)).cloned(),
+        })
     }
 }
 
@@ -523,6 +579,21 @@ pub enum PartsWhy {
     Unreadable,
     /// The library's files are not what its index says.
     Damaged,
+    /// It is a part of another project's own, and is not fit to be one of a library.
+    Unsound,
+}
+
+/// A way out when a part of another project cannot be taken, because the two projects hold two states of one part.
+#[derive(uniffi::Enum, Clone, Debug, PartialEq, Eq)]
+pub enum PartsRemedy {
+    /// Ask for these together. That would be carried out.
+    TakeTogether { parts: Vec<String> },
+    /// Update this one in the other project, save that, and take the part again.
+    UpdateThere { part: String },
+    /// Update this one here first, with what needs it.
+    UpdateHere { part: String },
+    /// Make this one the project's own, with all that is made of it, and drop it. Then the other project's can come.
+    MakeYours { part: String },
 }
 
 #[derive(uniffi::Record, Clone, Debug, PartialEq, Eq)]
@@ -532,10 +603,12 @@ pub struct PartsRefusal {
     pub other: Option<String>,
     /// The same in words for the assistant. They have names that a person never reads (D738).
     pub told: String,
+    /// What helps. Only a part of another project's has some.
+    pub remedies: Vec<PartsRemedy>,
 }
 
 impl PartsRefusal {
-    fn new(why: PartsWhy, part: &str, other: Option<&str>) -> Self {
+    pub(crate) fn new(why: PartsWhy, part: &str, other: Option<&str>) -> Self {
         let other_said = other.unwrap_or_default();
         let told = match why {
             PartsWhy::NotThere => format!("the library has no {part}"),
@@ -552,8 +625,9 @@ impl PartsRefusal {
             PartsWhy::Lost => format!("nobody has the files of {part} any more; update it, or make it the project's own"),
             PartsWhy::Unreadable => format!("{LOCK} cannot be read at {part}"),
             PartsWhy::Damaged => format!("the library's files of {part} are not what its index says"),
+            PartsWhy::Unsound => format!("{part} is not fit to be a part of a library: {other_said}"),
         };
-        Self { why, part: part.to_owned(), other: other.map(str::to_owned), told }
+        Self { why, part: part.to_owned(), other: other.map(str::to_owned), told, remedies: Vec::new() }
     }
 
     fn of(refused: PartRefused<String>, uses: &[PartUse]) -> Self {
@@ -660,8 +734,8 @@ pub fn change(project: &Project, wish: &PartsWish) -> Result<Vec<ProjectFile>, P
     }
     let lines: Vec<PartLine> = plan.lines().cloned().collect();
     let from_library = lines.iter().any(|line| held.line(&line.name).is_none() && line.added.is_some());
-    let named = project.library.filter(|_| from_library).map(|library| (library.index.library.clone(), library.from.clone()));
-    let libraries = part_libraries_joined(&held.libraries, named.as_slice());
+    let named = project.library.filter(|_| from_library).map(|library| library.named.as_slice()).unwrap_or_default();
+    let libraries = part_libraries_joined(&held.libraries, named);
     let lock = Lock { lines, needs: plan.needs().cloned().collect(), libraries };
     changed.insert(LOCK.to_owned(), lock.text().into_bytes());
 

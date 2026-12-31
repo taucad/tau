@@ -121,6 +121,12 @@ A line is one package at one pin, made in one way, with the same values for ever
 
 What a project has in `parts/own/` can be added to another project of the same person, or from a link. It gets its pin then. Only what was asked for and what that needs is fetched, and at most 200 files, so the limit is on one change and not on how many parts somebody has.
 
+- **The library is named by the link without its version**, `git~tau-<project>` or `git~github-<repository>`, so a later version of the project updates its parts and does not bring them a second time (`link_source` in `link.rs`).
+- **Its number is how many versions led to the one that was added from**, on every line of its history. A later version has all of an earlier one behind it, so it has a higher number on every device. Tau's answer to a link has one version and no history. What the person asked for goes in then, after what is held (`link_number`).
+- **A part has to stand without its project.** One that names a file outside its folder and outside other parts is refused, because that file does not come along, and so is a datasheet that no library would take (D717).
+- **What it needs comes as that project holds it.** If this project holds another state of the same bolt, nothing changes. The app says what needs what, and offers an update on the side that is behind, or an own copy of the bolt that is here (`link_remedies`).
+- **A copy that calls itself the app's is held against the app's library.** With the number of this app's library and another content it was made by somebody else (`link_copy_ok`). An older or newer state cannot be checked like that.
+
 ## D722: A part is found by its words, without a model
 
 The assistant turns “the little screws for a Pi” into “M2.5 socket head screw” before it asks, so the search only has to count words. A word in a part's name counts three, in the label of a choice two, elsewhere one, and the beginning of a word half of that (`part_search.rs`). The bar is the right part among five for 95 of 100 questions that whoever wrote the search has not seen. That is measured and not proved.

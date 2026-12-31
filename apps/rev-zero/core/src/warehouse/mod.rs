@@ -10,7 +10,7 @@ pub mod index;
 pub mod json;
 pub mod page;
 pub mod pin;
-mod remote;
+pub mod remote;
 pub mod seal;
 pub mod search;
 pub mod store;

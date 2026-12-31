@@ -895,8 +895,9 @@ export function* interpret(
           'shell: hollow keeps sides',
           math.min(
             // The kernel joins two corners where the side between them is shorter than that, and leaves the other side
-            // by less than twice the tolerance (measured at 0.6 to 30 degrees).
-            math.max(sub(mul(length, sine), 2 * shellTolerance), sub(length, cut)),
+            // by less than twice the tolerance (measured at 0.6 to 30 degrees). It does so up to 0.6 of the tolerance
+            // past the length it moves the corner by.
+            math.max(sub(mul(length, sine), 2 * shellTolerance), sub(length, add(cut, shellTolerance))),
             // The arcs of a turned solid have no trims to hold their sweep.
             sub(length, least),
           ),

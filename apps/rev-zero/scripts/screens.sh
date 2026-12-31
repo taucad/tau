@@ -444,6 +444,12 @@ said() {
       ;;
     # A long hold on a row of the page shows the system's menu, with the conversation above it.
     threads-held | threads-held-main) grep '^hold: ' "$log" || true; grep -Eq '^hold: (Clasp|Box), menu shown: true$' "$log" ;;
+    # Words that are being written come in with every picture, the list goes along with them, and nothing stands below.
+    streaming | threads-streaming)
+      grep '^stream: ' "$log" || true
+      grep -q '^stream: .*, steady: true$' "$log" && grep -Fxq 'stream: it is a message: true' "$log"
+      ;;
+    streaming-half | threads-streaming-half) grep -Fxq 'stream: half of it: true' "$log" ;;
     # A thread is in every place where it can stand.
     threads-*) grep -Fxq 'threads: asks_person: Lid; working: Clasp; idle: Base; closed: Feet; Memory: Wall and floor' "$log" ;;
     # On one way through a long conversation, and at its end, each button comes and goes once at most. New words never
@@ -849,10 +855,12 @@ if wants dark; then views dark threads-held threads-held-main; fi
 # Tables, lists and all else that an answer can have in it, also in a session and before all of it is there.
 if wants phone; then
   views light formatting formatting-lists formatting-wide formatting-half formatting-formulas formatting-formulas-more reply-formula threads-table scrolling talk-long
+  views light streaming streaming-half threads-streaming threads-streaming-half
   shape=sideways prefix=sideways-
   views light formatting-wide
   shape= prefix=
 fi
+if wants dark; then views dark streaming-half threads-streaming-half; fi
 if wants dark; then views dark formatting formatting-lists formatting-wide formatting-formulas formatting-formulas-more reply-formula; fi
 # The choice of what models are designed for.
 if wants phone; then views light designs composer-projects composer-tapped; fi

@@ -98,7 +98,10 @@ final class AppModel {
     /// The message the conversation goes to next.
     var messageToShow: ChatEntry.ID?
     /// The conversation's own line about what the assistant is doing is on the screen, so the bar need not say it too.
-    var isActivityInSight = false
+    var isActivityInSight: Bool { isLineInSight || agent.pen.isWriting(answerInSight) }
+    var isLineInSight = false
+    /// The assistant's answer that is on the screen. While it is being written it says so by itself.
+    var answerInSight: UUID?
     var isInRoom = false
     /// Takes a picture of the room with the model in it, while the room is open.
     var roomPicture: (() async -> UIImage?)?

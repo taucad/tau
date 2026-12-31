@@ -36,6 +36,6 @@ struct ActivityRow: View {
     }
 
     private func tell(isInSight: Bool) {
-        AfterLayout.tell { [app] in if app.isActivityInSight != isInSight { app.isActivityInSight = isInSight } }
+        AfterLayout.tell { [app] in if app.isLineInSight != isInSight { app.isLineInSight = isInSight } }
     }
 }

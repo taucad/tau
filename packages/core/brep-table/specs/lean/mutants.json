@@ -203,16 +203,16 @@
     "id": "crossing-keeps-the-order-of-the-base",
     "drift": "trims are compared in the order they had at the base",
     "file": "src/drawn-check.ts",
-    "find": "  if (isSorted) {\n    list.sort",
-    "replace": "  if (isSorted && step === baseStep) {\n    list.sort",
+    "find": "  if (isSorted) {\n    sortBy(",
+    "replace": "  if (isSorted && step === baseStep) {\n    sortBy(",
     "test": "src/drawn-check.test.ts"
   },
   {
     "id": "hole-keeps-the-order-of-the-base",
     "drift": "holes are compared in the order they had at the base",
     "file": "src/drawn-check.ts",
-    "find": "  holes.sort((a, b) => starts[a]! - starts[b]!);",
-    "replace": "  if (step === baseStep) holes.sort((a, b) => starts[a]! - starts[b]!);",
+    "find": "  sortBy(holes, starts, 0);",
+    "replace": "  if (step === baseStep) sortBy(holes, starts, 0);",
     "test": "src/drawn-check.test.ts"
   }
 ]

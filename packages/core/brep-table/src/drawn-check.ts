@@ -147,9 +147,18 @@ const loadCurve = (words: PartWords, index: number, curves: CheckedCurves): void
     curves[curve + at.radius] = radius;
     curves[curve + at.start] = centreU + radius * Math.cos(low);
     curves[curve + at.start + 1] = centreV + radius * Math.sin(low);
+    curves[curve + at.span] = high - low >= wholeTurn ? spans.whole : high - low <= Math.PI ? spans.minor : spans.major;
+    if (curves[curve + at.span] === spans.whole) {
+      curves[curve + at.end] = curves[curve + at.start]!;
+      curves[curve + at.end + 1] = curves[curve + at.start + 1]!;
+      curves[curve + at.box] = centreU - radius;
+      curves[curve + at.box + 1] = centreU + radius;
+      curves[curve + at.box + 2] = centreV - radius;
+      curves[curve + at.box + 3] = centreV + radius;
+      return;
+    }
     curves[curve + at.end] = centreU + radius * Math.cos(high);
     curves[curve + at.end + 1] = centreV + radius * Math.sin(high);
-    curves[curve + at.span] = high - low >= wholeTurn ? spans.whole : high - low <= Math.PI ? spans.minor : spans.major;
   } else {
     return;
   }
@@ -507,6 +516,16 @@ const isOutside = ({ part, words }: Drawn, face: number): boolean => {
 /** From this many curves on, a face's curves are sorted by their boxes before they are compared. */
 const sortedFrom = 24;
 
+/** Sorts a list by its items' numbers. Few drag steps change an order, and to see that takes one pass. */
+const sortBy = (list: number[], numbers: Float64Array<ArrayBuffer>, offset: number): void => {
+  for (let index = 1; index < list.length; index++) {
+    if (numbers[list[index - 1]! + offset]! > numbers[list[index]! + offset]!) {
+      list.sort((a, b) => numbers[a + offset]! - numbers[b + offset]!);
+      return;
+    }
+  }
+};
+
 /** A face's lines and arcs, by the first word of their records. */
 const curvesOfFace = ({ part: { curves, order }, words }: Drawn, face: number): number[] => {
   const known = order.curves.get(face);
@@ -533,7 +552,7 @@ const hasCrossing = (drawn: Drawn, face: number): boolean => {
   const list = curvesOfFace(drawn, face);
   const isSorted = list.length > sortedFrom;
   if (isSorted) {
-    list.sort((a, b) => curves[a + at.box]! - curves[b + at.box]!);
+    sortBy(list, curves, at.box);
   }
   let work = 0;
   let isFound = false;
@@ -691,7 +710,7 @@ const hasHoleInHole = (drawn: Drawn, face: number, outline: number): boolean => 
   }
   const holes = part.order.loops.get(face) ?? [...starts.keys()];
   part.order.loops.set(face, holes);
-  holes.sort((a, b) => starts[a]! - starts[b]!);
+  sortBy(holes, starts, 0);
   let work = 0;
   let isFound = false;
   for (let i = 0; i < holes.length && !isTooMuch(step, work); i++) {

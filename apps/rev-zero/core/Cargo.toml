@@ -78,6 +78,10 @@ name = "scripts"
 required-features = ["replicad"]
 
 [[example]]
+name = "sizes"
+required-features = ["replicad"]
+
+[[example]]
 name = "exact"
 required-features = ["replicad"]
 

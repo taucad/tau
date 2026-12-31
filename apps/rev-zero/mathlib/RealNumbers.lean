@@ -1,18 +1,10 @@
-import Mathlib.Analysis.Real.Sqrt
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
 import Mathlib.Topology.Order.IntermediateValue
 import Kinds
+import RealRoots
 /-! The numbers of the base are any that behave. Here: the real numbers do, their cosine and sine turn, and a
 formula of theirs misses no value on its way from one to another. So no theorem of the base is about nothing. -/
 namespace Geo
-noncomputable instance : Number ℝ where
-  toField := inferInstance
-  linear := inferInstance
-  lawful := inferInstance
-  ordered := inferInstance
-  sqrt := Real.sqrt
-  sqrt_nonneg := Real.sqrt_nonneg
-  sqrt_sq := fun _ h => Real.mul_self_sqrt h
 noncomputable instance : Turns ℝ where
   cos := Real.cos
   sin := Real.sin

@@ -7,7 +7,7 @@ use super::triangles::{FAR, Mesh, P, dot, sub};
 
 /// Directions, widths and shares are no larger than this, or nothing is shown.
 pub const LONGEST: i64 = 1 << 26;
-const WIDEST: i128 = 1 << 60;
+pub const WIDEST: i128 = 1 << 60;
 pub const WHOLE: i64 = 1 << 20;
 
 /// How the pairs of triangles are told apart.
@@ -34,7 +34,7 @@ pub struct Spot {
     pub shares: [i64; 3],
 }
 
-fn is_short(n: P) -> bool {
+pub fn is_short(n: P) -> bool {
     n.iter().all(|x| (-LONGEST..=LONGEST).contains(x))
 }
 
@@ -62,7 +62,7 @@ impl Pairs {
 }
 
 /// Every triangle of `a` hangs together with a place outside `b`.
-fn is_outside(a: &Mesh, b: &Mesh, gap: i64, walk: &[Walk]) -> bool {
+pub fn is_outside(a: &Mesh, b: &Mesh, gap: i64, walk: &[Walk]) -> bool {
     let mut known = vec![false; a.corners.len()];
     for step in walk {
         match step {
@@ -92,7 +92,7 @@ pub fn keeps(a: &Mesh, b: &Mesh, gap: i64, pairs: &Pairs, over: &[Walk], under: 
 }
 
 impl Spot {
-    fn is_sane(&self, mesh: &Mesh) -> bool {
+    pub fn is_sane(&self, mesh: &Mesh) -> bool {
         self.face < mesh.faces.len() && self.shares.iter().all(|share| (0..=WHOLE).contains(share)) && (1..=WHOLE).contains(&self.all())
     }
 

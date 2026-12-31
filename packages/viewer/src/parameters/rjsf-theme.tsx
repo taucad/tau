@@ -53,7 +53,7 @@ import {
 import { ParameterLevelInfo, ParameterLevelNote } from '#parameters/parameter-level-info.jsx';
 import { drawerGroupCardClass } from '@taucad/ui/components/drawer';
 import { FieldLabelContext, ParametersWidget, projectRowField, useFieldLabel } from '#parameters/parameters-widget.jsx';
-import { toDisplayValue } from '#parameters/parameters-number.jsx';
+import { toDisplayStep, toDisplayValue } from '#parameters/parameters-number.jsx';
 import { descriptionRestatesName, parameterFacts } from '#parameters/parameter-facts.js';
 import {
   isSchemaMatchingSearch,
@@ -464,9 +464,12 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
   const authoredDescription = typeof schema.description === 'string' ? schema.description : '';
   /* A description that only repeats the name does no work as a second line (Parameter Presentation Policy, rule 4);
    * the filter still matches the authored text. The groups above the field name it too, by the titles they show:
-   * "Blade thickness." says nothing under Blades, Thickness. A heading the model gives is one of them. */
+   * "Blade thickness." says nothing under Blades, Thickness. A heading the model gives a root field
+   * is one of them; on a nested field it is not shown (`groupProperties`). */
   const heading =
-    instancePointer === undefined ? undefined : parameterManifest.authoring?.fields?.[instancePointer]?.group;
+    instancePointer === undefined || fieldPath?.length !== 1
+      ? undefined
+      : parameterManifest.authoring?.fields?.[instancePointer]?.group;
   const namedBy = [heading ?? '', ...(renderedField?.labels.slice(0, -1) ?? []), prettyLabel].join(' ');
   const descriptionText = descriptionRestatesName(authoredDescription, namedBy) ? '' : authoredDescription;
 
@@ -749,6 +752,8 @@ function rowFacts({
     projection,
     defaultValue,
     toDisplay: (value) => toDisplayValue(projection, value),
+    toDisplayStep: (value) => toDisplayStep(projection, value),
+    locale: globalThis.navigator.language,
   });
 }
 

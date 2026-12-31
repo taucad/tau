@@ -691,7 +691,7 @@ describe('Parameters on a phone: info glyphs and page keys', () => {
               },
             },
             properties: { radial },
-          } as unknown as RJSFSchema
+          } satisfies RJSFSchema
         }
       />,
     );
@@ -731,7 +731,7 @@ describe('Parameters on a phone: info glyphs and page keys', () => {
           {
             ...emptyManifest,
             authoring: { fields: { '/thickness': { group: 'Blade' }, '/width': { group: 'Blade' } } },
-          } as unknown as ParameterManifest
+          } satisfies ParameterManifest
         }
       />,
     );
@@ -740,6 +740,30 @@ describe('Parameters on a phone: info glyphs and page keys', () => {
     expect(screen.getByText('Blade width at the tip.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'About Width' }));
     expect(pushedPage('Width')).toBeInTheDocument();
+  });
+
+  it('should keep a description that repeats a heading the model gives a nested field, which no heading shows', () => {
+    render(
+      <PhoneDrawer
+        schema={{
+          type: 'object',
+          properties: {
+            geometry: {
+              type: 'object',
+              properties: { thickness: { type: 'number', default: 3, description: 'Blade thickness.' } },
+            },
+          },
+        }}
+        defaults={{ geometry: { thickness: 3 } }}
+        manifest={
+          {
+            ...emptyManifest,
+            authoring: { fields: { '/geometry/thickness': { group: 'Blade' } } },
+          } satisfies ParameterManifest
+        }
+      />,
+    );
+    expect(screen.getByText('Blade thickness.')).toBeInTheDocument();
   });
 
   it('should render a page of plain fields and groups without a missing-key warning', () => {

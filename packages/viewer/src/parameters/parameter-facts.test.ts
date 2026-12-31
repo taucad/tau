@@ -91,9 +91,11 @@ describe('parameterFacts', () => {
   it('should keep every digit of a declared number and round only an inexact conversion', () => {
     const projection = projectionOf({ instancePointer: '', constraints: { multipleOf: 0.000125 }, adornment: 'in' });
 
-    expect(text(parameterFacts({ projection, defaultValue: 1_234_567 }))).toBe('Default 1234567 in · Step 0.000125 in');
+    expect(text(parameterFacts({ projection, defaultValue: 1_234_567 }))).toBe(
+      'Default 1,234,567 in · Step 0.000125 in',
+    );
     expect(text(parameterFacts({ projection, defaultValue: 1_234_567_890_123 }))).toBe(
-      'Default 1234567890123 in · Step 0.000125 in',
+      'Default 1,234,567,890,123 in · Step 0.000125 in',
     );
     expect(text(parameterFacts({ projection, defaultValue: 0.1 + 0.2 }))).toBe('Default 0.3 in · Step 0.000125 in');
     expect(text(parameterFacts({ projection, defaultValue: 11, toDisplay: (value) => value / 25.4 }))).toBe(
@@ -117,6 +119,32 @@ describe('parameterFacts', () => {
     expect(text(parameterFacts({ projection: authored, defaultValue: 3 }))).toBe('Default 3 mm · Step 0.5 mm');
     expect(text(parameterFacts({ projection: { ...authored, constraints: { multipleOf: 2 } }, defaultValue: 4 }))).toBe(
       'Default 4 mm · Step 2 mm',
+    );
+  });
+
+  it('should write numbers in the locale of the row', () => {
+    const projection = projectionOf({ instancePointer: '', constraints: { minimum: 0.5, maximum: 1500 } });
+    expect(text(parameterFacts({ projection, defaultValue: 1.5, locale: 'de-DE' }))).toBe('Default 1,5 · 0,5 to 1.500');
+  });
+
+  it('should convert a step as a difference', () => {
+    const projection = projectionOf({ instancePointer: '', authoring: { step: 1 }, adornment: '°F' });
+    expect(
+      text(
+        parameterFacts({
+          projection,
+          defaultValue: 20,
+          toDisplay: (value) => value * 1.8 + 32,
+          toDisplayStep: (value) => value * 1.8,
+        }),
+      ),
+    ).toBe('Default 68 °F · Step 1.8 °F');
+  });
+
+  it('should print the default the projection holds after a source-unit change', () => {
+    const projection = projectionOf({ instancePointer: '', constraints: { default: 10 }, adornment: 'mm' });
+    expect(text(parameterFacts({ projection, defaultValue: 100, toDisplay: (value) => value * 10 }))).toBe(
+      'Default 100 mm',
     );
   });
 

@@ -64,6 +64,29 @@ const formatDisplayValue = (value: number, binding: ParameterFieldBinding, displ
   return formatted.status === 'success' ? formatted.value.parts.map(({ value: part }) => part).join('') : String(value);
 };
 
+/**
+ * The number a submitted text stands for, in the display unit. A control that mounts while another control's
+ * edit is still being written (a field's phone page) shows this instead of the value the edit replaces.
+ */
+const displayedInput = (text: string, binding: ParameterFieldBinding, displayUnit?: string): number | undefined => {
+  const parsed = parseInput({
+    text,
+    locale: globalThis.navigator.language,
+    inputUnit: displayUnit ?? '1',
+    expectedUnit: binding.nativeUnit ?? '1',
+    ...(binding.quantityKind === undefined ? {} : { kind: binding.quantityKind }),
+    space: binding.space ?? 'linear',
+    ...(binding.reference === undefined ? {} : { reference: binding.reference }),
+  });
+  const native =
+    parsed.status === 'success'
+      ? convert({ quantity: parsed.value.quantity, to: binding.nativeUnit ?? '1' })
+      : undefined;
+  return native?.status === 'success' && typeof native.value.value === 'number'
+    ? displayValue(native.value.value, binding, displayUnit)
+    : undefined;
+};
+
 type ParametersNumberProps = {
   readonly value: number;
   readonly defaultValue: number;
@@ -132,6 +155,19 @@ export const toNativeValue = (fieldProjection: ParameterFieldProjection, value: 
 export const toDisplayValue = (fieldProjection: ParameterFieldProjection, value: number): number => {
   const binding = fieldBinding(fieldProjection);
   return binding.representation === 'safe-integer' ? value : displayValue(value, binding, fieldProjection.displayUnit);
+};
+
+/**
+ * A native step in a field's display unit. A step is a difference, so a temperature's offset stays out of it.
+ *
+ * @param fieldProjection - The field that shows the step.
+ * @param value - The step in the field's native unit.
+ * @returns The step in the field's display unit.
+ * @public
+ */
+export const toDisplayStep = (fieldProjection: ParameterFieldProjection, value: number): number => {
+  const binding = fieldBinding(fieldProjection);
+  return binding.representation === 'safe-integer' ? value : displayStep(value, binding, fieldProjection.displayUnit);
 };
 
 /** The value an edit starts from, which a commit proves the field still holds. */
@@ -214,7 +250,10 @@ export const ParametersNumber = React.memo(function ParametersNumber({
   const draftValue =
     localValue !== undefined && (isLeading || Object.is(localValue.authorityValue, authorityValue))
       ? localValue.value
-      : displayValue(currentBase.value, binding, displayUnit);
+      : ((isLeading || retainedDraft?.final?.status !== 'pending'
+          ? undefined
+          : displayedInput(retainedDraft.text, binding, displayUnit)) ??
+        displayValue(currentBase.value, binding, displayUnit));
   /* Another writer's value that arrived while this row was being edited: the draft is kept, and the
    * row says the field moved underneath it rather than silently overwriting either side. */
   const hasConflict = isDirty && !isLeading && !Object.is(authorityValue, base.value);

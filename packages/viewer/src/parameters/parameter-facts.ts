@@ -69,16 +69,18 @@ const originLabels = {
  *
  * @param native - The number as the manifest states it.
  * @param toDisplay - How to show a native number in the row's unit.
+ * @param locale - The locale whose separators the row writes.
  * @returns The number's text.
  */
-const formatNumber = (native: number, toDisplay: (value: number) => number): string => {
+const formatNumber = (native: number, toDisplay: (value: number) => number, locale: string): string => {
   const shown = toDisplay(native);
+  const write = (value: number): string => value.toLocaleString(locale, { maximumFractionDigits: 20 });
   if (Number.isInteger(shown)) {
-    return String(shown);
+    return write(shown);
   }
   const rounded = Number(shown.toPrecision(4));
   const isInexact = shown !== native && Math.abs(rounded - shown) > Number.EPSILON * Math.max(1, Math.abs(shown)) * 8;
-  return String(isInexact ? rounded : Number(shown.toPrecision(12)));
+  return write(isInexact ? rounded : Number(shown.toPrecision(12)));
 };
 
 /** One end of the admitted range, and whether the end itself is admitted. */
@@ -195,7 +197,8 @@ const rangeFacts = (
  * The manifest's facts about one field, in reading order: default, admitted range, step, what it measures, where its
  * unit came from, and its key.
  *
- * @param input - The field's projection, its default, and how to show a native number in the row's unit.
+ * @param input - The field's projection, its default, and how to show a native number and a native step in the row's
+ *   unit and locale.
  * @returns The facts the field has; a bare field has its default and its key.
  * @public
  * @example <caption>A declared length with both limits.</caption>
@@ -221,18 +224,27 @@ export const parameterFacts = ({
   projection,
   defaultValue,
   toDisplay = (value) => value,
+  toDisplayStep = toDisplay,
+  locale = 'en-US',
 }: Readonly<{
   projection: ParameterFieldProjection;
   defaultValue: unknown;
   toDisplay?: (value: number) => number;
+  /** How to show a native step: a difference, which a temperature converts without its offset. */
+  toDisplayStep?: (value: number) => number;
+  locale?: string;
 }>): readonly ParameterFact[] => {
   const unit = projection.adornment === undefined ? '' : ` ${projection.adornment}`;
-  const plain = (value: number): string => formatNumber(value, toDisplay);
+  const plain = (value: number): string => formatNumber(value, toDisplay, locale);
   const shown = (value: number): string => `${plain(value)}${unit}`;
   const step = numberOf(projection.constraints?.['multipleOf']) ?? projection.authoring?.step;
-  const facts: ParameterFact[] = [...defaultFacts(defaultValue, shown), ...rangeFacts(projection, plain, shown)];
+  const facts: ParameterFact[] = [
+    /* The projection's own default is in the unit the row reads its value in, which a changed source unit moves. */
+    ...defaultFacts(numberOf(projection.constraints?.['default']) ?? defaultValue, shown),
+    ...rangeFacts(projection, plain, shown),
+  ];
   if (step !== undefined) {
-    facts.push({ topic: 'Step', label: 'Step', value: shown(step) });
+    facts.push({ topic: 'Step', label: 'Step', value: `${formatNumber(step, toDisplayStep, locale)}${unit}` });
   } else if (projection.representation === 'safe-integer') {
     facts.push({ topic: 'Value', value: 'Whole number' });
   }

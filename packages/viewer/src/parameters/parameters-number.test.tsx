@@ -668,6 +668,44 @@ describe('ParametersNumber', () => {
       expect(screen.getByRole('spinbutton', { name: 'Height' })).toHaveValue('10');
     });
 
+    it('shows an edit still being written when the control mounts, and the authority once it settles', () => {
+      let pending: ParameterDraft | undefined = {
+        text: '1 in',
+        valid: true,
+        final: {
+          status: 'pending',
+          requestId: parameterRequestIdSchema.parse('test:pending'),
+          base: { pointer: '/value', value: 10 },
+        },
+      };
+      const parameterCommit = { ...createParameterCommit(), draft: () => pending };
+      render(
+        <TestWrapper>
+          <ParametersNumber
+            value={10}
+            defaultValue={10}
+            descriptor='length'
+            parameterCommit={parameterCommit}
+            onChange={vi.fn()}
+            aria-label='Pending width'
+          />
+        </TestWrapper>,
+      );
+      const field = screen.getByRole('spinbutton', { name: 'Pending width' });
+      expect(field).toHaveValue('25.4');
+
+      // The shown edit is not a draft of this control: entering and leaving the field sends nothing.
+      fireEvent.focus(field);
+      fireEvent.blur(field);
+      expect(parameterCommit.calls).toEqual([]);
+
+      act(() => {
+        pending = undefined;
+        parameterCommit.setDraft('/value', undefined);
+      });
+      expect(field).toHaveValue('10');
+    });
+
     it('keeps a dirty draft when an equal authority value is echoed back', async () => {
       const user = userEvent.setup();
       const parameterCommit = createParameterCommit();

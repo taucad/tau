@@ -4,7 +4,7 @@
 //! of what it needs. The line of a part of the project's own says only what it needs, by name
 //! (docs/decisions/warehouse.md, D704 and D705). `warehouse/store.rs` reads and writes the text of the file.
 
-use super::{PartFile, PartHash, PartPin, part_file_ok, part_name_ok, part_place_ok, part_sorted};
+use super::{PartFile, PartHash, PartPin, part_file_ok, part_name_ok, part_place_ok, part_some, part_sorted};
 
 /// The library of the project's own parts.
 pub const PART_OWN: &str = "own";
@@ -92,49 +92,104 @@ impl<N: PartialEq, P: Copy + PartialEq> PartNeed<N, P> {
 }
 
 /// One line as the file has it: every field that was read, before anything is believed. A name that the file has twice is here
-/// twice.
+/// twice. `M` is a name and `T` the text of a pin or a hash.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct PartEntry {
-    pub name: String,
-    pub pin: Option<String>,
+pub struct PartEntry<M = String, T = String> {
+    pub name: M,
+    pub pin: Option<T>,
     /// The field `at`.
     pub number: Option<u64>,
     /// Each file's name and hash.
-    pub files: Option<Vec<(String, String)>>,
+    pub files: Option<Vec<(M, T)>>,
     /// Each need's name and pin.
-    pub needs: Vec<(String, Option<String>)>,
+    pub needs: Vec<(M, Option<T>)>,
 }
 
+/// A name of the lock file. The proofs have small numbers for it.
+pub trait PartName: Clone + PartialOrd {
+    fn is_place(&self) -> bool;
+    fn is_own(&self) -> bool;
+    fn is_file(&self) -> bool;
+}
+
+impl PartName for String {
+    fn is_place(&self) -> bool {
+        part_place_ok(self.as_bytes())
+    }
+
+    fn is_own(&self) -> bool {
+        self.strip_prefix(PART_OWN).is_some_and(|rest| rest.starts_with('/'))
+    }
+
+    fn is_file(&self) -> bool {
+        part_file_ok(self.as_bytes())
+    }
+}
+
+/// How the lock file writes a pin or a hash.
+pub trait PartText<V>: Sized {
+    fn write(value: V) -> Self;
+    fn read(&self) -> Option<V>;
+}
+
+impl PartText<PartPin> for String {
+    fn write(pin: PartPin) -> Self {
+        letters(&part_pin_text(pin))
+    }
+
+    fn read(&self) -> Option<PartPin> {
+        part_pin_read(self.as_bytes())
+    }
+}
+
+impl PartText<PartHash> for String {
+    fn write(hash: PartHash) -> Self {
+        letters(&part_hash_text(hash))
+    }
+
+    fn read(&self) -> Option<PartHash> {
+        part_hash_read(self.as_bytes())
+    }
+}
+
+type Listed<N, P, H> = PartLine<N, P, Vec<PartFile<N, H>>>;
+
 /// What the file says, or the name at which it cannot be read.
-pub fn part_lock_parse(entries: &[PartEntry]) -> Result<(Vec<PartLine>, Vec<PartNeed>), String> {
-    let (mut lines, mut needs): (Vec<PartLine>, _) = (Vec::with_capacity(entries.len()), Vec::with_capacity(entries.len()));
-    for entry in entries {
-        let twice = lines.iter().any(|line| line.name == entry.name);
-        lines.push(entry_read(entry, &mut needs).filter(|_| !twice).ok_or_else(|| entry.name.clone())?);
+pub fn part_lock_parse<N: PartName, T: PartText<P> + PartText<H>, P: Copy, H>(
+    entries: &[PartEntry<N, T>],
+) -> Result<(Vec<Listed<N, P, H>>, Vec<PartNeed<N, P>>), N> {
+    let count = entries.iter().map(|entry| entry.needs.len()).sum();
+    let (mut lines, mut needs) = (Vec::with_capacity(entries.len()), Vec::with_capacity(count));
+    for (at, entry) in entries.iter().enumerate() {
+        let twice = part_some(at, |before| entries[before].name == entry.name);
+        let line = if twice { None } else { entry_read(entry, &mut needs) };
+        lines.push(line.ok_or_else(|| entry.name.clone())?);
     }
     Ok((lines, needs))
 }
 
 /// What the file is to say, in the order of the names.
-pub fn part_lock_print(lock: PartLock) -> Vec<PartEntry> {
+pub fn part_lock_print<N: PartName, T: PartText<P> + PartText<H>, P: Copy, H: Copy>(
+    lock: PartLock<N, P, Vec<PartFile<N, H>>>,
+) -> Vec<PartEntry<N, T>> {
     let mut entries = Vec::with_capacity(lock.lines.len());
     for line in lock.lines {
         let mut needs = Vec::with_capacity(lock.needs.len());
         for need in lock.needs {
             if need.by == line.name {
-                needs.push((need.name.clone(), need.pin.map(|pin| letters(&part_pin_text(pin)))));
+                needs.push((need.name.clone(), need.pin.map(T::write)));
             }
         }
         let files = line.added.as_ref().map(|added| {
             let mut files = Vec::with_capacity(added.files.len());
             for file in &added.files {
-                files.push((file.name.clone(), letters(&part_hash_text(file.hash))));
+                files.push((file.name.clone(), T::write(file.hash)));
             }
             part_sorted(files, |a, b| a.0 < b.0)
         });
         entries.push(PartEntry {
             name: line.name.clone(),
-            pin: line.pin().map(|pin| letters(&part_pin_text(pin))),
+            pin: line.pin().map(T::write),
             number: line.added.as_ref().map(|added| added.number),
             files,
             needs: part_sorted(needs, |a, b| a.0 < b.0),
@@ -144,26 +199,26 @@ pub fn part_lock_print(lock: PartLock) -> Vec<PartEntry> {
 }
 
 /// The line of one entry, whose needs join the others. Nothing if it cannot be read.
-fn entry_read(entry: &PartEntry, all: &mut Vec<PartNeed>) -> Option<PartLine> {
-    let name = entry.name.as_bytes();
-    if !part_place_ok(name) {
+fn entry_read<N: PartName, T: PartText<P> + PartText<H>, P: Copy, H>(
+    entry: &PartEntry<N, T>,
+    all: &mut Vec<PartNeed<N, P>>,
+) -> Option<Listed<N, P, H>> {
+    if !entry.name.is_place() {
         return None;
     }
-    let own = name.strip_prefix(PART_OWN.as_bytes()).is_some_and(|rest| rest.first() == Some(&b'/'));
+    let own = entry.name.is_own();
     let added = match (&entry.pin, entry.number, &entry.files) {
         (None, None, None) if own => None,
-        (Some(pin), Some(number), Some(files)) if !own => {
-            Some(PartAdded { pin: part_pin_read(pin.as_bytes())?, number, files: files_read(files)? })
-        }
+        (Some(pin), Some(number), Some(files)) if !own => Some(PartAdded { pin: pin.read()?, number, files: files_read(files)? }),
         _ => return None,
     };
     for (at, (name, pin)) in entry.needs.iter().enumerate() {
-        let twice = entry.needs[..at].iter().any(|(before, _)| before == name);
+        let twice = part_some(at, |before| entry.needs[before].0 == *name);
         let pin = match pin {
-            Some(pin) => Some(part_pin_read(pin.as_bytes())?),
+            Some(pin) => Some(pin.read()?),
             None => None,
         };
-        if twice || !part_place_ok(name.as_bytes()) || pin.is_some() == own {
+        if twice || !name.is_place() || pin.is_some() == own {
             return None;
         }
         all.push(PartNeed { by: entry.name.clone(), name: name.clone(), pin });
@@ -171,13 +226,13 @@ fn entry_read(entry: &PartEntry, all: &mut Vec<PartNeed>) -> Option<PartLine> {
     Some(PartLine { name: entry.name.clone(), added })
 }
 
-fn files_read(written: &[(String, String)]) -> Option<Vec<PartFile>> {
-    let mut files: Vec<PartFile> = Vec::with_capacity(written.len());
-    for (name, hash) in written {
-        if files.iter().any(|file| file.name == *name) || !part_file_ok(name.as_bytes()) {
+fn files_read<N: PartName, T: PartText<H>, H>(written: &[(N, T)]) -> Option<Vec<PartFile<N, H>>> {
+    let mut files = Vec::with_capacity(written.len());
+    for (at, (name, hash)) in written.iter().enumerate() {
+        if part_some(at, |before| written[before].0 == *name) || !name.is_file() {
             return None;
         }
-        files.push(PartFile { name: name.clone(), hash: part_hash_read(hash.as_bytes())? });
+        files.push(PartFile { name: name.clone(), hash: hash.read()? });
     }
     Some(files)
 }

@@ -13,11 +13,7 @@
     "plate": {
       "what": "push",
       "on": "Plate",
-      "amount": [
-        0,
-        0,
-        -9.81
-      ]
+      "amount": [0, 0, -9.81]
     }
   },
   "expect": {

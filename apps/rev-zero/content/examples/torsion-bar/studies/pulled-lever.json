@@ -13,11 +13,7 @@
     "lever": {
       "what": "twist",
       "on": "Lever",
-      "amount": [
-        10000,
-        0,
-        0
-      ]
+      "amount": [10000, 0, 0]
     }
   },
   "expect": {

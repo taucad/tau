@@ -1294,7 +1294,10 @@ enum Demo {
         await document.redo()
         print("hand: pulled to \(pulled), one undo is \(undone), redo is \(position())") // lint: allow read by CI
         await document.settled()
-        try await pull(from: CGPoint(x: start.x - 48, y: start.y - 84))
+        // By the forearm again. The gripper's fingers have a way too short to be drawn from here.
+        let raised = canvas.hand.places().filter { canvas.hand.control(at: $0) == "Elbow.position" }
+        guard !raised.isEmpty else { return print("hand: found no forearm") } // lint: allow read by CI
+        try await pull(from: raised[raised.count / 2])
         await document.settled()
         print("hand: how far it goes is drawn, with its stops: \(canvas.hand.marks().map { $0.strokes.count >= 4 && $0.ring != nil } == true)") // lint: allow read by CI
     }

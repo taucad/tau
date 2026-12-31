@@ -34,7 +34,10 @@ enum DemoTrial {
             desk.start()
             try await reaches(.running, desk)
             try await Task.sleep(for: .milliseconds(600))
-            guard let start = canvas.hand.places().first else { throw AppError.noExample }
+            // By the forearm, whose joint has a long way to go.
+            let forearm = canvas.hand.places(of: "Forearm")
+            guard !forearm.isEmpty else { throw AppError.noExample }
+            let start = forearm[forearm.count / 2]
             canvas.landed(at: start)
             for step in 0..<12 {
                 canvas.hand.moved(to: CGPoint(x: start.x + CGFloat(step) * 3, y: start.y - CGFloat(step) * 4), at: CACurrentMediaTime())

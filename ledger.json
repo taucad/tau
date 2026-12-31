@@ -1,45 +1,7 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-31T17:17:19.324Z",
+  "updatedAt": "2026-12-31T18:07:31.096Z",
   "ingested": [
-    {
-      "run": 50113802998,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3816",
-      "sha": "8df482d52410300272ec9d7be6c4a6341515dddd",
-      "at": "2026-12-17T17:51:54Z",
-      "conclusion": "success",
-      "artifacts": 35,
-      "counted": 26312,
-      "replayed": 38082,
-      "rejected": 0
-    },
-    {
-      "run": 50114677592,
-      "attempt": 1,
-      "event": "workflow_run",
-      "sha": "4bf6754196853496c6c652ac2b6ad09e577f3d70",
-      "at": "2026-12-17T18:00:50Z",
-      "conclusion": "failure",
-      "artifacts": 4,
-      "counted": 334,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 50117367819,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3819",
-      "sha": "af19349310cf6087bd8f0050514a48c044851b49",
-      "at": "2026-12-17T18:03:04Z",
-      "conclusion": "success",
-      "artifacts": 22,
-      "counted": 21201,
-      "replayed": 0,
-      "rejected": 0
-    },
     {
       "run": 50118981537,
       "attempt": 1,
@@ -54,19 +16,6 @@
       "rejected": 0
     },
     {
-      "run": 50118981657,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "8df482d52410300272ec9d7be6c4a6341515dddd",
-      "at": "2026-12-17T18:07:29Z",
-      "conclusion": "success",
-      "artifacts": 1,
-      "counted": 1,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
       "run": 50119973257,
       "attempt": 1,
       "event": "merge_group",
@@ -76,19 +25,6 @@
       "conclusion": "success",
       "artifacts": 27,
       "counted": 22614,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 50120052330,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3835",
-      "sha": "e4621eb4eb182f87ef9850d4b20bfe31de438cb2",
-      "at": "2026-12-17T18:04:23Z",
-      "conclusion": "success",
-      "artifacts": 2,
-      "counted": 1858,
       "replayed": 0,
       "rejected": 0
     },
@@ -16234,6 +16170,19 @@
       "conclusion": "success",
       "artifacts": 2,
       "counted": 1895,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 53012349769,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-4489",
+      "sha": "d9c6c77de08adac2561bb6f9f5e0a72bdeda0226",
+      "at": "2026-12-31T18:07:13Z",
+      "conclusion": "success",
+      "artifacts": 0,
+      "counted": 0,
       "replayed": 0,
       "rejected": 0
     }
@@ -152969,7 +152918,6 @@
     }
   },
   "shadowTimedRuns": [
-    52080945860,
     52081457412,
     52083292524,
     52085194054,
@@ -153368,7 +153316,8 @@
     52994915419,
     53001010184,
     53003441200,
-    53004799715
+    53004799715,
+    53012349769
   ],
   "quarantineTracks": {
     "apps/cli-e2e/quarantine.json [\"src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns\",null,null,null] #346 2026-12-25": {

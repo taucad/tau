@@ -137,8 +137,10 @@ actor TestRoom {
     /// The study that is being worked out.
     private var underWay: String?
 
-    /// Answers studies, and has what it worked out for the next one. Its own thread stays free while one runs.
+    /// Answers studies, and has what it worked out for the next one. The thread of the tests stays free while one runs.
     private let desk: StudyDesk
+    /// The core waits on it for the graphics processor, so it is none that Swift's tasks share.
+    private let answers = DispatchQueue(label: "com.taucad.revzero.tests.study", qos: .utility)
     /// What a study reads of a scene. To name it, all of the meshes are read.
     private var read: [Reading: AskedStudy] = [:]
     /// The last answers with their colours, which are too large to keep all of them.
@@ -151,7 +153,7 @@ actor TestRoom {
     }
 
     init(folder: URL) {
-        desk = StudyDesk(bytes: memoryPlan(available: UInt64(EngineHost.available)).engineCacheBytes)
+        desk = .onDevice()
         do {
             var folder = folder
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -244,10 +246,12 @@ actor TestRoom {
         defer { underWay = nil }
         guard let now = test.now, let study = read.values.first(where: { $0.file == file && $0.reads == now })?.study else { return }
         guard let parts = try? StudyPlacedPart.looked(at: scene).parts else { return }
-        let desk = desk, start = ContinuousClock.now
+        let desk = desk, answers = answers, start = ContinuousClock.now
         do {
             let outcome = try await withTaskCancellationHandler {
-                try await Task.detached(priority: .utility) { try desk.answerOf(study: study, parts: parts, read: now) }.value
+                try await withCheckedThrowingContinuation { done in
+                    answers.async { done.resume(with: Result { try desk.answerOf(study: study, parts: parts, read: now) }) }
+                }
             } onCancel: { desk.stop() }
             let took = (ContinuousClock.now - start) / .milliseconds(1)
             try keep(outcome, of: test.id, read: now, took: took, in: record)

@@ -314,6 +314,19 @@ pub fn draws_earlier(first: u32, above: i32, room: u32, is_held: bool) -> bool {
     first > 0 && !is_held && i64::from(above) < i64::from(room)
 }
 
+/// So many turns without another height, and the earlier parts are laid out.
+pub const GROWTH_CALM: u32 = 6;
+/// Nothing is waited for longer than so many turns.
+pub const GROWTH_MOST: u32 = 200;
+
+/// Whether the earlier parts have come, so that the list no longer has to be put right for them. The app waits a moment for
+/// each turn. A busy device lays them out late, and time alone says nothing about it: the list `has_grown`, and has been
+/// `calm` for some turns since.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn growth_is_over(has_grown: bool, calm: u32, turns: u32) -> bool {
+    (has_grown && calm >= GROWTH_CALM) || turns >= GROWTH_MOST
+}
+
 /// The numbers above, for the app to draw with.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(not(kani), derive(uniffi::Record))]

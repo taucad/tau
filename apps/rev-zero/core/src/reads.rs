@@ -16,7 +16,7 @@ use crate::contact::Contacts;
 use crate::common::{Common, Shared};
 use crate::protocol::{found_share, made_share};
 use crate::kernel::{Input, Kernel, Plan, Stop};
-use crate::protocol::{names_model_file, part_may_write};
+use crate::protocol::{FileOwner, StartKind, file_owner, names_model_file, part_may_write, start_kind};
 use crate::reuse;
 use crate::source::ParameterOverride;
 use crate::warehouse::store::keeps_out;
@@ -72,6 +72,18 @@ pub fn model_path_in(path: String, folder: String) -> Option<String> {
         std::fs::symlink_metadata(place).is_ok_and(|about| about.is_symlink())
     };
     part_may_write(path.as_bytes(), is_link).then_some(path)
+}
+
+/// Whether the model reads a file of a project's folder. All others are the app's, Tau's or somebody else's.
+#[uniffi::export]
+pub fn is_model_file(path: String) -> bool {
+    file_owner(path.as_bytes()) == FileOwner::Model
+}
+
+/// What a model that starts in this file is. `None` when none can.
+#[uniffi::export]
+pub fn model_kind(path: String) -> Option<StartKind> {
+    start_kind(path.as_bytes())
 }
 
 /// The folder a file is in.

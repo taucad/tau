@@ -116,7 +116,15 @@ struct Talk<Now: View>: View {
         ends.corrections = 0
         isGrowing = true
         first = parts[Int(earlierDrawn(first: UInt32(place)))].id
-        try? await Task.sleep(for: .milliseconds(150))
+        // Until they are laid out and the list is calm again. On a busy device that takes as long as it takes: what came after
+        // a fixed time moved what somebody read, and the same parts were asked for once more.
+        (ends.hasGrown, ends.calm) = (false, 0)
+        var turns: UInt32 = 0
+        while !growthIsOver(hasGrown: ends.hasGrown, calm: ends.calm, turns: turns) {
+            try? await Task.sleep(for: .milliseconds(25))
+            turns += 1
+            ends.calm += 1
+        }
         isGrowing = false
     }
 
@@ -148,6 +156,7 @@ struct Talk<Now: View>: View {
         ends.top = stand.place + stand.top
         ends.moved = movedBy(moved: ends.moved, step: step)
         let below = whole(stand.below)
+        if isGrowing, before.height != stand.height { (ends.hasGrown, ends.calm) = (true, 0) }
         if isGrowing, before.height != stand.height, ends.corrections < 8 {
             // What is in sight stays as far from the end as it was. This has to be in the same layout, or it would be seen to
             // jump, so it is done only so many times.
@@ -347,6 +356,9 @@ private final class Ends {
     var previous: TalkPart.ID?
     /// How often the list was put right while the earlier parts now on their way were drawn.
     var corrections = 0
+    /// The list has become higher with them, and so many turns of the app ago.
+    var hasGrown = false
+    var calm: UInt32 = 0
     /// It is being brought to its end.
     var way: Task<Void, Never>?
     /// Earlier parts are being drawn.

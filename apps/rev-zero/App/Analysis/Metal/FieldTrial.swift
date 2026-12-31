@@ -2,7 +2,7 @@ import Foundation
 import Metal
 import RevZeroCore
 
-/// Times an analysis on this device: a wall bracket with 300 N on it and then with heat in it, and a box in the wind, each
+/// Times an analysis on this device: a wall bracket with 300 N on it and then with heat in it, a box in the wind and oil through a tube, each
 /// with the graphics processor and without, as the core's studies ask for them. The lines go into the speed report.
 nonisolated enum FieldTrial {
     /// How long it goes on without a rest, to see what heat does.
@@ -17,6 +17,7 @@ nonisolated enum FieldTrial {
             try await bracket(side, isHeat: isHeat, helper: helper, add: add)
         }
         try await flow(helper: helper, add: add)
+        try await study(helper: helper, add: add)
         await add("Heat: \(Measurements.name(of: before)) at the start, \(Measurements.name(of: ProcessInfo.processInfo.thermalState)) at the end")
     }
 
@@ -71,6 +72,23 @@ nonisolated enum FieldTrial {
         let (alone, own) = try await apart { try flowBench(help: nil, stop: $0) }
         await add("  on the processor alone: \(ms(alone)), drag \(own.drag[1]) N")
         guard abs(answer.drag[1] - own.drag[1]) <= 0.02 * abs(own.drag[1]) else { throw FieldError.disagrees }
+        #endif
+    }
+
+    /// A whole study, as a project asks it: oil through a tube. What it costs is known from a formula.
+    private static func study(helper: FieldHelper, add: Add) async throws {
+        let bench = try studyBench()
+        func pressure(_ desk: StudyDesk) async throws -> (took: Duration, gave: StudyOutcome) {
+            try await withTaskCancellationHandler { try await apart { _ in try desk.answer(study: bench.study, parts: bench.parts) } } onCancel: { desk.stop() }
+        }
+        let (all, outcome) = try await pressure(.onDevice(helper))
+        let spent = try checked(helper)
+        // The core believes a flow only when it stands still in its own two steps. Without that it did it all by itself.
+        guard let found = outcome.findings.first?.value, !spent.flow.isEmpty, abs(found - bench.known) <= 0.05 * bench.known else { throw FieldError.disagrees }
+        await add("Oil through a tube, \(outcome.check.steps) steps: \(ms(all)), \(Report.one(spent.flow.values.reduce(0) { $0 + $1.time } * 1_000)) ms of it on the graphics processor, costs \(found) Pa, by the formula \(bench.known)")
+        #if !targetEnvironment(simulator)
+        let (alone, own) = try await pressure(.onDevice(nil))
+        await add("  on the processor alone: \(ms(alone)), \(own.findings.first?.value ?? .nan) Pa")
         #endif
     }
 

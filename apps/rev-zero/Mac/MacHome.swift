@@ -12,7 +12,7 @@ struct MacHome: View {
         NavigationSplitView(columnVisibility: Binding(get: { app.showsProjects ? .all : .detailOnly }, set: { app.showsProjects = $0 != .detailOnly })) { // NATIVE
             MacSidebar()
                 .scrollEdgeEffectStyle(.soft, for: .all)
-                .navigationSplitViewColumnWidth(min: 200, ideal: 250, max: 360)
+                .navigationSplitViewColumnWidth(min: Theme.page.listLeast, ideal: 250, max: Theme.page.listMost)
         } detail: {
             NavigationStack { screen.fadesAtHead().toolbarBackgroundVisibility(.hidden, for: .windowToolbar) } // NATIVE
                 .systemWordsInside(on: .page)
@@ -29,15 +29,26 @@ struct MacHome: View {
         .onChange(of: app.account.isSignedIn) { if !$1 { app.gitHub.forget(); app.gitHubProjects.forget(); app.gitHubKeys.forget() } }
         .modifier(SaysAnswers())
         .modifier(OpensSettings())
-        .sheet(item: $app.projectInSettings) { ProjectSettings(id: $0.id).environment(app).frame(minWidth: 520, minHeight: 560) }
-        .sheet(item: $app.reportsInSight) { ReportsSheet(place: $0).environment(app).frame(minWidth: 520, minHeight: 560) }
+        .sheet(item: $app.projectInSettings) { ProjectSettings(id: $0.id).environment(app).frame(minWidth: Theme.page.sheetWidth, minHeight: Theme.page.sheetHeight) }
+        .sheet(item: $app.reportsInSight) { ReportsSheet(place: $0).environment(app).frame(minWidth: Theme.page.sheetWidth, minHeight: Theme.page.sheetHeight) }
         .problemAlert(isOn: app.projectInSettings == nil && app.reportsInSight == nil && !app.isComparing)
+        // A window that is too narrow for what opens in it grows.
+        .frame(minWidth: CGFloat(windowLeast(hasList: app.showsProjects, hasPanel: hasPanel)), minHeight: Theme.page.windowHeight)
     }
+
+    private var hasPanel: Bool { app.document != nil && (app.panel != nil || app.isAtSessions) }
 
     @ViewBuilder private var screen: some View {
         if let document = app.document {
             MacProject(document: document).id(document.id)
-        } else if app.opening != nil || !app.isLoaded {
+        } else {
+            // As in `MacProject`: the window keeps the room for a page, and what is on it has no say.
+            page.frame(minWidth: 0, maxWidth: .infinity)
+        }
+    }
+
+    @ViewBuilder private var page: some View {
+        if app.opening != nil || !app.isLoaded {
             Theme.canvas.ignoresSafeArea()
         } else if app.isAtProjects {
             ProjectsPage(isBesideList: true)

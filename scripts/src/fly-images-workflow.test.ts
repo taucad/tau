@@ -104,6 +104,27 @@ describe('fly-app resolver', () => {
     },
   );
 
+  it.each([
+    { environment: 'staging', suffix: '-staging', config: 'staging' },
+    { environment: 'production', suffix: '', config: 'prod' },
+  ])(
+    'should map the Rust Git server in $environment to its own Dockerfile, app and token',
+    ({ environment, suffix, config }) => {
+      const { status, fields } = resolveApp('git-server', environment);
+      expect(status).toBe(0);
+      expect(fields).toMatchObject({
+        fly_app: `tau-git${suffix}`,
+        config_file: `apps/git-server/fly.${config}.toml`,
+        image: `registry.fly.io/tau-git${suffix}:c0ffee`,
+        dockerfile: 'apps/git-server/Dockerfile',
+        docker_target: 'runtime',
+        token_secret: 'FLY_GIT_SERVER_API_TOKEN',
+        token_hcp: 'fly_git_server_deploy_token',
+        api_app: `tau-api${suffix}`,
+      });
+    },
+  );
+
   it('should refuse a production storage app and an unknown app', () => {
     expect(resolveApp('storage', 'production').status).toBe(1);
     expect(resolveApp('ui', 'staging').status).toBe(1);
@@ -166,7 +187,7 @@ describe('deploy.yml', () => {
 
   it('should keep production building its own images through release-build.yml', () => {
     const production = Object.values(release.jobs).filter((job) => job.uses === './.github/workflows/deploy.yml');
-    expect(production.map((job) => job.with?.['app'])).toEqual(['api', 'mirror', 'maintenance']);
+    expect(production.map((job) => job.with?.['app'])).toEqual(['git-server', 'api', 'mirror', 'maintenance']);
     for (const job of production) {
       expect(job.with?.['environment']).toBe('production');
       expect(job.with?.['prebuilt']).toBeUndefined();

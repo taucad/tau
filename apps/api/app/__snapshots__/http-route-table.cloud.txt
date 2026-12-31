@@ -1,4 +1,5 @@
 # Nest controller routes: METHOD path | version | guards | auth | handler
+DELETE /account/signing-devices/:id | v1 | AuthGuard | required | SigningDevicesController.remove
 DELETE /agents/:id | v1 | AuthGuard,AuthGuard | required | HostsController.revokeDevice
 DELETE /git/:repo/refs | v1 | AuthGuard | required | GitController.removeRef
 DELETE /github/connection-attempts/:attemptId | v1 | AuthGuard | required | GithubController.cancel
@@ -6,12 +7,18 @@ DELETE /github/connections/:id | v1 | AuthGuard | required | GithubController.re
 DELETE /projects/:id/share | v1 | AuthGuard,AuthGuard | required | ProjectShareController.stopProjectShare
 DELETE /projects/:id/share/access/:accessId | v1 | AuthGuard,AuthGuard | required | ProjectShareController.revokeAccess
 DELETE /projects/:projectId | v1 | AuthGuard | required | ProjectDeletionController.delete
+DELETE /projects/:projectId/artifacts/:artifactId | v1 | AuthGuard | required | ArtifactsController.remove
+DELETE /projects/:projectId/artifacts/:artifactId/link | v1 | AuthGuard | required | ArtifactsController.takeBack
 DELETE /projects/:projectId/collaborators/:email | v1 | AuthGuard | required | CollaboratorsController.revoke
 GET /account/desktop-sign-ins | v1 | AuthGuard | required | AccountController.listDesktopSignIns
 GET /account/session | v1 | AuthGuard | required | AccountController.session
+GET /account/signing-devices | v1 | AuthGuard | required | SigningDevicesController.list
 GET /agents | v1 | AuthGuard | optional | HostsController.listDevices
 GET /agents/:id/runs | v1 | AuthGuard,AuthGuard | required | HostsController.listRuns
 GET /agents/worker-affinity | v1 | AuthGuard | public | HostsController.getWorkerAffinity
+GET /artifacts | v1 | AuthGuard | required | AccountArtifactsController.list
+GET /artifacts/:projectId/:artifactId | v1 | - | public | ArtifactVisitsController.visit
+GET /artifacts/:projectId/:artifactId/files | v1 | - | public | ArtifactVisitsController.file
 GET /billing/account-closure | v1 | AuthGuard | required | BillingController.getCurrentClosure
 GET /billing/account-closure/:closureId | v1 | AuthGuard | required | BillingController.getClosure
 GET /billing/apple/products | v1 | AuthGuard | required | BillingAppleController.getProducts
@@ -42,6 +49,7 @@ GET /github/repositories/:id | v1 | AuthGuard | required | GithubController.repo
 GET /github/repositories/:id/branch | v1 | AuthGuard | required | GithubController.branch
 GET /github/repositories/:id/branches | v1 | AuthGuard | required | GithubController.branches
 GET /github/repositories/:id/tree | v1 | AuthGuard | required | GithubController.tree
+GET /github/version | v1 | AuthGuard | required | GithubVersionsController.getVersion
 GET /health/live | v- | - | required | HealthController.checkLive
 GET /health/ready | v- | - | required | HealthController.checkReady
 GET /health/startup | v- | - | required | HealthController.checkStartup
@@ -52,15 +60,21 @@ GET /models | v1 | - | required | ModelController.getModels
 GET /privacy | v1 | AuthGuard | required | PrivacyController.getPrivacyPreferences
 GET /projects | v1 | AuthGuard | required | ProjectsController.list
 GET /projects/:id/share | v1 | AuthGuard,AuthGuard | required | ProjectShareController.getProjectShare
+GET /projects/:projectId/artifacts | v1 | AuthGuard | required | ArtifactsController.list
+GET /projects/:projectId/artifacts/:artifactId | v1 | AuthGuard | required | ArtifactsController.open
+GET /projects/:projectId/artifacts/:artifactId/files | v1 | AuthGuard | required | ArtifactsController.file
 GET /projects/:projectId/collaborators | v1 | AuthGuard | required | CollaboratorsController.list
 GET /projects/:projectId/deletion | v1 | AuthGuard | required | ProjectDeletionController.status
 GET /projects/:projectId/git/catalogue | v1 | AuthGuard | required | GitCatalogueController.catalogue
 GET /projects/:projectId/git/pushes | v1 | AuthGuard | required | GitPushesController.pushes
+GET /projects/:projectId/git/versions | v1 | AuthGuard | required | GitVersionsController.name
+GET /projects/:projectId/git/versions/:name | v1 | AuthGuard | required | GitVersionsController.version
 GET /projects/:projectId/preview | v1 | AuthGuard | required | ProjectPreviewController.get
 GET /projects/:projectId/usage | v1 | AuthGuard | required | UsageController.usage
 GET /publications/:id/files | v1 | AuthGuard | optional | PublicationsController.getPublicationFile
 GET /repositories/archive | v1 | - | public | RepositoriesController.getArchive
 GET /repositories/branches | v1 | - | public | RepositoriesController.listBranches
+GET /repositories/version | v1 | - | public | RepositoriesController.getVersion
 GET /revisions/salt | v1 | AuthGuard | required | RevisionSaltController.salt
 GET /shares/:shareId | v1 | AuthGuard | optional | SharesController.getShare
 GET /shares/:shareId/card/:fileName | v1 | AuthGuard | public | SharesController.getShareCard
@@ -75,6 +89,7 @@ PATCH /projects/:id/share | v1 | AuthGuard,AuthGuard | required | ProjectShareCo
 PATCH /projects/:projectId/collaborators/:email | v1 | AuthGuard | required | CollaboratorsController.setRole
 PATCH /publications/:id/views | v1 | AuthGuard | optional | PublicationsController.recordView
 POST /account/desktop-sign-ins/:signInId/revoke | v1 | AuthGuard | required | AccountController.revokeDesktopSignIn
+POST /account/signing-devices | v1 | AuthGuard | required | SigningDevicesController.add
 POST /agent-observability/evidence | v1 | CloudHostEvidenceGuard | required | EvidenceIngressController.admit
 POST /agents/:id/sessions | v1 | AuthGuard,AuthGuard | required | HostsController.createSession
 POST /agents/cloud | v1 | AuthGuard,AuthGuard | required | HostsController.provisionCloudHost
@@ -139,7 +154,10 @@ POST /telemetry/ingest | v1 | AuthGuard | optional | TelemetryController.ingest
 POST /test-api/test | v1 | - | required | TestApiController.test
 POST /voice/transcriptions | v1 | AuthGuard | required | VoiceController.transcribe
 PUT /git/lfs/:handle | v1 | AuthGuard | required | GitProxyController.relayPut
+PUT /github/connections/:id/signing-key | v1 | AuthGuard | required | GithubController.signingKey
 PUT /projects/:projectId | v1 | AuthGuard | required | ProjectsController.register
+PUT /projects/:projectId/artifacts/:artifactId | v1 | AuthGuard | required | ArtifactsController.publish
+PUT /projects/:projectId/artifacts/:artifactId/link | v1 | AuthGuard | required | ArtifactsController.share
 PUT /projects/:projectId/preview | v1 | AuthGuard | required | ProjectPreviewController.put
 PUT /telemetry-purposes | v1 | AuthGuard | required | TelemetryPurposeController.recordDecisions
 

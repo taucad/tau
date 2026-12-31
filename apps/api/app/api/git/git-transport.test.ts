@@ -1,4 +1,6 @@
 /* oxlint-disable new-cap -- NestJS decorators are factories */
+import { EventEmitter } from 'node:events';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Controller, Delete, Get, HttpCode, Module, Param, Post, Req, VersioningType } from '@nestjs/common';
 import type { MiddlewareConsumer, NestModule } from '@nestjs/common';
 import { APP_FILTER } from '@nestjs/core';
@@ -6,14 +8,17 @@ import { Test } from '@nestjs/testing';
 import { FastifyAdapter } from '@nestjs/platform-fastify';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import type { FastifyRequest } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 import { hostDeviceOf, SessionResolver, UseAuth, User } from '@taucad/api-auth';
 import type { AuthSession, AuthUser } from '@taucad/api-auth';
 import { fakeSessionResolver } from '@taucad/api-auth/testing';
+import type { UserId } from '@taucad/types/user-id';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
 import { DatabaseService } from '@taucad/api-database';
 import { HttpExceptionFilter } from '#filters/http-exception.filter.js';
+import type { GitRepositoryService } from '#api/git/git.service.js';
+import type { RecentCallers } from '#api/git/recent-callers.js';
 import { GitBasicAuthMiddleware, registerGitContentTypeParsers } from '#api/git/git-transport.js';
 import { mintHostGitCredential } from '@taucad/api-hosts';
 import { generateProjectId } from '@taucad/project-core/project-id';
@@ -249,5 +254,56 @@ describe('GitBasicAuthMiddleware — a cloud host push credential (D21)', () => 
 
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({ userId: ownerId });
+  });
+});
+
+describe('GitBasicAuthMiddleware — reads started beside sign-in', () => {
+  const caller = testUserId(ownerId);
+  const started = async (method: string, url: string, recalled: UserId | undefined) => {
+    const repositories = mock<GitRepositoryService>();
+    const recentCallers = mock<RecentCallers>({ recall: () => recalled });
+    const middleware = new GitBasicAuthMiddleware(mock<DatabaseService>(), recentCallers, repositories);
+    const request = { method, url, headers: { authorization: 'Bearer s' } } as unknown as IncomingMessage;
+    // oxlint-disable-next-line unicorn/prefer-event-target -- a Node response is an EventEmitter
+    const response = new EventEmitter() as unknown as ServerResponse;
+    const next = vi.fn();
+    await middleware.use(request, response, next);
+    expect(next).toHaveBeenCalledTimes(1);
+    return { repositories, request, response };
+  };
+
+  it.each([
+    { method: 'GET', endpoint: 'info/refs?service=git-upload-pack', mode: 'read', advertises: true },
+    { method: 'GET', endpoint: 'info/refs?service=git-receive-pack', mode: 'write', advertises: true },
+    { method: 'POST', endpoint: 'git-upload-pack', mode: 'read', advertises: false },
+    { method: 'POST', endpoint: 'git-receive-pack', mode: 'write', advertises: false },
+  ])(
+    'starts $method $endpoint as the recent caller, and ends it with the response',
+    async ({ method, endpoint, mode, advertises }) => {
+      const { repositories, request, response } = await started(
+        method,
+        `/v1/git/${boundProject}.git/${endpoint}`,
+        caller,
+      );
+
+      expect(repositories.startRequest).toHaveBeenCalledExactlyOnceWith(
+        request,
+        { projectId: boundProject, userId: caller, mode },
+        advertises,
+      );
+      response.emit('close');
+      expect(repositories.abandonRequest).toHaveBeenCalledExactlyOnceWith(request);
+    },
+  );
+
+  it.each([
+    { name: 'a caller nobody remembers', method: 'POST', endpoint: 'git-receive-pack', recalled: undefined },
+    { name: 'the audited removal', method: 'DELETE', endpoint: 'refs', recalled: caller },
+    { name: 'an LFS batch', method: 'POST', endpoint: 'info/lfs/objects/batch', recalled: caller },
+    { name: 'an unnamed service', method: 'GET', endpoint: 'info/refs', recalled: caller },
+  ])('starts nothing for $name', async ({ method, endpoint, recalled }) => {
+    const { repositories } = await started(method, `/v1/git/${boundProject}.git/${endpoint}`, recalled);
+
+    expect(repositories.startRequest).not.toHaveBeenCalled();
   });
 });

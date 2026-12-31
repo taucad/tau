@@ -510,6 +510,12 @@ const baseSections = [
         description: 'Whether new chats ask before the agent gets extra folders or network access',
         keywords: ['ask', 'bypass', 'approvals', 'shell', 'sandbox'],
       },
+      {
+        id: 'external-agents',
+        label: 'External agents',
+        description: 'The Claude Code, Codex and Grok versions on this computer, and their updates',
+        keywords: ['claude', 'codex', 'grok', 'cli', 'update', 'version', 'models', 'acp'],
+      },
     ],
   },
   {

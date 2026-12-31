@@ -229,7 +229,7 @@ export const parameterFacts = ({
   const unit = projection.adornment === undefined ? '' : ` ${projection.adornment}`;
   const plain = (value: number): string => formatNumber(value, toDisplay);
   const shown = (value: number): string => `${plain(value)}${unit}`;
-  const step = numberOf(projection.constraints?.['multipleOf']);
+  const step = numberOf(projection.constraints?.['multipleOf']) ?? projection.authoring?.step;
   const facts: ParameterFact[] = [...defaultFacts(defaultValue, shown), ...rangeFacts(projection, plain, shown)];
   if (step !== undefined) {
     facts.push({ topic: 'Step', label: 'Step', value: shown(step) });

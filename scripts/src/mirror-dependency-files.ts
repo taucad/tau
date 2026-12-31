@@ -520,6 +520,10 @@ export const modelOfTag = (tag: string): string => {
 /**
  * Prove that both dependency hosts answer a one-byte range of every file of every listed model, at its byte length.
  * The bytes themselves are proven by the publish run, which reads each blob back whole; the hosts never replace one.
+ *
+ * An edge that has not seen a file before answers the first range with the whole file, because it looks whether it can
+ * keep it, and a file of this size it cannot. Every range after that is answered. So a whole answer of the right length
+ * is asked for once more.
  * @param catalogue - The parsed `device-models.json`.
  * @param transport - The `fetch` to use.
  * @returns One line per file a host does not serve so. A model with `listed: false` is not checked.
@@ -532,8 +536,15 @@ export const checkModelsServed = async (catalogue: unknown, transport: typeof fe
     dependencyHosts.map(async (host) => {
       const url = `${host}blobs/sha256/${row.sha256}`;
       try {
-        const response = await transport(url, { headers: { range: 'bytes=0-0' }, redirect: 'error' });
-        await response.body?.cancel();
+        const ask = async () => {
+          const answer = await transport(url, { headers: { range: 'bytes=0-0' }, redirect: 'error' });
+          await answer.body?.cancel();
+          return answer;
+        };
+        let response = await ask();
+        if (response.status === 200 && response.headers.get('content-length') === String(row.byteLength)) {
+          response = await ask();
+        }
         const range = response.headers.get('content-range');
         return response.status === 206 && range === `bytes 0-0/${String(row.byteLength)}`
           ? []

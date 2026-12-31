@@ -31,6 +31,7 @@ it('should require every field the ACP agent policy names on a reviewed profile'
     fallbackExecutables: { darwin: string[]; linux: string[]; win32: string[] };
     installCommand: Commands;
     updateCommand: Commands;
+    updates: { npmPackage: string; installerDirectories: string[]; offVariables: string[] };
     loginCommand: string;
     loginArgs: string[];
     defaultModePreference: string[];
@@ -38,6 +39,7 @@ it('should require every field the ACP agent policy names on a reviewed profile'
   expectTypeOf<Complete>().toExtend<ReviewedAcpAgentProfile>();
   expectTypeOf<Omit<Complete, 'installCommand'>>().not.toExtend<ReviewedAcpAgentProfile>();
   expectTypeOf<Omit<Complete, 'updateCommand'>>().not.toExtend<ReviewedAcpAgentProfile>();
+  expectTypeOf<Omit<Complete, 'updates'>>().not.toExtend<ReviewedAcpAgentProfile>();
   expectTypeOf<Omit<Complete, 'versionSample'>>().not.toExtend<ReviewedAcpAgentProfile>();
   expectTypeOf<Omit<Complete, 'loginCommand'>>().not.toExtend<ReviewedAcpAgentProfile>();
   expectTypeOf<Omit<Complete, 'loginArgs'>>().not.toExtend<ReviewedAcpAgentProfile>();

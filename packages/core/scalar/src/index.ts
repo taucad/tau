@@ -49,3 +49,5 @@ export type {
 } from '#contract.js';
 export { planPreview, scalarSlotValue } from '#plan.js';
 export type { ScalarKernelCause, ScalarPreviewPlan } from '#plan.js';
+export { pullScalarRates, scalarRates, scalarReach } from '#rates.js';
+export type { ScalarReach } from '#rates.js';

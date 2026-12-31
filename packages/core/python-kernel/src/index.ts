@@ -14,6 +14,8 @@ export { createPythonSeal, pythonLaunchSet, pythonOptionsFromClosure } from '#py
 export type { PythonClosureOptions, PythonSandboxRunner } from '#python-closure.js';
 export { createPythonSession, PythonWorkerError } from '#python-session.js';
 export type { PythonRequest, PythonSession, PythonSessionOptions } from '#python-session.js';
+export { declarePythonParameters, pythonParameterReadingSchema, readPythonParameters } from '#python-parameters.js';
+export type { PythonParameterReading } from '#python-parameters.js';
 export { createPythonWorkspaceMirror } from '#python-workspace-mirror.js';
 export {
   pythonArtifactSchema,

@@ -61,7 +61,7 @@ const UnitIndicator = ({
           aria-label={isApproximation ? approximationDetail : undefined}
           aria-hidden={isApproximation ? undefined : true}
           className={cn(
-            'flex h-[var(--param-field-h,1.5rem)] w-6 items-center justify-center text-[11px] text-muted-foreground select-none',
+            'flex h-[var(--param-field-h,1.5rem)] min-w-6 items-center px-1 justify-center text-[11px] text-muted-foreground select-none',
             lines.length === 0 && 'pointer-events-none',
           )}
         >

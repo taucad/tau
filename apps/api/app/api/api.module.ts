@@ -11,6 +11,7 @@ import { LlmModule, ModelModule, ProviderModule } from '@taucad/api-llm-gateway'
 import { KernelsModule } from '#api/kernels/kernels.module.js';
 import { PrivacyModule } from '#api/privacy/privacy.module.js';
 import { AccountModule } from '#api/account/account.module.js';
+import { SigningDevicesModule } from '#api/signing-devices/signing-devices.module.js';
 import { EmailDeliverabilityApiModule } from '#api/email-deliverability/email-deliverability.module.js';
 import { TelemetryPurposeModule } from '@taucad/api-agent-observability/telemetry-purposes/telemetry-purpose.module';
 import { AgentObservabilityModule } from '@taucad/api-agent-observability/agent-observability.module';
@@ -53,6 +54,7 @@ export class ApiModule {
         ModelModule,
         PrivacyModule,
         AccountModule,
+        SigningDevicesModule,
         TelemetryPurposeModule.forRoot(options),
         AgentObservabilityModule.forRoot(),
         ProjectsModule,
@@ -61,7 +63,7 @@ export class ApiModule {
         RepositoriesModule,
         StorageAccountingModule,
         TelemetryIngestModule,
-        VoiceModule,
+        VoiceModule.forRoot(options),
         ...(import.meta.env.DEV ? [TestApiModule] : []),
         // Browser observability A12: the failure route exists only on a Sentry-reporting staging API.
         ObservabilityDebugModule.forRoot(process.env),

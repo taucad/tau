@@ -57,6 +57,7 @@ const fixture = (workerBody = `${ready}${keepAlive}`): { root: string; options: 
   mkdirSync(artifactPath);
   mkdirSync(join(runtimePath, 'bin'), { recursive: true });
   mkdirSync(join(runtimePath, 'tau_kernel'));
+  mkdirSync(join(runtimePath, 'taucad'));
   const executable = join(runtimePath, 'bin', 'python');
   // `python -I -B -u <worker> …`: the shim drops the three interpreter flags and runs the worker with Node.
   const executableBody = `#!/bin/sh\nexec "${process.execPath}" "$4" "$5" "$6" "$7" "$8" "$9" "$10"\n`;
@@ -113,7 +114,7 @@ describe('createPythonSession', () => {
     const session = createPythonSession({ ...options, supportFiles: options.supportFiles.slice(0, -1) });
 
     await expect(session.request({ method: 'analyze', params: {}, schema: analysisSchema, signal })).rejects.toThrow(
-      'Example worker manifest is missing tau_kernel/protocol.py.',
+      'Example worker manifest is missing taucad/params.py.',
     );
     await session.cleanup();
   });

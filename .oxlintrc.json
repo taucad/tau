@@ -1124,7 +1124,8 @@
       // `use-revision-status.ts`). Branded ids ID1: the project a cloud link's answer names (`project-share-panel.tsx`).
       // Branded ids ID3: the project a host's status frame names (`revision-status-frame.ts`), and the disposable
       // project the observability harness names to its own revision worker. Branded ids GI6: a receipt's project hint
-      // (`use-chat-name.ts`) and a published version's manifest (`tau-publication.tsx`), each text the API stored.
+      // (`use-chat-name.ts`) and a published version's manifest (`tau-publication.tsx`), each text the API stored. The
+      // project a link to one version names (`git-reference.ts`).
       "files": [
         "apps/libs/billing-ui/src/components/usage/use-chat-name.ts",
         "apps/libs/files-ui/src/filesystem/handle-store.ts",
@@ -1137,6 +1138,7 @@
         "apps/libs/publish-ui/src/components/share/tau-publication.tsx",
         "apps/libs/revisions-ui/src/hooks/use-revision-status.ts",
         "apps/libs/revisions-ui/src/lib/revision-status-frame.ts",
+        "apps/libs/share/src/git-reference.ts",
         "apps/ui/app/db/indexeddb-storage.ts",
         "apps/ui/app/hooks/object-store.worker.ts",
         "apps/ui/app/lib/observability-harness-revision.worker.ts",

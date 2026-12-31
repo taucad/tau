@@ -289,6 +289,41 @@ describe('agent sign-in relay', () => {
     expect(JSON.stringify(ports[0]?.posted.at(-1))).not.toContain('/Users/someone');
   });
 
+  it('should refuse to run a command other than the one the tab shows', async () => {
+    const { ask, spawn, ports, launchOf } = setup();
+    ask({ requestId: 'sign-in-1', agentId: 'acme' });
+    launchOf.mockReturnValue({ ...launch, file: '/other/acme', commandLine: '/other/acme account sign-in' });
+
+    ports[0]?.send({ type: 'start', size: { columns: 80, rows: 24 } });
+    await settle();
+
+    expect(spawn).not.toHaveBeenCalled();
+    expect(ports[0]?.posted.at(-1)).toMatchObject({ type: 'refused' });
+  });
+
+  it('should say once that a CLI ended, whether by itself or stopped, but not on quit', async () => {
+    const onExit = vi.fn<(agentId: string) => void>();
+    const run = async (stop: (setupResult: ReturnType<typeof setup>) => void): Promise<void> => {
+      const running = setup({ onExit });
+      running.ask({ requestId: 'sign-in-1', agentId: 'acme' });
+      running.ports[0]?.send({ type: 'start', size: { columns: 80, rows: 24 } });
+      await settle();
+      stop(running);
+      running.pty.exit(0, 1);
+    };
+
+    await run(() => undefined);
+    expect(onExit).toHaveBeenCalledExactlyOnceWith('acme');
+    await run(({ ports }) => {
+      ports[0]?.emit('close');
+    });
+    expect(onExit).toHaveBeenCalledTimes(2);
+    await run(({ relay }) => {
+      relay.closeAll();
+    });
+    expect(onExit).toHaveBeenCalledTimes(2);
+  });
+
   it('should stop the CLI when its window closes', async () => {
     const { ask, pty, ports, destroyed, relay } = setup();
     ask({ requestId: 'sign-in-1', agentId: 'acme' });

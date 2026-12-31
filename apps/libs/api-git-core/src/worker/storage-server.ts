@@ -20,6 +20,7 @@ import {
   storagePath,
   verifyGrant,
 } from '#forwarding/contract/grant.js';
+import { artifactsUnavailable } from '#forwarding/git-executor.js';
 import type { GrantRejection, StorageGrant, StorageOperation } from '#forwarding/contract/grant.js';
 import type { VerificationKeys } from '#forwarding/contract/keys.js';
 import { ReplayGuard } from '#forwarding/contract/replay-guard.js';
@@ -243,6 +244,33 @@ export const createStorageRequestHandler = (
         const output = await options.service.gitRead(grant, parsed.data);
         response.writeHead(200, { 'content-type': 'application/octet-stream' });
         response.end(output);
+        return;
+      }
+      case 'version':
+      case 'version-name': {
+        request.resume();
+        throw new BadRequestException({
+          code: 'GIT_READ_REFUSED',
+          message: 'This server does not name versions by SHA-256; tau-git does.',
+        });
+      }
+      case 'artifact-publish':
+      case 'artifact-share':
+      case 'artifact-remove':
+      case 'artifact-list':
+      case 'artifact-open':
+      case 'artifact-file':
+      case 'artifact-visit':
+      case 'artifact-visit-file': {
+        request.resume();
+        throw artifactsUnavailable();
+      }
+      case 'settle': {
+        request.resume();
+        throw new BadRequestException({
+          code: 'GIT_READ_REFUSED',
+          message: 'This server stores every pack as a file; only tau-git has something to settle.',
+        });
       }
     }
   };

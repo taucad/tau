@@ -14,6 +14,32 @@ For multiple files, import helpers through explicit ESM paths such as `./lib/wid
 - Combine arrays once with `Manifold.compose` or n-ary boolean methods instead of nested Manifold-of-Manifold construction.
 - Do not proliferate segments on small features.
 
+## Parameters
+
+```ts
+import { count, mm, oneOf } from '@taucad/params';
+
+export const defaultParams = {
+  // Outer width
+  width: mm(80, [40, 160], { step: 1 }),
+  // Wall thickness
+  wall: mm(3, [1.2, 6]),
+  // Number of holes
+  holes: count(4, [0, 8]),
+  /* [Look] */
+  // Finish
+  finish: oneOf('matte', ['matte', 'gloss']),
+};
+
+// Shown with the sliders. A line with a comparison is a rule that has to hold.
+export const facts = (p = defaultParams) => ({
+  'room inside': p.width - 2 * p.wall,
+  'holes fit': p.holes * mm(12) <= p.width - 2 * p.wall,
+});
+```
+
+Give every dimension its unit and range: `mm`, `cm`, `inch`, `deg`, `count`, `share` (0 to 1), `grams` and others. The comment above is the label, `/* [Look] */` starts a group. The helpers return plain numbers in mm, degrees and grams, so the rest of the model stays as it is. Give a fixed length its unit too (`p.rows * mm(42)`), work sizes out from other parameters instead of adding bare millimetres, and declare no parameter that the model does not read. `facts` is optional and only calculates: no geometry in it.
+
 ## Canonical pattern
 
 ```ts

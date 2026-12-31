@@ -11,7 +11,7 @@ import { SqlLogger } from '#database.logger.js';
 import { assertSchemaCompatibility } from '#database-migration.js';
 import { mapPostgresErrorToHint } from '#postgres-error-hint.utils.js';
 import { applicationNameOf } from '#application-name.js';
-import { createPostgresClient, databaseTransportOf } from '#postgres-client.js';
+import { createPostgresClient, databaseTransportOf, isTransactionPooler } from '#postgres-client.js';
 import {
   countedSocketOption,
   initializePoolSeries,
@@ -19,8 +19,12 @@ import {
   observeRefusals,
 } from '#pool-instrumentation.js';
 import type { DatabasePool } from '#pool-instrumentation.js';
+import { collect, collecting, keepPrepared } from '#statement-batch.js';
 
 export type DatabaseType = ReturnType<typeof drizzle<typeof schema>>;
+
+/** One item of {@link DatabaseService.together}: issues its statement on the handle it is given. */
+type BatchItem = (database: DatabaseType) => Promise<unknown>;
 
 /** What the boot probe reads from inside a request connection (database connection audit R1). */
 type SessionIdentity = {
@@ -35,6 +39,11 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
   /** The request pool: HTTP and WebSocket traffic. */
   public readonly database: DatabaseType;
   /**
+   * The request pool with statements kept prepared, so each costs one round trip instead of two. For hot paths whose
+   * statement text never varies with the data; see {@link keepPrepared}. Statements inside its transactions are not kept.
+   */
+  public readonly prepared: DatabaseType;
+  /**
    * The background pool (database connection audit R3): the pollers and collection-time gauges that run
    * on every Machine. It is small (`DATABASE_BACKGROUND_POOL_MAX`, default 1) so they queue among
    * themselves inside postgres.js and never take the request pool's connections. Use it only outside
@@ -42,6 +51,8 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
    */
   public readonly background: DatabaseType;
 
+  /** What {@link together} hands its items. */
+  private readonly batched: DatabaseType;
   private readonly client: postgres.Sql;
   private readonly backgroundClient: postgres.Sql;
   private readonly connectionString: string;
@@ -69,12 +80,39 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
       this.configService.get('DATABASE_BACKGROUND_POOL_MAX', { infer: true }),
     );
     this.database = drizzle(observeRefusals(this.client, 'request'), { schema, logger: new SqlLogger() });
+    this.prepared = drizzle(observeRefusals(keepPrepared(this.client), 'request'), { schema, logger: new SqlLogger() });
+    this.batched = drizzle(collecting(this.client), { schema, logger: new SqlLogger() });
     this.background = drizzle(observeRefusals(this.backgroundClient, 'background'), {
       schema,
       logger: new SqlLogger(),
     });
     const capacity = this.configService.get('DATABASE_POOLER_POOL_SIZE', { infer: true });
     this.stopCapacity = capacity === undefined ? undefined : observePoolerCapacity(capacity);
+  }
+
+  /**
+   * Runs statements that do not need each other's answers in one round trip on the request pool.
+   *
+   * Every item starts at once with a handle that holds its statement back; when all have issued theirs, the
+   * statements go out together in the items' order, as one transaction: all commit or none does. Each statement
+   * sees what was committed before it began, so a read placed after an advisory lock reads under that lock, and the
+   * locks last until the batch commits. An item that issues a second statement after its first one's answer sends
+   * that one in another round trip and another transaction, so an item that writes issues exactly one.
+   *
+   * The statements are kept prepared: the first run on a connection costs one round trip for each.
+   *
+   * @param items - The queries, each on the handle it is given.
+   * @returns Their results, in order.
+   * @throws The error of the statement that failed; nothing of the batch is committed then.
+   */
+  public async together<const Items extends readonly BatchItem[]>(
+    items: Items,
+  ): Promise<{ -readonly [Index in keyof Items]: Awaited<ReturnType<Items[Index]>> }> {
+    return (await collect(
+      this.client,
+      'request',
+      items.map((item) => async () => item(this.batched)),
+    )) as { -readonly [Index in keyof Items]: Awaited<ReturnType<Items[Index]>> };
   }
 
   public async onModuleDestroy(): Promise<void> {
@@ -194,7 +232,9 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
     initializePoolSeries(pool);
     /* eslint-disable @typescript-eslint/naming-convention -- postgres.js option and PostgreSQL startup parameter names */
     return createPostgresClient(this.connectionString, {
-      prepare: false,
+      /* Allows a statement to be kept prepared; Drizzle still asks for it per query, which `prepared` and `together` do.
+         A transaction-mode pooler hands each transaction to another server connection, which would not know it. */
+      prepare: pool === 'request' && !isTransactionPooler(this.connectionString),
       max,
       connect_timeout: this.configService.get('DATABASE_CONNECT_TIMEOUT_SECONDS', { infer: true }),
       idle_timeout: this.configService.get('DATABASE_IDLE_TIMEOUT_SECONDS', { infer: true }),

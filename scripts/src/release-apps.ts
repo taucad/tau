@@ -283,7 +283,13 @@ const projectGraph = (): ProjectGraph => {
   }
 };
 
-/** Every `release:app` project with the roots of its workspace dependency closure. */
+/**
+ * Projects a release deploys beside the application, though the application does not import them: a change to one
+ * must propose a release, or it would never reach production.
+ */
+const shipsWith: Readonly<Record<string, readonly string[]>> = { api: ['git-server'] };
+
+/** Every `release:app` project with the roots of its workspace dependency closure and of what ships with it. */
 export const releaseApps = (): ReleaseApp[] => {
   const graph = projectGraph();
   const closure = (name: string, seen = new Set<string>()): Set<string> => {
@@ -304,7 +310,7 @@ export const releaseApps = (): ReleaseApp[] => {
     .map(({ name, data }) => ({
       name,
       root: data.root,
-      paths: [...closure(name)]
+      paths: [...new Set([name, ...(shipsWith[name] ?? [])].flatMap((member) => [...closure(member)]))]
         .map((member) => graph.nodes[member]?.data.root ?? '')
         .filter(Boolean)
         .sort(),

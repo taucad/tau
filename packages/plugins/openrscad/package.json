@@ -66,6 +66,7 @@
   },
   "dependencies": {
     "@taucad/geometry-core": "workspace:*",
+    "@taucad/params": "workspace:*",
     "@taulabs/openrscad-engine": "catalog:"
   },
   "peerDependencies": {

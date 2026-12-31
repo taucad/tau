@@ -15,12 +15,12 @@ import { acpAgentProfiles } from '#acp/registry.js';
 
 type Select = Extract<SessionConfigOption, { readonly type: 'select' }>;
 
-/* The claude-agent-acp 0.70.0 `buildAvailableModes` on a model with `supportsAutoMode` (ALLOW_BYPASS on). */
-const claudeModes = ['auto', 'default', 'acceptEdits', 'plan', 'dontAsk', 'bypassPermissions'];
+/* The claude-agent-acp 0.114.0 `buildAvailableModes` on a model with `supportsAutoMode` (ALLOW_BYPASS on). */
+const claudeModes = ['default', 'acceptEdits', 'plan', 'auto', 'bypassPermissions'];
 /* The same on a model without it (Haiku). */
 const claudeModesWithoutAuto = claudeModes.filter((id) => id !== 'auto');
-/* The codex-acp 1.7.0 `AgentMode.all()`. */
-const codexModes = ['read-only', 'agent', 'agent-full-access'];
+/* The codex-acp 2.13.0 `AgentMode.all()`. */
+const codexModes = ['read-only', 'workspace-write', 'agent', 'agent-full-access'];
 /* Tau's Grok permission select, before and after Grok reports Auto enabled. */
 const grokModes = ['ask', 'always-approve'];
 const grokModesWithAuto = ['ask', 'auto', 'always-approve'];

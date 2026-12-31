@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { Auth } from 'better-auth';
-import { isNativeClientId } from '#config/desktop-oauth.js';
-import type { NativeClientId } from '#config/desktop-oauth.js';
+import { isNativeClientId, nativeClientIds } from '#config/desktop-oauth.js';
 import { signedInOf } from '#auth-identity.js';
 import type { AuthSession, AuthUser, BetterAuthSession, BetterAuthUser } from '#auth.type.js';
 
@@ -19,6 +18,9 @@ type AccessTokenRow = {
   readonly expiresAt: Date;
   readonly createdAt: Date;
   readonly revoked?: unknown;
+  /** The joined account. */
+  // oxlint-disable-next-line typescript/no-restricted-types -- Better Auth's adapter answers a missing joined row with null.
+  readonly user?: BetterAuthUser | null;
 };
 
 /** A verified desktop access token: the account, and a synthetic session that carries no credential. */
@@ -51,7 +53,7 @@ const clientStatusTrust = 30_000;
  * finding 3; the provider's own validation would mark the token inactive then, and keep doing so after refresh).
  */
 export class DesktopGrantVerifier {
-  private readonly clientStatus = new Map<NativeClientId, { readonly disabled: boolean; readonly readAt: number }>();
+  private clientStatus: { readonly enabled: ReadonlySet<string>; readonly readAt: number } | undefined;
 
   public constructor(private readonly auth: Auth) {}
 
@@ -66,10 +68,15 @@ export class DesktopGrantVerifier {
       return undefined;
     }
     const context = await this.auth.$context;
-    const row = await context.adapter.findOne<AccessTokenRow>({
-      model: 'oauthAccessToken',
-      where: [{ field: 'token', value: storedAccessToken(bearer) }],
-    });
+    /* Side by side, so a sign-in waits for one round trip also when the clients are due to be read again. */
+    const [row, enabledClients] = await Promise.all([
+      context.adapter.findOne<AccessTokenRow>({
+        model: 'oauthAccessToken',
+        where: [{ field: 'token', value: storedAccessToken(bearer) }],
+        join: { user: true },
+      }),
+      this.enabledClients(),
+    ]);
     if (
       row === null ||
       !isNativeClientId(row.clientId) ||
@@ -79,11 +86,11 @@ export class DesktopGrantVerifier {
     ) {
       return undefined;
     }
-    if (await this.isClientDisabled(row.clientId)) {
+    if (!enabledClients.has(row.clientId)) {
       return undefined;
     }
-    const user = await context.internalAdapter.findUserById(row.userId);
-    if (user === null) {
+    const { user } = row;
+    if (user === null || user === undefined) {
       return undefined;
     }
     const familyId =
@@ -100,22 +107,22 @@ export class DesktopGrantVerifier {
       ipAddress: undefined,
       userAgent: undefined,
     };
-    return signedInOf(session, user as BetterAuthUser);
+    return signedInOf(session, user);
   }
 
-  private async isClientDisabled(clientId: NativeClientId): Promise<boolean> {
+  /** The native clients that exist and are not disabled, as read within the last {@link clientStatusTrust}. */
+  private async enabledClients(): Promise<ReadonlySet<string>> {
     const now = Date.now();
-    const known = this.clientStatus.get(clientId);
-    if (known !== undefined && now - known.readAt < clientStatusTrust) {
-      return known.disabled;
+    if (this.clientStatus !== undefined && now - this.clientStatus.readAt < clientStatusTrust) {
+      return this.clientStatus.enabled;
     }
     const context = await this.auth.$context;
-    const client = await context.adapter.findOne<{ disabled?: unknown }>({
+    const clients = await context.adapter.findMany<{ clientId: string; disabled?: unknown }>({
       model: 'oauthClient',
-      where: [{ field: 'clientId', value: clientId }],
+      where: [{ field: 'clientId', operator: 'in', value: [...nativeClientIds] }],
     });
-    const disabled = client === null || client.disabled === true;
-    this.clientStatus.set(clientId, { disabled, readAt: now });
-    return disabled;
+    const enabled = new Set(clients.filter((client) => client.disabled !== true).map((client) => client.clientId));
+    this.clientStatus = { enabled, readAt: now };
+    return enabled;
   }
 }

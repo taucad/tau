@@ -133,6 +133,7 @@ export const familyTarget = (family: string): TargetConfiguration => ({
     '{projectRoot}/src/**/*.legality.json',
     '{workspaceRoot}/tools/formal/src/**/*',
     '{workspaceRoot}/tools/formal/toolchain.lock',
+    { env: 'FORMAL_CHECKER' },
     { runtime: 'node tools/formal/src/cli.ts toolchain-id' },
   ],
   outputs: [`{workspaceRoot}/out/reports/formal/{projectRoot}/pr/${family}`],

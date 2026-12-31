@@ -77,6 +77,9 @@ export const hostHandOffChannel = 'tau:host:hand-off';
  */
 export const externalAgentsChannel = 'tau:external-agents';
 
+/** Main tells each open window that the answer on {@link externalAgentsChannel} changed; it carries no payload. */
+export const externalAgentsChangedChannel = 'tau:external-agents-changed';
+
 /**
  * The native half of the machine binding ceremony (blueprint D9, D10).
  *

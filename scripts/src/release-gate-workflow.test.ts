@@ -170,6 +170,7 @@ describe('release-gate.yml', () => {
       default: false,
     });
     expect(formal.env).toEqual({
+      FORMAL_CHECKER: expression("inputs.checker || 'tlc'"),
       NX_SKIP_NX_CACHE: expression("inputs.uncached && 'true' || 'false'"),
       NX_SELF_HOSTED_REMOTE_CACHE_SERVER: expression(
         "!inputs.uncached && secrets.NX_SELF_HOSTED_REMOTE_CACHE_ACCESS_TOKEN != '' && vars.NX_SELF_HOSTED_REMOTE_CACHE_SERVER || ''",
@@ -265,6 +266,8 @@ describe('release-gate.yml', () => {
       ref: expression('needs.reuse.outputs.ref'),
       seed: expression('github.run_id'),
       uncached: true,
+      // Unchanged specifications, judged by TLC when they landed: tlx repeats their verdicts.
+      checker: 'tlx',
     });
     expect(formal?.if).toBe(uncachedJobIf);
   });
@@ -278,7 +281,10 @@ describe('release-gate.yml', () => {
     const workflow = load(read('.github/workflows/formal-nightly.yml')) as Workflow;
     const step = workflow.jobs['projects']?.steps?.find((candidate) => candidate.id === 'list');
     /** Runs the tier list in a checkout with or without the run seconds; returns the shards of each tier. */
-    const tiers = (withRunSeconds: boolean): { status: number | undefined; tiers: readonly string[] } => {
+    const tiers = (
+      withRunSeconds: boolean,
+      { checker = 'tlc', lock = {} }: { readonly checker?: string; readonly lock?: Record<string, unknown> } = {},
+    ): { status: number | undefined; tiers: readonly string[] } => {
       const directory = mkdtempSync(join(tmpdir(), 'tau-release-formal-'));
       try {
         const bin = join(directory, 'bin');
@@ -288,6 +294,7 @@ describe('release-gate.yml', () => {
         if (withRunSeconds) {
           writeFileSync(join(checkout, 'tools/formal/run-seconds.json'), '{}');
         }
+        writeFileSync(join(checkout, 'tools/formal/toolchain.lock'), JSON.stringify(lock));
         // `nx show projects --with-target <target>`: agent-host has `formal:nightly` and `formal:nightly:check`.
         writeFileSync(
           join(bin, 'pnpm'),
@@ -302,6 +309,7 @@ describe('release-gate.yml', () => {
             ['PATH', `${bin}:${process.env['PATH'] ?? ''}`],
             ['GITHUB_OUTPUT', join(directory, 'output')],
             ['REQUESTED', ''],
+            ['FORMAL_CHECKER', checker],
             ...Object.entries(step?.env ?? {}).filter(([name]) => name.endsWith('_SHARDS')),
           ]),
         });
@@ -333,6 +341,14 @@ describe('release-gate.yml', () => {
 
     it('should run the check tier whole, never drop it, when the candidate predates --shard', () => {
       expect(tiers(false)).toEqual({ status: 0, tiers: ['formal:nightly', 'formal:nightly:check'] });
+    });
+
+    it('should run the check tier in one job when tlx checks it, and on every shard when the candidate has no tlx', () => {
+      const lock = JSON.parse(read('tools/formal/toolchain.lock')) as Record<string, unknown>;
+
+      expect(tiers(true, { checker: 'tlx', lock }).tiers).toEqual(['formal:nightly', 'formal:nightly:check']);
+      expect(tiers(true, { checker: 'tlx' }).tiers).toHaveLength(5);
+      expect(tiers(true, { checker: 'tlc', lock }).tiers).toHaveLength(5);
     });
 
     it('should keep the run seconds on main, so the queue and every new candidate stay sharded', () => {

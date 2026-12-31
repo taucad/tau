@@ -1,7 +1,7 @@
 [
   {
-    "name": "scalar-core, every entry",
+    "name": "scalar-core, every entry (measured 16.16 kB on 2026-12-29: rates of change)",
     "path": "dist/**/*.mjs",
-    "limit": "16 kB"
+    "limit": "17.5 kB"
   }
 ]

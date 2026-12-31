@@ -515,6 +515,8 @@ describe('getBetterAuthConfig abuse gates', () => {
       'device-authorization',
       'oauth-provider',
       'tau-desktop-token-policy',
+      'generic-oauth',
+      'tau-claude-issuer',
       'bearer',
     ];
 

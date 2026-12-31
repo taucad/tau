@@ -1,5 +1,5 @@
 import { withNativeDeployment } from '@taucad/native-process-core/adopter';
-import { asBuffer, createKernelError, createKernelSuccess, defineKernel } from '@taucad/runtime/kernel';
+import { asBuffer, createKernelError, defineKernel } from '@taucad/runtime/kernel';
 import type { ComputeAnnouncement, KernelIssue, KernelServices } from '@taucad/runtime/kernel';
 import { createExportFile } from '@taucad/runtime/types';
 import { actionDigest, canonicalizeComputeAction, contentDigest } from '@taucad/cache-core';
@@ -12,6 +12,7 @@ import {
   bindPythonKernel,
   createPythonSession,
   createPythonWorkspaceMirror,
+  declarePythonParameters,
   pyprojectPath,
   PythonWorkerError,
 } from '@taucad/python-kernel-core';
@@ -34,7 +35,7 @@ import { build123dNative } from '#native.js';
 import { libraryVersionMismatches } from '#project-manifest.js';
 
 const computeNamespace = 'build123d.operation.v1';
-const computeProducerVersion = 'build123d@0.13.0|python@3.13|ocp@8.0.1.0.0|occt@8.0.1|worker-protocol@1|adapter@3';
+const computeProducerVersion = 'build123d@0.13.0|python@3.13|ocp@8.0.1.2.0|occt@8.0.1|worker-protocol@1|adapter@3';
 const computeEnvironment = {
   platform: process.platform,
   architecture: process.arch,
@@ -239,7 +240,7 @@ const build123dKernelDefinition = defineKernel({
   id: 'build123d',
   extensions: ['py'],
   name: 'Build123dKernel',
-  version: '0.13.0+python3.13.ocp8.0.1.0.0.protocol1.topology1.nativeMotion1.tessellation3.edges1',
+  version: '0.13.0+python3.13.ocp8.0.1.2.0.protocol1.topology1.nativeMotion1.tessellation3.edges1',
   optionsSchema: build123dOptionsSchema,
   // The worker writes exact B-rep edge lines when asked, so the fallback edge pass never runs for this kernel.
   views: {
@@ -316,7 +317,10 @@ const build123dKernelDefinition = defineKernel({
       if (!analysis.declaration) {
         throw new Error('Build123d analyzer omitted its parameter declaration.');
       }
-      return createKernelSuccess({ parameters: analysis.declaration });
+      return declarePythonParameters(
+        { declaration: analysis.declaration, reading: analysis.reading },
+        { entryPath, identity: { id: 'urn:taucad:build123d:parameters', name: 'Build123dParameters' } },
+      );
     } catch (error) {
       return createKernelError(issuesFrom(error, entryPath));
     }

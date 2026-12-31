@@ -1,5 +1,5 @@
 {
-  "campaign": "2026-11-17 on main 4bb39c3d: seven-model campaign plus the retained-operand fixture run; bench-vise re-pinned on main 6c8deb84 after its example source changed (#2448); memory counts re-pinned on main 9906bb84 after #2503: a rested transient frame publishes nothing (R4) and the agent loop reuses its held build (R1); memory counts re-pinned for all eight models on the live tier (#2522): a rebuilt step writes one store entry instead of two, because a build made with the tier refuses its byte-exact native snapshot (catalogue N7), and the comment-only matrix step runs no model (modelRuns 0) because the scene table answers its unchanged bundle and parameters (R16); reuse-off hashes and counts unchanged by that re-pin (the bundle-output key below moves the reuse-off comment step); matrix comment-step counts re-pinned to 0/0/0 in both arms by keying Replicad builds on the bundle output (R24): a comment-only edit prints the same bundle, so the worker's retained build and its rendered view answer it without running the model (with compute reuse off too, since that retention is in-process), and every hash is unchanged. The memory agent loop's fifth call (content { includeEdges: true }) re-pinned to 0/0/0 by keying view content with its operation defaults applied (s15b): with includeTopology defaulting to true it is the same request as the first call, so the first call's mesh answers it.; reuse-off hashes re-pinned for spur-gearbox, turbofan, bench-vise, six-axis-arm and planetary-gear-system (catalogue N5): partner-less shapes are meshed unplaced as prototypes, so OCCT triangulates some faces with other connectivity (vertex, index and edge counts and bounds equal; counts unchanged); reuse-off matrix and scrub steps of spur-gearbox, gridfinity-box, six-axis-arm and retained-operand gained a `shape` (TAU_cad_topology component kinds and face and edge counts; scene bounds, triangle area and volume) captured on linux-x64 from the same runs that reproduced every pinned hash, with no hash changed. Bytes are compared on `referencePlatform` only: on arm64, V8's transcendental Math differs in the last bits (Tau Brain research/cad-kernel-cross-platform-determinism.md), so other hosts compare the shape: topology exactly, geometry within `shapeTolerance` (1e-6 of the bounding-box diagonal and of area and volume; arm64-equivalent spur-gearbox output measured at most 1.9e-15). Reuse-off hashes re-pinned for every model at the 0.1.0-beta.10 release: the GLB `asset.generator` is `@taucad/geometry-core@<version>`, so the bytes move with the package version; every step token, triangle count and shape is unchanged (linux-x64, Node.js 26.13.1 as in CI; Node.js 22 renders some models with other bytes). Reuse-off hashes, triangle counts and shapes re-pinned for all eight models when views moved to the `high` tessellation preset (#3708, Tau Brain kernel tessellation ruling R3): every step meshes finer (gridfinity-box base 2,856 to 6,016 triangles, bench-vise 37,760 to 168,600), so mesh area, volume and curved-surface bounds move while topology (component kinds, face and edge counts) and every count are unchanged (linux-x64, Node.js 26.13.1). Reuse-off hashes of the CI subset re-pinned at the 0.1.0-beta.11 release for the same `asset.generator` reason: gridfinity-box, six-axis-arm, retained-operand, the spur-gearbox matrix and every PicoVoxel scenario, taken from the CI run that rendered them (linux-x64, Node.js 26) and, for the PicoVoxel matrix and scrub steps the first failure hid, from a linux-x64 run that reproduced the CI hashes of the edit scripts; tokens, triangle counts, shapes and counts unchanged. The spur-gearbox scrub and stress-test, turbofan, bench-vise and planetary-gear-system still carry their 0.1.0-beta.10 hashes until the next full campaign. Reuse-off hashes of the same CI subset re-pinned at the 0.1.0-beta.12 release for the same reason, from the CI run that rendered them (linux-x64, Node.js 26); tokens, triangle counts, shapes and counts unchanged. Reuse-off hashes of the Replicad CI subset re-pinned when a GLB's edge groups moved from line vertices to the XYZ scalars their unit names (Replicad kernel 1.10.0): gridfinity-box, six-axis-arm, retained-operand and the spur-gearbox matrix, from the CI run that rendered them (linux-x64, Node.js 26); only the groups' `start` and `count` moved, so tokens, triangle counts, shapes and counts are unchanged.",
+  "campaign": "2026-11-17 on main 4bb39c3d: seven-model campaign plus the retained-operand fixture run; bench-vise re-pinned on main 6c8deb84 after its example source changed (#2448); memory counts re-pinned on main 9906bb84 after #2503: a rested transient frame publishes nothing (R4) and the agent loop reuses its held build (R1); memory counts re-pinned for all eight models on the live tier (#2522): a rebuilt step writes one store entry instead of two, because a build made with the tier refuses its byte-exact native snapshot (catalogue N7), and the comment-only matrix step runs no model (modelRuns 0) because the scene table answers its unchanged bundle and parameters (R16); reuse-off hashes and counts unchanged by that re-pin (the bundle-output key below moves the reuse-off comment step); matrix comment-step counts re-pinned to 0/0/0 in both arms by keying Replicad builds on the bundle output (R24): a comment-only edit prints the same bundle, so the worker's retained build and its rendered view answer it without running the model (with compute reuse off too, since that retention is in-process), and every hash is unchanged. The memory agent loop's fifth call (content { includeEdges: true }) re-pinned to 0/0/0 by keying view content with its operation defaults applied (s15b): with includeTopology defaulting to true it is the same request as the first call, so the first call's mesh answers it.; reuse-off hashes re-pinned for spur-gearbox, turbofan, bench-vise, six-axis-arm and planetary-gear-system (catalogue N5): partner-less shapes are meshed unplaced as prototypes, so OCCT triangulates some faces with other connectivity (vertex, index and edge counts and bounds equal; counts unchanged); reuse-off matrix and scrub steps of spur-gearbox, gridfinity-box, six-axis-arm and retained-operand gained a `shape` (TAU_cad_topology component kinds and face and edge counts; scene bounds, triangle area and volume) captured on linux-x64 from the same runs that reproduced every pinned hash, with no hash changed. Bytes are compared on `referencePlatform` only: on arm64, V8's transcendental Math differs in the last bits (Tau Brain research/cad-kernel-cross-platform-determinism.md), so other hosts compare the shape: topology exactly, geometry within `shapeTolerance` (1e-6 of the bounding-box diagonal and of area and volume; arm64-equivalent spur-gearbox output measured at most 1.9e-15). Reuse-off hashes re-pinned for every model at the 0.1.0-beta.10 release: the GLB `asset.generator` is `@taucad/geometry-core@<version>`, so the bytes move with the package version; every step token, triangle count and shape is unchanged (linux-x64, Node.js 26.13.1 as in CI; Node.js 22 renders some models with other bytes). Reuse-off hashes, triangle counts and shapes re-pinned for all eight models when views moved to the `high` tessellation preset (#3708, Tau Brain kernel tessellation ruling R3): every step meshes finer (gridfinity-box base 2,856 to 6,016 triangles, bench-vise 37,760 to 168,600), so mesh area, volume and curved-surface bounds move while topology (component kinds, face and edge counts) and every count are unchanged (linux-x64, Node.js 26.13.1). Reuse-off hashes of the CI subset re-pinned at the 0.1.0-beta.11 release for the same `asset.generator` reason: gridfinity-box, six-axis-arm, retained-operand, the spur-gearbox matrix and every PicoVoxel scenario, taken from the CI run that rendered them (linux-x64, Node.js 26) and, for the PicoVoxel matrix and scrub steps the first failure hid, from a linux-x64 run that reproduced the CI hashes of the edit scripts; tokens, triangle counts, shapes and counts unchanged. The spur-gearbox scrub and stress-test, turbofan, bench-vise and planetary-gear-system still carry their 0.1.0-beta.10 hashes until the next full campaign. Reuse-off hashes of the same CI subset re-pinned at the 0.1.0-beta.12 release for the same reason, from the CI run that rendered them (linux-x64, Node.js 26); tokens, triangle counts, shapes and counts unchanged. Reuse-off hashes of the Replicad CI subset re-pinned when a GLB's edge groups moved from line vertices to the XYZ scalars their unit names (Replicad kernel 1.10.0): gridfinity-box, six-axis-arm, retained-operand and the spur-gearbox matrix, from the CI run that rendered them (linux-x64, Node.js 26); only the groups' `start` and `count` moved, so tokens, triangle counts, shapes and counts are unchanged. stress-test re-pinned after its example source changed: its fillets, chamfer and helical channel work instead of being skipped, so hashes and triangle counts moved (its earlier pins had not followed Replicad kernel 1.10.0); counts unchanged by that re-pin.",
   "host": "Intel(R) Xeon(R) Processor @ 2.30GHz",
   "referencePlatform": "linux-x64",
   "shapeTolerance": {
@@ -3483,61 +3483,61 @@
         "matrix": [
           {
             "token": "base",
-            "sha256": "de4d15b272c834392caaead9233caff237ea03167824fd199626828b84ea473b",
-            "triangles": 38328
+            "sha256": "b71684d25d99bf878b63af5c6a4ee1509b84874080b805911e5b39f5582077c2",
+            "triangles": 82658
           },
           {
             "token": "A",
-            "sha256": "5a9fde6616ea5d128ed33129e404063ef011e4a6a0cca5dd9f3c0cdb7e47bfa5",
-            "triangles": 42278
+            "sha256": "4eb131afcc64cc40668de947691f69e340dd502d846176cdf6d48da7c63c097e",
+            "triangles": 86530
           },
           {
             "token": "base",
-            "sha256": "de4d15b272c834392caaead9233caff237ea03167824fd199626828b84ea473b",
-            "triangles": 38328
+            "sha256": "b71684d25d99bf878b63af5c6a4ee1509b84874080b805911e5b39f5582077c2",
+            "triangles": 82658
           },
           {
             "token": "B",
-            "sha256": "984308ddcb374d79970195d9a47997d72d50d875a40735e2820a22020d5f6a4b",
-            "triangles": 37506
+            "sha256": "bb53a4343170a901ff796f390a99799d35db3b3c1e937f184bb8aee7a8d7dc08",
+            "triangles": 82436
           },
           {
             "token": "base",
-            "sha256": "de4d15b272c834392caaead9233caff237ea03167824fd199626828b84ea473b",
-            "triangles": 38328
+            "sha256": "b71684d25d99bf878b63af5c6a4ee1509b84874080b805911e5b39f5582077c2",
+            "triangles": 82658
           },
           {
             "token": "comment",
-            "sha256": "de4d15b272c834392caaead9233caff237ea03167824fd199626828b84ea473b",
-            "triangles": 38328
+            "sha256": "b71684d25d99bf878b63af5c6a4ee1509b84874080b805911e5b39f5582077c2",
+            "triangles": 82658
           },
           {
             "token": "literal",
-            "sha256": "1776dc26b3e7c6ab45e3ec8c4f58f2104fffd1d76e02ce223081adbb91fb9205",
-            "triangles": 38814
+            "sha256": "f3887b9bf3f66c1a5cd943bdb5af98020028d344214ec16f07ee7a475967ac74",
+            "triangles": 83704
           },
           {
             "token": "original",
-            "sha256": "de4d15b272c834392caaead9233caff237ea03167824fd199626828b84ea473b",
-            "triangles": 38328
+            "sha256": "b71684d25d99bf878b63af5c6a4ee1509b84874080b805911e5b39f5582077c2",
+            "triangles": 82658
           }
         ],
         "scrub": [
           {
             "phase": "open",
-            "sha256": "de4d15b272c834392caaead9233caff237ea03167824fd199626828b84ea473b"
+            "sha256": "b71684d25d99bf878b63af5c6a4ee1509b84874080b805911e5b39f5582077c2"
           },
           {
             "phase": "scrub",
-            "sha256": "6ce5ec1459ad47e89e7bf187ff48a7efa45f7a555df9d3077d14830bda08e4f1"
+            "sha256": "eeb43c3a8106b99562fac0f03a04876f33eafb1adc6018d3358e48cb27975ed0"
           },
           {
             "phase": "revisit",
-            "sha256": "de4d15b272c834392caaead9233caff237ea03167824fd199626828b84ea473b"
+            "sha256": "b71684d25d99bf878b63af5c6a4ee1509b84874080b805911e5b39f5582077c2"
           },
           {
             "phase": "rested-transient",
-            "sha256": "8d36bc2023330113efc19ab5cd9a3b110c9519f8c4836b0e61eec3f7b84b6f12"
+            "sha256": "af398ce8463f8f17a0c789827b5f8f50985afbbc89cde73f66e648af45af60f7"
           }
         ]
       },

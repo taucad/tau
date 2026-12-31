@@ -654,6 +654,12 @@ export class MetricsService {
     advice: { explicitBucketBoundaries: [...TauMetrics.gitRouteLookupDuration.buckets] },
   });
 
+  public readonly gitRequestStageDuration = this.apiMeter.createHistogram(TauMetrics.gitRequestStageDuration.name, {
+    description: TauMetrics.gitRequestStageDuration.description,
+    unit: TauMetrics.gitRequestStageDuration.unit,
+    advice: { explicitBucketBoundaries: [...TauMetrics.gitRequestStageDuration.buckets] },
+  });
+
   // --- Pack cache and rendezvous affinity (DC2) ---
 
   public readonly gitCacheLookups = this.apiMeter.createCounter(TauMetrics.gitCacheLookups.name, {
@@ -1016,6 +1022,9 @@ export type SyncHookRefusalAttributes = z.infer<typeof TauMetrics.syncHookRefusa
 
 /** `tau.git.operation`: what a lease was admitted for. */
 export type GitOperation = z.infer<typeof TauMetrics.gitAdmissions.attributes>['tau.git.operation'];
+
+/** `tau.git.request.stage`: the one thing a git request in tau-api is waiting for. */
+export type GitRequestStage = z.infer<typeof TauMetrics.gitRequestStageDuration.attributes>['tau.git.request.stage'];
 
 /** Attributes of one `tau.git.admissions` increment. */
 export type GitAdmissionAttributes = z.infer<typeof TauMetrics.gitAdmissions.attributes>;

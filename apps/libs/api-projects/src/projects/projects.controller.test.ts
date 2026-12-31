@@ -28,7 +28,7 @@ import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
 
-type ListedRow = Pick<typeof project.$inferSelect, 'id' | 'ownerId' | 'name' | 'updatedAt'> & {
+type ListedRow = Pick<typeof project.$inferSelect, 'id' | 'ownerId' | 'name' | 'origin' | 'updatedAt'> & {
   // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- SQL left joins return null for an absent collaborator.
   role: string | null;
   deletionRequestedAt: (typeof projectDeletion.$inferSelect)['deletedAt'];
@@ -41,10 +41,11 @@ describe('ProjectsController', () => {
   const strangerId = testUserId('user-someone-else');
   const projectId = projectIdOf('w18connect');
   const dialect = new PgDialect();
-  let rows: Array<{ ownerId: string; role?: 'read' | 'write' }>;
+  let rows: Array<{ ownerId: string; origin?: string; updatedAt?: Date; role?: 'read' | 'write' }>;
   let deletion: Pick<typeof projectDeletion.$inferSelect, 'ownerId' | 'deletedAt'> | undefined;
   let owned: number;
   let inserted: Array<typeof project.$inferInsert>;
+  let updated: Array<Partial<typeof project.$inferInsert>>;
   let listRows: ListedRow[];
   let listCondition: SQL | undefined;
   let countCondition: SQL | undefined;
@@ -63,6 +64,7 @@ describe('ProjectsController', () => {
     deletion = undefined;
     owned = 0;
     inserted = [];
+    updated = [];
     listRows = [];
     listCondition = undefined;
     countCondition = undefined;
@@ -116,6 +118,13 @@ describe('ProjectsController', () => {
           rows = [{ ownerId: values.ownerId }];
         },
       })),
+      update: vi.fn().mockImplementation(() => ({
+        set: (values: Partial<typeof project.$inferInsert>) => ({
+          where: async () => {
+            updated.push(values);
+          },
+        }),
+      })),
     });
     databaseService = Object.assign(mock<DatabaseService>(), {
       database: mock<DatabaseService['database']>({
@@ -153,6 +162,26 @@ describe('ProjectsController', () => {
     expect(inserted).toEqual([{ id: projectId, ownerId, name: 'Linked', origin: 'github' }]);
     await controller.register(projectId, { origin: 'local-mirror' }, ownerId);
     expect(inserted).toHaveLength(1);
+  });
+
+  it('should record that a project was made in Rev0, also on a row registered before Rev0 said so', async () => {
+    await controller.register(projectId, { name: 'Bracket', origin: 'rev0' }, ownerId);
+    expect(inserted).toEqual([{ id: projectId, ownerId, name: 'Bracket', origin: 'rev0' }]);
+    const updatedAt = new Date('2026-12-28T13:30:00.000Z');
+    rows = [{ ownerId, origin: 'local-mirror', updatedAt }];
+    await controller.register(projectId, { origin: 'rev0' }, ownerId);
+    expect(updated).toEqual([{ origin: 'rev0', updatedAt }]);
+  });
+
+  it.each([
+    ['github', 'rev0'],
+    ['rev0', 'rev0'],
+    ['rev0', 'local-mirror'],
+    ['rev0', undefined],
+  ] as const)('should keep the origin %s of a row when %s is registered', async (origin, wanted) => {
+    rows = [{ ownerId, origin }];
+    await controller.register(projectId, { origin: wanted }, ownerId);
+    expect(updated).toEqual([]);
   });
 
   it('should reject an unentitled caller before writing or spending registration budget', async () => {
@@ -296,12 +325,14 @@ describe('ProjectsController', () => {
       name: 'Bracket',
       updatedAt: new Date('2026-09-13T02:00:00.000Z'),
       role: null,
+      origin: 'local-mirror',
       deletionRequestedAt: null,
     };
     const hinge = {
       ...bracket,
       id: 'proj_ownerhinge0000000',
       name: 'Hinge',
+      origin: 'rev0',
       updatedAt: new Date('2026-09-13T01:00:00.000Z'),
     };
     listRows = [bracket, hinge];
@@ -311,6 +342,7 @@ describe('ProjectsController', () => {
         name: 'Bracket',
         updatedAt: bracket.updatedAt.toISOString(),
         role: 'owner',
+        origin: 'local-mirror',
         canDeleteCloud: true,
         cloudState: 'active',
       },
@@ -319,6 +351,7 @@ describe('ProjectsController', () => {
         name: 'Hinge',
         updatedAt: hinge.updatedAt.toISOString(),
         role: 'owner',
+        origin: 'rev0',
         canDeleteCloud: true,
         cloudState: 'active',
       },
@@ -342,6 +375,7 @@ describe('ProjectsController', () => {
         name: 'Bracket',
         updatedAt: bracket.updatedAt.toISOString(),
         role: 'write',
+        origin: 'local-mirror',
         canDeleteCloud: false,
         cloudState: 'active',
       },
@@ -350,6 +384,7 @@ describe('ProjectsController', () => {
         name: 'Theirs',
         updatedAt: hinge.updatedAt.toISOString(),
         role: 'owner',
+        origin: 'rev0',
         canDeleteCloud: true,
         cloudState: 'active',
       },
@@ -365,6 +400,7 @@ describe('ProjectsController', () => {
         name: 'Pending',
         updatedAt: new Date('2026-10-24T00:00:00.000Z'),
         role: null,
+        origin: 'local-mirror',
         deletionRequestedAt: new Date('2026-10-24T00:00:00.000Z'),
       },
     ];
@@ -374,6 +410,7 @@ describe('ProjectsController', () => {
         name: 'Pending',
         updatedAt: '2026-10-24T00:00:00.000Z',
         role: 'owner',
+        origin: 'local-mirror',
         canDeleteCloud: true,
         cloudState: 'deleting',
       },
@@ -393,6 +430,7 @@ describe('ProjectsController', () => {
           name: 'Bracket',
           updatedAt: new Date('2026-10-24T00:00:00.000Z'),
           role: null,
+          origin: 'local-mirror',
           deletionRequestedAt: null,
         },
       ];
@@ -411,6 +449,7 @@ describe('ProjectsController', () => {
           name: 'Shared',
           updatedAt: new Date('2026-10-24T00:00:00.000Z'),
           role,
+          origin: 'local-mirror',
           deletionRequestedAt: null,
         },
       ];

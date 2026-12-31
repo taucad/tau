@@ -1,7 +1,7 @@
 /**
  * Writes the Rev0 brand assets.
  *
- *   tsx generate-logo.ts                # write rev0.svg
+ *   tsx generate-logo.ts                # write rev0.svg and the wordmarks
  *   tsx generate-logo.ts --check        # fail if it has drifted
  *   tsx generate-logo.ts --app <dir>    # write the iOS app's icons and marks into <dir>
  */
@@ -33,6 +33,13 @@ const formatPath = (path: string): string =>
     String(Number(Number(value).toFixed(3))),
   );
 
+/** The mark, and the whole name. Each has a fine pixel with which it fits the brand box. */
+const lettering = {
+  mark: defaultParams,
+  word: { ...defaultParams, word: true, pixel: 3 },
+};
+type Lettering = keyof typeof lettering;
+
 type Tones = Record<Face, string>;
 /** Back to front, the order they are painted in. */
 const faces: Face[] = ['under', 'right', 'letters'];
@@ -45,8 +52,9 @@ const markPaths = (
   tones: Tones,
   depth = defaultParams.depth,
   only?: Face,
+  spelling: Lettering = 'mark',
 ): string => {
-  const drawings = createRev0Logo({ ...defaultParams, depth });
+  const drawings = createRev0Logo({ ...lettering[spelling], depth });
   return faces
     .filter((face) => !only || face === only)
     .flatMap((face) =>
@@ -82,20 +90,50 @@ const logo = document(
   `<path fill="${palette.ground}" d="${groundPath}"/>${markPaths(palette)}`,
 );
 
+/** Cropped to the letters, whatever the tile's margin was. Points are fine pixels times two. */
+const cropped = (
+  tones: Tones,
+  depth: number,
+  spelling: Lettering = 'mark',
+): string => {
+  const { pixel, word } = lettering[spelling];
+  const [width, height] = extent(depth, word);
+  const crop = [...origin(depth, pixel, word), width * pixel, height * pixel]
+    .map((value) => formatPath(String(value)))
+    .join(' ');
+  return document(
+    markPaths(tones, depth, undefined, spelling),
+    crop,
+    `width="${width * 2}" height="${height * 2}" `,
+  );
+};
+
+/** The wordmark for a light ground and for a dark one. */
+const wordmarks = {
+  'wordmark.svg': cropped(paletteOnLight, defaultParams.depth, 'word'),
+  'wordmark-dark.svg': cropped(palette, defaultParams.depth, 'word'),
+};
+
 const appFlag = process.argv.indexOf('--app');
 const check = process.argv.includes('--check');
 if (appFlag !== -1 && check) {
-  throw new Error('--check reads rev0.svg only; leave it out with --app');
+  throw new Error(
+    '--check reads the files beside this one only; leave it out with --app',
+  );
 }
 
 if (appFlag === -1) {
-  const output = join(dirname(fileURLToPath(import.meta.url)), 'rev0.svg');
-  if (check) {
-    if (readFileSync(output, 'utf8') !== logo) {
+  const directory = dirname(fileURLToPath(import.meta.url));
+  for (const [name, content] of Object.entries({
+    'rev0.svg': logo,
+    ...wordmarks,
+  })) {
+    const output = join(directory, name);
+    if (!check) {
+      writeFileSync(output, content);
+    } else if (readFileSync(output, 'utf8') !== content) {
       throw new Error(`Generated logo differs: ${output}`);
     }
-  } else {
-    writeFileSync(output, logo);
   }
 } else {
   const directory = process.argv[appFlag + 1];
@@ -140,25 +178,13 @@ if (appFlag === -1) {
     );
   }
 
-  // Cropped to the mark, whatever the tile's margin was. Points are fine pixels times two.
-  const mark = (tones: Tones, depth: number): string => {
-    const [width, height] = extent(depth).map(
-      (count) => count * defaultParams.pixel,
-    ) as [number, number];
-    const crop = [...origin(depth, defaultParams.pixel), width, height]
-      .map((value) => formatPath(String(value)))
-      .join(' ');
-    const points = (side: number): number => (side / defaultParams.pixel) * 2;
-    return document(
-      markPaths(tones, depth),
-      crop,
-      `width="${points(width)}" height="${points(height)}" `,
-    );
-  };
   const { depth } = defaultParams;
-  writeFileSync(join(directory, 'mark.svg'), mark(paletteOnLight, depth));
-  writeFileSync(join(directory, 'mark-dark.svg'), mark(palette, depth));
+  writeFileSync(join(directory, 'mark.svg'), cropped(paletteOnLight, depth));
+  writeFileSync(join(directory, 'mark-dark.svg'), cropped(palette, depth));
   // The flat mark, for small sizes and one-colour uses.
-  writeFileSync(join(directory, 'mark-flat.svg'), mark(paletteOnLight, 0));
-  writeFileSync(join(directory, 'mark-flat-dark.svg'), mark(palette, 0));
+  writeFileSync(join(directory, 'mark-flat.svg'), cropped(paletteOnLight, 0));
+  writeFileSync(join(directory, 'mark-flat-dark.svg'), cropped(palette, 0));
+  for (const [name, content] of Object.entries(wordmarks)) {
+    writeFileSync(join(directory, name), content);
+  }
 }

@@ -1,0 +1,11 @@
+{
+  "name": "git-server",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "apps/git-server",
+  "projectType": "application",
+  "metadata": {
+    "description": "tau-git, the private Git server in Rust. It serves the repositories that apps/storage serves, in the same stored form and behind the same signed grant."
+  },
+  "tags": ["scope:api", "type:app", "deploy:staging"],
+  "implicitDependencies": ["git-engine"]
+}

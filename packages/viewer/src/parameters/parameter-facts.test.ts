@@ -112,6 +112,14 @@ describe('parameterFacts', () => {
     expect(kind('plane-angle')).toBe('Plane angle');
   });
 
+  it('should print the step an author gives a slider, and prefer a required one', () => {
+    const authored = projectionOf({ instancePointer: '', authoring: { step: 0.5 }, adornment: 'mm' });
+    expect(text(parameterFacts({ projection: authored, defaultValue: 3 }))).toBe('Default 3 mm · Step 0.5 mm');
+    expect(text(parameterFacts({ projection: { ...authored, constraints: { multipleOf: 2 } }, defaultValue: 4 }))).toBe(
+      'Default 4 mm · Step 2 mm',
+    );
+  });
+
   it('should give a bare field its default and its key, and invent nothing (rule 8)', () => {
     expect(
       text(parameterFacts({ projection: projectionOf({ instancePointer: '/jawWidth' }), defaultValue: 140 })),

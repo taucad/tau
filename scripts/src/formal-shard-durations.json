@@ -10,6 +10,7 @@
     "camera:formal:tla": 21,
     "chat-ui:formal:lean": 1,
     "formal:formal:tla": 11,
+    "git-engine:formal:lean": 33,
     "host:formal:tla": 42,
     "revisions:formal:tla:checkout": 20,
     "revisions:formal:tla:turn": 12,

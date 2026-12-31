@@ -4,12 +4,13 @@
  * Codex's `request_user_input` and Claude's `AskUserQuestion` reach Tau as ACP
  * `elicitation/create` forms once the client advertises `elicitation.form`.
  * Each choice field becomes one question: its `title` is the header and its
- * `description` the question. The adapters' companion text fields (Codex's
- * "Other" field tagged `_meta.codex.isOtherAnswer`, Claude's `question_<n>_custom`
- * tagged `_meta._askUserQuestionCustomAnswer`) become that question's own-words
- * answer; both adapters read the companion before the choice. Only those two
- * question tools get a recommended default; any other form waits for the person
- * and can be declined.
+ * `description` the question, the other way round in Codex's forms. The adapters'
+ * companion text fields (Codex's note field tagged `_meta.codex.role: 'user_note'`,
+ * Claude's `question_<n>_custom` tagged `_meta._askUserQuestionCustomAnswer`)
+ * become that question's own-words answer; with a choice, both adapters pass the
+ * companion on as a note to it. Only those two question tools get a recommended
+ * default; any other form, and a Codex question it does not wait for, waits for
+ * the person and can be declined.
  */
 import type { CreateElicitationRequest, CreateElicitationResponse } from '@agentclientprotocol/sdk';
 import {
@@ -33,6 +34,8 @@ type QuestionField = {
   readonly values: ReadonlyArray<string | boolean>;
   /** The companion own-words field, when the form has one. */
   readonly textKey?: string;
+  /** The choice own words go with, when the form lists one (Codex's "None of the above"). */
+  readonly otherValue?: string;
 };
 
 /** An elicitation read as an ask, with the map back to its fields. @public */
@@ -43,8 +46,10 @@ export type ElicitationAsk = {
 };
 
 const recommendedSuffix = /\s*\(recommended\)\s*$/iu;
-/* The message codex-acp sends for a form of several questions: nothing for the card to repeat. */
-const codexGenericMessage = 'Input requested';
+/* The message codex-acp sends with every question form: nothing for the card to repeat. */
+const codexGenericMessage = 'Codex needs your input to continue.';
+/* The choice codex-acp adds to a question that takes a note. The card offers own words itself. */
+const codexOtherChoice = 'None of the above';
 const claudeCustomMarker = '_askUserQuestionCustomAnswer';
 
 const metaOf = (value: Record<string, unknown>): Record<string, unknown> | undefined =>
@@ -61,10 +66,28 @@ const companionOf = (property: Record<string, unknown>): string | undefined => {
     return claude['questionId'];
   }
   const codex = meta?.['codex'];
-  if (isRecord(codex) && codex['isOtherAnswer'] === true && typeof codex['questionId'] === 'string') {
+  if (isRecord(codex) && codex['role'] === 'user_note' && typeof codex['questionId'] === 'string') {
     return codex['questionId'];
   }
   return undefined;
+};
+
+/** A Codex question field in the shape the other forms use: its header as `title`, the question as `description`. */
+const codexQuestionProperty = (property: Record<string, unknown>, hasNote: boolean): Record<string, unknown> => {
+  const { title, description, oneOf, ...rest } = property;
+  return {
+    ...rest,
+    ...(description === undefined ? {} : { title: description }),
+    description: title,
+    ...(oneOf === undefined
+      ? {}
+      : {
+          oneOf:
+            hasNote && Array.isArray(oneOf)
+              ? oneOf.filter((choice) => !isRecord(choice) || choice['const'] !== codexOtherChoice)
+              : oneOf,
+        }),
+  };
 };
 
 type Option = { readonly value: string; readonly title: string; readonly description?: string };
@@ -210,16 +233,22 @@ export const askOfElicitation = (
       : entries.some(([, property]) => isRecord(metaOf(property)?.[claudeCustomMarker]))
         ? 'claude'
         : 'form';
-  const isQuestionTool = dialect !== 'form';
+  /* Codex keeps working while such a question is open, so nothing waits for a default. */
+  const isAsync = codexMeta?.['delivery'] === 'async';
+  const isQuestionTool = dialect !== 'form' && !isAsync;
   const companionKeys = new Set(companions.values());
   const single = entries.filter(([key]) => !companionKeys.has(key)).length === 1;
   const fields = new Map<string, QuestionField>();
   const questions: AskedQuestion[] = [];
 
-  for (const [key, property] of entries) {
+  for (const [key, supplied] of entries) {
     if (companionKeys.has(key)) {
       continue;
     }
+    const textKey = companions.get(key);
+    const suppliedCodex = metaOf(supplied)?.['codex'];
+    const isCodexQuestion = isRecord(suppliedCodex) && 'isOther' in suppliedCodex;
+    const property = isCodexQuestion ? codexQuestionProperty(supplied, textKey !== undefined) : supplied;
     const { type } = property;
     if (type !== 'string' && type !== 'boolean' && type !== 'integer' && type !== 'number' && type !== 'array') {
       return undefined;
@@ -283,7 +312,6 @@ export const askOfElicitation = (
     ) {
       return undefined;
     }
-    const textKey = companions.get(key);
     const recommendedIndex = options.findIndex((option) => recommendedSuffix.test(option.title));
     const allowsText = textKey !== undefined || kind === 'text' || kind === 'number';
     questions.push({
@@ -305,6 +333,7 @@ export const askOfElicitation = (
       kind,
       values: kind === 'boolean' ? [true, false] : options.map((option) => option.value),
       ...(textKey === undefined ? {} : { textKey }),
+      ...(isCodexQuestion && textKey !== undefined ? { otherValue: codexOtherChoice } : {}),
     });
   }
   if (questions.length === 0 || questions.length > 12) {
@@ -404,9 +433,11 @@ export const elicitationResponseOf = (
     } else if (field.textKey === undefined) {
       content[field.key] = answer.answer;
     }
-    /* The adapters read the companion first, so it carries the answer itself, never a bare note. */
     if (field.textKey !== undefined && answer.text === true) {
       content[field.textKey] = answer.answer;
+      if (field.otherValue !== undefined) {
+        content[field.key] = field.otherValue;
+      }
     }
     if (field.textKey !== undefined && answer.source === 'recommended') {
       content[field.textKey] =

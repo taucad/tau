@@ -15,6 +15,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from '@taucad/ui/compone
 import { phoneFieldOutlineClass } from '@taucad/ui/components/input';
 import { validateParameterInputValue } from '#parameters/parameter-field.js';
 import { toast } from '@taucad/ui/components/sonner';
+import { describeRoom, useParameterRoom } from '#parameters/parameter-authoring.jsx';
 import { useFieldEdits } from '#parameters/use-field-edits.js';
 
 const numericConstraint = (
@@ -132,6 +133,17 @@ export function ParametersWidget(
           }),
     [instancePointer, isNumeric, lengthSymbol, parameterGroup, parameterManifest],
   );
+  const constraints = fieldProjection?.schema === undefined ? schema : fieldProjection.constraints;
+  const multipleOf = numericConstraint(constraints, 'multipleOf');
+  const step = multipleOf ?? fieldProjection?.authoring?.step;
+  const room = useParameterRoom(isNumeric ? fieldPath : undefined, {
+    min: numericConstraint(constraints, 'minimum'),
+    max: numericConstraint(constraints, 'maximum'),
+    step: step ?? (type === 'integer' ? 1 : undefined),
+  });
+  const roomLines = fieldProjection === undefined ? '' : describeRoom(room, fieldProjection).join('\n');
+  /* One text, so the memoised number row re-renders only when what it says changes. */
+  const roomDetails = useMemo(() => (roomLines === '' ? undefined : roomLines.split('\n')), [roomLines]);
   /* A boolean or string row stands on its own edits while the rendered value, which the form's deferred
    * projection shows late, still echoes them: it shows and builds on its last sent value. */
   const scalar: boolean | string | number =
@@ -213,11 +225,9 @@ export function ParametersWidget(
       if (instancePointer === undefined || fieldProjection === undefined) {
         throw new Error(`Numeric parameter '${name}' has no rendered instance path.`);
       }
-      const constraints = fieldProjection.schema === undefined ? schema : fieldProjection.constraints;
       const effectiveDefault = numericConstraint(constraints, 'default') ?? defaultNumericValue;
       const min = numericConstraint(constraints, 'minimum');
       const max = numericConstraint(constraints, 'maximum');
-      const step = numericConstraint(constraints, 'multipleOf');
 
       if (!Number.isFinite(numericValue)) {
         // An unset field still shows its unit and takes what is typed in that unit.
@@ -255,7 +265,7 @@ export function ParametersWidget(
                     constraints: {
                       ...(min === undefined ? {} : { minimum: min }),
                       ...(max === undefined ? {} : { maximum: max }),
-                      ...(step === undefined ? {} : { multipleOf: step }),
+                      ...(multipleOf === undefined ? {} : { multipleOf }),
                     },
                   },
                   native,
@@ -279,9 +289,10 @@ export function ParametersWidget(
           fieldProjection={fieldProjection}
           sourceUnit={parameterGroup?.sourceUnits?.[instancePointer]}
           edit={formContext.parameterEdit}
-          min={min}
-          max={max}
+          min={room.min}
+          max={room.max}
           step={step}
+          details={roomDetails}
           id={id}
           disabled={disabled}
           readOnly={readonly}

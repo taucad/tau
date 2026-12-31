@@ -716,6 +716,32 @@ describe('Parameters on a phone: info glyphs and page keys', () => {
     expect(screen.queryByText('Radial gap.')).toBeNull();
   });
 
+  it('should count the heading a model gives a parameter among its names', () => {
+    render(
+      <PhoneDrawer
+        schema={{
+          type: 'object',
+          properties: {
+            thickness: { type: 'number', default: 3, description: 'Blade thickness.' },
+            width: { type: 'number', default: 20, description: 'Blade width at the tip.' },
+          },
+        }}
+        defaults={{ thickness: 3, width: 20 }}
+        manifest={
+          {
+            ...emptyManifest,
+            authoring: { fields: { '/thickness': { group: 'Blade' }, '/width': { group: 'Blade' } } },
+          } as unknown as ParameterManifest
+        }
+      />,
+    );
+    expect(field(section(document.body, 'Blade'), 'Thickness')).toBeInTheDocument();
+    expect(screen.queryByText('Blade thickness.')).toBeNull();
+    expect(screen.getByText('Blade width at the tip.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'About Width' }));
+    expect(pushedPage('Width')).toBeInTheDocument();
+  });
+
   it('should render a page of plain fields and groups without a missing-key warning', () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     try {

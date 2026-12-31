@@ -8,14 +8,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import {
-  ForbiddenException,
-  Injectable,
-  Module,
-  NotFoundException,
-  UnauthorizedException,
-  VersioningType,
-} from '@nestjs/common';
+import { Injectable, Module, UnauthorizedException, VersioningType } from '@nestjs/common';
 import type { CanActivate, ExecutionContext, MiddlewareConsumer, NestModule, OnModuleInit } from '@nestjs/common';
 import { APP_FILTER, APP_PIPE, HttpAdapterHost } from '@nestjs/core';
 import { ConfigModule } from '@nestjs/config';
@@ -27,6 +20,7 @@ import { AuthGuard } from '@taucad/api-auth';
 import { getEnvironment } from '@taucad/api-core';
 import { corsBaseConfiguration } from '@taucad/api-core/constants/cors';
 import { DatabaseService } from '@taucad/api-database';
+import { stubbedTogether } from '@taucad/api-database/testing/together';
 import { project, projectDeletion } from '@taucad/api-database/schema';
 import { PublicationRateLimiterService, RedisService } from '@taucad/api-redis';
 import { HttpExceptionFilter } from '#filters/http-exception.filter.js';
@@ -87,8 +81,6 @@ const callers = {
   reader: { id: `user-reader-${suffix}`, token: 'reader-token', role: 'read' as ProjectRole | undefined },
   stranger: { id: `user-stranger-${suffix}`, token: 'stranger-token', role: undefined },
 };
-
-const roleRank: Record<ProjectRole, number> = { read: 0, write: 1, owner: 2 };
 
 let configuredApiUrl = '';
 
@@ -287,43 +279,34 @@ describe('Tau Hosted Remote (git server) over the repository store', () => {
         },
       }),
     });
-    const databaseStub = {
-      database: {
-        select: selectBuilder,
-        insert,
-        transaction: async (run: (transaction: unknown) => Promise<unknown>): Promise<unknown> =>
-          run({
-            select: selectBuilder,
-            insert,
-            execute: async (): Promise<void> => undefined,
-            update: () => ({
-              set: () => ({
-                where: () => ({
-                  returning: async (): Promise<unknown[]> =>
-                    [...lfsRows].filter(([, row]) => row.finalized).map(([oid]) => ({ oid })),
-                }),
+    const databaseHandle = {
+      select: selectBuilder,
+      insert,
+      transaction: async (run: (transaction: unknown) => Promise<unknown>): Promise<unknown> =>
+        run({
+          select: selectBuilder,
+          insert,
+          execute: async (): Promise<void> => undefined,
+          update: () => ({
+            set: () => ({
+              where: () => ({
+                returning: async (): Promise<unknown[]> =>
+                  [...lfsRows].filter(([, row]) => row.finalized).map(([oid]) => ({ oid })),
               }),
             }),
           }),
-      },
+        }),
     };
+    const databaseStub = { database: databaseHandle, together: stubbedTogether(databaseHandle) };
 
     const projectAccessStub = {
-      authorize: async (project: string, userId: string, need: ProjectRole) => {
+      readAccess: async (_database: unknown, project: string, userId: string) => {
         const caller = Object.values(callers).find((candidate) => candidate.id === userId);
-        if (caller?.role === undefined) {
-          throw new NotFoundException({ code: 'PROJECT_NOT_FOUND', message: 'Project not found' });
-        }
-        if (roleRank[caller.role] < roleRank[need]) {
-          throw new ForbiddenException({
-            code: 'PROJECT_ROLE_INSUFFICIENT',
-            message: `This project needs ${need} access.`,
-          });
-        }
         /* Every collaborator's bytes land in the *owner's* tenant prefix (D27),
            which is why one locator answers for all four callers. */
-        return { projectId: project, ownerId, role: caller.role };
+        return caller?.role === undefined ? undefined : { projectId: project, ownerId, role: caller.role };
       },
+      decide: ProjectAccessService.prototype.decide,
       invalidate: () => undefined,
       /* Q2: ids, names and roles only. The guard's users carry an address; the directory never does. */
       directory: async (_project: string, alsoNamed: readonly string[] = []) => {
@@ -388,7 +371,7 @@ describe('Tau Hosted Remote (git server) over the repository store', () => {
         {
           provide: commercialEntitlementsKey,
           useValue: {
-            getEntitlements: async () => {
+            getProjectOwnerEntitlements: async () => {
               queries.entitlements += 1;
               return { tier: state.tier, canSyncFiles: state.tier !== 'free' };
             },

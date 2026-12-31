@@ -77,6 +77,18 @@ describe('GithubConnectionCompleteRoute', () => {
     expect(screen.queryByText('Returned to Tau')).not.toBeInTheDocument();
   });
 
+  it('should hand a setup that Rev0 started back to Rev0', async () => {
+    const assign = vi.fn();
+    vi.stubGlobal('location', { href: 'https://tau.new/github/complete', assign });
+    globalThis.sessionStorage.setItem('tau:github-setup-return', '/w/home/part');
+
+    renderAt('/github/complete?installation_id=42&setup_action=install&state=rev0');
+
+    expect(await screen.findByText('Return to Rev0 to continue.')).toBeInTheDocument();
+    expect(assign).toHaveBeenCalledExactlyOnceWith('com.taucad.revzero:/github');
+    expect(globalThis.sessionStorage.getItem('tau:github-setup-return')).toBe('/w/home/part');
+  });
+
   it('should start a fresh attempt that returns where the expired one would have (R24)', async () => {
     const assign = vi.fn();
     vi.stubGlobal('location', { href: 'https://tau.new/github/complete', assign });

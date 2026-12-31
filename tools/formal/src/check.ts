@@ -12,8 +12,9 @@ import type { Shard } from '#shard.js';
 import { dealRuns, readRunSeconds } from '#shard.js';
 import type { JavaResult } from '#tlc.js';
 import { compressTrace, runApalacheCase, runJava, runTlcCase, sanyCommand } from '#tlc.js';
-import type { FormalContext, LocatedTools } from '#toolchain.js';
-import { cacheDirectory, locateTools, missingTools } from '#toolchain.js';
+import { runTlxCase } from '#tlx.js';
+import type { Checker, FormalContext, LocatedTools, ToolName } from '#toolchain.js';
+import { cacheDirectory, locateTools, missingTools, selectedChecker } from '#toolchain.js';
 
 export type RunRecord = {
   readonly name: string;
@@ -21,17 +22,31 @@ export type RunRecord = {
   readonly actual: string;
   readonly seconds: number;
   readonly ok: boolean;
+  /** What gave the verdict of a configuration; other runs have none. */
+  readonly checker?: Checker;
+  /** What tlx reported, when that was not the recorded verdict and TLC judged instead. */
+  readonly note?: string;
 };
 
 export type CheckReport = { readonly records: readonly RunRecord[]; readonly failures: readonly string[] };
 
 type JavaTools = Required<Pick<LocatedTools, 'java' | 'tlc'>>;
 
+type JobResult = {
+  readonly outcome: Outcome;
+  readonly result: JavaResult;
+  readonly checker?: Checker;
+  readonly note?: string;
+};
+
 type Job = {
   readonly name: string;
   readonly expectation?: Expectation;
-  readonly run: () => Promise<{ readonly outcome: Outcome; readonly result: JavaResult }>;
+  readonly run: () => Promise<JobResult>;
 };
+
+/** Whether a run that selected tlx gives it this configuration; the others go to TLC at once. */
+const isForTlx = (expectation: Expectation): boolean => expectation.checker !== 'tlc';
 
 const watchdogSeconds = (tier: Tier): number => (tier === 'pr' ? 300 : 900);
 
@@ -48,7 +63,7 @@ const planDirectory = (
   }: {
     readonly location: ExpectedLocation;
     readonly tier: Tier;
-    readonly tools: JavaTools & Pick<LocatedTools, 'apalache'>;
+    readonly tools: JavaTools & Pick<LocatedTools, 'apalache' | 'tlx'>;
     readonly projectRoot: string;
   },
 ): { readonly jobs: readonly Job[]; readonly problems: readonly string[] } => {
@@ -119,11 +134,36 @@ const planDirectory = (
           }))
       : [];
 
+  const { tlx } = tools;
   const configJobs = Object.entries(configs)
     .filter(([, expectation]) => expectation.tier === tier)
-    .map(([config, expectation]) =>
-      tlcJob(`${relative}/${config}`, expectation, { config, module: moduleOfConfig(config) }),
-    );
+    .map(([config, expectation]): Job => {
+      const module = moduleOfConfig(config);
+      const tlc = tlcJob(`${relative}/${config}`, expectation, { config, module });
+      const judged: Job = { ...tlc, run: async () => ({ ...(await tlc.run()), checker: 'tlc' }) };
+      if (!tlx) {
+        return judged;
+      }
+      return {
+        ...judged,
+        run: async () => {
+          if (!isForTlx(expectation)) {
+            return judged.run();
+          }
+          const repeated = await runTlxCase(context, { tlx, directory, module, config, env, timeoutSeconds });
+          if (compareOutcome(expectation, repeated.outcome) === undefined) {
+            return { ...repeated, checker: 'tlx' };
+          }
+          // Whatever tlx could not repeat, an error or another verdict, TLC judges: tlx never fails a run alone.
+          const { result, ...verdict } = await judged.run();
+          return {
+            ...verdict,
+            result: { ...result, seconds: result.seconds + repeated.result.seconds },
+            note: `tlx: ${describeOutcome(repeated.outcome)}`,
+          };
+        },
+      };
+    });
 
   const logJobs = Object.entries(file.logs ?? {}).flatMap(([spec, logs]) =>
     Object.entries(logs)
@@ -196,7 +236,7 @@ const runJobs = async (
       if (job === undefined) {
         throw new Error(`no job ${String(index)}`);
       }
-      const { outcome, result } = await job.run();
+      const { outcome, result, checker, note } = await job.run();
       const mismatch = job.expectation
         ? compareOutcome(job.expectation, outcome)
         : typeof outcome === 'object' && 'error' in outcome
@@ -208,8 +248,15 @@ const runJobs = async (
         actual: describeOutcome(outcome),
         seconds: Math.round(result.seconds * 100) / 100,
         ok: mismatch === undefined,
+        ...(checker ? { checker } : {}),
+        ...(note ? { note } : {}),
       };
-      log(`${record.ok ? 'ok  ' : 'FAIL'} ${job.name}: ${record.actual} (${record.seconds}s)`);
+      log(
+        `${record.ok ? 'ok  ' : 'FAIL'} ${job.name}: ${record.actual} (${record.seconds}s${checker ? `, ${checker}` : ''})`,
+      );
+      if (note) {
+        log(`     judged by tlc, because ${note}`);
+      }
       if (mismatch) {
         log(`     ${mismatch}`);
         for (const line of compressTrace(result.output).slice(0, 40)) {
@@ -332,6 +379,16 @@ const checkLeanProject = (
   return report.failures.length === 0 ? 0 : 1;
 };
 
+/** The tools a TLA+ tier runs: Apalache and tlx only when it has a command or a configuration for them. */
+const neededTools = (context: FormalContext, locations: readonly ExpectedLocation[], tier: Tier): ToolName[] => {
+  const inTier = (entry: Expectation): boolean => entry.tier === tier;
+  const needsApalache = locations.some(({ file }) => (file.apalache ?? []).some((entry) => inTier(entry)));
+  const needsTlx =
+    selectedChecker(context) === 'tlx' &&
+    locations.some(({ file }) => Object.values(file.configs ?? {}).some((entry) => inTier(entry) && isForTlx(entry)));
+  return ['java', 'tlc', ...(needsTlx ? (['tlx'] as const) : []), ...(needsApalache ? (['apalache'] as const) : [])];
+};
+
 /** `formal check --tier pr|nightly|lean <projectRoot>`: SANY, every config and log case of the tier, against `expected.json`. */
 export const checkProject = async (context: FormalContext, options: CheckOptions): Promise<number> => {
   const log = options.log ?? ((line: string) => process.stdout.write(`${line}\n`));
@@ -360,16 +417,17 @@ export const checkProject = async (context: FormalContext, options: CheckOptions
     return 1;
   }
   const tools = options.tools ?? locateTools(context);
-  const needsApalache = locations.some(({ file }) => (file.apalache ?? []).some((entry) => entry.tier === tier));
-  const skipped = missingTools(
-    context,
-    { tools, needed: needsApalache ? ['java', 'tlc', 'apalache'] : ['java', 'tlc'], target },
-    log,
-  );
+  const needed = neededTools(context, locations, tier);
+  const skipped = missingTools(context, { tools, needed, target }, log);
   if (skipped !== undefined || !tools.java || !tools.tlc) {
     return skipped ?? 1;
   }
-  const javaTools = { java: tools.java, tlc: tools.tlc, ...(tools.apalache ? { apalache: tools.apalache } : {}) };
+  const javaTools = {
+    java: tools.java,
+    tlc: tools.tlc,
+    ...(needed.includes('tlx') && tools.tlx ? { tlx: tools.tlx } : {}),
+    ...(tools.apalache ? { apalache: tools.apalache } : {}),
+  };
   const plans = locations.map((location) =>
     planDirectory(context, { location, tier, tools: javaTools, projectRoot: options.projectRoot }),
   );

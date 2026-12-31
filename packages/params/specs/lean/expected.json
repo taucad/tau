@@ -1,0 +1,7 @@
+{
+  "lean": {
+    "modules": ["Params", "Exponents"],
+    "axioms": ["propext", "Quot.sound", "Classical.choice"],
+    "oracle": "ParamsOracle.lean"
+  }
+}

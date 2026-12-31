@@ -76,6 +76,12 @@ Thumbnails are independent of class: every row with a main file whose kernel is 
 
    The pattern is a JavaScript regex matched against `Tau example model health > <kernel>.<example>`, so never anchor it with `^`: the run then selects no test and fails its count. Run the unfiltered target once before landing a batch. Native `picogk` rows need `tau prepare picogk` first.
 
+   For `replicad`, also examine the sliders: this builds the model with every length twice as long and tries the ones it never reads. A bare number that is a length, or a slider that does nothing, is written to `packages/plugins/replicad/src/tracer/example-parameters.json`. Mend the model (units with `@taucad/params`) rather than keep a finding. The `replicad` tests examine an example whose source changed and fail on a finding that is not in the file:
+
+   ```bash
+   cd packages/plugins/replicad && EXAMPLE_PARAMETERS_UPDATE=1 EXAMPLE_PARAMETERS_ONLY=<example> pnpm exec vitest run src/tracer/example-parameters.conformance.test.ts
+   ```
+
 7. **Gate the suite** (when the row has one): add an `it()` to `apps/runtime-e2e/src/geospec-suites.test.ts` (snippet in the checklist).
 8. **Curate** only if selected: add the locator to `communityLocators` at its display position.
 9. **Verify** with the checklist's final block, then commit by path.

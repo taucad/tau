@@ -30,6 +30,7 @@ import { BillingAttemptController } from '#billing-attempt.controller.js';
 import { HostsModule } from '@taucad/api-hosts';
 import { BillingEstimatesService } from '#billing-estimates.service.js';
 import { BillableModelInvocationService } from '#billable-model-invocation.service.js';
+import { VoiceMinutesService } from '#voice-minutes.service.js';
 import { billableModelQualificationResolverKey } from '#billable-model-invocation.types.js';
 import {
   CodeOwnedBillableModelQualificationResolver,
@@ -315,6 +316,7 @@ const providerUpstreamFetch =
     BillingUsageService,
     BillingEstimatesService,
     BillableModelInvocationService,
+    VoiceMinutesService,
     {
       provide: billableModelQualificationResolverKey,
       inject: [ConfigService],
@@ -348,6 +350,7 @@ const providerUpstreamFetch =
     BillingPolicyService,
     BillableModelInvocationService,
     BillingSupplierReconciliationService,
+    VoiceMinutesService,
   ],
 })
 export class BillingModule {}

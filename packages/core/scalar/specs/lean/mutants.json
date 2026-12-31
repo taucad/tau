@@ -1,0 +1,58 @@
+[
+  {
+    "id": "min-takes-the-other-side",
+    "drift": "at a tie `min` follows the operand that is left behind",
+    "file": "src/rates.ts",
+    "find": "return Math.min(a.rate, b.rate);",
+    "replace": "return Math.max(a.rate, b.rate);",
+    "test": "src/rates.differential.test.ts"
+  },
+  {
+    "id": "jump-reads-as-zero",
+    "drift": "a `floor` that drops at once has the rate 0 instead of none",
+    "file": "src/rates.ts",
+    "find": "&& a.rate !== 0 ? 0 : Number.NaN;",
+    "replace": "&& a.rate !== 0 ? 0 : 0;",
+    "test": "src/rates.differential.test.ts"
+  },
+  {
+    "id": "sel-skips-the-join",
+    "drift": "`sel` changes over to a branch with another value and calls it a rate",
+    "file": "src/rates.ts",
+    "find": "return isJoined || isFirst === a.value > 0 ?",
+    "replace": "return a.rate !== 0 ?",
+    "test": "src/rates.differential.test.ts"
+  },
+  {
+    "id": "mod-forgets-the-divisor",
+    "drift": "the remainder ignores that its divisor moves",
+    "file": "src/rates.ts",
+    "find": "[1, -Math.trunc(turns), 0]",
+    "replace": "[1, 0, 0]",
+    "test": "src/rates.differential.test.ts"
+  },
+  {
+    "id": "div-loses-a-factor",
+    "drift": "the slope by the divisor misses one division",
+    "file": "src/rates.ts",
+    "find": "-a / b / b",
+    "replace": "-a / b",
+    "test": "src/rates.differential.test.ts"
+  },
+  {
+    "id": "backward-hides-a-corner",
+    "drift": "the backward sweep passes a corner on as a slope of 0",
+    "file": "src/rates.ts",
+    "find": "slopes ? weight * slopes[position]! : Number.NaN",
+    "replace": "slopes ? weight * slopes[position]! : 0",
+    "test": "src/rates.differential.test.ts"
+  },
+  {
+    "id": "reach-keeps-the-failure",
+    "drift": "the search returns the value that failed",
+    "file": "src/rates.ts",
+    "find": "return { held, failed };",
+    "replace": "return { held: failed, failed: held };",
+    "test": "src/rates.differential.test.ts"
+  }
+]

@@ -16,6 +16,7 @@ import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { Test } from '@nestjs/testing';
 import { AuthGuard } from '@taucad/api-auth';
 import type { DatabaseService } from '@taucad/api-database';
+import { stubbedTogether } from '@taucad/api-database/testing/together';
 import { project, projectDeletion } from '@taucad/api-database/schema';
 import { HttpExceptionFilter } from '#filters/http-exception.filter.js';
 import { ShutdownService } from '@taucad/api-lifecycle/shutdown';
@@ -112,13 +113,12 @@ const databaseStub = (): DatabaseService => {
     }),
   });
   /* oxlint-enable typescript/promise-function-async -- end of the builder stub */
-  return {
-    database: {
-      select,
-      transaction: async (run: (transaction: unknown) => Promise<unknown>): Promise<unknown> =>
-        run({ execute: async (): Promise<void> => undefined, select }),
-    },
-  } as unknown as DatabaseService;
+  const database = {
+    select,
+    transaction: async (run: (transaction: unknown) => Promise<unknown>): Promise<unknown> =>
+      run({ execute: async (): Promise<void> => undefined, select }),
+  };
+  return { database, together: stubbedTogether(database) } as unknown as DatabaseService;
 };
 
 const quietMetrics = (): MetricsService =>
@@ -394,7 +394,7 @@ describe('the owner cap over HTTP (DA6)', () => {
   it('answers 429 with a Retry-After of one to three seconds and a sentence stock git prints', async () => {
     const cap = new MemoryOwnerInFlightCap();
     const service = createService(seeded, new OwnerInFlightGate({ cap }));
-    vi.spyOn(service, 'authorize').mockResolvedValue(access);
+    vi.spyOn(service, 'authorizeRequest').mockResolvedValue(access);
     /* The owner already has ten requests in flight, on this Machine or any other. */
     const slots = await Promise.all(
       Array.from({ length: ownerInFlightRequestCap }, async () => cap.acquire(ownerId, 'request')),

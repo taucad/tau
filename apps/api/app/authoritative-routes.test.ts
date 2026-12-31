@@ -39,9 +39,16 @@ const cachedReadAllowlist: Readonly<Record<string, string>> = {
   'app/api/git/git.controller.ts#GET :repo/info/refs':
     'Smart-HTTP ref advertisement; LFS links are signed only behind the POST batch',
   'app/api/git/pushes.controller.ts#GET :projectId/git/pushes': 'Push history read; no signed link',
+  'app/api/git/versions.controller.ts#GET :projectId/git/versions': 'One name; no signed link',
+  'app/api/git/versions.controller.ts#GET :projectId/git/versions/:name': 'One version read; no signed link',
+  'app/api/git/artifacts.controller.ts#GET ': "The project's artifacts, and what one link shows; no signed link",
+  'app/api/git/artifacts.controller.ts#GET :artifactId': 'One artifact read; no signed link',
+  'app/api/git/artifacts.controller.ts#GET :artifactId/files': "One file's bytes; no signed link",
   'app/api/git/usage.controller.ts#GET :projectId/usage': 'Storage usage read; no signed link',
   'app/api/github/github-gist.controller.ts#GET capability':
     'Reports whether gist sharing is available; the token stays server-side',
+  'app/api/github/github-versions.controller.ts#GET version':
+    'One version read through a server-held token; no signed link',
   'app/api/github/github.controller.ts#GET configuration': 'GitHub App configuration read',
   'app/api/github/github.controller.ts#GET connections': 'Connection list read; tokens stay server-side',
   'app/api/github/github.controller.ts#GET connections/:id/repositories/:repositoryId/access':
@@ -56,6 +63,8 @@ const cachedReadAllowlist: Readonly<Record<string, string>> = {
     'Job list read; presigned URLs are only on POST routes and the marked artifact GET',
   'app/api/jobs/jobs.controller.ts#GET :jobId': 'Job state read; no presigned URL',
   'app/api/privacy/privacy.controller.ts#GET ': 'Privacy preferences, read from the database by user id',
+  'app/api/signing-devices/signing-devices.controller.ts#GET ':
+    "Public keys of the account's devices, read from the database by user id; mints nothing",
   'app/api/voice/voice.controller.ts#GET conversation': 'Spoken conversation allowance read; no credential',
   'app/api/voice/voice.controller.ts#GET status': 'Voice availability read',
   '../libs/api-agent-observability/src/telemetry-purposes/telemetry-purpose.controller.ts#GET ':

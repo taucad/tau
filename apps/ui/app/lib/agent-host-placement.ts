@@ -908,6 +908,10 @@ export const hostDirectoryOutage = (): string | undefined => directoryOutage;
 
 let discoveryIncomplete = false;
 
+/** How many listings have started, and the newest that published its agents: an older one that ends later does not. */
+let startedListings = 0;
+let publishedListing = 0;
+
 /**
  * Whether the last listing lost a source and is missing rows it should carry.
  *
@@ -945,6 +949,8 @@ export const listAgentHostPlacements = async (
 ): Promise<readonly AgentHostPlacementTarget[]> => {
   directoryOutage = undefined;
   discoveryIncomplete = false;
+  startedListings += 1;
+  const listing = startedListings;
   const bridge = (options.bridge ?? desktopBridge)();
   restoreLoopbackAdmissions();
   const [origin, paired, desktopAgents, loopbackTargets] = await Promise.all([
@@ -1031,6 +1037,10 @@ export const listAgentHostPlacements = async (
     },
   );
   const targets = [...desktopTarget, ...originTarget, ...pairedTargets, ...loopbackTargets];
+  if (listing < publishedListing) {
+    return targets;
+  }
+  publishedListing = listing;
   discoveredAgents.clear();
   cloudHostIds.clear();
   for (const target of targets) {

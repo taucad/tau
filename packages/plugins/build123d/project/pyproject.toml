@@ -6,7 +6,7 @@ version = "0.1.0"
 requires-python = "==3.13.*"
 dependencies = [
   "build123d==0.13.0",
-  "cadquery-ocp-novtk==8.0.1.0.0",
+  "cadquery-ocp-novtk==8.0.1.2.0",
 ]
 
 # The platforms and versions of Tau's build123d runtime, so uv.lock and pylock.toml lock the same wheels' versions.
@@ -23,8 +23,8 @@ constraint-dependencies = [
   "asttokens==3.0.2",
   "bd-materials==0.2.4",
   "build123d==0.13.0",
-  "cadquery-ocp-novtk==8.0.1.0.0",
-  "cadquery-ocp-proxy==8.0.1.0.0",
+  "cadquery-ocp-novtk==8.0.1.2.0",
+  "cadquery-ocp-proxy==8.0.1.2.0",
   "certifi==2026.7.22",
   "charset-normalizer==3.5.1",
   "cloudpickle==3.1.2",

@@ -33,8 +33,8 @@ export const conversationCommandSchema = z.discriminatedUnion('type', [
 export type ConversationCommand = z.infer<typeof conversationCommandSchema>;
 export type ConversationStart = Extract<ConversationCommand, { type: 'start' }>;
 
-/** Why a conversation is over. */
-export type ConversationEnd = 'finished' | 'limit' | 'quiet' | 'expired' | 'refused' | 'failed';
+/** Why a conversation is over. `limit` is the day's talking time, `credit` the account's Tau credit. */
+export type ConversationEnd = 'finished' | 'limit' | 'credit' | 'quiet' | 'expired' | 'refused' | 'failed';
 
 /** What a client reads in a text frame. Speech arrives in binary frames, in order. */
 export type ConversationEvent =

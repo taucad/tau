@@ -8,7 +8,7 @@
 
 Native Build123d kernel for trusted Tau desktop and Node hosts.
 
-The pinned engine is Build123D 0.13.0 on CPython 3.13 and OCP 8.0.1.0.0.
+The pinned engine is Build123D 0.13.0 on CPython 3.13 and OCP 8.0.1.2.0.
 
 ## Why @taucad/build123d?
 
@@ -98,6 +98,8 @@ that OCP links, it refuses with `missing-system-library` naming the library.
 ## Model contract
 
 A `.py` entry defines a top-level `@dataclass(frozen=True) class Params` and synchronous `main(params)`. Supported parameter types are `bool`, `int`, `float`, `str`, and scalar `Literal`. Return a native Shape/Compound, a list or tuple of shapes, or `None`/an empty sequence for an empty scene. Labels are presentation; repeated instances need distinct native shape objects. Native trees use structural occurrence paths; optional explicit occurrence IDs refer to actual returned shapes.
+
+A field can also say what its number is. `width: float = mm(120, (60, 200), step=1)` from `taucad.params`, which every worker has, is a plain `120` in the model, and Tau reads the unit and range. `one_of`, `# [Group]` comments and a `facts(p, made)` function with worked-out values and rules work as in [`@taucad/params`](https://github.com/taucad/tau/tree/main/packages/params#readme). Use either this or `__tau__["parameters"]` in one model, not both.
 
 Author reusable articulated models with native `Compound`, joints, factories and ordinary Python domain classes. Native `connect_to` performs placement; safe descendant properties return actual joints without inserting them into another `.joints` dictionary. Mount a reusable compound with an explicit native `relative_to` transform and finish placements before final parent aggregation. Group passive geometry beneath a connected native rigid compound. Fresh instances keep geometry and local metadata independent.
 

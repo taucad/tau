@@ -58,7 +58,7 @@ The surface opens with one context row. From the start edge it holds the model's
 
 ### 3. Draw a range only when the manifest admits one
 
-A numeric field draws its fill only when the manifest admits both a minimum and a maximum. The fill then runs from the minimum to the value, and a tick marks the default when the default lies inside the range. A field with one bound or none is still a scrub field; it draws no fill and no tick.
+A numeric field draws its fill only when the manifest admits both a minimum and a maximum. The fill then runs from the minimum to the value, and a tick marks the default when the default lies inside the range. A field with one bound or none is still a scrub field; it draws no fill and no tick. A rule the model states may end the range sooner at the present settings; the unit chip then names the rule (`describeRoom`).
 
 **Why**: A fill is a claim about where the value sits between two limits. Without both limits the position is invented, and people read an invented 50% as "half way".
 

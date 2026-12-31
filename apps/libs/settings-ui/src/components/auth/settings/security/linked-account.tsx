@@ -1,8 +1,7 @@
 'use client';
 
-import { getProviderName } from '@better-auth-ui/core';
-import { providerIcons, useAccountInfo, useAuth, useLinkSocial, useUnlinkAccount } from '@better-auth-ui/react';
-import type { Account, SocialProvider } from 'better-auth';
+import { useAccountInfo, useAuth, useLinkSocial, useUnlinkAccount } from '@better-auth-ui/react';
+import type { Account } from 'better-auth';
 import { Link2, Link2Off, Plug } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -20,11 +19,13 @@ import { Button } from '@taucad/ui/components/button';
 import { Skeleton } from '@taucad/ui/components/skeleton';
 import { Spinner } from '@taucad/ui-kit/components/spinner';
 import { cn } from '@taucad/ui/utils/cn';
+import { isOidcProvider, socialProviderDisplay } from '#components/auth/social-providers.js';
 import { SettingsRow } from '#components/settings/settings-item.js';
 
 export type LinkedAccountProps = {
   account?: Account;
-  provider: SocialProvider;
+  /** The Better Auth provider id. */
+  provider: string;
 };
 
 /**
@@ -37,7 +38,7 @@ export type LinkedAccountProps = {
  * @param accountLabel - The linked account's email or name, once known.
  * @returns The confirmation's description.
  */
-const getUnlinkConsequence = (providerName: string, provider: SocialProvider, accountLabel?: string): string => {
+const getUnlinkConsequence = (providerName: string, provider: string, accountLabel?: string): string => {
   const signIn = `You will no longer be able to sign in to Tau with ${providerName}${accountLabel ? ` (${accountLabel})` : ''}.`;
   return provider === 'github'
     ? `${signIn} This also disconnects Gist sharing in Tau. Existing Gists and repository connections remain. Your authorization on GitHub is not revoked.`
@@ -56,7 +57,7 @@ export function LinkedAccount({ account, provider }: LinkedAccountProps): React.
 
   const { data: accountInfo, isPending: isLoadingInfo } = useAccountInfo(authClient, {
     query: { accountId: account?.id ?? '' },
-    enabled: Boolean(account),
+    enabled: Boolean(account) && !isOidcProvider(provider),
   });
 
   const { mutate: linkSocial, isPending: isLinking } = useLinkSocial(authClient);
@@ -68,10 +69,13 @@ export function LinkedAccount({ account, provider }: LinkedAccountProps): React.
     },
   });
 
-  const ProviderIcon = providerIcons[provider];
-  const providerName = getProviderName(provider);
+  const { name: providerName, Icon: ProviderIcon } = socialProviderDisplay(provider);
 
-  const displayName = accountInfo ? (accountInfo.user.email ?? accountInfo.user.name) : account?.accountId;
+  const displayName = accountInfo
+    ? (accountInfo.user.email ?? accountInfo.user.name)
+    : isOidcProvider(provider)
+      ? 'Linked'
+      : account?.accountId;
   const unlinkLabel = localization.settings.unlinkProvider.replace('{{provider}}', providerName);
 
   const icon = ProviderIcon ? (
@@ -89,7 +93,7 @@ export function LinkedAccount({ account, provider }: LinkedAccountProps): React.
         </>
       }
       description={
-        account && isLoadingInfo ? (
+        account && isLoadingInfo && !isOidcProvider(provider) ? (
           <Skeleton className='my-0.5 h-3 w-24' />
         ) : (
           <span className='block truncate'>{account ? displayName : 'Not linked'}</span>

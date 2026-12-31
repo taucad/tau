@@ -357,6 +357,12 @@ const fetchPacks = async (args: {
   const settled = await Promise.allSettled(
     manifest.packs.map(async (pack) => {
       const name = packFileName(pack.key);
+      if (pack.carried !== undefined) {
+        /* The manifest holds the pack itself, and its files may not be stored yet, or ever. */
+        await writeFile(path.join(packDirectory, name), Buffer.from(pack.carried, 'base64'));
+        await runGit(directory, ['index-pack', path.join('objects/pack', name)]);
+        return;
+      }
       if (!pack.indexStored) {
         if (await place(pack.key, name, pack.bytes)) {
           cachedBytes += pack.bytes;

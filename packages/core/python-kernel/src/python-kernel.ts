@@ -3,15 +3,17 @@ import { isAbsolute } from 'node:path';
 import { z } from 'zod';
 
 /**
- * The `tau_kernel` modules every Python kernel's closure carries beside its own worker, relative to the worker
+ * The `tau_kernel` modules, and the `taucad.params` a model imports, that every Python kernel's closure carries beside its own worker, relative to the worker
  * directory. A kernel package pins its generated copy of each as a raw dependency file of its `tau-plugin.json`.
  * @public
  */
 export const pythonKernelModules = [
   'tau_kernel/analyzer.py',
+  'tau_kernel/authoring.py',
   'tau_kernel/glb.py',
   'tau_kernel/model.py',
   'tau_kernel/protocol.py',
+  'taucad/params.py',
 ] as const;
 
 /**

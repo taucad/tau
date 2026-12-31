@@ -226,6 +226,8 @@ fn drapes(example: &Example, report: &mut Report) -> Outcome {
         side < table - 0.001 && under > 0.002 && under < 0.021
     });
     report.near("points of the cloth that are in the table top", inside.len() as f64, 0.0, 0.0);
+    run.moves(&[], &["Table"], report)?;
+    run.tug("Cloth", [-1.0, -1.0, 0.0], 0.2, report)?;
     Ok(())
 }
 

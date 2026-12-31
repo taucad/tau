@@ -202,11 +202,16 @@ fn write_test(out: &mut Writer, top: &Path, file: &ChecksFile, test: &WrittenTes
     if let Some(was) = was {
         out.put(&prim, is::WAS, "token", token(was))?;
     }
-    let Some(SaidResult { read, words, numbers, when, took_milliseconds }) = result else { return Ok(()) };
+    let Some(SaidResult { read, words, numbers, when, took_milliseconds, found, assumed }) = result else { return Ok(()) };
     out.put(&prim, is::READ, "string", string(&hex(read)))?;
     out.put(&prim, is::WORDS, "string", string(words))?;
     out.put(&prim, is::WHEN, "int64", Value::Int64(i64::try_from(*when).map_err(ChecksFault::one)?))?;
     out.put(&prim, is::TOOK, "int64", Value::Int64(i64::from(*took_milliseconds)))?;
+    for (name, sentences) in [(is::FOUND, found), (is::ASSUMED, assumed)] {
+        if !sentences.is_empty() {
+            out.put(&prim, name, "string[]", Value::StringVec(sentences.clone()))?;
+        }
+    }
     for (index, number) in (1..).zip(numbers) {
         let TestNumber { name, value, unit, least, most, limit } = number;
         let prim = out.prim(&prim, &format!("{}{index}", is::NUMBER))?;
@@ -300,5 +305,7 @@ fn read_result(from: &Reader<'_>, prim: &Path) -> Result<Option<SaidResult>, Che
         numbers,
         when: u64::try_from(whole(is::WHEN)?).map_err(ChecksFault::one)?,
         took_milliseconds: u32::try_from(whole(is::TOOK)?).map_err(ChecksFault::one)?,
+        found: from.texts(prim, is::FOUND)?,
+        assumed: from.texts(prim, is::ASSUMED)?,
     }))
 }

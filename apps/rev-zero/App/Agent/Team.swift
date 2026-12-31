@@ -874,12 +874,7 @@ final class Team {
     }
 
     private func take(_ reply: Reply, for member: TeamMember, _ seat: UInt8, _ ticket: UInt32) {
-        let ending: Ending = switch reply.stopReason {
-        case "tool_use": .tools
-        case "max_tokens": .cutOff
-        case "refusal": .refused
-        default: .done
-        }
+        let ending = answerEnding(reason: reply.stopReason)
         member.messages.append(reply.message)
         if !reply.text.isEmpty { member.said = reply.text }
         member.lastWords.hear(reply)
@@ -907,32 +902,26 @@ final class Team {
 
     /// Why no answer came, in the core's terms. What stands in everybody's way pauses all of them.
     private func fail(_ error: any Error, for member: TeamMember, _ seat: UInt8, _ ticket: UInt32) {
-        func failed(_ failure: Failure) {
+        let fault = error.answerFault
+        // Another model takes over only while this one has said nothing.
+        let hasAnswered = member.messages.contains { $0["role"]?.string == "assistant" && $0["content"]?.array?.contains { $0["type"]?.string != "text" } == true }
+        if modelFailed(fault: fault) {
+            app.models.rest(member.pick.model)
+            if app.models.choice(app.content.pack, in: app.about(project)) != member.pick.model, !hasAnswered { member.pick = pick(for: member) }
+        }
+        switch faultMeets(fault: fault, isAway: app.away.isAway, hasAnswered: hasAnswered) {
+        case .one(let failure):
             member.failure = error
             step(.failed(agent: seat, ticket: ticket, failure: failure))
-        }
-        switch error {
-        case is CancellationError: failed(.transient)
-        case AccountError.signedOut: pause(.signedOut, for: error)
-        case GatewayError.credit: pause(.noCredit, for: error)
-        case is PermissionError: pause(.modelPaused, for: error)
-        case GatewayError.status(let code, _):
-            guard code == 404 || code == 429 || code >= 500 else { return failed(.rejected) }
-            app.models.rest(member.pick.model)
-            // Another model takes over only while this one has said nothing.
-            let hasAnswered = member.messages.contains { $0["role"]?.string == "assistant" && $0["content"]?.array?.contains { $0["type"]?.string != "text" } == true }
-            if app.models.choice(app.content.pack, in: app.about(project)) != member.pick.model, !hasAnswered { member.pick = pick(for: member) }
-            failed(code == 404 && hasAnswered ? .rejected : .transient)
-        case let error as URLError where app.away.isAway || error.code == .notConnectedToInternet:
-            pause(app.away.isAway ? .suspended : .offline, for: error)
-            guard app.away.isAway else { return }
+        case .all(let why):
+            pause(why, for: error)
+            guard why == .suspended else { return }
             isAway = true
             Task {
                 try? await app.away.untilBack()
                 isAway = false
                 resume([.suspended])
             }
-        default: failed(.transient)
         }
     }
 

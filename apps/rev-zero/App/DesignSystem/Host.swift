@@ -192,6 +192,11 @@ enum Host {
     #endif
 }
 
+extension View {
+    /// A finished file can be pulled from here into the Finder, a mail or another app.
+    func dragsOut(_ file: URL) -> some View { onDrag { NSItemProvider(contentsOf: file) ?? NSItemProvider() } } // NATIVE
+}
+
 extension Color {
     /// A colour by its parts, each from 0 to 1.
     nonisolated struct Ink: Sendable {

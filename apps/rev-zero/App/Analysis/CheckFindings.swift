@@ -124,14 +124,15 @@ private extension CheckFinding {
 
 extension CheckOutcome {
     /// The core writes the words. The pictures have their scale and unit in them.
-    func report(with pictures: [CheckPicture]) throws -> ReportDraft {
+    /// `version` is the version of the project that it is of.
+    func report(with pictures: [CheckPicture], version: String?) throws -> ReportDraft {
         let numbers = findings.map { finding in
             CheckedNumber(
                 name: finding.name, amount: finding.amount, off: finding.range != nil ? "Within this range" : finding.offWords ?? "Nobody knows",
                 limit: finding.limitWords.map { $0.prefix(1).uppercased() + $0.dropFirst() }, verdict: finding.verdict
             )
         }
-        let words = checkReport(numbers: numbers, found: found, assumed: assumed, pictures: pictures.map { ReportPicture(file: $0.file.lastPathComponent, caption: $0.caption) })
-        return ReportDraft(title: reportCaption(words: name), words: words, pictures: try pictures.map { .init(name: $0.file.lastPathComponent, data: try Data(contentsOf: $0.file)) })
+        let words = checkReport(numbers: numbers, found: found, assumed: assumed, pictures: pictures.map { ReportPicture(file: $0.file.lastPathComponent, caption: $0.caption) }, of: ReportOf(version: version, record: answer.map { _ in StudyAnswer.file }))
+        return ReportDraft(title: reportCaption(words: name), words: words, pictures: try pictures.map { .init(name: $0.file.lastPathComponent, data: try Data(contentsOf: $0.file)) }, files: try answer.map { [try $0.record(version: version)] } ?? [])
     }
 }

@@ -16,6 +16,7 @@ fn any_said() -> SaidState {
         3 => SaidState::Outdated { was: any_met() },
         4 => SaidState::NotRun,
         5 => SaidState::Beyond,
+        6 => SaidState::Answered,
         _ => SaidState::SetAside,
     }
 }
@@ -23,7 +24,7 @@ fn any_said() -> SaidState {
 /// Each state reads back from its words as itself. So no two states share their words, and a test that failed can never be
 /// read as one that passed.
 #[kani::proof]
-#[kani::unwind(11)]
+#[kani::unwind(12)]
 fn a_state_reads_back_as_itself() {
     let said = any_said();
     let (state, was) = said_words(said);
@@ -45,6 +46,20 @@ fn a_file_says_what_the_record_says() {
     assert!(speaks_of_result(said) == (many > 0 && !known.is_set_aside && known.now.is_some()));
     assert!((said == SaidState::Passed) == (state == TestState::Passed));
     assert!((said == SaidState::Failed) == (state == TestState::Failed));
+}
+
+/// A shared study says that it passed only when it had a limit and kept it, and says that it has a result, whatever came out.
+/// Its state is what a list of tests says of the same result, but for a study without a limit.
+#[kani::proof]
+#[kani::unwind(3)]
+fn a_shared_study_passes_only_a_limit_it_kept() {
+    let (has_limits, met): (bool, StudyMet) = (kani::any(), any_met());
+    let said = study_said(has_limits, met);
+    assert!(speaks_of_result(said));
+    assert!((said == SaidState::Passed) == (has_limits && met == StudyMet::Yes));
+    assert!((said == SaidState::Failed) == (has_limits && met == StudyMet::No));
+    let known = TestKnown { now: Some(1u8), is_set_aside: false };
+    assert!(!has_limits || said == said_of(test_state(&known, &[(1, met)])));
 }
 
 /// What a sign is written as reads back as that sign, whatever follows it, and takes just its own bytes. The rest of the name

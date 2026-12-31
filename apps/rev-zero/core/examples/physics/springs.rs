@@ -99,6 +99,9 @@ fn lifts(example: &Example, report: &mut Report) -> Outcome {
     run.each(2.0, |run| run.joint("Lift").is_ok_and(|up| up > 0.03))?;
     let ratio = (before[0] - run.joint("Draw")?) / (run.joint("Lift")? - before[1]);
     report.within("way of the hand for each of the load", ratio, 4.0, 0.05);
+    run.pull("Pull", 0.0)?;
+    run.moves(&["Load", "Handle"], &[], report)?;
+    run.tug("Handle", [0.0, 0.0, -1.0], 10.0, report)?;
     Ok(())
 }
 

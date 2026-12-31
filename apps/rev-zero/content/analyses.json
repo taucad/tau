@@ -29,7 +29,7 @@
             {
               "study": "A full shelf",
               "finding": "bend",
-              "value": 0.8644,
+              "value": 0.8626,
               "unit": "mm"
             },
             {
@@ -47,7 +47,7 @@
             {
               "study": "A full shelf",
               "finding": "bend",
-              "value": 1.864,
+              "value": 1.86,
               "unit": "mm"
             },
             {
@@ -84,7 +84,7 @@
             {
               "study": "A heavy coat",
               "finding": "bend",
-              "value": 0.09574,
+              "value": 0.09461,
               "unit": "mm"
             },
             {
@@ -152,7 +152,7 @@
             {
               "study": "Pressed open again and again",
               "finding": "bend",
-              "value": 1.608,
+              "value": 1.571,
               "unit": "mm"
             },
             {
@@ -189,7 +189,7 @@
             {
               "study": "At 100 bar",
               "finding": "bend",
-              "value": 0.004831,
+              "value": 0.004442,
               "unit": "mm"
             },
             {
@@ -263,7 +263,7 @@
             {
               "study": "A wet towel, printed lying",
               "finding": "bend",
-              "value": 0.32,
+              "value": 0.3141,
               "unit": "mm"
             },
             {
@@ -287,7 +287,7 @@
             {
               "study": "A wet towel, printed standing",
               "finding": "bend",
-              "value": 0.3956,
+              "value": 0.3884,
               "unit": "mm"
             },
             {
@@ -391,7 +391,7 @@
             {
               "study": "Over boiling soup",
               "finding": "bend",
-              "value": 0.04089,
+              "value": 0.03985,
               "unit": "mm"
             },
             {
@@ -531,7 +531,7 @@
           "example": "engine-camera",
           "source": "Formula for one mass on one spring",
           "band": 0.05,
-          "measured": 0.02964,
+          "measured": 0.02956,
           "known": 0.02933,
           "unit": "mm",
           "shows": [
@@ -550,7 +550,7 @@
             {
               "study": "While it runs",
               "finding": "bend",
-              "value": 0.004589,
+              "value": 0.004572,
               "unit": "mm"
             },
             {
@@ -574,7 +574,7 @@
             {
               "study": "While it runs",
               "finding": "bend",
-              "value": 0.00625,
+              "value": 0.006226,
               "unit": "mm"
             },
             {
@@ -598,7 +598,7 @@
           "example": "dropped-remote",
           "source": "Formula for a shock in the form of half a wave",
           "band": 0.15,
-          "measured": 0.5108,
+          "measured": 0.5087,
           "known": 0.5252,
           "unit": "mm",
           "shows": [
@@ -617,7 +617,7 @@
             {
               "study": "Off the table",
               "finding": "bend",
-              "value": 4.008,
+              "value": 4.003,
               "unit": "mm"
             },
             {
@@ -641,7 +641,7 @@
             {
               "study": "Off the table",
               "finding": "bend",
-              "value": 1.3,
+              "value": 1.299,
               "unit": "mm"
             },
             {

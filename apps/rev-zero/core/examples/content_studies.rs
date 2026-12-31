@@ -50,6 +50,8 @@ fn known() -> Vec<Known> {
     let (out, round) = (3.3 * most * (1.0 - 0.36), most * (3.3 - 1.9 * 0.36));
     let even = |a: f64, b: f64| (a * a + b * b - a * b).sqrt();
     let prong = 1.8751f64.powi(2) / (2.0 * PI) * (68.9e9_f64 / (12.0 * 2700.0)).sqrt() * 0.006 / (0.102f64 + 0.42 * 0.006).powi(2);
+    let steel_shears = 210e9 / 2.6;
+    let squeezed = 9.81 / (0.1 * 0.06) / 37e3;
     vec![
         // An arm of 30 by 5 with an even load, seen from its end.
         Known { mix: Some("books"), ..at("wall-bracket", "full-shelf", "the arm in its middle", "Bracket", [0.0, -60.0, 0.0], (shelf + weight) * 90f64.powi(2) / 2.0 / 125.0) },
@@ -74,6 +76,13 @@ fn known() -> Vec<Known> {
         row("pan-flute", "blown-across", "lowest_tone", 1046.5, 0.03),
         row("pan-flute", "blown-across", "second_tone", 1046.5 * 1.25, 0.03),
         row("pan-flute", "blown-across", "third_tone", 1046.5 * 1.5, 0.03),
+        // Coulomb, for a round bar that is twisted: its skin moves by the turn times its radius.
+        row("torsion-bar", "pulled-lever", "bend", 10.0 * 0.1 / (steel_shears * PI * 0.01f64.powi(4) / 32.0) * 5.0, 0.03),
+        row("torsion-bar", "pulled-lever", "safety", 235.0 / (3f64.sqrt() * 16.0 * 10.0 / (PI * 0.01f64.powi(3)) / 1e6), 0.05),
+        // Hooke, with nothing in the way of the bulge: the corner that is farthest from the walls moves three ways.
+        row("sliding-block", "under-1-kg", "bend", squeezed * (30f64.powi(2) + (0.3f64 * 100.0).powi(2) + (0.3f64 * 60.0).powi(2)).sqrt(), 0.02),
+        // Poisson's equation on a square: 0.07367 of the source times the side squared over the law.
+        row("soap-film", "a-breath", "highest", 0.073_67 * 0.2 * 0.1f64.powi(2) / 0.05 * 1000.0, 0.02),
     ]
 }
 

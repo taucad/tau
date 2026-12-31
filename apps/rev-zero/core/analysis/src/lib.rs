@@ -49,7 +49,7 @@ mod sharp;
 mod surface;
 mod worst;
 
-pub use closer::Solved;
+pub use closer::{Solved, furthest};
 pub use part::{Body, Part, Swing, Touch, Warm};
 pub use sharp::sharpen;
 pub use surface::{Bit, bits, drawn, on_surface, pulls};

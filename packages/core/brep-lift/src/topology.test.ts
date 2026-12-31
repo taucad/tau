@@ -47,7 +47,7 @@ describe('a solid that is not closed', () => {
 
   it('should not judge a solid with a trim that only comes near its edge', () => {
     const [first, second, ...others] = part!.faces;
-    const loops = second!.loops.map((loop) => loop.map((curve) => ({ ...curve, type: 'bezier' as const })));
+    const loops = second!.loops.map((loop) => loop.map((curve) => ({ ...curve, type: 'bezier' }) as const));
     const near = { ...second!, loops };
     expect(openOf([{ ...first!, loops: [] }, near, ...others])).toBeUndefined();
   });

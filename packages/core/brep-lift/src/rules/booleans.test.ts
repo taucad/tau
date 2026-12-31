@@ -1137,7 +1137,12 @@ describe('guardBooleans', () => {
       // Walls of 4 and of 1 beside each hollow: 2 of the first are left, which the third takes from both sides.
       const model = guard({ t: 0.4 }, (p) => [
         ...solid(round, 40),
-        ...[op('solid.shell', 4), both, op('solid.shell', 1), bottom, op('solid.shell', p['t']!), bottom],
+        op('solid.shell', 4),
+        both,
+        op('solid.shell', 1),
+        bottom,
+        op('solid.shell', p['t']!),
+        bottom,
       ]);
       expect(model.failed({ t: 0.499 })).toEqual([]);
       expect(model.failed({ t: 0.4999 })).toContain('shell: two hollows stay apart');
@@ -1147,7 +1152,10 @@ describe('guardBooleans', () => {
       // The solid is the void of the first shell: its wall is outside it.
       const model = guard({ t: 1 }, (p) => [
         ...solid(round, 40),
-        ...[op('solid.shell', -4), both, op('solid.shell', p['t']!), bottom],
+        op('solid.shell', -4),
+        both,
+        op('solid.shell', p['t']!),
+        bottom,
       ]);
       expect(model.failed({ t: 1.999 })).toEqual([]);
       expect(model.failed({ t: 1.9997 })).toContain('shell: two hollows stay apart');

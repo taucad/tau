@@ -479,10 +479,11 @@ export function reachesPast(
   others: ReadonlyArray<readonly Vec3[] | undefined>,
   frame: readonly [Vec3, Vec3],
 ): boolean {
+  const known = others.filter((points) => points !== undefined);
   return (
-    others.every(Boolean) &&
+    known.length === others.length &&
     frame.some((axis) => {
-      const [own, all] = [f, others.flatMap((points) => points!)].map((points) => points.map((q) => dot3(q, axis)));
+      const [own, all] = [f, known.flat()].map((points) => points.map((q) => dot3(q, axis)));
       return Math.max(...own!) > Math.max(...all!) + 1e-3 || Math.min(...own!) < Math.min(...all!) - 1e-3;
     })
   );

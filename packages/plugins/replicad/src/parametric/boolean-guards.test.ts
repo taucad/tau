@@ -44,8 +44,8 @@ const tray = `makeBaseBox(46 - 2 * p.x, 46 - 2 * p.x, 19 + p.x).translate([0, 0,
 const hollowsAt = (x: number, y: number): string => `makeBaseBox(20, 20, 30).shell(6 - p.x, (f) => f.inPlane('XY', 30)),
   makeBaseBox(34 - 2 * p.x, 34 - 2 * p.x, 25 + p.x).translate([${x}, ${y}, 5 - p.x]).shell(1, (f) => f.inPlane('XY', 30))`;
 const block = `makeBaseBox(4, 5, 4).translate([61, 9, 52])`;
-/** A tray with its inner walls and its floor at numbers of `p.x`, and open at `top`. */
-const trayAt = (low: string, x: string, y: string, floor: string, top: number): string =>
+/** A tray with its inner walls from `low` to `x` and `y`, its floor at `floor`, and open at `top`. */
+const trayAt = ({ low, x, y, floor, top }: Record<'low' | 'x' | 'y' | 'floor' | 'top', string>): string =>
   `draw([${low} - 1, ${low} - 1]).hLineTo(${x} + 1).vLineTo(${y} + 1).hLineTo(${low} - 1).close()
     .sketchOnPlane('XY', ${floor} - 1).extrude(${top} - (${floor}) + 1).shell(1, (f) => f.inPlane('XY', ${top}))`;
 /** A plate with an outline cut out of it. */
@@ -166,7 +166,8 @@ const moved: Record<string, string> = {
   // trays have a wall for each side of that hollow.
   'unshelled-group.ts': `makeCompound([draw([0, 0]).hLine(40).vLine(5).hLine(-35).vLine(25).hLine(-5).close()
     .sketchOnPlane().extrude(20).shell(-3 - p.x, (f) => f.inPlane('XY', 20)),
-    ${trayAt('-3 - p.x', '43 + p.x', '33 + p.x', '-3 - p.x', 20)}, ${trayAt('-70', '8 + p.x', '8 + p.x', '-90', -60.5)}])`,
+    ${trayAt({ low: '-3 - p.x', x: '43 + p.x', y: '33 + p.x', floor: '-3 - p.x', top: '20' })},
+    ${trayAt({ low: '-70', x: '8 + p.x', y: '8 + p.x', floor: '-90', top: '-60.5' })}])`,
   'two-hollows.ts': `[${hollowsAt(0, 0)}]`,
   'two-hollows-group.ts': `makeCompound([${hollowsAt(50, 0.3)}])`,
   // Two trays that share a whole side, and one tray beside itself with a boss.

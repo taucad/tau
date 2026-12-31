@@ -100,6 +100,22 @@ describe('the faces light passes through', () => {
     presenter.dispose();
   });
 
+  it('should let go of what its meshes draw from when the presenter is disposed', () => {
+    const presenter = createBrepTablePresenter(loaded(`${bench}six-axis-arm.table.bin.gz`));
+    presenter.setOpacities(new Map([[1, 0.5]]));
+    const geometries = meshesOf(presenter).map(({ geometry }) => geometry);
+    // One taken away before then, too.
+    presenter.setOpacities(new Map());
+    const disposed = vi.fn<() => void>();
+    for (const geometry of geometries) {
+      geometry.addEventListener('dispose', disposed);
+    }
+    presenter.setOpacities(new Map([[1, 0.4]]));
+    expect(disposed).not.toHaveBeenCalled();
+    presenter.dispose();
+    expect(disposed).toHaveBeenCalledTimes(geometries.length);
+  });
+
   it('should write each opacity as one word of its instance, in the buffer and not in the pack', () => {
     const arm = loaded(`${bench}six-axis-arm.table.bin.gz`);
     const host = new StorageBufferAttribute(Uint32Array.from(arm.host), 1);

@@ -1,4 +1,18 @@
 {
   "$schema": "../../tools/vitest-ci/quarantine.schema.json",
-  "entries": []
+  "entries": [
+    {
+      "test": "app/hooks/attachment-image.browser.test.ts > composer image conversion through the attachment worker > should start no worker for a canonical image, one for the first image to convert, and none once idle",
+      "variant": {
+        "browser": "webkit"
+      },
+      "owner": "rifont",
+      "issue": 610,
+      "tracker": "taucad/tau-brain",
+      "class": "unreproduced",
+      "created": "2026-12-30",
+      "expires": "2027-01-13",
+      "evidence": "2 flake events (retry 2) in its last 230 executions; runs 52539915848, 52634605378"
+    }
+  ]
 }

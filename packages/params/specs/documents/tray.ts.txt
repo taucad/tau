@@ -1,0 +1,33 @@
+import { drawRoundedRectangle, makeCylinder } from 'replicad';
+import { count, deg, grams, mm, oneOf, solve, type Made } from '@taucad/params';
+
+export const defaultParams = {
+  // Outer width
+  width: mm(120, [60, 200]),
+  // Wall thickness
+  wall: mm(2.4, [1.2, 6], { step: 0.1 }),
+  // Number of holes in the floor
+  holes: count(6, [0, 12]),
+  // How far the tray leans back
+  lean: deg(15, [0, 45]),
+  /* [Look] */
+  // Finish
+  finish: oneOf('matte', ['matte', 'gloss']),
+};
+
+export const facts = (p = defaultParams, made: Made) => ({
+  'room inside': p.width - 2 * p.wall,
+  'holes leave a floor': p.holes * 12 <= p.width - 2 * p.wall,
+  // Weight
+  mass: solve(p.wall, made.mass, grams(60, [30, 120])),
+});
+
+export default function main(p = defaultParams) {
+  const inside = p.width - 2 * p.wall;
+  let tray = drawRoundedRectangle(p.width, 80, 8).sketchOnPlane('XY').extrude(30);
+  tray = tray.cut(drawRoundedRectangle(inside, 80 - 2 * p.wall, 6).sketchOnPlane('XY', p.wall).extrude(30));
+  for (let i = 0; i < p.holes; i++) {
+    tray = tray.cut(makeCylinder(4, 20, [(i - (p.holes - 1) / 2) * 12, 0, -5], [0, 0, 1]));
+  }
+  return { shape: tray.rotate(p.lean, [0, 0, 0], [1, 0, 0]), name: 'Tray', color: p.finish === 'matte' ? '#777777' : '#dddddd' };
+}

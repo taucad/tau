@@ -77,9 +77,11 @@ describe('SMLibPy tau-plugin.json', () => {
         'tau-worker/smlibpy_materials.py',
         'tau-worker/smlibpy_mechanisms.py',
         'tau-worker/tau_kernel/analyzer.py',
+        'tau-worker/tau_kernel/authoring.py',
         'tau-worker/tau_kernel/glb.py',
         'tau-worker/tau_kernel/model.py',
         'tau-worker/tau_kernel/protocol.py',
+        'tau-worker/taucad/params.py',
       ]);
       for (const { dependencyFile, hex } of workers) {
         const origin = dependencyFile.origin.kind === 'packagePath' ? dependencyFile.origin.path : '';
@@ -92,8 +94,9 @@ describe('SMLibPy tau-plugin.json', () => {
   );
 
   it('should pin a copy of the core tau_kernel modules equal to the core', () => {
-    for (const name of ['analyzer.py', 'glb.py', 'model.py', 'protocol.py']) {
-      expect(read(`python/tau_kernel/${name}`), name).toBe(read(`python/tau_kernel/${name}`, coreRoot));
+    const modules = ['analyzer', 'authoring', 'glb', 'model', 'protocol'].map((name) => `tau_kernel/${name}`);
+    for (const name of [...modules, 'taucad/params']) {
+      expect(read(`python/${name}.py`), name).toBe(read(`python/${name}.py`, coreRoot));
     }
   });
 

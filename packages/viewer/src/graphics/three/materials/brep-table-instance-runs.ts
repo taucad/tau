@@ -1,4 +1,4 @@
-import { Box3, Vector3 } from 'three';
+import { Box3, Color, Vector3 } from 'three';
 import { transformBox } from '@taucad/brep-table-core';
 import type { BrepTablePack } from '#graphics/three/materials/brep-table-pack.js';
 import { drawnBrepTable } from '#graphics/three/materials/brep-table-preview.js';
@@ -86,4 +86,23 @@ export const brepInstanceBounds = (pack: BrepTablePack, instance: number): Box3 
     transform as unknown as Parameters<typeof transformBox>[1],
   );
   return new Box3(new Vector3(x0, y0, z0), new Vector3(x1, y1, z1));
+};
+
+/**
+ * The colour of an instance: its own material, or its part's first face's, as the glTF view tints a part's cap by its first
+ * material; Tau's grey when neither is authored.
+ *
+ * @param pack - The pack on the presenter.
+ * @param instance - The instance.
+ * @returns The colour, as an sRGB hex.
+ */
+export const brepInstanceTint = ({ table, words }: BrepTablePack, instance: number): number => {
+  const none = 0xff_ff_ff_ff;
+  const own = words[words[5]! + instance * 16 + 2]!;
+  const material = own === none ? table.words(table.header.instances[instance]!.part, 'faces')[6]! : own;
+  const at = words[6]! + material * 8;
+  // oxlint-disable-next-line eslint/no-bitwise -- Flag bit 0 (face-table-v1.md § 7.2): authored.
+  const isAuthored = material < words[4]! && (words[at + 6]! & 1) === 1;
+  const color = isAuthored ? new Float32Array(words.buffer, words.byteOffset + at * 4, 3) : [0.7, 0.7, 0.7];
+  return new Color().fromArray(color).getHex();
 };

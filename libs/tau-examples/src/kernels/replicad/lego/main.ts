@@ -28,7 +28,6 @@ export const defaultParams = {
 
   // Features
   enableTubes: true, // Include bottom tubes
-  rounded: false, // Simplified version without rounds
 };
 
 /**

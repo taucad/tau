@@ -1485,18 +1485,22 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
       }
     }
     const seal = await judgeSeal(stores, kernel, closure);
-    if ('state' in seal) {
+    if ('state' in seal && seal.state !== 'not-downloaded') {
       return row(seal);
     }
-    const { sealedMissingPrecache, sealedOtherBuild } = seal;
     const places = await Promise.all(closure.files.map(async (file) => locate(stores, file)));
-    // Every file of the closure, the packs it requires included, in the pack store or the precache (KA5b).
-    const complete = !places.includes('missing');
     // The bytes of the kernel's own files only: the packs it requires are every kernel's, so they say nothing of this
     // one.
     const presentBytes = sumBytes(
       closure.files.filter((file, position) => file.pack === kernel && places[position] === 'store'),
     );
+    if ('state' in seal) {
+      // A sealed pack partly evicted still reports the bytes it holds (owed from KA5b's review).
+      return row(presentBytes > 0 ? { ...seal, presentBytes } : seal);
+    }
+    const { sealedMissingPrecache, sealedOtherBuild } = seal;
+    // Every file of the closure, the packs it requires included, in the pack store or the precache (KA5b).
+    const complete = !places.includes('missing');
     if (pinned) {
       // Only a sealed pack whose re-check failed is restored, and never in a tab the pointer's build superseded, whose
       // restore would be refused. One sealed only for another build waits for the update rule (KA5); one never sealed

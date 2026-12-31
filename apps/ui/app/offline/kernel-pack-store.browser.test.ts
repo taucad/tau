@@ -471,6 +471,19 @@ describe('the browser kernel pack installer (KA4)', () => {
     expect(row.status).toEqual({ state: 'not-downloaded', reason: 'evicted' });
   });
 
+  it('should report the bytes a partly evicted sealed pack still holds', async () => {
+    const run = crypto.randomUUID();
+    const index = await fixtureIndex(run);
+    const store = open({ index, threads: false });
+    await store.prepare('replicad');
+
+    const blobs = await caches.open(kernelBlobCacheName);
+    await blobs.delete(blobKey(fileOf(index, 'replicad', 'replicad-wasm').integrity, location.origin));
+
+    const row = await store.status('replicad');
+    expect(row.status).toEqual({ state: 'not-downloaded', reason: 'evicted', presentBytes: size * 2 });
+  });
+
   it('should keep the files a concurrent pinned install counted when another install hits the quota (F3)', async () => {
     const run = crypto.randomUUID();
     const index = await fixtureIndex(run);

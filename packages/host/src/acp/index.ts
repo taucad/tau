@@ -14,6 +14,7 @@ export type {
   AcpAdapterRefusal,
   AcpAgentDiscovery,
   AcpAgentProfile,
+  AcpCliUpdates,
   AcpShellCommand,
   AcpSupportedPlatform,
   ReviewedAcpAgentProfile,
@@ -30,6 +31,14 @@ export type {
   AcpDiscoveryRefreshOptions,
   AcpModelMisses,
 } from '#acp/discovery-refresh.js';
+export { acpLatestVersionSource, acpUpdateLaunch, isAcpCliOlder, listAcpCliInstalls } from '#acp/installs.js';
+export type {
+  AcpCliInstall,
+  AcpCliInstallMethod,
+  AcpCliInstallOptions,
+  AcpCliInstalls,
+  AcpLatestVersionSource,
+} from '#acp/installs.js';
 export { resolveAcpAdapterExecutable } from '#acp/locate.js';
 export type { AcpExecutableFileSystem } from '#acp/locate.js';
 export {

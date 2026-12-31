@@ -106,6 +106,44 @@
       ]
     },
     {
+      "bom-ref": "16f7c7a3598a238537d84b14ea77593abdc11703941bb353199ff8405315c01d",
+      "type": "file",
+      "name": "tau-worker/tau_kernel/analyzer.py",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "16f7c7a3598a238537d84b14ea77593abdc11703941bb353199ff8405315c01d"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "Apache-2.0"
+        }
+      ],
+      "properties": [
+        {
+          "name": "taucad:target",
+          "value": "darwin-arm64"
+        },
+        {
+          "name": "taucad:target",
+          "value": "darwin-x64"
+        },
+        {
+          "name": "taucad:target",
+          "value": "linux-arm64-glibc"
+        },
+        {
+          "name": "taucad:target",
+          "value": "linux-x64-glibc"
+        },
+        {
+          "name": "taucad:target",
+          "value": "win32-x64"
+        }
+      ]
+    },
+    {
       "bom-ref": "29b86ff8a6cc556b47ec6b64b194815cc80e6bf5eedcc6cddfd65318cb0b4eee",
       "type": "library",
       "name": "numpy",
@@ -238,44 +276,6 @@
       ]
     },
     {
-      "bom-ref": "70a210c2149a6ede7068635fb071db1754af8f755f4cdd330b490f743558659a",
-      "type": "file",
-      "name": "tau-worker/tau_kernel/analyzer.py",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "70a210c2149a6ede7068635fb071db1754af8f755f4cdd330b490f743558659a"
-        }
-      ],
-      "licenses": [
-        {
-          "expression": "Apache-2.0"
-        }
-      ],
-      "properties": [
-        {
-          "name": "taucad:target",
-          "value": "darwin-arm64"
-        },
-        {
-          "name": "taucad:target",
-          "value": "darwin-x64"
-        },
-        {
-          "name": "taucad:target",
-          "value": "linux-arm64-glibc"
-        },
-        {
-          "name": "taucad:target",
-          "value": "linux-x64-glibc"
-        },
-        {
-          "name": "taucad:target",
-          "value": "win32-x64"
-        }
-      ]
-    },
-    {
       "bom-ref": "73ab1601f84dc804f7812dc297e93cd99381162da39c47040a827d4e8dafe63b",
       "type": "library",
       "name": "coverage",
@@ -304,6 +304,44 @@
         {
           "name": "taucad:target",
           "value": "darwin-arm64"
+        }
+      ]
+    },
+    {
+      "bom-ref": "826384e3fbe6ff7433c1249fbe40ece5345687fc44b73f7358decf18a9348c21",
+      "type": "file",
+      "name": "tau-worker/taucad/params.py",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "826384e3fbe6ff7433c1249fbe40ece5345687fc44b73f7358decf18a9348c21"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "Apache-2.0"
+        }
+      ],
+      "properties": [
+        {
+          "name": "taucad:target",
+          "value": "darwin-arm64"
+        },
+        {
+          "name": "taucad:target",
+          "value": "darwin-x64"
+        },
+        {
+          "name": "taucad:target",
+          "value": "linux-arm64-glibc"
+        },
+        {
+          "name": "taucad:target",
+          "value": "linux-x64-glibc"
+        },
+        {
+          "name": "taucad:target",
+          "value": "win32-x64"
         }
       ]
     },
@@ -462,6 +500,44 @@
         {
           "name": "taucad:target",
           "value": "darwin-x64"
+        }
+      ]
+    },
+    {
+      "bom-ref": "987912f6429068ff0878181afe8d06f857122ff5d71d9cea9272ca6ffbd784f4",
+      "type": "file",
+      "name": "tau-worker/tau_kernel/authoring.py",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "987912f6429068ff0878181afe8d06f857122ff5d71d9cea9272ca6ffbd784f4"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "Apache-2.0"
+        }
+      ],
+      "properties": [
+        {
+          "name": "taucad:target",
+          "value": "darwin-arm64"
+        },
+        {
+          "name": "taucad:target",
+          "value": "darwin-x64"
+        },
+        {
+          "name": "taucad:target",
+          "value": "linux-arm64-glibc"
+        },
+        {
+          "name": "taucad:target",
+          "value": "linux-x64-glibc"
+        },
+        {
+          "name": "taucad:target",
+          "value": "win32-x64"
         }
       ]
     },

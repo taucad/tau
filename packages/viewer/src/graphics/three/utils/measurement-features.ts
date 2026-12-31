@@ -138,6 +138,11 @@ export type MeasurementSurface = Readonly<{
     isKept?: (world: THREE.Vector3) => boolean,
     farthest?: number,
   ) => MeasurementSurfaceHit | undefined;
+  /**
+   * The closed solid that holds the ray's point at a distance, the innermost when parts nest: a section cap is drawn
+   * there. `faceIndex` is the face the ray leaves it by.
+   */
+  solidAt: (raycaster: THREE.Raycaster, distance: number) => MeasurementSurfaceHit | undefined;
   /** How far in front of an edge the faces it bounds can be, in world units. */
   tolerance: () => number;
   /** What a picked point may be off by, in world units. */

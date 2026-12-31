@@ -5,106 +5,67 @@ import '#test/browser.css';
  * pointer events, which must reach the same state and compile nothing (A3). Then the measure tool on a table: its numbers
  * against the kernel's, with no kernel run, and none left when a preview or another table takes the screen.
  */
-import { cleanup, render } from '@testing-library/react';
-import { useFrame } from '@react-three/fiber';
-import type { RootState } from '@react-three/fiber';
-import type { ComponentProps, ReactNode } from 'react';
 import { DoubleSide, Raycaster, Vector2, Vector3 } from 'three';
-import type {
-  BufferGeometry,
-  InterleavedBufferAttribute,
-  Intersection,
-  Matrix4,
-  Mesh,
-  Object3D,
-  OrthographicCamera,
-} from 'three';
+import type { BufferGeometry, InterleavedBufferAttribute, Matrix4, Mesh, OrthographicCamera } from 'three';
 import { MeshBVH } from 'three-mesh-bvh';
-import { createActor, createAsyncLogic } from 'xstate';
-import { afterAll, afterEach, describe, expect, inject, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { commands } from 'vitest/browser';
-import { planPreview } from '@taucad/scalar-core';
-import {
-  brepTableMediaType,
-  intersectRay,
-  readFaceTable,
-  readParametricArtifact,
-  writeParametricArtifact,
-} from '@taucad/brep-table-core';
 import type { FaceTable } from '@taucad/brep-table-core';
-import type { KnownArtifact } from '@taucad/runtime';
-import { KeyboardProvider } from '@taucad/ui/components/keyboard';
-import {
-  captureRendererOutput,
-  createRendererOutputCanvas,
-  disposeRendererOutput,
-  installRendererOutput,
-} from '@taucad/runtime-testing/browser/three-renderer-output';
-import { CadViewer } from '#cad/cad-viewer.jsx';
-import { defaultViewerEnvironment, ViewerEnvironmentProvider } from '#environment/viewer-environment.jsx';
 import { createBrepTableComponents } from '#graphics/metadata/brep-table-component-manifest.js';
-import { ExactMeasurementProvider } from '#graphics/three/react/exact-measurement.jsx';
-import { createBrepTablePreviewSource } from '#graphics/three/materials/brep-table-preview-source.js';
 import type * as silhouetteModule from '#graphics/three/materials/model-emphasis-silhouette.node.js';
 import { boxesModel } from '#graphics/three/materials/brep-table.test-utils.js';
-import type { ModelBox } from '#graphics/three/materials/brep-table.test-utils.js';
 import { matcapMaterial } from '#graphics/three/materials/matcap-material.js';
-import type { ExactOccurrenceDistance } from '#graphics/three/react/exact-measurement.jsx';
-import type * as tableMeshModule from '#graphics/three/react/brep-table-mesh.jsx';
 import { getBrepTablePick } from '#graphics/three/react/use-brep-table-interaction.js';
-import { isPendingModelPick } from '#graphics/three/react/gltf-mesh.jsx';
-import type * as threeContextModule from '#graphics/three/three-context.jsx';
-import type { ThreeProvider } from '#graphics/three/three-context.jsx';
-import type * as rendererModule from '#graphics/three/renderer.js';
 import type { MeasurementOperation } from '#constants/measurement.types.js';
 import { sceneTag } from '#graphics/three/utils/scene-tags.js';
 import { getModelComponentIdInHierarchy } from '#graphics/three/utils/model-component-owner.js';
 import { setRaycasterFromCamera } from '#graphics/three/utils/raycaster-from-camera.js';
-import { GraphicsProvider } from '#hooks/use-graphics.jsx';
-import { graphicsMachine } from '#machines/graphics.machine.js';
-import { deriveModelInteractionUnitId, getModelInteractionUnitState } from '#machines/model-interaction.machine.js';
-
-let state: RootState | undefined;
-let frames = 0;
-let captureFrame: (() => Promise<void>) | undefined;
+import { preview } from '#graphics/three/react/brep-table-view-mocks.test-utils.jsx';
+import {
+  canvasSize,
+  sourceFile,
+  unitId,
+  isEvidenceKept,
+  coreFixtures,
+  readFixture,
+  benchModel,
+  tableOf,
+  measureInKernel,
+  requireState,
+  drawFrame,
+  settle,
+  mountViewer,
+  capture,
+  saveCapture,
+  pointerAt,
+  pickRootOf,
+  gridOf,
+  viewerPick,
+  idOf,
+  linePixels,
+  countDevice,
+  comparePicks,
+  cameras,
+  hollowBoxStep,
+  boxes,
+  keepEvidence,
+} from '#graphics/three/react/brep-table-view.test-utils.jsx';
+import type { Build, ViewKind, MeshFace } from '#graphics/three/react/brep-table-view.test-utils.jsx';
 
 vi.mock('#graphics/three/renderer.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof rendererModule>();
-  return {
-    ...actual,
-    createRenderer: async (...args: Parameters<typeof actual.createRenderer>) => {
-      const renderer = await actual.createRenderer(...args);
-      installRendererOutput(renderer, inject('webGpuProfile'));
-      return renderer;
-    },
-  };
+  const { readableRenderer } = await import('#graphics/three/react/brep-table-view-mocks.test-utils.jsx');
+  return readableRenderer(await importOriginal());
 });
-
-function FrameProbe(): undefined {
-  useFrame((current) => {
-    state = current;
-    frames += 1;
-    const requested = captureFrame;
-    captureFrame = undefined;
-    if (requested) {
-      void requested();
-    }
-  }, 4);
-  return undefined;
-}
-
 vi.mock('#graphics/three/three-context.jsx', async (importOriginal) => {
-  const actual = await importOriginal<typeof threeContextModule>();
-  return {
-    ...actual,
-    ThreeProvider: (props: ComponentProps<typeof ThreeProvider>): ReactNode => (
-      <actual.ThreeProvider {...props}>
-        {props.children}
-        <FrameProbe />
-      </actual.ThreeProvider>
-    ),
-  };
+  const { probedThreeContext } = await import('#graphics/three/react/brep-table-view-mocks.test-utils.jsx');
+  return probedThreeContext(await importOriginal());
 });
+vi.mock('#graphics/three/react/brep-table-mesh.jsx', async (importOriginal) => {
+  const { previewedTableMesh } = await import('#graphics/three/react/brep-table-view-mocks.test-utils.jsx');
+  return previewedTableMesh(await importOriginal());
+});
+
+const evidence = keepEvidence('results');
 
 // The outline of the emphasised components, which A18 leaves out.
 const outlines = new Set<{ visible: boolean }>();
@@ -120,383 +81,7 @@ vi.mock('#graphics/three/materials/model-emphasis-silhouette.node.js', async (im
   };
 });
 
-// The host's drag feeds the viewer's own preview (W43); the tests hand the table view a source of theirs.
-const preview = createBrepTablePreviewSource();
-vi.mock('#graphics/three/react/brep-table-mesh.jsx', async (importOriginal) => {
-  const actual = await importOriginal<typeof tableMeshModule>();
-  return {
-    ...actual,
-    BrepTableMesh: (props: ComponentProps<typeof actual.BrepTableMesh>): ReactNode => (
-      <actual.BrepTableMesh {...props} preview={preview} />
-    ),
-  };
-});
-
-const [width, height] = [512, 384];
-const sourceFile = 'main.ts';
-const unitId = deriveModelInteractionUnitId({ sourceFile });
-const isEvidenceKept = inject('brepPresenterEvidence') === true;
-
-type PreviewStep = Parameters<typeof preview.show>[0]['plan'];
-
-const actors: Array<Readonly<{ stop: () => unknown }>> = [];
-
-afterEach(async () => {
-  for (const actor of actors.splice(0)) {
-    actor.stop();
-  }
-  if (state) {
-    await disposeRendererOutput(state.gl);
-  }
-  cleanup();
-  state = undefined;
-  frames = 0;
-});
-
-const evidence: Record<string, unknown> = {};
-afterAll(async () => {
-  if (isEvidenceKept) {
-    await commands.writeFile(
-      '../../out/test-results/brep-table-interaction/results.json',
-      JSON.stringify(evidence, undefined, 2),
-    );
-  }
-});
-
-const benchFixtures = 'src/bench/brep-gh/fixtures/';
-const coreFixtures = '../core/brep-table/src/fixtures/';
 const measuredFixtures = 'src/graphics/three/materials/fixtures/';
-const previewFixtures = 'src/graphics/three/materials/brep-table-fixtures/';
-
-const readFixture = async (path: string): Promise<Uint8Array<ArrayBuffer>> => {
-  const hex = await commands.readFile(path, 'hex');
-  const gz = Uint8Array.from({ length: hex.length / 2 }, (_, index) =>
-    Number.parseInt(hex.slice(index * 2, index * 2 + 2), 16),
-  );
-  const stream = new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'));
-  return new Uint8Array(await new Response(stream).arrayBuffer());
-};
-
-/** One build for both views. */
-type Build = Readonly<{ mesh: Uint8Array<ArrayBuffer>; table: Uint8Array<ArrayBuffer> }>;
-
-/**
- * A build whose glTF and table agree on what a part is made of, with some components made of a material that lets light
- * through. The bench tables were written with a part's colour alone, and call most parts open, which a producer's glTF
- * then draws two-sided.
- */
-const agreed = ({ mesh, table }: Build, opacities: Readonly<Record<number, number>> | 'opaque' = {}): Build => {
-  const read = readFaceTable(new Uint8Array(table));
-  if (!read.ok) {
-    throw new Error(read.issues[0].code);
-  }
-  const { value } = read;
-  const length = new DataView(mesh.buffer).getUint32(12, true);
-  const json = JSON.parse(new TextDecoder().decode(mesh.subarray(20, 20 + length))) as {
-    meshes: Array<{
-      primitives: Array<{
-        mode?: number;
-        material: number;
-      }>;
-    }>;
-    materials: Array<{
-      alphaMode?: string;
-      doubleSided?: boolean;
-      pbrMetallicRoughness: { baseColorFactor?: number[]; roughnessFactor?: number; metallicFactor?: number };
-    }>;
-  };
-  for (const [instance, { part }] of value.header.instances.entries()) {
-    const primitive = json.meshes[instance]!.primitives.find(({ mode }) => (mode ?? 4) === 4)!;
-    const material = structuredClone(json.materials[primitive.material]!);
-    primitive.material = json.materials.length;
-    json.materials.push(material);
-    const { pbrMetallicRoughness: pbr } = material;
-    const color = pbr.baseColorFactor ?? [1, 1, 1, 1];
-    pbr.baseColorFactor = color;
-    if (opacities === 'opaque') {
-      material.alphaMode = 'OPAQUE';
-    }
-    const authored = material.alphaMode === 'BLEND' ? color[3]! : 1;
-    const opacity = opacities === 'opaque' ? 1 : (opacities[instance] ?? authored);
-    material.doubleSided = opacity < 1 || !value.header.parts[part]!.closed;
-    if (opacity < 1) {
-      color[3] = opacity;
-      material.alphaMode = 'BLEND';
-    }
-    const record = [...color.slice(0, 3), opacity, pbr.roughnessFactor ?? 1, pbr.metallicFactor ?? 1];
-    value.floats(-1, 'materials').set(record, value.words(part, 'faces')[6]! * 8);
-  }
-  const text = new TextEncoder().encode(JSON.stringify(json));
-  const padded = new Uint8Array(Math.ceil(text.length / 4) * 4).fill(0x20);
-  padded.set(text);
-  const rest = mesh.subarray(20 + length);
-  const glb = new Uint8Array(20 + padded.length + rest.length);
-  glb.set(mesh.subarray(0, 20));
-  glb.set(padded, 20);
-  glb.set(rest, 20 + padded.length);
-  const view = new DataView(glb.buffer);
-  view.setUint32(8, glb.length, true);
-  view.setUint32(12, padded.length, true);
-  return { mesh: glb, table: value.bytes };
-};
-
-/** `other` is another build's table, for the same view to go on to. */
-type Models = Readonly<{
-  mesh?: Uint8Array<ArrayBuffer>;
-  table: Uint8Array<ArrayBuffer>;
-  other?: Uint8Array<ArrayBuffer>;
-}>;
-
-const benchModel = async (model: string, opacities?: Readonly<Record<number, number>> | 'opaque'): Promise<Build> =>
-  agreed(
-    {
-      mesh: await readFixture(`${benchFixtures}${model}.glb.gz`),
-      table: await readFixture(`${benchFixtures}${model}.table.bin.gz`),
-    },
-    opacities,
-  );
-
-const tableOf = (bytes: Uint8Array<ArrayBuffer>): FaceTable => {
-  const parametric = readParametricArtifact(bytes);
-  if (parametric.ok) {
-    return parametric.value.table;
-  }
-  const read = readFaceTable(bytes);
-  if (!read.ok) {
-    throw new Error(read.issues[0].code);
-  }
-  return read.value;
-};
-
-type ViewKind = 'mesh' | 'table';
-type ShownKind = ViewKind | 'other';
-type Shown = Readonly<{ kind: ShownKind; enableLines?: boolean; enableMatcap?: boolean }>;
-
-/** The host's exact distance query, which runs the kernel. */
-const measureInKernel = vi.fn<ExactOccurrenceDistance>();
-
-const requireState = (): RootState => {
-  if (!state) {
-    throw new Error('The viewer has not rendered a frame');
-  }
-  return state;
-};
-
-type DeviceLike = Readonly<{ queue: Readonly<{ onSubmittedWorkDone: () => Promise<void> }> }>;
-
-const deviceOf = (): DeviceLike => (requireState().gl as unknown as { backend: { device: DeviceLike } }).backend.device;
-
-/** Draws one more frame and waits for the work it submitted. */
-const drawFrame = async (): Promise<void> => {
-  const before = frames;
-  requireState().invalidate();
-  await vi.waitFor(
-    () => {
-      expect(frames).toBeGreaterThan(before);
-    },
-    { timeout: 60_000, interval: 4 },
-  );
-  await deviceOf().queue.onSubmittedWorkDone();
-};
-/**
- * Draws until a change is on screen: a frame, and for another model as many more as its warm-up and framing move the
- * camera. A frame takes a software adapter over a second, so none is drawn to be safe.
- */
-const settle = async (isNewModel: boolean): Promise<void> => {
-  const poseOf = (): string => {
-    const { camera } = requireState();
-    return [...camera.matrixWorld.elements, ...camera.projectionMatrix.elements].join(',');
-  };
-  if (!isNewModel) {
-    await drawFrame();
-    return;
-  }
-  let pose: string | undefined;
-  while (pose !== poseOf()) {
-    pose = poseOf();
-    // oxlint-disable-next-line no-await-in-loop -- One frame after another.
-    await drawFrame();
-  }
-};
-
-const mountViewer = async (
-  bytes: Models,
-  { fov, colorScheme = 'light' }: Readonly<{ fov: number; colorScheme?: 'light' | 'dark' }>,
-) => {
-  document.documentElement.classList.toggle('dark', colorScheme === 'dark');
-  const [x0, y0, z0, x1, y1, z1] = tableOf(bytes.table).header.bounds.map((millimetres) => millimetres / 1000) as [
-    number,
-    number,
-    number,
-    number,
-    number,
-    number,
-  ];
-  const actor = createActor(
-    graphicsMachine.provide({ actors: { probeWebGpu: createAsyncLogic({ run: async () => true }) } }),
-    {
-      input: {
-        enableShadows: false,
-        // A pose of its own: the default one is fitted to the bounds, which the two views measure a little apart.
-        camera: {
-          cameraFovAngle: fov,
-          cameraView: {
-            target: [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2],
-            direction: [0.55, -0.65, 0.5],
-            up: [0, 0, 1],
-            verticalSpan: Math.hypot(x1 - x0, y1 - y0, z1 - z0) * 1.05,
-            perspectiveZoom: 1,
-            frameId: 'tau:root',
-          },
-        },
-      },
-    },
-  ).start();
-  actors.push(actor);
-  await vi.waitFor(() => {
-    expect(actor.getSnapshot().context.webGpuAvailable).toBe(true);
-  });
-  const artifacts: Readonly<Record<ShownKind, KnownArtifact>> = {
-    mesh: { mimeType: 'model/gltf-binary', content: bytes.mesh! },
-    table: { mimeType: brepTableMediaType, content: bytes.table },
-    other: { mimeType: brepTableMediaType, content: bytes.other! },
-  };
-  const viewerOf = ({ kind, enableLines = true, enableMatcap = false }: Shown): React.JSX.Element => (
-    <div style={{ width, height, position: 'relative' }}>
-      <ViewerEnvironmentProvider value={{ ...defaultViewerEnvironment, colorScheme, graphicsBackend: 'webgpu' }}>
-        <KeyboardProvider>
-          <GraphicsProvider graphicsRef={actor}>
-            <ExactMeasurementProvider measure={measureInKernel}>
-              <CadViewer
-                enableGrid={false}
-                enableAxes={false}
-                enableGizmo={false}
-                enableLines={enableLines}
-                enableMatcap={enableMatcap}
-                artifact={artifacts[kind]}
-                artifactHash={kind}
-                sourceFile={sourceFile}
-              />
-            </ExactMeasurementProvider>
-          </GraphicsProvider>
-        </KeyboardProvider>
-      </ViewerEnvironmentProvider>
-    </div>
-  );
-  let view: ReturnType<typeof render> | undefined;
-  let kind: ShownKind | undefined;
-  return {
-    actor,
-    unit: () =>
-      getModelInteractionUnitState(actor.getSnapshot().context.modelInteractionRef.getSnapshot().context, unitId),
-    async show(next: Shown): Promise<void> {
-      const isNewKind = kind !== next.kind;
-      if (isNewKind) {
-        kind = next.kind;
-        actor.send({ type: 'updateArtifact', artifact: artifacts[kind], hash: kind, sourceFile });
-      }
-      if (view === undefined) {
-        view = render(viewerOf(next));
-      } else {
-        view.rerender(viewerOf(next));
-      }
-      await vi.waitFor(
-        () => {
-          state?.invalidate();
-          expect(
-            state?.scene.getObjectByName(kind === 'mesh' ? 'TauBrepTable' : 'TauBrepTablePresenter') === undefined,
-          ).toBe(kind === 'mesh');
-          expect(actor.getSnapshot().context.presentedManifest?.geometryHash).toBe(kind);
-        },
-        { timeout: 60_000, interval: 250 },
-      );
-      await deviceOf().queue.onSubmittedWorkDone();
-      await settle(isNewKind);
-    },
-    stop(): void {
-      actor.stop();
-    },
-  };
-};
-
-const capture = async (): Promise<Uint8ClampedArray> => {
-  const done = Promise.withResolvers<Uint8ClampedArray>();
-  captureFrame = async () => {
-    try {
-      done.resolve(await captureRendererOutput(requireState().gl));
-    } catch (error) {
-      done.reject(error);
-    }
-  };
-  requireState().invalidate();
-  return done.promise;
-};
-
-const saveCapture = async (name: string, pixels: Uint8ClampedArray): Promise<void> => {
-  const canvas = createRendererOutputCanvas({ renderer: requireState().gl, pixels });
-  await commands.writeFile(
-    `../../out/test-results/brep-table-interaction/${name}.png`,
-    canvas.toDataURL('image/png').split(',')[1]!,
-    'base64',
-  );
-};
-
-const pointerAt = (x: number, y: number): Vector2 => new Vector2((x / width) * 2 - 1, 1 - (y / height) * 2);
-
-/** The object whose rays the model answers from the GPU pick. */
-const pickRootOf = (kind: ViewKind): Object3D => {
-  const { scene } = requireState();
-  if (kind === 'table') {
-    return scene.getObjectByName('TauBrepTable')!;
-  }
-  let root: Object3D | undefined;
-  scene.traverse((object) => {
-    if (root === undefined && object.type === 'Group' && Object.hasOwn(object, 'raycast')) {
-      root = object;
-    }
-  });
-  return root!;
-};
-
-/** The pixels of a grid, tile by tile: a pick pass reads the tile around the pixel that asked first, its centre. */
-const gridOf = (step: number): ReadonlyArray<readonly [number, number]> => {
-  const tile = 128;
-  const pixels: Array<readonly [number, number]> = [];
-  for (let top = 0; top < height; top += tile) {
-    for (let left = 0; left < width; left += tile) {
-      pixels.push([left + tile / 2, top + tile / 2]);
-      for (let y = top + step / 2; y < top + tile; y += step) {
-        for (let x = left + step / 2; x < left + tile; x += step) {
-          pixels.push([x, y]);
-        }
-      }
-    }
-  }
-  return pixels;
-};
-
-/** What the viewer answers a pointer ray with, once its pick has landed. */
-const viewerPick = async (kind: ViewKind, x: number, y: number): Promise<Intersection | undefined> => {
-  const root = pickRootOf(kind);
-  const raycaster = new Raycaster();
-  setRaycasterFromCamera(raycaster, pointerAt(x, y), requireState().camera);
-  const deadline = performance.now() + 20_000;
-  while (performance.now() < deadline) {
-    const hits: Intersection[] = [];
-    root.raycast(raycaster, hits);
-    if (hits.length === 0 || !isPendingModelPick(hits[0]!)) {
-      return hits[0];
-    }
-    // No frame is asked for: the pass comes by itself, and on a software adapter would wait for every frame before it.
-    // oxlint-disable-next-line no-await-in-loop -- Until the pass is read back.
-    await new Promise((resolve) => {
-      requestAnimationFrame(resolve);
-    });
-  }
-  throw new Error('The pick never landed');
-};
-
-type MeshFace = Readonly<{ componentId: string; faceId: number }>;
 
 /** The mesh view's component and face along a pixel's ray, from the triangles on screen and their face groups. */
 const createMeshReference = () => {
@@ -551,67 +136,26 @@ const createMeshReference = () => {
   };
 };
 
-const idOf = (face: MeshFace | undefined): string =>
-  face === undefined ? '' : `${face.componentId}/face:${face.faceId}`;
-
-/** Which pixels change when the lines are shown: the lines on screen. */
-const linePixels = (
-  withLines: Uint8ClampedArray,
-  without: Uint8ClampedArray,
-  threshold: number,
-): Uint8Array<ArrayBuffer> => {
-  const lines = new Uint8Array(width * height);
-  for (let index = 0; index < lines.length; index++) {
-    const at = index * 4;
-    lines[index] =
-      Math.max(...[0, 1, 2].map((channel) => Math.abs(withLines[at + channel]! - without[at + channel]!))) > threshold
-        ? 1
-        : 0;
-  }
-  return lines;
-};
-
 /** How many of the marked pixels have a marked pixel of the other picture within 1 pixel. */
 const covered = (
   lines: Uint8Array<ArrayBuffer>,
   others: Uint8Array<ArrayBuffer>,
 ): Readonly<{ pixels: number; share: number }> => {
+  const columns = canvasSize.width;
   let [pixels, near] = [0, 0];
   for (const [index, isLine] of lines.entries()) {
     if (isLine === 0) {
       continue;
     }
     pixels += 1;
-    const [x, y] = [index % width, Math.floor(index / width)];
+    const [x, y] = [index % columns, Math.floor(index / columns)];
     near += [-1, 0, 1].some((dy) =>
-      [-1, 0, 1].some((dx) => x + dx >= 0 && x + dx < width && others[(y + dy) * width + x + dx] === 1),
+      [-1, 0, 1].some((dx) => x + dx >= 0 && x + dx < columns && others[(y + dy) * columns + x + dx] === 1),
     )
       ? 1
       : 0;
   }
   return { pixels, share: near / pixels };
-};
-
-/** What the device is asked to compile from now on, of the labels `isCounted` keeps. */
-const countDevice = (
-  isCounted: (label: string) => boolean = () => true,
-): { shaderModules: number; pipelines: number } => {
-  const device = deviceOf() as unknown as Record<string, unknown>;
-  const counts = { shaderModules: 0, pipelines: 0 };
-  for (const [method, key] of [
-    ['createShaderModule', 'shaderModules'],
-    ['createRenderPipeline', 'pipelines'],
-    ['createRenderPipelineAsync', 'pipelines'],
-    ['createComputePipeline', 'pipelines'],
-  ] as const) {
-    const original = device[method] as (...parameters: unknown[]) => unknown;
-    device[method] = (...parameters: unknown[]): unknown => {
-      const { label = '' } = parameters[0] as Readonly<{ label?: string }>;
-      counts[key] += isCounted(label) ? 1 : 0;
-      return original.apply(device, parameters);
-    };
-  }
-  return counts;
 };
 
 /** A pointer event on the canvas, as the browser sends one. */
@@ -649,48 +193,6 @@ const frameTime = async (): Promise<number> => {
   return times.sort((a, b) => a - b)[Math.floor(frameSamples / 2)]!;
 };
 
-/**
- * The table view's picks against `intersectRay` on a table, over the pixels inside a face. `named` has the components'
- * ids: a preview keeps those of the table it started from.
- */
-const comparePicks = async (
-  table: FaceTable,
-  named = table,
-): Promise<{ interior: number; components: ReadonlySet<string>; wrong: readonly string[] }> => {
-  const { componentIds } = createBrepTableComponents(named, { sourceFile, geometryHash: 'table' });
-  const toTable = pickRootOf('table').matrixWorld.clone().invert();
-  const raycaster = new Raycaster();
-  const idAt = (x: number, y: number): string => {
-    setRaycasterFromCamera(raycaster, pointerAt(x, y), requireState().camera);
-    const ray = raycaster.ray.clone().applyMatrix4(toTable);
-    const hit = intersectRay(table, ray.origin.toArray(), ray.direction.toArray());
-    if (hit === undefined) {
-      return '';
-    }
-    return `${componentIds.get(hit.instance)}/face:${hit.face}`;
-  };
-  const components = new Set<string>();
-  const wrong: string[] = [];
-  let interior = 0;
-  for (const [x, y] of gridOf(8)) {
-    const id = idAt(x, y);
-    if (![-1.5, 1.5].every((dy) => [-1.5, 1.5].every((dx) => idAt(x + dx, y + dy) === id))) {
-      continue;
-    }
-    // oxlint-disable-next-line no-await-in-loop -- One read-back at a time.
-    const hit = await viewerPick('table', x, y);
-    const picked = idOf(hit === undefined ? undefined : getBrepTablePick(hit));
-    if (picked !== id) {
-      wrong.push(`${x},${y}: ${picked} for ${id}`);
-    }
-    if (id !== '') {
-      interior += 1;
-      components.add(id.split('/')[0]!);
-    }
-  }
-  return { interior, components, wrong };
-};
-
 /** Asks at the middle of every edge line as drawn, a pixel into a face beside it, which edge is there. */
 const compareEdges = async (table: FaceTable): Promise<{ edges: number; wrong: readonly string[] }> => {
   const lines = requireState().scene.getObjectByName('TauBrepTableEdge') as Mesh;
@@ -700,7 +202,7 @@ const compareEdges = async (table: FaceTable): Promise<{ edges: number; wrong: r
   let edges = 0;
   const onScreen = (at: number): Vector2 => {
     const end = new Vector3().fromArray(positions, at).applyMatrix4(lines.matrixWorld).project(requireState().camera);
-    return new Vector2(((end.x + 1) * width) / 2, ((1 - end.y) * height) / 2);
+    return new Vector2(((end.x + 1) * canvasSize.width) / 2, ((1 - end.y) * canvasSize.height) / 2);
   };
   const firsts = [0];
   for (let edge = 0; edge < records.length / 4; edge++) {
@@ -777,7 +279,7 @@ type Difference = Readonly<{
  * off the surface's own.
  */
 const difference = (a: Uint8ClampedArray, b: Uint8ClampedArray, page: Uint8ClampedArray): Difference => {
-  const [stepX, stepY] = [4, width * 4];
+  const [stepX, stepY] = [4, canvasSize.width * 4];
   const apart = (one: Uint8ClampedArray, other: Uint8ClampedArray, [at, to]: readonly [number, number]): number =>
     Math.max(...[0, 1, 2].map((channel) => Math.abs(one[at + channel]! - other[to + channel]!)));
   const beside = [-1, 0, 1].flatMap((dy) => [-1, 0, 1].map((dx) => dy * stepY + dx * stepX));
@@ -812,47 +314,10 @@ const capturePage = async (): Promise<Uint8ClampedArray> => {
 };
 
 const models = ['gridfinity-box', 'drinking-glass', 'helical-gear', 'six-axis-arm'] as const;
-const cameras = [
-  { camera: 'perspective', fov: 40 },
-  { camera: 'orthographic', fov: 0 },
-] as const;
+
 const allCases = models.flatMap((model) => cameras.map((camera) => ({ model, ...camera })));
 // The merge check draws each model once and both cameras; the evidence run draws all eight.
 const cases = isEvidenceKept ? allCases : allCases.filter((_, index) => index % 4 === 0 || index % 4 === 3);
-
-/** A parametric build of the hollow box, a step of its parameters, and the kernel's own table there. */
-const hollowBoxStep = async (): Promise<
-  Readonly<{ content: Uint8Array<ArrayBuffer>; plan: PreviewStep; fresh: FaceTable }>
-> => {
-  const example = readParametricArtifact(await readFixture(`${previewFixtures}hollow-box.tpa0.gz`));
-  if (!example.ok || example.value.capability !== 'traced') {
-    throw new Error('no program');
-  }
-  // The example's program around the same build's table that carries edges.
-  const { table: _table, structure: _structure, ...program } = example.value;
-  const written = writeParametricArtifact({
-    ...program,
-    table: await readFixture(`${coreFixtures}tables/hollow-box.tft1.gz`),
-  });
-  if (!written.ok) {
-    throw new Error(written.issues[0].code);
-  }
-  const manifest = JSON.parse(await commands.readFile(`${previewFixtures}manifest.json`)) as Record<
-    string,
-    ReadonlyArray<Readonly<{ file: string; values: Readonly<Record<string, number>> }>>
-  >;
-  const { file, values } = manifest['hollow-box']!.at(-1)!;
-  const plan = planPreview(
-    example.value,
-    Object.fromEntries(Object.entries(values).map(([name, value]) => [`/${name}`, value])),
-  );
-  if (plan.lane !== 'program') {
-    throw new Error('the kernel lane');
-  }
-  // The kernel's own table at those values.
-  const fresh = tableOf(await readFixture(`${previewFixtures}${file}`));
-  return { content: written.value, plan, fresh };
-};
 
 describe('the table view beside the mesh view', () => {
   it.each(cases)(
@@ -1381,18 +846,6 @@ const compareViews = async (
   return difference(pictures.mesh!, pictures.table!, pictures.page!);
 };
 
-/**
- * Three nested boxes and two that overlap, at two opacities, and an opaque box in the innermost. Their faces are flat, so
- * the opaque pictures agree and a wrong order of blending has nothing to hide behind.
- */
-const boxes: readonly ModelBox[] = [
-  { name: 'outer', min: [0, 0, 0], max: [60, 50, 40], colour: [0.8, 0.1, 0.1], opacity: 0.35 },
-  { name: 'middle', min: [8, 6, 6], max: [50, 42, 34], colour: [0.1, 0.7, 0.2], opacity: 0.6 },
-  { name: 'inner', min: [14, 12, 10], max: [42, 36, 30], colour: [0.1, 0.2, 0.8], opacity: 0.35 },
-  { name: 'solid', min: [20, 18, 14], max: [34, 30, 24], colour: [0.8, 0.7, 0.1], opacity: 1 },
-  { name: 'left', min: [70, 0, 0], max: [100, 30, 30], colour: [0.7, 0.1, 0.6], opacity: 0.6 },
-  { name: 'right', min: [86, 12, 8], max: [118, 44, 36], colour: [0.1, 0.6, 0.7], opacity: 0.35 },
-];
 const opaqueBoxes = boxes.map((box) => ({ ...box, opacity: 1 }));
 
 describe('flat faces beside the mesh view', () => {

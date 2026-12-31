@@ -71,9 +71,11 @@ const closureFiles = [
   row('tau-worker/example_worker.py', 'b'),
   row('tau-worker/helpers.py', 'c'),
   row('tau-worker/tau_kernel/analyzer.py', 'd'),
+  row('tau-worker/tau_kernel/authoring.py', 'd'),
   row('tau-worker/tau_kernel/glb.py', 'e'),
   row('tau-worker/tau_kernel/model.py', 'f'),
   row('tau-worker/tau_kernel/protocol.py', '1'),
+  row('tau-worker/taucad/params.py', '1'),
 ];
 
 const root = '/store/closures/sha256/abc';
@@ -91,9 +93,11 @@ describe('pythonOptionsFromClosure', () => {
         supportFiles: [
           { path: join(root, 'tau-worker', 'helpers.py'), sha256: hex('c') },
           { path: join(root, 'tau-worker', 'tau_kernel', 'analyzer.py'), sha256: hex('d') },
+          { path: join(root, 'tau-worker', 'tau_kernel', 'authoring.py'), sha256: hex('d') },
           { path: join(root, 'tau-worker', 'tau_kernel', 'glb.py'), sha256: hex('e') },
           { path: join(root, 'tau-worker', 'tau_kernel', 'model.py'), sha256: hex('f') },
           { path: join(root, 'tau-worker', 'tau_kernel', 'protocol.py'), sha256: hex('1') },
+          { path: join(root, 'tau-worker', 'taucad', 'params.py'), sha256: hex('1') },
         ],
         runtimePath: root,
       },

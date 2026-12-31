@@ -83,27 +83,27 @@
           },
           {
             "name": "cadquery-ocp-novtk",
-            "integrity": "sha256-czyXayEC2WhOTNP3+62KuocmQmMi8rHVR6XMas6w1vs=",
-            "byteLength": 63040335,
+            "integrity": "sha256-jyAc0S9mC9m49Z+qPLbXIqhnlXzHby8h0xFYWm8CjXQ=",
+            "byteLength": 67318179,
             "format": "wheel",
             "origin": {
               "kind": "url",
               "urls": [
-                "https://files.pythonhosted.org/packages/65/4d/a2536f16fc299c51b8b196fcca010a0720dd9080eee0fdf90f3653871815/cadquery_ocp_novtk-8.0.1.0.0-cp313-cp313-macosx_11_0_arm64.whl"
+                "https://files.pythonhosted.org/packages/06/3f/bc891fec90171f2a15100426832cc07d13178d4b0c81cfb1c16a1ce17c0a/cadquery_ocp_novtk-8.0.1.2.0-cp313-cp313-macosx_11_0_arm64.whl"
               ]
             },
             "destination": "python/lib/python3.13/site-packages",
-            "unpackedByteLength": 232502027
+            "unpackedByteLength": 245486012
           },
           {
             "name": "cadquery-ocp-proxy",
-            "integrity": "sha256-1qaQmnPSMAykWB/3YszwE3mTrHXFei3ILhK/+joStoA=",
-            "byteLength": 3249,
+            "integrity": "sha256-i3LSo8cNTaZeB22ra1JsznVKb4pjwcaIGVSuA0KZvow=",
+            "byteLength": 3259,
             "format": "wheel",
             "origin": {
               "kind": "url",
               "urls": [
-                "https://files.pythonhosted.org/packages/15/36/4a8dbfdf4ab61a7841c36398615c6ab3d3c932d4254b978963690650feea/cadquery_ocp_proxy-8.0.1.0.0-py3-none-any.whl"
+                "https://files.pythonhosted.org/packages/7c/1f/768382eec43bdf998f9759bec6250a5eacfb34bca65ea6d657b2ae77f0d0/cadquery_ocp_proxy-8.0.1.2.0-py3-none-any.whl"
               ]
             },
             "destination": "python/lib/python3.13/site-packages",
@@ -886,12 +886,23 @@
           },
           {
             "name": "analyzer.py",
-            "integrity": "sha256-cKIQwhSabt5waGNfsHHbF1Svj3VfTN0zC0kPdDVYZZo=",
-            "byteLength": 25276,
+            "integrity": "sha256-FvfHo1mKI4U32EsU6ndZOr3BFwOUG7NTGZ/4QFMVwB0=",
+            "byteLength": 27712,
             "format": "raw",
             "origin": {
               "kind": "packagePath",
               "path": "python/tau_kernel/analyzer.py"
+            },
+            "destination": "tau-worker/tau_kernel"
+          },
+          {
+            "name": "authoring.py",
+            "integrity": "sha256-mHkS9kKQaP8IeBga/o0G+FcSL/XXHZzqknLKb/vXhPQ=",
+            "byteLength": 15181,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/tau_kernel/authoring.py"
             },
             "destination": "tau-worker/tau_kernel"
           },
@@ -927,6 +938,17 @@
               "path": "python/tau_kernel/protocol.py"
             },
             "destination": "tau-worker/tau_kernel"
+          },
+          {
+            "name": "params.py",
+            "integrity": "sha256-gmOE4/vm/3QzwSSfvkDs5TRWh/xEtz9zWN7PGKk0jCE=",
+            "byteLength": 1890,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/taucad/params.py"
+            },
+            "destination": "tau-worker/taucad"
           }
         ]
       },
@@ -1011,27 +1033,27 @@
           },
           {
             "name": "cadquery-ocp-novtk",
-            "integrity": "sha256-dXc5MhrmuZ+NRUEijOVYTLLtttiX6QodEFYia5El00s=",
-            "byteLength": 67881048,
+            "integrity": "sha256-S21Gcxqvuf+yjX66Ulzlzp9PtSwpSjgPoWCi132cMaE=",
+            "byteLength": 73785767,
             "format": "wheel",
             "origin": {
               "kind": "url",
               "urls": [
-                "https://files.pythonhosted.org/packages/e5/bb/090f501d57bbe1b64efc2bc0ec260b3283bdf3658b3db3e4af49cd368495/cadquery_ocp_novtk-8.0.1.0.0-cp313-cp313-macosx_11_0_x86_64.whl"
+                "https://files.pythonhosted.org/packages/84/8f/4845dab181bb18b89a63c0d42b0d199a32e98a99c5c192e10c3abfbed32a/cadquery_ocp_novtk-8.0.1.2.0-cp313-cp313-macosx_11_0_x86_64.whl"
               ]
             },
             "destination": "python/lib/python3.13/site-packages",
-            "unpackedByteLength": 229804331
+            "unpackedByteLength": 247500702
           },
           {
             "name": "cadquery-ocp-proxy",
-            "integrity": "sha256-1qaQmnPSMAykWB/3YszwE3mTrHXFei3ILhK/+joStoA=",
-            "byteLength": 3249,
+            "integrity": "sha256-i3LSo8cNTaZeB22ra1JsznVKb4pjwcaIGVSuA0KZvow=",
+            "byteLength": 3259,
             "format": "wheel",
             "origin": {
               "kind": "url",
               "urls": [
-                "https://files.pythonhosted.org/packages/15/36/4a8dbfdf4ab61a7841c36398615c6ab3d3c932d4254b978963690650feea/cadquery_ocp_proxy-8.0.1.0.0-py3-none-any.whl"
+                "https://files.pythonhosted.org/packages/7c/1f/768382eec43bdf998f9759bec6250a5eacfb34bca65ea6d657b2ae77f0d0/cadquery_ocp_proxy-8.0.1.2.0-py3-none-any.whl"
               ]
             },
             "destination": "python/lib/python3.13/site-packages",
@@ -1814,12 +1836,23 @@
           },
           {
             "name": "analyzer.py",
-            "integrity": "sha256-cKIQwhSabt5waGNfsHHbF1Svj3VfTN0zC0kPdDVYZZo=",
-            "byteLength": 25276,
+            "integrity": "sha256-FvfHo1mKI4U32EsU6ndZOr3BFwOUG7NTGZ/4QFMVwB0=",
+            "byteLength": 27712,
             "format": "raw",
             "origin": {
               "kind": "packagePath",
               "path": "python/tau_kernel/analyzer.py"
+            },
+            "destination": "tau-worker/tau_kernel"
+          },
+          {
+            "name": "authoring.py",
+            "integrity": "sha256-mHkS9kKQaP8IeBga/o0G+FcSL/XXHZzqknLKb/vXhPQ=",
+            "byteLength": 15181,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/tau_kernel/authoring.py"
             },
             "destination": "tau-worker/tau_kernel"
           },
@@ -1855,6 +1888,17 @@
               "path": "python/tau_kernel/protocol.py"
             },
             "destination": "tau-worker/tau_kernel"
+          },
+          {
+            "name": "params.py",
+            "integrity": "sha256-gmOE4/vm/3QzwSSfvkDs5TRWh/xEtz9zWN7PGKk0jCE=",
+            "byteLength": 1890,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/taucad/params.py"
+            },
+            "destination": "tau-worker/taucad"
           }
         ]
       },
@@ -1940,27 +1984,27 @@
           },
           {
             "name": "cadquery-ocp-novtk",
-            "integrity": "sha256-OTi8sbxgLGUZIsig9dKiVbneVbQ2sp7LPLAjBuiaAm4=",
-            "byteLength": 61443554,
+            "integrity": "sha256-s2UGPY8XC56zGo64mTlveqvRIW9YtCmNgGFWz8Rf1vA=",
+            "byteLength": 72503366,
             "format": "wheel",
             "origin": {
               "kind": "url",
               "urls": [
-                "https://files.pythonhosted.org/packages/a8/06/ae17a2b53b8193941e7c73cc79d20ab5aedd2994f40976a31e304e9f0961/cadquery_ocp_novtk-8.0.1.0.0-cp313-cp313-manylinux_2_28_aarch64.whl"
+                "https://files.pythonhosted.org/packages/c3/59/24c5a3e90d89c0ac12f03d94a9d1c124e93002bfc76a75230527eb6dd2c5/cadquery_ocp_novtk-8.0.1.2.0-cp313-cp313-manylinux_2_28_aarch64.whl"
               ]
             },
             "destination": "python/lib/python3.13/site-packages",
-            "unpackedByteLength": 264671787
+            "unpackedByteLength": 288489234
           },
           {
             "name": "cadquery-ocp-proxy",
-            "integrity": "sha256-1qaQmnPSMAykWB/3YszwE3mTrHXFei3ILhK/+joStoA=",
-            "byteLength": 3249,
+            "integrity": "sha256-i3LSo8cNTaZeB22ra1JsznVKb4pjwcaIGVSuA0KZvow=",
+            "byteLength": 3259,
             "format": "wheel",
             "origin": {
               "kind": "url",
               "urls": [
-                "https://files.pythonhosted.org/packages/15/36/4a8dbfdf4ab61a7841c36398615c6ab3d3c932d4254b978963690650feea/cadquery_ocp_proxy-8.0.1.0.0-py3-none-any.whl"
+                "https://files.pythonhosted.org/packages/7c/1f/768382eec43bdf998f9759bec6250a5eacfb34bca65ea6d657b2ae77f0d0/cadquery_ocp_proxy-8.0.1.2.0-py3-none-any.whl"
               ]
             },
             "destination": "python/lib/python3.13/site-packages",
@@ -2743,12 +2787,23 @@
           },
           {
             "name": "analyzer.py",
-            "integrity": "sha256-cKIQwhSabt5waGNfsHHbF1Svj3VfTN0zC0kPdDVYZZo=",
-            "byteLength": 25276,
+            "integrity": "sha256-FvfHo1mKI4U32EsU6ndZOr3BFwOUG7NTGZ/4QFMVwB0=",
+            "byteLength": 27712,
             "format": "raw",
             "origin": {
               "kind": "packagePath",
               "path": "python/tau_kernel/analyzer.py"
+            },
+            "destination": "tau-worker/tau_kernel"
+          },
+          {
+            "name": "authoring.py",
+            "integrity": "sha256-mHkS9kKQaP8IeBga/o0G+FcSL/XXHZzqknLKb/vXhPQ=",
+            "byteLength": 15181,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/tau_kernel/authoring.py"
             },
             "destination": "tau-worker/tau_kernel"
           },
@@ -2784,6 +2839,17 @@
               "path": "python/tau_kernel/protocol.py"
             },
             "destination": "tau-worker/tau_kernel"
+          },
+          {
+            "name": "params.py",
+            "integrity": "sha256-gmOE4/vm/3QzwSSfvkDs5TRWh/xEtz9zWN7PGKk0jCE=",
+            "byteLength": 1890,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/taucad/params.py"
+            },
+            "destination": "tau-worker/taucad"
           }
         ]
       },
@@ -2869,27 +2935,27 @@
           },
           {
             "name": "cadquery-ocp-novtk",
-            "integrity": "sha256-FwLfyPW9y5Fs5l6gxjFP5FPMeKaj1JoET7MGLUew758=",
-            "byteLength": 66755109,
+            "integrity": "sha256-AynqqcE+RR1puAcHzm17zSXKszl+t0KrMkxyPH0E5xk=",
+            "byteLength": 78368144,
             "format": "wheel",
             "origin": {
               "kind": "url",
               "urls": [
-                "https://files.pythonhosted.org/packages/83/a8/752777f38c5bd8cb6e239f4639f3a64a704b5812f3247b0a11f2ecb48900/cadquery_ocp_novtk-8.0.1.0.0-cp313-cp313-manylinux_2_28_x86_64.whl"
+                "https://files.pythonhosted.org/packages/25/28/e830d4842776ccd4fd73e22a875cf48dba8e02abb0b1c112f9c78ab5b5ca/cadquery_ocp_novtk-8.0.1.2.0-cp313-cp313-manylinux_2_28_x86_64.whl"
               ]
             },
             "destination": "python/lib/python3.13/site-packages",
-            "unpackedByteLength": 394584211
+            "unpackedByteLength": 422935727
           },
           {
             "name": "cadquery-ocp-proxy",
-            "integrity": "sha256-1qaQmnPSMAykWB/3YszwE3mTrHXFei3ILhK/+joStoA=",
-            "byteLength": 3249,
+            "integrity": "sha256-i3LSo8cNTaZeB22ra1JsznVKb4pjwcaIGVSuA0KZvow=",
+            "byteLength": 3259,
             "format": "wheel",
             "origin": {
               "kind": "url",
               "urls": [
-                "https://files.pythonhosted.org/packages/15/36/4a8dbfdf4ab61a7841c36398615c6ab3d3c932d4254b978963690650feea/cadquery_ocp_proxy-8.0.1.0.0-py3-none-any.whl"
+                "https://files.pythonhosted.org/packages/7c/1f/768382eec43bdf998f9759bec6250a5eacfb34bca65ea6d657b2ae77f0d0/cadquery_ocp_proxy-8.0.1.2.0-py3-none-any.whl"
               ]
             },
             "destination": "python/lib/python3.13/site-packages",
@@ -3672,12 +3738,23 @@
           },
           {
             "name": "analyzer.py",
-            "integrity": "sha256-cKIQwhSabt5waGNfsHHbF1Svj3VfTN0zC0kPdDVYZZo=",
-            "byteLength": 25276,
+            "integrity": "sha256-FvfHo1mKI4U32EsU6ndZOr3BFwOUG7NTGZ/4QFMVwB0=",
+            "byteLength": 27712,
             "format": "raw",
             "origin": {
               "kind": "packagePath",
               "path": "python/tau_kernel/analyzer.py"
+            },
+            "destination": "tau-worker/tau_kernel"
+          },
+          {
+            "name": "authoring.py",
+            "integrity": "sha256-mHkS9kKQaP8IeBga/o0G+FcSL/XXHZzqknLKb/vXhPQ=",
+            "byteLength": 15181,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/tau_kernel/authoring.py"
             },
             "destination": "tau-worker/tau_kernel"
           },
@@ -3713,6 +3790,17 @@
               "path": "python/tau_kernel/protocol.py"
             },
             "destination": "tau-worker/tau_kernel"
+          },
+          {
+            "name": "params.py",
+            "integrity": "sha256-gmOE4/vm/3QzwSSfvkDs5TRWh/xEtz9zWN7PGKk0jCE=",
+            "byteLength": 1890,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/taucad/params.py"
+            },
+            "destination": "tau-worker/taucad"
           }
         ]
       },
@@ -3797,27 +3885,27 @@
           },
           {
             "name": "cadquery-ocp-novtk",
-            "integrity": "sha256-qe7apOVJrC60vpscuFBySXJjrmY/rlgiA5ZghvmSbgQ=",
-            "byteLength": 47693034,
+            "integrity": "sha256-iyLXhIV425DjGW5+QefGFHBZniquKV3I4oWTGb4zFJo=",
+            "byteLength": 49488926,
             "format": "wheel",
             "origin": {
               "kind": "url",
               "urls": [
-                "https://files.pythonhosted.org/packages/d7/b9/e350209cc87210df5f989ffc5d19cae8c499d69bca9cb36ec770be6cd9c7/cadquery_ocp_novtk-8.0.1.0.0-cp313-cp313-win_amd64.whl"
+                "https://files.pythonhosted.org/packages/7c/2c/e862069e2a771c491a057a6b04382c9c73276f997b520250e179e83f8232/cadquery_ocp_novtk-8.0.1.2.0-cp313-cp313-win_amd64.whl"
               ]
             },
             "destination": "python/Lib/site-packages",
-            "unpackedByteLength": 175095983
+            "unpackedByteLength": 172661944
           },
           {
             "name": "cadquery-ocp-proxy",
-            "integrity": "sha256-1qaQmnPSMAykWB/3YszwE3mTrHXFei3ILhK/+joStoA=",
-            "byteLength": 3249,
+            "integrity": "sha256-i3LSo8cNTaZeB22ra1JsznVKb4pjwcaIGVSuA0KZvow=",
+            "byteLength": 3259,
             "format": "wheel",
             "origin": {
               "kind": "url",
               "urls": [
-                "https://files.pythonhosted.org/packages/15/36/4a8dbfdf4ab61a7841c36398615c6ab3d3c932d4254b978963690650feea/cadquery_ocp_proxy-8.0.1.0.0-py3-none-any.whl"
+                "https://files.pythonhosted.org/packages/7c/1f/768382eec43bdf998f9759bec6250a5eacfb34bca65ea6d657b2ae77f0d0/cadquery_ocp_proxy-8.0.1.2.0-py3-none-any.whl"
               ]
             },
             "destination": "python/Lib/site-packages",
@@ -4586,12 +4674,23 @@
           },
           {
             "name": "analyzer.py",
-            "integrity": "sha256-cKIQwhSabt5waGNfsHHbF1Svj3VfTN0zC0kPdDVYZZo=",
-            "byteLength": 25276,
+            "integrity": "sha256-FvfHo1mKI4U32EsU6ndZOr3BFwOUG7NTGZ/4QFMVwB0=",
+            "byteLength": 27712,
             "format": "raw",
             "origin": {
               "kind": "packagePath",
               "path": "python/tau_kernel/analyzer.py"
+            },
+            "destination": "tau-worker/tau_kernel"
+          },
+          {
+            "name": "authoring.py",
+            "integrity": "sha256-mHkS9kKQaP8IeBga/o0G+FcSL/XXHZzqknLKb/vXhPQ=",
+            "byteLength": 15181,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/tau_kernel/authoring.py"
             },
             "destination": "tau-worker/tau_kernel"
           },
@@ -4627,6 +4726,17 @@
               "path": "python/tau_kernel/protocol.py"
             },
             "destination": "tau-worker/tau_kernel"
+          },
+          {
+            "name": "params.py",
+            "integrity": "sha256-gmOE4/vm/3QzwSSfvkDs5TRWh/xEtz9zWN7PGKk0jCE=",
+            "byteLength": 1890,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/taucad/params.py"
+            },
+            "destination": "tau-worker/taucad"
           }
         ]
       }

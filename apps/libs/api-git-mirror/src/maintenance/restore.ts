@@ -247,6 +247,7 @@ const restoreActiveRepository = async (args: RestoreArguments): Promise<RestoreR
       committedBy: `restore:${args.operator}`,
       incarnation: newIncarnation(),
       tombstone: null,
+      ...(source.artifacts === undefined ? {} : { artifacts: source.artifacts }),
     },
     at,
   );

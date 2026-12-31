@@ -9,6 +9,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import process from 'node:process';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { betterAuth } from 'better-auth';
+import type { Auth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import { eq, inArray, sql } from 'drizzle-orm';
@@ -18,6 +19,7 @@ import { staticAuthConfig } from '#config/auth-static.config.js';
 import { desktopClientId, desktopScopes, rev0ClientId, rev0RedirectUri } from '#config/desktop-oauth.js';
 import { revokeDesktopSignIns } from '#desktop-sign-ins.js';
 import { pruneDesktopRefreshTokens } from '#desktop-sign-in-retention.js';
+import { SessionResolver } from '#session-resolver.js';
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) {
@@ -29,7 +31,16 @@ const password = 'correct horse battery staple';
 
 describe('Tau Desktop OAuth sign-in on PostgreSQL', () => {
   const client = postgres(databaseUrl, { max: 2, onnotice: () => undefined });
-  const database = drizzle(client, { schema });
+  /** The statements run while a test records them. */
+  let statements: string[] = [];
+  const database = drizzle(client, {
+    schema,
+    logger: {
+      logQuery: (query) => {
+        statements.push(query);
+      },
+    },
+  });
   const auth = betterAuth({
     ...staticAuthConfig,
     baseURL: origin,
@@ -224,6 +235,59 @@ describe('Tau Desktop OAuth sign-in on PostgreSQL', () => {
       .where(eq(schema.oauthAccessToken.userId, userId));
     expect(refreshed.status).toBe(400);
     expect(accessRows).toEqual([]);
+  });
+
+  /* Every request to Tau signs in, so what a sign-in asks the database is one question (Git persistence W11). */
+  describe('signing a request in', () => {
+    const lookup = async (resolver: SessionResolver, authorization: string) => {
+      statements = [];
+      const resolution = await resolver.resolve({ headers: { authorization }, method: 'POST' });
+      return { user: resolution.user?.id, client: resolution.client, asked: statements.length };
+    };
+    const expired = new Date(Date.now() - 1000);
+
+    it('should read a browser session and its account in one statement, and refuse it once expired or signed out', async () => {
+      const browser = await signInBrowser();
+      const token = decodeURIComponent(/session_token=([^;]+)/u.exec(browser)?.[1] ?? '');
+      const resolver = new SessionResolver(auth as unknown as Auth);
+      const row = eq(schema.session.token, token.split('.')[0] ?? '');
+
+      expect(await lookup(resolver, `Bearer ${token}`)).toEqual({ user: userId, client: 'web', asked: 1 });
+
+      const [live] = await database.select().from(schema.session).where(row);
+      await database.update(schema.session).set({ expiresAt: expired }).where(row);
+      expect(await lookup(resolver, `Bearer ${token}`)).toMatchObject({ user: undefined });
+
+      await database
+        .insert(schema.session)
+        .values(live!)
+        .onConflictDoUpdate({
+          target: schema.session.id,
+          set: { expiresAt: live!.expiresAt },
+        });
+      await database.delete(schema.session).where(row);
+      expect(await lookup(resolver, `Bearer ${token}`)).toMatchObject({ user: undefined });
+    });
+
+    it('should read a native app’s token and its account in one statement, and refuse it revoked, expired or deleted', async () => {
+      const tokens = await signInDesktop(cookie);
+      const resolver = new SessionResolver(auth as unknown as Auth);
+      const row = eq(schema.oauthAccessToken.token, stored(tokens.access_token));
+      const live = { user: userId, client: 'desktop' };
+      const refused = { user: undefined, client: 'web' };
+      const bearer = `Bearer ${tokens.access_token}`;
+
+      /* The first also reads which native clients are enabled, side by side with the token. */
+      expect(await lookup(resolver, bearer)).toEqual({ ...live, asked: 2 });
+      expect(await lookup(resolver, bearer)).toEqual({ ...live, asked: 1 });
+
+      await database.update(schema.oauthAccessToken).set({ revoked: new Date() }).where(row);
+      expect(await lookup(resolver, bearer)).toMatchObject(refused);
+      await database.update(schema.oauthAccessToken).set({ revoked: null, expiresAt: expired }).where(row);
+      expect(await lookup(resolver, bearer)).toMatchObject(refused);
+      await database.delete(schema.oauthAccessToken).where(row);
+      expect(await lookup(resolver, bearer)).toMatchObject(refused);
+    });
   });
 
   describe('pruning (DSI-10)', () => {

@@ -10,7 +10,7 @@ import { acpAgentProfiles, spawnAcpAdapter } from '@taucad/host';
 // oxlint-disable-next-line no-restricted-imports -- The executable-stub fixture has no package import mapping.
 import { writeExecutableStub } from '../scripts/executable-stub.mjs';
 
-it('should preserve Codex summary identity through the shipped ACP adapter without promoting raw thoughts', async () => {
+it('should preserve Codex summaries, command results and MCP identity through the shipped ACP adapter', async () => {
   const home = await mkdtemp(join(tmpdir(), 'tau-codex-summary-'));
   const require = createRequire(import.meta.url);
   /* The adapter starts `CODEX_PATH` as a program (through `cmd.exe` on Windows), so the fixture peer runs behind
@@ -84,7 +84,11 @@ it('should preserve Codex summary identity through the shipped ACP adapter witho
     running.signal('SIGKILL');
   }, 15_000);
   try {
-    await request('initialize', { protocolVersion: 1, clientCapabilities: {} });
+    /* What the host asks for: typed failures alone, which must not make the adapter take Tau for the JetBrains client. */
+    await request('initialize', {
+      protocolVersion: 1,
+      clientCapabilities: { _meta: { jetbrains: { air: { version: 1, capabilities: ['sessionFailure'] } } } },
+    });
     const session = await request('session/new', { cwd: home, mcpServers: [] });
     await request('session/prompt', {
       sessionId: session['sessionId'],
@@ -101,6 +105,17 @@ it('should preserve Codex summary identity through the shipped ACP adapter witho
       undefined,
     ]);
     expect(thoughts.filter((thought) => thought['messageId'] === 'streamed')).toHaveLength(5);
+    /* Tau reads a command's output and exit code from its result; it has no terminal to stream them to. */
+    expect(updates.findLast((update) => update['toolCallId'] === 'command')).toMatchObject({
+      status: 'failed',
+      // eslint-disable-next-line @typescript-eslint/naming-convention -- the adapter's own result fields.
+      rawOutput: { formatted_output: 'hello\n', exit_code: 1 },
+    });
+    expect(updates.find((update) => update['toolCallId'] === 'mcp')).toMatchObject({
+      rawInput: { server: 'tau', tool: 'get_print_profiles', arguments: {} },
+      // eslint-disable-next-line @typescript-eslint/naming-convention -- the adapter's own metadata key.
+      _meta: { is_mcp_tool_call: true },
+    });
   } catch (error) {
     throw new Error(`ACP reasoning replay failed: ${running.stderr()}`, { cause: error });
   } finally {

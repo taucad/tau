@@ -1,5 +1,5 @@
 import { withNativeDeployment } from '@taucad/native-process-core/adopter';
-import { asBuffer, createKernelError, createKernelSuccess, defineKernel } from '@taucad/runtime/kernel';
+import { asBuffer, createKernelError, defineKernel } from '@taucad/runtime/kernel';
 import type { ComputeAnnouncement, KernelIssue, KernelServices } from '@taucad/runtime/kernel';
 import { createExportFile } from '@taucad/runtime/types';
 import { actionDigest, canonicalizeComputeAction, contentDigest } from '@taucad/cache-core';
@@ -11,6 +11,7 @@ import {
   bindPythonKernel,
   createPythonSession,
   createPythonWorkspaceMirror,
+  declarePythonParameters,
   pyprojectPath,
   PythonWorkerError,
 } from '@taucad/python-kernel-core';
@@ -305,7 +306,10 @@ const smlibpyKernelDefinition = defineKernel({
     await context.mirror.sync(runtime.filesystem, runtime.fileContentCache, runtime.operationId);
     try {
       const analysis = await analyzeEntry(entryPath, runtime, context);
-      return createKernelSuccess({ parameters: analysis.declaration });
+      return declarePythonParameters(
+        { declaration: analysis.declaration, reading: analysis.reading },
+        { entryPath, identity: { id: 'urn:taucad:smlibpy:parameters', name: 'SMLibPyParameters' } },
+      );
     } catch (error) {
       return createKernelError(issuesFrom(error, entryPath));
     }

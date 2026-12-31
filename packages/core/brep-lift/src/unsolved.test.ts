@@ -1,7 +1,7 @@
 /**
  * A vertex the topology cannot solve (`method: 'none'`: a near-tangent or degenerate vertex) keeps the line and arc
  * trims that end there. Their words are then not outputs, so no slot may stay `exact` (parametric-v0.md § 3: `lifted`
- * means every word in the cone is a program output). The stored models solve every vertex, so the topology pass is
+ * means every word in the cone is a program output), though every surface is still right at the base (`at-base`). The stored models solve every vertex, so the topology pass is
  * wrapped here to leave the first vertex of each part unsolved.
  */
 import { describe, expect, it, vi } from 'vitest';
@@ -31,7 +31,7 @@ describe('an unsolved vertex', () => {
     for (const slot of result.artifact.slots) {
       expect(slot, slot.name).toMatchObject({
         level: 'first-order',
-        reason: 'no-rule',
+        reason: 'at-base',
       });
     }
   });

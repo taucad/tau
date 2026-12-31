@@ -1,0 +1,1 @@
+finish = "satin"; // [matte, gloss]

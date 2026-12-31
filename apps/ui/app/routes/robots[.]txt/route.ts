@@ -26,6 +26,7 @@ Disallow: /usage
 Disallow: /workflows
 Disallow: /convert
 Disallow: /import/
+Disallow: /a/
 Disallow: /i/
 Disallow: /*?utm_
 

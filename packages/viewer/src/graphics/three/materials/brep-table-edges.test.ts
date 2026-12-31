@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { OrthographicCamera, PerspectiveCamera, Vector2, Vector3 } from 'three';
-import type { Camera, InterleavedBufferAttribute } from 'three';
+import type { Camera, InterleavedBufferAttribute, Mesh } from 'three';
 import type { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { planPreview } from '@taucad/scalar-core';
@@ -24,6 +24,9 @@ import type { BrepTablePack, BrepTableSliceClock } from '#graphics/three/materia
 import { createBrepTablePresenter } from '#graphics/three/materials/brep-table-presenter.node.js';
 import { createBrepTablePreview, drawnBrepTable } from '#graphics/three/materials/brep-table-preview.js';
 import type { BrepTablePreview } from '#graphics/three/materials/brep-table-preview.js';
+import { createSectionClip, setSectionOpenSurfaces, writeSectionClip } from '#graphics/three/materials/section-clip.js';
+import { resolveSectionPieces } from '#graphics/section-cuts.js';
+import type { SectionCut } from '#graphics/section-cuts.js';
 
 const pathOf = (path: string): string => fileURLToPath(new URL(path, import.meta.url));
 const bytesOf = (path: string): Uint8Array<ArrayBuffer> => new Uint8Array(gunzipSync(readFileSync(pathOf(path))));
@@ -533,6 +536,70 @@ describe('createBrepTableEdges', () => {
   });
 
   describe('pick', () => {
+    it('should answer no edge a section removes, and the one behind it at the same place', () => {
+      const pack = packOf(bytesOf(`${core}corpus/positive/cube.tft1.gz`));
+      const [x0, y0, z0, x1, y1, z1] = pack.table.header.bounds;
+      const sectionClip = createSectionClip('webgpu');
+      const edges = createBrepTableEdges(pack, 0, { clock: stopped, sectionClip });
+      edges.group.updateMatrixWorld(true);
+      const half = (x1 - x0) * 0.75;
+      const camera = new OrthographicCamera(-half, half, half, -half, 0.1, 1e6);
+      camera.up.set(0, 1, 0);
+      camera.position.set((x0 + x1) / 2, (y0 + y1) / 2, z1 + 1000);
+      camera.lookAt((x0 + x1) / 2, (y0 + y1) / 2, z1);
+      camera.updateMatrixWorld(true);
+      // Beside the middle of the side at x1: its top edge and its bottom edge lie over each other.
+      const pickBehind = (z: number): ReturnType<BrepTableEdges['pick']> => {
+        const point = new Vector3(x1 - half / 256, (y0 + y1) / 2, z);
+        const { x, y } = point.clone().project(camera);
+        return edges.pick({
+          camera,
+          pointer: new Vector2(x, y),
+          width: 512,
+          height: 512,
+          surface: { point, instance: 0, face: 0 },
+        });
+      };
+      const top = pickBehind(z0);
+      expect(top).toBeDefined();
+      const cutBy = (cuts: readonly SectionCut[]): void => {
+        writeSectionClip(sectionClip, resolveSectionPieces(cuts));
+      };
+      cutBy([{ id: 'top', kind: 'plane', plane: 'xy', offset: (z0 + z1) / 2, isFlipped: false }]);
+      const bottom = pickBehind(z0);
+      expect(bottom).toBeDefined();
+      expect(bottom!.edge).not.toBe(top!.edge);
+      cutBy([{ id: 'side', kind: 'plane', plane: 'yz', offset: (x0 + x1) / 2, isFlipped: false }]);
+      expect(pickBehind(z0)).toBeUndefined();
+      // A plane across the edge, a pixel or five before the pointer: the kept part ends within reach of it, or does not.
+      const across = (pixels: number, isFlipped = false): SectionCut => ({
+        id: 'across',
+        kind: 'plane',
+        plane: 'xz',
+        offset: (y0 + y1) / 2 - (pixels * half) / 256,
+        isFlipped,
+      });
+      cutBy([across(1)]);
+      expect(pickBehind(z0)).toMatchObject({ edge: top!.edge, distance: expect.closeTo(Math.SQRT2, 3) as number });
+      cutBy([across(-1, true)]);
+      expect(pickBehind(z0)).toMatchObject({ edge: top!.edge, distance: expect.closeTo(Math.SQRT2, 3) as number });
+      cutBy([across(5)]);
+      expect(pickBehind(z0)).toBeUndefined();
+      // A plane on the top face takes its edges with it, unless they are drawn there because a part has no cap.
+      const onTop: SectionCut = { id: 'on-top', kind: 'plane', plane: 'xy', offset: z1, isFlipped: false };
+      writeSectionClip(sectionClip, resolveSectionPieces([onTop]), -1e-4);
+      expect(pickBehind(z0)?.edge).toBe(bottom!.edge);
+      setSectionOpenSurfaces(
+        sectionClip,
+        edges.group.children.flatMap((line) => (line as Mesh).material),
+      );
+      expect(pickBehind(z0)?.edge).toBe(top!.edge);
+      setSectionOpenSurfaces(sectionClip, []);
+      cutBy([]);
+      expect(pickBehind(z0)).toEqual(top);
+      edges.dispose();
+    });
+
     it.each([2, 2.9])(
       'should answer the nearer of two edges that lie over each other on a part %s pixels thick',
       (thickness) => {

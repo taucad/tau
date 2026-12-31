@@ -114,7 +114,7 @@ describe('DatabaseService', () => {
 
     it('should bound the pool and assume the de-privileged runtime role on every connection', () => {
       const options = mockPostgres.mock.calls[0]![1];
-      expect(options).toMatchObject({ max: 7, connect_timeout: 11, idle_timeout: 22, prepare: false });
+      expect(options).toMatchObject({ max: 7, connect_timeout: 11, idle_timeout: 22, prepare: true });
       expect(options['connection']).toMatchObject({
         statement_timeout: 3300,
         lock_timeout: 4400,
@@ -131,6 +131,21 @@ describe('DatabaseService', () => {
     });
 
     /* Database connection audit R3/R4: pollers and gauges get their own small pool, and each pool counts its sockets. */
+    it('should keep no statement prepared through a transaction-mode pooler', async () => {
+      configuration['DATABASE_URL'] = 'postgres://test:test@db.example.com:6543/test';
+      mockPostgres.mockClear();
+      const pooled = await Test.createTestingModule({
+        providers: [
+          DatabaseService,
+          { provide: ConfigService, useValue: mockConfigService },
+          { provide: getLoggerToken(DatabaseService.name), useValue: logger },
+        ],
+      }).compile();
+      await pooled.close();
+
+      expect(mockPostgres.mock.calls[0]![1]).toMatchObject({ prepare: false });
+    });
+
     it('should open a separate background pool with its own cap and name, and count both pools', () => {
       expect(mockPostgres).toHaveBeenCalledTimes(2);
       const [request, background] = mockPostgres.mock.calls.map((call) => call[1]);

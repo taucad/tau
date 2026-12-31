@@ -125,6 +125,8 @@ const loadWorker = async (caches: ReturnType<typeof createCacheStorage>['storage
   vi.stubGlobal('__WB_MANIFEST', [{ url: '/index.html', revision: fileRevision }, '/assets/boot-abc123.js', ...lazy]);
   vi.stubGlobal('__TAU_PRECACHE_CLASSES', {});
   vi.stubGlobal('__TAU_BUILD_ID', 2);
+  // The worker's pack list (KA5a), which the build injects; with `kernelPacksOnWeb` on (KA-ON) the worker reads it.
+  vi.stubGlobal('__TAU_PACK_FILES', []);
   vi.stubGlobal('__TAU_CATALOGUE', [
     ['/index.html', 'boot', 10],
     ['/assets/boot-abc123.js', 'boot', 10],

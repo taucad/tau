@@ -3,6 +3,7 @@ import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 import type { KernelPackStore } from '#offline/kernel-pack-store.js';
 import {
+  controllerServesPage,
   createRestoreGate,
   fetchKernelAssetIndex,
   kernelAssetIndexUrl,
@@ -415,5 +416,92 @@ describe('the page’s update trigger (KA5)', () => {
     });
     expect(updated).toEqual([]);
     first.stop();
+  });
+
+  it('should run the update rule at start only when the controlling worker is of this page’s build (KA5b’s review)', async () => {
+    const pageBuild = 1_766_000_000_000;
+    const activeBuild = (build: number | undefined) => async () => build;
+    expect(
+      await controllerServesPage({ controlled: true, buildId: pageBuild, readActiveBuild: activeBuild(pageBuild) }),
+    ).toBe(true);
+    // An older controller, which may not serve the packs a prepare stores: the page's own worker's install runs the rule.
+    expect(
+      await controllerServesPage({ controlled: true, buildId: pageBuild, readActiveBuild: activeBuild(pageBuild - 1) }),
+    ).toBe(false);
+    expect(
+      await controllerServesPage({ controlled: true, buildId: pageBuild, readActiveBuild: activeBuild(undefined) }),
+    ).toBe(false);
+    expect(
+      await controllerServesPage({ controlled: false, buildId: pageBuild, readActiveBuild: activeBuild(pageBuild) }),
+    ).toBe(false);
+    expect(await controllerServesPage({ controlled: true, buildId: 0, readActiveBuild: activeBuild(0) })).toBe(false);
+    expect(
+      await controllerServesPage({
+        controlled: true,
+        buildId: pageBuild,
+        readActiveBuild: async () => {
+          throw new DOMException('blocked', 'SecurityError');
+        },
+      }),
+    ).toBe(false);
+
+    const updated: string[] = [];
+    const open = vi.fn((): KernelPackStore => {
+      const store = mock<KernelPackStore>();
+      store.pinnedKernels.mockResolvedValue(['replicad']);
+      store.update.mockImplementation(async (kernel) => {
+        updated.push(kernel);
+        return { status: 'ready', kernel };
+      });
+      return store;
+    });
+    const deps = { onLine: () => true, saveData: () => false, hasPins: async () => true, open };
+    const older = startPageKernelPacks({ ...deps, workerActive: async () => false });
+    await vi.waitFor(() => {
+      expect(open).toHaveBeenCalledOnce();
+    });
+    await new Promise((resolve) => {
+      setTimeout(resolve, 50);
+    });
+    expect(updated).toEqual([]);
+    older.stop();
+
+    const same = startPageKernelPacks({ ...deps, workerActive: async () => true });
+    await vi.waitFor(() => {
+      expect(updated).toEqual(['replicad']);
+    });
+    same.stop();
+  });
+
+  it('should run no update when the page stops while it asks whether its build’s worker is active', async () => {
+    const updated: string[] = [];
+    const open = vi.fn((): KernelPackStore => {
+      const store = mock<KernelPackStore>();
+      store.pinnedKernels.mockResolvedValue(['replicad']);
+      store.update.mockImplementation(async (kernel) => {
+        updated.push(kernel);
+        return { status: 'ready', kernel };
+      });
+      return store;
+    });
+    const active = Promise.withResolvers<boolean>();
+    const asked = vi.fn(async () => active.promise);
+    const packs = startPageKernelPacks({
+      onLine: () => true,
+      saveData: () => false,
+      hasPins: async () => true,
+      open,
+      workerActive: asked,
+    });
+    await vi.waitFor(() => {
+      expect(asked).toHaveBeenCalledOnce();
+    });
+
+    packs.stop();
+    active.resolve(true);
+    await new Promise((resolve) => {
+      setTimeout(resolve, 50);
+    });
+    expect(updated).toEqual([]);
   });
 });

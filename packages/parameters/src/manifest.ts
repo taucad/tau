@@ -8,6 +8,8 @@ import type { JSONSchema7 } from '@taucad/json-schema';
 import { admitJsonSchema } from '#schema-admission.js';
 import type { JsonSchema, JsonSchemaDialect } from '#schema-admission.js';
 import { cloneBoundedJson } from '#bounded-json.js';
+import { authoringFault, fieldWords } from '#authoring.js';
+import type { ParameterAuthoring } from '#authoring.js';
 
 /** Native JSON Structure Core -04 schema data. @public */
 export type JsonStructureSchema = Readonly<Record<string, unknown>>;
@@ -120,6 +122,8 @@ export type ParameterDeclaration = Readonly<{
       }>
     >
   >;
+  /** Steps, display units, groups, worked-out values and rules, where a model says them. */
+  authoring?: ParameterAuthoring;
 }>;
 
 /** Complete effective native parameter manifest carried across the runtime boundary. @public */
@@ -135,6 +139,8 @@ export type ParameterManifest = Readonly<{
   resources: Readonly<Record<string, JsonStructureSchema>>;
   defaults: Readonly<Record<string, unknown>>;
   bindingDeclarations: NonNullable<ParameterDeclaration['bindings']>;
+  /** As the producer declared it. Absent when a model says none of it, so its revision stays what it was. */
+  authoring?: ParameterAuthoring;
   bindings: Readonly<Record<string, ParameterBinding>>;
   provenance: Readonly<Record<string, ParameterProvenance>>;
   diagnostics: readonly ParameterDiagnostic[];
@@ -1580,12 +1586,31 @@ const claimsBySchemaPointer = (
 
 // The OGC-profile view (ruling P1): `$defs`, OpenAPI widths, OGC unit and definition keywords, Tau keywords only for
 // space, reference and symbols, and no `$id` (Q5).
+/** The words of a document by where they stand in it. Fields are properties of objects, so the pointer spells itself. */
+const wordsBySchemaPointer = (
+  authoring: ParameterAuthoring | undefined,
+): ReadonlyMap<string, Record<string, unknown>> => {
+  const words = new Map<string, Record<string, unknown>>(
+    Object.entries(authoring?.fields ?? {}).map(([pointer, field]) => [
+      pointer.replaceAll('/', '/properties/'),
+      Object.fromEntries(
+        Object.entries(fieldWords).flatMap(([word, name]) => (field[name] === undefined ? [] : [[word, field[name]]])),
+      ),
+    ]),
+  );
+  if (authoring?.facts) {
+    words.set('', { 'x-tau-facts': authoring.facts });
+  }
+  return words;
+};
+
 const project202012 = (
-  source: Pick<ParameterManifest, 'schema' | 'bindings'>,
+  source: Pick<ParameterManifest, 'schema' | 'bindings' | 'authoring'>,
 ): ParameterSchemaProjection<'2020-12'> => {
   const diagnostics: ParameterDiagnostic[] = [];
   let usable = true;
   const claims = claimsBySchemaPointer(source.bindings, diagnostics);
+  const said = wordsBySchemaPointer(source.authoring);
   const visit = (value: unknown, pointer: string): unknown => {
     if (Array.isArray(value)) {
       return value.map((item, index) => visit(item, `${pointer}/${String(index)}`));
@@ -1620,6 +1645,7 @@ const project202012 = (
         diagnostics.push(projectionLoss(`JSON Structure keyword ${key} has no 2020-12 projection`, childPointer));
       }
     }
+    Object.assign(projected, structuredClone(said.get(pointer) ?? {}));
     const claim = claims.get(pointer);
     const unit = schemaUcum(value) ?? claim?.unit;
     const semantics = Object.entries({
@@ -1702,7 +1728,7 @@ const project202012 = (
  * ```
  */
 export const projectParameterSchema = <Dialect extends JsonSchemaDialect = '2020-12'>(
-  source: Pick<ParameterManifest, 'schema' | 'bindings'>,
+  source: Pick<ParameterManifest, 'schema' | 'bindings' | 'authoring'>,
   options: ParameterSchemaProjectionOptions<Dialect> = {},
 ): ParameterSchemaProjection<Dialect> =>
   (options.dialect === 'draft-07'
@@ -1770,7 +1796,11 @@ const cloneDeclaration = (value: unknown): ParameterDeclaration => {
   if (!isRecord(candidateRecord['schema']) || !isRecord(candidateRecord['defaults'])) {
     fail(diagnostic('INVALID_SCHEMA', 'parameter declaration requires schema and record defaults', rootResource, ''));
   }
-  assertOnlyKeys(candidateRecord, new Set(['schema', 'resources', 'defaults', 'bindings']), '');
+  assertOnlyKeys(candidateRecord, new Set(['schema', 'resources', 'defaults', 'bindings', 'authoring']), '');
+  const fault = candidateRecord['authoring'] === undefined ? undefined : authoringFault(candidateRecord['authoring']);
+  if (fault !== undefined) {
+    fail(diagnostic('INVALID_ANNOTATION', 'parameter authoring is outside the supported profile', rootResource, fault));
+  }
   if (candidateRecord['resources'] !== undefined && !isRecord(candidateRecord['resources'])) {
     fail(diagnostic('INVALID_SCHEMA', 'parameter resources must be a record', rootResource, '/resources'));
   }
@@ -2081,6 +2111,11 @@ const assertProducerDeclarationPreserved = async (
       ),
     );
   }
+  if (canonical(producer.authoring ?? {}) !== canonical(candidate.authoring ?? {})) {
+    fail(
+      diagnostic('METADATA_CONFLICT', 'effective declaration changed what the model says', rootResource, '/authoring'),
+    );
+  }
   assertProducerValuePreserved(producer.bindingDeclarations, candidate.bindingDeclarations, '/bindingDeclarations');
   for (const [pointer, binding] of Object.entries(candidate.bindingDeclarations)) {
     const producerBinding = producer.bindingDeclarations[pointer];
@@ -2206,6 +2241,7 @@ export const compileParameterManifest = async (input: CompileParameterManifestIn
     resources: declaration.resources ?? {},
     defaults: declaration.defaults,
     bindingDeclarations: declaration.bindings ?? {},
+    ...(declaration.authoring && { authoring: declaration.authoring }),
     bindings: tables.bindings,
     provenance: tables.provenance,
     diagnostics: tables.diagnostics,
@@ -2239,6 +2275,7 @@ const inspectParameterManifest = (value: unknown): ParameterManifest => {
     resources: candidate['resources'],
     defaults: candidate['defaults'],
     bindings: candidate['bindingDeclarations'],
+    ...(candidate['authoring'] !== undefined && { authoring: candidate['authoring'] }),
   });
   const { dialect } = candidate;
   if (
@@ -2532,6 +2569,7 @@ export const admitParameterManifest = async (
       resources: candidate.resources,
       defaults: candidate.defaults,
       bindings: candidate.bindingDeclarations,
+      ...(candidate.authoring && { authoring: candidate.authoring }),
     },
     scope: candidate.scope,
     source: candidate.source,

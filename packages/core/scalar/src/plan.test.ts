@@ -87,6 +87,7 @@ describe('reasons', () => {
       'no-trace',
       'no-guard',
       'parity-unavailable',
+      'at-base',
     ]);
   });
 });

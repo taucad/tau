@@ -268,6 +268,13 @@ export const routeClasses: readonly RouteClass[] = [
     routes: ['s.$slug'],
   },
   {
+    /* What a link shows to somebody outside the project. They only read, so it starts no fill ({@link fillClassIds}). */
+    id: 'shared-artifact',
+    label: 'shared artifacts',
+    delivery: 'function',
+    routes: ['a.$projectId.$artifactId'],
+  },
+  {
     id: 'app-page',
     label: 'app pages',
     delivery: 'function',
@@ -395,7 +402,7 @@ export const routeClassOfRouteId = (routeId: string): RouteClass | undefined => 
 /**
  * The classes whose pages ask the service worker for fill batches (offline PWA blueprint revision 6, card C1, option
  * A): the project and Home shells and the app pages, the pages of someone using Tau. Marketing `/` (another deploy,
- * `apps/www`), the publication viewer and the public files start no fill: a visitor who only reads them gets the boot
+ * `apps/www`), the publication viewer, shared artifacts and the public files start no fill: a visitor who only reads them gets the boot
  * tier the install stores, not the catalogue.
  */
 export const fillClassIds: readonly string[] = ['project', 'home', 'app-page'];

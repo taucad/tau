@@ -30,6 +30,7 @@ const resolver = new CodeOwnedBillableModelQualificationResolver({
     ['together-glm-5.3', adapter],
     ['morph-deepseek-v4.1-flash', adapter],
     ['google-gemini-4-neon', adapter],
+    ['google-gemini-helium', adapter],
     ['google-gemini-4-hydrogen', adapter],
     ['xai-grok-4.6', adapter],
   ]),
@@ -48,8 +49,8 @@ const intent = (body: unknown): Omit<BillableInvocationIntent, 'authUserId' | 's
 
 describe('CodeOwnedBillableModelQualificationResolver', () => {
   it('should preserve every intended static funded route identity', () => {
-    expect(billableModelRouteIds).toHaveLength(29);
-    expect(new Set(billableModelRouteIds).size).toBe(29);
+    expect(billableModelRouteIds).toHaveLength(30);
+    expect(new Set(billableModelRouteIds).size).toBe(30);
     expect(billableModelRouteIds).toContain('anthropic-claude-fable-5.2');
     expect(billableModelRouteIds).toContain('anthropic-claude-opus-5.6');
     expect(billableModelRouteIds).toContain('anthropic-claude-sonnet-5.6');
@@ -633,6 +634,18 @@ describe('catalog route vocabulary', () => {
       { dimension: 'uncached_input', tier: null, numeratorPicoUsd: '3000000000000', denominatorUnits: '1000000' },
       { dimension: 'cache_read', tier: null, numeratorPicoUsd: '150000000000', denominatorUnits: '1000000' },
       { dimension: 'output', tier: null, numeratorPicoUsd: '15000000000000', denominatorUnits: '1000000' },
+    ]);
+  });
+
+  it('should bill gemini-helium at its standard rate with no expiry', () => {
+    const result = qualifyRoute('google-gemini-helium');
+
+    expect(result.normalizedRequest.body).toMatchObject({ model: 'google/gemini-helium' });
+    expect(result.invocation.supplierRatesValidUntil).toBeNull();
+    expect(result.invocation.supplierRates).toEqual([
+      { dimension: 'uncached_input', tier: null, numeratorPicoUsd: '1500000000000', denominatorUnits: '1000000' },
+      { dimension: 'cache_read', tier: null, numeratorPicoUsd: '75000000000', denominatorUnits: '1000000' },
+      { dimension: 'output', tier: null, numeratorPicoUsd: '7500000000000', denominatorUnits: '1000000' },
     ]);
   });
 

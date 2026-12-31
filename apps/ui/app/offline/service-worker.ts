@@ -141,7 +141,13 @@ import {
   readKernelBlob,
   touchFirstUse,
 } from '#offline/kernel-pack-route.js';
-import type { FirstUseOutcome, KernelPackFileTuple, KernelRoute, KernelRoutes } from '#offline/kernel-pack-route.js';
+import type {
+  FirstUseOutcome,
+  KernelHttpCacheRead,
+  KernelPackFileTuple,
+  KernelRoute,
+  KernelRoutes,
+} from '#offline/kernel-pack-route.js';
 import { kernelPackChannelName } from '#offline/kernel-pack-store.js';
 import type { KernelPackEvent, KernelPackIndex } from '#offline/kernel-pack-store.js';
 import { isPreFixWorkerCache, isRetiredWorkerCache } from '#offline/pwa-caches.js';
@@ -1229,10 +1235,19 @@ const answerOfflineAfterIndex = async (event: FetchEventLike): Promise<Response>
   const location = locateStored(event.request.url);
   if (location === undefined) {
     const route = kernelPacksOnWeb ? kernelRouteFor(kernelRoutes, event.request) : undefined;
-    return (route === undefined ? undefined : await readKernelBlob(scope.caches, route)) ?? Response.error();
+    return (
+      (route === undefined ? undefined : await readKernelBlob(scope.caches, route, httpCacheRead(event))) ??
+      Response.error()
+    );
   }
   return (await matchStored(location.cacheName, location.key)) ?? Response.error();
 };
+
+/** The HTTP cache read a kernel route makes first for a wasm (KM7): the page's request, by the worker's `fetch`. */
+const httpCacheRead = (event: FetchEventLike): KernelHttpCacheRead => ({
+  request: event.request,
+  fetchFile: async (request, init) => scope.fetch(request, init),
+});
 
 /** URLs a copy is already waiting on, so repeated misses start one copy each. */
 const filling = new Set<string>();
@@ -1282,9 +1297,12 @@ const keepForOffline = (event: FetchEventLike, url: string): void => {
   event.waitUntil(copy());
 };
 
-/** A stored blob the routes list, by digest; a blob gone since they loaded sends this one request to the network. */
+/**
+ * A stored blob the routes list, by digest, a wasm from the HTTP cache first (KM7, `readKernelBlob`); a blob gone since
+ * they loaded sends this one request to the network.
+ */
 const answerFromKernelStore = async (event: FetchEventLike, route: KernelRoute): Promise<Response> => {
-  const response = await readKernelBlob(scope.caches, route);
+  const response = await readKernelBlob(scope.caches, route, httpCacheRead(event));
   if (response !== undefined) {
     if (kernelRoutes.firstUse.has(event.request.url)) {
       event.waitUntil(
@@ -1363,28 +1381,30 @@ const repair = createRepair({
   mayStart: mayRepair,
   mayWrite: mayRepair,
   gate: async (write) => caching.write(write),
+  // Called by the repair only under the caching gate (`gate`), after it checked `mayWrite`.
   openPrecacheWriter: async () => {
-    if (storageCleared || caching.isStopped()) {
+    if (!mayRepair()) {
       return undefined;
     }
     const cache = await openExisting(precacheName);
     return cache === undefined ? undefined : gatedWriter(precacheName, cache, 'activated');
   },
   fetchFile: async (input, init) => scope.fetch(input, init),
+  // Read without opening the cache, which would recreate one safe mode deleted.
   readRecord: async () => {
-    const versions = await openExisting(versionStateCacheName);
-    const stored = versions === undefined ? undefined : await settle(versions.match(repairRecordKey));
+    const stored = await settle(matchStored(versionStateCacheName, repairRecordKey));
     return parseRepairRecord(stored === undefined ? undefined : await settle(stored.json() as Promise<unknown>));
   },
   writeRecord: async (record) => {
-    const versions = await openExisting(versionStateCacheName);
-    if (versions === undefined) {
-      return 'stopped';
-    }
-    // Not through a writer that stops this worker on its first refusal: a refused record is not a deleted cache.
+    // Not through a writer that stops this worker on its first refusal: a refused record is not a deleted cache. The
+    // cache is opened only under the caching gate, which a stop waits for, so no open lands after safe mode's sweep.
     const written = { done: false };
     await caching.write(async () => {
-      if (!mayRepair() || !(await scope.caches.has(versionStateCacheName))) {
+      if (!mayRepair()) {
+        return;
+      }
+      const versions = await openExisting(versionStateCacheName);
+      if (versions === undefined) {
         return;
       }
       await versions.put(repairRecordKey, Response.json(record));

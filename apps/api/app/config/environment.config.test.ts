@@ -625,6 +625,17 @@ describe('environmentSchema', () => {
     expect(result.error?.issues.map((issue) => issue.path.join('.'))).toEqual(['APPLE_TEAM_ID']);
   });
 
+  it.each([
+    [{ CLAUDE_CLIENT_ID: 'id', CLAUDE_CLIENT_SECRET: '' }, ['CLAUDE_CLIENT_SECRET']],
+    [{ CLAUDE_CLIENT_SECRET: 'secret' }, ['CLAUDE_CLIENT_ID']],
+    [{ CHATGPT_CLIENT_ID: '', CHATGPT_CLIENT_SECRET: 'secret' }, ['CHATGPT_CLIENT_ID']],
+    [{ CHATGPT_CLIENT_ID: 'id', CHATGPT_CLIENT_SECRET: '' }, undefined],
+  ])('should check the ChatGPT and Claude sign-in clients %j', (values, refused) => {
+    const result = environmentSchema.safeParse({ ...baseEnvironment(), NODE_ENV: 'development', ...values });
+
+    expect(result.error?.issues.map((issue) => issue.path.join('.'))).toEqual(refused);
+  });
+
   it('should refuse evidence delivery without every Langfuse credential and the payload key', () => {
     const result = environmentSchema.safeParse({
       ...baseEnvironment(),

@@ -1,3 +1,5 @@
+import { agentInstallsSchema } from '@taucad/types/desktop-agent-installs';
+import type { AgentInstalls, DesktopAgentInstallsShell } from '@taucad/types/desktop-agent-installs';
 import type { DesktopFieldSamplingBridge } from '@taucad/types/desktop-field-sampling';
 import type { DesktopNativeKernelBridge } from '@taucad/types/desktop-native-kernels';
 import type { DesktopSandboxBridge } from '@taucad/types/desktop-sandbox';
@@ -58,6 +60,10 @@ type DesktopShell = {
   /** Main found no window-state file and no launch link or file: the first launch after install. */
   readonly firstRun?: boolean;
   readonly externalAgents?: () => Promise<unknown>;
+  /** Tells the page main's external agents changed; absent on a shell that predates it. */
+  readonly onExternalAgentsChanged?: (listener: () => void) => () => void;
+  /** This computer's agent CLIs; absent on a shell that predates them. */
+  readonly agentInstalls?: DesktopAgentInstallsShell;
   readonly compute?: DesktopBridge['compute'];
   readonly appIcon: { setTheme(theme: 'light' | 'dark'): void };
   readonly window?: {
@@ -307,6 +313,13 @@ export type DesktopMachinesSetting = {
 const machinesSettingClock = (): number => performance.timeOrigin + performance.now();
 
 export type DesktopBridge = {
+  /**
+   * This computer's agent CLIs: their versions, what would update them and which copy runs (ACP agent policy rule 16).
+   * Absent on a shell that predates them.
+   */
+  readonly agentInstalls?: DesktopAgentInstalls | undefined;
+  /** Hear that {@link DesktopBridge.externalAgents} answers something new; absent on a shell that predates it. */
+  readonly onExternalAgentsChanged?: ((listener: () => void) => () => void) | undefined;
   /** Exact AP242 measurement in the desktop services utility. */
   readonly exactMeasurement: { connect(): Promise<MessagePort> };
   readonly runtimeKernelIds: readonly string[];
@@ -459,6 +472,38 @@ export type DesktopBridge = {
   externalAgents(): Promise<readonly ExternalAgentDescriptor[]>;
 };
 
+/** The page's view of the agent CLIs on this computer, each answer parsed. @public */
+export type DesktopAgentInstalls = {
+  list(): Promise<readonly AgentInstalls[]>;
+  /** Read them, and ask for their newest versions, again now. */
+  check(): Promise<readonly AgentInstalls[]>;
+  /** Run an agent's turns with the copy at `path`. */
+  choose(agentId: string, path: string): Promise<readonly AgentInstalls[]>;
+  onChanged(listener: () => void): () => void;
+};
+
+/** Each agent on its own: one that does not parse is reported and never hides the others. An answer that is no list throws. */
+const parsedInstalls = (answer: unknown): readonly AgentInstalls[] =>
+  z
+    .array(z.unknown())
+    .max(16)
+    .parse(answer)
+    .flatMap((entry) => {
+      const { data, error } = agentInstallsSchema.safeParse(entry);
+      if (data === undefined) {
+        console.error('[desktopBridge] an agent CLI entry could not be read', error);
+        return [];
+      }
+      return [data];
+    });
+
+const agentInstallsOver = (shell: DesktopAgentInstallsShell): DesktopAgentInstalls => ({
+  list: async () => parsedInstalls(await shell.list()),
+  check: async () => parsedInstalls(await shell.check()),
+  choose: async (agentId, path) => parsedInstalls(await shell.choose(agentId, path)),
+  onChanged: (listener) => shell.onChanged(listener),
+});
+
 /**
  * True on the Electron renderer build.
  *
@@ -535,6 +580,8 @@ export const desktopBridge = (): DesktopBridge | undefined => {
         .array(externalAgentDescriptorSchema)
         .max(16)
         .safeParse(await (shell.externalAgents?.() ?? [])).data ?? [],
+    onExternalAgentsChanged: shell.onExternalAgentsChanged,
+    agentInstalls: shell.agentInstalls === undefined ? undefined : agentInstallsOver(shell.agentInstalls),
     nodeFs: {
       homeRoot: shell.nodeFs.homeRoot,
       connect: async () => connectServices('nodeFs'),

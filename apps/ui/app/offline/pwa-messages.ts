@@ -6,14 +6,15 @@
  */
 
 /**
- * Whether the web app runs the kernel pack store (kernel asset delivery blueprint KA5): the worker's kernel route and
- * collection on activation (`kernel-pack-route.ts`), the page's store and the update rule (`kernel-pack-page.ts`).
- * Off until the blueprint's M7 (whether a compiled-WASM code cache hit survives a response served from Cache Storage)
- * is measured and the read order chosen; the blueprint does not enable the route before. Measured on 2026-12-11 in
- * Playwright Chromium 158 (headless and headed under Xvfb), no wasm code-cache event appeared for any source, the
- * plain HTTP cache included, so the comparison stays open.
+ * Whether the web app runs the kernel pack store (kernel asset delivery blueprint KA5): the worker's kernel route, its
+ * first-use copies and wants, and collection (`kernel-pack-route.ts`), the page's store and the update rule
+ * (`kernel-pack-page.ts`). On since offline PWA blueprint KA-ON, with M7's read order (KM7, 2026-12-25: V8 kept its
+ * compiled code for a wasm the worker answered from the HTTP cache on 15 of 15 warm visits and for one built from the
+ * stored blob on 0 of 15), so the kernel route reads a wasm from the HTTP cache first and the pack store second
+ * (`readKernelBlob`). Turning it off again is this one line until OW6a lands: first use returns to `tau-assets-v3`, and
+ * what the pack store holds stays there unanswered.
  */
-export const kernelPacksOnWeb = false as boolean;
+export const kernelPacksOnWeb = true as boolean;
 
 /** The cache-name prefix of every cache the worker owns (`setCacheNameDetails`). */
 export const cachePrefix = 'tau';

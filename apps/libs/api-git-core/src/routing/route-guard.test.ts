@@ -60,6 +60,8 @@ const harness = (
       reads.authoritative += 1;
       return cache.lookupAuthoritative(projectId);
     },
+    lookupIn: cache.lookupIn.bind(cache),
+    knownFrozen: cache.knownFrozen.bind(cache),
   };
   const registry = new MemoryInFlightRegistry();
   const guard = new RepositoryRouteGuard({
@@ -170,6 +172,8 @@ describe('the freeze answer (DW2, W10 R2)', () => {
       routes: {
         lookup: async () => defaultRoute,
         lookupAuthoritative: async () => defaultRoute,
+        lookupIn: async () => defaultRoute,
+        knownFrozen: () => false,
       },
       registry: {
         register: async () => {

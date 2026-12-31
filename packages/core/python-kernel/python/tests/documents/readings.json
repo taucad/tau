@@ -1,0 +1,967 @@
+{
+  "everything.py": {
+    "defaults": {
+      "width": 50.8,
+      "depth": 20,
+      "lid": true,
+      "text": "Tau",
+      "finish": "gloss",
+      "bolts": 6,
+      "view": "all",
+      "lean": 30,
+      "plain": 1.5,
+      "empty": "x",
+      "odd": 1,
+      "more": 1
+    },
+    "reading": {
+      "parameters": [
+        {
+          "path": ["width"],
+          "line": 21,
+          "value": 2,
+          "unit": "inch",
+          "range": [1, null],
+          "step": 0.5,
+          "changes": "shape",
+          "description": "Outer width of the box"
+        },
+        {
+          "path": ["depth"],
+          "line": 22,
+          "value": 20,
+          "unit": "mm",
+          "range": [-10, 550.0]
+        },
+        {
+          "path": ["lid"],
+          "line": 25,
+          "value": true,
+          "group": "Lid"
+        },
+        {
+          "path": ["text"],
+          "line": 27,
+          "value": "Tau",
+          "description": "What is on it",
+          "group": "Lid"
+        },
+        {
+          "path": ["finish"],
+          "line": 28,
+          "choices": [
+            {
+              "value": "matte"
+            },
+            {
+              "value": "gloss"
+            }
+          ],
+          "value": "gloss",
+          "group": "Lid"
+        },
+        {
+          "path": ["bolts"],
+          "line": 29,
+          "isWhole": true,
+          "value": 6,
+          "choices": [
+            {
+              "value": 4
+            },
+            {
+              "value": 6
+            },
+            {
+              "value": 8
+            }
+          ],
+          "unit": "mm",
+          "group": "Lid"
+        },
+        {
+          "path": ["view"],
+          "line": 30,
+          "value": "all",
+          "choices": [
+            {
+              "value": "all",
+              "label": "Everything"
+            },
+            {
+              "value": "lid",
+              "label": "The lid"
+            }
+          ],
+          "group": "Lid"
+        },
+        {
+          "path": ["lean"],
+          "line": 31,
+          "value": 30,
+          "unit": "deg",
+          "group": "Lid"
+        },
+        {
+          "path": ["plain"],
+          "line": 32,
+          "value": 1.5,
+          "group": "Lid"
+        },
+        {
+          "path": ["empty"],
+          "line": 33,
+          "value": "x",
+          "choices": [],
+          "group": "Lid"
+        },
+        {
+          "path": ["odd"],
+          "line": 35,
+          "value": 1,
+          "unit": "mm",
+          "group": "Wrong"
+        },
+        {
+          "path": ["more"],
+          "line": 36,
+          "value": 1,
+          "unit": "mm",
+          "group": "Wrong"
+        }
+      ],
+      "facts": [
+        {
+          "name": "inside",
+          "line": 64,
+          "term": ["-", ["p", "width"], ["*", ["n", 2], ["*", ["n", 2], ["n", 10]]]]
+        },
+        {
+          "name": "half",
+          "line": 65,
+          "term": ["/", ["p", "width"], ["n", 2]]
+        },
+        {
+          "name": "nothing",
+          "line": 66,
+          "term": ["opaque", "nothing(p.width)", ["p", "width"]]
+        },
+        {
+          "name": "unfinished",
+          "line": 67,
+          "term": ["opaque", "unfinished(p.width)", ["p", "width"]]
+        },
+        {
+          "name": "loop",
+          "line": 68,
+          "term": ["opaque", "loop(p.width)", ["p", "width"]]
+        },
+        {
+          "name": "text",
+          "line": 69,
+          "term": ["opaque", "text_of(p.width)", ["p", "width"]]
+        },
+        {
+          "name": "too many",
+          "line": 70,
+          "term": ["opaque", "half(p.width, p.depth)", ["p", "width"], ["p", "depth"]]
+        },
+        {
+          "name": "unknown",
+          "line": 71,
+          "term": ["opaque", "other(p.width)", ["p", "width"]]
+        },
+        {
+          "name": "named",
+          "line": 72,
+          "term": ["opaque", "half(size=p.width)", ["p", "width"]]
+        },
+        {
+          "name": "letters",
+          "line": 73,
+          "term": ["call", "length", ["p", "text"]]
+        },
+        {
+          "name": "rise",
+          "line": 74,
+          "term": ["*", ["p", "depth"], ["call", "sin", ["/", ["*", ["p", "lean"], ["pi"]], ["n", 180]]]]
+        },
+        {
+          "name": "round",
+          "line": 75,
+          "term": ["*", ["pi"], ["^", ["call", "max", ["p", "width"], ["p", "depth"]], ["n", 2]]]
+        },
+        {
+          "name": "minus",
+          "line": 76,
+          "term": ["+", ["+", ["+", ["-", ["p", "width"]], ["n", -3]], ["n", 4, "mm"]], ["-", ["n", 5, "mm"]]]
+        },
+        {
+          "name": "plus",
+          "line": 77,
+          "term": ["opaque", "+p.width", ["p", "width"]]
+        },
+        {
+          "name": "whole",
+          "line": 78,
+          "term": ["opaque", "p.width // 2", ["p", "width"]]
+        },
+        {
+          "name": "either",
+          "line": 79,
+          "term": ["?", ["!", ["p", "lid"]], ["p", "width"], ["p", "depth"]]
+        },
+        {
+          "name": "between",
+          "line": 80,
+          "term": [
+            "||",
+            [
+              "&&",
+              ["&&", ["<", ["n", 1], ["p", "width"]], ["<=", ["p", "width"], ["n", 90]]],
+              [">", ["p", "depth"], ["n", 2]]
+            ],
+            ["==", ["p", "lid"], ["opaque", "True"]]
+          ]
+        },
+        {
+          "name": "in",
+          "line": 81,
+          "term": ["opaque", "p.width in (1, 2)", ["p", "width"]]
+        },
+        {
+          "name": "lid mass",
+          "line": 82,
+          "term": ["made", "mass", "lid"]
+        },
+        {
+          "name": "size",
+          "line": 83,
+          "term": ["made", "size.x"]
+        },
+        {
+          "name": "made of",
+          "line": 84,
+          "term": ["opaque", "made.colour"]
+        },
+        {
+          "name": "other",
+          "line": 85,
+          "term": ["opaque", "p.text.upper().mass", ["p", "text"]]
+        },
+        {
+          "name": "words",
+          "line": 86,
+          "term": ["+", ["opaque", "'a'"], ["p", "text"]]
+        },
+        {
+          "name": "list",
+          "line": 87,
+          "term": ["opaque", "[p.width]", ["p", "width"]]
+        },
+        {
+          "name": "endless",
+          "line": 88,
+          "term": ["+", ["opaque", "1e309"], ["/", ["*", ["n", 2], ["n", 10]], ["n", 0]]]
+        },
+        {
+          "name": "no unit",
+          "line": 89,
+          "term": ["p", "width"]
+        }
+      ],
+      "targets": [
+        {
+          "name": "wish",
+          "line": 91,
+          "description": "",
+          "free": null,
+          "measured": ["made", "mass"],
+          "wanted": {
+            "value": 20,
+            "unit": "grams"
+          }
+        },
+        {
+          "name": "width",
+          "line": 93,
+          "description": "As wide as this",
+          "free": "width",
+          "measured": ["/", ["p", "width"], ["n", 2]],
+          "wanted": {
+            "value": 30,
+            "unit": "mm",
+            "range": [1, 60]
+          }
+        }
+      ],
+      "problems": [
+        {
+          "code": "RANGE_NOT_READ",
+          "line": 35,
+          "message": "The range of odd should be two plain numbers, as in mm(1, (1, 10))"
+        },
+        {
+          "code": "NO_SUCH_OPTION",
+          "line": 36,
+          "message": "more has no option “colour”. There are: step, changes"
+        },
+        {
+          "code": "UNIT_ROUND_A_RESULT",
+          "line": 88,
+          "message": "mm(…) is for a plain number. NEVER already has its unit, so leave mm out"
+        },
+        {
+          "code": "UNIT_ROUND_A_RESULT",
+          "line": 89,
+          "message": "grams(…) is for a plain number. p.width already has its unit, so leave grams out"
+        },
+        {
+          "code": "NOTHING_FREE",
+          "line": 94,
+          "message": "“half a wish” is a target and needs three things: solve(p.wall, made.mass, grams(200)) – what may change, what is measured, and how much you want"
+        }
+      ],
+      "notes": []
+    }
+  },
+  "mistakes/circular-targets.py": {
+    "defaults": {
+      "width": 100,
+      "wall": 3
+    },
+    "reading": {
+      "parameters": [
+        {
+          "path": ["width"],
+          "line": 5,
+          "value": 100,
+          "unit": "mm",
+          "range": [80, 160]
+        },
+        {
+          "path": ["wall"],
+          "line": 6,
+          "value": 3,
+          "unit": "mm",
+          "range": [1, 8]
+        }
+      ],
+      "facts": [],
+      "targets": [
+        {
+          "name": "inside",
+          "line": 9,
+          "description": "",
+          "free": "width",
+          "measured": ["-", ["p", "width"], ["*", ["n", 2], ["p", "wall"]]],
+          "wanted": {
+            "value": 90,
+            "unit": "mm"
+          }
+        },
+        {
+          "name": "ratio",
+          "line": 10,
+          "description": "",
+          "free": "wall",
+          "measured": ["/", ["p", "width"], ["p", "wall"]],
+          "wanted": {
+            "value": 30
+          }
+        }
+      ],
+      "problems": [],
+      "notes": []
+    }
+  },
+  "mistakes/default-breaks-a-rule.py": {
+    "defaults": {
+      "width": 100,
+      "wall": 3
+    },
+    "reading": {
+      "parameters": [
+        {
+          "path": ["width"],
+          "line": 5,
+          "value": 100,
+          "unit": "mm",
+          "range": [80, 160]
+        },
+        {
+          "path": ["wall"],
+          "line": 6,
+          "value": 3,
+          "unit": "mm",
+          "range": [1, 8]
+        }
+      ],
+      "facts": [
+        {
+          "name": "room for the hand",
+          "line": 9,
+          "term": [">=", ["-", ["p", "width"], ["*", ["n", 2], ["p", "wall"]]], ["n", 95]]
+        }
+      ],
+      "targets": [],
+      "problems": [],
+      "notes": []
+    }
+  },
+  "mistakes/default-not-a-choice.py": {
+    "defaults": {
+      "finish": "satin"
+    },
+    "reading": {
+      "parameters": [
+        {
+          "path": ["finish"],
+          "line": 6,
+          "choices": [
+            {
+              "value": "matte"
+            },
+            {
+              "value": "gloss"
+            }
+          ],
+          "value": "satin"
+        }
+      ],
+      "facts": [],
+      "targets": [],
+      "problems": [],
+      "notes": []
+    }
+  },
+  "mistakes/default-out-of-range.py": {
+    "defaults": {
+      "width": 200
+    },
+    "reading": {
+      "parameters": [
+        {
+          "path": ["width"],
+          "line": 5,
+          "value": 200,
+          "unit": "mm",
+          "range": [80, 160]
+        }
+      ],
+      "facts": [],
+      "targets": [],
+      "problems": [],
+      "notes": []
+    }
+  },
+  "mistakes/degrees-given-to-sin.py": {
+    "defaults": {
+      "lean": 30,
+      "arm": 100
+    },
+    "reading": {
+      "parameters": [
+        {
+          "path": ["lean"],
+          "line": 6,
+          "value": 30,
+          "unit": "deg",
+          "range": [0, 45]
+        },
+        {
+          "path": ["arm"],
+          "line": 7,
+          "value": 100,
+          "unit": "mm"
+        }
+      ],
+      "facts": [
+        {
+          "name": "rise",
+          "line": 10,
+          "term": ["*", ["p", "arm"], ["call", "sin", ["p", "lean"]]]
+        }
+      ],
+      "targets": [],
+      "problems": [],
+      "notes": []
+    }
+  },
+  "mistakes/free-parameter-changes-nothing.py": {
+    "defaults": {
+      "width": 100,
+      "wall": 3,
+      "bevel": 1
+    },
+    "reading": {
+      "parameters": [
+        {
+          "path": ["width"],
+          "line": 5,
+          "value": 100,
+          "unit": "mm",
+          "range": [80, 160]
+        },
+        {
+          "path": ["wall"],
+          "line": 6,
+          "value": 3,
+          "unit": "mm",
+          "range": [1, 8]
+        },
+        {
+          "path": ["bevel"],
+          "line": 7,
+          "value": 1,
+          "unit": "mm"
+        }
+      ],
+      "facts": [],
+      "targets": [
+        {
+          "name": "inside",
+          "line": 10,
+          "description": "",
+          "free": "bevel",
+          "measured": ["-", ["p", "width"], ["*", ["n", 2], ["p", "wall"]]],
+          "wanted": {
+            "value": 90,
+            "unit": "mm"
+          }
+        }
+      ],
+      "problems": [],
+      "notes": []
+    }
+  },
+  "mistakes/free-parameter-misspelt.py": {
+    "defaults": {
+      "width": 100,
+      "wall": 3
+    },
+    "reading": {
+      "parameters": [
+        {
+          "path": ["width"],
+          "line": 5,
+          "value": 100,
+          "unit": "mm",
+          "range": [80, 160]
+        },
+        {
+          "path": ["wall"],
+          "line": 6,
+          "value": 3,
+          "unit": "mm",
+          "range": [1, 8]
+        }
+      ],
+      "facts": [],
+      "targets": [
+        {
+          "name": "mass",
+          "line": 9,
+          "description": "",
+          "free": "wal",
+          "measured": ["made", "mass"],
+          "wanted": {
+            "value": 200,
+            "unit": "grams"
+          }
+        }
+      ],
+      "problems": [],
+      "notes": []
+    }
+  },
+  "mistakes/range-backwards.py": {
+    "defaults": {
+      "width": 100
+    },
+    "reading": {
+      "parameters": [
+        {
+          "path": ["width"],
+          "line": 5,
+          "value": 100,
+          "unit": "mm",
+          "range": [160, 80]
+        }
+      ],
+      "facts": [],
+      "targets": [],
+      "problems": [],
+      "notes": []
+    }
+  },
+  "mistakes/target-with-nothing-free.py": {
+    "defaults": {
+      "width": 100,
+      "wall": 3
+    },
+    "reading": {
+      "parameters": [
+        {
+          "path": ["width"],
+          "line": 5,
+          "value": 100,
+          "unit": "mm",
+          "range": [80, 160]
+        },
+        {
+          "path": ["wall"],
+          "line": 6,
+          "value": 3,
+          "unit": "mm",
+          "range": [1, 8]
+        }
+      ],
+      "facts": [],
+      "targets": [],
+      "problems": [
+        {
+          "code": "NOTHING_FREE",
+          "line": 9,
+          "message": "“mass” is a target and needs three things: solve(p.wall, made.mass, grams(200)) – what may change, what is measured, and how much you want"
+        }
+      ],
+      "notes": []
+    }
+  },
+  "mistakes/two-targets-one-parameter.py": {
+    "defaults": {
+      "width": 100,
+      "wall": 3
+    },
+    "reading": {
+      "parameters": [
+        {
+          "path": ["width"],
+          "line": 5,
+          "value": 100,
+          "unit": "mm",
+          "range": [80, 160]
+        },
+        {
+          "path": ["wall"],
+          "line": 6,
+          "value": 3,
+          "unit": "mm",
+          "range": [1, 8]
+        }
+      ],
+      "facts": [],
+      "targets": [
+        {
+          "name": "mass",
+          "line": 9,
+          "description": "",
+          "free": "wall",
+          "measured": ["made", "mass"],
+          "wanted": {
+            "value": 200,
+            "unit": "grams"
+          }
+        },
+        {
+          "name": "inside",
+          "line": 10,
+          "description": "",
+          "free": "wall",
+          "measured": ["-", ["p", "width"], ["*", ["n", 2], ["p", "wall"]]],
+          "wanted": {
+            "value": 90,
+            "unit": "mm"
+          }
+        }
+      ],
+      "problems": [],
+      "notes": []
+    }
+  },
+  "mistakes/unit-of-a-choice.py": {
+    "defaults": {
+      "bolt": 6
+    },
+    "reading": {
+      "parameters": [
+        {
+          "path": ["bolt"],
+          "line": 5,
+          "isWhole": true,
+          "value": 6,
+          "choices": [
+            {
+              "value": 4
+            },
+            {
+              "value": 6
+            }
+          ],
+          "unit": "bananas"
+        }
+      ],
+      "facts": [],
+      "targets": [],
+      "problems": [],
+      "notes": []
+    }
+  },
+  "mistakes/unit-round-a-result.py": {
+    "defaults": {
+      "width": 100,
+      "wall": 3
+    },
+    "reading": {
+      "parameters": [
+        {
+          "path": ["width"],
+          "line": 5,
+          "value": 100,
+          "unit": "mm",
+          "range": [80, 160]
+        },
+        {
+          "path": ["wall"],
+          "line": 6,
+          "value": 3,
+          "unit": "mm",
+          "range": [1, 8]
+        }
+      ],
+      "facts": [
+        {
+          "name": "inside",
+          "line": 9,
+          "term": ["-", ["p", "width"], ["*", ["n", 2], ["p", "wall"]]]
+        }
+      ],
+      "targets": [],
+      "problems": [
+        {
+          "code": "UNIT_ROUND_A_RESULT",
+          "line": 9,
+          "message": "inch(…) is for a plain number. p.width - 2 * p.wall already has its unit, so leave inch out"
+        }
+      ],
+      "notes": []
+    }
+  },
+  "mistakes/unit-we-do-not-have.py": {
+    "defaults": {
+      "mass": 3
+    },
+    "reading": {
+      "parameters": [
+        {
+          "path": ["mass"],
+          "line": 5,
+          "value": 3
+        }
+      ],
+      "facts": [],
+      "targets": [],
+      "problems": [
+        {
+          "code": "NO_SUCH_UNIT",
+          "line": 5,
+          "message": "",
+          "word": "lbs",
+          "given": 3
+        }
+      ],
+      "notes": []
+    }
+  },
+  "mistakes/unknown-unit.py": {
+    "defaults": {
+      "width": 100
+    },
+    "reading": {
+      "parameters": [
+        {
+          "path": ["width"],
+          "line": 5,
+          "value": 100
+        }
+      ],
+      "facts": [],
+      "targets": [],
+      "problems": [
+        {
+          "code": "NO_SUCH_UNIT",
+          "line": 5,
+          "message": "",
+          "word": "millimeters",
+          "given": 100
+        }
+      ],
+      "notes": []
+    }
+  },
+  "mistakes/wrong-unit-adds-g-to-mm.py": {
+    "defaults": {
+      "width": 100,
+      "wall": 3
+    },
+    "reading": {
+      "parameters": [
+        {
+          "path": ["width"],
+          "line": 5,
+          "value": 100,
+          "unit": "mm",
+          "range": [80, 160]
+        },
+        {
+          "path": ["wall"],
+          "line": 6,
+          "value": 3,
+          "unit": "mm",
+          "range": [1, 8]
+        }
+      ],
+      "facts": [
+        {
+          "name": "sum",
+          "line": 9,
+          "term": ["+", ["p", "width"], ["made", "mass"]]
+        }
+      ],
+      "targets": [],
+      "problems": [],
+      "notes": []
+    }
+  },
+  "mistakes/wrong-unit-target-in-mm-measured-in-g.py": {
+    "defaults": {
+      "width": 100,
+      "wall": 3
+    },
+    "reading": {
+      "parameters": [
+        {
+          "path": ["width"],
+          "line": 5,
+          "value": 100,
+          "unit": "mm",
+          "range": [80, 160]
+        },
+        {
+          "path": ["wall"],
+          "line": 6,
+          "value": 3,
+          "unit": "mm",
+          "range": [1, 8]
+        }
+      ],
+      "facts": [],
+      "targets": [
+        {
+          "name": "mass",
+          "line": 9,
+          "description": "",
+          "free": "wall",
+          "measured": ["made", "mass"],
+          "wanted": {
+            "value": 200,
+            "unit": "mm"
+          }
+        }
+      ],
+      "problems": [],
+      "notes": []
+    }
+  },
+  "tray.py": {
+    "defaults": {
+      "width": 120,
+      "wall": 2.4,
+      "holes": 6,
+      "lean": 15,
+      "finish": "matte"
+    },
+    "reading": {
+      "parameters": [
+        {
+          "path": ["width"],
+          "line": 11,
+          "value": 120,
+          "unit": "mm",
+          "range": [60, 200],
+          "description": "Outer width"
+        },
+        {
+          "path": ["wall"],
+          "line": 13,
+          "value": 2.4,
+          "unit": "mm",
+          "range": [1.2, 6],
+          "step": 0.1,
+          "description": "Wall thickness"
+        },
+        {
+          "path": ["holes"],
+          "line": 15,
+          "isWhole": true,
+          "value": 6,
+          "unit": "count",
+          "range": [0, 12],
+          "description": "Number of holes in the floor"
+        },
+        {
+          "path": ["lean"],
+          "line": 17,
+          "value": 15,
+          "unit": "deg",
+          "range": [0, 45],
+          "description": "How far the tray leans back"
+        },
+        {
+          "path": ["finish"],
+          "line": 20,
+          "choices": [
+            {
+              "value": "matte"
+            },
+            {
+              "value": "gloss"
+            }
+          ],
+          "value": "matte",
+          "description": "Finish",
+          "group": "Look"
+        }
+      ],
+      "facts": [
+        {
+          "name": "room inside",
+          "line": 25,
+          "term": ["-", ["p", "width"], ["*", ["n", 2], ["p", "wall"]]]
+        },
+        {
+          "name": "holes leave a floor",
+          "line": 26,
+          "term": ["<=", ["*", ["p", "holes"], ["n", 12]], ["-", ["p", "width"], ["*", ["n", 2], ["p", "wall"]]]]
+        }
+      ],
+      "targets": [
+        {
+          "name": "mass",
+          "line": 28,
+          "description": "Weight",
+          "free": "wall",
+          "measured": ["made", "mass"],
+          "wanted": {
+            "value": 60,
+            "unit": "grams",
+            "range": [30, 120]
+          }
+        }
+      ],
+      "problems": [],
+      "notes": []
+    }
+  }
+}

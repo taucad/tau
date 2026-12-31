@@ -463,11 +463,8 @@ describe('a wasm request asked for past every cache (OW11)', () => {
     );
   });
 
-  it('should leave a reload of a wasm it does not hold to the browser and do nothing (the fill owns it)', () => {
-    expect(wasmStepAside({ request: wasm(), origin, online: true, ...nothingHeld })).toStrictEqual({
-      check: undefined,
-      firstUse: false,
-    });
+  it('should not step aside for a reload of a wasm it does not hold and lists nowhere, so the first-use copy still runs', () => {
+    expect(wasmStepAside({ request: wasm(), origin, online: true, ...nothingHeld })).toBeUndefined();
   });
 
   it('should answer a wasm asked for with the default mode as any other request', () => {

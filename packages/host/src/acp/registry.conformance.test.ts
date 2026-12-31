@@ -57,6 +57,7 @@ const fourthProfile: ReviewedAcpAgentProfile = {
     windows: 'irm https://acme.example/install.ps1 | iex',
   },
   updateCommand: { posix: 'acme update', windows: 'acme update' },
+  updates: { npmPackage: '@acme/cli', installerDirectories: ['/.acme/'], offVariables: [] },
   loginCommand: 'acme login',
   loginArgs: ['login'],
   defaultModePreference: ['auto'],

@@ -21,6 +21,7 @@ describe('package exports', () => {
       './ledger-ids': './src/ledger-ids.ts',
       './plan-catalog': './src/tau-plan-catalog.ts',
       './kernel-tier-requirements': './src/kernel-tier-requirements.ts',
+      './apple-ids': './src/apple-ids.ts',
       './billing-ids': './src/billing-ids.ts',
       './recorded-billing-id': './src/recorded-billing-id.ts',
       './stripe-ids': './src/stripe-ids.ts',

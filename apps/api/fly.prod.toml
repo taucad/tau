@@ -62,10 +62,11 @@ app = 'node /app/dist/main.js'
 # deployed and healthy (`app/maintenance-app.test.ts` enforces the pairing).
 workers = 'node /app/dist/workers-command.js billing-operations revisions-maintenance --environment prod-us'
 
-# No TAU_STORAGE_URL (DC1): there is no production tau-storage yet, so git runs
-# inside this app (`git_execution=in_process` in the boot log), as before DC1.
-# Setting it to the production Flycast address, with the two storage secrets,
-# is the flip to forwarding.
+# TAU_STORAGE_URL is a Fly secret here and not a line below: empty, git runs inside this
+# app (`git_execution=in_process` in the boot log); with the Flycast address of `tau-git`
+# (apps/git-server/fly.prod.toml), every git RPC goes there (`forwarded`). Both work on the
+# same stored form. Tau Cloud's prod-us stack sets it with the two storage secrets
+# (`git_server_serves_api`), so that going back needs no release.
 [env]
 NODE_ENV = 'production'
 WEB_CONCURRENCY = '1'
@@ -77,6 +78,8 @@ AUTH_URL = 'https://api.tau.new'
 # proxy URLs. Required by the env schema with no default.
 TAU_API_URL = 'https://api.tau.new'
 LOG_SERVICE = 'fly'
+# DC2: once forwarded, each project's requests go to one `tau-git` Machine, which keeps it in memory.
+TAU_STORAGE_AFFINITY = 'rendezvous'
 LOG_LEVEL = 'info'
 OTEL_METRICS_PORT = '9464'
 OTEL_EXPORTER_OTLP_COMPRESSION = 'gzip'

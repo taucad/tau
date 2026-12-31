@@ -1,0 +1,4162 @@
+T g0
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+T g1
+F 0 idle
+F 0 idle
+F 0 idle
+F 1 8017
+F 0 idle
+F 1 12017
+F 0 over
+F 0 over
+T g2
+F 0 idle
+F 0 idle
+L idle
+L idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g3
+L idle
+F 0 idle
+F 0 idle
+L idle
+T g4
+F 1 313
+F 0 idle
+F 1 409
+F 1 409
+F 1 409
+T g5
+F 1 4181
+F 1 4181
+F 0 over
+L over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+L over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g6
+L idle
+F 1 4812
+L idle
+F 1 4892
+F 0 idle
+F 1 6971
+F 1 6971
+F 1 6971
+F 1 6971
+T g7
+F 0 idle
+F 1 5557
+F 1 5557
+F 1 5557
+L idle
+F 1 8637
+T g8
+F 1 1715
+F 1 1715
+L idle
+L idle
+F 1 1875
+F 1 1875
+F 0 over
+F 0 over
+F 0 over
+L over
+F 0 over
+F 0 over
+F 0 over
+T g9
+L idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g10
+F 1 1453
+L idle
+F 1 1453
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g11
+L idle
+L idle
+F 1 2995
+F 1 2995
+F 0 over
+T g12
+F 1 3204
+F 1 3204
+F 1 3204
+F 1 3204
+L idle
+F 0 idle
+F 1 4380
+F 0 idle
+F 0 idle
+F 1 9363
+T g13
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g14
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g15
+F 1 3805
+F 0 idle
+F 0 idle
+L idle
+F 1 6884
+F 1 6884
+L idle
+F 1 7964
+F 1 7964
+F 0 idle
+F 0 idle
+F 1 11963
+F 0 idle
+L idle
+L idle
+T g16
+F 1 2483
+F 1 2483
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+L over
+L over
+F 0 over
+L over
+F 0 over
+F 0 over
+F 0 over
+T g17
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g18
+F 1 4602
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+L over
+L over
+F 0 over
+T g19
+F 1 4621
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+L idle
+F 0 idle
+F 1 11621
+T g20
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g21
+F 1 1096
+F 1 1096
+F 1 1096
+F 1 1096
+F 1 1096
+F 1 1096
+F 0 over
+L over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g22
+F 1 4919
+F 0 idle
+F 0 idle
+L idle
+L idle
+F 1 9917
+L idle
+L idle
+F 1 11918
+F 0 idle
+T g23
+F 0 idle
+F 1 1248
+F 1 1248
+F 0 idle
+F 1 2280
+F 1 2280
+F 1 2280
+F 0 idle
+F 1 5281
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g24
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g25
+F 1 6795
+L idle
+F 0 idle
+F 1 7795
+F 1 7795
+L idle
+F 1 9811
+F 1 9811
+F 0 over
+L over
+F 0 over
+L over
+F 0 over
+T g26
+F 1 2752
+L idle
+F 1 4751
+F 1 4751
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+L over
+T g27
+L idle
+F 1 2584
+L idle
+F 1 4583
+L idle
+F 1 6582
+L idle
+F 1 6598
+F 1 6598
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+L over
+T g28
+F 1 6850
+F 1 6850
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g29
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g30
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+T g31
+F 1 6571
+F 0 over
+F 0 over
+L over
+F 0 over
+T g32
+F 1 5037
+F 0 idle
+F 1 8038
+F 0 idle
+F 1 12037
+L idle
+T g33
+F 1 3140
+F 1 3140
+F 1 3140
+F 0 over
+F 0 over
+T g34
+L idle
+F 1 6856
+F 1 6856
+F 1 6856
+L idle
+F 1 6968
+L idle
+F 1 7952
+L idle
+F 1 9953
+F 1 9953
+F 0 over
+F 0 over
+L over
+T g35
+L idle
+F 1 2611
+F 1 2611
+L idle
+F 1 3611
+F 1 3611
+F 0 over
+F 0 over
+L over
+L over
+F 0 over
+T g36
+F 1 769
+F 0 idle
+F 1 1785
+F 0 idle
+F 0 idle
+F 1 4769
+F 1 4769
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g37
+F 1 4109
+L idle
+L idle
+F 0 idle
+F 1 6125
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g38
+F 0 idle
+L idle
+F 1 3780
+F 1 3780
+T g39
+F 1 5949
+F 0 idle
+L idle
+F 0 idle
+F 1 9918
+F 1 9918
+L idle
+F 1 11918
+F 0 idle
+F 1 13999
+L idle
+F 0 idle
+F 1 14095
+F 1 14095
+T g40
+F 1 3510
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+L over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g41
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+T g42
+F 1 3080
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g43
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g44
+F 1 3042
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+L over
+F 0 over
+T g45
+F 1 3309
+F 1 3309
+F 1 3309
+F 1 3309
+F 1 3309
+F 0 over
+F 0 over
+F 0 over
+T g46
+F 1 2261
+F 1 2261
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+L over
+F 0 over
+T g47
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g48
+L idle
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g49
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+L idle
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g50
+F 1 4191
+F 1 4191
+F 0 over
+F 0 over
+T g51
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g52
+F 1 1066
+F 1 1066
+F 1 1066
+L idle
+L idle
+F 1 3130
+L idle
+F 1 3130
+F 1 3130
+L idle
+F 1 5129
+F 1 5129
+L idle
+T g53
+F 1 6173
+F 1 6173
+L idle
+F 1 8173
+F 0 over
+F 0 over
+F 0 over
+L over
+L over
+L over
+F 0 over
+F 0 over
+L over
+F 0 over
+T g54
+L idle
+F 1 2267
+F 1 2267
+F 0 over
+F 0 over
+T g55
+F 1 2987
+F 1 2987
+L idle
+F 1 3147
+F 1 3147
+L idle
+F 1 5131
+F 1 5131
+T g56
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+L idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+T g57
+F 1 470
+F 0 idle
+F 0 idle
+F 1 2470
+F 0 over
+F 0 over
+F 0 over
+L over
+F 0 over
+F 0 over
+T g58
+F 1 1564
+F 1 1564
+F 0 over
+L over
+L over
+T g59
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g60
+F 1 2520
+F 0 idle
+F 0 idle
+F 1 4679
+F 1 4679
+T g61
+F 1 629
+F 0 over
+F 0 over
+F 0 over
+T g62
+F 1 4609
+F 1 4609
+F 0 over
+F 0 over
+L over
+F 0 over
+F 0 over
+F 0 over
+T g63
+F 1 163
+F 1 163
+F 1 163
+L idle
+F 1 259
+F 1 259
+F 1 259
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g64
+F 0 idle
+F 1 4047
+F 1 4047
+L idle
+F 1 6046
+F 1 6046
+T g65
+F 1 3726
+F 1 3726
+F 1 3726
+F 0 over
+F 0 over
+L over
+L over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g66
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+T g67
+F 0 idle
+L idle
+L idle
+F 0 idle
+T g68
+F 1 2102
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g69
+F 0 idle
+F 1 7149
+F 0 idle
+F 1 7229
+F 1 7229
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g70
+F 1 2303
+F 1 2303
+F 0 over
+F 0 over
+L over
+T g71
+L idle
+F 1 3211
+F 1 3211
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g72
+L idle
+F 1 1298
+F 0 idle
+F 1 1378
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g73
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+T g74
+F 1 4838
+F 1 4838
+F 1 4838
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g75
+F 1 1247
+F 1 1247
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+L over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+L over
+T g76
+F 1 3127
+F 1 3127
+F 1 3127
+L idle
+F 1 5142
+F 1 5142
+L idle
+L idle
+F 1 8125
+L idle
+F 1 10124
+F 1 10124
+F 0 over
+F 0 over
+F 0 over
+T g77
+L idle
+F 1 1186
+F 0 idle
+F 1 2202
+F 1 2202
+L idle
+F 1 4202
+F 0 over
+F 0 over
+F 0 over
+T g78
+F 1 3880
+F 1 3880
+L idle
+F 1 5961
+T g79
+F 1 5422
+F 1 5422
+F 1 5422
+F 0 over
+T g80
+F 1 4189
+F 1 4189
+F 1 4189
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+L over
+F 0 over
+T g81
+L idle
+F 1 4952
+F 1 4952
+F 0 over
+L over
+F 0 over
+F 0 over
+F 0 over
+L over
+F 0 over
+F 0 over
+T g82
+F 1 2108
+F 1 2108
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g83
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g84
+F 1 3185
+F 1 3185
+L idle
+F 1 6184
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g85
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+L idle
+L idle
+L idle
+T g86
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g87
+F 1 5343
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+L over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+L over
+L over
+F 0 over
+F 0 over
+T g88
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g89
+L idle
+F 1 4891
+F 1 4891
+L idle
+F 1 4987
+F 1 4987
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+L over
+T g90
+L idle
+F 1 2152
+F 1 2152
+L idle
+L idle
+F 1 2232
+T g91
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g92
+F 1 159
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+L over
+T g93
+F 0 idle
+F 0 idle
+F 0 idle
+F 1 5870
+F 1 5870
+L idle
+F 1 8853
+T g94
+F 1 4981
+F 1 4981
+L idle
+L idle
+L idle
+F 1 5981
+F 0 idle
+L idle
+F 1 7980
+L idle
+F 1 7996
+F 1 7996
+F 0 idle
+F 1 9060
+L idle
+T g95
+F 1 4083
+F 1 4083
+F 0 over
+F 0 over
+L over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g96
+F 1 5970
+L idle
+F 1 7971
+F 1 7971
+F 1 7971
+L idle
+F 1 9955
+F 1 9955
+T g97
+F 1 1658
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+L over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+L over
+T g98
+F 1 4103
+F 1 4103
+L idle
+F 1 4199
+L idle
+F 1 5183
+F 1 5183
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g99
+F 1 905
+F 0 over
+L over
+L over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g100
+F 1 5390
+L idle
+F 1 5470
+L idle
+F 1 5470
+F 1 5470
+L idle
+T g101
+F 1 4795
+F 0 over
+F 0 over
+L over
+F 0 over
+F 0 over
+T g102
+F 1 4734
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+L over
+F 0 over
+F 0 over
+L over
+T g103
+F 1 3683
+F 0 idle
+F 1 4683
+F 1 4683
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g104
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+L idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g105
+F 1 5871
+F 1 5871
+L idle
+F 1 7886
+F 1 7886
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g106
+F 0 idle
+L idle
+F 1 3291
+F 1 3291
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g107
+L idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g108
+F 1 4882
+L idle
+F 1 4882
+F 0 over
+F 0 over
+T g109
+F 1 1550
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+L over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+L over
+F 0 over
+F 0 over
+T g110
+L idle
+F 1 3904
+F 1 3904
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g111
+F 1 1381
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+L over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g112
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g113
+F 1 3891
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+L over
+F 0 over
+T g114
+F 1 3301
+F 1 3301
+F 1 3301
+F 1 3301
+F 1 3301
+F 0 over
+L over
+T g115
+F 1 4951
+F 1 4951
+F 1 4951
+F 1 4951
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g116
+F 1 5421
+F 1 5421
+F 0 over
+F 0 over
+L over
+L over
+F 0 over
+F 0 over
+T g117
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g118
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g119
+L idle
+L idle
+L idle
+F 1 4385
+F 1 4385
+F 0 over
+F 0 over
+L over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g120
+F 0 idle
+F 0 idle
+L idle
+F 1 3331
+T g121
+L idle
+F 1 5577
+F 1 5577
+L idle
+F 1 6641
+F 1 6641
+F 1 6641
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g122
+L idle
+L idle
+L idle
+F 1 3847
+F 1 3847
+F 0 over
+T g123
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+L idle
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+T g124
+F 1 6659
+F 1 6659
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g125
+L idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g126
+F 1 3596
+F 1 3596
+F 1 3596
+F 0 over
+T g127
+F 0 idle
+F 1 1343
+F 1 1343
+F 1 1343
+F 0 over
+L over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g128
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+L idle
+T g129
+F 0 idle
+L idle
+L idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+T g130
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g131
+L idle
+F 1 6974
+F 1 6974
+L idle
+F 1 8958
+F 0 over
+L over
+F 0 over
+F 0 over
+T g132
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+L idle
+T g133
+F 1 4485
+F 1 4485
+F 1 4485
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g134
+F 1 4826
+F 0 over
+F 0 over
+F 0 over
+T g135
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g136
+F 1 3634
+L idle
+F 1 4618
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+L over
+L over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g137
+F 1 3015
+F 0 idle
+L idle
+L idle
+F 1 4079
+L idle
+L idle
+F 1 6079
+F 0 idle
+F 0 idle
+T g138
+F 1 2376
+F 1 2376
+F 1 2376
+F 0 over
+F 0 over
+F 0 over
+T g139
+L idle
+F 1 2
+F 1 2
+F 1 2
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+L over
+F 0 over
+T g140
+F 1 2484
+F 1 2484
+F 0 over
+F 0 over
+L over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+L over
+F 0 over
+L over
+F 0 over
+F 0 over
+T g141
+F 1 3806
+F 1 3806
+F 1 3806
+F 1 3806
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+L over
+F 0 over
+F 0 over
+T g142
+L idle
+F 1 1091
+F 1 1091
+L idle
+F 1 3092
+F 1 3092
+F 0 over
+F 0 over
+F 0 over
+L over
+F 0 over
+F 0 over
+F 0 over
+L over
+T g143
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g144
+L idle
+F 0 idle
+F 1 1052
+F 0 over
+F 0 over
+F 0 over
+T g145
+F 1 2766
+F 0 over
+F 0 over
+F 0 over
+L over
+T g146
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g147
+F 0 idle
+L idle
+F 1 5381
+F 1 5381
+F 0 idle
+F 1 8382
+T g148
+F 1 2009
+F 1 2009
+F 1 2009
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+L over
+F 0 over
+T g149
+F 1 2637
+F 1 2637
+L idle
+L idle
+F 1 5636
+L idle
+L idle
+F 1 7637
+L idle
+T g150
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+T g151
+F 0 idle
+F 0 idle
+F 0 idle
+F 1 5709
+F 0 idle
+F 1 9708
+T g152
+L idle
+F 1 3851
+F 1 3851
+F 1 3851
+L idle
+T g153
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+L idle
+F 0 idle
+L idle
+F 0 idle
+T g154
+F 1 2740
+F 0 over
+F 0 over
+F 0 over
+L over
+F 0 over
+T g155
+L idle
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+T g156
+L idle
+F 1 2068
+F 1 2068
+L idle
+L idle
+F 1 2068
+L idle
+T g157
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g158
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+T g159
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+T g160
+F 1 4836
+F 0 idle
+F 1 7821
+F 1 7821
+F 1 7821
+F 0 over
+L over
+L over
+L over
+F 0 over
+F 0 over
+L over
+F 0 over
+F 0 over
+L over
+T g161
+F 1 3981
+F 1 3981
+F 1 3981
+L idle
+F 1 6964
+L idle
+F 1 8965
+F 1 8965
+F 0 over
+L over
+F 0 over
+T g162
+F 1 607
+F 1 607
+F 1 607
+F 0 over
+F 0 over
+T g163
+F 1 553
+F 1 553
+F 1 553
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g164
+F 1 2025
+F 1 2025
+F 1 2025
+F 0 over
+F 0 over
+L over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g165
+F 1 4475
+F 1 4475
+F 1 4475
+F 1 4475
+F 1 4475
+F 0 over
+T g166
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+T g167
+F 1 5013
+F 0 over
+L over
+F 0 over
+F 0 over
+F 0 over
+T g168
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g169
+L idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+T g170
+L idle
+F 0 idle
+F 1 352
+L idle
+F 1 2353
+F 1 2353
+F 0 idle
+L idle
+F 1 2465
+T g171
+F 1 4813
+F 1 4813
+F 1 4813
+L idle
+F 1 5829
+F 0 over
+F 0 over
+F 0 over
+L over
+F 0 over
+F 0 over
+F 0 over
+T g172
+F 1 3122
+F 1 3122
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+L over
+T g173
+F 1 4173
+F 1 4173
+F 1 4173
+L idle
+L idle
+F 1 5269
+T g174
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+L idle
+F 0 idle
+F 0 idle
+L idle
+T g175
+F 1 4266
+F 1 4266
+F 1 4266
+F 0 over
+F 0 over
+L over
+F 0 over
+T g176
+L idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+T g177
+F 1 2448
+F 1 2448
+F 0 over
+F 0 over
+F 0 over
+L over
+L over
+L over
+L over
+F 0 over
+T g178
+F 1 2183
+F 1 2183
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+L over
+L over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g179
+L idle
+F 1 1131
+F 1 1131
+F 1 1131
+F 1 1131
+F 0 over
+T g180
+F 1 4378
+F 1 4378
+F 0 idle
+L idle
+F 1 8394
+F 1 8394
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g181
+F 1 4190
+F 1 4190
+F 0 over
+L over
+L over
+F 0 over
+F 0 over
+F 0 over
+T g182
+F 1 3341
+F 1 3341
+F 1 3341
+L idle
+F 1 3357
+F 1 3357
+T g183
+F 1 2767
+F 1 2767
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g184
+F 1 4421
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g185
+F 1 4191
+F 1 4191
+F 1 4191
+F 0 idle
+T g186
+F 1 2346
+F 1 2346
+F 1 2346
+F 0 idle
+F 0 idle
+F 0 idle
+F 1 9312
+F 1 9312
+T g187
+F 1 2503
+F 1 2503
+F 1 2503
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+L over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g188
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+T g189
+F 1 5829
+F 1 5829
+L idle
+F 1 9828
+F 1 9828
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g190
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+T g191
+F 1 4536
+L idle
+L idle
+F 1 4536
+F 1 4536
+F 1 4536
+F 1 4536
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g192
+F 1 4479
+F 1 4479
+L idle
+F 1 7462
+F 1 7462
+F 0 over
+F 0 over
+F 0 over
+L over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+L over
+T g193
+L idle
+F 1 3074
+L idle
+F 1 3090
+F 1 3090
+F 1 3090
+F 0 over
+F 0 over
+T g194
+F 1 5726
+F 1 5726
+L idle
+F 1 6710
+F 1 6710
+F 1 6710
+F 0 over
+F 0 over
+F 0 over
+T g195
+F 1 5666
+L idle
+F 1 6666
+F 0 idle
+F 1 8745
+F 1 8745
+F 1 8745
+F 0 over
+F 0 over
+F 0 over
+T g196
+F 1 4815
+F 1 4815
+F 1 4815
+F 1 4815
+F 1 4815
+L idle
+T g197
+F 1 1950
+F 1 1950
+F 0 over
+F 0 over
+F 0 over
+L over
+F 0 over
+F 0 over
+F 0 over
+T g198
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g199
+F 1 2910
+F 0 over
+L over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g200
+L idle
+F 0 idle
+L idle
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+T g201
+F 0 idle
+F 1 7627
+F 1 7627
+F 0 over
+T g202
+F 1 2040
+F 1 2040
+F 0 over
+L over
+L over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g203
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g204
+F 1 5119
+F 1 5119
+F 0 over
+L over
+T g205
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g206
+F 1 4343
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g207
+F 1 2749
+F 0 over
+F 0 over
+F 0 over
+L over
+F 0 over
+L over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g208
+F 1 3403
+F 1 3403
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g209
+F 1 3916
+F 0 over
+F 0 over
+L over
+F 0 over
+L over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g210
+L idle
+F 1 4648
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g211
+F 1 201
+F 0 over
+F 0 over
+L over
+F 0 over
+T g212
+F 1 6551
+F 0 over
+F 0 over
+F 0 over
+T g213
+F 0 idle
+F 1 123
+F 1 123
+F 0 over
+F 0 over
+L over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g214
+F 1 5845
+F 1 5845
+F 1 5845
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g215
+F 1 1717
+F 1 1717
+L idle
+F 1 4717
+L idle
+F 1 4733
+F 0 over
+T g216
+F 1 2963
+F 1 2963
+F 1 2963
+F 1 2963
+F 1 2963
+F 1 2963
+F 1 2963
+T g217
+F 1 3040
+F 1 3040
+F 1 3040
+F 1 3040
+F 1 3040
+F 1 3040
+F 1 3040
+F 1 3040
+F 0 over
+T g218
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g219
+L idle
+L idle
+L idle
+F 1 1233
+F 1 1233
+L idle
+F 1 3312
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g220
+F 0 idle
+F 1 4480
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+L over
+F 0 over
+T g221
+F 1 1108
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+L over
+F 0 over
+F 0 over
+F 0 over
+L over
+F 0 over
+F 0 over
+L over
+F 0 over
+T g222
+F 1 4705
+F 1 4705
+F 1 4705
+F 1 4705
+F 0 over
+F 0 over
+F 0 over
+L over
+F 0 over
+F 0 over
+F 0 over
+L over
+F 0 over
+T g223
+F 1 6721
+F 1 6721
+F 1 6721
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+L over
+L over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g224
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g225
+F 0 idle
+F 1 4637
+F 1 4637
+F 1 4637
+F 1 4637
+F 0 over
+L over
+L over
+L over
+F 0 over
+L over
+F 0 over
+T g226
+F 1 5251
+F 1 5251
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g227
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g228
+F 1 3089
+F 0 over
+F 0 over
+L over
+F 0 over
+F 0 over
+T g229
+F 1 4128
+L idle
+F 1 6127
+F 1 6127
+F 0 idle
+F 1 7127
+F 1 7127
+F 1 7127
+F 0 idle
+F 1 10224
+F 1 10224
+T g230
+L idle
+F 1 4467
+F 1 4467
+F 0 over
+L over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g231
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g232
+F 1 1695
+L idle
+L idle
+F 1 3694
+L idle
+F 1 4678
+F 1 4678
+T g233
+F 1 1212
+F 1 1212
+L idle
+L idle
+L idle
+F 1 1244
+L idle
+F 1 3243
+T g234
+F 1 1343
+F 1 1343
+F 1 1343
+L idle
+F 1 5343
+L idle
+F 1 7342
+L idle
+F 1 8342
+F 0 over
+F 0 over
+F 0 over
+T g235
+F 1 5783
+F 1 5783
+F 1 5783
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+L over
+L over
+F 0 over
+L over
+T g236
+F 1 6179
+F 1 6179
+F 1 6179
+F 1 6179
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+L over
+F 0 over
+F 0 over
+F 0 over
+T g237
+F 1 2070
+L idle
+F 1 3054
+F 1 3054
+F 0 over
+T g238
+F 1 3513
+F 0 over
+L over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+L over
+T g239
+F 1 1544
+F 1 1544
+F 0 over
+F 0 over
+F 0 over
+L over
+F 0 over
+F 0 over
+F 0 over
+T g240
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g241
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+T g242
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g243
+F 1 5036
+F 1 5036
+L idle
+F 1 6100
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g244
+F 1 2337
+F 1 2337
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g245
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+T g246
+L idle
+L idle
+F 1 70
+F 1 70
+F 0 idle
+T g247
+F 1 95
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g248
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+T g249
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g250
+F 1 2057
+F 0 over
+F 0 over
+L over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+L over
+L over
+F 0 over
+F 0 over
+F 0 over
+T g251
+F 1 4277
+L idle
+F 1 4357
+F 1 4357
+F 1 4357
+F 0 over
+T g252
+F 1 6692
+F 0 idle
+L idle
+F 1 10692
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g253
+F 0 idle
+F 1 5454
+F 0 idle
+F 0 idle
+F 1 11453
+F 0 idle
+F 1 13452
+F 1 13452
+T g254
+L idle
+L idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g255
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+T g256
+F 1 1692
+L idle
+F 1 3692
+F 1 3692
+T g257
+F 0 idle
+F 1 4704
+F 1 4704
+F 1 4704
+F 1 4704
+F 0 idle
+F 1 8753
+L idle
+L idle
+F 1 10752
+F 0 over
+F 0 over
+L over
+F 0 over
+L over
+T g258
+F 1 6562
+F 1 6562
+L idle
+L idle
+L idle
+F 1 8641
+F 1 8641
+F 1 8641
+L idle
+T g259
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+T g260
+F 1 1260
+F 1 1260
+F 1 1260
+L idle
+F 1 1308
+F 1 1308
+L idle
+F 1 3292
+F 0 over
+F 0 over
+F 0 over
+T g261
+F 1 3008
+F 1 3008
+F 0 over
+L over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g262
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+T g263
+F 1 2904
+F 1 2904
+F 0 idle
+F 1 5888
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g264
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+T g265
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g266
+L idle
+F 1 2660
+F 1 2660
+F 1 2660
+F 0 over
+F 0 over
+F 0 over
+L over
+T g267
+F 1 3218
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+L over
+F 0 over
+F 0 over
+L over
+F 0 over
+F 0 over
+F 0 over
+T g268
+L idle
+F 1 4399
+F 0 over
+F 0 over
+F 0 over
+T g269
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g270
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g271
+F 1 4681
+F 1 4681
+F 0 over
+L over
+T g272
+F 1 3424
+F 1 3424
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+L over
+L over
+F 0 over
+F 0 over
+T g273
+L idle
+F 1 293
+F 1 293
+F 1 293
+F 0 over
+F 0 over
+F 0 over
+L over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g274
+L idle
+F 1 2960
+F 1 2960
+F 1 2960
+L idle
+L idle
+L idle
+F 1 5120
+F 0 over
+F 0 over
+T g275
+F 1 3494
+F 1 3494
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+L over
+F 0 over
+T g276
+L idle
+F 1 4887
+L idle
+F 1 4903
+F 1 4903
+L idle
+F 0 idle
+T g277
+L idle
+L idle
+F 1 144
+F 1 144
+L idle
+L idle
+F 1 2160
+F 1 2160
+F 1 2160
+L idle
+F 1 2256
+F 1 2256
+F 0 over
+F 0 over
+T g278
+F 1 3434
+F 1 3434
+F 1 3434
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+L over
+L over
+F 0 over
+F 0 over
+T g279
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g280
+F 1 2454
+L idle
+F 1 4454
+L idle
+F 1 6455
+F 1 6455
+L idle
+F 1 8456
+L idle
+T g281
+F 1 3852
+F 1 3852
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g282
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+L idle
+L idle
+F 0 idle
+F 0 idle
+L idle
+T g283
+F 1 2524
+F 1 2524
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g284
+F 1 2045
+F 0 idle
+F 1 4046
+F 1 4046
+L idle
+F 1 4062
+T g285
+F 1 4276
+F 1 4276
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+L over
+T g286
+F 1 4456
+F 0 over
+F 0 over
+L over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+L over
+T g287
+F 1 4193
+F 1 4193
+F 1 4193
+F 0 over
+F 0 over
+F 0 over
+L over
+L over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g288
+F 1 4033
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g289
+F 1 1150
+F 1 1150
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g290
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+T g291
+F 1 4778
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+L over
+T g292
+F 1 4619
+F 0 over
+F 0 over
+F 0 over
+L over
+F 0 over
+F 0 over
+T g293
+F 1 6095
+F 1 6095
+F 1 6095
+F 0 over
+F 0 over
+F 0 over
+T g294
+F 0 idle
+F 1 3225
+L idle
+F 1 5225
+T g295
+L idle
+F 1 2401
+F 1 2401
+F 0 over
+T g296
+F 1 4919
+F 0 idle
+F 0 idle
+F 1 9918
+F 1 9918
+F 0 over
+L over
+T g297
+L idle
+F 1 2048
+F 0 over
+F 0 over
+F 0 over
+T g298
+F 1 2858
+L idle
+F 1 3858
+F 1 3858
+F 1 3858
+F 0 over
+L over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g299
+F 0 idle
+F 1 6899
+L idle
+L idle
+F 0 idle
+L idle
+F 1 8867
+T g300
+F 1 4544
+F 1 4544
+L idle
+F 1 7543
+F 1 7543
+F 0 over
+F 0 over
+L over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g301
+F 1 310
+F 1 310
+F 1 310
+L idle
+F 1 1390
+F 1 1390
+F 0 over
+F 0 over
+T g302
+F 0 idle
+F 1 5247
+F 1 5247
+F 0 over
+T g303
+L idle
+L idle
+F 1 1912
+F 0 over
+F 0 over
+L over
+T g304
+F 1 959
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g305
+L idle
+L idle
+F 1 3407
+L idle
+T g306
+L idle
+F 1 6233
+L idle
+F 1 8234
+L idle
+F 1 8250
+L idle
+F 1 8266
+F 1 8266
+F 1 8266
+F 1 8266
+F 0 over
+F 0 over
+L over
+L over
+T g307
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+T g308
+F 1 4560
+F 1 4560
+F 0 over
+L over
+F 0 over
+F 0 over
+F 0 over
+T g309
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+T g310
+F 0 idle
+F 1 1427
+F 0 over
+L over
+L over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+L over
+T g311
+L idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g312
+F 0 idle
+F 1 1401
+F 1 1401
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g313
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g314
+F 1 4256
+L idle
+F 1 6257
+L idle
+F 1 7257
+F 1 7257
+F 1 7257
+T g315
+F 1 3075
+F 1 3075
+L idle
+F 1 5154
+F 1 5154
+F 1 5154
+F 1 5154
+F 1 5154
+F 0 over
+L over
+F 0 over
+F 0 over
+T g316
+F 1 4532
+F 1 4532
+F 1 4532
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+L over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g317
+F 1 4108
+F 0 idle
+F 1 7091
+F 0 over
+F 0 over
+F 0 over
+L over
+F 0 over
+F 0 over
+T g318
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g319
+F 1 5973
+F 1 5973
+F 0 idle
+F 1 9972
+F 0 idle
+F 0 idle
+T g320
+F 0 idle
+L idle
+F 1 4705
+F 1 4705
+L idle
+T g321
+F 1 4343
+F 1 4343
+L idle
+F 1 5423
+L idle
+F 1 5439
+L idle
+F 1 7438
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+L over
+T g322
+F 1 266
+F 1 266
+F 0 idle
+F 1 5249
+F 0 idle
+F 1 8249
+T g323
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g324
+F 1 474
+F 1 474
+F 1 474
+L idle
+F 1 1554
+F 1 1554
+T g325
+F 1 4806
+F 1 4806
+F 0 idle
+L idle
+F 1 7805
+F 1 7805
+F 1 7805
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g326
+F 0 idle
+F 1 5436
+F 0 idle
+F 1 9438
+F 0 idle
+F 1 9470
+F 1 9470
+F 0 idle
+F 1 11470
+T g327
+F 0 idle
+F 1 3916
+F 1 3916
+F 1 3916
+F 0 over
+F 0 over
+L over
+F 0 over
+F 0 over
+F 0 over
+L over
+F 0 over
+F 0 over
+L over
+T g328
+F 1 3877
+F 1 3877
+F 0 idle
+L idle
+F 1 7861
+F 1 7861
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g329
+F 1 3549
+F 1 3549
+F 0 over
+F 0 over
+L over
+L over
+F 0 over
+T g330
+F 1 606
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+L over
+L over
+T g331
+F 1 6758
+F 1 6758
+L idle
+F 0 idle
+F 1 9757
+L idle
+F 1 9837
+F 1 9837
+F 1 9837
+T g332
+F 1 3296
+F 1 3296
+F 0 idle
+F 0 idle
+L idle
+F 1 8358
+F 1 8358
+F 1 8358
+F 1 8358
+T g333
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g334
+L idle
+F 0 idle
+F 1 4231
+F 0 idle
+F 1 4247
+F 1 4247
+F 1 4247
+F 0 over
+F 0 over
+T g335
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+T g336
+F 0 idle
+F 1 4071
+F 1 4071
+F 1 4071
+L idle
+F 0 idle
+T g337
+F 1 4238
+F 1 4238
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g338
+L idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g339
+F 1 1495
+F 1 1495
+F 1 1495
+L idle
+F 1 3576
+L idle
+F 1 5577
+F 1 5577
+T g340
+F 1 4415
+F 1 4415
+F 1 4415
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g341
+F 1 5034
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+L over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g342
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g343
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g344
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+T g345
+L idle
+L idle
+F 1 3625
+F 0 idle
+F 1 3721
+T g346
+L idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g347
+F 1 5546
+L idle
+F 0 idle
+F 1 6610
+L idle
+F 0 idle
+T g348
+L idle
+F 1 4709
+F 1 4709
+F 0 over
+T g349
+F 1 1301
+F 1 1301
+F 0 idle
+L idle
+T g350
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+T g351
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+L idle
+L idle
+T g352
+F 1 4285
+F 0 over
+L over
+F 0 over
+F 0 over
+T g353
+F 0 idle
+L idle
+F 1 4274
+F 1 4274
+F 1 4274
+F 0 idle
+F 1 5498
+F 1 5498
+T g354
+F 1 3633
+F 1 3633
+F 0 over
+F 0 over
+L over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g355
+F 1 3740
+F 1 3740
+F 1 3740
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g356
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+T g357
+F 0 idle
+L idle
+F 1 3902
+F 0 idle
+F 1 6901
+F 0 idle
+F 1 9886
+F 0 idle
+F 1 11886
+F 1 11886
+F 1 11886
+L idle
+F 0 idle
+L idle
+T g358
+F 1 4345
+F 0 idle
+F 1 6346
+F 1 6346
+F 0 idle
+T g359
+F 1 2639
+F 1 2639
+F 0 over
+F 0 over
+T g360
+F 0 idle
+F 0 idle
+F 0 idle
+F 1 9448
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 1 12496
+F 0 over
+T g361
+F 1 1163
+F 1 1163
+F 1 1163
+F 0 over
+F 0 over
+L over
+F 0 over
+F 0 over
+F 0 over
+T g362
+F 0 idle
+F 0 idle
+L idle
+F 1 5572
+F 1 5572
+F 0 over
+F 0 over
+F 0 over
+L over
+F 0 over
+L over
+F 0 over
+F 0 over
+F 0 over
+L over
+T g363
+F 1 4654
+F 1 4654
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+L over
+F 0 over
+F 0 over
+F 0 over
+T g364
+F 1 1138
+F 1 1138
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g365
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g366
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g367
+L idle
+F 1 4759
+F 1 4759
+F 1 4759
+F 1 4759
+F 0 over
+T g368
+F 1 2590
+F 1 2590
+F 0 idle
+F 0 idle
+F 0 idle
+F 1 8606
+F 0 over
+F 0 over
+F 0 over
+L over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g369
+F 1 4340
+F 1 4340
+F 1 4340
+L idle
+L idle
+F 1 5372
+F 0 over
+F 0 over
+F 0 over
+T g370
+F 1 4195
+F 0 over
+F 0 over
+F 0 over
+L over
+F 0 over
+T g371
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g372
+F 1 1273
+F 1 1273
+F 0 over
+F 0 over
+F 0 over
+L over
+F 0 over
+T g373
+L idle
+F 1 567
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+L over
+L over
+F 0 over
+T g374
+F 1 4610
+F 1 4610
+F 0 idle
+F 1 6689
+F 1 6689
+F 0 over
+F 0 over
+T g375
+F 1 4426
+F 1 4426
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g376
+F 0 idle
+F 1 4463
+F 0 idle
+F 1 8463
+F 0 idle
+F 1 11447
+F 1 11447
+F 0 over
+F 0 over
+F 0 over
+T g377
+F 1 5019
+F 0 idle
+F 1 6099
+F 0 idle
+T g378
+F 1 1674
+F 1 1674
+F 1 1674
+F 1 1674
+L idle
+T g379
+F 0 idle
+F 1 6618
+F 1 6618
+F 0 over
+F 0 over
+F 0 over
+L over
+F 0 over
+F 0 over
+L over
+F 0 over
+F 0 over
+T g380
+F 1 4344
+F 1 4344
+F 1 4344
+F 1 4344
+T g381
+F 1 5021
+L idle
+F 0 idle
+F 0 idle
+F 1 9021
+L idle
+F 0 idle
+F 1 10021
+F 1 10021
+F 1 10021
+F 0 over
+F 0 over
+T g382
+F 1 5289
+F 1 5289
+L idle
+F 1 7288
+F 0 over
+L over
+T g383
+L idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g384
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g385
+L idle
+F 1 4516
+F 1 4516
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+L over
+T g386
+F 0 idle
+F 1 3502
+L idle
+F 1 5501
+F 1 5501
+L idle
+T g387
+F 0 idle
+F 0 idle
+F 1 7014
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g388
+F 1 3012
+F 0 idle
+F 1 6011
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g389
+F 0 idle
+L idle
+F 0 idle
+L idle
+L idle
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+T g390
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g391
+F 1 3403
+F 1 3403
+F 1 3403
+F 1 3403
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g392
+F 1 111
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g393
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+L idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+F 0 idle
+T g394
+F 1 3757
+F 1 3757
+L idle
+F 1 4821
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g395
+F 1 5908
+F 1 5908
+F 1 5908
+F 0 over
+L over
+F 0 over
+F 0 over
+F 0 over
+L over
+F 0 over
+F 0 over
+F 0 over
+T g396
+F 1 5452
+F 1 5452
+F 1 5452
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+T g397
+F 1 4074
+F 1 4074
+F 0 over
+F 0 over
+L over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+F 0 over
+L over
+T g398
+F 0 idle
+F 0 idle
+L idle
+F 1 6054
+F 0 idle
+T g399
+F 1 5539
+F 1 5539
+L idle
+F 1 6523
+F 1 6523
+F 0 over
+F 0 over

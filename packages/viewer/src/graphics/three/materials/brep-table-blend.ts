@@ -89,6 +89,8 @@ export type BrepTableBlend = Readonly<{
   update: (state: BrepTableBlendState) => void;
   /** Follow a parameter step: the bounds the meshes are sorted by. */
   follow: () => void;
+  /** Let go of the meshes' geometries, with the presenter's: that frees the attributes they share with it. */
+  dispose: () => void;
 }>;
 
 /**
@@ -162,7 +164,7 @@ export const createBrepTableBlend = (
     return { mesh, geometries: new Map() };
   };
 
-  // The geometries are never disposed: Three would free the presenter's own attribute buffers with them.
+  // Disposed with the presenter and not before: Three frees the presenter's own attribute buffers with them.
   const geometryOf = ({ geometries }: BlendSlot, source: Mesh): InstancedBufferGeometry => {
     let geometry = geometries.get(source);
     if (geometry === undefined) {
@@ -207,5 +209,14 @@ export const createBrepTableBlend = (
       }
     },
     follow: place,
+    dispose() {
+      for (const { mesh, geometries } of slots.splice(0)) {
+        mesh.removeFromParent();
+        for (const geometry of geometries.values()) {
+          geometry.dispose();
+        }
+      }
+      drawn = [];
+    },
   };
 };

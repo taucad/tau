@@ -6,8 +6,9 @@
  * not kept for the life of the process: the next listing after
  * {@link externalAgentRediscoveryMilliseconds} probes the refused profiles
  * again, so a user who installs, updates or repairs a CLI sees the row recover
- * without restarting Tau. Startable agents are never probed again: re-probing
- * spawns vendor adapters, which a listing must not do on every call.
+ * without restarting Tau. Startable agents are probed again on main's timer, and
+ * by a listing whose answer is older than {@link externalAgentListingAgeMilliseconds}:
+ * re-probing spawns vendor adapters, which a listing must not do on every call.
  *
  * The library probe budgets apply (blueprint D8): the window does not wait on
  * discovery, so a shorter budget only turns a slow CLI into a refusal.
@@ -29,8 +30,14 @@ import type { DiagnosticsLog } from '#main/diagnostics.js';
 export const externalAgentRediscoveryMilliseconds = 30_000;
 
 /**
- * How old a clean result gets before a listing refreshes it in the background. An agent can answer a clean but
- * degraded model list (Claude Code listed only its unversioned aliases on a boot under load, 2026-11-27) and add
+ * How old a clean result gets before a listing refreshes it in the background: someone is looking at the model picker,
+ * and may have just updated the CLI in their own terminal.
+ */
+export const externalAgentListingAgeMilliseconds = 60_000;
+
+/**
+ * How often main refreshes every agent with no listing to ask for it (ACP agent policy rule 8). An agent can answer a
+ * clean but degraded model list (Claude Code listed only its unversioned aliases on a boot under load, 2026-11-27) and add
  * models later, and nothing in the answer tells those apart from its real list.
  */
 export const externalAgentRefreshMilliseconds = 10 * 60_000;
@@ -60,6 +67,8 @@ export type ExternalAgentDiscoveryOptions = {
   readonly log: DiagnosticsLog;
   /** Milliseconds clock. */
   readonly now: () => number;
+  /** Called when a discovery changed the descriptors, so open windows can list again. */
+  readonly onChange?: (() => void) | undefined;
   /** Main's environment, whose account and agent variables each adapter is given; `process.env` by default. */
   readonly environment?: NodeJS.ProcessEnv | undefined;
 };
@@ -99,10 +108,15 @@ export type ExternalAgentDiscovery = {
   /**
    * Answer the descriptors, first running discovery again when the last answer
    * refused an agent or failed and the interval has passed. Concurrent calls
-   * share one discovery. A clean answer older than the refresh interval is
-   * answered at once and refreshed in the background. Never rejects.
+   * share one discovery. A clean answer older than the listing age is answered
+   * at once and refreshed in the background. Never rejects.
    */
   list(): Promise<readonly ExternalAgentDescriptor[]>;
+  /**
+   * Discover every agent again, whatever the last answer's age, and settle when that is done. A discovery already
+   * running may have read a CLI before it changed, so this one starts after it. Never rejects.
+   */
+  refresh(): Promise<void>;
   /**
    * The adapter the last successful discovery advertised for an agent id, as discovered (before main's account
    * variables are added for the utility); `undefined` for an agent it refused or never saw.
@@ -131,6 +145,22 @@ const merge = (previous: AcpAgentDiscovery, next: AcpAgentDiscovery): AcpAgentDi
 });
 
 /**
+ * The miss counts after a refresh that adds none: a model it listed starts again from zero, because only refreshes in
+ * a row withdraw a model.
+ *
+ * @param counts - The counts before the refresh.
+ * @param missing - The models the refresh omitted, as {@link refreshAcpAgentDiscovery} answers them.
+ * @returns The earlier counts of the models still missing.
+ */
+const withoutListed = (counts: AcpModelMisses, missing: AcpModelMisses): AcpModelMisses =>
+  new Map(
+    [...counts].map(([agentId, models]) => [
+      agentId,
+      new Map([...models].filter(([modelId]) => missing.get(agentId)?.has(modelId))),
+    ]),
+  );
+
+/**
  * Create the desktop's external-agent discovery.
  *
  * The first {@link ExternalAgentDiscovery.list} runs the full discovery. A
@@ -154,7 +184,7 @@ const merge = (previous: AcpAgentDiscovery, next: AcpAgentDiscovery): AcpAgentDi
  * ```
  */
 export const createExternalAgentDiscovery = (options: ExternalAgentDiscoveryOptions): ExternalAgentDiscovery => {
-  const { resolveFrom, discover, configure, log, now } = options;
+  const { resolveFrom, discover, configure, log, now, onChange } = options;
   const environment = options.environment ?? process.env;
   /** The last answer that succeeded; `undefined` until one has. */
   let current: AcpAgentDiscovery | undefined;
@@ -163,6 +193,8 @@ export const createExternalAgentDiscovery = (options: ExternalAgentDiscoveryOpti
   let descriptors: readonly ExternalAgentDescriptor[] = [];
   /** When the last discovery settled; `undefined` before the first. */
   let settledAt: number | undefined;
+  /** Start of the interval whose refresh last counted towards withdrawing a model. */
+  let countedAt = now();
   /** When the last full discovery settled: the refused-only retries between them do not reset it. */
   let fullySettledAt: number | undefined;
   let failed = false;
@@ -172,7 +204,12 @@ export const createExternalAgentDiscovery = (options: ExternalAgentDiscoveryOpti
   /** The discovery in flight is a background refresh, which no listing waits for. */
   let isRefreshing = false;
 
-  const run = async (isRefresh = false): Promise<readonly ExternalAgentDescriptor[]> => {
+  const run = async (
+    isRefresh = false,
+    /* At most one refresh per interval counts towards withdrawing a model: opening the picker three times while the
+     * CLI is degraded must not withdraw one (R11). */
+    isWithdrawalCounted = false,
+  ): Promise<readonly ExternalAgentDescriptor[]> => {
     const previous = failed ? undefined : current;
     const refusedIds = new Set(previous?.refused.map((refusal) => refusal.id));
     const pins = previous && !isRefresh ? acpAgentProfiles.filter((profile) => refusedIds.has(profile.id)) : undefined;
@@ -187,7 +224,13 @@ export const createExternalAgentDiscovery = (options: ExternalAgentDiscoveryOpti
       if (previous && isRefresh) {
         /* A shorter list is read as degraded, not withdrawn, until a model has been missing from several refreshes in
          * a row; then it leaves the picker, so a withdrawn model is not offered forever (R11). */
-        ({ discovery: current, misses } = refreshAcpAgentDiscovery(previous, answer, { misses }));
+        const refreshed = refreshAcpAgentDiscovery(
+          previous,
+          answer,
+          isWithdrawalCounted ? { misses } : { misses, withdrawalRefreshes: Infinity },
+        );
+        current = refreshed.discovery;
+        misses = isWithdrawalCounted ? refreshed.misses : withoutListed(misses, refreshed.misses);
       } else {
         current = previous ? merge(previous, answer) : answer;
       }
@@ -199,7 +242,12 @@ export const createExternalAgentDiscovery = (options: ExternalAgentDiscoveryOpti
       /* The one canonical descriptor (VSC1): the renderer draws its rows from
        * this, the utility gets the adapters themselves, and neither builds its
        * own idea of what an agent is called or which models it offers. */
-      descriptors = externalAgentDescriptors(current);
+      const next = externalAgentDescriptors(current);
+      const isChanged = JSON.stringify(next) !== JSON.stringify(descriptors);
+      descriptors = next;
+      if (isChanged) {
+        onChange?.();
+      }
     } catch (error) {
       log.log('error', 'agent-host.external-agents-failed', { message: String(error) });
       if (!current) {
@@ -219,6 +267,20 @@ export const createExternalAgentDiscovery = (options: ExternalAgentDiscoveryOpti
     return descriptors;
   };
 
+  /** Start a full discovery no listing waits for, unless nothing has been answered yet. */
+  const startRefresh = async (): Promise<readonly ExternalAgentDescriptor[]> => {
+    if (settledAt === undefined || failed) {
+      return run();
+    }
+    /* Whole intervals, not the time since the last count: a timer tick that runs a moment early after a late one
+     * still counts. */
+    const intervals = Math.floor((now() - countedAt) / externalAgentRefreshMilliseconds);
+    const isWithdrawalCounted = intervals >= 1;
+    countedAt += Math.max(intervals, 0) * externalAgentRefreshMilliseconds;
+    isRefreshing = true;
+    return run(true, isWithdrawalCounted);
+  };
+
   return {
     async list() {
       if (inFlight) {
@@ -230,12 +292,11 @@ export const createExternalAgentDiscovery = (options: ExternalAgentDiscoveryOpti
       }
       const fullAge = fullySettledAt === undefined ? Infinity : now() - fullySettledAt;
       const isRefreshDue =
-        fullAge >= externalAgentRefreshMilliseconds ||
+        fullAge >= externalAgentListingAgeMilliseconds ||
         (isRefreshFailed && now() - settledAt >= externalAgentRediscoveryMilliseconds);
       if (!failed && isRefreshDue) {
         /* The listing answers what it has; the next one gets the refreshed lists. */
-        isRefreshing = true;
-        inFlight = run(true);
+        inFlight = startRefresh();
         return descriptors;
       }
       if ((failed || (current?.refused.length ?? 0) > 0) && now() - settledAt >= externalAgentRediscoveryMilliseconds) {
@@ -243,6 +304,11 @@ export const createExternalAgentDiscovery = (options: ExternalAgentDiscoveryOpti
         return inFlight;
       }
       return descriptors;
+    },
+    async refresh() {
+      await inFlight;
+      inFlight ??= startRefresh();
+      await inFlight;
     },
     adapterOf: (agentId) => current?.agents.find((adapter) => adapter.id === agentId),
   };

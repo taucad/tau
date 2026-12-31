@@ -31,7 +31,10 @@ export async function installBillingProtections(client: postgres.Sql): Promise<v
       billing.billing_policy_activation_cancellation, billing.billing_policy_head TO tau_billing_policy_publisher`;
     await transaction`GRANT INSERT ON billing.credit_account, billing.billing_owner_binding, billing.credit_operation,
       billing.credit_transaction, billing.credit_attempt_void, billing.billing_invocation_evidence, billing.billing_operation_exception,
-      billing.billing_purchase, billing.billing_period, billing.billing_promotion_issuance, billing.billing_reversal_case TO tau_billing_runtime`;
+      billing.billing_purchase, billing.billing_period, billing.billing_promotion_issuance, billing.billing_reversal_case,
+      billing.billing_apple_purchase TO tau_billing_runtime`;
+    await transaction`GRANT UPDATE (net_atoms, signed_at, revoked_at, evidence, updated_at)
+      ON billing.billing_apple_purchase TO tau_billing_runtime`;
     /* Route pauses are owner-written only, so an upgraded database revokes the INSERT that earlier versions of this
      * script granted. */
     await transaction`REVOKE INSERT, UPDATE, DELETE ON billing.billing_route_pause FROM tau_billing_runtime`;
@@ -184,13 +187,14 @@ export async function installBillingProtections(client: postgres.Sql): Promise<v
         RETURN NEW;
       END $$`;
     await transaction`REVOKE ALL ON FUNCTION billing.protect_policy_cancellation() FROM PUBLIC`;
-    await transaction`DROP TRIGGER IF EXISTS protect_policy_cancellation ON billing.billing_policy_activation_cancellation`;
-    await transaction`CREATE TRIGGER protect_policy_cancellation BEFORE INSERT ON billing.billing_policy_activation_cancellation
+    await transaction`CREATE OR REPLACE TRIGGER protect_policy_cancellation BEFORE INSERT ON billing.billing_policy_activation_cancellation
       FOR EACH ROW EXECUTE FUNCTION billing.protect_policy_cancellation()`;
     await transaction`CREATE OR REPLACE FUNCTION billing.reject_immutable_change() RETURNS trigger
       LANGUAGE plpgsql SET search_path = pg_catalog AS $$ BEGIN
         RAISE EXCEPTION 'immutable billing fact' USING ERRCODE = '23514';
       END $$`;
+    /* Triggers are replaced in place, never dropped first: a replacement waits only for writers, but a drop waits for
+     * readers too and deadlocks with the billing worker, whose polling joins several of these tables. */
     await Promise.all(
       [
         'credit_transaction',
@@ -205,8 +209,7 @@ export async function installBillingProtections(client: postgres.Sql): Promise<v
         'billing_cash_scan_fact',
         'billing_tax_fact',
       ].map(async (table) => {
-        await transaction.unsafe(`DROP TRIGGER IF EXISTS immutable_billing_fact ON billing."${table}"`);
-        await transaction.unsafe(`CREATE TRIGGER immutable_billing_fact BEFORE UPDATE OR DELETE ON billing."${table}"
+        await transaction.unsafe(`CREATE OR REPLACE TRIGGER immutable_billing_fact BEFORE UPDATE OR DELETE ON billing."${table}"
         FOR EACH ROW EXECUTE FUNCTION billing.reject_immutable_change()`);
       }),
     );
@@ -253,8 +256,7 @@ export async function installBillingProtections(client: postgres.Sql): Promise<v
         IF NEW.generation < OLD.generation THEN RAISE EXCEPTION 'stale operation generation' USING ERRCODE = '23514'; END IF;
         RETURN NEW;
       END $$`;
-    await transaction`DROP TRIGGER IF EXISTS protect_operation ON billing.credit_operation`;
-    await transaction`CREATE TRIGGER protect_operation BEFORE UPDATE OR DELETE ON billing.credit_operation
+    await transaction`CREATE OR REPLACE TRIGGER protect_operation BEFORE UPDATE OR DELETE ON billing.credit_operation
       FOR EACH ROW EXECUTE FUNCTION billing.protect_operation()`;
     await transaction`CREATE OR REPLACE FUNCTION billing.protect_owner_binding() RETURNS trigger
       LANGUAGE plpgsql SET search_path = pg_catalog AS $$ BEGIN
@@ -265,8 +267,7 @@ export async function installBillingProtections(client: postgres.Sql): Promise<v
         IF NEW.auth_user_id IS NULL AND NEW.revoked_at IS NULL THEN NEW.revoked_at = transaction_timestamp(); END IF;
         RETURN NEW;
       END $$`;
-    await transaction`DROP TRIGGER IF EXISTS protect_owner_binding ON billing.billing_owner_binding`;
-    await transaction`CREATE TRIGGER protect_owner_binding BEFORE UPDATE ON billing.billing_owner_binding
+    await transaction`CREATE OR REPLACE TRIGGER protect_owner_binding BEFORE UPDATE ON billing.billing_owner_binding
       FOR EACH ROW EXECUTE FUNCTION billing.protect_owner_binding()`;
     await transaction`REVOKE ALL ON FUNCTION billing.protect_owner_binding() FROM PUBLIC`;
     await transaction`CREATE OR REPLACE FUNCTION billing.protect_route_pause() RETURNS trigger
@@ -277,8 +278,7 @@ export async function installBillingProtections(client: postgres.Sql): Promise<v
         THEN RAISE EXCEPTION 'a route pause is only ever resumed, once' USING ERRCODE = '23514'; END IF;
         RETURN NEW;
       END $$`;
-    await transaction`DROP TRIGGER IF EXISTS protect_route_pause ON billing.billing_route_pause`;
-    await transaction`CREATE TRIGGER protect_route_pause BEFORE UPDATE ON billing.billing_route_pause
+    await transaction`CREATE OR REPLACE TRIGGER protect_route_pause BEFORE UPDATE ON billing.billing_route_pause
       FOR EACH ROW EXECUTE FUNCTION billing.protect_route_pause()`;
     await transaction`REVOKE ALL ON FUNCTION billing.protect_route_pause() FROM PUBLIC`;
     await transaction`REVOKE ALL ON FUNCTION billing.reject_immutable_change(), billing.protect_operation() FROM PUBLIC`;
@@ -494,6 +494,10 @@ export async function installBillingProtections(client: postgres.Sql): Promise<v
           IF NEW.deferred_issued_atoms < OLD.deferred_issued_atoms
             OR (OLD.projection_source_generation IS NOT NULL AND NEW.projection_source_generation < OLD.projection_source_generation)
           THEN RAISE EXCEPTION 'cash issuance/source generation cannot regress' USING ERRCODE = '23514'; END IF;
+        WHEN 'billing_apple_purchase' THEN
+          mutable := ARRAY['net_atoms','signed_at','revoked_at','evidence','updated_at'];
+          IF NEW.signed_at <= OLD.signed_at
+          THEN RAISE EXCEPTION 'Apple observation cannot regress' USING ERRCODE = '23514'; END IF;
         WHEN 'subscription' THEN
           mutable := ARRAY['stripe_subscription_id','status','cancel_at_period_end','canceled_at','ended_at','slot_state','paid_through','failed_renewal_invoice_id','dunning_started_at','grace_ends_at','updated_at'];
           IF (OLD.stripe_subscription_id IS NOT NULL AND OLD.stripe_subscription_id IS DISTINCT FROM NEW.stripe_subscription_id)
@@ -520,6 +524,7 @@ export async function installBillingProtections(client: postgres.Sql): Promise<v
         'billing_financial_case',
         'billing_recovery_notice',
         'billing_reversal_case',
+        'billing_apple_purchase',
         'billing_stripe_customer',
         'billing_purchase',
         'billing_period',
@@ -529,9 +534,8 @@ export async function installBillingProtections(client: postgres.Sql): Promise<v
         'subscription',
       ].map(async (table) => {
         const namespace = table === 'subscription' ? 'public' : 'billing';
-        await transaction.unsafe(`DROP TRIGGER IF EXISTS protect_payment_identity ON ${namespace}."${table}"`);
         await transaction.unsafe(
-          `CREATE TRIGGER protect_payment_identity BEFORE UPDATE OR DELETE ON ${namespace}."${table}" FOR EACH ROW EXECUTE FUNCTION billing.protect_payment_identity()`,
+          `CREATE OR REPLACE TRIGGER protect_payment_identity BEFORE UPDATE OR DELETE ON ${namespace}."${table}" FOR EACH ROW EXECUTE FUNCTION billing.protect_payment_identity()`,
         );
       }),
     );
@@ -550,12 +554,13 @@ export async function installBillingProtections(client: postgres.Sql): Promise<v
           WHERE b.auth_user_id = OLD.id AND c.account_id = b.account_id AND c.binding_id = b.id;
         RETURN OLD;
       END $$`;
-    await transaction`DROP TRIGGER IF EXISTS require_financial_closure ON public."user"`;
-    await transaction`CREATE TRIGGER require_financial_closure BEFORE DELETE ON public."user"
+    await transaction`CREATE OR REPLACE TRIGGER require_financial_closure BEFORE DELETE ON public."user"
       FOR EACH ROW EXECUTE FUNCTION billing.require_financial_closure()`;
     await transaction`REVOKE ALL ON FUNCTION billing.require_financial_closure() FROM PUBLIC`;
     await transaction`CREATE OR REPLACE FUNCTION billing.require_paid_receipt() RETURNS trigger
       LANGUAGE plpgsql SET search_path = pg_catalog AS $$ BEGIN
+        -- An Apple purchase has no Stripe source; require_apple_conservation covers its movements.
+        IF NEW.apple_purchase_id IS NOT NULL THEN RETURN NEW; END IF;
         IF NEW.kind IN ('purchase_grant', 'period_grant') AND
           num_nonnulls(NEW.stripe_account_id, NEW.livemode, NEW.payment_intent_id, NEW.charge_id) <> 4
         THEN RAISE EXCEPTION 'paid journal requires canonical collected source' USING ERRCODE = '23514'; END IF;
@@ -602,6 +607,25 @@ export async function installBillingProtections(client: postgres.Sql): Promise<v
     await transaction`DROP TRIGGER IF EXISTS require_paid_receipt ON billing.credit_transaction`;
     await transaction`CREATE CONSTRAINT TRIGGER require_paid_receipt AFTER INSERT ON billing.credit_transaction
       DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION billing.require_paid_receipt()`;
-    await transaction`REVOKE ALL ON FUNCTION billing.protect_payment_identity(), billing.require_paid_receipt() FROM PUBLIC`;
+    await transaction`CREATE OR REPLACE FUNCTION billing.require_apple_conservation() RETURNS trigger
+      LANGUAGE plpgsql SET search_path = pg_catalog AS $$
+      DECLARE purchase text; expected bigint; moved numeric;
+      BEGIN
+        IF TG_TABLE_NAME = 'credit_transaction' THEN purchase := NEW.apple_purchase_id; ELSE purchase := NEW.id; END IF;
+        IF purchase IS NULL THEN RETURN NEW; END IF;
+        SELECT net_atoms INTO expected FROM billing.billing_apple_purchase WHERE id = purchase;
+        SELECT coalesce(sum(account_delta_atoms),0) INTO moved FROM billing.credit_transaction WHERE apple_purchase_id = purchase;
+        IF moved IS DISTINCT FROM expected
+        THEN RAISE EXCEPTION 'Apple purchase credit must match its journal' USING ERRCODE = '23514'; END IF;
+        RETURN NEW;
+      END $$`;
+    await transaction`DROP TRIGGER IF EXISTS require_apple_conservation ON billing.billing_apple_purchase`;
+    await transaction`CREATE CONSTRAINT TRIGGER require_apple_conservation AFTER INSERT OR UPDATE ON billing.billing_apple_purchase
+      DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION billing.require_apple_conservation()`;
+    await transaction`DROP TRIGGER IF EXISTS require_apple_conservation ON billing.credit_transaction`;
+    await transaction`CREATE CONSTRAINT TRIGGER require_apple_conservation AFTER INSERT ON billing.credit_transaction
+      DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION billing.require_apple_conservation()`;
+    await transaction`REVOKE ALL ON FUNCTION billing.protect_payment_identity(), billing.require_paid_receipt(),
+      billing.require_apple_conservation() FROM PUBLIC`;
   });
 }

@@ -27,6 +27,7 @@ vi.mock('@react-three/fiber', () => {
   const state = {
     gl: canvas,
     invalidate: vi.fn<() => void>(),
+    scene: {},
   };
   return {
     useThree: (select: (value: typeof state) => unknown) => select(state),

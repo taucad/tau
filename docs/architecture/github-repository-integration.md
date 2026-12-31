@@ -23,7 +23,7 @@ Register separate GitHub Apps for local development, staging, and production. Ea
 | ------------------------ | -------------------------------------------------------- |
 | Repository permissions   | Contents read/write, Metadata read                       |
 | Organization permissions | None                                                     |
-| User permissions         | None; do not request email addresses                     |
+| Account permissions      | GPG keys read/write; do not request email addresses      |
 | User access-token expiry | Enabled                                                  |
 | Webhooks                 | No configured delivery for the first release             |
 | OAuth callback           | `<api-origin>/v1/github/callback`, exact per environment |
@@ -54,6 +54,14 @@ An authenticated start request creates a ten-minute single-use state and PKCE ve
 
 Connection rows belong to one Tau user and GitHub numeric subject. Access and refresh tokens are independently nonce-encrypted with associated user, connection, purpose, and key version. Refresh is serialized per connection, persists GitHub's rotated pair atomically, and converts ambiguous or revoked results to reconnect-required. Request logs and incoming HTTP trace spans record `/v1/github/callback` and `/v1/auth/callback/*` by path only (the query with `code` and `state` is dropped by the request logger's URL redaction and the HTTP instrumentation's span hook), and redact request/response token bodies, authorization headers, signed action URLs, and ciphertext.
 
+## Signing keys
+
+`PUT /v1/github/connections/:id/signing-key` puts the key of one of the person's devices on their GitHub account, so that GitHub shows what the device signs as Verified. The API forwards a key only when a device on the account's list of signing devices signed a statement that names the Tau account, the GitHub account and the exact certificate. The answer's `state` says whether a signature will show as Verified (`on`), or why not: the person has not allowed Tau to change their keys (`permission`), the address in the key is not theirs (`address`), or they deleted the key on GitHub (`deleted`), after which it returns only with `again: true`.
+
+Removing a signing device takes its keys off every connected GitHub account, and disconnecting an account takes off the keys of all devices before the grant is revoked. `github_signing_key` is written before GitHub is asked, so a key whose number was never heard can still be found by its fingerprint. What GitHub does not answer is finished when any device next asks. `apps/api/specs/github-signing-keys` models this. If the person revokes the App on GitHub first, or a device adds its key in the moment the account is disconnected, Tau can no longer delete the key.
+
+A connection from before the App had this permission keeps working and answers `permission` until the person authorizes the App again. Repository tokens handed to clients never carry it: they are scoped to contents and metadata of one repository.
+
 ## Repository and transport contract
 
 Discovery uses `GET /user/installations`, then every page needed from `GET /user/installations/{installation_id}/repositories`; branch data is loaded only after repository selection. All responses pass strict codecs. A result is incomplete until pagination ends, and unknown access never enables push. A lookup by stable id reports access only for a repository one of the connection's installations holds, because GitHub answers it for any repository the user can see.
@@ -63,6 +71,14 @@ A selected repository crosses into revisions as its stable numeric id, canonical
 Browser smart HTTP and LFS batch requests pass through the Tau API with one repository-bound credential header, on the default HTTPS port only. Every redirect is revalidated; a redirect on a credentialed request is refused with `409 GIT_PROXY_REDIRECTED_CREDENTIAL` carrying the credential-free target (or no target when it fails the proxy's host, port or path checks), and the client re-resolves a moved or renamed repository by its stable id (`GET /v1/github/repositories/:id`) with the user's confirmation. LFS action URLs are replaced with short-lived server-issued handles bound to user, object, method, headers, size, and expiry; callers never submit an arbitrary relay target. Native Git receives the same URL-scoped credential only for one process invocation, pins the standard selected-repository LFS endpoint, and never writes the credential to Git config or argv.
 
 Tau-managed credentials are exclusive. When Tau supplies a credential for a remote, or has marked it unavailable, native Git runs with the user's credential helpers and askpass disabled, so a missing or expired App token fails as reconnect-required instead of pushing with a personal identity; an unavailable credential is refused before Git starts. Remotes Tau holds no credential for keep the user's own Git configuration. The page renews the App user token before it expires (from five minutes out) and once after a genuine authentication failure, then re-sends the credential; a revoked grant still ends at Reconnect GitHub. A github.com address entered without a connected account is linked as an anonymous, fetch-only remote; pushing to it requires connecting GitHub.
+
+## Links to one version
+
+`/s/git~github-<repository id>.<commit>[.<folder>]` names one exact version of a public repository's project. The folder is base64url and absent for the root (`apps/libs/share/src/git-reference.ts`).
+
+`GET /v1/repositories/version?reference=…` asks GitHub for the version's trees, then for the files under the folder, over Git's own protocol and without an account. It answers those objects one after another in the form Git hashes. The browser computes every name again, starting from the commit in the link, and opens nothing that does not match (`git-objects.ts`). The gateway is therefore trusted to answer, not to be right.
+
+GitHub answers for any commit in a repository's network of forks. The link proves what the content is, not that the repository's owner published it, so the page never says so. A version with symbolic links, submodules or Git LFS files in the folder is refused, as is one past the portable-share limits.
 
 ## Supported content and bounds
 

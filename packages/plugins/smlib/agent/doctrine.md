@@ -19,6 +19,32 @@ For multiple files, import helpers with explicit ESM paths such as `./lib/widget
 - Name and color bodies with `.named('Lid')` and `.colored('#c78b52')`; a `ShapeConfig`'s own `name` and `color` win when present.
 - Errors are specific: `ModelingError` explains the failed operation (a fillet larger than its faces allow, an axis crossing a revolve region), `KernelError` carries the kernel status, and a Python `ValueError` is a `RangeError`. Read the message and change the input rather than wrapping the call in `try`.
 
+## Parameters
+
+```ts
+import { count, mm, oneOf } from '@taucad/params';
+
+export const defaultParams = {
+  // Outer width
+  width: mm(80, [40, 160], { step: 1 }),
+  // Wall thickness
+  wall: mm(3, [1.2, 6]),
+  // Number of holes
+  holes: count(4, [0, 8]),
+  /* [Look] */
+  // Finish
+  finish: oneOf('matte', ['matte', 'gloss']),
+};
+
+// Shown with the sliders. A line with a comparison is a rule that has to hold.
+export const facts = (p = defaultParams) => ({
+  'room inside': p.width - 2 * p.wall,
+  'holes fit': p.holes * mm(12) <= p.width - 2 * p.wall,
+});
+```
+
+Give every dimension its unit and range: `mm`, `cm`, `inch`, `deg`, `count`, `share` (0 to 1), `grams` and others. The comment above is the label, `/* [Look] */` starts a group. The helpers return plain numbers in mm, degrees and grams, so the rest of the model stays as it is. Give a fixed length its unit too (`p.rows * mm(42)`), work sizes out from other parameters instead of adding bare millimetres, and declare no parameter that the model does not read. `facts` is optional and only calculates: no geometry in it.
+
 ## Tessellation
 
 SMLib meshes each B-rep face with a chordal and an angular tolerance, the same contract as Tau's OpenCascade kernels. Views and exports take `options.tessellation` as a preset or an explicit object, never both. Presets scale with the bounding-box diagonal D of every meshed shape: `low` (D/500, 30°) for a first look or a large assembly; `medium` (D/2000, 20°) for a quicker look at a heavy model; `high` (D/8000, 12°), the default for `evaluate_model`, `screenshot`, the viewer and exports; `extra-high` (D/32000, 6°) only when asked. The explicit `{ linearTolerance, angularTolerance }` is absolute, in millimetres and degrees, and does not scale with size; an omitted field keeps the kernel default (0.02 mm and 20° to view, 0.01 mm and 20° to export). Both forms together, such as `{ quality: 'high', linearTolerance: 0.01 }`, fail with `VALIDATION_ERROR`. A model cannot declare a tessellation hint, so keep it out of model parameters. Results report the effective `tessellation` (requested form, tolerances, triangles, vertices, elapsed). Views and exports mesh at exactly the requested tolerance with no triangle limit, so choose a coarser preset yourself for a very large model. STEP is exact B-rep and takes no tessellation. There is no tessellation instancing: every repeated copy is meshed again.

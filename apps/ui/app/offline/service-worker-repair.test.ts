@@ -418,4 +418,80 @@ describe('the replacement of a stored wasm that fails its integrity (OW11)', () 
     expect(harness.record.current.repairs[0]?.url).toBe(`${origin}/assets/old-1.wasm`);
     expect(harness.record.current.repairs.at(-1)).toStrictEqual({ url, at: harness.time.now });
   });
+
+  it('should keep the 24-hour cooldown in this worker start when its record’s write is refused', async () => {
+    const harness = setUp({ fetchFile: async () => wasmResponse(wrong) });
+    const refusing = createRepair({
+      ...harness.deps,
+      writeRecord: async () => {
+        throw new DOMException('quota', 'QuotaExceededError');
+      },
+    });
+
+    expect(await refusing.check({ url, integrity, copy: precacheCopy })).toBe('mismatch');
+    expect(harness.record.current.repairs).toStrictEqual([]);
+    expect(await refusing.check({ url, integrity, copy: precacheCopy })).toBe('recent');
+    expect(harness.fetchFile).toHaveBeenCalledTimes(1);
+  });
+
+  it('should start no replacement fetch when the worker stopped before it began', async () => {
+    const harness = setUp();
+    const stopping = createRepair({
+      ...harness.deps,
+      readRecord: async () => {
+        // Safe mode's stop arrives while the check reads its record, before any fetch.
+        harness.stop.abort();
+        return { repairs: [] };
+      },
+    });
+
+    expect(await stopping.check({ url, integrity, copy: precacheCopy })).toBe('stopped');
+    expect(harness.fetchFile).not.toHaveBeenCalled();
+    expect(storedBytes(harness)).toStrictEqual(wrong);
+  });
+
+  it('should open the precache for a replacement only under the caching gate, and not at all once stopped', async () => {
+    const harness = setUp();
+    const inGate = { now: false };
+    const openedOutside: boolean[] = [];
+    const gated = createRepair({
+      ...harness.deps,
+      gate: async (write) => {
+        // Safe mode's stop lands while the gate is reached: nothing may open a cache from here on.
+        harness.state.mayWrite = false;
+        inGate.now = true;
+        try {
+          await write();
+        } finally {
+          inGate.now = false;
+        }
+      },
+      openPrecacheWriter: async () => {
+        openedOutside.push(!inGate.now);
+        return harness.deps.openPrecacheWriter();
+      },
+    });
+
+    expect(await gated.check({ url, integrity, copy: precacheCopy })).toBe('stopped');
+    expect(openedOutside).toStrictEqual([]);
+    expect(storedBytes(harness)).toStrictEqual(wrong);
+  });
+
+  it('should count a 200 whose body fails before the bound as an HTTP answer, not repeated within 24 hours', async () => {
+    const failingBody = (): Response =>
+      new Response(
+        new ReadableStream({
+          pull: (controller) => {
+            controller.error(new TypeError('network error'));
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/wasm' } },
+      );
+    const harness = setUp({ fetchFile: async () => failingBody() });
+
+    expect(await harness.repair.check({ url, integrity, copy: precacheCopy })).toBe('refused');
+    expect(harness.record.current.repairs).toStrictEqual([{ url, at: harness.time.now }]);
+    expect(await harness.repair.check({ url, integrity, copy: precacheCopy })).toBe('recent');
+    expect(harness.fetchFile).toHaveBeenCalledTimes(1);
+  });
 });

@@ -65,7 +65,7 @@ export const repositoryRouteGuardProvider: Provider = {
     observeFrozenRoutes(metrics, database);
     return new RepositoryRouteGuard({
       routes: new RouteCache({
-        load: async (projectId) => readRoute(database.database, projectId),
+        load: async (projectId, handle = database.database) => readRoute(handle, projectId),
         metrics,
       }),
       registry: new RedisInFlightRegistry(redis.client),

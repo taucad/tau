@@ -1,12 +1,14 @@
 /* oxlint-disable new-cap -- NestJS decorators are factories */
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import type { NestMiddleware } from '@nestjs/common';
 import type { FastifyInstance } from 'fastify';
 import { attachHostDevice } from '@taucad/api-auth';
 import { DatabaseService } from '@taucad/api-database';
 import { projectIdFromRepository } from '@taucad/api-git-core/git.constants';
 import { hostGitCredentialPrefix, resolveHostGitCredential } from '@taucad/api-hosts';
+import { GitRepositoryService } from '#api/git/git.service.js';
+import { RecentCallers } from '#api/git/recent-callers.js';
 
 /**
  * Content types that stock git POSTs. Fastify refuses a body it has no parser for,
@@ -65,6 +67,20 @@ const hostGitEndpoints: ReadonlySet<string> = new Set([
 /** `/v1/git/<repository>/<endpoint>`, the only shape of path this middleware fronts. */
 const gitRoutePattern = /\/git\/(?<repository>[^/]+)\/(?<endpoint>.+)$/u;
 
+/** The requests whose reads start beside sign-in, and what each asks of the project. */
+const startedModes: ReadonlyMap<string, 'read' | 'write'> = new Map([
+  ['GET info/refs git-upload-pack', 'read'],
+  ['GET info/refs git-receive-pack', 'write'],
+  ['POST git-upload-pack', 'read'],
+  ['POST git-receive-pack', 'write'],
+]);
+
+/** `originalUrl`: middie strips the path the middleware was mounted on from `url`. */
+const urlOf = (request: IncomingMessage): URL => {
+  const { originalUrl = request.url ?? '/' } = request as IncomingMessage & { originalUrl?: string };
+  return new URL(originalUrl, 'http://api.invalid');
+};
+
 /**
  * Stock git speaks HTTP Basic and nothing else. It sends no credential at all
  * on the first request and only asks its credential helper after a `401` that
@@ -86,7 +102,11 @@ const gitRoutePattern = /\/git\/(?<repository>[^/]+)\/(?<endpoint>.+)$/u;
  */
 @Injectable()
 export class GitBasicAuthMiddleware implements NestMiddleware {
-  public constructor(@Inject(DatabaseService) private readonly databaseService: DatabaseService) {}
+  public constructor(
+    @Inject(DatabaseService) private readonly databaseService: DatabaseService,
+    @Optional() @Inject(RecentCallers) private readonly recentCallers?: RecentCallers,
+    @Optional() @Inject(GitRepositoryService) private readonly repositories?: GitRepositoryService,
+  ) {}
 
   public async use(request: IncomingMessage, response: ServerResponse, next: () => void): Promise<void> {
     if (request.method === 'OPTIONS') {
@@ -158,9 +178,37 @@ export class GitBasicAuthMiddleware implements NestMiddleware {
         response.end(JSON.stringify(refusal.body));
         return;
       }
+    } else {
+      this.startReads(request, response);
     }
 
     next();
+  }
+
+  /**
+   * Starts what a push or a fetch reads while `AuthGuard` reads the session, for a credential that signed somebody in
+   * a moment ago. The guard still decides who is asking; `GitRepositoryService.startRequest` says what becomes of this
+   * when it decides otherwise.
+   */
+  private startReads(request: IncomingMessage, response: ServerResponse): void {
+    const userId = this.recentCallers?.recall(request.headers);
+    if (userId === undefined || this.repositories === undefined) {
+      return;
+    }
+    const url = urlOf(request);
+    const route = gitRoutePattern.exec(url.pathname)?.groups;
+    const projectId = projectIdFromRepository(route?.['repository'] ?? '');
+    const mode = startedModes.get(
+      `${request.method ?? ''} ${route?.['endpoint'] ?? ''} ${url.searchParams.get('service') ?? ''}`.trimEnd(),
+    );
+    if (projectId === undefined || mode === undefined) {
+      return;
+    }
+    const { repositories } = this;
+    repositories.startRequest(request, { projectId, userId, mode }, request.method === 'GET');
+    response.once('close', () => {
+      repositories.abandonRequest(request);
+    });
   }
 
   /**
@@ -180,9 +228,7 @@ export class GitBasicAuthMiddleware implements NestMiddleware {
     if (principal === undefined) {
       return { status: 401, body: { code: 'UNAUTHORIZED', message: 'This credential is not valid.' } };
     }
-    /* `originalUrl`: middie strips the path the middleware was mounted on from `url`. */
-    const { originalUrl = request.url ?? '/' } = request as IncomingMessage & { originalUrl?: string };
-    const route = gitRoutePattern.exec(new URL(originalUrl, 'http://api.invalid').pathname)?.groups;
+    const route = gitRoutePattern.exec(urlOf(request).pathname)?.groups;
     if (route?.['repository'] === undefined || projectIdFromRepository(route['repository']) !== principal.projectId) {
       /* The same answer a stranger gets from `ProjectAccessService`: a sibling
        * project's existence is not this credential's to learn. */

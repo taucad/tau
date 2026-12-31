@@ -268,15 +268,60 @@ export const firstUseRouteFor = (
   return route !== undefined && !routes.stored.has(route.key) ? route : undefined;
 };
 
+/** The worker's read of the HTTP cache for a request the kernel route answers (KM7). */
+export type KernelHttpCacheRead = Readonly<{
+  /** The page's request, as the worker received it. */
+  request: Request;
+  /** The worker's `fetch`. */
+  fetchFile: (request: Request, init: RequestInit) => Promise<Response>;
+}>;
+
+/** Whether a response is HTML, by its `Content-Type`: never a wasm's answer. */
+const isHtmlResponse = (response: Response): boolean =>
+  (response.headers.get('content-type') ?? '').split(';')[0]?.trim().toLowerCase() === 'text/html';
+
 /**
- * Read a stored blob as the response to its URL: its bytes, its recorded `Content-Type` and the origin's isolation
- * headers.
+ * The HTTP cache's copy of a wasm, or `undefined` when it holds none: `fetch(request, { cache: 'only-if-cached' })`,
+ * which never reaches the network. Only a 200 that is not HTML answers.
+ */
+const readHttpCacheWasm = async (read: KernelHttpCacheRead): Promise<Response | undefined> => {
+  try {
+    const response = await read.fetchFile(read.request, { cache: 'only-if-cached', mode: 'same-origin' });
+    if (response.status === 200 && !response.redirected && !isHtmlResponse(response)) {
+      return response;
+    }
+    await response.body?.cancel();
+  } catch {
+    // Not in the HTTP cache (`only-if-cached` rejects a miss): the stored blob answers.
+  }
+  return undefined;
+};
+
+/**
+ * Read a stored file as the response to its URL. A wasm is answered from the HTTP cache first, when `httpCache` is
+ * given and it holds the file, and from its blob second (offline PWA blueprint KM7: V8 reuses its compiled code for a
+ * wasm the worker answers from the HTTP cache, 15 of 15 warm visits, and never for one built from the stored blob, 0 of
+ * 15). Any other file, and a wasm the HTTP cache does not hold, is answered from its blob: its bytes, its recorded
+ * `Content-Type` and the origin's isolation headers. The worker's own `only-if-cached` read is not a request its fetch
+ * listener sees, so OW11's step-aside rule never applies to it.
  *
  * @param caches - Cache Storage.
  * @param route - The route.
- * @returns The response, or `undefined` when the blob is gone (evicted, or collected since the routes loaded).
+ * @param httpCache - The page's request and the worker's `fetch`, to read the HTTP cache first for a wasm.
+ * @returns The response, or `undefined` when the blob is gone (evicted, or collected since the routes loaded) and the
+ *   HTTP cache did not answer.
  */
-export const readKernelBlob = async (caches: CacheStorage, route: KernelRoute): Promise<Response | undefined> => {
+export const readKernelBlob = async (
+  caches: CacheStorage,
+  route: KernelRoute,
+  httpCache?: KernelHttpCacheRead,
+): Promise<Response | undefined> => {
+  if (httpCache !== undefined && route.contentType === 'application/wasm') {
+    const cached = await readHttpCacheWasm(httpCache);
+    if (cached !== undefined) {
+      return cached;
+    }
+  }
   const stored = await caches.match(route.key, { cacheName: kernelBlobCacheName });
   if (stored === undefined) {
     return undefined;

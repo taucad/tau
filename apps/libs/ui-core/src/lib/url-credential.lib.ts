@@ -43,6 +43,13 @@ const queryCredentialPattern = new RegExp(
 );
 
 /**
+ * The key of an artifact's link: behind the `#` in the page's address (`/a/<project>/<artifact>#<key>`), and in the
+ * query of the files it loads from the API. Whoever reads one sees what was shared.
+ */
+const artifactKeyPattern =
+  /((?:\/|%2F)a(?:\/|%2F)[\w-]+(?:\/|%2F)[0-9a-f]{32}\/?(?:(?:\?|%3F)[^#\s"']*?)?(?:#|%23)|(?:[?&]|%3F|%26)key(?:=|%3D))[0-9a-f]{32}\b/giu;
+
+/**
  * Strip every credential that lives in a URL out of one string.
  *
  * Invitation tokens (charter W5, D27) and sign-in tokens are bearer credentials:
@@ -58,7 +65,8 @@ const queryCredentialPattern = new RegExp(
 export const redactUrlCredentials = (value: string): string =>
   value
     .replaceAll(invitationTokenPattern, '$1invitations$2[redacted]')
-    .replaceAll(queryCredentialPattern, '$1$2$3[redacted]');
+    .replaceAll(queryCredentialPattern, '$1$2$3[redacted]')
+    .replaceAll(artifactKeyPattern, '$1[redacted]');
 
 /**
  * Whether a URL carries a credential `redactUrlCredentials` would remove.

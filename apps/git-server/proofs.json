@@ -1,0 +1,3 @@
+{
+  "open": "What is written by hand here: grants, the wire format, what a fetch needs, filing and tidying packs. The rules it asks are proved in libs/git-engine. scripts/check.sh compares the server with stock Git and tau-api."
+}

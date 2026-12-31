@@ -3,7 +3,7 @@ title: 'Parameter Record Policy'
 description: 'What the parameter sidecar may store, and how concurrency, echoes and rendering are decided around it.'
 status: active
 created: '2026-09-17'
-updated: '2026-12-17'
+updated: '2026-12-29'
 related:
   - docs/research/agent-workbench-control-blueprint.md
   - docs/research/brep-wgsl-field-rendering-blueprint.md
@@ -63,7 +63,7 @@ INCORRECT:
 
 ### 2. Never persist manifest-derived data or protocol evidence
 
-Units, quantity kinds, spaces, references, representations, constraints, defaults, producer identity and source revisions come from the manifest the runtime compiled for this render. Request identifiers, operation kinds, write receipts and actor session tokens belong to the exchange, not the file.
+Units, quantity kinds, spaces, references, representations, constraints, defaults, what the author says (steps, display units, groups, targets, worked-out values and rules), producer identity and source revisions come from the manifest the runtime compiled for this render. Request identifiers, operation kinds, write receipts and actor session tokens belong to the exchange, not the file.
 
 **Why**: A stored binding outlives the declaration it copied. A stored receipt makes the record a log that every reader must interpret.
 

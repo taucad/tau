@@ -23,9 +23,10 @@ vi.mock('#hooks/use-graphics.jsx', async (importActual) => ({
   useModelInteractionSelector: () => ({ hiddenComponentIds: [], isolatedComponentIds: [], selectedComponentIds: [] }),
 }));
 vi.mock('#graphics/three/react/use-model-gpu-pick.js', () => ({ useModelGpuPick: () => ({ pick: vi.fn() }) }));
+vi.mock('#graphics/three/use-section-view.js', () => ({ useSectionPieces: () => [] }));
 vi.mock('#graphics/three/react/section-clipping-group.jsx', () => ({ useSectionClip: () => undefined }));
 vi.mock('#graphics/three/materials/brep-table-component-meshes.js', () => ({
-  createBrepTableComponentMeshes: () => ({ empty: [], of: () => [], follow: () => undefined }),
+  createBrepTableComponentMeshes: () => ({ empty: [], of: () => [], withEachSet: () => [], follow: () => undefined }),
 }));
 vi.mock('#graphics/three/materials/brep-table-edges.js', () => ({ createBrepTableEdges: () => stage.edges }));
 

@@ -17,7 +17,13 @@
  *   drawn face (instance, part, face, global face; analytic faces first, then Bézier sets), then 24 floats an instance
  *   (the transform and its inverse), then the transparency the host gives each instance (`f32`, 0 for its materials' own),
  *   then the trim directory (a word a global face) and the trim indices it points to (`brep-table-trims.ts`), then one 4-word grid a drawn sub-patch of a Bézier set (draw, patch, cell, split).
+ *
+ * Two uniform arrays are bound by name too: `tauSectionFirst` and `tauSectionSecond`, the half-spaces of the viewer's
+ * section clip (`section-clip.ts`). Every program holds all of its pieces, and how many are in use is a number the caller
+ * gives, so a cut that is added, moved or removed compiles nothing.
  */
+
+import { maxSectionPieces } from '#graphics/section-cuts.js';
 
 /**
  * Words of the host block's header. Word 0 the draw count (analytic and Bézier-set faces), 1 the instance count, 2 the
@@ -123,6 +129,35 @@ fn tb_v3(i: u32) -> vec3f { return vec3f(tb_f(i), tb_f(i + 1u), tb_f(i + 2u)); }
 fn tb_h(i: u32) -> u32 { return tau_brep_host.value[i]; }
 fn tb_hf(i: u32) -> f32 { return bitcast<f32>(tau_brep_host.value[i]); }
 fn tb_hv3(i: u32) -> vec3f { return vec3f(tb_hf(i), tb_hf(i + 1u), tb_hf(i + 2u)); }
+
+// ---------------------------------------------------------------------------------------------------- section clip
+// What the section removes from the ray being traced: 'count' pieces, each a half-space or two, of points further than
+// 'eps' past them. The ray is the world's, as the half-spaces are, and 'scale' the ray's units in one of its world units.
+struct TbCut { count: u32, eps: f32, o: vec3f, d: vec3f, scale: f32 }
+var<private> tb_cut: TbCut;
+
+fn tb_beyond(a: vec4f, b: vec4f, p: vec3f, eps: f32) -> bool {
+  return dot(p, a.xyz) - a.w > eps && dot(p, b.xyz) - b.w > eps;
+}
+
+// How far past its pieces a section removes a part: a face on a cut stays where the part is open, as no cap takes its
+// place (sectionReachOf).
+fn tb_past(closed: bool, eps: f32) -> f32 { return select(abs(eps), eps, closed); }
+
+// Whether the section removes a point of the world.
+fn tb_removed(p: vec3f, cut: vec2f) -> bool {
+  let count = min(u32(cut.x), ${maxSectionPieces}u);
+  for (var i = 0u; i < count; i++) {
+    if (tb_beyond(tauSectionFirst.value[i], tauSectionSecond.value[i], p, cut.y)) { return true; }
+  }
+  return false;
+}
+
+// Whether it removes the traced ray's point at t: the ray goes on to the next surface.
+fn tb_cut_away(t: f32) -> bool {
+  if (tb_cut.count == 0u) { return false; }
+  return tb_removed(tb_cut.o + tb_cut.d * (t / tb_cut.scale), vec2f(f32(tb_cut.count), tb_cut.eps));
+}
 
 // SwiftShader returned 0 for atan2(0, x) with x < 0 (X4): the programs carry their own.
 fn tb_atan2(y: f32, x: f32) -> f32 {
@@ -387,6 +422,20 @@ fn tb_inside_index(f: TbFace, index: u32, uv: vec2f) -> bool {
   return (crossings & 1u) == 1u;
 }
 
+// Whether a point of the parameter box is inside the loops: by the face's trim index when it has one.
+fn tb_inside(f: TbFace, uv: vec2f) -> bool {
+  // The directory holds a word a global face: how far after the directory's start its index is, 0 for none.
+  let directory = tb_h(7u);
+  if (directory != 0u) {
+    let index = tb_h(directory + f.global);
+    if (index != 0u) { return tb_inside_index(f, directory + index, uv); }
+  }
+  return tb_inside_loops(f, uv);
+}
+
+// Set while the crossings of a ray are counted for a cap.
+var<private> tb_is_counting: bool = false;
+
 // The parameter box first (with a float slack), then the loops unless the face is untrimmed.
 //
 // The crossings are half-open: a point on the upper edge of the box has no trim beyond it, so it would be outside, and so
@@ -396,18 +445,14 @@ fn tb_inside_index(f: TbFace, index: u32, uv: vec2f) -> bool {
 fn tb_trim(f: TbFace, point: vec2f) -> bool {
   let low = f.box.xz;
   let high = f.box.yw;
-  let edge = min(TB_EDGE_ROUNDING * max(abs(low), abs(high)), 0.25 * (high - low));
-  let reach = max(TB_TRIM_REACH * max(vec2f(1.0), high - low), edge);
-  if (any(point < low - reach) || any(point > high + reach)) { return false; }
+  // A count takes the joint of two faces from one of them: with no slack, and half-open as the crossings are.
+  let slack = select(1.0, 0.0, tb_is_counting);
+  let edge = slack * min(TB_EDGE_ROUNDING * max(abs(low), abs(high)), 0.25 * (high - low));
+  let reach = max(slack * TB_TRIM_REACH * max(vec2f(1.0), high - low), edge);
+  if (any(point < low - reach) || any(point > high + reach) || (tb_is_counting && any(point >= high))) { return false; }
   if ((f.flags & 8u) != 0u) { return true; }
-  let uv = clamp(point, low + edge, high - edge);
-  // The directory holds a word a global face: how far after the directory's start its index is, 0 for none.
-  let directory = tb_h(7u);
-  if (directory != 0u) {
-    let index = tb_h(directory + f.global);
-    if (index != 0u) { return tb_inside_index(f, directory + index, uv); }
-  }
-  return tb_inside_loops(f, uv);
+  // One call: compilers inline it, and its loops are most of the program.
+  return tb_inside(f, clamp(point, low + edge, high - edge));
 }
 
 // ------------------------------------------------------------------------------------------------- analytic faces
@@ -450,7 +495,9 @@ fn tb_normal(f: TbFace, l: vec3f) -> vec3f {
 // Roots of a·t² + 2·b·t + c, ascending; TB_INF where there is none (S3).
 fn tb_quadratic(a: f32, b: f32, c: f32) -> vec2f {
   let disc = b * b - a * c;
-  if (disc < 0.0 || a == 0.0) { return vec2f(TB_INF); }
+  // A ray along a cone's generator crosses it once.
+  if (a == 0.0) { return vec2f(select(-0.5 * c / b, TB_INF, b == 0.0), TB_INF); }
+  if (disc < 0.0) { return vec2f(TB_INF); }
   let s = sqrt(disc);
   let q = -(b + select(-s, s, b >= 0.0));
   let r1 = q / a;
@@ -458,9 +505,76 @@ fn tb_quadratic(a: f32, b: f32, c: f32) -> vec2f {
   return vec2f(min(r1, r2), max(r1, r2));
 }
 
-// The torus: sphere tracing of its exact distance between the bounding sphere's roots; a hit outside the trims steps
-// on through the tube.
-fn tb_hit_torus(f: TbFace, o: vec3f, d: vec3f, tFrom: f32) -> f32 {
+// Where a ray from its point nearest the frame's origin meets a cylinder, a cone or a sphere.
+fn tb_quadric_roots(f: TbFace, o: vec3f, d: vec3f) -> vec2f {
+  let radius = tb_f(f.surface + 12u);
+  switch f.kind {
+    case 1u: { return tb_quadratic(dot(d.xy, d.xy), dot(o.xy, d.xy), dot(o.xy, o.xy) - radius * radius); }
+    case 2u: {
+      let k = tan(tb_f(f.surface + 13u));
+      let r = radius + k * o.z;
+      return tb_quadratic(dot(d.xy, d.xy) - k * k * d.z * d.z, dot(o.xy, d.xy) - k * d.z * r, dot(o.xy, o.xy) - r * r);
+    }
+    default: { return tb_quadratic(1.0, dot(o, d), dot(o, o) - radius * radius); }
+  }
+}
+
+// The cone's other nappe is not the face.
+fn tb_other_nappe(f: TbFace, l: vec3f) -> bool {
+  let radius = tb_f(f.surface + 12u);
+  return f.kind == 2u && radius + tan(tb_f(f.surface + 13u)) * l.z < -1.0e-4 * max(1.0, abs(radius));
+}
+
+// Every crossing of a ray, from its point nearest the frame's origin, with the whole torus. The distance has at most
+// three turning points along it, the roots of a cubic, and at most one crossing between two of them: a sign tells
+// whether there is one, so a ray that grazes the tube is counted right where the tracing below runs out of steps.
+fn tb_torus_roots(f: TbFace, o: vec3f, d: vec3f) -> vec4f {
+  let size = tb_f(f.surface + 12u) + tb_f(f.surface + 13u);
+  let major = tb_f(f.surface + 12u) / size;
+  let minor = tb_f(f.surface + 13u) / size;
+  let p = o / size;
+  var roots = vec4f(TB_INF);
+  if (dot(p, p) >= 1.0) { return roots; }
+  // A quarter of the derivative of the quartic: t³ + a·t + b.
+  let a = dot(p, p) + (major - minor) * (major + minor) - 2.0 * major * major * dot(d.xy, d.xy);
+  let b = -2.0 * major * major * dot(p.xy, d.xy);
+  // The whole torus is within 1 of the origin.
+  let turn = min(sqrt(max(0.0, -a / 3.0)), 1.01);
+  var edges = array<f32, 4>(-1.01, -turn, turn, 1.01);
+  var stops = array<f32, 5>(-1.01, 1.01, 1.01, 1.01, 1.01);
+  var count = 1u;
+  for (var i = 0u; i < 3u; i++) {
+    var low = edges[i];
+    var high = edges[i + 1u];
+    let isDown = (low * low + a) * low + b < 0.0;
+    if (isDown == ((high * high + a) * high + b < 0.0)) { continue; }
+    for (var k = 0u; k < 24u; k++) {
+      let middle = 0.5 * (low + high);
+      if (((middle * middle + a) * middle + b < 0.0) == isDown) { low = middle; } else { high = middle; }
+    }
+    stops[count] = 0.5 * (low + high);
+    count++;
+  }
+  for (var i = 0u; i < 4u; i++) {
+    var low = stops[i];
+    var high = stops[i + 1u];
+    let isInside = tb_in_tube(p + d * low, major, minor);
+    if (isInside == tb_in_tube(p + d * high, major, minor)) { continue; }
+    for (var k = 0u; k < 24u; k++) {
+      let middle = 0.5 * (low + high);
+      if (tb_in_tube(p + d * middle, major, minor) == isInside) { low = middle; } else { high = middle; }
+    }
+    roots[i] = 0.5 * (low + high) * size;
+  }
+  return roots;
+}
+fn tb_in_tube(l: vec3f, major: f32, minor: f32) -> bool {
+  return length(vec2f(length(l.xy) - major, l.z)) < minor;
+}
+
+// The torus: sphere tracing of its exact distance between the bounding sphere's roots; a hit outside the trims, or cut
+// away, steps on through the tube. The ray's own t is 'shift' more.
+fn tb_hit_torus(f: TbFace, o: vec3f, d: vec3f, tFrom: f32, shift: f32) -> f32 {
   let major = tb_f(f.surface + 12u);
   let minor = tb_f(f.surface + 13u);
   let span = tb_quadratic(1.0, dot(o, d), dot(o, o) - (major + minor) * (major + minor));
@@ -472,7 +586,7 @@ fn tb_hit_torus(f: TbFace, o: vec3f, d: vec3f, tFrom: f32) -> f32 {
     let l = o + d * t;
     let s = length(vec2f(length(l.xy) - major, l.z)) - minor;
     if (abs(s) < eps) {
-      if (tb_trim(f, tb_uv(f, l))) { return t; }
+      if (!tb_cut_away(t + shift) && tb_trim(f, tb_uv(f, l))) { return t; }
       t += 16.0 * eps;
       continue;
     }
@@ -481,39 +595,29 @@ fn tb_hit_torus(f: TbFace, o: vec3f, d: vec3f, tFrom: f32) -> f32 {
   return TB_INF;
 }
 
-// The nearest trimmed hit of one analytic face for a ray in the frame with a unit direction, beyond tMin; TB_INF if
-// none. Quadrics are solved from the point of closest approach to the frame origin (S6), which keeps the roots in f32.
+// The nearest trimmed hit of one analytic face that the section keeps, for a ray in the frame with a unit direction,
+// beyond tMin; TB_INF if none. Quadrics are solved from the point of closest approach to the frame origin (S6), which
+// keeps the roots in f32.
 fn tb_hit_local(f: TbFace, o0: vec3f, d: vec3f, tMin: f32) -> f32 {
   if (f.kind == 0u) {
     if (d.z == 0.0) { return TB_INF; }
     let t = -o0.z / d.z;
-    if (t > tMin && tb_trim(f, (o0 + d * t).xy)) { return t; }
+    if (t > tMin && !tb_cut_away(t) && tb_trim(f, (o0 + d * t).xy)) { return t; }
     return TB_INF;
   }
   let shift = -dot(o0, d);
   let o = o0 + d * shift;
   if (f.kind == 4u) {
-    let t = tb_hit_torus(f, o, d, tMin - shift);
+    let t = tb_hit_torus(f, o, d, tMin - shift, shift);
     if (t < TB_INF && t + shift > tMin) { return t + shift; }
     return TB_INF;
   }
-  var roots: vec2f;
-  let radius = tb_f(f.surface + 12u);
-  switch f.kind {
-    case 1u: { roots = tb_quadratic(dot(d.xy, d.xy), dot(o.xy, d.xy), dot(o.xy, o.xy) - radius * radius); }
-    case 2u: {
-      let k = tan(tb_f(f.surface + 13u));
-      let r = radius + k * o.z;
-      roots = tb_quadratic(dot(d.xy, d.xy) - k * k * d.z * d.z, dot(o.xy, d.xy) - k * d.z * r, dot(o.xy, o.xy) - r * r);
-    }
-    default: { roots = tb_quadratic(1.0, dot(o, d), dot(o, o) - radius * radius); }
-  }
+  let roots = tb_quadric_roots(f, o, d);
   for (var k = 0u; k < 2u; k++) {
     let t = roots[k];
-    if (t >= TB_INF || t + shift <= tMin) { continue; }
+    if (t >= TB_INF || t + shift <= tMin || tb_cut_away(t + shift)) { continue; }
     let l = o + d * t;
-    // The cone's other nappe is not the face.
-    if (f.kind == 2u && radius + tan(tb_f(f.surface + 13u)) * l.z < -1.0e-4 * max(1.0, abs(radius))) { continue; }
+    if (tb_other_nappe(f, l)) { continue; }
     if (tb_trim(f, tb_uv(f, l))) { return t + shift; }
   }
   return TB_INF;
@@ -672,8 +776,9 @@ fn tb_shaded_hit(f: TbFace, xf: u32, fr: TbFrame, l: vec3f, rd: vec3f, t: f32) -
 
 // The nearest trimmed hit of a draw's face for a table-space ray o + t·d (any length) with t beyond 'near' (the near
 // plane, so nothing in front of it is drawn): (t, normal in table space, oriented toward the eye). t is -1 for a miss. The
-// normal's length is 2 where the ray leaves a closed part, and 1 elsewhere.
-fn tau_brep_hit(draw: u32, ro: vec3f, rd: vec3f, near: f32) -> vec4f {
+// normal's length is 2 where the ray leaves a closed part, and 1 elsewhere. 'wo' and 'wd' are the same ray in the world,
+// at the same t, and 'cut' what the section removes of it: how many pieces, and past them by how much.
+fn tau_brep_hit(draw: u32, ro: vec3f, rd: vec3f, near: f32, wo: vec3f, wd: vec3f, cut: vec2f) -> vec4f {
   let f = tb_face(draw);
   let xf = tb_transform(f.instance);
   // Table space to part space through the inverse transform (words 12 to 23 of the instance).
@@ -685,6 +790,7 @@ fn tau_brep_hit(draw: u32, ro: vec3f, rd: vec3f, near: f32) -> vec4f {
   let scale = length(dl);
   if (scale == 0.0) { return vec4f(-1.0, 0.0, 0.0, 0.0); }
   let d = dl / scale;
+  tb_cut = TbCut(u32(cut.x), tb_past(f.closed, cut.y), wo, wd, scale);
   let t = tb_hit_local(f, o, d, near * scale);
   if (t >= TB_INF) { return vec4f(-1.0, 0.0, 0.0, 0.0); }
   return tb_shaded_hit(f, xf, fr, o + d * t, rd, t / scale);
@@ -709,7 +815,7 @@ fn tb_past_torus(f: TbFace, o: vec3f, d: vec3f, t: f32) -> f32 {
 
 // tau_brep_hit for a face light passes through: the hit number 'layer' (0 the nearest) of those that show one side of the
 // face, its front (side 0) or its back (side 1). A plane has one hit, the quadrics two, a torus four.
-fn tau_brep_layer_hit(draw: u32, ro: vec3f, rd: vec3f, near: f32, side: u32, layer: u32) -> vec4f {
+fn tau_brep_layer_hit(draw: u32, ro: vec3f, rd: vec3f, near: f32, wo: vec3f, wd: vec3f, cut: vec2f, side: u32, layer: u32) -> vec4f {
   let f = tb_face(draw);
   let xf = tb_transform(f.instance);
   let op = tb_xf_point(xf + 12u, ro);
@@ -720,6 +826,7 @@ fn tau_brep_layer_hit(draw: u32, ro: vec3f, rd: vec3f, near: f32, side: u32, lay
   let scale = length(dl);
   if (scale == 0.0) { return vec4f(-1.0, 0.0, 0.0, 0.0); }
   let d = dl / scale;
+  tb_cut = TbCut(u32(cut.x), tb_past(f.closed, cut.y), wo, wd, scale);
   var beyond = near * scale;
   var before = layer;
   for (var i = 0u; i < 4u; i++) {
@@ -735,6 +842,44 @@ fn tau_brep_layer_hit(draw: u32, ro: vec3f, rd: vec3f, near: f32, side: u32, lay
     if (f.kind == 4u) { beyond = tb_past_torus(f, o, d, t); }
   }
   return vec4f(-1.0, 0.0, 0.0, 0.0);
+}
+
+// How many times a ray crosses a draw's face before (side 1) or past (side 0) the plane of a cap, beyond 'near'. Before
+// it is where both half-spaces hold the point, which is where the section removed what the cap closes.
+fn tau_brep_crossings(draw: u32, ro: vec3f, rd: vec3f, near: f32, wo: vec3f, wd: vec3f, a: vec4f, b: vec4f, side: f32) -> f32 {
+  let f = tb_face(draw);
+  let xf = tb_transform(f.instance);
+  let op = tb_xf_point(xf + 12u, ro);
+  let dp = tb_xf_vector(xf + 12u, rd);
+  let fr = tb_frame(f);
+  let o = tb_local(fr, op);
+  let dl = tb_local_vector(fr, dp);
+  let scale = length(dl);
+  if (scale == 0.0) { return 0.0; }
+  let d = dl / scale;
+  tb_is_counting = true;
+  var shift = 0.0;
+  var roots = vec4f(TB_INF);
+  if (f.kind == 0u) {
+    if (d.z != 0.0) { roots.x = -o.z / d.z; }
+  } else {
+    shift = -dot(o, d);
+    if (f.kind == 4u) {
+      roots = tb_torus_roots(f, o + d * shift, d);
+    } else {
+      roots = vec4f(tb_quadric_roots(f, o + d * shift, d), TB_INF, TB_INF);
+    }
+  }
+  let nearest = o + d * shift;
+  var crossings = 0.0;
+  for (var i = 0u; i < 4u; i++) {
+    let t = roots[i];
+    if (t >= TB_INF || t + shift <= near * scale) { continue; }
+    let l = nearest + d * t;
+    if (tb_other_nappe(f, l) || !tb_trim(f, tb_uv(f, l))) { continue; }
+    if (tb_beyond(a, b, wo + wd * ((t + shift) / scale), 0.0) == (side > 0.5)) { crossings += 1.0; }
+  }
+  return crossings;
 }
 
 // The global face index of a draw (the pick and id targets' face).
@@ -783,14 +928,25 @@ fn tau_brep_shown(draw: u32, stage: u32) -> f32 {
 export const brepTableCornerEntry =
   'fn tau_brep_corner_entry(draw: u32, fraction: vec3f) -> vec3f { return tau_brep_corner(draw, fraction); }';
 
-/** The fragment entry: `tau_brep_hit(draw, ro, rd, near)`. */
+/** The fragment entry: `tau_brep_hit(draw, ro, rd, near, wo, wd, cut)`. */
 export const brepTableHitEntry =
-  'fn tau_brep_hit_entry(draw: u32, ro: vec3f, rd: vec3f, near: f32) -> vec4f { return tau_brep_hit(draw, ro, rd, near); }';
+  'fn tau_brep_hit_entry(draw: u32, ro: vec3f, rd: vec3f, near: f32, wo: vec3f, wd: vec3f, cut: vec2f) -> vec4f ' +
+  '{ return tau_brep_hit(draw, ro, rd, near, wo, wd, cut); }';
 
-/** The entry of a face light passes through: `tau_brep_layer_hit(draw, ro, rd, near, side, layer)`. */
+/** The entry of a cap's count: `tau_brep_crossings(draw, ro, rd, near, wo, wd, a, b, side)`. */
+export const brepTableCrossingsEntry =
+  'fn tau_brep_crossings_entry(draw: u32, ro: vec3f, rd: vec3f, near: f32, wo: vec3f, wd: vec3f, a: vec4f, b: vec4f, side: f32) -> f32 ' +
+  '{ return tau_brep_crossings(draw, ro, rd, near, wo, wd, a, b, side); }';
+
+/** The entry of the grids' clip: 1 for a point of the world that the section keeps, else 0. */
+export const brepTableKeptEntry =
+  'fn tau_brep_kept_entry(draw: u32, point: vec3f, cut: vec2f) -> f32 ' +
+  '{ return select(1.0, 0.0, tb_removed(point, vec2f(cut.x, tb_past(tb_face(draw).closed, cut.y)))); }';
+
+/** The entry of a face light passes through: `tau_brep_layer_hit(draw, ro, rd, near, wo, wd, cut, side, layer)`. */
 export const brepTableLayerHitEntry =
-  'fn tau_brep_layer_hit_entry(draw: u32, ro: vec3f, rd: vec3f, near: f32, side: u32, layer: u32) -> vec4f ' +
-  '{ return tau_brep_layer_hit(draw, ro, rd, near, side, layer); }';
+  'fn tau_brep_layer_hit_entry(draw: u32, ro: vec3f, rd: vec3f, near: f32, wo: vec3f, wd: vec3f, cut: vec2f, side: u32, layer: u32) -> vec4f ' +
+  '{ return tau_brep_layer_hit(draw, ro, rd, near, wo, wd, cut, side, layer); }';
 
 /** The opacity entry. */
 export const brepTableOpacityEntry = 'fn tau_brep_opacity_entry(draw: u32) -> f32 { return tau_brep_opacity(draw); }';
@@ -823,6 +979,11 @@ export const brepTableGridVertexEntry =
 export const brepTableGridDrawEntry =
   'fn tau_brep_grid_draw_entry(instance: u32) -> u32 { return tb_h(tb_h(6u) + instance * ' +
   `${brepHostGridWords}u); }`;
+
+/** The grid's trims as a cap counts them: a joint is one face's alone. */
+export const brepTableGridCountedEntry =
+  'fn tau_brep_grid_counted_entry(draw: u32, uv: vec2f) -> f32 ' +
+  '{ tb_is_counting = true; return select(0.0, 1.0, tb_trim(tb_face(draw), uv)); }';
 
 /** The grid trim entry: 1 where a face parameter is inside the draw's face (its box and trims), else 0. */
 export const brepTableGridInsideEntry =

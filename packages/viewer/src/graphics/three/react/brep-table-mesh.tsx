@@ -20,6 +20,7 @@ import type {
   BrepTablePreviewStep,
 } from '#graphics/three/materials/brep-table-preview-source.js';
 import type { ModelComponentSecondaryPointerTarget } from '#graphics/three/react/gltf-mesh.jsx';
+import { useSectionClip } from '#graphics/three/react/section-clipping-group.jsx';
 import { useBrepTableInteraction } from '#graphics/three/react/use-brep-table-interaction.js';
 import { useBrepTableMeasure } from '#graphics/three/react/use-brep-table-measure.js';
 import type { BrepTableUpload, BrepTableUploadBackend } from '#graphics/three/materials/brep-table-upload.js';
@@ -97,6 +98,11 @@ export type BrepTableMeshProperties = Readonly<{
   enableLines?: boolean;
   /** Called on a press of the secondary button with the component under it, for the host's context menu. */
   onModelComponentSecondaryPointerCandidate?: (target: ModelComponentSecondaryPointerTarget | undefined) => void;
+  /**
+   * Called with the names of the parts in view that a section cuts but cannot cap, since their surfaces are not closed:
+   * none while the section is off.
+   */
+  onUncappedParts?: (names: readonly string[]) => void;
   /** Called when the canvas runs a backend that cannot draw a table (a WebGPU start that fell back to WebGL). */
   onBackendUnsupported?: () => void;
   /**
@@ -134,9 +140,10 @@ export type BrepTableMeshProperties = Readonly<{
  * selection, hidden and isolated state, with the edge lines and the emphasis a glTF part has. A material that lets light
  * through blends, and so does a component the person fades or the focus dims, as in the mesh view.
  *
- * The measure tool measures it from its records (W42).
+ * The section cuts it as it cuts a mesh (W42), and caps each part from its traced surface; a part that is not closed is cut
+ * and left open, and named through `onUncappedParts`. The measure tool measures it from its records.
  *
- * Not here yet: section (the rest of W42), and the governor's rungs (no host drives them).
+ * Not here yet: the governor's rungs (no host drives them).
  *
  * @param props - The table artifact and the host's callbacks.
  * @returns The table's scene group.
@@ -150,6 +157,7 @@ export function BrepTableMesh({
   enableSurfaces = true,
   enableLines = true,
   onModelComponentSecondaryPointerCandidate,
+  onUncappedParts,
   onBackendUnsupported,
   onRefusal,
   preview,
@@ -254,6 +262,7 @@ export function BrepTableMesh({
     }
   }, [invalidate]);
 
+  const sectionClip = useSectionClip();
   const [presenter, setPresenter] = useState<BrepTablePresenter | undefined>(undefined);
   // Declared before the load effect: a remount disposes the presenter, then the load effect creates the next one.
   useLayoutEffect(
@@ -291,7 +300,7 @@ export function BrepTableMesh({
     // A remount presents a load again, whose upload the presenter before it freed.
     const upload = place === -1 ? undefined : settled.upload;
     if (load.ok) {
-      const current = kept ?? createBrepTablePresenter(load.pack, upload);
+      const current = kept ?? createBrepTablePresenter(load.pack, upload, sectionClip);
       if (kept !== undefined && kept.pack() !== load.pack) {
         kept.replace(load.pack, upload);
       }
@@ -309,7 +318,7 @@ export function BrepTableMesh({
     // changes no pixel, but the stage measures a new key in a frame of its own, and this is that frame.
     unreportedRef.current = key;
     invalidate();
-  }, [settled, invalidate, endPreview]);
+  }, [settled, invalidate, endPreview, sectionClip]);
 
   const unitId = deriveModelInteractionUnitId({ sourceFile, geometryHash: settled?.key });
   const shown = useMemo(
@@ -336,6 +345,7 @@ export function BrepTableMesh({
     enableSurfaces,
     enableLines,
     onModelComponentSecondaryPointerCandidate,
+    onUncappedParts,
   });
   const followMeasure = useBrepTableMeasure({ shown, groupRef, unitId, enableSurfaces });
   followRef.current = (moved) => {

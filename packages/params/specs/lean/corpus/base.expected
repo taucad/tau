@@ -1,0 +1,9000 @@
+T c0
+U clash
+U clash
+L false
+R - 4
+O stuck 2
+T c1
+U clash
+U unknown
+L false min:-7/2
+R -7/2 3
+O ok
+T c2
+U ask
+U unknown
+L false
+R -7 -
+O ok
+T c3
+U unknown
+U ask
+L false max:-4/3 min:0
+R 5 -
+O ok 0 1
+T c4
+U is 0,1,0,0,0,0 firm
+U is 2,0,0,0,0,0 firm
+L false min:-20
+R -9 7
+O ok 1 3 4 2 0
+T c5
+U clash
+U is 0,0,0,1,0,0 firm
+L false
+R 6 19
+O ok 0
+T c6
+U clash
+U ask
+L false
+R -7 11
+O ok 1 3 2 0 4
+T c7
+U is 0,0,0,1,0,0 firm
+U clash
+L true
+R 2 23
+O ok
+T c8
+U unknown
+U ask
+L true
+R - 12
+O ok 0
+T c9
+U clash
+U unknown
+L true max:54
+R - 1
+O ok
+T c10
+U is 0,0,0,0,0,0 loose
+U is -1,0,0,0,1,0 firm
+L false
+R - 11
+O ok
+T c11
+U is 1,0,0,0,0,0 firm
+U clash
+L true
+R - 12
+O stuck 0 2
+T c12
+U is 0,0,0,0,0,0 firm
+U clash
+L true
+R -12 2
+O ok 0
+T c13
+U clash
+U clash
+L false
+R -9 -3
+O stuck 0 3
+T c14
+U clash
+U unknown
+L false
+R - 3
+O stuck 1
+T c15
+U is 0,0,0,0,0,0 loose
+U unknown
+L false
+R -8 -
+O ok 0 1
+T c16
+U clash
+U unknown
+L false
+R -10 2
+O stuck 0 1 2
+T c17
+U ask
+U clash
+L false
+R -8 -
+O ok 0 1 2 3 4
+T c18
+U clash
+U clash
+L false
+R - 1
+O stuck 0 1 2
+T c19
+U unknown
+U clash
+L false min:0
+R 0 20
+O ok
+T c20
+U unknown
+U unknown
+L false
+R -11 -1
+O stuck 2
+T c21
+U is 0,0,0,1,0,0 firm
+U clash
+L false
+R -12 -2
+O ok 0
+T c22
+U is 0,0,0,0,1,0 loose
+U unknown
+L false
+R -11 -5
+O stuck 1
+T c23
+U unknown
+U clash
+L false
+R -1 4
+O stuck 1 2 3
+T c24
+U is 0,0,0,0,0,0 loose
+U clash
+L true
+R -1 1
+O stuck 1 3
+T c25
+U clash
+U clash
+L false
+R -5 17
+O stuck 0
+T c26
+U is 0,0,0,1,0,0 firm
+U ask
+L true min:7/9
+R 1 22
+O stuck 1 2 3
+T c27
+U clash
+U clash
+L true max:6
+R 5 6
+O ok
+T c28
+U clash
+U clash
+L false
+R - -2
+O stuck 0 1
+T c29
+U is 0,0,0,0,0,0 firm
+U clash
+L false
+R -2 1
+O stuck 0 1 2 3 4
+T c30
+U ask
+U unknown
+L false
+R - 9
+O ok 0 1 2
+T c31
+U unknown
+U unknown
+L false
+R 2 13
+O ok 0
+T c32
+U clash
+U ask
+L true
+R - -5
+O stuck 1
+T c33
+U is 0,0,0,0,0,0 loose
+U clash
+L true
+R -4 -3
+O stuck 0 1
+T c34
+U is 0,1,0,0,0,0 firm
+U clash
+L false
+R -9 12
+O ok
+T c35
+U is 0,0,0,0,0,0 loose
+U ask
+L false
+R 0 10
+O stuck 0 1 2 3
+T c36
+U is 0,-2,0,0,0,0 loose
+U clash
+L false max:-12
+R 6 8
+O stuck 1 2
+T c37
+U is 0,0,0,0,0,0 loose
+U clash
+L true
+R -5 10
+O ok 0 2 3 4 1
+T c38
+U clash
+U clash
+L true
+R - 10
+O ok 0 2 1 3
+T c39
+U is 1,0,0,0,0,0 firm
+U clash
+L false
+R -3 16
+O ok 0 1
+T c40
+U is 0,0,0,1,0,0 loose
+U clash
+L false min:37/2
+R 19 -
+O stuck 1
+T c41
+U clash
+U clash
+L true min:-41/4
+R 5 12
+O ok 0 1
+T c42
+U clash
+U clash
+L false
+R 4 15
+O ok 0
+T c43
+U is 2,0,0,0,0,0 firm
+U clash
+L false
+R -1 21
+O ok
+T c44
+U is 1,0,0,0,0,0 loose
+U clash
+L true min:55/16
+R 4 -
+O ok
+T c45
+U unknown
+U clash
+L false
+R -9 1
+O stuck 0 1
+T c46
+U clash
+U clash
+L true
+R - 24
+O ok 0 1
+T c47
+U clash
+U ask
+L true
+R 1 23
+O ok 0 1
+T c48
+U is 1,0,0,0,0,0 firm
+U unknown
+L false
+R -11 -
+O stuck 0
+T c49
+U clash
+U ask
+L false max:-16
+R 7 13
+O stuck 0
+T c50
+U is 1,0,0,0,0,0 loose
+U clash
+L false
+R -2 20
+O ok 1 0 2 3
+T c51
+U is 0,1,0,0,0,0 firm
+U clash
+L false min:0
+R 6 10
+O ok
+T c52
+U is 1,0,0,0,0,0 firm
+U clash
+L true
+R -3 16
+O stuck 2 4
+T c53
+U clash
+U is 0,1,0,0,0,0 loose
+L false
+R 7 23
+O stuck 0
+T c54
+U clash
+U clash
+L false
+R - 19
+O ok 0 2 3 1 4
+T c55
+U clash
+U clash
+L true min:0
+R 0 17
+O stuck 0 1
+T c56
+U ask
+U unknown
+L true min:37/3
+R - 2
+O stuck 0 1 2 3 4
+T c57
+U clash
+U clash
+L true
+R - 27
+O stuck 0
+T c58
+U clash
+U unknown
+L true
+R -3 -
+O stuck 0 2
+T c59
+U clash
+U clash
+L true
+R -11 7
+O ok 1 0 2 3 4
+T c60
+U is 0,2,0,0,0,0 firm
+U clash
+L false
+R -11 -3
+O stuck 0 1 2
+T c61
+U clash
+U clash
+L true
+R 6 -
+O stuck 0 1 3
+T c62
+U unknown
+U ask
+L true
+R 5 23
+O stuck 0 1 2 3 4
+T c63
+U is 0,0,0,1,0,0 firm
+U clash
+L false
+R - 24
+O stuck 0
+T c64
+U unknown
+U clash
+L false max:7/8 max:7 min:54
+R - -7
+O stuck 0 1 2 3
+T c65
+U is 0,0,0,0,0,0 loose
+U is -2,0,0,0,1,0 firm
+L true max:7/3
+R 4 25
+O stuck 1 2
+T c66
+U clash
+U ask
+L false max:432
+R -10 4
+O stuck 0 1 2 3 4
+T c67
+U unknown
+U clash
+L false
+R -11 6
+O ok
+T c68
+U is 0,0,0,1,0,0 firm
+U clash
+L false
+R - 26
+O ok 0 1
+T c69
+U unknown
+U unknown
+L false
+R 4 21
+O ok 1 0
+T c70
+U clash
+U clash
+L false
+R 7 12
+O ok 3 2 0 1 4
+T c71
+U unknown
+U unknown
+L false min:70
+R -12 1
+O stuck 0 1 2 3
+T c72
+U is 0,0,0,1,0,0 firm
+U clash
+L true min:-9
+R 5 25
+O ok 0
+T c73
+U unknown
+U unknown
+L false
+R -2 21
+O ok 0 1
+T c74
+U is 0,0,0,0,0,0 firm
+U clash
+L false
+R -3 5
+O stuck 2
+T c75
+U clash
+U is 2,0,0,1,0,0 firm
+L true
+R -5 -
+O stuck 0
+T c76
+U clash
+U clash
+L false
+R -4 18
+O ok 0
+T c77
+U unknown
+U ask
+L false
+R -10 0
+O ok 1 0
+T c78
+U is 0,0,0,1,0,0 firm
+U clash
+L true
+R 3 15
+O ok 0 1 2
+T c79
+U clash
+U clash
+L true min:0
+R 0 3
+O ok
+T c80
+U clash
+U ask
+L false max:-5/2
+R -11 -5
+O ok 1 3 2 0 4
+T c81
+U is 1,0,0,0,0,0 firm
+U is 1,0,0,0,0,0 loose
+L false
+R -6 -
+O stuck 0
+T c82
+U is -1,0,0,0,1,0 firm
+U unknown
+L false
+R -7 8
+O stuck 0 2
+T c83
+U clash
+U clash
+L false
+R -3 18
+O ok
+T c84
+U unknown
+U unknown
+L true max:12
+R - 12
+O stuck 0 1 3 4
+T c85
+U clash
+U is 0,1,0,0,0,0 firm
+L true
+R -11 10
+O ok
+T c86
+U unknown
+U unknown
+L false max:-1/2
+R - -1/2
+O stuck 1 3
+T c87
+U clash
+U clash
+L false
+R 7 11
+O stuck 1 2 3
+T c88
+U clash
+U clash
+L false max:1 min:4/3
+R 2 -
+O stuck 0
+T c89
+U is 1,0,0,0,0,0 firm
+U clash
+L false
+R -12 4
+O stuck 0 1 2
+T c90
+U clash
+U clash
+L false max:1
+R -1 1
+O ok 1 2 0
+T c91
+U clash
+U ask
+L false
+R 4 19
+O ok 1 2 0
+T c92
+U clash
+U clash
+L false
+R 7 -
+O stuck 0
+T c93
+U is 0,1,0,0,0,0 firm
+U clash
+L false
+R 7 -
+O ok 0
+T c94
+U unknown
+U unknown
+L false max:-5
+R -9 -5
+O ok 0 1 2
+T c95
+U is 0,0,0,0,0,0 loose
+U clash
+L true max:14
+R -2 5
+O stuck 2
+T c96
+U clash
+U clash
+L true
+R - 13
+O ok
+T c97
+U is 1,0,0,1,0,0 loose
+U ask
+L true max:13
+R -9 -5
+O stuck 0
+T c98
+U is 0,0,0,1,0,0 firm
+U clash
+L true max:32
+R -11 32
+O stuck 0
+T c99
+U unknown
+U unknown
+L false
+R 4 21
+O ok 0 2 1
+T c100
+U clash
+U clash
+L true
+R -3 -3
+O stuck 0
+T c101
+U clash
+U clash
+L false
+R 7 18
+O ok
+T c102
+U unknown
+U unknown
+L false min:19/4
+R -4 1
+O stuck 0
+T c103
+U is 0,0,0,0,1,0 firm
+U clash
+L true
+R -5 6
+O ok
+T c104
+U is 1,0,0,0,0,0 firm
+U is 0,0,0,0,0,0 firm
+L true
+R -12 7
+O stuck 0
+T c105
+U clash
+U clash
+L true
+R 6 27
+O ok 0
+T c106
+U unknown
+U unknown
+L false max:-2
+R 0 19
+O stuck 1
+T c107
+U clash
+U clash
+L true
+R -2 12
+O stuck 0
+T c108
+U clash
+U clash
+L false
+R 1 15
+O ok
+T c109
+U clash
+U clash
+L false
+R - 1
+O stuck 0 1 3
+T c110
+U is 1,0,0,0,0,0 firm
+U is 0,0,0,0,0,0 firm
+L true
+R - 10
+O ok 1 2 0 3
+T c111
+U clash
+U unknown
+L true
+R - 16
+O stuck 1 2
+T c112
+U clash
+U is 0,0,0,1,0,0 loose
+L false max:2
+R -5 2
+O ok
+T c113
+U is -2,0,0,0,1,0 firm
+U clash
+L true
+R -2 9
+O ok 0
+T c114
+U clash
+U clash
+L true
+R -4 -
+O ok 0 1 2
+T c115
+U clash
+U clash
+L true
+R - 4
+O ok
+T c116
+U unknown
+U clash
+L false
+R 2 5
+O ok 4 0 1 2 3
+T c117
+U is 0,0,0,1,0,0 firm
+U unknown
+L false
+R 6 7
+O stuck 0
+T c118
+U clash
+U clash
+L false
+R 6 28
+O ok 2 0 1 3 4
+T c119
+U is 0,0,0,0,0,0 loose
+U unknown
+L false
+R -6 16
+O ok
+T c120
+U unknown
+U unknown
+L true
+R 2 23
+O ok 1 2 3 0
+T c121
+U is 0,1,0,0,0,0 firm
+U clash
+L true
+R 6 -
+O stuck 0
+T c122
+U is 0,0,0,0,0,0 loose
+U clash
+L true
+R 4 13
+O ok 0 1 2
+T c123
+U is 3,0,0,0,0,0 firm
+U clash
+L false
+R -9 -4
+O ok 0 1 2
+T c124
+U is 0,0,0,0,0,0 loose
+U clash
+L false min:1
+R 1 6
+O stuck 0 2 3
+T c125
+U ask
+U clash
+L true
+R 3 21
+O stuck 0 1 2
+T c126
+U unknown
+U unknown
+L false
+R -1 -
+O ok 1 2 4 3 0
+T c127
+U is 0,0,0,0,1,0 firm
+U is 0,0,0,0,0,0 firm
+L true min:0
+R 0 5
+O stuck 0
+T c128
+U clash
+U clash
+L false
+R -10 2
+O stuck 0 1 2 3
+T c129
+U is 0,0,0,0,0,0 loose
+U is 0,0,0,1,0,0 firm
+L false
+R -7 12
+O ok 0
+T c130
+U clash
+U unknown
+L false
+R -9 3
+O stuck 0 1 2
+T c131
+U unknown
+U unknown
+L true
+R -2 11
+O stuck 0 2 3
+T c132
+U clash
+U clash
+L false
+R - -1
+O stuck 0 2
+T c133
+U clash
+U clash
+L false min:5
+R 5 -
+O stuck 0 2
+T c134
+U unknown
+U unknown
+L false
+R -3 -2
+O ok 0
+T c135
+U ask
+U is 0,0,0,0,0,0 firm
+L false
+R -12 -
+O ok 0 1
+T c136
+U clash
+U unknown
+L true
+R 6 -
+O stuck 0
+T c137
+U is 1,0,0,0,0,0 firm
+U unknown
+L true
+R - -7
+O ok 0 2 3 1
+T c138
+U is 0,1,0,0,0,0 firm
+U unknown
+L false
+R 4 4
+O ok 0 1
+T c139
+U is 0,0,0,0,1,0 firm
+U clash
+L true
+R -1 21
+O ok 0 1
+T c140
+U clash
+U clash
+L false
+R -12 -2
+O stuck 0 1 2 3 4
+T c141
+U ask
+U clash
+L false
+R 5 24
+O ok 0 1
+T c142
+U unknown
+U unknown
+L false
+R -6 5
+O ok 0 1
+T c143
+U unknown
+U unknown
+L true
+R -5 17
+O ok 0 1
+T c144
+U is 0,0,0,1,0,0 firm
+U is 1,0,0,0,0,0 firm
+L false
+R - -8
+O stuck 0 1 3
+T c145
+U is 0,0,0,0,0,0 firm
+U clash
+L false
+R -8 -5
+O ok 0 1 3 2 4
+T c146
+U ask
+U ask
+L false
+R 5 -
+O ok 0
+T c147
+U is 0,0,0,1,0,0 firm
+U is 2,1,0,1,0,0 firm
+L false
+R -4 -1
+O stuck 0
+T c148
+U unknown
+U unknown
+L true
+R - 0
+O ok
+T c149
+U unknown
+U clash
+L true
+R -4 4
+O ok 1 0
+T c150
+U clash
+U clash
+L false
+R - 21
+O ok
+T c151
+U is 0,0,0,1,0,0 firm
+U clash
+L false min:-8
+R -8 5
+O ok 0 2 1 3 4
+T c152
+U is -1,0,0,0,0,0 loose
+U clash
+L false
+R -5 18
+O stuck 0 1 2
+T c153
+U is 0,0,0,0,1,0 firm
+U is 0,0,0,1,0,0 firm
+L false max:1/2
+R 6 9
+O ok 0
+T c154
+U clash
+U ask
+L true min:0
+R 3 22
+O ok 1 2 0
+T c155
+U clash
+U clash
+L false
+R - 5
+O ok 0 1 2
+T c156
+U is 1,0,0,0,0,0 loose
+U clash
+L false
+R -10 -
+O stuck 1
+T c157
+U is 0,0,0,0,0,0 firm
+U clash
+L false
+R 4 -
+O stuck 0 1 2 3 4
+T c158
+U clash
+U clash
+L true
+R -11 -9
+O stuck 0 1
+T c159
+U clash
+U clash
+L false
+R 3 9
+O ok 0 1 2 4 3
+T c160
+U is 1,0,0,0,0,0 firm
+U clash
+L false
+R -11 4
+O ok
+T c161
+U unknown
+U clash
+L false min:-21
+R 5 25
+O ok
+T c162
+U is 1,0,0,0,0,0 loose
+U clash
+L false
+R 0 17
+O ok
+T c163
+U clash
+U unknown
+L true
+R 4 6
+O stuck 0 1
+T c164
+U clash
+U unknown
+L false
+R -1 11
+O stuck 0 3 4
+T c165
+U clash
+U is 0,0,0,0,0,0 firm
+L false min:8/5
+R 7/4 -
+O ok 0 1
+T c166
+U is 0,0,0,1,0,0 loose
+U clash
+L false
+R 5 21
+O ok 0
+T c167
+U clash
+U clash
+L false max:20/3
+R -12 6
+O ok 3 0 1 2
+T c168
+U clash
+U unknown
+L false
+R 0 17
+O stuck 0 1 2
+T c169
+U unknown
+U clash
+L false
+R -7 4
+O stuck 2 3 4
+T c170
+U clash
+U is -2,1,0,0,1,0 firm
+L true
+R -3 12
+O ok 0 1 2
+T c171
+U unknown
+U unknown
+L false
+R -3 18
+O stuck 0
+T c172
+U is 0,0,0,0,1,0 firm
+U unknown
+L true
+R - -1
+O stuck 0
+T c173
+U clash
+U clash
+L true
+R -3 14
+O stuck 0 1 2 3
+T c174
+U clash
+U clash
+L false
+R 6 11
+O stuck 3 4
+T c175
+U clash
+U is 2,0,0,0,0,0 firm
+L true
+R - 22
+O ok
+T c176
+U clash
+U clash
+L true
+R 6 -
+O stuck 1
+T c177
+U clash
+U clash
+L false
+R - 10
+O stuck 0 3
+T c178
+U is 0,0,0,0,0,0 loose
+U clash
+L false min:14
+R - -3
+O stuck 0 1 2 3 4
+T c179
+U clash
+U clash
+L false
+R -1 5
+O ok 0 2 1 3
+T c180
+U is 1,0,0,0,0,0 firm
+U clash
+L false
+R 3 -
+O ok
+T c181
+U clash
+U clash
+L false min:9
+R -10 0
+O ok 0
+T c182
+U is 1,0,0,0,0,0 firm
+U clash
+L true max:5
+R - 5
+O ok 0 1
+T c183
+U clash
+U ask
+L false
+R 2 -
+O ok
+T c184
+U clash
+U is 1,0,0,0,0,0 firm
+L true min:-6
+R -6 -3
+O ok
+T c185
+U is 1,0,0,0,0,0 firm
+U is 0,1,0,0,0,0 firm
+L true max:1
+R 2 9
+O stuck 0 2
+T c186
+U unknown
+U unknown
+L false
+R - -1
+O ok 0
+T c187
+U is 0,0,0,1,0,0 firm
+U unknown
+L false
+R -4 8
+O ok
+T c188
+U clash
+U clash
+L false min:-4/3 min:-7
+R 4 10
+O stuck 0
+T c189
+U clash
+U ask
+L true
+R -6 2
+O ok
+T c190
+U clash
+U clash
+L true
+R -7 -
+O stuck 2
+T c191
+U clash
+U clash
+L false
+R -8 -6
+O ok
+T c192
+U ask
+U clash
+L true
+R 6 6
+O ok 0 1 2
+T c193
+U is 1,0,0,0,0,0 firm
+U unknown
+L true
+R 5 -
+O stuck 3
+T c194
+U unknown
+U clash
+L true
+R 0 -
+O ok
+T c195
+U ask
+U clash
+L false
+R -12 -10
+O stuck 0 1 2 3
+T c196
+U is 2,0,0,0,0,0 loose
+U clash
+L false
+R - 16
+O ok
+T c197
+U is 0,0,0,0,0,0 loose
+U unknown
+L false max:-1
+R 5 -
+O stuck 1
+T c198
+U clash
+U clash
+L true
+R -2 1
+O stuck 1
+T c199
+U is 0,0,0,0,0,0 firm
+U unknown
+L false
+R - 22
+O stuck 0 1 2
+T c200
+U clash
+U clash
+L true
+R -9 -7
+O ok
+T c201
+U is 0,0,0,0,0,0 firm
+U clash
+L true
+R - -1
+O ok
+T c202
+U unknown
+U clash
+L false
+R -5 -
+O stuck 0
+T c203
+U clash
+U clash
+L true
+R -4 4
+O ok 1 0
+T c204
+U is 0,1,0,0,0,0 firm
+U clash
+L false
+R 7 8
+O ok
+T c205
+U ask
+U clash
+L true max:90
+R - 22
+O ok 0 1 2
+T c206
+U is 0,1,0,0,0,0 firm
+U unknown
+L false
+R - 0
+O ok
+T c207
+U clash
+U ask
+L false
+R 2 25
+O stuck 0 4
+T c208
+U is 0,0,0,0,0,0 firm
+U ask
+L false
+R - 18
+O ok 0
+T c209
+U clash
+U unknown
+L true
+R - 19
+O ok 0
+T c210
+U is 0,0,0,1,0,0 firm
+U clash
+L true
+R 1 1
+O stuck 0
+T c211
+U is -1,0,0,0,0,0 loose
+U unknown
+L true
+R 6 25
+O ok
+T c212
+U is 0,0,0,0,0,0 loose
+U unknown
+L false min:5/4
+R 5/4 24
+O ok
+T c213
+U clash
+U unknown
+L false max:-12
+R -8 4
+O ok 0
+T c214
+U clash
+U clash
+L false
+R -4 -
+O ok
+T c215
+U is 0,1,0,0,0,0 firm
+U clash
+L false
+R -3 -2
+O ok 0
+T c216
+U is 0,0,0,0,0,0 loose
+U clash
+L true
+R 1 12
+O ok 1 2 0 3 4
+T c217
+U unknown
+U clash
+L false
+R -7 -3
+O stuck 1
+T c218
+U ask
+U clash
+L false
+R -3 1
+O stuck 0
+T c219
+U is 1,0,0,0,0,0 firm
+U clash
+L false max:-3/2
+R -4 -2
+O ok
+T c220
+U clash
+U ask
+L true
+R 5 10
+O ok 0
+T c221
+U clash
+U clash
+L false min:8
+R 8 8
+O stuck 0
+T c222
+U is 1,1,0,1,0,0 loose
+U clash
+L false
+R 0 -
+O stuck 0 1 2
+T c223
+U is 0,0,0,1,0,0 loose
+U clash
+L false
+R - 9
+O ok 0 1
+T c224
+U is 0,1,0,0,0,0 firm
+U clash
+L false min:-2
+R 0 5
+O stuck 1
+T c225
+U clash
+U clash
+L false min:4
+R 4 9
+O stuck 0 2
+T c226
+U ask
+U clash
+L true min:1/2
+R 1/2 1
+O ok 0 1
+T c227
+U unknown
+U unknown
+L false
+R -3 8
+O stuck 2
+T c228
+U unknown
+U ask
+L false
+R -9 -5
+O stuck 1
+T c229
+U clash
+U clash
+L false
+R -1 -
+O ok
+T c230
+U clash
+U unknown
+L true max:13
+R -7 13
+O stuck 0 1 2
+T c231
+U is 0,0,0,0,0,0 firm
+U clash
+L true
+R 2 18
+O stuck 0 1 2 3
+T c232
+U is 1,0,0,0,0,0 firm
+U clash
+L false
+R 4 12
+O stuck 0
+T c233
+U ask
+U ask
+L false
+R - 6
+O ok
+T c234
+U unknown
+U is 1,0,0,0,0,0 firm
+L false
+R - -5
+O ok 0 1 2 3
+T c235
+U clash
+U unknown
+L true
+R 4 23
+O stuck 1
+T c236
+U is 1,0,0,0,0,0 firm
+U clash
+L false max:0
+R -5 0
+O ok 1 2 3 0
+T c237
+U clash
+U clash
+L false
+R - 12
+O stuck 0
+T c238
+U unknown
+U unknown
+L false min:1/45 min:-8/3
+R 7 10
+O ok 0 1 2 3
+T c239
+U is 1,0,0,0,0,0 firm
+U is 0,0,0,0,0,0 loose
+L false max:3
+R 4 25
+O stuck 2
+T c240
+U is 0,0,0,1,0,0 firm
+U clash
+L true
+R 5 5
+O stuck 0
+T c241
+U clash
+U clash
+L false max:1
+R 3 16
+O ok
+T c242
+U clash
+U clash
+L false
+R 7 9
+O stuck 0 1
+T c243
+U is 1,0,0,0,0,0 firm
+U is 0,0,0,1,0,0 firm
+L true
+R -3 -1
+O stuck 0 1 2 4
+T c244
+U unknown
+U clash
+L true
+R 2 16
+O ok
+T c245
+U clash
+U clash
+L false
+R - -6
+O ok
+T c246
+U ask
+U ask
+L false max:-8
+R - -8
+O ok
+T c247
+U is 2,0,0,0,0,0 firm
+U clash
+L false
+R 4 10
+O stuck 0 1 2 3
+T c248
+U clash
+U unknown
+L false
+R -8 -
+O ok 0 1 3 2
+T c249
+U unknown
+U unknown
+L false
+R 4 22
+O stuck 0 1 2 3 4
+T c250
+U clash
+U ask
+L true min:7/2
+R 4 11
+O ok 0 1
+T c251
+U clash
+U is 0,0,0,0,0,0 firm
+L false
+R 2 22
+O ok
+T c252
+U clash
+U unknown
+L false
+R - 11
+O ok 0 1
+T c253
+U clash
+U clash
+L true
+R -12 4
+O stuck 1 2 3 4
+T c254
+U clash
+U clash
+L false
+R 6 -
+O ok 0
+T c255
+U is 1,0,0,0,0,0 loose
+U unknown
+L false
+R 2 -
+O stuck 2
+T c256
+U unknown
+U unknown
+L true
+R 4 18
+O stuck 1
+T c257
+U is 0,0,0,1,0,0 firm
+U clash
+L true
+R -5 -
+O ok 0 1 2
+T c258
+U is 1,0,0,0,0,0 firm
+U ask
+L true
+R 5 25
+O stuck 0
+T c259
+U clash
+U clash
+L false max:45/16
+R -7 -1
+O stuck 1 2 3 4
+T c260
+U clash
+U clash
+L false
+R 1 1
+O ok 0
+T c261
+U is 0,0,0,0,0,0 loose
+U is 0,0,0,1,0,0 firm
+L true
+R 6 -
+O ok 2 4 1 3 0
+T c262
+U clash
+U clash
+L false
+R 5 28
+O ok 0
+T c263
+U clash
+U clash
+L false
+R -1 6
+O stuck 0
+T c264
+U clash
+U is 0,0,0,0,0,0 firm
+L false
+R -5 15
+O ok
+T c265
+U is 0,0,0,1,0,0 firm
+U unknown
+L false
+R - 17
+O stuck 0 1
+T c266
+U unknown
+U clash
+L false max:-25/6
+R 4 23
+O stuck 0 1 2 3 4
+T c267
+U clash
+U clash
+L false
+R -4 -1
+O stuck 0 1 3 4
+T c268
+U clash
+U unknown
+L false
+R 6 24
+O ok 0
+T c269
+U is 1,0,0,0,0,0 firm
+U clash
+L false
+R -8 7
+O ok 3 2 0 1 4
+T c270
+U clash
+U clash
+L false
+R - 17
+O ok 2 1 0 3
+T c271
+U ask
+U unknown
+L false
+R -6 -
+O ok 0
+T c272
+U unknown
+U is 0,0,0,1,0,0 firm
+L true min:2
+R -10 -1
+O ok 0 1
+T c273
+U clash
+U unknown
+L false
+R 2 21
+O stuck 0
+T c274
+U clash
+U unknown
+L false max:13
+R -11 -4
+O ok
+T c275
+U is 0,1,0,0,0,0 firm
+U clash
+L false
+R -4 18
+O stuck 0
+T c276
+U is 0,0,0,0,0,0 firm
+U clash
+L true
+R 3 -
+O ok 0
+T c277
+U clash
+U ask
+L false min:0
+R 3 25
+O stuck 0
+T c278
+U ask
+U unknown
+L false
+R -2 -
+O ok 0
+T c279
+U clash
+U is 1,0,0,0,0,0 firm
+L false
+R 0 5
+O stuck 1
+T c280
+U is 0,0,0,0,1,0 firm
+U unknown
+L false
+R -7 -
+O stuck 2
+T c281
+U is 1,0,0,0,0,0 firm
+U is 1,0,0,0,0,0 firm
+L true
+R 0 7
+O ok
+T c282
+U clash
+U is 1,0,0,0,0,0 firm
+L false
+R 7 22
+O stuck 1 2
+T c283
+U clash
+U clash
+L true
+R 7 -
+O ok 0
+T c284
+U unknown
+U unknown
+L false
+R -6 9
+O stuck 1
+T c285
+U clash
+U unknown
+L false
+R -12 3
+O ok
+T c286
+U unknown
+U unknown
+L false max:144
+R -3 7
+O stuck 0 1 2 4
+T c287
+U is 1,0,0,0,0,0 loose
+U clash
+L true min:-7/2
+R -3 11
+O ok 0 1
+T c288
+U ask
+U clash
+L false
+R -11 4
+O ok 0
+T c289
+U clash
+U ask
+L false
+R 0 -
+O ok
+T c290
+U is 0,0,0,0,0,0 loose
+U clash
+L true
+R -9 3
+O ok 0 1 2
+T c291
+U is 3,0,0,0,0,0 firm
+U clash
+L false
+R -5 13
+O stuck 0 2
+T c292
+U unknown
+U clash
+L true
+R -2 -
+O stuck 1
+T c293
+U clash
+U clash
+L false
+R 4 21
+O ok 0 1 3 2 4
+T c294
+U is 0,0,0,1,0,0 firm
+U clash
+L true
+R -7 10
+O ok 0
+T c295
+U clash
+U clash
+L false min:842
+R - -9
+O stuck 1 3 4
+T c296
+U unknown
+U clash
+L true
+R - 24
+O ok 1 0
+T c297
+U unknown
+U clash
+L true max:8
+R 5 8
+O stuck 1 3
+T c298
+U is 2,0,0,0,0,0 firm
+U is 0,1,0,0,0,0 firm
+L true
+R - 20
+O stuck 1
+T c299
+U is 0,0,0,0,0,0 loose
+U clash
+L true
+R -2 10
+O ok
+T c300
+U clash
+U is 2,0,0,0,0,0 loose
+L true
+R 7 8
+O stuck 0 1 2 3
+T c301
+U is 0,0,0,0,1,0 firm
+U clash
+L false
+R -8 7
+O stuck 0 3
+T c302
+U clash
+U clash
+L false
+R -4 7
+O stuck 0 1
+T c303
+U clash
+U clash
+L false
+R 3 12
+O ok
+T c304
+U clash
+U unknown
+L false
+R 2 -
+O stuck 4
+T c305
+U clash
+U clash
+L false
+R -12 -
+O ok 0
+T c306
+U is -2,0,0,0,1,0 firm
+U clash
+L false min:2 min:-28
+R 2 5
+O stuck 0 1
+T c307
+U ask
+U clash
+L true
+R 3 -
+O stuck 0 1
+T c308
+U unknown
+U is 1,0,0,0,0,0 firm
+L false min:4/3
+R 3/2 11
+O ok 0 3 1 2 4
+T c309
+U is 1,0,0,0,0,0 firm
+U clash
+L false max:1
+R 1 1
+O stuck 1 2 3
+T c310
+U is 4,0,0,0,0,0 firm
+U unknown
+L false
+R -12 2
+O ok 0 2 1 3
+T c311
+U is -2,0,0,0,1,0 loose
+U is 1,0,0,0,0,0 firm
+L false
+R -12 6
+O ok
+T c312
+U is 0,0,0,0,0,0 loose
+U unknown
+L false
+R 6 19
+O stuck 1 2 3 4
+T c313
+U is 0,1,0,0,0,0 firm
+U clash
+L true
+R -4 -
+O stuck 1 3
+T c314
+U is 0,1,0,0,0,0 firm
+U ask
+L false
+R -6 -
+O stuck 1 3
+T c315
+U clash
+U clash
+L true
+R -3 -1
+O ok 0
+T c316
+U clash
+U ask
+L false
+R -4 -2
+O ok 2 0 1 3 4
+T c317
+U is 0,0,0,0,0,0 firm
+U clash
+L false
+R -1 9
+O ok
+T c318
+U clash
+U clash
+L true
+R - 9
+O ok
+T c319
+U clash
+U clash
+L false
+R -5 -2
+O ok
+T c320
+U clash
+U clash
+L false
+R -12 -
+O stuck 0
+T c321
+U unknown
+U unknown
+L true max:2
+R - 0
+O ok 0 1 2
+T c322
+U is -1,0,0,-1,1,0 firm
+U clash
+L false
+R 3 26
+O ok
+T c323
+U clash
+U clash
+L false
+R 4 22
+O stuck 1 2
+T c324
+U clash
+U is 2,0,0,0,0,0 firm
+L true min:1/4
+R 1/2 7
+O ok
+T c325
+U is 1,0,0,0,0,0 firm
+U clash
+L true max:61
+R -1 22
+O stuck 0 1
+T c326
+U is 0,0,0,1,0,0 loose
+U clash
+L true
+R -3 -
+O stuck 1
+T c327
+U clash
+U is 0,0,0,0,0,0 firm
+L true
+R - 3
+O stuck 2
+T c328
+U ask
+U clash
+L true
+R 7 15
+O ok 0
+T c329
+U is 0,0,0,0,0,0 loose
+U unknown
+L false
+R - 13
+O ok 0
+T c330
+U clash
+U clash
+L false
+R -6 -
+O ok 0
+T c331
+U is -2,0,0,0,1,0 firm
+U is 0,0,0,1,0,0 firm
+L false
+R 1 11
+O stuck 0 3
+T c332
+U clash
+U clash
+L false
+R -4 16
+O ok 0 1
+T c333
+U unknown
+U unknown
+L false min:-2
+R 0 6
+O stuck 0
+T c334
+U clash
+U clash
+L false
+R - 11
+O ok 1 0 2
+T c335
+U clash
+U ask
+L true
+R 4 13
+O stuck 0 1 2 3
+T c336
+U is 1,0,0,0,0,0 firm
+U ask
+L true min:-5
+R -5 -
+O stuck 0
+T c337
+U is 0,0,0,1,0,0 firm
+U clash
+L false min:4
+R -12 -2
+O ok 1 2 3 0
+T c338
+U unknown
+U unknown
+L false
+R 4 16
+O ok 0 1 2 3
+T c339
+U is 2,0,0,0,0,0 firm
+U clash
+L false
+R - 1
+O stuck 0 3 4
+T c340
+U clash
+U clash
+L true min:5/4
+R -12 -1
+O stuck 0 1 2
+T c341
+U clash
+U clash
+L false
+R 6 9
+O stuck 1
+T c342
+U is 0,0,0,1,0,0 loose
+U clash
+L true
+R -9 8
+O ok 0 2 1 3
+T c343
+U ask
+U clash
+L true min:0
+R 0 1
+O ok 0
+T c344
+U is 0,0,0,0,0,0 firm
+U ask
+L false
+R 4 27
+O stuck 2 4
+T c345
+U clash
+U is 1,0,0,0,0,0 firm
+L false max:1/3
+R -3 1/4
+O ok
+T c346
+U is 0,0,0,0,0,0 loose
+U clash
+L false max:-6
+R -7 -6
+O stuck 1
+T c347
+U clash
+U clash
+L true
+R - 12
+O stuck 0 1
+T c348
+U unknown
+U clash
+L true min:-7
+R -6 9
+O ok 0 1 2
+T c349
+U clash
+U clash
+L false
+R 3 13
+O ok
+T c350
+U unknown
+U ask
+L true
+R 2 2
+O ok
+T c351
+U clash
+U clash
+L true min:-3
+R -3 -
+O ok 0
+T c352
+U clash
+U clash
+L false
+R 1 12
+O ok 0 2 1 3 4
+T c353
+U is 1,0,0,0,0,0 firm
+U clash
+L false
+R 6 12
+O ok 0 1
+T c354
+U unknown
+U ask
+L false min:19/8
+R 3 -
+O stuck 0 1 2 3
+T c355
+U unknown
+U clash
+L false max:0
+R 3 13
+O stuck 0 1 2 3
+T c356
+U is 1,0,0,0,0,0 loose
+U clash
+L false
+R -5 7
+O ok 2 0 1
+T c357
+U clash
+U ask
+L false
+R 5 6
+O ok 0 1 2
+T c358
+U is 1,0,0,0,0,0 firm
+U clash
+L false
+R 4 15
+O ok
+T c359
+U clash
+U is 1,0,0,0,0,0 firm
+L true
+R 5 -
+O ok 0 1
+T c360
+U unknown
+U unknown
+L false
+R 3 10
+O stuck 1 2
+T c361
+U is 0,0,0,1,0,0 loose
+U clash
+L true min:-4
+R 2 -
+O stuck 1
+T c362
+U unknown
+U is 1,0,0,0,0,0 loose
+L true
+R - 14
+O ok 0 1 2
+T c363
+U unknown
+U clash
+L false
+R 4 -
+O ok
+T c364
+U is 0,1,0,0,0,0 firm
+U clash
+L false min:2/15 min:8
+R 3 5
+O stuck 3
+T c365
+U unknown
+U unknown
+L false min:176
+R 5 16
+O stuck 1
+T c366
+U unknown
+U unknown
+L false
+R -8 14
+O stuck 0 1
+T c367
+U clash
+U ask
+L false
+R -7 14
+O stuck 0
+T c368
+U is 0,0,0,0,0,0 loose
+U clash
+L false min:4
+R 4 5
+O stuck 0 2
+T c369
+U clash
+U ask
+L false
+R - -9
+O stuck 0 2
+T c370
+U ask
+U unknown
+L false min:21/4
+R -11 0
+O stuck 0 1 2 3
+T c371
+U clash
+U clash
+L false
+R 3 -
+O ok 0
+T c372
+U clash
+U clash
+L true max:1
+R -3 1
+O ok 2 3 1 0 4
+T c373
+U clash
+U clash
+L false
+R -2 4
+O ok
+T c374
+U clash
+U clash
+L true max:4
+R -11 -8
+O ok
+T c375
+U clash
+U clash
+L false max:-5/3
+R -7 -7/4
+O stuck 0 1 3
+T c376
+U clash
+U clash
+L false
+R - 8
+O stuck 1 2 3 4
+T c377
+U unknown
+U unknown
+L false
+R 1 21
+O ok
+T c378
+U is 0,0,0,0,0,0 loose
+U unknown
+L false
+R -8 5
+O stuck 1 3
+T c379
+U clash
+U clash
+L false
+R -5 11
+O ok 0 1 2 3
+T c380
+U unknown
+U unknown
+L false
+R 5 -
+O ok 0
+T c381
+U ask
+U is 0,1,0,0,0,0 loose
+L true
+R 6 15
+O ok 0
+T c382
+U clash
+U clash
+L false
+R -4 4
+O stuck 0 1
+T c383
+U is 0,0,0,0,0,0 firm
+U clash
+L false max:0
+R -7 -6
+O stuck 0 2
+T c384
+U clash
+U clash
+L false
+R -3 -
+O stuck 0 1 3
+T c385
+U unknown
+U clash
+L false
+R 2 21
+O stuck 1 2 3
+T c386
+U is 0,0,0,1,0,0 firm
+U clash
+L false
+R -10 9
+O stuck 0 1
+T c387
+U clash
+U clash
+L true
+R - 24
+O stuck 1 2 3 4
+T c388
+U ask
+U clash
+L false
+R -9 -
+O stuck 0 2 3
+T c389
+U unknown
+U ask
+L false max:-78
+R -10 -1
+O ok 0
+T c390
+U clash
+U clash
+L false
+R - 20
+O ok 0 1
+T c391
+U clash
+U clash
+L false
+R -6 2
+O stuck 0 1 2
+T c392
+U is 1,0,0,0,0,0 firm
+U clash
+L true
+R - 25
+O ok 0
+T c393
+U ask
+U is 1,0,0,0,0,0 firm
+L false
+R - 4
+O stuck 0 1 2
+T c394
+U is 1,0,0,0,0,0 loose
+U ask
+L true max:5
+R -5 5
+O ok 1 0
+T c395
+U clash
+U clash
+L false min:1 min:5/2
+R 5/2 -
+O stuck 0
+T c396
+U is 3,1,0,0,0,0 firm
+U ask
+L false min:-1
+R -1 11
+O stuck 2
+T c397
+U clash
+U clash
+L false
+R -9 -9
+O stuck 0 3
+T c398
+U clash
+U clash
+L true
+R 6 22
+O ok 0 1
+T c399
+U is 2,0,0,-1,0,0 firm
+U clash
+L true
+R 6 -
+O ok 0 1 2
+T c400
+U clash
+U unknown
+L true
+R 5 11
+O stuck 0 3
+T c401
+U unknown
+U ask
+L false
+R - 13
+O ok
+T c402
+U is 0,0,0,0,0,0 loose
+U clash
+L true
+R 3 25
+O stuck 0 1 2
+T c403
+U ask
+U clash
+L false min:9
+R -12 2
+O stuck 0 1 2
+T c404
+U clash
+U clash
+L true min:1/3
+R 1 -
+O ok 1 0
+T c405
+U unknown
+U unknown
+L true
+R -11 -
+O ok 0
+T c406
+U is 0,0,0,0,0,0 loose
+U unknown
+L false max:8
+R 6 8
+O stuck 0
+T c407
+U is 0,1,0,0,0,0 firm
+U is 1,0,0,0,0,0 firm
+L false
+R -8 9
+O stuck 0
+T c408
+U is 2,0,0,0,0,0 loose
+U clash
+L false
+R -2 19
+O ok
+T c409
+U clash
+U clash
+L true
+R -1 -1
+O stuck 1
+T c410
+U clash
+U ask
+L false
+R -2 12
+O stuck 0 1 3
+T c411
+U is -1,0,0,0,0,0 firm
+U unknown
+L false
+R -1 -
+O stuck 2 3
+T c412
+U is 1,0,0,1,0,0 loose
+U ask
+L false
+R - -2
+O stuck 0 1 2
+T c413
+U clash
+U clash
+L true
+R -12 -12
+O ok
+T c414
+U unknown
+U unknown
+L true
+R 7 -
+O stuck 0
+T c415
+U is 0,0,0,0,0,0 firm
+U clash
+L false max:-24
+R - -24
+O ok
+T c416
+U is 1,0,0,0,0,0 firm
+U clash
+L true
+R -8 -
+O stuck 1
+T c417
+U unknown
+U clash
+L false
+R - 1
+O ok 0 1 2 3 4
+T c418
+U unknown
+U clash
+L true
+R - 17
+O ok
+T c419
+U is 1,0,0,0,0,0 loose
+U clash
+L false
+R -8 5
+O stuck 0 1 2 3
+T c420
+U unknown
+U ask
+L false min:25
+R -10 6
+O stuck 1 2
+T c421
+U is 0,0,0,0,0,0 loose
+U clash
+L true
+R -5 12
+O stuck 0 1 2
+T c422
+U clash
+U ask
+L false
+R - 14
+O stuck 0 3
+T c423
+U clash
+U clash
+L false
+R - 5
+O ok 1 2 3 4 0
+T c424
+U unknown
+U unknown
+L false
+R -1 16
+O stuck 0 1 2
+T c425
+U clash
+U clash
+L true
+R 6 -
+O ok 0 2 1
+T c426
+U is 0,0,0,0,0,0 loose
+U is 0,1,0,0,0,0 firm
+L false
+R 4 21
+O ok 0 2 1
+T c427
+U is 2,0,0,0,0,0 firm
+U clash
+L true
+R 7 22
+O stuck 0
+T c428
+U is 1,0,0,0,0,0 firm
+U ask
+L false
+R 7 24
+O stuck 1 2 3 4
+T c429
+U is -2,0,0,1,1,0 loose
+U clash
+L false
+R 0 23
+O ok 0 2 1
+T c430
+U is 0,0,0,0,0,0 loose
+U ask
+L false
+R 4 25
+O ok
+T c431
+U is 2,1,0,0,0,0 firm
+U clash
+L true
+R 5 25
+O stuck 1 2 3
+T c432
+U is 0,0,0,0,0,0 loose
+U is 1,0,0,0,0,0 firm
+L true
+R -4 -3
+O stuck 1 3
+T c433
+U clash
+U clash
+L true
+R - 21
+O stuck 1
+T c434
+U is -2,0,0,0,1,0 firm
+U unknown
+L true
+R -12 10
+O ok
+T c435
+U unknown
+U clash
+L false
+R - 9
+O stuck 0 1 2
+T c436
+U clash
+U unknown
+L false
+R -1 -
+O stuck 0 1 2 3 4
+T c437
+U is 0,1,0,0,0,0 firm
+U clash
+L false
+R -6 7
+O ok
+T c438
+U clash
+U clash
+L false
+R 3 10
+O stuck 0
+T c439
+U clash
+U is 0,1,0,0,0,0 firm
+L false
+R -11 -
+O ok
+T c440
+U is 0,0,0,1,0,0 firm
+U ask
+L false
+R - 0
+O ok
+T c441
+U clash
+U clash
+L false
+R -4 11
+O ok
+T c442
+U clash
+U clash
+L false
+R - -7
+O ok 0 1 2
+T c443
+U clash
+U ask
+L true
+R -3 2
+O stuck 0
+T c444
+U ask
+U clash
+L true
+R -2 19
+O ok 0 1 2
+T c445
+U clash
+U unknown
+L true
+R -6 -3
+O ok 0 1 2 3 4
+T c446
+U clash
+U unknown
+L true
+R - 14
+O ok 1 2 0
+T c447
+U clash
+U clash
+L false
+R 3 7
+O ok 0
+T c448
+U clash
+U is 0,1,0,0,0,0 firm
+L true
+R 1 22
+O ok
+T c449
+U unknown
+U clash
+L true
+R -4 18
+O stuck 0 1
+T c450
+U is 0,1,0,0,0,0 firm
+U unknown
+L false max:1/4
+R -5 1/4
+O stuck 0 1 3
+T c451
+U is 0,0,0,0,1,0 firm
+U clash
+L false
+R - 3
+O ok 0
+T c452
+U clash
+U clash
+L false
+R -3 7
+O stuck 1 3
+T c453
+U is 1,0,0,0,0,0 firm
+U clash
+L false
+R -7 2
+O ok 0 2 1
+T c454
+U is 1,0,0,0,0,0 firm
+U clash
+L true
+R 1 -
+O ok 0
+T c455
+U clash
+U clash
+L false max:47/8
+R 6 27
+O ok 1 0 2
+T c456
+U is 0,0,0,0,0,0 loose
+U is 1,0,0,0,0,0 firm
+L true min:-1/10
+R 4 15
+O stuck 1
+T c457
+U ask
+U clash
+L false
+R 3 -
+O ok 0 1 2 3
+T c458
+U clash
+U clash
+L true
+R 0 -
+O stuck 1
+T c459
+U clash
+U is 0,1,0,0,0,0 firm
+L true min:57/8
+R - 0
+O ok 1 0
+T c460
+U clash
+U is 0,1,0,0,0,0 firm
+L false max:-18
+R - -18
+O ok 1 2 3 0 4
+T c461
+U clash
+U unknown
+L true
+R -4 8
+O stuck 0
+T c462
+U clash
+U clash
+L false max:-1/2
+R -3 -1/2
+O stuck 0 1 2 3
+T c463
+U ask
+U clash
+L false
+R 2 23
+O stuck 1
+T c464
+U unknown
+U unknown
+L false
+R -1 15
+O stuck 0 1
+T c465
+U clash
+U clash
+L false
+R - 6
+O stuck 0 1
+T c466
+U unknown
+U unknown
+L false
+R -2 12
+O stuck 3
+T c467
+U unknown
+U clash
+L true
+R - 2
+O ok 0 1 2
+T c468
+U is 0,0,0,0,0,0 loose
+U clash
+L false max:-19/4
+R -11 -7
+O ok 0 1
+T c469
+U is 0,0,0,0,0,0 firm
+U clash
+L true
+R -8 1
+O ok
+T c470
+U clash
+U unknown
+L false max:11
+R 3 11
+O stuck 0
+T c471
+U clash
+U ask
+L true
+R -11 -11
+O stuck 0 1
+T c472
+U clash
+U clash
+L false
+R -1 15
+O ok
+T c473
+U is 0,0,0,0,0,0 loose
+U is 3,0,0,0,1,0 firm
+L true
+R - 0
+O ok 0
+T c474
+U is 0,0,0,0,0,0 loose
+U ask
+L false
+R -9 -9
+O stuck 0
+T c475
+U is 1,0,0,0,0,0 loose
+U unknown
+L true min:17/4
+R 17/4 15
+O stuck 1 4
+T c476
+U is 0,0,0,0,0,0 loose
+U ask
+L false
+R -9 -7
+O ok
+T c477
+U unknown
+U unknown
+L true
+R - -5
+O stuck 1
+T c478
+U ask
+U is 3,0,0,0,0,0 firm
+L true
+R 7 27
+O stuck 0
+T c479
+U unknown
+U unknown
+L false
+R - -1
+O ok
+T c480
+U unknown
+U unknown
+L false min:3/4
+R 1 13
+O stuck 0 2
+T c481
+U clash
+U clash
+L false
+R - 3
+O ok 0 1 2 3
+T c482
+U clash
+U clash
+L false
+R -4 16
+O ok
+T c483
+U unknown
+U unknown
+L false
+R -11 11
+O ok 0 1 3 4 2
+T c484
+U clash
+U clash
+L false max:-17
+R 1 18
+O ok
+T c485
+U clash
+U clash
+L false
+R 7 13
+O ok 0 1 2 3
+T c486
+U unknown
+U unknown
+L true
+R 1 6
+O ok
+T c487
+U clash
+U clash
+L true
+R -11 4
+O stuck 0
+T c488
+U unknown
+U ask
+L false
+R - 21
+O stuck 3
+T c489
+U clash
+U clash
+L false
+R -4 13
+O ok
+T c490
+U is 0,0,0,0,0,0 loose
+U clash
+L false min:19 min:-21/4
+R -5 7
+O stuck 1
+T c491
+U clash
+U clash
+L true
+R -10 13
+O stuck 1 2
+T c492
+U unknown
+U clash
+L false
+R - 17
+O ok 0 1
+T c493
+U clash
+U clash
+L false min:20/7
+R -2 -1
+O ok 0 2 1 3
+T c494
+U unknown
+U unknown
+L true min:17/4
+R 5 15
+O ok 0
+T c495
+U is 1,0,0,0,0,0 firm
+U unknown
+L true
+R -6 16
+O stuck 1
+T c496
+U clash
+U clash
+L true
+R 1 19
+O stuck 1 4
+T c497
+U clash
+U clash
+L false
+R 4 20
+O ok 0 1
+T c498
+U ask
+U clash
+L false
+R 5 22
+O stuck 0 1
+T c499
+U is 1,0,0,0,0,0 firm
+U clash
+L false min:363/4 min:93/8
+R -12 0
+O stuck 1
+T c500
+U is 0,0,0,0,0,0 loose
+U clash
+L true max:6
+R 4 5
+O stuck 0 1
+T c501
+U is 0,0,0,0,0,0 loose
+U is 0,0,0,0,0,0 firm
+L false
+R -10 2
+O stuck 1 3
+T c502
+U clash
+U unknown
+L false max:17/12
+R - 5/4
+O stuck 0 1 3
+T c503
+U clash
+U clash
+L false
+R -11 12
+O stuck 0 1
+T c504
+U unknown
+U is 0,0,0,0,0,0 firm
+L true
+R 5 6
+O stuck 0 1 2
+T c505
+U unknown
+U unknown
+L false
+R -11 -5
+O stuck 0 1
+T c506
+U unknown
+U clash
+L false
+R -6 16
+O ok
+T c507
+U ask
+U is 0,1,0,0,0,0 firm
+L false
+R 0 1
+O stuck 0 2 3
+T c508
+U is 2,1,0,1,0,0 loose
+U clash
+L false
+R -10 -
+O ok 1 2 0
+T c509
+U unknown
+U unknown
+L false max:-6
+R - -6
+O ok
+T c510
+U clash
+U ask
+L true
+R 7 29
+O stuck 0 1 2 3 4
+T c511
+U is -2,0,0,0,1,0 firm
+U clash
+L false
+R -9 -
+O ok 0
+T c512
+U is 0,0,0,0,0,0 loose
+U ask
+L false
+R 5 19
+O stuck 1
+T c513
+U unknown
+U unknown
+L false
+R 1 11
+O stuck 2 3
+T c514
+U clash
+U clash
+L false max:32/7
+R 0 9/2
+O stuck 1 2 4
+T c515
+U clash
+U clash
+L false
+R 4 10
+O ok 0 1 2
+T c516
+U is 0,1,0,0,0,0 loose
+U clash
+L true
+R 7 18
+O stuck 0 1
+T c517
+U unknown
+U unknown
+L false min:34
+R -10 0
+O stuck 1 4
+T c518
+U is 2,0,0,0,0,0 firm
+U ask
+L false
+R -8 5
+O ok 0 2 1 3
+T c519
+U is 1,0,0,-1,0,0 loose
+U clash
+L false min:72 max:31/8
+R 4 24
+O stuck 1 2
+T c520
+U is 0,0,0,1,0,0 loose
+U unknown
+L false
+R - -10
+O stuck 0 1 2 3
+T c521
+U clash
+U clash
+L false
+R -4 -
+O stuck 0
+T c522
+U ask
+U clash
+L false
+R - 6
+O stuck 0 1 2
+T c523
+U is 0,0,0,0,0,0 loose
+U clash
+L true
+R -4 -
+O ok
+T c524
+U clash
+U is 1,0,0,0,0,0 firm
+L true
+R 5 12
+O stuck 2 3 4
+T c525
+U clash
+U is 1,0,0,0,0,0 firm
+L false
+R -3 13
+O ok
+T c526
+U is 0,0,0,0,0,0 firm
+U is 0,1,0,0,0,0 firm
+L false
+R 2 21
+O stuck 0
+T c527
+U clash
+U clash
+L false
+R 4 15
+O stuck 0
+T c528
+U clash
+U clash
+L false
+R 6 8
+O stuck 1 3
+T c529
+U clash
+U clash
+L true min:0
+R -4 -3
+O ok 1 0 2
+T c530
+U clash
+U clash
+L false
+R -3 -
+O stuck 0
+T c531
+U unknown
+U is 1,0,0,0,0,0 firm
+L true
+R -2 -2
+O ok 0
+T c532
+U is 0,0,0,0,0,0 loose
+U clash
+L false
+R -12 5
+O ok
+T c533
+U ask
+U is 0,0,0,0,0,0 loose
+L false
+R - -2
+O ok 2 0 1 3
+T c534
+U is 0,0,0,1,0,0 firm
+U clash
+L true
+R -7 5
+O stuck 0
+T c535
+U is 0,0,0,1,0,0 firm
+U unknown
+L true
+R -7 7
+O stuck 0 1 2 3
+T c536
+U is 0,0,0,0,0,0 loose
+U clash
+L false max:-18
+R 1 7
+O stuck 0 1
+T c537
+U clash
+U clash
+L false
+R - -11
+O ok 0
+T c538
+U clash
+U clash
+L true
+R -12 -10
+O ok 0 1 2 3
+T c539
+U clash
+U unknown
+L false
+R - 11
+O stuck 0 1 2
+T c540
+U is 0,0,0,0,0,0 firm
+U ask
+L true
+R - 15
+O stuck 0
+T c541
+U is 0,1,0,0,0,0 firm
+U clash
+L false min:-1
+R -1 9
+O ok 2 4 1 0 3
+T c542
+U clash
+U unknown
+L true
+R 6 -
+O stuck 0
+T c543
+U unknown
+U clash
+L true
+R 1 16
+O ok 0
+T c544
+U clash
+U clash
+L true
+R -9 -
+O stuck 0 2 3
+T c545
+U is 0,1,0,0,0,0 firm
+U ask
+L false
+R -3 17
+O stuck 0
+T c546
+U ask
+U clash
+L false
+R - -10
+O stuck 0 1 2
+T c547
+U is 1,0,0,0,0,0 firm
+U clash
+L true
+R - 21
+O ok 0
+T c548
+U is 0,0,0,1,0,0 firm
+U clash
+L false
+R 3 20
+O ok 0
+T c549
+U unknown
+U clash
+L false
+R -3 2
+O ok 0 1 2 3
+T c550
+U unknown
+U clash
+L false
+R 3 5
+O stuck 1 2 3 4
+T c551
+U ask
+U unknown
+L true
+R 4 21
+O stuck 0
+T c552
+U ask
+U is 0,0,0,1,0,0 firm
+L false max:0
+R 3 9
+O ok
+T c553
+U is 0,0,0,0,0,0 loose
+U clash
+L false max:4 max:-21/2 min:3
+R -5 -5
+O stuck 0 1 2
+T c554
+U is -2,0,0,0,1,0 loose
+U clash
+L false
+R -2 7
+O ok 0 1
+T c555
+U clash
+U clash
+L false
+R -6 -5
+O ok
+T c556
+U clash
+U unknown
+L false max:0
+R - 0
+O ok 1 0
+T c557
+U is 0,0,0,1,0,0 firm
+U clash
+L false
+R -12 -
+O stuck 0
+T c558
+U unknown
+U ask
+L true
+R -2 15
+O stuck 0
+T c559
+U is 1,0,0,0,0,0 firm
+U unknown
+L true
+R 2 2
+O ok
+T c560
+U is 0,0,0,0,0,0 loose
+U is 0,1,0,0,0,0 loose
+L false max:-7/2
+R 0 12
+O ok
+T c561
+U unknown
+U is 1,0,0,1,0,0 firm
+L false min:27/2
+R -8 13
+O ok 0
+T c562
+U unknown
+U unknown
+L false
+R -10 -7
+O stuck 0 1 2
+T c563
+U clash
+U clash
+L false
+R 4 -
+O ok
+T c564
+U clash
+U unknown
+L false
+R - 2
+O ok
+T c565
+U ask
+U is 1,0,0,0,0,0 firm
+L false min:15
+R -8 -1
+O stuck 2 4
+T c566
+U ask
+U unknown
+L true
+R 0 1
+O stuck 0
+T c567
+U is 0,0,0,0,0,0 firm
+U ask
+L true
+R -8 -7
+O stuck 0
+T c568
+U is -2,0,0,0,1,0 firm
+U clash
+L false
+R -3 15
+O stuck 0 2 3 4
+T c569
+U is 0,0,0,0,1,0 firm
+U clash
+L true
+R -9 -
+O stuck 0
+T c570
+U clash
+U unknown
+L false
+R -11 4
+O stuck 0 1
+T c571
+U unknown
+U unknown
+L true
+R - 11
+O ok 0
+T c572
+U is 1,0,0,0,0,0 firm
+U is 0,0,0,0,0,0 firm
+L true
+R - 13
+O stuck 0 1 2
+T c573
+U unknown
+U unknown
+L false
+R -10 -
+O stuck 0 1 2 4
+T c574
+U unknown
+U unknown
+L true
+R - -1
+O ok 0 1 2 3 4
+T c575
+U is 4,0,0,0,0,0 loose
+U clash
+L true
+R -6 0
+O stuck 1
+T c576
+U is 1,0,0,0,0,0 loose
+U clash
+L false
+R -4 17
+O stuck 0 3
+T c577
+U is 0,2,0,0,0,0 loose
+U clash
+L false
+R - 9
+O stuck 0 2 3
+T c578
+U is 0,1,0,0,0,0 firm
+U clash
+L true
+R -1 10
+O ok 0
+T c579
+U ask
+U is 1,0,0,0,0,0 firm
+L false min:2 min:-97/32
+R 7 9
+O stuck 0 2
+T c580
+U clash
+U ask
+L true
+R - 20
+O ok
+T c581
+U clash
+U clash
+L false max:61
+R 0 21
+O stuck 0 1
+T c582
+U unknown
+U unknown
+L true
+R -2 15
+O ok 0 1 2
+T c583
+U unknown
+U clash
+L false max:3
+R -1 1
+O ok
+T c584
+U clash
+U clash
+L false min:-13
+R 6 23
+O ok 0
+T c585
+U clash
+U clash
+L true
+R - 23
+O stuck 0 1 2 3
+T c586
+U clash
+U clash
+L true
+R -6 7
+O ok 0
+T c587
+U clash
+U clash
+L true
+R 0 -
+O ok 0
+T c588
+U is 0,0,0,1,0,0 firm
+U clash
+L false
+R - 14
+O ok 0 1
+T c589
+U clash
+U ask
+L false
+R -7 -5
+O stuck 3
+T c590
+U is 0,0,0,0,0,0 loose
+U clash
+L true
+R -6 -4
+O ok
+T c591
+U clash
+U clash
+L true
+R 4 25
+O stuck 0 1 3 4
+T c592
+U unknown
+U unknown
+L true
+R -5 -
+O stuck 0
+T c593
+U is 1,0,0,0,0,0 firm
+U clash
+L true
+R -7 9
+O stuck 1
+T c594
+U clash
+U clash
+L true
+R 0 -
+O ok 0 1 2
+T c595
+U unknown
+U unknown
+L false max:-13/3
+R 2 21
+O stuck 0
+T c596
+U unknown
+U unknown
+L true
+R -3 17
+O ok
+T c597
+U ask
+U unknown
+L true
+R -8 -
+O stuck 0
+T c598
+U unknown
+U unknown
+L false
+R -7 8
+O stuck 1 3
+T c599
+U unknown
+U clash
+L true
+R -10 9
+O ok 0
+T c600
+U ask
+U unknown
+L true
+R -2 8
+O ok
+T c601
+U unknown
+U clash
+L false min:27/4
+R 7 17
+O stuck 0
+T c602
+U clash
+U is 1,0,0,0,0,0 firm
+L true
+R - 10
+O stuck 0 1
+T c603
+U is 0,1,0,0,0,0 firm
+U unknown
+L false
+R - 19
+O ok 0 1 2 3
+T c604
+U clash
+U clash
+L false
+R -11 12
+O stuck 0 1 2 3 4
+T c605
+U unknown
+U unknown
+L false
+R 0 -
+O ok 1 2 0
+T c606
+U is 0,0,0,0,0,0 firm
+U clash
+L false min:-5
+R -1 -
+O stuck 3
+T c607
+U clash
+U unknown
+L true
+R 6 7
+O stuck 0
+T c608
+U clash
+U clash
+L true
+R -12 5
+O ok 0 1 2 3 4
+T c609
+U clash
+U unknown
+L false
+R -12 -1
+O stuck 0 2
+T c610
+U ask
+U clash
+L true
+R 4 -
+O ok 0
+T c611
+U is 0,0,0,0,0,0 loose
+U clash
+L true
+R -5 -4
+O ok 0
+T c612
+U is 3,0,0,0,0,0 loose
+U unknown
+L false min:-1/8
+R 0 7
+O ok 0
+T c613
+U ask
+U unknown
+L true
+R 6 7
+O stuck 0 1
+T c614
+U clash
+U clash
+L true
+R 3 -
+O ok
+T c615
+U clash
+U is 1,0,0,0,0,0 firm
+L false
+R -3 5
+O ok 0 1 2 3
+T c616
+U clash
+U clash
+L false
+R -6 2
+O stuck 0
+T c617
+U is 4,0,0,0,0,0 firm
+U clash
+L false max:-7/2
+R - -7/2
+O ok
+T c618
+U is 0,0,0,0,0,0 loose
+U clash
+L true
+R -2 -
+O ok
+T c619
+U is 0,0,0,0,0,0 firm
+U clash
+L false
+R 5 -
+O stuck 0 1
+T c620
+U is 0,0,0,1,0,0 loose
+U clash
+L false min:0
+R 0 6
+O ok 0 1 2
+T c621
+U is 1,0,0,0,0,0 firm
+U unknown
+L false
+R -2 9
+O ok 1 3 4 0 2
+T c622
+U is 1,0,0,0,0,0 loose
+U is 1,0,0,0,0,0 firm
+L false
+R -7 0
+O stuck 2
+T c623
+U clash
+U unknown
+L false
+R 2 -
+O ok 0 1
+T c624
+U clash
+U unknown
+L false max:-9
+R 7 12
+O ok 0
+T c625
+U is 1,0,0,0,0,0 firm
+U clash
+L false
+R 0 21
+O stuck 0 1 2 3
+T c626
+U is 0,0,0,0,1,0 firm
+U clash
+L false
+R - 10
+O ok 1 2 0 4 3
+T c627
+U is 0,0,0,0,1,0 firm
+U unknown
+L true max:15/4
+R -12 -7
+O stuck 0
+T c628
+U unknown
+U unknown
+L false
+R -11 7
+O stuck 0
+T c629
+U clash
+U clash
+L false
+R 6 17
+O stuck 1
+T c630
+U is -2,0,0,0,0,0 loose
+U clash
+L false min:1
+R 1 21
+O ok
+T c631
+U clash
+U clash
+L true
+R -7 11
+O ok 2 0 3 4 1
+T c632
+U clash
+U clash
+L false min:23/6
+R 23/6 4
+O ok
+T c633
+U is 1,0,0,0,0,0 firm
+U clash
+L false
+R 1 12
+O ok 0
+T c634
+U is 1,0,0,0,0,0 firm
+U unknown
+L false
+R - 24
+O ok
+T c635
+U is 1,0,0,0,0,0 firm
+U clash
+L true
+R -4 -
+O stuck 0 1
+T c636
+U ask
+U ask
+L false min:73/8
+R 37/4 14
+O stuck 0 1 3
+T c637
+U clash
+U clash
+L false max:16/3
+R 4 21/4
+O ok
+T c638
+U is 0,0,0,0,0,0 firm
+U clash
+L false min:30
+R - 0
+O ok 1 2 0 3 4
+T c639
+U unknown
+U unknown
+L false max:-5
+R 2 9
+O stuck 0
+T c640
+U unknown
+U unknown
+L false
+R - 0
+O stuck 1
+T c641
+U clash
+U clash
+L false
+R -9 -8
+O ok
+T c642
+U is 0,0,0,1,0,0 firm
+U clash
+L false max:-99/8
+R 1 9
+O stuck 0 3
+T c643
+U is 0,0,0,0,1,0 firm
+U unknown
+L true
+R -11 5
+O ok
+T c644
+U is 0,1,0,0,0,0 firm
+U clash
+L false
+R -11 5
+O ok
+T c645
+U is 0,0,0,0,1,0 firm
+U ask
+L false
+R -8 -
+O ok 0
+T c646
+U clash
+U ask
+L true
+R - 13
+O ok 2 3 4 0 1
+T c647
+U ask
+U clash
+L false
+R -11 -
+O stuck 0 1 2
+T c648
+U clash
+U clash
+L false
+R -6 8
+O stuck 0
+T c649
+U is 0,0,0,0,1,0 firm
+U ask
+L true
+R -11 4
+O ok
+T c650
+U is -1,0,0,0,1,0 loose
+U clash
+L true
+R -6 -6
+O ok
+T c651
+U clash
+U unknown
+L false max:1/28
+R 7 23
+O stuck 2 3
+T c652
+U clash
+U clash
+L false max:-1/4
+R -5 -1
+O stuck 0 1 2
+T c653
+U is 0,0,0,0,0,0 firm
+U unknown
+L false min:-1/6
+R -11 -8
+O ok 1 0 2 3
+T c654
+U clash
+U unknown
+L false
+R 3 16
+O stuck 0
+T c655
+U unknown
+U clash
+L false max:-23/4
+R -5 0
+O ok 0
+T c656
+U unknown
+U is 1,0,0,0,0,0 firm
+L false
+R 1 22
+O ok
+T c657
+U unknown
+U ask
+L false
+R -3 20
+O ok 0
+T c658
+U is 0,0,0,1,0,0 firm
+U unknown
+L false
+R 4 9
+O ok 0
+T c659
+U clash
+U clash
+L true min:-9
+R -4 -3
+O stuck 0 1 2 3 4
+T c660
+U is 0,0,0,1,0,0 firm
+U is -2,0,0,1,1,0 firm
+L true
+R - 4
+O ok 0 1
+T c661
+U unknown
+U ask
+L true
+R 2 -
+O ok 1 2 3 4 0
+T c662
+U clash
+U clash
+L true
+R -10 -
+O stuck 0 2 3 4
+T c663
+U unknown
+U ask
+L false min:-3
+R -3 -
+O stuck 1 3
+T c664
+U clash
+U clash
+L true
+R - 12
+O ok
+T c665
+U clash
+U clash
+L true
+R -4 19
+O ok
+T c666
+U clash
+U ask
+L true
+R 5 9
+O stuck 0 2
+T c667
+U unknown
+U clash
+L false
+R 7 18
+O stuck 0 1
+T c668
+U is 0,1,0,1,0,0 loose
+U ask
+L false max:-1/2
+R 6 8
+O ok 0 1 2 3 4
+T c669
+U clash
+U is 1,0,0,0,0,0 firm
+L true
+R - -1
+O stuck 0
+T c670
+U unknown
+U unknown
+L false max:-14/3
+R -4 19
+O stuck 0
+T c671
+U unknown
+U clash
+L true
+R - 5
+O ok 2 3 0 1
+T c672
+U unknown
+U clash
+L false
+R 4 -
+O ok 0 2 1
+T c673
+U is 2,0,0,0,0,0 firm
+U clash
+L false min:5
+R 5 8
+O stuck 0 3
+T c674
+U clash
+U clash
+L false max:-19/72
+R -1 -1/2
+O stuck 0
+T c675
+U is 0,0,0,0,0,0 firm
+U clash
+L false
+R - 13
+O stuck 0 2 3
+T c676
+U is 0,0,0,1,0,0 firm
+U clash
+L false min:3 max:0
+R 0 6
+O ok 0 1 2 3
+T c677
+U unknown
+U clash
+L true
+R -8 5
+O ok 0 1
+T c678
+U is 0,0,0,1,0,0 firm
+U clash
+L true
+R 6 14
+O stuck 3 4
+T c679
+U is 1,0,0,0,0,0 firm
+U unknown
+L true
+R 4 -
+O ok
+T c680
+U is 0,0,0,0,0,0 firm
+U ask
+L false
+R -10 -8
+O ok 0 1
+T c681
+U unknown
+U clash
+L false
+R -5 -2
+O stuck 0
+T c682
+U unknown
+U is 0,0,0,1,0,0 firm
+L false min:8
+R 8 22
+O ok 2 3 4 0 1
+T c683
+U is 2,0,0,0,0,0 firm
+U is 1,0,0,0,0,0 firm
+L false max:-4
+R - -4
+O ok 2 4 3 0 1
+T c684
+U is 1,0,0,0,0,0 loose
+U clash
+L false max:21/4 max:-17/7
+R - -3
+O ok
+T c685
+U clash
+U clash
+L false
+R -1 22
+O ok 0 2 3 1
+T c686
+U is 0,0,0,1,0,0 firm
+U clash
+L false
+R 2 17
+O stuck 0 1 2
+T c687
+U unknown
+U unknown
+L false
+R -9 3
+O ok 0
+T c688
+U is 0,0,0,1,0,0 firm
+U unknown
+L true
+R -7 -4
+O ok 0 3 2 1 4
+T c689
+U clash
+U clash
+L true
+R 6 -
+O stuck 0 2
+T c690
+U clash
+U clash
+L true
+R 7 10
+O ok
+T c691
+U is 0,0,0,0,0,0 loose
+U clash
+L false
+R 0 4
+O ok
+T c692
+U clash
+U clash
+L false
+R -3 12
+O ok 0
+T c693
+U clash
+U is 0,1,0,0,0,0 firm
+L false
+R -12 11
+O stuck 1 2
+T c694
+U clash
+U clash
+L true
+R -8 -
+O stuck 0
+T c695
+U is 0,0,0,1,0,0 loose
+U clash
+L false
+R 0 7
+O ok 0 1
+T c696
+U unknown
+U unknown
+L true
+R -9 13
+O stuck 0
+T c697
+U ask
+U ask
+L false
+R -10 4
+O ok 0 1
+T c698
+U clash
+U clash
+L true
+R -5 2
+O stuck 0 1
+T c699
+U clash
+U unknown
+L false
+R 6 16
+O stuck 0 1
+T c700
+U is 0,1,0,0,0,0 firm
+U clash
+L false
+R 6 -
+O stuck 0 1 2
+T c701
+U is 1,0,0,0,0,0 firm
+U unknown
+L true
+R -9 10
+O ok 0 1
+T c702
+U unknown
+U is 1,0,0,0,0,0 firm
+L true max:-5/8
+R -1 -1
+O stuck 1
+T c703
+U is 2,0,0,0,0,0 firm
+U unknown
+L true
+R -3 -
+O stuck 0 1 2
+T c704
+U clash
+U clash
+L true
+R -8 -5
+O ok
+T c705
+U clash
+U clash
+L false
+R 3 12
+O ok 0
+T c706
+U is 0,0,0,0,1,0 firm
+U ask
+L true
+R 0 18
+O ok 0
+T c707
+U clash
+U clash
+L false
+R 3 18
+O ok
+T c708
+U unknown
+U unknown
+L false min:39/4
+R 6 9
+O ok 0 2 3 4 1
+T c709
+U clash
+U clash
+L false
+R -6 5
+O ok
+T c710
+U unknown
+U is 0,0,0,0,0,0 loose
+L true
+R 0 14
+O stuck 1 2
+T c711
+U clash
+U clash
+L true
+R -6 -
+O stuck 0
+T c712
+U is 0,0,0,-1,0,0 loose
+U clash
+L false min:-1/2 max:13/3
+R -1/2 17/4
+O stuck 1
+T c713
+U is 0,1,0,0,0,0 firm
+U unknown
+L true min:0
+R 4 7
+O ok 0
+T c714
+U ask
+U clash
+L true
+R -5 14
+O stuck 0 2
+T c715
+U unknown
+U clash
+L true min:2
+R 2 18
+O ok
+T c716
+U clash
+U clash
+L false
+R -6 1
+O stuck 0 2
+T c717
+U is 0,0,0,1,0,0 firm
+U unknown
+L true min:-5
+R -4 -
+O stuck 1
+T c718
+U is -1,0,0,1,0,0 loose
+U ask
+L true
+R 3 18
+O ok 0
+T c719
+U clash
+U unknown
+L true
+R 2 11
+O ok 0
+T c720
+U clash
+U unknown
+L false
+R - 8
+O ok
+T c721
+U ask
+U clash
+L false
+R - 7
+O stuck 0
+T c722
+U clash
+U unknown
+L true
+R 1 3
+O ok 0
+T c723
+U clash
+U clash
+L false
+R -9 6
+O ok
+T c724
+U is 0,0,0,0,0,0 loose
+U unknown
+L false
+R 0 23
+O stuck 0 1 2
+T c725
+U is 0,0,0,0,0,0 loose
+U clash
+L true
+R -12 3
+O ok 0 1
+T c726
+U clash
+U clash
+L false
+R -12 10
+O ok 3 2 0 1
+T c727
+U clash
+U clash
+L true
+R -4 -
+O stuck 0 1
+T c728
+U is 0,0,0,0,0,0 loose
+U ask
+L true
+R -3 -
+O ok
+T c729
+U unknown
+U unknown
+L false min:3
+R 3 17
+O ok
+T c730
+U unknown
+U ask
+L false
+R -3 3
+O ok
+T c731
+U is 0,0,0,-1,0,0 loose
+U clash
+L true
+R 4 6
+O ok 0 2 1 3
+T c732
+U clash
+U is 0,1,0,0,0,0 firm
+L false
+R - 9
+O ok 0
+T c733
+U clash
+U clash
+L true
+R 7 24
+O stuck 0 1 2
+T c734
+U clash
+U unknown
+L false
+R 7 -
+O ok
+T c735
+U clash
+U clash
+L true
+R -8 7
+O stuck 1
+T c736
+U ask
+U clash
+L false min:-9/2
+R -9/2 2
+O ok
+T c737
+U clash
+U ask
+L false min:-2 min:43/2 min:1
+R 2 14
+O ok
+T c738
+U clash
+U unknown
+L false
+R -7 -2
+O ok
+T c739
+U is 0,0,0,1,0,0 firm
+U clash
+L false
+R 6 8
+O ok
+T c740
+U unknown
+U is 0,0,0,1,0,0 firm
+L false
+R -3 -
+O ok 1 0
+T c741
+U is 0,0,0,0,0,0 firm
+U clash
+L false
+R 5 11
+O stuck 0 1
+T c742
+U clash
+U clash
+L true
+R - 15
+O stuck 0 3
+T c743
+U is 0,0,0,0,0,0 loose
+U clash
+L false
+R -12 3
+O stuck 0 2
+T c744
+U unknown
+U unknown
+L false
+R - 12
+O stuck 0
+T c745
+U clash
+U clash
+L false
+R - -1
+O stuck 0 1 2 4
+T c746
+U is 1,0,0,0,0,0 firm
+U is 0,1,0,1,0,0 firm
+L true
+R 5 12
+O ok 0 1 2 4 3
+T c747
+U clash
+U ask
+L false
+R - 17
+O stuck 0
+T c748
+U clash
+U unknown
+L true
+R -4 -
+O ok 0
+T c749
+U clash
+U clash
+L false min:7/2
+R 7/2 16
+O ok 2 0 3 1
+T c750
+U is 1,0,0,0,0,0 firm
+U ask
+L true
+R - -4
+O stuck 0
+T c751
+U is 3,0,0,0,0,0 loose
+U clash
+L true
+R -3 19
+O ok
+T c752
+U unknown
+U unknown
+L false
+R - -3
+O ok
+T c753
+U is 0,0,0,0,0,0 loose
+U unknown
+L true
+R -6 -2
+O ok 0
+T c754
+U clash
+U ask
+L true
+R -2 21
+O ok 0 1 2
+T c755
+U is 0,0,0,0,1,0 loose
+U ask
+L true
+R -12 -10
+O stuck 1
+T c756
+U clash
+U clash
+L false
+R -2 18
+O stuck 0 1
+T c757
+U clash
+U ask
+L true
+R 5 15
+O ok 0 1 2 3 4
+T c758
+U clash
+U clash
+L true
+R 2 -
+O stuck 1 2
+T c759
+U unknown
+U is 1,0,0,0,0,0 firm
+L false
+R 6 13
+O ok 0 3 1 2 4
+T c760
+U clash
+U clash
+L true
+R 3 20
+O ok 0
+T c761
+U is 0,0,0,1,0,0 firm
+U clash
+L true
+R 2 14
+O ok
+T c762
+U clash
+U ask
+L false
+R -1 21
+O ok
+T c763
+U is 0,1,0,0,0,0 firm
+U unknown
+L true
+R -4 -2
+O ok 2 0 3 1
+T c764
+U ask
+U is 1,0,0,0,0,0 firm
+L true
+R -8 -1
+O stuck 0
+T c765
+U unknown
+U clash
+L false
+R -10 -8
+O ok 1 2 0 3
+T c766
+U clash
+U clash
+L false
+R 0 18
+O stuck 0 1 3
+T c767
+U clash
+U clash
+L false max:1/72
+R 2 9
+O stuck 1
+T c768
+U clash
+U clash
+L true
+R - 25
+O ok
+T c769
+U clash
+U ask
+L true
+R -5 6
+O ok 0 1 2 3 4
+T c770
+U clash
+U clash
+L true min:1/2
+R 1 8
+O stuck 0
+T c771
+U clash
+U clash
+L false
+R -6 6
+O ok
+T c772
+U is 0,1,0,0,0,0 firm
+U is 0,1,0,0,0,0 firm
+L false
+R -12 11
+O ok
+T c773
+U ask
+U ask
+L true max:9
+R - -2
+O ok 0 2 4 1 3
+T c774
+U clash
+U clash
+L true
+R 2 16
+O stuck 1
+T c775
+U clash
+U unknown
+L false
+R 1 -
+O stuck 0
+T c776
+U unknown
+U unknown
+L false
+R -9 3
+O ok 0
+T c777
+U is 1,0,0,0,0,0 loose
+U clash
+L false
+R -7 -
+O ok
+T c778
+U unknown
+U clash
+L true
+R 0 8
+O ok 0
+T c779
+U clash
+U clash
+L false
+R -12 -4
+O stuck 1 2 4
+T c780
+U clash
+U ask
+L false
+R -9 2
+O stuck 0
+T c781
+U is 0,0,0,0,0,0 loose
+U clash
+L true
+R -2 13
+O stuck 0
+T c782
+U is 0,1,0,0,0,0 firm
+U clash
+L false
+R - 20
+O ok 1 0
+T c783
+U clash
+U clash
+L false
+R -12 7
+O stuck 1
+T c784
+U unknown
+U unknown
+L false max:-19/32
+R - -1
+O stuck 0
+T c785
+U clash
+U clash
+L false
+R 7 -
+O ok
+T c786
+U clash
+U clash
+L false min:44
+R 5 8
+O stuck 3
+T c787
+U unknown
+U clash
+L true
+R - 24
+O ok 0
+T c788
+U is 1,0,0,0,0,0 firm
+U clash
+L false
+R -2 -
+O ok 0
+T c789
+U clash
+U clash
+L false
+R - 5
+O stuck 2
+T c790
+U clash
+U unknown
+L false
+R 5 11
+O stuck 0
+T c791
+U is 0,0,0,0,0,0 loose
+U clash
+L false
+R - 13
+O ok 0 1 2
+T c792
+U is 1,0,0,0,0,0 firm
+U clash
+L false
+R - 19
+O stuck 0
+T c793
+U clash
+U unknown
+L false
+R 0 20
+O stuck 2 4
+T c794
+U clash
+U unknown
+L false max:-8
+R -3 6
+O stuck 0 1 2 3
+T c795
+U is 1,0,0,0,0,0 loose
+U clash
+L false
+R - 15
+O ok 0 1 2
+T c796
+U is 0,0,0,0,0,0 loose
+U unknown
+L false
+R -2 19
+O stuck 1 2
+T c797
+U is 0,0,0,0,0,0 firm
+U ask
+L false max:0
+R -7 0
+O stuck 0 1 2
+T c798
+U unknown
+U clash
+L true min:19/4
+R 5 16
+O ok 0 1 3 2
+T c799
+U clash
+U unknown
+L true
+R -7 1
+O ok 1 0
+T c800
+U unknown
+U clash
+L true
+R -12 -
+O ok
+T c801
+U clash
+U clash
+L true min:-1
+R -1 17
+O ok 0 1 2 3
+T c802
+U is 0,1,0,0,0,0 firm
+U clash
+L false
+R -5 8
+O stuck 0
+T c803
+U ask
+U clash
+L false
+R -7 0
+O stuck 0 3
+T c804
+U clash
+U clash
+L false
+R -4 3
+O ok 2 0 1
+T c805
+U is 1,0,0,0,0,0 firm
+U clash
+L false min:5/11
+R 7 -
+O ok 0 1
+T c806
+U unknown
+U ask
+L true
+R 1 18
+O stuck 1 2 3 4
+T c807
+U clash
+U clash
+L false
+R 1 -
+O stuck 1
+T c808
+U clash
+U clash
+L false min:7/6 min:-6
+R 0 1
+O ok
+T c809
+U clash
+U ask
+L true
+R 2 24
+O stuck 0 1
+T c810
+U is 1,0,0,0,0,0 firm
+U unknown
+L false max:-20
+R - -20
+O stuck 1
+T c811
+U unknown
+U unknown
+L false
+R 6 21
+O stuck 1
+T c812
+U ask
+U clash
+L true
+R 1 8
+O ok 0
+T c813
+U is -2,0,0,0,1,0 firm
+U clash
+L false max:5
+R -6 4
+O stuck 0 2
+T c814
+U is -2,0,0,0,1,0 firm
+U unknown
+L true
+R 7 -
+O ok
+T c815
+U unknown
+U unknown
+L true
+R -6 -4
+O stuck 0 1 2 4
+T c816
+U clash
+U clash
+L false
+R - -3
+O stuck 0 1 2 4
+T c817
+U is 2,0,0,0,0,0 firm
+U clash
+L false
+R -8 4
+O stuck 0
+T c818
+U unknown
+U clash
+L true
+R - 12
+O stuck 1 2 3 4
+T c819
+U unknown
+U clash
+L true
+R - 9
+O stuck 0 2 3
+T c820
+U clash
+U clash
+L true
+R 3 -
+O ok
+T c821
+U unknown
+U unknown
+L false
+R -3 9
+O ok
+T c822
+U clash
+U clash
+L false
+R 4 18
+O ok 0 1 2 3 4
+T c823
+U clash
+U unknown
+L true
+R -1 5
+O stuck 0 1 2 3
+T c824
+U clash
+U clash
+L false
+R -7 -2
+O ok 0 1 2
+T c825
+U clash
+U clash
+L false
+R - 2
+O stuck 0 1 2 3
+T c826
+U ask
+U clash
+L false
+R - 22
+O ok
+T c827
+U is 0,0,0,0,0,0 loose
+U clash
+L true
+R -5 -4
+O ok 1 3 0 4 2
+T c828
+U is 0,0,0,0,0,0 loose
+U unknown
+L false
+R -2 17
+O stuck 0 1 2
+T c829
+U unknown
+U unknown
+L false
+R - 2
+O stuck 0 1
+T c830
+U is 1,-1,0,1,0,0 firm
+U unknown
+L false
+R -8 7
+O ok
+T c831
+U unknown
+U unknown
+L false
+R -10 -8
+O stuck 0 1
+T c832
+U clash
+U clash
+L true min:1
+R -8 -4
+O ok 0 1 2 3
+T c833
+U unknown
+U clash
+L false
+R 3 11
+O ok 0 2 1 3 4
+T c834
+U clash
+U ask
+L true
+R -1 -
+O stuck 0
+T c835
+U ask
+U clash
+L true
+R -2 12
+O ok 0 1 2 4 3
+T c836
+U clash
+U clash
+L false
+R -8 -
+O ok 1 0 4 3 2
+T c837
+U is 0,1,0,0,0,0 firm
+U ask
+L false
+R 0 10
+O ok 0 1 2
+T c838
+U unknown
+U is 0,1,0,0,0,0 firm
+L false
+R 2 10
+O stuck 0 2 3
+T c839
+U unknown
+U unknown
+L false
+R - 16
+O ok
+T c840
+U clash
+U clash
+L false
+R -9 9
+O ok 0
+T c841
+U is 2,0,0,1,0,0 firm
+U clash
+L false
+R -12 -9
+O stuck 0
+T c842
+U unknown
+U clash
+L true
+R 4 23
+O stuck 0
+T c843
+U clash
+U clash
+L true
+R 7 29
+O ok
+T c844
+U unknown
+U unknown
+L false
+R - 5
+O ok 0
+T c845
+U is 0,0,0,1,0,0 loose
+U clash
+L true
+R 5 -
+O stuck 1
+T c846
+U clash
+U clash
+L false
+R - 18
+O stuck 0 3
+T c847
+U clash
+U clash
+L false
+R 5 -
+O stuck 0
+T c848
+U ask
+U clash
+L false
+R 6 -
+O ok 0 1 2
+T c849
+U is 0,0,0,0,1,0 firm
+U clash
+L false
+R 1 7
+O stuck 0 1 2 3
+T c850
+U is 1,0,0,0,0,0 firm
+U clash
+L false
+R -3 10
+O ok 0
+T c851
+U clash
+U ask
+L true
+R -10 -
+O ok
+T c852
+U clash
+U unknown
+L false
+R -3 6
+O stuck 0 1 2
+T c853
+U is 1,0,0,-1,0,0 firm
+U clash
+L false
+R - 2
+O ok 0 1 2
+T c854
+U clash
+U unknown
+L false
+R 4 17
+O ok
+T c855
+U is 0,0,0,1,0,0 loose
+U clash
+L false
+R -5 -
+O stuck 0 1 2 3
+T c856
+U is 1,0,0,0,0,0 firm
+U ask
+L true
+R - -10
+O stuck 1
+T c857
+U clash
+U unknown
+L true
+R 3 15
+O stuck 0 1 2 3
+T c858
+U is -2,0,0,0,1,0 firm
+U unknown
+L false
+R - 12
+O stuck 0 2
+T c859
+U is 0,0,0,0,0,0 firm
+U clash
+L true
+R 3 15
+O stuck 0 1
+T c860
+U ask
+U unknown
+L true max:14
+R -3 14
+O stuck 1 2
+T c861
+U is 1,0,0,0,0,0 firm
+U clash
+L true
+R 2 13
+O ok 0 1
+T c862
+U is 1,0,0,0,0,0 loose
+U unknown
+L true
+R - 1
+O stuck 0
+T c863
+U clash
+U is 1,0,0,0,0,0 firm
+L false max:3
+R - 3
+O stuck 0
+T c864
+U unknown
+U clash
+L false
+R -4 0
+O stuck 0 2
+T c865
+U unknown
+U is 1,0,0,0,0,0 firm
+L true
+R -12 4
+O ok
+T c866
+U is 0,1,0,0,0,0 firm
+U ask
+L false
+R -2 5
+O ok
+T c867
+U clash
+U ask
+L true
+R 0 16
+O ok
+T c868
+U is 0,0,0,1,0,0 firm
+U clash
+L false max:-2
+R - -2
+O ok 0 2 1
+T c869
+U clash
+U is 0,0,0,0,0,0 loose
+L false
+R -9 11
+O ok 0
+T c870
+U is 0,0,0,0,1,0 firm
+U clash
+L true min:-63
+R 3 4
+O stuck 0
+T c871
+U ask
+U unknown
+L true min:-1/2
+R 4 -
+O stuck 0 1 2 3
+T c872
+U is 0,0,0,1,0,0 loose
+U unknown
+L false
+R -1 -
+O ok 0
+T c873
+U clash
+U unknown
+L false max:-14
+R -10 -7
+O stuck 1 2 3 4
+T c874
+U clash
+U clash
+L false
+R -1 10
+O ok 0
+T c875
+U is 0,0,0,0,0,0 loose
+U unknown
+L true max:-2/3
+R 2 23
+O ok
+T c876
+U is 0,0,0,0,0,0 firm
+U unknown
+L true
+R -4 7
+O stuck 1
+T c877
+U unknown
+U ask
+L false min:-3
+R -3 12
+O stuck 2 3
+T c878
+U clash
+U clash
+L true
+R 0 7
+O stuck 0 1 2
+T c879
+U clash
+U unknown
+L false
+R - 6
+O ok
+T c880
+U is -1,0,0,0,1,0 loose
+U clash
+L false
+R 5 -
+O stuck 3
+T c881
+U ask
+U clash
+L false max:-10
+R -2 13
+O ok 0 1 2 3 4
+T c882
+U is 0,0,0,0,0,0 loose
+U is 1,0,0,0,0,0 firm
+L false
+R -8 -
+O ok 0 1 2
+T c883
+U is 1,0,0,0,0,0 firm
+U clash
+L true
+R - -7
+O stuck 0 1 2
+T c884
+U clash
+U clash
+L true
+R 6 -
+O ok
+T c885
+U is 0,0,0,0,0,0 firm
+U unknown
+L false max:1/16
+R -2 0
+O ok
+T c886
+U clash
+U ask
+L false
+R -4 17
+O stuck 1 2
+T c887
+U is 0,0,0,0,0,0 loose
+U clash
+L false
+R -11 6
+O stuck 2 3
+T c888
+U is 1,0,0,0,0,0 firm
+U clash
+L true
+R -1 22
+O ok 0 1 3 2 4
+T c889
+U unknown
+U unknown
+L false min:-5/3
+R -5/3 -
+O stuck 1 3
+T c890
+U is -1,0,0,0,0,0 firm
+U clash
+L false
+R 5 12
+O ok 0 1
+T c891
+U unknown
+U unknown
+L false
+R 2 14
+O stuck 0
+T c892
+U clash
+U clash
+L false
+R 0 -
+O ok 1 2 0
+T c893
+U unknown
+U unknown
+L false
+R -11 9
+O ok
+T c894
+U ask
+U is 2,0,0,0,0,0 firm
+L false
+R - 7
+O stuck 0
+T c895
+U is 0,0,0,0,0,0 firm
+U is 0,0,0,0,0,0 firm
+L false max:-6
+R 2 12
+O stuck 2
+T c896
+U is 0,0,0,0,0,0 loose
+U clash
+L false min:5
+R - 0
+O ok
+T c897
+U unknown
+U clash
+L false
+R - 2
+O ok 2 3 0 1
+T c898
+U unknown
+U unknown
+L false
+R - 6
+O stuck 0 1
+T c899
+U clash
+U ask
+L false min:-1
+R -1 20
+O ok
+T c900
+U unknown
+U unknown
+L false
+R 3 -
+O ok 0
+T c901
+U is 1,0,0,0,0,0 firm
+U is 2,0,0,0,0,0 firm
+L true max:2
+R 2 2
+O ok 0 1 2
+T c902
+U clash
+U clash
+L false
+R -11 -
+O stuck 2 3
+T c903
+U clash
+U clash
+L true
+R -1 -
+O stuck 0 1 2
+T c904
+U unknown
+U clash
+L true max:7
+R 0 7
+O stuck 1
+T c905
+U unknown
+U unknown
+L true
+R -2 10
+O stuck 0 1 2 3 4
+T c906
+U is 0,0,0,1,0,0 firm
+U is 0,0,0,1,0,0 firm
+L false
+R 4 16
+O stuck 0 2 3
+T c907
+U is 0,0,0,0,0,0 loose
+U is 2,0,0,0,0,0 firm
+L false
+R 0 6
+O ok
+T c908
+U is -1,0,0,0,1,0 firm
+U is 1,0,0,0,1,0 firm
+L true
+R - 7
+O ok
+T c909
+U unknown
+U unknown
+L false
+R -8 -2
+O ok
+T c910
+U clash
+U is 0,0,0,0,0,0 firm
+L false
+R -6 7
+O stuck 0
+T c911
+U clash
+U clash
+L false
+R -5 15
+O ok 0 1 2 3 4
+T c912
+U is 1,0,0,0,0,0 firm
+U clash
+L false
+R 7 -
+O ok
+T c913
+U is 0,0,0,1,0,0 firm
+U unknown
+L false
+R -7 0
+O ok 0 1 2
+T c914
+U unknown
+U unknown
+L false max:-8
+R 7 15
+O stuck 0 1 2
+T c915
+U clash
+U is 0,0,0,1,0,0 firm
+L true
+R -5 -4
+O ok
+T c916
+U clash
+U clash
+L false
+R 7 10
+O ok
+T c917
+U clash
+U clash
+L true
+R -7 -
+O ok
+T c918
+U unknown
+U unknown
+L true
+R - 16
+O stuck 0 1 2 3
+T c919
+U clash
+U is 0,0,0,0,0,0 firm
+L true
+R -8 13
+O ok
+T c920
+U is 0,0,0,0,0,0 loose
+U clash
+L false max:9/2
+R -6 4
+O stuck 0
+T c921
+U is 0,0,0,0,0,0 loose
+U is 0,0,0,0,0,0 loose
+L false
+R -10 6
+O stuck 0 1 2 3
+T c922
+U ask
+U clash
+L false
+R 4 -
+O ok
+T c923
+U is 0,0,0,0,1,0 firm
+U unknown
+L false
+R -7 -
+O stuck 0
+T c924
+U clash
+U ask
+L false
+R -10 -3
+O ok 2 0 1 3
+T c925
+U clash
+U clash
+L true max:16
+R - 5
+O stuck 0
+T c926
+U is 0,0,0,0,0,0 firm
+U ask
+L false max:-1/3 max:-9
+R 5 15
+O ok 0 1
+T c927
+U is 0,1,0,0,0,0 loose
+U is 0,0,0,1,0,0 firm
+L false
+R 5 -
+O ok 0 1 2 3
+T c928
+U clash
+U clash
+L false max:1/8
+R -3 0
+O stuck 0
+T c929
+U ask
+U is 1,0,0,0,0,0 firm
+L false
+R 1 14
+O stuck 0 2
+T c930
+U clash
+U clash
+L false
+R -12 -3
+O ok
+T c931
+U clash
+U ask
+L false
+R 3 8
+O ok
+T c932
+U clash
+U clash
+L false
+R - 20
+O stuck 4
+T c933
+U unknown
+U clash
+L false
+R 2 2
+O ok
+T c934
+U is 0,0,0,0,0,0 loose
+U is 1,0,0,0,0,0 firm
+L true
+R -4 -2
+O ok 0
+T c935
+U is 0,0,0,0,0,0 firm
+U clash
+L true min:7
+R 7 14
+O ok 0 2 3 1 4
+T c936
+U is 1,0,0,0,0,0 firm
+U unknown
+L false max:-8
+R - -8
+O stuck 0 1 2 3
+T c937
+U unknown
+U unknown
+L false
+R 6 -
+O ok 0 1
+T c938
+U is 0,0,0,0,0,0 loose
+U unknown
+L true
+R -8 7
+O stuck 1
+T c939
+U clash
+U clash
+L false
+R -9 -
+O ok 0 1
+T c940
+U clash
+U clash
+L true
+R 6 -
+O ok 0 1 4 2 3
+T c941
+U clash
+U clash
+L false min:19
+R -11 -5
+O ok 0 1 2
+T c942
+U clash
+U clash
+L false
+R -8 -2
+O stuck 0 1 3
+T c943
+U clash
+U is 1,0,0,0,0,0 firm
+L false min:4 min:-10/9
+R -9 -7
+O stuck 0 2
+T c944
+U unknown
+U clash
+L false
+R - 8
+O ok 0
+T c945
+U unknown
+U unknown
+L false
+R 7 29
+O stuck 0
+T c946
+U clash
+U unknown
+L false
+R - 17
+O ok
+T c947
+U clash
+U ask
+L true min:-13/2
+R 6 20
+O stuck 1 3 4
+T c948
+U is 0,0,0,0,0,0 loose
+U ask
+L false max:-6
+R -6 -6
+O ok 0 1
+T c949
+U is 0,0,0,1,0,0 firm
+U clash
+L false
+R 4 10
+O stuck 2
+T c950
+U clash
+U ask
+L true
+R 0 12
+O stuck 1
+T c951
+U unknown
+U clash
+L false
+R - 17
+O ok 0 1 2 3 4
+T c952
+U unknown
+U unknown
+L false
+R -2 11
+O stuck 1
+T c953
+U clash
+U clash
+L true
+R -12 -9
+O ok 0
+T c954
+U clash
+U is 0,0,0,1,0,0 firm
+L false
+R 6 -
+O ok 0 2 1 3
+T c955
+U is 1,0,0,0,0,0 firm
+U clash
+L false
+R - 19
+O ok 0 2 3 1
+T c956
+U clash
+U clash
+L true
+R -8 7
+O stuck 3
+T c957
+U is 1,0,0,0,0,0 firm
+U ask
+L false
+R 5 -
+O ok 0
+T c958
+U clash
+U ask
+L false
+R -8 2
+O ok 1 0 2
+T c959
+U ask
+U is 0,0,0,0,0,0 firm
+L true
+R -9 7
+O stuck 0
+T c960
+U is 1,0,0,0,0,0 firm
+U clash
+L false
+R -6 15
+O ok 0 1
+T c961
+U is 1,0,0,0,0,0 loose
+U clash
+L false max:2/11
+R -5 -3
+O ok 0 1 2 3 4
+T c962
+U clash
+U ask
+L false
+R -7 16
+O stuck 0
+T c963
+U is -2,0,0,0,1,0 firm
+U clash
+L true
+R 5 17
+O stuck 1 2 4
+T c964
+U is 2,0,0,1,0,0 loose
+U ask
+L false
+R 5 -
+O stuck 2
+T c965
+U is 3,0,0,0,0,0 loose
+U unknown
+L false
+R -6 8
+O ok 0
+T c966
+U clash
+U clash
+L true
+R -6 11
+O ok 0 1 2
+T c967
+U clash
+U ask
+L false
+R -7 3
+O ok
+T c968
+U is 1,0,0,0,0,0 firm
+U ask
+L false max:-4
+R 6 7
+O ok
+T c969
+U unknown
+U clash
+L true
+R -8 -
+O ok 0 1 3 2
+T c970
+U is 0,0,0,1,0,0 firm
+U unknown
+L false
+R 6 20
+O ok
+T c971
+U is 0,0,0,0,0,0 loose
+U is 0,0,0,0,0,0 firm
+L false
+R - 9
+O ok
+T c972
+U is 0,0,0,0,0,0 loose
+U is 0,0,0,2,0,0 loose
+L true
+R 1 18
+O stuck 0 1
+T c973
+U is 1,0,0,1,0,0 loose
+U clash
+L true
+R -4 18
+O ok 0
+T c974
+U is -1,1,0,0,1,0 firm
+U clash
+L false
+R 2 7
+O stuck 0 1 2 3 4
+T c975
+U is 0,0,0,0,0,0 loose
+U unknown
+L false min:24
+R -6 -4
+O ok
+T c976
+U is 1,0,0,0,0,0 firm
+U is 0,1,0,0,0,0 loose
+L true
+R - 9
+O stuck 0 1 2
+T c977
+U clash
+U clash
+L true max:23
+R 5 23
+O ok
+T c978
+U ask
+U unknown
+L false
+R 6 25
+O stuck 0 2 4
+T c979
+U is -1,1,0,0,0,0 firm
+U clash
+L false
+R - 6
+O ok 1 0 2
+T c980
+U unknown
+U clash
+L false
+R 0 14
+O stuck 0
+T c981
+U is -2,0,0,0,1,0 firm
+U unknown
+L false
+R -5 2
+O stuck 0
+T c982
+U clash
+U is 0,1,0,0,0,0 loose
+L false
+R -7 5
+O ok 1 0
+T c983
+U unknown
+U clash
+L false
+R 1 -
+O ok
+T c984
+U clash
+U clash
+L true
+R -2 0
+O stuck 0
+T c985
+U ask
+U is 1,0,0,0,0,0 firm
+L true
+R 3 14
+O stuck 0 1
+T c986
+U is 0,0,0,1,0,0 loose
+U clash
+L false
+R -5 16
+O stuck 0 2
+T c987
+U is 0,0,0,0,0,0 firm
+U is 1,0,0,0,0,0 firm
+L false max:2
+R -9 -1
+O ok
+T c988
+U clash
+U clash
+L false
+R 4 7
+O ok 1 0
+T c989
+U clash
+U clash
+L false
+R -3 -
+O ok
+T c990
+U is 1,0,0,0,0,0 firm
+U clash
+L false min:2
+R 2 7
+O ok 0 1 2
+T c991
+U clash
+U clash
+L true
+R 0 8
+O ok 0 1
+T c992
+U unknown
+U unknown
+L false
+R -6 10
+O ok
+T c993
+U clash
+U is 1,0,0,0,0,0 firm
+L false
+R -11 -8
+O ok 1 3 2 0 4
+T c994
+U unknown
+U clash
+L false
+R 6 27
+O ok 1 0
+T c995
+U is 0,0,0,1,0,0 loose
+U is 1,0,0,0,0,0 firm
+L false
+R 0 -
+O stuck 0
+T c996
+U is 0,1,0,0,0,0 firm
+U clash
+L false
+R -6 -
+O ok 1 0
+T c997
+U unknown
+U ask
+L false min:4
+R 4 22
+O ok
+T c998
+U is 0,0,0,0,0,0 loose
+U clash
+L false
+R 7 23
+O stuck 0 3
+T c999
+U unknown
+U unknown
+L false min:672
+R 672 -
+O stuck 0 1
+T c1000
+U is -1,0,0,0,0,0 firm
+U ask
+L false
+R -7 11
+O stuck 2
+T c1001
+U is 1,1,0,0,0,0 loose
+U clash
+L true
+R 7 27
+O ok 0 1 2
+T c1002
+U clash
+U clash
+L false
+R 2 14
+O stuck 0
+T c1003
+U is 2,0,0,1,0,0 loose
+U clash
+L false
+R 2 10
+O stuck 0 1 2 3
+T c1004
+U unknown
+U is 1,0,0,0,0,0 firm
+L true
+R 3 22
+O stuck 0
+T c1005
+U ask
+U ask
+L true
+R - 6
+O ok 0 1
+T c1006
+U unknown
+U unknown
+L false
+R -11 3
+O ok
+T c1007
+U clash
+U unknown
+L true
+R 3 9
+O stuck 0 1 3
+T c1008
+U clash
+U clash
+L true
+R 4 22
+O ok 0
+T c1009
+U clash
+U clash
+L false
+R -12 1
+O stuck 0 1 2 3
+T c1010
+U unknown
+U unknown
+L true
+R 5 16
+O stuck 0 1 2 3 4
+T c1011
+U unknown
+U unknown
+L false min:8
+R 1 1
+O stuck 1
+T c1012
+U unknown
+U unknown
+L true
+R - 5
+O stuck 0
+T c1013
+U clash
+U clash
+L true
+R -7 7
+O stuck 0
+T c1014
+U clash
+U is 1,0,0,0,0,0 firm
+L false max:-118
+R - -118
+O stuck 1 2 3
+T c1015
+U is 0,0,0,0,0,0 loose
+U clash
+L true
+R -6 -2
+O ok 1 2 0 3 4
+T c1016
+U clash
+U clash
+L false min:1
+R 3 12
+O stuck 0 1 2 3
+T c1017
+U clash
+U ask
+L false
+R -12 -7
+O stuck 0 1
+T c1018
+U clash
+U clash
+L false
+R -8 7
+O stuck 0
+T c1019
+U clash
+U ask
+L true
+R -2 2
+O ok 0 1 3 2 4
+T c1020
+U clash
+U unknown
+L false min:1/48 min:-3
+R 6 -
+O stuck 2 3
+T c1021
+U unknown
+U unknown
+L false
+R -3 17
+O ok
+T c1022
+U clash
+U ask
+L true
+R 7 -
+O stuck 0 1 2
+T c1023
+U is 1,0,0,0,0,0 firm
+U clash
+L false
+R 3 4
+O ok 1 0 2 3 4
+T c1024
+U ask
+U clash
+L true min:-19/12
+R -11 -9
+O ok 1 2 3 4 0
+T c1025
+U is 0,0,0,0,0,0 loose
+U clash
+L true
+R - 4
+O ok 0
+T c1026
+U is 0,0,0,0,0,0 loose
+U ask
+L true max:11
+R 7 11
+O stuck 0 1
+T c1027
+U unknown
+U ask
+L false
+R -10 11
+O stuck 1 2 3
+T c1028
+U is 0,0,0,-1,0,0 loose
+U clash
+L false
+R 2 9
+O stuck 2
+T c1029
+U clash
+U unknown
+L false
+R -10 -7
+O ok 0
+T c1030
+U clash
+U is 0,0,0,1,0,0 firm
+L true min:-14/3
+R 7 25
+O ok
+T c1031
+U is 0,0,0,1,0,0 firm
+U clash
+L false min:-1
+R -1 -1
+O ok
+T c1032
+U is 1,0,0,0,0,0 firm
+U clash
+L false
+R -8 -
+O ok 1 2 3 0
+T c1033
+U clash
+U clash
+L false
+R 6 10
+O ok
+T c1034
+U clash
+U ask
+L false
+R -6 -
+O ok 1 0
+T c1035
+U is 0,0,0,0,0,0 loose
+U unknown
+L true min:11/4
+R 11/4 7
+O ok 0 1 2
+T c1036
+U is 0,1,0,0,0,0 firm
+U is 1,0,0,0,0,0 firm
+L false
+R -1 2
+O ok
+T c1037
+U is 0,2,0,0,0,0 loose
+U clash
+L false min:49
+R -7 -6
+O stuck 0 2
+T c1038
+U is 1,0,0,0,0,0 firm
+U clash
+L false min:28 max:-15/4
+R 7 14
+O stuck 0
+T c1039
+U clash
+U clash
+L false
+R - 9
+O stuck 0 1 2
+T c1040
+U is 2,0,0,0,0,0 loose
+U clash
+L false max:-8
+R -8 -8
+O stuck 0 1 2 3 4
+T c1041
+U unknown
+U clash
+L true
+R 0 9
+O stuck 0 1
+T c1042
+U clash
+U ask
+L false
+R -1 5
+O ok 0
+T c1043
+U ask
+U ask
+L false max:-3
+R -9 -3
+O stuck 1
+T c1044
+U ask
+U clash
+L false
+R -2 20
+O stuck 0 1 2 3
+T c1045
+U ask
+U clash
+L false
+R -9 9
+O stuck 0 3 4
+T c1046
+U unknown
+U clash
+L false min:0
+R 0 13
+O ok 1 2 0 3 4
+T c1047
+U unknown
+U unknown
+L true
+R -1 9
+O ok 0 1 2 3
+T c1048
+U ask
+U clash
+L false max:-1 min:-9
+R 2 -
+O ok 0 1
+T c1049
+U is 1,0,0,0,0,0 firm
+U clash
+L false
+R - -5
+O ok
+T c1050
+U clash
+U clash
+L true
+R 7 15
+O ok
+T c1051
+U is 1,0,0,0,0,0 loose
+U unknown
+L false
+R 3 22
+O ok
+T c1052
+U clash
+U clash
+L false max:6
+R 2 6
+O ok 0 1 2 3
+T c1053
+U clash
+U ask
+L true min:-9/4
+R 4 -
+O ok 0 1 2
+T c1054
+U ask
+U clash
+L true
+R - 2
+O stuck 0
+T c1055
+U unknown
+U unknown
+L true
+R -3 -
+O stuck 0
+T c1056
+U clash
+U clash
+L true
+R - 10
+O ok
+T c1057
+U unknown
+U clash
+L true
+R -6 -2
+O ok 0 2 1 3
+T c1058
+U unknown
+U clash
+L true
+R 4 -
+O stuck 0
+T c1059
+U unknown
+U clash
+L true max:2
+R -12 2
+O stuck 1 2 3
+T c1060
+U is 1,0,0,0,0,0 firm
+U ask
+L false
+R -2 -
+O ok
+T c1061
+U unknown
+U unknown
+L false
+R -7 -
+O stuck 2
+T c1062
+U is 0,0,0,0,0,0 loose
+U ask
+L true
+R -4 16
+O ok 1 2 3 4 0
+T c1063
+U is 0,0,0,0,0,0 firm
+U clash
+L true
+R -12 -2
+O ok 1 2 3 0
+T c1064
+U clash
+U clash
+L true
+R -10 5
+O stuck 1
+T c1065
+U clash
+U clash
+L false min:2
+R 2 16
+O stuck 0
+T c1066
+U clash
+U unknown
+L true
+R 3 7
+O stuck 2
+T c1067
+U clash
+U clash
+L false
+R - 1
+O ok 0 1 2
+T c1068
+U is 0,0,0,0,0,0 loose
+U unknown
+L true
+R - 10
+O stuck 2
+T c1069
+U is 0,0,0,1,0,0 firm
+U unknown
+L false
+R -2 -
+O stuck 0 1 2 3
+T c1070
+U clash
+U clash
+L false
+R -6 6
+O stuck 0
+T c1071
+U is -1,0,0,0,0,0 loose
+U clash
+L false
+R 1 13
+O stuck 0 1
+T c1072
+U clash
+U ask
+L false max:-3
+R -5 -5
+O ok 0
+T c1073
+U unknown
+U is 0,1,0,0,0,0 firm
+L true
+R -6 -6
+O ok
+T c1074
+U clash
+U clash
+L false
+R -8 -6
+O stuck 4
+T c1075
+U is 0,0,0,1,0,0 loose
+U clash
+L true
+R -5 17
+O stuck 0 1
+T c1076
+U clash
+U ask
+L false
+R 5 9
+O ok 1 3 0 2
+T c1077
+U is 0,0,0,1,0,0 firm
+U clash
+L true
+R 1 15
+O ok
+T c1078
+U clash
+U is 1,0,0,0,0,0 firm
+L true
+R 1 -
+O stuck 1 2
+T c1079
+U clash
+U ask
+L true
+R - 14
+O ok 0 1 2
+T c1080
+U unknown
+U clash
+L true
+R 3 12
+O ok
+T c1081
+U is 2,0,0,0,0,0 loose
+U clash
+L false
+R 7 7
+O ok
+T c1082
+U clash
+U unknown
+L false max:-1/2
+R - -1/2
+O ok
+T c1083
+U unknown
+U clash
+L true
+R - 0
+O ok 0 1 2
+T c1084
+U is 1,0,0,0,0,0 firm
+U clash
+L false max:3
+R -11 -5
+O ok 0
+T c1085
+U clash
+U is 0,0,0,1,0,0 firm
+L true
+R -10 -5
+O ok 0 1 2 3
+T c1086
+U unknown
+U clash
+L false min:0
+R 0 1
+O stuck 0
+T c1087
+U clash
+U clash
+L false
+R -5 9
+O ok 0 1
+T c1088
+U clash
+U ask
+L false
+R - 13
+O ok
+T c1089
+U clash
+U unknown
+L false
+R 7 -
+O ok 0 2 3 1
+T c1090
+U clash
+U clash
+L false
+R -4 12
+O stuck 0
+T c1091
+U unknown
+U unknown
+L false min:5
+R 1 1
+O stuck 1
+T c1092
+U clash
+U clash
+L false max:-3/2
+R - -10
+O ok 0 2 1
+T c1093
+U clash
+U is 0,1,0,0,0,0 firm
+L true min:-5/64
+R 0 -
+O stuck 0 1 2
+T c1094
+U unknown
+U ask
+L true min:-5/6
+R -3/4 14
+O ok 0 2 3 1
+T c1095
+U is 0,0,0,1,0,0 loose
+U clash
+L true
+R 4 9
+O stuck 0 1
+T c1096
+U is 0,0,0,0,0,0 firm
+U is 2,0,0,0,0,0 firm
+L true
+R -12 -9
+O stuck 0 1
+T c1097
+U clash
+U clash
+L true
+R 2 7
+O stuck 1
+T c1098
+U ask
+U clash
+L false max:3
+R - 3
+O ok
+T c1099
+U ask
+U clash
+L false
+R 3 17
+O stuck 0 4
+T c1100
+U ask
+U clash
+L true
+R -6 16
+O ok
+T c1101
+U is -2,0,0,1,1,0 firm
+U is 0,1,0,1,0,0 firm
+L false
+R - 26
+O ok 0 1 2 3 4
+T c1102
+U clash
+U clash
+L false
+R 7 20
+O ok 0 2 3 1
+T c1103
+U unknown
+U ask
+L true
+R -2 14
+O ok 0 1
+T c1104
+U is 0,0,0,0,0,0 loose
+U clash
+L true
+R 4 22
+O ok
+T c1105
+U clash
+U clash
+L false
+R - 19
+O ok 1 0
+T c1106
+U clash
+U clash
+L false
+R - 10
+O stuck 0 1 2
+T c1107
+U clash
+U clash
+L false max:5
+R - 5
+O stuck 0
+T c1108
+U ask
+U clash
+L false
+R 0 7
+O ok
+T c1109
+U clash
+U clash
+L false
+R 5 -
+O stuck 0 1 2
+T c1110
+U is 0,0,0,1,0,0 firm
+U clash
+L true
+R -3 2
+O stuck 1
+T c1111
+U unknown
+U is 2,0,0,0,0,0 firm
+L false max:-3/8 max:-7
+R -7 -7
+O ok 0
+T c1112
+U clash
+U clash
+L true
+R 0 12
+O stuck 0 1 2 3 4
+T c1113
+U clash
+U unknown
+L true
+R -2 -
+O ok
+T c1114
+U is 0,1,0,0,0,0 firm
+U unknown
+L false
+R - 20
+O ok
+T c1115
+U unknown
+U clash
+L false min:-24
+R -7 -
+O stuck 2
+T c1116
+U is 0,0,0,1,0,0 firm
+U clash
+L true
+R -11 7
+O stuck 1 2 3
+T c1117
+U ask
+U clash
+L false max:-17
+R 1 12
+O ok
+T c1118
+U is 0,1,0,0,0,0 firm
+U unknown
+L false
+R 0 0
+O stuck 1
+T c1119
+U clash
+U unknown
+L false max:-21 min:-17
+R -10 13
+O ok 0 1 2
+T c1120
+U is 0,0,0,1,0,0 firm
+U ask
+L false
+R -2 11
+O ok
+T c1121
+U is 0,0,0,0,0,0 firm
+U clash
+L false
+R -4 15
+O stuck 0 1 2 3
+T c1122
+U is 0,0,0,1,0,0 loose
+U clash
+L true
+R 4 11
+O ok
+T c1123
+U unknown
+U is 1,0,0,0,0,0 loose
+L false
+R -3 1
+O stuck 2 3
+T c1124
+U is 1,0,0,0,0,0 firm
+U unknown
+L false
+R -10 -7
+O stuck 0
+T c1125
+U unknown
+U clash
+L false
+R 1 4
+O ok
+T c1126
+U clash
+U clash
+L false
+R -4 -4
+O ok 0
+T c1127
+U clash
+U clash
+L false
+R -6 -
+O ok
+T c1128
+U is -2,0,0,0,1,0 firm
+U clash
+L false
+R -11 -
+O stuck 1 2
+T c1129
+U is 0,0,0,0,0,0 firm
+U clash
+L true
+R -4 0
+O ok 0 1
+T c1130
+U clash
+U clash
+L false
+R -2 -
+O stuck 0 1
+T c1131
+U ask
+U clash
+L true
+R -10 13
+O stuck 0 3
+T c1132
+U is 0,0,0,1,0,0 firm
+U clash
+L true
+R -6 4
+O ok 0 1
+T c1133
+U is 0,0,0,0,0,0 firm
+U ask
+L false
+R -11 5
+O ok 0
+T c1134
+U unknown
+U clash
+L false
+R 1 24
+O ok 0
+T c1135
+U is 1,0,0,0,0,0 firm
+U clash
+L false
+R -12 -3
+O ok
+T c1136
+U is 0,0,0,0,0,0 loose
+U clash
+L false max:-47/16
+R 7 22
+O stuck 1 2
+T c1137
+U unknown
+U ask
+L true
+R -10 0
+O ok 0 1
+T c1138
+U is 0,1,0,0,0,0 firm
+U clash
+L false
+R - 29
+O stuck 1
+T c1139
+U is 1,0,0,0,0,0 loose
+U clash
+L true
+R -11 -
+O ok
+T c1140
+U clash
+U unknown
+L true min:-170
+R -170 15
+O ok
+T c1141
+U clash
+U clash
+L true
+R 6 -
+O ok
+T c1142
+U unknown
+U clash
+L false max:-1
+R -6 -1
+O stuck 0 1 2
+T c1143
+U clash
+U clash
+L false min:12 min:-3
+R -7 -5
+O ok 0
+T c1144
+U is 0,0,0,0,0,0 loose
+U clash
+L false
+R 0 -
+O ok
+T c1145
+U clash
+U clash
+L false
+R -10 -
+O stuck 3
+T c1146
+U clash
+U clash
+L true
+R - 1
+O ok 1 0
+T c1147
+U unknown
+U clash
+L false min:5/4
+R 2 17
+O stuck 1 2
+T c1148
+U unknown
+U unknown
+L false
+R -2 -
+O stuck 1
+T c1149
+U unknown
+U clash
+L false
+R 2 25
+O ok 0
+T c1150
+U is -2,0,0,0,1,0 firm
+U unknown
+L true
+R -8 -5
+O stuck 1
+T c1151
+U is 0,0,0,0,0,0 loose
+U clash
+L true
+R - 16
+O stuck 0
+T c1152
+U ask
+U ask
+L false
+R 1 1
+O stuck 0 1 2 3 4
+T c1153
+U clash
+U unknown
+L false
+R -1 18
+O ok 0 1
+T c1154
+U clash
+U clash
+L false min:79/4 max:4
+R - 11
+O ok 0
+T c1155
+U is 1,0,0,1,0,0 firm
+U clash
+L true
+R -4 -
+O stuck 0
+T c1156
+U is 0,0,0,0,0,0 loose
+U unknown
+L true
+R - 26
+O stuck 1
+T c1157
+U is 0,0,0,0,0,0 loose
+U clash
+L false
+R -3 11
+O stuck 3
+T c1158
+U clash
+U is 0,0,0,0,1,0 loose
+L true
+R - 2
+O stuck 0 1 2
+T c1159
+U is 2,0,0,0,0,0 firm
+U clash
+L false max:8 min:-5/3
+R -3/2 8
+O ok 0 1
+T c1160
+U is 0,0,0,1,0,0 firm
+U unknown
+L true
+R -1 17
+O stuck 0 1
+T c1161
+U ask
+U clash
+L false min:29/27
+R 3/2 13
+O ok 1 0
+T c1162
+U is 0,0,0,0,0,0 loose
+U clash
+L false
+R 6 28
+O stuck 2 3
+T c1163
+U unknown
+U unknown
+L false
+R - 0
+O stuck 1 2
+T c1164
+U clash
+U clash
+L false max:0
+R -2 0
+O ok
+T c1165
+U unknown
+U unknown
+L false
+R -7 2
+O stuck 0
+T c1166
+U is 0,0,0,1,0,0 loose
+U clash
+L false min:4
+R 4 -
+O ok 0
+T c1167
+U clash
+U ask
+L true
+R 2 21
+O ok 2 1 0
+T c1168
+U unknown
+U clash
+L false
+R - -2
+O ok 1 2 0
+T c1169
+U is 0,0,0,0,0,0 firm
+U is 1,0,0,0,0,0 firm
+L false
+R -7 4
+O ok 0 1
+T c1170
+U is 0,1,0,0,0,0 firm
+U clash
+L true
+R 3 24
+O ok 0
+T c1171
+U unknown
+U ask
+L false
+R - 0
+O stuck 0 3
+T c1172
+U is 0,0,0,0,0,0 loose
+U unknown
+L false max:54/13
+R - 4
+O stuck 0
+T c1173
+U is 1,0,0,1,0,0 loose
+U clash
+L true
+R -4 -
+O ok 0 1 2 3 4
+T c1174
+U is 0,0,0,1,0,0 firm
+U clash
+L true
+R -2 16
+O stuck 0 1 2 3
+T c1175
+U is 0,1,0,0,0,0 firm
+U unknown
+L false min:-2
+R -2 8
+O stuck 0
+T c1176
+U is 0,0,0,0,0,0 firm
+U clash
+L true
+R -3 -
+O ok 0
+T c1177
+U clash
+U clash
+L false
+R -2 -
+O ok 1 2 4 0 3
+T c1178
+U is 2,0,0,0,0,0 firm
+U unknown
+L true
+R -10 -9
+O stuck 1 3
+T c1179
+U clash
+U clash
+L true
+R - 1
+O ok 0 1
+T c1180
+U is 0,0,0,0,0,0 loose
+U clash
+L false
+R - 15
+O ok 0 1
+T c1181
+U clash
+U clash
+L true
+R -5 -
+O stuck 3
+T c1182
+U is -2,0,0,0,1,0 firm
+U clash
+L false
+R - 17
+O stuck 1
+T c1183
+U unknown
+U unknown
+L false
+R - 27
+O stuck 1
+T c1184
+U clash
+U clash
+L false
+R - 23
+O stuck 2
+T c1185
+U clash
+U ask
+L false
+R -2 11
+O stuck 0 1 3
+T c1186
+U clash
+U unknown
+L false
+R -8 -
+O ok 0 1
+T c1187
+U clash
+U clash
+L true
+R 5 -
+O stuck 0 1 3
+T c1188
+U clash
+U unknown
+L false
+R - 4
+O stuck 2
+T c1189
+U unknown
+U clash
+L false
+R 7 27
+O stuck 0 1
+T c1190
+U is 0,0,0,0,0,0 loose
+U clash
+L true min:-1/2
+R 2 20
+O stuck 0 2
+T c1191
+U clash
+U clash
+L true
+R - -1
+O ok 0 1
+T c1192
+U is 0,0,0,0,0,0 loose
+U clash
+L false
+R - 12
+O ok 0 3 2 1
+T c1193
+U is 1,0,0,0,0,0 loose
+U unknown
+L false max:0
+R - 0
+O ok
+T c1194
+U unknown
+U unknown
+L false
+R - 22
+O ok 0
+T c1195
+U is 0,0,0,0,0,0 firm
+U clash
+L false
+R -1 14
+O ok 0
+T c1196
+U is 1,0,0,0,0,0 firm
+U clash
+L true min:1/8 min:3
+R 3 14
+O ok 0 1 2
+T c1197
+U is 0,0,0,0,0,0 loose
+U is 0,0,0,0,0,0 loose
+L false
+R - 1
+O ok 0
+T c1198
+U is -2,0,0,1,1,0 firm
+U ask
+L true
+R -4 19
+O ok 0
+T c1199
+U is 1,0,0,0,1,0 firm
+U clash
+L false
+R -1 14
+O ok 0 1 2
+T c1200
+U is 0,0,0,0,0,0 loose
+U unknown
+L false
+R -4 16
+O stuck 0 1 2 3 4
+T c1201
+U is 0,0,0,0,0,0 loose
+U clash
+L false
+R -7 2
+O ok 0 2 4 1 3
+T c1202
+U clash
+U unknown
+L false
+R -6 17
+O stuck 0
+T c1203
+U is 0,0,0,1,0,0 firm
+U clash
+L false max:4
+R -12 3
+O ok 1 2 0
+T c1204
+U is 0,0,0,0,1,0 loose
+U clash
+L false max:4
+R - 1
+O stuck 1 2 3 4
+T c1205
+U clash
+U clash
+L false
+R -3 6
+O ok 0 1 2 3 4
+T c1206
+U clash
+U clash
+L true
+R -5 0
+O ok 1 2 0 3
+T c1207
+U clash
+U clash
+L false
+R -12 -11
+O ok 2 0 3 4 1
+T c1208
+U unknown
+U clash
+L true
+R 4 7
+O ok 1 0
+T c1209
+U unknown
+U clash
+L false
+R -5 14
+O stuck 2
+T c1210
+U clash
+U clash
+L false
+R 5 8
+O ok
+T c1211
+U unknown
+U unknown
+L false min:8
+R 4 4
+O ok 0
+T c1212
+U is 0,0,0,0,0,0 firm
+U ask
+L true min:4/3
+R 2 -
+O stuck 0 1
+T c1213
+U clash
+U unknown
+L false
+R -8 -4
+O ok 0 1
+T c1214
+U is 0,1,0,0,0,0 firm
+U unknown
+L true
+R 7 8
+O stuck 0 1 2 3
+T c1215
+U clash
+U clash
+L true
+R -7 1
+O ok 0
+T c1216
+U unknown
+U clash
+L false
+R -2 12
+O stuck 1 4
+T c1217
+U is 0,0,0,0,0,0 loose
+U clash
+L false
+R -1 20
+O ok
+T c1218
+U is 1,0,0,0,0,0 firm
+U clash
+L false
+R -11 -7
+O stuck 0
+T c1219
+U ask
+U is 0,0,0,1,0,0 firm
+L true
+R 2 14
+O ok 0 1 2
+T c1220
+U clash
+U clash
+L true
+R - 3
+O ok 1 0 2
+T c1221
+U is -2,1,0,1,1,0 firm
+U clash
+L true
+R -9 12
+O ok 0
+T c1222
+U is 0,0,0,1,0,0 loose
+U clash
+L true
+R -11 -8
+O stuck 0 1 2 3
+T c1223
+U is 1,0,0,0,0,0 firm
+U unknown
+L false
+R -4 4
+O ok 0
+T c1224
+U is 0,0,0,0,0,0 loose
+U clash
+L false
+R 5 10
+O stuck 0 1 4
+T c1225
+U is -1,0,0,1,0,0 firm
+U clash
+L true
+R -12 -
+O stuck 1
+T c1226
+U is 1,0,0,0,0,0 firm
+U clash
+L false
+R - 23
+O ok 0 1 2
+T c1227
+U is 0,0,0,2,0,0 firm
+U ask
+L true
+R -6 -
+O ok 0 1 2 3 4
+T c1228
+U clash
+U clash
+L true
+R 1 11
+O stuck 1 3
+T c1229
+U clash
+U clash
+L false
+R - -5
+O ok 2 0 1 3 4
+T c1230
+U clash
+U clash
+L false
+R -10 1
+O ok 2 0 1
+T c1231
+U is 1,0,0,0,0,0 firm
+U clash
+L false max:17/2
+R -2 17/2
+O stuck 0
+T c1232
+U clash
+U is 0,0,0,1,0,0 firm
+L false
+R -5 0
+O ok
+T c1233
+U unknown
+U clash
+L false
+R - 24
+O ok
+T c1234
+U ask
+U clash
+L false min:4
+R 4 -
+O stuck 0 1
+T c1235
+U ask
+U is 1,0,0,0,0,0 firm
+L true
+R -1 10
+O stuck 1
+T c1236
+U unknown
+U clash
+L false
+R - 17
+O ok 0
+T c1237
+U unknown
+U unknown
+L false min:30
+R 30 -
+O ok 0 1 3 2
+T c1238
+U clash
+U is 2,0,0,0,0,0 firm
+L false
+R - 22
+O stuck 0
+T c1239
+U clash
+U clash
+L false max:-101/4
+R -8 13
+O stuck 0
+T c1240
+U is 0,0,0,0,0,0 loose
+U clash
+L false max:0
+R -10 0
+O ok 0
+T c1241
+U clash
+U clash
+L true
+R - 18
+O ok 0
+T c1242
+U is 0,0,0,1,0,0 firm
+U ask
+L false
+R -6 -2
+O ok
+T c1243
+U is 1,0,0,0,0,0 firm
+U clash
+L false
+R -1 11
+O ok 0
+T c1244
+U unknown
+U unknown
+L false
+R - 16
+O stuck 0
+T c1245
+U is 0,0,0,0,0,0 loose
+U clash
+L true
+R -11 -4
+O stuck 2
+T c1246
+U is 0,0,0,1,0,0 firm
+U is 1,0,0,0,0,0 firm
+L true
+R -10 -
+O stuck 0
+T c1247
+U is 3,1,0,0,0,0 firm
+U clash
+L false
+R 1 23
+O stuck 2
+T c1248
+U ask
+U clash
+L true
+R -7 15
+O ok 0
+T c1249
+U clash
+U clash
+L false
+R 7 18
+O stuck 2 4
+T c1250
+U is 1,0,0,0,0,0 firm
+U clash
+L false
+R -1 -
+O ok
+T c1251
+U clash
+U ask
+L false min:8
+R -9 6
+O stuck 0 2
+T c1252
+U ask
+U is 1,0,0,0,0,0 firm
+L true
+R -11 0
+O stuck 2
+T c1253
+U clash
+U ask
+L true
+R -9 14
+O stuck 0 1 2
+T c1254
+U clash
+U clash
+L true
+R - 19
+O ok 1 2 0
+T c1255
+U is 2,0,0,0,0,0 firm
+U unknown
+L false min:1/3
+R -1 -1
+O stuck 1
+T c1256
+U unknown
+U clash
+L false
+R -10 -8
+O stuck 0 1 2
+T c1257
+U clash
+U clash
+L true
+R - 18
+O stuck 3
+T c1258
+U clash
+U clash
+L false min:6
+R 6 23
+O ok
+T c1259
+U unknown
+U unknown
+L true max:13
+R 6 13
+O stuck 0 1 2
+T c1260
+U clash
+U clash
+L false
+R 0 12
+O ok 1 2 3 4 0
+T c1261
+U ask
+U clash
+L false
+R 6 -
+O ok
+T c1262
+U clash
+U clash
+L false
+R -12 0
+O ok
+T c1263
+U is 1,0,0,0,0,0 loose
+U clash
+L false
+R -9 0
+O stuck 1
+T c1264
+U is -2,0,0,0,1,0 firm
+U unknown
+L false
+R 4 14
+O stuck 0 2 4
+T c1265
+U clash
+U is 0,0,0,0,0,0 firm
+L true min:-9
+R -9 11
+O ok 1 3 0 2
+T c1266
+U is 1,0,0,0,0,0 loose
+U clash
+L true max:10
+R -2 2
+O ok
+T c1267
+U is -2,-1,0,-1,1,0 firm
+U clash
+L true
+R 7 18
+O ok 0 1
+T c1268
+U is 0,1,0,0,0,0 firm
+U clash
+L false max:17/2
+R 7 17/2
+O ok 0
+T c1269
+U clash
+U clash
+L false
+R - 15
+O ok 1 0 2
+T c1270
+U is 1,0,0,0,0,0 loose
+U unknown
+L false
+R - 11
+O stuck 0 1 2 3
+T c1271
+U unknown
+U clash
+L false
+R 4 8
+O stuck 0 1 2 3
+T c1272
+U clash
+U ask
+L false max:-20/3
+R 1 -
+O stuck 3 4
+T c1273
+U is 0,0,0,0,0,0 loose
+U clash
+L true
+R 3 -
+O stuck 0 1
+T c1274
+U clash
+U clash
+L true
+R -9 12
+O ok
+T c1275
+U clash
+U clash
+L false
+R -5 7
+O stuck 0 1 2 3
+T c1276
+U is 1,0,0,0,0,0 firm
+U clash
+L true
+R -4 8
+O stuck 0 1 2
+T c1277
+U is 0,1,0,0,0,0 firm
+U clash
+L false
+R 2 9
+O stuck 2
+T c1278
+U clash
+U clash
+L true min:-6
+R 7 20
+O ok
+T c1279
+U clash
+U ask
+L true
+R -5 -5
+O ok
+T c1280
+U clash
+U clash
+L true
+R 0 19
+O stuck 0 1 2 3
+T c1281
+U ask
+U clash
+L false
+R 4 -
+O ok 1 0
+T c1282
+U is 1,0,0,0,0,0 firm
+U clash
+L false
+R -12 -4
+O ok
+T c1283
+U unknown
+U unknown
+L true
+R -6 6
+O ok
+T c1284
+U is 1,1,0,0,1,0 firm
+U clash
+L false
+R -1 18
+O ok
+T c1285
+U clash
+U ask
+L false max:-1
+R -12 -1
+O ok
+T c1286
+U ask
+U unknown
+L false max:-29/6
+R -1 -
+O stuck 0 1 2
+T c1287
+U is 0,2,0,0,0,0 loose
+U is 0,1,0,0,0,0 firm
+L false
+R -8 10
+O stuck 2 3
+T c1288
+U clash
+U unknown
+L true
+R -10 1
+O ok 0 1
+T c1289
+U clash
+U unknown
+L true
+R -9 -6
+O ok
+T c1290
+U clash
+U clash
+L false
+R -5 18
+O ok 0 1
+T c1291
+U unknown
+U is 0,0,0,0,1,0 firm
+L false
+R -9 5
+O stuck 3
+T c1292
+U clash
+U clash
+L false
+R -12 11
+O ok
+T c1293
+U clash
+U unknown
+L false
+R -6 11
+O stuck 0 1 2
+T c1294
+U is 0,0,0,1,0,0 firm
+U unknown
+L false
+R -3 7
+O ok 0 1
+T c1295
+U clash
+U clash
+L false min:4
+R 4 8
+O stuck 0 1
+T c1296
+U is 0,0,0,0,0,0 loose
+U clash
+L false
+R 7 9
+O ok 0 1
+T c1297
+U clash
+U clash
+L true
+R -12 -8
+O stuck 0
+T c1298
+U is 0,1,0,0,0,0 firm
+U is 0,1,0,0,0,0 firm
+L false
+R 1 -
+O ok 0 1 2
+T c1299
+U is 1,0,0,0,0,0 firm
+U clash
+L false
+R -5 14
+O stuck 1 2
+T c1300
+U unknown
+U is 1,0,0,0,0,0 firm
+L false min:4
+R -12 -7
+O stuck 0 2
+T c1301
+U clash
+U clash
+L false
+R -7 -4
+O ok 2 0 1
+T c1302
+U is 0,1,0,0,0,0 firm
+U ask
+L false
+R -7 4
+O ok 1 0
+T c1303
+U ask
+U clash
+L false max:4/3
+R - 4/3
+O ok
+T c1304
+U clash
+U unknown
+L false
+R -6 6
+O stuck 0 4
+T c1305
+U is 0,1,0,0,0,0 firm
+U clash
+L true min:-1
+R 7 26
+O ok 0 1
+T c1306
+U unknown
+U clash
+L false
+R -8 4
+O ok 0 1
+T c1307
+U unknown
+U ask
+L false
+R -5 14
+O stuck 0
+T c1308
+U clash
+U clash
+L false max:-189/32
+R 3 -
+O stuck 0
+T c1309
+U clash
+U ask
+L true
+R -12 1
+O ok
+T c1310
+U is 0,0,0,0,0,0 loose
+U clash
+L false
+R - 23
+O stuck 0
+T c1311
+U is 1,0,0,0,0,0 firm
+U clash
+L false min:14
+R 14 25
+O ok 0
+T c1312
+U unknown
+U unknown
+L false
+R -9 8
+O ok 0 1 2 3 4
+T c1313
+U is 2,0,0,1,0,0 firm
+U ask
+L false
+R 2 -
+O ok
+T c1314
+U is 1,0,0,0,0,0 loose
+U clash
+L true
+R -1 13
+O stuck 1
+T c1315
+U clash
+U unknown
+L false min:6/5
+R 3/2 7
+O stuck 2 3 4
+T c1316
+U clash
+U clash
+L true min:-1/8
+R 3 3
+O stuck 0 1
+T c1317
+U clash
+U ask
+L true
+R 1 -
+O stuck 0
+T c1318
+U is 0,0,0,0,0,0 firm
+U clash
+L false
+R -4 -2
+O ok 0 1
+T c1319
+U clash
+U clash
+L false
+R - 17
+O ok 0 1 2
+T c1320
+U unknown
+U unknown
+L false
+R 3 -
+O ok 0
+T c1321
+U unknown
+U unknown
+L false
+R - -1
+O ok
+T c1322
+U clash
+U ask
+L true
+R - 12
+O stuck 0 1
+T c1323
+U clash
+U clash
+L false max:-6
+R - -6
+O ok
+T c1324
+U is 0,0,0,0,1,0 loose
+U ask
+L true min:0
+R 0 -
+O stuck 1 2
+T c1325
+U clash
+U clash
+L false
+R - 5
+O stuck 0 1 2
+T c1326
+U clash
+U clash
+L false
+R -1 -
+O stuck 0 1 2
+T c1327
+U is 2,0,0,0,0,0 firm
+U is 1,0,0,0,0,0 firm
+L false min:26
+R 26 -
+O ok 0
+T c1328
+U is -1,1,0,0,0,0 firm
+U clash
+L true
+R 6 -
+O ok 1 0
+T c1329
+U clash
+U is 2,0,0,0,0,0 firm
+L false
+R 6 13
+O stuck 1
+T c1330
+U is -1,0,0,1,0,0 firm
+U ask
+L false
+R 3 6
+O ok
+T c1331
+U clash
+U is 0,0,0,0,2,0 firm
+L true max:2
+R - 2
+O stuck 0 1
+T c1332
+U clash
+U is 0,1,0,0,0,0 firm
+L false
+R -7 4
+O stuck 0
+T c1333
+U is 1,0,0,0,0,0 firm
+U clash
+L false
+R -11 7
+O stuck 0
+T c1334
+U is 1,0,0,0,0,0 firm
+U unknown
+L false
+R 5 14
+O ok
+T c1335
+U clash
+U clash
+L false
+R -6 -5
+O stuck 0
+T c1336
+U is 0,2,0,0,0,0 loose
+U is 0,0,0,0,0,0 loose
+L false
+R -12 -
+O stuck 0
+T c1337
+U is 2,0,0,0,0,0 firm
+U clash
+L false max:-2
+R -9 -3
+O stuck 0
+T c1338
+U clash
+U clash
+L true
+R 4 6
+O ok 1 2 0
+T c1339
+U unknown
+U unknown
+L false
+R 7 14
+O stuck 0 1
+T c1340
+U clash
+U is 0,0,0,1,0,0 firm
+L false min:4
+R 4 26
+O stuck 0 1 3
+T c1341
+U is 0,1,0,0,0,0 firm
+U is 1,0,0,0,0,0 firm
+L false min:21
+R 21 -
+O stuck 0 1 2
+T c1342
+U unknown
+U ask
+L true
+R 1 9
+O ok 1 2 3 0
+T c1343
+U unknown
+U unknown
+L true max:11
+R -3 8
+O stuck 1
+T c1344
+U is 2,0,0,0,0,0 firm
+U clash
+L false
+R -8 15
+O ok
+T c1345
+U clash
+U is 2,0,0,0,0,0 firm
+L false
+R 1 -
+O stuck 0 3
+T c1346
+U clash
+U clash
+L true
+R 3 -
+O ok
+T c1347
+U clash
+U unknown
+L false
+R -10 11
+O stuck 0 1
+T c1348
+U clash
+U unknown
+L false
+R 1 -
+O stuck 0 2
+T c1349
+U is -1,0,0,1,0,0 firm
+U ask
+L false
+R -5 6
+O stuck 0 2 3
+T c1350
+U is 0,0,0,1,0,0 firm
+U clash
+L true
+R -4 19
+O stuck 0 1
+T c1351
+U clash
+U clash
+L false
+R -4 18
+O stuck 3
+T c1352
+U is 0,0,0,0,0,0 firm
+U clash
+L false
+R 2 -
+O stuck 0 1
+T c1353
+U is 0,0,0,0,0,0 loose
+U clash
+L false
+R 2 21
+O stuck 0
+T c1354
+U is 0,1,0,1,0,0 firm
+U ask
+L false
+R -1 -
+O stuck 1 2 4
+T c1355
+U unknown
+U ask
+L false
+R - 9
+O stuck 4
+T c1356
+U is -2,0,0,0,1,0 firm
+U clash
+L false
+R -11 8
+O ok 0
+T c1357
+U unknown
+U unknown
+L true
+R 4 -
+O stuck 0
+T c1358
+U ask
+U clash
+L false
+R - 14
+O stuck 0 2
+T c1359
+U clash
+U clash
+L false
+R 0 -
+O ok
+T c1360
+U is -2,0,0,0,1,0 firm
+U clash
+L false
+R 5 -
+O stuck 0
+T c1361
+U clash
+U clash
+L false
+R - 9
+O ok 2 4 3 1 0
+T c1362
+U is 0,0,0,0,0,0 firm
+U clash
+L false
+R -11 -
+O stuck 1
+T c1363
+U is 0,0,0,0,0,0 firm
+U is 0,0,0,0,0,0 firm
+L false
+R 3 -
+O ok
+T c1364
+U clash
+U clash
+L false
+R - 18
+O stuck 1 2
+T c1365
+U is 0,0,0,-1,0,0 loose
+U clash
+L false max:-26
+R 0 3
+O ok
+T c1366
+U clash
+U clash
+L false
+R 4 15
+O ok 0 1
+T c1367
+U is 1,0,0,0,0,0 firm
+U clash
+L false
+R 1 23
+O stuck 0
+T c1368
+U is -1,0,0,0,1,0 loose
+U clash
+L false
+R -4 -2
+O ok 0 1 2
+T c1369
+U clash
+U clash
+L false
+R - 5
+O stuck 0 1 2 3
+T c1370
+U is 3,1,0,0,0,0 loose
+U clash
+L false max:1/2
+R -3 1/2
+O ok
+T c1371
+U is 0,0,0,0,1,0 firm
+U clash
+L false
+R -9 -7
+O stuck 0 1 2 3
+T c1372
+U unknown
+U unknown
+L false
+R 4 -
+O ok
+T c1373
+U clash
+U clash
+L false max:-131/40
+R -6 -7/2
+O ok 1 3 4 2 0
+T c1374
+U is 1,0,0,0,0,0 firm
+U ask
+L false
+R -4 15
+O ok 1 0 2 3
+T c1375
+U clash
+U clash
+L false max:0
+R -7 -2
+O stuck 0 1 2
+T c1376
+U clash
+U clash
+L true
+R -12 -
+O ok
+T c1377
+U clash
+U ask
+L true
+R -12 8
+O stuck 0 1
+T c1378
+U ask
+U clash
+L true
+R 0 23
+O ok 1 0 2 3
+T c1379
+U unknown
+U clash
+L true
+R -5 -4
+O stuck 0
+T c1380
+U clash
+U is 1,0,0,0,0,0 firm
+L true
+R -12 8
+O ok 1 2 3 0
+T c1381
+U is 0,0,0,1,0,0 firm
+U clash
+L false max:-23
+R - -23
+O ok 0 1 2
+T c1382
+U unknown
+U clash
+L true
+R -12 -8
+O stuck 0
+T c1383
+U is 0,1,0,0,0,0 firm
+U clash
+L true
+R -10 -
+O ok
+T c1384
+U ask
+U clash
+L true
+R - 3
+O ok 0
+T c1385
+U clash
+U clash
+L true
+R -4 19
+O stuck 0
+T c1386
+U clash
+U is 0,1,0,1,0,0 loose
+L false max:11/64
+R -6 -6
+O ok
+T c1387
+U clash
+U clash
+L false min:9/2
+R 5 16
+O ok 0 1 2
+T c1388
+U clash
+U clash
+L false
+R - 18
+O ok 0 1 2
+T c1389
+U unknown
+U clash
+L false
+R -6 9
+O ok 0 1
+T c1390
+U unknown
+U unknown
+L true
+R -9 0
+O ok 0 1
+T c1391
+U unknown
+U clash
+L false
+R -11 1
+O ok 2 1 0 3
+T c1392
+U is 0,0,0,0,0,0 loose
+U unknown
+L true min:-3
+R -2 -2
+O ok 0
+T c1393
+U ask
+U unknown
+L true min:-9/2
+R -9/2 -
+O ok
+T c1394
+U is 0,0,0,1,0,0 loose
+U clash
+L false max:13
+R - 4
+O stuck 2 3
+T c1395
+U is 1,1,0,0,0,0 firm
+U unknown
+L false min:14
+R 14 -
+O stuck 0
+T c1396
+U ask
+U clash
+L false
+R 7 7
+O ok
+T c1397
+U clash
+U unknown
+L true
+R -11 -
+O stuck 1 2
+T c1398
+U is 1,0,0,0,0,0 firm
+U clash
+L false
+R -9 -8
+O ok
+T c1399
+U clash
+U ask
+L true
+R - 11
+O ok 0
+T c1400
+U clash
+U unknown
+L false min:13
+R - 0
+O stuck 0
+T c1401
+U clash
+U clash
+L false
+R -4 11
+O ok 0 1
+T c1402
+U clash
+U clash
+L false
+R -3 -
+O stuck 0
+T c1403
+U clash
+U is -1,0,0,0,0,0 loose
+L true max:7
+R 2 7
+O stuck 0 1 2 3
+T c1404
+U ask
+U clash
+L true
+R 2 20
+O stuck 2
+T c1405
+U is 0,0,0,0,0,0 firm
+U clash
+L false max:-3
+R 3 -
+O ok
+T c1406
+U is 1,0,0,0,0,0 loose
+U clash
+L false
+R -4 -
+O ok 0 1 2 3
+T c1407
+U is 1,0,0,0,0,0 firm
+U clash
+L false
+R 6 19
+O ok
+T c1408
+U is -1,0,0,0,0,0 firm
+U clash
+L true min:1/2
+R 1 23
+O stuck 1
+T c1409
+U is 0,0,0,0,0,0 loose
+U ask
+L false
+R - 26
+O ok 0
+T c1410
+U unknown
+U unknown
+L false max:1/2 max:0
+R -6 0
+O stuck 0 1 3 4
+T c1411
+U clash
+U unknown
+L false
+R -9 6
+O stuck 0
+T c1412
+U clash
+U clash
+L true
+R -6 -2
+O stuck 0
+T c1413
+U is 0,0,0,2,0,0 firm
+U unknown
+L false
+R -2 13
+O ok 0 1
+T c1414
+U is 0,0,0,1,0,0 firm
+U clash
+L false min:8
+R -12 1
+O stuck 0 1
+T c1415
+U unknown
+U is 1,0,0,0,0,0 firm
+L false
+R -11 7
+O stuck 0 1
+T c1416
+U is 0,0,0,0,0,0 loose
+U is -1,0,0,0,1,0 loose
+L true
+R - 3
+O stuck 0 2 3 4
+T c1417
+U is 0,0,0,1,0,0 firm
+U is 2,0,0,0,0,0 loose
+L false
+R -1 -
+O ok 0 1 2
+T c1418
+U is 2,0,0,0,0,0 firm
+U unknown
+L false
+R - 14
+O ok
+T c1419
+U clash
+U unknown
+L true max:595
+R -4 4
+O ok 0 1 3 2
+T c1420
+U clash
+U unknown
+L true
+R - 13
+O stuck 0 1 2
+T c1421
+U is 1,0,0,0,0,0 firm
+U clash
+L true
+R -3 4
+O ok 0 1 3 2
+T c1422
+U clash
+U clash
+L true min:0
+R -5 -5
+O ok 0 1
+T c1423
+U clash
+U clash
+L false
+R 3 11
+O ok 0
+T c1424
+U is 0,1,0,0,0,0 firm
+U is 0,0,0,0,0,0 loose
+L false max:41/2
+R 3 12
+O ok 0 1 2 3 4
+T c1425
+U clash
+U clash
+L false min:-1
+R -1 -
+O stuck 1
+T c1426
+U clash
+U unknown
+L false
+R -1 18
+O ok 2 0 1 3 4
+T c1427
+U is 0,0,0,1,0,0 firm
+U clash
+L false
+R 0 6
+O stuck 0 2
+T c1428
+U clash
+U clash
+L true
+R 7 8
+O stuck 0 1
+T c1429
+U is -1,1,0,0,0,0 loose
+U clash
+L false min:6
+R 6 13
+O stuck 0 2
+T c1430
+U is 0,0,0,0,0,0 loose
+U clash
+L false
+R -10 3
+O ok
+T c1431
+U unknown
+U is 0,0,0,1,0,0 firm
+L false
+R 0 2
+O stuck 2
+T c1432
+U unknown
+U clash
+L false
+R 1 10
+O stuck 0 1
+T c1433
+U is 0,0,0,0,0,0 loose
+U unknown
+L false min:5/2
+R 5/2 -
+O stuck 0
+T c1434
+U unknown
+U ask
+L true
+R 2 15
+O ok 1 0 3 2
+T c1435
+U is 0,1,0,0,0,0 firm
+U clash
+L false
+R -5 13
+O ok
+T c1436
+U clash
+U clash
+L false
+R 5 14
+O ok 0 1 2
+T c1437
+U is 0,0,0,0,0,0 loose
+U clash
+L true
+R 2 8
+O stuck 0 1 2
+T c1438
+U is 1,0,0,0,0,0 firm
+U ask
+L true
+R 3 20
+O ok 0 1 2 3
+T c1439
+U unknown
+U unknown
+L true
+R -9 1
+O stuck 0 4
+T c1440
+U is 1,0,0,0,0,0 firm
+U ask
+L true
+R - 2
+O ok 2 0 1
+T c1441
+U clash
+U unknown
+L true max:11
+R 4 11
+O ok 1 0
+T c1442
+U ask
+U clash
+L true
+R - 0
+O ok 0 3 1 2
+T c1443
+U is 0,0,0,1,0,0 firm
+U unknown
+L true max:9/2
+R 4 9/2
+O ok 0 1 4 3 2
+T c1444
+U unknown
+U unknown
+L true max:5
+R -2 5
+O stuck 0 4
+T c1445
+U is 0,0,0,-1,0,0 firm
+U ask
+L false
+R -5 -
+O stuck 0
+T c1446
+U ask
+U clash
+L true
+R 3 -
+O stuck 0 1 2
+T c1447
+U is 1,0,0,0,0,0 loose
+U clash
+L true
+R 6 10
+O ok
+T c1448
+U unknown
+U clash
+L true
+R - 28
+O ok
+T c1449
+U is 1,0,0,0,0,0 firm
+U clash
+L false
+R -4 8
+O ok
+T c1450
+U is 0,1,0,0,0,0 firm
+U clash
+L false max:-3/41 min:12/5 min:2
+R -11 2
+O stuck 0
+T c1451
+U is 1,0,0,0,0,0 firm
+U clash
+L false
+R -11 0
+O ok 2 1 0
+T c1452
+U clash
+U is 0,0,0,0,1,0 firm
+L false
+R -7 -4
+O stuck 0
+T c1453
+U is -2,0,0,0,1,0 loose
+U ask
+L false
+R -1 19
+O ok 0 1 3 2
+T c1454
+U clash
+U clash
+L false
+R 5 21
+O ok
+T c1455
+U unknown
+U clash
+L false max:9
+R 2 9
+O ok
+T c1456
+U is 2,0,0,1,0,0 firm
+U clash
+L false
+R 6 13
+O ok
+T c1457
+U is 0,0,0,0,0,0 loose
+U clash
+L true max:9
+R -7 4
+O stuck 0
+T c1458
+U ask
+U clash
+L true min:179/32
+R -8 -8
+O stuck 0 1 2
+T c1459
+U clash
+U ask
+L true max:6
+R -1 6
+O ok 0
+T c1460
+U is 0,0,0,-1,0,0 loose
+U clash
+L false
+R 4 -
+O ok
+T c1461
+U is 3,0,0,0,0,0 firm
+U unknown
+L false
+R - 17
+O ok 0
+T c1462
+U is -1,0,0,0,1,0 firm
+U clash
+L false
+R -11 -9
+O ok
+T c1463
+U clash
+U clash
+L false
+R 6 20
+O stuck 0 1 2 3
+T c1464
+U clash
+U unknown
+L false
+R - 10
+O ok 1 0 2
+T c1465
+U clash
+U clash
+L false max:-2
+R 5 7
+O ok
+T c1466
+U is 0,0,0,0,0,0 firm
+U clash
+L false max:-6
+R -7 -7
+O stuck 0
+T c1467
+U ask
+U is 1,0,0,0,0,0 firm
+L false max:2
+R 6 28
+O stuck 1 2 4
+T c1468
+U unknown
+U unknown
+L true
+R 5 -
+O ok 0 1 2
+T c1469
+U clash
+U clash
+L false
+R 2 24
+O ok 1 2 0 3
+T c1470
+U clash
+U is 0,0,0,1,0,0 firm
+L false
+R -3 18
+O ok 0 1
+T c1471
+U unknown
+U clash
+L false
+R -5 -
+O ok 0
+T c1472
+U is 1,0,0,0,0,0 loose
+U clash
+L false
+R - 7
+O ok 0 1 2
+T c1473
+U unknown
+U ask
+L false
+R -9 -
+O ok 0
+T c1474
+U clash
+U unknown
+L true
+R 2 -
+O stuck 0 1 2
+T c1475
+U unknown
+U is 0,0,0,0,0,0 firm
+L false max:-6 max:0
+R -5 13
+O ok 0
+T c1476
+U clash
+U clash
+L true min:1/8
+R 5 -
+O stuck 0
+T c1477
+U unknown
+U clash
+L false max:0
+R - 0
+O ok 2 1 0
+T c1478
+U clash
+U unknown
+L false
+R 0 4
+O stuck 2
+T c1479
+U clash
+U unknown
+L false
+R -2 -
+O stuck 0
+T c1480
+U unknown
+U clash
+L true min:0
+R 0 0
+O ok 0 1
+T c1481
+U is 3,0,0,0,1,0 firm
+U unknown
+L true min:-6
+R -6 11
+O ok 1 3 4 2 0
+T c1482
+U is 0,0,0,0,0,0 firm
+U ask
+L false min:-1
+R -1 1
+O stuck 0
+T c1483
+U ask
+U clash
+L false
+R -10 0
+O ok
+T c1484
+U clash
+U is 1,0,0,0,0,0 firm
+L true
+R -6 5
+O ok 0
+T c1485
+U clash
+U unknown
+L false
+R 7 -
+O ok 0
+T c1486
+U is 0,1,0,0,0,0 firm
+U unknown
+L true
+R -8 -
+O stuck 0 3
+T c1487
+U is 0,0,0,0,0,0 firm
+U clash
+L true
+R -9 -
+O ok 1 2 0 3
+T c1488
+U clash
+U clash
+L true
+R - 13
+O stuck 0 1 4
+T c1489
+U is 0,1,0,0,0,0 firm
+U unknown
+L true
+R -4 -
+O ok
+T c1490
+U clash
+U clash
+L false max:3/8
+R - -12
+O stuck 0 1
+T c1491
+U is -3,0,0,0,1,0 firm
+U is 1,0,0,0,0,0 firm
+L false max:5/4
+R - 1
+O ok
+T c1492
+U unknown
+U is 2,0,0,0,0,0 firm
+L false
+R -9 -5
+O ok
+T c1493
+U clash
+U ask
+L false
+R -4 2
+O ok
+T c1494
+U clash
+U clash
+L true
+R -2 -
+O ok
+T c1495
+U is 0,1,0,0,0,0 firm
+U unknown
+L false
+R -12 1
+O stuck 2 3 4
+T c1496
+U is 2,0,0,0,0,0 firm
+U clash
+L false
+R -5 -
+O ok
+T c1497
+U clash
+U clash
+L true
+R 2 -
+O stuck 1 2
+T c1498
+U clash
+U clash
+L false
+R 0 -
+O stuck 0 1
+T c1499
+U clash
+U clash
+L false
+R -6 1
+O stuck 1

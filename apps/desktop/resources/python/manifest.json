@@ -3,7 +3,7 @@
   "pythonVersion": "3.13.15",
   "pythonBuildStandaloneRelease": "20260901",
   "build123dVersion": "0.13.0",
-  "ocpVersion": "8.0.1.0.0",
+  "ocpVersion": "8.0.1.2.0",
   "protocolVersion": 1,
   "targets": {
     "darwin-arm64": {

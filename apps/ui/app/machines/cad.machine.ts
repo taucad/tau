@@ -43,8 +43,10 @@ import type { WorkbenchViewId } from '@taucad/workbench';
 import {
   answerComparison,
   answerTable,
+  awaitedByStep,
   currentLevels,
   emptyParameterLane,
+  isProgramOfBuild,
   leaveTable,
   planTableStep,
   setTablePane,
@@ -55,7 +57,10 @@ import {
   withoutTables,
 } from '#machines/parameter-lane.js';
 import type {
+  AskedTable,
+  Build,
   BuildFacts,
+  LaneWait,
   ParameterLane,
   ParameterLaneStep,
   ParameterLevels,
@@ -124,6 +129,8 @@ export type CadContext = {
    * GLB edges while any of them does, or while none has said (captures and previews).
    */
   edgeViewers: Readonly<Record<string, boolean>>;
+  /** The evaluation whose BRep table each pane on such a view has on screen, by viewer id. */
+  shownTables: Readonly<Record<string, Evaluation['id']>>;
   capabilities?: AppCapabilitiesManifest;
   activeKernelId?: string;
   eventCleanups: Array<() => void>;
@@ -217,7 +224,14 @@ type CadEvent =
   | { type: 'setEvaluateOptions'; evaluateOptions: Record<string, unknown> }
   /** A viewer shows or hides lines; `undefined` when it stops presenting this unit. */
   /** `isTable`: the pane shows a BRep table and reports what it has on screen. */
-  | { type: 'setViewerEdges'; viewerId: WorkbenchViewId; shown: boolean | undefined; isTable?: boolean }
+  /** `shownTable`: the evaluation whose table is on the pane's screen. The next sample of a drag waits for it. */
+  | {
+      type: 'setViewerEdges';
+      viewerId: WorkbenchViewId;
+      shown: boolean | undefined;
+      isTable?: boolean;
+      shownTable?: Evaluation['id'];
+    }
   | { type: 'capabilitiesUpdated'; capabilities: AppCapabilitiesManifest }
   | { type: 'activeKernelChanged'; kernelId: string | undefined }
   | { type: 'parkRuntime' }
@@ -345,7 +359,7 @@ type RenderModelInput = {
 type ParameterRender =
   | Readonly<{ kind: 'commit'; stage: Record<string, Uint8Array<ArrayBuffer>> }>
   | Readonly<{ kind: 'preview'; parameters: Record<string, unknown> }>
-  | Readonly<{ kind: 'scrub'; parameters: Record<string, unknown> }>
+  | (Readonly<{ kind: 'scrub' }> & Pick<TableSample, 'parameters' | 'record'>)
   | Readonly<{
       kind: 'initial';
       parameters?: Record<string, unknown>;
@@ -393,6 +407,42 @@ const planFieldScrub = (
   return plan.lane === 'uniforms' ? { hash: rendering.hash, values: plan.values } : undefined;
 };
 
+/** The evaluation of the unit's current values; `undefined` while an edit is on its way. */
+const currentEvaluationId = ({ evaluation, supersededEvaluationId }: CadContext): Evaluation['id'] | undefined =>
+  evaluation?.id === supersededEvaluationId ? undefined : evaluation?.id;
+
+/** That evaluation and the document it is of. */
+const currentBuild = (context: CadContext): Build | undefined => {
+  const { document } = context;
+  const evaluationId = currentEvaluationId(context);
+  return document === undefined || evaluationId === undefined ? undefined : { documentId: document.id, evaluationId };
+};
+
+/**
+ * Whether the kernel answers the drag in hand. One that went to it for want of a program goes on with the program of its
+ * own last build: that build's table is then the one on screen, and no later answer is on its way over a preview. One
+ * that the program could not follow, or that a pane refused, stays with the kernel to its end.
+ */
+const isKernelDrag = (context: CadContext): boolean =>
+  context.parameterRender?.kind === 'scrub' &&
+  (context.parameterLane.step?.lane === 'kernel' ||
+    context.evaluation?.transient !== true ||
+    !isProgramOfBuild(context.parameterLane, currentBuild(context)));
+
+/**
+ * What a sample that no program draws now waits for: nothing once the drag is the kernel's to its end, or before the
+ * kernel has answered the sample it was sent.
+ */
+const awaitedByScrub = (context: CadContext, sample: TableSample): LaneWait | undefined =>
+  context.parameterRender?.kind === 'scrub' &&
+  (context.parameterLane.step?.lane === 'kernel' || context.evaluation?.transient !== true)
+    ? undefined
+    : awaitedByStep(context.parameterLane, sample, {
+        viewers: Object.keys(context.edgeViewers),
+        defaults: context.parameterManifest?.defaults ?? {},
+        build: currentBuild(context),
+      });
+
 /** The preview of a sample no kernel need answer, or why the kernel answers it. */
 const planScrub = (
   context: CadContext,
@@ -402,8 +452,7 @@ const planScrub = (
   if (field !== undefined) {
     return { preview: field };
   }
-  /* A drag that has gone to the kernel stays there: its last render can still arrive, over any later preview. */
-  if (context.parameterRender?.kind === 'scrub') {
+  if (isKernelDrag(context)) {
     return { step: context.parameterLane.step };
   }
   return (
@@ -424,15 +473,30 @@ const tablesPatch = ({ preview }: CadContext, parameterLane: ParameterLane): Cad
   ...(isTablePreview(preview) && panesOfPreview(parameterLane, preview).length === 0 ? { preview: undefined } : {}),
 });
 
-/** The evaluation of the unit's current values; `undefined` while an edit is on its way. */
-const currentEvaluationId = ({ evaluation, supersededEvaluationId }: CadContext): Evaluation['id'] | undefined =>
-  evaluation?.id === supersededEvaluationId ? undefined : evaluation?.id;
+/**
+ * The preview of a cancelled drag that a program had taken over from the kernel: the committed values, until their own
+ * table is on screen. With none the pane would go back to the table under the preview, which is a sample of the drag.
+ */
+const cancelledPreview = (context: CadContext): TablePreview | undefined => {
+  const { parameterRender, preview } = context;
+  if (!isTablePreview(preview) || parameterRender?.kind !== 'scrub' || parameterRender.record === undefined) {
+    return undefined;
+  }
+  const planned = planTableStep(
+    context.parameterLane,
+    // The kernel's answer is on its way, so a pane that refuses the step asks for no other.
+    { parameters: {}, record: parameterRender.record, isKernelFree: true },
+    { viewers: Object.keys(context.edgeViewers), defaults: context.parameterManifest?.defaults ?? {} },
+  );
+  return planned !== undefined && 'preview' in planned ? { ...planned.preview, isReleased: true } : undefined;
+};
 
 /** What the lane has to know of the unit's build to take in a table. */
 const buildFacts = (context: CadContext): BuildFacts => ({
   evaluationId: currentEvaluationId(context),
   defaults: context.parameterManifest?.defaults ?? {},
   evaluateOptions: context.evaluateOptions,
+  dragged: context.parameterRender?.kind === 'scrub' ? context.parameterRender.parameters : undefined,
 });
 
 const fallbackCadFailureIssues: readonly KernelIssue[] = Object.freeze([
@@ -786,7 +850,7 @@ type TableProgramInput = Readonly<{ machineRef: AnyActorRef }>;
  */
 const watchBuiltFiles = (
   { fileManagerRef }: CadContext,
-  { sourceRevision }: ShownTable['rendering'],
+  { sourceRevision }: Evaluation,
   onEdited: () => void,
 ): (() => void) => {
   const files = fileManagerRef?.getSnapshot().context.contentService;
@@ -823,15 +887,19 @@ const watchBuiltFiles = (
   };
 };
 
-/** Render the build on screen once more with its program: the same evaluation, so no second kernel run (I8). */
+/** Render the build in hand once more with its program: the same evaluation, so no second kernel run (I8). */
 const requestTableProgram = async (
   context: CadContext,
-  { rendering, request }: ShownTable,
+  { evaluationId, request }: AskedTable,
   signal: AbortSignal,
 ): Promise<Extract<Rendering, { success: true }> | undefined> => {
   const { document, evaluation } = context;
   const offer = evaluation?.success ? evaluation.views.find(({ id }) => id === request.view) : undefined;
-  if (document === undefined || offer?.options?.schema.properties?.['parametric'] === undefined) {
+  if (
+    document === undefined ||
+    evaluation === undefined ||
+    offer?.options?.schema.properties?.['parametric'] === undefined
+  ) {
     return undefined;
   }
   const view = document.view(request.view, {
@@ -841,11 +909,11 @@ const requestTableProgram = async (
   const edited = new AbortController();
   let stopWatching: (() => void) | undefined;
   try {
-    stopWatching = watchBuiltFiles(context, rendering, () => {
+    stopWatching = watchBuiltFiles(context, evaluation, () => {
       edited.abort();
     });
     const outcome = await view.rendering({ signal: AbortSignal.any([signal, edited.signal]) });
-    return !outcome.superseded && outcome.rendering.success && outcome.rendering.evaluationId === rendering.evaluationId
+    return !outcome.superseded && outcome.rendering.success && outcome.rendering.evaluationId === evaluationId
       ? outcome.rendering
       : undefined;
   } finally {
@@ -856,17 +924,20 @@ const requestTableProgram = async (
 };
 
 /**
- * Asks for the program of each committed table that comes on screen, for as long as the unit is idle: an edit the unit
- * sends leaves `idle`, which stops this actor and its request with it. An edited file ends the request alone. A table
- * that came with its program needs only the arithmetic.
+ * Asks for the program of each build whose table a pane shows or is about to, for as long as the unit is idle: an edit
+ * the unit sends leaves `idle`, which stops this actor and its request with it. An edited file ends the request alone. A
+ * table that came with its program needs only the arithmetic. A drag the kernel has a part in asks only when its next
+ * sample would wait for the answer.
  */
 const tableProgramActor = fromSafeAsync<void, TableProgramInput>(async ({ input: { machineRef }, signal }) => {
-  const nextTable = ({ context }: Readonly<{ context: CadContext }>): ShownTable | undefined =>
-    context.parkWhenIdle || context.parameterRender?.kind === 'scrub'
+  const nextTable = ({ context }: Readonly<{ context: CadContext }>): AskedTable | undefined =>
+    context.parkWhenIdle ||
+    context.evaluation?.success !== true ||
+    (context.parameterRender?.kind === 'scrub' && awaitedByScrub(context, context.parameterRender) !== 'program')
       ? undefined
-      : tableWithoutProgram(context.parameterLane, currentEvaluationId(context));
+      : tableWithoutProgram(context.parameterLane, currentBuild(context));
   for (;;) {
-    let asked: ShownTable | undefined;
+    let asked: AskedTable | undefined;
     let answer: Omit<TableAnswer, 'asked'> = { rendering: undefined };
     try {
       // oxlint-disable-next-line no-await-in-loop -- one table at a time, as each comes on screen.
@@ -876,7 +947,7 @@ const tableProgramActor = fromSafeAsync<void, TableProgramInput>(async ({ input:
         { signal },
       )) as Readonly<{ context: CadContext }>;
       asked = nextTable(snapshot)!;
-      const isPlain = asked.artifact === undefined;
+      const isPlain = asked.shown === undefined;
       // oxlint-disable-next-line no-await-in-loop -- one table at a time, as each comes on screen.
       const rendering = isPlain ? await requestTableProgram(snapshot.context, asked, signal) : undefined;
       if (rendering !== undefined || !isPlain) {
@@ -1294,7 +1365,7 @@ const renderRequestPatch = (context: CadContext, event: RenderTrigger): CadPatch
     case 'scrubParameters': {
       return {
         ...bumped,
-        parameterRender: { kind: 'scrub', parameters: event.parameters },
+        parameterRender: { kind: 'scrub', parameters: event.parameters, record: event.record },
         latestRenderingOutcome: undefined,
       };
     }
@@ -1306,6 +1377,30 @@ const withLaneStep = (context: CadContext, step: ParameterLaneStep | undefined):
   step === undefined && context.parameterLane.step === undefined
     ? {}
     : { parameterLane: { ...context.parameterLane, step } };
+
+/**
+ * How many builds of its own a drag waits for the program of, before it stays with the kernel: a drag whose programs all
+ * take longer than the wait should not stop at every step.
+ */
+const vainWaitLimit = 3;
+
+/**
+ * What the lane keeps of a sample that nothing planned. While a program or a check is on its way the drag is free to go
+ * on with the program later; when nothing promises one, or its waits have run out, the kernel has it to its end.
+ */
+const unplannedPatch = (context: CadContext, sample: TableSample): CadPatch => {
+  const { parameterLane } = context;
+  if (parameterLane.tablePanes.length === 0) {
+    return withLaneStep(context, undefined);
+  }
+  const awaited = awaitedByScrub(context, sample);
+  const isFirst = context.parameterRender?.kind !== 'scrub';
+  const vainWaits = isFirst ? 0 : parameterLane.vainWaits + (awaited === 'program' ? 1 : 0);
+  const isOpen = awaited !== undefined && vainWaits < vainWaitLimit;
+  return {
+    parameterLane: { ...parameterLane, vainWaits, step: isOpen ? undefined : { lane: 'kernel', causes: [] } },
+  };
+};
 
 /** A render-triggering event: record it and go where the state sends it. */
 const renderRequest =
@@ -1354,8 +1449,11 @@ const scrubRequest =
       };
     }
     const requested = renderRequest(target, options)(args, enq);
-    const next = { ...context, ...requested.context };
-    return { ...requested, context: { ...requested.context, ...withLaneStep(next, planned.step) } };
+    const patch =
+      planned.step === undefined
+        ? unplannedPatch(context, args.event)
+        : withLaneStep({ ...context, ...requested.context }, planned.step);
+    return { ...requested, context: { ...requested.context, ...patch } };
   };
 
 /** The step a pane refused, rendered by the kernel instead; dropped when only a kernel-free sample was allowed. */
@@ -1366,7 +1464,7 @@ const refusedPreview =
     enq: CadEnqueue,
   ) => {
     // A pane beside this one may have refused it first, or a newer sample replaced it.
-    if (context.preview !== event.preview || context.parameterRender?.kind === 'scrub') {
+    if (context.preview !== event.preview || context.parameterLane.step?.lane === 'kernel') {
       return {};
     }
     const step: ParameterLaneStep = { lane: 'kernel', causes: [], refused: true };
@@ -1641,6 +1739,7 @@ export const cadMachine = setup({
     document: undefined,
     defaultView: undefined,
     edgeViewers: {},
+    shownTables: {},
     capabilities: undefined,
     activeKernelId: undefined,
     eventCleanups: [],
@@ -1749,7 +1848,7 @@ export const cadMachine = setup({
               openAttempt: context.openAttempt + 1,
               parameterRender: undefined,
               supersededEvaluationId: context.evaluation?.id,
-              preview: undefined,
+              preview: cancelledPreview(context),
               latestRenderingOutcome: undefined,
             },
           }
@@ -1772,7 +1871,10 @@ export const cadMachine = setup({
         });
       }
       const parameterLane = setTablePane(context.parameterLane, event.viewerId, event.isTable === true);
-      return { context: { edgeViewers, ...tablesPatch(context, parameterLane) } };
+      const { [event.viewerId]: _shown, ...otherTables } = context.shownTables;
+      const shownTables =
+        event.shownTable === undefined ? otherTables : { ...otherTables, [event.viewerId]: event.shownTable };
+      return { context: { edgeViewers, shownTables, ...tablesPatch(context, parameterLane) } };
     },
     setOperationTimeout: ({ context, event }, enq) => {
       const client = context.kernelClient;
@@ -2253,6 +2355,19 @@ export const isUncommittedPreview = (preview: TablePreview | undefined): boolean
 /** Whether a pane has reported a BRep table, so a drag sample carries what the program lane reads. */
 export const selectCadHasTable = ({ context }: CadSnapshot): boolean =>
   Object.keys(context.parameterLane.shown).length > 0;
+/**
+ * Whether a pane has yet to show the table of the drag's last sample. The unit is idle once its default view is drawn, and
+ * another kernel run would end the pane's own view of this one: a pointer that keeps moving would seldom give it a table.
+ */
+export const selectIsTableOwed = ({ context }: CadSnapshot): boolean => {
+  const { evaluation, parameterRender, shownTables } = context;
+  return (
+    parameterRender?.kind === 'scrub' &&
+    evaluation?.success === true &&
+    evaluation.transient &&
+    Object.values(shownTables).some((evaluationId) => evaluationId !== evaluation.id)
+  );
+};
 /** What the second request answered for a pane's table, if anything yet. */
 export const selectCadTableAnswer =
   (request: TableRequest) =>
@@ -2268,7 +2383,7 @@ export const selectCadParameterLevels = (snapshot: CadSnapshot, record: TableSam
     viewers: Object.keys(context.edgeViewers),
     defaults: context.parameterManifest?.defaults ?? {},
     record,
-    isKernelDrag: context.parameterRender?.kind === 'scrub',
+    isKernelDrag: isKernelDrag(context),
     // `error` hears no drag sample.
     isFailed: snapshot.matches('error'),
   });
@@ -2295,15 +2410,17 @@ const selectCadFieldRendering = (snapshot: CadSnapshot): Rendering | undefined =
  */
 export const isKernelFreeSample = ({ context }: CadSnapshot, sample: TableSample): boolean =>
   'preview' in planScrub(context, sample);
-/** Whether nothing but a check still to be answered keeps a drag sample from being drawn with no kernel run. */
-export const isSampleAwaitingCheck = (snapshot: CadSnapshot, sample: TableSample): boolean => {
+/**
+ * Whether a drag sample is held rather than sent to the kernel: the program of the build in hand would draw it, and only
+ * that program's arrival or a check is missing. A drag the kernel already answers does not pause for a check.
+ */
+export const isSampleAwaitingProgram = (snapshot: CadSnapshot, sample: TableSample): boolean => {
   const { context } = snapshot;
-  const { parameterLane } = context;
-  return (
-    parameterLane.comparisons.length > 0 &&
-    !isKernelFreeSample(snapshot, sample) &&
-    'preview' in planScrub({ ...context, parameterLane: { ...parameterLane, comparisons: [] } }, sample)
-  );
+  if (isKernelFreeSample(snapshot, sample)) {
+    return false;
+  }
+  const awaited = awaitedByScrub(context, sample);
+  return awaited === 'program' || (awaited === 'check' && context.parameterRender?.kind !== 'scrub');
 };
 /** Whether some drag samples of this unit may need no kernel: what it shows is a field, or a table with its program. */
 export const selectCadHasKernelFreeLane = (snapshot: CadSnapshot): boolean => {

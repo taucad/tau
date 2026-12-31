@@ -97,6 +97,12 @@ export {
   paymentActionListQuerySchema,
   topupPrincipalBoundsMinor,
 } from '#payment-action-wire.js';
+export type { WireApplePurchase, WireAppleProducts } from '#apple-purchase-wire.js';
+export {
+  appleTransactionRequestSchema,
+  wireApplePurchaseSchema,
+  wireAppleProductsSchema,
+} from '#apple-purchase-wire.js';
 export type { WireAutoReloadConsent, WireAccountClosure, WireFinancialCase } from '#payment-lifecycle-wire.js';
 export {
   wireAutoReloadConsentSchema,

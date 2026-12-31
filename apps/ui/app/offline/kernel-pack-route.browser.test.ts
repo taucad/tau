@@ -123,6 +123,51 @@ describe('the service worker’s kernel route (KA5)', () => {
     expect(module).toBeInstanceOf(WebAssembly.CompileError);
   });
 
+  it('should answer a stored wasm from the HTTP cache first and from its blob second (KM7), and anything else from its blob', async () => {
+    const run = crypto.randomUUID();
+    const wasm = await fixtureFile(run, 'replicad-wasm');
+    const js = { ...(await fixtureFile(run, 'replicad-js')), contentType: 'text/javascript', kind: 'module' } as const;
+    await keepIndex(indexOf(run, [wasm, js]));
+    await storeBlob(run, 'replicad-wasm', wasm);
+    await storeBlob(run, 'replicad-js', js);
+    const routes = await loadKernelRoutes({ caches, origin: location.origin });
+    const wasmRoute = kernelRouteFor(routes, requestFor(wasm));
+    const jsRoute = kernelRouteFor(routes, requestFor(js));
+    expect(wasmRoute).toBeDefined();
+    expect(jsRoute).toBeDefined();
+    const fromHttpCache = Uint8Array.from([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]);
+    const asked: RequestInit[] = [];
+    const cached = async (_request: Request, init: RequestInit): Promise<Response> => {
+      asked.push(init);
+      return new Response(Uint8Array.from(fromHttpCache), { headers: { 'content-type': 'application/wasm' } });
+    };
+
+    const answered = await readKernelBlob(caches, wasmRoute!, { request: requestFor(wasm), fetchFile: cached });
+    expect(new Uint8Array(await answered!.arrayBuffer())).toEqual(fromHttpCache);
+    expect(asked).toStrictEqual([{ cache: 'only-if-cached', mode: 'same-origin' }]);
+
+    // Not in the HTTP cache (the read rejects, or answers anything but a 200): the stored blob answers.
+    const missed = await readKernelBlob(caches, wasmRoute!, {
+      request: requestFor(wasm),
+      fetchFile: async () => {
+        throw new TypeError('Failed to fetch');
+      },
+    });
+    expect(new Uint8Array(await missed!.arrayBuffer())).toEqual(fixtureBytes(run, 'replicad-wasm', size));
+    expect(missed?.headers.get('cross-origin-embedder-policy')).toBe('require-corp');
+    const notOk = await readKernelBlob(caches, wasmRoute!, {
+      request: requestFor(wasm),
+      fetchFile: async () => new Response('', { status: 504 }),
+    });
+    expect(new Uint8Array(await notOk!.arrayBuffer())).toEqual(fixtureBytes(run, 'replicad-wasm', size));
+
+    // The decision is for wasm only: a script is answered from its blob, the HTTP cache never asked.
+    asked.length = 0;
+    const script = await readKernelBlob(caches, jsRoute!, { request: requestFor(js), fetchFile: cached });
+    expect(new Uint8Array(await script!.arrayBuffer())).toEqual(fixtureBytes(run, 'replicad-js', size));
+    expect(asked).toStrictEqual([]);
+  });
+
   it('should leave a listed URL whose blob is not stored, a range request and an unlisted URL to the browser', async () => {
     const run = crypto.randomUUID();
     const wasm = await fixtureFile(run, 'replicad-wasm');

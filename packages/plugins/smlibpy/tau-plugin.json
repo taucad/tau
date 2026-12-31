@@ -102,12 +102,23 @@
           },
           {
             "name": "analyzer.py",
-            "integrity": "sha256-cKIQwhSabt5waGNfsHHbF1Svj3VfTN0zC0kPdDVYZZo=",
-            "byteLength": 25276,
+            "integrity": "sha256-FvfHo1mKI4U32EsU6ndZOr3BFwOUG7NTGZ/4QFMVwB0=",
+            "byteLength": 27712,
             "format": "raw",
             "origin": {
               "kind": "packagePath",
               "path": "python/tau_kernel/analyzer.py"
+            },
+            "destination": "tau-worker/tau_kernel"
+          },
+          {
+            "name": "authoring.py",
+            "integrity": "sha256-mHkS9kKQaP8IeBga/o0G+FcSL/XXHZzqknLKb/vXhPQ=",
+            "byteLength": 15181,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/tau_kernel/authoring.py"
             },
             "destination": "tau-worker/tau_kernel"
           },
@@ -143,6 +154,17 @@
               "path": "python/tau_kernel/protocol.py"
             },
             "destination": "tau-worker/tau_kernel"
+          },
+          {
+            "name": "params.py",
+            "integrity": "sha256-gmOE4/vm/3QzwSSfvkDs5TRWh/xEtz9zWN7PGKk0jCE=",
+            "byteLength": 1890,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/taucad/params.py"
+            },
+            "destination": "tau-worker/taucad"
           }
         ]
       },
@@ -246,12 +268,23 @@
           },
           {
             "name": "analyzer.py",
-            "integrity": "sha256-cKIQwhSabt5waGNfsHHbF1Svj3VfTN0zC0kPdDVYZZo=",
-            "byteLength": 25276,
+            "integrity": "sha256-FvfHo1mKI4U32EsU6ndZOr3BFwOUG7NTGZ/4QFMVwB0=",
+            "byteLength": 27712,
             "format": "raw",
             "origin": {
               "kind": "packagePath",
               "path": "python/tau_kernel/analyzer.py"
+            },
+            "destination": "tau-worker/tau_kernel"
+          },
+          {
+            "name": "authoring.py",
+            "integrity": "sha256-mHkS9kKQaP8IeBga/o0G+FcSL/XXHZzqknLKb/vXhPQ=",
+            "byteLength": 15181,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/tau_kernel/authoring.py"
             },
             "destination": "tau-worker/tau_kernel"
           },
@@ -287,6 +320,17 @@
               "path": "python/tau_kernel/protocol.py"
             },
             "destination": "tau-worker/tau_kernel"
+          },
+          {
+            "name": "params.py",
+            "integrity": "sha256-gmOE4/vm/3QzwSSfvkDs5TRWh/xEtz9zWN7PGKk0jCE=",
+            "byteLength": 1890,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/taucad/params.py"
+            },
+            "destination": "tau-worker/taucad"
           }
         ]
       },
@@ -391,12 +435,23 @@
           },
           {
             "name": "analyzer.py",
-            "integrity": "sha256-cKIQwhSabt5waGNfsHHbF1Svj3VfTN0zC0kPdDVYZZo=",
-            "byteLength": 25276,
+            "integrity": "sha256-FvfHo1mKI4U32EsU6ndZOr3BFwOUG7NTGZ/4QFMVwB0=",
+            "byteLength": 27712,
             "format": "raw",
             "origin": {
               "kind": "packagePath",
               "path": "python/tau_kernel/analyzer.py"
+            },
+            "destination": "tau-worker/tau_kernel"
+          },
+          {
+            "name": "authoring.py",
+            "integrity": "sha256-mHkS9kKQaP8IeBga/o0G+FcSL/XXHZzqknLKb/vXhPQ=",
+            "byteLength": 15181,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/tau_kernel/authoring.py"
             },
             "destination": "tau-worker/tau_kernel"
           },
@@ -432,6 +487,17 @@
               "path": "python/tau_kernel/protocol.py"
             },
             "destination": "tau-worker/tau_kernel"
+          },
+          {
+            "name": "params.py",
+            "integrity": "sha256-gmOE4/vm/3QzwSSfvkDs5TRWh/xEtz9zWN7PGKk0jCE=",
+            "byteLength": 1890,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/taucad/params.py"
+            },
+            "destination": "tau-worker/taucad"
           }
         ]
       },
@@ -536,12 +602,23 @@
           },
           {
             "name": "analyzer.py",
-            "integrity": "sha256-cKIQwhSabt5waGNfsHHbF1Svj3VfTN0zC0kPdDVYZZo=",
-            "byteLength": 25276,
+            "integrity": "sha256-FvfHo1mKI4U32EsU6ndZOr3BFwOUG7NTGZ/4QFMVwB0=",
+            "byteLength": 27712,
             "format": "raw",
             "origin": {
               "kind": "packagePath",
               "path": "python/tau_kernel/analyzer.py"
+            },
+            "destination": "tau-worker/tau_kernel"
+          },
+          {
+            "name": "authoring.py",
+            "integrity": "sha256-mHkS9kKQaP8IeBga/o0G+FcSL/XXHZzqknLKb/vXhPQ=",
+            "byteLength": 15181,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/tau_kernel/authoring.py"
             },
             "destination": "tau-worker/tau_kernel"
           },
@@ -577,6 +654,17 @@
               "path": "python/tau_kernel/protocol.py"
             },
             "destination": "tau-worker/tau_kernel"
+          },
+          {
+            "name": "params.py",
+            "integrity": "sha256-gmOE4/vm/3QzwSSfvkDs5TRWh/xEtz9zWN7PGKk0jCE=",
+            "byteLength": 1890,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/taucad/params.py"
+            },
+            "destination": "tau-worker/taucad"
           }
         ]
       },
@@ -680,12 +768,23 @@
           },
           {
             "name": "analyzer.py",
-            "integrity": "sha256-cKIQwhSabt5waGNfsHHbF1Svj3VfTN0zC0kPdDVYZZo=",
-            "byteLength": 25276,
+            "integrity": "sha256-FvfHo1mKI4U32EsU6ndZOr3BFwOUG7NTGZ/4QFMVwB0=",
+            "byteLength": 27712,
             "format": "raw",
             "origin": {
               "kind": "packagePath",
               "path": "python/tau_kernel/analyzer.py"
+            },
+            "destination": "tau-worker/tau_kernel"
+          },
+          {
+            "name": "authoring.py",
+            "integrity": "sha256-mHkS9kKQaP8IeBga/o0G+FcSL/XXHZzqknLKb/vXhPQ=",
+            "byteLength": 15181,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/tau_kernel/authoring.py"
             },
             "destination": "tau-worker/tau_kernel"
           },
@@ -721,6 +820,17 @@
               "path": "python/tau_kernel/protocol.py"
             },
             "destination": "tau-worker/tau_kernel"
+          },
+          {
+            "name": "params.py",
+            "integrity": "sha256-gmOE4/vm/3QzwSSfvkDs5TRWh/xEtz9zWN7PGKk0jCE=",
+            "byteLength": 1890,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/taucad/params.py"
+            },
+            "destination": "tau-worker/taucad"
           }
         ]
       }

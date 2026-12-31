@@ -1,0 +1,25 @@
+[package]
+name = "tau-git-engine"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.96"
+license = "Apache-2.0"
+publish = false
+description = "Git's bytes, without I/O: objects, packs, deltas, indexes, tree changes and SHA-256 names"
+
+[dependencies]
+crc32fast = "1.5"
+flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
+rayon = "1.12"
+sha1 = "0.11"
+sha1-checked = "0.10"
+sha2 = "0.11"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }
+unsafe_code = "forbid"

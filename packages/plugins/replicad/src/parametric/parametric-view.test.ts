@@ -101,9 +101,9 @@ const sources: Record<string, string> = {
   'hole-right.ts': crossHole,
   'hole-wrong.ts': `${crossHole}// wrong`,
   'ruleless.ts': `
-    import { makeSphere } from 'replicad';
+    import { makeEllipsoid } from 'replicad';
     export const defaultParams = { radius: 8 };
-    export default (p: typeof defaultParams) => makeSphere(p.radius);
+    export default (p: typeof defaultParams) => makeEllipsoid(p.radius, 5, 6);
   `,
   'loft.ts': `
     import { drawCircle, drawRectangle } from 'replicad';

@@ -1,18 +1,22 @@
 #!/usr/bin/env bash
-# Print the Fly deploy target of one API-family app as `key=value` lines.
+# Print the Fly deploy target of one API-family app, or of `git-server`, as `key=value` lines.
 #
 # The API (`api`) and the three private apps (`mirror`, `maintenance`, `storage`) are
 # targets of `apps/api/Dockerfile`. This is the one place that maps an app and an
 # environment to its Fly app, config, image tag, Docker target and token secret, for
 # `deploy.yml` (through `action.yml` here) and `fly-images.yml` alike.
 #
-# Usage: resolve.sh <api|mirror|maintenance|storage> <staging|production>
+# `git-server` (`tau-git`, the Rust Git server) has a Dockerfile of its own, so
+# `fly-images.yml` does not build it; its deploy job does.
+#
+# Usage: resolve.sh <api|mirror|maintenance|storage|git-server> <staging|production>
 # Required env: GITHUB_SHA (the image tag).
 # Output keys: fly_app, config_file, image, cache_ref, dockerfile, docker_target,
 #   token_secret, token_hcp (empty for the API, whose token is always mapped),
-#   api_app (storage only), api_url and ui_origin (api only).
+#   api_app (storage and git-server only), api_url and ui_origin (api only).
 # Names only: nothing here reads or prints a token.
-# Exit codes: 0 resolved, 1 unknown app or environment, or storage outside staging.
+# Exit codes: 0 resolved, 1 unknown app or environment, or storage
+#   outside staging.
 set -euo pipefail
 
 APP="${1:?app required}"
@@ -31,6 +35,7 @@ api_url=''
 ui_origin=''
 api_app=''
 token_hcp=''
+dockerfile=apps/api/Dockerfile
 case "$APP" in
   api)
     fly_app="tau-api$(suffix)"
@@ -61,6 +66,14 @@ case "$APP" in
     token_hcp=fly_storage_deploy_token
     api_app=tau-api-staging
     ;;
+  git-server)
+    fly_app="tau-git$(suffix)"
+    dockerfile=apps/git-server/Dockerfile
+    docker_target=runtime
+    token_secret=FLY_GIT_SERVER_API_TOKEN
+    token_hcp=fly_git_server_deploy_token
+    api_app="tau-api$(suffix)"
+    ;;
   *) echo "::error::Unknown Fly app: ${APP}" >&2; exit 1 ;;
 esac
 
@@ -69,7 +82,7 @@ fly_app=${fly_app}
 config_file=$(config "$APP")
 image=registry.fly.io/${fly_app}:${GITHUB_SHA}
 cache_ref=registry.fly.io/${fly_app}:buildcache
-dockerfile=apps/api/Dockerfile
+dockerfile=${dockerfile}
 docker_target=${docker_target}
 token_secret=${token_secret}
 token_hcp=${token_hcp}

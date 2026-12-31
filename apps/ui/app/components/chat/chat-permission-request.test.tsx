@@ -99,6 +99,7 @@ describe('compact permission requests', () => {
     ['tau__evaluate_model', 'Render model'],
     ['tau__test_model', 'Run tests'],
     ['mcp__tau__screenshot', 'Capture screenshots'],
+    ['tau: screenshot', 'Capture screenshots'],
     ['tau__unknown_tool', 'tau__unknown_tool'],
     ['Review the proposed model', 'Review the proposed model'],
   ])('presents %s without losing the requested file', async (title, expected) => {

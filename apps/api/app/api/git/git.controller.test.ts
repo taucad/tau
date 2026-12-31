@@ -65,6 +65,7 @@ const replyStub = (): {
 } => {
   const headers: Record<string, string> = {};
   const reply = {
+    elapsedTime: 12,
     header: (name: string, value: string) => {
       headers[name] = value;
       return reply;
@@ -91,7 +92,7 @@ describe('GitController request budget (D22)', () => {
   it('answers the request past the window with 429 and Retry-After, before authorizing it', async () => {
     let authorized = 0;
     const repositories = {
-      authorize: async () => {
+      authorizeRequest: async () => {
         authorized += 1;
         return {
           projectId: projectIdOf('w9'),
@@ -156,7 +157,7 @@ describe('GitController request budget (D22)', () => {
     const controller = new GitController(
       { get: () => 'https://api.tau.test' } as unknown as ConfigService<Environment, true>,
       {
-        authorize: async () => {
+        authorizeRequest: async () => {
           authorized += 1;
           return { projectId: projectIdOf('w9'), ownerId: 'user-owner', role: 'read' };
         },
@@ -190,7 +191,7 @@ describe('GitController request budget (D22)', () => {
     const controller = new GitController(
       { get: () => 'https://api.tau.test' } as unknown as ConfigService<Environment, true>,
       {
-        authorize: async () => ({
+        authorizeRequest: async () => ({
           projectId: projectIdOf('w9'),
           ownerId: testUserId('user-owner'),
           role: 'read',
@@ -226,7 +227,7 @@ describe('GitController cloud host attribution (W10, D21)', () => {
     const controller = new GitController(
       { get: () => 'https://api.tau.test' } as unknown as ConfigService<Environment, true>,
       {
-        authorize: async (args: { viaDevice?: string | undefined }) => {
+        authorizeRequest: async (args: { viaDevice?: string | undefined }) => {
           authorized.push(args);
           return {
             projectId: projectIdOf('w1'),
@@ -266,7 +267,7 @@ describe('GitController cloud host budgets (RV-W10 F1, F2)', () => {
     const controller = new GitController(
       { get: () => 'https://api.tau.test' } as unknown as ConfigService<Environment, true>,
       {
-        authorize: async (args: { viaDevice?: string | undefined }) => {
+        authorizeRequest: async (args: { viaDevice?: string | undefined }) => {
           authorized.push(args);
           return {
             projectId: projectIdOf('w1'),
@@ -482,6 +483,7 @@ describe('GitController sync telemetry', () => {
   const metrics = () => ({
     syncOperations: { add: vi.fn() },
     syncOperationDuration: { record: vi.fn() },
+    gitRequestStageDuration: { record: vi.fn() },
     syncPackBytes: { record: vi.fn() },
     syncRefusals: { add: vi.fn() },
     syncHookRefusals: { add: vi.fn() },
@@ -515,7 +517,7 @@ describe('GitController sync telemetry', () => {
     const recorded = metrics();
     const controller = controllerWith(
       {
-        authorize: async () => access as unknown as GitAccess,
+        authorizeRequest: async () => access as unknown as GitAccess,
         receivePack: async () => ({
           report: Buffer.from('000eunpack ok\n0028ng refs/heads/main non-fast-forward\n0000'),
           historyBefore: true,
@@ -548,7 +550,7 @@ describe('GitController sync telemetry', () => {
       ];
       const controller = controllerWith(
         {
-          authorize: async () => access as unknown as GitAccess,
+          authorizeRequest: async () => access as unknown as GitAccess,
           receivePack: async () => ({
             report: answers.shift() ?? Buffer.from('0000'),
             historyBefore: true,
@@ -603,7 +605,7 @@ describe('GitController sync telemetry', () => {
       const recorded = metrics();
       const controller = controllerWith(
         {
-          authorize: async () => access as unknown as GitAccess,
+          authorizeRequest: async () => access as unknown as GitAccess,
           advertiseRefs: async () => Buffer.from('0000'),
         },
         recorded,
@@ -640,7 +642,7 @@ describe('GitController sync telemetry', () => {
     const recorded = metrics();
     const controller = controllerWith(
       {
-        authorize: async () => access as unknown as GitAccess,
+        authorizeRequest: async () => access as unknown as GitAccess,
         receivePack: async () => ({
           report: Buffer.from('000eunpack ok\n0017ok refs/heads/main\n0000'),
           historyBefore: true,
@@ -673,7 +675,7 @@ describe('GitController sync telemetry', () => {
     const recorded = metrics();
     const controller = controllerWith(
       {
-        authorize: async () => {
+        authorizeRequest: async () => {
           throw new HttpException({ code: 'GIT_QUOTA_EXCEEDED' }, HttpStatus.PAYLOAD_TOO_LARGE);
         },
       },
@@ -712,7 +714,7 @@ describe('GitController sync telemetry', () => {
       const recorded = metrics();
       const controller = controllerWith(
         {
-          authorize: async () => access as unknown as GitAccess,
+          authorizeRequest: async () => access as unknown as GitAccess,
           receivePack: async () => {
             throw new HttpException({ code, message: 'refused' }, status);
           },
@@ -746,7 +748,7 @@ describe('GitController sync telemetry', () => {
     let call = 0;
     const controller = controllerWith(
       {
-        authorize: async () => access as unknown as GitAccess,
+        authorizeRequest: async () => access as unknown as GitAccess,
         uploadPack: async () => {
           call += 1;
           if (call === 1) {
@@ -781,7 +783,7 @@ describe('GitController sync telemetry', () => {
     const recorded = metrics();
     const controller = new GitController(
       { get: () => 'https://api.tau.test' } as unknown as ConfigService<Environment, true>,
-      { authorize: async () => access } as unknown as GitRepositoryService,
+      { authorizeRequest: async () => access } as unknown as GitRepositoryService,
       {} as unknown as GitLfsService,
       {
         consumeWindowBudget: async () => ({
@@ -865,7 +867,7 @@ describe('GitController sync telemetry', () => {
       try {
         const controller = controllerWith(
           {
-            authorize: async () => access as unknown as GitAccess,
+            authorizeRequest: async () => access as unknown as GitAccess,
             receivePack: async () => ({
               report: refusedReport(
                 'Tau-Code: GIT_PUSH_FILE_TOO_LARGE 1\nTau: refused commit history — individual project files must be 100 MiB or smaller.\nTau:   crank.stl (120000000 bytes)\nTau: nothing was written.\n',
@@ -920,7 +922,7 @@ describe('GitController sync telemetry', () => {
       const recorded = metrics();
       const controller = controllerWith(
         {
-          authorize: async () => access as unknown as GitAccess,
+          authorizeRequest: async () => access as unknown as GitAccess,
           receivePack: async () => ({
             report: refusedReport('Tau: refused for a reason\n'),
             historyBefore: undefined,
@@ -955,7 +957,7 @@ describe('GitController sync telemetry', () => {
       const recorded = metrics();
       const controller = controllerWith(
         {
-          authorize: async () => access as unknown as GitAccess,
+          authorizeRequest: async () => access as unknown as GitAccess,
           receivePack: async () => ({
             report: Buffer.from('000eunpack ok\n0028ng refs/heads/main non-fast-forward\n0000'),
             historyBefore: true,

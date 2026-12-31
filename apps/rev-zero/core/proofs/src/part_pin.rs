@@ -55,7 +55,7 @@ fn a_variant_name_is_one_openusd_takes() {
 }
 
 /// A text of ASCII letters of this length.
-pub(crate) fn any_text<const LENGTH: usize>() -> String {
+fn any_text<const LENGTH: usize>() -> String {
     let bytes: [u8; LENGTH] = kani::any();
     for byte in bytes {
         kani::assume(byte.is_ascii());
@@ -120,7 +120,7 @@ fn a_label_gives_a_variant_name() {
 }
 
 /// A hash of which one byte can be anything.
-pub(crate) fn any_hash() -> PartHash {
+fn any_hash() -> PartHash {
     let mut hash = [0x5a; 32];
     hash[31] = kani::any();
     PartHash(hash)

@@ -1,0 +1,19 @@
+{
+  "lean": {
+    "modules": [
+      "Warehouse",
+      "Datasheet",
+      "Nested",
+      "Compose",
+      "Pins",
+      "Bom",
+      "Json",
+      "Weight",
+      "Lookup",
+      "Library",
+      "Hundred"
+    ],
+    "axioms": ["propext", "Quot.sound", "Classical.choice"],
+    "oracle": ""
+  }
+}

@@ -1,0 +1,112 @@
+{
+  "configs": {
+    "WarehouseDevices.design-meet-spoil.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "README.md",
+      "heapGigabytes": 4
+    },
+    "WarehouseDevices.design-meet-steps.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "README.md",
+      "heapGigabytes": 4
+    },
+    "WarehouseDevices.design-meet.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "README.md",
+      "heapGigabytes": 2
+    },
+    "WarehouseDevices.design-spoil.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "README.md"
+    },
+    "WarehouseDevices.design-steps.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "README.md"
+    },
+    "WarehouseDevices.mistake-floating-moves.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "LibraryMovesNothing"
+      },
+      "kind": "witness",
+      "ref": "README.md"
+    },
+    "WarehouseDevices.mistake-floating-other.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NeverOther"
+      },
+      "kind": "witness",
+      "ref": "README.md"
+    },
+    "WarehouseDevices.mistake-lock-first.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "WholeBuilds"
+      },
+      "kind": "witness",
+      "ref": "README.md"
+    },
+    "WarehouseDevices.mistake-naive-bring.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "Closed"
+      },
+      "kind": "witness",
+      "ref": "README.md"
+    },
+    "WarehouseDevices.mistake-naive-meet.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "Closed"
+      },
+      "kind": "witness",
+      "ref": "README.md"
+    },
+    "WarehouseDevices.mistake-naive-update-back.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NeverBack"
+      },
+      "kind": "witness",
+      "ref": "README.md"
+    },
+    "WarehouseDevices.mistake-naive-update.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "OnlyAsked"
+      },
+      "kind": "witness",
+      "ref": "README.md"
+    },
+    "WarehouseDevices.mistake-pinned.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "WholeBuilds"
+      },
+      "kind": "witness",
+      "ref": "README.md"
+    },
+    "WarehouseDevices.reached-own-met.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NothingHappens"
+      },
+      "kind": "witness",
+      "ref": "README.md"
+    },
+    "WarehouseDevices.reached-question.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoQuestionEver"
+      },
+      "kind": "witness",
+      "ref": "README.md"
+    }
+  }
+}

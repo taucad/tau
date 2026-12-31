@@ -1,0 +1,4 @@
+{
+  "kani": "../proofs",
+  "open": "src/table.rs, until package ELC-W8 proves its evaluator and its tick for every table in proofs/src/bench_link.rs. The other files are empty until then."
+}

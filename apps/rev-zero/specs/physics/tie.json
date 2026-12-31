@@ -16,7 +16,7 @@
     "Question",
     "Fits"
   ],
-  "everyday": ["Everyday", "Meaning", "Words", "Witness"],
+  "everyday": ["Everyday", "Meaning", "Words", "Witness", "Electronics"],
   "meanings": {
     "Form": {
       "theorems": ["form_means"]

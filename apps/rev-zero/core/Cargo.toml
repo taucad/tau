@@ -8,7 +8,7 @@ publish = false
 description = "Rev0's CAD core: OpenRSCAD compiled natively, with per-part incremental rebuilds"
 
 [workspace]
-members = ["replicad", "analysis", "physics", "solidgrad"]
+members = ["replicad", "analysis", "physics", "solidgrad", "link"]
 exclude = ["solidgrad/kernel"]
 
 [lib]
@@ -62,6 +62,8 @@ rev-zero-replicad = { path = "replicad", optional = true }
 rev-zero-solidgrad = { path = "solidgrad", optional = true }
 # What happens inside a part at rest: strength, heat, charge (D360).
 rev-zero-analysis = { path = "analysis" }
+# What the app and a board that it moves have in common (D989).
+rev-zero-link = { path = "link" }
 # MuJoCo, which works out how things move, fall and bend (D324).
 rev-zero-physics = { path = "physics", optional = true }
 

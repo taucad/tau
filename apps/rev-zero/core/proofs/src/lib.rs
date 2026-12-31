@@ -26,6 +26,17 @@ mod flow {
     pub mod rules;
     pub mod water;
 }
+#[path = "../../link/src"]
+mod bench {
+    pub mod app;
+    pub mod board;
+    pub mod frame;
+    pub mod hmac;
+    pub mod session;
+    pub mod table;
+    pub mod take;
+    pub mod uf2;
+}
 #[path = "../../src/cubes.rs"]
 mod cubes;
 #[path = "../../src/heat/rules.rs"]
@@ -93,6 +104,7 @@ mod bar;
 mod attempt;
 mod beat;
 mod behind;
+mod bench_link;
 mod books;
 mod briefs;
 mod builds;
@@ -101,6 +113,7 @@ mod check_look;
 mod check_row;
 mod checks_file;
 mod choice;
+mod circuit;
 mod claims;
 mod closing;
 mod columns;
@@ -213,6 +226,8 @@ mod verify;
 mod visit;
 mod weight;
 mod wire;
+mod wiring;
+mod wiring_rules;
 mod bubbles;
 mod signatures;
 mod excerpt;

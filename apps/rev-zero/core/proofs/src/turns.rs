@@ -124,3 +124,21 @@ fn written_files_stay_in_the_project() {
     let model = path.ends_with(b".scad") || path.ends_with(b".field") || path.ends_with(b".ts");
     assert!(model || path.ends_with(b".usda"));
 }
+
+/// Whoever writes, a copy of a part from a library is not written in, and a part of the project's own is.
+#[kani::proof]
+#[kani::unwind(24)]
+fn copies_of_parts_are_not_written() {
+    let mut path = *b"parts/rev0/?/part.usda";
+    path[11] = kani::any();
+    let upper: [bool; 5] = kani::any();
+    for at in 0..5 {
+        if upper[at] {
+            path[at] = path[at].to_ascii_uppercase();
+        }
+    }
+    assert!(!names_model_file(&path));
+    kani::assume(path[11].is_ascii_alphanumeric());
+    path[6..11].copy_from_slice(b"own/a");
+    assert!(names_model_file(&path));
+}

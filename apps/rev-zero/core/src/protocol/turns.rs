@@ -1,5 +1,7 @@
 //! The assistant's turns: when to go on, check, repair and stop.
 
+use super::part_may_write;
+
 /// What is known about the model the assistant is changing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(not(kani), derive(uniffi::Enum))]
@@ -118,7 +120,8 @@ pub fn turn_tool_result(state: TurnState, failed: bool, changed: bool) -> TurnSt
 /// Whether the assistant may write a file of this name in a project: a model's or an assembly's,
 /// with letters, digits, `-`, `_` and folders in its path, and one dot, before its ending.
 ///
-/// So a name can neither leave the project's folder nor reach a file the app keeps there.
+/// So a name can neither leave the project's folder nor reach a file the app keeps there. The copies of parts from a library are
+/// not theirs to write (`part_may_write`). Whether a folder on the way is a link is asked where the disk is.
 pub fn names_model_file(path: &[u8]) -> bool {
     let Some(at) = path.iter().position(|byte| *byte == b'.') else { return false };
     let (stem, ending) = path.split_at(at);
@@ -134,7 +137,7 @@ pub fn names_model_file(path: &[u8]) -> bool {
         }
         last = *byte;
     }
-    last != b'/'
+    last != b'/' && part_may_write(path, |_| false)
 }
 
 const MAXIMUM_PATH: usize = 120;

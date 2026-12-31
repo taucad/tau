@@ -97,17 +97,9 @@ struct RemedyCard: View {
 
     var body: some View {
         let remedy = matter.remedy
-        VStack(alignment: .leading, spacing: Theme.gap) {
-            HStack(alignment: .top, spacing: 0) {
-                said.padding(.vertical, 10).frame(maxWidth: .infinity, minHeight: Theme.target, alignment: .leading)
-                if remedy.isDismissible {
-                    Button(action: dismiss) { Chip(symbol: "xmark", isQuiet: true) }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Dismiss")
-                        .accessibilityShowsLargeContentViewer { Label("Dismiss", systemImage: "xmark") }
-                }
-            }
-            .padding(.trailing, remedy.isDismissible ? 4 - Theme.pad : 0)
+        Notice(dismiss: remedy.isDismissible ? dismiss : nil) {
+            said
+        } below: {
             if let first = remedy.first {
                 // Beside each other the words of two buttons would break in large text.
                 let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: Theme.gap)) : AnyLayout(HStackLayout(spacing: Theme.gap))
@@ -120,7 +112,6 @@ struct RemedyCard: View {
                         .disabled(first == .signIn && app.account.isSigningIn || first == .checkCredit && app.credit.isLooking)
                 }
                 .buttonBorderShape(.capsule)
-                .padding(.bottom, 12)
             }
             if matter.trouble.waits, let model = app.agent.standIn {
                 Button { app.agent.askHere() } label: {
@@ -128,7 +119,6 @@ struct RemedyCard: View {
                 }
                 .buttonStyle(.bordered) // NATIVE
                 .buttonBorderShape(.capsule)
-                .padding(.bottom, 12)
             }
         }
         .surface(.talk)
@@ -136,10 +126,6 @@ struct RemedyCard: View {
         .onChange(of: matter.headline) { if matter.topUp != nil { AccessibilityNotification.Announcement(matter.whole).post() } }
         // It was opened to add credit for this, and the card says what came of it.
         .onChange(of: app.credit.topUp) { if app.credit.topUp == .enough { isAddingCredit = false } }
-        .padding(.horizontal, Theme.pad)
-        .background(Theme.card, in: .rect(cornerRadius: Theme.cardRadius))
-        .overlay { RoundedRectangle(cornerRadius: Theme.cardRadius).strokeBorder(Theme.line) }
-        .accessibilityElement(children: .contain)
         .sheet(isPresented: $isAddingCredit) { // NATIVE
             NavigationStack {
                 CreditPage().page("Credit").closes { isAddingCredit = false }

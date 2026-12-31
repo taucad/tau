@@ -4,7 +4,7 @@
 //! from the first line of a row and not in its middle, and the first row stood closer to the bar than two groups to each
 //! other. The app asks here what to show and how far apart, and in CI it measures what it drew with `off_by`.
 
-use super::{APART, NEXT, TARGET, WITHIN};
+use super::{APART, GAP, MARGIN, NEXT, TARGET, WITHIN};
 
 /// A row leaves this much empty above and below its own words.
 pub const ROW_PAD: u32 = WITHIN;
@@ -29,6 +29,22 @@ pub const CAPITAL: u32 = 705;
 pub const LINE_MIDDLE: u32 = (LINE_UP - LINE_DOWN) / 2;
 // It is also the middle of the capitals, which the eye goes by.
 const _: () = assert!(LINE_MIDDLE.abs_diff(CAPITAL / 2) <= 5);
+
+/// What a card over the bar leaves free inside its edge, the same above its words as beside and below them.
+pub const CARD_PAD: u32 = MARGIN;
+/// Between its words and its buttons, and between two rows of those.
+pub const CARD_BETWEEN: u32 = GAP;
+/// From its corner to the target of the cross that puts it away, whose middle is then as far from the top as from the side.
+pub const CARD_CLOSE: u32 = 4;
+/// The size of the first line in a card, a heading or plain words.
+const CARD_LINE: u32 = 17;
+
+// Its words and buttons are nearer to each other than to nothing: the edge is at least as far.
+const _: () = assert!(CARD_BETWEEN <= CARD_PAD);
+// The cross is level with the first line, to half a point.
+const _: () = assert!((1000 * (2 * CARD_CLOSE + TARGET)).abs_diff(2000 * CARD_PAD + CARD_LINE * (LINE_UP + LINE_DOWN)) <= 1000);
+// It is no higher than a card of one line, so it never makes a card higher.
+const _: () = assert!(1000 * (CARD_CLOSE + TARGET) <= 2000 * CARD_PAD + CARD_LINE * (LINE_UP + LINE_DOWN));
 
 /// Something that follows another on a page of rows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -61,6 +77,9 @@ pub struct RowSpacing {
     pub heading_above: f64,
     pub heading_below: f64,
     pub heading_first: f64,
+    pub card_pad: f64,
+    pub card_between: f64,
+    pub card_close: f64,
     /// As a part of the size of the letters.
     pub line_middle: f64,
 }
@@ -73,6 +92,9 @@ pub fn row_spacing() -> RowSpacing {
         heading_above: HEADING_ABOVE.into(),
         heading_below: HEADING_BELOW.into(),
         heading_first: HEADING_FIRST.into(),
+        card_pad: CARD_PAD.into(),
+        card_between: CARD_BETWEEN.into(),
+        card_close: CARD_CLOSE.into(),
         line_middle: f64::from(LINE_MIDDLE) / 1000.0,
     }
 }

@@ -12,30 +12,18 @@ struct OtherVersionCard: View {
 
     var body: some View {
         if !isAway {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 0) {
-                    Text("This was also changed somewhere else.")
-                        .styled(.words)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityAddTraits(.isHeader)
-                    Spacer(minLength: 0)
-                    Button { isAway = true } label: {
-                        Image(systemName: "xmark").styled(.action, .back).frame(width: Theme.target, height: Theme.target).contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Decide later")
-                }
+            Notice(dismiss: { isAway = true }, dismissal: "Decide later") {
+                Text("This was also changed somewhere else.")
+                    .styled(.words)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+            } below: {
                 HStack(spacing: Theme.gap) {
                     choice("Keep this", pictures?.shown) { choose(other: false) }
                     choice("Use the other", pictures?.other) { choose(other: true) }
                 }
-                .padding(.trailing, Theme.pad)
             }
             .surface(.rows)
-            .padding([.leading, .bottom], Theme.pad)
-            .padding(.top, 4)
-            .background(Theme.card, in: .rect(cornerRadius: Theme.cardRadius))
-            .overlay { RoundedRectangle(cornerRadius: Theme.cardRadius).strokeBorder(Theme.line) }
             .frame(maxWidth: Theme.barWidth)
             .padding(.horizontal, Theme.pad)
             .padding(.bottom, 8)

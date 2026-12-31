@@ -62,6 +62,7 @@ The owner sent three screens. "Nothing to take apart" lay over the weight, the c
 - `page_fill` says what a page shows: rows, a wheel, or the words. `Filled` draws the one and not the others. The words are a `Vacancy`, which is no view, so they cannot be laid over anything. `parts_rows` lists the rows of the parts and calls the page empty from that same list. That a model is in one piece is now a row.
 - `MarkedRow` places the mark and what is at the end. `Wheel` is the only wheel, and its middle is the middle of a line of words.
 - The room above the first row equals the room above a group.
+- A card over the bar is a `Notice`: the remedy card and the one for another version. Its words had 10 points above them and 16 beside them, set in each card. Now the edge is 16 all round (`CARD_PAD`), and the cross stands in the corner, level with the first line, where it no longer pushes the buttons down.
 - Over a model, the words of an empty conversation are a bubble where the first message will stand.
 
 Proved: a page with a row never shows the words or the wheel, whatever else is known; the parts are called empty exactly when no row is there; it is never said that there is nothing while that is not known; the top is as wide as between groups, whatever comes first; two things at one spot are level, whatever their height; more lines never move the mark.

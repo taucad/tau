@@ -1,0 +1,211 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "DIN 1587:2014 (the standard followed; not bought, not copied)",
+      "kind": "standard"
+    },
+    {
+      "name": "Aspen Fasteners, DIN 1587",
+      "kind": "public table",
+      "address": "https://www.aspenfasteners.com/content/pdf/Metric_DIN_1587_spec.pdf",
+      "read": "2026-12-31",
+      "note": "Pitch, s, h, m, dk, dw, r and t"
+    },
+    {
+      "name": "Westfield Fasteners, DIN 1587",
+      "kind": "public table",
+      "address": "https://westfieldfasteners.co.uk/Standards/Nut-Dome-M.pdf",
+      "read": "2026-12-31",
+      "note": "The same: all equal, but r of M8, which is 6.24 there; half of dk, 6.25, is used. Its lines for the most and the least m are exchanged"
+    },
+    {
+      "name": "fasten.it, DIN 1587",
+      "kind": "public table",
+      "address": "https://fasten.it/norms/norm/din_1587",
+      "read": "2026-12-31",
+      "note": "Pitch, s, h and dk equal, and t rounded to one decimal from M8 up. Its column m has other numbers from M4 to M12, and is not used"
+    },
+    {
+      "name": "Bossard, DIN 1587",
+      "kind": "maker's page, read when the part was planned",
+      "address": "https://www.nederland.bossard.com/en/metric-fasteners/cap-nuts/high-cap-nuts/1587006x0040000",
+      "read": "2026-12-31",
+      "note": "Steel of class 6"
+    }
+  ],
+  "limits": {
+    "class": "plain",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 300,
+    "triangles": 14000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536,
+    "reason": "The dome is half a ball, which the engine meshes with some 7,600 triangles whatever its size"
+  },
+  "cases": [
+    {
+      "set": {
+        "thread": "M4",
+        "material": "6"
+      },
+      "designation": "DIN 1587 - M4 - 6",
+      "size": [
+        7,
+        8.0829,
+        8
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 206.2545,
+        "to": 212.5685,
+        "why": "Hexagon (sqrt(3)/2) x 7^2 x 3.2 = 135.79; less its corners below and above, cones of 30 degrees from 5.9 and 6.5, 3.45 and 1.33; dome pi x 3.25^2 x 1.55 + 2/3 pi x 3.25^3 = 123.33; less the hole pi/4 x 3.242^2 x 5.26 and its cone to 4, 43.88; together 210.46 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "s 7, h 8, m 3.2, dk 6.5, dw 5.9, t 5.26, pitch 0.7; flats across X, corners along Y, 2 s / sqrt(3)"
+    },
+    {
+      "set": {
+        "thread": "M5",
+        "material": "A2-50"
+      },
+      "designation": "DIN 1587 - M5 - A2-50",
+      "size": [
+        8,
+        9.2376,
+        10
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 321.4306,
+        "to": 331.2703,
+        "why": "Hexagon (sqrt(3)/2) x 8^2 x 4 = 221.70; less its corners below and above, cones of 30 degrees from 6.9 and 7.5, 4.29 and 1.74; dome pi x 3.75^2 x 2.25 + 2/3 pi x 3.75^3 = 209.85; less the hole pi/4 x 4.134^2 x 7.21 and its cone to 5, 97.53; together 327.99 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "s 8, h 10, m 4, dk 7.5, dw 6.9, t 7.21, pitch 0.8; flats across X, corners along Y, 2 s / sqrt(3)"
+    },
+    {
+      "set": {
+        "thread": "M6",
+        "material": "6"
+      },
+      "designation": "DIN 1587 - M6 - 6",
+      "size": [
+        10,
+        11.547,
+        12
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 646.8287,
+        "to": 666.6296,
+        "why": "Hexagon (sqrt(3)/2) x 10^2 x 5 = 433.01; less its corners below and above, cones of 30 degrees from 8.9 and 9.5, 6.29 and 2.81; dome pi x 4.75^2 x 2.25 + 2/3 pi x 4.75^3 = 383.95; less the hole pi/4 x 4.918^2 x 7.71 and its cone to 6, 147.83; together 660.03 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "s 10, h 12, m 5, dk 9.5, dw 8.9, t 7.71, pitch 1; flats across X, corners along Y, 2 s / sqrt(3)"
+    },
+    {
+      "set": {
+        "thread": "M8",
+        "material": "A2-50"
+      },
+      "designation": "DIN 1587 - M8 - A2-50",
+      "size": [
+        13,
+        15.0111,
+        15
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 1320.7796,
+        "to": 1361.2117,
+        "why": "Hexagon (sqrt(3)/2) x 13^2 x 6.5 = 951.33; less its corners below and above, cones of 30 degrees from 11.6 and 12.5, 13.46 and 5.08; dome pi x 6.25^2 x 2.25 + 2/3 pi x 6.25^3 = 787.44; less the hole pi/4 x 6.647^2 x 10.65 and its cone to 8, 372.50; together 1347.73 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "s 13, h 15, m 6.5, dk 12.5, dw 11.6, t 10.65, pitch 1.25; flats across X, corners along Y, 2 s / sqrt(3)"
+    },
+    {
+      "set": {
+        "thread": "M10",
+        "material": "6"
+      },
+      "designation": "DIN 1587 - M10 - 6",
+      "size": [
+        16,
+        18.4752,
+        18
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 2315.6674,
+        "to": 2386.5552,
+        "why": "Hexagon (sqrt(3)/2) x 16^2 x 8 = 1773.62; less its corners below and above, cones of 30 degrees from 14.6 and 15, 19.69 and 13.96; dome pi x 7.5^2 x 2.5 + 2/3 pi x 7.5^3 = 1325.36; less the hole pi/4 x 8.376^2 x 12.65 and its cone to 10, 702.41; together 2362.93 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "s 16, h 18, m 8, dk 15, dw 14.6, t 12.65, pitch 1.5; flats across X, corners along Y, 2 s / sqrt(3)"
+    },
+    {
+      "set": {
+        "thread": "M12",
+        "material": "A2-50"
+      },
+      "designation": "DIN 1587 - M12 - A2-50",
+      "size": [
+        18,
+        20.7846,
+        22
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 3508.428,
+        "to": 3615.8288,
+        "why": "Hexagon (sqrt(3)/2) x 18^2 x 10 = 2805.92; less its corners below and above, cones of 30 degrees from 16.6 and 17, 24.68 and 17.88; dome pi x 8.5^2 x 3.5 + 2/3 pi x 8.5^3 = 2080.65; less the hole pi/4 x 10.106^2 x 15.65 and its cone to 12, 1263.99; together 3580.03 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "s 18, h 22, m 10, dk 17, dw 16.6, t 15.65, pitch 1.75; flats across X, corners along Y, 2 s / sqrt(3)"
+    },
+    {
+      "set": {
+        "thread": "M3"
+      },
+      "refused": [
+        "notAmong thread"
+      ],
+      "from": "The datasheet: DIN 1587 begins at M4"
+    },
+    {
+      "set": {
+        "thread": "M10",
+        "s": 17
+      },
+      "refused": [
+        "notFree s"
+      ],
+      "from": "The datasheet: the width across flats is fixed by the thread; 17 was that of an older edition"
+    },
+    {
+      "set": {
+        "thread": "M4",
+        "material": "8.8"
+      },
+      "refused": [
+        "notAmong material"
+      ],
+      "from": "The datasheet: 8.8 is a class of screws"
+    }
+  ]
+}

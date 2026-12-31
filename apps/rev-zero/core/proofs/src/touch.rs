@@ -347,6 +347,78 @@ fn what_is_no_number_pulls_nothing() {
     }
 }
 
+/// A glow is never brighter than whole. What a finger rests on is whole at the very moment in which the finger has it, and
+/// only gets brighter until then. What lights up by itself is over after its time, and stays over.
+#[kani::proof]
+fn a_glow_comes_and_goes() {
+    let (glow, is_calm): (TouchGlow, bool) = kani::any();
+    let (since, later): (u32, u32) = kani::any();
+    kani::assume(since <= later);
+    let (now, then) = (touch_glow(glow, since, is_calm), touch_glow(glow, later, is_calm));
+    assert!(now.is_none_or(|bright| bright <= 1_000));
+    assert!(now.is_some() || then.is_none());
+    match glow {
+        TouchGlow::Growing => assert!(now <= then && now.is_some() && (now == Some(1_000)) == (since >= TOUCH_REST)),
+        TouchGlow::Whole => assert!(now == Some(1_000)),
+        TouchGlow::Passing => assert!(now >= then && now.is_none() == (since >= GLOW_PASSES)),
+        TouchGlow::Once => assert!(now.is_none() == (since >= GLOW_ONCE) && (!is_calm || now.is_none() || now == Some(1_000))),
+    }
+}
+
+/// The rest is taught only where it would have helped, and to nobody who has held a part.
+#[kani::proof]
+fn the_rest_is_taught_where_it_would_have_helped() {
+    let before = any_good_touch();
+    let has_held = kani::any();
+    let step = touch_step(before, any_event());
+    if touch_teaches(step.act, has_held) {
+        assert!(!has_held && before.stage == TouchStage::Down && before.can_move && !before.physics);
+    }
+}
+
+/// The words beside a finger are never under it, never off the view and never under the top row, wherever the finger is and
+/// however long they are, as long as they fit into the view at all.
+#[kani::proof]
+fn the_words_are_seen_beside_the_finger() {
+    let size = || {
+        let value: i32 = kani::any();
+        kani::assume((0..=40_000).contains(&value));
+        value
+    };
+    let (view_width, view_height, top, width, height) = (size(), size(), size(), size(), size());
+    let finger = TouchSpot { across: size(), down: size() };
+    kani::assume(finger.across <= view_width && finger.down <= view_height);
+    kani::assume(width % 2 == 0 && height % 2 == 0);
+    kani::assume(width + 2 * CHIP_EDGE <= view_width && top + 2 * (height + CHIP_CLEAR) <= view_height);
+    let at = touch_chip(finger, width, height, view_width, view_height, top);
+    assert!(at.across - width / 2 >= CHIP_EDGE && at.across + width / 2 <= view_width - CHIP_EDGE);
+    assert!(at.down - height / 2 >= top && at.down + height / 2 <= view_height);
+    let (across, down) = ((at.across - finger.across).abs(), (at.down - finger.down).abs());
+    assert!(across >= width / 2 + CHIP_CLEAR || down >= height / 2 + CHIP_CLEAR);
+}
+
+/// A joint that arrives at an end is there at once. One that was taken at its end is there only when the finger asks for
+/// more, and nothing is at an end that is not at its limit.
+#[kani::proof]
+fn a_shut_lid_does_not_knock() {
+    let (is_at_limit, has_left, line): (bool, bool, u32) = kani::any();
+    let is_at_end = touch_at_end(is_at_limit, has_left, line);
+    assert!(!is_at_end || is_at_limit);
+    assert!(!(is_at_limit && has_left) || is_at_end);
+    assert!(!touch_at_end(is_at_limit, false, 0));
+}
+
+/// A pull that somebody asks for in words is no harder than they said and no harder than a finger may pull there, and it is as
+/// hard as one of the two. What is no number, or no pull, pulls nothing.
+#[kani::proof]
+fn nobody_asks_for_more_than_a_finger_may() {
+    let (wanted, most): (f64, f64) = (kani::any(), kani::any());
+    match touch_asked(wanted, most) {
+        Some(given) => assert!(given > 0.0 && given.is_finite() && given <= wanted && given <= most && (given == wanted || given == most)),
+        None => assert!(!(wanted > 0.0 && most > 0.0 && (wanted.is_finite() || most.is_finite()))),
+    }
+}
+
 fn any_mark() -> TouchMark {
     match kani::any::<u8>() % 3 {
         0 => TouchMark::None,

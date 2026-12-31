@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use super::{
     Study, StudyAnswer, StudyBody, StudyCheck, StudyFault, StudyField, StudyFinding, StudyHold, StudyKeep, StudyModel, StudyOff,
-    StudyOn, StudyOutcome, StudyPart, StudyPoints, StudyPartField, StudyPlace, StudySolve, StudySolved, StudySolver, StudyStuff, StudyUnit, study_against,
+    StudyOn, StudyOutcome, StudyPart, StudyPoints, StudyPartField, StudyPlace, StudySolve, StudySolved, StudySolver, StudyStuff, StudyUnit, study_against, study_sure,
     study_bytes, study_flux_law, study_inside, study_plan, study_plan_whole, study_refused, study_shares, study_spot,
     rules::{self, Takes},
 };
@@ -663,6 +663,7 @@ impl OnGrid<'_> {
                     unit,
                     off,
                     range: None,
+                    sure: study_sure(value, off.whole()),
                     at: at.map(study_spot),
                     limit,
                 };

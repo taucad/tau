@@ -730,6 +730,12 @@ enum DemoTeam {
             // The same from the page of all of them.
             app.showSessions()
             await DemoHop.run(in: app) { open("Lid") }
+            // And after a walk that comes by one of them twice.
+            open("Clasp")
+            open("Spring")
+            app.showSessions()
+            open("Clasp")
+            await DemoHop.run(in: app) { open("Lid") }
         case "threads-messages", "threads-message":
             open("Clasp")
             try await Task.sleep(for: .seconds(1))

@@ -430,11 +430,12 @@ said() {
       [[ "$1" == pictures ]] || grep -Fxq 'pictures: shown 2 of 4' "$log" || return 1
       [[ "$1" != pictures-marked ]] || grep -Fxq 'pictures: in the message 1, over it: nothing' "$log"
       ;;
-    # From the conversation to a worker of a thread: one slide, and the way back leads through the thread. From the page of all
-    # threads to one: one slide, and the way back leads to the project and not to the page.
+    # From the conversation, from the page of all threads, and after a longer walk: one slide each time, and the way back leads
+    # through every place where the person was and through no other.
     threads-hop)
       grep '^hop: ' "$log" || true
-      grep -Fxq 'hop: screens 1, 3, slides 1, back to Clasp, the project' "$log" && grep -Eq '^hop: screens 2(, [0-9]+)*, slides 1, back to the project$' "$log"
+      grep -Fxq 'hop: screens 1, 2, slides 1, back to the project' "$log" && grep -Fxq 'hop: screens 2, 3, slides 1, back to all, the project' "$log" \
+        && grep -Fxq 'hop: screens 5, 6, slides 1, back to Clasp, all, Spring, Clasp, the project' "$log"
       ;;
     # A long hold on a row of the page shows the system's menu, with the conversation above it.
     threads-held | threads-held-main) grep '^hold: ' "$log" || true; grep -Eq '^hold: (Clasp|Box), menu shown: true$' "$log" ;;

@@ -83,13 +83,12 @@ final class AppModel {
     var panel: Panel?
     /// The button that leads back from parts shown alone, on its way between the bar and the panel.
     let wayBack = WayBack()
-    /// The page of the project's sessions is open: beside the model, or as a screen of its own where there is no room for
-    /// that. An open session has its place.
-    var showsSessions = false
-    /// The session that is open, after those it was started by.
-    var path: [TeamMember] = []
-    var session: TeamMember? { path.last }
-    var isAtSessions: Bool { showsSessions || !path.isEmpty }
+    /// The sessions and pages of all sessions that the person opened on the project, in that order. The last one is in front:
+    /// beside the model, or as a screen of its own where there is no room for that. Only `follow` changes it.
+    private(set) var trail: [SessionPlace] = []
+    /// The session in front.
+    var session: TeamMember? { trail.last?.session }
+    var isAtSessions: Bool { !trail.isEmpty }
     /// The person is asked for its new name.
     var sessionToRename: TeamMember?
     /// A part of a session that is looked at for a moment.
@@ -1479,24 +1478,26 @@ final class AppModel {
         panel = next.panel
     }
 
-    /// Open a session on top of those it was started by, so that the way back leads up through them.
-    func open(_ session: TeamMember) {
-        path = agent.team?.path(to: session) ?? [session]
-        // Beside the model "All threads" leads to the page of them. As screens the page is not beneath (`sessionScreens`).
-        showsSessions = true
-        drawer = nil
+    /// Open a session on top of whatever the person looks at, so that the way back leads there.
+    func open(_ session: TeamMember) { open(place: session) }
+
+    /// Open the page of all sessions, in the same way.
+    func showSessions() { open(place: nil) }
+
+    func closeSessions() { follow(.closes) }
+
+    /// Back to where the person was.
+    func goBack(leaving left: Int? = nil) { follow(.goesBack(left: UInt32(max(left ?? trail.count - 1, 0)))) }
+
+    private func open(place session: TeamMember?) {
+        let isInFront = trail.last.map { $0.session === session } ?? false
+        follow(.opens(isInFront: isInFront), to: session)
     }
 
-    /// The page of all sessions, with none of them open.
-    func showSessions() {
-        path = []
-        showsSessions = true
-        drawer = nil
-    }
-
-    func closeSessions() {
-        showsSessions = false
-        path = []
+    /// The core says what becomes of the trail (`trail_step`).
+    private func follow(_ move: TrailMove, to session: TeamMember? = nil) {
+        let step = trailStep(count: UInt32(trail.count), step: move)
+        trail = trail.prefix(Int(step.keeps)) + (step.adds ? [SessionPlace(depth: trail.count, session: session)] : [])
         drawer = nil
     }
 

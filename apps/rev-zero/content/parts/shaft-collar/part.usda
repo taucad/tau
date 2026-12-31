@@ -1,0 +1,358 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["MaterialBindingAPI"]
+    variants = {
+        string style = "set-screw"
+    }
+    prepend variantSets = ["style"]
+)
+{
+    custom string tau:part:name = "Shaft collar"
+    custom string tau:part:summary = "A ring that stops something from sliding along a shaft. Its axis is Z, it is centred on its width, and its screw is at +X."
+    custom token tau:part:category = "transmission/collars"
+    custom string[] tau:part:words = ["set collar", "clamp collar", "stop collar", "locking collar", "adjusting ring", "shaft stop"]
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["the screw", "the thread of its hole"]
+    custom string[] tau:part:dimensions = ["Set-screw style: DIN 705, form A: outside, width and screw for each bore", "Clamp style: the datasheet of one maker, Ruland MCL. It is of no standard", "The slit, the seat of the screw head and the edge breaks are generic"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+    rel material:binding = </Part/Steel>
+
+    custom string tau:part:params:style (
+        doc = "How it holds"
+    )
+    custom string tau:part:params:bore (
+        doc = "Bore"
+    )
+    custom double tau:part:params:d (
+        doc = "Bore, in millimetres"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:outside (
+        doc = "Outside diameter"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:width (
+        doc = "Width"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom string tau:part:params:screw (
+        doc = "Screw"
+    )
+    custom double tau:part:params:s (
+        doc = "Diameter of the screw"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:at (
+        doc = "Distance of a clamping screw from the axis; 0 for a set screw"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:head (
+        doc = "Seat of the head of a clamping screw; 0 for a set screw"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+
+    variantSet "style" = {
+        "set-screw" (
+            variants = {
+                string bore = "8"
+            }
+            prepend variantSets = ["bore"]
+        ) {
+            custom string tau:part:params:style = "set-screw"
+            custom string tau:part:designation = "Shaft collar DIN 705 A {bore}"
+            custom string[] tau:part:standard = ["DIN 705"]
+
+            variantSet "bore" = {
+                "3" {
+                    custom string tau:part:params:bore = "3"
+                    custom double tau:part:params:d = 3
+                    custom double tau:part:params:outside = 7
+                    custom double tau:part:params:width = 5
+                    custom string tau:part:params:screw = "M2"
+                    custom double tau:part:params:s = 2
+                    custom double tau:part:params:at = 0
+                    custom double tau:part:params:head = 0
+                }
+                "4" {
+                    custom string tau:part:params:bore = "4"
+                    custom double tau:part:params:d = 4
+                    custom double tau:part:params:outside = 8
+                    custom double tau:part:params:width = 5
+                    custom string tau:part:params:screw = "M2.5"
+                    custom double tau:part:params:s = 2.5
+                    custom double tau:part:params:at = 0
+                    custom double tau:part:params:head = 0
+                }
+                "5" {
+                    custom string tau:part:params:bore = "5"
+                    custom double tau:part:params:d = 5
+                    custom double tau:part:params:outside = 10
+                    custom double tau:part:params:width = 6
+                    custom string tau:part:params:screw = "M3"
+                    custom double tau:part:params:s = 3
+                    custom double tau:part:params:at = 0
+                    custom double tau:part:params:head = 0
+                }
+                "6" {
+                    custom string tau:part:params:bore = "6"
+                    custom double tau:part:params:d = 6
+                    custom double tau:part:params:outside = 12
+                    custom double tau:part:params:width = 8
+                    custom string tau:part:params:screw = "M4"
+                    custom double tau:part:params:s = 4
+                    custom double tau:part:params:at = 0
+                    custom double tau:part:params:head = 0
+                }
+                "8" {
+                    custom string tau:part:params:bore = "8"
+                    custom double tau:part:params:d = 8
+                    custom double tau:part:params:outside = 16
+                    custom double tau:part:params:width = 8
+                    custom string tau:part:params:screw = "M4"
+                    custom double tau:part:params:s = 4
+                    custom double tau:part:params:at = 0
+                    custom double tau:part:params:head = 0
+                }
+                "10" {
+                    custom string tau:part:params:bore = "10"
+                    custom double tau:part:params:d = 10
+                    custom double tau:part:params:outside = 20
+                    custom double tau:part:params:width = 10
+                    custom string tau:part:params:screw = "M5"
+                    custom double tau:part:params:s = 5
+                    custom double tau:part:params:at = 0
+                    custom double tau:part:params:head = 0
+                }
+                "12" {
+                    custom string tau:part:params:bore = "12"
+                    custom double tau:part:params:d = 12
+                    custom double tau:part:params:outside = 22
+                    custom double tau:part:params:width = 12
+                    custom string tau:part:params:screw = "M6"
+                    custom double tau:part:params:s = 6
+                    custom double tau:part:params:at = 0
+                    custom double tau:part:params:head = 0
+                }
+                "15" {
+                    custom string tau:part:params:bore = "15"
+                    custom double tau:part:params:d = 15
+                    custom double tau:part:params:outside = 25
+                    custom double tau:part:params:width = 12
+                    custom string tau:part:params:screw = "M6"
+                    custom double tau:part:params:s = 6
+                    custom double tau:part:params:at = 0
+                    custom double tau:part:params:head = 0
+                }
+                "16" {
+                    custom string tau:part:params:bore = "16"
+                    custom double tau:part:params:d = 16
+                    custom double tau:part:params:outside = 28
+                    custom double tau:part:params:width = 12
+                    custom string tau:part:params:screw = "M6"
+                    custom double tau:part:params:s = 6
+                    custom double tau:part:params:at = 0
+                    custom double tau:part:params:head = 0
+                }
+                "20" {
+                    custom string tau:part:params:bore = "20"
+                    custom double tau:part:params:d = 20
+                    custom double tau:part:params:outside = 32
+                    custom double tau:part:params:width = 14
+                    custom string tau:part:params:screw = "M6"
+                    custom double tau:part:params:s = 6
+                    custom double tau:part:params:at = 0
+                    custom double tau:part:params:head = 0
+                }
+                "25" {
+                    custom string tau:part:params:bore = "25"
+                    custom double tau:part:params:d = 25
+                    custom double tau:part:params:outside = 40
+                    custom double tau:part:params:width = 16
+                    custom string tau:part:params:screw = "M8"
+                    custom double tau:part:params:s = 8
+                    custom double tau:part:params:at = 0
+                    custom double tau:part:params:head = 0
+                }
+            }
+        }
+        "clamp" (
+            variants = {
+                string bore = "8"
+            }
+            prepend variantSets = ["bore"]
+        ) {
+            custom string tau:part:params:style = "clamp"
+            custom string tau:part:designation = "Clamp collar {bore}"
+
+            variantSet "bore" = {
+                "3" {
+                    custom string tau:part:params:bore = "3"
+                    custom double tau:part:params:d = 3
+                    custom double tau:part:params:outside = 16
+                    custom double tau:part:params:width = 9
+                    custom string tau:part:params:screw = "M3"
+                    custom double tau:part:params:s = 3
+                    custom double tau:part:params:at = 5.51
+                    custom double tau:part:params:head = 5.5
+                }
+                "4" {
+                    custom string tau:part:params:bore = "4"
+                    custom double tau:part:params:d = 4
+                    custom double tau:part:params:outside = 16
+                    custom double tau:part:params:width = 9
+                    custom string tau:part:params:screw = "M3"
+                    custom double tau:part:params:s = 3
+                    custom double tau:part:params:at = 5.51
+                    custom double tau:part:params:head = 5.5
+                }
+                "5" {
+                    custom string tau:part:params:bore = "5"
+                    custom double tau:part:params:d = 5
+                    custom double tau:part:params:outside = 16
+                    custom double tau:part:params:width = 9
+                    custom string tau:part:params:screw = "M3"
+                    custom double tau:part:params:s = 3
+                    custom double tau:part:params:at = 5.51
+                    custom double tau:part:params:head = 5.5
+                }
+                "6" {
+                    custom string tau:part:params:bore = "6"
+                    custom double tau:part:params:d = 6
+                    custom double tau:part:params:outside = 16
+                    custom double tau:part:params:width = 9
+                    custom string tau:part:params:screw = "M3"
+                    custom double tau:part:params:s = 3
+                    custom double tau:part:params:at = 5.51
+                    custom double tau:part:params:head = 5.5
+                }
+                "8" {
+                    custom string tau:part:params:bore = "8"
+                    custom double tau:part:params:d = 8
+                    custom double tau:part:params:outside = 18
+                    custom double tau:part:params:width = 9
+                    custom string tau:part:params:screw = "M3"
+                    custom double tau:part:params:s = 3
+                    custom double tau:part:params:at = 6.5
+                    custom double tau:part:params:head = 5.5
+                }
+                "10" {
+                    custom string tau:part:params:bore = "10"
+                    custom double tau:part:params:d = 10
+                    custom double tau:part:params:outside = 24
+                    custom double tau:part:params:width = 9
+                    custom string tau:part:params:screw = "M3"
+                    custom double tau:part:params:s = 3
+                    custom double tau:part:params:at = 8.51
+                    custom double tau:part:params:head = 5.5
+                }
+                "12" {
+                    custom string tau:part:params:bore = "12"
+                    custom double tau:part:params:d = 12
+                    custom double tau:part:params:outside = 28
+                    custom double tau:part:params:width = 11
+                    custom string tau:part:params:screw = "M4"
+                    custom double tau:part:params:s = 4
+                    custom double tau:part:params:at = 10.01
+                    custom double tau:part:params:head = 7
+                }
+                "15" {
+                    custom string tau:part:params:bore = "15"
+                    custom double tau:part:params:d = 15
+                    custom double tau:part:params:outside = 34
+                    custom double tau:part:params:width = 13
+                    custom string tau:part:params:screw = "M5"
+                    custom double tau:part:params:s = 5
+                    custom double tau:part:params:at = 12.5
+                    custom double tau:part:params:head = 8.5
+                }
+                "16" {
+                    custom string tau:part:params:bore = "16"
+                    custom double tau:part:params:d = 16
+                    custom double tau:part:params:outside = 34
+                    custom double tau:part:params:width = 13
+                    custom string tau:part:params:screw = "M5"
+                    custom double tau:part:params:s = 5
+                    custom double tau:part:params:at = 12.5
+                    custom double tau:part:params:head = 8.5
+                }
+                "20" {
+                    custom string tau:part:params:bore = "20"
+                    custom double tau:part:params:d = 20
+                    custom double tau:part:params:outside = 40
+                    custom double tau:part:params:width = 15
+                    custom string tau:part:params:screw = "M6"
+                    custom double tau:part:params:s = 6
+                    custom double tau:part:params:at = 15
+                    custom double tau:part:params:head = 10
+                }
+                "25" {
+                    custom string tau:part:params:bore = "25"
+                    custom double tau:part:params:d = 25
+                    custom double tau:part:params:outside = 45
+                    custom double tau:part:params:width = 15
+                    custom string tau:part:params:screw = "M6"
+                    custom double tau:part:params:s = 6
+                    custom double tau:part:params:at = 17.5
+                    custom double tau:part:params:head = 10
+                }
+            }
+        }
+    }
+
+    def Material "Steel"
+    {
+        custom string tau:material:id = "steel-s235"
+    }
+
+    def Xform "Bore"
+    {
+        custom token tau:mate:kind = "bore"
+        custom string tau:mate:size = "{d}"
+    }
+
+    def Xform "Side"
+    {
+        custom token tau:mate:kind = "face"
+    }
+}

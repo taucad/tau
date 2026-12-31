@@ -1,0 +1,237 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["MaterialBindingAPI"]
+    variants = {
+        string size = "small"
+    }
+    prepend variantSets = ["size"]
+)
+{
+    custom string tau:part:name = "Flange hub for a shaft"
+    custom string tau:part:summary = "Fixes a wheel or a plate to a shaft. The flange lies on Z = 0 and the hub goes up along +Z. The four holes are at +X, +Y, -X and -Y, the set screws between them."
+    custom token tau:part:category = "transmission/hubs"
+    custom string[] tau:part:words = ["flange coupling", "mounting hub", "wheel hub", "rigid flange"]
+    custom string tau:part:designation = "Flange hub, {size}, bore {bore}"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["the set screws", "the threads of their holes"]
+    custom string[] tau:part:dimensions = ["All sizes: as several shops give them for the two sizes that are sold", "The height of the set screws, and the holes of the large size: one shop alone"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+    rel material:binding = </Part/Steel>
+
+    custom string tau:part:params:size (
+        doc = "Flange"
+    )
+    custom double tau:part:params:flange (
+        doc = "Outside of the flange"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:hub (
+        doc = "Outside of the hub"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:height (
+        doc = "Height over all"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:plate (
+        doc = "Thickness of the flange"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:hole (
+        doc = "Holes in the flange"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:circle (
+        doc = "Circle of the holes"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:screw (
+        doc = "Set screw thread"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:at (
+        doc = "Height of the set screws"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:bore (
+        doc = "Bore"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                double[] choices = [3, 4, 5, 6, 8]
+            }
+        }
+    )
+
+    variantSet "size" = {
+        "small" {
+            custom string tau:part:params:size = "small"
+            custom double tau:part:params:flange = 22
+            custom double tau:part:params:hub = 10
+            custom double tau:part:params:height = 12
+            custom double tau:part:params:plate = 2
+            custom double tau:part:params:hole = 3
+            custom double tau:part:params:circle = 16
+            custom double tau:part:params:screw = 3
+            custom double tau:part:params:at = 8
+            custom double tau:part:params:bore = 5 (
+                customData = {
+                    dictionary tau = {
+                        double least = 3
+                        double most = 6
+                    }
+                }
+            )
+
+            def Xform "Hole_1"
+            {
+                custom token tau:mate:kind = "hole"
+                custom string tau:mate:size = "{hole}"
+                double3 xformOp:translate = (8, 0, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            def Xform "Hole_2"
+            {
+                custom token tau:mate:kind = "hole"
+                custom string tau:mate:size = "{hole}"
+                double3 xformOp:translate = (0, 8, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            def Xform "Hole_3"
+            {
+                custom token tau:mate:kind = "hole"
+                custom string tau:mate:size = "{hole}"
+                double3 xformOp:translate = (-8, 0, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            def Xform "Hole_4"
+            {
+                custom token tau:mate:kind = "hole"
+                custom string tau:mate:size = "{hole}"
+                double3 xformOp:translate = (0, -8, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+        "large" {
+            custom string tau:part:params:size = "large"
+            custom double tau:part:params:flange = 32
+            custom double tau:part:params:hub = 16
+            custom double tau:part:params:height = 13
+            custom double tau:part:params:plate = 3
+            custom double tau:part:params:hole = 4
+            custom double tau:part:params:circle = 24
+            custom double tau:part:params:screw = 4
+            custom double tau:part:params:at = 8.3
+            custom double tau:part:params:bore = 8 (
+                customData = {
+                    dictionary tau = {
+                        double least = 7
+                        double most = 8
+                    }
+                }
+            )
+
+            def Xform "Hole_1"
+            {
+                custom token tau:mate:kind = "hole"
+                custom string tau:mate:size = "{hole}"
+                double3 xformOp:translate = (12, 0, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            def Xform "Hole_2"
+            {
+                custom token tau:mate:kind = "hole"
+                custom string tau:mate:size = "{hole}"
+                double3 xformOp:translate = (0, 12, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            def Xform "Hole_3"
+            {
+                custom token tau:mate:kind = "hole"
+                custom string tau:mate:size = "{hole}"
+                double3 xformOp:translate = (-12, 0, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            def Xform "Hole_4"
+            {
+                custom token tau:mate:kind = "hole"
+                custom string tau:mate:size = "{hole}"
+                double3 xformOp:translate = (0, -12, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+    }
+
+    def Material "Steel"
+    {
+        custom string tau:material:id = "steel-s235"
+    }
+
+    def Xform "Seat"
+    {
+        custom token tau:mate:kind = "seat"
+    }
+
+    def Xform "Bore"
+    {
+        custom token tau:mate:kind = "bore"
+        custom string tau:mate:size = "{bore}"
+    }
+}

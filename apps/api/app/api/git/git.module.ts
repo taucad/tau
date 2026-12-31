@@ -8,6 +8,12 @@ import { ProjectAccessModule } from '@taucad/api-projects/collaboration/project-
 import { DurableEventsModule } from '#api/durable-events/durable-events.module.js';
 import { repositoryStoreKey } from '@taucad/api-git-core/git.constants';
 import { GitBasicAuthMiddleware, registerGitContentTypeParsers } from '#api/git/git-transport.js';
+import {
+  AccountArtifactsController,
+  ArtifactVisitsController,
+  ArtifactsController,
+} from '#api/git/artifacts.controller.js';
+import { ArtifactsService } from '#api/git/artifacts.service.js';
 import { GitCatalogueController } from '#api/git/catalogue.controller.js';
 import { GitController } from '#api/git/git.controller.js';
 import { GitLfsService } from '#api/git/git-lfs.service.js';
@@ -19,12 +25,15 @@ import { DeriveScheduler } from '#api/git/forwarding/derive-scheduler.js';
 import {
   gitExecutionProvider,
   gitExecutorProvider,
+  pendingRecordsProvider,
   receiptVerificationProvider,
 } from '#api/git/forwarding/forwarding.providers.js';
 import { gitExecutorKey } from '@taucad/api-git-core/forwarding/git-executor';
 import { StorageReceiptsController } from '#api/git/forwarding/receipts.controller.js';
 import { repositoryRouteGuardProvider } from '@taucad/api-git-core/routing/routing.providers';
+import { RecentCallers } from '#api/git/recent-callers.js';
 import { RevisionSaltController } from '#api/git/revision-salt.controller.js';
+import { GitVersionsController } from '#api/git/versions.controller.js';
 import { UsageController } from '#api/git/usage.controller.js';
 import { PublicationRateLimiterService } from '@taucad/api-redis';
 import { S3RepositoryStore } from '@taucad/api-git-core/store/s3-repository-store';
@@ -43,6 +52,10 @@ import { S3RepositoryStore } from '@taucad/api-git-core/store/s3-repository-stor
     GitController,
     GitCatalogueController,
     GitPushesController,
+    GitVersionsController,
+    AccountArtifactsController,
+    ArtifactsController,
+    ArtifactVisitsController,
     GitProxyController,
     RevisionSaltController,
     UsageController,
@@ -50,6 +63,7 @@ import { S3RepositoryStore } from '@taucad/api-git-core/store/s3-repository-stor
   ],
   providers: [
     GitRepositoryService,
+    ArtifactsService,
     /* The API's one Redis budget primitive (D22). Provided here as well as in
        `PublicationsModule`, which imports this module and so cannot be imported
        back; the service holds no state of its own, so two instances share one
@@ -64,6 +78,8 @@ import { S3RepositoryStore } from '@taucad/api-git-core/store/s3-repository-stor
     gitExecutionProvider,
     gitExecutorProvider,
     receiptVerificationProvider,
+    pendingRecordsProvider,
+    RecentCallers,
     DeriveScheduler,
     S3RepositoryStore,
     { provide: repositoryStoreKey, useExisting: S3RepositoryStore },

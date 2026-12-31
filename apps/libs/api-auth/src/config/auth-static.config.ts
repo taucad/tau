@@ -1,8 +1,9 @@
 import type { BetterAuthOptions } from 'better-auth';
 import { apiKey } from '@better-auth/api-key';
-import { bearer, magicLink, oneTimeToken } from 'better-auth/plugins';
+import { bearer, genericOAuth, magicLink, oneTimeToken } from 'better-auth/plugins';
 import { cliDeviceAuthorization } from '#config/cli-device-authorization.js';
 import { desktopOauthDisabledPaths, desktopOauthProvider, desktopTokenPolicy } from '#config/desktop-oauth.js';
+import { requireClaudeIssuer } from '#config/oidc-sign-in.js';
 import { tokenLifetimeSeconds } from '@taucad/api-email';
 
 const accountOptions: NonNullable<BetterAuthOptions['account']> = {
@@ -45,6 +46,9 @@ export const staticAuthConfig = {
     // Tau Desktop as a public native OAuth client (desktop sign-in execution plan DSI-1).
     desktopOauthProvider('https://tau.new'),
     desktopTokenPolicy(),
+    // Sign in with ChatGPT and Claude. No schema of its own; the runtime config fills in the configured providers.
+    genericOAuth({ config: [] }),
+    requireClaudeIssuer('https://tau.new/auth/sign-in'),
     // `bearer()` stays LAST: its after-hook reads the `set-cookie` every earlier
     // plugin may have written and re-emits it as `set-auth-token`.
     // Only signed session tokens (`token.signature`): a session row alone never authenticates.
@@ -99,6 +103,8 @@ export const staticAuthConfig = {
       ipAddressHeaders: ['fly-client-ip', 'x-forwarded-for'],
     },
     cookiePrefix: 'tau',
+    // A session comes with its account in one statement (`auth.relations.ts`), on every signed-in request.
+    database: { joins: true },
     // Only use secure cookies in production. Note: this requires SSL.
     useSecureCookies: import.meta.env.PROD,
     defaultCookieAttributes: {

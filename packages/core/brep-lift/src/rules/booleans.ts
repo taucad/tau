@@ -59,14 +59,24 @@
  * every drag the guards admit. A fillet also keeps room for its blends: what a chosen edge touches stays one radius
  * from every other face, two where that one has a chosen edge too. A sharp corner is refused.
  */
-import { add3, arithmetic, cross3, dot3, length3, said, scale3, sub3, valuesOf } from '#tape.js';
+import { add3, arithmetic, cross3, dot3, length3, said, scale3, sub3, unit3, valuesOf } from '#tape.js';
 import type { Tape, Term, Vec, Vec3 } from '#tape.js';
 import { createLowering, Unliftable } from '#expression.js';
 import type { SlotResolver } from '#expression.js';
 import { clauseReader, insideDepth, Uncertified } from '#rules/finder.js';
 import { leavesOf, numbersOf } from '#rules/interpret.js';
-import type { BooleanUse, FinderClause, FinderUse, Leaf, LiftMark, Region, Segment } from '#rules/interpret.js';
+import type {
+  BooleanUse,
+  FinderClause,
+  FinderUse,
+  Leaf,
+  LiftMark,
+  Region,
+  RuleSolid,
+  Segment,
+} from '#rules/interpret.js';
 import { createOrder } from '#rules/order.js';
+import { mayOverlap, shapeDifferences } from '#surfaces.js';
 import type { RuleSurface } from '#surfaces.js';
 import type { AskedEdge } from '#types.js';
 
@@ -291,13 +301,18 @@ export function* guardBooleans({
   };
 
   // ---- the faces of an extrusion
+  /** The plane of an outline that is looked at alone. */
+  const page: Leaf['plane'] = { origin: kv([0, 0, 0]), x: kv([1, 0, 0]), y: kv([0, 1, 0]), n: kv([0, 0, 1]) };
   const bodyOf = (leaf: Leaf): Body => {
-    const { plane, depth, outline } = leaf;
+    const { depth, outline } = leaf;
+    // An outline alone is the same wherever its solid was moved, or turned.
+    const plane = leaf.loose ? page : leaf.plane;
+    demand(
+      ![...plane.x, ...plane.y, ...plane.n].some((value) => tape.live(value)),
+      'an extrusion turned by an angle that changes',
+    );
     const [x, y, n] = [valuesOf(plane.x), valuesOf(plane.y), snapped(valuesOf(plane.n))];
-    let { origin } = plane;
-    for (const move of leaf.moves) {
-      origin = vadd(origin, move);
-    }
+    const { origin } = plane;
     const step = vmul(kv(n), depth);
     type P2 = Segment['a'];
     const place = (q: P2): Vec => vadd(vadd(origin, vmul(plane.x, q[0])), vmul(plane.y, q[1]));
@@ -714,14 +729,13 @@ export function* guardBooleans({
   const contains = (region: Region, q: Vec3): boolean => {
     if ('parts' in region) {
       const [left, right] = region.parts;
+      if (region.common) {
+        return contains(left, q) && contains(right, q);
+      }
       return region.cut ? contains(left, q) && !contains(right, q) : contains(left, q) || contains(right, q);
     }
     const { plane, outline } = region;
-    let origin = valuesOf(plane.origin);
-    for (const move of region.moves) {
-      origin = add3(origin, valuesOf(move));
-    }
-    const d = sub3(q, origin);
+    const d = sub3(q, valuesOf(plane.origin));
     const height = dot3(d, valuesOf(plane.n));
     if (Math.sign(height) !== Math.sign(region.depth.v) || Math.abs(height) > Math.abs(region.depth.v)) {
       return false;
@@ -1002,7 +1016,7 @@ export function* guardBooleans({
           if (!f.neighbours.has(g)) {
             demand(apart(f, g, asDrawn, undefined, leaf.room), crossing);
           } else if (sides.length > 2 && !leaf.room) {
-            guardCorner(f, g, f.ends[j === i + 1 ? 1 : 0], valuesOf(leaf.plane.n), sides.length);
+            guardCorner(f, g, f.ends[j === i + 1 ? 1 : 0], valuesOf((leaf.loose ? page : leaf.plane).n), sides.length);
           }
         }
       }
@@ -1389,7 +1403,42 @@ export function* guardBooleans({
     }
   };
 
-  for (const [index, { operation, cut, operands, profiles }] of booleans.entries()) {
+  /** Whether two surfaces that are one at the base may have faces with a region in common. */
+  const meet = ({ shape, bounds }: RuleSurface, other: RuleSurface): boolean => {
+    if (shape.kind !== 'plane') {
+      return true;
+    }
+    const n = unit3(valuesOf(shape.n));
+    const x = unit3(cross3(n, Math.abs(n[0]) < 0.6 ? [1, 0, 0] : [0, 1, 0]));
+    return mayOverlap(bounds, other.bounds, [x, cross3(n, x)]);
+  };
+  /**
+   * Of a boolean no guard describes, note the numbers that part two surfaces which are one at the base. A face may then come
+   * up between them, and the volume bends there; anywhere else it follows its faces, wherever they cross. False where
+   * there are too many pairs to look at all of them.
+   */
+  // oxlint-disable-next-line max-params -- two solids and a name.
+  const noteMeeting = function* (first: RuleSolid, second: RuleSolid, name: string): Generator<undefined, boolean> {
+    for (const f of first.surfaces) {
+      yield;
+      for (const g of second.surfaces) {
+        pairs += 1;
+        if (pairs > pairLimit) {
+          return false;
+        }
+        const parting = f.shape.kind === g.shape.kind ? shapeDifferences(math, f.shape, g.shape) : undefined;
+        if (parting?.every((value) => Math.abs(value.v) < contact) && meet(f, g)) {
+          coincide(
+            parting.filter((value) => tape.live(value) && !identical(value)),
+            name,
+          );
+        }
+      }
+    }
+    return true;
+  };
+
+  for (const [index, { operation, cut, common, operands, profiles }] of booleans.entries()) {
     const name = `${operation} ${String(index)}`;
     ease = undefined;
     try {
@@ -1445,7 +1494,9 @@ export function* guardBooleans({
       }
       for (const { first, f, second, g, value } of contacts) {
         yield;
-        if (!bury(second, g, f, left!, !cut, name) && !bury(first, f, g, right!, true, name)) {
+        // What two solids have in common is empty past an end where the other one is.
+        const [inLeft, inRight] = common ? [false, false] : [!cut, true];
+        if (!bury(second, g, f, left!, inLeft, name) && !bury(first, f, g, right!, inRight, name)) {
           coincide([value], name);
         }
       }
@@ -1453,12 +1504,19 @@ export function* guardBooleans({
       if (!(error instanceof Uncertified)) {
         throw error;
       }
-      marks.push({
-        values: operands.flatMap((solid) => numbersOf(solid)),
-        pointers: [],
-        reason: error instanceof TooManyPairs ? 'program-too-large' : 'no-guard',
-        detail: `boolean:${operation}: ${error.message}`,
-      });
+      const values = operands.flatMap((solid) => numbersOf(solid));
+      const detail = `boolean:${operation}: ${error.message}`;
+      if (error instanceof TooManyPairs) {
+        marks.push({ values, pointers: [], reason: 'program-too-large', detail });
+        continue;
+      }
+      marks.push({ values, pointers: [], reason: 'no-guard', detail, isLocal: true });
+      const [first, second] = operands;
+      if (first && second && !opaque && !(yield* noteMeeting(first, second, `boolean:${operation}`))) {
+        // Two surfaces that part may be among the pairs not looked at, so these numbers have no rate.
+        const tooMany = `boolean:${operation}: over ${String(pairLimit)} pairs of faces`;
+        marks.push({ values, pointers: [], reason: 'program-too-large', detail: tooMany });
+      }
     }
   }
   // ---- finders of edges on extrusions along one axis

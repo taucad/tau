@@ -33,9 +33,11 @@ const closure: ClosureLaunch = {
     row('tau-worker/smlibpy_materials.py', 'e'),
     row('tau-worker/smlibpy_mechanisms.py', 'f'),
     row('tau-worker/tau_kernel/analyzer.py', 'c'),
+    row('tau-worker/tau_kernel/authoring.py', 'c'),
     row('tau-worker/tau_kernel/glb.py', 'd'),
     row('tau-worker/tau_kernel/model.py', '1'),
     row('tau-worker/tau_kernel/protocol.py', '2'),
+    row('tau-worker/taucad/params.py', '2'),
   ],
 };
 

@@ -47,6 +47,14 @@ describe('ProviderButton', () => {
     });
   });
 
+  it.each([
+    ['chatgpt', 'Continue with ChatGPT', true],
+    ['claude', 'Continue with Claude', false],
+  ])('names %s and marks only the ChatGPT button for OpenAI', (provider, name, isMarked) => {
+    render(<ProviderButton provider={provider} onActiveProviderChange={vi.fn()} />);
+    expect('oaiSiwcButton' in screen.getByRole('button', { name }).dataset).toBe(isMarked);
+  });
+
   it('names an icon-only button by its provider', () => {
     render(<ProviderButton provider='github' display='icon' onActiveProviderChange={vi.fn()} />);
     expect(screen.getByRole('button', { name: 'GitHub' })).toBeInTheDocument();

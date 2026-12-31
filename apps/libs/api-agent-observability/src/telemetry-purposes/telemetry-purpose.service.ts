@@ -23,7 +23,12 @@ import type {
   PurposePrincipal,
   PurposeProject,
 } from '#telemetry-purposes/purpose-authority.js';
-import { contentCapturePermits, purposeEpoch, resolvePurposeAuthority } from '#telemetry-purposes/purpose-authority.js';
+import {
+  contentCapturePermits,
+  isUnrecordedClientProject,
+  purposeEpoch,
+  resolvePurposeAuthority,
+} from '#telemetry-purposes/purpose-authority.js';
 import type {
   EffectiveTelemetryPurposes,
   UpdateTelemetryPurposesInput,
@@ -267,6 +272,9 @@ export class TelemetryPurposeService {
    * as the principal's own single-source project refuses rather than defaults.
    */
   private async projectAuthority(userId: string, projectId: string): Promise<ProjectAuthority> {
+    if (isUnrecordedClientProject(projectId)) {
+      return { unrecordedClient: true, fenced: false, ownedByPrincipal: false, mixedSource: true };
+    }
     const [row, deletion, collaborator] = await Promise.all([
       this.databaseService.database.query.project.findFirst({
         where: eq(project.id, projectId),

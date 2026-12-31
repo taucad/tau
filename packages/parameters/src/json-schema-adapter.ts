@@ -2,6 +2,8 @@ import { admitJsonSchema } from '#schema-admission.js';
 import { jsonSchemaBudget } from '#json-schema-budget.js';
 import { admitParameterDeclaration } from '#manifest.js';
 import type { ParameterDeclaration } from '#manifest.js';
+import { fieldWords } from '#authoring.js';
+import type { ParameterAuthoring, ParameterFieldAuthoring } from '#authoring.js';
 import type { JSONSchema7 } from '@taucad/json-schema';
 
 /** Input for projecting one admitted Draft-07 or 2020-12 schema into a native parameter declaration. @public */
@@ -128,7 +130,9 @@ const createProjection = (
 ): Readonly<{
   schema: Record<string, unknown>;
   bindings: Readonly<Record<string, NonNullable<ParameterDeclaration['bindings']>[string]>>;
+  fields: Readonly<Record<string, ParameterFieldAuthoring>>;
 }> => {
+  const fields: Record<string, ParameterFieldAuthoring> = {};
   let bindings: Record<string, NonNullable<ParameterDeclaration['bindings']>[string]> = {};
   const semanticDefinitions = new Set<Record<string, unknown>>();
   const referencedDefinitions = new Set<Record<string, unknown>>();
@@ -181,6 +185,14 @@ const createProjection = (
         visit({ value: target, mode, instancePointer, emit: false });
       }
       return emit ? { type: { $ref: carrierReference(schemaReference) } } : undefined;
+    }
+    if (mode === 'exact') {
+      const words = Object.entries(fieldWords).flatMap(([word, name]) =>
+        value[word] === undefined ? [] : [[name, structuredClone(value[word])]],
+      );
+      if (words.length > 0) {
+        fields[instancePointer] = Object.fromEntries(words) as ParameterFieldAuthoring;
+      }
     }
     const semantic = Object.keys(value).some((key) => semanticKeywords.has(key));
     if (semantic) {
@@ -373,7 +385,7 @@ const createProjection = (
       throw new TypeError('NATIVE_PROJECTION_UNSUPPORTED: semantic annotation in an unreferenced definition');
     }
   }
-  return { schema: schema as Record<string, unknown>, bindings };
+  return { schema: schema as Record<string, unknown>, bindings, fields };
 };
 
 /**
@@ -390,6 +402,12 @@ export const projectJsonSchemaToParameterDeclaration = (
   const schemaRecord = Object.fromEntries(Object.entries(schema));
   admitJsonSchema(withoutStringPatterns(schemaRecord));
   const projection = createProjection(schemaRecord);
+  const authoring: ParameterAuthoring = {
+    ...(Object.keys(projection.fields).length > 0 && { fields: projection.fields }),
+    ...(schemaRecord['x-tau-facts'] !== undefined && {
+      facts: structuredClone(schemaRecord['x-tau-facts']) as ParameterAuthoring['facts'],
+    }),
+  };
   return admitParameterDeclaration({
     schema: {
       ...projection.schema,
@@ -400,5 +418,6 @@ export const projectJsonSchemaToParameterDeclaration = (
     },
     defaults,
     bindings: projection.bindings,
+    ...(Object.keys(authoring).length > 0 && { authoring }),
   });
 };

@@ -339,9 +339,11 @@ describe('picovoxel kernel', () => {
       ) as {
         version: string;
       };
-      expect(runtime.bundler.registerModule.mock.calls.map(([name, module]) => [name, module.version])).toEqual(
-        picovoxelBuiltinModuleNames.map((name) => [name, version]),
-      );
+      expect(runtime.bundler.registerModule.mock.calls.map(([name, module]) => [name, module.version])).toEqual([
+        // The module of units and ranges is Tau's own, for every JavaScript kernel.
+        ['@taucad/params', expect.any(String)],
+        ...picovoxelBuiltinModuleNames.map((name) => [name, version]),
+      ]);
       expect(runtime.logger.log).toHaveBeenCalledWith('PicoVoxel fast-lane WASM variant: serial');
     });
 

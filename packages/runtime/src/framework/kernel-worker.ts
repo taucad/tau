@@ -3187,6 +3187,7 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
             resources: manifest.resources,
             defaults: manifest.defaults,
             bindings: manifest.bindingDeclarations,
+            ...(manifest.authoring && { authoring: manifest.authoring }),
           };
           return { ...result, data: { parameters: manifest } };
         } catch (error) {

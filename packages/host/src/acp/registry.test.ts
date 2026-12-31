@@ -75,7 +75,7 @@ describe('resolveAcpAdapters', () => {
      * workspace-writable in Codex's sandbox. */
     expect(installed).toContain('const sessionRoots = [projectPath];');
     expect(installed).toContain('const configWithWorkspaceRoots = mergedConfig;');
-    expect(installed).toContain('sandboxPolicy: agentMode.sandboxPolicy,');
+    expect(installed).toContain(': { sandboxPolicy: agentMode.sandboxPolicy }');
   });
 
   it.each(['codex', 'grok'])('honours a %s adapter override only under NODE_ENV=test', (id) => {
@@ -188,7 +188,7 @@ describe('executable resolution', () => {
   it('finds each CLI once, and that file is what both module adapters are told to run', async () => {
     /* D3: the probe checks one executable, so the adapter must run that same
      * file rather than the vendor copy its own SDK would otherwise look for. */
-    const directory = await stubCliDirectory({ claude: '2.1.301', codex: '0.162.1' });
+    const directory = await stubCliDirectory({ claude: '2.1.340', codex: '0.176.0' });
     const environment = stubPathEnvironment(directory);
     const { agents } = resolveAcpAdapters({
       resolveFrom,
@@ -222,7 +222,7 @@ describe('executable resolution', () => {
 
     expect(probed.agents).toEqual([]);
     expect(probed.refused).toEqual([expect.objectContaining({ id: 'claude', code: 'CLI_TOO_OLD' })]);
-    expect(probed.refused[0]?.message).toContain('2.1.232');
+    expect(probed.refused[0]?.message).toContain('2.1.333');
   });
 
   it('leaves the executable unset when no such CLI exists, so the probe refuses it without running anything', async () => {
@@ -284,7 +284,7 @@ describe('executable resolution', () => {
     it.runIf(darwinFilesHere)(
       'finds the Codex the ChatGPT desktop app bundles when PATH has none, and runs that file',
       async () => {
-        const { home, bundled } = await bundledCodexHome('0.164.0-alpha.11.1');
+        const { home, bundled } = await bundledCodexHome('0.176.0-alpha.11.1');
         const environment = { PATH: await stubCliDirectory({}), HOME: home };
         const discovery = resolveAcpAdapters({
           resolveFrom,
@@ -333,7 +333,7 @@ describe('executable resolution', () => {
 
       expect(probed.agents).toEqual([]);
       expect(probed.refused).toEqual([expect.objectContaining({ id: 'codex', code: 'CLI_TOO_OLD' })]);
-      expect(probed.refused[0]?.message).toContain('0.148.0');
+      expect(probed.refused[0]?.message).toContain('0.172.0');
     });
 
     it('ignores the macOS bundle paths on other platforms', async () => {

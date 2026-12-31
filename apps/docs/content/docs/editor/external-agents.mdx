@@ -3,18 +3,18 @@ title: External Agents
 description: Run Codex, Claude Code, or Grok Build inside a Tau project through its own CLI and login.
 docType: reference
 icon: 'lucide:terminal text-purple'
-wordBudgetOverride: 650
+wordBudgetOverride: 750
 ---
 
 An external agent is a coding CLI you already have installed. Tau starts it, gives it the project, and shows its work in the chat.
 
 ## Supported CLIs
 
-| Agent       | Adapter                                        | CLI      | Minimum CLI |
-| ----------- | ---------------------------------------------- | -------- | ----------- |
-| Codex       | `@agentclientprotocol/codex-acp` 1.7.0         | `codex`  | 0.148.0     |
-| Claude Code | `@agentclientprotocol/claude-agent-acp` 0.70.0 | `claude` | 2.1.232     |
-| Grok Build  | Native ACP (no adapter package)                | `grok`   | 1.0.41      |
+| Agent       | Adapter                                         | CLI      | Minimum CLI |
+| ----------- | ----------------------------------------------- | -------- | ----------- |
+| Codex       | `@agentclientprotocol/codex-acp` 2.13.0         | `codex`  | 0.172.0     |
+| Claude Code | `@agentclientprotocol/claude-agent-acp` 0.114.0 | `claude` | 2.1.333     |
+| Grok Build  | Native ACP (no adapter package)                 | `grok`   | 1.0.52      |
 
 An older CLI is refused, naming the version found.
 
@@ -53,6 +53,14 @@ A refused agent shows its reason and, when you can act, a fix command. A CLI tha
 Agents run on a Tau Host: Tau Desktop, or `tau serve` paired with the browser. A browser tab with no host refuses the turn instead of answering with Tau.
 
 Each agent keeps its own configuration directory — `CODEX_HOME`, `CLAUDE_CONFIG_DIR`, or `GROK_HOME`. Tau credentials and provider API keys never reach the child process.
+
+## Keep the CLI up to date
+
+An agent's models come from its CLI, so a new model can need an update. Tau Desktop checks once a day. When one is behind, the model menu offers **Update**, which runs the CLI's own updater, or `brew upgrade` for a Homebrew copy, in a Terminal tab. New models then appear without a restart.
+
+**Settings → Agents → External agents** shows each CLI's version and location, checks on request, and lets you pick between copies.
+
+Tau never updates a CLI by itself, and skips one whose own updates you turned off. `TAU_DESKTOP_UPDATES=off` stops every check.
 
 ## Permission mode
 

@@ -138,10 +138,10 @@ describe('liftStream', () => {
       { op: 'Pen.close', args: [] },
     ]);
     const unknown = streamOf(
-      [start, step('Pen.hLine', a), step('Pen.sagittaArc', 4, 0, b), close],
+      [start, step('Pen.hLine', a), step('Pen.smoothSplineTo', [4, b]), close],
       [drawing],
     ).operations;
-    expect(unknown.map(({ op }) => op)).toEqual(['Pen.sagittaArc (no rule)']);
+    expect(unknown.map(({ op }) => op)).toEqual(['Pen.smoothSplineTo (no rule)']);
     expect(labelsOf(unknown[0]!.args)).toEqual([0, 1]);
   });
 
@@ -194,13 +194,27 @@ describe('liftStream', () => {
     [[0, -1, 0], 'XZ'],
     [[0, 0, -1], 'YX'],
     [[0, 0, 0], undefined],
-    [[1, 1, 0], undefined],
+    // Along no axis: drawn upright, and turned.
+    [[1, 1, 0], 'XY'],
     [[1, 0], undefined],
     [[a, 0, 0], undefined],
   ])('should draw a cylinder along %j on the plane %s', (direction, plane) => {
     const result = item('cylinder');
     const { operations } = streamOf([record('makeCylinder', { args: [a, 9, [0, 0, 0], direction], result })], [result]);
     expect(operations.find(({ op }) => op === 'Drawing.sketchOnPlane')?.args).toEqual(plane && [plane]);
+  });
+
+  it('should turn an upright cylinder to a direction along no axis', () => {
+    const result = item('cylinder');
+    const { operations } = streamOf([record('makeCylinder', { args: [a, 9, [1, 2, 3], [0, 1, 1]], result })], [result]);
+    expect(operations.map(({ op }) => op)).toEqual([
+      'drawCircle',
+      'Drawing.sketchOnPlane',
+      'Sketch.extrude',
+      'Shape.rotate',
+      'Shape.translate',
+    ]);
+    expect(operations.at(-2)!.args).toEqual([45, [0, 0, 0], [-1, 0, 0]]);
   });
 
   it('should draw a polygon of a constant number of straight sides, and no other', () => {

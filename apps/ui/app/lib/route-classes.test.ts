@@ -457,6 +457,7 @@ describe('startsFill (offline PWA blueprint revision 6, card C1 option A)', () =
     { routeId: 'routes/w.$workspace.$project_.preview', fills: true },
     { routeId: 'routes/$', fills: true },
     { routeId: 'routes/s.$slug', fills: false },
+    { routeId: 'routes/a.$projectId.$artifactId', fills: false },
     { routeId: 'routes/robots[.]txt', fills: false },
     { routeId: 'routes/manifest[.webmanifest]', fills: false },
     { routeId: 'routes/health.live', fills: false },
@@ -584,7 +585,14 @@ describe('offline answers for loader-less app pages (offline-first course review
   it('should answer every other navigation with the notice, last, so no offline reload shows the browser error page', () => {
     expect(workerRouteClasses().at(-1)?.document).toBe(`/${offlineNoticeFile}`);
     expect(notice?.delivery).toBe('offline-only');
-    for (const path of ['/s/published-model', '/invitations/token', '/pricing', '/no/such/page', '/w/a']) {
+    for (const path of [
+      '/s/published-model',
+      '/a/project/artifact',
+      '/invitations/token',
+      '/pricing',
+      '/no/such/page',
+      '/w/a',
+    ]) {
       expect(answerOf(path), path).toBe('notice');
     }
     expect(workerRouteClasses().find((workerClass) => workerClass.matches('/w/home/bracket-v2'))?.routeClass.id).toBe(

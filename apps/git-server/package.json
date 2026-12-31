@@ -1,0 +1,12 @@
+{
+  "name": "@taucad/git-server",
+  "version": "0.0.1",
+  "description": "What the checks of tau-git, the Git server in Rust, need from the workspace",
+  "type": "module",
+  "private": true,
+  "license": "Apache-2.0",
+  "devDependencies": {
+    "@taucad/api-git-core": "workspace:*",
+    "isomorphic-git": "catalog:"
+  }
+}

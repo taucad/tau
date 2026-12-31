@@ -22,6 +22,7 @@ import {
   UseFilters,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import type { IncomingHttpHeaders } from 'node:http';
 import { pipeline, Transform } from 'node:stream';
 import type { Readable } from 'node:stream';
 import type { FastifyReply, FastifyRequest } from 'fastify';
@@ -45,6 +46,7 @@ import { GitLfsService } from '#api/git/git-lfs.service.js';
 import type { LfsBatchResponse, LfsQuotaRefusal } from '#api/git/git-lfs.service.js';
 import { GitProtocolExceptionFilter } from '#api/git/git-protocol-exception.filter.js';
 import { GitRepositoryService } from '#api/git/git.service.js';
+import { RecentCallers } from '#api/git/recent-callers.js';
 import { gitRetryAfterSeconds } from '@taucad/api-git-core/git-refusals';
 import {
   countedHookRefusalCodes,
@@ -52,6 +54,7 @@ import {
   unflaggedPagingRefusalCodes,
 } from '@taucad/api-git-core/hook-refusals';
 import type { HookRefusal } from '@taucad/api-git-core/hook-refusals';
+import { GitRequestStages } from '#api/git/git-request-stages.js';
 import type { ReceivePackReply, RefRemoval } from '#api/git/git.service.js';
 import { PublicationRateLimiterService } from '@taucad/api-redis';
 import { gitExecutionKey } from '@taucad/api-git-core/forwarding/git-execution';
@@ -59,6 +62,7 @@ import type { GitExecution } from '@taucad/api-git-core/forwarding/git-execution
 import { AttributeKey, TauMetrics } from '@taucad/telemetry';
 import { MetricsService } from '@taucad/api-observability/metrics';
 import type {
+  GitOperation,
   SyncHookRefusalAttributes,
   SyncOperationAttributes,
   SyncOperationDurationAttributes,
@@ -289,6 +293,7 @@ export class GitController implements OnModuleInit {
     @Optional()
     @Inject(gitExecutionKey)
     execution?: Pick<GitExecution, 'mode' | 'affinity'>,
+    @Optional() private readonly recentCallers: RecentCallers = new RecentCallers(),
   ) {
     this.#apiUrl = configService.get('TAU_API_URL', { infer: true }).replace(/\/+$/u, '');
     this.#execution = {
@@ -309,8 +314,10 @@ export class GitController implements OnModuleInit {
   ): Promise<StreamableFile> {
     const projectId = this.requireProjectId(repository);
     const viaDevice = hostDeviceOf(request.raw)?.deviceId;
+    const stages = this.stagesOf(reply, 'advertise');
     applyHeaders(reply, noCacheHeaders);
     await this.admitRequest(reply, {
+      headers: request.headers,
       userId,
       viaDevice,
       projectId,
@@ -335,17 +342,17 @@ export class GitController implements OnModuleInit {
     const startedAt = performance.now();
     const operation: SyncOperation = service === 'git-receive-pack' ? 'push' : 'fetch';
     const advertisement = await this.withRetryAfter(reply, async () => {
-      const access = await this.repositories.authorize({
-        projectId,
-        userId,
-        mode: service === 'git-receive-pack' ? 'write' : 'read',
-        viaDevice,
-      });
-      return this.repositories.advertiseRefs(access, service);
+      const access = await this.repositories.authorizeRequest(
+        { projectId, userId, mode: service === 'git-receive-pack' ? 'write' : 'read', viaDevice },
+        request.raw,
+      );
+      return this.repositories.advertiseRefs(access, service, stages);
     }).catch((error: unknown) => {
+      stages.fail();
       this.recordFailure(operation, error, startedAt);
       throw error;
     });
+    stages.finish();
     this.recordSync('advertise', 'ok', startedAt);
     return new StreamableFile(
       Buffer.concat([Buffer.from(serviceAdvertisementPrefix(service), 'utf8'), advertisement]),
@@ -365,7 +372,9 @@ export class GitController implements OnModuleInit {
   ): Promise<StreamableFile> {
     const projectId = this.requireProjectId(repository);
     const viaDevice = hostDeviceOf(request.raw)?.deviceId;
+    const stages = this.stagesOf(reply, 'upload_pack');
     await this.admitRequest(reply, {
+      headers: request.headers,
       userId,
       viaDevice,
       projectId,
@@ -375,27 +384,28 @@ export class GitController implements OnModuleInit {
     const startedAt = performance.now();
     let output: Readable;
     try {
-      const access = await this.repositories.authorize({
-        projectId,
-        userId,
-        mode: 'read',
-        viaDevice,
-      });
-      applyHeaders(reply, noCacheHeaders);
-      output = await this.withRetryAfter(reply, async () =>
-        this.repositories.uploadPack({
+      output = await this.withRetryAfter(reply, async () => {
+        const access = await this.repositories.authorizeRequest(
+          { projectId, userId, mode: 'read', viaDevice },
+          request.raw,
+        );
+        applyHeaders(reply, noCacheHeaders);
+        return this.repositories.uploadPack({
           access,
           body: request.raw,
           /* The tau-storage worker bounds a fetch's negotiation body (review C32) and a
              push's quarantine (DA3); the API streams both through unread. */
           gzipped: request.headers['content-encoding'] === 'gzip',
           abort: this.abortWhenClientLeaves(reply),
-        }),
-      );
+          stages,
+        });
+      });
     } catch (error) {
+      stages.fail();
       this.recordFailure('fetch', error, startedAt);
       throw error;
     }
+    stages.finish();
     /* A fetch's outcome and size are known once the pack has streamed out, not when it starts. */
     let bytes = 0;
     const counted = new Transform({
@@ -437,7 +447,9 @@ export class GitController implements OnModuleInit {
   ): Promise<StreamableFile> {
     const projectId = this.requireProjectId(repository);
     const viaDevice = hostDeviceOf(request.raw)?.deviceId;
+    const stages = this.stagesOf(reply, 'receive_pack');
     await this.admitRequest(reply, {
+      headers: request.headers,
       userId,
       viaDevice,
       projectId,
@@ -448,27 +460,28 @@ export class GitController implements OnModuleInit {
     let answer: ReceivePackReply;
     try {
       /* D21/EQ11: a cloud host's push is the owner's, via that device. */
-      const access = await this.repositories.authorize({
-        projectId,
-        userId,
-        mode: 'write',
-        viaDevice,
-      });
-      applyHeaders(reply, noCacheHeaders);
-      answer = await this.withRetryAfter(reply, async () =>
-        this.repositories.receivePack({
+      answer = await this.withRetryAfter(reply, async () => {
+        const access = await this.repositories.authorizeRequest(
+          { projectId, userId, mode: 'write', viaDevice },
+          request.raw,
+        );
+        applyHeaders(reply, noCacheHeaders);
+        return this.repositories.receivePack({
           access,
           // D28/NI16: the pusher is the authenticated session, never the body.
           committedBy: userId,
           body: request.raw,
           gzipped: request.headers['content-encoding'] === 'gzip',
           abort: this.abortWhenClientLeaves(reply),
-        }),
-      );
+          stages,
+        });
+      });
     } catch (error) {
+      stages.fail();
       this.recordFailure('push', error, startedAt);
       throw error;
     }
+    stages.finish();
     const output = answer.report;
     const outcome = receivePackOutcome(output);
     if (outcome !== undefined) {
@@ -510,6 +523,7 @@ export class GitController implements OnModuleInit {
     const viaDevice = hostDeviceOf(request.raw)?.deviceId;
     const operation: SyncOperation = body.operation === 'upload' ? 'lfs_upload' : 'lfs_download';
     await this.admitRequest(reply, {
+      headers: request.headers,
       userId,
       viaDevice,
       projectId,
@@ -554,6 +568,7 @@ export class GitController implements OnModuleInit {
     const projectId = this.requireProjectId(repository);
     const viaDevice = hostDeviceOf(request.raw)?.deviceId;
     await this.admitRequest(reply, {
+      headers: request.headers,
       userId,
       viaDevice,
       projectId,
@@ -601,7 +616,13 @@ export class GitController implements OnModuleInit {
   ): Promise<{ ours: readonly never[]; theirs: readonly never[] }> {
     const projectId = this.requireProjectId(repository);
     const viaDevice = hostDeviceOf(request.raw)?.deviceId;
-    await this.admitRequest(reply, { userId, viaDevice, projectId, family: 'lfs' });
+    await this.admitRequest(reply, {
+      headers: request.headers,
+      userId,
+      viaDevice,
+      projectId,
+      family: 'lfs',
+    });
     await this.repositories.authorize({ projectId, userId, mode: 'read', viaDevice });
     void reply.header('content-type', 'application/vnd.git-lfs+json');
     void reply.status(200);
@@ -635,6 +656,7 @@ export class GitController implements OnModuleInit {
     const projectId = this.requireProjectId(repository);
     const viaDevice = hostDeviceOf(request.raw)?.deviceId;
     await this.admitRequest(reply, {
+      headers: request.headers,
       userId,
       viaDevice,
       projectId,
@@ -685,7 +707,8 @@ export class GitController implements OnModuleInit {
    * on this project (D22, I11).
    *
    * Before authorization, so a loop — on one project or cycling many — is
-   * refused before it costs a database read; the keys are the caller's own,
+   * refused before it costs a database read (the reads a recent caller's
+   * request starts beside sign-in stop with its first refusal); the keys are the caller's own,
    * so it cannot drain anybody else's. A cloud host is its own caller
    * (`device:<id>`, RV-W10 F1): a looping host spends its windows, never the
    * owner's on this project or any other (I10, I11).
@@ -698,6 +721,7 @@ export class GitController implements OnModuleInit {
   private async admitRequest(
     reply: FastifyReply,
     args: {
+      headers: IncomingHttpHeaders;
       userId: UserId;
       viaDevice: string | undefined;
       projectId: ProjectId;
@@ -707,33 +731,41 @@ export class GitController implements OnModuleInit {
     },
   ): Promise<void> {
     const caller = args.viaDevice === undefined ? args.userId : `device:${args.viaDevice}`;
-    for (const bucket of [
-      { key: `git:user:${caller}`, limit: gitRequestsPerUserPerWindow },
-      {
-        key: `git:${args.family}:${caller}:${args.projectId}`,
-        limit: gitRequestsPerWindow[args.family],
-      },
-    ]) {
-      // oxlint-disable-next-line no-await-in-loop -- the account-wide budget first, then this project's
-      const budget = await this.rateLimiter.consumeWindowBudget({
-        ...bucket,
-        windowSeconds: gitRequestWindowSeconds,
-      });
-      if (!budget.allowed) {
-        void reply.header('retry-after', String(budget.retryAfterSeconds));
-        const refusal = new HttpException(
-          {
-            code: 'GIT_RATE_LIMITED',
-            message: 'Too many requests; retry shortly.',
-          },
-          HttpStatus.TOO_MANY_REQUESTS,
-        );
-        if (args.operation !== undefined) {
-          this.recordRefusal(args.operation, refusal);
-        }
-        throw refusal;
+    /* Both at once: a request the account's budget refuses costs this project's budget nothing that outlives the window. */
+    const budgets = await Promise.all(
+      [
+        { key: `git:user:${caller}`, limit: gitRequestsPerUserPerWindow },
+        { key: `git:${args.family}:${caller}:${args.projectId}`, limit: gitRequestsPerWindow[args.family] },
+      ].map(async (bucket) =>
+        this.rateLimiter.consumeWindowBudget({ ...bucket, windowSeconds: gitRequestWindowSeconds }),
+      ),
+    );
+    const spent = budgets.find((budget) => !budget.allowed);
+    if (spent === undefined) {
+      if (args.viaDevice === undefined) {
+        this.recentCallers.remember(args.headers, args.userId);
       }
+      return;
     }
+    /* A caller over its budget starts no read before the next request is admitted. */
+    this.recentCallers.forget(args.headers);
+    void reply.header('retry-after', String(spent.retryAfterSeconds));
+    const refusal = new HttpException(
+      {
+        code: 'GIT_RATE_LIMITED',
+        message: 'Too many requests; retry shortly.',
+      },
+      HttpStatus.TOO_MANY_REQUESTS,
+    );
+    if (args.operation !== undefined) {
+      this.recordRefusal(args.operation, refusal);
+    }
+    throw refusal;
+  }
+
+  /** The request's stage clock, started with the time sign-in already took. */
+  private stagesOf(reply: FastifyReply, operation: GitOperation): GitRequestStages {
+    return new GitRequestStages({ metrics: this.metrics, operation, elapsedMilliseconds: reply.elapsedTime });
   }
 
   private requireProjectId(repository: string): ProjectId {

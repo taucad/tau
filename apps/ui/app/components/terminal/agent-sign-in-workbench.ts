@@ -7,9 +7,11 @@
  */
 
 import type { DockviewApi, IDockviewPanel } from 'dockview-react';
-import { externalAgentDisplayName } from '#lib/agent-host-placement.js';
+import { agentTerminalTitle } from '#components/terminal/agent-terminal-title.js';
 import {
+  agentTerminalTaskOf,
   dismissAgentSignIn,
+  holdAgentTerminalWorkbench,
   openAgentSignIns,
   subscribeAgentSignIns,
   takeAgentSignInFocus,
@@ -18,7 +20,7 @@ import {
 /** The Dockview component a sign-in panel renders. @public */
 export const agentSignInComponent = 'agentSignIn';
 
-/** A sign-in panel's parameters: the agent alone. @public */
+/** A sign-in or update panel's parameters: its tab key alone. @public */
 export type AgentSignInPanelParameters = Readonly<{ agentId: string }>;
 
 /**
@@ -38,7 +40,8 @@ const agentIdOf = (panel: IDockviewPanel): string | undefined =>
 /**
  * Keep the workbench's sign-in tabs in step with the page's sign-in list.
  *
- * @param input - The workbench, whether it is restoring a layout, and the Terminal panel the tabs open beside.
+ * @param input - The workbench, whether it is restoring a layout, the Terminal panel the tabs open beside, and what
+ *   shows the workbench when it is closed as a tab comes forward.
  * @returns The disconnect.
  * @public
  */
@@ -46,10 +49,12 @@ export const connectAgentSignInWorkbench = ({
   api,
   isRestoring,
   terminalPanelId,
+  reveal,
 }: {
   readonly api: DockviewApi;
   readonly isRestoring: () => boolean;
   readonly terminalPanelId: string;
+  readonly reveal?: (() => void) | undefined;
 }): (() => void) => {
   let disposed = false;
   let reconciling = false;
@@ -75,7 +80,7 @@ export const connectAgentSignInWorkbench = ({
           api.addPanel({
             id,
             component: agentSignInComponent,
-            title: `Sign in to ${externalAgentDisplayName(agentId)}`,
+            title: agentTerminalTitle(agentTerminalTaskOf(agentId)),
             params: { agentId } satisfies AgentSignInPanelParameters,
             inactive: agentId !== focus,
             ...(group === undefined ? {} : { position: { direction: 'within', referenceGroup: group } }),
@@ -83,6 +88,9 @@ export const connectAgentSignInWorkbench = ({
         } else if (agentId === focus) {
           panel.api.setActive();
         }
+      }
+      if (focus !== undefined && wanted.includes(focus)) {
+        reveal?.();
       }
     } finally {
       reconciling = false;
@@ -102,9 +110,11 @@ export const connectAgentSignInWorkbench = ({
       dismissAgentSignIn(agentId);
     }
   });
+  const releaseWorkbench = holdAgentTerminalWorkbench();
   reconcile();
   return () => {
     disposed = true;
+    releaseWorkbench();
     unsubscribe();
     layout.dispose();
     removed.dispose();

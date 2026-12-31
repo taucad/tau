@@ -317,6 +317,47 @@ const moved: Record<string, string> = {
     .fuse(makeBaseBox(8, 2, 1).translate([4, 0.95 + p.x, 6.7]))`,
   'nothing-left.ts': `drawRectangle(4, 4).sketchOnPlane().extrude(5)
     .cut(drawRectangle(8, 8).sketchOnPlane().extrude(9).translate([p.x, 0, -2]))`,
+  // Polygons, arcs through a point, and arcs that go on from the line before.
+  'polygon.ts': `drawPolysides(p.x + 10, 6).sketchOnPlane().extrude(20)`,
+  'sagitta.ts': `draw([0, 0]).hLine(20).vSagittaArc(20, p.x - 4).hLine(-20).close().sketchOnPlane().extrude(5)`,
+  'three-points.ts': `draw([0, 0]).hLine(20).threePointsArcTo([0, 12], [p.x + 14, 11]).close().sketchOnPlane().extrude(5)`,
+  'tangent-to.ts': `draw([0, 0]).hLine(p.x + 20).tangentArcTo([p.x + 26, 7]).lineTo([0, 30]).close().sketchOnPlane()
+    .extrude(5)`,
+  'dome.ts': `draw([0, 0]).hLine(p.x + 9).vLine(4).threePointsArcTo([0, p.x + 13],
+    [(p.x + 9) * Math.SQRT1_2, 4 + (p.x + 9) * Math.SQRT1_2]).close().sketchOnPlane('XZ').revolve()`,
+  // Drawings scaled, mirrored in a line, and with a hole.
+  'scaled.ts': `drawRoundedRectangle(20, 10, 2).scale(p.x + 2, [1, 0]).sketchOnPlane().extrude(5)`,
+  'line-mirror.ts': `((half) => half.fuse(half.mirror([0, 1], [0, 0], 'plane')))(draw([0, 0]).hLine(p.x + 10).vLine(5)
+    .hLineTo(0).close()).sketchOnPlane().extrude(4)`,
+  'drawn-hole.ts': `drawRectangle(40, 40).cut(drawCircle(p.x + 5)).sketchOnPlane().extrude(8)`,
+  // Turned about another axis, a side drawn by its poles, and the two together.
+  'turned-about-x.ts': `draw([0, 5]).hLine(p.x + 20).lineTo([p.x + 26, 9]).vLine(4).hLineTo(0).close().sketchOnPlane('XY')
+    .revolve([1, 0, 0])`,
+  'poles.ts': `draw().movePointerTo([0, 0]).hLine(20).cubicBezierCurveTo([0, 12], [p.x + 24, 9], [6, 20]).close()
+    .sketchOnPlane().extrude(5)`,
+  // Solids made whole, turned, mirrored, and side by side in one shape.
+  'ball.ts': `makeSphere(p.x + 8)`,
+  'plain-box.ts': `makeBox([0, 3, 0], [p.x + 10, -20, 30])`,
+  'turned-hole.ts': `drawRectangle(60, 40).sketchOnPlane().extrude(20).cut(drawCircle(4).sketchOnPlane().extrude(90)
+    .rotate(90, [0, 0, 5], [1, 0, 0]).translate([p.x, 50, 5]))`,
+  'solid-mirror.ts': `draw([5, 0]).hLine(20).line(4, 9).tangentArc(-9, 3).close().sketchOnPlane().extrude(p.x + 6)
+    .mirror('YZ', [p.x, 0, 0])`,
+  'side-by-side.ts': `makeCompound([makeBox([0, 0, 0], [5, 5, p.x + 5]), makeBox([20, 0, 0], [25, 5, 9])])`,
+  'drilled.ts': `drawRectangle(60, 40).sketchOnPlane().extrude(8).cutAll([-20, p.x, 20].map((x) =>
+    drawCircle(3).sketchOnPlane().extrude(20).translate([x, 0, -5])))`,
+  // Two posts end on one plane at the base alone, far from one another.
+  'posts.ts': `drawRectangle(60, 40).sketchOnPlane().extrude(8)
+    .fuse(drawRectangle(6, 6).sketchOnPlane().extrude(20).translate([-20, 0, 0]))
+    .fuse(drawRectangle(6, 6).sketchOnPlane().extrude(p.x + 20).translate([20, 0, 0]))`,
+  // What two solids share, whose sides come to one another.
+  'common.ts': `drawRectangle(40, 40).sketchOnPlane().extrude(20)
+    .intersect(drawRectangle(20, 60).sketchOnPlane().extrude(30).translate([p.x, 0, 5]))`,
+  // Their lower ends are one plane at the base: past it on one side there is nothing to share.
+  'common-ends.ts': `drawRectangle(40, 40).sketchOnPlane().extrude(20)
+    .intersect(drawRectangle(20, 60).sketchOnPlane().extrude(30).translate([0, 0, -p.x]))`,
+  'ball-in-box.ts': `makeSphere(p.x + 8).intersect(makeBox([-7, -7, -7], [7, 7, 7]))`,
+  'turning-tool.ts': `drawRectangle(60, 40).sketchOnPlane().extrude(20).cut(drawRectangle(8, 90).sketchOnPlane()
+    .extrude(30).rotate(p.x + 20, [0, 0, 0], [0, 0, 1]).translate([0, 0, 10]))`,
 };
 const sources: Record<string, string> = {
   ...Object.fromEntries(examples.map((name) => [`${name}.ts`, exampleFiles(name)['project/main.ts'] as string])),
@@ -343,7 +384,8 @@ const sources: Record<string, string> = {
   ...Object.fromEntries(
     Object.entries(moved).map(([name, model]) => [
       name,
-      `import { draw, drawCircle, drawPolysides, drawRectangle, drawRoundedRectangle, makeBaseBox, makeBox, makeCylinder }
+      `import { draw, drawCircle, drawPolysides, drawRectangle, drawRoundedRectangle, makeBaseBox, makeBox, makeCompound,
+         makeCylinder, makeSphere }
          from 'replicad';
        export const defaultParams = { x: 0, y: 0 };
        export default (p: typeof defaultParams) => ${model};`,
@@ -620,6 +662,17 @@ describe('boolean guards', () => {
     ['seam-tab.ts', 'a side comes to the seam of a cup', 0.0495],
     ['lying.ts', 'a lying hole reaches a side', 6],
     ['lying-blind.ts', 'a blind hole breaks through', 5],
+    ['sagitta.ts', 'an arc through a point comes to bend the other way', 5],
+    ['drilled.ts', 'two holes of one cut come together', 15],
+    ['turned-hole.ts', 'a turned tool comes to a side', 28],
+    ['common.ts', 'a side of one solid comes into the other', 11],
+    ['common-ends.ts', 'an end of one solid comes into the other', -1],
+    ['ball-in-box.ts', 'no guard says how a ball meets a wall', 0.5],
+    ['three-points.ts', 'an arc through a point grows past a quarter point', 4],
+    ['dome.ts', 'the lift has no rule for the ends of a ball', 1],
+    ['ball.ts', 'the lift has no rule for the ends of a ball', 1],
+    ['poles.ts', 'nothing says where the edges of a free-form side go', 1],
+    ['turning-tool.ts', 'no guard says what a tool that turns meets', 1],
   ])('should leave %s to the kernel: %s', async (path, _, x) => {
     expect(planPreview(await artifactOf(path), { '/x': x }).lane).not.toBe('program');
   });
@@ -732,6 +785,23 @@ describe('boolean guards', () => {
     ['hexagon.ts', 20],
     ['lying.ts', -5.9],
     ['lying-blind.ts', 4.9],
+    ['polygon.ts', 15],
+    ['sagitta.ts', -3],
+    ['three-points.ts', -2],
+    ['tangent-to.ts', 5],
+    ['scaled.ts', 1.5],
+    ['turned-about-x.ts', 9],
+    ['turned-about-x.ts', -9],
+    ['line-mirror.ts', 7],
+    ['plain-box.ts', 9],
+    ['turned-hole.ts', -20],
+    ['solid-mirror.ts', 7],
+    ['side-by-side.ts', 9],
+    ['drilled.ts', 9],
+    ['posts.ts', 5],
+    ['posts.ts', -5],
+    ['common.ts', 9],
+    ['drawn-hole.ts', 1],
   ] as const)('should still draw %s from its program as a fresh build does at x = %d', async (path, x) => {
     const artifact = await artifactOf(path);
     expect(planPreview(artifact, { '/x': x }).lane).toBe('program');

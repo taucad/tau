@@ -38,6 +38,8 @@ export type RuleSurface = Readonly<{
   anchors: readonly Vec[];
   /** Candidate frame x directions. */
   xdirs: readonly Vec[];
+  /** Of a flat face of an extrusion: points at the base that it is in the hull of. */
+  bounds?: readonly Vec3[] | undefined;
   /** Of a line or an arc turned about an axis: the way from its start to its end, across the axis and along it. */
   way?: readonly [Term, Term];
   /** Of a fillet: above zero while the corner it rounds turns as at the base, and enough for the kernel to round it. */
@@ -268,6 +270,7 @@ export function offsetSurface(math: Arithmetic, surface: RuleSurface, d: Term, l
     family: 'shell',
     label,
     of: surface,
+    bounds: undefined,
     shape: moved,
     anchors: step ? anchors.map((point) => vadd(point, step)) : anchors,
   });
@@ -403,4 +406,61 @@ export function meridianIn(math: Arithmetic, shape: RuleShape, axis: Axis): Meri
       return { kind: 'circle', centre: [term(0), z(shape.c)], radius: shape.r };
     }
   }
+}
+
+/**
+ * What is zero while two rule surfaces are one surface.
+ * @param math - The arithmetic.
+ * @param f - A surface.
+ * @param g - Another.
+ * @returns The values, or undefined for two of different kinds.
+ */
+export function shapeDifferences(math: Arithmetic, f: RuleShape, g: RuleShape): Term[] | undefined {
+  const { sub, mul, vsub, vmul, vdot, vcross, vunit, add } = math;
+  /** Of two axes, and of what is between them across the first. */
+  const axes = (p: Readonly<{ p: Vec; a: Vec }>, q: Readonly<{ p: Vec; a: Vec }>) => {
+    const [a, b] = [vunit(p.a), vunit(q.a)];
+    const offset = vsub(q.p, p.p);
+    const along = vdot(offset, a);
+    return { along, sign: Math.sign(vdot(a, b).v) || 1, apart: [...vcross(a, b), ...vsub(offset, vmul(a, along))] };
+  };
+  if (f.kind === 'plane' && g.kind === 'plane') {
+    const n = vunit(f.n);
+    return [...vcross(n, vunit(g.n)), vdot(vsub(g.p, f.p), n)];
+  }
+  if (f.kind === 'sphere' && g.kind === 'sphere') {
+    return [...vsub(g.c, f.c), sub(g.r, f.r)];
+  }
+  if (f.kind === 'torus' && g.kind === 'torus') {
+    return [...vcross(vunit(f.a), vunit(g.a)), ...vsub(g.c, f.c), sub(g.major, f.major), sub(g.minor, f.minor)];
+  }
+  if (f.kind === 'cylinder' && g.kind === 'cylinder') {
+    return [...axes(f, g).apart, sub(g.r, f.r)];
+  }
+  if (f.kind === 'cone' && g.kind === 'cone') {
+    const { along, sign, apart } = axes(f, g);
+    return [...apart, sub(g.r, add(f.r, mul(f.slope, along))), sub(mul(g.slope, sign), f.slope)];
+  }
+  return undefined;
+}
+
+/**
+ * Whether two flat faces on one plane may have a region in common at the base, by the boxes around them.
+ * @param f - Points one of them is in the hull of; undefined when nothing is known of it.
+ * @param g - The same of the other.
+ * @param frame - Two unit vectors along the plane, across one another.
+ * @returns `false` only when they have none.
+ */
+export function mayOverlap(
+  f: readonly Vec3[] | undefined,
+  g: readonly Vec3[] | undefined,
+  frame: readonly [Vec3, Vec3],
+): boolean {
+  if (!f || !g) {
+    return true;
+  }
+  return frame.every((axis) => {
+    const [a, b] = [f, g].map((points) => points.map((point) => dot3(point, axis))) as [number[], number[]];
+    return Math.min(Math.max(...a), Math.max(...b)) - Math.max(Math.min(...a), Math.min(...b)) > 1e-7;
+  });
 }

@@ -135,6 +135,28 @@ function BrepTableRefusalStatus({ refusal }: Readonly<{ refusal: BrepTableRefusa
   );
 }
 
+/** How many parts a message names before it counts the rest. */
+const namedParts = 3;
+
+/**
+ * Which parts a section leaves open: a surface that is not closed has no inside to cap.
+ *
+ * @param props - The parts' names.
+ * @returns A status over the canvas.
+ */
+function UncappedPartsStatus({ names }: Readonly<{ names: readonly string[] }>): React.JSX.Element {
+  const [listed, others] = [names.slice(0, namedParts).join(', '), names.length - namedParts];
+  const parts = others > 0 ? `${listed} and ${String(others)} more` : listed;
+  return (
+    <div
+      role='status'
+      className='pointer-events-none absolute inset-x-0 top-0 border-b border-border bg-background/90 px-3 py-1.5 text-center text-xs text-muted-foreground'
+    >
+      {`The section leaves ${parts} open: ${names.length === 1 ? 'its surface is' : 'their surfaces are'} not closed, so there is no solid to cap (TABLE_PART_NOT_CLOSED).`}
+    </div>
+  );
+}
+
 /**
  * Whether a field module is quarantined, following changes.
  *
@@ -183,6 +205,7 @@ export const CadViewer = memo(
     const [tableRefusal, setTableRefusal] = useState<
       Readonly<{ content: Uint8Array<ArrayBuffer>; refusal: BrepTableRefusal }> | undefined
     >(undefined);
+    const [uncappedParts, setUncappedParts] = useState<readonly string[]>([]);
     // The GPU's refusal of a module: the last field that drew stays on screen, and the viewer says why it did not change.
     const [shaderRefusal, setShaderRefusal] = useState<
       Readonly<{ moduleHash: string; issue: FieldGpuIssue }> | undefined
@@ -305,6 +328,7 @@ export const CadViewer = memo(
             onModelComponentSecondaryPointerCandidate={onModelComponentSecondaryPointerCandidate}
             preview={brepTablePreview}
             onPresented={onBrepTablePresented}
+            onUncappedParts={setUncappedParts}
             onBackendUnsupported={refuseFieldBackend}
             onRefusal={(refusal, content) => {
               setTableRefusal(refusal === undefined ? undefined : { content, refusal });
@@ -361,6 +385,9 @@ export const CadViewer = memo(
         known?.mimeType === 'model/vnd.tau.brep-table' &&
         tableRefusal.content === known.content ? (
           <BrepTableRefusalStatus refusal={tableRefusal.refusal} />
+        ) : undefined}
+        {uncappedParts.length > 0 && known?.mimeType === 'model/vnd.tau.brep-table' ? (
+          <UncappedPartsStatus names={uncappedParts} />
         ) : undefined}
       </div>
     );

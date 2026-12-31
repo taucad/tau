@@ -1,0 +1,33 @@
+{
+  "configs": {
+    "AccountArtifacts.failed-unnamed-NothingHidden.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NothingHidden"
+      },
+      "kind": "witness",
+      "ref": "mutant: a project that could not be read is left out"
+    },
+    "AccountArtifacts.no-deadline-AlwaysAnswered.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "AlwaysAnswered"
+      },
+      "kind": "witness",
+      "ref": "the first version: one project that never answers holds up all"
+    },
+    "AccountArtifacts.own-lists-AskedOnce.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "AskedOnce"
+      },
+      "kind": "witness",
+      "ref": "mutant: each worker goes through a list of its own"
+    },
+    "AccountArtifacts.target.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "projects that are there, deleted, failing or silent, and a server without artifacts"
+    }
+  }
+}

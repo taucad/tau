@@ -72,6 +72,8 @@ Backends load in the selected kernel's `initialize()` and live in its context. K
 
 `@taucad/runtime/kernel` exports `createKernelError` for structured failures and `createKernelSuccess` for successes.
 
+To let models say units and ranges with `@taucad/params`, register `paramsKernelModule` with `registerKernelModule` and return `describeModuleParameters` from `describe`. A kernel for another language reads its source into a document and returns `declareAuthoredParameters`.
+
 ## Related
 
 - [Choose a Kernel](../guides/choosing-a-kernel)

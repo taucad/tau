@@ -116,6 +116,9 @@ const gitOperations = [
   'restore',
 ] as const;
 
+/** `tau.git.request.stage`: the one thing a git request in tau-api is waiting for. */
+const gitRequestStages = ['sign_in', 'admission', 'storage', 'record'] as const;
+
 /** `tau.git.execution`: where this API runs git (DC1), decided once at boot from `TAU_STORAGE_URL`. */
 const gitExecutionModes = ['in_process', 'forwarded'] as const;
 
@@ -343,7 +346,7 @@ export const TauMetrics = {
     unit: '{connection}',
     description: 'Active WebSocket connections',
     attributes: z.object({
-      'ws.gateway': z.enum(['hosts', 'kernels']).optional(),
+      'ws.gateway': z.enum(['hosts', 'kernels', 'voice']).optional(),
     }),
   }),
 
@@ -353,7 +356,7 @@ export const TauMetrics = {
     description:
       'Total WebSocket disconnections by close-code class. On the kernels gateway a self-hosted Zoo proxy forwards the upstream close code, so auth_failed there can mean Zoo refused the operator key.',
     attributes: z.object({
-      'ws.gateway': z.enum(['hosts', 'kernels']).optional(),
+      'ws.gateway': z.enum(['hosts', 'kernels', 'voice']).optional(),
       'ws.close.reason': z
         .enum([
           'normal',
@@ -376,7 +379,7 @@ export const TauMetrics = {
     description: 'WebSocket frame payload sizes for capacity planning',
     buckets: [64, 256, 1024, 4096, 16_384, 65_536, 262_144, 1_048_576, 4_194_304],
     attributes: z.object({
-      'ws.gateway': z.enum(['hosts', 'kernels']).optional(),
+      'ws.gateway': z.enum(['hosts', 'kernels', 'voice']).optional(),
       'ws.direction': z.enum(['inbound', 'outbound']).optional(),
     }),
   }),
@@ -387,7 +390,7 @@ export const TauMetrics = {
     description:
       'WebSocket upgrades refused by the upgrade router or the gateway admission checks (session, device credential, route). Refusals after admission appear only under ws.disconnections.',
     attributes: z.object({
-      'ws.gateway': z.enum(['hosts', 'kernels', 'none']),
+      'ws.gateway': z.enum(['hosts', 'kernels', 'voice', 'none']),
       reason: z.enum(['unauthenticated', 'forbidden', 'auth_error', 'unknown_route', 'server_shutdown']),
     }),
   }),
@@ -1623,6 +1626,22 @@ export const TauMetrics = {
     buckets: [0.0001, 0.0005, 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25],
     attributes: z.object({
       'tau.git.route.source': z.enum(['cache', 'database']),
+    }),
+  }),
+
+  /**
+   * Where a git request's time goes in tau-api, one sample per finished stage (Git persistence W11). `tau.sync.operation.duration`
+   * starts after sign-in and the request budgets, so the stages of one request add up to more than its sample there.
+   */
+  gitRequestStageDuration: defineHistogram({
+    name: 'tau.git.request.stage.duration',
+    unit: 's',
+    description:
+      'Time a git request spent in one stage in tau-api: sign-in, admission, waiting for storage, or recording a receipt',
+    buckets: [0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.75, 1, 2, 5, 10, 30],
+    attributes: z.object({
+      'tau.git.operation': z.enum(gitOperations),
+      'tau.git.request.stage': z.enum(gitRequestStages),
     }),
   }),
 

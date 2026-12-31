@@ -27,8 +27,7 @@ import {
   compileWasmStreaming,
   createFrameClassifier,
   createKernelError,
-  createKernelParameterDeclaration,
-  createKernelSuccess,
+  describeModuleParameters,
   defineKernel,
   deriveLocationFromFrames,
   enrichIssueLocation,
@@ -39,6 +38,7 @@ import {
   parseStackTrace,
   quantityKinds,
   registerKernelModule,
+  paramsKernelModule,
   resolveFileUrl,
   resolveSourcePath,
   toVmEntryPath,
@@ -731,6 +731,7 @@ const registerPicovoxelModules = async (
     import('picovoxel/shapekernel'),
     import('picovoxel/slicing'),
   ]);
+  registerKernelModule(runtime, paramsKernelModule);
   for (const [index, exports] of [authorRoot(root, resources), ...subpaths].entries()) {
     registerKernelModule(runtime, {
       name: picovoxelBuiltinModuleNames[index]!,
@@ -1551,12 +1552,15 @@ export const picovoxelKernel = defineKernel({
       }
       const defaultParameters = extractDefaultParameters(resolveModule(executeResult.value));
       const jsonSchema = declareVoxelSize(await jsonSchemaFromJson(defaultParameters));
-      return createKernelSuccess({
-        parameters: createKernelParameterDeclaration(defaultParameters, jsonSchema, {
-          id: 'urn:taucad:picovoxel:parameters',
-          name: 'PicovoxelParameters',
-        }),
-      });
+      return await describeModuleParameters(
+        {
+          entryPath,
+          defaults: defaultParameters,
+          schema: jsonSchema,
+          identity: { id: 'urn:taucad:picovoxel:parameters', name: 'PicovoxelParameters' },
+        },
+        runtime,
+      );
     } catch (error) {
       return createKernelError([
         {

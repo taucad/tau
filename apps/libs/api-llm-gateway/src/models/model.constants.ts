@@ -975,6 +975,46 @@ export const modelList: Record<CloudCatalogProviderId, Record<string, ModelListE
         thinkingLevel: 'MEDIUM',
       },
     },
+    'gemini-helium': {
+      enabled: true,
+      id: 'google-gemini-helium',
+      providerKind: 'tau-hosted',
+      // Google's own name is "Gemini Helium"; Tau shows the generation, as its siblings do.
+      name: 'Gemini 4 Helium',
+      slug: 'gemini-helium',
+      recommended: true,
+      description:
+        'Fast, low-cost Gemini model for everyday CAD edits, multi-step part modeling, and quick geometry iterations.',
+      provider: {
+        id: 'vertexai',
+        name: 'Google',
+      },
+      model: 'gemini-helium',
+      support: {
+        tools: true,
+        toolChoice: false,
+        reasoning: lowToExtraHighReasoning,
+        modalities: pdfInputModalities,
+      },
+      details: {
+        family: 'gemini',
+        families: ['gemini'],
+        contextWindow: 200_000, // Provider shares 1,048,576 tokens across input, thinking, and output.
+        maxTokens: 65_536, // Single-stream limit; longer output requires continuation support.
+        // Google's standard price; no promotion. Cache writes are billed only from January 12, 2027.
+        cost: {
+          inputTokens: 1.5,
+          outputTokens: 7.5,
+          cacheReadTokens: 0.075,
+          cacheWriteTokens: 0,
+        },
+      },
+      configuration: {
+        streaming: true,
+        // Medium default (docs/research/reasoning-effort-medium-default); Google's own default is HIGH.
+        thinkingLevel: 'MEDIUM',
+      },
+    },
     'gemini-4-hydrogen': {
       enabled: true,
       id: 'google-gemini-4-hydrogen',

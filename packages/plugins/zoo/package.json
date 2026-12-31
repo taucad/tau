@@ -82,6 +82,7 @@
     "@taucad/geometry-core": "workspace:*",
     "@taucad/kcl-wasm-lib": "catalog:",
     "@taucad/parameters": "workspace:*",
+    "@taucad/params": "workspace:*",
     "deepmerge": "catalog:",
     "type-fest": "catalog:"
   },

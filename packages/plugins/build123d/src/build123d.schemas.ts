@@ -6,7 +6,7 @@ const supportModules = ['native_materials.py', 'mechanisms.py'];
 
 /**
  * The files the sandboxed native Python kernel launches from: the interpreter, the worker and its support modules
- * (`native_materials.py`, `mechanisms.py` and the four `tau_kernel` modules) with their digests. @public
+ * (`native_materials.py`, `mechanisms.py` and the shared `tau_kernel` and `taucad` modules) with their digests. @public
  */
 export const build123dClosureSchema = pythonClosureSchema({ supportModules });
 

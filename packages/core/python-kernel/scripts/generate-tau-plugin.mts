@@ -361,7 +361,7 @@ const workerFiles = async (
         name,
         bytes: new TextEncoder().encode(text),
         origin: `python/${module}`,
-        destination: `${workerDirectory}/tau_kernel`,
+        destination: `${workerDirectory}/${module.slice(0, module.lastIndexOf('/'))}`,
       });
     }),
   );

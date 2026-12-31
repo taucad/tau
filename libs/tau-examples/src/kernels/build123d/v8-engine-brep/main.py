@@ -32,9 +32,7 @@ class Params:
     main_journal_len: float = 28.0
     crankpin_dia: float = 52.0
     crankpin_len: float = 30.0
-    crank_throw: float = 45.0
     web_thickness: float = 22.0
-    web_hub_main_dia: float = 68.0
     web_hub_pin_dia: float = 60.0
     counterweight_dia: float = 150.0
     counterweight_offset: float = 30.0
@@ -46,7 +44,6 @@ class Params:
     flange_bolt_dia: float = 11.0
     flange_bolt_circle: float = 90.0
     oil_gallery_dia: float = 6.0
-    end_chamfer: float = 2.0
 
     crown_dia: float = 93.6
     dome_rise: float = 3.5
@@ -68,9 +65,6 @@ class Params:
 
     bores: int = 4
     bore_pitch: float = 102.0
-    block_deck_thk: float = 12.0
-    block_wall_thk: float = 7.0
-    main_web_thk: float = 18.0
 
     head_thk: float = 110.0
     valve_cover_height: float = 55.0
@@ -90,6 +84,11 @@ class Params:
     plug_thread_dia: float = 14.0
     plug_reach: float = 19.0
     plug_hex_across: float = 16.0
+
+    @property
+    def crank_throw(self) -> float:
+        """The crankpin sits half a stroke from the crankshaft's axis."""
+        return self.stroke / 2.0
 
 
 @dataclass(frozen=True)

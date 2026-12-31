@@ -2,7 +2,7 @@
 
 Parametric 2D brandmark for Rev0, Tau's native iPhone and iPad app. A heavy pixel "R0" in black and white, pushed one cell out of the page like an extruded solid, which is what the app does to a sentence. The zero carries the slash that tells it from an O. Two greys carry the sides; there is no other colour.
 
-The letters are kept as two small bitmaps in `main.ts`. They are laid on a grid of fine pixels, three to a cell, and every fine pixel is a letter, a side that looks right, a side that looks down, or nothing. Each group of touching pixels of one kind is traced into one outline, so there are no seams between pixels at any size.
+The letters are kept as small bitmaps in `main.ts`: two for the mark, and two more for the wordmark. They are laid on a grid of fine pixels, three to a cell, and every fine pixel is a letter, a side that looks right, a side that looks down, or nothing. Each group of touching pixels of one kind is traced into one outline, so there are no seams between pixels at any size.
 
 ## Part Census
 
@@ -20,7 +20,8 @@ The letters come first, because the runtime's 2D preview strokes the first drawi
 | Datum                   | Value                                                             |
 | ----------------------- | ----------------------------------------------------------------- |
 | Brand coordinate system | `512 × 512` SVG view box, shared with the Tau logo                |
-| Fine pixel              | `5`, so every edge is a whole pixel of a 1024 px app icon         |
+| Fine pixel              | `4.8`, so the letters are `360` wide                              |
+| Placement               | Letters alone centred across, `76` each side; depth counted down  |
 | Cell                    | `3` fine pixels                                                   |
 | Letter grid             | `25 × 15` cells, two of them the gap                              |
 | Stroke                  | `3` cells                                                         |
@@ -35,9 +36,16 @@ The letters come first, because the runtime's 2D preview strokes the first drawi
 - **Filled, heavy shapes.** A stroke is a fifth of the letter's height, so the mark holds at the 20-point size of a notification. Thin lines and fine detail do not.
 - **The slash is part of the zero.** It runs from corner to corner of the counter and joins the ring at both ends, so the zero is one shape and the two slots beside it are its only openings.
 - **Two versions.** The raised mark is for the icon and large uses. The flat mark, `depth` 0, is for small sizes and for one colour.
+- **The letters are centred, not the letters and their sides.** The white part is what the eye reads as the mark, so it has the same space on its left and right. The sides stand in the space on the right.
 - **Black and white only.** The greys are there to tell the sides apart. A tinted Home Screen colours all of it.
 
 The letterforms are Rev0's own. They follow no font, and no font file is included here.
+
+## Wordmark
+
+`word` spells the whole name, "Rev0", for places with room for it: the head of a list, a first screen, a page about the product. It is not a second style. The R and the zero are the mark's own bitmaps, and between them stand an e and a v of 11 × 15 cells, with the same strokes, gap, sides and tones. They are small letters drawn as tall as the R and the zero, so that the name is one solid block. It is `51 × 15` cells and one more for the depth.
+
+Use the R0 mark where the place is square or small, and the wordmark where it is wide. Under about 20 points of height, use the flat R0 mark.
 
 ## Verification
 
@@ -53,6 +61,7 @@ pnpm nx check-thumbnails tau-examples
 
 - `icon.png`, `icon-dark.png` and `icon-tinted.png` for the Home Screen. The first and last are opaque; the dark one is clear around the mark, because the system supplies its ground.
 - `layers/letters.svg`, `layers/right.svg` and `layers/under.svg`, one file a layer, for an Icon Composer document.
+- `wordmark.svg` and `wordmark-dark.svg`, the wordmark for the app's own screens.
 - `mark.svg` and `mark-dark.svg` for the app's own screens, and `mark-flat.svg` and `mark-flat-dark.svg` for small sizes.
 
 GeoSpec currently accepts mesh and BRep evidence, not 2D SVG drawings; the generated-asset check and runtime thumbnail drift gate cover this example instead.
@@ -63,5 +72,6 @@ GeoSpec currently accepts mesh and BRep evidence, not 2D SVG drawings; the gener
 
 ## Render Packet
 
+- `wordmark.svg` and `wordmark-dark.svg` - the wordmark on nothing, for a light ground and for a dark one.
 - `rev0.svg` - canonical generated vector render: the tile, the two sides and the letters.
 - `thumbnail.webp` - preview rasterized from the runtime's 2D SVG artifact, which strokes the letters rather than filling them, and verified by the thumbnail drift gate.

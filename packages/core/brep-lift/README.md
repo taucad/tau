@@ -18,6 +18,10 @@ numbers; it never predicts topology.
   matches, a face with a parameter map, a kept trim, an unsolved vertex) is counted in `notLifted`, and every parameter
   that reaches the build drops to `first-order`. An operation with no rule makes the rest of the stream opaque: every
   parameter on its shapes and after it is `first-order` too.
+- **Right at the base is said apart.** A parameter that is not `exact` has the reason `at-base` when every surface it
+  moves is written and only the edges between them, or how far the program holds, are unknown. Its rates of volume and
+  mass are then right at the base (`@taucad/brep-table-core/rates`). Two surfaces that are one at the base and part with
+  a parameter have no one rate, so that parameter is `equality` and the others keep their levels.
 - **Complete guards by rule family.** Each family declares its guard set (profile sides, offsets, fillet tori, vertex
   roots and their isolation, trim directions, arc sweeps within one turn, loop order, finder clauses). A finder the
   rules cannot guard marks every parameter that moves its candidates or reads its selection `no-guard`; an equality
@@ -25,6 +29,9 @@ numbers; it never predicts topology.
   marks them `structural`, and so does a script guard the lift cannot compile. A guard that fails at the base already
   makes what it reads `first-order`, and leaves the other parameters alone. Angle guards hold the margin as arc
   length at their radius, and a folded `0 · x` never hides a non-finite `x` from the fallback.
+- **A free-form side is written by its poles.** A Bézier side that is extruded, or turned about an axis, moves with the
+  poles the script gave it, where the kernel's face has the same poles. Where it meets other faces is not known, so its
+  parameters are `at-base` at best. A shell or a fillet of such a side has no rule.
 - **Every vertex at its own crossing.** Two arcs cross twice, and so do a line and an arc. A vertex on a corner of a
   profile is computed from that corner, so it is right however far a drag goes. Any other root is refused when it is
   not the crossing the base has.
@@ -34,7 +41,8 @@ numbers; it never predicts topology.
   outline with no such direction, or a drag that needs another one, goes to the kernel too. A triangle never turns over.
 - **An outline may be cut out of others.** The outlines that a 2D fuse or cut joined are guarded side by side, as the
   extrusions of a boolean are: a hole that comes to a side, to another hole or out of a larger one sends the drag to the
-  kernel. A tool that has a hole of its own has no rule, and neither have such outlines in a shell or about an axis.
+  kernel. No guard describes a tool that has a hole of its own, nor
+  such outlines in a shell or about an axis.
 - **A turned face keeps its outside and its kind.** The cone of a sloped line stops where the line comes level, for its
   outside points the other way after, and where it comes upright: the kernel takes a line that leans by less than 0.0005
   for another kind of surface. A drag may pass from one side of upright to the other. The torus of an arc stops where it
@@ -64,8 +72,8 @@ numbers; it never predicts topology.
   parallel planes, or stay apart by one direction or inside a cylinder. A wall may also cross a plane at an angle, or a
   whole circle, while each end of its side stays on its side of that and no third face comes to where they meet. An end
   that touches a plane at the base alone may grow into the other operand, where nothing shows it. Any other pair (two
-  cylinders that cross, a face about an axis that something cuts through) makes every parameter of both operands
-  `no-guard`. The guards are conservative: they may send a drag that keeps the topology to the kernel, and
+  cylinders that cross, a face about an axis that something cuts through, a sphere, a mirrored solid) leaves every
+  parameter of both operands `at-base` at best. The guards are conservative: they may send a drag that keeps the topology to the kernel, and
   `src/rules/booleans.ts` says why they pass none that changes it.
 - **What the kernel does after a boolean is guarded too.** It makes one face of two that come to one plane or one circle,
   joins a cut circle across its seam only where the gap is wide enough, and may lose a ring that is in two halves: a

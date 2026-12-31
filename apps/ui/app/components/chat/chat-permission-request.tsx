@@ -78,7 +78,7 @@ export function permissionContent(approval: AgentHostApproval): {
   const prompt = approval.prompt.split(/ with (?=[{[])/u)[0] ?? approval.prompt;
   const isOpaque = /^Allow (?:call_|elicitation:)/u.test(prompt);
   const rawTitle = suppliedTitle ?? (isOpaque ? 'Permission requested · action not described' : prompt);
-  const tauName = /^(?:tau__|mcp__tau__)([a-z_]+)$/u.exec(rawTitle)?.[1];
+  const tauName = /^(?:tau__|mcp__tau__|tau: )([a-z_]+)$/u.exec(rawTitle)?.[1];
   const title = (tauName === undefined ? undefined : tauPermissionTitles.get(tauName)) ?? rawTitle;
   const facts: Array<[string, string]> = [];
   for (const [label, value] of [

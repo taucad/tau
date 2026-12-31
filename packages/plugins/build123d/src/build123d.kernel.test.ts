@@ -22,9 +22,11 @@ const kernelOptions = {
     { path: '/native_materials.py', sha256: 'c'.repeat(64) },
     { path: '/mechanisms.py', sha256: 'd'.repeat(64) },
     { path: '/tau_kernel/analyzer.py', sha256: 'd'.repeat(64) },
+    { path: '/tau_kernel/authoring.py', sha256: 'd'.repeat(64) },
     { path: '/tau_kernel/glb.py', sha256: 'd'.repeat(64) },
     { path: '/tau_kernel/model.py', sha256: 'd'.repeat(64) },
     { path: '/tau_kernel/protocol.py', sha256: 'd'.repeat(64) },
+    { path: '/taucad/params.py', sha256: 'd'.repeat(64) },
   ],
 };
 const parameterDeclaration = {

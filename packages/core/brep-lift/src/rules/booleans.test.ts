@@ -802,7 +802,14 @@ describe('guardBooleans', () => {
     it('should have no rule for a tool that has a hole itself', () => {
       const model = (p: Scalars) =>
         plate(op('drawing.circle', 9), op('drawing.circle', p['r']!), op('drawing.cut'), op('drawing.cut'));
-      expect(guard({ r: 4 }, model).lowered.join(' ')).toContain('a tool that has a hole itself');
+      const { marks } = guard({ r: 4 }, model);
+      expect(marks).toMatchObject([
+        {
+          detail: expect.stringContaining('a tool that has a hole itself') as string,
+          reason: 'no-guard',
+          isLocal: true,
+        },
+      ]);
     });
 
     it('should cut a drawing that was mirrored, and leave the first one out', () => {

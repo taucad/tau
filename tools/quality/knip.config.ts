@@ -189,6 +189,10 @@ const config: KnipConfig = {
         'resend',
       ],
     },
+    'apps/git-server': {
+      // The server itself is Rust; scripts/check.sh runs these by path.
+      entry: ['scripts/*.ts'],
+    },
     'apps/libs/api-observability': {
       // `otel.ts` and `sentry.ts` are side-effect entries; the rest are its exported modules.
       entry: ['src/**/*.ts'],

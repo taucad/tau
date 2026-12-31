@@ -67,6 +67,14 @@ describe('UI hosting headers (audit R17)', () => {
     expect(valuesFor(path, 'Cache-Control')).toEqual(['public, max-age=86400']);
   });
 
+  /* Without an ending in its name the file would go out as unknown bytes, and Apple would not read it. */
+  it('should serve the list of links the iOS app opens as JSON', async () => {
+    const path = '/.well-known/apple-app-site-association';
+    expect(valuesFor(path, 'Content-Type')).toEqual(['application/json']);
+    const list: unknown = JSON.parse(await readFile(resolve(import.meta.dirname, `../public${path}`), 'utf8'));
+    expect(list).toHaveProperty('applinks.details');
+  });
+
   it('should serve the prerendered web app manifest as a manifest', () => {
     expect(valuesFor('/manifest.webmanifest', 'Content-Type')).toEqual(['application/manifest+json']);
   });

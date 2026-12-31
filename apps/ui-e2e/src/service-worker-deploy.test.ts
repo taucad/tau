@@ -781,9 +781,11 @@ describe('the web app’s service worker across a deploy (PL7)', () => {
   }, 600_000);
 
   /* OW3, row F7 (the fill window): an update whose diff batch could not store one renamed chunk (the server refuses the
-   * worker's connection for it, a network error the retry rule leaves for a later batch) activates not whole. Offline a
+   * worker's connection for it, which the diff batch leaves for the fill) activates not whole. Offline a
    * project's viewer then shows WP4's words in its pane, not the error page, and the R7 tags read `controlled=true,
-   * version_whole=false`. Back online, a fill batch stores the chunk and the version reads whole. */
+   * version_whole=false`. The server's other answers prove the link up, so the new worker's fill gives the chunk up as
+   * blocked for that worker start (OW7). Back online with the chunk served, the next worker start's first batch stores it
+   * and the version reads whole. */
   it('F7: should show WP4’s words for a chunk the update did not store, tag it not whole, and fill it once online', async () => {
     const { page, live, renamed } = await openFilled('service-worker-f7', viewerChunk);
     await page.goto(`${live.origin}/projects/new`, { waitUntil: 'load' });
@@ -799,7 +801,18 @@ describe('the web app’s service worker across a deploy (PL7)', () => {
     const release = live.inject({ path: chunk, answer: 'reset', destination: workerOnly });
     live.deploy();
     await activateNextWorker(page);
-    expect(await readPrecachedUrls(page)).not.toContain(chunk);
+    // Only the refused chunk may be missing offline. The project was left before its useful mark on a slow run, so its
+    // hold (H1, 60 s) can cut the diff batch short; the fill then stores the other renamed files once the hold ends.
+    const others = readCatalogue().flatMap(({ url }) => renamed.renamed.get(url) ?? []);
+    await expect
+      .poll(
+        async () => {
+          const stored = new Set(await readPrecachedUrls(page));
+          return others.filter((url) => !stored.has(url));
+        },
+        { timeout: 120_000, interval: 500 },
+      )
+      .toStrictEqual([chunk]);
     expect(await readVersionWhole(page)).toBe(false);
 
     await goOfflineOnPrecache(page);
@@ -827,8 +840,12 @@ describe('the web app’s service worker across a deploy (PL7)', () => {
     expect(offline.error).toBe(0);
     expect(offline.buildId).toBe(String(renamed.nextBuildId));
 
-    // Online, the fill stores it: the page on an app page asks, and one batch takes the chunk.
+    // Online at the next worker start, the fill stores it: the page on an app page asks, and one batch takes the chunk.
     release();
+    const session = await page.context().newCDPSession(page);
+    await session.send('ServiceWorker.enable');
+    await session.send('ServiceWorker.stopAllWorkers');
+    await session.detach();
     await page.goto(`${live.origin}/projects`, { waitUntil: 'load' });
     await waitForWhole(page, 120_000);
     expect(await readPrecachedUrls(page)).toContain(chunk);

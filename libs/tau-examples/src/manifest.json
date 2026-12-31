@@ -1352,7 +1352,9 @@
       "README.md",
       "generate-logo.ts",
       "main.ts",
-      "rev0.svg"
+      "rev0.svg",
+      "wordmark-dark.svg",
+      "wordmark.svg"
     ]
   },
   {

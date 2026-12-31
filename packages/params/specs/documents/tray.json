@@ -1,0 +1,99 @@
+{
+  "schema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "width": {
+        "type": "number",
+        "format": "double",
+        "title": "Width",
+        "description": "Outer width",
+        "default": 120,
+        "minimum": 60,
+        "maximum": 200,
+        "x-ogc-unit": "mm",
+        "x-ogc-definition": "http://qudt.org/vocab/quantitykind/Width"
+      },
+      "wall": {
+        "type": "number",
+        "format": "double",
+        "title": "Wall",
+        "description": "Wall thickness",
+        "default": 2.4,
+        "minimum": 1.2,
+        "maximum": 6,
+        "x-ogc-unit": "mm",
+        "x-ogc-definition": "http://qudt.org/vocab/quantitykind/Length",
+        "x-tau-step": 0.1
+      },
+      "holes": {
+        "type": "integer",
+        "format": "int32",
+        "title": "Holes",
+        "description": "Number of holes in the floor",
+        "default": 6,
+        "minimum": 0,
+        "maximum": 12,
+        "x-ogc-unit": "1",
+        "x-tau-symbol": "holes"
+      },
+      "lean": {
+        "type": "number",
+        "format": "double",
+        "title": "Lean",
+        "description": "How far the tray leans back",
+        "default": 15,
+        "minimum": 0,
+        "maximum": 45,
+        "x-ogc-unit": "deg",
+        "x-ogc-definition": "http://qudt.org/vocab/quantitykind/PlaneAngle"
+      },
+      "finish": {
+        "type": "string",
+        "title": "Finish",
+        "description": "Finish",
+        "default": "matte",
+        "enum": ["matte", "gloss"],
+        "x-tau-group": "Look"
+      },
+      "mass": {
+        "type": "number",
+        "format": "double",
+        "title": "Mass",
+        "description": "Weight",
+        "default": 60,
+        "minimum": 30,
+        "maximum": 120,
+        "x-ogc-unit": "g",
+        "x-ogc-definition": "http://qudt.org/vocab/quantitykind/Mass",
+        "x-tau-target": {
+          "solve": "/wall",
+          "value": ["made", "mass"]
+        }
+      }
+    },
+    "required": ["finish", "holes", "lean", "mass", "wall", "width"],
+    "x-tau-facts": [
+      {
+        "name": "room inside",
+        "unit": "mm",
+        "value": ["-", ["p", "width"], ["*", ["n", 2], ["p", "wall"]]]
+      },
+      {
+        "name": "holes leave a floor",
+        "claim": true,
+        "value": ["<=", ["*", ["p", "holes"], ["n", 12]], ["-", ["p", "width"], ["*", ["n", 2], ["p", "wall"]]]]
+      }
+    ]
+  },
+  "defaults": {
+    "width": 120,
+    "wall": 2.4,
+    "holes": 6,
+    "lean": 15,
+    "finish": "matte",
+    "mass": 60
+  },
+  "targets": ["mass"]
+}

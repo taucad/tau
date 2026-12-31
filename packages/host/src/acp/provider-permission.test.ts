@@ -9,7 +9,7 @@ import {
   permissionObservationOf,
 } from '#acp/provider-permission.js';
 
-const codex = { id: 'codex', package: '@agentclientprotocol/codex-acp', version: '1.7.0' };
+const codex = { id: 'codex', package: '@agentclientprotocol/codex-acp', version: '2.13.0' };
 const request: RequestPermissionRequest = {
   sessionId: 'session-1',
   _meta: { is_mcp_tool_approval: true, token: 'request-secret' },

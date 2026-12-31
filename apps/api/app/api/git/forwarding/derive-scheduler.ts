@@ -1,9 +1,11 @@
 /* oxlint-disable new-cap, @typescript-eslint/consistent-type-imports -- NestJS decorators are factories and DI metadata needs runtime class imports */
-import { Injectable, Logger, Optional } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import type { OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
-import { and, asc, eq, isNull, lt, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
 import { DatabaseService } from '@taucad/api-database';
 import { project, projectDeletion, projectGit } from '@taucad/api-database/schema';
+import { noPendingRecords, pendingRecordsKey } from '@taucad/api-git-core/forwarding/pending-records';
+import type { PendingRecords } from '@taucad/api-git-core/forwarding/pending-records';
 import { RedisService } from '@taucad/api-redis';
 import { GitRepositoryService } from '#api/git/git.service.js';
 
@@ -17,6 +19,10 @@ import { GitRepositoryService } from '#api/git/git.service.js';
  * minute and asks tau-storage to `derive` each, applying the receipt like any
  * other. A seeded lagging row is therefore repaired within two scans, well
  * inside the ten minutes DC1 promises.
+ *
+ * A push is answered before it is recorded, so a Machine can die with neither
+ * column written. Such a push left a mark (`pending-records.ts`), and a scan
+ * repairs the repositories of overdue marks too.
  */
 
 /** How often a scan runs. */
@@ -87,10 +93,12 @@ export class DeriveScheduler implements OnApplicationBootstrap, OnModuleDestroy 
   #timer: NodeJS.Timeout | undefined;
   #running: Promise<number> | undefined;
 
+  // oxlint-disable-next-line max-params -- Nest resolves four distinct injection tokens.
   public constructor(
     private readonly databaseService: DatabaseService,
     private readonly repositories: GitRepositoryService,
     @Optional() private readonly redis?: RedisService,
+    @Optional() @Inject(pendingRecordsKey) private readonly pending: PendingRecords = noPendingRecords(),
   ) {}
 
   public onApplicationBootstrap(): void {
@@ -175,10 +183,53 @@ export class DeriveScheduler implements OnApplicationBootstrap, OnModuleDestroy 
           'Scheduled derived-state repair',
         );
       }
-      return applied;
+      return applied + (await this.#repairMarked(now));
     } catch (error) {
       this.#logger.warn({ err: error }, 'The derived-state scan failed');
       return 0;
     }
+  }
+
+  /** Repairs the repositories of pushes whose record never finished, and clears the marks that need nothing more. */
+  async #repairMarked(now: number): Promise<number> {
+    const overdue = await this.pending.overdue(repairsPerScan + this.#backoff.waitingCount(now));
+    const marks = overdue.filter((mark) => !this.#backoff.waiting(mark.projectId, now)).slice(0, repairsPerScan);
+    if (marks.length === 0) {
+      return 0;
+    }
+    const live = await this.databaseService.background
+      .select({ projectId: project.id, ownerId: project.ownerId })
+      .from(project)
+      .leftJoin(projectDeletion, eq(projectDeletion.projectId, project.id))
+      .where(
+        and(
+          inArray(
+            project.id,
+            marks.map((mark) => mark.projectId),
+          ),
+          isNull(projectDeletion.deletedAt),
+        ),
+      );
+    let applied = 0;
+    for (const mark of marks) {
+      const target = live.find((row) => row.projectId === mark.projectId);
+      try {
+        // oxlint-disable-next-line no-await-in-loop -- one repair at a time, as above
+        const outcome = target === undefined ? undefined : await this.repositories.repairDerivedState(target);
+        if (outcome === 'rejected' || outcome === 'manifest_mismatch' || outcome === 'ledger_unavailable') {
+          this.#backoff.failed(mark.projectId, Date.now());
+          continue;
+        }
+        applied += outcome === 'applied' ? 1 : 0;
+        // oxlint-disable-next-line no-await-in-loop -- with its repair
+        await this.pending.clear(mark);
+        this.#backoff.succeeded(mark.projectId);
+      } catch (error) {
+        this.#backoff.failed(mark.projectId, Date.now());
+        this.#logger.warn({ err: error, projectId: mark.projectId }, 'An unrecorded push could not be repaired');
+      }
+    }
+    this.#logger.log({ marks: marks.length, applied }, 'Repaired pushes whose record never finished');
+    return applied;
   }
 }

@@ -14,15 +14,16 @@ import {
 import type { ScalarGuard, ScalarGuardSource, ScalarReason, ScalarSlot } from '@taucad/scalar-core';
 
 import { evaluateRecord as evaluateRecordPoint, implicitOf, readBase } from '#base.js';
-import type { BaseCurve, BaseFace, BaseRecord } from '#base.js';
+import type { BaseCurve, BaseFace, BasePart, BaseRecord } from '#base.js';
+import { faceKind } from '@taucad/brep-table-core';
 import { createLowering, pointersOf, Unliftable } from '#expression.js';
 import type { SlotResolver } from '#expression.js';
-import { arithmetic, createTape, hiddenOf, valuesOf } from '#tape.js';
+import { arithmetic, createTape, hiddenOf, isNear, valuesOf } from '#tape.js';
 import type { Term, Vec, Vec3 } from '#tape.js';
 import { solveVertices } from '#vertices.js';
-import type { LiftMark } from '#rules/interpret.js';
+import type { LiftMark, Net } from '#rules/interpret.js';
 import { equations, newtonIterations } from '#solve.js';
-import { createRecorder, leastSweep, plainRecord, recordWords } from '#surfaces.js';
+import { createRecorder, leastSweep, mayOverlap, plainRecord, recordWords } from '#surfaces.js';
 import type { FramedRecord, RuleSurface, ScalarRecord } from '#surfaces.js';
 import { readTopology } from '#topology.js';
 import type { PlainPlane } from '#topology.js';
@@ -212,7 +213,8 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
   };
   // Values that are zero at the base and must be zero for every slot value (an over-determined vertex, a tangency):
   // checked at two generic points once the tape is complete, and a coincidence otherwise (`equality`).
-  const coincidences: Array<{ value: Term; detail: string }> = [];
+  // One of an edge or a vertex alone is `isLocal`: past it edges come and go, on surfaces that stay right.
+  const coincidences: Array<{ value: Term; detail: string; isLocal?: boolean }> = [];
 
   // ---- 1. surfaces by rule
   const base = yield* readBase(input.table, input.shadows);
@@ -226,6 +228,7 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
     guard(item.name, item.value, 'rule');
   }
   marks.push(...interpretation.marks);
+  coincidences.push(...interpretation.identities);
   const candidates = Map.groupBy(
     new Set(interpretation.solids.flatMap((solid) => solid.surfaces)),
     (surface) => surface.shape.kind,
@@ -243,6 +246,10 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
     slot.base === 0 ? 0.0137 * (index + 1) : slot.base * (1 + 0.0137 * (index + 1)),
   );
   const genericPoints = [genericSlots, genericSlots.map((slot) => slot * 1.0371 + 0.0029)];
+  /** Slots that part surfaces which are one at the base: no program ever moves them. */
+  const frozen = new Set<number>();
+  /** The program with one slot moved, by slot. */
+  const alone = new Map<number, ReturnType<typeof tape.builder.follow>>();
   let generic = genericPoints.map((slots) => tape.builder.follow(slots));
   /** Bring the generic points up to the tape, a little at a time. */
   const follow = (): void => {
@@ -270,25 +277,39 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
   coincidences.push(...separation.identities);
   // A buried end is no face, though it lies on one at the base.
   auxSurfaces = auxSurfaces.filter((surface) => !separation.buried.has(surface));
-  if (separation.coincidences.length > 0) {
-    // Surfaces that coincide at the base alone: a parameter that parts them is `equality`, so no program ever moves it,
-    // and everything after this reads it as the constant it is.
-    const frozen = new Set<number>();
+  /**
+   * Take surfaces that coincide at the base alone for one: a parameter that parts them is `equality`, so no program ever
+   * moves it, and everything after this reads it as the constant it is.
+   */
+  const freeze = function* (parted: ReadonlyArray<Readonly<{ value: Term; detail: string }>>) {
+    const before = frozen.size;
     for (const [index, slot] of input.slots.entries()) {
       yield;
-      const moved = input.slots.map(({ base }, other) => (other === index ? genericSlots[index]! : base));
-      const registers = tape.builder.follow(moved)();
-      const parting = separation.coincidences.find(({ value }) => Math.abs(registers[value.r]!) > 1e-9);
-      if (slot.level !== 'structural' && parting) {
+      if (slot.level === 'structural' || frozen.has(index)) {
+        continue;
+      }
+      let follow = alone.get(index);
+      if (!follow) {
+        follow = tape.builder.follow(input.slots.map(({ base }, at) => (at === index ? genericSlots[index]! : base)));
+        alone.set(index, follow);
+      }
+      const registers = follow();
+      const parting = parted.find(({ value }) => Math.abs(registers[value.r]!) > 1e-9);
+      if (parting) {
         frozen.add(index);
         marks.push({ values: [], pointers: [slot.pointer], reason: 'equality', detail: parting.detail });
       }
     }
-    generic = genericPoints.map((slots) =>
-      tape.builder.follow(slots.map((value, index) => (frozen.has(index) ? input.slots[index]!.base : value))),
-    );
+    if (frozen.size > before) {
+      generic = genericPoints.map((slots) =>
+        tape.builder.follow(slots.map((value, index) => (frozen.has(index) ? input.slots[index]!.base : value))),
+      );
+    }
     // What two of them part together only is caught here, with every other parameter in it.
-    coincidences.push(...separation.coincidences);
+    coincidences.push(...parted);
+  };
+  if (separation.coincidences.length > 0) {
+    yield* freeze(separation.coincidences);
   }
   const recorder = createRecorder(math);
   /** Values that are zero while two records of one kind, on one surface at the base, are on one surface. */
@@ -339,6 +360,48 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
   const doubled = new Set<RuleSurface['offer']>();
   const notLiftedFaces: Array<{ part: number; face: number }> = [];
 
+  const nets = interpretation.solids.flatMap((solid) => solid.nets ?? []);
+  /** The numbers of a free-form face, where one side by rule has a pole at each of its own and no other. */
+  const polesOf = (face: BaseFace, part: BasePart): ReadonlyArray<{ word: number; values: Term[] }> | undefined => {
+    const [degreeU, degreeV, , count] = part.words.surfaces.subarray(face.offset + 12, face.offset + 16) as unknown as [
+      number,
+      number,
+      number,
+      number,
+    ];
+    const inPatch = (degreeU + 1) * (degreeV + 1);
+    const own = Array.from({ length: count * inPatch }, (_, index) => {
+      const word = face.offset + 16 + Math.floor(index / inPatch) * (4 + 4 * inPatch) + 4 + 4 * (index % inPatch);
+      const [x, y, z, weight] = part.shadows.surfaces.subarray(word, word + 4) as unknown as [
+        number,
+        number,
+        number,
+        number,
+      ];
+      return { word, weight, at: [x / weight, y / weight, z / weight] as const };
+    });
+    const found = nets.flatMap((net) => {
+      const used = new Set<Net['poles'][number]>();
+      const values = own.flatMap(({ word, weight, at }) => {
+        const poles = net.poles.filter(
+          (pole) => Math.abs(pole.weight - weight) < 1e-9 && isNear(valuesOf(pole.at), at, liftMatchTolerance * weight),
+        );
+        const [first] = poles;
+        // Poles that are one at the base must be one for every slot value.
+        if (!first || poles.some((pole) => pole.at.some((value, k) => !identical(sub(value, first.at[k]!))))) {
+          return [];
+        }
+        for (const pole of poles) {
+          used.add(pole);
+        }
+        return [{ word, values: first.at.map((value) => mul(value, weight)) }];
+      });
+      return values.length === own.length && used.size === net.poles.length ? [values] : [];
+    });
+    // One face on two sides by rule: nothing says which it follows.
+    return found.length === 1 ? found[0] : undefined;
+  };
+
   for (const part of base) {
     const nameOf = (face: BaseFace): string => `part ${String(part.index)} face ${String(face.index)}`;
     /** Write words of the part, one after another; `isAngle` says which are angles. */
@@ -363,6 +426,17 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
       yield;
       statistics.faces += 1;
       const kernel = face.record;
+      const poles = face.kind === faceKind.bezierSet ? polesOf(face, part) : undefined;
+      if (poles) {
+        // Only its poles are written: where its edges go has no rule.
+        statistics.facesMatched += 1;
+        records.push(undefined);
+        plain.push(undefined);
+        for (const { word, values } of poles) {
+          put('surfaces', word, values, () => false);
+        }
+        continue;
+      }
       if (!kernel || (mapped?.[face.index] ?? 0) !== 0) {
         records.push(undefined);
         plain.push(undefined);
@@ -383,18 +457,28 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
           }
         }
       }
+      if (kernel.kind === 'plane' && hits.length > 1) {
+        // One plane may hold faces far from one another: those that end before this one starts are others.
+        const [u0, u1, v0, v1] = face.box;
+        const corners = [u0, u1].flatMap((u) => [v0, v1].map((v) => evaluateRecordPoint(kernel, u, v)));
+        const near = hits.filter(({ surface }) => mayOverlap(surface.bounds, corners, [kernel.x, kernel.y]));
+        hits.splice(0, hits.length, ...(near.length > 0 ? near : hits));
+      }
       let best = hits.sort((a, b) => a.fit - b.fit || a.error - b.error)[0];
       if (best && hits.length > 1) {
-        // Candidates that coincide at the base must be the same surface at the generic points, or the face is
-        // ambiguous.
+        // Candidates that coincide at the base must be the same surface at the generic points, once the slots that part
+        // them are held, or the face is ambiguous.
         const { record } = best;
+        const detail = `${nameOf(face)}: two surfaces are one`;
         const same = hits.flatMap((hit) => (hit.record === record ? [] : apart(record, hit.record)));
-        const differ = same.some((value) => tape.live(value) && !identical(value));
-        if (differ) {
+        const parting = same.filter((value) => tape.live(value) && !identical(value));
+        if (parting.length > 0) {
+          yield* freeze(parting.map((value) => ({ value, detail })));
+        }
+        if (parting.some((value) => !identical(value))) {
           statistics.ambiguous += 1;
           best = undefined;
         } else {
-          const detail = `${nameOf(face)}: two surfaces are one`;
           coincidences.push(...same.map((value) => ({ value, detail })));
         }
       }
@@ -466,7 +550,7 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
       corners,
       identical,
       guard,
-      coincidence: (value, detail) => coincidences.push({ value, detail }),
+      coincidence: (value, detail) => coincidences.push({ value, detail, isLocal: true }),
     });
     const { solved } = vertices;
     follow();
@@ -510,7 +594,10 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
         case 'sphere': {
           if (Math.hypot(l[0].v, l[1].v) < 1e-7) {
             // At a pole, where every meridian ends.
-            coincidences.push({ value: l[0], detail: label }, { value: l[1], detail: label });
+            coincidences.push(
+              { value: l[0], detail: label, isLocal: true },
+              { value: l[1], detail: label, isLocal: true },
+            );
             return [term(reference[0]), term(reference[1])];
           }
           return [
@@ -640,7 +727,7 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
               const held = min(past, sub(quarter, past));
               guard(`${label}: parameter-box extremes held`, held, 'topology', r.v);
             } else {
-              coincidences.push({ value: past, detail: `${label}: arc end on a quarter point` });
+              coincidences.push({ value: past, detail: `${label}: arc end on a quarter point`, isLocal: true });
             }
           }
           put('curves', word + 1, [...centre, r, a0, sweep], (k) => k === 3);
@@ -763,9 +850,9 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
 
   // ---- coincidences at the base: identities for every slot value, or `equality`
   const identities = new Map<number, { value: Term; detail: string }>();
-  for (const { value, detail } of coincidences) {
+  for (const { value, detail, isLocal } of coincidences) {
     if (tape.live(value) && !identical(value)) {
-      marks.push({ values: [value], pointers: [], reason: 'equality', detail });
+      marks.push({ values: [value], pointers: [], reason: 'equality', detail, isLocal });
     } else if (tape.live(value) && tape.pieced(value)) {
       identities.set(value.r, { value, detail });
     }
@@ -894,32 +981,40 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
     reason: ScalarReason;
     detail?: string;
   }> = [];
-  const reasons = new Map<number, { level: ScalarSlot['level']; reason: ScalarReason; detail?: string }>();
-  // oxlint-disable-next-line max-params -- the slots, the level, the reason and its detail.
+  const reasons = new Map<
+    number,
+    { level: ScalarSlot['level']; reason: ScalarReason; detail?: string; isLocal: boolean }
+  >();
+  // `isLocal`: the surfaces are right at the base, and only how far, or where their edges go, is not known.
+  // oxlint-disable-next-line max-params -- a reason in full, for every slot it is about.
   const demote = (
     slots: Iterable<number>,
     level: 'first-order' | 'structural',
     reason: ScalarReason,
     detail: string,
+    isLocal = false,
   ): void => {
     for (const index of slots) {
       const current = reasons.get(index);
-      if (current?.level === 'structural') {
-        continue;
-      }
-      if (current && level === 'first-order') {
-        continue;
-      }
-      reasons.set(index, { level, reason, detail });
+      const allLocal = isLocal && (current?.isLocal ?? true);
+      // The first reason of the higher level stands, but one that leaves nothing right goes before one that does.
+      const isStronger =
+        !current ||
+        (level === 'structural' && current.level === 'first-order') ||
+        (level === current.level && current.isLocal && !isLocal);
+      reasons.set(index, isStronger ? { level, reason, detail, isLocal: allLocal } : { ...current, isLocal: allLocal });
     }
   };
   for (const mark of marks) {
     yield;
     const level =
       mark.level ?? (mark.reason === 'equality' || mark.reason === 'geometry-read' ? 'structural' : 'first-order');
-    demote([...slotsOf(mark.values), ...byPointer(mark.pointers)], level, mark.reason, mark.detail);
+    demote([...slotsOf(mark.values), ...byPointer(mark.pointers)], level, mark.reason, mark.detail, mark.isLocal);
   }
-  demote(slotsOf(failed.map((output) => output.value)), 'first-order', 'check-failed', 'base-point check');
+  for (const isLocal of [false, true]) {
+    const words = failed.filter(({ section }) => (section === 'surfaces') !== isLocal);
+    demote(slotsOf(words.map(({ value }) => value)), 'first-order', 'check-failed', 'base-point check', isLocal);
+  }
   const unlifted = notLifted['no-rule'] ?? 0;
   if (unlifted > 0) {
     // A float word of the table that is no output (a face with no rule, a kept trim, an unsolved vertex, a box not
@@ -931,6 +1026,8 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
       notLiftedFaces.length > 0
         ? `${String(notLiftedFaces.length)} faces with no rule`
         : `${String(unlifted)} table words with no rule (${String(statistics.curvesKept)} kept trims, ${String(statistics.unsolved)} unsolved vertices)`,
+      // Every face has its surface: what is missing is where their edges go.
+      notLiftedFaces.length === 0,
     );
   }
 
@@ -957,7 +1054,7 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
       next = {
         ...slot,
         level: reason.level,
-        reason: reason.reason,
+        reason: reason.isLocal ? 'at-base' : reason.reason,
         detail: reason.detail,
       };
     } else {

@@ -1,5 +1,5 @@
 import { actionDigestSchema, contentDigestSchema, sceneDigestSchema } from '@taucad/cache-core';
-import { pythonArtifactSchema } from '@taucad/python-kernel-core';
+import { pythonArtifactSchema, pythonParameterReadingSchema } from '@taucad/python-kernel-core';
 import { z } from 'zod';
 
 const computeActionInputSchema = z.discriminatedUnion('kind', [
@@ -62,6 +62,8 @@ export const build123dAnalysisSchema = z.object({
   jsonSchema: z.record(z.string(), z.unknown()),
   // Optional only for compatibility with older private-session fixtures; the kernel requires it.
   declaration: build123dParameterDeclarationSchema.optional(),
+  /** What a model says with `taucad.params`; absent when it says nothing. */
+  reading: pythonParameterReadingSchema.optional(),
   resolved: z.array(z.string()),
   unresolved: z.array(z.string()),
 });

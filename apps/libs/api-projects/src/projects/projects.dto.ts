@@ -7,8 +7,9 @@ export const registerProjectSchema = z.object({
   /**
    * Where the project's history comes from, recorded when the row is created:
    * `github` for a project linked to a GitHub repository, whose commits Tau did
-   * not record and which the push's authorship check then admits (B4).
+   * not record and which the push's authorship check then admits (B4), and
+   * `rev0` for a project made in Rev0, which lists only those.
    */
-  origin: z.enum(['local-mirror', 'github']).optional(),
+  origin: z.enum(['local-mirror', 'github', 'rev0']).optional(),
 });
 export class RegisterProjectDto extends createZodDto(registerProjectSchema) {}

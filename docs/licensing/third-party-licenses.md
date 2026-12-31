@@ -19,7 +19,7 @@ distributions** that include them:
 
 By using Tau, you agree to comply with the license terms of all included dependencies.
 
-*Generated on 2026-12-24*
+*Generated on 2026-12-29*
 
 ## Summary
 
@@ -35,7 +35,7 @@ By using Tau, you agree to comply with the license terms of all included depende
 | ISC | 7 |
 | SEE LICENSE IN LICENSE.md | 1 |
 | WTFPL OR ISC | 1 |
-| MIT | 80 |
+| MIT | 84 |
 
 ## (MIT OR GPL-3.0-or-later)
 
@@ -97,6 +97,10 @@ By using Tau, you agree to comply with the license terms of all included depende
 
 - **@cfworker/json-schema** v4.1.1 — [Repository](https://github.com/cfworker/cfworker)
 - **@json-structure/sdk** v0.7.0 — [Repository](https://github.com/json-structure/sdk)
+- **@lezer/common** v1.5.4 — [Repository](https://code.haverbeke.berlin/lezer/common)
+- **@lezer/highlight** v1.2.5 — [Repository](https://code.haverbeke.berlin/lezer/highlight)
+- **@lezer/javascript** v1.5.6 — [Repository](https://code.haverbeke.berlin/lezer/javascript)
+- **@lezer/lr** v1.4.11 — [Repository](https://code.haverbeke.berlin/lezer/lr)
 - **@standard-schema/spec** v1.1.0 — [Repository](https://github.com/standard-schema/standard-schema)
 - **@types/json-schema** v7.0.15 — [Repository](https://github.com/DefinitelyTyped/DefinitelyTyped)
 - **abort-controller** v3.0.0 — [Repository](https://github.com/mysticatea/abort-controller)

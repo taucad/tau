@@ -63,6 +63,10 @@ export const cookieName = {
   // Off by default: such a message stops the turn and is sent now.
   chatQueueFollowUps: 'chat-queue-follow-ups',
 
+  /* External agents */
+  // The CLI version each agent's "Not now" passed over, by agent id; a newer one asks again.
+  agentUpdatesDismissed: 'agent-updates-dismissed',
+
   /* Chat Tools */
   // Whether GeoSpec testing tools are enabled (default `chatTestingEnabledDefault`).
   chatTestingEnabled: 'chat-testing-enabled',

@@ -66,6 +66,15 @@ export const idExemptions = [
     reason: "A sample body of the endpoint that proves the API's request validation. It names nothing.",
   },
   {
+    class: 'third-party-payload',
+    names: ['id'],
+    paths: ['apps/api/app/api/voice/conversation.service.ts'],
+    fields: true,
+    reason:
+      "OpenAI's handle for one task of one spoken conversation, valid while its socket is open. The client sends it " +
+      'back with the result, and Tau neither stores it nor keys on it.',
+  },
+  {
     class: 'author-chosen',
     names: ['profileId'],
     paths: ['apps/desktop/src/main/bambu-studio-service.ts'],

@@ -19,7 +19,8 @@ const pageCeilings: Readonly<Record<string, number>> = {
   'runtime/api/filesystem.mdx': 650,
   'runtime/api/frameworks.mdx': 700,
   // Raised 400 -> 450 on 2026-09-06 for the tscircuit kernel row (charter D11).
-  'runtime/api/kernels.mdx': 450,
+  // Raised 450 -> 500 on 2026-12-29 for models that say units with `@taucad/params`.
+  'runtime/api/kernels.mdx': 500,
   'runtime/api/middleware.mdx': 500,
   'runtime/api/testing.mdx': 500,
   'runtime/api/transport.mdx': 1450,
@@ -81,7 +82,9 @@ const pageCeilings: Readonly<Record<string, number>> = {
 // Raised 36,850 -> 36,950 on 2026-12-15 for the WGSL kernel rows and install section (WGSL field T-09).
 // Raised 36,950 -> 38,500 on 2026-12-19 for the Electrical Metadata reference page (electronics viewer charter W10).
 // Raised 38,500 -> 38,650 on 2026-12-22 for the runtime, host and machine id kinds and their schemas (branded ids).
-const siteCeiling = 38_650;
+// Raised 38,650 -> 38,750 on 2026-12-28 for the external agents page's section on updating an agent's CLI.
+// Raised 38,750 -> 38,800 on 2026-12-29 for the same lines on the kernels page.
+const siteCeiling = 38_800;
 
 const documentTypeCaps = {
   tutorial: 1500,

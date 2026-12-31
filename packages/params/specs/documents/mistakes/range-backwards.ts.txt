@@ -1,0 +1,4 @@
+import { mm, cm, inch, deg, count, percent, grams, kg, oneOf, solve, type Made } from '@taucad/params';
+export const defaultParams = {
+  width: mm(100, [160, 80]),
+};

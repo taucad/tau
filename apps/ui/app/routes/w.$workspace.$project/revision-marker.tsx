@@ -9,7 +9,18 @@
  * with the chat marker so a person reaches the same verbs from either place.
  */
 import { useContext, useEffect, useId, useRef, useState } from 'react';
-import { Bot, ChevronDown, GitBranch, GitCompare, GitMerge, Pencil, RotateCcw, Tag, TriangleAlert } from 'lucide-react';
+import {
+  Bot,
+  ChevronDown,
+  GitBranch,
+  GitCompare,
+  GitMerge,
+  Link2,
+  Pencil,
+  RotateCcw,
+  Tag,
+  TriangleAlert,
+} from 'lucide-react';
 import { MoreIcon } from '@taucad/ui/components/more-icon';
 import { Button } from '@taucad/ui/components/button';
 import { ButtonBase } from '@taucad/ui/components/button-base';
@@ -25,6 +36,9 @@ import { cn } from '@taucad/ui/utils/cn';
 import { generatedSetupPaths } from '@taucad/revisions';
 import type { RevisionDiffEntry } from '@taucad/revisions';
 import type { RevisionComparisonNotice } from '@taucad/revisions/algorithms';
+import { toast } from '@taucad/ui/components/sonner';
+import { copyText } from '@taucad/ui/utils/clipboard';
+import { loadCode } from '@taucad/ui-core/lib/code-loading';
 import { CopyButton } from '@taucad/ui/components/copy-button';
 import { DiffViewer } from '@taucad/editor-ui/components/code/diff-viewer';
 import { FileExtensionIcon } from '@taucad/ui-kit/icons/file-extension-icon';
@@ -43,9 +57,10 @@ import {
 import { resolveHighlightLanguageForPath } from '@taucad/editor-ui/lib/code-language-resolution';
 import { useFeature } from '#flags/use-feature.js';
 import { useProject } from '#hooks/use-project.js';
+import type { GitVersionPlace } from '#lib/git-version-link.js';
 import { useRevisionChanges, useRevisionChangesSince, useRevisionFileComparison } from '#hooks/use-revisions.js';
 import type { RevisionCard } from '@taucad/revisions-ui/hooks/use-revisions';
-import { useProjectRole, useRevisionCommands } from '#hooks/use-revision-status.js';
+import { useProjectRole, useRevisionCommands, useRevisionStatus } from '#hooks/use-revision-status.js';
 import { consumeRevisionReveal, useRevisionReveal } from '@taucad/project-workspace/utils/revision-reveal';
 import {
   entryReference,
@@ -468,10 +483,49 @@ function RevisionDiagnostics({ revision }: { readonly revision: RevisionCard }):
 export const nextVersionNumber = (revisions: readonly RevisionCard[]): number =>
   Math.max(1, ...revisions.flatMap((revision) => (revision.versions ?? []).map((version) => version.number))) + 1;
 
+const copyVersionLink = async (place: GitVersionPlace, revisionId: RevisionId): Promise<void> => {
+  const link = async (): Promise<string> => {
+    const { createGitVersionLink } = await loadCode(async () => {
+      const { createGitVersionLink } = await import('#lib/git-version-link.js');
+      return { createGitVersionLink };
+    });
+    return createGitVersionLink(place, revisionId);
+  };
+  try {
+    const { text, isCopied } = await copyText(link());
+    if (isCopied) {
+      toast.success('Link copied', { description: 'It always opens exactly this version.' });
+    } else {
+      toast.error('Couldn’t copy the link', { description: text });
+    }
+  } catch (error) {
+    toast.error('Couldn’t make a link to this version', {
+      description: error instanceof Error ? error.message : undefined,
+    });
+  }
+};
+
 /**
- * An entry's More, one menu on its History row and in the chat marker: two
- * items, Create version… (Rename version… on a version) and New branch from
- * here…, each opening the one naming form under this menu's button. There is
+ * Where a link to a version of this project would lead, or `undefined` where there is nothing to link to: a project
+ * on this device alone, or one in Tau while those links are off.
+ */
+const useVersionPlace = (): GitVersionPlace | undefined => {
+  const { cloudProjectId } = useProject();
+  const isTauLinked = useFeature('tauVersionLinks');
+  const remote = useRevisionStatus()?.remote;
+  if (remote?.repositoryId !== undefined) {
+    return { host: 'github', repositoryId: Number(remote.repositoryId) };
+  }
+  return isTauLinked && remote?.kind === 'tau' && remote.phase === 'connected' && cloudProjectId !== undefined
+    ? { host: 'tau', projectId: cloudProjectId }
+    : undefined;
+};
+
+/**
+ * An entry's More, one menu on its History row and in the chat marker:
+ * Create version… (Rename version… on a version) and New branch from
+ * here…, each opening the one naming form under this menu's button, and
+ * Copy link to this version on a project kept on GitHub or in Tau. There is
  * no way to remove a version (Q13) and no Publish: Share owns publishing.
  *
  * @param props - The entry, its branch, and the number a new version takes.
@@ -490,6 +544,7 @@ export function RevisionMenu({
 }): React.JSX.Element | null {
   const role = useProjectRole();
   const commands = useRevisionCommands();
+  const place = useVersionPlace();
   const moreRef = useRef<HTMLButtonElement>(null);
   /* A menu item opens its form once the menu has closed, so the menu's focus trap neither keeps focus from it nor takes it back. */
   const opens = useRef<'name' | 'branch'>(undefined);
@@ -582,6 +637,16 @@ export function RevisionMenu({
           <GitBranch aria-hidden />
           New branch from here…
         </DropdownMenuItem>
+        {place === undefined ? null : (
+          <DropdownMenuItem
+            onSelect={() => {
+              void copyVersionLink(place, revision.revisionId);
+            }}
+          >
+            <Link2 aria-hidden />
+            Copy link to this version
+          </DropdownMenuItem>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

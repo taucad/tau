@@ -1,5 +1,5 @@
 import { actionDigestSchema, contentDigestSchema, sceneDigestSchema } from '@taucad/cache-core';
-import { pythonArtifactSchema } from '@taucad/python-kernel-core';
+import { pythonArtifactSchema, pythonParameterReadingSchema } from '@taucad/python-kernel-core';
 import { z } from 'zod';
 
 const computeActionInputSchema = z.discriminatedUnion('kind', [
@@ -49,6 +49,8 @@ export const smlibpyAnalysisSchema = z.object({
   defaultParameters: z.record(z.string(), z.unknown()),
   jsonSchema: z.record(z.string(), z.unknown()),
   declaration: parameterDeclarationSchema,
+  /** What a model says with `taucad.params`; absent when it says nothing. */
+  reading: pythonParameterReadingSchema.optional(),
   resolved: z.array(z.string()),
   unresolved: z.array(z.string()),
 });

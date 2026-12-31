@@ -1453,7 +1453,9 @@ jobs:
           auth-token: ${{ secrets.SENTRY_AUTH_TOKEN }}
           cli: scripts/node_modules/.bin/sentry-cli
 
-  production-api:
+  # tau-git, the Rust Git server, ships with each API release and before the API: it
+  # verifies the grants the API signs, so it must know a new form first.
+  production-git-server:
     needs: [resolve, verify-app, app-release]
     # `app-release` needs `source-kit`, which an API release skips; a skipped
     # ancestor fails the implicit success(), so state the result explicitly.
@@ -1461,6 +1463,19 @@ jobs:
       !cancelled() && needs.app-release.result == 'success' &&
       github.event_name == 'push' && needs.resolve.outputs.project == 'api' &&
       github.ref == format('refs/tags/{0}', needs.resolve.outputs.tag)
+    name: Production Git server
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/deploy.yml
+    with:
+      environment: production
+      app: git-server
+    secrets: inherit
+
+  production-api:
+    needs: [production-git-server]
+    if: ${{ !cancelled() && needs.production-git-server.result == 'success' }}
     name: Production API
     permissions:
       contents: read

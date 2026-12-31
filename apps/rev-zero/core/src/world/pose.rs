@@ -94,6 +94,14 @@ impl Pose {
     }
 }
 
+/// A turn that takes X to this direction.
+pub fn facing(axis: Vector) -> [f64; 4] {
+    let x = unit(axis).unwrap_or([1.0, 0.0, 0.0]);
+    let side = if x[2].abs() < 0.9 { [0.0, 0.0, 1.0] } else { [1.0, 0.0, 0.0] };
+    let y = unit(cross(side, x)).unwrap_or([0.0, 1.0, 0.0]);
+    quaternion([x, y, cross(x, y)])
+}
+
 /// The turn that takes the axes to these three.
 fn quaternion([x, y, z]: [Vector; 3]) -> [f64; 4] {
     // The largest of the four is found first, so that nothing is divided by almost nothing.

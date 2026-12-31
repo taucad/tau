@@ -71,3 +71,17 @@ The proofs with Kani use whole numbers, because those neither round nor overflow
 ## D650: A law is stored as numbers
 
 A theorem may speak of any function, and a file cannot hold one. So a law that responds has a curve of its value and a curve of its rate for each component, and the curve is of one of four kinds: pieces of polynomials, an exponential, one that levels off, and a wave. A law in which one component answers to another is a sum of springs on mixes of measures (`table_is_mixes`), so nothing is lost. Whether a curve can be made into a law is read from its numbers (`rises`), which may refuse a curve that does rise and never takes one that falls.
+
+## D651: A factor says what it counts
+
+A measure may only add what counts the same, or it would mean something else in millimetres than in metres. Our first rule for that looked at the primitives alone, and so refused a rack and a pinion: a slide less so many times a turn. But the factor is so many metres to a radian. So a factor has a dimension of its own (`Term` in `Fits.lean`), and `measure_scales` holds for a sum with such factors.
+
+## D652: MuJoCo gets its words from the parts, and they are held against them
+
+`world/parts.rs` says the joints, drives, ties, tendons and pulls of a model as parts, each word as `Everyday.lean` has it. The writer for MuJoCo sees only the parts. `world/mjcf/words.rs` finds in them what MuJoCo has a word for, and refuses the rest by name. So a hinge that closes a loop and one that carries a body are the same five locks, and only the writer knows that MuJoCo has two words for them.
+
+Such a search is easy to get wrong. So it is not trusted: what it finds is said as parts again, and every part of the model has to be among them, as often and with the same numbers (`laws/same.rs`). The rule that matches the two lists is proved with Kani. A mistake refuses a model. It can't lose a part of one.
+
+The search does not care for the order of the parts, nor how their frames and points are numbered. The ties keep their order, because a trial looks up by it which one broke.
+
+Two things still go past the parts: the nine numbers of a muscle, and bodies with their shapes and soft parts.

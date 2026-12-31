@@ -25,6 +25,7 @@ use self::file::File;
 use super::mass::Mass;
 use super::pose::{Pose, Vector, add, bounds, cross, dot, length, less, times, unit};
 use super::{
+    FAR,
     Body, Breaks, Drive, Form, Hold, Joint, Kind, MILLIMETRE, MaterialValues, Motion, Pair, STEP, Shape, Soft, SoftForm, Surface, Tie, TrialPart, World,
     names,
 };
@@ -56,8 +57,6 @@ const FILLED: [&str; 3] = ["convexHull", "boundingCube", "boundingSphere"];
 const ALMOST_NOTHING: f64 = 1e-6;
 /// How far apart the two sides of a joint may be written, in metres.
 const TOGETHER: f64 = 5e-5;
-/// Stands for no limit at the open end of a range. No joint gets there.
-const FAR: f64 = 1e6;
 /// The joint that a fixed body hangs on the ground by.
 const HELD: usize = usize::MAX;
 

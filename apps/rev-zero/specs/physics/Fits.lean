@@ -12,10 +12,29 @@ open Lean Grind
 set_option linter.unusedSectionVars false
 variable {K : Type} [Number K] {G : Type}
 
+/-- A measure as it is written. A factor says what it counts, because it often counts something: the thread of a screw is
+so many metres to a radian, and without that no slide could follow a turn. -/
+inductive Term (K : Type) (G : Type)
+  | prim (g : G)
+  | times (c : K) (counts : Dim) (m : Term K G)
+  | plus (a b : Term K G)
+
+/-- The measure that is meant. -/
+def Term.plain : Term K G → Measure K G
+  | .prim g => .prim g
+  | .times c _ m => .times c m.plain
+  | .plus a b => .plus a.plain b.plain
+
+/-- The same measure as it is written in other units. -/
+noncomputable def Term.inUnits (s : Units K) : Term K G → Measure K G
+  | .prim g => .prim g
+  | .times c counts m => .times (s.of counts * c) (m.inUnits s)
+  | .plus a b => .plus (a.inUnits s) (b.inUnits s)
+
 /-- What a measure counts, if all that it adds counts the same. -/
-def Measure.dim (of : G → Dim) : Measure K G → Option Dim
+def Term.dim (of : G → Dim) : Term K G → Option Dim
   | .prim g => some (of g)
-  | .times _ m => m.dim of
+  | .times _ counts m => (m.dim of).map counts.mul
   | .plus a b => match a.dim of, b.dim of with
     | some x, some y => if x = y then some x else none
     | _, _ => none
@@ -25,19 +44,22 @@ noncomputable def seenIn (s : Units K) (of : G → Dim) (see : G → Seen K) : G
   ⟨s.of (of g) * (see g).val, fun i => s.of (of g) * (see g).row i, s.of (of g) * (see g).drift⟩
 
 /-- **A measure that counts one thing changes with the units as that thing does.** -/
-theorem measure_scales (s : Units K) (of : G → Dim) (see : G → Seen K) (m : Measure K G) (d : Dim)
-    (fits : m.dim of = some d) : m.val (seenIn s of see) = s.of d * m.val see := by
+theorem measure_scales (s : Units K) (of : G → Dim) (see : G → Seen K) (m : Term K G) (d : Dim)
+    (fits : m.dim of = some d) : (m.inUnits s).val (seenIn s of see) = s.of d * m.plain.val see := by
   induction m generalizing d with
-  | prim g => simp only [Measure.dim, Option.some.injEq] at fits; subst fits; rfl
-  | times c m ih => simp only [Measure.val, ih d fits]; grind
+  | prim g => simp only [Term.dim, Option.some.injEq] at fits; subst fits; rfl
+  | times c counts m ih =>
+      simp only [Term.dim, Option.map_eq_some_iff] at fits
+      obtain ⟨x, hx, rfl⟩ := fits
+      simp only [Term.inUnits, Term.plain, Measure.val, ih x hx, of_mul]; grind
   | plus a b iha ihb =>
-      simp only [Measure.dim] at fits
+      simp only [Term.dim] at fits
       split at fits
       · rename_i x y hx hy
         split at fits
         · rename_i same
           cases fits; subst same
-          simp only [Measure.val, iha _ hx, ihb _ hy]; grind
+          simp only [Term.inUnits, Term.plain, Measure.val, iha _ hx, ihb _ hy]; grind
         · cases fits
       · cases fits
 
@@ -48,17 +70,19 @@ def Shape.shares : Shape K G → Bool
 
 /-- **When a part may be read, as far as units go.** Every measure counts one thing. Where a number is shared by all
 components, or there is a size of effort at which the part lets go, they all count the same. -/
-structure Part.Fits (of : G → Dim) (p : Part K G) : Prop where
-  each : ∀ j, j < p.k → (p.measure j).dim of ≠ none
-  same : p.shape.shares = true ∨ p.most ≠ none → ∀ i j, i < p.k → j < p.k → (p.measure i).dim of = (p.measure j).dim of
+structure Part.Fits (of : G → Dim) (p : Part K G) (terms : Nat → Term K G) : Prop where
+  means : ∀ j, j < p.k → (terms j).plain = p.measure j
+  each : ∀ j, j < p.k → (terms j).dim of ≠ none
+  same : p.shape.shares = true ∨ p.most ≠ none → ∀ i j, i < p.k → j < p.k → (terms i).dim of = (terms j).dim of
 
 /-- What the effort of a measure counts: energy over what the measure counts. -/
 def Dim.effort (d : Dim) : Dim := Dim.ofEnergy.mul d.inv
 
 /-- **Where the parts fit, "within its most" means the same in all units.** The efforts and the most change by one factor,
 so what was within it stays within it. -/
-theorem most_in_units (s : Units K) (of : G → Dim) (p : Part K G) (fits : p.Fits of) (most : K) (is : p.most = some most)
-    (e : Nat → K) (dims : Nat → Dim) (known : ∀ j, j < p.k → (p.measure j).dim of = some (dims j)) (some_ : 0 < p.k) :
+theorem most_in_units (s : Units K) (of : G → Dim) (p : Part K G) (terms : Nat → Term K G)
+    (fits : p.Fits of terms) (most : K) (is : p.most = some most)
+    (e : Nat → K) (dims : Nat → Dim) (known : ∀ j, j < p.k → (terms j).dim of = some (dims j)) (some_ : 0 < p.k) :
     dot p.k (fun j => s.of (dims j).effort * e j) (fun j => s.of (dims j).effort * e j)
         ≤ (s.of (dims 0).effort * most) * (s.of (dims 0).effort * most) ↔ dot p.k e e ≤ most * most := by
   have same : ∀ j, j < p.k → dims j = dims 0 := fun j h => by

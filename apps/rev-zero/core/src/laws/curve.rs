@@ -109,6 +109,24 @@ impl Curve {
         }
     }
 
+    /// The slope and the band of rest of a curve that [`Self::band`] or [`Self::line`] made.
+    pub fn as_band(&self) -> Option<(f64, [f64; 2])> {
+        match self {
+            Self::Pieces { slope, knots, .. } if knots.len() == 2 => {
+                let ends = [knots[0].at, knots[1].at];
+                (*self == Self::band(*slope, ends)).then_some((*slope, ends))
+            }
+            _ => self.as_line().map(|[slope, rest]| (slope, [rest; 2])),
+        }
+    }
+
+    /// The two numbers of a curve that [`Self::between`] made.
+    pub fn as_between(&self) -> Option<[f64; 2]> {
+        let Self::Pieces { knots, .. } = self else { return None };
+        let [Knot { at: lo, .. }, Knot { at: hi, .. }] = knots[..] else { return None };
+        (*self == Self::between([lo, hi])).then_some([lo, hi])
+    }
+
     /// Whether every number of it is one.
     pub fn is_finite(&self) -> bool {
         match self {

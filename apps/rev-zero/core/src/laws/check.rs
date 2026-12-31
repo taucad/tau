@@ -154,7 +154,8 @@ fn dim(measure: &Measure, of: &impl Fn(Prim) -> Dim) -> Result<Option<Dim>, Why>
     if measure.0.is_empty() {
         return Ok(None);
     }
-    alike(measure.0.iter().map(|(_, prim)| of(*prim))).map(Some).ok_or(Why::Adds)
+    let dims = measure.0.iter().map(|term| term.counts.times(of(term.of))).collect::<Option<Vec<_>>>();
+    alike(dims.ok_or(Why::Adds)?.into_iter()).map(Some).ok_or(Why::Adds)
 }
 
 fn one(all: &[Facts], at: usize, part: &Part, of: &impl Fn(Prim) -> Dim) -> Result<(), Why> {

@@ -8,13 +8,19 @@
 
 pub mod check;
 pub mod curve;
+pub mod model;
 pub mod part;
 pub mod quantity;
 pub mod question;
+pub mod region;
 pub mod rules;
+pub mod same;
 
 pub use check::{Unfit, Why, check};
 pub use curve::{Curve, Knot};
-pub use part::{Measure, Part, Prim, Shape, Signal};
+pub use model::{Frame, Live, Model, Own, Placed, Point, Step};
+pub use part::{Measure, Part, Prim, Shape, Signal, Term};
 pub use quantity::Dim;
 pub use question::{Asks, Counts, First, Free, Limit, Question};
+pub use region::Region;
+pub use same::differs;

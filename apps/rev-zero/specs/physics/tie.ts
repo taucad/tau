@@ -189,7 +189,8 @@ for (const [word, { theorems = [], choice = '' }] of Object.entries(tables.meani
 // 5.
 const laws = 'core/src/laws';
 for (const file of readdirSync(path.join(app, laws))) {
-  const thing = things.exec(readFileSync(path.join(app, laws, file), 'utf8'));
+  // A method of the language is no thing.
+  const thing = things.exec(readFileSync(path.join(app, laws, file), 'utf8').replaceAll('.chain(', '('));
   if (thing) {
     problems.push(`${laws}/${file}: names "${thing[0]}", and the core knows no thing and no solver`);
   }
@@ -204,6 +205,7 @@ inCore('Shape', 'part', leanCases('Law', core));
 inCore('Now', 'rules', leanCases('Law', core));
 inCore('Signal', 'part', leanCases('Signal', core));
 inCore('Prim', 'part', leanCases('Prim'));
+inCore('Region', 'region', leanCases('Enc'));
 inCore('Dim', 'quantity', leanFields('Dim', core));
 inCore('Counts', 'question', leanCases('Counts', core));
 inCore('Asks', 'question', leanCases('Asks', core));

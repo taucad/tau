@@ -6,6 +6,7 @@ use crate::laws::check::{Facts, Why, alike, among, is_known};
 use crate::laws::curve::{Knot, at, rises};
 use crate::laws::quantity::Dim;
 use crate::laws::rules::*;
+use crate::laws::same::unmatched;
 
 impl Number for i32 {
     const ZERO: Self = 0;
@@ -208,4 +209,30 @@ fn what_stands_together_counts_the_same() {
     let found = alike(dims.into_iter());
     assert!(found.is_some() == (dims[0] == dims[1] && dims[1] == dims[2]));
     assert!(found.is_none_or(|found| found == dims[0]));
+}
+
+/// Where nothing is left over, two lists of the same length have the same things as often. So words that a solver is given
+/// have every part of the model, and as often.
+#[kani::proof]
+#[kani::unwind(8)]
+fn what_is_matched_is_all_there() {
+    let (ours, theirs): ([u8; SOME], [u8; SOME]) = kani::any();
+    let what: u8 = kani::any();
+    let often = |list: &[u8; SOME]| list.iter().filter(|one| **one == what).count();
+    if unmatched(SOME, SOME, |i, j| ours[i] == theirs[j]).is_none() {
+        assert!(often(&ours) == often(&theirs));
+    } else {
+        kani::cover!(often(&ours) == often(&theirs));
+    }
+}
+
+/// And what is said to be missing is.
+#[kani::proof]
+#[kani::unwind(8)]
+fn what_is_missing_is_told() {
+    let (ours, theirs): ([u8; SOME], [u8; SOME]) = kani::any();
+    if let Some(at) = unmatched(SOME, SOME, |i, j| ours[i] == theirs[j]) {
+        let often = |list: &[u8]| list.iter().filter(|one| **one == ours[at]).count();
+        assert!(often(&ours[..=at]) > often(&theirs));
+    }
 }

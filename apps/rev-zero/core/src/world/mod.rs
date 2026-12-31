@@ -11,6 +11,7 @@ mod join;
 mod mass;
 mod mjcf;
 pub(crate) mod names;
+mod parts;
 mod pose;
 mod read;
 mod refusal;
@@ -22,6 +23,7 @@ pub use fit::fit;
 pub use join::join;
 pub use mass::Mass;
 pub use mjcf::{Mjcf, mjcf, mjcf_file};
+pub use parts::{Names, parts};
 pub use pose::Pose;
 pub(crate) use read::{floor, loose, read};
 pub use refusal::{NotTaken, Refusal};
@@ -38,6 +40,9 @@ pub(crate) const MILLIMETRE: f64 = 1e-3;
 /// Seconds to a step, unless the file says otherwise. A contact has to take several steps and still be over before things
 /// sink into each other, so small things need short ones.
 const STEP: f64 = 5e-4;
+
+/// Stands for no limit at the open end of a range, in metres or radians. No joint gets there.
+const FAR: f64 = 1e6;
 
 /// Bytes for the pieces of one world.
 pub(crate) const PIECES_BUDGET: usize = 64 << 20;

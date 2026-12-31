@@ -2,6 +2,7 @@
 //! sense together, and `rules.rs` what they mean at a moment.
 
 use super::curve::Curve;
+use super::quantity::Dim;
 
 /// What geometry is asked to see. Frames, points, regions, paths and fields are named by their numbers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -29,19 +30,34 @@ pub enum Prim {
     Level { field: u32, node: u32, way: u8 },
 }
 
-/// A sum of primitives, each so many times. None of them is a measure that is always nought.
+/// A primitive, so many times. The factor says what it counts itself: the thread of a screw is so many metres to a radian.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Term {
+    pub times: f64,
+    pub counts: Dim,
+    pub of: Prim,
+}
+
+/// A sum of primitives. None of them is a measure that is always nought.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct Measure(pub Vec<(f64, Prim)>);
+pub struct Measure(pub Vec<Term>);
 
 impl From<Prim> for Measure {
-    fn from(prim: Prim) -> Self {
-        Self(vec![(1.0, prim)])
+    fn from(of: Prim) -> Self {
+        Self(vec![Term { times: 1.0, counts: Dim::NONE, of }])
     }
 }
 
 impl Measure {
+    /// All of it `much` times, where `much` is a plain number.
     pub fn times(mut self, much: f64) -> Self {
-        self.0.iter_mut().for_each(|(times, _)| *times *= much);
+        self.0.iter_mut().for_each(|term| term.times *= much);
+        self
+    }
+
+    /// The same where the factor counts something. Only for a measure of plain factors.
+    pub fn times_of(mut self, much: f64, counts: Dim) -> Self {
+        self.0.iter_mut().for_each(|term| (term.times, term.counts) = (term.times * much, counts));
         self
     }
 
@@ -52,6 +68,14 @@ impl Measure {
 
     pub fn less(self, other: Self) -> Self {
         self.plus(other.times(-1.0))
+    }
+
+    /// The primitive, if it is nothing but one.
+    pub fn as_prim(&self) -> Option<Prim> {
+        match self.0[..] {
+            [Term { times: 1.0, of, .. }] => Some(of),
+            _ => None,
+        }
     }
 }
 

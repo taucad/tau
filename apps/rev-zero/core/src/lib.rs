@@ -34,6 +34,7 @@ mod cubes;
 pub mod electric;
 /// Circuits as parts, pins and what joins them (D988).
 pub mod electronics;
+mod ending;
 mod engine;
 // Wishes are only read from scripts.
 #[cfg_attr(not(feature = "replicad"), allow(dead_code))]

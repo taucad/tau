@@ -103,6 +103,7 @@ mod arranging;
 mod arrive;
 mod analysis_proofs;
 mod flow_proofs;
+mod finishing;
 mod flowing;
 mod artifacts;
 mod away;

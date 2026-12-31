@@ -232,6 +232,12 @@ The plan was a second, smaller set for the mouse. The owner then found the Mac's
 
 A window grows when more is opened beside the model than it has room for, and cannot be made narrower than what is open needs. That is proved, and the smallest window is photographed. Before, the app closed by itself when a window with both columns was made narrow: AppKit counts the width of the list twice, and a model narrower than the list was a layout without an end.
 
+## D449: How work ends is the core's to say
+
+`protocol/finishing.rs` says what an agent's report adds for the one that started it, what the person reads under work that ended, when the app speaks for a model that said nothing, what follows when no agent moves any more, and what a model may name a project. `ending.rs` has the words of the report. Proved: every fault that is left and every question is reported, an answered request never ends in silence, and nobody waits for agents that stand still.
+
+These rules were still in Swift after the assistant's others had moved.
+
 ## D590: The core sets formulas
 
 The owner sent a picture of an answer with `\times` and `\text{N}` in it and asked for formulas to be shown properly wherever they can occur.

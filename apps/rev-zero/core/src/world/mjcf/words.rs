@@ -4,21 +4,15 @@
 //! Nothing here decides: what is found is said as parts again and held against the model by `laws/same.rs`, which is proved.
 //! So a mistake here refuses a model, and never loses a part of one or changes it.
 
+mod matter;
+
 use crate::laws::check::check;
 use crate::laws::same::differs;
 use crate::laws::{Live, Measure, Model, Part, Prim, Region, Shape, Signal, Step, Term};
-use crate::world::parts::{Moves, Names, driven, say};
+use crate::world::parts::{Names, driven, parts};
 use crate::world::pose::{Pose, Vector};
 use crate::world::refusal::{NotTaken, Refusal};
-use crate::world::{BodyPoint, Breaks, Drive, FAR, Form, Guide, GuideKind, Hold, Joint, Kind, Motion, Pair, Pull, PullOn, Route, Strand, Tendon, Tie};
-
-#[derive(Clone, Debug, Default)]
-pub struct Words {
-    pub joints: Vec<Joint>,
-    pub ties: Vec<Tie>,
-    pub tendons: Vec<Tendon>,
-    pub pulls: Vec<Pull>,
-}
+use crate::world::{BodyPoint, Breaks, Drive, FAR, Form, Guide, GuideKind, Hold, Joint, Motion, Pair, Pull, PullOn, Route, Strand, Tendon, Tie, World};
 
 /// The ways of a frame in another that are held, a bit for each.
 type Ways = u8;
@@ -84,7 +78,7 @@ struct Finder<'a> {
     laws: Vec<(On, Law)>,
     /// By their first part, because the ties of a model keep their order.
     ties: Vec<(u32, Tie)>,
-    out: Words,
+    out: World,
     left: Vec<NotTaken>,
 }
 
@@ -92,8 +86,9 @@ struct Finder<'a> {
 ///
 /// # Errors
 /// When a part is none of them, or cannot be read at all.
-pub fn words(model: &Model, names: &Names) -> Result<Words, Refusal> {
-    let unfit = check(&model.parts, |prim| model.dim(prim));
+pub fn words(model: &Model, names: &Names) -> Result<World, Refusal> {
+    let all: Vec<Part> = model.all_parts().cloned().collect();
+    let unfit = check(&all, |prim| model.dim(prim));
     Refusal::unless_none(unfit.into_iter().map(|one| NotTaken::Unfit { name: names.of(one.part).to_owned(), why: one.why }).collect())?;
     let mut finder = Finder {
         model,
@@ -106,23 +101,21 @@ pub fn words(model: &Model, names: &Names) -> Result<Words, Refusal> {
         lengths: Vec::new(),
         laws: Vec::new(),
         ties: Vec::new(),
-        out: Words::default(),
+        out: World::default(),
         left: Vec::new(),
     };
     finder.find();
-    let Finder { fixed, out, left, .. } = finder;
+    let Finder { out, left, .. } = finder;
     Refusal::unless_none(left)?;
     // The words are held against the model: said as parts again, they have to be the same parts. So nothing above can lose a
     // part or change one without this telling.
-    let bodies: Vec<(Pose, Kind)> = (model.frames.iter().zip(&fixed))
-        .filter(|(frame, _)| frame.is_loose)
-        .map(|(frame, is_fixed)| (Pose { at: frame.at, turn: frame.turn }, if *is_fixed { Kind::Fixed } else { Kind::Free }))
-        .collect();
-    let (again, _) = say(Moves { bodies: &bodies, joints: &out.joints, ties: &out.ties, tendons: &out.tendons, pulls: &out.pulls });
-    let lost = [differs(model, &again), differs(&again, model)].into_iter().flatten().next();
-    match lost {
+    let (again, _) = parts(&out);
+    match differs(model, &again) {
         None => Ok(out),
-        Some(part) => Refusal::unless_none(vec![NotTaken::Part { name: names.of(part as u32).to_owned() }]).map(|()| out),
+        Some(part) => {
+            let name = part.map_or(String::new(), |part| names.of(part).to_owned());
+            Refusal::unless_none(vec![NotTaken::Part { name }]).map(|()| out)
+        }
     }
 }
 
@@ -169,6 +162,7 @@ impl Finder<'_> {
             self.keep(part);
         }
         let mut left: Vec<&Part> = self.model.parts.iter().filter(|part| !self.is_kept(part)).collect();
+        self.matter(&mut left);
         let pairs = self.pairs(&mut left);
         pairs.iter().for_each(|pair| self.hang(pair));
         self.name_lengths();
@@ -223,7 +217,7 @@ impl Finder<'_> {
         }
         match single(part).and_then(Measure::as_prim) {
             Some(Prim::Own(own)) => self.kept[own as usize] != Kept::Nothing,
-            _ => matches!(part.shape, Shape::Sets(_)) && ways(part).is_some_and(|(_, b, _)| self.fixed[b as usize]),
+            _ => matches!(part.shape, Shape::Sets(_)) && ways(part).is_some_and(|(_, b, ways)| ways == ALL && self.fixed[b as usize]),
         }
     }
 
@@ -363,7 +357,7 @@ impl Finder<'_> {
             }
             Step::Round { region, side, grip } => {
                 let region = &self.model.regions[*region as usize];
-                let form = round(&region.region)?;
+                let form = guides(&region.region)?;
                 let place = self.place(region.frame).after(&Pose { at: region.at, turn: region.turn });
                 let kind = GuideKind::Round { form, place, side: side.map(|side| self.point(side)) };
                 Guide { body: self.body(region.frame), kind, friction: *grip }
@@ -582,7 +576,7 @@ fn numbers(signal: &Signal) -> Option<[f64; 4]> {
 }
 
 /// What a tendon can go round: a ball, or a round bar, which has no end for it.
-fn round(region: &Region) -> Option<Form> {
+fn guides(region: &Region) -> Option<Form> {
     match region {
         Region::Image { by, of } if **of == Region::Point.round(false, 1.0) && by[0] == by[1] && by[1] == by[2] => Some(Form::Ellipsoid(*by)),
         Region::Stretch { way: 2, half, of } => match &**of {

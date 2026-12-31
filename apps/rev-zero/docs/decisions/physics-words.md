@@ -84,4 +84,10 @@ Such a search is easy to get wrong. So it is not trusted: what it finds is said 
 
 The search does not care for the order of the parts, nor how their frames and points are numbered. The ties keep their order, because a trial looks up by it which one broke.
 
-Two things still go past the parts: the nine numbers of a muscle, and bodies with their shapes and soft parts.
+One thing still goes past the parts: the nine numbers of a muscle.
+
+## D653: A body is points that carry, and a soft part is laws on its cells
+
+A rigid body becomes six points that carry its mass in all three directions. They have its mass, its centre and its resistance to turning (`points_carry` in `Meaning.lean`), and gravity gives each of them its weight. So nothing in the core knows of an inertia. The writer adds the points up again and gives MuJoCo the axes and the three numbers that it wants. The two lists are compared by that sum, not point by point, since many sets of six points are the same body.
+
+A soft part is one region of cells with one law said once for each cell, not a list of thousands of parts. What a shape is made of, how it grips and which pairs do not touch belongs to its skin. What only the solver needs stays with the solver: the time step, the convex pieces of a mesh, and how fine a soft part is cut.

@@ -246,7 +246,7 @@ fn joined(parts: &[TrialPart], pieces: &[usize]) -> Option<Option<TrialPart>> {
 
 impl Soft {
     /// The points that can be held: those of its grid, or of the coarse one where it bends through that.
-    fn nodes(&self) -> Vec<Vector> {
+    pub(in crate::world) fn nodes(&self) -> Vec<Vector> {
         let SoftForm::Solid { cells: Some(cells), .. } = self.form else { return self.points.clone() };
         let (low, high) = bounds(&self.points);
         // One at each corner, and one half-way.

@@ -27,6 +27,7 @@ pub use parts::{Names, parts};
 pub use pose::Pose;
 pub(crate) use read::{floor, loose, read};
 pub use refusal::{NotTaken, Refusal};
+pub use crate::laws::Surface;
 
 use crate::engine::{EngineError, ProjectFile, on_deep_stack, planner};
 use crate::kernel::Stop;
@@ -121,13 +122,6 @@ pub enum Form {
     Plane,
     /// It collides as its pieces ([`Shape::pieces`]).
     Mesh(Arc<Surface>),
-}
-
-/// Triangles in metres.
-#[derive(Clone, Debug, Default)]
-pub struct Surface {
-    pub points: Vec<[f64; 3]>,
-    pub triangles: Vec<[u32; 3]>,
 }
 
 /// What a shape is made of.

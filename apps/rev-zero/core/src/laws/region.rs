@@ -33,3 +33,10 @@ impl Region {
         Self::Image { by, of: Box::new(self) }
     }
 }
+
+/// Triangles in metres.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Surface {
+    pub points: Vec<[f64; 3]>,
+    pub triangles: Vec<[u32; 3]>,
+}

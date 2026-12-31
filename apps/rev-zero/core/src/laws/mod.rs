@@ -18,9 +18,9 @@ pub mod same;
 
 pub use check::{Unfit, Why, check};
 pub use curve::{Curve, Knot};
-pub use model::{Frame, Live, Model, Own, Placed, Point, Step};
+pub use model::{Cells, EACH, Every, Feel, Field, Frame, Live, Model, Over, Own, Placed, Point, Skin, Step};
 pub use part::{Measure, Part, Prim, Shape, Signal, Term};
 pub use quantity::Dim;
 pub use question::{Asks, Counts, First, Free, Limit, Question};
-pub use region::Region;
+pub use region::{Region, Surface};
 pub use same::differs;

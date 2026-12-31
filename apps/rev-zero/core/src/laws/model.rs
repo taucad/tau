@@ -4,7 +4,8 @@
 use super::part::{Measure, Part, Prim};
 use super::quantity::Dim;
 use super::question::{Counts, First};
-use super::region::Region;
+use super::region::{Region, Surface};
+use std::sync::Arc;
 
 /// The frame that everything else is in, and that nothing moves.
 pub const STILL: u32 = 0;
@@ -18,8 +19,17 @@ pub struct Model {
     pub paths: Vec<Vec<Step>>,
     pub owns: Vec<Own>,
     pub lives: Vec<Live>,
+    /// The surfaces that regions are bounded by.
+    pub stores: Vec<Arc<Surface>>,
+    pub fields: Vec<Field>,
     /// In any order. It means the same in every other.
     pub parts: Vec<Part>,
+    /// What is said once and holds for every cell or node of a field.
+    pub every: Vec<Every>,
+    /// What can touch.
+    pub skins: Vec<Skin>,
+    /// Frames of which nothing touches the other.
+    pub apart: Vec<[u32; 2]>,
     /// What geometry alone does not tell of the start: a turn counts on past a full one.
     pub first: First,
 }
@@ -51,6 +61,69 @@ pub struct Placed {
     pub region: Region,
 }
 
+/// The cell or the node that is meant in a part that holds for every one.
+pub const EACH: u32 = u32::MAX;
+
+/// Values between points: where the matter of a thing is, or how warm it is there.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Field {
+    /// Where its nodes are at the start, seen from this place in the still frame.
+    pub at: [f64; 3],
+    pub turn: [f64; 4],
+    pub nodes: Vec<[f64; 3]>,
+    pub cells: Cells,
+}
+
+/// Each corner is the number of a node.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Cells {
+    /// From each node to the next.
+    Line,
+    Triangles(Vec<[u32; 3]>),
+    Tetrahedra(Vec<[u32; 4]>),
+    /// So many blocks along each side of the box round it, with a node at each corner and half-way between two. What is in
+    /// them are these tetrahedra, which have points of their own and go along.
+    Blocks { counts: [u32; 3], points: Vec<[f64; 3]>, tetrahedra: Vec<[u32; 4]> },
+}
+
+/// Parts that hold for each of many. A primitive names the one that is meant as [`EACH`], and a number that the model keeps for
+/// each cell is another in each.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Every {
+    pub field: u32,
+    pub over: Over,
+    pub parts: Vec<Part>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Over {
+    /// Each cell. The numbers are for a cell of size one: a cubic metre, a square metre of a sheet, a metre of a line.
+    Cells,
+    /// Each node. The numbers are for all of the field, and a node has the share of them that is nearest to it.
+    Nodes,
+}
+
+/// What a region does with every other that it touches. At each point where two touch, the gap is bounded, and what slips,
+/// spins and rolls there is rubbed with a share of the effort of that bound (`touching` of the proofs).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Skin {
+    pub region: u32,
+    /// `None`: what touches it says how. Of two that both say, each share is the square root of the two multiplied.
+    pub feel: Option<Feel>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Feel {
+    pub grip: f64,
+    /// Metres. `None` where nobody said so, and then nothing rubs that.
+    pub spin: Option<f64>,
+    pub roll: Option<f64>,
+    /// The share of its speed with which a thing comes back.
+    pub back: f64,
+    /// The effort at one point up to which it cannot be pulled off, in newtons.
+    pub sticks: f64,
+}
+
 /// A path goes the shortest way from each step to the next.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Step {
@@ -65,6 +138,8 @@ pub enum Step {
 pub struct Own {
     pub counts: Counts,
     pub dim: Dim,
+    /// The field that has one of it in each cell.
+    pub each: Option<u32>,
 }
 
 /// What comes from outside.
@@ -77,6 +152,11 @@ pub enum Live {
 }
 
 impl Model {
+    /// All that is said, once each.
+    pub fn all_parts(&self) -> impl Iterator<Item = &Part> {
+        self.parts.iter().chain(self.every.iter().flat_map(|every| &every.parts))
+    }
+
     /// What a primitive counts.
     pub fn dim(&self, prim: Prim) -> Dim {
         match prim {
@@ -85,7 +165,13 @@ impl Model {
             Prim::Apart { .. } | Prim::Place { .. } | Prim::Distance { .. } | Prim::Along(_) | Prim::Gap { .. } | Prim::Slip { .. } => {
                 Dim::LENGTH
             }
-            Prim::Slope { .. } | Prim::Level { .. } => Dim::NONE,
+            // The first ways of a cell are how much longer it is, and the others of a sheet and a line how much it bends.
+            Prim::Slope { field, way, .. } => match self.fields.get(field as usize).map(|field| &field.cells) {
+                Some(Cells::Triangles(_)) if way >= 3 => Dim { length: -1, ..Dim::NONE },
+                Some(Cells::Line) if way >= 1 => Dim { length: -1, ..Dim::NONE },
+                _ => Dim::NONE,
+            },
+            Prim::Level { .. } => Dim::LENGTH,
         }
     }
 }

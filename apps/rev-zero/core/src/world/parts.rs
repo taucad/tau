@@ -5,11 +5,16 @@
 //!
 //! The parts name nothing. What a person calls them is in [`Names`], beside the model.
 
+mod matter;
+
 use std::collections::BTreeMap;
+use std::sync::Arc;
+
+pub use matter::{FLAT_YIELDS, ROUND_YIELDS, SHEET_CALMS, SOLID_CALMS, material};
 
 use super::pose::{facing, less, times};
 use super::{
-    Breaks, Drive, FAR, Form, Guide, GuideKind, Hold, Joint, Kind, Motion, Pair, Pose, Pull, PullOn, Route, Tendon, Tie, World,
+    Breaks, Drive, FAR, Form, Guide, GuideKind, Hold, Joint, Kind, Motion, Pair, Pose, Pull, PullOn, Route, Surface, Tendon, World,
 };
 use crate::laws::{Counts, Curve, Dim, Frame, Live, Measure, Model, Own, Part, Placed, Point, Prim, Region, Shape, Signal, Step, Term};
 
@@ -40,14 +45,14 @@ impl Names {
 }
 
 /// A form as the region that it is. `stores` says where a surface is kept.
-pub fn region(form: &Form, store: impl FnOnce() -> u32) -> Region {
+pub fn region(form: &Form, store: impl FnOnce(&Arc<Surface>) -> u32) -> Region {
     match form {
         Form::Box([x, y, z]) => Region::Point.stretch(0, *x).stretch(1, *y).stretch(2, *z),
         Form::Ellipsoid(radii) => Region::Point.round(false, 1.0).image(*radii),
         Form::Cylinder(radius, half) => Region::Point.round(true, *radius).stretch(2, *half),
         Form::Capsule(radius, half) => Region::Point.stretch(2, *half).round(false, *radius),
         Form::Plane => Region::Half,
-        Form::Mesh(_) => Region::Bounded(store()),
+        Form::Mesh(surface) => Region::Bounded(store(surface)),
     }
 }
 
@@ -73,55 +78,43 @@ fn both(one: Signal, other: Signal) -> [Signal; 2] {
     [one, other]
 }
 
-/// What joins bodies and what pulls them, in everyday words.
-#[derive(Clone, Copy, Debug)]
-pub struct Moves<'a> {
-    /// Where each body is at the start, and whether it stays there.
-    pub bodies: &'a [(Pose, Kind)],
-    pub joints: &'a [Joint],
-    pub ties: &'a [Tie],
-    pub tendons: &'a [Tendon],
-    pub pulls: &'a [Pull],
-}
-
 struct Builder<'a> {
-    of: Moves<'a>,
+    of: &'a World,
     model: Model,
     names: Names,
     /// The free way of each joint, where it has one.
     ways: Vec<Option<Measure>>,
 }
 
-/// The joints, drives, ties, tendons and pulls of a world as parts.
+/// A world as parts.
 pub fn parts(world: &World) -> (Model, Names) {
-    let bodies: Vec<_> = world.bodies.iter().map(|body| (body.place, body.kind)).collect();
-    let World { joints, ties, tendons, pulls, .. } = world;
-    let (model, mut names) = say(Moves { bodies: &bodies, joints, ties, tendons, pulls });
-    names.frames = (1..).zip(world.bodies.iter().map(|body| body.name.clone())).collect();
-    (model, names)
-}
-
-/// Everyday words as parts.
-pub fn say(of: Moves<'_>) -> (Model, Names) {
-    let mut to = Builder { of, model: Model::default(), names: Names::default(), ways: Vec::new() };
+    let mut to = Builder { of: world, model: Model::default(), names: Names::default(), ways: Vec::new() };
     to.model.frames.push(Frame { within: 0, is_loose: false, at: Pose::HERE.at, turn: Pose::HERE.turn });
-    for (place, _) in of.bodies {
-        to.model.frames.push(Frame { within: 0, is_loose: true, at: place.at, turn: place.turn });
+    for body in &world.bodies {
+        to.model.frames.push(Frame { within: 0, is_loose: true, at: body.place.at, turn: body.place.turn });
+        to.names.frames.insert(to.model.frames.len() as u32 - 1, body.name.clone());
     }
-    for (index, (place, kind)) in of.bodies.iter().enumerate() {
-        if *kind == Kind::Fixed {
-            to.fixed(index, place);
+    for (index, body) in world.bodies.iter().enumerate() {
+        to.names.parts.insert(to.next(), body.name.clone());
+        if body.kind == Kind::Fixed {
+            to.fixed(index, &body.place);
         }
+        to.body(index, body);
     }
-    of.joints.iter().for_each(|joint| to.joint(joint));
-    for tie in of.ties {
+    if let Some(height) = world.floor {
+        to.floor(height);
+    }
+    world.joints.iter().for_each(|joint| to.joint(joint));
+    for tie in &world.ties {
         let first = to.next();
         to.names.parts.insert(first, tie.name.clone());
         to.tie(&tie.hold);
         to.breaking(first, tie.breaks);
     }
-    let lengths: Vec<Measure> = of.tendons.iter().map(|tendon| to.tendon(tendon)).collect();
-    of.pulls.iter().for_each(|pull| to.pull(pull, &lengths));
+    let lengths: Vec<Measure> = world.tendons.iter().map(|tendon| to.tendon(tendon)).collect();
+    world.pulls.iter().for_each(|pull| to.pull(pull, &lengths));
+    world.softs.iter().for_each(|soft| to.soft(soft));
+    to.model.apart = world.apart.iter().map(|pair| pair.map(|body| frame_of(Some(body)))).collect();
     (to.model, to.names)
 }
 
@@ -146,17 +139,17 @@ impl Builder<'_> {
     }
 
     fn on(&self, body: Option<usize>, place: &Pose) -> Pose {
-        body.map_or(*place, |body| self.of.bodies[body].0.inverse().after(place))
+        body.map_or(*place, |body| self.of.bodies[body].place.inverse().after(place))
     }
 
     fn point(&mut self, body: Option<usize>, at: [f64; 3]) -> u32 {
-        let at = body.map_or(at, |body| self.of.bodies[body].0.inverse().apply(at));
+        let at = body.map_or(at, |body| self.of.bodies[body].place.inverse().apply(at));
         self.model.points.push(Point { frame: frame_of(body), at });
         self.model.points.len() as u32 - 1
     }
 
     fn own(&mut self, dim: Dim) -> u32 {
-        self.model.owns.push(Own { counts: Counts::Now, dim });
+        self.model.owns.push(Own { counts: Counts::Now, dim, each: None });
         self.model.owns.len() as u32 - 1
     }
 
@@ -327,7 +320,7 @@ impl Builder<'_> {
             GuideKind::Round { form, place, side } => {
                 let Pose { at, turn } = self.on(guide.body, place);
                 // Nothing with a surface is a guide.
-                let region = region(form, || 0);
+                let region = region(form, |_| 0);
                 self.model.regions.push(Placed { frame: frame_of(guide.body), at, turn, region });
                 let region = self.model.regions.len() as u32 - 1;
                 Step::Round { region, side: side.map(|side| self.point(side.body, side.at)), grip }

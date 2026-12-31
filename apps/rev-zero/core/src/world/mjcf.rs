@@ -13,7 +13,7 @@ use super::pose::{Pose, Vector, add, cross, length, less, times};
 use super::drive::Form as DriveForm;
 use super::parts::parts;
 use super::refusal::{NotTaken, Refusal};
-use words::{Words, words};
+use words::words;
 
 use super::{
     MILLIMETRE, Body, BodyPoint, Form, Hold, Joint, Kind, Motion, Muscle, Pair, Pull, PullOn, Route, Shape, Guide, GuideKind, Surface, Tendon,
@@ -160,10 +160,7 @@ fn written(surface: &Surface) -> String {
 }
 
 struct Writer<'a> {
-    /// Its bodies, shapes and soft parts.
     world: &'a World,
-    /// What joins the bodies and pulls them.
-    words: &'a Words,
     /// The joint each body hangs on.
     hangs: Vec<Option<&'a Joint>>,
     carried: Vec<Vec<usize>>,
@@ -198,10 +195,10 @@ pub fn mjcf_file(world: &World) -> Result<String, Refusal> {
 }
 
 /// The drive of the joint of each body, in the form it is written in. MuJoCo's ball joints have none.
-fn drives(world: &World, words: &Words) -> Result<Vec<Option<DriveForm>>, Refusal> {
+fn drives(world: &World) -> Result<Vec<Option<DriveForm>>, Refusal> {
     let mut not_taken = Vec::new();
     let mut forms = vec![None; world.bodies.len()];
-    for joint in &words.joints {
+    for joint in &world.joints {
         let Some(drive) = joint.drive.filter(|_| matches!(joint.motion, Motion::Turn { .. } | Motion::Slide { .. })) else { continue };
         match drive.form() {
             Ok(form) => forms[joint.body] = Some(form),
@@ -213,18 +210,15 @@ fn drives(world: &World, words: &Words) -> Result<Vec<Option<DriveForm>>, Refusa
 }
 
 fn write(world: &World, is_alone: bool) -> Result<Mjcf, Refusal> {
-    let count = world.bodies.len();
+    // All that is written comes from the parts of the core, and none of it from the words of the file.
     let (model, names) = parts(world);
-    let mut words = words(&model, &names)?;
-    // Until the curves of a muscle are parts too (PHY-W11 of the charter), MuJoCo gets its own nine numbers from the file.
-    for (pull, same) in words.pulls.iter_mut().zip(&world.pulls) {
-        pull.muscle.clone_from(&same.muscle);
-    }
-    let words = &words;
+    let mut found = words(&model, &names)?;
+    found.prepare(world);
+    let world = &found;
+    let count = world.bodies.len();
     let mut writer = Writer {
         world,
-        words,
-        drives: drives(world, words)?,
+        drives: drives(world)?,
         hangs: vec![None; count],
         carried: vec![Vec::new(); count],
         sites: vec![Vec::new(); count + 1],
@@ -234,7 +228,7 @@ fn write(world: &World, is_alone: bool) -> Result<Mjcf, Refusal> {
         meshes: HashMap::new(),
         out: Mjcf::default(),
     };
-    for joint in &words.joints {
+    for joint in &world.joints {
         writer.hangs[joint.body] = Some(joint);
         if let Some(carrier) = joint.carrier {
             writer.carried[carrier].push(joint.body);
@@ -242,6 +236,21 @@ fn write(world: &World, is_alone: bool) -> Result<Mjcf, Refusal> {
     }
     writer.write();
     Ok(writer.out)
+}
+
+impl World {
+    /// Takes over what is no physics but got ready for the solver: how long a step is, and the convex pieces of what is
+    /// hollow. Until the curves of a muscle are parts too (PHY-W11 of the charter), its nine numbers are among that.
+    fn prepare(&mut self, from: &Self) {
+        self.step = from.step;
+        for (pull, same) in self.pulls.iter_mut().zip(&from.pulls) {
+            pull.muscle.clone_from(&same.muscle);
+        }
+        let same = from.bodies.iter().flat_map(|body| &body.shapes);
+        for (shape, same) in self.bodies.iter_mut().flat_map(|body| &mut body.shapes).zip(same) {
+            shape.pieces.clone_from(&same.pieces);
+        }
+    }
 }
 
 impl Shape {
@@ -313,7 +322,7 @@ impl Writer<'_> {
         ties.extend(self.held_twice());
         self.section("equality", &ties);
         // The pulls come first, so that a pull has the same number here as in the world.
-        let mut motors: Vec<String> = self.words.pulls.iter().map(|pull| self.pull(pull)).collect();
+        let mut motors: Vec<String> = world.pulls.iter().map(|pull| self.pull(pull)).collect();
         motors.extend(self.motors());
         self.section("actuator", &motors);
         self.line(0, "</mujoco>");
@@ -527,7 +536,7 @@ impl Writer<'_> {
         }
         let (kind, mut steps) = match &tendon.route {
             Route::Winds(joints) => ("fixed", {
-                let name = |joint: usize| escaped(&self.words.joints[joint].name);
+                let name = |joint: usize| escaped(&self.world.joints[joint].name);
                 joints.iter().map(|(joint, by)| format!("  <joint joint=\"{}\" coef=\"{by}\"/>", name(*joint))).collect()
             }),
             Route::Through(strands) => ("spatial", {
@@ -554,9 +563,9 @@ impl Writer<'_> {
     }
 
     fn tendons(&mut self) -> Vec<String> {
-        let words = self.words;
-        let mut lines: Vec<String> = words.tendons.iter().flat_map(|tendon| self.tendon(tendon)).collect();
-        for joint in &self.words.joints {
+        let world = self.world;
+        let mut lines: Vec<String> = world.tendons.iter().flat_map(|tendon| self.tendon(tendon)).collect();
+        for joint in &self.world.joints {
             // MuJoCo limits a ball by how far it turns in any way, twisting too. A string between two points of the axis
             // limits only how far it leans.
             if let Motion::Ball { cone: Some(cone) } = joint.motion {
@@ -565,7 +574,7 @@ impl Writer<'_> {
                 lines.push(self.string(&joint.name, [joint.carrier, Some(joint.body)], [at, at], [0.0, most]));
             }
         }
-        for tie in &self.words.ties {
+        for tie in &self.world.ties {
             if let Hold::Reach { bodies, points, least, most } = tie.hold {
                 lines.push(self.string(&tie.name, bodies, points, [least, most.unwrap_or(1e6)]));
             }
@@ -586,8 +595,8 @@ impl Writer<'_> {
             let other = second.map_or(String::new(), |body| format!(" body2=\"{}\"", name(body)));
             Some((format!("body1=\"{}\"{other}", name(first)), first, second))
         };
-        let mut starts = Vec::with_capacity(self.words.ties.len());
-        for tie in &self.words.ties {
+        let mut starts = Vec::with_capacity(self.world.ties.len());
+        for tie in &self.world.ties {
             starts.push(lines.len());
             let name = escaped(&tie.name);
             match &tie.hold {
@@ -596,7 +605,7 @@ impl Writer<'_> {
                     // further is written as the one that follows. Else the thread of a screw is far too soft to lift.
                     let (own, other, ratio) =
                         if *ratio != 0.0 && ratio.abs() < 1.0 { (leader, joint, 1.0 / ratio) } else { (joint, leader, *ratio) };
-                    let [own, other] = [own, other].map(|joint| escaped(&self.words.joints[*joint].name));
+                    let [own, other] = [own, other].map(|joint| escaped(&self.world.joints[*joint].name));
                     lines.push(format!(
                         "<joint name=\"{name}\" joint1=\"{own}\" joint2=\"{other}\" polycoef=\"0 {ratio} 0 0 0\"/>"
                     ));
@@ -628,8 +637,8 @@ impl Writer<'_> {
 
     fn pull(&self, pull: &Pull) -> String {
         let (kind, on) = match pull.on {
-            PullOn::Tendon(tendon) => ("tendon", &self.words.tendons[tendon].name),
-            PullOn::Joint(joint) => ("joint", &self.words.joints[joint].name),
+            PullOn::Tendon(tendon) => ("tendon", &self.world.tendons[tendon].name),
+            PullOn::Joint(joint) => ("joint", &self.world.joints[joint].name),
         };
         let mut line = format!("<general name=\"{}\" {kind}=\"{}\" gear=\"{}\"", escaped(&pull.name), escaped(on), pull.gain);
         for (name, range) in [("ctrlrange", pull.range), ("forcerange", pull.most)] {
@@ -659,6 +668,6 @@ impl Writer<'_> {
             let range = most.map_or(String::new(), |most| format!(" forcerange=\"{}\"", list(&[-most, most])));
             Some(format!("<general name=\"{name}\" joint=\"{name}\" gainprm=\"0\" biastype=\"affine\" biasprm=\"{push}\"{range}/>"))
         };
-        self.words.joints.iter().filter_map(motor).collect()
+        self.world.joints.iter().filter_map(motor).collect()
     }
 }

@@ -3,12 +3,15 @@
 //! of the other. What finds a solver's words in a model is held against the model by this, so it need not be trusted.
 
 use super::curve::Curve;
-use super::model::{Live, Model, STILL, Step};
+use std::sync::Arc;
+
+use super::model::{Live, Model, Over, STILL, Step};
 use super::part::{Measure, Part, Prim, Shape, Signal};
 use super::region::Region;
 
-/// How far apart two numbers may be that are the same but for rounding.
+/// How far apart two numbers may be that are the same but for rounding: a share of them, and for what should be nought.
 const ROUNDING: f64 = 1e-9;
+const NOUGHT: f64 = 1e-12;
 
 /// What a part says: the words, and the numbers in the order of the words.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -28,7 +31,7 @@ impl Sentence {
     }
 
     fn says(&self, other: &Self) -> bool {
-        let near = |(one, other): (&f64, &f64)| one == other || (one - other).abs() <= ROUNDING * (1.0 + one.abs());
+        let near = |(one, other): (&f64, &f64)| one == other || (one - other).abs() <= (ROUNDING * one.abs()).max(NOUGHT);
         self.words == other.words && self.numbers.len() == other.numbers.len() && self.numbers.iter().zip(&other.numbers).all(near)
     }
 }
@@ -44,12 +47,15 @@ pub fn unmatched(count: usize, others: usize, is_like: impl Fn(usize, usize) -> 
     })
 }
 
-/// The place of the first part of `one` that `other` does not have, or how many `one` has if `other` has more.
-pub fn differs(one: &Model, other: &Model) -> Option<usize> {
-    let written = |model: &Model| model.parts.iter().map(|part| model.sentence(part)).collect::<Vec<_>>();
-    let (ours, theirs) = (written(one), written(other));
-    let missing = unmatched(ours.len(), theirs.len(), |i, j| ours[i].says(&theirs[j]));
-    missing.or((theirs.len() > ours.len()).then_some(ours.len()))
+/// What `one` says and `other` does not, by the number of a part of it where it is a part.
+pub fn differs(one: &Model, other: &Model) -> Option<Option<u32>> {
+    let (ours, theirs) = (one.sentences(), other.sentences());
+    let missing = unmatched(ours.len(), theirs.len(), |i, j| ours[i].1.says(&theirs[j].1));
+    match missing {
+        Some(at) => Some(ours[at].0),
+        None if theirs.len() > ours.len() => Some(None),
+        None => None,
+    }
 }
 
 type Vector = [f64; 3];
@@ -62,7 +68,145 @@ fn turned([w, x, y, z]: [f64; 4], v: Vector) -> Vector {
     std::array::from_fn(|i| v[i] + w * t[i] + more[i])
 }
 
+/// What some points of one frame carry, or what is given to them: how much, about where, and how far out. Points with the
+/// same of these are the same to every motion of the frame (`points_carry` of the proofs).
+#[derive(Clone, Copy, Default)]
+struct Spread {
+    much: f64,
+    first: Vector,
+    second: [Vector; 3],
+}
+
+impl Spread {
+    fn add(&mut self, much: f64, at: Vector) {
+        self.much += much;
+        for i in 0..3 {
+            self.first[i] += much * at[i];
+            (0..3).for_each(|j| self.second[i][j] += much * at[i] * at[j]);
+        }
+    }
+
+    /// The middle, and how far out it is, so that small things are told apart as well as large ones.
+    fn tell(&self, to: &mut Sentence) {
+        let middle = self.first.map(|sum| sum / self.much);
+        let about = |i: usize, j: usize| self.second[i][j] / self.much - middle[i] * middle[j];
+        let far = (about(0, 0) + about(1, 1) + about(2, 2)).max(0.0);
+        to.numbers.push(self.much);
+        to.numbers.extend(middle);
+        to.numbers.push(far.sqrt());
+        // Shares of that. They are at most one, so what may be off is a share of one, also where they should be nought.
+        let share = |(i, j)| if far > 1e-18 { about(i, j) / far * (NOUGHT / ROUNDING) } else { 0.0 };
+        to.numbers.extend([(0, 0), (1, 1), (0, 1), (0, 2), (1, 2)].map(share));
+    }
+}
+
 impl Model {
+    /// The point whose three places in the still frame a part speaks of.
+    fn carried(&self, part: &Part) -> Option<u32> {
+        let way = |measure: &Measure| match measure.as_prim() {
+            Some(Prim::Place { frame: STILL, point, way }) => Some((point, way)),
+            _ => None,
+        };
+        match &part.measures[..] {
+            [x, y, z] => match [way(x)?, way(y)?, way(z)?] {
+                [(one, 0), (two, 1), (three, 2)] if one == two && two == three => Some(one),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    fn sentences(&self) -> Vec<(Option<u32>, Sentence)> {
+        // For each frame what is carried, and what is given along each of the three ways.
+        let mut spreads: Vec<(u32, u32, [Spread; 4])> = Vec::new();
+        let mut all = Vec::new();
+        for part in &self.parts {
+            let is_plain = part.most.is_none() && part.begins.is_none() && part.ends.is_none();
+            let numbers = match &part.shape {
+                Shape::Carries(much) => Some([*much, 0.0, 0.0, 0.0]),
+                Shape::Gives(given) => match given[..] {
+                    [Signal::Steady(x), Signal::Steady(y), Signal::Steady(z)] => Some([0.0, x, y, z]),
+                    _ => None,
+                },
+                _ => None,
+            };
+            let (Some(point), Some(numbers), true) = (self.carried(part), numbers, is_plain) else {
+                all.push((Some(part.id), self.sentence(part)));
+                continue;
+            };
+            let point = self.points[point as usize];
+            let (frame, at, _) = self.seen(point.frame, point.at, [[0.0; 3]; 2]);
+            let known = spreads.iter().position(|(own, ..)| *own == frame).unwrap_or(spreads.len());
+            if known == spreads.len() {
+                spreads.push((frame, part.id, [Spread::default(); 4]));
+            }
+            spreads[known].2.iter_mut().zip(numbers).filter(|(_, much)| *much != 0.0).for_each(|(sum, much)| sum.add(much, at));
+        }
+        for (frame, part, sums) in spreads {
+            let mut to = Sentence::default();
+            to.word("matter");
+            to.count(frame);
+            for (way, sum) in sums.iter().enumerate().filter(|(_, sum)| sum.much != 0.0) {
+                to.count(way);
+                sum.tell(&mut to);
+            }
+            all.push((Some(part), to));
+        }
+        for frame in self.frames.iter().filter(|frame| frame.is_loose) {
+            let mut to = Sentence::default();
+            to.word("loose");
+            to.count(frame.within);
+            to.numbers.extend(frame.at);
+            to.numbers.extend(turned(frame.turn, [1.0, 0.0, 0.0]));
+            to.numbers.extend(turned(frame.turn, [0.0, 0.0, 1.0]));
+            all.push((None, to));
+        }
+        for every in &self.every {
+            for part in &every.parts {
+                let mut to = self.sentence(part);
+                to.word(if every.over == Over::Cells { "each-cell" } else { "each-node" });
+                to.count(every.field);
+                all.push((Some(part.id), to));
+            }
+        }
+        for skin in &self.skins {
+            let mut to = Sentence::default();
+            to.word("skin");
+            self.region(&mut to, skin.region);
+            match skin.feel {
+                None => to.word("as-it-touches"),
+                Some(feel) => {
+                    to.numbers.extend([feel.grip, feel.back, feel.sticks]);
+                    [feel.spin, feel.roll].into_iter().for_each(|number| say_maybe(&mut to, number));
+                }
+            }
+            all.push((None, to));
+        }
+        for [one, other] in &self.apart {
+            let mut to = Sentence::default();
+            to.word("apart-from");
+            to.count(one.min(other));
+            to.count(one.max(other));
+            all.push((None, to));
+        }
+        // Fields are long, and nothing makes new ones: the same field is the very same numbers.
+        for field in &self.fields {
+            let mut to = Sentence::default();
+            to.word("field");
+            to.numbers.extend(field.at.into_iter().chain(turned(field.turn, [1.0, 0.0, 0.0])).chain(turned(field.turn, [0.0, 0.0, 1.0])));
+            to.count(digest(&field.nodes, &field.cells));
+            all.push((None, to));
+        }
+        all
+    }
+
+    fn region(&self, to: &mut Sentence, region: u32) {
+        let placed = &self.regions[region as usize];
+        let ways = [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0]].map(|way| turned(placed.turn, way));
+        self.put(to, placed.frame, placed.at, &ways);
+        self.say_region(to, &placed.region);
+    }
+
     /// The loose frame that something stands still in, and where a point of it is there and how a direction of it points.
     fn seen(&self, mut frame: u32, mut at: Vector, mut ways: [Vector; 2]) -> (u32, Vector, [Vector; 2]) {
         loop {
@@ -101,10 +245,7 @@ impl Model {
                 }
                 Step::Round { region, side, grip } => {
                     to.word("round");
-                    let placed = &self.regions[*region as usize];
-                    let ways = [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0]].map(|way| turned(placed.turn, way));
-                    self.put(to, placed.frame, placed.at, &ways);
-                    say_region(to, &placed.region);
+                    self.region(to, *region);
                     if let Some(side) = side {
                         to.word("beside");
                         self.point(to, *side);
@@ -121,7 +262,7 @@ impl Model {
             Prim::Own(own) => {
                 to.word("own");
                 let is_beside = |measure: &&Measure| measure.0.len() > 1 && measure.0.iter().any(|term| term.of == prim);
-                let beside = self.parts.iter().flat_map(|part| &part.measures).find(is_beside);
+                let beside = self.all_parts().flat_map(|part| &part.measures).find(is_beside);
                 match beside {
                     Some(beside) if !is_named => beside.0.iter().for_each(|term| {
                         to.numbers.push(term.times);
@@ -231,17 +372,13 @@ impl Model {
         let mut to = Sentence::default();
         part.measures.iter().for_each(|measure| self.measure(&mut to, measure));
         to.word("so");
-        let maybe = |to: &mut Sentence, number: Option<f64>| match number {
-            Some(number) => to.numbers.push(number),
-            None => to.word("open"),
-        };
         match &part.shape {
             Shape::Responds { by, rest, resist, within } => {
                 to.word("responds");
                 self.signal(&mut to, by);
                 say_curve(&mut to, rest);
                 say_curve(&mut to, resist);
-                maybe(&mut to, *within);
+                say_maybe(&mut to, *within);
             }
             Shape::Carries(much) => {
                 to.word("carries");
@@ -253,8 +390,8 @@ impl Model {
             }
             Shape::Bounds { lo, hi } => {
                 to.word("bounds");
-                maybe(&mut to, *lo);
-                maybe(&mut to, *hi);
+                say_maybe(&mut to, *lo);
+                say_maybe(&mut to, *hi);
             }
             Shape::Passes(all) => {
                 to.word("passes");
@@ -269,7 +406,7 @@ impl Model {
                 all.iter().flatten().for_each(|one| self.signal(&mut to, one));
             }
         }
-        [part.most, part.back, part.begins, part.ends].into_iter().for_each(|number| maybe(&mut to, number));
+        [part.most, part.back, part.begins, part.ends].into_iter().for_each(|number| say_maybe(&mut to, number));
         // Those that let go together: how many, and how they bear.
         if let Some(group) = part.group {
             to.word("with");
@@ -306,34 +443,70 @@ fn say_curve(to: &mut Sentence, curve: &Curve) {
     }
 }
 
-fn say_region(to: &mut Sentence, region: &Region) {
-    match region {
-        Region::Point => to.word("point"),
-        Region::Half => to.word("half"),
-        Region::Cells { dim, store } => {
-            to.word("cells");
-            to.count(dim);
-            to.count(store);
+fn say_maybe(to: &mut Sentence, number: Option<f64>) {
+    match number {
+        Some(number) => to.numbers.push(number),
+        None => to.word("open"),
+    }
+}
+
+/// A number that two lists share only if they are the same, but for a chance that never comes.
+fn digest(nodes: &[Vector], cells: &super::model::Cells) -> u64 {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut hasher = DefaultHasher::new();
+    nodes.as_flattened().iter().for_each(|c| c.to_bits().hash(&mut hasher));
+    cells.told(&mut hasher);
+    hasher.finish()
+}
+
+impl super::model::Cells {
+    fn told(&self, hasher: &mut impl std::hash::Hasher) {
+        use std::hash::Hash;
+        std::mem::discriminant(self).hash(hasher);
+        match self {
+            Self::Line => {}
+            Self::Triangles(all) => all.hash(hasher),
+            Self::Tetrahedra(all) => all.hash(hasher),
+            Self::Blocks { counts, points, tetrahedra } => {
+                counts.hash(hasher);
+                points.as_flattened().iter().for_each(|c| c.to_bits().hash(hasher));
+                tetrahedra.hash(hasher);
+            }
         }
-        Region::Bounded(store) => {
-            to.word("bounded");
-            to.count(store);
-        }
-        Region::Stretch { way, half, of } => {
-            to.word("stretch");
-            to.count(way);
-            to.numbers.push(*half);
-            say_region(to, of);
-        }
-        Region::Round { flat, radius, of } => {
-            to.word(if *flat { "flat" } else { "round" });
-            to.numbers.push(*radius);
-            say_region(to, of);
-        }
-        Region::Image { by, of } => {
-            to.word("image");
-            to.numbers.extend(by);
-            say_region(to, of);
+    }
+}
+
+impl Model {
+    fn say_region(&self, to: &mut Sentence, region: &Region) {
+        match region {
+            Region::Point => to.word("point"),
+            Region::Half => to.word("half"),
+            Region::Cells { dim, store } => {
+                to.word("cells");
+                to.count(dim);
+                to.count(store);
+            }
+            Region::Bounded(store) => {
+                to.word("bounded");
+                // It is kept once, and who speaks of it holds the same.
+                to.count(self.stores.get(*store as usize).map_or(0, |store| Arc::as_ptr(store) as usize));
+            }
+            Region::Stretch { way, half, of } => {
+                to.word("stretch");
+                to.count(way);
+                to.numbers.push(*half);
+                self.say_region(to, of);
+            }
+            Region::Round { flat, radius, of } => {
+                to.word(if *flat { "flat" } else { "round" });
+                to.numbers.push(*radius);
+                self.say_region(to, of);
+            }
+            Region::Image { by, of } => {
+                to.word("image");
+                to.numbers.extend(by);
+                self.say_region(to, of);
+            }
         }
     }
 }

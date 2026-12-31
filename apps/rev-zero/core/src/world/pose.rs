@@ -125,3 +125,32 @@ pub(crate) fn bounds(points: &[Vector]) -> (Vector, Vector) {
         (std::array::from_fn(|i| low[i].min(point[i])), std::array::from_fn(|i| high[i].max(point[i])))
     })
 }
+
+/// The three directions about which a table that is the same both ways only stretches, and by how much.
+pub fn axes(mut table: [Vector; 3]) -> ([Vector; 3], Vector) {
+    let mut found = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    let size = table.as_flattened().iter().fold(0.0_f64, |most, c| most.max(c.abs()));
+    // Jacobi's way: each turn takes one of the three away, and leaves less of the others every time.
+    for _ in 0..50 {
+        let (i, j) = [(0, 1), (0, 2), (1, 2)]
+            .into_iter()
+            .fold((0, 1), |most: (usize, usize), at| if table[at.0][at.1].abs() > table[most.0][most.1].abs() { at } else { most });
+        if table[i][j].abs() <= size * 1e-17 {
+            break;
+        }
+        let half = (table[j][j] - table[i][i]) / (2.0 * table[i][j]);
+        let tan = 1.0_f64.copysign(half) / (half.abs() + (half * half + 1.0).sqrt());
+        let cos = 1.0 / (tan * tan + 1.0).sqrt();
+        let sin = tan * cos;
+        for row in &mut table {
+            (row[i], row[j]) = (cos * row[i] - sin * row[j], sin * row[i] + cos * row[j]);
+        }
+        let (one, other) = (table[i], table[j]);
+        table[i] = std::array::from_fn(|k| cos * one[k] - sin * other[k]);
+        table[j] = std::array::from_fn(|k| sin * one[k] + cos * other[k]);
+        let (one, other) = (found[i], found[j]);
+        found[i] = std::array::from_fn(|k| cos * one[k] - sin * other[k]);
+        found[j] = std::array::from_fn(|k| sin * one[k] + cos * other[k]);
+    }
+    (found, [table[0][0], table[1][1], table[2][2]])
+}

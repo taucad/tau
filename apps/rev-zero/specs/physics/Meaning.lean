@@ -130,6 +130,24 @@ theorem six_points_carry (m vx vy vz wx wy wz dx dy dz : K) :
       + m * (dx * dx + dz * dz) / 3 * (wy * wy) + m * (dx * dx + dy * dy) / 3 * (wz * wz) := by
   grind
 
+/-- **Points that move as one count only by how much there is, about where, and how far out.** So two sets of points with the
+same mass, the same first and the same second moments carry the same, however they move. The program tells by this whether two
+bodies are the same. -/
+theorem points_carry (n : Nat) (m x y z : Nat → K) (vx vy vz wx wy wz : K) :
+    sum n (fun p => m p * ((vx + (wy * z p - wz * y p)) * (vx + (wy * z p - wz * y p))
+      + (vy + (wz * x p - wx * z p)) * (vy + (wz * x p - wx * z p))
+      + (vz + (wx * y p - wy * x p)) * (vz + (wx * y p - wy * x p))))
+    = (vx * vx + vy * vy + vz * vz) * sum n m
+      + 2 * ((vy * wz - vz * wy) * sum n (fun p => m p * x p) + (vz * wx - vx * wz) * sum n (fun p => m p * y p)
+        + (vx * wy - vy * wx) * sum n (fun p => m p * z p))
+      + (wy * wy + wz * wz) * sum n (fun p => m p * (x p * x p)) + (wx * wx + wz * wz) * sum n (fun p => m p * (y p * y p))
+      + (wx * wx + wy * wy) * sum n (fun p => m p * (z p * z p))
+      - 2 * (wx * wy * sum n (fun p => m p * (x p * y p)) + wx * wz * sum n (fun p => m p * (x p * z p))
+        + wy * wz * sum n (fun p => m p * (y p * z p))) := by
+  induction n with
+  | zero => simp only [sum]; grind
+  | succ n ih => simp only [sum, ih]; grind
+
 /-- The parts of what a body carries are six, each of three measures with a sixth of the mass. -/
 theorem carried_means (id frame : Nat) (points : Nat → Nat) (mass : K) :
     ∀ p ∈ (carried id frame points mass : List (P K)), p.k = 3 ∧ p.shape = .carries (mass / 6) := by
@@ -445,6 +463,7 @@ theorem drive_sound (d : Drive K) (hk : 0 ≤ d.stiffness) (hc : 0 ≤ d.damping
 #print axioms Phys.locks_mean
 #print axioms Phys.fixed_means
 #print axioms Phys.six_points_carry
+#print axioms Phys.points_carry
 #print axioms Phys.carried_means
 #print axioms Phys.form_means
 #print axioms Phys.six

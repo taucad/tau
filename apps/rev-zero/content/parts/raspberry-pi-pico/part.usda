@@ -1,0 +1,132 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    prepend apiSchemas = ["PhysicsMassAPI"]
+    variants = {
+        string wireless = "false"
+    }
+    prepend variantSets = "wireless"
+)
+{
+    custom string tau:part:summary = "Microcontroller board, 51 by 21 mm. The board lies on Z = 0 with the USB socket at -X."
+    custom token tau:part:category = "electronics/boards"
+    custom string[] tau:part:words = ["pico", "pico w", "pico h", "rp2040 board", "microcontroller"]
+    custom string tau:part:maker = "Raspberry Pi"
+    custom string tau:part:designation = "{mpn}"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["small components", "castellations", "silkscreen", "the shield over the radio chip", "pin headers"]
+    custom string[] tau:part:dimensions = ["Raspberry Pi Pico datasheet, mechanical drawing: outline, holes, USB socket", "Raspberry Pi Pico W datasheet, mechanical drawing: outline, holes, USB socket and the place of the radio chip", "The height and the weights: as distributors measure them"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+    custom string tau:supply:maker:name = "Raspberry Pi approved resellers"
+    custom string tau:supply:maker:url = "https://www.raspberrypi.com/products/raspberry-pi-pico/"
+
+    custom bool tau:part:params:wireless (
+        doc = "With the Wi-Fi and Bluetooth chip"
+    )
+    custom bool tau:part:params:headers (
+        doc = "With pin headers soldered on"
+    )
+
+    variantSet "wireless" = {
+        "false" (
+            variants = {
+                string headers = "false"
+            }
+            prepend variantSets = "headers"
+        ) {
+            custom bool tau:part:params:wireless = false
+            variantSet "headers" = {
+                "false" {
+                    custom bool tau:part:params:headers = false
+                    custom string tau:part:name = "Raspberry Pi Pico"
+                    custom string tau:part:mpn = "SC0915"
+                    float physics:mass = 0.003
+                }
+                "true" {
+                    custom bool tau:part:params:headers = true
+                    custom string tau:part:name = "Raspberry Pi Pico H"
+                    custom string tau:part:mpn = "SC0917"
+                    float physics:mass = 0.006
+                }
+            }
+        }
+        "true" (
+            variants = {
+                string headers = "false"
+            }
+            prepend variantSets = "headers"
+        ) {
+            custom bool tau:part:params:wireless = true
+            variantSet "headers" = {
+                "false" {
+                    custom bool tau:part:params:headers = false
+                    custom string tau:part:name = "Raspberry Pi Pico W"
+                    custom string tau:part:mpn = "SC0918"
+                    float physics:mass = 0.004
+                }
+                "true" {
+                    custom bool tau:part:params:headers = true
+                    custom string tau:part:name = "Raspberry Pi Pico WH"
+                    custom string tau:part:mpn = "SC0919"
+                    float physics:mass = 0.006
+                }
+            }
+
+            def Xform "Radio" (
+                references = @../cyw43439/part.usda@
+            )
+            {
+                double3 xformOp:translate = (12.2, 0, 1)
+                float xformOp:rotateZ = 90
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+            }
+        }
+    }
+
+    def Xform "Board" (
+        payload = @./model.ts@
+    )
+    {
+    }
+
+    def Xform "Hole_1"
+    {
+        custom token tau:mate:kind = "hole"
+        custom string tau:mate:size = "2.1"
+        double3 xformOp:translate = (-23.5, -5.7, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Hole_2"
+    {
+        custom token tau:mate:kind = "hole"
+        custom string tau:mate:size = "2.1"
+        double3 xformOp:translate = (-23.5, 5.7, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Hole_3"
+    {
+        custom token tau:mate:kind = "hole"
+        custom string tau:mate:size = "2.1"
+        double3 xformOp:translate = (23.5, -5.7, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Hole_4"
+    {
+        custom token tau:mate:kind = "hole"
+        custom string tau:mate:size = "2.1"
+        double3 xformOp:translate = (23.5, 5.7, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}

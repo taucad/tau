@@ -1,0 +1,593 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "ISO 4762 (the standard followed; not bought, not copied)",
+      "kind": "standard"
+    },
+    {
+      "name": "fasten.it, DIN EN ISO 4762",
+      "kind": "public table",
+      "address": "https://fasten.it/norms/norm/din_en_iso_4762",
+      "read": "2026-12-31",
+      "note": "Pitch, dk max, k max, s, t min and the shortest and the longest length, M1.6 to M12"
+    },
+    {
+      "name": "A distributor's data sheet of ISO 4762 screws, at Farnell",
+      "kind": "public table",
+      "address": "https://www.farnell.com/datasheets/11699.pdf",
+      "read": "2026-12-31",
+      "note": "dk, k, s and t for M3 to M12: all equal"
+    },
+    {
+      "name": "TorqBolt, DIN 912",
+      "kind": "public table",
+      "address": "https://torqbolt.com/din-912-socket-cap-screws-with-serration-dimensions-standards-specifications",
+      "read": "2026-12-31",
+      "note": "Pitch, dk max of a plain head, k, s and t for M1.6, M2 and M2.5: all equal"
+    },
+    {
+      "name": "ISO 4762:1997, the pages shown before buying",
+      "kind": "standard's preview",
+      "address": "https://cdn.standards.iteh.ai/samples/24643/ff479778e7af4f3eb742ad5ca38881f2/ISO-4762-1997.pdf",
+      "read": "2026-12-31",
+      "note": "Table 1: all of these again, M1.6 to M12, with the shortest and the longest length of each; the property classes and how a screw is designated"
+    }
+  ],
+  "limits": {
+    "class": "plain",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 100,
+    "triangles": 4000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "thread": "M1.6",
+        "length": 2.5,
+        "material": "8.8"
+      },
+      "designation": "ISO 4762 - M1.6 x 2.5 - 8.8",
+      "size": [
+        3,
+        3,
+        4.1
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 14.6728,
+        "to": 15.122,
+        "why": "Head pi x 1.5^2 x 1.6 = 11.31; less the socket (sqrt(3)/2) x 1.5^2 x 0.7 = 1.36; shank pi x 0.8^2 x 2.5 = 5.03; together 14.97 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "dk max 3, k max 1.6, s 1.5, t min 0.7, d 1.6; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "thread": "M1.6",
+        "length": 16,
+        "material": "10.9"
+      },
+      "designation": "ISO 4762 - M1.6 x 16 - 10.9",
+      "size": [
+        3,
+        3,
+        17.6
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 41.2733,
+        "to": 42.5368,
+        "why": "Head pi x 1.5^2 x 1.6 = 11.31; less the socket (sqrt(3)/2) x 1.5^2 x 0.7 = 1.36; shank pi x 0.8^2 x 16 = 32.17; together 42.12 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "dk max 3, k max 1.6, s 1.5, t min 0.7, d 1.6; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "thread": "M2",
+        "length": 3,
+        "material": "12.9"
+      },
+      "designation": "ISO 4762 - M2 x 3 - 12.9",
+      "size": [
+        3.8,
+        3.8,
+        5
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 29.5553,
+        "to": 30.4601,
+        "why": "Head pi x 1.9^2 x 2 = 22.68; less the socket (sqrt(3)/2) x 1.5^2 x 1 = 1.95; shank pi x 1^2 x 3 = 9.42; together 30.16 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "dk max 3.8, k max 2, s 1.5, t min 1, d 2; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "thread": "M2",
+        "length": 20,
+        "material": "A2-70"
+      },
+      "designation": "ISO 4762 - M2 x 20 - A2-70",
+      "size": [
+        3.8,
+        3.8,
+        22
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 81.8943,
+        "to": 84.4013,
+        "why": "Head pi x 1.9^2 x 2 = 22.68; less the socket (sqrt(3)/2) x 1.5^2 x 1 = 1.95; shank pi x 1^2 x 20 = 62.83; together 83.57 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "dk max 3.8, k max 2, s 1.5, t min 1, d 2; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "thread": "M2.5",
+        "length": 4,
+        "material": "A4-70"
+      },
+      "designation": "ISO 4762 - M2.5 x 4 - A4-70",
+      "size": [
+        4.5,
+        4.5,
+        6.5
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 54.4735,
+        "to": 56.1411,
+        "why": "Head pi x 2.25^2 x 2.5 = 39.76; less the socket (sqrt(3)/2) x 2^2 x 1.1 = 3.81; shank pi x 1.25^2 x 4 = 19.63; together 55.59 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "dk max 4.5, k max 2.5, s 2, t min 1.1, d 2.5; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "thread": "M2.5",
+        "length": 25,
+        "material": "8.8"
+      },
+      "designation": "ISO 4762 - M2.5 x 25 - 8.8",
+      "size": [
+        4.5,
+        4.5,
+        27.5
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 155.4954,
+        "to": 160.2554,
+        "why": "Head pi x 2.25^2 x 2.5 = 39.76; less the socket (sqrt(3)/2) x 2^2 x 1.1 = 3.81; shank pi x 1.25^2 x 25 = 122.72; together 158.67 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "dk max 4.5, k max 2.5, s 2, t min 1.1, d 2.5; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "thread": "M3",
+        "length": 5,
+        "material": "10.9"
+      },
+      "designation": "ISO 4762 - M3 x 5 - 10.9",
+      "size": [
+        5.5,
+        5.5,
+        8
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 97.5897,
+        "to": 100.5772,
+        "why": "Head pi x 2.75^2 x 3 = 71.27; less the socket (sqrt(3)/2) x 2.5^2 x 1.3 = 7.04; shank pi x 1.5^2 x 5 = 35.34; together 99.58 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "dk max 5.5, k max 3, s 2.5, t min 1.3, d 3; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "thread": "M3",
+        "length": 30,
+        "material": "12.9"
+      },
+      "designation": "ISO 4762 - M3 x 30 - 12.9",
+      "size": [
+        5.5,
+        5.5,
+        33
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 270.77,
+        "to": 279.0589,
+        "why": "Head pi x 2.75^2 x 3 = 71.27; less the socket (sqrt(3)/2) x 2.5^2 x 1.3 = 7.04; shank pi x 1.5^2 x 30 = 212.06; together 276.30 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "dk max 5.5, k max 3, s 2.5, t min 1.3, d 3; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "thread": "M4",
+        "length": 6,
+        "material": "A2-70"
+      },
+      "designation": "ISO 4762 - M4 x 6 - A2-70",
+      "size": [
+        7,
+        7,
+        10
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 209.4729,
+        "to": 215.8853,
+        "why": "Head pi x 3.5^2 x 4 = 153.94; less the socket (sqrt(3)/2) x 3^2 x 2 = 15.59; shank pi x 2^2 x 6 = 75.40; together 213.75 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "dk max 7, k max 4, s 3, t min 2, d 4; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "thread": "M4",
+        "length": 40,
+        "material": "A4-70"
+      },
+      "designation": "ISO 4762 - M4 x 40 - A4-70",
+      "size": [
+        7,
+        7,
+        44
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 628.1843,
+        "to": 647.4145,
+        "why": "Head pi x 3.5^2 x 4 = 153.94; less the socket (sqrt(3)/2) x 3^2 x 2 = 15.59; shank pi x 2^2 x 40 = 502.65; together 641.00 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "dk max 7, k max 4, s 3, t min 2, d 4; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "thread": "M5",
+        "length": 8,
+        "material": "8.8"
+      },
+      "designation": "ISO 4762 - M5 x 8 - 8.8",
+      "size": [
+        8.5,
+        8.5,
+        13
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 398.0404,
+        "to": 410.2253,
+        "why": "Head pi x 4.25^2 x 5 = 283.73; less the socket (sqrt(3)/2) x 4^2 x 2.5 = 34.64; shank pi x 2.5^2 x 8 = 157.08; together 406.16 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "dk max 8.5, k max 5, s 4, t min 2.5, d 5; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "thread": "M5",
+        "length": 50,
+        "material": "10.9"
+      },
+      "designation": "ISO 4762 - M5 x 50 - 10.9",
+      "size": [
+        8.5,
+        8.5,
+        55
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 1206.2151,
+        "to": 1243.1401,
+        "why": "Head pi x 4.25^2 x 5 = 283.73; less the socket (sqrt(3)/2) x 4^2 x 2.5 = 34.64; shank pi x 2.5^2 x 50 = 981.75; together 1230.83 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "dk max 8.5, k max 5, s 4, t min 2.5, d 5; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "thread": "M6",
+        "length": 10,
+        "material": "12.9"
+      },
+      "designation": "ISO 4762 - M6 x 10 - 12.9",
+      "size": [
+        10,
+        10,
+        16
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 675.2497,
+        "to": 695.9206,
+        "why": "Head pi x 5^2 x 6 = 471.24; less the socket (sqrt(3)/2) x 5^2 x 3 = 64.95; shank pi x 3^2 x 10 = 282.74; together 689.03 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "dk max 10, k max 6, s 5, t min 3, d 6; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "thread": "M6",
+        "length": 60,
+        "material": "A2-70"
+      },
+      "designation": "ISO 4762 - M6 x 60 - A2-70",
+      "size": [
+        10,
+        10,
+        66
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 2060.6921,
+        "to": 2123.7745,
+        "why": "Head pi x 5^2 x 6 = 471.24; less the socket (sqrt(3)/2) x 5^2 x 3 = 64.95; shank pi x 3^2 x 60 = 1696.46; together 2102.75 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "dk max 10, k max 6, s 5, t min 3, d 6; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "thread": "M8",
+        "length": 12,
+        "material": "A4-70"
+      },
+      "designation": "ISO 4762 - M8 x 12 - A4-70",
+      "size": [
+        13,
+        13,
+        20
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 1509.5297,
+        "to": 1555.7398,
+        "why": "Head pi x 6.5^2 x 8 = 1061.86; less the socket (sqrt(3)/2) x 6^2 x 4 = 124.71; shank pi x 4^2 x 12 = 603.19; together 1540.34 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "dk max 13, k max 8, s 6, t min 4, d 8; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "thread": "M8",
+        "length": 80,
+        "material": "8.8"
+      },
+      "designation": "ISO 4762 - M8 x 80 - 8.8",
+      "size": [
+        13,
+        13,
+        88
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 4859.2215,
+        "to": 5007.9731,
+        "why": "Head pi x 6.5^2 x 8 = 1061.86; less the socket (sqrt(3)/2) x 6^2 x 4 = 124.71; shank pi x 4^2 x 80 = 4021.24; together 4958.39 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "dk max 13, k max 8, s 6, t min 4, d 8; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "thread": "M10",
+        "length": 16,
+        "material": "10.9"
+      },
+      "designation": "ISO 4762 - M10 x 16 - 10.9",
+      "size": [
+        16,
+        16,
+        26
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 2930.3257,
+        "to": 3020.0295,
+        "why": "Head pi x 8^2 x 10 = 2010.62; less the socket (sqrt(3)/2) x 8^2 x 5 = 277.13; shank pi x 5^2 x 16 = 1256.64; together 2990.13 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "dk max 16, k max 10, s 8, t min 5, d 10; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "thread": "M10",
+        "length": 100,
+        "material": "12.9"
+      },
+      "designation": "ISO 4762 - M10 x 100 - 12.9",
+      "size": [
+        16,
+        16,
+        110
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 9395.7233,
+        "to": 9683.3475,
+        "why": "Head pi x 8^2 x 10 = 2010.62; less the socket (sqrt(3)/2) x 8^2 x 5 = 277.13; shank pi x 5^2 x 100 = 7853.98; together 9587.47 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "dk max 16, k max 10, s 8, t min 5, d 10; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "thread": "M12",
+        "length": 20,
+        "material": "A2-70"
+      },
+      "designation": "ISO 4762 - M12 x 20 - A2-70",
+      "size": [
+        18,
+        18,
+        32
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 4700.0403,
+        "to": 4843.9191,
+        "why": "Head pi x 9^2 x 12 = 3053.63; less the socket (sqrt(3)/2) x 10^2 x 6 = 519.62; shank pi x 6^2 x 20 = 2261.95; together 4795.96 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "dk max 18, k max 12, s 10, t min 6, d 12; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "thread": "M12",
+        "length": 120,
+        "material": "A4-70"
+      },
+      "designation": "ISO 4762 - M12 x 120 - A4-70",
+      "size": [
+        18,
+        18,
+        132
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 15783.5792,
+        "to": 16266.75,
+        "why": "Head pi x 9^2 x 12 = 3053.63; less the socket (sqrt(3)/2) x 10^2 x 6 = 519.62; shank pi x 6^2 x 120 = 13571.68; together 16105.69 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "dk max 18, k max 12, s 10, t min 6, d 12; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "thread": "M4",
+        "length": 16
+      },
+      "designation": "ISO 4762 - M4 x 16 - 12.9",
+      "size": [
+        7,
+        7,
+        20
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 332.6233,
+        "to": 342.8056,
+        "why": "Head pi x 3.5^2 x 4 = 153.94; less the socket (sqrt(3)/2) x 3^2 x 2 = 15.59; shank pi x 2^2 x 16 = 201.06; together 339.41 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "dk max 7, k max 4, s 3, t min 2, d 4; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "thread": "M3",
+        "length": 35
+      },
+      "refused": [
+        "above length"
+      ],
+      "from": "The datasheet: with thread M3 the length goes from 5 to 30"
+    },
+    {
+      "set": {
+        "thread": "M3",
+        "length": 4
+      },
+      "refused": [
+        "below length"
+      ],
+      "from": "The datasheet: with thread M3 the length goes from 5 to 30"
+    },
+    {
+      "set": {
+        "thread": "M3",
+        "length": 12.5
+      },
+      "refused": [
+        "notAmong length"
+      ],
+      "from": "The datasheet: the length is one of the lengths the standard lists, and 12.5 is none of them"
+    },
+    {
+      "set": {
+        "thread": "M7"
+      },
+      "refused": [
+        "notAmong thread"
+      ],
+      "from": "The datasheet: there is no M7"
+    },
+    {
+      "set": {
+        "thread": "M3",
+        "dk": 9
+      },
+      "refused": [
+        "notFree dk"
+      ],
+      "from": "The datasheet: the head is fixed by the thread"
+    },
+    {
+      "set": {
+        "thread": "M3",
+        "length": 12
+      },
+      "typed": {
+        "thread": "M5"
+      },
+      "refused": [
+        "notFree thread"
+      ],
+      "from": "The datasheet: a thread is chosen, not typed; the selection is M3 and the value written is M5"
+    }
+  ]
+}

@@ -134,14 +134,14 @@ actor EngineHost {
     nonisolated func facts(source: String, overrides: [ParameterOverride]) -> ModelFacts { engine.facts(source: source, overrides: overrides) }
 
     /// Measure the model. Meshes stay in the engine, so nothing on screen changes. With its parts joined, no matter is
-    /// counted twice where they run into each other, and `goal` adds what would go wrong when it is made that way.
-    func inspect(source: String, overrides: [ParameterOverride], expected: Expectation?, for goal: DesignGoal? = nil, joined: Bool) throws -> Inspection {
-        try engine.inspect(source: source, overrides: overrides, expected: expected, design: goal?.rule, joined: joined)
+    /// counted twice where they run into each other, and `ways` adds what would go wrong when each is made in its way.
+    func inspect(source: String, overrides: [ParameterOverride], expected: Expectation?, for ways: Ways? = nil, joined: Bool) throws -> Inspection {
+        try engine.inspect(source: source, overrides: overrides, expected: expected, ways: ways, joined: joined)
     }
 
-    /// What each part weighs, and how much material it takes when it is made as `design` says. Nothing on screen changes.
-    func weigh(source: String, overrides: [ParameterOverride], design: Design) throws -> Weighing {
-        try engine.weigh(source: source, overrides: overrides, design: design)
+    /// What each part weighs, and how much material it takes when it is made as `ways` says. Nothing on screen changes.
+    func weigh(source: String, overrides: [ParameterOverride], ways: Ways) throws -> Weighing {
+        try engine.weigh(source: source, overrides: overrides, ways: ways)
     }
 
     /// End the running build and refuse later ones. It does not wait its turn behind that build.

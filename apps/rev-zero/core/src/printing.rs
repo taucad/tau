@@ -29,14 +29,14 @@ struct Under {
     outward: f64,
 }
 
-/// A trouble, and the place in `bodies` of the one that has it.
-pub(crate) fn troubles(mesh: &Surface, owner: &[usize], bodies: &[Body]) -> Vec<(usize, String)> {
+/// A trouble, and the place in `bodies` of the one that has it. Only those that are `printed` are looked at.
+pub(crate) fn troubles(mesh: &Surface, owner: &[usize], bodies: &[Body], printed: impl Fn(usize) -> bool) -> Vec<(usize, String)> {
     let corners = |t: &[u32; 3]| t.map(|v| mesh.verts[v as usize]);
     let body_of = |t: &[u32; 3]| owner[t[0] as usize];
     let mut contact = vec![0.0; bodies.len()];
     // What lies flatter than 45 degrees and faces down, but is not on the bed.
     let mut under: Vec<usize> = Vec::new();
-    for (index, t) in mesh.tris.iter().enumerate() {
+    for (index, t) in mesh.tris.iter().enumerate().filter(|(_, t)| printed(body_of(t))) {
         let [a, b, c] = corners(t);
         let [u, v] = [b, c].map(|p| [p[0] - a[0], p[1] - a[1], p[2] - a[2]]);
         let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
@@ -139,7 +139,7 @@ pub(crate) fn troubles(mesh: &Surface, owner: &[usize], bodies: &[Body]) -> Vec<
     }
 
     let mut troubles: Vec<(usize, f64, String)> = Vec::new();
-    for (body, area) in contact.iter().enumerate().filter(|(body, _)| bodies[*body].volume > 0.0) {
+    for (body, area) in contact.iter().enumerate().filter(|(body, _)| bodies[*body].volume > 0.0 && printed(*body)) {
         let [area, foot] = [*area, bodies[body].foot()].map(|area| area.round() as u32);
         if !sticks_to_bed(area, foot) {
             let text = format!("lies on the bed with only {area} mm² of its {foot} mm², so it may come loose while it prints. Give it a flat side to lie on, or lay it another way.");

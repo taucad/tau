@@ -61,7 +61,7 @@ struct RzEngine {
 struct RzShape { Ref<State> state; };
 struct Piece { RzShape shape; gp_Trsf move; };
 struct RzPlan {
-  struct Part { RzShape shape; double color[4]; bool painted; double finish[2]; bool finished; std::string title, material; double density; Piece whole; std::vector<Piece> pieces; };
+  struct Part { RzShape shape; double color[4]; bool painted; double finish[2]; bool finished; std::string title, material, made; double density; Piece whole; std::vector<Piece> pieces; };
   RzError error = RzFine; std::string message, trace, flat;
   std::vector<Part> parts; std::vector<std::string> echoes;
   int looks = 0;
@@ -236,7 +236,7 @@ static void execute(RzEngine* e, RzPlan* p, const RzModule* modules, size_t coun
       JSObjectRef part = object(c, JSObjectGetPropertyAtIndex(c, parts, i, nullptr));
       Box* b = part ? boxOf(c, get(c, part, "shape")) : nullptr;
       if (!b || !b->state) { ex = error(c, "The model gave something that is not a shape"); break; }
-      RzPlan::Part made{{b->state}, {}, false, {}, false, text(c, get(c, part, "name")), text(c, get(c, part, "material")), JSValueToNumber(c, get(c, part, "density"), nullptr), origin(b->state), {}};
+      RzPlan::Part made{{b->state}, {}, false, {}, false, text(c, get(c, part, "name")), text(c, get(c, part, "material")), text(c, get(c, part, "made")), JSValueToNumber(c, get(c, part, "density"), nullptr), origin(b->state), {}};
       open(made.whole, made.pieces);
       if (JSObjectRef color = object(c, get(c, part, "color"))) {
         for (unsigned k = 0; k < 3; k++) made.color[k] = JSValueToNumber(c, JSObjectGetPropertyAtIndex(c, color, k, nullptr), nullptr);
@@ -414,6 +414,7 @@ const RzShape* rz_plan_part(const RzPlan* p, size_t i, uint8_t name[16], double 
   std::copy(part.finish, part.finish + 2, finish); *finished = part.finished; *title = view(part.title); return &part.shape;
 }
 double rz_plan_made_of(const RzPlan* p, size_t i, RzText* id) { *id = view(p->parts[i].material); return p->parts[i].density; }
+RzText rz_plan_made(const RzPlan* p, size_t i) { return view(p->parts[i].made); }
 RzPiece rz_plan_whole(const RzPlan* p, size_t i) { return view(p->parts[i].whole); }
 size_t rz_plan_pieces(const RzPlan* p, size_t i) { return p->parts[i].pieces.size(); }
 RzPiece rz_plan_piece(const RzPlan* p, size_t i, size_t n) { return view(p->parts[i].pieces[n]); }

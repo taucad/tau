@@ -207,7 +207,7 @@ fn assembly(folder: &Path, entry: &str, out: &Path) -> Result<(), Error> {
     engine.set_entry(entry.to_owned());
     engine.set_files(all);
     let source = std::fs::read_to_string(folder.join(entry))?;
-    let parts: Vec<String> = engine.weigh(source.clone(), Vec::new(), Design::Realistic)?.parts.into_iter().filter_map(|part| part.name).collect();
+    let parts: Vec<String> = engine.weigh(source.clone(), Vec::new(), Ways { design: Design::Realistic, picked: std::collections::HashMap::new() })?.parts.into_iter().filter_map(|part| part.name).collect();
     let model = engine.export(source, Vec::new(), ExportFormat::Usdz)?;
 
     let kept = std::env::temp_dir().join(format!("rev0-checks-{}", std::process::id()));

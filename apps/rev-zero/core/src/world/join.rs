@@ -6,9 +6,11 @@ use super::{GuideKind, Hold, Pair, Pose, PullOn, Route, World};
 /// Puts one world into another, where its item stands.
 pub fn join(all: &mut World, mut one: World, place: &Pose, prefix: &str) {
     let (bodies, joints) = (all.bodies.len(), all.joints.len());
-    let named = |name: &mut String| name.insert_str(0, prefix);
+    let slashed = format!("{prefix}/");
+    // A path begins with a slash, and the name of a file does not.
+    let named = |name: &mut String| name.insert_str(0, if prefix.is_empty() || name.starts_with('/') { prefix } else { &slashed });
     let moved = |pair: &mut Pair| pair.iter_mut().flatten().for_each(|body| *body += bodies);
-    if bodies == 0 {
+    if bodies == 0 && all.softs.is_empty() {
         (all.step, all.gravity) = (one.step, one.gravity);
     }
     all.step = all.step.min(one.step);

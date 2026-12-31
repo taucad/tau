@@ -22,9 +22,10 @@ use crate::mesh::PartMesh;
 use crate::openrscad::OpenRscad;
 use crate::outline::{OutlineNode, outline};
 use crate::parts::DisplayMode;
-use crate::protocol::{Design, SaveEffect, SaveEvent, SaveState, save_step};
+use crate::protocol::{PartWay, SaveEffect, SaveEvent, SaveState, save_step};
 use crate::reads::{Files, Planner, ProjectFiles, ReadSet, Recorder};
 use crate::saved::{Saved, build_key};
+use crate::ways::Ways;
 use crate::source::{self, Parameter, ParameterOverride};
 use crate::store::{Kind, Store};
 use crate::usd::{self, Usd};
@@ -76,6 +77,8 @@ pub struct Instance {
     pub mode: DisplayMode,
     /// What it is made of, as an id of the materials table. `None` when nobody has said, or for one that is not in it.
     pub material: Option<String>,
+    /// How the model says it is made. [`crate::part_way`] has what follows, for a part whose model says nothing too.
+    pub made: Option<PartWay>,
     /// The thing it is of, as [`crate::SceneItem::item`] names it. `None` for the project's own model.
     pub beside: Option<String>,
     /// Byte range of the statement that made the part.
@@ -418,6 +421,7 @@ impl State {
                     finish: part.finish,
                     mode,
                     material: part.made_of.as_ref().and_then(|made_of| made_of.id).map(str::to_owned),
+                    made: part.made,
                     beside: None,
                     source_start: part.span.map(|s| s.0),
                     source_end: part.span.map(|s| s.1),
@@ -705,17 +709,17 @@ impl Engine {
     }
 
     /// Measure the model and report what looks wrong. It costs about as much as what changed since the last time.
-    /// `joined` also says how much material it is, and what would go wrong when it is made by the `design`: that can take as
+    /// `joined` also says how much material it is, and what would go wrong when each part is made in its way: that can take as
     /// long as an export, so ask for it once, at the end.
     pub fn inspect(
         &self,
         source: String,
         overrides: Vec<ParameterOverride>,
         expected: Option<Expectation>,
-        design: Option<Design>,
+        ways: Option<Ways>,
         joined: bool,
     ) -> Result<Inspection, EngineError> {
-        let depth = if joined { Depth::Full(design) } else { Depth::Quick };
+        let depth = if joined { Depth::Full(ways.as_ref()) } else { Depth::Quick };
         let project = self.snapshot(&source);
         on_deep_stack(|| {
             self.stop.check()?;
@@ -749,14 +753,14 @@ impl Engine {
     }
 
     /// What each part weighs, and all of them. Like [`Engine::inspect`], never part of a build. It fails when
-    /// some of the model could not be made, since a part that is wrong on screen has no weight worth telling. The `design`
-    /// says how its parts are made, and with that how much of their material goes in.
-    pub fn weigh(&self, source: String, overrides: Vec<ParameterOverride>, design: Design) -> Result<Weighing, EngineError> {
+    /// some of the model could not be made, since a part that is wrong on screen has no weight worth telling. The `ways`
+    /// say how its parts are made, and with that how much of their material goes in.
+    pub fn weigh(&self, source: String, overrides: Vec<ParameterOverride>, ways: Ways) -> Result<Weighing, EngineError> {
         let project = self.snapshot(&source);
         on_deep_stack(|| {
             let files: Arc<dyn Files> = Arc::new(project.files);
             let planned = self.planner.plan(&project.entry, &overrides, &files, &self.stop)?;
-            let weighing = weigh::weigh(&planned.plan, self.store.as_ref(), design, &self.stop);
+            let weighing = weigh::weigh(&planned.plan, self.store.as_ref(), &ways, &self.stop);
             // As after a build, or every place that a slider rested at would leave a plan behind.
             self.planner.end_build();
             self.planner.trim(self.cache_bytes.saturating_sub(self.lock().trim()));
@@ -789,7 +793,10 @@ impl Engine {
             let files: Arc<dyn Files> = Arc::new(project.files);
             match format {
                 ExportFormat::Usdz => return usd::package(&self.planner, &files, &project.entry, &overrides, &self.stop),
-                ExportFormat::Mjcf => return usd::simulated(&self.planner, &files, &project.entry, &overrides, &self.stop),
+                ExportFormat::Mjcf => {
+                    let only = usd::Stood { name: &project.entry, file: &project.entry, values: &overrides, moved: Matrix::IDENTITY };
+                    return usd::simulated(&self.planner, &files, &[only], &self.stop);
+                }
                 _ => {}
             }
             let files = Recorder::new(&files);

@@ -108,6 +108,7 @@ mod bar;
 mod attempt;
 mod beat;
 mod behind;
+#[cfg(feature = "circuits")]
 mod bench_link;
 mod books;
 mod briefs;
@@ -117,6 +118,7 @@ mod check_look;
 mod check_row;
 mod checks_file;
 mod choice;
+#[cfg(feature = "circuits")]
 mod circuit;
 mod claims;
 mod closing;
@@ -134,6 +136,7 @@ mod drive_proofs;
 mod laws_proofs;
 mod dictate;
 mod electric_proofs;
+#[cfg(feature = "circuits")]
 mod electronics_usd;
 mod faces;
 mod failing;
@@ -262,7 +265,9 @@ mod verify_page;
 mod visit;
 mod weight;
 mod wire;
+#[cfg(feature = "circuits")]
 mod wiring;
+#[cfg(feature = "circuits")]
 mod wiring_rules;
 mod bubbles;
 mod signatures;

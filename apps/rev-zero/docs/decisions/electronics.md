@@ -164,9 +164,13 @@ Proved in Lean, for any size (`specs/wiring/Bound.lean`): `crossing`, `most`, `m
 
 Proved with Kani: `bounds` has an answer. Each of its loops is over a list or a count fixed before it, so it ends by its form, and the harnesses show that no step reaches outside a list and that no side it gives is without end. They take the steps one at a time, on three nodes with one of each kind of law: the prover cannot follow the whole at once. That a longer list is more of the same steps was read.
 
-Assumed, and not proved: what always hangs on a regulator's rail, which the model has as the least draw of the regulator's module, takes up what leaks into the rail. A capacitor to the ground or to a source starts at that metal. A diode, and a part whose least draw is above nought, carry some current whenever their first end is higher.
+Assumed, and not proved:
 
-Not proved: that `bounds` is the Lean statement. It was read. The example `wiring_rules` compares it in CI with exact solutions of small random circuits in their declared states: 12,000 circuits, 520,000 states and 3.1 million sides, none outside. The attack cannot see a metal that nothing holds, nor what happens between two states. The theorem is over fractions, and the code rounds.
+- **What always hangs on a regulator's rail takes up what leaks into the rail.** The model has it as the least draw of the regulator's module, brought to the rail by the regulator's way (`takes_at_rail`). It counts only where the module is fed in every declared state (`is_fed`): a way of resistors and forward diodes from the one source, with no switch, no driven pin and no knob on it, that keeps enough volts when everything takes its most. Until the fourth review it counted always. So a module behind an open switch passed, with a sensor that lifts its 3.3 V to 5 V. The Pico's least draw of 50 mA is an order of size until it is measured on the desk.
+- **The controller runs and holds its program.** A board that has just started, waits for its firmware or holds no program drives nothing, and then nothing in the model holds the servo's signal. The bound says nothing of that state. The chip's pads pull down until they are driven; the model gets that once it is measured.
+- A capacitor to the ground or to a source starts at that metal. A diode, and a part whose least draw is above nought, carry some current whenever their first end is higher.
+
+Not proved: that `bounds` is the Lean statement. It was read. The example `wiring_rules` compares it in CI with exact solutions of small random circuits in their declared states: 12,000 circuits, 506,000 states and 3.0 million sides, none outside. In each state a module that is not fed has no draw. A run of 100,000 others had none outside either. The attack cannot see a metal that nothing holds, nor what happens between two states. The theorem is over fractions, and the code rounds.
 
 ### D916: A servo with a supply of its own is bounded from its supply's side
 

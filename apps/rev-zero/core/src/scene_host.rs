@@ -35,6 +35,7 @@ use crate::source::{Parameter, ParameterOverride, is_same};
 use crate::second::SecondOpinion;
 use crate::values::ModelFacts;
 use crate::weigh::Weighing;
+use crate::wood::TimberList;
 
 #[derive(uniffi::Error, thiserror::Error, Clone, Debug, PartialEq, Eq)]
 pub enum SceneFault {
@@ -1654,6 +1655,13 @@ impl SceneHost {
         let nothing = SceneChange { files: Vec::new(), start: None, values: Vec::new(), items: Vec::new() };
         let Some(page) = self.owner().laid_over(&version, nothing).map(Arc::new) else { return Ok(None) };
         self.engine.weigh(&(page as Arc<dyn Reading>), Item::FIRST, &ways).map(Some)
+    }
+
+    /// The timber of the first item of `version`. `None` when there is none, or no such version.
+    pub fn timber_at(&self, version: String, ways: Ways) -> Result<Option<TimberList>, EngineError> {
+        let nothing = SceneChange { files: Vec::new(), start: None, values: Vec::new(), items: Vec::new() };
+        let Some(page) = self.owner().laid_over(&version, nothing).map(Arc::new) else { return Ok(None) };
+        self.engine.timber(&(page as Arc<dyn Reading>), Item::FIRST, &ways)
     }
 
     /// The first item of `version` as two kernels make it. `None` when there is no such version. It can take a minute.

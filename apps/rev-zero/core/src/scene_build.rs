@@ -42,6 +42,7 @@ use crate::store::{Kind, Store};
 use crate::second::SecondOpinion;
 use crate::warehouse::datasheet::{Card, Fault, Held, Supply, Trouble as OfPart, Used};
 use crate::weigh::{self, Weighing};
+use crate::wood::{self, TimberList};
 use crate::usd::{Exported, ItemPrims, Material, Pictured, live, package_scene, prims};
 
 /// Facts that are kept about one key. Undo of a change to a file that many read finds the older one.
@@ -1019,6 +1020,23 @@ impl SceneEngine {
         });
         self.planner.end_build();
         weighed
+    }
+
+    /// The timber of an item's model ([`crate::Engine::timber`]).
+    pub fn timber(&self, reading: &Arc<dyn Reading>, item: Item, ways: &Ways) -> Result<Option<TimberList>, EngineError> {
+        let looked = look(self, &Version { engine: self, reading }, &Key::Item(item));
+        let Some(Body::Item(look)) = looked.as_ref().and_then(|looked| looked.value.body.as_deref()) else {
+            return Err(EngineError::Internal { reason: TOO_DEEP.to_owned() });
+        };
+        if let Err(reason) = &look.model {
+            return Err(EngineError::Geometry { reason: reason.clone() });
+        }
+        let list = self.reads_files(reading, |files| {
+            let plan = self.planner.plan_within(&look.file, &look.values, files, &self.stop)?;
+            wood::list(&plan, self.store.as_ref(), ways, &self.stop)
+        });
+        self.planner.end_build();
+        list
     }
 
     /// The volumes of an item's parts by two kernels ([`SecondOpinion`]).

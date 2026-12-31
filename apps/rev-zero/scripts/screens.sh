@@ -228,6 +228,11 @@ said() {
       grep '^parts: ' "$log" || true
       grep -Eq '^parts: needed: .*1 ISO 4762.*M3' "$log" && [[ "$(grep -Ec '^parts: .*, there$' "$log")" == 3 ]]
       ;;
+    # Each piece of the coop is of a size that is sold, and its fittings are in the list too.
+    wood-needed)
+      grep '^wood: ' "$log" || true
+      grep -Eq '^wood: [1-9][0-9]* kinds of piece, buy [1-9].*, not sold: \[\]$' "$log" && grep -Eq '^wood: fittings [1-9]' "$log"
+      ;;
     history) grep -Fxq 'history: 1 views, in main, look: false, steps: you taken back, Assistant, you, you' "$log" ;;
     history-look) grep -Fxq 'history: 1 views, in main, look: true, steps: you taken back, Assistant, you, you' "$log" ;;
     compare) grep -Fxq 'compare: opened: true' "$log" ;;
@@ -854,8 +859,8 @@ if wants phone; then views light history history-look history-picture history-id
 if wants dark; then views dark history-look compare variants-at-work things things-open real-things-page; fi
 # The catalogue of parts: found by words, set, one that is refused beside others that are drawn, an update taken and undone, and
 # the list of what to buy.
-if wants phone; then views light catalogue catalogue-search part-sheet parts-refused parts-newer parts-updated parts-update-undone parts-needed; fi
-if wants dark; then views dark catalogue part-sheet parts-refused parts-newer parts-needed; fi
+if wants phone; then views light catalogue catalogue-search part-sheet parts-refused parts-newer parts-updated parts-update-undone parts-needed wood wood-needed; fi
+if wants dark; then views dark catalogue part-sheet parts-refused parts-newer parts-needed wood-needed; fi
 # Every kind of analysis against its known answer.
 if wants phone; then views light known-answers; fi
 if wants dark; then views dark known-answers; fi
@@ -909,7 +914,7 @@ if wants text; then
   views light welcome projects examples model composer models quick command away offer reply-parameters talk-working working-conversation working-typing working-waiting follow parameters parts alone-parts conversation settings settings-usage project-setup threads-usage permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
   views light settings-notifications
   views light things history-look history-ideas compare
-  views light real-things-page catalogue catalogue-search part-sheet parts-refused parts-newer parts-needed
+  views light real-things-page catalogue catalogue-search part-sheet parts-refused parts-newer parts-needed wood-needed
   views light known-answers
   views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-pictures threads-forwarded threads-previous
   views light threads-writing threads-model

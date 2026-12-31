@@ -16,6 +16,8 @@ pub enum Design {
     SheetMetal,
     /// Cut from a block or a bar by a machine that follows the file.
     Machining,
+    /// Sawn from timber and sheets that a shop sells, and put together with standard fittings.
+    Woodworking,
 }
 
 /// Whether the kernel for a new model still depends on what is asked for.
@@ -28,7 +30,7 @@ pub fn design_leaves_kernel_open(design: Design) -> bool {
 ///
 /// Rounded edges, even walls and lofts are what a real product looks like, and only exact shapes have
 /// them. A sheet is bent about true cylinders, a cutter is led along true curves, and a workshop takes nothing but a
-/// STEP file of them.
+/// STEP file of them. Timber is cut at angles that exact shapes have as they are.
 #[cfg_attr(not(kani), uniffi::export)]
 pub fn making_for(design: Design, likely: Making) -> Making {
     if design_leaves_kernel_open(design) { likely } else { Making::Exact }
@@ -174,6 +176,8 @@ pub fn material_needed(design: Design, volume: u32, area: u32, sides: Sides, fil
         Design::Resin => (solid, solid + solid * RESIN_SUPPORTS / 100),
         Design::SheetMetal => (solid, block(0)),
         Design::Machining => (solid, block(2 * ALLOWANCE)),
+        // The piece before its ends are cut at an angle. What is left of a board counts in the list of timber and not here.
+        Design::Woodworking => (solid, block(0)),
     };
     // A box that is too small for its part was measured wrong, and nobody gets a part out of less than it holds.
     MaterialNeeded { in_part, bought: bought.max(in_part) }

@@ -1,0 +1,173 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["MaterialBindingAPI"]
+    variants = {
+        string size = "47_x_90"
+    }
+    prepend variantSets = ["size"]
+)
+{
+    custom string tau:part:name = "Joist hanger"
+    custom string tau:part:summary = "Carries the end of a joist or a rail on the face of a beam. The beam's face is the plane Y = 0 and the joist goes along Y, with its underside on Z = 0 and its middle on X = 0."
+    custom token tau:part:category = "structure/brackets"
+    custom string[] tau:part:words = ["joist hanger", "timber hanger", "beam hanger", "rafter hanger", "timber connector", "face mount hanger"]
+    custom string tau:part:designation = "Joist hanger {size}, galvanised steel"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["roundings of the bends", "nail tags"]
+    custom string[] tau:part:dimensions = ["Makers' tables: the width inside, the height, the bearing of the last five, and the sheet", "Generic: the flanges, the bearing of the first three, the slope of the sides and the places of the holes"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+    rel material:binding = </Part/Steel>
+
+    custom string tau:part:params:size (
+        doc = "Width of the joist by height"
+    )
+    custom double tau:part:params:width (
+        doc = "Width inside"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:height (
+        doc = "Height above the seat"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:bearing (
+        doc = "Depth of the seat"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:sheet (
+        doc = "Thickness of the sheet"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom int tau:part:params:holes (
+        doc = "Holes in each side and each flange"
+        customData = {
+            dictionary tau = {
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:flange (
+        doc = "Width of a flange"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+
+    variantSet "size" = {
+        "47_x_90" {
+            custom string tau:part:params:size = "47 x 90"
+            custom double tau:part:params:width = 47
+            custom double tau:part:params:height = 90
+            custom double tau:part:params:bearing = 50
+            custom double tau:part:params:sheet = 0.91
+            custom int tau:part:params:holes = 3
+            custom double tau:part:params:flange = 32
+        }
+        "47_x_120" {
+            custom string tau:part:params:size = "47 x 120"
+            custom double tau:part:params:width = 47
+            custom double tau:part:params:height = 120
+            custom double tau:part:params:bearing = 50
+            custom double tau:part:params:sheet = 0.91
+            custom int tau:part:params:holes = 5
+            custom double tau:part:params:flange = 32
+        }
+        "47_x_190" {
+            custom string tau:part:params:size = "47 x 190"
+            custom double tau:part:params:width = 47
+            custom double tau:part:params:height = 190
+            custom double tau:part:params:bearing = 50
+            custom double tau:part:params:sheet = 0.91
+            custom int tau:part:params:holes = 9
+            custom double tau:part:params:flange = 32
+        }
+        "44_x_68" {
+            custom string tau:part:params:size = "44 x 68"
+            custom double tau:part:params:width = 44
+            custom double tau:part:params:height = 68
+            custom double tau:part:params:bearing = 50
+            custom double tau:part:params:sheet = 0.9
+            custom int tau:part:params:holes = 3
+            custom double tau:part:params:flange = 32
+        }
+        "47_x_67" {
+            custom string tau:part:params:size = "47 x 67"
+            custom double tau:part:params:width = 47
+            custom double tau:part:params:height = 67
+            custom double tau:part:params:bearing = 50
+            custom double tau:part:params:sheet = 0.9
+            custom int tau:part:params:holes = 3
+            custom double tau:part:params:flange = 32
+        }
+        "39_7_x_79_4" {
+            custom string tau:part:params:size = "39.7 x 79.4"
+            custom double tau:part:params:width = 39.7
+            custom double tau:part:params:height = 79.4
+            custom double tau:part:params:bearing = 44.5
+            custom double tau:part:params:sheet = 1.2
+            custom int tau:part:params:holes = 2
+            custom double tau:part:params:flange = 32
+        }
+        "39_7_x_120_7" {
+            custom string tau:part:params:size = "39.7 x 120.7"
+            custom double tau:part:params:width = 39.7
+            custom double tau:part:params:height = 120.7
+            custom double tau:part:params:bearing = 44.5
+            custom double tau:part:params:sheet = 1.2
+            custom int tau:part:params:holes = 2
+            custom double tau:part:params:flange = 32
+        }
+        "39_7_x_168_3" {
+            custom string tau:part:params:size = "39.7 x 168.3"
+            custom double tau:part:params:width = 39.7
+            custom double tau:part:params:height = 168.3
+            custom double tau:part:params:bearing = 44.5
+            custom double tau:part:params:sheet = 1.2
+            custom int tau:part:params:holes = 3
+            custom double tau:part:params:flange = 32
+        }
+    }
+
+    def Material "Steel"
+    {
+        custom string tau:material:id = "steel-s235"
+    }
+
+    def Xform "Beam"
+    {
+        custom token tau:mate:kind = "face"
+    }
+}

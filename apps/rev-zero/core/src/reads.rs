@@ -89,6 +89,7 @@ pub(crate) fn surface(path: &str) -> Option<&'static [u8]> {
         "surfaces/terrazzo.jpg" => Some(include_bytes!("../surfaces/terrazzo.jpg")),
         "workshop/sheet-metal.ts" => Some(include_bytes!("../workshop/sheet-metal.ts")),
         "workshop/hardware.ts" => Some(include_bytes!("../workshop/hardware.ts")),
+        "workshop/timber.ts" => Some(crate::wood::script()),
         "workshop/materials.ts" => Some(crate::materials::workshop::script()),
         _ => None,
     }
@@ -108,7 +109,10 @@ pub fn library_files() -> Vec<String> {
     LIBRARY.map(str::to_owned).to_vec()
 }
 
-const LIBRARY: [&str; 4] = ["surfaces/materials.usda", "workshop/sheet-metal.ts", "workshop/hardware.ts", "workshop/materials.ts"];
+const LIBRARY: [&str; 5] = [
+    "surfaces/materials.usda", "workshop/sheet-metal.ts", "workshop/hardware.ts", "workshop/materials.ts",
+    "workshop/timber.ts",
+];
 
 /// The files of the open project. Each is digested once, when it is set.
 #[derive(Clone, Default)]

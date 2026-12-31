@@ -825,6 +825,7 @@ enum Demo {
             case "things", "things-open", "things-turning": try await showThings(view, in: app)
             case "real-things", "real-things-page": try await bringThings(in: app)
             case "catalogue", "catalogue-search", "part-sheet", "parts-refused", "parts-newer", "parts-updated", "parts-update-undone", "parts-needed": try await showParts(view, in: app)
+            case "wood", "wood-needed": try await showWood(view, in: app)
             case "history", "history-look", "history-ideas", "history-picture": try await showHistory(view, in: app)
             case "compare", "compare-two", "compare-kept": try await showComparison(view, in: app)
             case "selection":

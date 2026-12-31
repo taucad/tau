@@ -97,6 +97,9 @@ pub(super) struct Whole<'a> {
     pub stand: Matrix,
     /// Stands for its shape alone.
     pub shape: Vec<u8>,
+    /// Which of its pieces the model leaves to be sawn: the netting of a frame says itself that it is bought. All of them when
+    /// it leaves none.
+    pub sawn: Vec<bool>,
     around: Around,
 }
 
@@ -104,7 +107,10 @@ impl Whole<'_> {
     /// How it is made, and `None` when nobody can say or its pieces are made in several ways.
     fn way(&self, pieces: &[TestPiece], ways: &Ways) -> Option<PartWay> {
         let own = self.pieces.iter().map(|(index, _)| &pieces[*index]);
-        way_together(own.map(|piece| ways.of(self.name, piece.made, piece.material.as_deref()))).ok().flatten()
+        let of = |piece: &TestPiece| ways.of(self.name, piece.made, piece.material.as_deref());
+        // A frame with its netting on it is still made of timber.
+        let is_timber = || self.pieces.iter().zip(&self.sawn).filter(|(_, sawn)| **sawn).all(|((index, _), _)| of(&pieces[*index]) == Some(PartWay::Woodworking));
+        way_together(own.map(of)).ok().flatten().or_else(|| is_timber().then_some(PartWay::Woodworking))
     }
 }
 
@@ -144,7 +150,11 @@ fn whole<'a>(name: Option<&'a str>, own: &[usize], pieces: &[TestPiece]) -> Whol
         inside.push((*index, place));
     }
     let around = around.unwrap_or_default();
-    Whole { name, pieces: inside, stand, shape: namer.done().to_vec(), around }
+    let mut sawn: Vec<bool> = own.iter().map(|index| matches!(pieces[*index].made, None | Some(PartWay::Woodworking))).collect();
+    if !sawn.contains(&true) {
+        sawn.fill(true);
+    }
+    Whole { name, pieces: inside, stand, shape: namer.done().to_vec(), sawn, around }
 }
 
 fn matrix(columns: &[f32]) -> Matrix {
@@ -221,6 +231,7 @@ pub(super) fn pairs<'a, 'b>(wholes: &'a [Whole<'b>], near: &[Vec<usize>], at: us
 pub(super) fn rule_name(rule: &str, part: &Whole<'_>, pairs: &[Pair<'_, '_>]) -> Option<Vec<u8>> {
     let namer = match rule {
         CLOSED | ONE_PIECE | PRINTS | RESIN | CUT => Namer::new(rule).bytes(&part.shape),
+        WOOD => part.sawn.iter().fold(Namer::new(WOOD).bytes(&part.shape), |namer, sawn| namer.count(usize::from(*sawn))),
         CLEAR => pairs.iter().fold(Namer::new(CLEAR).count(pairs.len()), |namer, pair| namer.bytes(&pair.name).text(pair.called)),
         _ => return None,
     };
@@ -271,6 +282,7 @@ pub(super) const PRINTS: &str = "prints";
 pub(super) const RESIN: &str = "resin";
 pub(super) const CUT: &str = "cut";
 const FLAT: &str = "flat";
+pub(super) const WOOD: &str = "wood";
 const LONGEST_ID: usize = 200;
 
 /// `closed/Machine/Bolt`.
@@ -328,6 +340,7 @@ pub fn needed_tests(pieces: &[TestPiece], is_assembly: bool, ways: &Ways, studie
             Some(PartWay::Resin) => rule(RESIN, leader, "It can be printed in resin", named(RESIN)),
             Some(PartWay::Machining) => rule(CUT, leader, "It can be cut from a block", named(CUT)),
             Some(PartWay::SheetMetal) => rule(FLAT, leader, "It can be cut from one flat sheet", None),
+            Some(PartWay::Woodworking) => rule(WOOD, leader, "It can be cut from timber that is sold", named(WOOD)),
         }
         if !pairs.is_empty() {
             // Copies stand in one group, so each says which one it is.

@@ -1558,6 +1558,10 @@ final class AppModel {
         if !designSuits(design: design.rule, made: (open ?? kernel) == .openscad ? .solids : .either) {
             lines.append("OpenSCAD has no bends that can be laid flat and no STEP file for a workshop. Keep to one even thickness, and tell the person once that Replicad is what a part to be bent has to be made with.")
         }
+        if design == .woodworking {
+            let here = timberHere(region: Locale.current.region?.identifier ?? "")
+            lines.append("The timber sold here is timber('\(here.market)')\(here.isKnown ? "" : ". The sizes sold where the person lives are not known, so say once that theirs may differ").")
+        }
         if let picked = pickedBrief(in: session.document) { lines.append(picked) }
         return lines.joined(separator: " ")
     }

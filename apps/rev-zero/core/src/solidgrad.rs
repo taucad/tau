@@ -216,6 +216,7 @@ impl Kernel for SolidGrad {
                 hasher.write_u64(fineness.stray.to_bits());
                 Part {
                     name: name.clone(),
+                    within: None,
                     transform: placed_at(&solid),
                     recipe: Arc::new(Waiting { key: hasher.key(), solid, fineness }),
                     color: part.stuff.color,

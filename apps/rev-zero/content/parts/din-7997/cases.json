@@ -1,0 +1,386 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project. The lengths are those with a weight in the table, which are the usual ones.",
+  "sources": [
+    {
+      "name": "fasten.it, DIN 7997",
+      "kind": "public table",
+      "address": "https://fasten.it/norms/norm/din_7997",
+      "read": "2026-12-31",
+      "note": "dk, k, the recess and the lengths of each size"
+    },
+    {
+      "name": "DIN 7997 (the standard followed; not bought, not copied)",
+      "kind": "standard"
+    }
+  ],
+  "limits": {
+    "class": "made",
+    "first_build_ms": 1000,
+    "build_again_ms": 100,
+    "mesh_ms": 400,
+    "triangles": 24000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "size": "3",
+        "length": 10.0,
+        "material": "steel"
+      },
+      "designation": "DIN 7997 - 3 x 10 - steel",
+      "size": [5.6, 5.6, 10],
+      "solids": 1,
+      "volume": {
+        "from": 67.5114,
+        "to": 69.578,
+        "why": "Head 5.6 wide and 1.65 deep with a cone of 90 degrees = 28.07, shank of 3.0 up to its tip = 37.82, tip as long as it is wide = 7.07, less a cross of 3 by 0.660 and 1.155 deep = 4.07. Together 68.89 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "dk 5.6; the length is measured over all, because the head is let in"
+    },
+    {
+      "set": {
+        "size": "3",
+        "length": 40.0,
+        "material": "A2"
+      },
+      "designation": "DIN 7997 - 3 x 40 - A2",
+      "size": [5.6, 5.6, 40],
+      "solids": 1,
+      "volume": {
+        "from": 275.3277,
+        "to": 283.7561,
+        "why": "Head 5.6 wide and 1.65 deep with a cone of 90 degrees = 28.07, shank of 3.0 up to its tip = 249.87, tip as long as it is wide = 7.07, less a cross of 3 by 0.660 and 1.155 deep = 4.07. Together 280.95 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "dk 5.6; the length is measured over all, because the head is let in"
+    },
+    {
+      "set": {
+        "size": "3",
+        "length": 20.0,
+        "material": "steel"
+      },
+      "designation": "DIN 7997 - 3 x 20 - steel",
+      "size": [5.6, 5.6, 20],
+      "solids": 1,
+      "volume": {
+        "from": 136.7835,
+        "to": 140.9707,
+        "why": "Head 5.6 wide and 1.65 deep with a cone of 90 degrees = 28.07, shank of 3.0 up to its tip = 108.50, tip as long as it is wide = 7.07, less a cross of 3 by 0.660 and 1.155 deep = 4.07. Together 139.57 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "dk 5.6; the length is measured over all, because the head is let in"
+    },
+    {
+      "set": {
+        "size": "3.5",
+        "length": 10.0,
+        "material": "steel"
+      },
+      "designation": "DIN 7997 - 3.5 x 10 - steel",
+      "size": [6.5, 6.5, 10],
+      "solids": 1,
+      "volume": {
+        "from": 89.5064,
+        "to": 92.2464,
+        "why": "Head 6.5 wide and 1.93 deep with a cone of 90 degrees = 44.60, shank of 3.5 up to its tip = 43.97, tip as long as it is wide = 11.22, less a cross of 4 by 0.880 and 1.351 deep = 8.46. Together 91.33 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "dk 6.5; the length is measured over all, because the head is let in"
+    },
+    {
+      "set": {
+        "size": "3.5",
+        "length": 45.0,
+        "material": "A2"
+      },
+      "designation": "DIN 7997 - 3.5 x 45 - A2",
+      "size": [6.5, 6.5, 45],
+      "solids": 1,
+      "volume": {
+        "from": 419.5111,
+        "to": 432.3533,
+        "why": "Head 6.5 wide and 1.93 deep with a cone of 90 degrees = 44.60, shank of 3.5 up to its tip = 380.71, tip as long as it is wide = 11.22, less a cross of 4 by 0.880 and 1.351 deep = 8.46. Together 428.07 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "dk 6.5; the length is measured over all, because the head is let in"
+    },
+    {
+      "set": {
+        "size": "3.5",
+        "length": 30.0,
+        "material": "steel"
+      },
+      "designation": "DIN 7997 - 3.5 x 30 - steel",
+      "size": [6.5, 6.5, 30],
+      "solids": 1,
+      "volume": {
+        "from": 278.0805,
+        "to": 286.5932,
+        "why": "Head 6.5 wide and 1.93 deep with a cone of 90 degrees = 44.60, shank of 3.5 up to its tip = 236.39, tip as long as it is wide = 11.22, less a cross of 4 by 0.880 and 1.351 deep = 8.46. Together 283.76 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "dk 6.5; the length is measured over all, because the head is let in"
+    },
+    {
+      "set": {
+        "size": "4",
+        "length": 12.0,
+        "material": "steel"
+      },
+      "designation": "DIN 7997 - 4 x 12 - steel",
+      "size": [7.5, 7.5, 12],
+      "solids": 1,
+      "volume": {
+        "from": 142.8136,
+        "to": 147.1855,
+        "why": "Head 7.5 wide and 2.2 deep with a cone of 90 degrees = 66.73, shank of 4.0 up to its tip = 72.88, tip as long as it is wide = 16.76, less a cross of 4.2 by 0.924 and 1.540 deep = 10.64. Together 145.73 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "dk 7.5; the length is measured over all, because the head is let in"
+    },
+    {
+      "set": {
+        "size": "4",
+        "length": 60.0,
+        "material": "A2"
+      },
+      "designation": "DIN 7997 - 4 x 60 - A2",
+      "size": [7.5, 7.5, 60],
+      "solids": 1,
+      "volume": {
+        "from": 733.9357,
+        "to": 756.4031,
+        "why": "Head 7.5 wide and 2.2 deep with a cone of 90 degrees = 66.73, shank of 4.0 up to its tip = 676.07, tip as long as it is wide = 16.76, less a cross of 4.2 by 0.924 and 1.540 deep = 10.64. Together 748.91 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "dk 7.5; the length is measured over all, because the head is let in"
+    },
+    {
+      "set": {
+        "size": "4",
+        "length": 40.0,
+        "material": "steel"
+      },
+      "designation": "DIN 7997 - 4 x 40 - steel",
+      "size": [7.5, 7.5, 40],
+      "solids": 1,
+      "volume": {
+        "from": 487.6348,
+        "to": 502.5624,
+        "why": "Head 7.5 wide and 2.2 deep with a cone of 90 degrees = 66.73, shank of 4.0 up to its tip = 424.74, tip as long as it is wide = 16.76, less a cross of 4.2 by 0.924 and 1.540 deep = 10.64. Together 497.59 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "dk 7.5; the length is measured over all, because the head is let in"
+    },
+    {
+      "set": {
+        "size": "4.5",
+        "length": 16.0,
+        "material": "steel"
+      },
+      "designation": "DIN 7997 - 4.5 x 16 - steel",
+      "size": [8.3, 8.3, 16],
+      "solids": 1,
+      "volume": {
+        "from": 239.2923,
+        "to": 246.6176,
+        "why": "Head 8.3 wide and 2.35 deep with a cone of 90 degrees = 87.27, shank of 4.5 up to its tip = 145.52, tip as long as it is wide = 23.86, less a cross of 4.4 by 0.968 and 1.645 deep = 12.47. Together 244.18 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "dk 8.3; the length is measured over all, because the head is let in"
+    },
+    {
+      "set": {
+        "size": "4.5",
+        "length": 60.0,
+        "material": "A2"
+      },
+      "designation": "DIN 7997 - 4.5 x 60 - A2",
+      "size": [8.3, 8.3, 60],
+      "solids": 1,
+      "volume": {
+        "from": 925.0863,
+        "to": 953.4052,
+        "why": "Head 8.3 wide and 2.35 deep with a cone of 90 degrees = 87.27, shank of 4.5 up to its tip = 845.31, tip as long as it is wide = 23.86, less a cross of 4.4 by 0.968 and 1.645 deep = 12.47. Together 943.97 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "dk 8.3; the length is measured over all, because the head is let in"
+    },
+    {
+      "set": {
+        "size": "4.5",
+        "length": 45.0,
+        "material": "steel"
+      },
+      "designation": "DIN 7997 - 4.5 x 45 - steel",
+      "size": [8.3, 8.3, 45],
+      "solids": 1,
+      "volume": {
+        "from": 691.2929,
+        "to": 712.4549,
+        "why": "Head 8.3 wide and 2.35 deep with a cone of 90 degrees = 87.27, shank of 4.5 up to its tip = 606.75, tip as long as it is wide = 23.86, less a cross of 4.4 by 0.968 and 1.645 deep = 12.47. Together 705.40 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "dk 8.3; the length is measured over all, because the head is let in"
+    },
+    {
+      "set": {
+        "size": "5",
+        "length": 16.0,
+        "material": "steel"
+      },
+      "designation": "DIN 7997 - 5 x 16 - steel",
+      "size": [9.2, 9.2, 16],
+      "solids": 1,
+      "volume": {
+        "from": 288.7546,
+        "to": 297.594,
+        "why": "Head 9.2 wide and 2.5 deep with a cone of 90 degrees = 112.16, shank of 5.0 up to its tip = 166.90, tip as long as it is wide = 32.72, less a cross of 5 by 1.100 and 1.750 deep = 17.13. Together 294.65 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "dk 9.2; the length is measured over all, because the head is let in"
+    },
+    {
+      "set": {
+        "size": "5",
+        "length": 80.0,
+        "material": "A2"
+      },
+      "designation": "DIN 7997 - 5 x 80 - A2",
+      "size": [9.2, 9.2, 80],
+      "solids": 1,
+      "volume": {
+        "from": 1520.2589,
+        "to": 1566.7974,
+        "why": "Head 9.2 wide and 2.5 deep with a cone of 90 degrees = 112.16, shank of 5.0 up to its tip = 1423.53, tip as long as it is wide = 32.72, less a cross of 5 by 1.100 and 1.750 deep = 17.13. Together 1551.28 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "dk 9.2; the length is measured over all, because the head is let in"
+    },
+    {
+      "set": {
+        "size": "5",
+        "length": 60.0,
+        "material": "steel"
+      },
+      "designation": "DIN 7997 - 5 x 60 - steel",
+      "size": [9.2, 9.2, 60],
+      "solids": 1,
+      "volume": {
+        "from": 1135.4138,
+        "to": 1170.1714,
+        "why": "Head 9.2 wide and 2.5 deep with a cone of 90 degrees = 112.16, shank of 5.0 up to its tip = 1030.84, tip as long as it is wide = 32.72, less a cross of 5 by 1.100 and 1.750 deep = 17.13. Together 1158.59 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "dk 9.2; the length is measured over all, because the head is let in"
+    },
+    {
+      "set": {
+        "size": "6",
+        "length": 20.0,
+        "material": "steel"
+      },
+      "designation": "DIN 7997 - 6 x 20 - steel",
+      "size": [11, 11, 20],
+      "solids": 1,
+      "volume": {
+        "from": 517.8287,
+        "to": 533.6806,
+        "why": "Head 11 wide and 3 deep with a cone of 90 degrees = 193.47, shank of 6.0 up to its tip = 311.02, tip as long as it is wide = 56.55, less a cross of 6.3 by 1.386 and 2.100 deep = 32.64. Together 528.40 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "dk 11; the length is measured over all, because the head is let in"
+    },
+    {
+      "set": {
+        "size": "6",
+        "length": 80.0,
+        "material": "A2"
+      },
+      "designation": "DIN 7997 - 6 x 80 - A2",
+      "size": [11, 11, 80],
+      "solids": 1,
+      "volume": {
+        "from": 2180.3595,
+        "to": 2247.1052,
+        "why": "Head 11 wide and 3 deep with a cone of 90 degrees = 193.47, shank of 6.0 up to its tip = 2007.48, tip as long as it is wide = 56.55, less a cross of 6.3 by 1.386 and 2.100 deep = 32.64. Together 2224.86 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "dk 11; the length is measured over all, because the head is let in"
+    },
+    {
+      "set": {
+        "size": "6",
+        "length": 70.0,
+        "material": "steel"
+      },
+      "designation": "DIN 7997 - 6 x 70 - steel",
+      "size": [11, 11, 70],
+      "solids": 1,
+      "volume": {
+        "from": 1903.271,
+        "to": 1961.5344,
+        "why": "Head 11 wide and 3 deep with a cone of 90 degrees = 193.47, shank of 6.0 up to its tip = 1724.73, tip as long as it is wide = 56.55, less a cross of 6.3 by 1.386 and 2.100 deep = 32.64. Together 1942.11 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "dk 11; the length is measured over all, because the head is let in"
+    },
+    {
+      "set": {
+        "size": "3",
+        "length": 80
+      },
+      "refused": ["above length"],
+      "from": "The table: a 3 mm screw goes up to 40"
+    },
+    {
+      "set": {
+        "size": "4",
+        "length": 42
+      },
+      "refused": ["notAmong length"],
+      "from": "The table has no such length"
+    }
+  ]
+}

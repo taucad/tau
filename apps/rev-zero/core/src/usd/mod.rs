@@ -252,6 +252,7 @@ impl Usd {
         plan.show(&look);
         plan.parts.extend(child.parts.iter().map(|part| Part {
             name: Some(Arc::clone(&name)),
+            within: part.within.clone().or_else(|| part.name.clone()),
             transform: at.then_inside(&part.transform),
             color: look.color.or(part.color),
             // What the assembly says about it wins, and what it leaves open is the part's own.
@@ -406,6 +407,7 @@ impl Kernel for Usd {
                             plan.show(&look);
                             plan.parts.push(Part {
                                 name: Some(prim.path().to_string().into()),
+                                within: None,
                                 recipe: Arc::new(cord),
                                 transform: Matrix::IDENTITY,
                                 color: look.color,
@@ -459,6 +461,7 @@ impl Kernel for Usd {
                         });
                         plan.parts.push(Part {
                             name: Some(prim.path().to_string().into()),
+                            within: None,
                             recipe: Arc::new(recipe),
                             transform: placed,
                             color: look.color,

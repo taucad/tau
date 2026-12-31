@@ -1,0 +1,119 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["MaterialBindingAPI"]
+    variants = {
+        string size = "50_x_50"
+    }
+    prepend variantSets = ["size"]
+)
+{
+    custom string tau:part:name = "Angle bracket for timber"
+    custom string tau:part:summary = "Galvanised angle that holds two timbers at a right angle. Its two outer faces lie on Z = 0 and on X = 0, and it is centred on Y."
+    custom token tau:part:category = "structure/brackets"
+    custom string[] tau:part:words = ["angle bracket", "timber bracket", "L bracket", "angle plate", "framing bracket", "corner brace", "framing angle"]
+    custom string tau:part:designation = "Angle bracket {size} x 62, galvanised steel"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["ribs on the bend"]
+    custom string[] tau:part:dimensions = ["Maker's table: the legs, the width and the thickness", "Generic: the number and the places of the holes, and the radius of the bend"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+    rel material:binding = </Part/Steel>
+
+    custom string tau:part:params:size (
+        doc = "Height by length"
+    )
+    custom double tau:part:params:high (
+        doc = "Height"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:long (
+        doc = "Length"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:width (
+        doc = "Width"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:sheet (
+        doc = "Thickness"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+
+    variantSet "size" = {
+        "50_x_50" {
+            custom string tau:part:params:size = "50 x 50"
+            custom double tau:part:params:high = 50
+            custom double tau:part:params:long = 50
+            custom double tau:part:params:width = 62
+            custom double tau:part:params:sheet = 2.4
+        }
+        "60_x_40" {
+            custom string tau:part:params:size = "60 x 40"
+            custom double tau:part:params:high = 60
+            custom double tau:part:params:long = 40
+            custom double tau:part:params:width = 62
+            custom double tau:part:params:sheet = 2.4
+        }
+        "90_x_90" {
+            custom string tau:part:params:size = "90 x 90"
+            custom double tau:part:params:high = 90
+            custom double tau:part:params:long = 90
+            custom double tau:part:params:width = 62
+            custom double tau:part:params:sheet = 2.4
+        }
+        "150_x_90" {
+            custom string tau:part:params:size = "150 x 90"
+            custom double tau:part:params:high = 150
+            custom double tau:part:params:long = 90
+            custom double tau:part:params:width = 62
+            custom double tau:part:params:sheet = 2.4
+        }
+        "150_x_150" {
+            custom string tau:part:params:size = "150 x 150"
+            custom double tau:part:params:high = 150
+            custom double tau:part:params:long = 150
+            custom double tau:part:params:width = 62
+            custom double tau:part:params:sheet = 2.4
+        }
+    }
+
+    def Material "Steel"
+    {
+        custom string tau:material:id = "steel-s235"
+    }
+
+    def Xform "Foot"
+    {
+        custom token tau:mate:kind = "face"
+    }
+}

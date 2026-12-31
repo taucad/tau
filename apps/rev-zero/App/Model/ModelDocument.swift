@@ -912,6 +912,12 @@ final class ModelDocument: Identifiable, ModelInWords {
         return await stage.needed(build.parts, for: ways)
     }
 
+    /// What the model's pieces of wood are cut from, and what to buy for them.
+    func timber(for ways: Ways) async -> TimberList? {
+        await settled()
+        return isEmpty || failure != nil ? nil : (try? await engine.timber(source: source, overrides: overrideList, ways: ways)) ?? nil
+    }
+
     /// The view moves back until everything in the scene can be seen, because something new stands at its edge.
     func showAll() async {
         await settled()

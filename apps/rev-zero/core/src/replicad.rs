@@ -342,6 +342,7 @@ impl Kernel for Replicad {
                 hasher.write_u64(fineness.stray.to_bits());
                 Part {
                     name: name.clone(),
+                    within: None,
                     transform: placed_at(&piece),
                     recipe: Arc::new(Solid {
                         key: hasher.key(),

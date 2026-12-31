@@ -92,7 +92,9 @@ fn main() -> Result<(), Error> {
     let only = arguments.next();
     let kept = std::env::temp_dir().join(format!("rev0-tested-{}", std::process::id()));
     let entries = [("gearbox", "gearbox.usda"), ("phone-stand", "phone-stand.usda"), ("quadcopter", "main.scad"), ("heat-exchanger", "heat-exchanger.usda")];
-    for (name, entry) in entries.into_iter().filter(|(name, _)| only.as_deref().is_none_or(|only| only == *name)) {
+    // Exact shapes are only there with their kernel, which CI builds elsewhere.
+    let exact = [("chicken-coop", "chicken-coop.usda")].into_iter().filter(|_| cfg!(feature = "replicad"));
+    for (name, entry) in entries.into_iter().chain(exact).filter(|(name, _)| only.as_deref().is_none_or(|only| only == *name)) {
         let folder = Path::new(&root).join(name);
         let mut files = BTreeMap::new();
         read(&folder, &folder, &mut files)?;
@@ -135,7 +137,7 @@ fn main() -> Result<(), Error> {
         assert!(titles.windows(2).all(|two| two[0] != two[1]), "two copies cannot be told apart");
 
         // With another way picked for every part, whatever it is of, only the question about that way is new.
-        for (way, rule) in [(PartWay::Printing, "prints/"), (PartWay::Resin, "resin/"), (PartWay::Machining, "cut/")] {
+        for (way, rule) in [(PartWay::Printing, "prints/"), (PartWay::Resin, "resin/"), (PartWay::Machining, "cut/"), (PartWay::Woodworking, "wood/")] {
             bench.ways.picked = drawn.iter().map(|one| (one.piece.part.clone().unwrap_or_default(), way)).collect();
             let started = Instant::now();
             let run = bench.work(&drawn)?;
@@ -153,11 +155,11 @@ fn main() -> Result<(), Error> {
         // was found for the design is there when the pick goes.
         let made = |list: &Checklist, part: &str| -> Vec<String> {
             let own = list.parts.iter().filter(|one| one.part.as_deref() == Some(part)).flat_map(|one| &one.tests);
-            own.map(|one| one.test.id.split('/').next().unwrap_or_default().to_owned()).filter(|rule| ["prints", "resin", "cut", "flat"].contains(&&**rule)).collect()
+            own.map(|one| one.test.id.split('/').next().unwrap_or_default().to_owned()).filter(|rule| ["prints", "resin", "cut", "flat", "wood"].contains(&&**rule)).collect()
         };
         let one = bench.list(&drawn).parts.iter().filter_map(|part| part.part.clone()).find(|part| made(&bench.list(&drawn), part) == ["prints"]);
         if let Some(one) = one {
-            for (way, asked) in [(PartWay::Machining, vec!["cut"]), (PartWay::SheetMetal, vec!["flat"]), (PartWay::Bought, vec![])] {
+            for (way, asked) in [(PartWay::Machining, vec!["cut"]), (PartWay::SheetMetal, vec!["flat"]), (PartWay::Woodworking, vec!["wood"]), (PartWay::Bought, vec![])] {
                 bench.ways.picked = HashMap::from([(one.clone(), way)]);
                 let list = bench.list(&drawn);
                 assert_eq!(made(&list, &one), asked, "{one} by {way:?}");

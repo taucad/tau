@@ -32,7 +32,7 @@ pub fn around<N: Number>(corner: Corner<N>) -> [Knot<N>; 2] {
     let Corner { time, at, before, half, bends } = corner;
     let after = corner.after();
     [
-        Knot { at: time - half, value: at - before * half, more: [before, bends, N::ZERO, N::ZERO] },
-        Knot { at: time + half, value: at + after * half, more: [after, N::ZERO, N::ZERO, N::ZERO] },
+        Knot { at: time - half, value: at - before * half, more: [before, bends, N::ZERO, N::ZERO, N::ZERO] },
+        Knot { at: time + half, value: at + after * half, more: [after, N::ZERO, N::ZERO, N::ZERO, N::ZERO] },
     ]
 }

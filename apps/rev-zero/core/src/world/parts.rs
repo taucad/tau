@@ -433,14 +433,40 @@ impl Builder<'_> {
             return;
         };
         let live = Signal::Live(self.live(Live::Given));
-        self.names.parts.insert(self.next(), pull.name.clone());
         let held = |range: Option<[f64; 2]>, signal: Signal| match range {
             Some(range) => Signal::Curve(Curve::between(range), Box::new(signal)),
             None => signal,
         };
-        let asked = held(pull.most, held(pull.range, live));
-        self.one(&on, Shape::Gives(vec![Signal::Times(Box::new(both(number(pull.gain), asked)))]));
+        let asked = held(pull.range, live);
+        let Some(muscle) = &pull.muscle else {
+            self.names.parts.insert(self.next(), pull.name.clone());
+            return self.one(&on, Shape::Gives(vec![product(number(pull.gain), held(pull.most, asked))]));
+        };
+        for part in 0..4 {
+            self.names.parts.insert(self.next() + part, pull.name.clone());
+        }
+        // `Pull.parts` of the proofs: what it makes, what it holds back with, and how awake it is, which follows what is asked.
+        let on = if pull.gain > 0.0 { on.times(-1.0) } else { on };
+        let awake: Measure = Prim::Own(self.own(Dim::NONE)).into();
+        let is = || Signal::Value(awake.clone());
+        let curve = |curve: &Curve, of: Signal| Signal::Curve(curve.clone(), Box::new(of));
+        let plus = |one: Signal, other: Signal| Signal::Plus(Box::new(both(one, other)));
+        let more = plus(asked, product(number(-1.0), is()));
+        let makes = product(product(curve(&muscle.by_length, Signal::Value(on.clone())), curve(&muscle.by_speed, Signal::Rate(on.clone()))), is());
+        let sleeps = || curve(&muscle.sleeps, is());
+        let takes = plus(
+            sleeps(),
+            product(curve(&muscle.blends, more.clone()), plus(curve(&muscle.wakes, is()), product(number(-1.0), sleeps()))),
+        );
+        self.one(&on, Shape::Gives(vec![product(number(-pull.gain.abs()), held(pull.most, makes))]));
+        self.one(&on, Shape::Responds { by: number(1.0), rest: muscle.rest.clone(), resist: Curve::NOTHING, within: None });
+        self.one(&awake, Shape::Responds { by: takes, rest: Curve::NOTHING, resist: Curve::line(1.0, 0.0), within: None });
+        self.one(&awake, Shape::Gives(vec![more]));
     }
+}
+
+fn product(one: Signal, other: Signal) -> Signal {
+    Signal::Times(Box::new(both(one, other)))
 }
 
 /// `stiffness · (target − value) + damping · (speed − rate)`.

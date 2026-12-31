@@ -11,7 +11,8 @@ use std::sync::Arc;
 use super::takes::TAKES;
 use crate::laws::check::check;
 use crate::laws::same::differs;
-use crate::laws::{Live, Measure, Model, Needs, Part, Prim, Region, Shape, Signal, Step, Term, hand};
+use crate::laws::{Curve, Live, Measure, Model, Needs, Part, Prim, Region, Shape, Signal, Step, Term, hand};
+use crate::world::muscle::{Muscle, Numbers};
 use crate::world::parts::{Names, driven, parts};
 use crate::world::pose::{Pose, Vector};
 use crate::world::refusal::{NotTaken, Refusal};
@@ -83,6 +84,7 @@ struct Finder<'a> {
     laws: Vec<(On, Law)>,
     /// By their first part, because the ties of a model keep their order.
     ties: Vec<(u32, Tie)>,
+    pulls: Vec<(u32, Pull)>,
     out: World,
     left: Vec<NotTaken>,
 }
@@ -116,6 +118,7 @@ pub fn words(model: &Model, names: &Names) -> Result<World, Refusal> {
         lengths: Vec::new(),
         laws: Vec::new(),
         ties: Vec::new(),
+        pulls: Vec::new(),
         out: World::default(),
         left: Vec::new(),
     };
@@ -178,6 +181,29 @@ fn held(signal: &Signal) -> (Option<[f64; 2]>, &Signal) {
     }
 }
 
+/// The four parts of each muscle, taken out of the others: what it makes, what it holds back with, how awake it is, and what
+/// wakes it.
+fn muscles<'a>(left: &mut Vec<&'a Part>) -> Vec<[&'a Part; 4]> {
+    let awake = |part: &Part| matches!(single(part).and_then(Measure::as_prim), Some(Prim::Own(_)));
+    let mut found = Vec::new();
+    let mut at = 0;
+    while let Some(four) = left.get(at..).and_then(|rest| rest.first_chunk::<4>()).copied() {
+        let [makes, rest, takes, wakes] = four;
+        let is_one = matches!(makes.shape, Shape::Gives(_))
+            && matches!(rest.shape, Shape::Responds { .. })
+            && matches!(&takes.shape, Shape::Responds { by, .. } if steady(by).is_none())
+            && matches!(wakes.shape, Shape::Gives(_))
+            && [takes, wakes].into_iter().all(awake);
+        if is_one {
+            found.push(four);
+            left.drain(at..at + 4);
+        } else {
+            at += 1;
+        }
+    }
+    found
+}
+
 /// The body of a joint while the one after it is not found yet.
 const NOWHERE: usize = usize::MAX;
 
@@ -192,6 +218,7 @@ impl Finder<'_> {
         }
         let mut left: Vec<&Part> = self.model.parts.iter().filter(|part| !self.is_kept(part)).collect();
         self.matter(&mut left);
+        let muscles = muscles(&mut left);
         let pairs = self.pairs(&mut left);
         pairs.iter().for_each(|pair| self.hang(pair));
         // One that leads to no body.
@@ -202,6 +229,11 @@ impl Finder<'_> {
         for part in left {
             if self.take(part).is_none() {
                 self.leave(part.id);
+            }
+        }
+        for muscle in &muscles {
+            if self.muscle(muscle).is_none() {
+                self.leave(muscle[0].id);
             }
         }
         self.put();
@@ -555,6 +587,42 @@ impl Finder<'_> {
         Some(())
     }
 
+    /// A muscle, if it is one of those that MuJoCo has numbers for.
+    fn muscle(&mut self, [makes, rest, takes, _]: &[&Part; 4]) -> Option<()> {
+        let measure = single(makes)?;
+        let Shape::Gives(given) = &makes.shape else { return None };
+        let [Signal::Times(two)] = &given[..] else { return None };
+        let gain = steady(&two[0])?;
+        // MuJoCo holds what it makes and what it holds back with together within a most, and here only the first is.
+        let Signal::Times(two) = &two[1] else { return None };
+        let Signal::Times(two) = &two[0] else { return None };
+        let [Signal::Curve(by_length, _), Signal::Curve(by_speed, _)] = &**two else { return None };
+        let Shape::Responds { rest, .. } = &rest.shape else { return None };
+        let Shape::Responds { by: Signal::Plus(two), .. } = &takes.shape else { return None };
+        let [Signal::Curve(sleeps, _), Signal::Times(two)] = &**two else { return None };
+        let [Signal::Curve(blends, more), Signal::Plus(two)] = &**two else { return None };
+        let Signal::Curve(wakes, _) = &two[0] else { return None };
+        let Signal::Plus(two) = &**more else { return None };
+        let (range, live) = held(&two[0]);
+        let Signal::Live(live) = live else { return None };
+        if self.model.lives.get(*live as usize) != Some(&Live::Given) {
+            return None;
+        }
+        let (on, gain) = match self.on(measure, makes.id) {
+            Some(on) => (on, gain),
+            None => (self.on(&measure.clone().times(-1.0), makes.id)?, -gain),
+        };
+        let on = match on {
+            On::Joint(joint) => PullOn::Joint(joint),
+            On::Tendon(tendon) => PullOn::Tendon(tendon),
+        };
+        let [by_length, by_speed, rest, wakes, sleeps, blends] = [by_length, by_speed, rest, wakes, sleeps, blends].map(Curve::clone);
+        // Only what gives the same curves again is one of them.
+        let muscle = Numbers::of(&Muscle { by_length, by_speed, rest, wakes, sleeps, blends }, gain.abs())?.muscle(gain.abs())?;
+        self.pulls.push((makes.id, Pull { name: self.name(makes.id), on, gain, range, most: None, muscle: Some(muscle) }));
+        Some(())
+    }
+
     fn given(&mut self, part: &Part, measure: &Measure, signal: &Signal) -> Option<()> {
         // What a drive with a speed pushes with beside its spring.
         if let Some(push) = steady(signal) {
@@ -595,7 +663,7 @@ impl Finder<'_> {
             On::Joint(joint) => PullOn::Joint(joint),
             On::Tendon(tendon) => PullOn::Tendon(tendon),
         };
-        self.out.pulls.push(Pull { name: self.name(part.id), on, gain, range, most, muscle: None });
+        self.pulls.push((part.id, Pull { name: self.name(part.id), on, gain, range, most, muscle: None }));
         Some(())
     }
 
@@ -603,6 +671,8 @@ impl Finder<'_> {
     fn put(&mut self) {
         self.ties.sort_by_key(|(part, _)| *part);
         self.out.ties = std::mem::take(&mut self.ties).into_iter().map(|(_, tie)| tie).collect();
+        self.pulls.sort_by_key(|(part, _)| *part);
+        self.out.pulls = std::mem::take(&mut self.pulls).into_iter().map(|(_, pull)| pull).collect();
         for (on, law) in std::mem::take(&mut self.laws) {
             let Law { stiffness, damping, rest, most, speed, yields } = law;
             match on {

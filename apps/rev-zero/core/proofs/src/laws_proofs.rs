@@ -138,12 +138,12 @@ fn a_part_is_there_in_its_time() {
 
 /// A stored curve that is said to rise never falls, across its knots as well.
 #[kani::proof]
-#[kani::unwind(6)]
+#[kani::unwind(7)]
 fn a_curve_that_rises_never_falls() {
     let [start, value, slope, x, y] = small::<5>(2);
     let knots: [Knot<i32>; 2] = std::array::from_fn(|_| {
         let [at, value, one, two] = small::<4>(2);
-        Knot { at, value, more: [one, two, 0, 0] }
+        Knot { at, value, more: [one, two, 0, 0, 0] }
     });
     let count = crate::any_below(3);
     let knots = &knots[..count];

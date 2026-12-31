@@ -14,13 +14,14 @@ use crate::protocol::tendons::group;
 
 use super::pose::{Pose, Vector, add, cross, length, less, times};
 use super::drive::Form as DriveForm;
+use super::muscle::Numbers;
 use super::parts::parts;
 use super::refusal::{NotTaken, Refusal};
 pub use takes::TAKES;
 use words::words;
 
 use super::{
-    MILLIMETRE, Body, BodyPoint, Course, Form, Hold, Joint, Kind, Motion, Muscle, Pair, Pull, PullOn, Route, Shape, Guide, GuideKind, Surface, Tendon,
+    MILLIMETRE, Body, BodyPoint, Course, Form, Hold, Joint, Kind, Motion, Pair, Pull, PullOn, Route, Shape, Guide, GuideKind, Surface, Tendon,
     World,
 };
 
@@ -256,12 +257,9 @@ fn write(world: &World, is_alone: bool) -> Result<Mjcf, Refusal> {
 
 impl World {
     /// Takes over what is no physics but got ready for the solver: how long a step is, and the convex pieces of what is
-    /// hollow. Until the curves of a muscle are parts too (PHY-W11 of the charter), its nine numbers are among that.
+    /// hollow.
     fn prepare(&mut self, from: &Self) {
         self.step = from.step;
-        for (pull, same) in self.pulls.iter_mut().zip(&from.pulls) {
-            pull.muscle.clone_from(&same.muscle);
-        }
         let same = from.bodies.iter().flat_map(|body| &body.shapes);
         for (shape, same) in self.bodies.iter_mut().flat_map(|body| &mut body.shapes).zip(same) {
             shape.pieces.clone_from(&same.pieces);
@@ -697,21 +695,24 @@ impl Writer<'_> {
             PullOn::Tendon(tendon) => ("tendon", &self.world.tendons[tendon].name),
             PullOn::Joint(joint) => ("joint", &self.world.joints[joint].name),
         };
-        let mut line = format!("<general name=\"{}\" {kind}=\"{}\" gear=\"{}\"", escaped(&pull.name), escaped(on), pull.gain);
+        // A muscle has its gain in its own numbers.
+        let numbers = pull.muscle.as_ref().and_then(|muscle| Numbers::of(muscle, pull.gain.abs()));
+        let gear = if numbers.is_some() { -pull.gain.signum() } else { pull.gain };
+        let mut line = format!("<general name=\"{}\" {kind}=\"{}\" gear=\"{gear}\"", escaped(&pull.name), escaped(on));
         for (name, range) in [("ctrlrange", pull.range), ("forcerange", pull.most)] {
             if let Some(range) = range {
                 let _ = write!(line, " {name}=\"{}\"", list(&range));
             }
         }
-        if let Some(Muscle { timing, curve, lengths }) = &pull.muscle {
-            let (timing, curve) = (list(timing), list(curve));
+        if let Some(Numbers { timing, zero, best, shortest, longest, fastest, stretched, drawn }) = numbers {
+            // Its lengths are counted from where it has none to one best length.
+            let curve = list(&[0.0, 1.0, pull.gain.abs(), 1.0, shortest, longest, fastest, stretched, drawn]);
             let _ = write!(
                 line,
-                " dyntype=\"muscle\" gaintype=\"muscle\" biastype=\"muscle\" dynprm=\"{timing}\" gainprm=\"{curve}\" biasprm=\"{curve}\""
+                " dyntype=\"muscle\" gaintype=\"muscle\" biastype=\"muscle\" dynprm=\"{}\" gainprm=\"{curve}\" biasprm=\"{curve}\" lengthrange=\"{}\"",
+                list(&timing),
+                list(&[zero, zero + best])
             );
-            if let Some(lengths) = lengths {
-                let _ = write!(line, " lengthrange=\"{}\"", list(lengths));
-            }
         }
         line + "/>"
     }

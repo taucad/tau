@@ -131,3 +131,11 @@ The app does not ask, so a trial costs what it did.
 Each solver has rows that say which laws it has a word for, on what, and where their numbers may come from. `hand` gives it all of a model or nothing, and names what it does not take. The rows of MuJoCo are in `core/src/world/mjcf/takes.rs`, and [a page](../physics-solvers.md) is made from them. The studies and the circuits get theirs when they are written as parts.
 
 A row says that there is a word, not that every use of it fits: MuJoCo has no friction for a joint without its motion, for instance. So the writer still says what it found as parts again and holds that against the model (D652).
+
+## D660: A muscle is its curves
+
+A muscle was nine numbers of MuJoCo that went past the parts. Now it is what `muscle_means` says: a share by length, a share by speed, a pull at rest, and a number for how awake it is, which follows what it is told. The curves come from the file's numbers once, when it is read. The writer finds the numbers of MuJoCo's family again from the curves, and a muscle with other curves is refused by name. In the elbow each muscle pulls as its curves say to within 0.01% of its greatest force.
+
+- A muscle has to say how short and how long what it pulls on gets, and how hard it can pull. MuJoCo would try to find both out, by a rule that nobody who reads the file can see. Without them it is left out, and that is told.
+- A muscle that also has a greatest force of its pull (`mjc:forceRange`) is refused: MuJoCo holds its rest within that as well.
+- A stored curve now goes up to the fifth power, and there is one that divides, because a muscle falls asleep more slowly the less awake it is.

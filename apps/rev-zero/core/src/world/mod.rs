@@ -11,6 +11,7 @@ mod fit;
 mod join;
 mod mass;
 mod mjcf;
+mod muscle;
 pub(crate) mod names;
 mod parts;
 mod pose;
@@ -25,6 +26,7 @@ pub use fit::fit;
 pub use join::join;
 pub use mass::Mass;
 pub use mjcf::{Mjcf, TAKES, mjcf, mjcf_file};
+pub use muscle::Muscle;
 pub use parts::{Names, parts};
 pub use pose::Pose;
 pub(crate) use read::{floor, loose, read};
@@ -324,7 +326,8 @@ pub struct BodyPoint {
 pub struct Pull {
     pub name: String,
     pub on: PullOn,
-    /// Newtons, or newton metres on a joint that turns, to one of the slider. A negative one shortens a tendon.
+    /// Newtons, or newton metres on a joint that turns, to one of the slider, or of a muscle that is all awake. A negative one
+    /// shortens a tendon.
     pub gain: f64,
     /// The ends of the slider.
     pub range: Option<[f64; 2]>,
@@ -337,19 +340,6 @@ pub struct Pull {
 pub enum PullOn {
     Tendon(usize),
     Joint(usize),
-}
-
-/// A muscle pulls harder at its best length and less the faster it shortens. Its slider is how far it is told to work, from 0
-/// to 1.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Muscle {
-    /// Seconds to start and to let go, and how softly it goes from one to the other.
-    pub timing: [f64; 3],
-    /// The nine numbers of MuJoCo's muscle: the shortest and the longest it gets in measures of its best length, its force
-    /// in newtons, a scale for when that is not known, and five that shape its curves.
-    pub curve: [f64; 9],
-    /// The shortest and the longest that what it pulls on gets, in metres. The solver finds out by itself if nobody says so.
-    pub lengths: Option<[f64; 2]>,
 }
 
 /// What holds between bodies beyond the joints that move them.

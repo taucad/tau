@@ -436,6 +436,10 @@ fn say_curve(to: &mut Sentence, curve: &Curve) {
             to.word("levels");
             to.numbers.extend([*size, *over]);
         }
+        Curve::Shares { size, from, slope } => {
+            to.word("shares");
+            to.numbers.extend([*size, *from, *slope]);
+        }
         Curve::Waves { size, turn, from } => {
             to.word("waves");
             to.numbers.extend([*size, *turn, *from]);

@@ -2,12 +2,12 @@
 
 use super::rules::Number;
 
-/// From a place on, a polynomial of how far one is beyond it. `more` are the numbers of the first to the fourth power.
+/// From a place on, a polynomial of how far one is beyond it. `more` are the numbers of the first to the fifth power.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Knot<N = f64> {
     pub at: N,
     pub value: N,
-    pub more: [N; 4],
+    pub more: [N; 5],
 }
 
 /// A curve of one number.
@@ -19,6 +19,8 @@ pub enum Curve {
     Grows { size: f64, over: f64 },
     /// `size · tanh(x / over)`, which levels off on both sides.
     Levels { size: f64, over: f64 },
+    /// `size / (from + slope · x)`.
+    Shares { size: f64, from: f64, slope: f64 },
     /// `size · sin(turn · x + from)`.
     Waves { size: f64, turn: f64, from: f64 },
     /// The first stretch of another, as long as `every`, again and again. Each time it begins `climbs` further up.
@@ -39,7 +41,7 @@ pub fn at<N: Number>(start: N, value: N, slope: N, knots: &[Knot<N>], x: N) -> N
 /// Whether the curve never falls, as far as its numbers show it: the knots are in order, none begins below where the piece
 /// before it ends, and no number but a value is below nought.
 pub fn rises<N: Number>(start: N, value: N, slope: N, knots: &[Knot<N>]) -> bool {
-    let is_up = |knot: &Knot<N>| knot.more.iter().all(|more| N::ZERO <= *more);
+    let is_up = |knot: &Knot<N>| knot.more.into_iter().all(|more| N::ZERO <= more);
     let joins = |i: usize| {
         let knot = &knots[i];
         match i.checked_sub(1).map(|before| &knots[before]) {
@@ -64,23 +66,23 @@ impl Curve {
 
     /// Nothing inside a band and a line on both sides of it.
     pub fn band(slope: f64, [lo, hi]: [f64; 2]) -> Self {
-        let more = [slope, 0.0, 0.0, 0.0];
+        let more = [slope, 0.0, 0.0, 0.0, 0.0];
         Self::Pieces {
             start: lo,
             value: 0.0,
             slope,
-            knots: vec![Knot { at: lo, value: 0.0, more: [0.0; 4] }, Knot { at: hi, value: 0.0, more }],
+            knots: vec![Knot { at: lo, value: 0.0, more: [0.0; 5] }, Knot { at: hi, value: 0.0, more }],
         }
     }
 
     /// The number itself, held between two others.
     pub fn between([lo, hi]: [f64; 2]) -> Self {
-        let more = [1.0, 0.0, 0.0, 0.0];
+        let more = [1.0, 0.0, 0.0, 0.0, 0.0];
         Self::Pieces {
             start: lo,
             value: lo,
             slope: 0.0,
-            knots: vec![Knot { at: lo, value: lo, more }, Knot { at: hi, value: hi, more: [0.0; 4] }],
+            knots: vec![Knot { at: lo, value: lo, more }, Knot { at: hi, value: hi, more: [0.0; 5] }],
         }
     }
 
@@ -89,6 +91,7 @@ impl Curve {
             Self::Pieces { start, value, slope, knots } => at(*start, *value, *slope, knots, x),
             Self::Grows { size, over } => size * (x / over).exp_m1(),
             Self::Levels { size, over } => size * (x / over).tanh(),
+            Self::Shares { size, from, slope } => size / (from + slope * x),
             Self::Waves { size, turn, from } => size * (turn * x + from).sin(),
             Self::Again { every, climbs, of } => {
                 let rounds = (x / every).floor();
@@ -104,7 +107,7 @@ impl Curve {
             Self::Pieces { start, value, slope, knots } => rises(*start, *value, *slope, knots),
             Self::Grows { size, over } | Self::Levels { size, over } => 0.0 <= *size && 0.0 < *over,
             Self::Waves { size, .. } => *size == 0.0,
-            Self::Again { .. } => false,
+            Self::Shares { .. } | Self::Again { .. } => false,
         }
     }
 
@@ -113,14 +116,14 @@ impl Curve {
         Some(match self {
             Self::Pieces { start, slope, knots, .. } => {
                 let of = |knot: &Knot| {
-                    let [one, two, three, four] = knot.more;
-                    Knot { at: knot.at, value: one, more: [2.0 * two, 3.0 * three, 4.0 * four, 0.0] }
+                    let [one, two, three, four, five] = knot.more;
+                    Knot { at: knot.at, value: one, more: [2.0 * two, 3.0 * three, 4.0 * four, 5.0 * five, 0.0] }
                 };
                 Self::Pieces { start: *start, value: *slope, slope: 0.0, knots: knots.iter().map(of).collect() }
             }
             Self::Waves { size, turn, from } => Self::Waves { size: size * turn, turn: *turn, from: from + std::f64::consts::FRAC_PI_2 },
             Self::Again { every, of, .. } => Self::Again { every: *every, climbs: 0.0, of: Box::new(of.slope()?) },
-            Self::Grows { .. } | Self::Levels { .. } => return None,
+            Self::Grows { .. } | Self::Levels { .. } | Self::Shares { .. } => return None,
         })
     }
 
@@ -158,6 +161,7 @@ impl Curve {
                 [start, value, slope].into_iter().all(|number| number.is_finite()) && knots.iter().all(is_whole)
             }
             Self::Grows { size, over } | Self::Levels { size, over } => size.is_finite() && over.is_finite(),
+            Self::Shares { size, from, slope } => [size, from, slope].into_iter().all(|number| number.is_finite()),
             Self::Waves { size, turn, from } => [size, turn, from].into_iter().all(|number| number.is_finite()),
             Self::Again { every, climbs, of } => *every > 0.0 && every.is_finite() && climbs.is_finite() && of.is_finite(),
         }

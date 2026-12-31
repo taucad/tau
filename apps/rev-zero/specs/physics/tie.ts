@@ -91,7 +91,9 @@ const rust = (file: string, name: string): Named[] => {
     if (comment) {
       says = `${says} ${comment[1] ?? ''}`.trim();
     } else if (item) {
-      found.push({ name: item[1] ?? '', says });
+      // `by_length` there is `byLength` here.
+      const name = (item[1] ?? '').replaceAll(/_(\w)/g, (_, letter: string) => letter.toUpperCase());
+      found.push({ name, says });
       says = '';
     }
   }
@@ -100,6 +102,11 @@ const rust = (file: string, name: string): Named[] => {
 
 const world = 'core/src/world/mod.rs';
 const drive = 'core/src/world/drive.rs';
+const muscle = 'core/src/world/muscle.rs';
+const homes = new Map([
+  ['Drive', drive],
+  ['Muscle', muscle],
+]);
 const words = 'core/src/study/words.rs';
 const circuit = 'core/src/electric/circuit.rs';
 const files: ReadonlyMap<string, string> = new Map([
@@ -126,7 +133,7 @@ for (const name of [...structs, 'MaterialValues']) {
   // What a thing is called has no place in physics.
   program.set(
     name,
-    rust(name === 'Drive' ? drive : world, name).filter((item) => item.name !== 'name'),
+    rust(homes.get(name) ?? world, name).filter((item) => item.name !== 'name'),
   );
   const ours = name === 'MaterialValues' ? leanCases('MaterialValue') : leanFields(name);
   compare(name, ours, program.get(name)?.map((item) => item.name) ?? []);

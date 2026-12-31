@@ -5,9 +5,11 @@
 
 use crate::laws::{Also, By, Does, Row, Sees};
 
-pub const TAKES: [Row; 7] = [
+pub const TAKES: [Row; 8] = [
     Row { does: Does::Carries, sees: &[Sees::Place, Sees::Level], by: &[], also: &[Also::Several] },
     Row { does: Does::Answers, sees: &[Sees::Own, Sees::Apart, Sees::Along, Sees::Slope], by: &[By::Steady], also: &[Also::Sums] },
+    // How awake a muscle is, which follows what it is told.
+    Row { does: Does::Answers, sees: &[Sees::Own], by: &[By::Steady, By::Live, By::Reads], also: &[] },
     // Held within a greatest effort, or with a band of rest.
     Row { does: Does::AnswersBent, sees: &[Sees::Own, Sees::Apart, Sees::Along], by: &[By::Steady], also: &[Also::Sums] },
     Row { does: Does::Rubs, sees: &[Sees::Own, Sees::Apart, Sees::Along], by: &[By::Steady], also: &[Also::Several] },

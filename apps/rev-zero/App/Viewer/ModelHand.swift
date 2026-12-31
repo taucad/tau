@@ -276,7 +276,8 @@ final class ModelHand: NSObject {
             guard let at = place(of: landing, isDrawn: true), let ring = outlook.place(of: at) else { return }
             let side = sideWay(side: asked.towards), long = Float(70 / max(outlook.scale, 0.001))
             let way = side.count == 3 ? SIMD3(Float(side[0]), Float(side[1]), Float(side[2])) * long : .zero
-            (self.landing?.finger, self.landing?.slip) = (outlook.place(of: at + way) ?? ring, .zero)
+            self.landing?.finger = outlook.place(of: at + way) ?? ring
+            self.landing?.slip = .zero
             desk?.show(TrialDesk.Grip(finger: ring, name: holder.scene?.title(of: landing.part), top: holder.top))
             return holder.redraw()
         }

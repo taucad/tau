@@ -198,6 +198,30 @@ describe('guardBooleans', () => {
     );
   });
 
+  it('should ask the sides of one drawing once whether two of them are one, however many outlines it has', () => {
+    const teeth = Array.from({ length: 50 }, (_, index) => index);
+    const holes = Array.from({ length: 40 }, (_, index) => index);
+    const model = guard({ r: 1 }, (p) => [
+      op('draw', [0, 0]),
+      ...teeth.flatMap(() => [op('pen.vLine', 1), op('pen.hLine', 5), op('pen.vLine', -1), op('pen.hLine', 5)]),
+      op('pen.vLine', -20),
+      op('pen.hLine', -500),
+      op('pen.close'),
+      ...holes.flatMap((index) => [
+        op('drawing.circle', p['r']!),
+        op('drawing.translate', [10 * index + 10, -10]),
+        op('drawing.cut'),
+      ]),
+      op('sketch.onPlane'),
+      op('solid.extrude', 10),
+    ]);
+    // Too many guards to write. No two sides are one, so the volume keeps its rate.
+    expect(model.marks.length).toBeGreaterThan(0);
+    for (const mark of model.marks) {
+      expect(mark).toMatchObject({ reason: 'program-too-large', isLocal: true });
+    }
+  });
+
   it('should not bury an end in a mirrored outline that is full there', () => {
     // The pocket opens as soon as its floor sinks into the block.
     const model = guard({ z: 10 }, (p) => [

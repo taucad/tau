@@ -1000,6 +1000,9 @@ export function* guardBooleans({
   };
 
   let pairs = 0;
+  /** The pairs of surfaces asked whether they are one at the base, which has its own count. */
+  let met = 0;
+  const asked = new Set<RuleSolid['surfaces']>();
   /** Count a pair before it is compared. */
   const count = (): void => {
     pairs += 1;
@@ -1504,11 +1507,16 @@ export function* guardBooleans({
    */
   // oxlint-disable-next-line max-params -- two solids and a name.
   const noteMeeting = function* (first: RuleSolid, second: RuleSolid, name: string): Generator<undefined, boolean> {
-    for (const f of first.surfaces) {
+    // The outlines of one drawing are asked about all of its sides at once, and each two of them once.
+    const isOne = first.surfaces === second.surfaces;
+    if (isOne && asked.has(first.surfaces)) {
+      return true;
+    }
+    for (const [i, f] of first.surfaces.entries()) {
       yield;
-      for (const g of second.surfaces) {
-        pairs += 1;
-        if (pairs > pairLimit) {
+      for (const g of isOne ? second.surfaces.slice(i + 1) : second.surfaces) {
+        met += 1;
+        if (met > pairLimit) {
           return false;
         }
         const parting = f.shape.kind === g.shape.kind ? shapeDifferences(math, f.shape, g.shape) : undefined;
@@ -1519,6 +1527,9 @@ export function* guardBooleans({
           );
         }
       }
+    }
+    if (isOne) {
+      asked.add(first.surfaces);
     }
     return true;
   };
@@ -1598,11 +1609,9 @@ export function* guardBooleans({
       }
       const values = operands.flatMap((solid) => numbersOf(solid));
       const detail = `boolean:${operation}: ${error.message}`;
-      if (error instanceof TooManyPairs) {
-        marks.push({ values, pointers: [], reason: 'program-too-large', detail });
-        continue;
-      }
-      marks.push({ values, pointers: [], reason: 'no-guard', detail, isLocal: true });
+      // Guards that are not written take no surface from its place: the numbers keep their rates.
+      const reason = error instanceof TooManyPairs ? 'program-too-large' : 'no-guard';
+      marks.push({ values, pointers: [], reason, detail, isLocal: true });
       const [first, second] = operands;
       if (first && second && !opaque && !(yield* noteMeeting(first, second, `boolean:${operation}`))) {
         // Two surfaces that part may be among the pairs not looked at, so these numbers have no rate.

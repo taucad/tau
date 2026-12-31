@@ -25,7 +25,7 @@ export type DrawnProgram = Readonly<{ table: FaceTable }> & Pick<TracedArtifact,
 export type UnsoundSlots = Readonly<{
   /** `overlap`: two faces lie over each other at the base. `limit`: the program writes more than a step can check. */
   test: 'overlap' | 'limit';
-  /** The pointers of the slots. */
+  /** The pointers of the slots. No pointer is under both tests: `overlap` has it. */
   pointers: readonly string[];
 }>;
 
@@ -36,13 +36,13 @@ export type UnsoundSlots = Readonly<{
  * parameter that writes a face is refused.
  *
  * @param artifact - The table with its own words, and the program that would be drawn on it.
- * @returns The slots to refuse, or undefined when there is none.
+ * @returns The slots to refuse, one entry for each test that refuses any.
  * @public
  */
-export function unsoundSlots({ table, program, slots, outputs }: DrawnProgram): UnsoundSlots | undefined {
+export function unsoundSlots({ table, program, slots, outputs }: DrawnProgram): readonly UnsoundSlots[] {
   const faces = facesOfOutputs(table, outputs);
   if (faces.every((list) => list.length === 0)) {
-    return undefined;
+    return [];
   }
   const { base, findingOf } = createDrawnCheck(table);
   const evaluator = createScalarEvaluator({ program, slots: slots.map((slot) => slot.base) });
@@ -55,15 +55,19 @@ export function unsoundSlots({ table, program, slots, outputs }: DrawnProgram): 
     );
   };
 
-  const written = new Map(faces.flat().map((face) => [face.join(','), face]));
-  if (findingOf(table, [...written.values()])?.test === 'limit') {
-    return { test: 'limit', pointers: pointersOf(() => true) };
-  }
   const overlaid = new Set(
     base.flatMap(({ test, part, face, other }) =>
       test === 'overlap' ? [`${String(part)},${String(face)}`, `${String(part)},${String(other)}`] : [],
     ),
   );
-  const pointers = overlaid.size === 0 ? [] : pointersOf((part, face) => overlaid.has(`${part},${face}`));
-  return pointers.length === 0 ? undefined : { test: 'overlap', pointers };
+  const overlap = overlaid.size === 0 ? [] : pointersOf((part, face) => overlaid.has(`${part},${face}`));
+  // The base can have both: a limit on what a step writes takes nothing back from what the base is.
+  const written = new Map(faces.flat().map((face) => [face.join(','), face]));
+  const isOverLimit = findingOf(table, [...written.values()])?.test === 'limit';
+  const limit = isOverLimit ? pointersOf(() => true).filter((pointer) => !overlap.includes(pointer)) : [];
+  const found: readonly UnsoundSlots[] = [
+    { test: 'overlap', pointers: overlap },
+    { test: 'limit', pointers: limit },
+  ];
+  return found.filter(({ pointers }) => pointers.length > 0);
 }

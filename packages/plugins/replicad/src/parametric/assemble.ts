@@ -213,20 +213,18 @@ const curveWords = 8;
  */
 const sound = (table: FaceTable, program: Omit<AssembledProgram, 'structural'>): readonly ScalarSlot[] => {
   const unsound = unsoundSlots({ table, ...program });
-  if (!unsound) {
-    return program.slots;
-  }
-  const { test, pointers } = unsound;
-  const [reason, detail] =
-    test === 'limit'
-      ? (['program-too-large', 'the faces it moves are too many to check at every step'] as const)
-      : (['check-failed', 'two faces of the base lie over each other'] as const);
   return program.slots.map((slot) => {
+    const test = unsound.find(({ pointers }) => pointers.includes(slot.pointer))?.test;
     const isClaimed =
       slot.level === 'exact' || slot.level === 'pose' || (test === 'overlap' && slot.reason === 'at-base');
-    return isClaimed && pointers.includes(slot.pointer)
-      ? { ...slot, level: slot.level === 'structural' ? 'structural' : 'first-order', reason, detail }
-      : slot;
+    if (test === undefined || !isClaimed) {
+      return slot;
+    }
+    const [reason, detail] =
+      test === 'limit'
+        ? (['program-too-large', 'the faces it moves are too many to check at every step'] as const)
+        : (['check-failed', 'two faces of the base lie over each other'] as const);
+    return { ...slot, level: slot.level === 'structural' ? 'structural' : 'first-order', reason, detail };
   });
 };
 

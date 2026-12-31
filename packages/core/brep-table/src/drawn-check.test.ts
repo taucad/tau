@@ -564,16 +564,15 @@ const programOn = (table: FaceTable) => {
 
 describe('unsoundSlots', () => {
   it('names every parameter that reaches a face that lies over another at the base', () => {
-    expect(unsoundSlots(programOn(tableOf(plane(square), plane([5, 15, 0, 10]))))).toEqual({
-      test: 'overlap',
-      pointers: ['/a', '/b'],
-    });
-    expect(unsoundSlots(programOn(tableOf(plane(square), plane([10, 15, 0, 10]))))).toBeUndefined();
+    expect(unsoundSlots(programOn(tableOf(plane(square), plane([5, 15, 0, 10]))))).toEqual([
+      { test: 'overlap', pointers: ['/a', '/b'] },
+    ]);
+    expect(unsoundSlots(programOn(tableOf(plane(square), plane([10, 15, 0, 10]))))).toEqual([]);
     // Neither of the two faces that lie over each other is written.
     const written = [plane(square), plane(square, undefined, 9)];
     expect(
       unsoundSlots(programOn(tableOf(...written, plane(square, undefined, 5), plane(square, undefined, 5)))),
-    ).toBeUndefined();
+    ).toEqual([]);
   });
 
   it('names every parameter that writes a face when a step could write more than is checked in its time', () => {
@@ -584,15 +583,19 @@ describe('unsoundSlots', () => {
       };
       return { type: 'line', from: at(index), to: at((index + 1) % 14_000) };
     });
-    expect(unsoundSlots(programOn(tableOf(plane(square, [teeth]), plane(square, undefined, 5))))).toEqual({
-      test: 'limit',
-      pointers: ['/a', '/b'],
-    });
+    expect(unsoundSlots(programOn(tableOf(plane(square, [teeth]), plane(square, undefined, 5))))).toEqual([
+      { test: 'limit', pointers: ['/a', '/b'] },
+    ]);
+    // A step of the first parameter reaches an overlap, one of the second only too much.
+    expect(unsoundSlots(programOn(tableOf(plane(square), plane(square, [teeth], 5), plane(square))))).toEqual([
+      { test: 'overlap', pointers: ['/a'] },
+      { test: 'limit', pointers: ['/b'] },
+    ]);
   });
 
   it('says nothing of a program that only moves instances', () => {
     const { table, program, slots, outputs } = tracedCube();
     const posed = outputs.filter(({ instance }) => instance !== undefined);
-    expect(unsoundSlots({ table, program, slots, outputs: posed })).toBeUndefined();
+    expect(unsoundSlots({ table, program, slots, outputs: posed })).toEqual([]);
   });
 });

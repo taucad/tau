@@ -14,6 +14,8 @@
  *
  * The tests know outlines, not kernels: a sound shape that is not the kernel's passes, and so do solids that pass
  * through each other without a shared surface. Bézier and intersection curves are skipped, for no program writes them.
+ * Neither does it know a face written as an offset of another for the surface that is, nor a closed face whose curves are
+ * more than one whole turn apart in its parameters. No producer in this repository writes an offset.
  *
  * The rules are proved in `specs/lean/drawn/DrawnTable.lean`: that `hole` tests one point of each curve is enough too.
  * `src/drawn-check.differential.test.ts` ties them to this file.

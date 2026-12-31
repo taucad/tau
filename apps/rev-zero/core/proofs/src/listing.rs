@@ -84,3 +84,13 @@ fn listing_believes_the_disk_again() {
     assert!(reading_is_newest(Some(listed_after_save(change, saved, now)), began));
     assert!(reading_is_newest(None, began));
 }
+
+/// A project that was deleted here does not come back from the cloud, and none is on the list twice.
+#[kani::proof]
+fn the_cloud_adds_only_what_is_missing() {
+    let (is_open, is_here, is_gone): (bool, bool, bool) = (kani::any(), kani::any(), kani::any());
+    let waits = waits_in_cloud(is_open, is_here, is_gone);
+    assert!(!(waits && is_here) && !(waits && is_gone));
+    // And what is missing is always shown.
+    assert!(waits || is_here || is_gone || !is_open);
+}

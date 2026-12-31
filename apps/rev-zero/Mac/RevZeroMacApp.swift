@@ -15,7 +15,6 @@ struct RevZeroMacApp: App {
                 .environment(app)
                 .tint(Theme.accent)
                 .preferredColorScheme(app.appearance.scheme)
-                .frame(minWidth: 720, minHeight: 480)
                 .task {
                     leaving.app = app
                     await app.start()

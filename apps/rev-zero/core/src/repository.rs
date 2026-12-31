@@ -15,7 +15,7 @@ use tau_git_engine::{Kind, Level, MemoryObjects, ObjectId, Objects};
 use tau_git_signing::commit;
 
 use crate::engine::ProjectFile;
-use crate::protocol::{FolderFacts, FolderOffer, WorkGround, after_bringing, folder_offer, stays_inside};
+use crate::protocol::{FolderFacts, FolderOffer, WorkGround, after_bringing, after_sending, folder_offer, stays_inside};
 use crate::VersionError;
 use crate::shared::{read_manifest, read_values, values_path, write_manifest, write_values};
 use crate::source::ParameterOverride;
@@ -438,6 +438,13 @@ pub struct ChangeGround {
 #[uniffi::export]
 pub fn ground_after_bringing(ground: ChangeGround, stand: &str, news: String) -> ChangeGround {
     let WorkGround { version, also } = after_bringing(WorkGround { version: ground.version, also: ground.also }, &stand.to_owned(), news);
+    ChangeGround { version, also }
+}
+
+/// After a branch moved to a version that the project sent. `is_new` when it was made for this.
+#[uniffi::export]
+pub fn ground_after_sending(ground: ChangeGround, version: String, is_new: bool) -> ChangeGround {
+    let WorkGround { version, also } = after_sending(WorkGround { version: ground.version, also: ground.also }, version, is_new);
     ChangeGround { version, also }
 }
 

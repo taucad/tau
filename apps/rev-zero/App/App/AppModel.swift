@@ -5,24 +5,24 @@ import RevZeroCore
 import SwiftUI
 
 /// Views the assistant can take the person to.
-enum Destination: String, CaseIterable {
-    case model, parameters, parts, conversation, history, room, projects, settings
-    case projectSettings = "project_settings"
-    /// The model and its ideas side by side.
-    case compare
-    case reports
+extension Destination {
+    /// By the word an assistant has for it.
+    init?(word: String) {
+        guard let found = destinations().first(where: { destinationWord(to: $0) == word }) else { return nil }
+        self = found
+    }
 }
 
-/// What can be open about a model. The conversation lies over it. The others cover its lower half, or stand beside it on
-/// a wide screen.
-enum Panel: String, CaseIterable, Identifiable {
-    case parameters, parts, conversation
-    /// It is opened from the project's title.
-    case history
-    /// The circuit beside a board on the desk. It is offered where there is a circuit.
-    case bench
-    var id: String { rawValue }
-    var title: String { rawValue.capitalized }
+extension Panel {
+    var title: String {
+        switch self {
+        case .parameters: "Parameters"
+        case .parts: "Parts"
+        case .conversation: "Conversation"
+        case .history: "History"
+        case .bench: "Bench"
+        }
+    }
     var symbol: String {
         switch self {
         case .parameters: "slider.horizontal.3"
@@ -377,7 +377,7 @@ final class AppModel {
         let began = count()
         let all = await store.all()
         let names = await store.names().union(all.compactMap(\.cloudProject))
-        var others = cloudOwner == nil ? [] : cloud.filter { $0.isOpen && !names.contains($0.id) && !gone.contains($0.id) }
+        var others = cloudOwner == nil ? [] : cloud.filter { waitsInCloud(isOpen: $0.isOpen, isHere: names.contains($0.id), isGone: gone.contains($0.id)) }
         // Another reading that began later was here first.
         guard began > lastRead else { return }
         lastRead = began
@@ -759,7 +759,8 @@ final class AppModel {
     /// Send an open project's versions there and bring in those of other devices.
     private func sync(_ document: ModelDocument) {
         document.keeper.onDeleted = { [weak self, id = document.id, name = TauPlace.id(of: document.project)] stays in Task { await self?.wasDeleted(id, name, stays: stays) } }
-        guard let owner = cloudOwner, document.project.cloudAccount ?? owner == owner, document.project.isTaus != true else { return document.keeper.use(nil) }
+        guard let owner = cloudOwner, goesToCloud(hasOwner: true, account: account(of: document.project), isTaus: document.project.isTaus == true)
+        else { return document.keeper.use(nil) }
         if document.project.cloudAccount == nil {
             document.note { $0.cloudAccount = owner }
             list(document.project)
@@ -858,10 +859,11 @@ final class AppModel {
         for project in await store.all() where project.cloudAccount == owner {
             guard let place = there[TauPlace.id(of: project)], let isOurs = place.isOurs else { continue }
             // One that came from there has the id that its name there gives. Any other was made here.
-            if !isOurs, place.here != project.id {
-                try? await TauCloud(account: account).register(place.id, project.name)
-            } else if isOurs == (project.isTaus == true) {
-                await set(isOurs ? nil : true, for: project.id)
+            switch madeWhere(isOurs: isOurs, cameFromThere: place.here == project.id, isHidden: project.isTaus == true) {
+            case .claim: try? await TauCloud(account: account).register(place.id, project.name)
+            case .show: await set(nil, for: project.id)
+            case .hide: await set(true, for: project.id)
+            case .known: break
             }
         }
     }
@@ -956,17 +958,23 @@ final class AppModel {
 
     /// What is lost when projects are deleted, for the question before it.
     func loss(of projects: [Project]) -> String {
+        let told = projects.reduce(nil as DeletionTold?) { told, project in
+            let canDelete = cloud.first { $0.id == TauPlace.id(of: project) }?.canDeleteCloud
+            return deletionTold(soFar: told, next: deletion(account: account(of: project), canDelete: canDelete, hasSource: project.source != nil))
+        }
         let it = projects.count == 1 ? "It" : "They"
-        let shared = projects.filter { $0.cloudAccount != nil }
-        if shared.isEmpty, !projects.isEmpty, projects.allSatisfy({ $0.source != nil }) {
-            return "What you have not sent to GitHub is lost, and this cannot be undone. On GitHub everything stays as it is."
+        return switch told {
+        case .mixed: "Some of them will be gone for good, here or on all your devices. This cannot be undone."
+        case .same(.everywhere): "\(it) will be deleted on all your devices. This cannot be undone."
+        case .same(.cloudKeeps): "What is in Tau Cloud and on other devices stays there."
+        case .same(.gitHubKeeps): "What you have not sent to GitHub is lost, and this cannot be undone. On GitHub everything stays as it is."
+        case .same(.gone), nil: "\(it) exist\(projects.count == 1 ? "s" : "") only on this device, so this cannot be undone."
         }
-        guard !shared.isEmpty else { return "\(it) exist\(projects.count == 1 ? "s" : "") only on this device, so this cannot be undone." }
-        let isDeletedThere = shared.allSatisfy { project in
-            project.cloudAccount == cloudOwner && cloud.first { $0.id == TauPlace.id(of: project) }?.canDeleteCloud != false
-        }
-        guard isDeletedThere else { return "What is in Tau Cloud and on other devices stays there." }
-        return "\(it) will be deleted on all your devices. This cannot be undone."
+    }
+
+    /// Whose cloud has a project, next to whoever is signed in.
+    private func account(of project: Project) -> ProjectAccount {
+        project.cloudAccount.map { $0 == cloudOwner ? .owner : .other } ?? .nobody
     }
 
     /// Leave the open project. The assistant goes on there if it is at work, and otherwise all of its memory comes back.
@@ -1280,7 +1288,7 @@ final class AppModel {
     func delete(_ project: Project) async {
         // The list may not have its newest name there yet.
         let project = self.project(project.id) ?? project
-        if project.cloudAccount != nil, project.cloudAccount == cloudOwner { gone.insert(TauPlace.id(of: project)) }
+        if account(of: project) == .owner { gone.insert(TauPlace.id(of: project)) }
         await remove(project)
         // The other devices hear of it when there is a connection.
         Task { await lookAround() }
@@ -1410,55 +1418,44 @@ final class AppModel {
 
     // MARK: - Getting around
 
-    /// Returns false when the view needs an open project and there is none, or a room and this is a Mac.
-    func go(to destination: Destination) async -> Bool {
-        showsSettings = false
-        projectInSettings = nil
-        isComparing = false
-        reportsInSight = nil
-        if destination != .conversation { closeSessions() }
-        if destination == .settings || destination == .projectSettings {
-            // Without its panel: one sheet at a time.
-            if panel != .conversation { panel = nil }
-            if destination == .settings { showsSettings = true } else { projectInSettings = document?.about }
-            return destination == .settings || document != nil
+    /// Returns false when there is no way there, and then nothing on the screen has changed.
+    func go(to destination: Destination) async -> Bool { await move(to: destination) == nil }
+
+    /// Show a view, or say why it cannot be shown. What makes room for it is the core's to say (`screen_after`).
+    func move(to destination: Destination) async -> WhyNowhere? {
+        let ideas = destination == .compare ? await document?.past().views.count { $0.end == nil } ?? 0 : 0
+        let facts = ScreenFacts(hasProject: document != nil, hasRoom: RoomCamera.isSupported, ideas: UInt32(ideas))
+        switch screenAfter(to: destination, on: onScreen, facts: facts) {
+        case .nowhere(let why): return why
+        case .here(let next):
+            // On a wide screen the list has a place of its own.
+            if destination == .projects { showsProjects = true }
+            isDrawerOpen = next.hasList
+            await show(next)
+        case .allProjects(let next):
+            await show(next)
+            await showProjects()
         }
-        if destination == .reports {
-            guard let document else { return false }
-            showReports(of: document.id)
-            return true
-        }
-        if destination == .projects {
-            // The page of them, or the list where a project is open, so that the answer is still in sight.
-            guard document != nil else {
-                await showProjects()
-                return true
-            }
-            isInRoom = false
-            if panel != .conversation { panel = nil }
-            showsProjects = true
-            isDrawerOpen = true
-            return true
-        }
-        if destination == .room, !RoomCamera.isSupported { return false }
-        isDrawerOpen = false
-        guard document != nil else { return false }
-        // A panel opens over the room as well as over the model.
-        if destination == .room || destination == .model { isInRoom = destination == .room }
-        switch destination {
-        case .parameters: panel = .parameters
-        case .parts: panel = .parts
-        case .conversation: panel = .conversation
-        case .history: panel = .history
-        case .compare:
-            guard await document?.past().views.filter({ $0.end == nil }).count ?? 0 > 1 else { return false }
-            panel = .history
-            // It lies over the panel, which has to be there first.
-            try? await Task.sleep(for: .seconds(0.6))
-            isComparing = true
-        case .model, .room, .projects, .settings, .projectSettings, .reports: panel = nil
-        }
-        return true
+        return nil
+    }
+
+    /// What is on the screen now, as the core counts it.
+    private var onScreen: OnScreen {
+        let top: OnTop? = showsSettings ? .settings : projectInSettings != nil ? .projectSettings : reportsInSight != nil ? .reports : isComparing ? .ideas : nil
+        return OnScreen(panel: panel, atSessions: isAtSessions, hasList: isDrawerOpen, inRoom: isInRoom, onTop: top)
+    }
+
+    private func show(_ next: OnScreen) async {
+        if !next.atSessions { closeSessions() }
+        if isInRoom != next.inRoom { isInRoom = next.inRoom }
+        if panel != next.panel { panel = next.panel }
+        showsSettings = next.onTop == .settings
+        projectInSettings = next.onTop == .projectSettings ? document?.about : nil
+        reportsInSight = next.onTop == .reports ? document.map { ReportsInSight(project: $0.id, name: nil) } : nil
+        guard next.onTop == .ideas else { return isComparing = false }
+        // They lie over the panel, which has to be there first.
+        if !isComparing { try? await Task.sleep(for: .seconds(0.6)) }
+        isComparing = true
     }
 
     /// Show the model as it was, beside its history, which has the way back.
@@ -1482,12 +1479,12 @@ final class AppModel {
         showsSettings || projectInSettings != nil || reportsInSight != nil || showsCredit || showsThings || document?.checks.opened != nil
     }
 
-    /// The button of a panel opens it, and closes it again. A session has the place of the others, and makes room for them.
-    func toggle(_ panel: Panel) {
+    /// The button of a panel was pressed. `panel_pressed` in the core says what that does.
+    func toggle(_ pressed: Panel) {
         measurements.began("opening or closing a panel")
-        let wasCovered = isAtSessions && panel != .conversation
-        if wasCovered { closeSessions() }
-        self.panel = self.panel == panel && !wasCovered ? nil : panel
+        let next = panelPressed(pressed: pressed, on: onScreen)
+        if isAtSessions, !next.atSessions { closeSessions() }
+        panel = next.panel
     }
 
     /// Open a session on top of those it was started by, so that the way back leads up through them.

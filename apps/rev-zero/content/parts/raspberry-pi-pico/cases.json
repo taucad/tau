@@ -7,14 +7,14 @@
       "kind": "maker's drawing",
       "address": "https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
       "read": "2026-12-31",
-      "note": "Board 51 x 21 x 1, holes of 2.1 at 11.4 apart and 2 from the ends, socket 8 wide and 1.3 beyond the edge; SC0915, SC0917. The socket is 6 long as measured in the drawing"
+      "note": "Board 51 x 21 x 1, holes of 2.1 at 11.4 apart and 2 from the ends, socket 8 wide and 1.3 beyond the edge; SC0915, SC0917. The socket is 6 long as measured in the drawing. Forty pins of 2.54 pitch in two rows 17.78 apart, 48.26 from the first to the last"
     },
     {
       "name": "Raspberry Pi, Pico W data sheet, figure 3",
       "kind": "maker's drawing",
       "address": "https://pip-assets.raspberrypi.com/categories/686-raspberry-pi-pico-w/documents/RP-008312-DS-2-pico-w-datasheet.pdf",
       "read": "2026-12-31",
-      "note": "The same outline, holes and socket. The radio chip lies 12.2 from the middle, as measured in the drawing"
+      "note": "The same outline, holes and socket, and the same two rows of pins. The radio chip lies 12.2 from the middle, as measured in the drawing"
     },
     {
       "name": "Adafruit, Raspberry Pi Pico",
@@ -98,8 +98,29 @@
       "tolerance": {
         "size": 0.02
       },
-      "children": [],
-      "from": "The board is 51 by 21 by 1; the socket stands 1.3 beyond the edge at -X, and the whole is 3.9 high. The pins are not drawn (tau:part:omits)."
+      "children": [
+        {
+          "prim": "Header_1",
+          "part": "rev0/pin-header",
+          "set": {
+            "pitch": "2.54",
+            "angled": false,
+            "pins": 20,
+            "rows": 1
+          }
+        },
+        {
+          "prim": "Header_2",
+          "part": "rev0/pin-header",
+          "set": {
+            "pitch": "2.54",
+            "angled": false,
+            "pins": 20,
+            "rows": 1
+          }
+        }
+      ],
+      "from": "The board is 51 by 21 by 1; the socket stands 1.3 beyond the edge at -X, and the whole is 3.9 high. The two rows of 20 pins exist only with headers true, and hang under the board."
     },
     {
       "set": {
@@ -155,9 +176,29 @@
           "prim": "Radio",
           "part": "rev0/cyw43439",
           "set": {}
+        },
+        {
+          "prim": "Header_1",
+          "part": "rev0/pin-header",
+          "set": {
+            "pitch": "2.54",
+            "angled": false,
+            "pins": 20,
+            "rows": 1
+          }
+        },
+        {
+          "prim": "Header_2",
+          "part": "rev0/pin-header",
+          "set": {
+            "pitch": "2.54",
+            "angled": false,
+            "pins": 20,
+            "rows": 1
+          }
         }
       ],
-      "from": "The board is 51 by 21 by 1; the socket stands 1.3 beyond the edge at -X, and the whole is 3.9 high. The child Radio exists only with wireless true. The pins are not drawn (tau:part:omits)."
+      "from": "The board is 51 by 21 by 1; the socket stands 1.3 beyond the edge at -X, and the whole is 3.9 high. The child Radio exists only with wireless true. The two rows of 20 pins exist only with headers true, and hang under the board."
     },
     {
       "set": {

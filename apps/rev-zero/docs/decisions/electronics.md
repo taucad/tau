@@ -58,4 +58,60 @@ Nothing is decided here yet.
 
 ## The link (ELC-W8)
 
-Nothing is decided here yet.
+Both sides are in `core/link`, without a standard library: `App` for the app and `Board` for the firmware. Each asks one pure rule, `app::step` and `board::step`, and those are what the proofs and the model are about. The model of the two together is [`specs/bench`](../../specs/bench/README.md), and the proofs are in `core/proofs/src/bench_link.rs`.
+
+### D940: A frame counts once, answers the tick of now, and a stop always wins
+
+A frame has its session, a counter and a proof (HMAC with SHA-256, 16 bytes), in at most 53 bytes. The board takes a counter only when it is above every one before it, as a plain number. An "arm" or a "beat" must also name the board's newest tick, so frames that piled up while the radio was away are worth nothing. A "stop" of the session is taken whenever it comes.
+
+The app sends "arm" and "beat" only as the answer to a tick that it has just heard, one "arm" for each tap. So an app that is put away says nothing and the board stops. When the "arm" comes too late for its tick, the word is over and the person taps again: a second "arm" for one tap could move a board after a stop.
+
+A lease is three ticks of 100 ms. The model shows more than the charter asked for: the board stops at the fourth tick after the word is gone, not at the seventh.
+
+Proved with Kani, from every state: only an "arm" of this session arms, from idle, for the program that the board holds; a frame counts once; a stop wins over every "arm" before it; four ticks without an "arm" or a "beat" stop the board whatever else comes; for frames of up to 54 bytes, nothing changes on either side without the right proof. With TLC: the properties and bounds in `specs/bench`.
+
+### D941: The app moves a board only for the program that the board says it holds
+
+The board names the sum of its program in every tick. The app takes the person's tap, and goes on, only while that is the sum of the open circuit's program and the kind of board is the open circuit's. Without that the person could edit the circuit, allow the edited one, and keep the board moving by the old one (`mistake-not-told`). When the word goes, the app says "stop", and says it again at each tick for as long as the board is not idle.
+
+What `protocol/bench.rs` adds are the conditions that only the app knows: the rules of safety and the confirmed bench.
+
+### D942: A session's number never comes back, and strangers use none up
+
+The number lies in two sectors of flash, each copy with its opposite beside it. Flash that is cut while it is written or erased has ones where noughts belong, never the other way about, so a copy that is cut does not fit its opposite. The board writes over the older copy or the spoilt one.
+
+The charter raises the number at every new link. Here a link is new when the holder of the key has answered. A stranger who connects a thousand times uses one number and wears out no flash.
+
+Proved with Kani: whatever the sectors held and whatever write is cut, the number does not go back. Assumed: flash that is cut behaves as said.
+
+### D943: A program comes whole or not at all
+
+A piece says where it goes, in the field that otherwise names a tick. The piece at nought begins anew, and a gap throws all away. The last frame gives the length and the sum. So the worked example's 112 bytes are six frames, not five. The board then reads the table, looks at it and asks whether its chip can do it, and tells why it refused one in every tick (`Refused`). The app sends it again when a piece was lost, and not when the table itself is the reason.
+
+`table::look_at` refuses by name what the evaluator could not keep: a least above a most, a start outside them, a number beyond the bound, a speed too small to show in one tick, steps that are no formula, a channel without a value or on a pin that another has. `board::fits` keeps the pins of the Pico's radio free, and refuses two waves that its chip would make one.
+
+### D944: One tick of a table is 20 ms, and a value stands still while nothing moves
+
+`table::tick` is 20 ms long and takes no length, so the board's loop and a trial in the app cannot differ. `table::begin` gives the numbers before the first: the starts, with each formula that may jump worked out from them.
+
+A board that is not armed leaves its values where they are. When it is allowed again it goes on from there, at the speed that the program states, and does not jump to where the slider is by then.
+
+Proved with Kani: for every table that passes the look, a value stays inside its least and most and goes no faster than stated, whatever frames ask; every formula of up to 16 steps stays inside the bound, reaches outside nothing, and gives nothing only when it divides by nought. The worked example has its 112 bytes, 1,450 microseconds at 90 degrees, and never more than 2,400. One multiplication and one division are proved for all numbers; a whole formula is proved with them taken as that proof leaves them.
+
+### D945: The firmware's file ends with the key
+
+`uf2::Flash` cuts the image into blocks and puts the board's key in the last. A copy that was cut short has no key and the board speaks to nobody. The image ends below the last three sectors, which are the key's and those of the session's number. No block touches those of the number, so installing the same file again does not take it back.
+
+Proved with Kani: for images of every size, each block has its own place inside the flash; for images of up to 300 bytes, each block holds its page of the image and the key's page holds the key.
+
+### D946: What both sides call the link by
+
+The Bluetooth service is `e5f40ef9-e275-4092-aa82-cda5b0311409`. The app writes to `8e13f5ad-9e62-41c3-ae72-4c03db40829b` and hears from `ceb8bf3f-5d41-4ea8-a15e-92d56d32aa44`. They are random, and not those of the first trial firmware, which has another interface. A Pico W is board kind 1. All are constants of `board.rs`.
+
+### Not proved
+
+- That HMAC and SHA-256 are what they should be, or cannot be forged. The proofs put in a function that may answer anything. The crate's HMAC was compared once with Python's, over an offer, an answer to it, a tick and the key of a session.
+- A whole table there and back in general. Each step, value and channel is proved for all its numbers, and the worked example as a whole.
+- Pieces of a program are proved with room for 60 bytes in place of 1,492.
+- That the firmware calls `Board::step` every 20 ms, and puts on the pins what `Board::pin` says. That is ELC-W9's.
+- That a tick of 100 ms is long enough. ELC-W9 measures the way there and back, and the tick is set by it.

@@ -63,7 +63,7 @@ nonisolated enum GatewayError: LocalizedError {
 nonisolated extension Error {
     /// Which of the faults it is that the core tells apart. What follows from it is the core's to say (`failing.rs`).
     var answerFault: AnswerFault {
-        switch self {
+        switch self as any Error {
         case is CancellationError: .cancelled
         case let error as URLError where error.code == .cancelled: .lineCut
         case let error as URLError: .line(isOffline: error.code == .notConnectedToInternet)

@@ -143,6 +143,9 @@ for model in $(jq -r '.model, .stagingModel // empty' content/pack.json); do
   fi
 done
 
+# The proofs of physics are about the words of the program. A word that is new here needs a place there (docs/decisions/physics-words.md).
+node specs/physics/tie.ts || failed=1
+
 # A block of instructions that is put in between moves the numbers of those after it.
 if ! jq -e '(.instructions | length) as $n | .roles | .coordinator.blocks == [range($n)] and .lead.blocks == [2, 8] and .thread.blocks == [2, 8]' content/pack.json > /dev/null; then
   printf 'content/pack.json: the coordinator reads every block of the instructions, and those that lead read how to speak to the person and what Rev0 does not make. Check the numbers of the other roles too.\n\n'

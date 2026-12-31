@@ -205,9 +205,10 @@ pub(crate) fn simulated(
     let (mut world, mut problems) = super::world(planner, files, entry, overrides, stop)?;
     stop.check()?;
     problems.extend(fit(&mut world, &Solids::new(PIECES_BUDGET)));
+    let file = mjcf_file(&world).map_err(|refusal| EngineError::Geometry { reason: format!("This cannot be shared for MuJoCo. {refusal}") })?;
     // Two dashes in a row would end a comment.
     let said = problems.iter().map(|problem| format!("<!-- {} -->\n", problem.replace('-', "\u{2010}")));
-    Ok((said.collect::<String>() + &mjcf_file(&world)).into_bytes())
+    Ok((said.collect::<String>() + &file).into_bytes())
 }
 
 /// Where geometry in millimetres with Z up goes in the units of the file around it. A scene has files that measure

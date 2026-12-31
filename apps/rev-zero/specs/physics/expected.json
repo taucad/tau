@@ -1,0 +1,27 @@
+{
+  "lean": {
+    "modules": [
+      "Phys",
+      "Core",
+      "Balance",
+      "Laws",
+      "Combine",
+      "Coordinates",
+      "Motion",
+      "Shapes",
+      "Curves",
+      "Units",
+      "Signals",
+      "Events",
+      "Solver",
+      "Question",
+      "Fits",
+      "Everyday",
+      "Meaning",
+      "Words",
+      "Witness"
+    ],
+    "axioms": ["propext", "Quot.sound", "Classical.choice"],
+    "oracle": ""
+  }
+}

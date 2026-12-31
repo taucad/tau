@@ -9,8 +9,10 @@ use std::sync::Arc;
 use crate::protocol::tendons::group;
 
 use super::pose::{Pose, Vector, add, cross, length, less, times};
+use super::drive::Form as DriveForm;
+use super::refusal::{NotTaken, Refusal};
 use super::{
-    MILLIMETRE, Body, BodyPoint, Drive, Form, Hold, Joint, Kind, Motion, Muscle, Pair, Pull, PullOn, Route, Shape, Guide, GuideKind, Surface, Tendon,
+    MILLIMETRE, Body, BodyPoint, Form, Hold, Joint, Kind, Motion, Muscle, Pair, Pull, PullOn, Route, Shape, Guide, GuideKind, Surface, Tendon,
     World,
 };
 
@@ -163,6 +165,8 @@ struct Writer<'a> {
     /// The same of what tendons run over.
     rounds: Vec<Vec<(String, Form, Pose)>>,
     settle: f64,
+    /// By body, as `hangs`.
+    drives: Vec<Option<DriveForm>>,
     /// Whether the text holds its meshes and names no other file.
     is_alone: bool,
     meshes: HashMap<*const Surface, usize>,
@@ -170,19 +174,42 @@ struct Writer<'a> {
 }
 
 /// The world as MuJoCo reads it.
-pub fn mjcf(world: &World) -> Mjcf {
+///
+/// # Errors
+/// When there is something in it that MuJoCo would only take a part of. A model that moves otherwise than its file says is
+/// worse than one that does not move.
+pub fn mjcf(world: &World) -> Result<Mjcf, Refusal> {
     write(world, false)
 }
 
 /// The world as one file for other people, which opens in MuJoCo by itself.
-pub fn mjcf_file(world: &World) -> String {
-    write(world, true).text
+///
+/// # Errors
+/// As [`mjcf`].
+pub fn mjcf_file(world: &World) -> Result<String, Refusal> {
+    Ok(write(world, true)?.text)
 }
 
-fn write(world: &World, is_alone: bool) -> Mjcf {
+/// The drive of the joint of each body, in the form it is written in. MuJoCo's ball joints have none.
+fn drives(world: &World) -> Result<Vec<Option<DriveForm>>, Refusal> {
+    let mut not_taken = Vec::new();
+    let mut forms = vec![None; world.bodies.len()];
+    for joint in &world.joints {
+        let Some(drive) = joint.drive.filter(|_| matches!(joint.motion, Motion::Turn { .. } | Motion::Slide { .. })) else { continue };
+        match drive.form() {
+            Ok(form) => forms[joint.body] = Some(form),
+            Err(beside) => not_taken.push(NotTaken::Drive { joint: joint.name.clone(), motion: joint.motion, beside }),
+        }
+    }
+    Refusal::unless_none(not_taken)?;
+    Ok(forms)
+}
+
+fn write(world: &World, is_alone: bool) -> Result<Mjcf, Refusal> {
     let count = world.bodies.len();
     let mut writer = Writer {
         world,
+        drives: drives(world)?,
         hangs: vec![None; count],
         carried: vec![Vec::new(); count],
         sites: vec![Vec::new(); count + 1],
@@ -199,7 +226,7 @@ fn write(world: &World, is_alone: bool) -> Mjcf {
         }
     }
     writer.write();
-    writer.out
+    Ok(writer.out)
 }
 
 impl Shape {
@@ -366,10 +393,9 @@ impl Writer<'_> {
         if let Some(limits) = limits {
             let _ = write!(line, " range=\"{}\"", list(&limits));
         }
-        if let Some(drive) = joint.drive.filter(is_spring) {
-            let Drive { stiffness, damping, target, .. } = drive;
+        if let Some(DriveForm::Spring { stiffness, damping, target, yields }) = self.drives[joint.body] {
             let _ = write!(line, " stiffness=\"{stiffness}\" springref=\"{target}\" damping=\"{damping}\"");
-            if let Some(yields) = drive.yields {
+            if let Some(yields) = yields {
                 let _ = write!(line, " springyield=\"{yields}\"");
             }
         }
@@ -609,24 +635,15 @@ impl Writer<'_> {
         line + "/>"
     }
 
-    /// The drives that a joint's own spring cannot be: those with a greatest force or a speed.
+    /// The drives that a joint's own spring cannot be.
     fn motors(&self) -> Vec<String> {
-        let driven = self.world.joints.iter().filter_map(|joint| Some((joint, joint.drive.filter(|drive| !is_spring(drive))?)));
-        driven
-            .map(|(joint, drive)| {
-                let name = escaped(&joint.name);
-                let Drive { stiffness, damping, target, speed, most, .. } = drive;
-                let push = list(&[stiffness * target + damping * speed, -stiffness, -damping]);
-                let range = most.map_or(String::new(), |most| format!(" forcerange=\"{}\"", list(&[-most, most])));
-                format!(
-                    "<general name=\"{name}\" joint=\"{name}\" gainprm=\"0\" biastype=\"affine\" biasprm=\"{push}\"{range}/>"
-                )
-            })
-            .collect()
+        let motor = |joint: &Joint| {
+            let Some(DriveForm::Motor { stiffness, damping, target, speed, most }) = self.drives[joint.body] else { return None };
+            let name = escaped(&joint.name);
+            let push = list(&[stiffness * target + damping * speed, -stiffness, -damping]);
+            let range = most.map_or(String::new(), |most| format!(" forcerange=\"{}\"", list(&[-most, most])));
+            Some(format!("<general name=\"{name}\" joint=\"{name}\" gainprm=\"0\" biastype=\"affine\" biasprm=\"{push}\"{range}/>"))
+        };
+        self.world.joints.iter().filter_map(motor).collect()
     }
-}
-
-/// Whether a joint's own spring can be this drive. Only that one can stay bent.
-fn is_spring(drive: &Drive) -> bool {
-    drive.yields.is_some() || (drive.most.is_none() && drive.speed == 0.0)
 }

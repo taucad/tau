@@ -64,6 +64,15 @@ Seven numbers in a cube carry the warmth, the flow takes them along, and they li
 - **Left out: surface tension, and that the part itself swings round.** So drops, thin films and a cup that is jerked are not right. A wave lower than about 3 cubes is lost in the steps of the grid.
 - Water in and water out agree to a millionth. Walls are stepped, not cut, so a vessel holds about 1% more or less than it should.
 
+**What is shut in and whirls** (`Whirl`): what fills a part turns as one piece at the start, the walls stand still, and it slows down. As a study, `of` names the fluid's own shape, the load is a `spin`, and `seconds` says when to look. The answer is the share of its energy of motion that is left.
+
+- **Its energy is counted three ways**, as the physics charter asks of a flow: what is left, what its thickness turned into heat, and what carrying itself along took up. The last should be nothing. Each is worked out from the speeds alone, so together they check the lattice. For oil in a box of 100 mm, 40 cubes across, 1.1% is not accounted for and carrying took up 0.1%. On 16 cubes 13% is not, on 24 it is 4.6%, on 32 it is 2%, on 48 it is 0.6%.
+- What is not accounted for is how far off the answer may be, so it is the range.
+- **The speeds are the mean of two steps.** The lattice shakes to and fro from one step to the next. That has next to no energy, but slopes so steep that they were counted as heat: the later it was, the more, up to 2.5 times what was lost.
+- At the start it slips along the walls, which no grid can show. The count begins when the outermost eighth has slowed.
+- The last of it dies at 62.4 times ν / L², next to the 62.2 that a clamped plate's buckling number gives as the most.
+- A whirl so fast that it would break up is refused, and nothing is known of a body that moves in the fluid.
+
 **Propellers** (`Propeller`): by formula, not on the grid, so it takes no time. The blades are read off the model: how wide, how steep and how bent they are at each distance from the axis. Each ring of the disc pushes back as much air as its pieces of blade are pushed forward (Glauert; solved as Ning does, 2014).
 
 - Compared with nine propellers of 9 to 11 inches measured at the University of Illinois, at 5,000 turns a minute, at rest and in flight. The pull was at most 12% off and the power 19%, as shares of what they are at rest. So the answer is a range of 15% and 20%.

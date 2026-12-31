@@ -757,6 +757,43 @@
       "name": "Making it",
       "analyses": [
         {
+          "id": "B1",
+          "group": "Making it",
+          "name": "The least material that still holds",
+          "example": "light-hook",
+          "source": "Its own limit: what stays is as hard stressed as it may be",
+          "band": 0.053,
+          "measured": 5.237,
+          "known": 5.0,
+          "unit": "×",
+          "shows": [
+            {
+              "study": "A bag of 5 kg",
+              "finding": "stays",
+              "value": 0.1203,
+              "unit": "×"
+            },
+            {
+              "study": "A bag of 5 kg",
+              "finding": "mass",
+              "value": 0.9553,
+              "unit": "g"
+            },
+            {
+              "study": "A bag of 5 kg",
+              "finding": "safety",
+              "value": 3.078,
+              "unit": "×"
+            },
+            {
+              "study": "A bag of 5 kg",
+              "finding": "bend",
+              "value": 0.1339,
+              "unit": "mm"
+            }
+          ]
+        },
+        {
           "id": "B3",
           "group": "Making it",
           "name": "Warping that printing leaves",
@@ -914,15 +951,6 @@
       "source": "A published case, to be chosen",
       "band": 0.1,
       "waits": "A second engine"
-    },
-    {
-      "id": "B1",
-      "group": "Making it",
-      "name": "The least material that still holds",
-      "example": null,
-      "source": "A published case, to be chosen",
-      "band": 0.05,
-      "waits": "Lighter shapes"
     },
     {
       "id": "B2",

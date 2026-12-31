@@ -133,6 +133,7 @@ impl StudyStrength {
             Some(side) => side / 1e3,
             None => model.finest(Physics::Solid, self.bytes).map_err(|refusal| study_refused(&refusal))?,
         };
+        let side = study_loaded(&asked, model, &stuff, side)?.side(side);
         let part = part(&asked, model, &stuff);
         let mut plan = study_plan(&asked, &StudyPart { grid: side * 1e3, ..part.clone() });
         plan.be_within(SUMS);

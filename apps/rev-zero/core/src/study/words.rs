@@ -305,6 +305,7 @@ pub(crate) const MEASURES: &[Measure] = &[
     measure("safety", StudyUnit::Times, "how many times the load it could take before it gives way"),
     measure("bend", StudyUnit::Millimetre, "how far any point of it moves"),
     measure("stress", StudyUnit::Megapascal, "the highest stress in it"),
+    measure("stays", StudyUnit::Times, "the share of its material that is needed"),
     measure("mass", StudyUnit::Gram, "what it weighs"),
     measure("buckles", StudyUnit::Times, "at how many times the load it gives way sideways"),
     measure("lowest_tone", StudyUnit::Hertz, "the lowest tone it rings at"),
@@ -318,6 +319,7 @@ pub(crate) const MEASURES: &[Measure] = &[
     measure("lift", StudyUnit::Newton, "the push of the stream across its way"),
     measure("pressure_loss", StudyUnit::Pascal, "the pressure that the way through costs"),
     measure("fastest", StudyUnit::MetrePerSecond, "the highest speed of the fluid"),
+    measure("left", StudyUnit::Times, "the share of its energy of motion that a whirl still has after “seconds”; 1 is all of it"),
     measure("capacity", StudyUnit::Picofarad, "the charge it holds for each volt"),
     measure("field", StudyUnit::VoltPerMillimetre, "the strongest electric field"),
     measure("sparks_at", StudyUnit::Times, "at how many times these volts a spark goes through"),
@@ -343,6 +345,9 @@ const SOLID_OR_WARM: &[StudyHold] =
     &[StudyHold::Fixed, StudyHold::Slides, StudyHold::Temperature, StudyHold::Film, StudyHold::Radiates, StudyHold::Starts];
 const PULLS_OR_WARMTH: &[StudyCause] = &[StudyCause::Push, StudyCause::Pressure, StudyCause::Twist, StudyCause::Gravity, StudyCause::Spin, StudyCause::Warmth];
 const PULLS: &[StudyCause] = &[StudyCause::Push, StudyCause::Pressure, StudyCause::Twist, StudyCause::Gravity, StudyCause::Spin];
+
+/// What does not grow less with the part.
+const PUSHES: &[StudyCause] = &[StudyCause::Push, StudyCause::Pressure, StudyCause::Twist];
 
 const RINGING: &[&str] = &["lowest_tone", "second_tone", "third_tone"];
 
@@ -392,9 +397,9 @@ pub(crate) const KINDS: &[KindRow] = &[
         "flow",
         false,
         &[StudyHold::Open],
-        &[StudyCause::Stream],
-        &["drag", "lift", "pressure_loss", "fastest"],
-        "air or water that flows through or round it",
+        &[StudyCause::Stream, StudyCause::Spin],
+        &["drag", "lift", "pressure_loss", "fastest", "left"],
+        "air or water that flows through or round it, or that fills “of”, spins at the start and slows down for “seconds”",
     )),
     ready(kind(
         StudyKind::Seepage,
@@ -432,15 +437,15 @@ pub(crate) const KINDS: &[KindRow] = &[
         &["pull", "flux"],
         "magnets, and the steel round them, at rest; a load “magnet” for each magnet",
     )),
-    kind(
+    ready(kind(
         StudyKind::Lightest,
         "lightest",
         false,
         SOLID,
-        PULLS,
-        &["safety", "bend", "mass"],
-        "the least material that still holds",
-    ),
+        PUSHES,
+        &["stays", "mass", "safety", "bend"],
+        "which of its material is needed; put limits on “safety” or “bend”, and it finds the least that keeps them",
+    )),
     ready(kind(StudyKind::Printing, "printing", false, &[StudyHold::Sticks], &[], &["warp"], "the warping that printing leaves")),
     ready(kind(
         StudyKind::Balance,

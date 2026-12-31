@@ -11,15 +11,16 @@ import { combineAnchors } from '@taucad/brep-table-core';
 import type { AnchoredWords } from '@taucad/brep-table-core';
 import { changedValues, merged, scalarPointers } from '#machines/parameter-lane.js';
 import type { AnchorBuild, ParameterLane, TablePreview, TableSample } from '#machines/parameter-lane.js';
+import { answersTogether, estimatedParameter, isEstimable } from '#utils/estimate-rules.js';
+import type { EstimateAnswer } from '#utils/estimate-rules.js';
 
 type Values = AnchorBuild['values'];
 
 /** What the answers of a drag make together, worked out once for each new one. */
 type Combination = Readonly<{
   words: AnchoredWords;
-  newest: number;
-  /** The values at which the kernel gave another structure than the newest answer's. */
-  breaks: readonly number[];
+  /** Every answer of the drag, newest first, those of another structure too. */
+  answers: readonly EstimateAnswer[];
 }>;
 
 const combinations = new WeakMap<readonly AnchorBuild[], Combination | undefined>();
@@ -29,15 +30,8 @@ const numberAt = (values: Values, pointer: string): number | undefined => {
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 };
 
-/** The one parameter some answers differ in, if it is one. */
-const draggedPointer = ([newest, ...others]: readonly AnchorBuild[]): string | undefined => {
-  const [pointer, second] = new Set(others.flatMap(({ values }) => Object.keys(changedValues(newest!.values, values))));
-  return second === undefined ? pointer : undefined;
-};
-
 /** It can take over 100 ms of the page's thread, so it is for a parameter that may be estimated only. */
 const combine = (builds: readonly AnchorBuild[], pointer: string): Combination | undefined => {
-  const [newest] = builds;
   const anchors = builds.flatMap(({ values, table }) => {
     const value = numberAt(values, pointer);
     return value === undefined ? [] : [{ value, table }];
@@ -46,17 +40,9 @@ const combine = (builds: readonly AnchorBuild[], pointer: string): Combination |
   if (anchors.length < builds.length) {
     return undefined;
   }
-  const { structure } = newest!.table.header;
-  const end = anchors.findIndex(({ table }) => table.header.structure !== structure);
-  // Another structure ends the run: what came before it is not drawn from, although the pointer may have turned back.
-  const words = combineAnchors(end === -1 ? anchors : anchors.slice(0, end));
-  return words === undefined
-    ? undefined
-    : {
-        words,
-        newest: anchors[0]!.value,
-        breaks: anchors.filter(({ table }) => table.header.structure !== structure).map(({ value }) => value),
-      };
+  const answers = anchors.map(({ value, table }) => ({ value, structure: table.header.structure }));
+  const words = combineAnchors(anchors.slice(0, answersTogether(answers)));
+  return words === undefined ? undefined : { words, answers };
 };
 
 /**
@@ -75,11 +61,17 @@ export function planEstimate(
   { viewers, defaults }: Readonly<{ viewers: readonly string[]; defaults: Values }>,
 ): TablePreview | undefined {
   const [newest] = builds;
-  if (newest === undefined || isRefused || !viewers.every((viewer) => shown[viewer]?.content === newest.content)) {
+  if (newest === undefined) {
     return undefined;
   }
-  const pointer = draggedPointer(builds);
-  if (pointer === undefined || levels[pointer]?.level !== 'first-order') {
+  const pointer = estimatedParameter({
+    newest: newest.content,
+    shown: viewers.map((viewer) => shown[viewer]?.content),
+    isRefused,
+    changed: builds.slice(1).map((build) => Object.keys(changedValues(newest.values, build.values))),
+    isFirstOrder: (changed) => levels[changed]?.level === 'first-order',
+  });
+  if (pointer === undefined) {
     return undefined;
   }
   if (!combinations.has(builds)) {
@@ -89,13 +81,12 @@ export function planEstimate(
   if (combination === undefined) {
     return undefined;
   }
-  const { words, newest: from, breaks } = combination;
+  const { words, answers } = combination;
   const values = merged(merged(defaults, sample.record ?? {}), sample.parameters) as Values;
   const value = numberAt(values, pointer);
   if (
     value === undefined ||
-    Object.keys(changedValues(newest.values, values)).some((changed) => changed !== pointer) ||
-    breaks.some((at) => (at - from) * (at - value) <= 0)
+    !isEstimable(pointer, { value, changed: Object.keys(changedValues(newest.values, values)) }, answers)
   ) {
     return undefined;
   }

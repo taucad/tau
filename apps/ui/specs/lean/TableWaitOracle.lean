@@ -1,15 +1,21 @@
 import TableWait
+import Estimate
 
 /-!
-Oracle for `TableWait`: replays gestures and prints what the model decides, one line per event.
-`table-wait.differential.test.ts` writes the traces and compares the TypeScript with these goldens.
+Oracle for `TableWait` and `Estimate`: replays gestures and prints what the model decides, one line per event.
+`table-wait.differential.test.ts` and `estimate-rules.differential.test.ts` write the traces and compare the TypeScript
+with these goldens.
 
 Commands:
 - `T <name>` starts a gesture and prints `T <name>`.
 - `L` is a frame while the kernel works and prints `L <wait>`.
 - `F <now> <0|1>` is a frame with a sample in hand (`1` = a table is owed) and prints `F <held 0|1> <wait>`.
+- `E <newest> <shown> <refused 0|1> <first-order> <changed> …` is a drag whose panes show the tables `<shown>`, with the
+  parameters in which each earlier answer differs from the newest. Prints `E <parameter>`, or `E -` for no estimate.
+- `S <parameter> <value> <changed> <value>:<structure> …` is a sample, and the drag's answers, newest first. Prints
+  `S <answers that go together> <0|1>` (`1` = it may be estimated).
 
-A wait is `idle`, `over` or the time it began.
+A list is `1,2`, or `-` for none. A wait is `idle`, `over` or the time it began.
 -/
 open TableWait
 
@@ -21,6 +27,13 @@ def waitText : Wait → String
   | .over => "over"
   | .since start => toString start
 
+def listOf (s : String) : List Nat := if s = "-" then [] else (s.splitOn ",").map String.toNat!
+
+def answerOf (s : String) : Answer :=
+  match s.splitOn ":" with
+  | [value, shape] => ⟨value.toInt!, shape.toNat!⟩
+  | _ => default
+
 def runLine (w : Wait) (line : String) : Wait × List String :=
   match (line.splitOn " ").filter (· ≠ "") with
   | [] => (w, [])
@@ -31,6 +44,14 @@ def runLine (w : Wait) (line : String) : Wait × List String :=
   | ["F", now, owed] =>
     let (next, held) := step limit w (.frame now.toNat! (owed == "1"))
     (next, [s!"F {if held then 1 else 0} {waitText next}"])
+  | "E" :: newest :: shown :: refused :: firstOrder :: changed =>
+    let pointer := estimatedParameter
+      ⟨newest.toNat!, listOf shown, refused == "1", changed.map listOf, (listOf firstOrder).contains⟩
+    (w, [s!"E {(pointer.map toString).getD "-"}"])
+  | "S" :: pointer :: value :: changed :: answers =>
+    let answers := answers.map answerOf
+    let allowed := isEstimable pointer.toNat! value.toInt! (listOf changed) answers
+    (w, [s!"S {answersTogether answers} {if allowed then 1 else 0}"])
   | _ => (w, [s!"ERROR {line}"])
 
 def main (args : List String) : IO Unit := do

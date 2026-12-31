@@ -1784,6 +1784,13 @@ describe('the picture between two kernel answers', () => {
     // The other structure was seen at 42.
     unit.point(41);
     expect(unit.previewIn()).toBeUndefined();
+    // Back in the first structure, its answers from before the other one take no part.
+    await unit.answer(45);
+    unit.point(46);
+    expect(unit.previewIn()).toBeUndefined();
+    await unit.answer(47);
+    unit.point(46);
+    expect(drawnWords(unit)).toEqual(wordsAt(46));
     unit.actor.stop();
   });
 

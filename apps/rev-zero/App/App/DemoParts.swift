@@ -83,6 +83,82 @@ extension Demo {
         _ = await app.go(to: .parts)
     }
 
+    // MARK: - Parts of another project
+
+    /// The part that is tapped once the other project's parts are there.
+    static var tapped: String?
+
+    /// Another project has a foot and a cable clip, which has a washer from before the catalogue was last changed. The plate takes
+    /// the foot. The clip does not go with the washer that the plate has.
+    static func showTheirs(_ view: String, in app: AppModel) async throws {
+        try await app.create(named: "Cable holder")
+        guard let other = app.document, let older = older(part: "iso-7089") else { throw DemoParts.missing }
+        other.write(drilled)
+        await other.settled()
+        guard let first = other.items.first else { throw DemoParts.missing }
+        let washer = "\n    def Xform \"Washer\" (\n        references = @../../rev0/iso-7089/part.usda@\n    )\n    {\n    }\n"
+        let files = own("foot", "Foot", "Keeps a box off the table.", "cylinder(d = 20, h = 6, $fn = 48);\n")
+            + own("cable-clip", "Cable clip", "Holds a cable against a wall.", "difference() {\n  cube([24, 12, 8]);\n  translate([12, -1, 8]) rotate([-90, 0, 0]) cylinder(d = 8, h = 14, $fn = 48);\n}\n", inside: washer) + older
+        let clip = ScenePlacing.Thing.new(name: "Cable clip", path: partsPlace(part: "own/cable-clip"), files: files, traits: [])
+        guard case .done = await other.place(ScenePlacing(thing: clip, beside: first.item, side: .right, gap: 20)) else { throw DemoParts.missing }
+        try await looked(at: other)
+        let there = other.id
+
+        try await app.create(named: "Plate")
+        guard let document = app.document, let project = app.project(there) else { throw DemoParts.missing }
+        document.write(drilled)
+        await document.settled()
+        await add("M3 washer", to: document)
+        let theirs = TheirParts(try await app.partsSource(of: project), of: project)
+        guard let foot = await document.goods(of: theirs.source)?.parts.first(where: { $0.tile.title == "Foot" }) else { throw DemoParts.missing }
+        let problem = await document.add(PartsBringing(source: theirs.source, part: foot.tile.part, isNear: true), named: foot.tile.title)
+        print("parts: Foot: \(problem?.words ?? "there")") // lint: allow read by CI
+        let goods = await document.goods(of: theirs.source)?.parts ?? []
+        print("parts: theirs: \(goods.map { "\($0.tile.title) \($0.goods)" }.joined(separator: ", "))") // lint: allow read by CI
+        print("parts: projects: \(await app.projectsWithParts(besides: document.id).map { "\($0.project.name) \($0.parts)" }.joined(separator: ", "))") // lint: allow read by CI
+        if view == "parts-clash", let clip = goods.first(where: { $0.tile.title == "Cable clip" }) {
+            let clash = await document.add(PartsBringing(source: theirs.source, part: clip.tile.part, isNear: true), named: clip.tile.title)
+            print("parts: clash: \(clash?.words ?? "none") \(clash?.ways.map { "[\($0.title), \($0.tap)]" }.joined(separator: " ") ?? "")") // lint: allow read by CI
+            tapped = clip.tile.part
+        }
+        catalogue = ("", view == "parts-projects" ? [.others] : [.others, .other(.project(there))])
+        _ = await app.go(to: .parts)
+        app.showsCatalogue = true
+        try await Task.sleep(for: .seconds(3))
+    }
+
+    /// The files of a part that a person has of their own.
+    private static func own(_ id: String, _ name: String, _ summary: String, _ model: String, inside: String = "") -> [ProjectFile] {
+        let sheet = """
+            #usda 1.0
+            (
+                defaultPrim = "Part"
+                metersPerUnit = 0.001
+                upAxis = "Z"
+            )
+
+            def Xform "Part" (
+                kind = "component"
+                prepend apiSchemas = ["PhysicsMassAPI"]
+            )
+            {
+                custom string tau:part:name = "\(name)"
+                custom string tau:part:summary = "\(summary)"
+                custom token tau:part:category = "hardware/feet"
+                custom token tau:part:made = "3d-printing"
+                float physics:mass = 0.003
+
+                def Xform "Body" (
+                    payload = @./model.scad@
+                )
+                {
+                }
+            \(inside)}
+
+            """
+        return [("part.usda", sheet), ("model.scad", model)].map { ProjectFile(path: "parts/own/\(id)/\($0)", bytes: Data($1.utf8)) }
+    }
+
     /// The state of the parts is read once the model is built.
     private static func looked(at document: ModelDocument) async throws {
         await document.settled()
@@ -99,7 +175,7 @@ extension Demo {
         let hashes = files.mapValues(hash)
         let listing = hashes.sorted { $0.key < $1.key }.map { "\($0.value)  \($0.key)\n" }.joined()
         let named = hashes.sorted { $0.key < $1.key }.map { "\"\($0.key)\": \"\($0.value)\"" }.joined(separator: ", ")
-        let lock = "{\"schema\": 1, \"libraries\": {}, \"parts\": {\"rev0/\(id)\": {\"pin\": \"sha256:\(hash(Data(listing.utf8)))\", \"at\": 0, \"files\": {\(named)}, \"needs\": {}}}}\n"
+        let lock = "{\"schema\": 1, \"libraries\": {\"rev0\": {\"from\": \"app\"}}, \"parts\": {\"rev0/\(id)\": {\"pin\": \"sha256:\(hash(Data(listing.utf8)))\", \"at\": 0, \"files\": {\(named)}, \"needs\": {}}}}\n"
         return files.map { ProjectFile(path: "parts/rev0/\(id)/\($0.key)", bytes: $0.value) } + [ProjectFile(path: "parts/lock.json", bytes: Data(lock.utf8))]
     }
 

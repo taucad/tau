@@ -274,6 +274,8 @@ enum Demo {
     }
 
     /// Tau's own repository, which anybody may read, and a model in it.
+    /// Longer than any bar has room for.
+    static let longName = "Phone on a stand that also holds a pen, a card, a cup of tea and everything else that lies on a desk"
     private static let repository = GitHub.Repository(id: 911_881_422, name: "tau", owner: "taucad", isPrivate: false, offer: .change, connection: "one")
     private static let vase = "libs/tau-examples/src/kernels/openscad/fluted-vase"
 
@@ -595,8 +597,6 @@ enum Demo {
                 app.showReply()
                 try await Task.sleep(for: .seconds(1))
                 DemoWords.report(view)
-            case "scrolling": try await DemoScroll.run(in: app)
-            case "talk-long": await DemoScroll.time(in: app)
             case "formatting-half":
                 // In the middle of a row.
                 half = (String(DemoWords.answer(for: view).prefix { $0 != "D" }) + "Diff_lo", {})
@@ -638,6 +638,11 @@ enum Demo {
             case "away": try await goAway(in: app)
             case "paused": try await pause(in: app)
             case "title-menu": try await DemoHold.closeTitleMenu()
+            case "title-long", "title-long-conversation":
+                if let document = app.document { app.rename(document, to: longName) }
+                if view == "title-long-conversation" { app.panel = .conversation }
+                try await Task.sleep(for: .seconds(2))
+                DemoBar.report()
             case "command": try await command(in: app)
             case "settings", "settings-usage", "settings-assistant", "settings-models", "settings-account", "settings-privacy", "settings-about", "settings-notifications", "settings-flags", "settings-signatures", "settings-github", "settings-github-new", "settings-github-models":
                 await app.close()
@@ -1942,7 +1947,7 @@ enum Demo {
         print("talk: kept \(kept)") // lint: allow read by CI
     }
 
-    static func play(_ words: String, in app: AppModel) async throws {
+    private static func play(_ words: String, in app: AppModel) async throws {
         app.agent.send(words)
         while app.agent.isWorking { try await Task.sleep(for: .milliseconds(50)) }
         print("check: \(script.count) replies left, problem: \(app.agent.problem ?? "none")") // lint: allow read by CI

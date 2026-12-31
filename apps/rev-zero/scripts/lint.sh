@@ -45,6 +45,9 @@ forbid 'Rev[ ]Zero' 'The name is written Rev0.' App content project.yml docs REA
 forbid 'glassEffect\(|GlassEffectContainer|buttonStyle\(\.glass|GlassButtonStyle' 'Glass is drawn with .glass(in:), which keeps it out of what a menu lifts (App/DesignSystem/Lifted.swift).' "${swift[@]}" --exclude=Lifted.swift
 forbid '(^|[^A-Za-z.])Menu *(\{|\(content|$)|\.contextMenu *(\{|\()|configuration\.label.*\.glass\(' 'A menu opens from a MenuButton or .holdMenu, whose face is lifted without glass (App/DesignSystem/Lifted.swift).' "${swift[@]}" --exclude=Lifted.swift
 
+# The system lets a title that is too wide go on beneath the buttons beside it (D579).
+forbid 'placement: *\.principal' 'A title of our own goes into the bar with .barTitle, which keeps it between the buttons (App/DesignSystem/Rows.swift).' "${swift[@]}" Mac
+
 # A text says what it is for, and the core picks its size, weight and colour.
 styled=()
 while IFS= read -r file; do styled+=("$file"); done < <(

@@ -250,6 +250,7 @@ In Rev0:
 - What a row holds follows what is going on. Over the drawn model the top row has the name and what was done, in the room the size and "Place again". Over a conversation, which covers the model, it has the name and one button for all sessions, with a dot when one waits for the person. Undo, redo and the room come back with the model. The bottom row has the composer, and in its place what is heard, what is being done, what the assistant answered or what went wrong.
 - The title of a page in a project is a pill in the middle of the top row (`titlePill`), as high as the buttons: the project's name over the model, over the conversation and in the room, a session's name, and "Threads" (D252). No page writes its title large over its content. A sheet and a panel are not pages, and have plain words.
 - A button on glass that opens a menu is a `MenuButton` with `.glass(in:)` on the outside. The system cuts a picture of the button when the menu closes, and glass in it would lose its edge (D579). What a long hold opens a menu on takes `.holdMenu`.
+- A title of our own goes into the bar with `.barTitle(between:and:)`, which is told the buttons at both sides. A longer name ends in dots and never goes on beneath a button (D579).
 - What does not fit goes into the title's menu (`ProjectTitle`). The buttons that stay are those that are pressed often, and the way out.
 - Words in a row are two lines at most, and a tap shows all of them. For a problem that is the conversation, never an alert: there a card over the bar has the whole sentence and the buttons that put it right (`RemedyCard`, D545). A page without a conversation shows the same card at once. While credit is coming in it says how far that is, and it says with a tick when there is enough (D581).
 
@@ -327,7 +328,6 @@ In Rev0:
 - A formula is set as in a textbook and never seen as it was written (D590): among the words, or on a line of its own when it was meant so or is too wide. A long one goes on in the next line after `=` or `+`, or moves under a finger. This goes for whatever a person, an agent or a report says. A notice, which has only letters, says `0.0254 × 9.81 ≈ 0.249 N`, and VoiceOver hears it in words.
 - [A table](#where-things-stand) keeps its short columns whole and breaks the lines of the long ones. One that is still too wide moves under a finger, to the edge of its bubble. VoiceOver hears a row at a time, each value with the name of its column.
 - What is written in one session and not sent waits there while the person looks at another.
-- New words never move a conversation under somebody who reads further up. Only one that stands at its end follows them. A long one opens with its last part, and what was said before comes above it on the way up, without moving what is in sight.
 
 ### Marks and lines of sessions
 

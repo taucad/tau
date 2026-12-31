@@ -243,6 +243,9 @@ extension AgentTool {
         case .setInstructions: "Wrote that down"
         case .writeReport: "Wrote a report"
         case .shareReport: "Changed who can see a report"
+        case .lookUpPart: "Looked up a part"
+        case .connectPins: "Wired it"
+        case .bench: "Went to the bench"
         }
     }
 
@@ -250,7 +253,7 @@ extension AgentTool {
     var showsCode: Bool {
         switch self {
         case .writeModel, .writeExactModel, .editModel, .setParameters: true
-        case .writeAssembly, .writeFeatures, .placeBeside, .changeThing, .history, .undo, .lookUpLibrary, .readModel, .measureModel, .checkClaims, .lookAtModel, .tryModel, .checkModel, .askModel, .runChecks, .createProject, .openProject, .renameProject, .pinProject, .show, .setAppearance, .setChoices, .setInstructions, .writeReport, .shareReport: false
+        case .writeAssembly, .writeFeatures, .placeBeside, .changeThing, .history, .undo, .lookUpLibrary, .readModel, .measureModel, .checkClaims, .lookAtModel, .tryModel, .checkModel, .askModel, .runChecks, .createProject, .openProject, .renameProject, .pinProject, .show, .setAppearance, .setChoices, .setInstructions, .writeReport, .shareReport, .lookUpPart, .connectPins, .bench: false
         }
     }
 
@@ -270,7 +273,9 @@ extension AgentTool {
             }.joined(separator: "\n")
         case .placeBeside, .changeThing: input["name"]?.string
         case .history: input["idea"]?.string ?? input["name"]?.string
-        case .lookUpLibrary: input["query"]?.string
+        case .lookUpLibrary, .lookUpPart: input["query"]?.string
+        case .connectPins: [input["from"]?.string, input["to"]?.string].compactMap(\.self).joined(separator: " – ")
+        case .bench: input["value"]?.string
         case .readModel: input["file"]?.string
         case .measureModel: input["part"]?.string
         case .checkClaims: input["claims"]?.array?.compactMap { $0["name"]?.string }.joined(separator: "\n")

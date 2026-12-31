@@ -25,3 +25,37 @@ The same with a program that lets its value jump. 0.2 s after that:
   ok it is not at 175 degrees yet, so a study that asks for that fails
   ok with a supply of its own: 117.8 degrees, has to be 115.0 to 125.0. At most 0.1760 of 0.176 N m.
      Nothing is said.
+Asked by the assistant, from 90 degrees, where the example's program begins:
+  ok to 180 in 1 s
+     IT ARRIVES: “angle” went from 90 to 180 in 1 s. Servo stands at 180° and was sent to 180°, and is there since 1.02 s after the value began to move.
+     Servo on its way: 90° at 0 s, 124° at 0.38 s, 160° at 0.78 s, 180° at 1.18 s, 180° at 1.58 s, 180° at 1.98 s.
+     SUPPLY: Servo has 4.91 V behind 0.284 ohms and needs 4.8 V, which carries 0.106 of its 0.176 N m. It pushed with 0.033 N m at most. The supply did not hold it back. Worked out with Host at 5 V and Pico taking its most.
+  ok to 180 at once
+     IT ARRIVES: “angle” went from 90 to 180 in 0.02 s. Servo stands at 180° and was sent to 180°, and is there since 0.4 s after the value began to move.
+     Servo on its way: 90° at 0 s, 142° at 0.23 s, 180° at 0.47 s, 180° at 0.7 s, 180° at 0.93 s, 180° at 1.17 s.
+     SUPPLY: Servo has 4.91 V behind 0.284 ohms and needs 4.8 V, which carries 0.106 of its 0.176 N m. It pushed with 0.106 N m at most. The supply held it back. Worked out with Host at 5 V and Pico taking its most.
+  ok at once, by a program that jumps
+     IT ARRIVES: “angle” went from 90 to 180 in 0.02 s. Servo stands at 180° and was sent to 180°, and is there since 0.28 s after the value began to move.
+     Servo on its way: 90° at 0 s, 158° at 0.2 s, 180° at 0.42 s, 180° at 0.62 s, 180° at 0.83 s, 180° at 1.05 s.
+     SUPPLY: Servo has 4.91 V behind 0.284 ohms and needs 4.8 V, which carries 0.106 of its 0.176 N m. It pushed with 0.106 N m at most. The supply held it back. Worked out with Host at 5 V and Pico taking its most.
+  ok the same with a supply of its own
+     IT ARRIVES: “angle” went from 90 to 180 in 0.02 s. Servo stands at 180° and was sent to 180°, and is there since 0.18 s after the value began to move.
+     Servo on its way: 90° at 0 s, 180° at 0.2 s, 180° at 0.4 s, 180° at 0.6 s, 180° at 0.8 s, 180° at 1 s.
+     SUPPLY: Servo has 5 V behind 0.0436 ohms and needs 4.8 V, which carries 0.176 of its 0.176 N m. It pushed with 0.176 N m at most. The supply did not hold it back. Worked out with Host at 5 V and Own at 5 V.
+  ok the orange wire out
+     NOTHING TURNS: “angle” went from 90 to 180 in 1 s, and no servo follows it.
+     SUPPLY: Servo does not pull. No program drives what is joined to Servo orange.
+  ok the red wire out
+     NOTHING TURNS: “angle” went from 90 to 180 in 1 s, and no servo follows it.
+     SUPPLY: Servo does not pull. Nothing feeds Servo red.
+  ok the brown wire out
+     NOTHING TURNS: “angle” went from 90 to 180 in 1 s, and no servo follows it.
+     SUPPLY: Servo does not pull. Nothing joins Servo brown to the ground.
+  ok the port at 4.4 V
+     NOTHING TURNS: “angle” went from 90 to 180 in 1 s, and no servo follows it.
+     SUPPLY: Servo does not pull. The supply held it back: it gets 4.31 V while it takes nothing, and needs 4.8 V. Tried with Host at 4.4 V and Pico taking its most.
+  ok “angle” to 200 is refused: “angle” goes from 0 to 180
+  ok “speed” to 1 is refused: No program has a value “speed” that can be moved. There are: “angle”
+The circuit that the assistant is shown, with the wires that it is told to make:
+  as meant: Some(Passed), all rules: Passed, open: []
+  IT ARRIVES: “angle” went from 90 to 180 in 1 s. Servo stands at 180° and was sent to 180°, and is there since 1.02 s after the value began to move.

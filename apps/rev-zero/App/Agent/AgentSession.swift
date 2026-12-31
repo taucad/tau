@@ -33,6 +33,11 @@ final class AgentSession {
     }
     /// The model that the assistant works on.
     var page: ModelPage? { self.document?.openPage(in: view) }
+    /// The tools and the guide for circuits come with the first file that has one, and go with the last.
+    private func hasCircuit(in view: String?) -> Bool {
+        let model: (any ModelInWords)? = self.document?.openPage(in: view)?.now ?? self.document
+        return model?.hasCircuit == true
+    }
 
     private(set) var isWorking = false
     /// When the request under way was asked for.
@@ -1263,7 +1268,7 @@ final class AgentSession {
                     continue
                 }
                 let tool = AgentTool(rawValue: call.name)
-                if let team, let tool, !AgentTool.offered(to: .coordinator, in: team, tests: app.tests != nil).contains(tool) {
+                if let team, let tool, !AgentTool.offered(to: .coordinator, in: team, tests: app.tests != nil, circuit: true).contains(tool) {
                     results.append(ToolResult.failure(Denial.notPermitted.words).message(for: call))
                     state = turnToolResult(state: state, failed: true, changed: false)
                     continue
@@ -1409,7 +1414,7 @@ final class AgentSession {
             return try await app.reply(to: ask, from: pick, pack, in: self) { [weak self] text in self?.write(text) }
         }
         let canSee = app.models.canSee(pick.model)
-        let tools = AgentTool.offered(to: .coordinator, in: team ?? AgentTopology.solo.rules, sees: canSee, tests: app.tests != nil)
+        let tools = AgentTool.offered(to: .coordinator, in: team ?? AgentTopology.solo.rules, sees: canSee, tests: app.tests != nil, circuit: hasCircuit(in: view))
         let variants = app.makesVariants(in: document)
         if let team {
             return try await send(
@@ -1418,7 +1423,7 @@ final class AgentSession {
             ) { [weak self] text in self?.write(text) }
         }
         return try await send(
-            Self.with(added, messages), to: pick, as: system(pack, pack.instructions + [roleBrief(topology: AgentTopology.solo.rules, role: AgentRole.coordinator.rawValue)]),
+            Self.with(added, messages), to: pick, as: system(pack, pack.instructions + [roleBrief(topology: AgentTopology.solo.rules, role: AgentRole.coordinator.rawValue)], for: tools),
             with: .array(tools.map { $0.definition(variants: variants) } + TeamTool.alone(hasProject: self.document != nil))
         ) { [weak self] text in self?.write(text) }
     }
@@ -1488,7 +1493,7 @@ final class AgentSession {
         }
         #endif
         let pack = app.content.pack
-        let tools = AgentTool.offered(to: member.role, in: topology, sees: app.models.canSee(member.pick.model), others: team?.hasOthers == true, tests: app.tests != nil)
+        let tools = AgentTool.offered(to: member.role, in: topology, sees: app.models.canSee(member.pick.model), others: team?.hasOthers == true, tests: app.tests != nil, circuit: hasCircuit(in: member.id == 0 ? view : member.view))
         if member.added == nil { member.added = await context(of: self.document?.project).blocks }
         let words = words(for: member.role, in: topology, pack)
         let (variants, isStarter) = (app.makesVariants(in: self.document), member.role.starts(in: topology).contains(.thread))
@@ -1530,8 +1535,8 @@ final class AgentSession {
     }
 
     /// The person's own instructions come last, so that a change to them leaves the rest in the provider's cache.
-    private func system(_ pack: ContentPack, _ words: [String]? = nil, for tools: [AgentTool] = AgentTool.allCases) -> [JSONValue] {
-        var blocks = instructions(pack, words ?? pack.instructions, for: tools)
+    private func system(_ pack: ContentPack, _ words: [String], for tools: [AgentTool]) -> [JSONValue] {
+        var blocks = instructions(pack, words, for: tools)
         let own = app.standingInstructions(in: self.document)
         if !own.isEmpty { blocks.append(["type": "text", "text": .string(own)]) }
         return blocks
@@ -1567,11 +1572,22 @@ final class AgentSession {
         func guides(_ tools: [AgentTool]) -> [String] { tools.compactMap { pack.guides?[$0.rawValue] } }
         let parts = [
             words + guides(tools.filter { !ofOneKernel.contains($0) }),
-            guides(ofOneKernel.filter { !unneeded.contains($0) }) + goal,
+            guides(ofOneKernel.filter { !unneeded.contains($0) }) + [tools.contains(.connectPins) ? pack.guides?[Self.circuits] : nil].compactMap(\.self) + goal,
         ]
         return parts.filter { !$0.isEmpty }.map {
             ["type": "text", "text": .string($0.joined(separator: "\n\n")), "cache_control": ["type": "ephemeral"]]
         }
+    }
+
+    /// The guide for circuits in the pack, which is of no tool. An app from before it never asks for it.
+    private static let circuits = "electronics"
+
+    /// How a circuit is written, for one that asks for a part where there is no circuit yet. Once in a turn: from the first
+    /// file with a circuit on it stands before the conversation.
+    func circuitGuide(for work: inout TurnWork) -> String? {
+        guard !hasCircuit(in: work.view), !work.knowsCircuits, let guide = app.content.pack.guides?[Self.circuits] else { return nil }
+        work.knowsCircuits = true
+        return guide
     }
 
     /// Mark the end of the newest message, so each step of a turn reads the one before from cache.

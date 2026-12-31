@@ -4,11 +4,13 @@
 //! in `protocol/wiring.rs` and `protocol/wiring_rules.rs`. A finished board (`electric/board.rs`) is another reader's.
 
 mod bench;
+mod connect;
 pub mod driven;
 mod islands;
 mod joined;
 mod keys;
 pub(crate) mod library;
+mod look_up;
 mod model;
 mod names;
 pub(crate) mod open;
@@ -23,9 +25,11 @@ mod usd;
 
 pub use crate::protocol::{wiring, wiring_rules};
 pub use bench::*;
+pub use connect::*;
 pub use islands::*;
 pub use joined::*;
 pub use keys::*;
+pub use look_up::*;
 pub use model::*;
 pub(crate) use open::is_ours;
 pub use open::{from_text, OpenCircuit, OpenCircuits, OpenRule};

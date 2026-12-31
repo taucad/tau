@@ -15,6 +15,7 @@ fn is_in_sight(to: Destination, on: OnScreen) -> bool {
         Destination::ProjectSettings => on.on_top == Some(OnTop::ProjectSettings),
         Destination::Compare => on.on_top == Some(OnTop::Ideas) && on.panel == Some(Panel::History) && !on.has_list,
         Destination::Reports => on.on_top == Some(OnTop::Reports),
+        Destination::Bench => is_clear && on.panel == Some(Panel::Bench) && !on.at_sessions,
     }
 }
 
@@ -62,10 +63,11 @@ fn nowhere_has_its_reason() {
         ScreenMove::Nowhere(WhyNowhere::NoProject) => assert!(!facts.has_project && to != Destination::Projects && to != Destination::Settings),
         ScreenMove::Nowhere(WhyNowhere::NoRoom) => assert!(to == Destination::Room && !facts.has_room),
         ScreenMove::Nowhere(WhyNowhere::NothingToCompare) => assert!(to == Destination::Compare && facts.has_project && facts.ideas < 2),
+        ScreenMove::Nowhere(WhyNowhere::NoCircuit) => assert!(to == Destination::Bench && facts.has_project && !facts.has_circuit),
         ScreenMove::Here(_) => assert!(facts.has_project || to == Destination::Settings),
         ScreenMove::AllProjects(_) => {}
     }
-    if facts.has_project && facts.has_room && facts.ideas > 1 {
+    if facts.has_project && facts.has_room && facts.has_circuit && facts.ideas > 1 {
         assert!(!matches!(screen_after(to, on, facts), ScreenMove::Nowhere(_)));
     }
 }

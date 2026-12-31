@@ -69,6 +69,17 @@ impl Pulls {
         self.angle[0] + top as f64 / under as f64 * (self.angle[1] - self.angle[0])
     }
 
+    /// What its supply gives it, what of its torque that carries, and what it was seen to need, in N·m.
+    pub fn supplied(&self, of: &Driven, pushed: f64, is_held_back: bool) -> String {
+        let Self { most, open, ohms, least, state, .. } = self;
+        let [open, ohms, least] = [amount(*open, "V"), amount(*ohms, "ohms"), amount(*least, "V")];
+        let held = if is_held_back { "The supply held it back" } else { "The supply did not hold it back" };
+        format!(
+            "{} has {open} behind {ohms} and needs {least}, which carries {:.3} of its {:.3} N m. It pushed with {pushed:.3} N m at most. {held}. Worked out with {state}.",
+            of.name, most, of.stall
+        )
+    }
+
     /// That the supply kept it from pulling with all it has.
     pub fn held_back(&self, name: &str) -> String {
         let Self { open, ohms, least, state, .. } = self;

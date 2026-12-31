@@ -1,8 +1,9 @@
 //! A trial that the assistant asks for: a question to physics, with an answer in words and numbers.
 //!
 //! It runs by itself, beside what the person sees. First everything is let go and settles. Then, if that was asked, the
-//! ground leans further and further, or something is pulled harder and harder. The rules here say how far that has gone,
-//! when it is over, and what may be said of it. "It stays" is the one sentence that must never be wrong for want of time.
+//! ground leans further and further, or something is pulled harder and harder, or a value of a board's program goes to where
+//! it was sent. The rules here say how far that has gone, when it is over, and what may be said of it. "It stays" and "it
+//! arrives" are the sentences that must never be wrong for want of time.
 
 /// What is asked. More than one word of it would make the assistant guess which it needs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -14,6 +15,8 @@ pub enum AttemptKind {
     Tilt,
     /// How hard can a part be pulled, or pushed, before it goes?
     Pull,
+    /// Where does a servo go when a value of its board's program is moved, as a person moves the slider?
+    Drive,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -21,9 +24,9 @@ pub enum AttemptKind {
 pub enum AttemptStage {
     /// Everything was let go.
     Settling,
-    /// The ground leans further with each frame, or the pull grows.
+    /// The ground leans further with each frame, or the pull grows, or the value goes on.
     Loading,
-    /// Something went. The load stays as it is, to see where that thing ends.
+    /// Something went, or the value is where it was sent. The load stays as it is, to see where that thing ends.
     Watching,
     Over,
 }
@@ -38,6 +41,11 @@ pub enum AttemptEnd {
     Goes { at: u32 },
     /// It did not stay when it was let go, so nothing more was asked of it.
     Falls,
+    /// Every servo that the value turns is where the program sends it, and has been since so many frames after the value
+    /// began to move.
+    Arrives { after: u32 },
+    /// The value is where it was sent, and a servo is not, or there is none that it turns.
+    Short,
     /// Time ran out, or the solver lost its way, before there was an answer.
     Unknown,
 }
@@ -49,12 +57,17 @@ pub struct AttemptState {
     pub stage: AttemptStage,
     /// Frames made in this stage.
     pub frames: u32,
-    /// The share of the most that was asked for, from 0 to [`ATTEMPT_WHOLE`].
+    /// How many frames the load takes to grow.
+    pub loads: u32,
+    /// The share of the most that was asked for, from 0 to [`ATTEMPT_WHOLE`]. A value is on its way for as long as this is
+    /// nought, and goes by `frames` of `loads`.
     pub load: u32,
     /// The load at which something began to stir and did not come to rest again.
     pub stirs: Option<u32>,
     /// Something went further than counts as staying.
     pub gone: bool,
+    /// The frame, counted from when the value began to move, since which the servos are where they were sent.
+    pub there: Option<u32>,
     pub end: Option<AttemptEnd>,
 }
 
@@ -71,8 +84,9 @@ pub enum AttemptWay {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AttemptEvent {
-    /// One frame more. `is_still`: nothing has moved for a while, whether something is pulled or not.
-    Frame { way: AttemptWay, is_still: bool },
+    /// One frame more. `is_still`: nothing has moved for a while, whether something is pulled or not. `is_there`: the value turns
+    /// a servo, and each that it turns is where it is sent in the end.
+    Frame { way: AttemptWay, is_still: bool, is_there: bool },
     /// It takes longer than anybody waits.
     Late,
     /// The solver cannot go on.
@@ -85,15 +99,36 @@ pub const ATTEMPT_WHOLE: u32 = 1_000;
 pub const ATTEMPT_SETTLES: u32 = 600;
 /// Two seconds in which one sees where the thing goes.
 pub const ATTEMPT_WATCHES: u32 = 120;
+/// Ten seconds in which a servo gets to where it is sent, once the value is there. A program may be slow to follow its value.
+pub const ATTEMPT_ARRIVES: u32 = 600;
+/// A second in which a servo that stands still may not have begun yet: its program hears of the value with its next tick, and
+/// "still" looks back over a while.
+pub const ATTEMPT_BEGINS: u32 = 60;
+/// The longest that a value may take, twenty seconds.
+pub const ATTEMPT_SLOWEST: u32 = 1_200;
 
 /// How many frames the load takes to grow. A lean is slow, so that the angle at which something goes is not passed by
-/// before it has visibly gone.
-pub fn attempt_loads(kind: AttemptKind) -> u32 {
+/// before it has visibly gone. A value takes the `frames` that it was given, and one at least.
+pub fn attempt_loads(kind: AttemptKind, frames: u32) -> u32 {
     match kind {
         AttemptKind::Stand => 0,
         AttemptKind::Tilt => 900,
         AttemptKind::Pull => 600,
+        AttemptKind::Drive => frames.clamp(1, ATTEMPT_SLOWEST),
     }
+}
+
+/// How long is watched at most, once the load is what it stays at.
+pub fn attempt_watches(kind: AttemptKind) -> u32 {
+    if kind == AttemptKind::Drive { ATTEMPT_ARRIVES } else { ATTEMPT_WATCHES }
+}
+
+/// Radians, here two degrees, that a servo may be off and count as there.
+const THERE: f64 = 0.034_9;
+
+/// Whether a servo is where it is sent, by how far it is off in radians. A number that is none is not there.
+pub fn attempt_is_there(off: f64) -> bool {
+    off.abs() <= THERE
 }
 
 /// Metres and radians, here ten degrees, up to which a thing stays where it was put when it is let go. A phone that is put
@@ -118,32 +153,37 @@ pub fn attempt_way(stage: AttemptStage, way: f64, turn: f64) -> AttemptWay {
     }
 }
 
-pub fn attempt_begins(kind: AttemptKind) -> AttemptState {
-    AttemptState { kind, stage: AttemptStage::Settling, frames: 0, load: 0, stirs: None, gone: false, end: None }
+/// `frames` is how long a value takes to where it is sent. The others have their own time.
+pub fn attempt_begins(kind: AttemptKind, frames: u32) -> AttemptState {
+    let loads = attempt_loads(kind, frames);
+    AttemptState { kind, stage: AttemptStage::Settling, frames: 0, loads, load: 0, stirs: None, gone: false, there: None, end: None }
 }
 
 pub fn attempt_step(state: AttemptState, event: AttemptEvent) -> AttemptState {
     use AttemptStage::*;
     let over = |end| AttemptState { stage: Over, end: Some(end), ..state };
-    // What was seen to go has gone, however the run ends.
+    let is_drive = state.kind == AttemptKind::Drive;
+    // What was seen to go has gone, however the run ends. A servo that was on its way has not arrived.
     let cut_short = || match state.stage {
+        _ if is_drive => over(AttemptEnd::Unknown),
         Settling if state.gone => over(AttemptEnd::Falls),
         Watching => over(AttemptEnd::Goes { at: state.stirs.unwrap_or(state.load) }),
         _ => over(AttemptEnd::Unknown),
     };
-    let (way, is_still) = match event {
+    let (way, is_still, is_there) = match event {
         _ if state.stage == Over => return state,
         AttemptEvent::Late => return cut_short(),
         // Where things are after that is not to be trusted, so neither is that they went.
         AttemptEvent::Lost if state.stage == Settling => return over(AttemptEnd::Unknown),
         AttemptEvent::Lost => return cut_short(),
-        AttemptEvent::Frame { way, is_still } => (way, is_still),
+        AttemptEvent::Frame { way, is_still, is_there } => (way, is_still, is_there),
     };
     let frames = state.frames + 1;
     match state.stage {
         Settling => {
             // One that comes back to where it was has not fallen: a thing that rocks and stands up again stays.
-            let gone = way == AttemptWay::Goes;
+            // A program moves its servos to where it begins, so nothing that goes meanwhile has fallen.
+            let gone = way == AttemptWay::Goes && !is_drive;
             let next = AttemptState { frames, gone, ..state };
             if !is_still && frames < ATTEMPT_SETTLES {
                 next
@@ -155,8 +195,12 @@ pub fn attempt_step(state: AttemptState, event: AttemptEvent) -> AttemptState {
                 AttemptState { stage: Loading, frames: 0, ..next }
             }
         }
+        Loading if is_drive => {
+            let next = AttemptState { frames, there: since(state.there, is_there, frames), ..state };
+            if frames >= state.loads { AttemptState { stage: Watching, frames: 0, load: ATTEMPT_WHOLE, ..next } } else { next }
+        }
         Loading => {
-            let whole = attempt_loads(state.kind);
+            let whole = state.loads;
             let load = if frames >= whole { ATTEMPT_WHOLE } else { frames * ATTEMPT_WHOLE / whole };
             // What gave a little and holds again has not begun to go. The last moment of rest is where it began.
             let stirs = match way {
@@ -173,10 +217,24 @@ pub fn attempt_step(state: AttemptState, event: AttemptEvent) -> AttemptState {
                 next
             }
         }
+        Watching if is_drive => {
+            let there = since(state.there, is_there, state.loads + frames);
+            let next = AttemptState { frames, there, ..state };
+            if !(is_still && frames >= ATTEMPT_BEGINS) && frames < ATTEMPT_ARRIVES {
+                return next;
+            }
+            let end = there.map_or(AttemptEnd::Short, |after| AttemptEnd::Arrives { after });
+            AttemptState { stage: Over, end: Some(end), ..next }
+        }
         Watching if is_still || frames >= ATTEMPT_WATCHES => {
             AttemptState { stage: Over, frames, end: Some(AttemptEnd::Goes { at: state.stirs.unwrap_or(state.load) }), ..state }
         }
         Watching => AttemptState { frames, ..state },
         Over => state,
     }
+}
+
+/// The frame since which it is there. One that goes past and comes back is there from when it is back.
+fn since(there: Option<u32>, is_there: bool, now: u32) -> Option<u32> {
+    if is_there { there.or(Some(now)) } else { None }
 }

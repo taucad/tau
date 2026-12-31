@@ -83,7 +83,7 @@ struct HomeScreen: View {
         NavigationStack(path: Binding(get: { shares.isPanelBeside ? [] : app.sessionScreens }, set: { if !shares.isPanelBeside { app.sessionScreens = $0 } })) {
             Group {
                 if let document = app.document {
-                    ProjectScreen(document: document).id(document.id)
+                    ProjectScreen(document: document, left: hasListButton ? .one : .none).id(document.id)
                 } else if app.opening != nil || !app.isLoaded {
                     Theme.canvas.ignoresSafeArea()
                 } else if app.isAtProjects {
@@ -99,7 +99,7 @@ struct HomeScreen: View {
             }
             .modifier(SessionScreens())
             .toolbar {
-                if !isWide || !showsList {
+                if hasListButton {
                     ToolbarItem(placement: .topBarLeading) {
                         Button(action: showList) {
                             Label { Text("Show projects") } icon: { if isWide { Image(systemName: "sidebar.left") } else { Image("ListLines") } }
@@ -122,6 +122,8 @@ struct HomeScreen: View {
     private var isWide: Bool { shares.list != .beneath }
     private var isCrowded: Bool { shares.list == .waiting }
     private var showsList: Bool { app.showsProjects && shares.list == .beside }
+    /// The list has a button of its own to go away with.
+    private var hasListButton: Bool { !isWide || !showsList }
 
     private func showList() {
         if isWide, isCrowded {

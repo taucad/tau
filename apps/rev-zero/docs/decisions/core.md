@@ -216,6 +216,10 @@ What a model is written in is asked of the core too (`start_kind`), and not told
 
 The proof that a branch on GitHub never goes back wrote out for itself what the app does after it has sent something. That is a rule of the core now (`after_sending`), and the proof reads it.
 
+## D446: The question before projects are deleted is proved to be true
+
+`protocol/belonging.rs` says whose a project is, which cloud it goes to, and what becomes of it when it is deleted. Proved: nothing made under one account is sent to another or deleted there, and whenever something cannot be undone for one of the projects, the question says so. It did not before: of two projects, one that stays in the cloud and one that is only on this device, the person read that everything stays there. What is told comes from the same rule as what is done.
+
 ## D590: The core sets formulas
 
 The owner sent a picture of an answer with `\times` and `\text{N}` in it and asked for formulas to be shown properly wherever they can occur.

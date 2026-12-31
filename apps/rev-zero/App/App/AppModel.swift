@@ -752,7 +752,8 @@ final class AppModel {
     /// Send an open project's versions there and bring in those of other devices.
     private func sync(_ document: ModelDocument) {
         document.keeper.onDeleted = { [weak self, id = document.id, name = TauPlace.id(of: document.project)] stays in Task { await self?.wasDeleted(id, name, stays: stays) } }
-        guard let owner = cloudOwner, document.project.cloudAccount ?? owner == owner, document.project.isTaus != true else { return document.keeper.use(nil) }
+        guard let owner = cloudOwner, goesToCloud(hasOwner: true, account: account(of: document.project), isTaus: document.project.isTaus == true)
+        else { return document.keeper.use(nil) }
         if document.project.cloudAccount == nil {
             document.note { $0.cloudAccount = owner }
             list(document.project)
@@ -851,10 +852,11 @@ final class AppModel {
         for project in await store.all() where project.cloudAccount == owner {
             guard let place = there[TauPlace.id(of: project)], let isOurs = place.isOurs else { continue }
             // One that came from there has the id that its name there gives. Any other was made here.
-            if !isOurs, place.here != project.id {
-                try? await TauCloud(account: account).register(place.id, project.name)
-            } else if isOurs == (project.isTaus == true) {
-                await set(isOurs ? nil : true, for: project.id)
+            switch madeWhere(isOurs: isOurs, cameFromThere: place.here == project.id, isHidden: project.isTaus == true) {
+            case .claim: try? await TauCloud(account: account).register(place.id, project.name)
+            case .show: await set(nil, for: project.id)
+            case .hide: await set(true, for: project.id)
+            case .known: break
             }
         }
     }
@@ -949,17 +951,23 @@ final class AppModel {
 
     /// What is lost when projects are deleted, for the question before it.
     func loss(of projects: [Project]) -> String {
+        let told = projects.reduce(nil as DeletionTold?) { told, project in
+            let canDelete = cloud.first { $0.id == TauPlace.id(of: project) }?.canDeleteCloud
+            return deletionTold(soFar: told, next: deletion(account: account(of: project), canDelete: canDelete, hasSource: project.source != nil))
+        }
         let it = projects.count == 1 ? "It" : "They"
-        let shared = projects.filter { $0.cloudAccount != nil }
-        if shared.isEmpty, !projects.isEmpty, projects.allSatisfy({ $0.source != nil }) {
-            return "What you have not sent to GitHub is lost, and this cannot be undone. On GitHub everything stays as it is."
+        return switch told {
+        case .mixed: "Some of them will be gone for good, here or on all your devices. This cannot be undone."
+        case .same(.everywhere): "\(it) will be deleted on all your devices. This cannot be undone."
+        case .same(.cloudKeeps): "What is in Tau Cloud and on other devices stays there."
+        case .same(.gitHubKeeps): "What you have not sent to GitHub is lost, and this cannot be undone. On GitHub everything stays as it is."
+        case .same(.gone), nil: "\(it) exist\(projects.count == 1 ? "s" : "") only on this device, so this cannot be undone."
         }
-        guard !shared.isEmpty else { return "\(it) exist\(projects.count == 1 ? "s" : "") only on this device, so this cannot be undone." }
-        let isDeletedThere = shared.allSatisfy { project in
-            project.cloudAccount == cloudOwner && cloud.first { $0.id == TauPlace.id(of: project) }?.canDeleteCloud != false
-        }
-        guard isDeletedThere else { return "What is in Tau Cloud and on other devices stays there." }
-        return "\(it) will be deleted on all your devices. This cannot be undone."
+    }
+
+    /// Whose cloud has a project, next to whoever is signed in.
+    private func account(of project: Project) -> ProjectAccount {
+        project.cloudAccount.map { $0 == cloudOwner ? .owner : .other } ?? .nobody
     }
 
     /// Leave the open project. The assistant goes on there if it is at work, and otherwise all of its memory comes back.
@@ -1273,7 +1281,7 @@ final class AppModel {
     func delete(_ project: Project) async {
         // The list may not have its newest name there yet.
         let project = self.project(project.id) ?? project
-        if project.cloudAccount != nil, project.cloudAccount == cloudOwner { gone.insert(TauPlace.id(of: project)) }
+        if account(of: project) == .owner { gone.insert(TauPlace.id(of: project)) }
         await remove(project)
         // The other devices hear of it when there is a connection.
         Task { await lookAround() }

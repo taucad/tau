@@ -1550,12 +1550,16 @@ const refusedPreview =
         : {};
     }
     // A pane beside this one may have refused it first, or a newer sample replaced it.
-    if (context.preview !== event.preview || context.parameterLane.step?.lane === 'kernel') {
+    if (context.preview !== event.preview) {
       return {};
     }
     const step: ParameterLaneStep = { lane: 'kernel', causes: [], refused: true };
-    if (event.preview.isKernelFree) {
+    // The kernel's table is on its way, for a cancel's values as for a commit's: what is under the step is shown till then.
+    if (event.preview.isKernelFree || event.preview.isReleased === true) {
       return { context: { ...withLaneStep(context, step), preview: undefined } };
+    }
+    if (context.parameterLane.step?.lane === 'kernel') {
+      return {};
     }
     const { parameters, record } = event.preview;
     const requested = renderRequest(target, options)(
@@ -2521,6 +2525,22 @@ export const selectIsTableOwed = ({ context }: CadSnapshot): boolean => {
     Object.values(shownTables).some((evaluationId) => evaluationId !== evaluation.id)
   );
 };
+/**
+ * Whether a rendering that has come for a pane is late: a sample's table, after the unit's next answer, in a pane that
+ * draws a program's step. It is of the drag before, and would take the step's place until a newer table comes. Without a
+ * step it is the best picture there is.
+ */
+export const selectCadIsTableLate =
+  (viewer: string, { transient, evaluationId }: Pick<Rendering, 'transient' | 'evaluationId'>) =>
+  (snapshot: CadSnapshot): boolean => {
+    const { evaluation, preview } = snapshot.context;
+    return (
+      transient &&
+      evaluationId !== evaluation?.id &&
+      !isEstimate(preview) &&
+      selectCadPanePreview(snapshot, viewer) !== undefined
+    );
+  };
 /** What the second request answered for a pane's table, if anything yet. */
 export const selectCadTableAnswer =
   (request: TableRequest) =>

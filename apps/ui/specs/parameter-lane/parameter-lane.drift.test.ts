@@ -65,6 +65,7 @@ describe('ParameterLane.tla implementation correspondence', () => {
           'apps/ui/app/machines/parameter-anchors.ts',
           'apps/ui/app/machines/parameter-lane.ts',
           'apps/ui/app/routes/w.$workspace.$project/chat-parameters.tsx',
+          'apps/ui/app/routes/w.$workspace.$project/use-table-lane.ts',
           'apps/ui/app/utils/estimate-rules.ts',
         ]),
         specs: hashFiles(specs, ['ParameterLane.tla', 'ParameterLaneProgramGraph.tla', 'ParameterLaneWaitsGraph.tla']),

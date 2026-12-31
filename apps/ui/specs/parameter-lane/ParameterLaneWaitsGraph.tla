@@ -31,6 +31,7 @@ WaitsAreBounded == L!WaitsAreBounded
 EstimatesAskNothing == L!EstimatesAskNothing
 CommitForgetsEarlierDrag == L!CommitForgetsEarlierDrag
 ProgramNotOverrun == L!ProgramNotOverrun
+RefusedStepEnds == L!RefusedStepEnds
 ReadyProgramDraws == L!ReadyProgramDraws
 ProgramKeepsDrag == L!ProgramKeepsDrag
 KernelKeepsDrag == L!KernelKeepsDrag

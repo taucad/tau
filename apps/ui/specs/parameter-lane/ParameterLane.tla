@@ -156,7 +156,7 @@ Estimable(an, sh, value) ==
      /\ ~an.refused \/ Fault = "refusal-forgotten"
      /\ \A p \in Panes : sh[p].c = n.c
      /\ changed = {"first"}
-     /\ \A q \in Params \ {"first"} : value[q] = n.value[q]
+     /\ \A q \in Params \ {"first"} : value[q] = n.value[q] \/ Fault = "other-parameter-ignored"
      \* Two answers at two values, with none of another structure since.
      /\ \E i \in 2..Len(bs) : bs[i].value # n.value /\ \A j \in 2..i : ~other(j)
      /\ ~\E i \in 2..Len(bs) :
@@ -243,7 +243,7 @@ Init ==
   /\ anchors = IF Flag \/ Fault = "flag-ignored"
                THEN [NoAnchors EXCEPT !.builds = <<[b |-> 1, c |-> [b |-> 1, t |-> Warm], value |-> BaseRecord]>>]
                ELSE NoAnchors
-  /\ drag = [on |-> FALSE, par |-> "none", at |-> Base, pend |-> FALSE, sent |-> FALSE, from |-> 0]
+  /\ drag = [on |-> FALSE, par |-> "none", at |-> Base, pend |-> FALSE, sent |-> FALSE]
   /\ used = [drags |-> 0, moves |-> 0, fails |-> 0, refusals |-> 0, bare |-> 0, unchecked |-> 0, leaves |-> 0]
 
 Count(f) == used' = [used EXCEPT ![f] = @ + 1]
@@ -255,7 +255,7 @@ Start(q, v) ==
   /\ ~drag.on
   /\ used.drags < MaxDrags
   /\ v # rec[q]
-  /\ drag' = [on |-> TRUE, par |-> q, at |-> v, pend |-> TRUE, sent |-> FALSE, from |-> Asked]
+  /\ drag' = [on |-> TRUE, par |-> q, at |-> v, pend |-> TRUE, sent |-> FALSE]
   /\ used' = [used EXCEPT !.drags = @ + 1, !.moves = 0]
   /\ act' = Label(<<"Start", q, v>>)
   /\ UNCHANGED <<rec, rend, run, evals, ev, sup, st, preview, shown, prog, ans, known, step, vain, checks, unchecked,
@@ -324,10 +324,11 @@ EstimateAhead ==
   /\ LET next == EstimatePatch(preview, anchors, shown, Sample, TRUE) IN
      preview' = next.preview /\ anchors' = next.anchors
   /\ act' = Label(<<"EstimateAhead">>)
-  /\ UNCHANGED <<rec, rend, run, evals, ev, sup, st, shown, prog, ans, known, step, vain, checks, unchecked, drag,
+  /\ vain' = IF Fault = "estimate-counts-as-wait" THEN Min(vain + 1, VainLimit) ELSE vain
+  /\ UNCHANGED <<rec, rend, run, evals, ev, sup, st, shown, prog, ans, known, step, checks, unchecked, drag,
                  used>>
 
-DragOver == drag' = [on |-> FALSE, par |-> "none", at |-> Base, pend |-> FALSE, sent |-> FALSE, from |-> 0]
+DragOver == drag' = [on |-> FALSE, par |-> "none", at |-> Base, pend |-> FALSE, sent |-> FALSE]
 
 \* The release writes the record, then `commitParameters` asks for its build. In `error` the watched document asks.
 Commit ==
@@ -431,11 +432,18 @@ ProgramAnswers(has) ==
   /\ UNCHANGED <<rec, rend, run, evals, ev, sup, st, preview, shown, prog, known, step, vain, checks, unchecked,
                  anchors, drag>>
 
+\* `selectCadIsTableLate`: a sample's table that comes after the next answer does not take the place of the program's step.
+IsLate(p, b) ==
+  /\ evals[b].tr /\ b # ev
+  /\ preview.k = "program" /\ DrawnBy(preview, shown, p)
+  /\ Fault # "late-table-shown"
+
 \* `tableShown`: `showTable`, then what is left of the preview.
 PaneShows(p, b, t) ==
   /\ b \in 1..Len(evals)
   /\ evals[b].ok
   /\ b >= shown[p].b
+  /\ ~IsLate(p, b)
   /\ t => ans.b = b /\ ans.has
   \* The program is there to stay: a pane does not go back to the plain table.
   /\ b = shown[p].b => ~HasTable(shown, p) \/ (t /\ ~shown[p].c.t)
@@ -484,11 +492,13 @@ Refuse ==
      THEN /\ preview' = NoPreview
           /\ anchors' = [anchors EXCEPT !.refused = TRUE]
           /\ UNCHANGED <<rend, run, st, step>>
-     ELSE IF step = "kernel" THEN UNCHANGED <<rend, run, st, step, preview, anchors>>
-     ELSE IF preview.free
+     ELSE IF Fault = "refused-cancel-stays" /\ step = "kernel" THEN UNCHANGED <<rend, run, st, step, preview, anchors>>
+     \* The kernel's table is on its way, for a cancel's values as for a commit's.
+     ELSE IF preview.free \/ (preview.released /\ Fault # "refused-commit-resent")
      THEN step' = "kernel" /\ preview' = NoPreview /\ UNCHANGED <<rend, run, st, anchors>>
+     ELSE IF step = "kernel" THEN UNCHANGED <<rend, run, st, step, preview, anchors>>
      ELSE /\ Len(evals) < MaxBuilds
-          /\ drag.on \* a refusal comes within the send that made the step
+          /\ drag.on
           /\ rend' = [k |-> "scrub", s |-> [par |-> drag.par, v |-> preview.value[drag.par],
                                                  rec |-> IF Fault = "refused-loses-record" THEN BaseRecord ELSE rec]]
           /\ run' = [on |-> TRUE, value |-> preview.value, tr |-> TRUE, rec |-> rec]
@@ -571,11 +581,15 @@ AnchorsAreAnswers ==
     LET a == anchors.builds[i] IN
     a.b \in 1..Len(evals) /\ evals[a.b].ok /\ a.value = evals[a.b].value /\ a.c.b \in 1..Len(evals)
 
-\* An estimate is drawn over an answer of the drag, with or without its program. Where a late committed table has ended the
-\* answers, it is left only in a pane that is behind another.
+\* An estimate is drawn over the table of an answer that did not fail, and only the parameter the kernel alone follows is at
+\* another value than in that table. Where a late committed table has ended the answers, it is left only in a pane that is
+\* behind another.
 EstimateOverAnAnswer ==
-  IsEstimate => \/ \E i \in 1..Len(anchors.builds) : anchors.builds[i].c.b = preview.c.b
-                \/ \E p \in Panes : shown[p].b > preview.c.b
+  IsEstimate => LET b == preview.c.b IN
+    /\ b \in 1..Len(evals) /\ evals[b].ok
+    /\ \A q \in Params \ {"first"} : preview.value[q] = evals[b].value[q]
+    /\ \/ \E i \in 1..Len(anchors.builds) : anchors.builds[i].c.b = b
+       \/ \E p \in Panes : shown[p].b > b
 
 \* Once every pane has the newest answer, no estimate is left over one before it.
 NewerAnswerEndsEstimate ==
@@ -614,9 +628,9 @@ KernelOnlyAfterWaits == rend.k = "scrub" /\ step = "kernel" => vain = VainLimit
 
 SameDrag == drag.on /\ drag'.on
 
-\* An estimate asks the kernel for nothing and commits nothing.
+\* An estimate asks the kernel for nothing and commits nothing: neither the first of a drag nor any after it.
 EstimatesAskNothing ==
-  [][IsEstimate' /\ ~IsEstimate /\ drag' = drag => UNCHANGED <<rec, rend, run, evals, ev, step, vain>>]_vars
+  [][IsEstimate' /\ preview' # preview /\ drag' = drag => UNCHANGED <<rec, rend, run, evals, ev, step, vain>>]_vars
 
 \* What an earlier drag wanted is not drawn for a commit that sent no sample: it is of other values.
 CommitForgetsEarlierDrag == [][rec' # rec /\ ~drag.sent => ~anchors'.wants]_vars
@@ -627,10 +641,13 @@ Overrun(p) ==
   /\ shown'[p].b # shown[p].b
   /\ evals[shown'[p].b].tr /\ shown'[p].b <= preview.asked
 
-\* No older sample of the drag takes the place of the program's step.
-ProgramNotOverrun == [][\A p \in Panes : Overrun(p) => shown'[p].b <= drag.from]_vars
-\* Nor does one of a drag before it. This one does not hold: README.md, "What does not hold".
-ProgramNotOverrunByEarlierDrag == [][\A p \in Panes : ~Overrun(p)]_vars
+\* No older sample takes the place of the program's step, of this drag or of one before it.
+ProgramNotOverrun == [][\A p \in Panes : ~Overrun(p)]_vars
+
+\* A refused step that waits for no more than a table on its way goes, whoever has the drag, and asks the kernel for nothing.
+RefusedStepEnds ==
+  [][used'.refusals > used.refusals /\ (preview.free \/ preview.released)
+     => preview'.k = "none" /\ UNCHANGED <<rend, run>>]_vars
 
 \* A sample sent while the program of the drag's last build is on every screen is drawn by it, but for a value it cannot
 \* draw, a refusal before, or a drag that is the kernel's already.

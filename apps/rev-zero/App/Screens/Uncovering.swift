@@ -135,7 +135,10 @@ final class Uncovering {
             let spans = (0..<count).flatMap { place in
                 (found[place]?.lines ?? []).map { span($0, in: place, isGround: false) } + (found[place]?.grounds ?? []).map { span($0, in: place, isGround: true) }
             }
-            reveal.lay(spans: spans, wholes: (0..<count).map { RevealSize(width: found[$0]?.size.width ?? 0, height: found[$0]?.size.height ?? 0) })
+            reveal.lay(spans: spans, wholes: (0..<count).map { place in
+                let size = found[place]?.size ?? .zero
+                return RevealSize(width: size.width, height: size.height)
+            })
         }
         let picture = reveal.step(time: time, isHeld: holdsBack(isOpen: writer.isOpen, silent: writer.silent), isStill: isStill)
         for (place, bubble) in picture.bubbles.enumerated() { cover(place).take(bubble) }

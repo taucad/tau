@@ -30,7 +30,10 @@ enum Tour {
                 say("stood \(width): \(window.frame.width), list \(app.isListShown), least \(window.minSize.width) \(window.contentMinSize.width), \(split(in: window.contentView).joined(separator: " | "))")
             }
             func at(_ words: String) { say("stood \(words): \(window.frame.width), least \(window.minSize.width), list \(app.isListShown), \(split(in: window.contentView).joined(separator: " | "))") }
-            for width in stride(from: 1_280.0, through: 1_040, by: -40) { await go(width) }
+            if tried == "forced" { for width in stride(from: 1_000.0, through: 720, by: -20) { await go(width) } }
+            if tried == "opens" { app.panel = nil; await rest(2); await go(720); app.perform(.parts); await rest(2); at("panel opened"); await show("opens"); return say("tour-end") }
+            if tried == "lists" { app.showsProjects = false; await rest(2); await go(720); app.perform(.list); await rest(2); at("list opened"); await show("lists"); return say("tour-end") }
+            for width in stride(from: 1_280.0, through: 1_000, by: -40) { await go(width) }
             await show("\(tried)-both")
             app.perform(.parts)
             await rest(2)
@@ -49,10 +52,6 @@ enum Tour {
             app.perform(.list)
             await rest(2)
             at("list opened")
-            // Narrower than it may be, which a hand cannot do.
-            await go(900)
-            await go(720)
-            at("forced")
             app.perform(.conversation)
             await rest(2)
             at("conversation")

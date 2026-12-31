@@ -154,6 +154,8 @@ fn the_choices_that_are_kept_fit() {
     assert!(faults(&sheet, kept, &[]) == 0);
     assert!(kept.iter().all(|one| *one == picks[0] || *one == picks[1]));
     assert!(picks.iter().all(|one| one.0 != 0 || one.1 == PartValue::Text(2) || kept.contains(one)));
+    // Nothing goes that could have stayed. An inner choice stays when the outer one beside it goes and the part's own brings the set.
+    assert!(count > 0 || picks.iter().all(|one| faults(&sheet, std::slice::from_ref(one), &[]) > 0));
     std::mem::forget(sheet);
 }
 

@@ -203,7 +203,7 @@ They read what they called the thing, what the part is called and what the value
 
 ## D746: The sheet of a part holds only what fits
 
-A page that lets somebody put together a screw which does not exist would have to refuse it afterwards. So every state of the sheet is one that can be added (`part_fitting`). Another thread takes the lengths of that thread with it. A length that the new thread does not have goes, and the part's own stands in its place. Where a value is refused, the one before it stays, and a line says why. Proved: what is kept has no fault, is what was given, and is all of it when nothing was wrong.
+A page that lets somebody put together a screw which does not exist would have to refuse it afterwards. So every state of the sheet is one that can be added (`part_fitting`). Another thread takes the lengths of that thread with it. A length that the new thread does not have goes, and the part's own stands in its place. Where a value is refused, the one before it stays, and a line says why. Proved: what is kept has no fault, is what was given, is all of it when nothing was wrong, and no choice goes that could have stayed. The proofs are for one set inside another, two choices and one value (`core/proofs/src/part_page.rs`).
 
 ## D747: A part that is not built says what can be done about it
 

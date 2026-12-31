@@ -1,0 +1,8 @@
+import { mm, cm, inch, deg, count, percent, grams, kg, oneOf, solve, type Made } from '@taucad/params';
+export const defaultParams = {
+  width: mm(100, [80, 160]),
+  wall: mm(3, [1, 8]),
+};
+export const facts = (p = defaultParams, made: Made) => ({
+  sum: p.width + made.mass,
+});

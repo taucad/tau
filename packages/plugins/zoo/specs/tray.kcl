@@ -1,0 +1,29 @@
+@settings(defaultLengthUnit = mm)
+
+/// Outer width
+@(min = 60mm, max = 200mm)
+export width = 120mm
+
+/// Wall thickness
+@(min = 1.2mm, max = 6mm, step = 0.1mm)
+export wall = 2.4mm
+
+/// Number of holes in the floor
+@(min = 0, max = 12)
+export holes = 6_
+
+/// How far the tray leans back
+@(min = 0deg, max = 45deg)
+export lean = 15deg
+
+/// Finish
+@(choices = ["matte", "gloss"], group = "Look")
+export finish = "matte"
+
+/// Weight
+@(unit = "g", min = 30, max = 120, solve = "wall")
+export mass = 60
+
+/// room inside
+export inside = width - (2 * wall)
+assert(holes * 12mm, isLessThanOrEqual = inside, error = "holes leave a floor")

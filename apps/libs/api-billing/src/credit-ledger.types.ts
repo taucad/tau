@@ -6,6 +6,7 @@ import type {
 } from '@taucad/api-database/schema/billing.types';
 import type { creditOperation } from '@taucad/api-database/schema';
 import type { UserId } from '@taucad/types/user-id';
+import type { AppleProductId, AppleTransactionId } from '@taucad/billing/apple-ids';
 import type { Recorded } from '@taucad/billing/recorded-billing-id';
 import type {
   BillingBudgetId,
@@ -235,6 +236,24 @@ export type ReversalMutationInput = {
   source: 'plan' | 'purchased';
   targetReversedAtoms: bigint;
   occurredAt: Date;
+};
+
+/** One observation of an Apple purchase, already verified. */
+export type ApplePurchaseInput = {
+  environment: BillingEnvironment;
+  accountId: Recorded<BillingSubjectId>;
+  appleEnvironment: 'Production' | 'Sandbox';
+  transactionId: AppleTransactionId;
+  productId: AppleProductId;
+  quantity: number;
+  /** What was paid for. */
+  creditAtoms: bigint;
+  /** What the observation says the purchase stands for: `creditAtoms` less any refund. */
+  netAtoms: bigint;
+  purchasedAt: Date;
+  signedAt: Date;
+  revokedAt: Date | undefined;
+  evidence: Record<string, unknown>;
 };
 
 export type PromotionIssuanceInput = {

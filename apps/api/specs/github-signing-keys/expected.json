@@ -1,0 +1,54 @@
+{
+  "configs": {
+    "GithubSigningKeys.no-look-RemovedKeyGoes.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "RemovedKeyGoes"
+      },
+      "kind": "witness",
+      "ref": "mutant: a key added during the removal is not looked at again"
+    },
+    "GithubSigningKeys.no-row-RemovedKeyGoes.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "RemovedKeyGoes"
+      },
+      "kind": "witness",
+      "ref": "mutant: nothing is written down before GitHub is asked"
+    },
+    "GithubSigningKeys.no-sweep-RemovedKeyGoes.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "RemovedKeyGoes"
+      },
+      "kind": "witness",
+      "ref": "vacuity: after a crash only another device can finish"
+    },
+    "GithubSigningKeys.read-first-RemovedKeyGoes.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "RemovedKeyGoes"
+      },
+      "kind": "witness",
+      "ref": "mutant: the removal looks for keys before it is written down"
+    },
+    "GithubSigningKeys.row-goes-RemovedKeyGoes.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "RemovedKeyGoes"
+      },
+      "kind": "witness",
+      "ref": "mutant: the row goes with the key while a request is still under way"
+    },
+    "GithubSigningKeys.target-alone.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "without faults the removal alone takes the key away"
+    },
+    "GithubSigningKeys.target.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "crashes, and a GitHub that does not answer"
+    }
+  }
+}

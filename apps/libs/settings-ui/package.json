@@ -29,6 +29,7 @@
     "./components/auth/settings/security/change-password": "./src/components/auth/settings/security/change-password.tsx",
     "./components/auth/settings/security/linked-account": "./src/components/auth/settings/security/linked-account.tsx",
     "./components/auth/settings/security/linked-accounts": "./src/components/auth/settings/security/linked-accounts.tsx",
+    "./components/auth/social-providers": "./src/components/auth/social-providers.tsx",
     "./components/settings/browser-storage-status": "./src/components/settings/browser-storage-status.tsx",
     "./components/settings/person-settings": "./src/components/settings/person-settings.tsx",
     "./components/settings/settings-catalogue": "./src/components/settings/settings-catalogue.ts",

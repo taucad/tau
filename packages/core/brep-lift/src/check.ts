@@ -143,7 +143,7 @@ export function checkAllParametersMoved(
 
 /**
  * Demote slots for the life of a structure: `first-order` with `reason` (a failed check: `check-failed`).
- * Structural slots are kept.
+ * Structural slots are kept, but for one whose reason said that it is right `at-base`.
  * @param slots - The artifact's slots.
  * @param pointers - The pointers to demote.
  * @param reason - The reason.
@@ -156,7 +156,10 @@ export function demoteSlots(
   reason: ScalarReason = 'check-failed',
 ): ScalarSlot[] {
   const set = new Set(pointers);
-  return slots.map((slot) =>
-    set.has(slot.pointer) && slot.level !== 'structural' ? { ...slot, level: 'first-order', reason } : slot,
-  );
+  return slots.map((slot) => {
+    if (!set.has(slot.pointer) || (slot.level === 'structural' && slot.reason !== 'at-base')) {
+      return slot;
+    }
+    return { ...slot, level: slot.level === 'structural' ? 'structural' : 'first-order', reason };
+  });
 }

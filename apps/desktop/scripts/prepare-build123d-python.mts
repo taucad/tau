@@ -188,9 +188,11 @@ const prepareTarget = async (targetName: string): Promise<void> => {
     'native_materials.py',
     'mechanisms.py',
     'tau_kernel/analyzer.py',
+    'tau_kernel/authoring.py',
     'tau_kernel/glb.py',
     'tau_kernel/model.py',
     'tau_kernel/protocol.py',
+    'taucad/params.py',
   ] as const;
   const sourceFilesSha256 = createHash('sha256');
   const sourceContents = await Promise.all(
@@ -251,7 +253,9 @@ const prepareTarget = async (targetName: string): Promise<void> => {
   );
 
   const workerRoot = resolve(temporary, 'tau-worker');
-  await mkdir(resolve(workerRoot, 'tau_kernel'), { recursive: true });
+  await Promise.all(
+    ['tau_kernel', 'taucad'].map(async (name) => mkdir(resolve(workerRoot, name), { recursive: true })),
+  );
   await Promise.all(workerFiles.map(async (name) => cp(resolve(pythonSourceRoot, name), resolve(workerRoot, name))));
   await cp(topologySchema, resolve(workerRoot, basename(topologySchema)));
 

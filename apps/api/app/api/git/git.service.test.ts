@@ -36,7 +36,8 @@ import {
   incompleteRepositoryMarker,
 } from '@taucad/api-git-core/git.constants';
 import type { DatabaseService } from '@taucad/api-database';
-import type { ProjectAccessService } from '@taucad/api-projects/collaboration/project-access.service';
+import { databaseServiceOn, stubbedTogether } from '@taucad/api-database/testing/together';
+import { ProjectAccessService } from '@taucad/api-projects/collaboration/project-access.service';
 import type { DurableEventsService } from '#api/durable-events/durable-events.service.js';
 import type { CommercialEntitlementsService } from '@taucad/api-projects/entitlements/commercial-entitlements';
 import { MemoryOwnerInFlightCap, OwnerInFlightGate } from '@taucad/api-git-core/admission/owner-in-flight';
@@ -241,6 +242,7 @@ const databaseStub = (
      the builder rather than being one. */
   const select = (): unknown => ({
     from: (table: unknown) => ({
+      leftJoin: () => (select() as { from: (joined: unknown) => unknown }).from(table),
       /* Two readers, two shapes: the generation read ends in `.limit(1)`,
          and the materializer's publication lookup awaits the builder
          itself. Both are answered here so a derivation that throws is a
@@ -275,20 +277,19 @@ const databaseStub = (
       },
     }),
   });
-  return {
-    database: {
-      select,
-      update,
-      insert,
-      transaction: async (run: (transaction: unknown) => Promise<unknown>): Promise<unknown> => {
-        control.beforeTransaction?.();
-        if (control.failTransaction) {
-          throw new Error('the worker died inside the derivation');
-        }
-        return run({ execute: async (): Promise<void> => undefined, select, update, insert });
-      },
+  const database = {
+    select,
+    update,
+    insert,
+    transaction: async (run: (transaction: unknown) => Promise<unknown>): Promise<unknown> => {
+      control.beforeTransaction?.();
+      if (control.failTransaction) {
+        throw new Error('the worker died inside the derivation');
+      }
+      return run({ execute: async (): Promise<void> => undefined, select, update, insert });
     },
-  } as unknown as DatabaseService;
+  };
+  return { database, together: stubbedTogether(database) } as unknown as DatabaseService;
   /* oxlint-enable typescript/promise-function-async -- end of the builder stub */
 };
 
@@ -370,7 +371,9 @@ const createService = (
   });
   api = new GitRepositoryService(
     database,
-    { getEntitlements: async () => ({ tier: 'pro', canSyncFiles: true }) } as unknown as CommercialEntitlementsService,
+    {
+      getProjectOwnerEntitlements: async () => ({ tier: 'pro', canSyncFiles: true }),
+    } as unknown as CommercialEntitlementsService,
     mock<ObjectStorageService>({
       account: {
         id: exampleId(storageAccountIdSchema, 'tau-default'),
@@ -382,7 +385,8 @@ const createService = (
       },
     }),
     {
-      authorize: async () => ({ projectId, ownerId, role: 'owner' }),
+      readAccess: async () => ({ projectId, ownerId, role: 'owner' }),
+      decide: ProjectAccessService.prototype.decide,
       invalidate: () => undefined,
     } as unknown as ProjectAccessService,
     store,
@@ -1204,6 +1208,22 @@ describe('a push receipt and the deferred compaction after it', () => {
         access,
       ),
     ).toBe('stale');
+  }, 60_000);
+
+  it('should read on over a compaction that lands before the first read of a lease, and refuse any other move', async () => {
+    const readAfter = async (committedBy: string | undefined): Promise<string> => {
+      const repository = await pushedRepository();
+      const row: GitRow = { generation: 2, derivedGeneration: 2, storageBytes: 0 };
+      const service = createService(repository.store, databaseStub(row, { failTransaction: false }));
+      return service.withLease(access, async ({ directory }) => {
+        await repository.follow(committedBy);
+        const read = await service.leaseGit(directory, ['rev-parse', 'refs/heads/main']);
+        return Buffer.from(read).toString('utf8').trim() === repository.head ? 'the pushed head' : 'something else';
+      });
+    };
+
+    await expect(readAfter(undefined)).resolves.toBe('the pushed head');
+    await expect(readAfter(ownerId)).rejects.toMatchObject({ response: { code: 'GIT_REVISION_MOVED' } });
   }, 60_000);
 });
 
@@ -2194,7 +2214,7 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('derived_generation is 
   let database: ReturnType<typeof drizzle<typeof schema>>;
 
   beforeAll(async () => {
-    client = postgres(databaseUrl, { max: 1, prepare: false });
+    client = postgres(databaseUrl, { max: 1 });
     database = drizzle(client, { schema });
     await database.insert(user).values({
       id: casOwnerId,
@@ -2279,10 +2299,11 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('derived_generation is 
         insert: (table: unknown) => database.insert(table as typeof projectGit),
         transaction: async (run: (transaction: unknown) => Promise<unknown>) => database.transaction(run),
       },
+      together: databaseServiceOn(client).together,
     } as unknown as DatabaseService;
     /* oxlint-enable typescript/promise-function-async -- end of the builder stub */
 
-    const fresh = createService(casStore, { database } as unknown as DatabaseService);
+    const fresh = createService(casStore, databaseServiceOn(client) as unknown as DatabaseService);
     const stale = createService(staleStore, staleDatabase);
 
     await fetchOnce(fresh, casAccess);
@@ -2356,7 +2377,7 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('derived_generation is 
       { projectId: freshProjectId, generation: 1, derivedGeneration: 0, storageBytes: 0 },
     ]);
 
-    const service = createService(idleStore, { database } as unknown as DatabaseService);
+    const service = createService(idleStore, databaseServiceOn(client) as unknown as DatabaseService);
     const scheduler = new DeriveScheduler({ background: database } as unknown as DatabaseService, service);
     const applied = await scheduler.scan();
     await settledBoth(service);

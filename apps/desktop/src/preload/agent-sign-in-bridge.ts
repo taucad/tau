@@ -26,12 +26,14 @@ import type {
 export type AgentSignInBridgeOptions = {
   /** How long main may take to answer an `open` with a port or a refusal. Milliseconds. */
   readonly answerMilliseconds?: number;
+  /** The relay's IPC routes; the sign-in's by default. */
+  readonly channels?: Readonly<{ open: string; port: string }>;
 };
 
 const invalid: AgentSignInHostFrame = {
   type: 'refused',
   code: 'invalid-frame',
-  message: 'The sign-in closed after an invalid message.',
+  message: 'The terminal closed after an invalid message.',
 };
 
 /**
@@ -46,6 +48,7 @@ export const createAgentSignInBridge = (
   options: AgentSignInBridgeOptions = {},
 ): DesktopAgentSignInBridge => {
   const answerMilliseconds = options.answerMilliseconds ?? 15_000;
+  const channels = options.channels ?? desktopAgentSignInChannels;
   const pending = new Map<string, (event: IpcRendererEvent, payload: Record<string, unknown>) => void>();
   let requests = 0;
   let listening = false;
@@ -55,7 +58,7 @@ export const createAgentSignInBridge = (
       return;
     }
     listening = true;
-    ipc.on(desktopAgentSignInChannels.port, (event, payload: unknown) => {
+    ipc.on(channels.port, (event, payload: unknown) => {
       const record = (payload ?? {}) as Record<string, unknown>;
       const { requestId } = record;
       const settle = typeof requestId === 'string' ? pending.get(requestId) : undefined;
@@ -106,7 +109,7 @@ export const createAgentSignInBridge = (
       };
 
       const answerTimer = setTimeout(() => {
-        deliver({ type: 'refused', code: 'pty-unavailable', message: 'Tau did not answer the sign-in request.' });
+        deliver({ type: 'refused', code: 'pty-unavailable', message: 'Tau did not answer in time.' });
       }, answerMilliseconds);
 
       const id = signInAgentSchema.safeParse(agentId);
@@ -136,7 +139,7 @@ export const createAgentSignInBridge = (
           });
           relayed.start();
         });
-        ipc.send(desktopAgentSignInChannels.open, { requestId, agentId: id.data });
+        ipc.send(channels.open, { requestId, agentId: id.data });
       } else {
         queueMicrotask(() => {
           deliver(invalid);

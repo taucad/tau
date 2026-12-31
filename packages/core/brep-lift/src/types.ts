@@ -63,21 +63,46 @@ export type LiftRuleName =
   | 'pen.hLineTo'
   | 'pen.vLineTo'
   | 'pen.tangentArc'
+  | 'pen.tangentArcTo'
+  /** An arc to a point through another. */
+  | 'pen.threePointsArcTo'
+  /** An arc by its run along x and y and how far its middle stands off to the left of the chord. */
+  | 'pen.sagittaArc'
+  /** The first point of an outline, before anything is drawn. */
+  | 'pen.moveTo'
+  /** A Bézier curve to a point, and then its poles between, first to last. */
+  | 'pen.bezierTo'
   | 'pen.close'
   | 'pen.closeWithMirror'
   | 'drawing.mirror'
+  /** Mirrored in the line along a direction through a point. The original stays beneath, as with `drawing.mirror`. */
+  | 'drawing.mirrorInLine'
   | 'drawing.fuse'
+  | 'drawing.cut'
+  | 'drawing.scale'
   | 'drawing.roundedRectangle'
   | 'drawing.rectangle'
   | 'drawing.circle'
+  /** A regular polygon by its circumradius and its count of sides, a corner on the y axis. */
+  | 'drawing.polygon'
   | 'sketch.onPlane'
   | 'solid.extrude'
   | 'solid.revolve'
   | 'solid.shell'
   | 'solid.fillet'
+  | 'solid.sphere'
+  /** A box by two opposite corners. */
+  | 'solid.box'
   | 'solid.translate'
+  /** Turned by degrees about the line through a point along a direction. */
+  | 'solid.rotate'
+  /** Mirrored in the plane through a point, by its name. */
+  | 'solid.mirror'
   | 'solid.fuse'
   | 'solid.cut'
+  | 'solid.intersect'
+  /** Two solids side by side in one shape, with nothing done to either. */
+  | 'solid.group'
   | 'faces.inPlane'
   | 'faces.inDirection'
   | 'faces.parallelTo'
@@ -222,7 +247,9 @@ export type LiftFamilyName =
   | 'revolve'
   | 'shell'
   | 'fillet-revolved'
+  | 'sphere'
   | 'translate'
+  | 'turn'
   | 'boolean'
   | 'finder'
   | 'finder-unguarded';

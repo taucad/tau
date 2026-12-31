@@ -1,0 +1,12 @@
+@settings(defaultLengthUnit = mm)
+
+/// Outer width
+@(min = 2in, max = 8in)
+export width = 4in
+
+/// How far it leans back
+@(min = 0deg, max = 45deg)
+export lean = 30deg
+
+/// rise
+export rise = width * sin(lean)

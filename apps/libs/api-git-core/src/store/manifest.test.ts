@@ -448,6 +448,41 @@ describe('repository manifest codec', () => {
     });
   });
 
+  describe('artifacts', () => {
+    const artifact = {
+      id: 'd'.repeat(32),
+      title: 'Bracket',
+      path: 'reports/bracket',
+      commit: oid,
+      number: 2,
+      publishedAt: '2026-12-29T09:00:00.000Z',
+    };
+    const artifacts = [{ ...artifact, key: 'e'.repeat(32) }];
+    const draft = { refs: {}, packs: [], committedBy: 'user_abc' };
+
+    it('should be there after they were stored, and after a push that does not know of them', () => {
+      const base = decodeManifest(encodeManifest(sample({ artifacts })));
+      expect(base.artifacts).toStrictEqual(artifacts);
+      expect(succeedManifest(base, draft).artifacts).toStrictEqual(artifacts);
+      expect('artifacts' in succeedManifest(sample(), draft)).toBe(false);
+    });
+
+    it('should come back from a copy without their links', () => {
+      const restored = succeedManifest(sample(), { ...draft, incarnation: '0'.repeat(32), artifacts });
+      expect(restored.artifacts).toStrictEqual([artifact]);
+    });
+
+    it('should not outlive a restore from a copy that had none', () => {
+      const restored = succeedManifest(sample({ artifacts }), { ...draft, incarnation: '0'.repeat(32) });
+      expect('artifacts' in restored).toBe(false);
+    });
+
+    it('should be gone from a deleted project', () => {
+      const tombstone = { tombstonedAt: '2026-12-29T09:00:00.000Z', purgeAfter: '2027-01-29T09:00:00.000Z' };
+      expect('artifacts' in succeedManifest(sample({ artifacts }), { ...draft, tombstone })).toBe(false);
+    });
+  });
+
   describe('incarnation nonce (AR-A E7)', () => {
     it('should never produce byte-identical manifests for two incarnations of the same content', () => {
       const first = succeedManifest(undefined, {

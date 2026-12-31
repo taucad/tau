@@ -133,11 +133,14 @@ jobs:
 
           # The application's newest successful production deploy, recorded by
           # the `production` environment with the tag it ran at.
+          # Any deploy that ever succeeded counts, whatever its latest status:
+          # GitHub turns a success `inactive` once a later deploy to the
+          # environment succeeds, and the UI and the API share this one.
           current=""
           for row in $(gh api "repos/$GH_REPO/deployments?environment=production&per_page=100" \
             | jq -r --arg app "$app" '.[] | select(.ref | startswith($app + "@")) | "\(.id):\(.ref)"'); do
-            state=$(gh api "repos/$GH_REPO/deployments/${row%%:*}/statuses?per_page=1" --jq '.[0].state // empty')
-            if [ "$state" = success ]; then
+            succeeded=$(gh api "repos/$GH_REPO/deployments/${row%%:*}/statuses?per_page=100" --jq 'any(.[]; .state == "success")')
+            if [ "$succeeded" = true ]; then
               current=${row#*:}
               break
             fi
@@ -181,7 +184,6 @@ jobs:
           SKIP_ASSET_RETENTION: ${{ inputs.skip_asset_retention }}
         run: |
           set -euo pipefail
-          DISPATCHED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
           # A GITHUB_TOKEN may start workflow_dispatch runs. Each runs the tag's
           # own workflow file in the `production` environment, which admits only
           # `ui@*` and `api@*` tags (tau-cloud stacks/repo/tau).
@@ -189,16 +191,26 @@ jobs:
             # tau-mirror and tau-maintenance run the API image and ship with it.
             # The API's release command migrates first; the two private apps
             # start after it, so their deploys wait for the API's to succeed.
-            gh workflow run deploy.yml --ref "$RELEASE" -f environment=production -f app=api
-            api_run=""
-            for _ in $(seq 1 30); do
-              sleep 10
-              api_run=$(gh run list --workflow deploy.yml --branch "$RELEASE" --event workflow_dispatch --limit 1 \
-                --json databaseId,createdAt | jq -r --arg since "$DISPATCHED_AT" '.[] | select(.createdAt >= $since) | .databaseId')
-              [ -n "$api_run" ] && break
-            done
-            [ -n "$api_run" ] || { echo "::error::The API deploy run for $RELEASE did not start"; exit 1; }
-            gh run watch "$api_run" --exit-status --interval 30
+            # tau-git goes before it, as in a release; a tag from before it reached
+            # production has no config for it, and it then stays as it is.
+            deploy_and_wait() {
+              local since run
+              since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+              gh workflow run deploy.yml --ref "$RELEASE" -f environment=production -f app="$1"
+              run=""
+              for _ in $(seq 1 30); do
+                sleep 10
+                run=$(gh run list --workflow deploy.yml --branch "$RELEASE" --event workflow_dispatch --limit 1 \
+                  --json databaseId,createdAt | jq -r --arg since "$since" '.[] | select(.createdAt >= $since) | .databaseId')
+                [ -n "$run" ] && break
+              done
+              [ -n "$run" ] || { echo "::error::The $1 deploy run for $RELEASE did not start"; exit 1; }
+              gh run watch "$run" --exit-status --interval 30
+            }
+            if git cat-file -e "refs/tags/$RELEASE:apps/git-server/fly.prod.toml" 2>/dev/null; then
+              deploy_and_wait git-server
+            fi
+            deploy_and_wait api
             for app in mirror maintenance; do
               gh workflow run deploy.yml --ref "$RELEASE" -f environment=production -f app="$app"
             done

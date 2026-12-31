@@ -11,6 +11,7 @@ import type {
 import { AgentSignInTab } from '#components/terminal/agent-sign-in-tab.js';
 import {
   requestAgentSignIn,
+  requestAgentUpdate,
   subscribeAgentSignIns,
   takeAgentSignInSuccess,
   useAgentSignInOutcome,
@@ -304,5 +305,31 @@ describe('AgentSignInTab', () => {
     signIn.emit({ type: 'ready', commandLine: 'acme \u001B]8;;evil\u0007login' });
 
     expect(view.writes.join('')).toContain('$ acme ?]8;;evil?login');
+  });
+
+  it('should start an update at once for the click that asked for it, and wait for Enter when a layout redraws it', async () => {
+    requestAgentUpdate('acme');
+    const signIn = createBridge();
+    const { view, loadRenderer } = createView();
+    const tab = (
+      <AgentSignInTab agentId='update:acme' bridge={signIn.bridge} loadRenderer={loadRenderer} onClose={vi.fn()} />
+    );
+    const first = render(tab);
+    await vi.waitFor(() => {
+      expect(signIn.open).toHaveBeenCalledWith('acme', expect.any(Function));
+    });
+    signIn.emit({ type: 'ready', commandLine: 'acme update' });
+
+    await vi.waitFor(() => {
+      expect(signIn.session.start).toHaveBeenCalledOnce();
+    });
+    expect(view.writes.join('')).toContain('$ acme update');
+    expect(screen.getByRole('region', { name: 'Update acme' })).toBeInTheDocument();
+    first.unmount();
+
+    render(tab);
+    signIn.emit({ type: 'ready', commandLine: 'acme update' });
+    await expect(screen.findByRole('button', { name: 'Run' })).resolves.toBeInTheDocument();
+    expect(signIn.session.start).toHaveBeenCalledOnce();
   });
 });

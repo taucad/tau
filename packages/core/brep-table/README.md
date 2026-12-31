@@ -142,6 +142,25 @@ import { recomputeDerived } from '@taucad/brep-table-core';
 recomputeDerived(table, [[part, face]]);
 ```
 
+How fast the volume, the mass and the balance point change with each parameter comes from the artifact alone, without a kernel:
+
+```typescript
+import { massRates } from '@taucad/brep-table-core/rates';
+
+const { mass, parameters } = massRates(read.value, { density: () => 0.00124 }); // g/mm³, by part
+for (const parameter of parameters) {
+  if (parameter.kind === 'smooth') {
+    // rate.volume, rate.mass and rate.centre for one unit; below.to and above.to say how far that program holds
+  } else if (parameter.kind === 'corner') {
+    // the value stands on an edge: `below` and `above` each have a rate, or `none` with a reason
+  } else {
+    // no rate: parameter.reason and parameter.detail say why. It is never reported as 0.
+  }
+}
+```
+
+A parameter has rates when its level is `exact` or `pose`, or its reason is `at-base`. In the last case the rate holds at the artifact's own values only, and `below.to` and `above.to` are the value itself: every surface the parameter moves is right there, and nothing says how far. A boundary that does not close to 5e-5 gives none for the whole build. The rates are computed in doubles and the reaches measured at up to 32 positions; neither is a proof. The rules behind them are proved in `@taucad/scalar-core` (`specs/lean/Rates.lean`).
+
 ## API
 
 | Export                                                                     | Purpose                                                    |
@@ -150,6 +169,7 @@ recomputeDerived(table, [[part, face]]);
 | `faceKind`, `curveType`, `faceFlag`, `faceTableLimits`, `none`             | Record constants and limits                                |
 | `readFaceTable`, `readFaceTableBody`, `validateFaceTable`, `readContainer` | Read and validate (V1 to V15)                              |
 | `/validated`: `openValidatedFaceTable`                                     | Opens a table another thread validated, without a check    |
+| `/rates`: `massRates`                                                      | Rates of volume, mass and balance by parameter             |
 | `tableIssueCodes`, `hostTableIssueCodes`, `sortIssues`, `toRead`           | Issue codes and the ordered result type                    |
 | `writeFaceTable`, `normalizeFrames`, `identityTransform`, `transformBox`   | Write from neutral part input                              |
 | `structureSignature`, `structurePreimage`                                  | Structure signature (`sha256:`) and its exact preimage     |

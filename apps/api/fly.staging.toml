@@ -114,14 +114,16 @@ ADDITIONAL_CORS_ORIGINS = '["https://deploy-preview-*--taucad.netlify.app","http
 # TAU_S3_BUCKET, TAU_S3_ENDPOINT, TAU_S3_ACCESS_KEY_ID, TAU_S3_SECRET_ACCESS_KEY
 # are pushed as Fly secrets by module.fly_api_secrets (repos/tau-cloud) — not set here.
 TAU_S3_PUBLIC_BASE_URL = 'https://cdn.taucad.dev'
-# DC1: git RPCs are forwarded to the private tau-storage app over its Flycast
-# address (apps/storage/fly.staging.toml). Set together with the secrets
+# DC1: git RPCs are forwarded to a private Git server over its Flycast address: the
+# Rust one, `tau-git` (apps/git-server/fly.staging.toml). `tau-storage` keeps the same
+# repositories in the same form and stays deployed: to go back, name
+# `http://tau-storage-staging.flycast` here and redeploy. Set together with the secrets
 # TAU_STORAGE_GRANT_SIGNING_KEY and TAU_STORAGE_RECEIPT_PUBLIC_KEYS, which a
 # production-mode boot requires once this is set (tau-cloud P2.5).
-TAU_STORAGE_URL = 'http://tau-storage-staging.flycast'
-# DC2: rank each project over the members tau-storage answers on /v1/members and
-# send it to its first choice through Flycast, spilling once. CI deploys
-# tau-storage before this app, so the members list exists first.
+TAU_STORAGE_URL = 'http://tau-git-staging.flycast'
+# DC2: rank each project over the members the Git server answers on /v1/members and
+# send it to its first choice through Flycast, spilling once. CI deploys both Git
+# servers before this app, so the members list exists first.
 TAU_STORAGE_AFFINITY = 'rendezvous'
 TAU_S3_REGION = 'auto'
 TAU_S3_FORCE_PATH_STYLE = 'false'
@@ -134,7 +136,7 @@ TAU_FILES_BASE_URL = 'https://files.taucad.dev'
 # Runtime Observability PR-2: staging records runtime telemetry entries (on | off | paused-until:<ISO>).
 TAU_RUNTIME_TELEMETRY = 'on'
 # Rev0's spoken conversation: the switch and its spending bound in one. Minutes per person per day; 0 is off.
-TAU_VOICE_CONVERSATION_MINUTES_PER_DAY = '0'
+TAU_VOICE_CONVERSATION_MINUTES_PER_DAY = '30'
 
 # No `[[mounts]]`. Charter S3/D1: the durable state of the Hosted Remote is the
 # object store, leases are ephemeral working copies under the Machine's own

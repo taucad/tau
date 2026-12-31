@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { Injectable, Module, NotFoundException, UnauthorizedException, VersioningType } from '@nestjs/common';
+import { Injectable, Module, UnauthorizedException, VersioningType } from '@nestjs/common';
 import type { CanActivate, ExecutionContext, MiddlewareConsumer, NestModule, OnModuleInit } from '@nestjs/common';
 import { APP_FILTER, APP_PIPE, HttpAdapterHost } from '@nestjs/core';
 import { ConfigModule } from '@nestjs/config';
@@ -18,6 +18,7 @@ import { ZodValidationPipe } from 'nestjs-zod';
 import { AuthGuard } from '@taucad/api-auth';
 import { getEnvironment } from '@taucad/api-core';
 import { DatabaseService } from '@taucad/api-database';
+import { stubbedTogether } from '@taucad/api-database/testing/together';
 import { project, projectDeletion } from '@taucad/api-database/schema';
 import { PublicationRateLimiterService, RedisService } from '@taucad/api-redis';
 import { HttpExceptionFilter } from '#filters/http-exception.filter.js';
@@ -178,19 +179,18 @@ const startWorker = async (
       },
     }),
   });
-  const databaseStub = {
-    database: {
-      select,
-      insert,
-      transaction: async (run: (transaction: unknown) => Promise<unknown>): Promise<unknown> =>
-        run({
-          select,
-          insert,
-          execute: async (): Promise<void> => undefined,
-          update: () => ({ set: () => ({ where: () => ({ returning: async (): Promise<unknown[]> => [] }) }) }),
-        }),
-    },
+  const databaseHandle = {
+    select,
+    insert,
+    transaction: async (run: (transaction: unknown) => Promise<unknown>): Promise<unknown> =>
+      run({
+        select,
+        insert,
+        execute: async (): Promise<void> => undefined,
+        update: () => ({ set: () => ({ where: () => ({ returning: async (): Promise<unknown[]> => [] }) }) }),
+      }),
   };
+  const databaseStub = { database: databaseHandle, together: stubbedTogether(databaseHandle) };
   /* oxlint-enable typescript/promise-function-async -- end of the builder stub */
 
   @Module({
@@ -219,19 +219,16 @@ const startWorker = async (
       {
         provide: ProjectAccessService,
         useValue: {
-          authorize: async (project: string, userId: string) => {
-            if (userId !== ownerId) {
-              throw new NotFoundException({ code: 'PROJECT_NOT_FOUND', message: 'Project not found' });
-            }
-            return { projectId: project, ownerId, role: 'owner' };
-          },
+          readAccess: async (_database: unknown, project: string, userId: string) =>
+            userId === ownerId ? { projectId: project, ownerId, role: 'owner' } : undefined,
+          decide: ProjectAccessService.prototype.decide,
           invalidate: () => undefined,
         },
       },
       { provide: DurableEventsService, useValue: { appendRevision: async () => undefined } },
       {
         provide: commercialEntitlementsKey,
-        useValue: { getEntitlements: async () => ({ tier: 'pro', canSyncFiles: true }) },
+        useValue: { getProjectOwnerEntitlements: async () => ({ tier: 'pro', canSyncFiles: true }) },
       },
       { provide: APP_PIPE, useClass: ZodValidationPipe },
       { provide: APP_FILTER, useClass: HttpExceptionFilter },

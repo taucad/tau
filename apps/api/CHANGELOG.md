@@ -1,5 +1,86 @@
 # Changelog
 
+## 0.24.0 (2026-12-30)
+
+### Features
+
+- feat(api): list the artifacts of all projects of an account (#4385) (568a74b1e)
+- feat(params): read units from Python, show them in the pane and find lengths that say none (#4366) (1ed9372a5)
+- feat(params): say what the numbers of a model are, in every language (#4359) (91114c953)
+- feat(git-server): prove that a fetch answered from memory is whole (#4333) (7816f2010)
+- feat(git-server): deploy to production with each API release (#4311) (d98aae218)
+- feat(api): artifacts, files of one version that a link can show (#4310) (86b2299a6)
+- feat(git-server): answer a fetch from memory when nothing newer matters (#4283) (c8fd8213c)
+
+### Fixes
+
+- fix(api): answer with the other artifacts when one project does not (#4394) (482d6ee51)
+- fix(git-server): extend only the asked-for branches of a shallow copy (#4320) (0649dd4ef)
+
+### Other changes
+
+- docs(root): make formal verification the rule for new logic (#4332) (d71129839)
+
+## 0.23.0 (2026-12-29)
+
+### Features
+
+- feat(api): send staging's Git requests to the Rust server (#4266) (979823a45)
+- feat(desktop): Offer to update out-of-date agent CLIs (#4248) (8e4362abc)
+- feat(api): Compare the two Git servers on staging (#4252) (36346c7d8)
+- feat(api): Put a device's signing key on the person's GitHub account (#4241) (cfda4eca3)
+- feat(api): say which projects were made in Rev0 (#4230) (7467eb4f1)
+- feat(share): open links to versions in private GitHub repositories (#4222) (032ccfb85)
+- feat(share): open one version of a project kept in Tau, and prove what a link opens (#4209) (079272cb4)
+- feat(git-server): Make a small push durable with one write (#4202) (59844706f)
+- feat(git-server): Store smaller packs and take seals (#4199) (4fec5bc90)
+- feat(git-server): Serve Git from the bucket in Rust (#4195) (0fc4de94c)
+- feat(api-auth): Add Sign in with Claude and ChatGPT (#4190) (6f90620aa)
+- feat(api): Time each stage of a Git request (#4191) (7566e2ae7)
+- feat(share): open one exact version of a public GitHub project from a link (#4174) (11132d753)
+- feat(api): Let Rev0 connect GitHub from its sign-in sheet (#4172) (00148b84a)
+- feat(api): Sign Git versions and keep an account's signing devices (#4178) (84e9fed49)
+
+### Fixes
+
+- fix(api): read on when a repository's packs are joined behind a push (#4273) (2c9e60e8f)
+- fix(api-database): replace billing triggers without dropping them (#4257) (65c9f2706)
+- fix(desktop): Refresh external agent models without a restart (#4239) (09de8d403)
+
+### Performance
+
+- perf(api): answer a git push before recording it, and read beside sign-in (#4205) (174ba816e)
+- perf(api): Answer a Git request with at most three database trips (#4197) (6b561e27b)
+
+### Other changes
+
+- test(api): Measure Git save, push, fetch and first copy by phase (#4186) (692d28066)
+- ci(formal): Repeat recorded TLA+ verdicts with tlx at the release gate (#4170) (1e426be79)
+
+## 0.22.0 (2026-12-27)
+
+### Features
+
+- feat(api-llm-gateway): Add Gemini Helium as a recommended model (#4121) (8ac80339b)
+- feat(api): Offer both Qwen 3.5 models for download (#4095) (dead84f7f)
+- feat(api): Charge spoken conversations to Tau credits (#4093) (2271c558b)
+- feat(api-billing): Credit purchases made through Apple (#4071) (11015b803)
+- feat(api): List the language models a device can download and publish their files (#4068) (2df3e8207)
+- feat(api): Carry spoken conversations for Rev0 through a guarded voice socket (#4052) (65d0a9a11)
+- feat(ui): Give the app's ids their own types and make plain ids an error (#4041) (e2da8969f)
+- feat(ui): Repair a stored wasm that fails its integrity (OW11) (#4042) (be249993d)
+- feat(api-llm-gateway): Add Opus 5.6 and Sonnet 5.6 as recommended models (#3941) (0f6c3c312)
+
+### Fixes
+
+- fix(api-llm-gateway): Show Gemini Helium as Gemini 4 Helium (#4125) (2b11ae9e6)
+- fix(api-billing): Report a purchase that Apple sold and Tau cannot credit (#4104) (054961aa8)
+- fix(api-agent-observability): Never record what is made in Rev0 (#4074) (8e2528ef9)
+
+### Other changes
+
+- chore(api): Turn on Rev0's spoken conversation on staging, 30 minutes a day (#4079) (74faee47e)
+
 ## 0.21.0 (2026-12-25)
 
 ### Features

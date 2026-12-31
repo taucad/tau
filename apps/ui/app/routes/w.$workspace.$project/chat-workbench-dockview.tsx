@@ -116,7 +116,7 @@ import { ChatEditorBreadcrumbs } from '#routes/w.$workspace.$project/chat-editor
 import { EditorSymbolPathProvider } from '#routes/w.$workspace.$project/editor-symbol-path.js';
 import type { EditorSymbolCrumb } from '@taucad/editor-ui/components/code/editor-language-features';
 import { useReportHistoryPaneShown } from '@taucad/revisions-ui/lib/revision-pane-requests';
-import { desktopAgentSignInBridge } from '#components/terminal/agent-sign-ins.js';
+import { agentTerminalTaskOf, desktopAgentSignInBridge } from '#components/terminal/agent-sign-ins.js';
 import { agentSignInComponent, connectAgentSignInWorkbench } from '#components/terminal/agent-sign-in-workbench.js';
 import type { AgentSignInPanelParameters } from '#components/terminal/agent-sign-in-workbench.js';
 import { isTerminalSurfaceOffered } from '#components/terminal/terminal-availability.js';
@@ -522,7 +522,7 @@ function AgentSignInWorkbenchPanel({
   api,
   params,
 }: IDockviewPanelProps<AgentSignInPanelParameters>): React.JSX.Element | undefined {
-  const bridge = desktopAgentSignInBridge();
+  const bridge = desktopAgentSignInBridge(agentTerminalTaskOf(params.agentId).kind);
   if (bridge === undefined) {
     return undefined;
   }
@@ -1477,10 +1477,19 @@ const workbenchDockOperations: Readonly<Record<WorkbenchProfile, WorkbenchDockOp
 
 /** The desktop Browser's tabs follow the workbench while it is not showing a record. */
 /** External-agent sign-ins open as tabs beside the Terminal, where this desktop can run one. */
-const connectWorkbenchAgentSignIns: NonNullable<WorkbenchAdapterPorts['connectAgentSignIns']> = (api, isRestoring) =>
-  desktopAgentSignInBridge() === undefined
-    ? () => undefined
-    : connectAgentSignInWorkbench({ api, isRestoring, terminalPanelId: workbenchPanels.terminal.id });
+const connectWorkbenchAgentSignIns =
+  (setWorkbenchOpen: (open: boolean) => void): NonNullable<WorkbenchAdapterPorts['connectAgentSignIns']> =>
+  (api, isRestoring) =>
+    desktopAgentSignInBridge() === undefined
+      ? () => undefined
+      : connectAgentSignInWorkbench({
+          api,
+          isRestoring,
+          terminalPanelId: workbenchPanels.terminal.id,
+          reveal() {
+            setWorkbenchOpen(true);
+          },
+        });
 
 const connectWorkbenchBrowser: NonNullable<WorkbenchAdapterPorts['connectBrowser']> = (api, isRestoring) => {
   const bridge = getBrowserBridge();
@@ -2345,7 +2354,7 @@ export const WorkbenchDockview = memo(function ({
       navigate: requestEditorNavigation,
       dock: workbenchDockOperations[profile],
       connectBrowser: profile === 'shared' ? undefined : connectWorkbenchBrowser,
-      connectAgentSignIns: profile === 'shared' ? undefined : connectWorkbenchAgentSignIns,
+      connectAgentSignIns: profile === 'shared' ? undefined : connectWorkbenchAgentSignIns(setWorkbenchOpen),
     };
   }, [connectWorkbench, editorRef, isMobile, layoutController, profile, routeKey, setWorkbenchOpen]);
 

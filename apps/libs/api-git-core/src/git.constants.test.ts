@@ -225,6 +225,7 @@ describe('Tau Hosted Remote constants', () => {
       'refs/tau/artifacts/a1',
       /* A device's operation log is a Records ref that travels (D15). */
       'refs/tau/ops/0f0e0d0c-0b0a-4908-8706-050403020100',
+      `refs/tau/seals/${'7'.repeat(64)}`,
       /* A conflict line is a branch that travels (D14); `sync/` is no longer host-local (I14). */
       'refs/heads/conflicts/main/device-a',
       'refs/heads/sync/tau/main',
@@ -264,6 +265,7 @@ describe('Tau Hosted Remote constants', () => {
       'refs/tau/chats/chat_1',
       'refs/tau/artifacts/a1',
       'refs/tau/ops/0f0e0d0c-0b0a-4908-8706-050403020100',
+      `refs/tau/seals/${'7'.repeat(64)}`,
     ]) {
       // oxlint-disable-next-line no-await-in-loop -- one hook run per ref, by design
       const refused = await runHook(`${'1'.repeat(40)} ${'0'.repeat(40)} ${ref}`);

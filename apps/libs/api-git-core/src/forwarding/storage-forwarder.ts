@@ -20,12 +20,16 @@ import {
   preferInstanceHeader,
   storagePath,
 } from '#forwarding/contract/grant.js';
-import type { StorageOperation } from '#forwarding/contract/grant.js';
+import type { ArtifactFileOperation, StorageOperation } from '#forwarding/contract/grant.js';
 import type { SigningKey } from '#forwarding/contract/keys.js';
 import type { AdvertisementDialect } from '#advertisement.js';
 import type {
+  ArtifactFile,
+  ArtifactQuestion,
+  ArtifactRequest,
   GitExecutor,
   GitReadRequest,
+  GitVersionQuestion,
   GrantFacts,
   ReceivePackAnswer,
   RpcBody,
@@ -63,7 +67,19 @@ export const forwardTimeoutMilliseconds = gitRpcTimeoutMilliseconds + commitDead
  * read, and the tombstone, which answers its existing tombstone. A push, a
  * ref removal or a preview write is retried only if none of it was sent.
  */
-const idempotentOperations: ReadonlySet<StorageOperation> = new Set(['derive', 'git-read', 'tombstone']);
+const idempotentOperations: ReadonlySet<StorageOperation> = new Set([
+  'derive',
+  'git-read',
+  'tombstone',
+  'version',
+  'version-name',
+  /* Not publishing, sharing or removing: somebody may have taken the link back, or published again, in between. */
+  'artifact-list',
+  'artifact-open',
+  'artifact-file',
+  'artifact-visit',
+  'artifact-visit-file',
+]);
 
 /** Socket errors that mean a pooled connection had been closed by the other side before this request used it. */
 const staleSocketCodes: ReadonlySet<string | undefined> = new Set(['ECONNRESET', 'EPIPE']);
@@ -71,7 +87,7 @@ const staleSocketCodes: ReadonlySet<string | undefined> = new Set(['ECONNRESET',
 /** Refusal bodies and JSON answers are small; anything larger is not one. */
 const jsonResponseLimitBytes = 1024 * 1024;
 
-/** Room for `cat-file --batch` of a 50 MB publication. */
+/** Room for `cat-file --batch` of a 50 MB publication, and for a version of the same size. */
 const gitReadResponseLimitBytes = 72 * 1024 * 1024;
 
 /**
@@ -245,6 +261,59 @@ export class StorageForwarder implements GitExecutor {
       contentType: 'application/json',
     });
     response.resume();
+  }
+
+  public async version(facts: GrantFacts, question: GitVersionQuestion): Promise<Uint8Array<ArrayBuffer>> {
+    const response = await this.#forward('version', facts, {
+      bytes: new TextEncoder().encode(JSON.stringify(question)),
+      contentType: 'application/json',
+    });
+    return readAll(response, gitReadResponseLimitBytes);
+  }
+
+  public async versionName(facts: GrantFacts, commit: string): Promise<string> {
+    const response = await this.#forward('version-name', facts, {
+      bytes: new TextEncoder().encode(JSON.stringify({ commit })),
+      contentType: 'application/json',
+    });
+    try {
+      const body = (await readJson(response)) as { name?: unknown };
+      if (typeof body.name === 'string' && /^[0-9a-f]{64}$/u.test(body.name)) {
+        return body.name;
+      }
+    } catch {
+      /* Refused below, as any answer that is not one. */
+    }
+    this.#failed('malformed_response');
+    throw restarting();
+  }
+
+  public async artifact(facts: GrantFacts, { operation, question, abort }: ArtifactRequest): Promise<unknown> {
+    const response = await this.#forward(operation, facts, {
+      bytes: new TextEncoder().encode(JSON.stringify(question)),
+      contentType: 'application/json',
+      ...(abort === undefined ? {} : { abort }),
+    });
+    try {
+      return await readJson(response);
+    } catch {
+      this.#failed('malformed_response');
+      throw restarting();
+    }
+  }
+
+  public async artifactFile(
+    facts: GrantFacts,
+    operation: ArtifactFileOperation,
+    question: ArtifactQuestion,
+  ): Promise<ArtifactFile> {
+    const response = await this.#forward(operation, facts, {
+      bytes: new TextEncoder().encode(JSON.stringify(question)),
+      contentType: 'application/json',
+    });
+    const contentType = response.headers['content-type'] ?? 'application/octet-stream';
+    const etag = response.headers.etag ?? '';
+    return { bytes: await readAll(response, gitReadResponseLimitBytes), contentType, etag };
   }
 
   public async tombstone(facts: GrantFacts, request?: { readonly abort?: AbortSignal }): Promise<StorageTombstone> {

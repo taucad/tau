@@ -138,10 +138,10 @@ describe('liftStream', () => {
       { op: 'Pen.close', args: [] },
     ]);
     const unknown = streamOf(
-      [start, step('Pen.hLine', a), step('Pen.sagittaArc', 4, 0, b), close],
+      [start, step('Pen.hLine', a), step('Pen.smoothSplineTo', [4, b]), close],
       [drawing],
     ).operations;
-    expect(unknown.map(({ op }) => op)).toEqual(['Pen.sagittaArc (no rule)']);
+    expect(unknown.map(({ op }) => op)).toEqual(['Pen.smoothSplineTo (no rule)']);
     expect(labelsOf(unknown[0]!.args)).toEqual([0, 1]);
   });
 

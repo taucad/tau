@@ -21,14 +21,13 @@ export const defaultParams = {
   // Stringer options
   includeStringer: true, // Whether to include side stringers
   stringerWidth: 50, // Mm - width of stringer boards
-  stringerThickness: 25, // Mm - thickness of stringer boards
 
   // Handrail options
   includeHandrail: true, // Whether to include handrails
   handrailHeight: 900, // Mm - height from step to top of handrail
   handrailDiameter: 60, // Mm - diameter of handrail
   includeBaluster: true, // Whether to include vertical balusters
-  balusterSpacing: 200, // Mm - spacing between balusters
+  balusterSpacing: 240, // Mm - largest distance between balusters
   balusterDiameter: 20, // Mm - diameter of balusters
 };
 
@@ -39,10 +38,11 @@ function createBaluster(
     z: number;
   },
   p = defaultParams,
+  height = p.handrailHeight,
 ): Shape3D {
   return drawCircle(p.balusterDiameter / 2)
     .sketchOnPlane('XY')
-    .extrude(p.handrailHeight)
+    .extrude(height)
     .translate([position.x, position.y, position.z]);
 }
 
@@ -170,12 +170,22 @@ function addIntermediateBalusters(
   },
   p = defaultParams,
 ): Shape3D {
-  const count = Math.floor(config.stepRun / p.balusterSpacing) - 1;
+  const count = Math.ceil(config.stepRun / p.balusterSpacing) - 1;
+  // Where the next step begins. `createSteps` centers a rounded step on its place, and starts a square one there.
+  const nextTread =
+    config.x1 +
+    (p.roundedStep
+      ? (config.stepRun - 3 * p.stepNosing) / 2
+      : config.stepRun - 2 * p.stepNosing);
   let result = staircase;
 
   for (let index = 1; index <= count; index++) {
-    const balusterX = config.x1 + (index * config.stepRun) / (count + 1);
-    const balusterZ = config.z1 + (index * config.stepRise) / (count + 1);
+    const along = index / (count + 1);
+    const balusterX = config.x1 + along * config.stepRun;
+    // It stands on this step, or on the next one where that already covers it, and ends at the handrail.
+    const balusterZ = config.z1 + (balusterX < nextTread ? 0 : config.stepRise);
+    const height =
+      config.z1 + along * config.stepRise + p.handrailHeight - balusterZ;
 
     const leftBaluster = createBaluster(
       {
@@ -184,6 +194,7 @@ function addIntermediateBalusters(
         z: balusterZ,
       },
       p,
+      height,
     );
     const rightBaluster = createBaluster(
       {
@@ -192,6 +203,7 @@ function addIntermediateBalusters(
         z: balusterZ,
       },
       p,
+      height,
     );
 
     result = result.fuse(leftBaluster).fuse(rightBaluster);
@@ -254,7 +266,7 @@ function createHandrails(staircase: Shape3D, p = defaultParams): Shape3D {
       const rightBaluster = createBaluster({ x: x1, y: rightY, z: z1 }, p);
       result = result.fuse(leftBaluster).fuse(rightBaluster);
 
-      if (stepRun > p.balusterSpacing * 1.5) {
+      if (stepRun > p.balusterSpacing) {
         result = addIntermediateBalusters(
           result,
           {

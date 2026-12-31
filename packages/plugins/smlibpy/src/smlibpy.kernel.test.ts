@@ -25,9 +25,11 @@ const kernelOptions = {
     { path: '/smlibpy_materials.py', sha256: 'c'.repeat(64) },
     { path: '/smlibpy_mechanisms.py', sha256: 'd'.repeat(64) },
     { path: '/tau_kernel/analyzer.py', sha256: 'd'.repeat(64) },
+    { path: '/tau_kernel/authoring.py', sha256: 'd'.repeat(64) },
     { path: '/tau_kernel/glb.py', sha256: 'd'.repeat(64) },
     { path: '/tau_kernel/model.py', sha256: 'd'.repeat(64) },
     { path: '/tau_kernel/protocol.py', sha256: 'd'.repeat(64) },
+    { path: '/taucad/params.py', sha256: 'd'.repeat(64) },
   ],
 };
 const parameterDeclaration = {
@@ -149,7 +151,7 @@ describe('SMLibPy kernel', () => {
 
     try {
       expect(context.computeProducer).toMatchObject({ id: '@taucad/smlibpy' });
-      expect(context.computeProducer.implementationAssets).toHaveLength(8);
+      expect(context.computeProducer.implementationAssets).toHaveLength(10);
       expect(context.warmCandidates).toEqual([]);
     } finally {
       await definition.onDispose?.(context);

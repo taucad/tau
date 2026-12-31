@@ -10,7 +10,7 @@ import { smlibpyNative } from '#native.js';
 export type SmlibpyClosureOptions = PythonClosureOptions;
 
 /**
- * SMLibPy's launch set: the interpreter, the worker, its two support modules and the four `tau_kernel` modules, which
+ * SMLibPy's launch set: the interpreter, the worker, its two support modules and the shared `tau_kernel` and `taucad` modules, which
  * every launch hashes. The preparation host records their rows in the closure's launch index; the rest of the closure
  * is re-verified when the worker exits before its handshake.
  * @returns Closure-relative paths.

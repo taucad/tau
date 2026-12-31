@@ -22,6 +22,32 @@ Route TypeScript PicoGK requests here; native C# `main.cs` uses desktop `cad-pic
 
 Check a missing default export, a wrong return type and a non-positive `voxelSize` first. `PICO_OUT_OF_MEMORY` means the model cannot be built at this `voxelSize` and bounds: first free intermediates the model leaves alive, then coarsen `voxelSize` only while the thinnest wall still spans about three voxels, or shrink the bounds to the part, and tell the author. A GeoSpec limit is different: keep the model and report the claim as not decided.
 
+## Parameters
+
+```ts
+import { count, mm, oneOf } from '@taucad/params';
+
+export const defaultParams = {
+  // Outer width
+  width: mm(80, [40, 160], { step: 1 }),
+  // Wall thickness
+  wall: mm(3, [1.2, 6]),
+  // Number of holes
+  holes: count(4, [0, 8]),
+  /* [Look] */
+  // Finish
+  finish: oneOf('matte', ['matte', 'gloss']),
+};
+
+// Shown with the sliders. A line with a comparison is a rule that has to hold.
+export const facts = (p = defaultParams) => ({
+  'room inside': p.width - 2 * p.wall,
+  'holes fit': p.holes * mm(12) <= p.width - 2 * p.wall,
+});
+```
+
+Give every dimension its unit and range: `mm`, `cm`, `inch`, `deg`, `count`, `share` (0 to 1), `grams` and others. The comment above is the label, `/* [Look] */` starts a group. The helpers return plain numbers in mm, degrees and grams, so the rest of the model stays as it is. Give a fixed length its unit too (`p.rows * mm(42)`), work sizes out from other parameters instead of adding bare millimetres, and declare no parameter that the model does not read. `facts` is optional and only calculates: no geometry in it.
+
 ## Part names
 
 Name final parts with `{ shape, name }` after transforms, booleans or clones. Import

@@ -47,9 +47,24 @@ export const storageOperations = [
   'git-read',
   'tombstone',
   'preview',
+  'version',
+  'version-name',
+  'settle',
+  'artifact-publish',
+  'artifact-share',
+  'artifact-remove',
+  'artifact-list',
+  'artifact-open',
+  'artifact-file',
+  'artifact-visit',
+  'artifact-visit-file',
 ] as const;
 
 export type StorageOperation = (typeof storageOperations)[number];
+
+/** What only tau-git does with a project's artifacts. The path says who asks: `visit` is somebody with a link. */
+export type ArtifactFileOperation = 'artifact-file' | 'artifact-visit-file';
+export type ArtifactOperation = Exclude<Extract<StorageOperation, `artifact-${string}`>, ArtifactFileOperation>;
 
 /**
  * The path a request for `operation` on `project` is forwarded to, and the

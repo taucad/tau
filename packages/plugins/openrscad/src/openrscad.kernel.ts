@@ -30,6 +30,7 @@ import {
   createKernelLibraryTracer,
   createKernelSuccess,
   createKernelParameterDeclaration,
+  declareAuthoredParameters,
   defineKernel,
   defineLibraryTracePolicy,
   gltfExportConventionSchema,
@@ -37,6 +38,8 @@ import {
   resolveImportPath,
 } from '@taucad/runtime/kernel';
 import type { KernelFileSystem, KernelIssue, KernelLibraryTraceHandle, RuntimeLogger } from '@taucad/runtime/kernel';
+import { createParameterDocument } from '@taucad/params/document';
+import { readOpenScad } from '@taucad/params/openscad';
 
 const maxIncludeDepth = 50;
 const useIncludePattern = /^\s*(?:use|include)\s*["<]([^">]+)[">]/gm;
@@ -682,12 +685,15 @@ export const createOpenrscadKernel = ({
       } finally {
         context.libraryTrace.emitSummary();
       }
+      const identity = { id: 'urn:taucad:openrscad:parameters', name: 'OpenRscadParameters' };
+      // A model that gives its numbers units has one flat list with headings, as in every other language.
+      const { reading, isAuthored } = readOpenScad(source);
+      if (isAuthored) {
+        return declareAuthoredParameters(createParameterDocument(reading), { entryPath, identity });
+      }
       const { defaultParameters, jsonSchema } = customizer;
       return createKernelSuccess({
-        parameters: createKernelParameterDeclaration(defaultParameters, jsonSchema, {
-          id: 'urn:taucad:openrscad:parameters',
-          name: 'OpenRscadParameters',
-        }),
+        parameters: createKernelParameterDeclaration(defaultParameters, jsonSchema, identity),
       });
     },
 

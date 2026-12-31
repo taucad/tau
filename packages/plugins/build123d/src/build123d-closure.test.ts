@@ -40,9 +40,11 @@ const closureFiles = [
   row('tau-worker/native_materials.py', 'e'),
   row('tau-worker/mechanisms.py', 'f'),
   row('tau-worker/tau_kernel/analyzer.py', 'b'),
+  row('tau-worker/tau_kernel/authoring.py', 'b'),
   row('tau-worker/tau_kernel/glb.py', 'c'),
   row('tau-worker/tau_kernel/model.py', '1'),
   row('tau-worker/tau_kernel/protocol.py', '2'),
+  row('tau-worker/taucad/params.py', '2'),
 ];
 const root = '/store/closures/sha256/abc';
 
@@ -59,9 +61,11 @@ describe('build123dOptionsFromClosure', () => {
         { path: `${root}/tau-worker/native_materials.py`, sha256: hex('e') },
         { path: `${root}/tau-worker/mechanisms.py`, sha256: hex('f') },
         { path: `${root}/tau-worker/tau_kernel/analyzer.py`, sha256: hex('b') },
+        { path: `${root}/tau-worker/tau_kernel/authoring.py`, sha256: hex('b') },
         { path: `${root}/tau-worker/tau_kernel/glb.py`, sha256: hex('c') },
         { path: `${root}/tau-worker/tau_kernel/model.py`, sha256: hex('1') },
         { path: `${root}/tau-worker/tau_kernel/protocol.py`, sha256: hex('2') },
+        { path: `${root}/tau-worker/taucad/params.py`, sha256: hex('2') },
       ],
       runtimePath: root,
     });

@@ -194,7 +194,10 @@ export const authRequiredCode = -32_000;
  * way to catch (r4 §3).
  *
  * `_meta.jetbrains.air` opts into exactly one vendor extension both pins
- * implement, `sessionFailure`. Without it a usage limit arrives twice — as
+ * implement, `sessionFailure`. Asking for that alone keeps the standard tool
+ * call reports: unpatched, the pins take any `air` for the JetBrains client and
+ * drop `_meta.claudeCode.toolName` and Codex's MCP metadata (Tau's patches of
+ * `isAirClient`). Without it a usage limit arrives twice — as
  * assistant prose, then as a bare `-32603 Internal error` with a stack trace on
  * stderr. With it the turn ends `end_turn` and names the failure once, typed,
  * in the response's `_meta` (see {@link airSessionFailureOf}).
@@ -627,8 +630,9 @@ const shellArgument = (argument: string, platform: NodeJS.Platform): string => {
  * @param args - Arguments exactly as the program receives them, before quoting.
  * @param platform - Host platform, which picks POSIX or PowerShell quoting.
  * @returns Every word quoted where needed, joined by spaces, ready to paste.
+ * @internal
  */
-const shellCommandLine = (command: string, args: readonly string[], platform: NodeJS.Platform): string => {
+export const shellCommandLine = (command: string, args: readonly string[], platform: NodeJS.Platform): string => {
   const program = shellArgument(command, platform);
   const quoted = [program, ...args.map((argument) => shellArgument(argument, platform))].join(' ');
   return platform === 'win32' && program.startsWith('"') ? `& ${quoted}` : quoted;

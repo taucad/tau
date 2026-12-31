@@ -51,25 +51,25 @@ hashes = { sha256 = "177f114e5f0514054189134346d386c7004048f8e58430b9b84b74a04fb
 
 [[packages]]
 name = "cadquery-ocp-novtk"
-version = "8.0.1.0.0"
+version = "8.0.1.2.0"
 index = "https://pypi.org/simple"
 
 [[packages.wheels]]
-name = "cadquery_ocp_novtk-8.0.1.0.0-cp313-cp313-manylinux_2_28_x86_64.whl"
-url = "https://files.pythonhosted.org/packages/83/a8/752777f38c5bd8cb6e239f4639f3a64a704b5812f3247b0a11f2ecb48900/cadquery_ocp_novtk-8.0.1.0.0-cp313-cp313-manylinux_2_28_x86_64.whl"
-size = 66755109
-hashes = { sha256 = "1702dfc8f5bdcb916ce65ea0c6314fe453cc78a6a3d49a044fb3062d47b0ef9f" }
+name = "cadquery_ocp_novtk-8.0.1.2.0-cp313-cp313-manylinux_2_28_x86_64.whl"
+url = "https://files.pythonhosted.org/packages/25/28/e830d4842776ccd4fd73e22a875cf48dba8e02abb0b1c112f9c78ab5b5ca/cadquery_ocp_novtk-8.0.1.2.0-cp313-cp313-manylinux_2_28_x86_64.whl"
+size = 78368144
+hashes = { sha256 = "0329eaa9c13e451d69b80707ce6d7bcd25cab3397eb742ab324c723c7d04e719" }
 
 [[packages]]
 name = "cadquery-ocp-proxy"
-version = "8.0.1.0.0"
+version = "8.0.1.2.0"
 index = "https://pypi.org/simple"
 
 [[packages.wheels]]
-name = "cadquery_ocp_proxy-8.0.1.0.0-py3-none-any.whl"
-url = "https://files.pythonhosted.org/packages/15/36/4a8dbfdf4ab61a7841c36398615c6ab3d3c932d4254b978963690650feea/cadquery_ocp_proxy-8.0.1.0.0-py3-none-any.whl"
-size = 3249
-hashes = { sha256 = "d6a6909a73d2300ca4581ff762ccf0137993ac75c57a2dc82e12bffa3a12b680" }
+name = "cadquery_ocp_proxy-8.0.1.2.0-py3-none-any.whl"
+url = "https://files.pythonhosted.org/packages/7c/1f/768382eec43bdf998f9759bec6250a5eacfb34bca65ea6d657b2ae77f0d0/cadquery_ocp_proxy-8.0.1.2.0-py3-none-any.whl"
+size = 3259
+hashes = { sha256 = "8b72d2a3c70d4da65e076dab6b526cce754a6f8a63c1c6881954ae034299be8c" }
 
 [[packages]]
 name = "certifi"

@@ -591,6 +591,7 @@ export const restoreFromCopy = async (args: CopyRestoreArguments): Promise<CopyR
       committedBy: `restore:${args.operator}`,
       incarnation: newIncarnation(),
       tombstone: null,
+      ...(snapshot.manifest.artifacts === undefined ? {} : { artifacts: snapshot.manifest.artifacts }),
     },
     at,
   );

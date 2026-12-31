@@ -132,6 +132,12 @@ describe('MarkdownCode', () => {
     });
   });
 
+  it('keeps the lines of a block that names no language', () => {
+    render(<MarkdownCode>{'layer = 0.2\nwalls = 6\n'}</MarkdownCode>);
+
+    expect(screen.getByTestId('collapsible-code-block')).toHaveAttribute('data-text', 'layer = 0.2\nwalls = 6');
+  });
+
   describe('inline code (without language)', () => {
     it('renders InlineCode when no language class is present', () => {
       render(<MarkdownCode>inline code</MarkdownCode>);

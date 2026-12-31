@@ -18,12 +18,19 @@ numbers; it never predicts topology.
   matches, a face with a parameter map, a kept trim, an unsolved vertex) is counted in `notLifted`, and every parameter
   that reaches the build drops to `first-order`. An operation with no rule makes the rest of the stream opaque: every
   parameter on its shapes and after it is `first-order` too.
+- **Right at the base is said apart.** A parameter that is not `exact` has the reason `at-base` when every surface it
+  moves is written and only the edges between them, or how far the program holds, are unknown. Its rates of volume and
+  mass are then right at the base (`@taucad/brep-table-core/rates`). Two surfaces that are one at the base and part with
+  a parameter have no one rate, so that parameter is `equality` and the others keep their levels.
 - **Complete guards by rule family.** Each family declares its guard set (profile sides, offsets, fillet tori, vertex
   roots and their isolation, trim directions, arc sweeps within one turn, loop order, finder clauses). A finder the
   rules cannot guard marks every parameter that moves its candidates or reads its selection `no-guard`; an equality
   that holds only at the base (a finder clause, an over-determined vertex, a tangency, an arc end on a box extreme)
   marks them `structural`, and so does a script guard the lift cannot compile. Angle guards hold the margin as arc
   length at their radius, and a folded `0 · x` never hides a non-finite `x` from the fallback.
+- **A free-form side is written by its poles.** A Bézier side that is extruded, or turned about an axis, moves with the
+  poles the script gave it, where the kernel's face has the same poles. Where it meets other faces is not known, so its
+  parameters are `at-base` at best. A shell or a fillet of such a side has no rule.
 - **Every vertex at its own crossing.** Two arcs cross twice, and so do a line and an arc. A vertex on a corner of a
   profile is computed from that corner, so it is right however far a drag goes. Any other root is refused when it is
   not the crossing the base has.
@@ -44,7 +51,7 @@ numbers; it never predicts topology.
   may lie on one surface by an identity of the program, cross at a right angle, keep their order as parallel planes, or
   stay apart by one direction or inside a cylinder. An end that touches a plane at the base alone may grow into the
   other operand, where nothing shows it. Any other pair (a cylinder through a wall, a side that turns, a solid of
-  revolution, a shell) makes every parameter of both operands `no-guard`. The guards are conservative: they may send a
+  revolution, a sphere, a shell) leaves every parameter of both operands `at-base` at best. The guards are conservative: they may send a
   drag that keeps the topology to the kernel, and `src/rules/booleans.ts` says why they pass none that changes it.
   A separation that other guards imply has none of its own (a row of holes is kept apart by neighbours), and past a
   fixed count of face pairs both operands are `program-too-large`.

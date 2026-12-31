@@ -78,6 +78,7 @@ export class ProjectsController {
       name: string;
       updatedAt: string;
       role: ProjectRole;
+      origin: string;
       canDeleteCloud: boolean;
       cloudState: 'active' | 'deleting';
     }>
@@ -89,6 +90,7 @@ export class ProjectsController {
         name: project.name,
         updatedAt: project.updatedAt,
         ownerId: project.ownerId,
+        origin: project.origin,
         role: projectCollaborator.role,
         deletionRequestedAt: projectDeletion.requestedAt,
       })
@@ -111,6 +113,7 @@ export class ProjectsController {
       name: row.name,
       updatedAt: row.updatedAt.toISOString(),
       role: row.ownerId === userId ? 'owner' : row.role === 'write' ? 'write' : 'read',
+      origin: row.origin,
       canDeleteCloud: row.ownerId === userId && this.config.get('TAU_PROJECT_DELETION_ENABLED', false, { infer: true }),
       cloudState: row.deletionRequestedAt ? 'deleting' : 'active',
     }));
@@ -119,7 +122,8 @@ export class ProjectsController {
   /**
    * Claim an active project identity for the caller. The first push creates its manifest.
    *
-   * Idempotent: a second call from the owner is a no-op. A
+   * Idempotent: a second call from the owner is a no-op, except that `rev0`
+   * replaces the default origin: Rev0 registered projects before it said so. A
    * collaborator's call on the project is the same answer with no side effect
    * at all: no field, no plan check, no budget (FX2).
    *
@@ -130,7 +134,7 @@ export class ProjectsController {
    * by the plan's storage quota.
    *
    * @param projectId - The project id, which is also its repository name.
-   * @param body - The name and origin to record when the row is created; a row that exists keeps its own.
+   * @param body - The name and origin to record when the row is created; a row that exists keeps its own name.
    * @param userId - The signed-in caller, who becomes the owner.
    * @returns The registered project's id.
    * @throws BadRequestException When the id cannot name a repository.
@@ -201,6 +205,13 @@ export class ProjectsController {
       if (current) {
         if (current.ownerId !== userId) {
           throw new NotFoundException({ code: 'PROJECT_NOT_FOUND', message: 'Project not found' });
+        }
+        if (body.origin === 'rev0' && current.origin === 'local-mirror') {
+          /* Nothing in the project changed, so it keeps its place in lists ordered by change. */
+          await transaction
+            .update(project)
+            .set({ origin: 'rev0', updatedAt: current.updatedAt })
+            .where(eq(project.id, projectId));
         }
         return;
       }

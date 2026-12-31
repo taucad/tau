@@ -214,6 +214,7 @@ const syntheticProfile: ReviewedAcpAgentProfile = {
   fallbackExecutables: { darwin: [], linux: [], win32: [] },
   installCommand: { posix: 'acme install', windows: 'acme install' },
   updateCommand: { posix: 'acme update', windows: 'acme update' },
+  updates: { npmPackage: '@acme/cli', installerDirectories: ['/.acme/'], offVariables: [] },
   loginCommand: 'acme account sign-in',
   loginArgs: ['account', 'sign-in'],
   defaultModePreference: ['auto'],

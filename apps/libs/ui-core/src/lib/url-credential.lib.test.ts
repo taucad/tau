@@ -15,6 +15,20 @@ describe('redactUrlCredentials', () => {
     );
   });
 
+  it('removes the key of an artifact’s link from the page and from its files', () => {
+    const page = `https://tau.new/a/proj_abc/${'a1'.repeat(16)}`;
+    const key = 'b2'.repeat(16);
+    expect(redactUrlCredentials(`${page}#${key}`)).toBe(`${page}#[redacted]`);
+    expect(redactUrlCredentials(`https://api.tau.new/v1/artifacts/proj_abc/x/files?key=${key}&path=a.png`)).toBe(
+      'https://api.tau.new/v1/artifacts/proj_abc/x/files?key=[redacted]&path=a.png',
+    );
+    expect(redactUrlCredentials(`${page}?utm_source=mail#${key}`)).toBe(`${page}?utm_source=mail#[redacted]`);
+    expect(redactUrlCredentials(encodeURIComponent(`${page}?utm_source=mail#${key}`))).toBe(
+      `${encodeURIComponent(`${page}?utm_source=mail#`)}[redacted]`,
+    );
+    expect(urlCarriesCredential(page)).toBe(false);
+  });
+
   it('keeps a query string, a fragment and everything that is not a token', () => {
     expect(redactUrlCredentials('/invitations/AbC-123?utm=x#top')).toBe('/invitations/[redacted]?utm=x#top');
     expect(redactUrlCredentials('/projects')).toBe('/projects');

@@ -10,7 +10,7 @@ import { build123dNative } from '#native.js';
 export type Build123dClosureOptions = PythonClosureOptions;
 
 /**
- * Build123d's launch set: the interpreter, the worker, its two support modules and the four `tau_kernel` modules,
+ * Build123d's launch set: the interpreter, the worker, its two support modules and the shared `tau_kernel` and `taucad` modules,
  * which every launch hashes. The preparation host records their rows in the closure's launch index, so a launch never
  * reads the 22,000-row receipt; the rest of the closure is re-verified when the worker exits before its handshake.
  * @returns Closure-relative paths.

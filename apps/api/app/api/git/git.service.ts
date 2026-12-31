@@ -1,5 +1,6 @@
 /* oxlint-disable new-cap, @typescript-eslint/consistent-type-imports -- NestJS decorators are factories and DI metadata needs runtime class imports */
 import { createHash, randomUUID } from 'node:crypto';
+import type { IncomingMessage } from 'node:http';
 import type { Readable } from 'node:stream';
 import {
   BadRequestException,
@@ -16,16 +17,23 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { and, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
+import type { SQL } from 'drizzle-orm';
 import { storageLimitBytesByTier } from '@taucad/billing';
-import { assertActiveProjectLocked, assertProjectActive } from '@taucad/api-database/project-lifecycle';
-import { withOwnerLock, readOwnerUsage } from '@taucad/api-database/owner-lock';
+import {
+  assertActiveProjectLocked,
+  assertNotDeleted,
+  assertProjectActive,
+  readProjectDeletion,
+} from '@taucad/api-database/project-lifecycle';
+import { projectOwner, withOwnerLock, readOwnerUsage } from '@taucad/api-database/owner-lock';
 import { DatabaseService } from '@taucad/api-database';
+import type { DatabaseType } from '@taucad/api-database';
 import { ShutdownService } from '@taucad/api-lifecycle/shutdown';
 import { MetricsService } from '@taucad/api-observability/metrics';
 import type { GitOperation, GitReceiptOutcome } from '@taucad/api-observability/metrics';
 import { project, projectDeletion, projectGit, projectGitLfsObject, publication } from '@taucad/api-database/schema';
 import { ProjectAccessService } from '@taucad/api-projects/collaboration/project-access.service';
-import type { ProjectRole } from '@taucad/api-projects/collaboration/project-access.service';
+import type { ProjectAccess, ProjectRole } from '@taucad/api-projects/collaboration/project-access.service';
 import { DurableEventsService } from '#api/durable-events/durable-events.service.js';
 import type {
   CommercialEntitlements,
@@ -51,15 +59,21 @@ import type { VerificationKeys } from '@taucad/api-git-core/forwarding/contract/
 import { verifyReceipt } from '@taucad/api-git-core/forwarding/contract/receipt';
 import type { StorageReceipt } from '@taucad/api-git-core/forwarding/contract/receipt';
 import { gitExecutorKey } from '@taucad/api-git-core/forwarding/git-executor';
-import type { GitExecutor, GrantFacts } from '@taucad/api-git-core/forwarding/git-executor';
+import type { GitExecutor, GitVersionQuestion, GrantFacts } from '@taucad/api-git-core/forwarding/git-executor';
+import { noPendingRecords, pendingRecordsKey } from '@taucad/api-git-core/forwarding/pending-records';
+import type { PendingRecord, PendingRecords } from '@taucad/api-git-core/forwarding/pending-records';
 import { memoryReceiptLedger } from '@taucad/api-git-core/forwarding/receipt-ledger';
 import type { ReceiptLedger } from '@taucad/api-git-core/forwarding/receipt-ledger';
 import { unconfiguredExecutor } from '@taucad/api-git-core/forwarding/unconfigured-executor';
 import { refusalCode, refusalFor } from '@taucad/api-git-core/git-refusals';
 import { resolveLfsObjectLocation } from '@taucad/api-git-core/lfs-keys';
 import { copyPendingOnAdvance } from '@taucad/api-git-mirror/mirror/watermark';
+import type { GitRequestStages } from '#api/git/git-request-stages.js';
 import { writeLfsReachability } from '#api/git/lfs-reachability-marks.js';
+import { recordCommit } from '#api/git/receipt-record.js';
 import { RepositoryRouteGuard } from '@taucad/api-git-core/routing/route-guard';
+import { defaultRoute } from '@taucad/api-git-core/routing/route';
+import type { RepositoryRoute } from '@taucad/api-git-core/routing/route';
 import { RepositoryStoreError } from '@taucad/api-git-core/store/errors';
 import { repositoryLocator, storableOwnerId } from '@taucad/api-git-core/store/locator';
 import { decodeManifest, isTombstoned, onlyCompactedSince } from '@taucad/api-git-core/store/manifest';
@@ -95,11 +109,11 @@ import { gitCallerIdSchema } from '@taucad/api-git-core/git-ids';
  * advertisement reads the manifest alone (DB1).
  */
 
-/** One pkt-line flush: the body `git push` authenticates a chunked push with. */
-const flushPacketBytes = 4;
-
 /** The caller a derived-state repair is made as: nobody's account, and nobody's hydrate budget. */
 const derivedStateCaller = gitCallerIdSchema.parse('system:derived-state');
+
+/** Somebody who opens an artifact's link: nobody's account. */
+const artifactVisitor = gitCallerIdSchema.parse('system:artifact-visitor');
 
 /** How the API checks receipts: tau-storage's verification keys and the applied-receipt ledger. */
 export type ReceiptVerification = {
@@ -163,6 +177,46 @@ export type GitAccess = {
    * absent on a read, which is never refused for storage.
    */
   readonly quotaAudience?: QuotaAudience;
+  /** What was read with the access, for the request that asked `authorize` for it: nothing below reads it again. */
+  readonly request?: GitRequestFacts;
+};
+
+/** The facts one request needs about its repository, read in the same round trip as its access. */
+export type GitRequestFacts = {
+  /** The account that holds the repository's bytes; null for this deployment's own. */
+  readonly storageAccountId: (typeof project.$inferSelect)['storageAccountId'];
+  readonly forge: LinkedForge | undefined;
+  /** The derived generation this API recorded (FR5). */
+  readonly derivedGeneration: number;
+  readonly route: RepositoryRoute;
+  /** Ends the in-flight registration the request was admitted with. */
+  readonly release: () => void;
+  /** The manifest {@link GitRepositoryService.startRequest} is reading, when it is the one these facts name. */
+  readonly manifest?: Promise<ManifestRead> | undefined;
+};
+
+/** What the store answers for a repository's manifest: nothing when it has none. */
+type ManifestRead = Awaited<ReturnType<RepositoryStore['readManifest']>>;
+
+/** What {@link GitRepositoryService.startRequest} began for a request that is still signing in. */
+type StartedRequest = {
+  readonly args: GitAccessRequest;
+  readonly access: Promise<GitAccess>;
+};
+
+/** Where a project's repository was when a request last read it; only a guess at where it is. */
+type KnownRepository = Pick<GitAccess, 'ownerId'>;
+
+/** How many projects' last known repositories one process keeps. */
+const knownRepositoriesCapacity = 10_000;
+
+/** One request's question to {@link GitRepositoryService.authorize}. */
+export type GitAccessRequest = {
+  readonly projectId: ProjectId;
+  readonly userId: UserId;
+  readonly mode: 'read' | 'write' | 'finalize';
+  /** The cloud host the owner's request came through (D21), when it did. */
+  readonly viaDevice?: string | undefined;
 };
 
 /**
@@ -220,6 +274,19 @@ export type GitLfsReservation =
       }>;
     };
 
+/** The receipts that leave nothing to repair: written now, written before, or overtaken by a later commit's own. */
+const settledOutcomes: ReadonlySet<GitReceiptOutcome> = new Set(['applied', 'duplicate', 'stale']);
+
+/** Whether git's report names a tag it moved. */
+const movesTag = (report: Uint8Array<ArrayBuffer>): boolean =>
+  Buffer.from(report).toString('latin1').includes('ok refs/tags/');
+
+const isSameRequest = (one: GitAccessRequest, other: GitAccessRequest): boolean =>
+  one.projectId === other.projectId &&
+  one.userId === other.userId &&
+  one.mode === other.mode &&
+  one.viaDevice === other.viaDevice;
+
 @Injectable()
 export class GitRepositoryService implements PublicationRepositoryLeases {
   readonly #logger = new Logger(GitRepositoryService.name);
@@ -232,7 +299,18 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
   readonly #background = new Set<Promise<void>>();
 
   /** The read leases open now, by handle: the grant facts and the generation each is pinned to. */
-  readonly #readLeases = new Map<string, { readonly facts: GrantFacts; readonly generation: number }>();
+  readonly #readLeases = new Map<
+    string,
+    { readonly facts: GrantFacts; readonly locator: RepositoryLocator; readonly manifest: Manifest | undefined }
+  >();
+
+  /** Records still being written after their answer, by project: the project's next request here waits for them. */
+  readonly #recording = new Map<ProjectId, Promise<unknown>>();
+
+  /** Requests whose facts are being read while they sign in, by the raw request. */
+  readonly #started = new WeakMap<IncomingMessage, StartedRequest>();
+
+  readonly #knownRepositories = new Map<ProjectId, KnownRepository>();
 
   /** The git dialect tau-storage last named, and when it was asked; see {@link storageDialect}. */
   #dialect: { readonly at: number; readonly dialect: Promise<AdvertisementDialect> } | undefined;
@@ -258,6 +336,8 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
     private readonly receipts: ReceiptVerification = developmentReceiptVerification(),
     /* DA6: the owner's in-flight cap (10 requests, 5 pushes), taken before a grant is minted; open outside the module. */
     @Optional() private readonly owners: OwnerInFlightGate = OwnerInFlightGate.open(),
+    /* What lets a push be answered before it is recorded; unbound outside the module, where every push waits. */
+    @Optional() @Inject(pendingRecordsKey) private readonly pending: PendingRecords = noPendingRecords(),
   ) {}
 
   /**
@@ -265,12 +345,9 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
    *
    * Membership is `ProjectAccessService`'s single answer (W3, D27): a caller
    * with no relation is told the project does not exist, and a collaborator
-   * below the role is refused `403`. That service caches a hit for five
-   * seconds, which is D22 — there is no second cache here.
-   *
-   * A read stops after that. The plan facts cost `getEntitlements` plus an
-   * account-wide `sum()`, and a read consults neither `canSyncFiles` nor
-   * `remainingBytes` (review C28).
+   * below the role is refused `403`. It is read from the database each time,
+   * in one round trip with the deletion fence and, for a write, the owner's
+   * plan and account-wide usage. A read asks for neither (review C28).
    *
    * @param args - The project, the authenticated caller and what it is doing.
    * @returns The owner whose storage answers, and the plan headroom.
@@ -278,75 +355,67 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
    * @throws ForbiddenException When the caller's role is below the need, or the plan cannot sync.
    * @throws PayloadTooLargeException When the plan allowance is already spent.
    */
-  public async authorize(args: {
-    projectId: ProjectId;
-    userId: UserId;
-    mode: 'read' | 'write' | 'finalize';
-    /** The cloud host the owner's request came through (D21), when it did. */
-    viaDevice?: string | undefined;
-  }): Promise<GitAccess> {
-    await assertProjectActive(this.databaseService.database, args.projectId, args.userId);
-    const access = await this.projectAccess.authorize(
-      args.projectId,
-      args.userId,
-      args.mode === 'read' ? 'read' : 'write',
-    );
-    const caller =
-      args.viaDevice === undefined
-        ? { role: access.role, callerId: gitCallerIdSchema.parse(args.userId) }
-        : ({
-            role: 'write',
-            callerId: gitCallerIdSchema.parse(`device:${args.viaDevice}`),
-            viaDevice: args.viaDevice,
-          } satisfies Pick<GitAccess, 'role' | 'callerId' | 'viaDevice'>);
+  public async authorize(args: GitAccessRequest): Promise<GitAccess> {
+    const { access } = await this.readFacts(args, false);
+    return access;
+  }
 
-    if (args.mode === 'read') {
-      return {
-        projectId: args.projectId,
-        ownerId: access.ownerId,
-        ...caller,
-        /* A read spends nothing and is offered nothing: every caller that reads
-           these two is a write caller (`git.controller.ts`, `git-lfs.service.ts`). */
-        remainingBytes: 0,
-        storageLimitBytes: 0,
-      };
+  /**
+   * {@link authorize} for a request that goes on to the repository: admitted by the route step (DW1/DW2) and with
+   * every fact its grant carries, all from the one round trip that decided its access.
+   *
+   * The answer holds an in-flight registration. The repository method it is passed to releases it, whatever happens
+   * there, so the caller passes it on at once.
+   *
+   * @param args - The project, the authenticated caller and what it is doing.
+   * @param request - The raw request, whose reads {@link startRequest} may have begun.
+   * @returns What {@link authorize} returns, with `request` set.
+   * @throws What {@link authorize} throws, and `429 GIT_REPOSITORY_FROZEN` when the freeze hold is spent.
+   */
+  public async authorizeRequest(args: GitAccessRequest, request?: IncomingMessage): Promise<GitAccess> {
+    const started = request === undefined ? undefined : this.#started.get(request);
+    if (request !== undefined && started !== undefined && isSameRequest(started.args, args)) {
+      this.#started.delete(request);
+      return started.access;
     }
+    return this.readRequest(args);
+  }
 
-    const entitlements = await this.entitlementsService.getEntitlements(access.ownerId);
-    if (!entitlements.canSyncFiles) {
-      throw new ForbiddenException({
-        code: 'GIT_SYNC_NOT_ENTITLED',
-        message: 'Syncing files to the cloud is a paid plan feature.',
-      });
+  /**
+   * Begins {@link authorizeRequest} for a request that is still signing in, as the user its credential last belonged
+   * to, so the session and the facts are read side by side.
+   *
+   * Nothing here is an answer. The result is handed out only when sign-in resolves to the same user asking the same
+   * thing; otherwise, and when the request is refused before that, {@link abandonRequest} drops it unseen.
+   *
+   * @param request - The raw request, which the later {@link authorizeRequest} names.
+   * @param args - What the request will ask, with the expected user.
+   * @param advertises - Whether it goes on to {@link advertiseRefs}, which reads the manifest.
+   */
+  public startRequest(request: IncomingMessage, args: GitAccessRequest, advertises: boolean): void {
+    const known = advertises ? this.#knownRepositories.get(args.projectId) : undefined;
+    const access = this.readRequest(args, known);
+    /* Observed here too: a request refused at sign-in never awaits it. */
+    void Promise.allSettled([access]);
+    this.#started.set(request, { args, access });
+  }
+
+  /**
+   * Ends what {@link startRequest} began and nobody took. Does nothing for a request that took it.
+   *
+   * @param request - The raw request, whose response has closed.
+   */
+  public abandonRequest(request: IncomingMessage): void {
+    const started = this.#started.get(request);
+    if (started === undefined) {
+      return;
     }
-
-    const limit = storageLimitOf(entitlements);
-    /* D17: the account's own relationship, not the request's — a cloud host
-       pushes as its owner's device, and its refusal is the owner's to act on.
-       A self-host build has no tier and nothing to sell, so it is the top. */
-    const quotaAudience: QuotaAudience =
-      access.role === 'owner'
-        ? entitlements.tier === undefined || entitlements.tier === 'enterprise'
-          ? 'ownerAtTopTier'
-          : 'owner'
-        : 'collaborator';
-    const usage = await this.readOwnerUsage(access.ownerId);
-    const remainingBytes = Math.max(0, limit - usage.storageBytes - usage.lfsBytes);
-    if (args.mode === 'write' && remainingBytes === 0) {
-      throw new PayloadTooLargeException({
-        code: 'GIT_QUOTA_EXCEEDED',
-        message: quotaRefusalSentence(quotaAudience, limit),
-      });
-    }
-
-    return {
-      projectId: args.projectId,
-      ownerId: access.ownerId,
-      ...caller,
-      remainingBytes,
-      storageLimitBytes: limit,
-      quotaAudience,
+    this.#started.delete(request);
+    const release = async (): Promise<void> => {
+      const access = await started.access.catch(() => undefined);
+      access?.request?.release();
     };
+    this.track(release());
   }
 
   /**
@@ -372,9 +441,10 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
    * `retainedBytes` is reported beside it and never charged (D18).
    */
   public async readOwnerUsage(
-    ownerId: UserId,
+    ownerId: UserId | SQL<string>,
+    database: DatabaseType = this.databaseService.database,
   ): Promise<{ storageBytes: number; lfsBytes: number; retainedBytes: number }> {
-    const rows = await this.databaseService.database
+    const rows = await database
       .select({
         storageBytes: sql<number>`coalesce(sum(case when ${projectDeletion.deletedAt} is null then ${projectGit.storageBytes} else 0 end), 0)`,
         lfsBytes: sql<number>`coalesce(sum(case when ${projectDeletion.deletedAt} is null then ${projectGit.lfsBytes} else 0 end), 0)`,
@@ -614,7 +684,7 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
         await this.spendHydrate(access, 'derive');
       }
       facts = await this.grantFacts(access, { committedBy: access.callerId, authoritative: false });
-      this.#readLeases.set(handle, { facts, generation: manifest?.generation ?? 0 });
+      this.#readLeases.set(handle, { facts, locator, manifest });
       return await work({ directory: handle, locator, manifest });
     } catch (error) {
       throw refusalFor(error, this.#logger);
@@ -639,13 +709,125 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
     if (held === undefined) {
       throw new Error('No read lease is open at this handle');
     }
-    return this.executor.gitRead(held.facts, {
-      args,
-      ...(stdin === undefined ? {} : { stdin }),
-      generation: held.generation,
-      session: directory,
-    });
+    const read = async (generation: number): Promise<Uint8Array<ArrayBuffer>> =>
+      this.executor.gitRead(held.facts, {
+        args,
+        ...(stdin === undefined ? {} : { stdin }),
+        generation,
+        session: directory,
+      });
+    try {
+      return await read(held.manifest?.generation ?? 0);
+    } catch (error) {
+      if (held.manifest === undefined || refusalCode(error) !== 'GIT_REVISION_MOVED') {
+        throw error;
+      }
+      /* A push's packs are joined after its answer, so a read right behind one can meet the next generation. It holds
+         the same branches and objects; anything else that moved is still refused. */
+      const live = await this.readLiveManifest(held.locator);
+      if (live === undefined || !onlyCompactedSince(live, held.manifest)) {
+        throw error;
+      }
+      this.#readLeases.set(directory, { ...held, manifest: live });
+      return read(live.generation);
+    }
   };
+
+  /**
+   * One version of a project, found by the SHA-256 name a link carries.
+   *
+   * @param access - What `authorize` resolved.
+   * @param question - The version, and the folder in it.
+   * @returns Its objects in the form Git hashes, gzipped as a whole.
+   */
+  public async readVersion(access: GitAccess, question: GitVersionQuestion): Promise<Uint8Array<ArrayBuffer>> {
+    return this.askStorage(access, async (facts) => this.executor.version(facts, question));
+  }
+
+  /**
+   * The SHA-256 name a link gives a version.
+   *
+   * @param access - What `authorize` resolved.
+   * @param commit - The version's commit, as the repository names it.
+   * @returns Its name.
+   */
+  public async nameVersion(access: GitAccess, commit: string): Promise<string> {
+    return this.askStorage(access, async (facts) => this.executor.versionName(facts, commit));
+  }
+
+  /**
+   * Runs one request about a project's artifacts on tau-git.
+   *
+   * It spends no hydrate budget, because the caller has taken it from the artifacts' own. A change is recorded as a
+   * push is: tau-git sends its receipt.
+   *
+   * @param access - What `authorize` or {@link visitorAccess} resolved.
+   * @param change - Whether it changes something, and so needs the route past the cache.
+   * @param ask - What to ask.
+   * @returns What tau-git answered.
+   */
+  public async askArtifacts<T>(
+    access: GitAccess,
+    change: boolean,
+    ask: (executor: GitExecutor, facts: GrantFacts) => Promise<T>,
+  ): Promise<T> {
+    const release = change ? await this.admitRpc(access, 'derive') : await this.routes.admit(access.projectId);
+    try {
+      await this.resolveActiveLocator(access);
+      const facts = await this.grantFacts(access, { committedBy: access.callerId, authoritative: change });
+      return await ask(this.executor, facts);
+    } catch (error) {
+      throw refusalFor(error, this.#logger);
+    } finally {
+      release();
+    }
+  }
+
+  /**
+   * Every project the caller may read, for {@link askArtifacts}, so that one answer can speak of all of them.
+   *
+   * @param caller - The authenticated caller.
+   * @param caller.userId - The account.
+   * @param caller.viaDevice - The cloud host the request came through, when it did.
+   * @returns The access to each and the project's name, the last changed first.
+   */
+  public async readerAccesses(
+    caller: Omit<GitAccessRequest, 'mode' | 'projectId'>,
+  ): Promise<ReadonlyArray<{ readonly access: GitAccess; readonly name: string }>> {
+    const all = await this.projectAccess.readAll(caller.userId);
+    return all.map(({ name, ...access }) => ({
+      name,
+      access: this.accessOf({ ...caller, projectId: access.projectId, mode: 'read' }, access, undefined),
+    }));
+  }
+
+  /**
+   * What somebody with an artifact's link needs to ask for it, whoever they are.
+   *
+   * It allows nothing by itself: tau-git shows a visitor an artifact that is shared, given its key, and nothing else.
+   * So it must only be passed to {@link askArtifacts}, for an operation that is a visit.
+   *
+   * @param projectId - The project the link names.
+   * @returns Whose repository it is, or nothing when there is no such project.
+   */
+  public async visitorAccess(projectId: ProjectId): Promise<GitAccess | undefined> {
+    const [deletion, [row]] = await this.databaseService.together([
+      async (database) => readProjectDeletion(database, projectId),
+      async (database) =>
+        database.select({ ownerId: project.ownerId }).from(project).where(eq(project.id, projectId)).limit(1),
+    ]);
+    if (deletion !== undefined || row === undefined) {
+      return undefined;
+    }
+    return {
+      projectId,
+      ownerId: userIdSchema.parse(row.ownerId),
+      role: 'read',
+      callerId: artifactVisitor,
+      remainingBytes: 0,
+      storageLimitBytes: 0,
+    };
+  }
 
   /**
    * `info/refs?service=…`: the ref advertisement, answered from the manifest
@@ -670,17 +852,23 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
    *
    * @param access - What `authorize` resolved.
    * @param service - The service the client named.
+   * @param stages - The request's stage clock.
    * @returns The advertisement bytes, without the service prefix.
    * @throws HttpException `429 GIT_REPOSITORY_FROZEN` when the freeze hold is spent, or `429 GIT_OWNER_IN_FLIGHT_LIMIT` over the owner's in-flight cap (DA6).
    */
-  public async advertiseRefs(access: GitAccess, service: GitSmartService): Promise<Uint8Array<ArrayBuffer>> {
-    const routed = await this.routes.admit(access.projectId);
+  public async advertiseRefs(
+    access: GitAccess,
+    service: GitSmartService,
+    stages?: GitRequestStages,
+  ): Promise<Uint8Array<ArrayBuffer>> {
+    const routed = await this.admitRoute(access);
     let owned: () => void = () => undefined;
     try {
       /* DA6: after the route step, so a held request holds no owner slot; before the manifest read. */
       owned = await this.owners.admit({ ownerId: access.ownerId, operation: 'advertise' });
       const locator = await this.resolveActiveLocator(access);
-      const read = await this.store.readManifest(locator);
+      stages?.enter('storage');
+      const read = await (access.request?.manifest ?? this.store.readManifest(locator));
       const manifest = read === undefined ? undefined : decodeManifest(read.manifest);
       if (isTombstoned(manifest)) {
         throw new RepositoryStoreError(
@@ -704,9 +892,9 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
    * here, and the request holds its route and owner slots until the stream
    * closes. A repair receipt riding on the response — tau-storage found the
    * manifest ahead of the generation this API recorded (FR5) — is applied
-   * before the first byte is relayed, as the lease-side repair was.
+   * beside the relay; the project's next request here waits for it.
    *
-   * @param args - The access, the request body and the client's abort signal.
+   * @param args - The access, the request body, the client's abort signal and the request's stage clock.
    * @returns The stream the response is written from.
    */
   public async uploadPack(args: {
@@ -714,12 +902,14 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
     body: Readable;
     gzipped: boolean;
     abort?: AbortSignal;
+    stages?: GitRequestStages;
   }): Promise<Readable> {
     const { access } = args;
     const release = await this.admitRpc(access, 'upload_pack');
     try {
       const facts = await this.grantFacts(access, { committedBy: access.callerId, authoritative: false });
       await this.spendHydrate(access, 'upload_pack');
+      args.stages?.enter('storage');
       const { output, receipt } = await this.executor.uploadPack(facts, {
         body: args.body,
         gzipped: args.gzipped,
@@ -728,7 +918,10 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
       /* The slot is held until the pack has been relayed; `release` runs once. */
       output.once('end', release);
       output.once('close', release);
-      await this.applyReceipt(receipt, access);
+      if (receipt !== undefined) {
+        /* A repair the next grant would ask for again, so nothing is lost if this process stops first. */
+        this.recordAfterAnswer(access.projectId, this.applyReceipt(receipt, access));
+      }
       return output;
     } catch (error) {
       release();
@@ -740,14 +933,25 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
    * `git-receive-pack`: a push, forwarded to tau-storage.
    *
    * tau-storage withholds git's report-status until `commitLease` resolves
-   * (D4, NI2), and this API relays it only once the receipt is applied, so a
-   * client that reads `ok refs/heads/main` finds the generation, the
-   * announcement and the derived state already behind it, as before. That
-   * holds when tau-storage's deferred compaction of this push committed
-   * before the receipt was applied: the receipt is then applied against the
-   * compacted manifest ({@link applyReceipt}).
+   * (D4, NI2), so a client that reads `ok refs/heads/main` has a durable push.
+   * This API relays the report at once, and checks the receipt against the
+   * manifest and records it after: the check is what a compromised worker
+   * cannot pass, and nothing the pusher reads next depends on it. What does:
    *
-   * @param args - The access, the pusher, the request body and the abort signal.
+   * - A published tag is served from the recorded generation, so a push that
+   *   moves a tag is answered once it is recorded.
+   * - The next request for the project on this Machine waits for the record
+   *   ({@link readFacts}), and the owner's slot is held until then, so the
+   *   quota stays blind to no more pushes than the owner may run at once.
+   * - A drain waits for the record: the in-flight registration is held too.
+   * - A Machine that dies before the record leaves a mark, written while the
+   *   push was forwarded, and the derive scheduler repairs what it names. A
+   *   push whose mark did not land waits for its record instead.
+   *
+   * A receipt whose push was followed by tau-storage's deferred compaction is
+   * applied against the compacted manifest ({@link applyReceipt}).
+   *
+   * @param args - The access, the pusher, the request body, the abort signal and the request's stage clock.
    * @returns Git's report-status, verbatim (NI13), and whether the manifest the push was prepared against held a
    *   branch or tag (`undefined` when the worker did not say), which tells a first backup's refusal apart.
    */
@@ -758,30 +962,49 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
     body: Readable;
     gzipped: boolean;
     abort?: AbortSignal;
+    stages?: GitRequestStages;
   }): Promise<ReceivePackReply> {
     const { access } = args;
     const release = await this.admitRpc(access, 'receive_pack');
+    let recorded: Promise<unknown> = Promise.resolve();
     try {
       const [facts, forge] = await Promise.all([
         this.grantFacts(access, { committedBy: args.committedBy, authoritative: true }),
-        this.linkedForge(access.projectId),
+        access.request === undefined ? this.linkedForge(access.projectId) : access.request.forge,
       ]);
       await this.spendHydrate(access, 'receive_pack');
+      args.stages?.enter('storage');
+      const marked = this.pending.mark(access.projectId);
       const result = await this.forwardWrite(access, async () =>
         this.executor.receivePack(forge === undefined ? facts : { ...facts, forge }, {
           body: args.body,
           gzipped: args.gzipped,
           ...(args.abort === undefined ? {} : { abort: args.abort }),
         }),
-      );
-      if (result.bodyBytes > flushPacketBytes || result.receipt !== undefined) {
-        await this.applyReceipt(result.receipt, access);
-      }
+      ).catch((error: unknown) => {
+        this.track(this.clearMark(marked));
+        throw error;
+      });
+      args.stages?.enter('record');
+      const applied = this.applyReceipt(result.receipt, access);
+      recorded = this.recordPush(applied, marked);
+      this.recordAfterAnswer(access.projectId, recorded);
+      /* Whichever is first: the record itself, or the mark that has it repaired. */
+      const answerable = async (): Promise<void> => {
+        if ((await marked) === undefined) {
+          await applied;
+        }
+      };
+      await (movesTag(result.report) ? applied : Promise.race([applied, answerable()]));
       return { report: result.report, historyBefore: result.historyBefore };
     } catch (error) {
       throw refusalFor(error, this.#logger);
     } finally {
-      release();
+      const end = async (): Promise<void> => {
+        await recorded;
+        release();
+      };
+      this.track(end());
     }
   }
 
@@ -961,19 +1184,7 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
 
   /** Resolves current admission and the persisted account before any repository or LFS bytes are touched. */
   public async resolveActiveLocator(access: GitAccess): Promise<RepositoryLocator> {
-    await assertProjectActive(
-      this.databaseService.database,
-      access.projectId,
-      access.viaDevice === undefined ? access.callerId : access.ownerId,
-    );
-    const [row] = await this.databaseService.database
-      .select({ storageAccountId: project.storageAccountId })
-      .from(project)
-      .where(and(eq(project.id, access.projectId), eq(project.ownerId, access.ownerId)))
-      .limit(1);
-    if (row === undefined) {
-      throw new NotFoundException('Project not found');
-    }
+    const row = access.request ?? (await this.readStorageAccount(access));
     // No fallback: a foreign locator must never read or write the default account.
     if (row.storageAccountId !== null && row.storageAccountId !== this.storage.account.id) {
       throw new ServiceUnavailableException('This project’s storage account is unavailable.');
@@ -983,6 +1194,185 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
       projectId: repositoryIdOfProject(access.projectId),
       ...(row.storageAccountId === null ? {} : { accountId: storageAccountIdSchema.parse(row.storageAccountId) }),
     });
+  }
+
+  /**
+   * Reads everything a request is decided by in one round trip, and decides its access.
+   *
+   * Nothing is kept between requests, so a sign-out, a removed member and a deleted project take effect on the next
+   * one. The refusals come in a fixed order: deleted, unknown, role, plan, allowance.
+   *
+   * @param args - The project, the authenticated caller and what it is doing.
+   * @param routed - Whether to read the repository's route too; the default route stands in otherwise.
+   * @returns The access, and the repository's own facts.
+   */
+  private async readFacts(
+    args: GitAccessRequest,
+    routed: boolean,
+  ): Promise<{
+    readonly access: GitAccess;
+    readonly row:
+      | (Pick<typeof project.$inferSelect, 'storageAccountId' | 'origin'> & {
+          // oxlint-disable-next-line typescript/no-restricted-types -- a repository nobody pushed to has no row, which a left join answers with null.
+          readonly derivedGeneration: number | null;
+        })
+      | undefined;
+    readonly route: RepositoryRoute;
+  }> {
+    const { projectId, userId, mode } = args;
+    /* A push answered before its record: what it stored is counted, and its generation known, before this reads. */
+    await this.#recording.get(projectId);
+    const [deletion, relation, [row], route, plan] = await this.databaseService.together([
+      async (database) => readProjectDeletion(database, projectId),
+      async (database) => this.projectAccess.readAccess(database, projectId, userId),
+      async (database) =>
+        database
+          .select({
+            storageAccountId: project.storageAccountId,
+            origin: project.origin,
+            derivedGeneration: projectGit.derivedGeneration,
+          })
+          .from(project)
+          .leftJoin(projectGit, eq(projectGit.projectId, project.id))
+          .where(eq(project.id, projectId))
+          .limit(1),
+      async (database) => (routed ? this.routes.readRoute(database, projectId) : defaultRoute),
+      /* A read consults neither `canSyncFiles` nor `remainingBytes` (review C28). */
+      async (database) =>
+        mode === 'read'
+          ? undefined
+          : Promise.all([
+              this.entitlementsService.getProjectOwnerEntitlements(database, projectId),
+              this.readOwnerUsage(projectOwner(projectId), database),
+            ]),
+    ]);
+    assertNotDeleted(deletion, userId);
+    const access = this.projectAccess.decide(relation, mode === 'read' ? 'read' : 'write');
+    return { access: this.accessOf(args, access, plan), row, route };
+  }
+
+  /** {@link authorizeRequest}'s read, with the manifest beside it when the repository is already known. */
+  private async readRequest(args: GitAccessRequest, known?: KnownRepository): Promise<GitAccess> {
+    let reads = 0;
+    let manifest: Promise<ManifestRead> | undefined;
+    const { facts, release } = await this.routes.admitWith(args.projectId, async () => {
+      reads += 1;
+      if (known !== undefined && reads === 1) {
+        manifest = this.store.readManifest(
+          repositoryLocator({ ownerId: known.ownerId, projectId: repositoryIdOfProject(args.projectId) }),
+        );
+        void Promise.allSettled([manifest]);
+      }
+      return this.readFacts(args, true);
+    });
+    const { access, row, route } = facts;
+    const storageAccountId = row?.storageAccountId ?? null;
+    this.rememberRepository(args.projectId, { ownerId: access.ownerId });
+    /* A request held by a freeze reads the manifest again after it, and one whose guess was wrong reads the right one. */
+    const isOwnAccount = storageAccountId === null || storageAccountId === this.storage.account.id;
+    const usable = reads === 1 && known?.ownerId === access.ownerId && isOwnAccount;
+    return {
+      ...access,
+      request: {
+        storageAccountId,
+        forge: linkedForges.find((forge) => forge === row?.origin),
+        derivedGeneration: row?.derivedGeneration ?? 0,
+        route,
+        release,
+        ...(usable ? { manifest } : {}),
+      },
+    };
+  }
+
+  private rememberRepository(projectId: ProjectId, known: KnownRepository): void {
+    /* Deleted first, so the map stays ordered oldest first. */
+    this.#knownRepositories.delete(projectId);
+    this.#knownRepositories.set(projectId, known);
+    if (this.#knownRepositories.size > knownRepositoriesCapacity) {
+      const [oldest] = this.#knownRepositories.keys();
+      this.#knownRepositories.delete(oldest!);
+    }
+  }
+
+  /** What the caller may still store, and who it acts as; refuses a write the owner's plan does not allow. */
+  private accessOf(
+    args: GitAccessRequest,
+    access: ProjectAccess,
+    plan: readonly [CommercialEntitlements, { readonly storageBytes: number; readonly lfsBytes: number }] | undefined,
+  ): GitAccess {
+    const caller =
+      args.viaDevice === undefined
+        ? { role: access.role, callerId: gitCallerIdSchema.parse(args.userId) }
+        : ({
+            role: 'write',
+            callerId: gitCallerIdSchema.parse(`device:${args.viaDevice}`),
+            viaDevice: args.viaDevice,
+          } satisfies Pick<GitAccess, 'role' | 'callerId' | 'viaDevice'>);
+
+    if (plan === undefined) {
+      return {
+        projectId: args.projectId,
+        ownerId: access.ownerId,
+        ...caller,
+        /* A read spends nothing and is offered nothing: every caller that reads
+           these two is a write caller (`git.controller.ts`, `git-lfs.service.ts`). */
+        remainingBytes: 0,
+        storageLimitBytes: 0,
+      };
+    }
+
+    const [entitlements, usage] = plan;
+    if (!entitlements.canSyncFiles) {
+      throw new ForbiddenException({
+        code: 'GIT_SYNC_NOT_ENTITLED',
+        message: 'Syncing files to the cloud is a paid plan feature.',
+      });
+    }
+
+    const limit = storageLimitOf(entitlements);
+    /* D17: the account's own relationship, not the request's — a cloud host
+       pushes as its owner's device, and its refusal is the owner's to act on.
+       A self-host build has no tier and nothing to sell, so it is the top. */
+    const quotaAudience: QuotaAudience =
+      access.role === 'owner'
+        ? entitlements.tier === undefined || entitlements.tier === 'enterprise'
+          ? 'ownerAtTopTier'
+          : 'owner'
+        : 'collaborator';
+    const remainingBytes = Math.max(0, limit - usage.storageBytes - usage.lfsBytes);
+    if (args.mode === 'write' && remainingBytes === 0) {
+      throw new PayloadTooLargeException({
+        code: 'GIT_QUOTA_EXCEEDED',
+        message: quotaRefusalSentence(quotaAudience, limit),
+      });
+    }
+
+    return {
+      projectId: args.projectId,
+      ownerId: access.ownerId,
+      ...caller,
+      remainingBytes,
+      storageLimitBytes: limit,
+      quotaAudience,
+    };
+  }
+
+  /** Where a project's bytes are, for a caller whose access came without it; refuses a deleted project. */
+  private async readStorageAccount(access: GitAccess): Promise<Pick<GitRequestFacts, 'storageAccountId'>> {
+    const [deletion, [row]] = await this.databaseService.together([
+      async (database) => readProjectDeletion(database, access.projectId),
+      async (database) =>
+        database
+          .select({ storageAccountId: project.storageAccountId })
+          .from(project)
+          .where(and(eq(project.id, access.projectId), eq(project.ownerId, access.ownerId)))
+          .limit(1),
+    ]);
+    assertNotDeleted(deletion, access.viaDevice === undefined ? access.callerId : access.ownerId);
+    if (row === undefined) {
+      throw new NotFoundException('Project not found');
+    }
+    return row;
   }
 
   /**
@@ -1080,17 +1470,45 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
       return 'duplicate';
     }
     try {
-      if (receipt.kind === 'retained') {
-        await this.recordRetainedBytes(receipt);
-      } else {
-        await this.recordGenerationQuietly(receipt.project, manifest.generation);
-        await this.derive(receipt, manifest);
-      }
+      await (receipt.kind === 'retained' ? this.recordRetainedBytes(receipt) : this.record(receipt, manifest));
     } catch (error) {
       await this.receipts.ledger.release(receipt.rid, receipt.kind).catch(() => undefined);
       throw error;
     }
     return 'applied';
+  }
+
+  /**
+   * Records a commit or a repair, in one round trip when nothing has to be read from the repository first.
+   *
+   * A stale publication, or a database that refused the round trip, takes the longer way: the generation by itself,
+   * then {@link derive}, each logging and leaving to the next request what it could not do.
+   */
+  private async record(receipt: StorageReceipt, manifest: Manifest): Promise<void> {
+    const projectId = projectIdSchema.safeParse(receipt.project);
+    if (projectId.success) {
+      try {
+        const recorded = await recordCommit(this.databaseService, {
+          projectId: projectId.data,
+          ownerId: receipt.owner,
+          manifest,
+          reachableLfsOids: receipt.reachableLfsOids,
+        });
+        if (recorded === 'recorded') {
+          this.announceMoved({ projectId: projectId.data, ownerId: receipt.owner }, manifest.generation, receipt);
+        }
+        if (recorded !== 'publications_stale') {
+          return;
+        }
+      } catch (error) {
+        this.#logger.warn(
+          { err: error, projectId: receipt.project, generation: manifest.generation },
+          'A commit could not be recorded in one round trip; recording it step by step',
+        );
+      }
+    }
+    await this.recordGenerationQuietly(receipt.project, manifest.generation);
+    await this.derive(receipt, manifest);
   }
 
   /** The retired bytes a sweep kept (D18), as its listing saw them. */
@@ -1124,10 +1542,10 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
    * @throws HttpException `429 GIT_REPOSITORY_FROZEN` when the freeze hold is spent, or `429 GIT_OWNER_IN_FLIGHT_LIMIT` over the owner's in-flight cap (DA6).
    */
   private async admitRpc(access: GitAccess, operation: GitOperation): Promise<() => void> {
-    /* An API Machine that is stopping takes no new RPC, so its drain is only what it already forwarded. */
-    this.refuseWhenStopping('The repository service is restarting; retry shortly.');
-    const routed = await this.routes.admit(access.projectId);
+    const routed = await this.admitRoute(access);
     try {
+      /* An API Machine that is stopping takes no new RPC, so its drain is only what it already forwarded. */
+      this.refuseWhenStopping('The repository service is restarting; retry shortly.');
       /* DA6: after the route step, so a held request holds no owner slot, and before a grant is minted. */
       const owned = await this.owners.admit({ ownerId: access.ownerId, operation });
       return once(() => {
@@ -1140,6 +1558,25 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
     }
   }
 
+  /** The route step: already taken by {@link authorizeRequest}, or taken here for a caller that is no request. */
+  private async admitRoute(access: GitAccess): Promise<() => void> {
+    return access.request?.release ?? this.routes.admit(access.projectId);
+  }
+
+  /** One read of the live repository that needs no lease: routed, budgeted and granted as the leased ones are. */
+  private async askStorage<T>(access: GitAccess, ask: (facts: GrantFacts) => Promise<T>): Promise<T> {
+    const routed = await this.routes.admit(access.projectId);
+    try {
+      await this.resolveActiveLocator(access);
+      await this.spendHydrate(access, 'derive');
+      return await ask(await this.grantFacts(access, { committedBy: access.callerId, authoritative: false }));
+    } catch (error) {
+      throw refusalFor(error, this.#logger);
+    } finally {
+      routed();
+    }
+  }
+
   /**
    * The facts a grant carries (Z1): whose repository, who is asking, what the
    * plan allows, the quota sentence, the derived generation this API recorded
@@ -1149,14 +1586,7 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
     access: GitAccess,
     args: { readonly committedBy: string; readonly authoritative: boolean },
   ): Promise<GrantFacts> {
-    const [route, [row]] = await Promise.all([
-      this.routes.grantRoute(access.projectId, args.authoritative),
-      this.databaseService.database
-        .select({ derivedGeneration: projectGit.derivedGeneration })
-        .from(projectGit)
-        .where(eq(projectGit.projectId, access.projectId))
-        .limit(1),
-    ]);
+    const { route, recordedGeneration } = await this.repositoryFacts(access, args.authoritative);
     return {
       owner: access.ownerId,
       project: repositoryIdOfProject(access.projectId),
@@ -1168,9 +1598,31 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
       ...(access.quotaAudience === undefined
         ? {}
         : { quotaSentence: quotaRefusalSentence(access.quotaAudience, access.storageLimitBytes) }),
-      recordedGeneration: row?.derivedGeneration ?? 0,
+      recordedGeneration,
       route,
     };
+  }
+
+  /** The grant's facts about the repository: the request's own, or read here for a caller that is no request. */
+  private async repositoryFacts(
+    access: GitAccess,
+    authoritative: boolean,
+  ): Promise<Pick<GrantFacts, 'route' | 'recordedGeneration'>> {
+    if (access.request !== undefined) {
+      return {
+        route: this.routes.grantRouteOf(access.request.route, authoritative),
+        recordedGeneration: access.request.derivedGeneration,
+      };
+    }
+    const [route, [row]] = await Promise.all([
+      this.routes.grantRoute(access.projectId, authoritative),
+      this.databaseService.database
+        .select({ derivedGeneration: projectGit.derivedGeneration })
+        .from(projectGit)
+        .where(eq(projectGit.projectId, access.projectId))
+        .limit(1),
+    ]);
+    return { route, recordedGeneration: row?.derivedGeneration ?? 0 };
   }
 
   /**
@@ -1242,6 +1694,38 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
   private refuseWhenStopping(message: string): void {
     if (this.shutdown.signal.aborted) {
       throw new ServiceUnavailableException({ code: 'GIT_SERVICE_RESTARTING', message });
+    }
+  }
+
+  /** Holds a record that outlives its answer, where the project's next request here and a stopping process wait for it. */
+  private recordAfterAnswer(projectId: ProjectId, record: Promise<unknown>): void {
+    const held = Promise.allSettled([this.#recording.get(projectId), record]);
+    this.#recording.set(projectId, held);
+    const settle = async (): Promise<void> => {
+      await held;
+      if (this.#recording.get(projectId) === held) {
+        this.#recording.delete(projectId);
+      }
+    };
+    this.track(settle());
+  }
+
+  /** Clears a push's mark once its receipt left nothing to repair; otherwise the scheduler reads the mark. */
+  private async recordPush(
+    applied: Promise<GitReceiptOutcome | undefined>,
+    marked: Promise<PendingRecord | undefined>,
+  ): Promise<void> {
+    const outcome = await applied;
+    if (outcome === undefined || settledOutcomes.has(outcome)) {
+      await this.clearMark(marked);
+    }
+  }
+
+  private async clearMark(marked: Promise<PendingRecord | undefined>): Promise<void> {
+    const mark = await marked;
+    if (mark !== undefined) {
+      /* A mark left behind costs one repair that finds nothing to do. */
+      await this.pending.clear(mark).catch(() => undefined);
     }
   }
 
@@ -1386,13 +1870,8 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
       );
       return;
     }
-    /* D13: tell every open client of this project that the remote moved. First
-       and whatever the rebuild below does, because the manifest is already
-       durable. Tracked rather than awaited, as before. A receipt that moved no
-       ref — a deferred compaction's — has nothing to announce. */
-    if (receipt.movedRefs.length > 0) {
-      this.track(this.announce(access, manifest.generation, receipt.movedRefs));
-    }
+    /* First and whatever the rebuild below does, because the manifest is already durable. */
+    this.announceMoved(access, manifest.generation, receipt);
     const storageBytes = manifest.packs.reduce((total, pack) => total + pack.bytes, 0);
     try {
       await this.materializeStalePublications(access, manifest);
@@ -1495,6 +1974,20 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
       },
       { spendBudget: false },
     );
+  }
+
+  /**
+   * D13: tells every open client of this project that the remote moved. Tracked rather than awaited. A receipt that
+   * moved no ref — a deferred compaction's — has nothing to announce.
+   */
+  private announceMoved(
+    access: Pick<GitAccess, 'projectId' | 'ownerId'>,
+    generation: number,
+    receipt: Pick<StorageReceipt, 'movedRefs'>,
+  ): void {
+    if (receipt.movedRefs.length > 0) {
+      this.track(this.announce(access, generation, receipt.movedRefs));
+    }
   }
 
   /**

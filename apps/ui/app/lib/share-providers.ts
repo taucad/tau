@@ -3,6 +3,7 @@ import { createShareArtifactWorkerCodec } from '@taucad/share/artifact-worker';
 import { createModuleWorker } from '@taucad/ui-core/lib/worker-factory';
 import { directShareProvider, directShareProviderDescriptor } from '@taucad/share/direct';
 import { bitbucketShareProvider, bitbucketShareProviderDescriptor } from '@taucad/share/bitbucket';
+import { gitShareProvider, gitShareProviderDescriptor } from '@taucad/share/git';
 import { githubShareProvider, githubShareProviderDescriptor } from '@taucad/share/github';
 import { githubGistShareProvider, githubGistShareProviderDescriptor } from '@taucad/share/github-gist';
 import { gitlabShareProvider, gitlabShareProviderDescriptor } from '@taucad/share/gitlab';
@@ -39,6 +40,7 @@ export const shareProviderRegistry = createShareProviderRegistry([
       }
     },
   },
+  { descriptor: gitShareProviderDescriptor, load: async () => gitShareProvider },
   { descriptor: githubShareProviderDescriptor, load: async () => githubShareProvider },
   { descriptor: gitlabShareProviderDescriptor, load: async () => gitlabShareProvider },
   { descriptor: bitbucketShareProviderDescriptor, load: async () => bitbucketShareProvider },
@@ -262,6 +264,9 @@ export const createBrowserShareProviderContext = (): BrowserShareProviderContext
   return {
     origin: shareOrigin(),
     archiveUrl,
+    gitVersionUrl: `${ENV.TAU_API_URL}/v1/repositories/version`,
+    privateGitVersionUrl: `${ENV.TAU_API_URL}/v1/github/version`,
+    projectsUrl: `${ENV.TAU_API_URL}/v1/projects`,
     artifactCodec,
     fetch: globalThis.fetch.bind(globalThis),
     githubGist: githubGistTransport,

@@ -6,6 +6,7 @@ import { QueryClientContext } from '@tanstack/react-query';
 import type { AuthProviderProps } from '@better-auth-ui/react';
 // oxlint-disable-next-line import/no-unassigned-import -- side-effect loads `AuthPluginRegister` module augmentation before `<AuthProvider>`
 import '@taucad/ui-core/utils/auth-plugin';
+import { offeredSocialProviders } from '@taucad/settings-ui/components/auth/social-providers';
 import { AuthProvider } from '#components/auth/auth-provider.js';
 import { authClient } from '#lib/auth-client.js';
 import { ENV } from '#environment.config.js';
@@ -478,7 +479,11 @@ export function AuthConfigProvider({ children }: { readonly children: React.Reac
       Link={AuthConfigLink}
       localization={authLocalization}
       plugins={[magicLinkPlugin(), apiKeyPlugin()]}
-      socialProviders={ENV.TAU_APPLE_SIGN_IN_ENABLED ? ['github', 'google', 'apple'] : ['github', 'google']}
+      socialProviders={offeredSocialProviders({
+        apple: ENV.TAU_APPLE_SIGN_IN_ENABLED,
+        chatgpt: ENV.TAU_CHATGPT_SIGN_IN_ENABLED,
+        claude: ENV.TAU_CLAUDE_SIGN_IN_ENABLED,
+      })}
       // Mirrors the API's `requireEmailVerification`: a sign-up answers with no session, so the form shows
       // "Check your email" instead of navigating home signed out.
       emailAndPassword={{ requireEmailVerification: true }}

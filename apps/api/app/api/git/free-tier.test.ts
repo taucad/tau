@@ -3,9 +3,11 @@ import { mock } from 'vitest-mock-extended';
 import type { FastifyReply } from 'fastify';
 import { entitlementsFromTier, storageLimitBytesByTier } from '@taucad/billing';
 import type { DatabaseService } from '@taucad/api-database';
+import { stubbedTogether } from '@taucad/api-database/testing/together';
 import { project, projectDeletion } from '@taucad/api-database/schema';
 import type { ObjectStorageService } from '@taucad/api-object-storage';
-import type { ProjectAccessService, ProjectRole } from '@taucad/api-projects/collaboration/project-access.service';
+import { ProjectAccessService } from '@taucad/api-projects/collaboration/project-access.service';
+import type { ProjectRole } from '@taucad/api-projects/collaboration/project-access.service';
 import type { DurableEventsService } from '#api/durable-events/durable-events.service.js';
 import type {
   CommercialEntitlements,
@@ -50,11 +52,14 @@ const hostedRemote = ({
 }) => {
   const access = mock<ProjectAccessService>({
     authorize: vi.fn(async () => ({ projectId, ownerId, role })),
+    readAccess: vi.fn(async () => ({ projectId, ownerId, role })),
+    decide: ProjectAccessService.prototype.decide,
   });
   // An active reservation on the default account; keep the real lifecycle checks in the quota path.
   const database = {
     select: () => ({
       from: (table: unknown) => ({
+        leftJoin: () => ({ where: () => ({ limit: async () => [{ storageAccountId: null }] }) }),
         where: () => ({
           limit: async () => {
             if (table === projectDeletion) {
@@ -70,8 +75,11 @@ const hostedRemote = ({
     }),
   } as unknown as DatabaseService['database'];
   const repositories = new GitRepositoryService(
-    Object.assign(mock<DatabaseService>(), { database }),
-    mock<CommercialEntitlementsService>({ getEntitlements: vi.fn(async () => entitlements) }),
+    Object.assign(mock<DatabaseService>(), { database, together: stubbedTogether(database) }),
+    mock<CommercialEntitlementsService>({
+      getEntitlements: vi.fn(async () => entitlements),
+      getProjectOwnerEntitlements: vi.fn(async () => entitlements),
+    }),
     mock<ObjectStorageService>(),
     access,
     mock<RepositoryStore>(),

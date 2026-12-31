@@ -19,7 +19,16 @@
 # GitHub states (published, immutable, by tau-release-bot, digest beginning with the tag's 16 hex, bounded), and
 # names it `dependency@picogk-layer-<16 hex>-<key>`. A tag run recovers the release from the tag and refuses unless
 # the release's bytes still have the tag's key. It copies bytes only: it cuts, dispatches or approves no desktop
-# release. One layer per dispatch; the three sources are exclusive.
+# release. One layer per dispatch.
+#
+# A fourth source mirrors one downloadable model of `GET /v1/device-models`. Dispatched on `main` with
+# `device-model` (its id), the `tag` job reads the model's files, sha256 digests and sizes from `DEVICE_MODELS` and
+# their sources (a Hugging Face address at a full commit, or a file of this repository) from the `.sources.json` beside
+# it, and names them `dependency@rev0-model-<name>-<revision>-<key>`. A tag run recovers the id from the tag and
+# refuses unless the tagged commit's catalogue has that revision and the bytes have the tag's key. A model is up to
+# about 3 GB, so every job here has an hour, and a job holds at most two copies of one file on disk. These blobs are
+# written as `application/octet-stream`; every other source is a gzip archive. A catalogue change alone publishes
+# nothing: only a dispatch does. One model per dispatch; the four sources are exclusive.
 #
 # On a `main` push that changes `packages/plugins/picogk/tau-plugin.json`, or dispatched on `main`, the `tag` job downloads every `dotnet` file `packages/plugins/picogk/tau-plugin.json`
 # pins, refuses unless each matches its pinned integrity and byte length, and names the bytes with a key: the
@@ -29,9 +38,9 @@
 # tag's push runs the publish jobs below. The key names bytes, not pins, so re-pinning the same archives by
 # sha256 keeps the tag and a later dispatch does nothing.
 #
-# On a `dependency@dotnet-runtime-*`, `dependency@cadmpeg-engines-*` or `dependency@picogk-layer-*` tag (created
-# only by the release bot or release-managers: the release-tags ruleset) the pins are downloaded again (the tagged
-# commit's manifest, or the release the tag names), refused unless they match and the tag names their bytes, and each file is
+# On a `dependency@dotnet-runtime-*`, `dependency@cadmpeg-engines-*`, `dependency@picogk-layer-*` or `dependency@rev0-model-*` tag
+# (created only by the release bot or release-managers: the release-tags ruleset) the pins are downloaded again (the tagged
+# commit's manifest or model catalogue, or the release the tag names), refused unless they match and the tag names their bytes, and each file is
 # written once under `blobs/sha256/<hex>` with `If-None-Match: *` and immutable caching, first to staging
 # and then to production:
 #   - `publish-staging`, environment `dependencies-staging` (no reviewer): bucket
@@ -42,14 +51,20 @@
 # refused; it counts as present only when its bytes, read back through the bucket, hash to its key. Both
 # environments admit `dependency@*` tags and no branch or pull request.
 name: Dependency files publish
-run-name: ${{ inputs.cadmpeg-version && format('cadmpeg-engines {0}', inputs.cadmpeg-version) || inputs.picogk-layer || github.ref_name }}
+run-name: ${{ inputs.cadmpeg-version && format('cadmpeg-engines {0}', inputs.cadmpeg-version) || inputs.picogk-layer || inputs.device-model || github.ref_name }}
 
 on:
   push:
     # A pin change on main runs the producer unattended (operator choice 2026-11-16T00:48Z, approvals audit R5);
     # path filters do not apply to the tag push.
     branches: [main]
-    tags: ['dependency@dotnet-runtime-*', 'dependency@cadmpeg-engines-*', 'dependency@picogk-layer-*']
+    tags:
+      [
+        'dependency@dotnet-runtime-*',
+        'dependency@cadmpeg-engines-*',
+        'dependency@picogk-layer-*',
+        'dependency@rev0-model-*',
+      ]
     paths:
       - packages/plugins/picogk/tau-plugin.json
   workflow_dispatch:
@@ -64,18 +79,24 @@ on:
         type: string
         required: false
         default: ''
+      device-model:
+        description: 'Mirror the files of this model of GET /v1/device-models (such as device-qwen3.5-2b) instead of the dotnet runtime files'
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: read
 
 concurrency:
-  group: dependency-files-publish-${{ github.ref }}-${{ inputs.cadmpeg-version }}-${{ inputs.picogk-layer }}
+  group: dependency-files-publish-${{ github.ref }}-${{ inputs.cadmpeg-version }}-${{ inputs.picogk-layer }}-${{ inputs.device-model }}
   cancel-in-progress: false
 
 env:
   MANIFEST: packages/plugins/picogk/tau-plugin.json
   FILE_NAME: dotnet
   TAG_NAME: dotnet-runtime
+  DEVICE_MODELS: apps/libs/api-llm-gateway/src/models/device-models.json
 
 jobs:
   # ---- Producer, dispatched on main ----------------------------------------------------------------
@@ -84,7 +105,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     name: Tag the pinned files unless both hosts serve them
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 60
     environment:
       name: release-pr
       deployment: false
@@ -100,11 +121,16 @@ jobs:
         env:
           CADMPEG_VERSION: ${{ inputs.cadmpeg-version }}
           PICOGK_LAYER: ${{ inputs.picogk-layer }}
+          DEVICE_MODEL: ${{ inputs.device-model }}
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if [ -n "$CADMPEG_VERSION" ] && [ -n "$PICOGK_LAYER" ]; then
-            echo "::error::Dispatch cadmpeg-version or picogk-layer, not both; nothing is tagged."
+          chosen=0
+          for input in "$CADMPEG_VERSION" "$PICOGK_LAYER" "$DEVICE_MODEL"; do
+            if [ -n "$input" ]; then chosen=$((chosen + 1)); fi
+          done
+          if [ "$chosen" -gt 1 ]; then
+            echo "::error::Dispatch one of cadmpeg-version, picogk-layer and device-model; nothing is tagged."
             exit 1
           fi
           if [ -n "$CADMPEG_VERSION" ]; then
@@ -112,6 +138,9 @@ jobs:
               --out "$RUNNER_TEMP/dependency-files" | tee -a "$GITHUB_OUTPUT"
           elif [ -n "$PICOGK_LAYER" ]; then
             node scripts/src/mirror-dependency-files.ts fetch --layer "taucad/tau@$PICOGK_LAYER" \
+              --out "$RUNNER_TEMP/dependency-files" | tee -a "$GITHUB_OUTPUT"
+          elif [ -n "$DEVICE_MODEL" ]; then
+            node scripts/src/mirror-dependency-files.ts fetch --model "$DEVICE_MODEL" --catalogue "$DEVICE_MODELS" \
               --out "$RUNNER_TEMP/dependency-files" | tee -a "$GITHUB_OUTPUT"
           else
             node scripts/src/mirror-dependency-files.ts fetch --manifest "$MANIFEST" --name "$FILE_NAME" \
@@ -162,17 +191,17 @@ jobs:
           printf -- '- tagged `%s` at `%s`; its run publishes to staging and then, with no reviewer, to production.\n' \
             "$TAG" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
 
-  # ---- Publish, on a dependency@dotnet-runtime-*, cadmpeg-engines-* or picogk-layer-* tag -----------
+  # ---- Publish, on a dependency@dotnet-runtime-*, cadmpeg-engines-*, picogk-layer-* or rev0-model-* tag
 
   # One step implementation, two environments, neither with a reviewer (tau-cloud `dependencies.tf`,
   # `reviewed = false`). Production waits for staging, so a file reaches production only once staging
-  # serves it. A cadmpeg-engines tag selects the release source, a picogk-layer tag the layer source;
-  # any other tag the manifest source.
+  # serves it. A cadmpeg-engines tag selects the release source, a picogk-layer tag the layer source,
+  # a rev0-model tag the model source; any other tag the manifest source.
   publish-staging:
-    if: startsWith(github.ref, 'refs/tags/dependency@dotnet-runtime-') || startsWith(github.ref, 'refs/tags/dependency@cadmpeg-engines-') || startsWith(github.ref, 'refs/tags/dependency@picogk-layer-')
+    if: startsWith(github.ref, 'refs/tags/dependency@dotnet-runtime-') || startsWith(github.ref, 'refs/tags/dependency@cadmpeg-engines-') || startsWith(github.ref, 'refs/tags/dependency@picogk-layer-') || startsWith(github.ref, 'refs/tags/dependency@rev0-model-')
     name: Publish to staging
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     environment:
       name: dependencies-staging
       deployment: false
@@ -183,10 +212,11 @@ jobs:
       - uses: ./.github/actions/dependency-files-publish
         with:
           environment: staging
-          source: ${{ startsWith(github.ref, 'refs/tags/dependency@cadmpeg-engines-') && 'release' || startsWith(github.ref, 'refs/tags/dependency@picogk-layer-') && 'layer' || 'manifest' }}
+          source: ${{ startsWith(github.ref, 'refs/tags/dependency@cadmpeg-engines-') && 'release' || startsWith(github.ref, 'refs/tags/dependency@picogk-layer-') && 'layer' || startsWith(github.ref, 'refs/tags/dependency@rev0-model-') && 'model' || 'manifest' }}
           manifest: ${{ env.MANIFEST }}
           name: ${{ env.FILE_NAME }}
           tag-name: ${{ env.TAG_NAME }}
+          catalogue: ${{ env.DEVICE_MODELS }}
           bucket: ${{ vars.DEPENDENCY_R2_BUCKET }}
           endpoint: ${{ vars.DEPENDENCY_R2_ENDPOINT }}
           access-key-id: ${{ secrets.DEPENDENCY_R2_ACCESS_KEY_ID }}
@@ -196,7 +226,7 @@ jobs:
     needs: publish-staging
     name: Publish to production
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     environment:
       name: dependencies
       deployment: false
@@ -207,10 +237,11 @@ jobs:
       - uses: ./.github/actions/dependency-files-publish
         with:
           environment: production
-          source: ${{ startsWith(github.ref, 'refs/tags/dependency@cadmpeg-engines-') && 'release' || startsWith(github.ref, 'refs/tags/dependency@picogk-layer-') && 'layer' || 'manifest' }}
+          source: ${{ startsWith(github.ref, 'refs/tags/dependency@cadmpeg-engines-') && 'release' || startsWith(github.ref, 'refs/tags/dependency@picogk-layer-') && 'layer' || startsWith(github.ref, 'refs/tags/dependency@rev0-model-') && 'model' || 'manifest' }}
           manifest: ${{ env.MANIFEST }}
           name: ${{ env.FILE_NAME }}
           tag-name: ${{ env.TAG_NAME }}
+          catalogue: ${{ env.DEVICE_MODELS }}
           bucket: ${{ vars.DEPENDENCY_R2_BUCKET }}
           endpoint: ${{ vars.DEPENDENCY_R2_ENDPOINT }}
           access-key-id: ${{ secrets.DEPENDENCY_R2_ACCESS_KEY_ID }}

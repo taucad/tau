@@ -13,10 +13,10 @@ import {
 } from 'node:fs';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import type { FormalContext, LeanPlatform, Pinned, ToolchainLock } from '#toolchain.js';
+import type { FormalContext, LeanPlatform, Pinned, TlxPlatform, ToolchainLock } from '#toolchain.js';
 import { cacheDirectory, readLock, toolDirectories } from '#toolchain.js';
 
-export type SetupTool = 'tlc' | 'apalache' | 'lean';
+export type SetupTool = 'tlc' | 'tlx' | 'apalache' | 'lean';
 
 export type SetupOptions = {
   readonly tools: readonly SetupTool[];
@@ -134,6 +134,12 @@ const run = (command: string, arguments_: readonly string[], cwd: string): void 
 
 export const leanPlatform = (): LeanPlatform => (process.platform === 'darwin' ? 'darwin-arm64' : 'linux-x64');
 
+/** This machine's tlx build, or `undefined` where tlx publishes none the lock pins. */
+export const tlxPlatform = (
+  lock: ToolchainLock,
+  machine = `${process.platform}-${process.arch}`,
+): TlxPlatform | undefined => (Object.keys(lock.tlx.assets) as TlxPlatform[]).find((platform) => platform === machine);
+
 const removeExcept = (directory: string, keep: (entry: string) => boolean): void => {
   for (const entry of readdirSync(directory)) {
     if (!keep(entry)) {
@@ -179,6 +185,31 @@ const installTlc = async (install: Install): Promise<void> => {
     }),
   ]);
   install.log(`tlc ${lock.tlc.build}: installed (${how}) at ${directories.tlc}`);
+};
+
+const installTlx = async (install: Install): Promise<void> => {
+  const { lock, directories, scratch } = install;
+  const binary = path.join(directories.tlx, 'tlx');
+  const platform = tlxPlatform(lock);
+  if (!platform) {
+    throw new Error(`tlx: the lock pins no build for ${process.platform}-${process.arch}`);
+  }
+  const asset = lock.tlx.assets[platform];
+  if (existsSync(binary) && sha256(binary) === asset.binarySha256) {
+    install.log(`tlx ${lock.tlx.version}: present`);
+    return;
+  }
+  const archive = path.join(scratch, 'tlx.tar.gz');
+  await obtain(install, { names: [path.basename(asset.url)], pin: asset, destination: archive });
+  run('tar', ['-xzf', archive], scratch);
+  const extracted = findFile(scratch, 'tlx');
+  if (!extracted) {
+    throw new Error('tlx: archive holds no tlx');
+  }
+  verify(extracted, asset.binarySha256, 'tlx');
+  mkdirSync(directories.tlx, { recursive: true });
+  renameSync(extracted, binary);
+  install.log(`tlx ${lock.tlx.version}: installed at ${directories.tlx}`);
 };
 
 const installApalache = async (install: Install): Promise<void> => {
@@ -230,7 +261,7 @@ const installLean = async (install: Install): Promise<void> => {
   install.log(`lean ${lock.lean.version}: installed (trimmed) at ${directories.lean}`);
 };
 
-const installers = { tlc: installTlc, apalache: installApalache, lean: installLean } as const;
+const installers = { tlc: installTlc, tlx: installTlx, apalache: installApalache, lean: installLean } as const;
 
 /** `formal setup`: provision each requested tool into `node_modules/.cache/formal`, verifying before extracting. */
 export const setup = async (context: FormalContext, options: SetupOptions): Promise<void> => {

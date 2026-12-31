@@ -1,6 +1,7 @@
 import type { Readable } from 'node:stream';
+import { NotImplementedException } from '@nestjs/common';
 import type { AdvertisementDialect } from '#advertisement.js';
-import type { StorageGrantFacts } from '#forwarding/contract/grant.js';
+import type { ArtifactFileOperation, ArtifactOperation, StorageGrantFacts } from '#forwarding/contract/grant.js';
 
 /**
  * Where tau-api's git requests execute (DC1): tau-storage, behind a signed
@@ -71,6 +72,25 @@ export type GitExecutor = {
   endRead(facts: GrantFacts, session: string): Promise<void>;
 
   /**
+   * One version and one folder of it, found by the SHA-256 name of its commit: the commit, the trees on the way and
+   * everything below, each in the form Git hashes, gzipped as a whole. Only what a branch or version leads to is
+   * served, and only by tau-git; tau-storage refuses it.
+   */
+  version(facts: GrantFacts, question: GitVersionQuestion): Promise<Uint8Array<ArrayBuffer>>;
+
+  /** The SHA-256 name of a commit that a branch or version leads to. Only tau-git answers. */
+  versionName(facts: GrantFacts, commit: string): Promise<string>;
+
+  /**
+   * Asks for or changes a project's artifacts: files of one version that a link can show to others. Only tau-git has
+   * them; anything else answers `501 ARTIFACTS_UNAVAILABLE`.
+   */
+  artifact(facts: GrantFacts, asked: ArtifactRequest): Promise<unknown>;
+
+  /** The bytes of one file of an artifact. */
+  artifactFile(facts: GrantFacts, operation: ArtifactFileOperation, question: ArtifactQuestion): Promise<ArtifactFile>;
+
+  /**
    * A project deletion's fence (D10, NI12): the tombstone manifest, committed
    * by tau-storage so no repository write is reachable from tau-api's image.
    * Idempotent: an already tombstoned repository answers its tombstone.
@@ -98,6 +118,33 @@ export type GitReadRequest = {
   readonly generation: number;
   readonly session?: string;
 };
+
+/** The version a link names, and the project's folder in it; `''` is the repository's root. */
+export type GitVersionQuestion = { readonly name: string; readonly folder: string };
+
+/** What a request about artifacts says, in the words of `apps/git-server/src/artifact.rs`. */
+export type ArtifactQuestion = Readonly<Record<string, string | number | boolean | undefined>>;
+
+/** One question about a project's artifacts, and what ends the wait for its answer. */
+export type ArtifactRequest = {
+  readonly operation: ArtifactOperation;
+  readonly question: ArtifactQuestion;
+  readonly abort?: AbortSignal;
+};
+
+/** One file of an artifact as tau-git sends it. */
+export type ArtifactFile = {
+  readonly bytes: Uint8Array<ArrayBuffer>;
+  readonly contentType: string;
+  readonly etag: string;
+};
+
+/** The answer of everything that is not tau-git. Saving goes on without artifacts. */
+export const artifactsUnavailable = (): NotImplementedException =>
+  new NotImplementedException({
+    code: 'ARTIFACTS_UNAVAILABLE',
+    message: 'Artifacts are not available here yet.',
+  });
 
 /** What a tombstone commit reports: the moments the purge is scheduled from. */
 export type StorageTombstone = {

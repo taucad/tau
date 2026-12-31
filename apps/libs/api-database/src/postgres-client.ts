@@ -115,6 +115,19 @@ export const databaseTransportOf = (url: string): DatabaseTransport => {
   };
 };
 
+/** The port Supabase's pooler serves transaction mode on; its session mode and the database itself use 5432. */
+const transactionPoolerPort = '6543';
+
+/**
+ * Whether a URL reaches Supabase's pooler in transaction mode, where a prepared statement does not outlive its
+ * transaction.
+ *
+ * @param url - A `postgres://` or `postgresql://` URL.
+ * @returns True for the transaction-mode port.
+ */
+export const isTransactionPooler = (url: string): boolean =>
+  /^postgres(?:ql)?:\/\/(?:[^@/?#]*@)?[^/?#]*:(\d+)(?:[/?#]|$)/iu.exec(url)?.[1] === transactionPoolerPort;
+
 /** The postgres.js options for {@link createPostgresClient}: everything but `ssl`, which the transport policy owns. */
 export type PostgresClientOptions = Omit<postgres.Options<Record<string, postgres.PostgresType>>, 'ssl'>;
 

@@ -11,7 +11,7 @@ const supportModules = ['smlibpy_materials.py', 'smlibpy_mechanisms.py'];
 
 /**
  * The files the sandboxed native Python kernel launches from: the interpreter, the worker and its support modules
- * (`smlibpy_materials.py`, `smlibpy_mechanisms.py` and the four `tau_kernel` modules) with their digests. @public
+ * (`smlibpy_materials.py`, `smlibpy_mechanisms.py` and the shared `tau_kernel` and `taucad` modules) with their digests. @public
  */
 export const smlibpyClosureSchema = pythonClosureSchema({ supportModules });
 

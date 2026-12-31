@@ -7,7 +7,7 @@ import type { KernelIssue } from '@taucad/runtime/kernel';
  */
 export const build123dProjectLibraries: Readonly<Record<string, string>> = {
   build123d: '0.13.0',
-  'cadquery-ocp-novtk': '8.0.1.0.0',
+  'cadquery-ocp-novtk': '8.0.1.2.0',
 };
 
 /**

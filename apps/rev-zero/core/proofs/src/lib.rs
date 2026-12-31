@@ -85,6 +85,7 @@ mod flow_proofs;
 mod flowing;
 mod artifacts;
 mod away;
+mod bar;
 mod attempt;
 mod beat;
 mod behind;

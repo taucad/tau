@@ -183,6 +183,7 @@ impl StudyDesk {
             StudyKind::Tones | StudyKind::Sound | StudyKind::Buckling => open(&self.ring).answer(&study, &model, runner, &stop),
             StudyKind::Shaking | StudyKind::Knock => open(&self.shake).answer(&study, &model, runner, &stop),
             StudyKind::Balance => balance(&study, &model),
+            StudyKind::Circuit => circuit(&study, &circuits, &bodies),
             StudyKind::Lightest => lightest(self.bytes, &study, &model, runner, &stop),
             StudyKind::Printing => printing(self.bytes, &study, &model, runner, &stop),
         };

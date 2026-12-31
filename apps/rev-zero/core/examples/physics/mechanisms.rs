@@ -1,4 +1,6 @@
-//! How parts move on each other: hinges, slides, balls, motors, gears, loops, screws and clips (M1 to M12).
+//! How parts move on each other: hinges, slides, balls, motors, gears, loops, screws and clips (M1 to M13).
+
+use std::error::Error;
 
 use rev_zero_core::world::{Drive, Hold, World};
 
@@ -17,6 +19,7 @@ pub const EXAMPLES: &[Example] = &[
     Example { id: "M10", folder: "turntables", entry: "turntables.usda", fails: None, measure: runs_up },
     Example { id: "M11", folder: "joint-row", entry: "joint-row.usda", fails: None, measure: hang_in_a_row },
     Example { id: "M12", folder: "closed-loops", entry: "closed-loops.usda", fails: None, measure: go_round },
+    Example { id: "M13", folder: "hand-crank-lamp", entry: "hand-crank-lamp.usda", fails: None, measure: lights_a_lamp },
 ];
 
 const UP: Vector = [0.0, 0.0, 1.0];
@@ -278,6 +281,37 @@ fn runs_up(example: &Example, report: &mut Report) -> Outcome {
     let rest = sprung.damping * sprung.speed / sprung.stiffness;
     report.near("angle of the second, degrees", run.joint("Sprung_spin")?, rest.to_degrees(), (friction / sprung.stiffness).to_degrees() + 0.1);
     report.near("speed of the second, rad/s", run.turning(run.body("Sprung")?), 0.0, 0.01);
+    Ok(())
+}
+
+/// A generator with a lamp. Turned by a hand it is a rate that is resisted, and fed with volts the same numbers make it a motor.
+fn lights_a_lamp(example: &Example, report: &mut Report) -> Outcome {
+    // Volts for a radian a second, newton metres for an ampere, and ohms.
+    let (gives, ohms) = (0.5, 10.0);
+    let (study, outcome) = example.study("once-a-second")?;
+    let volts = study.held.first().and_then(|held| held.amount.first()).copied().ok_or("the study feeds nothing")?;
+    let watts = outcome.findings.iter().find(|finding| finding.name == "loss").ok_or("the study says nothing of heat")?.value;
+    let turns = |run: &mut Run, start: f64| -> Result<f64, Box<dyn Error>> {
+        run.go(start)?;
+        let from = run.joint("Generator")?;
+        run.go(2.0)?;
+        Ok((run.joint("Generator")? - from).to_radians() / 2.0)
+    };
+    let mut run = example.run()?;
+    report.within("what is felt, N m s for a radian", drive(&run.world, "Generator")?.damping, gives * gives / ohms, 1e-4);
+    // As hard as it holds back when it is turned once in a second.
+    let hard = gives * volts / ohms;
+    run.pull("Turn_the_wheel", hard)?;
+    let speed = turns(&mut run, 1.0)?;
+    report.within("speed at which a hand turns it, rad/s", speed, volts / gives, 0.02);
+    report.within("what the hand puts in and what the lamp of the study makes, W", hard * speed, watts, 0.02);
+    let mut fed = example.run_with(&[], |world| {
+        if let Some(drive) = world.joints.iter_mut().find_map(|joint| joint.drive.as_mut()) {
+            drive.speed = 1.0 / gives;
+        }
+    })?;
+    let speed = turns(&mut fed, 1.0)?;
+    report.within("speed when it is fed with 1 V, rad/s", speed, 1.0 / gives, 0.02);
     Ok(())
 }
 

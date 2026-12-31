@@ -1,0 +1,24 @@
+{
+  "study": 1,
+  "name": "Lamp on",
+  "of": "LED1",
+  "kind": "circuit",
+  "held": [
+    {
+      "how": "voltage",
+      "on": "R1.1",
+      "amount": 5
+    },
+    {
+      "how": "voltage",
+      "on": "U1.1",
+      "amount": 0
+    }
+  ],
+  "expect": {
+    "current": {
+      "above": 0.002,
+      "below": 0.02
+    }
+  }
+}

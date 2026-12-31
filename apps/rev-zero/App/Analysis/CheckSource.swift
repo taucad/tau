@@ -235,12 +235,13 @@ nonisolated extension StudyPlacedPart {
         let looked = places(in: scene)
         // Alike parts share one mesh.
         var meshes: [UInt64: PartMesh] = [:]
-        let parts = try looked.map { index in
+        var parts = try looked.map { index in
             let instance = scene.build.instances[index]
             guard let mesh = meshes[instance.meshKey] ?? scene.meshes[instance.meshKey]?.read() else { throw StudyFault.Problems(problems: ["A part of the model could not be read."]) }
             meshes[instance.meshKey] = mesh
-            return StudyPlacedPart(mesh: mesh, transform: instance.transform, name: instance.name, material: instance.material)
+            return StudyPlacedPart(mesh: mesh, transform: instance.transform, name: instance.name, material: instance.material, circuits: [])
         }
+        if !parts.isEmpty { parts[0].circuits = scene.build.circuits }
         return (looked, parts)
     }
 }

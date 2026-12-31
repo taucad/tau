@@ -79,7 +79,7 @@ fn shell(inner: f64, outer: f64) -> PartMesh {
 
 fn placed(name: &str, material: &str, mesh: PartMesh) -> StudyPlacedPart {
     let transform = (0..16).map(|i| if i % 5 == 0 { 1.0 } else { 0.0 }).collect();
-    StudyPlacedPart { mesh, transform, name: Some(format!("/Model/{name}")), material: Some(material.into()) }
+    StudyPlacedPart { mesh, transform, name: Some(format!("/Model/{name}")), material: Some(material.into()), circuits: vec![] }
 }
 
 #[derive(Default)]

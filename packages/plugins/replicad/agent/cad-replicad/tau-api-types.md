@@ -17,7 +17,8 @@ ShapeConfig: {
     opacity?: number;
     metalness?: number;
     roughness?: number;
-    material?: never;
+    /** Engineering material id, such as `pla`. */
+    material?: string;
 } | {
     /** Standard glTF material. Color factors are linear; volume distances are metres. */
     material: GlbMaterial;
@@ -60,7 +61,8 @@ ShapeConfig: {
 
   roughness?: number
 
-  material?: never
+  // Engineering material id, such as `pla`
+  material?: string
 
 // Model-level textures and images shared by the returned BRep shapes
 Model: GlbResources & {

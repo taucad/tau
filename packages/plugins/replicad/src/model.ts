@@ -40,10 +40,7 @@ export type ShapeConfig = {
       opacity?: number;
       metalness?: number;
       roughness?: number;
-      /**
-       * What it is made of, by the id of an engineering material such as `aluminium-6061-t6` or `pla`, which gives the
-       * shape that material's look. The fields above say otherwise where they are set.
-       */
+      /** Engineering material id, such as `pla`. */
       material?: string;
     }
   | {

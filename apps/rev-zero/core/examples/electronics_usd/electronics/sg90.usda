@@ -1,0 +1,155 @@
+#usda 1.0
+(
+    defaultPrim = "Servo"
+    metersPerUnit = 0.001
+    kilogramsPerUnit = 1
+    upAxis = "Z"
+)
+
+# A 9 g hobby servo of the SG90 kind. Copies differ, so every number here is assumed until one is measured: the
+# part says so once, and a result that read any of them says how many. Electrical numbers are SI, angles are degrees.
+def Xform "Servo" (
+    kind = "component"
+    prepend apiSchemas = ["TauElecPartAPI", "TauElecActuatorAPI"]
+    customData = {
+        dictionary tau = {
+            bool assumed = 1
+            string source = "Printed sheets of the SG90, which differ between copies"
+        }
+    }
+)
+{
+    uniform token tau:elec:part:kind = "servo"
+    uniform string tau:elec:part:model = "SG90"
+    double tau:elec:rating:voltage:min = 4.8
+    double tau:elec:rating:voltage:max = 6
+    double tau:elec:rating:temperature:max = 328.15
+
+    # What turns, what tells it where to go, and what feeds it.
+    rel tau:elec:actuator:joint = </Servo/Shaft>
+    rel tau:elec:actuator:signal = </Servo/Pins/SIG>
+    rel tau:elec:actuator:supply = </Servo/Pins/VCC>
+    rel tau:elec:actuator:return = </Servo/Pins/GND>
+    uniform token tau:elec:actuator:decode = "pulseWidth"
+    double tau:elec:actuator:pulse:min = 0.0005
+    double tau:elec:actuator:pulse:max = 0.0024
+    double tau:elec:actuator:period:min = 0.01
+    double tau:elec:actuator:period:max = 0.03
+    double tau:elec:actuator:angle:min = 0
+    double tau:elec:actuator:angle:max = 180
+    # Degrees a second with nothing on the horn, and newton metres at a standstill. Between the two the torque falls in
+    # a straight line: at 600 degrees a second the horn gives none. So no step of the target makes it faster.
+    double tau:elec:actuator:speed:max = 600
+    double tau:elec:actuator:torque:stall = 0.176
+    # Amperes at rest and at a standstill, taken between the supply pin and the return pin.
+    double tau:elec:actuator:current:idle = 0.01
+    double tau:elec:actuator:current:stall = 0.65 (
+        customData = {
+            dictionary tau = {
+                bool assumed = 1
+                string source = "No maker's sheet with a stall current was found; to be measured on the owner's desk"
+            }
+        }
+    )
+
+    def Xform "Body" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+    )
+    {
+        float physics:mass = 0.008
+
+        def Cube "Case" (
+            prepend apiSchemas = ["PhysicsCollisionAPI"]
+        )
+        {
+            double size = 1
+            double3 xformOp:translate = (0, 0, 11.35)
+            double3 xformOp:scale = (22.2, 11.8, 22.7)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.1, 0.25, 0.75)]
+        }
+    }
+
+    def Xform "Horn" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+    )
+    {
+        float physics:mass = 0.001
+        double3 xformOp:translate = (5.5, 0, 27)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Cube "Arm" (
+            prepend apiSchemas = ["PhysicsCollisionAPI"]
+        )
+        {
+            double size = 1
+            double3 xformOp:translate = (7, 0, 0.75)
+            double3 xformOp:scale = (20, 5, 1.5)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.95, 0.95, 0.95)]
+        }
+    }
+
+    def PhysicsRevoluteJoint "Shaft" (
+        prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+    )
+    {
+        rel physics:body0 = </Servo/Body>
+        rel physics:body1 = </Servo/Horn>
+        point3f physics:localPos0 = (5.5, 0, 27)
+        point3f physics:localPos1 = (0, 0, 0)
+        uniform token physics:axis = "Z"
+        float physics:lowerLimit = 0
+        float physics:upperLimit = 180
+        # The whole of its torque at 2 degrees off: 0.176 N m is 176000 in this file's units (kg mm2/s2).
+        float drive:angular:physics:stiffness = 88000
+        float drive:angular:physics:damping = 500
+        float drive:angular:physics:maxForce = 176000
+        float drive:angular:physics:targetPosition = 90
+        uniform token drive:angular:physics:type = "force"
+    }
+
+    def Scope "Pins"
+    {
+        def Xform "GND" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+        )
+        {
+            double3 xformOp:translate = (-2.54, -30, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 1
+            uniform token tau:elec:pin:role = "ground"
+            uniform string tau:elec:pin:name = "brown"
+        }
+
+        def Xform "VCC" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+        )
+        {
+            double3 xformOp:translate = (0, -30, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 2
+            uniform token tau:elec:pin:role = "power_in"
+            uniform string tau:elec:pin:name = "red"
+            double tau:elec:pin:voltage:min = -0.3
+            double tau:elec:pin:voltage:max = 6.5
+        }
+
+        def Xform "SIG" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+        )
+        {
+            double3 xformOp:translate = (2.54, -30, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 3
+            uniform token tau:elec:pin:role = "input"
+            uniform string tau:elec:pin:name = "orange"
+            double tau:elec:pin:voltage:min = -0.3
+            double tau:elec:pin:voltage:max = 6.5
+            # Volts from which it reads a pulse, counted from its return pin. Not printed for this part.
+            double tau:elec:pin:high:min = 2.4
+            double tau:elec:pin:low:max = 0.8
+            double tau:elec:pin:leak = 0.0001
+        }
+    }
+}

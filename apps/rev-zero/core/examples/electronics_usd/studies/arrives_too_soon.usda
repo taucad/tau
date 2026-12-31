@@ -1,0 +1,32 @@
+#usda 1.0
+(
+    defaultPrim = "Study"
+)
+
+# This study must fail. A servo of 600 degrees a second cannot turn 180 degrees in 0.2 s, and a model in which it
+# does has no greatest speed. It is kept as evidence for ELC-I16 and is in nobody's checklist.
+def "Study"
+{
+    uniform string tau:study:name = "The pointer is there in a fifth of a second"
+    uniform token tau:study:kind = "circuit"
+    uniform token tau:study:what = "overTime"
+    rel tau:study:of = </Bench>
+    double tau:study:seconds = 1
+
+    def "Load_angle"
+    {
+        uniform token tau:study:what = "live"
+        rel tau:study:on = </Bench/Pico/Program.tau:elec:value:angle>
+        double[] tau:study:times = [0, 0.2, 0.2, 1]
+        double[] tau:study:amount = [0, 0, 180, 180]
+    }
+
+    def "Limit_arrives"
+    {
+        uniform token tau:study:what = "jointPosition"
+        rel tau:study:on = </Bench/Servo/Shaft>
+        double tau:study:after = 0.4
+        double tau:study:above = 175
+        double tau:study:below = 181
+    }
+}

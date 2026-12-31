@@ -111,7 +111,45 @@ Not proved: that `keys.rs` writes every field that an answer reads. The compiler
 
 ## Circuits in USD (ELC-W2)
 
-Nothing is decided here yet.
+`Model::from_usd` reads the circuits of a stage, `Written::to_usd` writes one, and `Program::table` turns a program into the table of a board. The example `electronics_usd` reads the worked example of the charter, writes it, reads it again and plants mistakes in it; its kept result is `core/examples/electronics_usd/result.txt`.
+
+### D905: The names are in one file, and other programs get them as a schema
+
+`core/src/electronics/names.rs` has the 104 names of version 1 in eleven schemas, each with its type, its words and one sentence. `content/schema/tauElec/write.sh` writes `generatedSchema.usda` and `plugInfo.json` from it, which Pixar's library loads without any code of ours. The head of `generatedSchema.usda` says how to read a circuit. `names.txt` beside it is the frozen list: a name is never changed or taken away, and a new one is a new version. The example fails when the three differ.
+
+The names that a file gives its own values begin with `tau:elec:value:` and are in no schema.
+
+### D906: An unknown name is refused, and a newer file is only looked at
+
+A name under `tau:elec:` that is not in the list is refused with its prim, in the whole stage and before anything else is said, since what it leaves missing would only hide it. A name that is known but means nothing where it stands is told in the line of what had no effect, as for every other file. A circuit of a newer version is not read at all: its prim is named and none of its tests runs.
+
+The role of a net inside a part is an exception and is told to nobody: it means nothing, and every strip of a breadboard has one.
+
+### D907: The reader asks once, and nothing after it asks again
+
+What a part must have and what each number may be is in `usd/rules.rs`. After it no law of a part is missing for want of a number, a regulator and a servo are `Fair` as `Electronics.lean` takes them, and a driven pin gives what it says within its limit. The volts of a rail are not known before a solve, so that a pin's high is not above them is asked only where the pin of its domain states `tau:elec:pin:voltage`.
+
+A number's `source` and `assumed` come from the attribute, else from its pin, else from its part, and on outwards to the circuit. A part inside a module so has the source of the module.
+
+Which pin stands over which hole is not decided here. The caller gives the function, and a pin that names its own seat keeps it. A net or a seat that names a pin of a part that only a script knows keeps the prim and the name.
+
+Proved with Kani (`core/proofs/src/electronics_usd.rs`): the versions, the ranges, the laws of each kind, regulator, servo, pins, a net's role, that one join makes one of exactly two sets, the ground, and the channels. Products of two numbers are asked of a few numbers, not of all: the tolerance, torque times speed, and ohms times the limit.
+
+Not proved: that the reader takes the right attribute for a number. The example holds its parts, pins and joins against the design's.
+
+### D908: What is written is the whole circuit in one layer, and is read again before it is given
+
+The writer writes every part out, without references, and only what differs from what holds anyway. It then reads its own text, and gives nothing when that is not the same circuit to the bit. A drive has 32 bits in USD, so its torque may differ by a millionth part. Joints stand there with their limits and drive alone. The bodies and shapes stay in the files that they came from, so a check of physics finds no body at that joint.
+
+### D909: How far a program can go is worked out before it runs
+
+`program/reach.rs` gives the least and the most of every value, whatever a person asks and however long it takes. A sum, a product, a least or a most of two spans has its ends at the ends of the spans, and so has a division whose divisor cannot be nought. One whose divisor can be nought can come out anywhere. A wave whose reach leaves the pulses that a servo takes is refused, with both ranges.
+
+A value that states no least or no most has the table's bound there, also where its reach is less. So the worked example's program is 112 bytes with the sum `f89835bc0c3652245444eb3524d42ae4`. With the servo's 0.5 and 2.4 ms stated on the pulse it is the table that `core/link` is proved with, `b591d34c86afb1958e78fa05578236f9`.
+
+Proved: sums, differences, least and most for all numbers; the two steps of the worked example that multiply and divide, for every angle; that a value stays in reach from tick to tick when what is wanted of it is; and that a number is counted within the bound, or refused.
+
+Not proved: the same for every product and every quotient, which Kani does not finish, and that the steps of a table are the formula as it was read. For the first the argument is that each only rises or only falls in either number while the other stands still. The example ran 20,000 made-up programs, with 2.9 million numbers, and none left its reach.
 
 ## The rules of wiring (ELC-W4)
 

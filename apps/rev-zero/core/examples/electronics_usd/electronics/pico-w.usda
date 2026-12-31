@@ -1,0 +1,1076 @@
+#usda 1.0
+(
+    defaultPrim = "PicoW"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "PicoW" (
+    kind = "component"
+    prepend apiSchemas = ["TauElecPartAPI", "TauElecControllerAPI"]
+    customData = {
+        dictionary tau = {
+            bool assumed = 0
+            string source = "Raspberry Pi Pico W datasheet, read 2026-12-31"
+        }
+    }
+)
+{
+    uniform token tau:elec:part:kind = "module"
+    uniform string tau:elec:part:model = "Raspberry Pi Pico WH"
+    uniform token tau:elec:controller:board = "rp2040-pico-w"
+    # Amperes that the board itself takes, chip, radio and what its pins give, and between which pins it takes them.
+    rel tau:elec:part:supply = <Pins/VSYS>
+    rel tau:elec:part:return = <Pins/GND38>
+    double tau:elec:part:current:max = 0.35 (
+        customData = {
+            dictionary tau = {
+                bool assumed = 1
+                string source = "With the radio sending. An order of size, not a number of the datasheet"
+            }
+        }
+    )
+    double tau:elec:part:current:idle = 0.05 (
+        customData = {
+            dictionary tau = {
+                bool assumed = 1
+                string source = "The same"
+            }
+        }
+    )
+    # Amperes that all its pads may give together.
+    double tau:elec:part:pins:current:max = 0.05 (
+        customData = {
+            dictionary tau = {
+                bool assumed = 1
+                string source = "RP2040 datasheet, table of pin specifications; typed from memory and not read again"
+            }
+        }
+    )
+
+    def Cube "Board"
+    {
+        double size = 1
+        double3 xformOp:translate = (8.89, -24.13, 3.0)
+        double3 xformOp:scale = (21, 51, 1)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.13, 0.32, 0.12)]
+    }
+
+    def Scope "Pins"
+    {
+        def Xform "GP0" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+            customData = {
+                dictionary tau = {
+                    bool assumed = 1
+                    string source = "RP2040 datasheet, table of pin specifications; typed from memory and not read again"
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (0.00, 0.00, 0.00)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 1
+            uniform token tau:elec:pin:role = "bidirectional"
+            uniform token[] tau:elec:pin:functions = ["gpio", "pwm"]
+            uniform int tau:elec:pin:gpio = 0
+            rel tau:elec:pin:domain = <../P3V3>
+            double tau:elec:pin:voltage:min = -0.5
+            double tau:elec:pin:voltage:max = 3.8
+            double tau:elec:pin:high:min = 2.0
+            double tau:elec:pin:low:max = 0.8
+            double tau:elec:pin:out:high:min = 2.62
+            double tau:elec:pin:out:low:max = 0.5
+            double tau:elec:pin:out:resistance = 40
+            double tau:elec:pin:current:max = 0.012
+            double tau:elec:pin:capacitance = 5e-12
+        }
+        def Xform "GP1" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+            customData = {
+                dictionary tau = {
+                    bool assumed = 1
+                    string source = "RP2040 datasheet, table of pin specifications; typed from memory and not read again"
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (0.00, -2.54, 0.00)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 2
+            uniform token tau:elec:pin:role = "bidirectional"
+            uniform token[] tau:elec:pin:functions = ["gpio", "pwm"]
+            uniform int tau:elec:pin:gpio = 1
+            rel tau:elec:pin:domain = <../P3V3>
+            double tau:elec:pin:voltage:min = -0.5
+            double tau:elec:pin:voltage:max = 3.8
+            double tau:elec:pin:high:min = 2.0
+            double tau:elec:pin:low:max = 0.8
+            double tau:elec:pin:out:high:min = 2.62
+            double tau:elec:pin:out:low:max = 0.5
+            double tau:elec:pin:out:resistance = 40
+            double tau:elec:pin:current:max = 0.012
+            double tau:elec:pin:capacitance = 5e-12
+        }
+        def Xform "GND3" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+        )
+        {
+            double3 xformOp:translate = (0.00, -5.08, 0.00)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 3
+            uniform token tau:elec:pin:role = "ground"
+        }
+        def Xform "GP2" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+            customData = {
+                dictionary tau = {
+                    bool assumed = 1
+                    string source = "RP2040 datasheet, table of pin specifications; typed from memory and not read again"
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (0.00, -7.62, 0.00)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 4
+            uniform token tau:elec:pin:role = "bidirectional"
+            uniform token[] tau:elec:pin:functions = ["gpio", "pwm"]
+            uniform int tau:elec:pin:gpio = 2
+            rel tau:elec:pin:domain = <../P3V3>
+            double tau:elec:pin:voltage:min = -0.5
+            double tau:elec:pin:voltage:max = 3.8
+            double tau:elec:pin:high:min = 2.0
+            double tau:elec:pin:low:max = 0.8
+            double tau:elec:pin:out:high:min = 2.62
+            double tau:elec:pin:out:low:max = 0.5
+            double tau:elec:pin:out:resistance = 40
+            double tau:elec:pin:current:max = 0.012
+            double tau:elec:pin:capacitance = 5e-12
+        }
+        def Xform "GP3" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+            customData = {
+                dictionary tau = {
+                    bool assumed = 1
+                    string source = "RP2040 datasheet, table of pin specifications; typed from memory and not read again"
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (0.00, -10.16, 0.00)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 5
+            uniform token tau:elec:pin:role = "bidirectional"
+            uniform token[] tau:elec:pin:functions = ["gpio", "pwm"]
+            uniform int tau:elec:pin:gpio = 3
+            rel tau:elec:pin:domain = <../P3V3>
+            double tau:elec:pin:voltage:min = -0.5
+            double tau:elec:pin:voltage:max = 3.8
+            double tau:elec:pin:high:min = 2.0
+            double tau:elec:pin:low:max = 0.8
+            double tau:elec:pin:out:high:min = 2.62
+            double tau:elec:pin:out:low:max = 0.5
+            double tau:elec:pin:out:resistance = 40
+            double tau:elec:pin:current:max = 0.012
+            double tau:elec:pin:capacitance = 5e-12
+        }
+        def Xform "GP4" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+            customData = {
+                dictionary tau = {
+                    bool assumed = 1
+                    string source = "RP2040 datasheet, table of pin specifications; typed from memory and not read again"
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (0.00, -12.70, 0.00)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 6
+            uniform token tau:elec:pin:role = "bidirectional"
+            uniform token[] tau:elec:pin:functions = ["gpio", "pwm"]
+            uniform int tau:elec:pin:gpio = 4
+            rel tau:elec:pin:domain = <../P3V3>
+            double tau:elec:pin:voltage:min = -0.5
+            double tau:elec:pin:voltage:max = 3.8
+            double tau:elec:pin:high:min = 2.0
+            double tau:elec:pin:low:max = 0.8
+            double tau:elec:pin:out:high:min = 2.62
+            double tau:elec:pin:out:low:max = 0.5
+            double tau:elec:pin:out:resistance = 40
+            double tau:elec:pin:current:max = 0.012
+            double tau:elec:pin:capacitance = 5e-12
+        }
+        def Xform "GP5" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+            customData = {
+                dictionary tau = {
+                    bool assumed = 1
+                    string source = "RP2040 datasheet, table of pin specifications; typed from memory and not read again"
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (0.00, -15.24, 0.00)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 7
+            uniform token tau:elec:pin:role = "bidirectional"
+            uniform token[] tau:elec:pin:functions = ["gpio", "pwm"]
+            uniform int tau:elec:pin:gpio = 5
+            rel tau:elec:pin:domain = <../P3V3>
+            double tau:elec:pin:voltage:min = -0.5
+            double tau:elec:pin:voltage:max = 3.8
+            double tau:elec:pin:high:min = 2.0
+            double tau:elec:pin:low:max = 0.8
+            double tau:elec:pin:out:high:min = 2.62
+            double tau:elec:pin:out:low:max = 0.5
+            double tau:elec:pin:out:resistance = 40
+            double tau:elec:pin:current:max = 0.012
+            double tau:elec:pin:capacitance = 5e-12
+        }
+        def Xform "GND8" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+        )
+        {
+            double3 xformOp:translate = (0.00, -17.78, 0.00)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 8
+            uniform token tau:elec:pin:role = "ground"
+        }
+        def Xform "GP6" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+            customData = {
+                dictionary tau = {
+                    bool assumed = 1
+                    string source = "RP2040 datasheet, table of pin specifications; typed from memory and not read again"
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (0.00, -20.32, 0.00)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 9
+            uniform token tau:elec:pin:role = "bidirectional"
+            uniform token[] tau:elec:pin:functions = ["gpio", "pwm"]
+            uniform int tau:elec:pin:gpio = 6
+            rel tau:elec:pin:domain = <../P3V3>
+            double tau:elec:pin:voltage:min = -0.5
+            double tau:elec:pin:voltage:max = 3.8
+            double tau:elec:pin:high:min = 2.0
+            double tau:elec:pin:low:max = 0.8
+            double tau:elec:pin:out:high:min = 2.62
+            double tau:elec:pin:out:low:max = 0.5
+            double tau:elec:pin:out:resistance = 40
+            double tau:elec:pin:current:max = 0.012
+            double tau:elec:pin:capacitance = 5e-12
+        }
+        def Xform "GP7" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+            customData = {
+                dictionary tau = {
+                    bool assumed = 1
+                    string source = "RP2040 datasheet, table of pin specifications; typed from memory and not read again"
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (0.00, -22.86, 0.00)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 10
+            uniform token tau:elec:pin:role = "bidirectional"
+            uniform token[] tau:elec:pin:functions = ["gpio", "pwm"]
+            uniform int tau:elec:pin:gpio = 7
+            rel tau:elec:pin:domain = <../P3V3>
+            double tau:elec:pin:voltage:min = -0.5
+            double tau:elec:pin:voltage:max = 3.8
+            double tau:elec:pin:high:min = 2.0
+            double tau:elec:pin:low:max = 0.8
+            double tau:elec:pin:out:high:min = 2.62
+            double tau:elec:pin:out:low:max = 0.5
+            double tau:elec:pin:out:resistance = 40
+            double tau:elec:pin:current:max = 0.012
+            double tau:elec:pin:capacitance = 5e-12
+        }
+        def Xform "GP8" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+            customData = {
+                dictionary tau = {
+                    bool assumed = 1
+                    string source = "RP2040 datasheet, table of pin specifications; typed from memory and not read again"
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (0.00, -25.40, 0.00)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 11
+            uniform token tau:elec:pin:role = "bidirectional"
+            uniform token[] tau:elec:pin:functions = ["gpio", "pwm"]
+            uniform int tau:elec:pin:gpio = 8
+            rel tau:elec:pin:domain = <../P3V3>
+            double tau:elec:pin:voltage:min = -0.5
+            double tau:elec:pin:voltage:max = 3.8
+            double tau:elec:pin:high:min = 2.0
+            double tau:elec:pin:low:max = 0.8
+            double tau:elec:pin:out:high:min = 2.62
+            double tau:elec:pin:out:low:max = 0.5
+            double tau:elec:pin:out:resistance = 40
+            double tau:elec:pin:current:max = 0.012
+            double tau:elec:pin:capacitance = 5e-12
+        }
+        def Xform "GP9" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+            customData = {
+                dictionary tau = {
+                    bool assumed = 1
+                    string source = "RP2040 datasheet, table of pin specifications; typed from memory and not read again"
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (0.00, -27.94, 0.00)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 12
+            uniform token tau:elec:pin:role = "bidirectional"
+            uniform token[] tau:elec:pin:functions = ["gpio", "pwm"]
+            uniform int tau:elec:pin:gpio = 9
+            rel tau:elec:pin:domain = <../P3V3>
+            double tau:elec:pin:voltage:min = -0.5
+            double tau:elec:pin:voltage:max = 3.8
+            double tau:elec:pin:high:min = 2.0
+            double tau:elec:pin:low:max = 0.8
+            double tau:elec:pin:out:high:min = 2.62
+            double tau:elec:pin:out:low:max = 0.5
+            double tau:elec:pin:out:resistance = 40
+            double tau:elec:pin:current:max = 0.012
+            double tau:elec:pin:capacitance = 5e-12
+        }
+        def Xform "GND13" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+        )
+        {
+            double3 xformOp:translate = (0.00, -30.48, 0.00)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 13
+            uniform token tau:elec:pin:role = "ground"
+        }
+        def Xform "GP10" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+            customData = {
+                dictionary tau = {
+                    bool assumed = 1
+                    string source = "RP2040 datasheet, table of pin specifications; typed from memory and not read again"
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (0.00, -33.02, 0.00)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 14
+            uniform token tau:elec:pin:role = "bidirectional"
+            uniform token[] tau:elec:pin:functions = ["gpio", "pwm"]
+            uniform int tau:elec:pin:gpio = 10
+            rel tau:elec:pin:domain = <../P3V3>
+            double tau:elec:pin:voltage:min = -0.5
+            double tau:elec:pin:voltage:max = 3.8
+            double tau:elec:pin:high:min = 2.0
+            double tau:elec:pin:low:max = 0.8
+            double tau:elec:pin:out:high:min = 2.62
+            double tau:elec:pin:out:low:max = 0.5
+            double tau:elec:pin:out:resistance = 40
+            double tau:elec:pin:current:max = 0.012
+            double tau:elec:pin:capacitance = 5e-12
+        }
+        def Xform "GP11" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+            customData = {
+                dictionary tau = {
+                    bool assumed = 1
+                    string source = "RP2040 datasheet, table of pin specifications; typed from memory and not read again"
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (0.00, -35.56, 0.00)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 15
+            uniform token tau:elec:pin:role = "bidirectional"
+            uniform token[] tau:elec:pin:functions = ["gpio", "pwm"]
+            uniform int tau:elec:pin:gpio = 11
+            rel tau:elec:pin:domain = <../P3V3>
+            double tau:elec:pin:voltage:min = -0.5
+            double tau:elec:pin:voltage:max = 3.8
+            double tau:elec:pin:high:min = 2.0
+            double tau:elec:pin:low:max = 0.8
+            double tau:elec:pin:out:high:min = 2.62
+            double tau:elec:pin:out:low:max = 0.5
+            double tau:elec:pin:out:resistance = 40
+            double tau:elec:pin:current:max = 0.012
+            double tau:elec:pin:capacitance = 5e-12
+        }
+        def Xform "GP12" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+            customData = {
+                dictionary tau = {
+                    bool assumed = 1
+                    string source = "RP2040 datasheet, table of pin specifications; typed from memory and not read again"
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (0.00, -38.10, 0.00)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 16
+            uniform token tau:elec:pin:role = "bidirectional"
+            uniform token[] tau:elec:pin:functions = ["gpio", "pwm"]
+            uniform int tau:elec:pin:gpio = 12
+            rel tau:elec:pin:domain = <../P3V3>
+            double tau:elec:pin:voltage:min = -0.5
+            double tau:elec:pin:voltage:max = 3.8
+            double tau:elec:pin:high:min = 2.0
+            double tau:elec:pin:low:max = 0.8
+            double tau:elec:pin:out:high:min = 2.62
+            double tau:elec:pin:out:low:max = 0.5
+            double tau:elec:pin:out:resistance = 40
+            double tau:elec:pin:current:max = 0.012
+            double tau:elec:pin:capacitance = 5e-12
+        }
+        def Xform "GP13" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+            customData = {
+                dictionary tau = {
+                    bool assumed = 1
+                    string source = "RP2040 datasheet, table of pin specifications; typed from memory and not read again"
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (0.00, -40.64, 0.00)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 17
+            uniform token tau:elec:pin:role = "bidirectional"
+            uniform token[] tau:elec:pin:functions = ["gpio", "pwm"]
+            uniform int tau:elec:pin:gpio = 13
+            rel tau:elec:pin:domain = <../P3V3>
+            double tau:elec:pin:voltage:min = -0.5
+            double tau:elec:pin:voltage:max = 3.8
+            double tau:elec:pin:high:min = 2.0
+            double tau:elec:pin:low:max = 0.8
+            double tau:elec:pin:out:high:min = 2.62
+            double tau:elec:pin:out:low:max = 0.5
+            double tau:elec:pin:out:resistance = 40
+            double tau:elec:pin:current:max = 0.012
+            double tau:elec:pin:capacitance = 5e-12
+        }
+        def Xform "GND18" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+        )
+        {
+            double3 xformOp:translate = (0.00, -43.18, 0.00)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 18
+            uniform token tau:elec:pin:role = "ground"
+        }
+        def Xform "GP14" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+            customData = {
+                dictionary tau = {
+                    bool assumed = 1
+                    string source = "RP2040 datasheet, table of pin specifications; typed from memory and not read again"
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (0.00, -45.72, 0.00)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 19
+            uniform token tau:elec:pin:role = "bidirectional"
+            uniform token[] tau:elec:pin:functions = ["gpio", "pwm"]
+            uniform int tau:elec:pin:gpio = 14
+            rel tau:elec:pin:domain = <../P3V3>
+            double tau:elec:pin:voltage:min = -0.5
+            double tau:elec:pin:voltage:max = 3.8
+            double tau:elec:pin:high:min = 2.0
+            double tau:elec:pin:low:max = 0.8
+            double tau:elec:pin:out:high:min = 2.62
+            double tau:elec:pin:out:low:max = 0.5
+            double tau:elec:pin:out:resistance = 40
+            double tau:elec:pin:current:max = 0.012
+            double tau:elec:pin:capacitance = 5e-12
+        }
+        def Xform "GP15" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+            customData = {
+                dictionary tau = {
+                    bool assumed = 1
+                    string source = "RP2040 datasheet, table of pin specifications; typed from memory and not read again"
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (0.00, -48.26, 0.00)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 20
+            uniform token tau:elec:pin:role = "bidirectional"
+            uniform token[] tau:elec:pin:functions = ["gpio", "pwm"]
+            uniform int tau:elec:pin:gpio = 15
+            rel tau:elec:pin:domain = <../P3V3>
+            double tau:elec:pin:voltage:min = -0.5
+            double tau:elec:pin:voltage:max = 3.8
+            double tau:elec:pin:high:min = 2.0
+            double tau:elec:pin:low:max = 0.8
+            double tau:elec:pin:out:high:min = 2.62
+            double tau:elec:pin:out:low:max = 0.5
+            double tau:elec:pin:out:resistance = 40
+            double tau:elec:pin:current:max = 0.012
+            double tau:elec:pin:capacitance = 5e-12
+        }
+        def Xform "GP16" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+            customData = {
+                dictionary tau = {
+                    bool assumed = 1
+                    string source = "RP2040 datasheet, table of pin specifications; typed from memory and not read again"
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (17.78, -48.26, 0.00)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 21
+            uniform token tau:elec:pin:role = "bidirectional"
+            uniform token[] tau:elec:pin:functions = ["gpio", "pwm"]
+            uniform int tau:elec:pin:gpio = 16
+            rel tau:elec:pin:domain = <../P3V3>
+            double tau:elec:pin:voltage:min = -0.5
+            double tau:elec:pin:voltage:max = 3.8
+            double tau:elec:pin:high:min = 2.0
+            double tau:elec:pin:low:max = 0.8
+            double tau:elec:pin:out:high:min = 2.62
+            double tau:elec:pin:out:low:max = 0.5
+            double tau:elec:pin:out:resistance = 40
+            double tau:elec:pin:current:max = 0.012
+            double tau:elec:pin:capacitance = 5e-12
+        }
+        def Xform "GP17" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+            customData = {
+                dictionary tau = {
+                    bool assumed = 1
+                    string source = "RP2040 datasheet, table of pin specifications; typed from memory and not read again"
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (17.78, -45.72, 0.00)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 22
+            uniform token tau:elec:pin:role = "bidirectional"
+            uniform token[] tau:elec:pin:functions = ["gpio", "pwm"]
+            uniform int tau:elec:pin:gpio = 17
+            rel tau:elec:pin:domain = <../P3V3>
+            double tau:elec:pin:voltage:min = -0.5
+            double tau:elec:pin:voltage:max = 3.8
+            double tau:elec:pin:high:min = 2.0
+            double tau:elec:pin:low:max = 0.8
+            double tau:elec:pin:out:high:min = 2.62
+            double tau:elec:pin:out:low:max = 0.5
+            double tau:elec:pin:out:resistance = 40
+            double tau:elec:pin:current:max = 0.012
+            double tau:elec:pin:capacitance = 5e-12
+        }
+        def Xform "GND23" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+        )
+        {
+            double3 xformOp:translate = (17.78, -43.18, 0.00)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 23
+            uniform token tau:elec:pin:role = "ground"
+        }
+        def Xform "GP18" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+            customData = {
+                dictionary tau = {
+                    bool assumed = 1
+                    string source = "RP2040 datasheet, table of pin specifications; typed from memory and not read again"
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (17.78, -40.64, 0.00)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 24
+            uniform token tau:elec:pin:role = "bidirectional"
+            uniform token[] tau:elec:pin:functions = ["gpio", "pwm"]
+            uniform int tau:elec:pin:gpio = 18
+            rel tau:elec:pin:domain = <../P3V3>
+            double tau:elec:pin:voltage:min = -0.5
+            double tau:elec:pin:voltage:max = 3.8
+            double tau:elec:pin:high:min = 2.0
+            double tau:elec:pin:low:max = 0.8
+            double tau:elec:pin:out:high:min = 2.62
+            double tau:elec:pin:out:low:max = 0.5
+            double tau:elec:pin:out:resistance = 40
+            double tau:elec:pin:current:max = 0.012
+            double tau:elec:pin:capacitance = 5e-12
+        }
+        def Xform "GP19" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+            customData = {
+                dictionary tau = {
+                    bool assumed = 1
+                    string source = "RP2040 datasheet, table of pin specifications; typed from memory and not read again"
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (17.78, -38.10, 0.00)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 25
+            uniform token tau:elec:pin:role = "bidirectional"
+            uniform token[] tau:elec:pin:functions = ["gpio", "pwm"]
+            uniform int tau:elec:pin:gpio = 19
+            rel tau:elec:pin:domain = <../P3V3>
+            double tau:elec:pin:voltage:min = -0.5
+            double tau:elec:pin:voltage:max = 3.8
+            double tau:elec:pin:high:min = 2.0
+            double tau:elec:pin:low:max = 0.8
+            double tau:elec:pin:out:high:min = 2.62
+            double tau:elec:pin:out:low:max = 0.5
+            double tau:elec:pin:out:resistance = 40
+            double tau:elec:pin:current:max = 0.012
+            double tau:elec:pin:capacitance = 5e-12
+        }
+        def Xform "GP20" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+            customData = {
+                dictionary tau = {
+                    bool assumed = 1
+                    string source = "RP2040 datasheet, table of pin specifications; typed from memory and not read again"
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (17.78, -35.56, 0.00)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 26
+            uniform token tau:elec:pin:role = "bidirectional"
+            uniform token[] tau:elec:pin:functions = ["gpio", "pwm"]
+            uniform int tau:elec:pin:gpio = 20
+            rel tau:elec:pin:domain = <../P3V3>
+            double tau:elec:pin:voltage:min = -0.5
+            double tau:elec:pin:voltage:max = 3.8
+            double tau:elec:pin:high:min = 2.0
+            double tau:elec:pin:low:max = 0.8
+            double tau:elec:pin:out:high:min = 2.62
+            double tau:elec:pin:out:low:max = 0.5
+            double tau:elec:pin:out:resistance = 40
+            double tau:elec:pin:current:max = 0.012
+            double tau:elec:pin:capacitance = 5e-12
+        }
+        def Xform "GP21" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+            customData = {
+                dictionary tau = {
+                    bool assumed = 1
+                    string source = "RP2040 datasheet, table of pin specifications; typed from memory and not read again"
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (17.78, -33.02, 0.00)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 27
+            uniform token tau:elec:pin:role = "bidirectional"
+            uniform token[] tau:elec:pin:functions = ["gpio", "pwm"]
+            uniform int tau:elec:pin:gpio = 21
+            rel tau:elec:pin:domain = <../P3V3>
+            double tau:elec:pin:voltage:min = -0.5
+            double tau:elec:pin:voltage:max = 3.8
+            double tau:elec:pin:high:min = 2.0
+            double tau:elec:pin:low:max = 0.8
+            double tau:elec:pin:out:high:min = 2.62
+            double tau:elec:pin:out:low:max = 0.5
+            double tau:elec:pin:out:resistance = 40
+            double tau:elec:pin:current:max = 0.012
+            double tau:elec:pin:capacitance = 5e-12
+        }
+        def Xform "GND28" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+        )
+        {
+            double3 xformOp:translate = (17.78, -30.48, 0.00)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 28
+            uniform token tau:elec:pin:role = "ground"
+        }
+        def Xform "GP22" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+            customData = {
+                dictionary tau = {
+                    bool assumed = 1
+                    string source = "RP2040 datasheet, table of pin specifications; typed from memory and not read again"
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (17.78, -27.94, 0.00)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 29
+            uniform token tau:elec:pin:role = "bidirectional"
+            uniform token[] tau:elec:pin:functions = ["gpio", "pwm"]
+            uniform int tau:elec:pin:gpio = 22
+            rel tau:elec:pin:domain = <../P3V3>
+            double tau:elec:pin:voltage:min = -0.5
+            double tau:elec:pin:voltage:max = 3.8
+            double tau:elec:pin:high:min = 2.0
+            double tau:elec:pin:low:max = 0.8
+            double tau:elec:pin:out:high:min = 2.62
+            double tau:elec:pin:out:low:max = 0.5
+            double tau:elec:pin:out:resistance = 40
+            double tau:elec:pin:current:max = 0.012
+            double tau:elec:pin:capacitance = 5e-12
+        }
+        def Xform "RUN" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+        )
+        {
+            double3 xformOp:translate = (17.78, -25.40, 0.00)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 30
+            uniform token tau:elec:pin:role = "input"
+            uniform token tau:elec:pin:pull = "up"
+            double tau:elec:pin:pull:resistance = 50000 (
+                customData = {
+                    dictionary tau = {
+                        bool assumed = 1
+                        string source = "The datasheet says that the board pulls this pin high; the ohms are typed from memory"
+                    }
+                }
+            )
+        }
+        def Xform "GP26" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+            customData = {
+                dictionary tau = {
+                    bool assumed = 1
+                    string source = "RP2040 datasheet, table of pin specifications; typed from memory and not read again"
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (17.78, -22.86, 0.00)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 31
+            uniform token tau:elec:pin:role = "bidirectional"
+            uniform token[] tau:elec:pin:functions = ["gpio", "pwm", "adc"]
+            uniform int tau:elec:pin:gpio = 26
+            rel tau:elec:pin:domain = <../P3V3>
+            double tau:elec:pin:voltage:min = -0.5
+            double tau:elec:pin:voltage:max = 3.8
+            double tau:elec:pin:high:min = 2.0
+            double tau:elec:pin:low:max = 0.8
+            double tau:elec:pin:out:high:min = 2.62
+            double tau:elec:pin:out:low:max = 0.5
+            double tau:elec:pin:out:resistance = 40
+            double tau:elec:pin:current:max = 0.012
+            double tau:elec:pin:capacitance = 5e-12
+        }
+        def Xform "GP27" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+            customData = {
+                dictionary tau = {
+                    bool assumed = 1
+                    string source = "RP2040 datasheet, table of pin specifications; typed from memory and not read again"
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (17.78, -20.32, 0.00)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 32
+            uniform token tau:elec:pin:role = "bidirectional"
+            uniform token[] tau:elec:pin:functions = ["gpio", "pwm", "adc"]
+            uniform int tau:elec:pin:gpio = 27
+            rel tau:elec:pin:domain = <../P3V3>
+            double tau:elec:pin:voltage:min = -0.5
+            double tau:elec:pin:voltage:max = 3.8
+            double tau:elec:pin:high:min = 2.0
+            double tau:elec:pin:low:max = 0.8
+            double tau:elec:pin:out:high:min = 2.62
+            double tau:elec:pin:out:low:max = 0.5
+            double tau:elec:pin:out:resistance = 40
+            double tau:elec:pin:current:max = 0.012
+            double tau:elec:pin:capacitance = 5e-12
+        }
+        def Xform "AGND" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+        )
+        {
+            double3 xformOp:translate = (17.78, -17.78, 0.00)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 33
+            uniform token tau:elec:pin:role = "ground"
+        }
+        def Xform "GP28" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+            customData = {
+                dictionary tau = {
+                    bool assumed = 1
+                    string source = "RP2040 datasheet, table of pin specifications; typed from memory and not read again"
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (17.78, -15.24, 0.00)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 34
+            uniform token tau:elec:pin:role = "bidirectional"
+            uniform token[] tau:elec:pin:functions = ["gpio", "pwm", "adc"]
+            uniform int tau:elec:pin:gpio = 28
+            rel tau:elec:pin:domain = <../P3V3>
+            double tau:elec:pin:voltage:min = -0.5
+            double tau:elec:pin:voltage:max = 3.8
+            double tau:elec:pin:high:min = 2.0
+            double tau:elec:pin:low:max = 0.8
+            double tau:elec:pin:out:high:min = 2.62
+            double tau:elec:pin:out:low:max = 0.5
+            double tau:elec:pin:out:resistance = 40
+            double tau:elec:pin:current:max = 0.012
+            double tau:elec:pin:capacitance = 5e-12
+        }
+        def Xform "ADC_VREF" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+        )
+        {
+            double3 xformOp:translate = (17.78, -12.70, 0.00)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 35
+            uniform token tau:elec:pin:role = "passive"
+        }
+        def Xform "P3V3" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+        )
+        {
+            double3 xformOp:translate = (17.78, -10.16, 0.00)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 36
+            uniform token tau:elec:pin:role = "power"
+            uniform bool tau:elec:pin:logicSupply = true
+            double tau:elec:pin:voltage = 3.3
+            double tau:elec:pin:voltage:max = 3.63
+            double tau:elec:pin:current:max = 0.3
+        }
+        def Xform "P3V3_EN" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+        )
+        {
+            double3 xformOp:translate = (17.78, -7.62, 0.00)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 37
+            uniform token tau:elec:pin:role = "input"
+            uniform token tau:elec:pin:pull = "up"
+            double tau:elec:pin:pull:resistance = 100000 (
+                customData = {
+                    dictionary tau = {
+                        bool assumed = 1
+                        string source = "The datasheet says that the board pulls this pin high; the ohms are typed from memory"
+                    }
+                }
+            )
+        }
+        def Xform "GND38" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+        )
+        {
+            double3 xformOp:translate = (17.78, -5.08, 0.00)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 38
+            uniform token tau:elec:pin:role = "ground"
+        }
+        def Xform "VSYS" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+        )
+        {
+            double3 xformOp:translate = (17.78, -2.54, 0.00)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 39
+            uniform token tau:elec:pin:role = "power_in"
+            double tau:elec:pin:voltage:max = 5.5
+            double tau:elec:pin:works:min = 1.8
+            double tau:elec:pin:works:max = 5.5
+        }
+        def Xform "VBUS" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+        )
+        {
+            double3 xformOp:translate = (17.78, 0.00, 0.00)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform int tau:elec:pin:number = 40
+            uniform token tau:elec:pin:role = "power"
+            double tau:elec:pin:voltage:max = 5.5
+        }
+        def Xform "USB_VBUS" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+        )
+        {
+            double3 xformOp:translate = (8.89, 1.30, 1.00)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform token tau:elec:pin:role = "power_in"
+            double tau:elec:pin:voltage:max = 5.5
+        }
+        def Xform "USB_GND" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+        )
+        {
+            double3 xformOp:translate = (8.89, 1.30, 1.00)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            uniform token tau:elec:pin:role = "ground"
+        }
+    }
+
+    def Scope "Inside"
+    {
+        def Xform "D1" (
+            prepend apiSchemas = ["TauElecPartAPI"]
+        )
+        {
+            uniform token tau:elec:part:kind = "diode"
+            double tau:elec:part:forward:voltage = 0.35 (
+                customData = {
+                    dictionary tau = {
+                        bool assumed = 1
+                        string source = "A Schottky diode at 1 A; the datasheet names the part and this number is typed from memory"
+                    }
+                }
+            )
+            double tau:elec:part:forward:current = 1 (
+                customData = {
+                    dictionary tau = {
+                        bool assumed = 1
+                        string source = "The same"
+                    }
+                }
+            )
+
+            def Scope "Pins"
+            {
+                def Xform "A" (
+                    prepend apiSchemas = ["TauElecPinAPI"]
+                )
+                {
+                    uniform token tau:elec:pin:role = "passive"
+                }
+                def Xform "K" (
+                    prepend apiSchemas = ["TauElecPinAPI"]
+                )
+                {
+                    uniform token tau:elec:pin:role = "passive"
+                }
+            }
+        }
+        def Xform "Reg" (
+            prepend apiSchemas = ["TauElecPartAPI", "TauElecRegulatorAPI"]
+        )
+        {
+            uniform token tau:elec:part:kind = "regulator"
+            uniform string tau:elec:part:model = "RT6154"
+            rel tau:elec:regulator:input = <Pins/IN>
+            rel tau:elec:regulator:output = <Pins/OUT>
+            rel tau:elec:regulator:return = <Pins/GND>
+            uniform token tau:elec:regulator:way = "switching"
+            double tau:elec:regulator:voltage = 3.3
+            double tau:elec:regulator:input:min = 1.8
+            double tau:elec:regulator:input:max = 5.5
+            double tau:elec:regulator:efficiency:min = 0.8 (
+                customData = {
+                    dictionary tau = {
+                        bool assumed = 1
+                        string source = "Not read from the regulator's own datasheet"
+                    }
+                }
+            )
+            # What others may take from the 3.3 V pin (datasheet: keep it under 300 mA).
+            double tau:elec:regulator:current:max = 0.3
+
+            def Scope "Pins"
+            {
+                def Xform "IN" (
+                    prepend apiSchemas = ["TauElecPinAPI"]
+                )
+                {
+                    uniform token tau:elec:pin:role = "power_in"
+                }
+                def Xform "OUT" (
+                    prepend apiSchemas = ["TauElecPinAPI"]
+                )
+                {
+                    uniform token tau:elec:pin:role = "power_out"
+                }
+                def Xform "GND" (
+                    prepend apiSchemas = ["TauElecPinAPI"]
+                )
+                {
+                    uniform token tau:elec:pin:role = "ground"
+                }
+            }
+        }
+    }
+
+    def Scope "Joined"
+    {
+        def Scope "ground" (
+            prepend apiSchemas = ["TauElecNetAPI"]
+        )
+        {
+            uniform token tau:elec:net:role = "ground"
+            rel tau:elec:net:pins = [
+                <../../Pins/GND3>,
+                <../../Pins/GND8>,
+                <../../Pins/GND13>,
+                <../../Pins/GND18>,
+                <../../Pins/GND23>,
+                <../../Pins/GND28>,
+                <../../Pins/GND38>,
+                <../../Pins/AGND>,
+                <../../Pins/USB_GND>,
+                <../../Inside/Reg/Pins/GND>,
+            ]
+        }
+        def Scope "vbus" (
+            prepend apiSchemas = ["TauElecNetAPI"]
+        )
+        {
+            uniform token tau:elec:net:role = "power"
+            rel tau:elec:net:pins = [
+                <../../Pins/VBUS>,
+                <../../Pins/USB_VBUS>,
+                <../../Inside/D1/Pins/A>,
+            ]
+        }
+        def Scope "vsys" (
+            prepend apiSchemas = ["TauElecNetAPI"]
+        )
+        {
+            uniform token tau:elec:net:role = "power"
+            rel tau:elec:net:pins = [
+                <../../Pins/VSYS>,
+                <../../Inside/D1/Pins/K>,
+                <../../Inside/Reg/Pins/IN>,
+            ]
+        }
+        def Scope "v3" (
+            prepend apiSchemas = ["TauElecNetAPI"]
+        )
+        {
+            uniform token tau:elec:net:role = "power"
+            rel tau:elec:net:pins = [
+                <../../Pins/P3V3>,
+                <../../Inside/Reg/Pins/OUT>,
+            ]
+        }
+    }
+}

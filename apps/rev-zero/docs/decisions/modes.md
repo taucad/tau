@@ -13,6 +13,20 @@ The trial solved the whole problem again and again, 764 steps for the first four
 - **A tone says how far off it may be on its grid.** That is an estimate, from what the last step still brought. A search that is stopped early gives a tone that is too high, never one that is too low.
 - **No one can say for sure that no tone was missed.** The search takes a few shapes more than asked for, which makes it unlikely.
 
+### The air in a hollow
+
+A study of sound gets walls, and has to find the hollow itself (`core/analysis/src/hollow.rs`). Air is in a hollow where the part is on at least four of its six sides along x, y and z. So the inside of a mug counts, and the corner of a bracket does not.
+
+- **The air in front of a mouth is part of the sum**, in a ball a little wider than the mouth, because it swings along and makes the tone lower. At the edge of the ball the sound spreads as it does from a small source. This gives the end of a pipe its known extra length without a formula for the shape of a mouth.
+- **A thin wall stays tight.** Where no cube is full, the one that the wall fills most is shut. And two cubes of air that meet at an edge or a corner only are never both kept, since sound would get through there. Kani proves that for every way eight cubes can lie round a node.
+- **What does not ring is not told.** From what goes out of the mouths follows how long a tone lasts. A flat bowl has none, and a mug gets a sentence that it dies out soon. How long it lasts is a guide only, within about half.
+
+### Studies
+
+`core/src/study/ring.rs` answers `tones`, `sound` and `buckling`. It halves the cubes until the lowest number would change by less than half of the accuracy that was asked for, and says what the last step still changed. The first grid begins where the part does, and its cubes fit into the thinnest side: a strip 4 mm thick is then within 1% with two cubes. Without that, seven were not enough.
+
+Three tones are told, each with its shape. A picture of a swinging part shows it at 5% of its length, because a tone has no size of its own. A study in which nothing can give way sideways has no number, and a sentence that says so.
+
 ## D389: Buckling is where a perfect part gives way
 
 `buckles` says how many times its load a part can take, with the stress of the load in the middle of each cube. A real part is never quite straight and may yield first, so it takes less. Whoever shows the number has to say so, and has to compare the stress with the material's strength too. A part that is pulled gives no answer, because it does not give way.
@@ -27,6 +41,9 @@ Each tone answers like one mass on one spring, for which the movement is known e
 | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
 | Tones come out only when each that was asked for is good, never after a stop, and every search ends                                                                                                                                                                                                | Kani, `core/proofs/src/analysis_proofs.rs`, on the source that ships                              |
 | A tone is never under the lowest one; drawing a part back and taking that off again is exact; moving as a whole has no mass in common with a tone; a part that stands at one load stands at every smaller one; the share that is carried is at most 1; the formula for shaking solves its equation | Lean, `specs/modes/Modes.lean`, for exact fractions. It was compared with the Rust source by hand |
+| No sound gets through a wall at a corner of cubes; what a grid is said to be off by is what its last step changed, or half of it when the steps shrink fast                                                                                                                                        | Kani, `core/proofs/src/analysis_proofs.rs`                                                        |
+| A study stops at a grid only when two grids agree; a finer one is begun only when it fits; a tone that lasts longer is never heard less                                                                                                                                                            | Kani, `core/proofs/src/study_places.rs`                                                           |
+| Whole studies of a strip, a leg, a mug, a bottle and a pipe in three parts                                                                                                                                                                                                                         | `core/examples/ring_studies.rs`, which CI runs                                                    |
 | Tones, buckling, shaking, knocks and hollows                                                                                                                                                                                                                                                       | `core/analysis/examples/rings.rs`, which CI runs. Each row has a formula and a band               |
 
 The search itself is not proved, and neither is that the lowest tone was found.
@@ -34,4 +51,7 @@ The search itself is not proved, and neither is that the lowest tone was found.
 ## Known limits
 
 - What a load does to the tones of a part, as with a string that is pulled tight, is not counted.
-- An open end of a pipe or box sounds at its rim. The air outside, which makes a real pipe sound a little lower, has to be part of the grid if it is to count.
+- Tones and buckling are for one part of one material. Several parts that ring together are not worked out.
+- Walls are hard for the air in a hollow, and air that rubs in a gap below about 1 mm is not slowed down.
+- A hollow that lies askew and is open at its side can be missed when the part is on fewer than four sides of it along x, y and z.
+- When a load gives way is for a perfect part. Nothing here says when the material yields first.

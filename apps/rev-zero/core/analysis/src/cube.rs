@@ -66,15 +66,25 @@ pub fn solid(stiffness: &[[f64; 6]; 6]) -> Vec<f64> {
 
 /// The same for a cube of which only some is solid. `weights` go with the places that `strains` are for, and `powers`
 /// are 1, x, x², y and so on over what is solid. `None` when that is nothing to speak of.
-pub(crate) fn solid_in_part(stiffness: &[[f64; 6]; 6], strains: &[[[f64; 6]; ALL]], weights: &[f64], powers: &[f64]) -> Option<Vec<f64>> {
+///
+/// `warm` are columns to go with it: what a kelvin of growth pushes with, and at each place the share of what is there
+/// that each column has. They come after the 24 by 24, as in [`warmth`].
+pub(crate) fn solid_in_part<const WARM: usize, const N: usize>(
+    stiffness: &[[f64; 6]; 6],
+    strains: &[[[f64; 6]; ALL]],
+    weights: &[f64],
+    powers: &[f64],
+    warm: Option<(&[f64; 6], &[[f64; WARM]])>,
+) -> Option<(Vec<f64>, Vec<f64>)> {
+    const { assert!(N == ALL + WARM) };
     // An inner way must not take part in an even stretch, so each one is measured from the middle of what is solid.
     let middle = [powers[1], powers[3], powers[9]].map(|p| p / powers[0]);
     let inner: [[f64; 6]; 9] = std::array::from_fn(|i| {
         let mode = i / 3;
         strain(std::array::from_fn(|x| if x == mode { 4.0 * middle[x] } else { 0.0 }), i % 3)
     });
-    let mut k = vec![[0.0; ALL]; ALL];
-    for (strains, weight) in strains.iter().zip(weights) {
+    let mut k = vec![[0.0; N]; ALL];
+    for (at, (strains, weight)) in strains.iter().zip(weights).enumerate() {
         let mut strains = *strains;
         for (s, i) in strains[24..].iter_mut().zip(&inner) {
             s.iter_mut().zip(i).for_each(|(s, i)| *s += i);
@@ -82,6 +92,10 @@ pub(crate) fn solid_in_part(stiffness: &[[f64; 6]; 6], strains: &[[[f64; 6]; ALL
         let stresses = strains.map(|e| times(stiffness, &e).map(|s| s * weight));
         for (row, e) in k.iter_mut().zip(&strains) {
             row.iter_mut().zip(&stresses).for_each(|(v, s)| *v += dot(e, s));
+            if let Some((push, shares)) = warm {
+                let push = weight * dot(e, push);
+                row[ALL..].iter_mut().zip(&shares[at]).for_each(|(v, s)| *v += push * s);
+            }
         }
     }
     // An inner way that nearly nothing resists is held by a little of what a full cube resists with.
@@ -89,8 +103,9 @@ pub(crate) fn solid_in_part(stiffness: &[[f64; 6]; 6], strains: &[[[f64; 6]; ALL
         k[i][i] += 1e-3 * powers[0] * stiffness[i % 3][i % 3];
     }
     without_inner(&mut k);
+    let warm: Vec<f64> = k[..24].iter().flat_map(|row| &row[ALL..]).copied().collect();
     let k: Vec<f64> = (0..24 * 24).map(|i| 0.5 * (k[i / 24][i % 24] + k[i % 24][i / 24])).collect();
-    k.iter().all(|v| v.is_finite()).then_some(k)
+    k.iter().chain(&warm).all(|v| v.is_finite()).then_some((k, warm))
 }
 
 /// What pushes on the 24 values of the corners for each corner that is 1 K warmer, 24 by 8. `growth` is the strain for

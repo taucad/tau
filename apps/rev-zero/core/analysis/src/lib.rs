@@ -18,6 +18,7 @@ mod check;
 pub mod cube;
 pub mod flow;
 mod grid;
+mod hollow;
 mod levels;
 mod lumps;
 mod modes;
@@ -32,6 +33,7 @@ mod solve;
 
 pub use check::{Check, check, reading};
 pub use grid::{Fill, Grid, Mesh, SLIVER, Share, fill, join, spread};
+pub use hollow::{Hollow, Mouth, Tone, hollows};
 pub use near::{near, under};
 pub use modes::{Mass, Mode, Modes, buckles, rings};
 pub use problem::{Case, Film, Held, Load, Physics, Problem, Values, Warmth, grows, warmth, within};
@@ -48,7 +50,7 @@ mod surface;
 mod worst;
 
 pub use closer::Solved;
-pub use part::{Body, Part, Touch};
+pub use part::{Body, Part, Touch, Warm};
 pub use sharp::sharpen;
 pub use surface::{Bit, bits, drawn, on_surface, pulls};
 pub use worst::{Spot, worst};

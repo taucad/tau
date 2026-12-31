@@ -1,0 +1,23 @@
+{
+  "study": 1,
+  "name": "Over boiling soup",
+  "of": "Lid",
+  "kind": "strength",
+  "held": [
+    {
+      "how": "fixed",
+      "on": {
+        "side": "top"
+      }
+    },
+    {
+      "how": "film",
+      "on": "Steam",
+      "amount": [100, 1000]
+    },
+    {
+      "how": "film",
+      "amount": [20, 10]
+    }
+  ]
+}

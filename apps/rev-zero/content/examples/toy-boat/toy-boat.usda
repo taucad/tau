@@ -1,0 +1,44 @@
+#usda 1.0
+(
+    defaultPrim = "ToyBoat"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# A boat of pine with a cabin of beech. studies/ asks how it lies in water, and how far it can heel and still come back.
+
+def Xform "ToyBoat" (
+    kind = "assembly"
+)
+{
+    def Scope "Looks"
+    {
+        def Material "Pine" (
+            prepend references = @./surfaces/materials.usda@</Materials/Pine>
+        )
+        {
+        }
+
+        def Material "Beech" (
+            prepend references = @./surfaces/materials.usda@</Materials/Beech>
+        )
+        {
+        }
+    }
+
+    def Xform "Hull" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./hull.scad@
+    )
+    {
+        rel material:binding = </ToyBoat/Looks/Pine>
+    }
+
+    def Xform "Cabin" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./cabin.scad@
+    )
+    {
+        rel material:binding = </ToyBoat/Looks/Beech>
+    }
+}

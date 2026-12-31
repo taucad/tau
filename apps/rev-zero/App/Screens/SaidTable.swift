@@ -42,7 +42,7 @@ struct SaidTableView: View {
                 Color.clear
                     .overlay(alignment: .bottom) { if row < table.rows.count { Theme.line.frame(height: 1) } }
                     .accessibilityElement()
-                    .accessibilityLabel(row == 0 ? table.spokenHeader : table.spoken(table.rows[row - 1]))
+                    .accessibilityLabel(row == 0 ? table.spokenHeader : table.spokenRows[row - 1])
                     .accessibilityAddTraits(row == 0 ? .isHeader : [])
                     // Then its cells are heard one by one, because something in them can be opened.
                     .accessibilityHidden(hasLinks(row))
@@ -74,7 +74,7 @@ struct SaidTableView: View {
     }
 }
 
-private nonisolated extension SaidTable.Side {
+private nonisolated extension SaidSide {
     var text: TextAlignment {
         switch self {
         case .leading: .leading
@@ -94,7 +94,7 @@ private nonisolated extension SaidTable.Side {
 
 /// Places the longest words of every column, which are only measured, then what lies behind every row, then the cells.
 private nonisolated struct TableLayout: Layout {
-    let sides: [SaidTable.Side]
+    let sides: [SaidSide]
     let rows: Int
     let isMoved: Bool
 

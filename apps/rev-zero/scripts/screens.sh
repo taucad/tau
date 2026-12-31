@@ -49,6 +49,12 @@ boot() {
   xcrun simctl status_bar "$device" override --time 9:41 --batteryState charged --batteryLevel 100
 }
 
+# The picture that each example had taken of itself, for its thumbnail.png.
+keep_samples() {
+  mkdir -p "$out/samples"
+  cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/sample-*.{jpg,png} "$out/samples/" || failed=1
+}
+
 device=
 shown=
 trap 'xcrun simctl shutdown "$device"' EXIT
@@ -777,8 +783,7 @@ if wants use; then
   grep -q '^device: without Tau: Sign in' "$out/device-light.log" || failed=1
   # Every example opens, builds without a complaint and has its picture taken; an exact one is written as STEP too.
   shoot samples light 1200 || failed=1
-  mkdir -p "$out/samples"
-  cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/sample-*.{jpg,png} "$out/samples/" || failed=1
+  keep_samples
   cat "$out/samples-light.log"
 fi
 if wants speed; then
@@ -954,6 +959,7 @@ if [[ "$part" == named ]]; then
     [[ "$known" == *" $view "* ]] || { echo "There is no view called $view"; exit 1; }
   done
   views light "${named[@]}"
+  if [[ " ${named[*]} " == *" samples "* ]]; then keep_samples; fi
   views dark "${named[@]}"
   xcrun simctl ui "$device" content_size accessibility-extra-large
   prefix=large-text-

@@ -42,6 +42,8 @@ similar = { version = "3", default-features = false, features = ["std"] }
 # Signatures on versions and seals. Shared with the Git server.
 tau-git-signing = { path = "../../../libs/git-engine/signing" }
 thiserror = "2"
+# Reads the Markdown that models write. Without its own HTML writer.
+pulldown-cmark = { version = "0.13", default-features = false }
 # The picture of a project is a PNG here and WebP in Tau Cloud (D491). `png` is the one that openrscad brings.
 png = "0.17"
 image-webp = "0.2"

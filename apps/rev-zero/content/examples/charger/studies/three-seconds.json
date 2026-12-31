@@ -1,0 +1,26 @@
+{
+  "study": 1,
+  "name": "1 mA for three seconds",
+  "of": "C1",
+  "kind": "circuit",
+  "seconds": 3,
+  "held": [
+    {
+      "how": "voltage",
+      "on": "J1.2",
+      "amount": 0
+    }
+  ],
+  "loads": {
+    "supply": {
+      "what": "current",
+      "on": "J1.1",
+      "amount": 0.001
+    }
+  },
+  "expect": {
+    "voltage": {
+      "below": 5
+    }
+  }
+}

@@ -31,6 +31,7 @@ mod script;
 mod shake;
 mod seepage;
 mod stand;
+mod tell;
 mod words;
 
 use std::fmt;
@@ -53,6 +54,8 @@ pub use ring::*;
 pub use script::*;
 pub use shake::*;
 pub(crate) use stand::question_name;
+pub(crate) use tell::GIVES_WAY;
+pub use tell::*;
 pub use words::*;
 
 use crate::reads::model_path;

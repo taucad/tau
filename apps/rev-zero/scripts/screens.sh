@@ -596,6 +596,22 @@ said() {
       grep '^study: ' "$log" || true
       grep -Eq '^study: offered: \[".*"\], Check heat$' "$log" && grep -Eq '^study: 2: Hottest (49|50)(\.[0-9]+)? °C, yes$' "$log"
       ;;
+    # The assistant's own checks: a bare plate gets too hot, fins mend it, and only then the question stays in the project,
+    # with its answer. An arm that bends little and gives way does not hold.
+    analysis-asked)
+      grep '^checked: ' "$log" || true
+      cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/checked-*.jpg "$out/" || return 1
+      grep -Eq '^checked: plate: IT DOES NOT KEEP A LIMIT: Hottest is 26[0-9] °C, and has to be below 105 °C\.$' "$log" \
+        && grep -Fxq 'checked: nothing changed: true' "$log" \
+        && grep -Eq '^checked: fins: IT KEEPS EVERY LIMIT: Hottest is 5[0-9](\.[0-9])? °C, and has to be below 105 °C\.$' "$log" \
+        && grep -Fxq 'checked: kept: ["The chip at 8 W"]' "$log" \
+        && grep -Fxq "checked: the project's checks: The chip at 8 W: passed, runs again: false" "$log" \
+        && grep -Eq '^checked: arm: IT DOES NOT KEEP A LIMIT: Safety is 0\.[0-9]+ ×, and has to be above 1 ×\.$' "$log" \
+        && grep -Eq '^checked: thicker: IT KEEPS EVERY LIMIT: Bending is 0\.[0-9]+ mm, and has to be below 5 mm\.$' "$log" \
+        && grep -Fxq "checked: the project's checks: Holds 300 N: passed, runs again: false" "$log" \
+        && grep -Eq '^checked: beside it: .*"study\.json".*, passed, version true, assumed [1-9][0-9]*, loads true$' "$log" \
+        && grep -Fq 'checked: wrong: failed, It could not be checked. The model has no part called “Lid”' "$log"
+      ;;
     analysis-slideshow) grep -Fxq 'analysis: shown 3 of 3' "$log" ;;
     # Each picture is in the step as soon as it was taken, and is not kept a second time.
     analysis-live | analysis-steps)
@@ -725,7 +741,7 @@ if wants phone; then
   views light title-menu title-long title-long-conversation threads-long
 fi
 if wants work; then
-  views light assembly assembly-parameters assembly-parts assembly-copies assembly-shared alone alone-parts alone-copy alone-script engine-parts chess-parts chess-copies chess-steps quadcopter-parts arm arm-moved arm-parameters arm-broken arm-hand trial trial-pulled trial-stopped trial-asked passing analysis analysis-offered analysis-bending analysis-cut analysis-heat analysis-flow analysis-results analysis-slideshow analysis-report analysis-live analysis-steps analysis-again box box-shared vase-shared link link-refused link-private repository analysis-real
+  views light assembly assembly-parameters assembly-parts assembly-copies assembly-shared alone alone-parts alone-copy alone-script engine-parts chess-parts chess-copies chess-steps quadcopter-parts arm arm-moved arm-parameters arm-broken arm-hand trial trial-pulled trial-stopped trial-asked passing analysis analysis-offered analysis-bending analysis-cut analysis-heat analysis-flow analysis-results analysis-slideshow analysis-report analysis-live analysis-steps analysis-again box box-shared vase-shared link link-refused link-private repository analysis-real analysis-asked
   views light assembly-made assembly-way quadcopter-made
   # Copies of a part are one row with their number, from an assembly and from a script.
   grep -Fq 'Parts: Cap × 2, Bolt × 8, Housing, Core.' "$out/assembly-parts-light.log" || failed=1

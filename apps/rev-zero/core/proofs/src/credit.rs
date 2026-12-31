@@ -91,3 +91,100 @@ fn looking_for_credit_slows_down_and_ends() {
         }
     }
 }
+
+/// Whoever waits, waits for a request that is out and will end. So nobody waits for nothing.
+fn somebody_is_out(line: CreditLine) -> bool {
+    line.waiting == 0 || line.out > 0
+}
+
+/// Only what is out can be refused, judged or over, and only what waits can leave.
+fn can_happen(line: CreditLine, event: LineEvent) -> bool {
+    match event {
+        LineEvent::Asks => true,
+        LineEvent::Refused | LineEvent::Judged { .. } | LineEvent::Ended => line.out > 0,
+        LineEvent::Left => line.waiting > 0,
+    }
+}
+
+#[kani::proof]
+fn nobody_waits_for_nothing() {
+    assert!(somebody_is_out(CreditLine { out: 0, waiting: 0, tries: 0 }));
+    let (line, event): (CreditLine, LineEvent) = kani::any();
+    kani::assume(somebody_is_out(line) && can_happen(line, event));
+    assert!(somebody_is_out(credit_line_step(line, event).next));
+}
+
+/// Work stops for want of credit only when no other request is out and Tau's own numbers say that there is too little. So
+/// a refusal never ends a request that Tau has taken.
+#[kani::proof]
+fn a_refusal_ends_nothing_that_is_paid_for() {
+    let (line, event): (CreditLine, LineEvent) = kani::any();
+    kani::assume(can_happen(line, event));
+    if credit_line_step(line, event).effect == LineEffect::Stop {
+        assert!(line.out == 1 && event == LineEvent::Judged { returns: false });
+    }
+}
+
+/// No request is lost or counted twice: each is out, waits, is over or was stopped.
+#[kani::proof]
+fn every_request_is_in_one_place() {
+    let (line, event): (CreditLine, LineEvent) = kani::any();
+    // More requests than fit into the numbers cannot be.
+    kani::assume(can_happen(line, event) && line.out < u32::MAX / 2 && line.waiting < u32::MAX / 2);
+    let LineStep { next, effect } = credit_line_step(line, event);
+    let (before, after) = (line.out + line.waiting, next.out + next.waiting);
+    match (event, effect) {
+        (_, LineEffect::Stop) => assert!(after == 0),
+        (LineEvent::Asks, _) => assert!(after == before + 1),
+        (LineEvent::Ended | LineEvent::Left, _) => assert!(after == before - 1),
+        (LineEvent::Refused | LineEvent::Judged { .. }, _) => assert!(after == before),
+    }
+    match effect {
+        LineEffect::LetGo { count } => assert!(count > 0 && count <= line.waiting && next.waiting == line.waiting - count),
+        LineEffect::Wait => assert!(next.waiting == line.waiting + 1),
+        LineEffect::Go => assert!(next.waiting == line.waiting && next.out > 0),
+        LineEffect::Judge | LineEffect::None | LineEffect::Stop => {}
+    }
+}
+
+/// While credit is no trouble nothing is held up, and an end always moves the line.
+#[kani::proof]
+fn the_line_moves() {
+    let line: CreditLine = kani::any();
+    let asked = credit_line_step(line, LineEvent::Asks);
+    assert!((asked.effect == LineEffect::Go) == (line.waiting == 0));
+    kani::assume(line.out > 0);
+    let ended = credit_line_step(line, LineEvent::Ended);
+    assert!(matches!(ended.effect, LineEffect::LetGo { .. }) == (line.waiting > 0));
+}
+
+/// Whoever is sent again for credit that is set aside is counted, and a request that ends begins the count anew. So a
+/// busy line never takes for too little what others only had before it.
+#[kani::proof]
+fn tries_are_counted_while_nothing_ends() {
+    let (line, event): (CreditLine, LineEvent) = kani::any();
+    kani::assume(can_happen(line, event) && line.tries < u32::MAX);
+    let LineStep { next, effect } = credit_line_step(line, event);
+    let is_again = matches!(event, LineEvent::Judged { .. }) && effect == LineEffect::Go;
+    let begins = event == LineEvent::Ended || effect == LineEffect::Stop;
+    assert!(next.tries == if begins { 0 } else { line.tries + u32::from(is_again) });
+}
+
+/// A request is sent again by itself only when all there is covers it, and not for ever. When it is not, and Tau has said
+/// everything, there is too little, or a minute has passed.
+#[kani::proof]
+fn what_is_set_aside_is_waited_for() {
+    let (needs, left, held, tries): (Option<i64>, Option<i64>, Option<i64>, u32) = kani::any();
+    match (credit_returns(needs, left, held, tries), needs, left) {
+        (Some(pause), Some(needs), Some(left)) => {
+            assert!(left >= 0 && i128::from(left) + i128::from(held.unwrap_or(0).max(0)) >= i128::from(needs));
+            assert!(tries < 6 && (1..=32).contains(&pause));
+        }
+        (Some(_), _, _) => assert!(false),
+        (None, Some(needs), Some(left)) => {
+            let covers = i128::from(left) + i128::from(held.unwrap_or(0).max(0)) >= i128::from(needs);
+            assert!(tries >= 6 || left < 0 || !covers);
+        }
+        (None, _, _) => {}
+    }
+}

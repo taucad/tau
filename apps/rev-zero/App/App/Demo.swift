@@ -2075,7 +2075,7 @@ enum Demo {
 
     /// What a request sets aside, and what the account has, in the demonstrations of a request that was refused.
     static let price: Int64 = 1_200_000
-    private static var balance: Int64?
+    static var balance: Int64?
 
     /// Credit comes in after a request was refused: from the web, or bought here. The simulator has no store, so Apple's part
     /// is only said. The balance is read, and the state found, as always.

@@ -12,8 +12,6 @@ struct ProjectTitle: View {
     var visit: RoomVisit?
     /// Nothing can be shared while an export runs.
     var isBusy = false
-    /// Room between the buttons on both sides. A longer name ends in dots, before the system puts buttons away for it.
-    let width: CGFloat
     let rename: () -> Void
     let showSettings: () -> Void
     let export: (ExportFormat) -> Void
@@ -66,7 +64,6 @@ struct ProjectTitle: View {
         .buttonStyle(.plain)
         // The menu that comes out of it is the system's and moves by itself, so this does not answer to the finger as well.
         .titleGlass()
-        .frame(maxWidth: width)
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .animation(Theme.quick, value: title)
         .accessibilityHint(visit == nil ? "Project and viewer settings" : "Size and project settings")

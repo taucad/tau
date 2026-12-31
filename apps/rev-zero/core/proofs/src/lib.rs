@@ -65,6 +65,8 @@ mod protocol;
 mod halves;
 #[path = "../../src/usd/skin.rs"]
 mod skin;
+#[path = "../../src/world/drive.rs"]
+mod drive;
 #[path = "../../examples/physics/verdict.rs"]
 mod verdict;
 #[path = "../../src/reuse.rs"]
@@ -83,6 +85,7 @@ mod flow_proofs;
 mod flowing;
 mod artifacts;
 mod away;
+mod bar;
 mod attempt;
 mod beat;
 mod behind;
@@ -105,6 +108,7 @@ mod context;
 mod credit;
 mod cubes_proofs;
 mod design;
+mod drive_proofs;
 mod dictate;
 mod electric_proofs;
 mod faces;

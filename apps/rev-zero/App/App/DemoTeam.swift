@@ -669,7 +669,6 @@ enum DemoTeam {
             print("left: waits to go on: \(app.agent.waitsToGoOn)") // lint: allow read by CI
             // What a tap on the bar does.
             if view != "threads-left" { app.showReply() }
-            if view == "threads-left-chat" { await DemoScroll.rest(in: app) }
             if view == "threads-left-open" { app.agent.team?.members.first { $0.title == "Clasp" }.map(app.open) }
         case "threads-no-credit", "threads-no-credit-open":
             Demo.balance = 0
@@ -716,6 +715,11 @@ enum DemoTeam {
             await Demo.tellUse(of: id, in: app)
             app.projectInSettings = app.project(id)
         case "threads-open": open("Lid")
+        case "threads-long":
+            if let lid = team.members.first(where: { $0.title == "Lid" }) { team.rename(lid, to: Demo.longName) }
+            open(Demo.longName)
+            try await Task.sleep(for: .seconds(2))
+            DemoBar.report()
         case "threads-working": open("Clasp")
         case "threads-looks":
             open("Clasp")

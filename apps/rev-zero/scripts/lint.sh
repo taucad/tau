@@ -45,6 +45,9 @@ forbid 'Rev[ ]Zero' 'The name is written Rev0.' App content project.yml docs REA
 forbid 'glassEffect\(|GlassEffectContainer|buttonStyle\(\.glass|GlassButtonStyle' 'Glass is drawn with .glass(in:), which keeps it out of what a menu lifts (App/DesignSystem/Lifted.swift).' "${swift[@]}" --exclude=Lifted.swift
 forbid '(^|[^A-Za-z.])Menu *(\{|\(content|$)|\.contextMenu *(\{|\()|configuration\.label.*\.glass\(' 'A menu opens from a MenuButton or .holdMenu, whose face is lifted without glass (App/DesignSystem/Lifted.swift).' "${swift[@]}" --exclude=Lifted.swift
 
+# The system lets a title that is too wide go on beneath the buttons beside it (D579).
+forbid 'placement: *\.principal' 'A title of our own goes into the bar with .barTitle, which keeps it between the buttons (App/DesignSystem/Rows.swift).' "${swift[@]}" Mac
+
 # A text says what it is for, and the core picks its size, weight and colour.
 styled=()
 while IFS= read -r file; do styled+=("$file"); done < <(
@@ -146,6 +149,9 @@ for model in $(jq -r '.model, .stagingModel // empty' content/pack.json); do
     failed=1
   fi
 done
+
+# The proofs of physics are about the words of the program. A word that is new here needs a place there (docs/decisions/physics-words.md).
+node specs/physics/tie.ts || failed=1
 
 # A block of instructions that is put in between moves the numbers of those after it.
 if ! jq -e '(.instructions | length) as $n | .roles | .coordinator.blocks == [range($n)] and .lead.blocks == [2, 8] and .thread.blocks == [2, 8]' content/pack.json > /dev/null; then

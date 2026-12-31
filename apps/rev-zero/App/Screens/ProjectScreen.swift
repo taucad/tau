@@ -4,6 +4,8 @@ import SwiftUI
 /// One model, full screen, with everything else a tap away.
 struct ProjectScreen: View {
     let document: ModelDocument
+    /// The button at the left of the title, which `HomeScreen` puts there. None while the list stands beside the model.
+    let left: BarSide
     @Environment(AppModel.self) private var app
     @State private var isRenaming = false
     @State private var name = ""
@@ -59,6 +61,7 @@ struct ProjectScreen: View {
         .navigationTitle(document.about.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
+        .barTitle(between: left, and: buttons) { title }
         .alert("Rename project", isPresented: $isRenaming) {
             TextField("Name", text: $name)
             Button("Cancel", role: .cancel) {}
@@ -239,12 +242,14 @@ struct ProjectScreen: View {
         return isInPanel ? .panel : .bar
     }
 
-    /// What the buttons on both sides leave: one on the left, and on the right one over a conversation, or else two or three.
-    private var titleWidth: CGFloat {
-        // The bar goes on over a panel.
-        let bar = size.width + (isPanelBeside && (app.isAtSessions || app.panel != nil && !isTalking) ? Theme.panelWidth : 0)
-        return min(max(bar - (isTalking ? 150 : isRoomOpen ? 200 : 250), 90), 360)
+    /// The buttons at the right of the title, as `toolbar` has them.
+    private var buttons: BarSide {
+        if isTalking { return hasSessions ? BarSide(ones: 0, pairs: 0, wides: 1) : .none }
+        let room: UInt8 = RoomCamera.isSupported ? 1 : 0
+        return isRoomOpen ? BarSide(ones: 1 + room, pairs: 0, wides: 0) : BarSide(ones: room, pairs: 1, wides: 0)
     }
+
+    private var hasSessions: Bool { team?.sessions(of: 0).isEmpty == false }
 
     /// For the menu under the name, while gravity can be turned on.
     private var turnOnGravity: (() -> Void)? {
@@ -252,29 +257,31 @@ struct ProjectScreen: View {
         return { document.turnOnGravity() }
     }
 
+    private var title: some View {
+        ProjectTitle(
+            document: document, visit: isRoomOpen && !isTalking ? visit : nil, isBusy: isExporting,
+            rename: rename,
+            showSettings: {
+                // On a phone the panel is a sheet too, and there is room for one.
+                if isCovered { app.panel = nil }
+                app.projectInSettings = document.about
+            },
+            export: export,
+            exportChecked: exportChecked,
+            turnOnGravity: turnOnGravity,
+            check: check
+        )
+        .environment(app)
+        .environment(\.colorScheme, scheme)
+        .opacity(isLeaving ? 0 : 1)
+        .animation(Theme.quick, value: isLeaving)
+    }
+
+    /// What stands beside the title. `buttons` counts it.
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-        ToolbarItem(placement: .principal) {
-            ProjectTitle(
-                document: document, visit: isRoomOpen && !isTalking ? visit : nil, isBusy: isExporting, width: titleWidth,
-                rename: rename,
-                showSettings: {
-                    // On a phone the panel is a sheet too, and there is room for one.
-                    if isCovered { app.panel = nil }
-                    app.projectInSettings = document.about
-                },
-                export: export,
-                exportChecked: exportChecked,
-                turnOnGravity: turnOnGravity,
-                check: check
-            )
-            .environment(app)
-            .environment(\.colorScheme, scheme)
-            .opacity(isLeaving ? 0 : 1)
-            .animation(Theme.quick, value: isLeaving)
-        }
         if isTalking {
             // The conversation covers the model, so what acts on the model waits until it is in sight again.
-            if let team, !team.sessions(of: 0).isEmpty {
+            if let team, hasSessions {
                 ToolbarItem(placement: .topBarTrailing) { SessionsButton(team: team) }
             }
         } else if let visit, isRoomOpen {

@@ -244,8 +244,11 @@ pub enum Motion {
 pub struct Drive {
     /// N/m, or N·m to a radian.
     pub stiffness: f64,
+    /// N·s/m, or N·m·s to a radian.
     pub damping: f64,
+    /// Metres, or radians.
     pub target: f64,
+    /// m/s, or radians a second.
     pub speed: f64,
     /// The most it can push with. `None` has no limit.
     pub most: Option<f64>,

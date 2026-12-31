@@ -1,0 +1,195 @@
+/**
+ * Ties the proofs of this folder to the program. `tie.json` holds the tables. Usage: `node specs/physics/tie.ts`.
+ *
+ * 1. The core names no thing and no solver, and does not import the everyday words.
+ * 2. The everyday words are the words of the program, case for case and field for field.
+ * 3. A number still counts what it counted when it was given its place: what the program says of it says so.
+ * 4. Every word has a theorem that says what it means and names it, or a reason why it needs none.
+ *
+ * Whether the theorems hold is for Lean (`scripts/specs.sh`).
+ */
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+
+type Meaning = { readonly theorems?: readonly string[]; readonly choice?: string };
+type Tables = {
+  readonly core: readonly string[];
+  readonly everyday: readonly string[];
+  readonly meanings: Readonly<Record<string, Meaning>>;
+  readonly helpers: Readonly<Record<string, string>>;
+  readonly counts: Readonly<Record<string, Readonly<Record<string, string>>>>;
+};
+
+const here = import.meta.dirname;
+const app = path.join(here, '../..');
+const tables = JSON.parse(readFileSync(path.join(here, 'tie.json'), 'utf8')) as Tables;
+const expected = JSON.parse(readFileSync(path.join(here, 'expected.json'), 'utf8')) as {
+  readonly lean: { readonly modules: readonly string[] };
+};
+const problems: string[] = [];
+
+const lean = new Map(
+  expected.lean.modules.map((name) => [name, readFileSync(path.join(here, `${name}.lean`), 'utf8')] as const),
+);
+const withoutComments = (text: string): string => text.replaceAll(/\/-[\s\S]*?-\//g, ' ').replaceAll(/--.*$/gm, ' ');
+const everyday = withoutComments(lean.get('Everyday') ?? '');
+
+// 1.
+const things =
+  /\b(?:tendon|muscle|spring|rope|hinge|gear|motor|cloth|clay|contact|film|wire|pulley|joint|weld|cable|belt|chain|magnet|resistor|capacitor|coil|diode|mujoco|mjcf|usd|mjc|voxel|boltzmann|drive|friction|damper|actuator)s?\b/i;
+for (const module of expected.lean.modules) {
+  if (tables.core.includes(module) === tables.everyday.includes(module)) {
+    problems.push(`${module}: is in neither or in both of the lists of tie.json`);
+  }
+}
+for (const module of tables.core) {
+  const text = lean.get(module) ?? '';
+  const thing = things.exec(text);
+  if (thing) {
+    problems.push(`${module}: names "${thing[0]}", and the core knows no thing and no solver`);
+  }
+  for (const found of text.matchAll(/^import\s+(\S+)/gm)) {
+    if (!tables.core.includes(found[1] ?? '')) {
+      problems.push(`${module}: imports ${found[1]}, which is not of the core`);
+    }
+  }
+}
+
+// 2.
+const leanBlock = (kind: string, name: string): string => {
+  const start = new RegExp(`^${kind} ${name}\\b.*$`, 'm').exec(everyday);
+  if (!start) {
+    return '';
+  }
+  const rest = everyday.slice(start.index + start[0].length);
+  const end = /^\S/m.exec(rest);
+  return end ? rest.slice(0, end.index) : rest;
+};
+const leanCases = (name: string): string[] =>
+  [...leanBlock('inductive', name).matchAll(/\|\s*(\w+)/g)].map((match) => match[1] ?? '');
+const leanFields = (name: string): string[] =>
+  [...leanBlock('structure', name).matchAll(/^\s+(\w+)\s*:/gm)].map((match) => match[1] ?? '');
+
+type Named = { readonly name: string; readonly says: string };
+/** What an enum or a struct of the program has, each with the comment above it. */
+const rust = (file: string, name: string): Named[] => {
+  const text = readFileSync(path.join(app, file), 'utf8');
+  const start = new RegExp(`^pub (?:enum|struct) ${name}\\b[^{;]*\\{$`, 'm').exec(text);
+  const found: Named[] = [];
+  if (!start) {
+    problems.push(`${name}: is not in ${file}`);
+    return found;
+  }
+  let says = '';
+  for (const line of text.slice(start.index + start[0].length + 1).split('\n')) {
+    if (line.startsWith('}')) {
+      break;
+    }
+    const comment = /^ {4}\/\/\/ ?(.*)$/.exec(line);
+    const item = /^ {4}(?:pub )?(\w+)/.exec(line);
+    if (comment) {
+      says = `${says} ${comment[1] ?? ''}`.trim();
+    } else if (item) {
+      found.push({ name: item[1] ?? '', says });
+      says = '';
+    }
+  }
+  return found;
+};
+
+const world = 'core/src/world/mod.rs';
+const words = 'core/src/study/words.rs';
+const circuit = 'core/src/electric/circuit.rs';
+const files: Readonly<Record<string, string>> = {
+  ...Object.fromEntries(
+    ['Kind', 'Form', 'SoftForm', 'Motion', 'Route', 'GuideKind', 'PullOn', 'Hold'].map((name) => [name, world]),
+  ),
+  ...Object.fromEntries(['StudyKind', 'StudyHold', 'StudyCause'].map((name) => [name, words])),
+  Wave: circuit,
+  Is: circuit,
+  Physics: 'core/analysis/src/problem.rs',
+};
+const structs = ['Drive', 'Tendon', 'Pull', 'Muscle', 'Breaks'];
+const compare = (name: string, ours: readonly string[], theirs: readonly string[]): void => {
+  const [a, b] = [ours.toSorted().join(', '), theirs.toSorted().join(', ')];
+  if (a !== b || a === '') {
+    problems.push(`${name}: the proofs have [${a}] and the program has [${b}]`);
+  }
+};
+const program = new Map<string, Named[]>();
+for (const [name, file] of Object.entries(files)) {
+  program.set(name, rust(file, name));
+  compare(name, leanCases(name), program.get(name)?.map((item) => item.name) ?? []);
+}
+for (const name of [...structs, 'MaterialValues']) {
+  // What a thing is called has no place in physics.
+  program.set(
+    name,
+    rust(world, name).filter((item) => item.name !== 'name'),
+  );
+  const ours = name === 'MaterialValues' ? leanCases('MaterialValue') : leanFields(name);
+  compare(name, ours, program.get(name)?.map((item) => item.name) ?? []);
+}
+
+// 3.
+let counted = 0;
+for (const [word, numbers] of Object.entries(tables.counts)) {
+  for (const [name, says] of Object.entries(numbers)) {
+    const item = program.get(word)?.find((one) => one.name === name);
+    if (item?.says.includes(says)) {
+      counted += 1;
+    } else {
+      problems.push(
+        `${word}.${name}: its translation takes it as "${says}", and the program says "${item?.says ?? 'nothing'}"`,
+      );
+    }
+  }
+}
+for (const name of structs) {
+  for (const item of program.get(name) ?? []) {
+    if (!(item.name in (tables.counts[name] ?? {})) && !['route', 'on', 'muscle'].includes(item.name)) {
+      problems.push(`${name}.${item.name}: tie.json does not say what it counts`);
+    }
+  }
+}
+
+// 4.
+const statements = new Map<string, string>();
+for (const text of lean.values()) {
+  for (const match of withoutComments(text).matchAll(/^theorem\s+(\S+)([\s\S]*?):=/gm)) {
+    statements.set(match[1] ?? '', match[2] ?? '');
+  }
+}
+const defined = new Set(
+  [...everyday.matchAll(/^(?:noncomputable )?(?:def|structure|inductive)\s+(\S+)/gm)].map((match) => match[1] ?? ''),
+);
+for (const match of everyday.matchAll(/^(?:structure|inductive)\s+(\S+)/gm)) {
+  const type = match[1] ?? '';
+  if (!(type in tables.meanings) && !(type in tables.helpers)) {
+    problems.push(`${type}: has no meaning and no reason in tie.json`);
+  }
+}
+for (const name of [...Object.keys(tables.meanings), ...Object.keys(tables.helpers)]) {
+  if (!defined.has(name)) {
+    problems.push(`${name}: is in tie.json and not in Everyday.lean`);
+  }
+}
+for (const [word, { theorems = [], choice = '' }] of Object.entries(tables.meanings)) {
+  if (theorems.length === 0 && choice === '') {
+    problems.push(`${word}: has no theorem that says what it means, and no reason`);
+  }
+  for (const name of theorems) {
+    if (!new RegExp(`(?<![\\w.])${word}(?!\\w)`).test(statements.get(name) ?? '')) {
+      problems.push(`${word}: the theorem ${name} does not exist or does not name it`);
+    }
+  }
+}
+
+for (const problem of problems) {
+  console.error(problem);
+}
+console.log(
+  `specs/physics: ${program.size} types tied to the program, ${counted} numbers, ` +
+    `${Object.keys(tables.meanings).length} words with a meaning, ${problems.length} problems`,
+);
+process.exitCode = problems.length === 0 ? 0 : 1;

@@ -137,7 +137,7 @@ pub struct ActFacts {
     pub is_in_room: bool,
     /// What is shown cannot be changed: an earlier version, or one that waits for an answer.
     pub is_fixed: bool,
-    /// Gravity is on.
+    /// Physics is on.
     pub is_falling: bool,
     /// The project has a study of its model.
     pub has_studies: bool,
@@ -384,7 +384,7 @@ pub fn act_title(act: Act) -> String {
         Act::Whole => "Show whole model",
         Act::Lines => "Lines on edges",
         Act::Grid => "Grid",
-        Act::Gravity => "Turn on gravity",
+        Act::Gravity => "Turn on physics",
         Act::Check => "Check the model",
         Act::Rename => "Rename",
         Act::ProjectSettings => "Project settings",
@@ -421,7 +421,7 @@ pub fn why_off(why: WhyOff) -> String {
         WhyOff::InRoom => "Not while the model is in the room.",
         WhyOff::Apart => "Only some parts are shown.",
         WhyOff::Fixed => "This version cannot be changed now.",
-        WhyOff::Falling => "Gravity is on.",
+        WhyOff::Falling => "Physics is on.",
         WhyOff::NoStudies => "The project asks nothing of its model yet.",
         WhyOff::Checking => "A check is on.",
         WhyOff::NoRoomForList => "The window is too small for the list.",

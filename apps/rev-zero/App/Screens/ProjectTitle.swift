@@ -31,7 +31,7 @@ struct ProjectTitle: View {
             if let failure = document.failure { Section("Not built") { Text(failure) } }
             if let visit { roomItems(visit.room) } else { viewerItems }
             Section {
-                Button(Act.gravity.title, systemImage: "arrow.down.to.line") { turnOnGravity?() }.disabled(turnOnGravity == nil)
+                Button(Act.gravity.title, systemImage: "atom") { turnOnGravity?() }.disabled(turnOnGravity == nil)
                 if visit == nil, document.checks.isOffered, document.hasModel {
                     ChecksButton(checks: document.checks)
                 } else if let check {

@@ -24,6 +24,8 @@ pub enum Act {
     Parts,
     Conversation,
     History,
+    /// Every test of the model, on one page.
+    Checks,
     Room,
     /// All of the model at once, in the middle.
     Fit,
@@ -33,6 +35,8 @@ pub enum Act {
     Grid,
     /// Things fall, and a part is pulled by hand.
     Gravity,
+    /// Works out what the project asks of its model, such as how hot it gets.
+    Check,
     Rename,
     ProjectSettings,
     Share,
@@ -50,7 +54,7 @@ pub enum Act {
 }
 
 /// In the order of the menus.
-pub const ACTS: [Act; 32] = [
+pub const ACTS: [Act; 34] = [
     Act::NewProject,
     Act::Projects,
     Act::Examples,
@@ -67,12 +71,14 @@ pub const ACTS: [Act; 32] = [
     Act::Parts,
     Act::Conversation,
     Act::History,
+    Act::Checks,
     Act::Room,
     Act::Fit,
     Act::Whole,
     Act::Lines,
     Act::Grid,
     Act::Gravity,
+    Act::Check,
     Act::ResetParameters,
     Act::Write,
     Act::Photos,
@@ -133,6 +139,10 @@ pub struct ActFacts {
     pub is_fixed: bool,
     /// Physics is on.
     pub is_falling: bool,
+    /// The project has a study of its model.
+    pub has_studies: bool,
+    /// One of them is being worked out, or its result is on the model.
+    pub is_checking: bool,
     /// The list has the room to stand beside what is open.
     pub fits_list: bool,
     /// How many more pictures the next request takes.
@@ -153,6 +163,8 @@ pub struct ActDevice {
     pub sees_room: bool,
     /// It has a microphone and can turn speech into words.
     pub hears: bool,
+    /// It can work out how a model does.
+    pub checks: bool,
 }
 
 /// Why something is off now.
@@ -174,6 +186,8 @@ pub enum WhyOff {
     Apart,
     Fixed,
     Falling,
+    NoStudies,
+    Checking,
     NoRoomForList,
     EnoughPictures,
     NothingRuns,
@@ -207,6 +221,9 @@ pub fn act_stands(act: Act, facts: ActFacts) -> ActStands {
     match act {
         Act::Room if !f.device.sees_room => ActStands::Absent,
         Act::Dictate | Act::Talk if !f.device.hears => ActStands::Absent,
+        Act::Checks if !f.device.checks => ActStands::Absent,
+        // The page of checks has every study, and there is one way to it.
+        Act::Check if f.device.checks => ActStands::Absent,
 
         Act::NewProject | Act::Examples | Act::Artifacts | Act::Settings | Act::Write | Act::Model | Act::Kernel | Act::Team => ActStands::Offered,
         Act::Projects | Act::FindProject => lacks(&[(f.has_projects, NoProjects)]),
@@ -223,7 +240,7 @@ pub fn act_stands(act: Act, facts: ActFacts) -> ActStands {
         Act::Room if f.is_in_room => ActStands::Offered,
         Act::Room => lacks(&[(f.has_project, NoProject), (f.has_model, NoModel)]),
         // In the room the person walks around the model.
-        Act::Fit | Act::Lines | Act::Grid => lacks(&[(f.has_project, NoProject), (f.has_model, NoModel), (!f.is_in_room, InRoom)]),
+        Act::Fit | Act::Lines | Act::Grid | Act::Checks => lacks(&[(f.has_project, NoProject), (f.has_model, NoModel), (!f.is_in_room, InRoom)]),
         Act::Whole => lacks(&[(f.has_project, NoProject), (f.has_model, NoModel), (f.is_apart, AllShown)]),
         Act::Gravity => lacks(&[
             (f.has_project, NoProject),
@@ -232,6 +249,16 @@ pub fn act_stands(act: Act, facts: ActFacts) -> ActStands {
             (!f.is_apart, Apart),
             (!f.is_fixed, Fixed),
             (!f.is_falling, Falling),
+        ]),
+        Act::Check => lacks(&[
+            (f.has_project, NoProject),
+            (f.has_model, NoModel),
+            (f.has_studies, NoStudies),
+            (!f.is_in_room, InRoom),
+            (!f.is_apart, Apart),
+            (!f.is_fixed, Fixed),
+            (!f.is_falling, Falling),
+            (!f.is_checking, Checking),
         ]),
         Act::Share => {
             lacks(&[(f.has_project, NoProject), (f.has_model, NoModel), (!f.is_building, Building), (!f.is_sharing, Sharing)])
@@ -252,7 +279,7 @@ pub fn act_menu(act: Act) -> ActMenu {
         Settings => ActMenu::App,
         NewProject | Projects | Examples | Artifacts | Rename | ProjectSettings | Share => ActMenu::File,
         Undo | Redo | FindProject => ActMenu::Edit,
-        List | Parameters | Parts | Conversation | History | Room | Fit | Whole | Lines | Grid | Gravity | ResetParameters => ActMenu::View,
+        List | Parameters | Parts | Conversation | History | Checks | Check | Room | Fit | Whole | Lines | Grid | Gravity | ResetParameters => ActMenu::View,
         Write | Photos | Files | Dictate | Talk | Stop | Model | Kernel | Team => ActMenu::Assistant,
     }
 }
@@ -277,6 +304,7 @@ pub fn act_shortcut(act: Act) -> Option<Shortcut> {
         Act::Parts => plain(b'2'),
         Act::Conversation => plain(b'3'),
         Act::History => plain(b'4'),
+        Act::Checks => plain(b'5'),
         Act::Room => shift(b'r'),
         Act::Fit => plain(b'9'),
         Act::Whole => option(b'9'),
@@ -290,7 +318,7 @@ pub fn act_shortcut(act: Act) -> Option<Shortcut> {
         Act::Stop => plain(b'.'),
         Act::Model => shift(b'm'),
         Act::Kernel => shift(b'k'),
-        Act::Examples | Act::Artifacts | Act::Rename | Act::Gravity | Act::ResetParameters | Act::Team => None,
+        Act::Examples | Act::Artifacts | Act::Rename | Act::Gravity | Act::Check | Act::ResetParameters | Act::Team => None,
     }
 }
 
@@ -350,12 +378,14 @@ pub fn act_title(act: Act) -> String {
         Act::Parts => "Parts",
         Act::Conversation => "Conversation",
         Act::History => "History and ideas",
+        Act::Checks => "Checks",
         Act::Room => "See it in the room",
         Act::Fit => "Fit to window",
         Act::Whole => "Show whole model",
         Act::Lines => "Lines on edges",
         Act::Grid => "Grid",
         Act::Gravity => "Turn on physics",
+        Act::Check => "Check the model",
         Act::Rename => "Rename",
         Act::ProjectSettings => "Project settings",
         Act::Share => "Share",
@@ -392,6 +422,8 @@ pub fn why_off(why: WhyOff) -> String {
         WhyOff::Apart => "Only some parts are shown.",
         WhyOff::Fixed => "This version cannot be changed now.",
         WhyOff::Falling => "Physics is on.",
+        WhyOff::NoStudies => "The project asks nothing of its model yet.",
+        WhyOff::Checking => "A check is on.",
         WhyOff::NoRoomForList => "The window is too small for the list.",
         WhyOff::EnoughPictures => "A request takes no more pictures.",
         WhyOff::NothingRuns => "The assistant is not at work.",

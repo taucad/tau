@@ -52,6 +52,10 @@ fn some(chance: &mut Chance, from: &[&str]) -> Vec<String> {
     from.iter().filter(|_| chance.below(3) > 0).map(|&text| text.to_owned()).collect()
 }
 
+fn sentences(chance: &mut Chance) -> Vec<String> {
+    (0..chance.below(3)).map(|_| chance.pick(TEXTS).to_owned()).collect()
+}
+
 fn made_up(chance: &mut Chance) -> Checklist {
     // A model has paths for its parts, or names, or, if something went wrong, both.
     let parts = match chance.below(4) {
@@ -86,7 +90,7 @@ fn made_up(chance: &mut Chance) -> Checklist {
                 _ => Some(TestLimit { side: LimitSide::Below, value: chance.number() }),
             },
         });
-        let result = TestResult { met: StudyMet::Yes, numbers: numbers.collect(), words: chance.pick(TEXTS).to_owned(), when: chance.0 >> 12, took_milliseconds: chance.0 as u32 };
+        let result = TestResult { met: StudyMet::Yes, numbers: numbers.collect(), words: chance.pick(TEXTS).to_owned(), when: chance.0 >> 12, took_milliseconds: chance.0 as u32, found: sentences(chance), assumed: sentences(chance) };
         let asks = match chance.below(3) {
             0 => TestAsks::Rule,
             1 => TestAsks::Claim { file: "checks/a wall.json".into() },
@@ -95,7 +99,7 @@ fn made_up(chance: &mut Chance) -> Checklist {
         let at = chance.below(rows.len());
         // The whole also has the tests of parts that are gone.
         let part = rows[at].part.clone().or_else(|| (chance.below(3) == 0).then(|| "/Gone".to_owned()));
-        let test = NeededTest { id, title: line(chance), part, asks, now: Some(vec![1]), cost: TestCost::Quick };
+        let test = NeededTest { id, title: line(chance), part, asks, limits: vec![], asked: None, now: Some(vec![1]), cost: TestCost::Quick };
         let read = has.then(|| (0..=chance.below(16)).map(|_| chance.0 as u8).collect());
         let one = ListedTest { test, state, result: has.then_some(result), read, is_due: false, is_due_when_asked: false };
         // Copies of a part share its test.
@@ -108,7 +112,7 @@ fn made_up(chance: &mut Chance) -> Checklist {
         }
         rows[at].tests.push(one);
     }
-    Checklist { parts: rows, count: TestCount::default(), standing: PartStanding::Open }
+    Checklist { parts: rows, questions: vec![], count: TestCount::default(), standing: PartStanding::Open }
 }
 
 fn row(part: Option<String>) -> TestedPart {
@@ -141,9 +145,6 @@ fn forms() -> Result<(), Error> {
         let asked = checks_asked(&list);
         assert!(asked.tests.iter().all(|test| test.said.is_none() && test.asks != TestAsks::Rule));
         round(&asked)?;
-        for test in list.parts.iter().flat_map(|row| &row.tests) {
-            round(&test_report(test))?;
-        }
     }
     println!("{LISTS} lists with {tests} tests went from USD to JSON and back without a change");
     Ok(())
@@ -151,7 +152,7 @@ fn forms() -> Result<(), Error> {
 
 /// Files that say too little or two things at once.
 fn refusals() -> Result<(), Error> {
-    let result = SaidResult { read: vec![0xab, 0xcd], words: "It holds.".into(), numbers: Vec::new(), when: 1, took_milliseconds: 1 };
+    let result = SaidResult { read: vec![0xab, 0xcd], words: "It holds.".into(), numbers: Vec::new(), when: 1, took_milliseconds: 1, found: vec![], assumed: vec![] };
     let said = Some(TestSaid { state: SaidState::Passed, result: Some(result) });
     let test = WrittenTest { id: "holds".into(), title: "Holds".into(), of: vec!["/A".into()], asks: TestAsks::Rule, said };
     let good = ChecksFile { parts: vec!["/A".into()], tests: vec![test] };
@@ -186,6 +187,85 @@ fn refusals() -> Result<(), Error> {
     Ok(())
 }
 
+/// The record that lies beside a shared study, for every study there is an example of and for made-up results.
+fn records() -> Result<(), Error> {
+    let mut chance = Chance(0x2545_f491_4f6c_dd1d);
+    let (mut many, mut states) = (0, std::collections::HashSet::new());
+    for entry in std::fs::read_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/study-files"))? {
+        let path = entry?.path();
+        if path.extension().is_none_or(|kind| kind != "json") {
+            continue;
+        }
+        let study = study_from_json(std::fs::read_to_string(&path)?)?;
+        let file = format!("studies/{}", path.file_name().ok_or("no name")?.to_string_lossy());
+        for round in 0..40 {
+            let mut study = study.clone();
+            if round % 4 == 0 {
+                study.expect.clear();
+            }
+            let mut numbers: Vec<TestNumber> = Vec::new();
+            for limit in &study.expect {
+                let value = limit.value * [0.5, 1.0, 2.0][chance.below(3)];
+                let name = study_title(&limit.what, None);
+                if numbers.iter().all(|number| number.name != name) {
+                    let sure = chance.below(4) > 0;
+                    // The limit on it is an old one, which may not come through.
+                    let old = Some(TestLimit { side: LimitSide::Below, value: 1e300 });
+                    numbers.push(TestNumber { name, value, unit: "MPa".into(), least: sure.then_some(value - 0.1), most: sure.then_some(value + 0.1), limit: old });
+                }
+            }
+            let (found, assumed) = (sentences(&mut chance), sentences(&mut chance));
+            // What the result says of itself is not believed.
+            let result = TestResult { met: StudyMet::Yes, words: chance.pick(TEXTS).into(), numbers, when: 1, took_milliseconds: 1, found, assumed };
+            let version = (chance.below(2) == 0).then(|| "3f2a91c04b".to_owned());
+            let asked = AskedStudy { file: file.clone(), study: study.clone(), reads: Some(vec![7; 16]) };
+            let text = study_record(&asked, result.clone(), version.clone())?;
+            let read = study_record_from_json(&text)?;
+            assert_eq!((&read.version, read.result.tests.len()), (&version, 1));
+            assert_eq!(study_to_json(read.study)?, study_to_json(study.clone())?);
+            let said = read.result.tests[0].said.as_ref().ok_or("nothing is said")?;
+            let came = said.result.as_ref().ok_or("there is no result")?;
+            assert_eq!((&came.read, &came.found, &came.assumed), (&vec![7; 16], &result.found, &result.assumed));
+            // As the list of tests has it, from the same study.
+            let kept = std::env::temp_dir().join(format!("rev0-records-{}", std::process::id()));
+            let record = TestRecord::new(kept.to_string_lossy().into_owned())?;
+            let plain = TestResult { numbers: result.numbers.iter().map(|number| TestNumber { limit: None, ..number.clone() }).collect(), ..result };
+            record.keep(&file, vec![7; 16], plain)?;
+            let ways = Ways { design: Design::Realistic, picked: std::collections::HashMap::new() };
+            let list = record.checklist(vec![], needed_tests(&[], false, &ways, &[AskedStudy { study: Study { of: None, ..study.clone() }, ..asked.clone() }]));
+            std::fs::remove_dir_all(&kept)?;
+            if study.expect.is_empty() {
+                assert_eq!(said.state, SaidState::Answered);
+                assert!(came.numbers.iter().all(|number| number.limit.is_none()));
+            } else {
+                let one = &list.parts[0].tests[0];
+                assert_eq!((said.state, one.state), match one.state {
+                    TestState::Passed => (SaidState::Passed, TestState::Passed),
+                    TestState::Failed => (SaidState::Failed, TestState::Failed),
+                    _ => (SaidState::Unclear, TestState::Unclear),
+                });
+                let listed = one.result.as_ref().ok_or("nothing was kept")?;
+                assert_eq!((&came.numbers, &came.found, &came.assumed), (&listed.numbers, &listed.found, &listed.assumed));
+            }
+            states.insert(format!("{:?}", said.state));
+            many += 1;
+            for (from, to) in [("\"record\": 1", "\"record\": 2"), ("\"note\"", "\"nota\""), ("\"study\": {", "\"studio\": {")] {
+                assert!(text.contains(from), "{from} is not in {text}");
+                assert!(study_record_from_json(&text.replacen(from, to, 1)).is_err(), "{to} was read");
+            }
+            // Nobody can say what it was worked out from.
+            assert!(study_record(&AskedStudy { reads: None, ..asked }, result_of_nothing(), None).is_err());
+        }
+    }
+    assert_eq!(states.len(), 4, "{states:?}");
+    println!("{many} records of studies were read back as they were, and say what the list of tests says");
+    Ok(())
+}
+
+fn result_of_nothing() -> TestResult {
+    TestResult { met: StudyMet::Yes, words: String::new(), numbers: vec![], when: 1, took_milliseconds: 1, found: vec![], assumed: vec![] }
+}
+
 fn files(root: &Path, folder: &Path, out: &mut Vec<ProjectFile>) -> Result<(), Error> {
     for entry in std::fs::read_dir(folder)? {
         let path = entry?.path();
@@ -212,7 +292,7 @@ fn assembly(folder: &Path, entry: &str, out: &Path) -> Result<(), Error> {
 
     let kept = std::env::temp_dir().join(format!("rev0-checks-{}", std::process::id()));
     let record = TestRecord::new(kept.join("one").to_string_lossy().into_owned())?;
-    let need = |id: &str, title: &str, part: &String, asks| NeededTest { id: id.into(), title: title.into(), part: Some(part.clone()), asks, now: Some(vec![0x5f, 0x1c]), cost: TestCost::Quick };
+    let need = |id: &str, title: &str, part: &String, asks| NeededTest { id: id.into(), title: title.into(), part: Some(part.clone()), asks, limits: vec![], asked: None, now: Some(vec![0x5f, 0x1c]), cost: TestCost::Quick };
     let mut tests: Vec<NeededTest> = parts.iter().map(|part| need(&format!("closed {part}"), "Is closed", part, TestAsks::Rule)).collect();
     // Two parts are copies of each other, and share the test.
     if let [first, second, ..] = tests.as_mut_slice() {
@@ -227,7 +307,7 @@ fn assembly(folder: &Path, entry: &str, out: &Path) -> Result<(), Error> {
         let failed = test.id == "holds";
         let met = if failed { StudyMet::No } else { StudyMet::Yes };
         let (words, numbers) = if failed { ("The most stress is 53 MPa, of 40 MPa allowed.", vec![number.clone()]) } else { ("It is closed.", Vec::new()) };
-        record.keep(&test.id, vec![0x5f, 0x1c], TestResult { met, words: words.into(), numbers, when: 1_798_606_260, took_milliseconds: 5_200 })?;
+        record.keep(&test.id, vec![0x5f, 0x1c], TestResult { met, words: words.into(), numbers, when: 1_798_606_260, took_milliseconds: 5_200, found: vec![], assumed: vec![] })?;
     }
     let list = record.checklist(parts.clone(), tests.clone());
     assert_eq!(list.standing, PartStanding::Failing);
@@ -278,6 +358,7 @@ fn main() -> Result<(), Error> {
     let [folder, entry, rest @ ..] = arguments.as_slice() else { return Err("name the folder of an assembly and its file".into()) };
     forms()?;
     refusals()?;
+    records()?;
     let kept = std::env::temp_dir().join(format!("rev0-checks-out-{}", std::process::id()));
     assembly(Path::new(folder), entry, &rest.first().map_or_else(|| kept.clone(), PathBuf::from))?;
     if kept.exists() {

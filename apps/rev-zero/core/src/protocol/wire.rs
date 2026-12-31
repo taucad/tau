@@ -1,6 +1,6 @@
 //! What a supplier's stream means, whichever form it comes in.
 
-use crate::protocol::ThoughtKind;
+use crate::protocol::{Ending, ThoughtKind};
 
 /// The forms a request can take. Tau has one for each kind of supplier.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -54,6 +54,16 @@ pub fn why_stopped(ended: Ended, calls: bool, declined: bool) -> Stopped {
         Ended::Done if declined => Stopped::Refusal,
         Ended::Done if calls => Stopped::ToolUse,
         Ended::Done => Stopped::EndTurn,
+    }
+}
+
+/// What an agent does with an answer that stopped so.
+pub fn ending_of(stopped: Stopped) -> Ending {
+    match stopped {
+        Stopped::EndTurn => Ending::Done,
+        Stopped::ToolUse => Ending::Tools,
+        Stopped::MaxTokens => Ending::CutOff,
+        Stopped::Refusal => Ending::Refused,
     }
 }
 

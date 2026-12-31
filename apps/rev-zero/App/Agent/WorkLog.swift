@@ -145,6 +145,11 @@ nonisolated struct WorkLog: Codable, Hashable, Sendable {
     mutating func checked(since start: Date, _ check: ModelCheck) {
         let isSound = check.verdict == .sound
         guard !isSound || Date.now.timeIntervalSince(start) >= 0.5 else { return }
+        // Nothing is wrong with the shape itself.
+        if check.text.isEmpty, !check.open.isEmpty || !check.eased.isEmpty {
+            let words = check.open.isEmpty ? "Went through the checks, and one asks less than before" : "Went through the checks, and not all pass"
+            return steps.append(WorkStep(words: words, start: start, end: .now, reason: stepReason(text: check.problem)))
+        }
         // Only what is broken is a fault. The rest is a doubt, or was not looked at.
         let words = switch check.verdict {
         case .sound: "Checked the model"
@@ -152,7 +157,7 @@ nonisolated struct WorkLog: Codable, Hashable, Sendable {
         case .doubtful: "Checked the model and had a doubt"
         case .unchecked: "Could not check all of the model"
         }
-        steps.append(WorkStep(words: words, start: start, end: .now, failed: check.verdict == .broken ? true : nil, reason: isSound ? nil : stepReason(text: check.plain)))
+        steps.append(WorkStep(words: words, start: start, end: .now, failed: check.verdict == .broken ? true : nil, reason: isSound ? nil : stepReason(text: check.problem)))
     }
 
     /// Words that arrive on the second try were not lost.
@@ -227,6 +232,7 @@ extension AgentTool {
         case .lookAtModel: "Looked at the model"
         case .tryModel: "Tried the model"
         case .askModel: "Worked something out from the model"
+        case .runChecks: "Ran the checks"
         case .history: "Went through the history"
         case .undo: "Took back a change"
         case .show: "Moved to another view"
@@ -242,7 +248,7 @@ extension AgentTool {
     var showsCode: Bool {
         switch self {
         case .writeModel, .writeExactModel, .editModel, .setParameters: true
-        case .writeAssembly, .writeFeatures, .placeBeside, .changeThing, .history, .undo, .lookUpLibrary, .readModel, .measureModel, .checkClaims, .lookAtModel, .tryModel, .askModel, .createProject, .openProject, .renameProject, .pinProject, .show, .setAppearance, .setChoices, .setInstructions, .writeReport, .shareReport: false
+        case .writeAssembly, .writeFeatures, .placeBeside, .changeThing, .history, .undo, .lookUpLibrary, .readModel, .measureModel, .checkClaims, .lookAtModel, .tryModel, .askModel, .runChecks, .createProject, .openProject, .renameProject, .pinProject, .show, .setAppearance, .setChoices, .setInstructions, .writeReport, .shareReport: false
         }
     }
 
@@ -268,6 +274,7 @@ extension AgentTool {
         case .checkClaims: input["claims"]?.array?.compactMap { $0["name"]?.string }.joined(separator: "\n")
         case .askModel: input["about"]?.string
         case .lookAtModel, .tryModel: input["expecting"]?.string
+        case .runChecks: input["checks"]?.array?.compactMap(\.string).joined(separator: ", ")
         case .writeReport: input["title"]?.string
         // What they did says it all.
         case .createProject, .openProject, .renameProject, .pinProject, .writeFeatures, .undo, .show, .setAppearance, .setChoices, .setInstructions, .shareReport: nil

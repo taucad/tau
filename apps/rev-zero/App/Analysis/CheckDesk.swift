@@ -10,7 +10,7 @@ import simd
 /// It holds one field on the GPU, and nothing at all while no result is shown.
 @Observable
 final class CheckDesk {
-    /// Makes a source for each check. `nil` as long as the app has no engine for it, and then nobody is offered a check.
+    /// Stands in for the core's engine, for the demos.
     static var makeSource: (@MainActor () -> any CheckSource)?
 
     @ObservationIgnored private var state = checkInitial(drawing: 0) {
@@ -44,10 +44,23 @@ final class CheckDesk {
     var problem: String?
 
     @ObservationIgnored weak var document: ModelDocument?
+    /// Takes the place of the next run.
+    @ObservationIgnored private var kept: CheckOutcome?
     @ObservationIgnored private var work: Task<Void, Never>?
     @ObservationIgnored private var coloring: Task<Void, Never>?
     @ObservationIgnored private var picturing: Task<Void, Never>?
 
+    /// What the project asks about its model.
+    private(set) var studies: [ProjectStudy] = []
+    private var asked: ProjectStudy.ID?
+    @ObservationIgnored private var reading: Task<Void, Never>?
+    /// It keeps what it worked out, so that the next answer costs less. There is none until somebody asks.
+    @ObservationIgnored private var engine: StudyDesk?
+
+    /// Without a question there is nothing to check.
+    var isOffered: Bool { Self.makeSource != nil || !studies.isEmpty }
+    /// The one that is worked out, or was last.
+    var study: ProjectStudy? { studies.first { $0.id == asked } ?? studies.first }
     var isOn: Bool { stage != .off }
     var isShown: Bool { stage == .shown }
     var isCut: Bool { look.cut != nil }
@@ -61,8 +74,44 @@ final class CheckDesk {
 
     // MARK: - What the person does
 
-    func ask() { send(.ask) }
+    /// Without a name it is the same as last time, or the first.
+    func ask(_ study: ProjectStudy.ID? = nil) {
+        if let study { asked = study }
+        send(.ask)
+    }
+
+    /// Reads the studies of the project. `files` has the name of each one's content by its path.
+    func find(_ files: [String: String], from stage: SceneKeeper) {
+        reading?.cancel()
+        // A result stands for what was asked, so another question takes it away as another model does.
+        drew()
+        reading = Task { [weak self] in
+            var found: [ProjectStudy] = []
+            for (path, content) in files.sorted(by: { $0.key < $1.key }) { found.append(ProjectStudy(path: path, text: await stage.content(content))) }
+            if !Task.isCancelled { self?.studies = found }
+        }
+    }
+
+    /// For a memory warning. The next answer takes longer.
+    func release() { engine?.clear() }
+
+    private func source() -> (any CheckSource)? {
+        if let makeSource = Self.makeSource { return makeSource() }
+        guard let study else { return nil }
+        let engine = engine ?? StudyDesk(bytes: memoryPlan(available: UInt64(EngineHost.available)).engineCacheBytes)
+        self.engine = engine
+        return StudySource(study, at: engine)
+    }
+
     func close() { send(.close) }
+
+    /// Puts a result on the model that was worked out before, for the model as it is. It goes when the model changes, as one
+    /// does that was asked for here.
+    func show(_ outcome: CheckOutcome) {
+        close()
+        kept = outcome
+        ask()
+    }
 
     func show(_ place: Int) {
         guard isShown, place != self.place else { return }
@@ -103,7 +152,7 @@ final class CheckDesk {
     /// Writes the result down in the project: its numbers, its pictures and what was assumed. Once for each result, unless
     /// somebody has deleted the report since.
     func writeReport(in app: AppModel) async {
-        guard !isWriting, let document, let outcome else { return }
+        guard !isWriting, let document, let outcome, let scene = document.scene else { return }
         if let report {
             if await app.store.reports(of: document.id).contains(where: { $0.name == report }) { return }
             (self.report, openedReport) = (nil, nil)
@@ -117,7 +166,10 @@ final class CheckDesk {
                 // A report without a picture that belongs in it would look whole. What went wrong is said already.
                 guard state.run == run, picturing != nil else { return }
             }
-            let written = try await app.write(outcome.report(with: pictures), in: document).report
+            let version = await document.version(of: scene)
+            // The model may have changed while its version was recorded, and then the result is gone.
+            guard state.run == run else { return }
+            let written = try await app.write(outcome.report(with: pictures, version: version), in: document).report
             if state.run == run { report = written.name }
         } catch {
             if state.run == run { problem = message(for: error) }
@@ -186,7 +238,11 @@ final class CheckDesk {
     private func begin(_ run: UInt32) {
         clear()
         problem = nil
-        guard let scene = document?.scene, let source = Self.makeSource?() else { return send(.failed(run: run)) }
+        if let kept {
+            (outcome, self.kept) = (kept, nil)
+            return send(.done(run: run))
+        }
+        guard let scene = document?.scene, let source = source() else { return send(.failed(run: run)) }
         work = Task { [weak self] in
             do {
                 let outcome = try await source.check(scene)
@@ -206,7 +262,7 @@ final class CheckDesk {
     private func color() {
         coloring?.cancel()
         guard let scene = document?.scene, let outcome, let field, let device = scene.meshes.values.first?.vertices.device else { return }
-        let finding = outcome.findings.first { $0.name == field.name }
+        let finding = field.worst(in: outcome)
         coloring = Task { [weak self, run = state.run, place] in
             let paint = await FieldPaint.make(field, of: outcome.meshes, finding: finding, on: scene, device: device)
             guard let self, !Task.isCancelled, state.run == run, isShown, self.place == place else { return }

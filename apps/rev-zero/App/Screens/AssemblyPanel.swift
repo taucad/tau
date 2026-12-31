@@ -11,6 +11,7 @@ struct AssemblyPanel: View {
             List { // NATIVE
                 ThingRows(document: document)
                 WeightRow(document: document)
+                ChecksRow(desk: document.checks)
                 PartRows(document: document, shown: $shown)
                 AddThingRow(document: document)
             }
@@ -92,6 +93,7 @@ struct PartRows: View {
             }
             Spacer(minLength: 0)
             if row.names.count > 1 { count(row) }
+            PartChecksButton(desk: document.checks, names: row.names)
         }
         .systemWords(on: .page)
         .contentShape(.rect)
@@ -99,16 +101,21 @@ struct PartRows: View {
         .listRowBackground(isSelected ? Theme.accent.opacity(0.08) : Color.clear)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(row.names.count > 1 ? "\(row.title), \(row.names.count) of them" : row.title)
-        .accessibilityValue([row.place, row.weight ?? "", isSelected ? row.way?.inWords ?? "" : ""].filter { !$0.isEmpty }.joined(separator: ", "))
+        .accessibilityValue([row.place, row.weight ?? "", isSelected ? row.way?.inWords ?? "" : "", checks(of: row) ?? ""].filter { !$0.isEmpty }.joined(separator: ", "))
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { select(names) }
         .accessibilityActions {
             if row.names.count > 1 { Button(shown.opened.contains(row.id) ? "Hide each" : "Show each") { toggle(row) } }
+            if checks(of: row) != nil { Button("Show its checks") { document.checks.open(row.names) } }
             if isSelected {
                 ForEach(PartWay.all, id: \.self) { way in Button("Set to \(way.inWords)") { make(row, by: way) } }
                 Button("Set to as designed") { make(row, by: nil) }
             }
         }
+    }
+
+    private func checks(of row: Row) -> String? {
+        document.checks.count(of: row.names).map { checksSaid(count: $0, isCurrent: document.checks.isCurrent).words }
     }
 
     /// How it is made, which the person can change here. A row has it while it is selected, so that the list stays short.

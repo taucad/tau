@@ -741,6 +741,10 @@ pub(crate) fn inspect(measured: Measured, expected: Option<&Expectation>) -> Ins
     Inspection { volume: (!is_sum).then_some(volume), making, ..Inspection::new(findings, inspected, count, rows.join("\n")) }
 }
 
+/// What to do about a sealed hollow, in resin and in a block.
+pub(crate) const RESIN_STAYS: &str = "Liquid resin stays in there and breaks the print later. Give it two holes of 3 mm or wider, or make it solid.";
+pub(crate) const NO_CUTTER: &str = "No cutter gets in there. Make it in two parts, or fill it.";
+
 /// What would go wrong with each body when it is made as the design in its place of `designs` asks.
 pub(crate) fn troubles(designs: &[Design], mesh: &Surface, owner: &[usize], bodies: &[Body]) -> Vec<(usize, String)> {
     let mut found = Vec::new();
@@ -751,13 +755,9 @@ pub(crate) fn troubles(designs: &[Design], mesh: &Surface, owner: &[usize], bodi
         }
         match design {
             Design::Printing => found.extend(printing::troubles(mesh, owner, bodies, is_so)),
-            Design::Resin => found.extend(sealed(
-                bodies,
-                "Liquid resin stays in there and breaks the print later. Give it two holes of 3 mm or wider, or make it solid.",
-                is_so,
-            )),
+            Design::Resin => found.extend(sealed(bodies, RESIN_STAYS, is_so)),
             Design::Machining => {
-                found.extend(sealed(bodies, "No cutter gets in there. Make it in two parts, or fill it.", is_so));
+                found.extend(sealed(bodies, NO_CUTTER, is_so));
                 found.extend(machining::troubles(mesh, owner, bodies, is_so));
             }
             Design::Realistic | Design::SheetMetal => {}
@@ -768,7 +768,7 @@ pub(crate) fn troubles(designs: &[Design], mesh: &Surface, owner: &[usize], bodi
 
 /// Hollows that nothing leads into. Each is a surface of its own, wound inwards, in the smallest body around it, which
 /// `is_so` picks.
-fn sealed(bodies: &[Body], advice: &str, is_so: impl Fn(usize) -> bool) -> Vec<(usize, String)> {
+pub(crate) fn sealed(bodies: &[Body], advice: &str, is_so: impl Fn(usize) -> bool) -> Vec<(usize, String)> {
     let around = |hollow: &Body| {
         let holds = |b: &Body| b.volume > 0.0 && (0..3).all(|a| b.min[a] <= hollow.min[a] && b.max[a] >= hollow.max[a]);
         (0..bodies.len()).filter(|id| holds(&bodies[*id])).min_by(|a, b| bodies[*a].volume.total_cmp(&bodies[*b].volume))

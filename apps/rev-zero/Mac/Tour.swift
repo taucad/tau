@@ -43,6 +43,7 @@ enum Tour {
         await show("real-things")
         app.showsThings = false
         await rest(1)
+        await paste(in: app)
         app.perform(.history)
         for act in [Act.model, .kernel, .team] {
             app.perform(act)
@@ -112,6 +113,39 @@ enum Tour {
         await rest(2)
         await show("marks")
         window.close()
+    }
+
+    /// A picture from the clipboard goes with the request, whether its field has the cursor or not.
+    private static func paste(in app: AppModel) async {
+        guard let window = NSApp.keyWindow ?? NSApp.windows.first(where: \.isVisible), let picture = NSImage(systemSymbolName: "cube", accessibilityDescription: nil)?.tiffRepresentation else {
+            return say("tour-problem no window to paste in")
+        }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setData(picture, forType: .tiff)
+        window.makeFirstResponder(nil)
+        for count in 1 ... 2 {
+            if count == 2, let field = window.contentView.flatMap(field) { window.makeFirstResponder(field) }
+            await rest(1)
+            let isWriting = window.firstResponder is NSTextView
+            for type in [NSEvent.EventType.keyDown, .keyUp] {
+                NSEvent.keyEvent(
+                    with: type, location: .zero, modifierFlags: .command, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                    context: nil, characters: "v", charactersIgnoringModifiers: "v", isARepeat: false, keyCode: 9
+                ).map { NSApp.postEvent($0, atStart: false) }
+            }
+            await rest(2)
+            let found = app.agent.draft.pictures.count
+            say(found == count && isWriting == (count == 2) ? "tour-pasted \(found)" : "tour-problem pasted \(count), found \(found), writing \(isWriting)")
+        }
+        await show("pasted")
+        app.agent.draft.pictures = []
+        window.makeFirstResponder(nil)
+        await rest(1)
+    }
+
+    private static func field(in view: NSView) -> NSTextField? {
+        if let field = view as? NSTextField, field.isEditable, !(field is NSSearchField) { return field }
+        return view.subviews.lazy.compactMap(field).first
     }
 
     private static func show(_ name: String) async {

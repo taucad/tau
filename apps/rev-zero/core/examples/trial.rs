@@ -97,6 +97,7 @@ fn main() -> Result<(), Error> {
         }
         let (mut worst, mut spent, mut frames, mut hardest) = (0f64, 0f64, 0u32, 0f64);
         let (mut changed, mut pulled) = (0f32, 0f32);
+        let mut was_at_end = false;
         let part = pull.map(|(name, by)| -> Result<_, Error> {
             let part = build.instances.iter().position(|one| one.name.as_deref().is_some_and(|own| own.contains(name)));
             let by = by.split(',').map(str::parse).collect::<Result<Vec<f64>, _>>()?;
@@ -149,6 +150,10 @@ fn main() -> Result<(), Error> {
                 }
             }
             hardest = hardest.max(moment.force.unwrap_or(0.0));
+            if moment.is_at_end && !was_at_end {
+                println!("  at an end after {time:.2} s, with {:.1} of {:.1} N", moment.force.unwrap_or(0.0), moment.most.unwrap_or(0.0));
+            }
+            was_at_end = moment.is_at_end;
             if std::env::var_os("WATCH").is_some() && frames % 60 == 0 {
                 println!("  {time:.0} s: {:?}", floats(&moment.places).chunks_exact(16).map(|place| place[12..15].to_vec()).collect::<Vec<_>>());
             }

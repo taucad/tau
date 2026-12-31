@@ -171,6 +171,9 @@ fn main() -> Result<ExitCode, Error> {
     let near = desk.answer(ask(1.02 * value(&outcome, "drag"))?, parts.clone())?;
     table.must("    one within the range is too close to say", met(&near) == Some(StudyMet::TooClose));
     table.must("    another limit takes no new flow", desk.flow_count() == 1);
+    // The checklist compares limits with what it kept.
+    let kept = study_result(&near, 1, 1).numbers.remove(0);
+    table.must("    the checklist has the same range", near.findings[0].range.is_some_and(|range| kept.least == Some(range.lowest) && kept.most == Some(range.highest)));
 
     // Wind of 10 m/s on a sign post's box, face on: 1.05 on the area (Hoerner).
     let began = Instant::now();

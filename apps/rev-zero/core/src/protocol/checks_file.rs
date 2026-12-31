@@ -12,6 +12,8 @@ pub enum SaidState {
     Passed,
     Failed,
     Unclear,
+    /// It has an answer and nothing to pass, because no limit was set. No list of tests says this of one.
+    Answered,
     /// The result with it is of a model that read differently.
     Outdated { was: StudyMet },
     NotRun,
@@ -32,11 +34,21 @@ pub fn said_of(state: TestState) -> SaidState {
     }
 }
 
+/// What the record of a shared study says of its result: that a limit is kept only when there is one.
+pub fn study_said(has_limits: bool, met: StudyMet) -> SaidState {
+    match (has_limits, met) {
+        (false, _) => SaidState::Answered,
+        (_, StudyMet::Yes) => SaidState::Passed,
+        (_, StudyMet::No) => SaidState::Failed,
+        (_, StudyMet::TooClose) => SaidState::Unclear,
+    }
+}
+
 /// Whether the state speaks of a result. Then the file has to name it with what it was worked out from, so that somebody else
 /// can run it again and compare. In the other states it has none.
 pub fn speaks_of_result(state: SaidState) -> bool {
     match state {
-        SaidState::Passed | SaidState::Failed | SaidState::Unclear | SaidState::Outdated { .. } => true,
+        SaidState::Passed | SaidState::Failed | SaidState::Unclear | SaidState::Answered | SaidState::Outdated { .. } => true,
         SaidState::NotRun | SaidState::Beyond | SaidState::SetAside => false,
     }
 }
@@ -51,6 +63,7 @@ pub fn said_words(state: SaidState) -> (&'static str, Option<&'static str>) {
         SaidState::Passed => (PASSED, None),
         SaidState::Failed => (FAILED, None),
         SaidState::Unclear => (UNCLEAR, None),
+        SaidState::Answered => ("answered", None),
         SaidState::Outdated { was } => {
             let was = match was {
                 StudyMet::Yes => PASSED,
@@ -65,10 +78,11 @@ pub fn said_words(state: SaidState) -> (&'static str, Option<&'static str>) {
     }
 }
 
-const SAID: [SaidState; 9] = [
+const SAID: [SaidState; 10] = [
     SaidState::Passed,
     SaidState::Failed,
     SaidState::Unclear,
+    SaidState::Answered,
     SaidState::Outdated { was: StudyMet::Yes },
     SaidState::Outdated { was: StudyMet::No },
     SaidState::Outdated { was: StudyMet::TooClose },

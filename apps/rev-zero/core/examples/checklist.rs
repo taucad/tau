@@ -35,28 +35,28 @@ fn part(at: usize) -> String {
     format!("/Machine/Part{at}")
 }
 
-/// What a machine needs, and what each test reads.
+/// What a machine needs, and what each test reads. The first number says how it is worked out.
 fn needed(m: &Machine) -> Vec<NeededTest> {
     let mut tests = Vec::new();
-    let mut add = |id: String, part: Option<String>, now: Vec<u8>, cost| tests.push(NeededTest { title: id.clone(), id, part, asks: TestAsks::Rule, now: Some(now), cost });
+    let mut add = |id: String, part: Option<String>, now: Vec<u8>, cost| tests.push(NeededTest { title: id.clone(), id, part, asks: TestAsks::Claim { file: String::new() }, limits: vec![], asked: None, now: Some(now), cost });
     for at in 0..PARTS {
-        add(format!("closed {at}"), Some(part(at)), vec![m.shape[at]], TestCost::Quick);
-        add(format!("holds {at}"), Some(part(at)), vec![m.shape[at], m.stuff[at]], TestCost::Heavy);
+        add(format!("closed {at}"), Some(part(at)), vec![1, m.shape[at]], TestCost::Quick);
+        add(format!("holds {at}"), Some(part(at)), vec![2, m.shape[at], m.stuff[at]], TestCost::Heavy);
         for other in at + 1..PARTS {
             // How one lies to the other, and only of those that are near.
             let apart = m.place[other] - m.place[at];
             if apart.abs() <= 1 {
-                add(format!("fit {at} {other}"), Some(part(at)), vec![m.shape[at], m.shape[other], apart as u8], TestCost::Quick);
+                add(format!("fit {at} {other}"), Some(part(at)), vec![3, m.shape[at], m.shape[other], apart as u8], TestCost::Quick);
             }
         }
     }
-    add("weight".into(), None, m.shape.iter().chain(&m.stuff).copied().collect(), TestCost::Quick);
+    add("weight".into(), None, [4].iter().chain(&m.shape).chain(&m.stuff).copied().collect(), TestCost::Quick);
     tests
 }
 
-/// A made-up solver. It sees the test and what that reads, and nothing else.
+/// A made-up solver. It sees what the test reads, and nothing else.
 fn run(test: &NeededTest) -> StudyMet {
-    let sum = test.id.bytes().chain(test.now.iter().flatten().copied()).fold(7_u32, |sum, byte| sum.wrapping_mul(31).wrapping_add(u32::from(byte)));
+    let sum = test.now.iter().flatten().copied().fold(7_u32, |sum, byte| sum.wrapping_mul(31).wrapping_add(u32::from(byte)));
     match sum % 11 {
         0 => StudyMet::No,
         1 => StudyMet::TooClose,
@@ -67,7 +67,7 @@ fn run(test: &NeededTest) -> StudyMet {
 fn found(test: &NeededTest) -> TestResult {
     let limit = TestLimit { side: LimitSide::Below, value: 40.0 };
     let number = TestNumber { name: "stress".into(), value: 12.5, unit: "MPa".into(), least: Some(12.0), most: None, limit: Some(limit) };
-    TestResult { met: run(test), words: test.title.clone(), numbers: vec![number], when: 1, took_milliseconds: 5 }
+    TestResult { met: run(test), words: format!("{:?}", test.now), numbers: vec![number], when: 1, took_milliseconds: 5, found: vec![], assumed: vec![] }
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -77,7 +77,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut chance = Chance(0x9e37_79b9_7f4a_7c15);
     let mut machine = Machine { shape: [0; PARTS], stuff: [0; PARTS], place: std::array::from_fn(|at| 2 * at as i8) };
     let mut record = TestRecord::new(place())?;
-    let mut done: HashSet<(String, Vec<u8>)> = HashSet::new();
+    let mut done: HashSet<Vec<u8>> = HashSet::new();
     let mut earlier: Vec<Machine> = Vec::new();
     let (mut runs, mut asked) = (0, 0);
 
@@ -110,7 +110,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if one.is_due_when_asked {
                 assert!(before.get(&one.test.id) != Some(&one.test.now), "{} runs without a reason", one.test.id);
                 assert!(!is_undo, "{} runs after an undo", one.test.id);
-                assert!(done.insert((one.test.id.clone(), now.clone())), "{} runs twice", one.test.id);
+                // Another part of this shape was tested a moment ago, and it is the same question.
+                let anew = record.checklist(vec![], vec![one.test.clone()]);
+                if !anew.parts[0].tests[0].is_due_when_asked {
+                    continue;
+                }
+                assert!(done.insert(now.clone()), "{} runs twice", one.test.id);
                 record.keep(&one.test.id, now, found(&one.test))?;
                 runs += 1;
             }
@@ -132,7 +137,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     // Two copies of a part share a test, which is counted once and makes neither bare.
-    let wheel = |part: &str| NeededTest { id: "wheel".into(), title: "Holds".into(), part: Some(part.into()), asks: TestAsks::Rule, now: Some(vec![1]), cost: TestCost::Quick };
+    let wheel = |part: &str| NeededTest { id: "wheel".into(), title: "Holds".into(), part: Some(part.into()), asks: TestAsks::Claim { file: String::new() }, limits: vec![], asked: None, now: Some(vec![1]), cost: TestCost::Quick };
     let twice = record.checklist(vec!["/A".into(), "/B".into()], vec![wheel("/A"), wheel("/B")]);
     assert!(twice.count.not_run == 1 && twice.count.bare == 0 && twice.parts.iter().all(|part| part.tests.len() == 1));
 

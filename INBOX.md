@@ -1,6 +1,6 @@
 # Flake inbox
 
-Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-31T18:42:58.977Z. Do not edit: the next run rewrites it.
+Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-31T18:46:34.333Z. Do not edit: the next run rewrites it.
 
 ## Quarantined (17 of 20)
 
@@ -32,6 +32,7 @@ Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `qua
 | `revisions › src/object-store/object-store.integrity.test.ts > a pack whose index is whole but whose bytes are not (W2 PR review) > heals a pack refused for a bad index when the same pack arrives agai…` | in the never-quarantine set (data integrity): it keeps gating (testing policy § 16.4) | none yet |
 | `desktop-services-host › src/services-host.terminal.conformance.test.ts > desktop terminal conformance > T04: Ctrl-Z stops the foreground job and fg resumes it (job control)` | in the never-quarantine set (formal model): it keeps gating (testing policy § 16.4) | none yet |
 | `revisions › src/revision-effects.memos.test.ts > a head the store could not answer for (X2 O2, fix round 1) > should ask again for a head whose listing failed` | the workspace holds 20 entries, the most it may: the quarantine debt is full | none yet |
+| `ui-e2e › src/chat-drafts.spec.ts > keeps unread across a reload and clears it when the chat is focused` | the workspace holds 20 entries, the most it may: the quarantine debt is full | none yet |
 | `viewer › src/graphics/svg/svg-viewer.test.tsx > SvgViewer electrical document (I4) > renders the picture and leaves the document absent for a 20 MiB block, with one warning` | the workspace holds 20 entries, the most it may: the quarantine debt is full | none yet |
 
 ## Broken, not flaky

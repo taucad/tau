@@ -5,9 +5,9 @@
     "limit": "63 kB"
   },
   {
-    "name": "font + sourcemap payload — measured 1.43 MB on 2026-08-23; 1.75 MB (operator approved 2026-11-20): @taulabs/replicad 1.2.1-beta.0 (upstream v1.2.1 merge) grows replicad.js.map to 1.60 MB, payload measured 1.73 MB; 1.8 MB (2026-12-18, inside the npm-policy § 7 asset band): @taulabs/replicad 1.2.1-taulabs.2 (fork release 2: `extractFaceTableV1Bytes` and the parameter seam) grows replicad.js.map to 1.65 MB, payload measured 1,771,736 B; 1.86 MB (2026-12-19, inside the npm-policy § 7 asset band): @taulabs/replicad 1.2.1-taulabs.3 (fork seam release: sketch and drawing constructors, finder clause logs, parametric steps, routed setters) grows replicad.js.map from 1,645,688 B to 1,706,912 B, payload measured 1.83 MB in CI",
+    "name": "font + sourcemap payload — measured 1.43 MB on 2026-08-23; 1.75 MB (operator approved 2026-11-20): @taulabs/replicad 1.2.1-beta.0 (upstream v1.2.1 merge) grows replicad.js.map to 1.60 MB, payload measured 1.73 MB; 1.8 MB (2026-12-18, inside the npm-policy § 7 asset band): @taulabs/replicad 1.2.1-taulabs.2 (fork release 2: `extractFaceTableV1Bytes` and the parameter seam) grows replicad.js.map to 1.65 MB, payload measured 1,771,736 B; 1.86 MB (2026-12-19, inside the npm-policy § 7 asset band): @taulabs/replicad 1.2.1-taulabs.3 (fork seam release: sketch and drawing constructors, finder clause logs, parametric steps, routed setters) grows replicad.js.map from 1,645,688 B to 1,706,912 B, payload measured 1.83 MB in CI; 1.9 MB (2026-12-31, inside the npm-policy § 7 asset band): @taulabs/replicad 1.2.1-taulabs.5 (operations leave their inputs unchanged, and the checked cleanup after a boolean) grows replicad.js.map to 1,757,854 B, payload measured 1,883,902 B",
     "path": ["dist/**/*.ttf", "dist/**/*.map"],
     "brotli": false,
-    "limit": "1.86 MB"
+    "limit": "1.9 MB"
   }
 ]

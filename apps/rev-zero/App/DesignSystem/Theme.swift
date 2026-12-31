@@ -43,6 +43,8 @@ enum Theme {
 
     /// Every measure of a conversation and of the card to write in. The core has them, with proofs of what holds between them.
     nonisolated static let talk = spacing()
+    /// Those of a page of rows.
+    nonisolated static let rows = rowSpacing()
     /// Screen margin.
     static let pad: CGFloat = 16
     /// Between neighbouring things.

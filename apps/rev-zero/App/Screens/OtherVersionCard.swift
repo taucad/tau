@@ -52,7 +52,7 @@ struct OtherVersionCard: View {
                     if let picture {
                         Image(uiImage: picture).resizable().scaledToFit()
                     } else if pictures == nil {
-                        ProgressView()
+                        Wheel()
                     } else {
                         Image(systemName: "cube").placeholder(in: 96)
                     }

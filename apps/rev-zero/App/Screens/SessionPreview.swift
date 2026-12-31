@@ -62,14 +62,14 @@ private struct SessionPreview: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(alignment: .top, spacing: 8) {
+            MarkedRow {
                 SessionSymbol(team: team, session: session)
+            } words: {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(session.title).styled(.name)
                     Text(team.line(about: session)).styled(.detail)
                 }
                 .lineLimit(2)
-                Spacer(minLength: 0)
             }
             .surface(.rows)
             .padding(.horizontal, Theme.pad).padding(.vertical, Theme.gap)

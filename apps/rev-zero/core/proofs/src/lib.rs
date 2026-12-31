@@ -178,6 +178,7 @@ mod notice;
 mod offer;
 mod opens;
 mod pack;
+mod page_rows;
 mod pages;
 #[cfg(feature = "warehouse")]
 mod part_bom;

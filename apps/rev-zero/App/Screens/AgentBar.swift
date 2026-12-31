@@ -405,7 +405,7 @@ struct AgentBar: View {
             HStack(spacing: 0) {
                 if form.hasMenu { addMenu.padding(.leading, Theme.rowInset) }
                 if isWorkShown {
-                    ProgressView().padding(.leading, 14)
+                    Wheel().padding(.leading, 14)
                         .accessibilityLabel(app.agent.activity?.words ?? "Working")
                 }
                 TextField(hint, text: Binding { draft } set: { draft = $0 }, prompt: isOpen ? Text(hint).foregroundStyle(Tone.quiet.color(contrast)) : Text(verbatim: " "), axis: .vertical)
@@ -838,7 +838,7 @@ struct AgentBar: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             if dictation == .finishing {
                 // The last words are still being written down, and then it goes by itself.
-                ProgressView()
+                Wheel()
                     .frame(width: Theme.target, height: Theme.target)
                     .accessibilityLabel("Finishing your words")
             } else {

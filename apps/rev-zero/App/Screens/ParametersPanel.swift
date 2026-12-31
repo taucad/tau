@@ -7,6 +7,14 @@ struct ParametersPanel: View {
     @Environment(\.isPanelBeside) private var isPanelBeside
 
     var body: some View {
+        // What was worked out and the rules are rows too, also of a model without parameters.
+        let count = document.parameters.count + document.facts.worked.count + document.facts.rules.count
+        Filled(pageFill(rows: UInt32(clamping: count), isLooking: false), or: Vacancy("No parameters yet", symbol: "slider.horizontal.3", words: "Ask for a size you want to change.")) { rows }
+            // Beside the model it lies on the same paper as the head above it. A list has a grey of the system's.
+            .scrollContentBackground(isPanelBeside ? .hidden : .automatic)
+    }
+
+    private var rows: some View {
         List { // NATIVE
             ForEach(groups, id: \.name) { group in
                 #if os(macOS)
@@ -38,15 +46,8 @@ struct ParametersPanel: View {
             }
         }
         #if os(macOS)
-        .listStyle(.plain)
+        .plainRows(underBar: false)
         #endif
-        // Beside the model it lies on the same paper as the head above it. A list has a grey of the system's.
-        .scrollContentBackground(isPanelBeside ? .hidden : .automatic)
-        .overlay {
-            if document.parameters.isEmpty {
-                ContentUnavailableView("No parameters yet", systemImage: "slider.horizontal.3", description: Text("Ask for a size you want to change."))
-            }
-        }
     }
 
     /// In the order the model lists them, which a dictionary would lose.

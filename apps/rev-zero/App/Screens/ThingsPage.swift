@@ -41,7 +41,7 @@ struct ThingsPage: View {
                     .multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
                     ZStack {
-                        if coming == thing.id { ProgressView() } else { Image(systemName: "plus.circle.fill").mark(beside: .heading) }
+                        if coming == thing.id { Wheel() } else { Image(systemName: "plus.circle.fill").mark(beside: .heading) }
                     }
                     .frame(width: 28)
                 }

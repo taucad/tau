@@ -121,7 +121,7 @@ private struct ArrivingTile: View {
     let radius: CGFloat
 
     var body: some View {
-        ProgressView()
+        Wheel()
             .frame(width: side, height: side)
             .background(Theme.fill, in: .rect(cornerRadius: radius))
             .accessibilityLabel("A picture is loading")

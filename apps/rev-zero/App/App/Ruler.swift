@@ -41,6 +41,22 @@ extension View {
     }
 }
 
+/// What is measured of a ``MarkedRow``: the row, the first line of its words, its mark and what is at its end.
+enum RowPart { case row, line, mark, end }
+
+extension View {
+    /// Lets CI measure where the mark and the end of a row were drawn. It does nothing in the app that people get.
+    func ruled(_ part: RowPart, in row: UUID) -> some View {
+        #if DEBUG
+        // Measured from the row itself, because all of it moves together when a list is scrolled.
+        return onGeometryChange(for: CGRect.self) { $0.frame(in: .named(row)) } action: { Ruler.rows[row, default: [:]][part] = $0 }
+            .onDisappear { if part == .row { Ruler.rows[row] = nil } else { Ruler.rows[row]?[part] = nil } }
+        #else
+        return self
+        #endif
+    }
+}
+
 #if DEBUG
 /// Holds what was drawn against the core's rules (D230): the proofs are about the numbers, and this is about the screen.
 enum Ruler {
@@ -48,6 +64,21 @@ enum Ruler {
     /// What went out of sight and has not come back. Its last place says nothing.
     private static var gone: [UUID: Set<TalkPart.ID>] = [:]
     static var covered: Set<UUID> = []
+    /// Of every row that is there, each in its own measure.
+    static var rows: [UUID: [RowPart: CGRect]] = [:]
+
+    /// A mark stands level with the first line of its row, and what is at the end in the middle of it (`off_by`, D790).
+    private static var unlevel: [String] {
+        func reach(_ frame: CGRect) -> Reach { Reach(top: Int32(frame.minY * 100), bottom: Int32(frame.maxY * 100)) }
+        return rows.values.flatMap { parts -> [String] in
+            guard let row = parts[.row], let line = parts[.line] else { return [] }
+            return [(RowPart.mark, RowSpot.mark), (.end, .end)].compactMap { part, spot in
+                guard let frame = parts[part], frame.height > 0 else { return nil }
+                let off = offBy(spot: spot, piece: reach(frame), row: reach(row), line: reach(line))
+                return abs(off) > 100 ? "the \(part) of a row stands \(Double(off) / 100) from where it belongs" : nil
+            }
+        }
+    }
     /// What each conversation holds, in its order.
     static var parts: [UUID: [TalkPart]] = [:]
     /// Of what can be seen of each conversation.
@@ -124,12 +155,13 @@ enum Ruler {
                 }
             }
         }
+        faults += unlevel
         for (id, rest) in rests where !covered.contains(id) && rest.isFollowed && rest.below > 2 {
             faults.append("a conversation stands \(rest.below) above its end, where nobody took it")
         }
         if !faults.isEmpty { for (id, way) in ways { print("scroll steps: \(covered.contains(id) ? "covered" : "seen"): \(way.joined(separator: " "))") } } // lint: allow read by CI
         for fault in faults { print("layout off: \(fault)") } // lint: allow read by CI
-        print("layout: \(count) parts, \(faults.count) off") // lint: allow read by CI
+        print("layout: \(count) parts and \(rows.count) rows, \(faults.count) off") // lint: allow read by CI
     }
 }
 #endif

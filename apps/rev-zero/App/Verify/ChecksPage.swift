@@ -8,32 +8,8 @@ struct ChecksPage: View {
 
     var body: some View {
         NavigationStack(path: $desk.path) {
-            List { // NATIVE
-                if !isEmpty { summary }
-                ForEach(groups) { group in
-                    Section {
-                        let tests = isShort ? group.tests.filter { needsALook(state: $0.state) } : group.tests
-                        // A fit is in the lists of both its parts.
-                        ForEach(tests, id: \.test.id) { TestRow(desk: desk, test: $0) }
-                        if group.tests.isEmpty { Text("No checks yet").styled(.words, .back).frame(minHeight: Theme.target) }
-                    } header: {
-                        header(group)
-                    }
-                }
-                // They have nothing to pass, so the short list has no room for them.
-                if !isShort, !desk.questions.isEmpty {
-                    Section("Answers") { ForEach(desk.questions, id: \.test.id) { TestRow(desk: desk, test: $0) } }
-                }
-                if desk.opened?.names != nil {
-                    Button("Show all checks", systemImage: "list.bullet") { withAnimation(Theme.quick) { desk.showAll() } }.frame(minHeight: Theme.target)
-                }
-            }
+            Filled(fill, or: Vacancy("No checks yet", symbol: CheckRow.symbol, words: "Say what the model has to withstand, such as “it has to hold 20 kg”.")) { rows }
             .page("Checks")
-            .overlay {
-                if isEmpty {
-                    ContentUnavailableView("No checks yet", systemImage: CheckRow.symbol, description: Text("Say what the model has to withstand, such as “it has to hold 20 kg”.")) // NATIVE
-                }
-            }
             .toolbar {
                 if canShorten {
                     ToolbarItem(placement: .primaryAction) {
@@ -55,7 +31,34 @@ struct ChecksPage: View {
         #endif
     }
 
-    private var isEmpty: Bool { desk.answer.map { $0.list.parts.isEmpty && $0.list.questions.isEmpty } == true }
+    private var rows: some View {
+        List { // NATIVE
+            summary
+            ForEach(groups) { group in
+                Section {
+                    let tests = isShort ? group.tests.filter { needsALook(state: $0.state) } : group.tests
+                    // A fit is in the lists of both its parts.
+                    ForEach(tests, id: \.test.id) { TestRow(desk: desk, test: $0) }
+                    if group.tests.isEmpty { Text("No checks yet").styled(.words, .back).frame(minHeight: Theme.target) }
+                } header: {
+                    header(group)
+                }
+            }
+            // They have nothing to pass, so the short list has no room for them.
+            if !isShort, !desk.questions.isEmpty {
+                Section("Answers") { ForEach(desk.questions, id: \.test.id) { TestRow(desk: desk, test: $0) } }
+            }
+            if desk.opened?.names != nil {
+                Button("Show all checks", systemImage: "list.bullet") { withAnimation(Theme.quick) { desk.showAll() } }.frame(minHeight: Theme.target)
+            }
+        }
+    }
+
+    /// Every part has a row, also one without a check.
+    private var fill: PageFill {
+        let list = desk.answer?.list
+        return pageFill(rows: UInt32(clamping: (list?.parts.count ?? 0) + (list?.questions.count ?? 0)), isLooking: list == nil && desk.document?.hasModel == true)
+    }
 
     /// One part, or all of them.
     private var chosen: [ChecksDesk.Group] {
@@ -78,7 +81,7 @@ struct ChecksPage: View {
 
     @ViewBuilder private var summary: some View {
         Section {
-            HStack(spacing: Theme.gap) {
+            HStack(alignment: .firstTextBaseline, spacing: Theme.gap) {
                 CheckMarkSign(sign: partSign(count: count, isCurrent: desk.isCurrent), role: .title)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(checksSaid(count: count, isCurrent: desk.isCurrent).words).styled(.title)
@@ -112,19 +115,19 @@ struct ChecksPage: View {
 private struct TestRow: View {
     let desk: ChecksDesk
     let test: ListedTest
-    @ScaledMetric private var signWidth = 26.0
 
     var body: some View {
         NavigationLink(value: ChecksDesk.Step.test(test.test.id)) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                CheckMarkSign(sign: desk.sign(of: test, isCurrent: desk.isCurrent)).frame(width: signWidth)
+            MarkedRow {
+                CheckMarkSign(sign: desk.sign(of: test, isCurrent: desk.isCurrent))
+            } words: {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(test.test.title).styled(.name)
                     if let sentence { Text(sentence).styled(.detail) }
                     if let sure = test.result?.sure { Text(sure).styled(.detail) }
                 }
-                Spacer(minLength: 0)
-                if desk.isRunning(test) || desk.busy == test.test.id { ProgressView().accessibilityLabel(desk.isRunning(test) ? "Running" : "One moment") }
+            } end: {
+                if desk.isRunning(test) || desk.busy == test.test.id { Wheel().accessibilityLabel(desk.isRunning(test) ? "Running" : "One moment") }
             }
             .frame(minHeight: Theme.target)
         }
@@ -170,41 +173,45 @@ private struct TestPage: View {
 
     var body: some View {
         // It is looked up, so that the page follows a run.
-        if let test = desk.test(id) {
-            let sign = desk.sign(of: test, isCurrent: desk.isCurrent)
-            Form { // NATIVE
-                Section {
-                    HStack(spacing: Theme.gap) {
-                        CheckMarkSign(sign: sign, role: .heading).accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(sign?.words ?? "Answer").styled(.heading)
-                            if let result = test.result { Text(result.words).styled(.words, sign == .outdated ? .back : .usual) }
-                        }
-                        Spacer(minLength: 0)
-                        if desk.isRunning(test) || desk.busy == id { ProgressView().accessibilityLabel(desk.isRunning(test) ? "Running" : "One moment") }
+        let test = desk.test(id)
+        Filled(pageFill(rows: test == nil ? 0 : 1, isLooking: false), or: Vacancy("This check is gone", symbol: CheckRow.symbol, words: "The model no longer has what it was about.")) {
+            if let test { numbers(of: test) }
+        }
+        .page(test?.test.title ?? "Check", isFirst: false)
+    }
+
+    private func numbers(of test: ListedTest) -> some View {
+        let sign = desk.sign(of: test, isCurrent: desk.isCurrent)
+        return Form { // NATIVE
+            Section {
+                MarkedRow(role: .heading) {
+                    CheckMarkSign(sign: sign, role: .heading).accessibilityHidden(true)
+                } words: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(sign?.words ?? "Answer").styled(.heading)
+                        if let result = test.result { Text(result.words).styled(.words, sign == .outdated ? .back : .usual) }
                     }
-                    .accessibilityElement(children: .combine)
-                } footer: {
-                    if let note = note(sign) { Text(note) }
+                } end: {
+                    if desk.isRunning(test) || desk.busy == id { Wheel().accessibilityLabel(desk.isRunning(test) ? "Running" : "One moment") }
                 }
-                if let result = test.result {
-                    if !result.numbers.isEmpty {
-                        Section(sign == .outdated ? "Numbers from before the change" : "Numbers") {
-                            ForEach(result.numbers.indices, id: \.self) { TestNumberRow(number: result.numbers[$0]) }
-                        }
-                    }
-                    Section {
-                        LabeledContent("Ran", value: result.ran.formatted(date: .abbreviated, time: .shortened))
-                        LabeledContent("Took", value: Duration.milliseconds(result.tookMilliseconds).formatted(.units(allowed: [.minutes, .seconds, .milliseconds], width: .wide, maximumUnitCount: 1)))
-                    } footer: {
-                        Text("An estimate worked out on this device. It does not replace a test of the real thing.")
-                    }
-                }
-                Section { TestActions(desk: desk, test: test) }
+                .accessibilityElement(children: .combine)
+            } footer: {
+                if let note = note(sign) { Text(note) }
             }
-            .page(test.test.title, isFirst: false)
-        } else {
-            ContentUnavailableView("This check is gone", systemImage: CheckRow.symbol, description: Text("The model no longer has what it was about.")) // NATIVE
+            if let result = test.result {
+                if !result.numbers.isEmpty {
+                    Section(sign == .outdated ? "Numbers from before the change" : "Numbers") {
+                        ForEach(result.numbers.indices, id: \.self) { TestNumberRow(number: result.numbers[$0]) }
+                    }
+                }
+                Section {
+                    LabeledContent("Ran", value: result.ran.formatted(date: .abbreviated, time: .shortened))
+                    LabeledContent("Took", value: Duration.milliseconds(result.tookMilliseconds).formatted(.units(allowed: [.minutes, .seconds, .milliseconds], width: .wide, maximumUnitCount: 1)))
+                } footer: {
+                    Text("An estimate worked out on this device. It does not replace a test of the real thing.")
+                }
+            }
+            Section { TestActions(desk: desk, test: test) }
         }
     }
 

@@ -51,7 +51,7 @@ enum MatterSign {
         case .problem: Image(systemName: "exclamationmark.triangle.fill").warningSign(beside: role).accessibilityLabel("Problem")
         case .paused: Image(systemName: "pause.fill").mark(beside: role).accessibilityHidden(true)
         case .waiting: Image(systemName: "clock").mark(beside: role).accessibilityHidden(true)
-        case .coming: ProgressView().controlSize(.small).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 2 }.accessibilityHidden(true) // NATIVE
+        case .coming: Wheel(size: .small, role: role).accessibilityHidden(true)
         case .done: Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.taskMark).styled(role).accessibilityHidden(true)
         }
     }

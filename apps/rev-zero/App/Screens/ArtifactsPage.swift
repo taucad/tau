@@ -17,17 +17,14 @@ struct ArtifactsPage: View {
 
     var body: some View {
         let lines = app.shelf.lines(kind)
-        rows(lines)
-        .listStyle(.plain)
+        // What went wrong is said in a row, so the page has one then.
+        Filled(pageFill(rows: UInt32(clamping: lines.count + (app.shelf.trouble == nil ? 0 : 1)), isLooking: app.shelf.isLooking), or: vacancy, pulls: true) {
+            rows(lines).plainRows(underBar: true)
+        }
         .scrollContentBackground(.hidden)
         .environment(\.defaultMinListRowHeight, Theme.target)
         .scrollDismissesKeyboard(.interactively)
         .surface(.rows)
-        .overlay {
-            if lines.isEmpty {
-                if app.shelf.isLooking { ProgressView() } else if app.shelf.trouble == nil { nothing }
-            }
-        }
         .background(Theme.canvas)
         .safeAreaBar(edge: .bottom) { PageBar().overPaper() } // NATIVE: blurs the rows that scroll beneath
         .navigationTitle("Artifacts")
@@ -46,8 +43,11 @@ struct ArtifactsPage: View {
         List { // NATIVE
             Group {
                 if isByProject {
-                    ForEach(places(in: lines), id: \.id) { place in
-                        Text(place.name).styled(.heading).accessibilityAddTraits(.isHeader).padding(.horizontal, 8).padding(.top, Theme.gap)
+                    let places = places(in: lines)
+                    ForEach(places, id: \.id) { place in
+                        Text(place.name).styled(.heading).accessibilityAddTraits(.isHeader).padding(.horizontal, 8)
+                            .padding(.top, place.id == places.first?.id ? Theme.rows.headingFirst : Theme.rows.headingAbove)
+                            .padding(.bottom, Theme.rows.headingBelow)
                         ForEach(lines.filter { $0.place.id == place.id }) { row($0, namesPlace: false) }
                     }
                 } else {
@@ -83,18 +83,10 @@ struct ArtifactsPage: View {
         .accessibilityValue(kind == .all ? "All artifacts" : "With a link")
     }
 
-    @ViewBuilder private var nothing: some View {
-        if kind == .linked {
-            ContentUnavailableView { // NATIVE
-                Label("Nothing is shared", systemImage: "link")
-            } description: {
-                Text("Nobody but the people in your projects can see your artifacts.")
-            } actions: {
-                Button("Show all artifacts") { kind = .all }
-            }
-        } else {
-            ContentUnavailableView("No artifacts yet", systemImage: "doc.richtext", description: Text("Open a project and ask the assistant to write a report: what a shop needs to know, or what it found out about the model.")) // NATIVE
-        }
+    private var vacancy: Vacancy {
+        kind == .linked
+            ? Vacancy("Nothing is shared", symbol: "link", words: "Nobody but the people in your projects can see your artifacts.", action: ("Show all artifacts", { kind = .all }))
+            : Vacancy("No artifacts yet", symbol: "doc.richtext", words: "Open a project and ask the assistant to write a report: what a shop needs to know, or what it found out about the model.")
     }
 
     // MARK: - One of them
@@ -176,7 +168,7 @@ struct ShownArtifactPage: View {
                     HStack {
                         Text("Anyone with the link")
                         Spacer()
-                        if isAtWork { ProgressView().accessibilityLabel("Changing who can see it") }
+                        if isAtWork { Wheel().accessibilityLabel("Changing who can see it") }
                     }
                 }
                 .tint(Theme.switchOn)

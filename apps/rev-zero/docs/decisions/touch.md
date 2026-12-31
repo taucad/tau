@@ -68,30 +68,45 @@ Physics can end, start over or be kept while a finger is down, with the other ha
 - VoiceOver says what is taken, its value when the finger rests, and "as far as it goes". Whoever cannot drag asks for it: "pull the index flexor with 5 newtons" goes the way of a finger (DESIGN.md, "what a person can do by hand, they can ask for").
 - In the room the rule is the same, and a finger on nothing that moves slides the model as ever.
 
+## D627: How far a part can go is drawn through the point that was taken
+
+A hand learns where a joint ends only by reaching the end. So the way of the joint is drawn (`touch_travel`), thin, in the model's own picture:
+
+- **A joint that turns** has part of a circle about its axis, through the point that was taken, from one end to the other, with a short stop across it at each end. **A joint that slides** has a straight line along its axis. What turns all the way round has a whole circle and no stops.
+- **The ring rides on it**, like the knob of a slider. A dot stays where the part was when it was taken, and the stretch between the dot and the ring is in the part's colour: it is what the hand has changed, and what letting go will save. At an end the stop grows heavy, with the ring that fills in and the one hard tap of D623.
+- **When.** Faint as the finger lands, with the answer, so that it is plain how far the part can go before it moves. Whole while the part is in a hand. It fades with the other marks. A part that is selected shows it faintly too, so a tap is enough to look, and so does a part under a pointer. Nothing is drawn for a model at rest.
+- **With physics** it is the way of the joint that the part hangs on, with the ends the model gives it. Something else may stop the part sooner, and then the line to the finger says so. A loose part, a soft one and a tendon have no way of their own: for them the line and the force beside the finger are the measure.
+- A way that is shorter than 24 points on the screen is left out (`touch_way_shows`): a slide seen from its end, or a small part far off. The value beside the finger is there in any case.
+
+Left out: copies of the part at both ends, which cover the model and cost a second drawing of it, and numbers on the way, since the value is beside the finger. A switch that shows every way of a model at once is not built. It would stand beside "Grid".
+
 ## What is proved
 
 `core/proofs/src/touch.rs` and `hand.rs`, for every state and every event, by induction:
 
-| Claim                                                                                               | Proof                                                                                                      |
-| --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| A hold begins only with `Take` and `Took` in the same step, under a finger that is down             | `a_hold_never_begins_unfelt`                                                                               |
-| Takes and releases follow each other in turn                                                        | `every_hold_ends_with_one_release`                                                                         |
-| The part in a hand is the one the finger landed on, and it could move                               | `the_part_in_a_hand_is_the_one_touched`                                                                    |
-| A rest takes with physics on and off                                                                | `a_rest_takes_in_either_way`                                                                               |
-| Without physics no move of a finger takes anything                                                  | `a_sweep_never_changes_a_model`                                                                            |
-| With physics a pull begins as the finger moves, and never turns the view first                      | `a_pull_begins_as_the_finger_moves`                                                                        |
-| What cannot move is never taken                                                                     | `what_cannot_move_is_never_taken`                                                                          |
-| A clock of an earlier landing changes nothing                                                       | `a_late_clock_changes_nothing`                                                                             |
-| Fingers that moved the view take nothing, and a second finger changes nothing that is held          | `a_turn_never_becomes_a_hold`                                                                              |
-| Once no finger is on the model, nothing is held or marked, and what was held was released once      | `letting_go_always_lets_go`                                                                                |
-| What took a part or turned the view is no tap                                                       | `a_hold_is_never_a_tap`                                                                                    |
-| An end is felt once, a new value only when there is one, and nothing while nothing changes          | `an_end_is_felt_once`, `only_a_new_value_is_felt_as_set`, `nothing_is_felt_while_nothing_changes`          |
-| What is in a hand is marked, what can be taken answers from the landing, and nothing else is marked | `what_is_held_is_marked`                                                                                   |
-| The solver pulls exactly while a finger holds, and a hold ends in the step in which its run ends    | `hand_invariant_is_inductive`, `the_solver_pulls_while_a_finger_holds`, `a_hold_ends_with_what_it_held_in` |
-| A landing cannot be wrong about whether physics is on, and nothing in a hand is kept                | `a_landing_cannot_be_wrong_about_physics`, `nothing_in_a_hand_is_kept`                                     |
-| A finger beside something thin is on it, within its width and no further                            | `a_finger_is_as_wide_as_a_finger`                                                                          |
-| A pull that trembles at its most is one end and not many                                            | `a_pull_at_its_most_does_not_tremble`                                                                      |
-| What is no number is no force, and a pull with no number in it is never at an end                   | `what_is_no_number_pulls_nothing`                                                                          |
+| Claim                                                                                                            | Proof                                                                                                      |
+| ---------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| A hold begins only with `Take` and `Took` in the same step, under a finger that is down                          | `a_hold_never_begins_unfelt`                                                                               |
+| Takes and releases follow each other in turn                                                                     | `every_hold_ends_with_one_release`                                                                         |
+| The part in a hand is the one the finger landed on, and it could move                                            | `the_part_in_a_hand_is_the_one_touched`                                                                    |
+| A rest takes with physics on and off                                                                             | `a_rest_takes_in_either_way`                                                                               |
+| Without physics no move of a finger takes anything                                                               | `a_sweep_never_changes_a_model`                                                                            |
+| With physics a pull begins as the finger moves, and never turns the view first                                   | `a_pull_begins_as_the_finger_moves`                                                                        |
+| What cannot move is never taken                                                                                  | `what_cannot_move_is_never_taken`                                                                          |
+| A clock of an earlier landing changes nothing                                                                    | `a_late_clock_changes_nothing`                                                                             |
+| Fingers that moved the view take nothing, and a second finger changes nothing that is held                       | `a_turn_never_becomes_a_hold`                                                                              |
+| Once no finger is on the model, nothing is held or marked, and what was held was released once                   | `letting_go_always_lets_go`                                                                                |
+| What took a part or turned the view is no tap                                                                    | `a_hold_is_never_a_tap`                                                                                    |
+| An end is felt once, a new value only when there is one, and nothing while nothing changes                       | `an_end_is_felt_once`, `only_a_new_value_is_felt_as_set`, `nothing_is_felt_while_nothing_changes`          |
+| What is in a hand is marked, what can be taken answers from the landing, and nothing else is marked              | `what_is_held_is_marked`                                                                                   |
+| The solver pulls exactly while a finger holds, and a hold ends in the step in which its run ends                 | `hand_invariant_is_inductive`, `the_solver_pulls_while_a_finger_holds`, `a_hold_ends_with_what_it_held_in` |
+| A landing cannot be wrong about whether physics is on, and nothing in a hand is kept                             | `a_landing_cannot_be_wrong_about_physics`, `nothing_in_a_hand_is_kept`                                     |
+| A finger beside something thin is on it, within its width and no further                                         | `a_finger_is_as_wide_as_a_finger`                                                                          |
+| A pull that trembles at its most is one end and not many                                                         | `a_pull_at_its_most_does_not_tremble`                                                                      |
+| What is no number is no force, and a pull with no number in it is never at an end                                | `what_is_no_number_pulls_nothing`                                                                          |
+| How far a part can go is drawn only for what a finger is on or what is selected, at full strength only in a hand | `how_far_is_shown_only_for_what_is_marked`                                                                 |
+| The point that was taken is always on what is drawn, which is as long as the joint's way                         | `the_part_is_on_its_way`                                                                                   |
+| A stop is shown reached exactly when the part can go no further, and what goes round has none                    | `a_stop_on_the_way_is_the_end_that_is_felt`                                                                |
 
 The first run found two faults in the rule: a hold that ended with the last finger kept its part in mind at rest, and a pointer above the model was taken for a finger that had left. Breaking the rule on purpose, a sweep that takes without physics and physics that never takes a hold away, fails the proofs that name them.
 
@@ -101,7 +116,7 @@ Not proved, because only a hand can say: whether 150 ms and 6 points feel right,
 
 The ring needs to know where the point that was taken is in each frame. On a rigid part that is the part's place times the point. On something soft and on a tendon it is the drawn corner nearest to where the finger landed, followed through the frame's shapes, because the solver holds a node of its coarse grid there and a tendon has no point of its own. A pull is at its most by `touch_at_most`, from the frame's force and the most of what is held, which `Run::hold` knows, each made a whole number of thousandths by `touch_force`.
 
-1. **The viewer on a phone and an iPad.** `ModelCanvas` sends landings, moves and leavings through `hand_step` in place of its own recognisers' choices, and `TrialDesk` its events. The renderer draws the answer, the colour, the ring and the line. `TrialForce` becomes the name and value, also for a joint. `Host.feel` keeps its generators and has `Set`. `touch_pick` with the finger's radius.
+1. **The viewer on a phone and an iPad.** `ModelCanvas` sends landings, moves and leavings through `hand_step` in place of its own recognisers' choices, and `TrialDesk` its events. The renderer draws the answer, the colour, the ring, the line and the way of the joint (`touch_travel`, from the handle's `min`, `max`, `ratio`, `pivot` and `axis`, or the trial's slider). `TrialForce` becomes the name and value, also for a joint. `Host.feel` keeps its generators and has `Set`. `touch_pick` with the finger's radius.
 2. **The room**, with the same rule and marks (`RoomLayer`, `RoomTrial`).
 3. **A pointer and a pencil**: `Over`, the hands, and the Mac's `pointer_drag` asking the rule whether it is on a joint.
 4. **VoiceOver and the assistant's tool.**

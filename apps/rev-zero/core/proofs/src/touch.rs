@@ -346,3 +346,65 @@ fn what_is_no_number_pulls_nothing() {
         assert!(touch_force(force) == touch_force(-force));
     }
 }
+
+fn any_mark() -> TouchMark {
+    match kani::any::<u8>() % 3 {
+        0 => TouchMark::None,
+        1 => TouchMark::Answer,
+        _ => TouchMark::Held,
+    }
+}
+
+/// How far a part can go is drawn only for what a finger is on or what is selected, and only for a joint that has a
+/// way to go. It is at full strength exactly while the part is in a hand.
+#[kani::proof]
+fn how_far_is_shown_only_for_what_is_marked() {
+    let (mark, is_selected, way): (_, bool, TouchWay) = (any_mark(), kani::any(), kani::any());
+    let travel = touch_travel(mark, is_selected, way);
+    let shown = travel.track != TouchTrack::None;
+    assert!(shown == ((mark != TouchMark::None || is_selected) && way.low < way.high));
+    assert!(travel.is_whole == (shown && mark == TouchMark::Held));
+    assert!(shown || (travel.back == 0 && travel.on == 0 && travel.was == 0 && !travel.is_at_low && !travel.is_at_high));
+    assert!(!shown || (travel.track == TouchTrack::Line) == !way.turns);
+    assert!(touch_way_shows(TOUCH_WAY_LEAST) && !touch_way_shows(TOUCH_WAY_LEAST - 1));
+}
+
+/// The point that was taken is always on what is drawn, and so is where it was. What is drawn is as long as the
+/// joint's way and no longer, wherever the part is said to be.
+#[kani::proof]
+fn the_part_is_on_its_way() {
+    let (mark, is_selected, way): (_, bool, TouchWay) = (any_mark(), kani::any(), kani::any());
+    let travel = touch_travel(mark, is_selected, way);
+    let (back, on) = (i64::from(travel.back), i64::from(travel.on));
+    assert!(-back <= travel.was && travel.was <= on);
+    if matches!(travel.track, TouchTrack::Arc | TouchTrack::Line) {
+        assert!(back + on == i64::from(way.high) - i64::from(way.low));
+        if way.low <= way.now && way.now <= way.high {
+            assert!(back == i64::from(way.now) - i64::from(way.low));
+        }
+        if way.low <= way.was && way.was <= way.high && way.low <= way.now && way.now <= way.high {
+            assert!(travel.was == i64::from(way.was) - i64::from(way.now));
+        }
+    }
+}
+
+/// A stop is shown reached exactly when the part can go no further that way, which is when the hand feels an end.
+/// What goes all the way round has no stops and is a whole turn.
+#[kani::proof]
+fn a_stop_on_the_way_is_the_end_that_is_felt() {
+    let (mark, is_selected, way): (_, bool, TouchWay) = (any_mark(), kani::any(), kani::any());
+    let travel = touch_travel(mark, is_selected, way);
+    match travel.track {
+        TouchTrack::None => {}
+        TouchTrack::Circle => {
+            assert!(way.turns && i64::from(way.high) - i64::from(way.low) >= i64::from(TOUCH_TURN));
+            assert!(!travel.is_at_low && !travel.is_at_high && travel.back + travel.on == TOUCH_TURN);
+        }
+        TouchTrack::Arc | TouchTrack::Line => {
+            assert!(!way.turns || i64::from(way.high) - i64::from(way.low) < i64::from(TOUCH_TURN));
+            assert!(travel.is_at_low == (way.now <= way.low) && travel.is_at_low == (travel.back == 0));
+            assert!(travel.is_at_high == (way.now >= way.high) && travel.is_at_high == (travel.on == 0));
+            assert!(!(travel.is_at_low && travel.is_at_high));
+        }
+    }
+}

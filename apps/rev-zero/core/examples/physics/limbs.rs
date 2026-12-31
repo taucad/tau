@@ -160,7 +160,7 @@ fn hand(example: &Example, report: &mut Report) -> Outcome {
     report.near("tendons that run by lever arm times angle", inside as f64, count as f64, 0.0);
 
     // A finger that is pulled aside takes its neighbour with it. What a tendon does by itself shows without that.
-    let mut world = rest.world;
+    let mut world = rest.world.clone();
     world.bodies.iter_mut().for_each(|body| body.shapes.clear());
     let settled = |pulled: Option<(&str, f64)>| -> Result<Vec<f64>, Box<dyn Error>> {
         let mut run = Run::of(world.clone())?;
@@ -216,7 +216,7 @@ const HELD: f64 = 10.0;
 fn elbow(example: &Example, report: &mut Report) -> Outcome {
     let mut pulled = vec![Vec::new(); MUSCLES.len()];
     let mut cords = vec![0.0; MUSCLES.len()];
-    let still = example.run()?.world;
+    let still = example.run()?.world.clone();
     for step in 0..=14 {
         let mut world = still.clone();
         for joint in &mut world.joints {

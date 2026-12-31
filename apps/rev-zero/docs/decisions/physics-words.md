@@ -115,3 +115,13 @@ A part whose file joins several shapes comes as several meshes. The sheet of par
 ## D657: What closes a loop is as firm as a stop
 
 MuJoCo gives a tie some play, and more of it the lighter the bodies are. With its own values a push of 50 N shifted a linkage of 10 g bars by a millimetre, and a welded one gave way by 16° at the crank. A tie now has the firmness that the stops of our joints have, and the same push shifts it by a few thousandths of a millimetre.
+
+## D658: Every measured run pays for its energy
+
+What a hand, a motor or a led body brings in is what the model then holds in speeds, heights and springs, what was lost on the way, and what bent something for good. The theorem is `power_balance`. The solver now keeps this account when it is asked to (`Simulation::open_account`), and each run of an example is held against it. What nobody can explain may be a hundredth of the most that went one way, and what lifts everything by a hundredth of a millimetre. Nothing may give out more than it was given.
+
+The app does not ask, so a trial costs what it did.
+
+- The work of a force is the force times the mean of the speeds before and after a step. The change of the speeds is then paid for exactly, whatever the solver did, so what is left over is what the solver's steps lose or gain on heights, springs and turning.
+- Damping, contacts, friction, stops and ties are one sum. MuJoCo works out how hard a stop holds as if nothing were damped, and its damping takes back what was too much. Each alone would seem to give out energy.
+- A sheet or a solid that bends has no account yet. MuJoCo does not say what is held in one. Wires do, and so do springs that yield.

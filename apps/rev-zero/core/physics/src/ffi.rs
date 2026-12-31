@@ -5,7 +5,7 @@ use std::ptr::NonNull;
 
 use crate::check::check;
 use crate::rules::{Event, Hold, claim, good, holds};
-use crate::{Course, Frame, Grip, Hand, Health, Mjcf, Place, Refusal, Soft, State, Strain, Tendon};
+use crate::{Account, Course, Frame, Grip, Hand, Health, Mjcf, Place, Refusal, Soft, State, Strain, Tendon};
 
 #[repr(C)]
 struct RawSolver {
@@ -68,6 +68,8 @@ unsafe extern "C" {
     fn solver_soft(solver: *const RawSolver, soft: i32, first: *mut i32, count: *mut i32);
     fn solver_step(solver: *mut RawSolver, steps: i32, hand: *const RawHand, led: *const i32, count: i32, places: *const Place) -> RawHealth;
     fn solver_can_lead(solver: *const RawSolver, body: i32) -> bool;
+    fn solver_open_account(solver: *mut RawSolver) -> bool;
+    fn solver_account(solver: *const RawSolver, to: *mut Account) -> bool;
     fn solver_time(solver: *const RawSolver) -> f64;
     fn solver_pull(solver: *mut RawSolver, pull: i32, amount: f64);
     fn solver_fall(solver: *mut RawSolver, gravity: *const f64);
@@ -208,6 +210,19 @@ impl Simulation {
         self.led.retain(|(other, _)| *other != index);
         self.led.push((index, course));
         Ok(())
+    }
+
+    /// Keeps an account of what comes in and what is lost from now on. Without it nobody pays for one.
+    pub fn open_account(&mut self) {
+        // SAFETY: the solver is ours alone. Where there is no memory for it, there is no account.
+        let _ = unsafe { solver_open_account(self.raw.as_ptr()) };
+    }
+
+    /// The account as it is now, if one is kept.
+    pub fn account(&self) -> Option<Account> {
+        let mut account = Account::default();
+        // SAFETY: it fills one account, and changes nothing of the solver.
+        unsafe { solver_account(self.raw.as_ptr(), &raw mut account) }.then_some(account)
     }
 
     /// Goes on by this much time, in steps of the world's own. What does not fill a step is kept for the next call.

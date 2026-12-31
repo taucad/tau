@@ -20,6 +20,10 @@ struct SolverStrain { double at[3]; double force[3]; double torque[3]; };
 // `points` counts the points of its path, which can change as it goes round things.
 struct SolverTendon { double length; double tension; size_t first; size_t points; };
 
+// What has come in, been kept and been lost since the account was opened, in joules. `kept` is what the model holds now: how fast
+// it is, how high, and what its springs hold. Bodies that go their own way are no part of it, and bring in what they push with.
+struct SolverAccount { double kept, hand, pulls, led, lost, yielded; };
+
 // What went wrong in a step: 0 nothing, 1 it moved out of reach, 2 too many contacts, 3 the engine gave up.
 struct SolverHealth { int32_t kind; int32_t body; double time; };
 
@@ -36,6 +40,9 @@ SolverHealth solver_step(Solver*, int32_t steps, const SolverHand* hand, const i
 // Whether a body floats freely, so that it can be led.
 bool solver_can_lead(const Solver*, int32_t body);
 double solver_time(const Solver*);
+// Begins to keep an account. It takes some time in every step.
+bool solver_open_account(Solver*);
+bool solver_account(const Solver*, SolverAccount*);
 void solver_pull(Solver*, int32_t pull, double amount);
 // Which way things fall from now on, and how fast: 3 numbers, in m/s².
 void solver_fall(Solver*, const double* gravity);

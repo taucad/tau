@@ -62,6 +62,13 @@ struct Solver {
   // When something last moved.
   double moved = 0;
   bool broken = false;
+  // Only while an account is kept.
+  bool counted = false;
+  SolverAccount account = {};
+  std::vector<mjtNum> before, mean, force, shape;
+  // The same model once more, to work out what the run itself leaves for its next step. Only for what yields.
+  mjData* aside = nullptr;
+  std::vector<char> led;
 };
 
 namespace {
@@ -132,6 +139,62 @@ void lead(const mjModel* m, mjData* d, int body, const double* before, const dou
     const double weighs = i < 3 ? m->body_mass[body] : m->body_inertia[3 * body + i - 3];
     d->qfrc_applied[at + i] = weighs * (speed[i] - d->qvel[at + i]) / m->opt.timestep;
   }
+}
+
+// What a step has brought in and lost: each force times the way it went, which is the mean of the speeds before and after. With
+// that mean, what the speeds gain is exactly the sum, whatever the solver did.
+void counts(Solver* s) {
+  const mjModel* m = s->model;
+  mjData* d = s->data;
+  const double dt = m->opt.timestep;
+  SolverAccount& to = s->account;
+  // What the speeds gained shows the force that there was in truth. The solver damps with the speed after the step.
+  for (int i = 0; i < m->nv; i++) s->mean[i] = (d->qvel[i] - s->before[i]) / dt;
+  mj_mulM(m, d, s->force.data(), s->mean.data());
+  for (int i = 0; i < m->nv; i++) {
+    const double way = dt * (d->qvel[i] + s->before[i]) / 2, held = d->qfrc_constraint[i] + d->qfrc_adhesion[i];
+    if (s->led[i]) { to.led -= way * held; to.lost -= way * held; continue; }
+    to.hand += way * d->qfrc_applied[i];
+    to.pulls += way * d->qfrc_actuator[i];
+    to.lost -= way * (d->qfrc_damper[i] + d->qfrc_adhesion[i] + s->force[i] - d->qfrc_smooth[i]);
+  }
+}
+
+// What springs held in a shape that they have since given up. It is worked out at the place after the step, where they gave.
+void gives(Solver* s) {
+  const mjModel* m = s->model;
+  mjData* a = s->aside;
+  mju_copy(a->qpos, s->data->qpos, m->nq);
+  mj_kinematics(m, a);
+  mj_comPos(m, a);
+  mj_flex(m, a);
+  mj_tendon(m, a);
+  mju_copy(a->plastic, s->shape.data(), m->nplastic);
+  mj_energyPos(m, a);
+  const double held = a->energy[0];
+  mju_copy(a->plastic, s->data->plastic, m->nplastic);
+  mj_energyPos(m, a);
+  s->account.yielded += held - a->energy[0];
+}
+
+// What a model holds: worked out on a copy, so that the run goes on as if nobody had asked.
+double holds(const Solver* s) {
+  const mjModel* m = s->model;
+  mjData* d = mj_copyData(nullptr, m, s->data);
+  if (!d) return NAN;
+  mj_fwdPosition(m, d);
+  mj_energyPos(m, d);
+  double sum = d->energy[0];
+  for (int i = 1; i < m->nbody; i++) {
+    if (!m->body_dofnum[i] || !s->led[m->body_dofadr[i]]) continue;
+    sum += m->body_mass[i] * mju_dot3(m->opt.gravity, d->xipos + 3 * i);
+  }
+  std::vector<mjtNum> speed(d->qvel, d->qvel + m->nv), push(m->nv);
+  for (int i = 0; i < m->nv; i++) if (s->led[i]) speed[i] = 0;
+  mj_mulM(m, d, push.data(), speed.data());
+  sum += mju_dot(speed.data(), push.data(), m->nv) / 2;
+  mj_deleteData(d);
+  return sum;
 }
 
 // The places as they are now. A step leaves those from its beginning.
@@ -224,6 +287,7 @@ Solver* solver_new(const char* text, size_t length, const SolverFile* files, siz
 void solver_free(Solver* solver) {
   if (!solver) return;
   guarded([&] { mj_deleteData(solver->data); });
+  guarded([&] { mj_deleteData(solver->aside); });
   guarded([&] { mj_deleteModel(solver->model); });
   delete solver;
 }
@@ -255,17 +319,46 @@ bool solver_can_lead(const Solver* s, int32_t body) {
 
 double solver_time(const Solver* s) { return s->data->time; }
 
+bool solver_open_account(Solver* s) {
+  return guarded([&] {
+    const size_t many = s->model->nv;
+    s->before.assign(many, 0);
+    s->mean.assign(many, 0);
+    s->force.assign(many, 0);
+    s->led.assign(many, 0);
+    s->account = {};
+    if (s->model->nplastic && !s->aside) {
+      s->shape.assign(s->model->nplastic, 0);
+      s->aside = mj_copyData(nullptr, s->model, s->data);
+    }
+    s->counted = true;
+  });
+}
+
+bool solver_account(const Solver* s, SolverAccount* to) {
+  if (!s->counted) return false;
+  return guarded([&] {
+    *to = s->account;
+    to->kept = holds(s);
+  });
+}
+
 SolverHealth solver_step(Solver* s, int32_t steps, const SolverHand* hand, const int32_t* led, int32_t count, const double* places) {
   if (s->broken) return {3, 0, s->data->time};
   volatile bool fine = true;
   SolverHealth health = {0, 0, 0};
   const bool ran = guarded([&] {
     const int all = 7 * count;
+    for (int32_t j = 0; s->counted && j < count; j++) std::fill_n(s->led.begin() + s->model->body_dofadr[led[j]], 6, char(1));
     const double* now = places + all;
     for (int32_t i = 0; i < steps; i++, now += all) {
       pushed(s->model, s->data, hand, &s->hand);
       for (int32_t j = 0, at = 0; j < count; j++, at += 7) lead(s->model, s->data, led[j], now + at - all, now + at, now + at + all);
+      if (s->counted) mju_copy(s->before.data(), s->data->qvel, s->model->nv);
+      if (s->aside) mju_copy(s->shape.data(), s->data->plastic, s->model->nplastic);
       mj_step(s->model, s->data);
+      if (s->counted) counts(s);
+      if (s->aside) gives(s);
       health = looked(s->model, s->data);
       if (health.kind) { fine = false; return; }
       if (moving(s->model, s->data)) s->moved = s->data->time;

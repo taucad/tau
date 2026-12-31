@@ -48,6 +48,7 @@ fn main() -> ExitCode {
                     if let Err(error) = (example.measure)(example, &mut report) {
                         report.broke(error);
                     }
+                    report.paid(&run::accounts());
                     if let Ok(mut slot) = slot.lock() {
                         *slot = Some((report, clock.elapsed()));
                     }

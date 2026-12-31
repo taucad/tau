@@ -3,18 +3,23 @@
 // Not every question is asked yet: the examples come from several pull requests.
 #![allow(dead_code)]
 
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::error::Error;
 use std::fmt::{Display, Write as _};
 use std::path::Path;
 
-use rev_zero_core::physics::{self, Frame, Grip, Hand, Health, Simulation, Strain};
-use rev_zero_core::world::{self, Hold, Motion, Pose, World};
-use crate::verdict::{Event, Tally, is_inside};
+use rev_zero_core::physics::{Frame, Grip, Hand, Health, Simulation, Strain};
+use rev_zero_core::world::{self, Hold, Kind, Motion, Pose, SoftForm, World};
 use rev_zero_core::{ParameterOverride, ProjectFile};
+
+use crate::verdict::{Event, Tally, is_inside, is_paid};
 
 pub type Outcome = Result<(), Box<dyn Error>>;
 pub type Vector = [f64; 3];
+
+/// m/s².
+const GRAVITY: f64 = 9.81;
 
 pub struct Example {
     /// As in the charter: "C4".
@@ -100,6 +105,22 @@ impl Report {
         self.row(Event::Measured { is_inside: is_so }, &format!("{what}: {}", if is_so { "yes" } else { "no" }));
     }
 
+    /// Whether the energy of every run came from somewhere and went somewhere. It fails an example, but passes none that
+    /// measured nothing else.
+    pub fn paid(&mut self, runs: &[Paid]) {
+        let is_right = |run: &&Paid| is_paid(run.unpaid, run.lost, run.band);
+        let worst = |run: &Paid| run.unpaid.abs().max(-run.lost) / run.band;
+        let Some(run) = runs.iter().find(|run| !is_right(run)).or_else(|| runs.iter().max_by(|a, b| worst(a).total_cmp(&worst(b)))) else {
+            return;
+        };
+        let text = format!("energy that nobody can explain, mJ: {:.4}, expected 0 ± {:.4}", run.unpaid * 1e3, run.band * 1e3);
+        if is_right(&run) {
+            let _ = writeln!(self.text, "  {text}");
+        } else {
+            self.row(Event::Measured { is_inside: false }, &format!("{text}, and the least that was lost: {:.4}", run.lost * 1e3));
+        }
+    }
+
     /// The run came to nothing.
     pub fn broke(&mut self, why: impl Display) {
         self.row(Event::Broke, &why.to_string());
@@ -125,6 +146,47 @@ pub struct Run {
     joints: Vec<f64>,
     /// Ties that have not let go.
     held: Vec<bool>,
+    /// What it held when it began. `None` where the solver can't say what is held: in sheets and solids that bend.
+    began: Option<f64>,
+}
+
+/// What went through a run, in joules.
+pub struct Paid {
+    /// What nobody can explain of it.
+    pub unpaid: f64,
+    /// The lesser of what was lost on the way and what went into bending for good. Less than nothing is energy from nowhere.
+    pub lost: f64,
+    /// How far either may be off: a hundredth of the most that went one way, and what lifts it all by a hundredth of a
+    /// millimetre.
+    pub band: f64,
+}
+
+thread_local! {
+    /// The runs of the example that this thread measures.
+    static ACCOUNTS: RefCell<Vec<Paid>> = const { RefCell::new(Vec::new()) };
+}
+
+/// The runs since the last call.
+pub fn accounts() -> Vec<Paid> {
+    ACCOUNTS.take()
+}
+
+impl Drop for Run {
+    fn drop(&mut self) {
+        let Some((began, now)) = self.began.zip(self.simulation.account()) else { return };
+        let gained = now.kept - began;
+        let brought = now.hand + now.pulls + now.led;
+        let lost = [now.lost, now.yielded];
+        let most = [gained, now.hand, now.pulls, now.led].into_iter().chain(lost).map(f64::abs).fold(0.0, f64::max);
+        let weight = GRAVITY * self.world.bodies.iter().filter(|body| matches!(body.kind, Kind::Free)).map(|body| body.mass.kilograms).sum::<f64>();
+        ACCOUNTS.with_borrow_mut(|all| {
+            all.push(Paid {
+                unpaid: brought - lost.iter().sum::<f64>() - gained,
+                lost: lost.into_iter().fold(f64::INFINITY, f64::min),
+                band: 0.01 * most + 1e-5 * weight,
+            });
+        });
+    }
 }
 
 fn find<'a>(what: &str, names: impl Iterator<Item = &'a str>, name: &str) -> Result<usize, Box<dyn Error>> {
@@ -146,7 +208,11 @@ pub fn length(a: Vector) -> f64 {
 
 impl Run {
     pub fn of(world: World) -> Result<Self, Box<dyn Error>> {
-        let simulation = world::mjcf(&world)?.stand()?;
+        let mut simulation = world::mjcf(&world)?.stand()?;
+        if world.softs.iter().all(|soft| matches!(soft.form, SoftForm::Wire { .. })) {
+            simulation.open_account();
+        }
+        let began = simulation.account().map(|account| account.kept);
         let names = simulation.bodies();
         let bodies = world
             .bodies
@@ -158,6 +224,7 @@ impl Run {
             joints: world.joints.iter().map(|joint| joint.position).collect(),
             held: vec![true; world.ties.len()],
             simulation,
+            began,
             frame: Frame::default(),
             before: Frame::default(),
             world,

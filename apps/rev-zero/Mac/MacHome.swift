@@ -10,10 +10,10 @@ struct MacHome: View {
 
     var body: some View {
         @Bindable var app = app
-        NavigationSplitView(columnVisibility: Binding(get: { app.showsProjects ? .all : .detailOnly }, set: { app.showsProjects = $0 != .detailOnly })) { // NATIVE
+        NavigationSplitView(columnVisibility: Binding(get: { showsList ? .all : .detailOnly }, set: { app.showList($0 != .detailOnly) })) { // NATIVE
             MacSidebar()
                 .scrollEdgeEffectStyle(.soft, for: .all)
-                .navigationSplitViewColumnWidth(min: Theme.page.listLeast, ideal: 250, max: 360)
+                .navigationSplitViewColumnWidth(min: Theme.page.listLeast, ideal: 250, max: Theme.page.list)
         } detail: {
             if Self.tried.contains("stack-frame") {
                 NavigationStack { screen.fadesAtHead().toolbarBackgroundVisibility(.hidden, for: .windowToolbar) } // NATIVE
@@ -33,16 +33,26 @@ struct MacHome: View {
         .textFits(Self.tried.contains("same-text") ? 1_280 : room.width)
         .environment(\.window, room)
         .environment(\.isPanelBeside, true)
+        .environment(\.panelMost, panelMost)
         .overlay { if app.links.isReading { ReadingLink().transition(.opacity) } }
         .animation(Theme.quick, value: app.links.isReading)
         .onGeometryChange(for: CGSize.self) { $0.size } action: { room = $0 }
-        .onChange(of: app.showsProjects, initial: true) { app.isListShown = $1 }
+        .onChange(of: showsList, initial: true) { app.isListShown = $1 }
         .onChange(of: app.account.isSignedIn) { if !$1 { app.gitHub.forget(); app.gitHubProjects.forget(); app.gitHubKeys.forget() } }
         .modifier(SaysAnswers())
         .modifier(OpensSettings())
         .sheet(item: $app.projectInSettings) { ProjectSettings(id: $0.id).environment(app).frame(minWidth: Theme.page.sheetWidth, minHeight: Theme.page.sheetHeight) }
         .sheet(item: $app.reportsInSight) { ReportsSheet(place: $0).environment(app).frame(minWidth: Theme.page.sheetWidth, minHeight: Theme.page.sheetHeight) }
         .problemAlert(isOn: app.projectInSettings == nil && app.reportsInSight == nil && !app.isComparing)
+    }
+
+    private var hasPanel: Bool { app.document != nil && (app.panel != nil || app.isAtSessions) }
+    /// In a narrow window it waits while a panel is open, as on an iPad (`list_has_room` in the core).
+    private var showsList: Bool { app.showsProjects && (room == .zero || listHasRoom(width: UInt32(room.width), hasPanel: hasPanel)) }
+
+    /// How wide the panel can be drawn, so that the three never need more than the window has.
+    private var panelMost: CGFloat {
+        room == .zero ? Theme.panelWidth : CGFloat(RevZeroCore.panelMost(width: UInt32(room.width), hasList: showsList))
     }
 
     @ViewBuilder private var screen: some View {
@@ -59,6 +69,21 @@ struct MacHome: View {
         } else {
             NewProject().id(ObjectIdentifier(app.agent))
         }
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var panelMost: CGFloat = 360
+}
+
+extension AppModel {
+    func showList(_ shows: Bool) {
+        // Whoever asks for the list while it waits gets it in the place of the panel.
+        if shows, showsProjects, !isListShown {
+            closeSessions()
+            panel = nil
+        }
+        showsProjects = shows
     }
 }
 

@@ -177,7 +177,7 @@ impl PartsPage {
         wanted.push(ParameterOverride { name: name.clone(), literal });
         let given = pairs(&wanted);
         let (supply, notes) = datasheet::supply_of_values(&sheet, &given);
-        let (picks, held) = part_fitting(&*sheet, supply.picks.clone(), supply.values.clone());
+        let (picks, held) = fitting(&sheet, supply.picks.clone(), supply.values.clone());
         if picks.iter().chain(&held).any(|(one, _)| *one == name) {
             return Some(shown(&part, &sheet, Supply { picks, values: held, ..Supply::default() }, None));
         }
@@ -230,10 +230,20 @@ fn pairs(values: &[ParameterOverride]) -> Vec<(String, String)> {
     values.iter().map(|one| (one.name.clone(), one.literal.clone())).collect()
 }
 
+type Given = Vec<(String, PartValue<String>)>;
+
+/// What of these fits together.
+fn fitting(sheet: &Sheet, mut picks: Given, mut values: Given) -> (Given, Given) {
+    let (count, held) = part_fitting(sheet, &mut picks, &mut values);
+    picks.truncate(count);
+    values.truncate(held);
+    (picks, values)
+}
+
 /// What of these values fits.
 fn supply(sheet: &Sheet, values: &[ParameterOverride]) -> Supply {
     let (supply, _) = datasheet::supply_of_values(sheet, &pairs(values));
-    let (picks, values) = part_fitting(sheet, supply.picks, supply.values);
+    let (picks, values) = fitting(sheet, supply.picks, supply.values);
     Supply { picks, values, ..Supply::default() }
 }
 
@@ -265,7 +275,7 @@ fn meant(sheet: &Sheet, asked: &[Vec<u8>], names: &[Vec<u8>]) -> Supply {
         let labels: Vec<_> = numbers.iter().map(|(word, _)| vec![word.clone()]).collect();
         values.extend(part_meant(asked, &mut used, &labels).map(|at| (one.name.clone(), PartValue::Number(numbers[at].1))));
     }
-    let (picks, values) = part_fitting(sheet, picks, values);
+    let (picks, values) = fitting(sheet, picks, values);
     Supply { picks, values, ..Supply::default() }
 }
 

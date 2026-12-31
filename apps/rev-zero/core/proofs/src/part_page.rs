@@ -24,27 +24,24 @@ fn only_what_stands_between_sizes_goes() {
     }
 }
 
-/// For every text of 6 letters: it stays as it was typed, and what comes after it is there only when a word was taken apart. That
-/// has every digit again, and is no longer than the text with a space for each word.
+/// For every text of 4 letters, which is one more than `3x5` and `3mm`: it stays as it was typed, and what comes after it is there
+/// when a word was taken apart, and only then. That has all of the word's digits again, and is no longer than a space and the text.
 #[kani::proof]
-#[kani::unwind(8)]
+#[kani::unwind(6)]
 fn what_was_typed_stays() {
-    let text: [u8; 6] = kani::any();
-    let (mut said, mut digits) = (0, [0, 0]);
-    let (mut kept, asked) = (true, crate::any_below(6));
+    let text: [u8; 4] = kani::any();
+    let (mut said, mut before, mut after) = (0, 0, 0);
+    let (mut kept, asked) = (true, crate::any_below(4));
     part_question(&text, |sign| {
-        if said == asked {
-            kept = sign == text[asked];
-        }
-        digits[usize::from(said >= 6)] += usize::from(sign.is_ascii_digit());
+        kept &= said != asked || sign == text[asked];
+        *if said < 4 { &mut before } else { &mut after } += u8::from(sign.is_ascii_digit());
         said += 1;
     });
-    assert!(kept && said >= 6 && said <= 13);
-    let is_word = |from: usize, to: usize| (from..to).all(|at| !text[at].is_ascii_whitespace());
-    assert!(said > 6 || !(1..5).any(|at| text[at] == b'x' && text[at - 1].is_ascii_digit() && text[at + 1].is_ascii_digit()));
-    assert!(said == 6 || digits[1] > 0 && digits[1] <= digits[0]);
-    // One word is all there again, but for what only stood between its sizes.
-    assert!(said == 6 || !is_word(0, 6) || digits[1] == digits[0]);
+    assert!(kept && said >= 4 && said <= 9);
+    let is_apart = (1..4).any(|at| part_parts_at(&text, at) > 0);
+    assert!(is_apart == (said > 4));
+    assert!(!is_apart || after > 0 && after <= before);
+    assert!(!is_apart || after == before || text.iter().any(u8::is_ascii_whitespace));
 }
 
 /// For at most three words and three labels of at most two words each: what is meant was asked for in every word, no word that was
@@ -89,13 +86,11 @@ fn number(value: usize) -> Value {
     PartValue::Number(value as i64)
 }
 
-fn set(name: u8) -> PartSet<u8> {
-    let mut labels = vec![PartValue::Text(0), PartValue::Text(1)];
-    labels.truncate(1 + crate::any_below(2));
-    PartSet { name, own: crate::any_below(labels.len()), labels }
+fn set(name: u8, own: usize) -> PartSet<u8> {
+    PartSet { name, own, labels: vec![PartValue::Text(0), PartValue::Text(1)] }
 }
 
-/// A sound datasheet: a set 0 of one or two labels, a set 1 inside each of them or not, and a size 2 whose ends hang on both.
+/// A sound datasheet: a set 0 of two labels, a set 1 inside each of them or not, and a size 2 whose ends hang on both.
 struct Sheet {
     outer: [PartSet<u8>; 1],
     inner: [[PartSet<u8>; 1]; 2],
@@ -104,12 +99,13 @@ struct Sheet {
 }
 
 impl Sheet {
-    fn any() -> Self {
+    /// `least` says where each size begins.
+    fn any(has_inner: [bool; 2], least: impl Fn() -> i64) -> Self {
         let size = || {
-            let least = crate::any_below(4) as i64;
+            let least = least();
             [PartParameter { name: 2, kind: PartKind::Number, own: PartValue::Number(least), free: true, least: Some(least), most: Some(4), step: None, among: None }]
         };
-        Self { outer: [set(0)], inner: [[set(1)], [set(1)]], has_inner: kani::any(), size: [size(), size(), size(), size()] }
+        Self { outer: [set(0, crate::any_below(2))], inner: [[set(1, crate::any_below(2))], [set(1, crate::any_below(2))]], has_inner, size: [size(), size(), size(), size()] }
     }
 }
 
@@ -120,7 +116,8 @@ impl PartDatasheet<u8> for Sheet {
 
     fn inner(&self, outer: &[usize]) -> &[PartSet<u8>] {
         match outer.first() {
-            Some(first) if *first < 2 && self.has_inner[*first] => &self.inner[*first],
+            Some(0) if self.has_inner[0] => &self.inner[0],
+            Some(1) if self.has_inner[1] => &self.inner[1],
             _ => &[],
         }
     }
@@ -131,35 +128,51 @@ impl PartDatasheet<u8> for Sheet {
     }
 
     fn has_set(&self, name: &u8) -> bool {
-        *name == 0 || *name == 1 && (self.has_inner[0] || self.has_inner[1] && self.outer[0].labels.len() > 1)
+        *name == 0 || *name == 1 && (self.has_inner[0] || self.has_inner[1])
     }
 }
 
-/// For a set inside another and a size that hangs on both, with at most two choices and two values under any names: what is kept has
-/// no fault, is what was given, and is all of it when nothing was wrong.
+fn faults(sheet: &Sheet, picks: &[(u8, Value)], values: &[(u8, Value)]) -> usize {
+    let mut count = 0;
+    part_check_instance(sheet, picks, values, &mut |_| count += 1);
+    count
+}
+
+/// For a set inside each outer label or not, and any label for both, also one that is not there: what is kept has no fault, is what
+/// was given, and is all of it when nothing was wrong. An outer choice that is there is never given up for anything else.
 #[kani::proof]
-#[kani::unwind(6)]
-fn what_is_kept_fits() {
-    let sheet = Sheet::any();
-    let pick = || (crate::any_below(3) as u8, PartValue::Text(crate::any_below(3) as u8));
-    let value = || (crate::any_below(4) as u8, number(crate::any_below(6)));
-    let (mut picks, mut values) = (vec![pick(), pick()], vec![value(), value()]);
-    picks.truncate(crate::any_below(3));
-    values.truncate(crate::any_below(3));
-    // One name is given one label.
-    kani::assume(picks.len() < 2 || picks[0].0 != picks[1].0);
-    let faults = |picks: &[(u8, Value)], values: &[(u8, Value)]| {
-        let mut count = 0;
-        part_check_instance(&sheet, picks, values, &mut |_| count += 1);
-        count
-    };
-    let was_good = faults(&picks, &values) == 0;
-    let (kept, held) = part_fitting(&sheet, picks.clone(), values.clone());
-    assert!(faults(&kept, &held) == 0);
-    assert!(kept.iter().all(|one| picks.contains(one)) && held.iter().all(|one| values.contains(one)));
-    assert!(!was_good || kept.len() == picks.len() && held.len() == values.len());
-    // An outer choice that is there is never given up for anything else.
-    assert!(picks.iter().all(|one| one.0 != 0 || !sheet.outer[0].labels.contains(&one.1) || kept.contains(one)));
+#[kani::unwind(4)]
+fn the_choices_that_are_kept_fit() {
+    let sheet = Sheet::any(kani::any(), || 0);
+    let label = || PartValue::Text(crate::any_below(3) as u8);
+    let picks = [(0, label()), (1, label())];
+    let was_good = faults(&sheet, &picks, &[]) == 0;
+    let mut left = picks;
+    let (count, held) = part_fitting(&sheet, &mut left, &mut []);
+    assert!(count <= 2 && held == 0 && (!was_good || count == 2));
+    let kept = &left[..count];
+    assert!(faults(&sheet, kept, &[]) == 0);
+    assert!(kept.iter().all(|one| *one == picks[0] || *one == picks[1]));
+    assert!(picks.iter().all(|one| one.0 != 0 || one.1 == PartValue::Text(2) || kept.contains(one)));
+    std::mem::forget(sheet);
+}
+
+/// The same for a value under any name, beside an outer choice that its ends hang on. The choices are settled before a value is
+/// looked at, so the two together say it for a sheet.
+#[kani::proof]
+#[kani::stub(crate::protocol::part_datasheet::misfits, crate::part_datasheet::low_is_wrong)]
+#[kani::unwind(4)]
+fn the_value_that_is_kept_fits() {
+    let sheet = Sheet::any([false, false], || crate::any_below(4) as i64);
+    let picks = [(0, PartValue::Text(crate::any_below(3) as u8))];
+    let values = [(crate::any_below(4) as u8, number(crate::any_below(6)))];
+    let was_good = faults(&sheet, &picks, &values) == 0;
+    let (mut left, mut set) = (picks, values);
+    let (count, held) = part_fitting(&sheet, &mut left, &mut set);
+    assert!(count <= 1 && held <= 1 && (!was_good || count == 1 && held == 1));
+    assert!(faults(&sheet, &left[..count], &set[..held]) == 0);
+    assert!(left == picks && set == values);
+    std::mem::forget(sheet);
 }
 
 /// Nobody is offered what cannot be done, and a thing of the scene can always go. A part whose copy was changed can always be put

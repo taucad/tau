@@ -82,27 +82,38 @@ fn takes<Word: PartialEq>(asked: &[Word], mut used: u64, label: &[Word]) -> Opti
     Some(used)
 }
 
-/// The choices and values that fit together, in the order they came. A choice that is not there any more goes, and so does a value
-/// that does not fit the choices, and the part's own takes its place. What is left has no fault.
+/// The choices and values that fit together, moved to the front in the order they came, and how many of each. A choice that is not
+/// there any more goes, and so does a value that does not fit the choices, and the part's own takes its place. What is left has no
+/// fault.
 pub fn part_fitting<T: Clone + PartialEq>(
     sheet: &impl PartDatasheet<T>,
-    mut picks: Vec<(T, PartValue<T>)>,
-    mut values: Vec<(T, PartValue<T>)>,
-) -> (Vec<(T, PartValue<T>)>, Vec<(T, PartValue<T>)>) {
+    picks: &mut [(T, PartValue<T>)],
+    values: &mut [(T, PartValue<T>)],
+) -> (usize, usize) {
     let outer = sheet.outer();
     // An outer choice that is not there would hide the sets that come with the part's own.
-    picks.retain(|(name, label)| outer.iter().find(|set| set.name == *name).is_none_or(|set| set.labels.contains(label)));
-    let choice = part_chosen(sheet, &picks);
-    let inner = sheet.inner(choice.outer());
-    picks.retain(|(name, label)| outer.iter().chain(inner).find(|set| set.name == *name).is_some_and(|set| set.labels.contains(label)));
-    let choice = part_chosen(sheet, &picks);
-    let declared = sheet.declared(&choice);
-    values.retain(|value| {
+    let count = to_front(picks, |(name, label)| outer.iter().find(|set| set.name == *name).is_none_or(|set| set.labels.contains(label)));
+    let inner = sheet.inner(part_chosen(sheet, &picks[..count]).outer());
+    let is_there = |(name, label): &(T, PartValue<T>)| outer.iter().chain(inner).find(|set| set.name == *name).is_some_and(|set| set.labels.contains(label));
+    let count = to_front(&mut picks[..count], is_there);
+    let declared = sheet.declared(&part_chosen(sheet, &picks[..count]));
+    let held = to_front(values, |value| {
         let mut fits = true;
         part_check(declared, std::slice::from_ref(value), &mut |_| fits = false);
         fits
     });
-    (picks, values)
+    (count, held)
+}
+
+fn to_front<One>(all: &mut [One], stays: impl Fn(&One) -> bool) -> usize {
+    let mut count = 0;
+    for at in 0..all.len() {
+        if stays(&all[at]) {
+            all.swap(count, at);
+            count += 1;
+        }
+    }
+    count
 }
 
 /// Why a part is not built, as far as it decides what can be done.

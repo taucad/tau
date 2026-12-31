@@ -96,7 +96,7 @@ fn a_value_has_the_faults_it_has() {
 
 /// Stands for the rule of one value, which `a_value_has_the_faults_it_has` proves for any declaration: here a number that is under
 /// `least` is wrong twice over, a value of another kind once, and nothing else is.
-fn low_is_wrong<T>(of: &PartParameter<T>, value: &PartValue<T>) -> [Option<PartFaultKind>; 4] {
+pub(crate) fn low_is_wrong<T>(of: &PartParameter<T>, value: &PartValue<T>) -> [Option<PartFaultKind>; 4] {
     match (value, of.kind, of.least) {
         (PartValue::Number(n), PartKind::Number, Some(least)) if *n < least => [Some(Below), None, Some(NotAmong), None],
         (PartValue::Number(_), PartKind::Number, _) | (PartValue::Text(_), PartKind::Text, _) => [None; 4],

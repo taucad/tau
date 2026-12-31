@@ -1,30 +1,37 @@
-//! The index of a library, `library.json`: which parts it has, at which pins, and the words each is found by.
+//! The index of a library, `library.json`: which parts it has, at which pins, and what a search and a list show of each.
 //!
-//! It is written from the datasheets when the app is built, and is not checked in. What a part takes and what fits it is not
-//! in it: whoever needs that reads the datasheet, so no number stands in two places.
+//! It is written from the datasheets when the app is built, and is not checked in. Whether a value fits is not asked here but of
+//! the datasheet, because the ends of a size can hang on a choice.
 //!
 //! ```json
 //! {
 //!   "schema": 1,
-//!   "state": 41,
+//!   "library": "rev0",
+//!   "number": 41,
 //!   "parts": {
 //!     "iso-4762": {
 //!       "pin": "sha256:…",
 //!       "files": { "model.ts": "<64 digits>", "part.usda": "<64 digits>" },
 //!       "needs": {},
 //!       "name": "Socket head cap screw",
-//!       "names": ["allen bolt"],
 //!       "summary": "…",
 //!       "category": "fasteners/screws",
-//!       "standards": ["ISO 4762"],
 //!       "made": "bought",
-//!       "parameters": [{ "name": "thread", "about": "Thread", "labels": ["M3", "M4"] }]
+//!       "words": ["allen bolt"],
+//!       "standard": ["ISO 4762"],
+//!       "designation": "ISO 4762 - {thread} x {length}",
+//!       "parameters": [
+//!         { "name": "thread", "doc": "Thread size", "type": "string", "set": true, "labels": ["M3", "M4"] },
+//!         { "name": "length", "doc": "Length under the head", "type": "double", "unit": "mm", "choices": [5, 6, 8] }
+//!       ],
+//!       "mates": [{ "name": "Seat", "kind": "seat" }]
 //!     }
 //!   }
 //! }
 //! ```
 //!
-//! `maker` stands in it only where a part has one. `needs` gives the pin of each `<library>/<part>` that the part refers to.
+//! What a part does not have is left out: a `maker`, a `designation`, and of a parameter its `unit`, `least`, `most`, `step`,
+//! `choices`, `labels` and `inside`, the variant set that its own lies in. `null` is read as left out.
 //!
 //! Nothing here decides: names and pins are read by `protocol/part_pin.rs` and `protocol/part_lock.rs`, and what is found is in
 //! `protocol/part_search.rs`.
@@ -34,7 +41,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{Map, Value, json};
 
-use crate::protocol::{PartHash, PartPin, part_hash_read, part_hash_text, part_name_fits, part_pin_read, part_pin_text};
+use crate::protocol::{PartHash, PartPin, part_hash_read, part_hash_text, part_name_ok, part_pin_read, part_pin_text};
 
 /// What a reader of today understands.
 const SCHEMA: u64 = 1;
@@ -42,8 +49,10 @@ const SCHEMA: u64 = 1;
 /// One state of a library.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Index {
-    /// Rises with every change of the library, so that of two states it can be said which is newer. A pin cannot say it.
-    pub state: u64,
+    /// What the library is called in `parts/`.
+    pub library: String,
+    /// Rises with every state of the library: the app's build number, for the app's own. A pin cannot say which is newer.
+    pub number: u64,
     pub parts: BTreeMap<String, Indexed>,
 }
 
@@ -56,25 +65,47 @@ pub(crate) struct Indexed {
     /// What it needs, by `<library>/<part>`.
     pub needs: BTreeMap<String, PartPin>,
     pub name: String,
-    /// Other names that people use.
-    pub names: Vec<String>,
     pub summary: String,
     /// `<kind>/<variety>`.
     pub category: String,
-    pub standards: Vec<String>,
-    pub maker: Option<String>,
-    /// `bought`, or how it is made.
+    /// A way of making by its word in `protocol/way.rs`, or `code` for a package that only others read.
     pub made: String,
+    /// Other names that people use.
+    pub words: Vec<String>,
+    pub standard: Vec<String>,
+    pub maker: Option<String>,
+    /// How it is written on an order, with a parameter's name in braces where its label or value goes.
+    pub designation: Option<String>,
     pub parameters: Vec<IndexedParameter>,
+    pub mates: Vec<IndexedMate>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct IndexedParameter {
     pub name: String,
     /// What it is, in words for a person.
-    pub about: String,
-    /// What its choices are called. None for a number.
+    pub doc: String,
+    /// `double`, `int`, `bool` or `string`, as in the datasheet.
+    pub kind: String,
+    /// Whether it is a variant set, so that it is chosen and not typed.
+    pub set: bool,
+    /// The set that this one lies inside.
+    pub inside: Option<String>,
+    /// What the choices of a set are called.
     pub labels: Vec<String>,
+    pub unit: Option<String>,
+    pub least: Option<f64>,
+    pub most: Option<f64>,
+    pub step: Option<f64>,
+    /// The numbers there are, where not every one between the ends is.
+    pub choices: Vec<f64>,
+}
+
+/// A place where another thing meets the part.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct IndexedMate {
+    pub name: String,
+    pub kind: String,
 }
 
 impl Index {
@@ -83,91 +114,136 @@ impl Index {
         if whole["schema"].as_u64() != Some(SCHEMA) {
             return Err(format!("The index has the schema {}, and this app reads {SCHEMA}.", whole["schema"]));
         }
-        let state = whole["state"].as_u64().ok_or("The index does not say its state.")?;
-        let parts = entries(&whole, "parts").ok_or("The index has no parts.")?.iter().map(|(id, part)| {
-            let read = part_name_fits(id.as_bytes()).then(|| Indexed::read(part)).flatten();
+        let library = string(&whole, "library").filter(|name| part_name_ok(name.as_bytes()));
+        let library = library.ok_or("The index does not say which library it is of.")?;
+        let number = whole["number"].as_u64().ok_or("The index does not say its number.")?;
+        let parts = whole["parts"].as_object().ok_or("The index has no parts.")?.iter().map(|(id, part)| {
+            let read = part_name_ok(id.as_bytes()).then(|| Indexed::read(part)).flatten();
             Ok((id.clone(), read.ok_or_else(|| format!("The index cannot be read at {id}."))?))
         });
-        Ok(Self { state, parts: parts.collect::<Result<_, String>>()? })
+        Ok(Self { library, number, parts: parts.collect::<Result<_, String>>()? })
     }
 
     /// The same text for the same parts, whatever the order they were found in.
     pub fn text(&self) -> String {
         let parts: Map<_, _> = self.parts.iter().map(|(id, part)| (id.clone(), part.json())).collect();
-        format!("{:#}\n", json!({ "schema": SCHEMA, "state": self.state, "parts": parts }))
+        format!("{:#}\n", json!({ "schema": SCHEMA, "library": self.library, "number": self.number, "parts": parts }))
     }
 }
 
 impl Indexed {
     fn read(part: &Value) -> Option<Self> {
-        let files = entries(part, "files")?.iter().map(|(name, hash)| {
+        let files = part["files"].as_object()?.iter().map(|(name, hash)| {
             Some((name.clone(), part_hash_read(hash.as_str()?.as_bytes())?))
         });
-        let needs = entries(part, "needs")?.iter().map(|(name, pin)| {
+        let needs = part["needs"].as_object()?.iter().map(|(name, pin)| {
             let (library, id) = name.split_once('/')?;
-            let fits = part_name_fits(library.as_bytes()) && part_name_fits(id.as_bytes());
+            let fits = part_name_ok(library.as_bytes()) && part_name_ok(id.as_bytes());
             fits.then_some((name.clone(), part_pin_read(pin.as_str()?.as_bytes())?))
-        });
-        let parameters = part["parameters"].as_array()?.iter().map(|parameter| {
-            Some(IndexedParameter {
-                name: string(parameter, "name")?,
-                about: string(parameter, "about")?,
-                labels: strings(parameter, "labels")?,
-            })
         });
         Some(Self {
             pin: part_pin_read(part["pin"].as_str()?.as_bytes())?,
             files: files.collect::<Option<_>>()?,
             needs: needs.collect::<Option<_>>()?,
             name: string(part, "name")?,
-            names: strings(part, "names")?,
             summary: string(part, "summary")?,
             category: string(part, "category")?,
-            standards: strings(part, "standards")?,
-            maker: match part.get("maker") {
-                Some(maker) => Some(maker.as_str()?.to_owned()),
-                None => None,
-            },
             made: string(part, "made")?,
-            parameters: parameters.collect::<Option<_>>()?,
+            words: list(part, "words", text)?,
+            standard: list(part, "standard", text)?,
+            maker: maybe(part, "maker", text)?,
+            designation: maybe(part, "designation", text)?,
+            parameters: list(part, "parameters", IndexedParameter::read)?,
+            mates: list(part, "mates", |mate| Some(IndexedMate { name: string(mate, "name")?, kind: string(mate, "kind")? }))?,
         })
     }
 
     fn json(&self) -> Value {
         let files: Map<_, _> = self.files.iter().map(|(name, hash)| (name.clone(), digits(&part_hash_text(*hash)))).collect();
         let needs: Map<_, _> = self.needs.iter().map(|(name, pin)| (name.clone(), digits(&part_pin_text(*pin)))).collect();
-        let parameters = self.parameters.iter().map(|parameter| {
-            json!({ "name": parameter.name, "about": parameter.about, "labels": parameter.labels })
-        });
-        let mut part = json!({
+        let mates = self.mates.iter().map(|mate| json!({ "name": mate.name, "kind": mate.kind }));
+        there(json!({
             "pin": digits(&part_pin_text(self.pin)),
             "files": files,
             "needs": needs,
             "name": self.name,
-            "names": self.names,
             "summary": self.summary,
             "category": self.category,
-            "standards": self.standards,
             "made": self.made,
-            "parameters": parameters.collect::<Vec<_>>(),
-        });
-        if let Some(maker) = &self.maker {
-            part["maker"] = json!(maker);
-        }
-        part
+            "words": self.words,
+            "standard": self.standard,
+            "maker": self.maker,
+            "designation": self.designation,
+            "parameters": self.parameters.iter().map(IndexedParameter::json).collect::<Vec<_>>(),
+            "mates": mates.collect::<Vec<_>>(),
+        }))
     }
 }
 
-fn entries<'a>(of: &'a Value, field: &str) -> Option<&'a Map<String, Value>> {
-    of[field].as_object()
+impl IndexedParameter {
+    fn read(of: &Value) -> Option<Self> {
+        Some(Self {
+            name: string(of, "name")?,
+            doc: string(of, "doc")?,
+            kind: string(of, "type")?,
+            set: maybe(of, "set", Value::as_bool)?.unwrap_or(false),
+            inside: maybe(of, "inside", text)?,
+            labels: maybe(of, "labels", |labels| each(labels, text))?.unwrap_or_default(),
+            unit: maybe(of, "unit", text)?,
+            least: maybe(of, "least", Value::as_f64)?,
+            most: maybe(of, "most", Value::as_f64)?,
+            step: maybe(of, "step", Value::as_f64)?,
+            choices: maybe(of, "choices", |choices| each(choices, Value::as_f64))?.unwrap_or_default(),
+        })
+    }
+
+    fn json(&self) -> Value {
+        there(json!({
+            "name": self.name,
+            "doc": self.doc,
+            "type": self.kind,
+            "set": self.set.then_some(true),
+            "inside": self.inside,
+            "labels": (!self.labels.is_empty()).then_some(&self.labels),
+            "unit": self.unit,
+            "least": self.least,
+            "most": self.most,
+            "step": self.step,
+            "choices": (!self.choices.is_empty()).then_some(&self.choices),
+        }))
+    }
+}
+
+/// Without the fields that hold nothing.
+fn there(mut of: Value) -> Value {
+    if let Some(fields) = of.as_object_mut() {
+        fields.retain(|_, value| !value.is_null());
+    }
+    of
+}
+
+fn text(of: &Value) -> Option<String> {
+    of.as_str().map(str::to_owned)
 }
 
 fn string(of: &Value, field: &str) -> Option<String> {
-    of[field].as_str().map(str::to_owned)
+    text(&of[field])
 }
 
-fn strings(of: &Value, field: &str) -> Option<Vec<String>> {
-    of[field].as_array()?.iter().map(|text| text.as_str().map(str::to_owned)).collect()
+fn each<T>(of: &Value, read: impl Fn(&Value) -> Option<T>) -> Option<Vec<T>> {
+    of.as_array()?.iter().map(read).collect()
+}
+
+fn list<T>(of: &Value, field: &str, read: impl Fn(&Value) -> Option<T>) -> Option<Vec<T>> {
+    each(&of[field], read)
+}
+
+/// `Some(None)` for a field that is not there, and `None` for one that cannot be read.
+fn maybe<T>(of: &Value, field: &str, read: impl Fn(&Value) -> Option<T>) -> Option<Option<T>> {
+    match &of[field] {
+        Value::Null => Some(None),
+        value => read(value).map(Some),
+    }
 }
 
 /// The letters of a hash or a pin, which are all ASCII.

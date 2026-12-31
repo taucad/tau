@@ -7,5 +7,7 @@
 mod datasheet;
 mod index;
 mod page;
+mod remote;
 mod seal;
+mod search;
 mod store;

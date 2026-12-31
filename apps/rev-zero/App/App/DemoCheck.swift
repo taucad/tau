@@ -167,7 +167,7 @@ enum DemoCheck {
         document.write("cube([100, 20, 5]);")
         await document.settled()
         try await call("arm", arm(keep: false))
-        document.write("cube([100, 20, 10]);")
+        document.write("cube([100, 20, 20]);")
         await document.settled()
         try await call("thicker", arm(keep: true))
         print("checked: the project's checks: \(try await standing("Holds 300 N", in: document, app, &work))") // lint: allow read by CI

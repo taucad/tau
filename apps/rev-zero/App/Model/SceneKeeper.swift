@@ -386,6 +386,14 @@ actor SceneKeeper {
 
     func content(_ name: String) -> Data? { host.content(content: name) }
 
+    /// The questions about the model among `others`, by path. They are no text of it, so `ScenePlain.files` does not have them.
+    func studies(in others: [String: String]) -> [String: String] {
+        others.reduce(into: [:]) { studies, other in
+            guard ProjectStudy.isStudy(other.key) else { return }
+            studies[other.key] = content(other.value).map { String(decoding: $0, as: UTF8.self) }
+        }
+    }
+
     /// Whether some of the project's history could not be read when it was opened.
     func hasLost() -> Bool { host.hasLost() }
 
@@ -879,6 +887,9 @@ final class ModelPage {
     }
 
     private static let tries = 4
+
+    /// The questions that a version keeps about its model, by path.
+    func studies(in reading: Reading) async -> [String: String] { await stage.studies(in: reading.plain.others) }
 
     /// What a question says of the model as it was read. `file` is the one it is about, or `nil` for where the model starts.
     func answer(to question: String, about file: String?, of reading: Reading) async throws -> String {

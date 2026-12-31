@@ -324,6 +324,8 @@ extension View {
 private struct ChecksFollowed: ViewModifier {
     private struct Seen: Equatable {
         var scene: UUID?
+        /// Questions of the project, which come and go while the shapes stay.
+        var studies: [String: String]
         var ways: Ways
     }
 
@@ -331,7 +333,7 @@ private struct ChecksFollowed: ViewModifier {
     @Environment(AppModel.self) private var app
 
     func body(content: Content) -> some View {
-        content.task(id: Seen(scene: document.scene?.id, ways: app.ways(in: document.about))) { await document.checks.follow() }
+        content.task(id: Seen(scene: document.scene?.id, studies: document.studies, ways: app.ways(in: document.about))) { await document.checks.follow() }
     }
 }
 

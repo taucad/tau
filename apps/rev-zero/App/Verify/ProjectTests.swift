@@ -22,7 +22,7 @@ final class ProjectTests: TestBench {
             let id = document.id
             return OpenChecks(room: tests.room(of: id)) { [weak document] in
                 guard let document else { return nil }
-                return tests.asked(files: document.files, of: document.about)
+                return tests.asked(await document.studyTexts(), of: document.about)
             }
         }
     }
@@ -39,9 +39,8 @@ final class ProjectTests: TestBench {
         return room
     }
 
-    private func asked(files: [String: String], of project: Project) -> AskedTests {
-        let studies = files.filter { $0.key.hasPrefix("studies/") && $0.key.hasSuffix(".json") }
-        return AskedTests(
+    private func asked(_ studies: [String: String], of project: Project) -> AskedTests {
+        AskedTests(
             ways: app?.ways(in: project) ?? Ways(design: (project.design ?? .realistic).rule, picked: project.picked), isAssembly: project.isAssembly,
             studies: studies.sorted { $0.key < $1.key }.map { AskedTests.File(path: $0.key, text: $0.value) }
         )
@@ -57,7 +56,7 @@ final class ProjectTests: TestBench {
     func checklist(of now: ModelPage.Reading, on page: ModelPage) async -> Checklist? {
         guard let scene = await page.still(of: now)?.scene else { return nil }
         let room = room(of: page.id)
-        let list = await room.list(asked(files: now.files, of: now.project), scene)
+        let list = await room.list(asked(await page.studies(in: now), of: now.project), scene)
         // A study may have changed while the shapes stayed, and the page looks at the same project.
         await room.tellAll()
         return list
@@ -92,7 +91,7 @@ private nonisolated extension TestPiece {
 /// The checks of the project on the screen, for its page.
 nonisolated struct OpenChecks: ChecksSource {
     let room: TestRoom
-    let asked: @MainActor @Sendable () -> AskedTests?
+    let asked: @MainActor @Sendable () async -> AskedTests?
 
     func answers(on scene: ModelScene) -> AsyncStream<ChecksAnswer> {
         AsyncStream { continuation in
@@ -121,7 +120,7 @@ actor TestRoom {
     private struct Listener {
         var tell: AsyncStream<ChecksAnswer>.Continuation
         var scene: ModelScene
-        var asked: @MainActor @Sendable () -> AskedTests?
+        var asked: @MainActor @Sendable () async -> AskedTests?
     }
 
     private let queue = DispatchSerialQueue(label: "com.taucad.revzero.tests", qos: .utility)
@@ -282,7 +281,7 @@ actor TestRoom {
     }
 
     /// Those that cost next to nothing, by themselves.
-    func runQuick(on scene: ModelScene, _ asked: @MainActor @Sendable () -> AskedTests?) async {
+    func runQuick(on scene: ModelScene, _ asked: @MainActor @Sendable () async -> AskedTests?) async {
         guard !Task.isCancelled, let asked = await asked(), let list = list(asked, scene) else { return }
         await run(list.parts.flatMap(\.tests).filter(\.isDue).map(\.test), on: scene)
     }
@@ -306,7 +305,7 @@ actor TestRoom {
 
     // MARK: - Who looks
 
-    func listen(_ id: UUID, _ tell: AsyncStream<ChecksAnswer>.Continuation, _ scene: ModelScene, _ asked: @escaping @MainActor @Sendable () -> AskedTests?) async {
+    func listen(_ id: UUID, _ tell: AsyncStream<ChecksAnswer>.Continuation, _ scene: ModelScene, _ asked: @escaping @MainActor @Sendable () async -> AskedTests?) async {
         guard !Task.isCancelled else { return }
         listeners[id] = Listener(tell: tell, scene: scene, asked: asked)
         // Names of meshes that nobody shows any more.
@@ -333,7 +332,7 @@ extension ExportedFile {
         // The model may have changed while it was written, and then these are the checks of another one.
         guard document.checks.isCurrent, let list = document.checks.answer?.list else { throw AppError.comparing }
         let report = checksReport(list: list)
-        return try await write(model: model, report: document.about.isAssembly ? report : checksByName(file: report), files: document.files, name: safe(document.about.name))
+        return try await write(model: model, report: document.about.isAssembly ? report : checksByName(file: report), files: await document.studyTexts(), name: safe(document.about.name))
     }
 
     @concurrent private static func write(model: Data, report: ChecksFile, files: [String: String], name: String) async throws -> ExportedFile {

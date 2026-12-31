@@ -65,7 +65,7 @@ final class ModelDocument: Identifiable, ModelInWords {
         didSet { if scene?.id != oldValue?.id { check.drew(); checks.drew() } }
     }
     /// The questions that the project has about its model, each with the name of its content.
-    private var studies: [String: String] = [:] {
+    private(set) var studies: [String: String] = [:] {
         didSet { check.find(studies, from: stage) }
     }
     /// What its parts weigh, as it last was at rest. `nil` until somebody asks.
@@ -1110,6 +1110,9 @@ final class ModelDocument: Identifiable, ModelInWords {
         guard isBuilding else { return }
         await withCheckedContinuation { waiting.append($0) }
     }
+
+    /// The questions that the project has about its model, by path.
+    func studyTexts() async -> [String: String] { await stage.studies(in: studies) }
 
     /// Any version there is, as it is recorded, to draw it by itself.
     func still(of version: String) async -> SceneStill? {

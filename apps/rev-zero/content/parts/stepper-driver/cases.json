@@ -1,0 +1,215 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project. For a part made of parts, size, solids and volume are of its own model alone: the parts beneath are held by their own cases, and each case lists under children the prims that exist under its set.",
+  "sources": [
+    {
+      "name": "Pololu, A4988 stepper motor driver carrier, dimension diagram",
+      "kind": "maker's drawing",
+      "address": "https://www.pololu.com/file/0J1082/a4988-stepper-motor-driver-carrier-dimension-diagram.pdf",
+      "read": "2026-12-31",
+      "note": "20.32 x 15.24 x 1.57; highest part 1.8; holes of 1.02 at 2.54, 1.27 from the ends, rows 12.70 apart. The thickness, the holes and the height are by this maker alone"
+    },
+    {
+      "name": "Pololu, A4988 carrier, specifications",
+      "kind": "maker's page",
+      "address": "https://www.pololu.com/product/2980/specs",
+      "read": "2026-12-31",
+      "note": "0.6 x 0.8 inch, 1.3 g without headers; with headers 2.4 g: https://www.pololu.com/product/2975/specs"
+    },
+    {
+      "name": "ElectronicsComp and KitsGuru, heat sink for A4988 and DRV8825",
+      "kind": "distributor",
+      "address": "https://electronicscomp.com/aluminum-heatsink-for-a4988-drv8825-stepper-motor-driver-5-pieces-pack",
+      "read": "2026-12-31",
+      "note": "9 x 9 x 5, five fins, 4 g for five; the same at https://kitsguru.com/products/aluminum-heatsink-for-a4988-drv8825-stepper-motor-driver-5pcs. "
+    }
+  ],
+  "limits": {
+    "class": "many",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 400,
+    "triangles": 6000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "heatsink": false,
+        "headers": false
+      },
+      "designation": "Stepper driver on a carrier",
+      "size": [
+        20.32,
+        15.24,
+        3.37
+      ],
+      "solids": 5,
+      "volume": {
+        "from": 497.7448,
+        "to": 512.9819,
+        "why": "Board 20.32 x 15.24 x 1.57 less sixteen holes of 1.02 = 465.67; chip 5 x 5 x 0.9, current limit 3 x 3 x 0.8 with its screw, and capacitor 1.8 x 3.4 x 1.8 = 42.24; together 507.90 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "children": [],
+      "from": "The board, and its highest part of 1.8; the heat sink and the headers are parts beneath"
+    },
+    {
+      "set": {
+        "heatsink": false,
+        "headers": true
+      },
+      "designation": "Stepper driver on a carrier, with headers",
+      "size": [
+        20.32,
+        15.24,
+        3.37
+      ],
+      "solids": 5,
+      "volume": {
+        "from": 497.7448,
+        "to": 512.9819,
+        "why": "Board 20.32 x 15.24 x 1.57 less sixteen holes of 1.02 = 465.67; chip 5 x 5 x 0.9, current limit 3 x 3 x 0.8 with its screw, and capacitor 1.8 x 3.4 x 1.8 = 42.24; together 507.90 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "children": [
+        {
+          "prim": "Header_1",
+          "part": "rev0/pin-header",
+          "set": {
+            "pitch": "2.54",
+            "angled": false,
+            "pins": 8,
+            "rows": 1
+          }
+        },
+        {
+          "prim": "Header_2",
+          "part": "rev0/pin-header",
+          "set": {
+            "pitch": "2.54",
+            "angled": false,
+            "pins": 8,
+            "rows": 1
+          }
+        }
+      ],
+      "from": "The board, and its highest part of 1.8; the heat sink and the headers are parts beneath"
+    },
+    {
+      "set": {
+        "heatsink": true,
+        "headers": false
+      },
+      "designation": "Stepper driver on a carrier, with heat sink",
+      "size": [
+        20.32,
+        15.24,
+        3.37
+      ],
+      "solids": 5,
+      "volume": {
+        "from": 497.7448,
+        "to": 512.9819,
+        "why": "Board 20.32 x 15.24 x 1.57 less sixteen holes of 1.02 = 465.67; chip 5 x 5 x 0.9, current limit 3 x 3 x 0.8 with its screw, and capacitor 1.8 x 3.4 x 1.8 = 42.24; together 507.90 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "children": [
+        {
+          "prim": "Heat_sink",
+          "part": "rev0/heatsink",
+          "set": {
+            "width": 9,
+            "depth": 9,
+            "height": 5,
+            "fins": 5,
+            "fin": 0.9,
+            "base": 1
+          }
+        }
+      ],
+      "from": "The board, and its highest part of 1.8; the heat sink and the headers are parts beneath"
+    },
+    {
+      "set": {
+        "heatsink": true,
+        "headers": true
+      },
+      "designation": "Stepper driver on a carrier, with heat sink and headers",
+      "size": [
+        20.32,
+        15.24,
+        3.37
+      ],
+      "solids": 5,
+      "volume": {
+        "from": 497.7448,
+        "to": 512.9819,
+        "why": "Board 20.32 x 15.24 x 1.57 less sixteen holes of 1.02 = 465.67; chip 5 x 5 x 0.9, current limit 3 x 3 x 0.8 with its screw, and capacitor 1.8 x 3.4 x 1.8 = 42.24; together 507.90 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "children": [
+        {
+          "prim": "Heat_sink",
+          "part": "rev0/heatsink",
+          "set": {
+            "width": 9,
+            "depth": 9,
+            "height": 5,
+            "fins": 5,
+            "fin": 0.9,
+            "base": 1
+          }
+        },
+        {
+          "prim": "Header_1",
+          "part": "rev0/pin-header",
+          "set": {
+            "pitch": "2.54",
+            "angled": false,
+            "pins": 8,
+            "rows": 1
+          }
+        },
+        {
+          "prim": "Header_2",
+          "part": "rev0/pin-header",
+          "set": {
+            "pitch": "2.54",
+            "angled": false,
+            "pins": 8,
+            "rows": 1
+          }
+        }
+      ],
+      "from": "The board, and its highest part of 1.8; the heat sink and the headers are parts beneath"
+    },
+    {
+      "set": {
+        "long": 25
+      },
+      "refused": [
+        "notFree long"
+      ],
+      "from": "The datasheet: the length is fixed"
+    },
+    {
+      "set": {
+        "heatsink": "large"
+      },
+      "refused": [
+        "notAmong heatsink"
+      ],
+      "from": "The datasheet: a carrier has its heat sink or not"
+    }
+  ]
+}

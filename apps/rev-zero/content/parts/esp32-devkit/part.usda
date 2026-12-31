@@ -1,0 +1,177 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    prepend apiSchemas = ["PhysicsMassAPI"]
+    variants = {
+        string model = "DevKitC_V4"
+    }
+    prepend variantSets = "model"
+)
+{
+    custom string tau:part:summary = "Development board for the ESP32 with a radio module. The board lies on Z = 0, centred, with its USB at -X and the antenna of the module beyond the edge at +X. Pin headers stand down from it."
+    custom token tau:part:category = "electronics/boards"
+    custom string[] tau:part:words = ["ESP32", "ESP32 board", "wifi microcontroller board", "NodeMCU-32"]
+    custom string tau:part:maker = "Espressif"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["small components", "the holes of the headers", "the rounds of the corners"]
+    custom string[] tau:part:dimensions = ["Espressif, drawings of the ESP32-DevKitC V4 and the ESP32-S3-DevKitC-1: outline, rows of pins, places of the module, sockets, buttons and chips", "The board is taken as 1.6 mm thick, which the maker does not publish; the heights of the parts are the model's own", "No shop was found that sells either board without headers: that choice is for a board whose headers were taken off or not put on, and it has no number of the maker", "The weights without headers, and both weights of the S3-DevKitC-1, are worked out"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+    custom string tau:supply:maker:name = "Espressif"
+    custom string tau:supply:maker:url = "https://www.espressif.com/en/products/devkits"
+
+    custom string tau:part:params:model (
+        doc = "Model"
+    )
+    custom bool tau:part:params:headers (
+        doc = "With pin headers soldered on"
+    )
+    custom double tau:part:params:long (
+        doc = "Length of the board, without what stands beyond it"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:wide (
+        doc = "Width of the board"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+
+    variantSet "model" = {
+        "DevKitC_V4" (
+            variants = {
+                string headers = "true"
+            }
+            prepend variantSets = "headers"
+        ) {
+            custom string tau:part:params:model = "DevKitC V4"
+            custom double tau:part:params:long = 48.26
+            custom double tau:part:params:wide = 27.94
+            variantSet "headers" = {
+                "true" {
+                    custom bool tau:part:params:headers = true
+                    custom string tau:part:name = "ESP32-DevKitC V4"
+                    custom string tau:part:mpn = "ESP32-DevKitC-32E"
+                    custom string tau:part:designation = "{mpn}"
+                    float physics:mass = 0.0096
+
+                    def Xform "Header_1" (
+                        references = @../pin-header/part.usda@
+                    )
+                    {
+                        custom int tau:part:params:pins = 19
+                        custom int tau:part:params:rows = 1
+                        double3 xformOp:translate = (-22.84, 12.7, 0)
+                        float xformOp:rotateX = 180
+                        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                    }
+
+                    def Xform "Header_2" (
+                        references = @../pin-header/part.usda@
+                    )
+                    {
+                        custom int tau:part:params:pins = 19
+                        custom int tau:part:params:rows = 1
+                        double3 xformOp:translate = (-22.84, -12.7, 0)
+                        float xformOp:rotateX = 180
+                        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                    }
+                }
+                "false" {
+                    custom bool tau:part:params:headers = false
+                    custom string tau:part:name = "ESP32-DevKitC V4"
+                    custom string tau:part:designation = "ESP32-DevKitC V4, without headers"
+                    float physics:mass = 0.0074
+                }
+            }
+
+            def Xform "Module" (
+                references = @../esp32-wroom/part.usda@
+            )
+            {
+                double3 xformOp:translate = (17.42, 0, 1.6)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+        "S3-DevKitC-1" (
+            variants = {
+                string headers = "true"
+            }
+            prepend variantSets = "headers"
+        ) {
+            custom string tau:part:params:model = "S3-DevKitC-1"
+            custom double tau:part:params:long = 62.74
+            custom double tau:part:params:wide = 25.4
+            variantSet "headers" = {
+                "true" {
+                    custom bool tau:part:params:headers = true
+                    custom string tau:part:name = "ESP32-S3-DevKitC-1"
+                    custom string tau:part:mpn = "ESP32-S3-DevKitC-1-N16R8"
+                    custom string tau:part:designation = "{mpn}"
+                    float physics:mass = 0.012
+
+                    def Xform "Header_1" (
+                        references = @../pin-header/part.usda@
+                    )
+                    {
+                        custom int tau:part:params:pins = 22
+                        custom int tau:part:params:rows = 1
+                        double3 xformOp:translate = (-23.37, 11.43, 0)
+                        float xformOp:rotateX = 180
+                        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                    }
+
+                    def Xform "Header_2" (
+                        references = @../pin-header/part.usda@
+                    )
+                    {
+                        custom int tau:part:params:pins = 22
+                        custom int tau:part:params:rows = 1
+                        double3 xformOp:translate = (-23.37, -11.43, 0)
+                        float xformOp:rotateX = 180
+                        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                    }
+                }
+                "false" {
+                    custom bool tau:part:params:headers = false
+                    custom string tau:part:name = "ESP32-S3-DevKitC-1"
+                    custom string tau:part:designation = "ESP32-S3-DevKitC-1, without headers"
+                    float physics:mass = 0.0094
+                }
+            }
+
+            def Xform "Module" (
+                references = @../esp32-wroom/part.usda@
+                variants = {
+                    string model = "S3-WROOM-1"
+                }
+            )
+            {
+                double3 xformOp:translate = (24.8, 0, 1.6)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+    }
+
+    def Xform "Board" (
+        payload = @./model.ts@
+    )
+    {
+    }
+}

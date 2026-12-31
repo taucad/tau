@@ -439,8 +439,11 @@ pub enum ToolKind {
     ListAgents,
     ReadAgent,
     Wait,
+    /// End the work of a worker or a helper that it started. No agent ends the work of a thread (D802).
     StopAgent,
     ResolveThread,
+    /// Change the model of a thread, of new threads or of all of them, when the person asked for it (D803).
+    SwitchModel,
     RenameAgent,
     /// Take the variant of a thread it started into its own copy.
     ChooseVariant,
@@ -483,7 +486,8 @@ pub fn tool_needs(tool: ToolKind) -> u16 {
         | ToolKind::SetChoices
         | ToolKind::SetInstructions
         | ToolKind::WriteReport
-        | ToolKind::ShareReport => MAY_NOTE,
+        | ToolKind::ShareReport
+        | ToolKind::SwitchModel => MAY_NOTE,
     }
 }
 
@@ -504,6 +508,8 @@ pub fn tool_needs(tool: ToolKind) -> u16 {
 /// - Only a thread has a variant of its own, so only one that starts threads chooses among them, and the coordinator where
 ///   there are threads from before ([`adoption_target`]).
 /// - The coordinator's own steps are shown as they happen, and there is no place for a list of its tasks.
+/// - No agent stops a thread, so only one that starts workers or helpers has the tool to stop one. Only one the person can
+///   write to changes a model, because only it hears them ask.
 pub fn offers(rules: &Rules, role: u8, sees: bool, others: bool, tool: ToolKind) -> bool {
     let this = rule(rules, role);
     let reaches = this.starts != 0 || others;
@@ -518,11 +524,14 @@ pub fn offers(rules: &Rules, role: u8, sees: bool, others: bool, tool: ToolKind)
             | ToolKind::ListAgents
             | ToolKind::ReadAgent
             | ToolKind::Wait
-            | ToolKind::StopAgent
             | ToolKind::ResolveThread
             | ToolKind::RenameAgent
             | ToolKind::AnswerQuestion
             | ToolKind::PassQuestion => reaches,
+            // The work of a thread is ended by the person, or by resolving it. Only what is no thread can be stopped.
+            ToolKind::StopAgent => starts_others(rules, this),
+            // Only one the person can write to hears that they want another model, and a thread changes only its own.
+            ToolKind::SwitchModel => this.durable,
             ToolKind::WriteMemory
             | ToolKind::CreateProject
             | ToolKind::OpenProject
@@ -548,6 +557,16 @@ pub fn starts_threads(rules: &Rules, rule: RoleRule) -> bool {
     let (mut any, mut role) = (false, 0);
     while role < MAXIMUM_ROLES {
         any |= role < rules.count && may_start(rule, role as u8) && rules.roles[role].durable;
+        role += 1;
+    }
+    any
+}
+
+/// Whether one of the roles it may start is no thread: a worker or a helper.
+pub fn starts_others(rules: &Rules, rule: RoleRule) -> bool {
+    let (mut any, mut role) = (false, 0);
+    while role < MAXIMUM_ROLES {
+        any |= role < rules.count && may_start(rule, role as u8) && !rules.roles[role].durable;
         role += 1;
     }
     any
@@ -687,8 +706,9 @@ pub enum Pause {
     ModelPaused,
     /// The person closed the project.
     Closed,
-    /// The coordinator's model failed again and again. Only the machine gives this reason, and
-    /// only the person takes it away.
+    /// An older app gave this reason when the coordinator's model failed again and again. The machine gives it no
+    /// longer: such a failure ends the coordinator's work like anybody's. A tree that was saved with it keeps it until
+    /// the person writes or resumes.
     NoAnswer,
     /// The person paused the project. Their words do not end it, only their word that it goes on.
     Held,
@@ -884,6 +904,9 @@ pub enum TreeEvent {
     Stop,
     /// The person pressed stop in one thread. It and everything it started stop.
     StopOne { agent: u32 },
+    /// The person resolves a thread, whatever it is doing: its work and that of everything below it ends, and they
+    /// leave their seats, in one step.
+    ResolveOne { agent: u32 },
     /// The person opens a thread again that had left its seat. It rests until it is written to,
     /// as it rested when it left: `outcome` is how its work last ended, from the project's
     /// record, so a thread that waits for the person's answer still does, and its starter still
@@ -931,9 +954,9 @@ pub enum TreeEvent {
     Start { by: u8, ticket: u32, role: u8, own: bool, local: bool },
     /// An agent asks, through a tool, to send words to another.
     Message { from: u8, ticket: u32, to: u32 },
-    /// An agent asks, through a tool, to stop one it started.
+    /// An agent asks, through a tool, to stop a worker or a helper it started. Never a thread.
     StopAgent { by: u8, ticket: u32, agent: u32 },
-    /// An agent asks, through a tool, to resolve a resting thread it started.
+    /// An agent asks, through a tool, to resolve a thread it started. Work that runs in it or below it ends first.
     Resolve { by: u8, ticket: u32, agent: u32 },
     /// A thread asks the person a question, through a tool, and rests.
     Ask { by: u8, ticket: u32 },
@@ -1298,6 +1321,8 @@ struct Then {
     finish: Option<(usize, Option<Verdict>)>,
     /// The work of this agent ends.
     ends: Option<Ends>,
+    /// This thread and every thread below it leave their seats, once their work has ended.
+    frees: Option<usize>,
     /// Words or a report arrive for this agent.
     hears: Option<Hears>,
     /// Everything pauses, for this reason.
@@ -1472,6 +1497,7 @@ fn named_by(event: TreeEvent) -> Option<u32> {
         TreeEvent::Said { to } | TreeEvent::Message { to, .. } => Some(to),
         TreeEvent::Reopen { parent, .. } => Some(parent),
         TreeEvent::StopOne { agent }
+        | TreeEvent::ResolveOne { agent }
         | TreeEvent::Release { agent }
         | TreeEvent::Route { agent, .. }
         | TreeEvent::StopAgent { agent, .. }
@@ -1566,7 +1592,7 @@ fn holds_device(tree: &Board, slot: usize) -> bool {
 
 /// One event for the tree, in the machine's own form.
 pub fn board_step(rules: &Rules, tree: &mut Board, event: TreeEvent) -> Answer {
-    let mut then = Then { finish: None, ends: None, hears: None, pause: None, passes: false };
+    let mut then = Then { finish: None, ends: None, frees: None, hears: None, pause: None, passes: false };
     let named = match named_by(event) {
         Some(id) => seat_of(tree, id),
         None => None,
@@ -1592,6 +1618,9 @@ pub fn board_step(rules: &Rules, tree: &mut Board, event: TreeEvent) -> Answer {
     }
     if let Some(ends) = then.ends {
         then.hears = conclude(tree, ends);
+    }
+    if let Some(slot) = then.frees {
+        free(tree, slot);
     }
     if let Some(hears) = then.hears {
         deliver(tree, hears);
@@ -1647,7 +1676,13 @@ fn outside(rules: &Rules, tree: &mut Board, event: TreeEvent, named: Option<usiz
         TreeEvent::StopOne { agent } => {
             let Some(slot) = named else { return missing(tree, agent) };
             if slot == ROOT {
-                return refused(Denial::NotAllowed);
+                // The coordinator's own answer, with the workers that are part of it. Threads go on: each has its
+                // own stop, and the person pauses the project to stop them all.
+                if !at_work(tree.agents[ROOT].phase) && !has_working_mate(tree, ROOT) {
+                    return Answer::Ignored;
+                }
+                then.ends = Some(Ends { slot, outcome: Outcome::Stopped, below: false, tell: None, reads: false });
+                return Answer::Stopped;
             }
             if !works_at_or_below(tree, slot) {
                 return Answer::Ignored;
@@ -1655,6 +1690,19 @@ fn outside(rules: &Rules, tree: &mut Board, event: TreeEvent, named: Option<usiz
             // Whoever waits for it has to hear of it. Nobody is woken from rest for it.
             then.ends = Some(Ends { slot, outcome: Outcome::Stopped, below: true, tell: Some(false), reads: false });
             Answer::Stopped
+        }
+
+        TreeEvent::ResolveOne { agent } => {
+            let Some(slot) = named else { return missing(tree, agent) };
+            if slot == ROOT || !tree.agents[slot].durable {
+                return refused(Denial::NotAllowed);
+            }
+            // The person may end a thread over anything, also over words of theirs and a question to them.
+            if works_at_or_below(tree, slot) {
+                then.ends = Some(Ends { slot, outcome: Outcome::Stopped, below: true, tell: Some(false), reads: false });
+            }
+            then.frees = Some(slot);
+            Answer::Released
         }
         TreeEvent::Reopen { parent, role, own, local, outcome, reports } => {
             let Some(above) = named else { return missing(tree, parent) };
@@ -1813,9 +1861,8 @@ fn inside(rules: &Rules, tree: &mut Board, this: &mut Agent, slot: usize, event:
                     this.retries += 1;
                     enter(this, Phase::Backoff);
                 }
-                // Without the coordinator there is nobody to decide what to do instead, so its
-                // workers keep what they have and the person is asked.
-                Failure::Transient if slot == ROOT => then.pause = Some(Pause::NoAnswer),
+                // The coordinator's model is like any other: its work ends as failed, the person sees why and says
+                // whether it goes on, and nobody else stands still for it (D800).
                 Failure::Transient | Failure::Rejected => {
                     // If words wait for it, the request that carries them is a new one.
                     this.retries = 0;
@@ -1898,12 +1945,28 @@ fn inside(rules: &Rules, tree: &mut Board, this: &mut Agent, slot: usize, event:
                 return refused(Denial::NotAllowed);
             }
             if matches!(event, TreeEvent::Resolve { .. }) {
+                if !tree.agents[target].durable {
+                    return refused(Denial::NotAllowed);
+                }
                 // A question to the person is theirs to answer or to put away. No agent frees
                 // the seat of a thread that rests on one, or of a thread above it.
                 if asks_at_or_below(tree, target) {
                     return refused(Denial::Busy);
                 }
-                return release(tree, target);
+                // Nor the seat of a thread that is at work on words that nobody has answered.
+                if unanswered_at_or_below(tree, target) {
+                    return refused(Denial::Answering);
+                }
+                // Resolving ends what runs. The agent that asked is told by its tool.
+                if works_at_or_below(tree, target) {
+                    then.ends = Some(Ends { slot: target, outcome: Outcome::Stopped, below: true, tell: None, reads: false });
+                }
+                then.frees = Some(target);
+                return Answer::Released;
+            }
+            // No agent stops a thread: it writes to it, changes its model or resolves it.
+            if tree.agents[target].durable {
+                return refused(Denial::NotAllowed);
             }
             if !works_at_or_below(tree, target) {
                 return Answer::Ignored;
@@ -2000,6 +2063,12 @@ fn release(tree: &mut Board, slot: usize) -> Answer {
     if works_at_or_below(tree, slot) {
         return Answer::Refused { why: Denial::Busy };
     }
+    free(tree, slot);
+    Answer::Released
+}
+
+/// The seats of the thread in `slot` and of everything below it are empty again.
+fn free(tree: &mut Board, slot: usize) {
     let mut other = 1;
     while other < MAXIMUM_AGENTS {
         let agent = tree.agents[other];
@@ -2008,7 +2077,6 @@ fn release(tree: &mut Board, slot: usize) -> Answer {
         }
         other += 1;
     }
-    Answer::Released
 }
 
 /// One event for the tree. The host saves `next` before it acts on it, then gives every seat

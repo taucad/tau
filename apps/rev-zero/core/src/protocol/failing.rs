@@ -27,6 +27,10 @@ pub enum AnswerFault {
     NoCredit,
     /// Tau answered with this status instead.
     Status { code: u16 },
+    /// Tau says by name that this model does not answer for now, and that the same request would meet the same answer:
+    /// Tau paused the model, or the company behind it does not serve Tau's account. The status that came with it does not
+    /// count.
+    ModelOut,
     Other,
 }
 
@@ -43,7 +47,7 @@ pub enum FaultMeets {
 /// Whether the model or the way to it failed, so that another one may do better.
 #[cfg_attr(not(kani), uniffi::export)]
 pub fn model_failed(fault: AnswerFault) -> bool {
-    matches!(fault, AnswerFault::Status { code: 404 | 429 | 500.. })
+    matches!(fault, AnswerFault::Status { code: 404 | 429 | 500.. } | AnswerFault::ModelOut)
 }
 
 /// Whether Tau could not answer at all: offline, signed out, without credit or permission, or down. A model on the device
@@ -58,7 +62,7 @@ pub fn is_out_of_reach(fault: AnswerFault) -> bool {
         | AnswerFault::Account
         | AnswerFault::NotAllowed
         | AnswerFault::NoCredit => true,
-        AnswerFault::Status { .. } => model_failed(fault),
+        AnswerFault::Status { .. } | AnswerFault::ModelOut => model_failed(fault),
         AnswerFault::Cancelled | AnswerFault::Unfinished | AnswerFault::Other => false,
     }
 }
@@ -82,6 +86,79 @@ pub fn fault_meets(fault: AnswerFault, is_away: bool, has_answered: bool) -> Fau
         AnswerFault::LineCut | AnswerFault::Line { .. } if is_away => all(Pause::Suspended),
         AnswerFault::Line { is_offline: true } => all(Pause::Offline),
         AnswerFault::Status { code } if !model_failed(fault) || code == 404 && has_answered => one(Failure::Rejected),
+        // Asking again changes nothing, however often. Another model may answer, and that is the person's to say.
+        AnswerFault::ModelOut => one(Failure::Rejected),
         _ => one(Failure::Transient),
+    }
+}
+
+/// What Tau calls a refusal, where the name says more than the status. The app reads the name from the answer and draws
+/// no conclusion from it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub enum RefusalName {
+    /// `PROVIDER_ACCOUNT_EXHAUSTED`: the company behind the model does not serve the account that Tau pays it from.
+    SupplierAccount,
+    /// `MODEL_ROUTE_PAUSED`: Tau paused the model.
+    ModelPaused,
+    /// Any other name, or none.
+    Other,
+}
+
+/// The fault of an answer that came with a status and, perhaps, a name. A name that says "never again as it is" counts
+/// before the status, so that a 503 with such a name is not taken for an outage that passes.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn refusal_fault(code: u16, name: RefusalName) -> AnswerFault {
+    match name {
+        RefusalName::SupplierAccount | RefusalName::ModelPaused => AnswerFault::ModelOut,
+        RefusalName::Other => AnswerFault::Status { code },
+    }
+}
+
+/// Whether the same request is sent again without anybody asking. Only for what may pass by itself.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn is_sent_again(fault: AnswerFault, is_away: bool, has_answered: bool) -> bool {
+    fault_meets(fault, is_away, has_answered) == FaultMeets::One { failure: Failure::Transient }
+}
+
+/// How long a model that failed is passed over when the app picks one, in seconds.
+pub const RESTS_SECONDS: u64 = 10 * 60;
+/// The same for one that Tau says is out, when Tau does not say until when.
+pub const OUT_SECONDS: u64 = 60 * 60;
+/// Nothing that an answer says keeps a model out for longer than this without being asked again.
+pub const LONGEST_OUT_SECONDS: u64 = 24 * 60 * 60;
+
+/// For how many seconds a model is passed over after this fault. `back_in`: in how many seconds Tau says it answers again,
+/// where it says so. Zero when the fault is none of the model's. A model that the person chose themselves is still asked
+/// when they say to go on: this only steers what the app picks.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn model_rests(fault: AnswerFault, back_in: Option<u64>) -> u64 {
+    match fault {
+        _ if !model_failed(fault) => 0,
+        AnswerFault::ModelOut => match back_in {
+            Some(seconds) if seconds > 0 => seconds.min(LONGEST_OUT_SECONDS),
+            _ => OUT_SECONDS,
+        },
+        _ => RESTS_SECONDS,
+    }
+}
+
+/// What the app says when a model is out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+pub enum OutSays {
+    /// "‹Model› is not available right now. Choose another model, or resume later."
+    Out,
+    /// The same, and "It should be back ‹day and time›."
+    OutUntil,
+}
+
+/// `back_in` as for [`model_rests`]. A time is said only when Tau gave one that is still to come.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn out_says(back_in: Option<u64>) -> OutSays {
+    match back_in {
+        Some(seconds) if seconds > 0 => OutSays::OutUntil,
+        _ => OutSays::Out,
     }
 }

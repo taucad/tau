@@ -53,6 +53,32 @@ pub fn gateway_reason(answer: String) -> Option<String> {
     answer["error"]["message"].as_str().or(answer["message"].as_str()).map(str::to_owned)
 }
 
+/// What Tau calls the refusal, where it says so. The body is `{"error": {"type": …, "details": {…}}}`.
+#[uniffi::export]
+pub fn gateway_refusal(answer: String) -> RefusalName {
+    let answer: Option<Value> = serde_json::from_str(&answer).ok();
+    match answer.as_ref().and_then(|answer| answer["error"]["type"].as_str()) {
+        Some("PROVIDER_ACCOUNT_EXHAUSTED") => RefusalName::SupplierAccount,
+        Some("MODEL_ROUTE_PAUSED") => RefusalName::ModelPaused,
+        _ => RefusalName::Other,
+    }
+}
+
+/// In how many seconds Tau says the model answers again, where it says so (`error.details.retryAfterSeconds`).
+#[uniffi::export]
+pub fn gateway_back_in(answer: String) -> Option<u64> {
+    let answer: Value = serde_json::from_str(&answer).ok()?;
+    answer["error"]["details"]["retryAfterSeconds"].as_u64().filter(|seconds| *seconds > 0)
+}
+
+/// What the card says when a model is out. `model`: what the person calls it. `back`: the day and time it should answer
+/// again, in their words, where Tau said so.
+#[uniffi::export]
+pub fn out_words(model: String, back: Option<String>) -> String {
+    let until = back.map(|back| format!(" It should be back {back}.")).unwrap_or_default();
+    format!("{model} is not available right now. This is on Tau's side, and your credit is not touched.{until} Choose another model to go on, or resume later.")
+}
+
 /// The same in words for the person.
 #[uniffi::export]
 pub fn gateway_words(status: u16, reason: Option<String>) -> String {

@@ -50,20 +50,22 @@ fn each_stands_one_deeper() {
     assert!(depth(&starters, of) < ALL);
 }
 
-/// Work that goes on or waits for the person is found under a heading at least as urgent, beside whatever failed. And no
+/// Work that goes on or needs the person is found under a heading at least as pressing, beside whatever failed. And no
 /// heading is made up.
 #[kani::proof]
 #[kani::unwind(6)]
 fn work_inside_is_never_overlooked() {
     let starters = a_family();
-    let marks: [SessionMark; ALL] = kani::any();
+    let stand: [Stands; ALL] = kani::any();
     let (of, probe) = (a_place(), a_place());
-    let found = heading(&starters, &marks, of);
-    assert!(found >= marks[of]);
-    if is_inside(&starters, probe, of) && matches!(marks[probe], SessionMark::Waiting | SessionMark::Working) {
-        assert!(found >= marks[probe]);
+    let found = heading(&starters, &stand, of);
+    let pressing = |stands: Stands| matches!(stands, Stands::Open { status: Status::NeedsYou | Status::Working });
+    assert!(found >= stand[of]);
+    if stand[of] != Stands::Resolved && is_inside(&starters, probe, of) && pressing(stand[probe]) {
+        assert!(found >= stand[probe]);
     }
-    assert!(found == marks[of] || matches!(found, SessionMark::Waiting | SessionMark::Working));
-    // What went wrong inside is for the one that started it.
-    assert!(found != SessionMark::Failed || marks[of] == SessionMark::Failed);
+    assert!(found == stand[of] || pressing(found));
+    // What went wrong inside is for the one that started it, and nothing inside opens a resolved one.
+    assert!(found != (Stands::Open { status: Status::Failed }) || stand[of] == found);
+    assert!(stand[of] != Stands::Resolved || found == Stands::Resolved);
 }

@@ -37,44 +37,14 @@ fn only_the_persons_own_words_go_on() {
     assert!(asked < 1 || asked > i64::from(MOST_PASSED_ON) || i64::from(count) == asked);
 }
 
-/// The line agrees with the mark beside it, wherever the session is and however its work ended.
-#[kani::proof]
-fn a_line_says_what_the_mark_says() {
-    let (thread, seat, question, moving, answered): (bool, SessionSeat, Option<bool>, bool, bool) = kani::any();
-    let other = question == Some(false);
-    let says = session_says(thread, seat, question, moving, answered);
-    let is_well = matches!(says, SessionSays::Done | SessionSays::FirstLine);
-    let is_open = matches!(says, SessionSays::Question | SessionSays::AskedOther);
-    let at_work = thread_state(thread, seat, other) == ThreadState::Working;
-    match session_stands(thread, seat, other) {
-        SessionStands::Failed => {
-            assert!(is_open || matches!(says, SessionSays::GaveUp | SessionSays::NoAnswer | SessionSays::Declined));
-        }
-        SessionStands::Stopped => assert!(is_open || says == SessionSays::Stopped),
-        // Who waits for the person says so, and never that it is done.
-        SessionStands::Asks => {
-            assert!(matches!(says, SessionSays::Question | SessionSays::LastWords | SessionSays::WaitsOnPerson));
-        }
-        SessionStands::AtWork => assert!(!is_well && !is_open),
-        SessionStands::AtRest | SessionStands::Resolved => {}
-    }
-    assert!((says == SessionSays::Paused) == (at_work && !moving));
-    // A fault that is left is never passed over.
-    let flawed = matches!(seat, SessionSeat::Left { outcome: Outcome::Flawed, .. });
-    assert!(!flawed || !is_well);
-    // Words are shown only where there are some, and a question only where there is one.
-    assert!(!matches!(says, SessionSays::FirstLine | SessionSays::LastWords) || answered);
-    assert!(!is_open || question.is_some());
-}
-
 /// A question that the person gives away reaches somebody who can answer it, and never comes back to the one that asked: the
 /// step that passes it on is always taken.
 #[kani::proof]
 fn a_question_is_given_only_to_who_can_answer() {
     let (is_thread, is_halted): (bool, bool) = kani::any();
-    let (asker, to, state): (u32, u32, ThreadState) = kani::any();
+    let (asker, to, state): (u32, u32, Stands) = kani::any();
     if may_decide(is_thread, asker == to, state, is_halted) {
-        assert!(is_thread && !is_halted && state != ThreadState::Resolved);
+        assert!(is_thread && !is_halted && state != Stands::Resolved);
         let asked = question_asked(asker, QuestionKind::Preference, None);
         let step = question_step(asked, QuestionEvent::Passed { by: QuestionHolder::Person, to: QuestionHolder::Agent { id: to } });
         assert!(step.effect == QuestionEffect::Show && step.next.holder == QuestionHolder::Agent { id: to });
@@ -84,10 +54,10 @@ fn a_question_is_given_only_to_who_can_answer() {
 /// What a session wants of the person is never hidden behind a count, and nothing is counted where there is nothing.
 #[kani::proof]
 fn a_count_never_hides_a_question() {
-    let (tasks, state): (u32, ThreadState) = kani::any();
+    let (tasks, state): (u32, Stands) = kani::any();
     let tells = tells_tasks(tasks, state);
     assert!(!tells || tasks > 0);
-    assert!(state != ThreadState::WaitingOnYou || !tells);
+    assert!(state != (Stands::Open { status: Status::NeedsYou }) || !tells);
 }
 
 /// Whatever number an agent asks for, it reads something where there is something, never more than twenty, and exactly what
@@ -151,4 +121,30 @@ fn work_goes_on_in_the_newest_namesake() {
         Some(place) => assert!(alike[place] && (probe <= place || probe >= there || !alike[probe])),
         None => assert!(probe >= there || !alike[probe]),
     }
+}
+
+/// Two sessions may have one title, and nothing is refused for it. A title means a session only when exactly one has it:
+/// never the first or the last of several by chance. Each session is still told apart by its number, which stands beside
+/// the title exactly when another one has the same. Four sessions, each more repeats the step.
+#[kani::proof]
+#[kani::unwind(6)]
+fn equal_titles_are_told_apart_by_the_number() {
+    let all: [bool; 4] = kani::any();
+    let there: usize = kani::any();
+    kani::assume(there <= all.len());
+    let alike = &all[..there];
+    let count = alike.iter().filter(|is_alike| **is_alike).count();
+    match title_means(alike) {
+        TitleMeans::Nobody => assert!(count == 0),
+        TitleMeans::One { place } => assert!(count == 1 && alike[place]),
+        TitleMeans::Several => assert!(count > 1),
+    }
+    assert!(shows_number(alike) == (count > 1));
+    // The number means one session whatever the titles are: no two have it now.
+    let numbers: [u32; 4] = kani::any();
+    kani::assume(numbers[0] != numbers[1] && numbers[0] != numbers[2] && numbers[0] != numbers[3]);
+    kani::assume(numbers[1] != numbers[2] && numbers[1] != numbers[3] && numbers[2] != numbers[3]);
+    let probe: usize = kani::any();
+    kani::assume(probe < 4 && numbers[probe] != 0);
+    assert!(session_meant(numbers[probe], 4, |place| numbers[place], |_| false) == Some(probe));
 }

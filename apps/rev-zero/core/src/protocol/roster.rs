@@ -1,7 +1,7 @@
 //! What one session can know and say of another: where it stands in the project, who may write to it, which words of the
-//! person's go on to it, and the one line that says what it does.
+//! person's go on to it, and which one a title means.
 
-use crate::protocol::{Outcome, Phase, SessionSeat, ThreadState, thread_state};
+use crate::protocol::{Stands, Status};
 
 /// Whether a session is listed under another one. `of` is that one's number, and 0 is the project's own conversation, which
 /// also has those whose starter is gone for good.
@@ -48,80 +48,17 @@ pub fn is_persons_to_pass(by_person: bool, by_agent: bool, is_question: bool, st
     by_person && !by_agent && !is_question && !stays_here
 }
 
-/// What the line about a session says.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(not(kani), derive(uniffi::Enum))]
-pub enum SessionSays {
-    /// The question it waits with.
-    Question,
-    /// Who has its question.
-    AskedOther,
-    /// The whole of its last answer, which asks the person something.
-    LastWords,
-    WaitsOnPerson,
-    Flawed,
-    GaveUp,
-    NoAnswer,
-    Declined,
-    Stopped,
-    /// How its last answer begins.
-    FirstLine,
-    Done,
-    Paused,
-    /// For which others it waits.
-    WaitsForOthers,
-    TriesAgain,
-    /// What it does at this moment.
-    Progress,
-}
-
-/// `question` is whether the person has the question it waits with, if it waits with one. `is_moving` is false while the
-/// whole project stands still. `has_answer`: it has said something.
-#[cfg_attr(not(kani), uniffi::export)]
-pub fn session_says(is_thread: bool, seat: SessionSeat, question: Option<bool>, is_moving: bool, has_answer: bool) -> SessionSays {
-    let state = thread_state(is_thread, seat, question == Some(false));
-    if state == ThreadState::Working {
-        return match seat {
-            _ if !is_moving => SessionSays::Paused,
-            SessionSeat::Taken { phase: Phase::Waiting, .. } => SessionSays::WaitsForOthers,
-            SessionSeat::Taken { phase: Phase::Backoff, .. } => SessionSays::TriesAgain,
-            _ => SessionSays::Progress,
-        };
-    }
-    match question {
-        Some(true) => return SessionSays::Question,
-        Some(false) => return SessionSays::AskedOther,
-        None => {}
-    }
-    if state == ThreadState::WaitingOnYou {
-        return if has_answer { SessionSays::LastWords } else { SessionSays::WaitsOnPerson };
-    }
-    let outcome = match seat {
-        SessionSeat::Taken { outcome, .. } | SessionSeat::Left { outcome, .. } => outcome,
-        SessionSeat::Unknown => Outcome::Done,
-    };
-    match outcome {
-        Outcome::Flawed => SessionSays::Flawed,
-        Outcome::GaveUp => SessionSays::GaveUp,
-        Outcome::Failed => SessionSays::NoAnswer,
-        Outcome::Declined => SessionSays::Declined,
-        Outcome::Stopped => SessionSays::Stopped,
-        Outcome::Done | Outcome::Asked if has_answer => SessionSays::FirstLine,
-        Outcome::Done | Outcome::Asked => SessionSays::Done,
-    }
-}
-
 /// Whether the person can give a question of one session to this one to decide. Never to the one that asks, and only to a
-/// thread that goes on: one that is resolved, or that they stopped, would never answer.
+/// thread that goes on: one that is resolved, or that they interrupted, would never answer.
 #[cfg_attr(not(kani), uniffi::export)]
-pub fn may_decide(is_thread: bool, is_asker: bool, state: ThreadState, is_halted: bool) -> bool {
-    is_thread && !is_asker && state != ThreadState::Resolved && !is_halted
+pub fn may_decide(is_thread: bool, is_asker: bool, standing: Stands, is_halted: bool) -> bool {
+    is_thread && !is_asker && standing != Stands::Resolved && !is_halted
 }
 
-/// Whether the line about a session begins with how far its tasks are. While it waits for the person, what it wants of them
+/// Whether the line about a session begins with how far its tasks are. While it needs the person, what it wants of them
 /// is all that counts.
-pub fn tells_tasks(tasks: u32, state: ThreadState) -> bool {
-    tasks > 0 && state != ThreadState::WaitingOnYou
+pub fn tells_tasks(tasks: u32, standing: Stands) -> bool {
+    tasks > 0 && standing != (Stands::Open { status: Status::NeedsYou })
 }
 
 /// How many messages of another conversation an agent reads when it does not say, and at most.
@@ -160,4 +97,31 @@ pub fn heard_room(there: usize) -> usize {
 /// Which session goes on with work that is asked for again: of those with the same title (`alike`), the one started last.
 pub fn last_alike(alike: &[bool]) -> Option<usize> {
     alike.iter().rposition(|is_alike| *is_alike)
+}
+
+/// What an agent that names a session by its title gets.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TitleMeans {
+    /// Nobody has it.
+    Nobody,
+    /// Exactly this one, by its place.
+    One { place: usize },
+    /// Several have it. The agent is given their numbers and says which.
+    Several,
+}
+
+/// Which session a title means, of those that have it (`alike`). Two sessions may have one title (D806): then the title
+/// alone means neither, and the number does. A title never means the first or the last one by chance.
+pub fn title_means(alike: &[bool]) -> TitleMeans {
+    match (alike.iter().position(|is_alike| *is_alike), last_alike(alike)) {
+        (Some(first), Some(last)) if first == last => TitleMeans::One { place: first },
+        (Some(_), Some(_)) => TitleMeans::Several,
+        _ => TitleMeans::Nobody,
+    }
+}
+
+/// Whether a session's number stands beside its title wherever the person reads it, as in "Drone layout #5": exactly when
+/// another session in sight has the same title. `alike` as above, and it counts the session itself.
+pub fn shows_number(alike: &[bool]) -> bool {
+    alike.iter().filter(|is_alike| **is_alike).count() > 1
 }

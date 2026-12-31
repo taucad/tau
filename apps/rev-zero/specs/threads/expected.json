@@ -1,0 +1,60 @@
+{
+  "configs": {
+    "Threads.target.cfg": {
+      "tier": "pr",
+      "expect": "pass"
+    },
+    "Threads.target-models.cfg": {
+      "tier": "pr",
+      "expect": "pass"
+    },
+    "Threads.target-requests.cfg": {
+      "tier": "pr",
+      "expect": "pass"
+    },
+    "Threads.target-resolving.cfg": {
+      "tier": "pr",
+      "expect": "pass"
+    },
+    "Threads.mistake-last-arrival-wins.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NewestWins"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "Threads.mistake-marked-at-arrival.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoForeignThought"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "Threads.mistake-checked-too-early.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "UnseenNeverResolved"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "Threads.mistake-late-answer-taken.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NothingLateIsTaken"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "Threads.mistake-told-before-saved.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "ToldIsWritten"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    }
+  }
+}

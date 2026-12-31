@@ -11,6 +11,7 @@ use std::time::Instant;
 
 use crate::bulk::Bulk;
 use crate::circuit::Circuit;
+use crate::claims::{self, CheckedClaim, Claim};
 use crate::field::Fields;
 use crate::inspect::{self, Depth, Expectation, Inspection};
 use crate::kernel::{self, Input, Kernel, Plan, Recipe, ShapeKey, Stop};
@@ -27,7 +28,9 @@ use crate::saved::{Saved, build_key};
 use crate::source::{self, Parameter, ParameterOverride};
 use crate::store::{Kind, Store};
 use crate::usd::{self, Usd};
+use crate::second::SecondOpinion;
 use crate::weigh::{self, Weighing};
+use crate::values::ModelFacts;
 
 /// Placed parts before a model is refused, so a runaway loop cannot fill the draw list.
 pub(crate) const MAXIMUM_PARTS: usize = 20_000;
@@ -475,7 +478,7 @@ pub(crate) fn planner() -> Planner {
         Box::new(Fields),
         Box::new(Usd),
         #[cfg(feature = "replicad")]
-        Box::new(crate::replicad::Replicad::default()),
+        Box::new(crate::exact::Exact::default()),
     ])
 }
 
@@ -573,6 +576,18 @@ impl Engine {
             self.planner.kernel(&project.entry)?.controls(&input)
         })
         .ok()
+    }
+
+    /// What the model says of itself besides its values: amounts it works out, rules, and how far these let each value go.
+    /// Empty when the text cannot be read, or says nothing.
+    pub fn facts(&self, source: String, overrides: Vec<ParameterOverride>) -> ModelFacts {
+        let project = self.snapshot(&source);
+        on_deep_stack(|| {
+            let files = Recorder::new(&(Arc::new(project.files) as Arc<dyn Files>));
+            let input = Input { path: &project.entry, files: &files, overrides: &overrides, planner: &self.planner };
+            self.planner.kernel(&project.entry)?.facts(&input)
+        })
+        .unwrap_or_default()
     }
 
     /// Build the model, reusing every part whose shape did not change. `held`
@@ -714,18 +729,51 @@ impl Engine {
         })
     }
 
+    /// Prove or refuse claims about the model: with the sliders as they are, or, with `everywhere`, for every position of
+    /// all of them. A claim that is refused comes with a place where it is false.
+    pub fn check_claims(
+        &self,
+        source: String,
+        overrides: Vec<ParameterOverride>,
+        claims: Vec<Claim>,
+        everywhere: bool,
+    ) -> Result<Vec<CheckedClaim>, EngineError> {
+        let project = self.snapshot(&source);
+        on_deep_stack(|| {
+            self.stop.check()?;
+            let files = Recorder::new(&(Arc::new(project.files) as Arc<dyn Files>));
+            let input =
+                Input { path: &project.entry, files: &files, overrides: &overrides, planner: &self.planner };
+            claims::of_model(&input, &claims, everywhere, &self.stop)
+        })
+    }
+
     /// What each part weighs, and all of them. Like [`Engine::inspect`], never part of a build. It fails when
-    /// some of the model could not be made, since a part that is wrong on screen has no weight worth telling.
-    pub fn weigh(&self, source: String, overrides: Vec<ParameterOverride>) -> Result<Weighing, EngineError> {
+    /// some of the model could not be made, since a part that is wrong on screen has no weight worth telling. The `design`
+    /// says how its parts are made, and with that how much of their material goes in.
+    pub fn weigh(&self, source: String, overrides: Vec<ParameterOverride>, design: Design) -> Result<Weighing, EngineError> {
         let project = self.snapshot(&source);
         on_deep_stack(|| {
             let files: Arc<dyn Files> = Arc::new(project.files);
             let planned = self.planner.plan(&project.entry, &overrides, &files, &self.stop)?;
-            let weighing = weigh::weigh(&planned.plan, self.store.as_ref(), &self.stop);
+            let weighing = weigh::weigh(&planned.plan, self.store.as_ref(), design, &self.stop);
             // As after a build, or every place that a slider rested at would leave a plan behind.
             self.planner.end_build();
             self.planner.trim(self.cache_bytes.saturating_sub(self.lock().trim()));
             weighing
+        })
+    }
+
+    /// The volumes of the parts by two kernels ([`SecondOpinion`]). Never part of a build.
+    pub fn second_opinion(&self, source: String, overrides: Vec<ParameterOverride>) -> Result<SecondOpinion, EngineError> {
+        let project = self.snapshot(&source);
+        on_deep_stack(|| {
+            let files = Recorder::new(&(Arc::new(project.files) as Arc<dyn Files>));
+            let input =
+                Input { path: &project.entry, files: &files, overrides: &overrides, planner: &self.planner };
+            let made = self.planner.kernel(&project.entry)?.second_opinion(&input, &self.stop);
+            self.planner.trim(self.cache_bytes.saturating_sub(self.lock().trim()));
+            made
         })
     }
 

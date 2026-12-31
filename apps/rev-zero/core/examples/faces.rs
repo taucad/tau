@@ -1,7 +1,7 @@
 //! Compares the check of triangles and their sides against exact faces and edges with the one that is proved: the same questions, answered here and by Lean.
 //!
 //! `cargo run --release --example faces` asks made-up questions about made-up faces, and fails when an answer differs from
-//! `specs/geometry/corpus/faces.expected`, which `FacesOracle.lean` gave. With `--write` it writes the questions anew, after
+//! `specs/geometry/corpus/faces.expected`, which `PromisesOracle.lean` gave. With `--write` it writes the questions anew, after
 //! which `node tools/formal/src/cli.ts update apps/rev-zero` has Lean answer them.
 
 // The check's own source, as the app has it.

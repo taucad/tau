@@ -1,6 +1,7 @@
 //! Proofs of `core/src/materials/`.
 
 use crate::materials::*;
+use crate::protocol::Design;
 
 /// One longer than the longest id. A longer name differs from each id by its length alone.
 const LONGEST: usize = 22;
@@ -62,6 +63,16 @@ fn every_other_name_has_a_row() {
     for (_, id) in workshop::NAMES {
         assert!(material(id).is_some());
     }
+}
+
+/// Each way of making a thing has a usual material, and it is one that can be made in that way.
+#[kani::proof]
+#[kani::unwind(100)]
+fn what_is_usual_can_be_made_so() {
+    for design in [Design::Printing, Design::Resin, Design::SheetMetal, Design::Machining] {
+        assert!(usual(design).is_some_and(|row| is_made_by(design, row)));
+    }
+    assert!(usual(Design::Realistic).is_none());
 }
 
 /// The same for a fluid: its name leads to it or to none, and each can flow, warm up and carry heat.

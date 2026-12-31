@@ -5,7 +5,7 @@ import { modeRgb, parse, useMode } from 'culori/fn';
 import * as replicad from 'replicad';
 
 // oxlint-disable-next-line eslint/no-restricted-imports -- Both become one script, and the folder is no package.
-import { flat } from './flat.js';
+import { flat, sides } from './flat.js';
 
 const { __oc: native, __echo: echo } = globalThis;
 
@@ -223,8 +223,8 @@ Object.assign(globalThis, {
     }
   },
   __settled: () => 'value' in outcome || 'error' in outcome,
-  /** The parts, or a text that is the file of their flat patterns. */
-  __finish(isFlat) {
+  /** `want` is a number of `RzWant`: the parts, or a text about their flat patterns. */
+  __finish(want) {
     if ('error' in outcome) {
       throw outcome.error;
     }
@@ -232,6 +232,7 @@ Object.assign(globalThis, {
       throw new Error('The model waits for something that never comes');
     }
     const entries = [outcome.value?.shapes ?? outcome.value].flat(Infinity).filter(Boolean);
-    return isFlat ? [flat(entries)] : entries.map((entry) => part(entry));
+    const write = [undefined, flat, sides][want];
+    return write ? [write(entries)] : entries.map((entry) => part(entry));
   },
 });

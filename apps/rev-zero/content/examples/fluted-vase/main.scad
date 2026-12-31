@@ -6,15 +6,15 @@
 $fa = 2;
 $fs = 0.4;
 
-// Height of the vase
+// Height of the vase (mm)
 height = 200; // [100:5:300]
-// Wall thickness
+// Wall thickness (mm)
 wall_thickness = 3.0; // [1.6:0.1:5]
-// Thickness of the bottom
+// Thickness of the bottom (mm)
 bottom_thickness = 6.0; // [3:0.5:12]
-// Number of flutes
+// Number of flutes (count)
 flutes = 7; // [3:1:14]
-// Twist from bottom to top
+// Twist from bottom to top (°)
 twist = 90; // [-180:5:180]
 
 /* [Hidden] */

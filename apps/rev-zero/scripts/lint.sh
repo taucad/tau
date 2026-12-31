@@ -100,20 +100,24 @@ while IFS= read -r file; do
   failed=1
 done < <(cd core/src/protocol && find . -name '*.rs' ! -name mod.rs | sed 's|^\./||' | sort)
 
-# Elsewhere in the core a rule can hide in what reads, writes or asks. A new file there is read by the proofs too, or says in
-# its first lines why there is nothing to prove. core/proofs/unproved.txt names those from before; it only gets shorter.
+# Elsewhere in the core a rule can hide in what reads, writes or asks. A new file there is read by the proofs too, or its first
+# lines say why there is nothing to prove, or name the Lean file that proves it and the example in CI that compares the two.
+# core/proofs/unproved.txt names those from before; it only gets shorter.
 proved="$(grep -oE 'path = "\.\./\.\./src/[^"]+' core/proofs/src/lib.rs | sed 's|.*src/||')"
 loose="$(cd core/src && find . -name '*.rs' ! -path './protocol/*' ! -name lib.rs | sed 's|^\./||' | sort | while IFS= read -r file; do
   grep -qxF "$file" <<< "$proved" && continue
   grep -qxF "${file%%/*}/mod.rs" <<< "$proved" && continue
-  sed -n '/^\/\/!/!q;p' "$file" | grep -q 'Nothing here decides' && continue
+  first="$(sed -n '/^\/\/!/!q;p' "$file")"
+  grep -q 'Nothing here decides' <<< "$first" && continue
+  read -r lean example <<< "$(sed -nE 's/.*Proved in `(specs\/[^`]+\.lean)`, and compared by the example `([a-z_]+)`.*/\1 \2/p' <<< "$first")"
+  [[ -n "$lean" && -e "../../$lean" && -e "../examples/$example.rs" ]] && grep -q "example $example" ../../../../.github/workflows/rev-zero.yml && continue
   echo "$file"
 done)"
 listed="$(sed '/^#/d' core/proofs/unproved.txt | sort)"
 new="$(comm -23 <(sort <<< "$loose") <(echo "$listed"))"
 gone="$(comm -13 <(sort <<< "$loose") <(echo "$listed"))"
 if [[ -n "$new" ]]; then
-  printf 'New logic arrives with its proof (AGENTS.md). Put the rule in core/src/protocol, let core/proofs read the file, or say “Nothing here decides” and why in its first lines:\n%s\n\n' "$new"
+  printf 'New logic arrives with its proof (AGENTS.md). Put the rule in core/src/protocol, let core/proofs read the file, name the Lean file that proves it and the example that compares them, or say “Nothing here decides” and why in its first lines:\n%s\n\n' "$new"
   failed=1
 fi
 if [[ -n "$gone" ]]; then

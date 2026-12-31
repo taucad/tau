@@ -12,6 +12,8 @@ protocol ModelInWords {
     var source: String { get }
     var items: [SceneItem] { get }
     var parameters: [Parameter] { get }
+    /// What the model says follows from its values, and the rules it has for them.
+    var facts: ModelFacts { get }
     var build: Build? { get }
     /// Why it does not build.
     var failure: String? { get }
@@ -54,6 +56,8 @@ final class ModelDocument: Identifiable, ModelInWords {
     private(set) var files: [String: String]
     /// While the newest text cannot be read these are the last that could be, like the geometry on screen.
     private(set) var parameters: [Parameter] = []
+    /// What the model says follows from them, and the rules it has for them.
+    private(set) var facts = ModelFacts(worked: [], rules: [], limits: [])
     /// What stands in the scene. The first is the model that the project starts with.
     private(set) var items: [SceneItem]
     private(set) var outline: [OutlineNode] = []
@@ -888,11 +892,11 @@ final class ModelDocument: Identifiable, ModelInWords {
 
     /// Weigh the model as it is once nothing moves. An answer that nobody waits for any more is thrown away, since the model
     /// may have changed since.
-    func weigh() async {
+    func weigh(for design: Design) async {
         await atRest()
         guard !Task.isCancelled else { return }
         let asked = revision
-        let found = isEmpty || failure != nil ? nil : try? await engine.weigh(source: source, overrides: overrideList)
+        let found = isEmpty || failure != nil ? nil : try? await engine.weigh(source: source, overrides: overrideList, design: design)
         if !Task.isCancelled, revision == asked { weighing = found }
     }
 
@@ -1062,16 +1066,23 @@ final class ModelDocument: Identifiable, ModelInWords {
         } else if isOther {
             readControls()
         }
+        if !textChanged { readFacts() }
         save()
     }
 
     private func readSource() {
         readControls()
+        readFacts()
         outline = project.hasOutline ? modelOutline(source: source) : []
     }
 
     private func readControls() {
         if let readable = engine.controls(source: source, overrides: project.overrideList) { parameters = readable }
+    }
+
+    /// With every step of a drag, as a rule can move the end of another slider.
+    private func readFacts() {
+        settle(\.facts, at: engine.facts(source: source, overrides: project.overrideList))
     }
 
     // MARK: - Builds
@@ -1106,7 +1117,11 @@ final class ModelDocument: Identifiable, ModelInWords {
     }
 
     private func hear(_ news: SceneNews) {
-        if let scene = news.scene, scene.id != self.scene?.id { take(scene) }
+        if let scene = news.scene, scene.id != self.scene?.id {
+            take(scene)
+            // Some amounts are measured on the finished model.
+            if project.isExact { readFacts() }
+        }
         settle(\.failure, at: news.failure)
         settle(\.older, at: news.older)
         guard news.isSettled, news.asks == asks, isBuilding else { return }

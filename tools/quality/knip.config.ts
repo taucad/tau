@@ -23,7 +23,7 @@ const config: KnipConfig = {
     '.claude/**',
     'apps/rev-zero/content/**',
     'apps/rev-zero/core/examples/**',
-    'apps/rev-zero/core/replicad/js/{ask,study}.ts',
+    'apps/rev-zero/core/replicad/js/{ask,params,study}.ts',
     'apps/rev-zero/core/workshop/**',
   ],
 

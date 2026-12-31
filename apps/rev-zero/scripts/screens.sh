@@ -249,7 +249,7 @@ said() {
     # What the app answers and does by itself.
     command)
       local line
-      for line in 'It is 80 mm tall.' 'The tray is 120 mm wide, 70 mm deep and 22 mm tall.' 'Wall: 2.4' 'It is called Pencil pot now.' \
+      for line in 'It is 80 mm tall.' 'The tray is 120 mm wide, 70 mm deep and 22 mm tall.' 'Wall: 2.4 mm' 'It is called Pencil pot now.' \
         'Took back the last change.' 'cup as written' 'grid off' 'Here is the tray.'; do
         grep -Fxq "command: $line" "$log" || { echo "command: not said: $line"; return 1; }
       done
@@ -382,6 +382,15 @@ said() {
       [[ "$(grep -c '^steps: .*: true$' "$log")" == 7 ]] || return 1
       ;;
     # What was seen stands in rows, opens as large as the screen, and what was drawn on goes into the next message.
+    # What the assistant claims about a model, as the app proved or refused it.
+    claims)
+      grep '^claims: ' "$log" || true
+      local line
+      for line in '^claims: PROVED: The 20 mm shaft goes through' '^claims: NOT TRUE: A 20.5 mm shaft goes through' '^claims: PROVED: There is a wall' \
+        '^claims: PROVED: It fits a printer' '^claims: PROVED: The pin turns freely' '^claims: NOT DECIDED: The axle goes through'; do
+        grep -q "$line" "$log" || { echo "claims: not said: $line"; return 1; }
+      done
+      ;;
     pictures*)
       grep '^pictures: ' "$log" || true
       grep -Fxq 'pictures: rows of [3, 1], kept 4' "$log" || return 1
@@ -613,10 +622,15 @@ if wants phone; then
 fi
 if wants work; then
   views light assembly assembly-parameters assembly-parts assembly-copies assembly-shared alone alone-parts alone-copy alone-script engine-parts chess-parts chess-copies chess-steps quadcopter-parts arm arm-moved arm-parameters arm-broken arm-hand trial trial-pulled trial-stopped trial-asked analysis analysis-offered analysis-bending analysis-cut analysis-heat analysis-flow analysis-results analysis-slideshow analysis-report analysis-live analysis-steps analysis-again box box-shared vase-shared link link-refused link-private repository
+  views light assembly-made quadcopter-made
   # Copies of a part are one row with their number, from an assembly and from a script.
   grep -Fq 'Parts: Cap × 2, Bolt × 8, Housing, Core.' "$out/assembly-parts-light.log" || failed=1
   # Every part of it says what it is made of, so its weight has no reservation (D338).
   grep -Eq '^weight: Weight: [0-9]+ g\. Every part is counted' "$out/assembly-parts-light.log" || failed=1
+  # Cut from blocks it takes more material than it weighs (D358).
+  grep -Eq '^weight: Weight: [0-9]+ g\. Making it takes about [0-9.]+ kg of material\.' "$out/assembly-made-light.log" || failed=1
+  # A part that names no material is of the usual one for prints, and its line says that nobody said so (D357).
+  grep -Eq '^- .*: PLA, assumed, about [0-9.]+ g$' "$out/quadcopter-made-light.log" || failed=1
   grep -Fq 'demo ready: engine-parts Piston × 8 selected' "$out/engine-parts-light.log" || failed=1
   # A tap on a row shows its parts alone, and the button brings the rest back.
   for line in 'a row: 2, Cap × 2 alone' 'one copy: 1, Cap alone' 'the same again: everything, nothing alone' 'the button: everything, nothing alone'; do
@@ -624,6 +638,8 @@ if wants work; then
   done
   views light trial-menu
   views light alone-parameters alone-moving
+  # A slider that a rule of the model stops, and a target that is out of reach.
+  views light handle-parameters
   # That button goes from the panel to the bar when the panel closes, and back when it opens.
   cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/way-back-*.jpg "$out/" || failed=1
   grep '^way back' "$out/alone-moving-light.log" || true
@@ -662,6 +678,10 @@ if wants phone; then
 fi
 if wants dark; then views dark pictures pictures-shown pictures-alone pictures-drawing threads-looks; fi
 if wants text; then prefix=large-text- views light pictures pictures-shown pictures-drawing threads-looks; fi
+# What the assistant says about a model, proved or refused.
+if wants phone; then views light claims; fi
+if wants dark; then views dark claims; fi
+if wants text; then prefix=large-text- views light claims; fi
 # A project picked up from the list, and its picture where the viewer takes over.
 if wants phone; then views light preview-list preview-landed tapped list-tapped turning leaving; fi
 if wants dark; then views dark analysis analysis-cut analysis-heat analysis-results analysis-live; fi

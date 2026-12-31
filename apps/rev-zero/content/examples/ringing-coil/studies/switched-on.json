@@ -1,0 +1,24 @@
+{
+  "study": 1,
+  "name": "Switched on at 5 V",
+  "of": "C1",
+  "kind": "circuit",
+  "seconds": 0.05,
+  "held": [
+    {
+      "how": "voltage",
+      "on": "J1.1",
+      "amount": 5
+    },
+    {
+      "how": "voltage",
+      "on": "J1.2",
+      "amount": 0
+    }
+  ],
+  "expect": {
+    "voltage": {
+      "above": 8
+    }
+  }
+}

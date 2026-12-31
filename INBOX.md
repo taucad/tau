@@ -1,6 +1,6 @@
 # Flake inbox
 
-Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-31T17:00:48.993Z. Do not edit: the next run rewrites it.
+Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-31T17:12:29.929Z. Do not edit: the next run rewrites it.
 
 ## Quarantined (17 of 20)
 
@@ -44,127 +44,128 @@ A test whose first attempt failed in its last 20 executions running fails; the r
 | `ui-e2e › src/page-shell-consistency.spec.ts > mobile Preview at 390×844 (HDR-12) > should put a 52px bar with Back to the project over the stage, with Export in the Workbench` | 166 | 2026-12-09 | 2026-12-16 (overdue) |
 
 <details>
-<summary>118 more fail only in non-gating shadow rows: they block nothing, and keep their row from promotion</summary>
+<summary>119 more fail only in non-gating shadow rows: they block nothing, and keep their row from promotion</summary>
 
 | Test | First attempts failed running | Broken since | Deadline |
 | --- | ---: | --- | --- |
-| `ui-e2e › src/chat-questions.spec.ts > adopts the recommendation when nobody answers and delivers a late answer as a message` | 248 | 2026-12-09 | 2026-12-16 (overdue) |
-| `ui-e2e › src/arrange-workbench.spec.ts > accepts a current basedOn digest and exposes refused debug intent to the next turn` | 111 | 2026-12-09 | 2026-12-16 (overdue) |
-| `ui-e2e › src/dockview-tabs.spec.ts > keeps fixed fading tabs usable across visual and interaction states` | 201 | 2026-12-09 | 2026-12-16 (overdue) |
-| `ui-e2e › src/home-storage.spec.ts > Home storage when the handle database cannot be opened > says Update Tau, and offers no reset, while a newer Tau holds the database (D3)` | 141 | 2026-12-09 | 2026-12-16 (overdue) |
-| `ui-e2e › src/image-markup.spec.ts > image mark up > should dock the card under the picture on a phone and hide the zoom buttons` | 316 | 2026-12-09 | 2026-12-16 (overdue) |
-| `ui-e2e › src/image-markup.spec.ts > image mark up > should pin a comment, draw an arrow and move its tip, all in the record` | 264 | 2026-12-09 | 2026-12-16 (overdue) |
-| `ui-e2e › src/mobile-keyboard.spec.ts > keeps a picker drawer search above the keyboard` | 163 | 2026-12-09 | 2026-12-16 (overdue) |
-| `ui-e2e › src/project-creation-location.spec.ts > project creation locations > mobile Location selection restores focus to the editor and creates on disk` | 332 | 2026-12-09 | 2026-12-16 (overdue) |
-| `ui-e2e › src/project-navigation.spec.ts > project and chat rows reveal their actions over a dissolving name` | 123 | 2026-12-09 | 2026-12-16 (overdue) |
-| `ui-e2e › src/sessions-liveness.spec.ts > a closed project keeps the app shell and reopens from its notice (W2, W3, W8) > closes the focused project to a notice inside the shell, and reopens from it` | 118 | 2026-12-09 | 2026-12-16 (overdue) |
-| `ui-e2e › src/sessions-liveness.spec.ts > liveness across navigation (S48(16), V21) > keeps two running projects live, settles one, and releases the other on manual Close` | 118 | 2026-12-09 | 2026-12-16 (overdue) |
-| `ui-e2e › src/sessions-liveness.spec.ts > the budget closes a project, and the row says why (S48(16), S48(18), P47) > names the memory-budget reason on the project the policy closed` | 118 | 2026-12-09 | 2026-12-16 (overdue) |
-| `ui-e2e › src/sessions-liveness.spec.ts > the budget closes a project, and the row says why (S48(16), S48(18), P47) > never adds more project kernels than the live-project budget` | 118 | 2026-12-09 | 2026-12-16 (overdue) |
-| `ui-e2e › src/workbench-pane-files.spec.ts > should share modern command search chrome across command, model, and mobile drawers, beside the + kernel view` | 212 | 2026-12-09 | 2026-12-16 (overdue) |
-| `ui-e2e › src/workbench-records.spec.ts > reloads authored records and preserves invalid and newer bytes` | 190 | 2026-12-09 | 2026-12-16 (overdue) |
-| `desktop-e2e › src/desktop-chat-reattach.spec.ts > host attachment regression harness, desktop rows > row 12: keeps a live tau serve run when the composer is switched to this computer` | 165 | 2026-12-09 | 2026-12-16 (overdue) |
-| `desktop-e2e › src/desktop-chat-reattach.spec.ts > host attachment regression harness, desktop rows > row 17: settles a run to R5 when its tau serve is killed, with no reload` | 165 | 2026-12-09 | 2026-12-16 (overdue) |
-| `desktop-e2e › src/desktop-mcp-fixture.spec.ts > serves the utility MCP endpoint to an agent it spawned` | 80 | 2026-12-09 | 2026-12-16 (overdue) |
-| `desktop-e2e › src/two-client.spec.ts > close and continue > should continue a desktop quit on a fresh browser with the same file, close revision and chat` | 129 | 2026-12-09 | 2026-12-16 (overdue) |
-| `desktop-e2e › src/two-client.spec.ts > close and continue > should continue a hidden browser tab on a desktop shell with the same file, close revision and chat` | 129 | 2026-12-09 | 2026-12-16 (overdue) |
-| `desktop-e2e › src/two-client.spec.ts > a git remote > should accept a local git http-backend address in Connect` | 65 | 2026-12-09 | 2026-12-16 (overdue) |
-| `desktop-e2e › src/two-client.spec.ts > backup by default and one library > should keep an opted-out project on this device across a reload` | 65 | 2026-12-09 | 2026-12-16 (overdue) |
-| `desktop-e2e › src/two-client.spec.ts > a project on the browser client > should open a system skill link as read-only on desktop` | 63 | 2026-12-09 | 2026-12-16 (overdue) |
-| `ui-e2e › src/mobile-shell.spec.ts > gives the sheet grabber a 44px target that covers no header control nor the viewer bar at 390×844` | 85 | 2026-12-11 | 2026-12-18 (overdue) |
-| `desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should converge Make a separate project chosen in one client in the other, with no second hold` | 313 | 2026-12-14 | 2026-12-21 (overdue) |
-| `desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should hold the copy in both clients when each opens it, and sync it from neither` | 313 | 2026-12-14 | 2026-12-21 (overdue) |
-| `desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should honour Keep in sync chosen in one client in the other` | 313 | 2026-12-14 | 2026-12-21 (overdue) |
-| `ui-e2e › src/usage-offline.spec.ts > Offline usage contract > should keep the session and the usage payload out of CacheStorage` | 285 | 2026-12-15 | 2026-12-22 (overdue) |
-| `ui-e2e › src/remote-host.spec.ts > remote host browser transport > renders through the production runtime host and both relayed WebSocket routes` | 60 | 2026-12-16 | 2026-12-23 (overdue) |
-| `desktop-e2e › src/sync-refusals.spec.ts > a free-tier owner (W8) > should include 1 GB of Tau Cloud, connect, and read the figure on both clients after a reopen` | 40 | 2026-12-20 | 2026-12-27 (overdue) |
-| `desktop-e2e › src/sync-refusals.spec.ts > a free-tier owner (W8) > should refuse a non-LFS push over the allowance on the wire and on the desktop as quota` | 40 | 2026-12-20 | 2026-12-27 (overdue) |
-| `ui-e2e › src/chat-file-delivery.spec.ts > hands exported files over on a card that downloads, opens the model and opens the picture` | 40 | 2026-12-20 | 2026-12-27 (overdue) |
-| `ui-e2e › src/editor-restyle-scope.spec.ts > should restyle only the subtree each editor interaction changes` | 40 | 2026-12-20 | 2026-12-27 (overdue) |
-| `ui-e2e › src/mobile-shell.spec.ts > gives the sheet grabber a 44px target that covers no header control nor the viewer bar at 320×640` | 40 | 2026-12-20 | 2026-12-27 (overdue) |
-| `ui-e2e › src/mobile-shell.spec.ts > keeps the chat drawer below a 59px top inset at every detent at 390×844` | 40 | 2026-12-20 | 2026-12-27 (overdue) |
-| `ui-e2e › src/revision-ux-visual-matrix.spec.ts > keeps every revision surface usable across the closeout UX matrix` | 40 | 2026-12-20 | 2026-12-27 (overdue) |
-| `viewer › src/graphics/three/empty-viewer.browser.test.tsx > should retain the webgpu empty scene through model transitions in dark mode` | 29 | 2026-12-21 | 2026-12-28 (overdue) |
-| `viewer › src/graphics/three/empty-viewer.browser.test.tsx > should retain the webgpu empty scene through model transitions in light mode` | 29 | 2026-12-21 | 2026-12-28 (overdue) |
-| `viewer › src/graphics/three/post-processing-antialias.browser.test.tsx > should isolate two 640 px node views through sibling resize and remount on node-webgl2` | 29 | 2026-12-21 | 2026-12-28 (overdue) |
-| `viewer › src/graphics/three/post-processing-antialias.browser.test.tsx > should occlude grid and hidden outlines through actual stencil caps: node-webgl2 side -1 tone neutral width 128` | 29 | 2026-12-21 | 2026-12-28 (overdue) |
-| `viewer › src/graphics/three/post-processing-antialias.browser.test.tsx > should occlude grid and hidden outlines through actual stencil caps: node-webgl2 side -1 tone none width 128` | 29 | 2026-12-21 | 2026-12-28 (overdue) |
-| `viewer › src/graphics/three/post-processing-antialias.browser.test.tsx > should preserve nominal unlit stroke coverage across phases at DPR 1 color 0 width 256 line 0.5` | 29 | 2026-12-21 | 2026-12-28 (overdue) |
-| `viewer › src/graphics/three/post-processing-antialias.browser.test.tsx > should preserve nominal unlit stroke coverage across phases at DPR 1 color 0 width 256 line 1` | 29 | 2026-12-21 | 2026-12-28 (overdue) |
-| `viewer › src/graphics/three/post-processing-antialias.browser.test.tsx > should preserve nominal unlit stroke coverage across phases at DPR 1 color 0 width 256 line 1.5` | 29 | 2026-12-21 | 2026-12-28 (overdue) |
-| `viewer › src/graphics/three/post-processing-antialias.browser.test.tsx > should preserve nominal unlit stroke coverage across phases at DPR 1 color 16766282 width 256 line 0.5` | 29 | 2026-12-21 | 2026-12-28 (overdue) |
-| `viewer › src/graphics/three/post-processing-antialias.browser.test.tsx > should preserve nominal unlit stroke coverage across phases at DPR 1 color 16766282 width 256 line 1` | 29 | 2026-12-21 | 2026-12-28 (overdue) |
-| `viewer › src/graphics/three/post-processing-antialias.browser.test.tsx > should preserve nominal unlit stroke coverage across phases at DPR 1 color 16766282 width 256 line 1.5` | 29 | 2026-12-21 | 2026-12-28 (overdue) |
-| `viewer › src/graphics/three/post-processing-antialias.browser.test.tsx > should preserve nominal unlit stroke coverage across phases at DPR 1.5 color 0 width 256 line 1` | 29 | 2026-12-21 | 2026-12-28 (overdue) |
-| `viewer › src/graphics/three/post-processing-antialias.browser.test.tsx > should preserve nominal unlit stroke coverage across phases at DPR 1.5 color 16766282 width 256 line 1` | 29 | 2026-12-21 | 2026-12-28 (overdue) |
-| `viewer › src/graphics/three/post-processing-antialias.browser.test.tsx > should preserve nominal unlit stroke coverage across phases at DPR 2 color 0 width 256 line 1` | 29 | 2026-12-21 | 2026-12-28 (overdue) |
-| `viewer › src/graphics/three/post-processing-antialias.browser.test.tsx > should preserve nominal unlit stroke coverage across phases at DPR 2 color 16766282 width 256 line 1` | 29 | 2026-12-21 | 2026-12-28 (overdue) |
-| `viewer › src/graphics/three/transparent-surface-ao.browser.test.tsx > should leave blended surfaces out of ambient occlusion: node-webgl2` | 29 | 2026-12-21 | 2026-12-28 (overdue) |
-| `ui-e2e › src/page-shell-consistency.spec.ts > mobile Preview at 320×720 (HDR-12) > should put a 52px bar with Back to the project over the stage, and the phone shell's bar below it` | 36 | 2026-12-22 | 2026-12-29 (overdue) |
-| `ui-e2e › src/page-shell-consistency.spec.ts > mobile Preview at 390×844 (HDR-12) > should put a 52px bar with Back to the project over the stage, and the phone shell's bar below it` | 36 | 2026-12-22 | 2026-12-29 (overdue) |
+| `ui-e2e › src/chat-questions.spec.ts > adopts the recommendation when nobody answers and delivers a late answer as a message` | 250 | 2026-12-09 | 2026-12-16 (overdue) |
+| `ui-e2e › src/arrange-workbench.spec.ts > accepts a current basedOn digest and exposes refused debug intent to the next turn` | 113 | 2026-12-09 | 2026-12-16 (overdue) |
+| `ui-e2e › src/dockview-tabs.spec.ts > keeps fixed fading tabs usable across visual and interaction states` | 203 | 2026-12-09 | 2026-12-16 (overdue) |
+| `ui-e2e › src/home-storage.spec.ts > Home storage when the handle database cannot be opened > says Update Tau, and offers no reset, while a newer Tau holds the database (D3)` | 143 | 2026-12-09 | 2026-12-16 (overdue) |
+| `ui-e2e › src/image-markup.spec.ts > image mark up > should dock the card under the picture on a phone and hide the zoom buttons` | 318 | 2026-12-09 | 2026-12-16 (overdue) |
+| `ui-e2e › src/image-markup.spec.ts > image mark up > should pin a comment, draw an arrow and move its tip, all in the record` | 266 | 2026-12-09 | 2026-12-16 (overdue) |
+| `ui-e2e › src/mobile-keyboard.spec.ts > keeps a picker drawer search above the keyboard` | 165 | 2026-12-09 | 2026-12-16 (overdue) |
+| `ui-e2e › src/project-creation-location.spec.ts > project creation locations > mobile Location selection restores focus to the editor and creates on disk` | 334 | 2026-12-09 | 2026-12-16 (overdue) |
+| `ui-e2e › src/project-navigation.spec.ts > project and chat rows reveal their actions over a dissolving name` | 125 | 2026-12-09 | 2026-12-16 (overdue) |
+| `ui-e2e › src/sessions-liveness.spec.ts > a closed project keeps the app shell and reopens from its notice (W2, W3, W8) > closes the focused project to a notice inside the shell, and reopens from it` | 120 | 2026-12-09 | 2026-12-16 (overdue) |
+| `ui-e2e › src/sessions-liveness.spec.ts > liveness across navigation (S48(16), V21) > keeps two running projects live, settles one, and releases the other on manual Close` | 120 | 2026-12-09 | 2026-12-16 (overdue) |
+| `ui-e2e › src/sessions-liveness.spec.ts > the budget closes a project, and the row says why (S48(16), S48(18), P47) > names the memory-budget reason on the project the policy closed` | 120 | 2026-12-09 | 2026-12-16 (overdue) |
+| `ui-e2e › src/sessions-liveness.spec.ts > the budget closes a project, and the row says why (S48(16), S48(18), P47) > never adds more project kernels than the live-project budget` | 120 | 2026-12-09 | 2026-12-16 (overdue) |
+| `ui-e2e › src/workbench-pane-files.spec.ts > should share modern command search chrome across command, model, and mobile drawers, beside the + kernel view` | 214 | 2026-12-09 | 2026-12-16 (overdue) |
+| `ui-e2e › src/workbench-records.spec.ts > reloads authored records and preserves invalid and newer bytes` | 192 | 2026-12-09 | 2026-12-16 (overdue) |
+| `desktop-e2e › src/desktop-chat-reattach.spec.ts > host attachment regression harness, desktop rows > row 12: keeps a live tau serve run when the composer is switched to this computer` | 167 | 2026-12-09 | 2026-12-16 (overdue) |
+| `desktop-e2e › src/desktop-chat-reattach.spec.ts > host attachment regression harness, desktop rows > row 17: settles a run to R5 when its tau serve is killed, with no reload` | 167 | 2026-12-09 | 2026-12-16 (overdue) |
+| `desktop-e2e › src/desktop-mcp-fixture.spec.ts > serves the utility MCP endpoint to an agent it spawned` | 82 | 2026-12-09 | 2026-12-16 (overdue) |
+| `desktop-e2e › src/two-client.spec.ts > close and continue > should continue a desktop quit on a fresh browser with the same file, close revision and chat` | 131 | 2026-12-09 | 2026-12-16 (overdue) |
+| `desktop-e2e › src/two-client.spec.ts > close and continue > should continue a hidden browser tab on a desktop shell with the same file, close revision and chat` | 131 | 2026-12-09 | 2026-12-16 (overdue) |
+| `desktop-e2e › src/two-client.spec.ts > a git remote > should accept a local git http-backend address in Connect` | 67 | 2026-12-09 | 2026-12-16 (overdue) |
+| `desktop-e2e › src/two-client.spec.ts > backup by default and one library > should keep an opted-out project on this device across a reload` | 67 | 2026-12-09 | 2026-12-16 (overdue) |
+| `desktop-e2e › src/two-client.spec.ts > a project on the browser client > should open a system skill link as read-only on desktop` | 65 | 2026-12-09 | 2026-12-16 (overdue) |
+| `ui-e2e › src/mobile-shell.spec.ts > gives the sheet grabber a 44px target that covers no header control nor the viewer bar at 390×844` | 87 | 2026-12-11 | 2026-12-18 (overdue) |
+| `desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should converge Make a separate project chosen in one client in the other, with no second hold` | 314 | 2026-12-14 | 2026-12-21 (overdue) |
+| `desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should hold the copy in both clients when each opens it, and sync it from neither` | 314 | 2026-12-14 | 2026-12-21 (overdue) |
+| `desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should honour Keep in sync chosen in one client in the other` | 314 | 2026-12-14 | 2026-12-21 (overdue) |
+| `ui-e2e › src/usage-offline.spec.ts > Offline usage contract > should keep the session and the usage payload out of CacheStorage` | 286 | 2026-12-15 | 2026-12-22 (overdue) |
+| `ui-e2e › src/remote-host.spec.ts > remote host browser transport > renders through the production runtime host and both relayed WebSocket routes` | 63 | 2026-12-16 | 2026-12-23 (overdue) |
+| `desktop-e2e › src/sync-refusals.spec.ts > a free-tier owner (W8) > should include 1 GB of Tau Cloud, connect, and read the figure on both clients after a reopen` | 42 | 2026-12-20 | 2026-12-27 (overdue) |
+| `desktop-e2e › src/sync-refusals.spec.ts > a free-tier owner (W8) > should refuse a non-LFS push over the allowance on the wire and on the desktop as quota` | 42 | 2026-12-20 | 2026-12-27 (overdue) |
+| `ui-e2e › src/chat-file-delivery.spec.ts > hands exported files over on a card that downloads, opens the model and opens the picture` | 42 | 2026-12-20 | 2026-12-27 (overdue) |
+| `ui-e2e › src/editor-restyle-scope.spec.ts > should restyle only the subtree each editor interaction changes` | 42 | 2026-12-20 | 2026-12-27 (overdue) |
+| `ui-e2e › src/mobile-shell.spec.ts > gives the sheet grabber a 44px target that covers no header control nor the viewer bar at 320×640` | 42 | 2026-12-20 | 2026-12-27 (overdue) |
+| `ui-e2e › src/mobile-shell.spec.ts > keeps the chat drawer below a 59px top inset at every detent at 390×844` | 42 | 2026-12-20 | 2026-12-27 (overdue) |
+| `ui-e2e › src/revision-ux-visual-matrix.spec.ts > keeps every revision surface usable across the closeout UX matrix` | 42 | 2026-12-20 | 2026-12-27 (overdue) |
+| `viewer › src/graphics/three/empty-viewer.browser.test.tsx > should retain the webgpu empty scene through model transitions in dark mode` | 30 | 2026-12-21 | 2026-12-28 (overdue) |
+| `viewer › src/graphics/three/empty-viewer.browser.test.tsx > should retain the webgpu empty scene through model transitions in light mode` | 30 | 2026-12-21 | 2026-12-28 (overdue) |
+| `viewer › src/graphics/three/post-processing-antialias.browser.test.tsx > should isolate two 640 px node views through sibling resize and remount on node-webgl2` | 30 | 2026-12-21 | 2026-12-28 (overdue) |
+| `viewer › src/graphics/three/post-processing-antialias.browser.test.tsx > should occlude grid and hidden outlines through actual stencil caps: node-webgl2 side -1 tone neutral width 128` | 30 | 2026-12-21 | 2026-12-28 (overdue) |
+| `viewer › src/graphics/three/post-processing-antialias.browser.test.tsx > should occlude grid and hidden outlines through actual stencil caps: node-webgl2 side -1 tone none width 128` | 30 | 2026-12-21 | 2026-12-28 (overdue) |
+| `viewer › src/graphics/three/post-processing-antialias.browser.test.tsx > should preserve nominal unlit stroke coverage across phases at DPR 1 color 0 width 256 line 0.5` | 30 | 2026-12-21 | 2026-12-28 (overdue) |
+| `viewer › src/graphics/three/post-processing-antialias.browser.test.tsx > should preserve nominal unlit stroke coverage across phases at DPR 1 color 0 width 256 line 1` | 30 | 2026-12-21 | 2026-12-28 (overdue) |
+| `viewer › src/graphics/three/post-processing-antialias.browser.test.tsx > should preserve nominal unlit stroke coverage across phases at DPR 1 color 0 width 256 line 1.5` | 30 | 2026-12-21 | 2026-12-28 (overdue) |
+| `viewer › src/graphics/three/post-processing-antialias.browser.test.tsx > should preserve nominal unlit stroke coverage across phases at DPR 1 color 16766282 width 256 line 0.5` | 30 | 2026-12-21 | 2026-12-28 (overdue) |
+| `viewer › src/graphics/three/post-processing-antialias.browser.test.tsx > should preserve nominal unlit stroke coverage across phases at DPR 1 color 16766282 width 256 line 1` | 30 | 2026-12-21 | 2026-12-28 (overdue) |
+| `viewer › src/graphics/three/post-processing-antialias.browser.test.tsx > should preserve nominal unlit stroke coverage across phases at DPR 1 color 16766282 width 256 line 1.5` | 30 | 2026-12-21 | 2026-12-28 (overdue) |
+| `viewer › src/graphics/three/post-processing-antialias.browser.test.tsx > should preserve nominal unlit stroke coverage across phases at DPR 1.5 color 0 width 256 line 1` | 30 | 2026-12-21 | 2026-12-28 (overdue) |
+| `viewer › src/graphics/three/post-processing-antialias.browser.test.tsx > should preserve nominal unlit stroke coverage across phases at DPR 1.5 color 16766282 width 256 line 1` | 30 | 2026-12-21 | 2026-12-28 (overdue) |
+| `viewer › src/graphics/three/post-processing-antialias.browser.test.tsx > should preserve nominal unlit stroke coverage across phases at DPR 2 color 0 width 256 line 1` | 30 | 2026-12-21 | 2026-12-28 (overdue) |
+| `viewer › src/graphics/three/post-processing-antialias.browser.test.tsx > should preserve nominal unlit stroke coverage across phases at DPR 2 color 16766282 width 256 line 1` | 30 | 2026-12-21 | 2026-12-28 (overdue) |
+| `viewer › src/graphics/three/transparent-surface-ao.browser.test.tsx > should leave blended surfaces out of ambient occlusion: node-webgl2` | 30 | 2026-12-21 | 2026-12-28 (overdue) |
+| `ui-e2e › src/page-shell-consistency.spec.ts > mobile Preview at 320×720 (HDR-12) > should put a 52px bar with Back to the project over the stage, and the phone shell's bar below it` | 38 | 2026-12-22 | 2026-12-29 (overdue) |
+| `ui-e2e › src/page-shell-consistency.spec.ts > mobile Preview at 390×844 (HDR-12) > should put a 52px bar with Back to the project over the stage, and the phone shell's bar below it` | 38 | 2026-12-22 | 2026-12-29 (overdue) |
 | `viewer › src/parameters/parameter-marks.browser.test.tsx > parameter marks > should show an instant row its marker on hover and on focus, and a rebuilt row always` | 95 | 2026-12-25 | 2027-01-01 |
-| `desktop-e2e › src/desktop-arrange-workbench.spec.ts > opens a named view through the desktop utility MCP endpoint and renders its native card` | 30 | 2026-12-25 | 2027-01-01 |
-| `ui-e2e › src/editor-squircle-theme.spec.ts > should apply the shared squircle curve while preserving semantic circles` | 30 | 2026-12-25 | 2027-01-01 |
-| `ui-e2e › src/community-page.spec.ts > Community explorer > should give each card three tab stops: its link, the eye and Remix` | 26 | 2026-12-27 | 2027-01-03 |
-| `ui-e2e › src/community-page.spec.ts > Community explorer > should keep the kernel and search in the URL across reload and Back` | 26 | 2026-12-27 | 2027-01-03 |
-| `ui-e2e › src/community-page.spec.ts > Community explorer > should page the curated examples and restart a new filter at page one` | 26 | 2026-12-27 | 2027-01-03 |
-| `ui-e2e › src/mobile-accessibility.spec.ts > phone project route accessibility (T6) > meets WCAG 2.2 AA in every interactive state at 320×640` | 26 | 2026-12-27 | 2027-01-03 |
-| `ui-e2e › src/mobile-accessibility.spec.ts > phone project route accessibility (T6) > meets WCAG 2.2 AA in every interactive state at 390×844` | 26 | 2026-12-27 | 2027-01-03 |
-| `ui-e2e › src/mobile-accessibility.spec.ts > phone project route keyboard-only completion (T6) > reaches and operates the grabber, All, a pane and the project sheet by keyboard at 320×640` | 26 | 2026-12-27 | 2027-01-03 |
-| `ui-e2e › src/mobile-accessibility.spec.ts > phone project route keyboard-only completion (T6) > reaches and operates the grabber, All, a pane and the project sheet by keyboard at 390×844` | 26 | 2026-12-27 | 2027-01-03 |
-| `ui-e2e › src/mobile-sidebar.spec.ts > dims the uncovered sidebar under a scrim, and Escape closes it with focus back on the trigger` | 26 | 2026-12-27 | 2027-01-03 |
-| `ui-e2e › src/mobile-sidebar.spec.ts > follows a drag: from the page edge it opens, and a drag back on the strip closes it` | 26 | 2026-12-27 | 2027-01-03 |
-| `ui-e2e › src/mobile-sidebar.spec.ts > jumps without motion under reduced motion` | 26 | 2026-12-27 | 2027-01-03 |
-| `ui-e2e › src/mobile-sidebar.spec.ts > leads a project row with its chevron in the nav icons column and starts every name on the labels edge` | 26 | 2026-12-27 | 2027-01-03 |
-| `ui-e2e › src/mobile-sidebar.spec.ts > lists local projects signed out, with sign-in reachable from the footer` | 26 | 2026-12-27 | 2027-01-03 |
-| `ui-e2e › src/mobile-sidebar.spec.ts > opens a project row’s actions from ⋯ in a drawer and from a long press, with Move to Trash destructive` | 26 | 2026-12-27 | 2027-01-03 |
-| `ui-e2e › src/mobile-sidebar.spec.ts > opens every sidebar menu in a drawer above the sheet on a real tap, and each Close leaves the sheet open` | 26 | 2026-12-27 | 2027-01-03 |
-| `ui-e2e › src/mobile-sidebar.spec.ts > opens the Search sheet above the sidebar from its header, listing the recent projects (OP95)` | 26 | 2026-12-27 | 2027-01-03 |
-| `ui-e2e › src/mobile-sidebar.spec.ts > paints a dialog opened from a sidebar drawer above the sheet: Account, then Cookie preferences` | 26 | 2026-12-27 | 2027-01-03 |
-| `ui-e2e › src/mobile-sidebar.spec.ts > runs a drawer item on a real tap: Rename on a project row starts the rename` | 26 | 2026-12-27 | 2027-01-03 |
-| `ui-e2e › src/mobile-sidebar.spec.ts > slides an open docked chat drawer with the page as one piece, and keeps it under the sidebar` | 26 | 2026-12-27 | 2027-01-03 |
-| `ui-e2e › src/mobile-sidebar.spec.ts > slides the page 82% aside with an 18% strip, ends in the bottom bar, and closes from the strip at 320×640` | 26 | 2026-12-27 | 2027-01-03 |
-| `ui-e2e › src/mobile-sidebar.spec.ts > slides the page 82% aside with an 18% strip, ends in the bottom bar, and closes from the strip at 375×812` | 26 | 2026-12-27 | 2027-01-03 |
-| `ui-e2e › src/mobile-sidebar.spec.ts > slides the page 82% aside with an 18% strip, ends in the bottom bar, and closes from the strip at 390×844` | 26 | 2026-12-27 | 2027-01-03 |
-| `ui-e2e › src/mobile-viewer-controls.spec.ts > opens one line of 36px viewer tools beside the toggle, with no fullscreen, at 390×844` | 26 | 2026-12-27 | 2027-01-03 |
-| `ui-e2e › src/onboarding-accessibility.spec.ts > onboarding accessibility > meets axe on the editor with a tour tip open` | 26 | 2026-12-27 | 2027-01-03 |
-| `ui-e2e › src/arrange-workbench.spec.ts > adopts a workbench edit when an inactive project page is reopened` | 24 | 2026-12-28 | 2027-01-04 |
-| `ui-e2e › src/arrange-workbench.spec.ts > adopts another window’s arrangement at a different width without rewriting its bytes` | 24 | 2026-12-28 | 2027-01-04 |
-| `ui-e2e › src/arrange-workbench.spec.ts > arranges review views and a report from the live root, then restores` | 24 | 2026-12-28 | 2027-01-04 |
-| `ui-e2e › src/arrange-workbench.spec.ts > writes an arrangement to the live project root from a candidate chat` | 24 | 2026-12-28 | 2027-01-04 |
-| `ui-e2e › src/arrange-workbench.spec.ts > writes entry settings, shows a new view without open, and refuses a stale basedOn without changing bytes` | 24 | 2026-12-28 | 2027-01-04 |
-| `ui-e2e › src/measure-tool.spec.ts > resolves CAD occurrence minimum through the browser AP242 worker` | 24 | 2026-12-28 | 2027-01-04 |
-| `ui-e2e › src/revision-sync-offline.spec.ts > shows independent GitHub connections and repository approval at desktop and mobile widths` | 25 | 2026-12-28 | 2027-01-04 |
-| `ui-e2e › src/workbench-records.spec.ts > adopts a valid external WebAccess layout edit without a reload` | 24 | 2026-12-28 | 2027-01-04 |
+| `desktop-e2e › src/desktop-arrange-workbench.spec.ts > opens a named view through the desktop utility MCP endpoint and renders its native card` | 32 | 2026-12-25 | 2027-01-01 |
+| `ui-e2e › src/editor-squircle-theme.spec.ts > should apply the shared squircle curve while preserving semantic circles` | 32 | 2026-12-25 | 2027-01-01 |
+| `ui-e2e › src/community-page.spec.ts > Community explorer > should give each card three tab stops: its link, the eye and Remix` | 28 | 2026-12-27 | 2027-01-03 |
+| `ui-e2e › src/community-page.spec.ts > Community explorer > should keep the kernel and search in the URL across reload and Back` | 28 | 2026-12-27 | 2027-01-03 |
+| `ui-e2e › src/community-page.spec.ts > Community explorer > should page the curated examples and restart a new filter at page one` | 28 | 2026-12-27 | 2027-01-03 |
+| `ui-e2e › src/mobile-accessibility.spec.ts > phone project route accessibility (T6) > meets WCAG 2.2 AA in every interactive state at 320×640` | 28 | 2026-12-27 | 2027-01-03 |
+| `ui-e2e › src/mobile-accessibility.spec.ts > phone project route accessibility (T6) > meets WCAG 2.2 AA in every interactive state at 390×844` | 28 | 2026-12-27 | 2027-01-03 |
+| `ui-e2e › src/mobile-accessibility.spec.ts > phone project route keyboard-only completion (T6) > reaches and operates the grabber, All, a pane and the project sheet by keyboard at 320×640` | 28 | 2026-12-27 | 2027-01-03 |
+| `ui-e2e › src/mobile-accessibility.spec.ts > phone project route keyboard-only completion (T6) > reaches and operates the grabber, All, a pane and the project sheet by keyboard at 390×844` | 28 | 2026-12-27 | 2027-01-03 |
+| `ui-e2e › src/mobile-sidebar.spec.ts > dims the uncovered sidebar under a scrim, and Escape closes it with focus back on the trigger` | 28 | 2026-12-27 | 2027-01-03 |
+| `ui-e2e › src/mobile-sidebar.spec.ts > follows a drag: from the page edge it opens, and a drag back on the strip closes it` | 28 | 2026-12-27 | 2027-01-03 |
+| `ui-e2e › src/mobile-sidebar.spec.ts > jumps without motion under reduced motion` | 28 | 2026-12-27 | 2027-01-03 |
+| `ui-e2e › src/mobile-sidebar.spec.ts > leads a project row with its chevron in the nav icons column and starts every name on the labels edge` | 28 | 2026-12-27 | 2027-01-03 |
+| `ui-e2e › src/mobile-sidebar.spec.ts > lists local projects signed out, with sign-in reachable from the footer` | 28 | 2026-12-27 | 2027-01-03 |
+| `ui-e2e › src/mobile-sidebar.spec.ts > opens a project row’s actions from ⋯ in a drawer and from a long press, with Move to Trash destructive` | 28 | 2026-12-27 | 2027-01-03 |
+| `ui-e2e › src/mobile-sidebar.spec.ts > opens every sidebar menu in a drawer above the sheet on a real tap, and each Close leaves the sheet open` | 28 | 2026-12-27 | 2027-01-03 |
+| `ui-e2e › src/mobile-sidebar.spec.ts > opens the Search sheet above the sidebar from its header, listing the recent projects (OP95)` | 28 | 2026-12-27 | 2027-01-03 |
+| `ui-e2e › src/mobile-sidebar.spec.ts > paints a dialog opened from a sidebar drawer above the sheet: Account, then Cookie preferences` | 28 | 2026-12-27 | 2027-01-03 |
+| `ui-e2e › src/mobile-sidebar.spec.ts > runs a drawer item on a real tap: Rename on a project row starts the rename` | 28 | 2026-12-27 | 2027-01-03 |
+| `ui-e2e › src/mobile-sidebar.spec.ts > slides an open docked chat drawer with the page as one piece, and keeps it under the sidebar` | 28 | 2026-12-27 | 2027-01-03 |
+| `ui-e2e › src/mobile-sidebar.spec.ts > slides the page 82% aside with an 18% strip, ends in the bottom bar, and closes from the strip at 320×640` | 28 | 2026-12-27 | 2027-01-03 |
+| `ui-e2e › src/mobile-sidebar.spec.ts > slides the page 82% aside with an 18% strip, ends in the bottom bar, and closes from the strip at 375×812` | 28 | 2026-12-27 | 2027-01-03 |
+| `ui-e2e › src/mobile-sidebar.spec.ts > slides the page 82% aside with an 18% strip, ends in the bottom bar, and closes from the strip at 390×844` | 28 | 2026-12-27 | 2027-01-03 |
+| `ui-e2e › src/mobile-viewer-controls.spec.ts > opens one line of 36px viewer tools beside the toggle, with no fullscreen, at 390×844` | 28 | 2026-12-27 | 2027-01-03 |
+| `ui-e2e › src/onboarding-accessibility.spec.ts > onboarding accessibility > meets axe on the editor with a tour tip open` | 28 | 2026-12-27 | 2027-01-03 |
+| `ui-e2e › src/arrange-workbench.spec.ts > adopts a workbench edit when an inactive project page is reopened` | 26 | 2026-12-28 | 2027-01-04 |
+| `ui-e2e › src/arrange-workbench.spec.ts > adopts another window’s arrangement at a different width without rewriting its bytes` | 26 | 2026-12-28 | 2027-01-04 |
+| `ui-e2e › src/arrange-workbench.spec.ts > arranges review views and a report from the live root, then restores` | 26 | 2026-12-28 | 2027-01-04 |
+| `ui-e2e › src/arrange-workbench.spec.ts > writes an arrangement to the live project root from a candidate chat` | 26 | 2026-12-28 | 2027-01-04 |
+| `ui-e2e › src/arrange-workbench.spec.ts > writes entry settings, shows a new view without open, and refuses a stale basedOn without changing bytes` | 26 | 2026-12-28 | 2027-01-04 |
+| `ui-e2e › src/measure-tool.spec.ts > resolves CAD occurrence minimum through the browser AP242 worker` | 26 | 2026-12-28 | 2027-01-04 |
+| `ui-e2e › src/revision-sync-offline.spec.ts > shows independent GitHub connections and repository approval at desktop and mobile widths` | 27 | 2026-12-28 | 2027-01-04 |
+| `ui-e2e › src/workbench-records.spec.ts > adopts a valid external WebAccess layout edit without a reload` | 26 | 2026-12-28 | 2027-01-04 |
 | `ui-e2e › src/service-worker.test.ts > the web app’s service worker on a built app (PL7) > F3: should store the rest of a batch the server cut in later batches, fetching no stored file again` | 41 | 2026-12-29 | 2027-01-05 |
 | `ui-e2e › src/service-worker.test.ts > the web app’s service worker on a built app (PL7) > should store exactly the generated catalogue, S4 wasm included and no pack, and keep no API or data response …` | 41 | 2026-12-29 | 2027-01-05 |
-| `ui-e2e › src/filesystem-projection-live.spec.ts > renders distinct held current-turn chunks and qualifies actual delivery without navigation` | 20 | 2026-12-30 | 2027-01-06 |
-| `ui-e2e › src/filesystem-projection-live.spec.ts > replays physical nonwriter replacement in order and rewinds the admitted chat through its real gesture` | 20 | 2026-12-30 | 2027-01-06 |
-| `ui-e2e › src/graphics-backend.spec.ts > Graphics backend regression guard > 0.1-degree webgl keeps nearby rear GLTF edges occluded behind the front slab` | 20 | 2026-12-30 | 2027-01-06 |
-| `ui-e2e › src/graphics-backend.spec.ts > Graphics backend regression guard > 0.1-degree webgpu keeps nearby rear GLTF edges occluded behind the front slab` | 20 | 2026-12-30 | 2027-01-06 |
-| `ui-e2e › src/graphics-backend.spec.ts > Graphics backend regression guard > 30-degree webgl keeps nearby rear GLTF edges occluded behind the front slab` | 20 | 2026-12-30 | 2027-01-06 |
-| `ui-e2e › src/graphics-backend.spec.ts > Graphics backend regression guard > 30-degree webgpu keeps nearby rear GLTF edges occluded behind the front slab` | 20 | 2026-12-30 | 2027-01-06 |
-| `ui-e2e › src/graphics-backend.spec.ts > Graphics backend regression guard > 60-degree webgl keeps nearby rear GLTF edges occluded behind the front slab` | 20 | 2026-12-30 | 2027-01-06 |
-| `ui-e2e › src/graphics-backend.spec.ts > Graphics backend regression guard > 60-degree webgpu keeps nearby rear GLTF edges occluded behind the front slab` | 20 | 2026-12-30 | 2027-01-06 |
-| `ui-e2e › src/graphics-backend.spec.ts > Graphics backend regression guard > 90-degree webgl keeps nearby rear GLTF edges occluded behind the front slab` | 20 | 2026-12-30 | 2027-01-06 |
-| `ui-e2e › src/graphics-backend.spec.ts > Graphics backend regression guard > 90-degree webgpu keeps nearby rear GLTF edges occluded behind the front slab` | 20 | 2026-12-30 | 2027-01-06 |
-| `ui-e2e › src/graphics-backend.spec.ts > Graphics backend regression guard > orthographic webgl keeps nearby rear GLTF edges occluded behind the front slab` | 20 | 2026-12-30 | 2027-01-06 |
-| `ui-e2e › src/graphics-backend.spec.ts > Graphics backend regression guard > orthographic webgpu keeps nearby rear GLTF edges occluded behind the front slab` | 20 | 2026-12-30 | 2027-01-06 |
-| `ui-e2e › src/headless-chat-image-capture.spec.ts > GLTF toolbar and @ actions use one annotated headless camera path` | 20 | 2026-12-30 | 2027-01-06 |
-| `ui-e2e › src/model-pane.spec.ts > defers a cold part preview worker and resumes automatic previews after explicit rendering` | 20 | 2026-12-30 | 2027-01-06 |
-| `ui-e2e › src/page-scroll-sweep.spec.ts > page scroll sweep > should reach the last control of an alert dialog at the floor` | 20 | 2026-12-30 | 2027-01-06 |
-| `ui-e2e › src/page-scroll-sweep.spec.ts > page scroll sweep > should reach the last control of the Settings dialog at the floor` | 20 | 2026-12-30 | 2027-01-06 |
-| `ui-e2e › src/page-scroll-sweep.spec.ts > page scroll sweep > wrapped /parts > should reach its last control by Tab and by scrolling at every short viewport` | 20 | 2026-12-30 | 2027-01-06 |
-| `ui-e2e › src/page-scroll-sweep.spec.ts > page scroll sweep > wrapped /workflows > should reach its last control by Tab and by scrolling at every short viewport` | 20 | 2026-12-30 | 2027-01-06 |
-| `ui-e2e › src/page-scroll-sweep.spec.ts > page scroll sweep > wrapperless /auth/sign-in > should reach its last control by Tab and by scrolling at every short viewport` | 20 | 2026-12-30 | 2027-01-06 |
-| `ui-e2e › src/page-scroll-sweep.spec.ts > page scroll sweep > wrapperless /auth/sign-up > should reach its last control by Tab and by scrolling at every short viewport` | 20 | 2026-12-30 | 2027-01-06 |
-| `ui-e2e › src/project-creation-location-unsupported.spec.ts > Playwright WebKit exposes Home-only creation with no location picker` | 20 | 2026-12-30 | 2027-01-06 |
-| `ui-e2e › src/project-file-tree.spec.ts > project file tree > supports search, collapse, active delete, and deterministic import-shaped smoke` | 20 | 2026-12-30 | 2027-01-06 |
-| `ui-e2e › src/project-open-render-count.spec.ts > should hold commits and renders to the first view of a warm reopen within their budget (U1, G7)` | 20 | 2026-12-30 | 2027-01-06 |
-| `ui-e2e › src/settings-search.spec.ts > opens settings on a phone as a section list that steps into one section and back` | 20 | 2026-12-30 | 2027-01-06 |
-| `ui-e2e › src/settings-search.spec.ts > supports keyboard search selection in the mobile dialog` | 20 | 2026-12-30 | 2027-01-06 |
-| `ui-e2e › src/workspace-connection.spec.ts > large workspace connection > mints a copied marked folder without rebinding the connected original` | 20 | 2026-12-30 | 2027-01-06 |
-| `ui-e2e › src/workspace-connection.spec.ts > large workspace connection > repairs verified historical aliases without modifying project files or an ambiguous duplicate` | 20 | 2026-12-30 | 2027-01-06 |
-| `ui-e2e › src/workspace-connection.spec.ts > large workspace connection > revokes and restores a bound project in a second tab through root-change broadcasts` | 20 | 2026-12-30 | 2027-01-06 |
+| `ui-e2e › src/filesystem-projection-live.spec.ts > renders distinct held current-turn chunks and qualifies actual delivery without navigation` | 21 | 2026-12-30 | 2027-01-06 |
+| `ui-e2e › src/filesystem-projection-live.spec.ts > replays physical nonwriter replacement in order and rewinds the admitted chat through its real gesture` | 21 | 2026-12-30 | 2027-01-06 |
+| `ui-e2e › src/graphics-backend.spec.ts > Graphics backend regression guard > 0.1-degree webgl keeps nearby rear GLTF edges occluded behind the front slab` | 21 | 2026-12-30 | 2027-01-06 |
+| `ui-e2e › src/graphics-backend.spec.ts > Graphics backend regression guard > 0.1-degree webgpu keeps nearby rear GLTF edges occluded behind the front slab` | 21 | 2026-12-30 | 2027-01-06 |
+| `ui-e2e › src/graphics-backend.spec.ts > Graphics backend regression guard > 30-degree webgl keeps nearby rear GLTF edges occluded behind the front slab` | 21 | 2026-12-30 | 2027-01-06 |
+| `ui-e2e › src/graphics-backend.spec.ts > Graphics backend regression guard > 30-degree webgpu keeps nearby rear GLTF edges occluded behind the front slab` | 21 | 2026-12-30 | 2027-01-06 |
+| `ui-e2e › src/graphics-backend.spec.ts > Graphics backend regression guard > 60-degree webgl keeps nearby rear GLTF edges occluded behind the front slab` | 21 | 2026-12-30 | 2027-01-06 |
+| `ui-e2e › src/graphics-backend.spec.ts > Graphics backend regression guard > 60-degree webgpu keeps nearby rear GLTF edges occluded behind the front slab` | 21 | 2026-12-30 | 2027-01-06 |
+| `ui-e2e › src/graphics-backend.spec.ts > Graphics backend regression guard > 90-degree webgl keeps nearby rear GLTF edges occluded behind the front slab` | 21 | 2026-12-30 | 2027-01-06 |
+| `ui-e2e › src/graphics-backend.spec.ts > Graphics backend regression guard > 90-degree webgpu keeps nearby rear GLTF edges occluded behind the front slab` | 21 | 2026-12-30 | 2027-01-06 |
+| `ui-e2e › src/graphics-backend.spec.ts > Graphics backend regression guard > orthographic webgl keeps nearby rear GLTF edges occluded behind the front slab` | 21 | 2026-12-30 | 2027-01-06 |
+| `ui-e2e › src/graphics-backend.spec.ts > Graphics backend regression guard > orthographic webgpu keeps nearby rear GLTF edges occluded behind the front slab` | 21 | 2026-12-30 | 2027-01-06 |
+| `ui-e2e › src/headless-chat-image-capture.spec.ts > GLTF toolbar and @ actions use one annotated headless camera path` | 21 | 2026-12-30 | 2027-01-06 |
+| `ui-e2e › src/model-pane.spec.ts > defers a cold part preview worker and resumes automatic previews after explicit rendering` | 21 | 2026-12-30 | 2027-01-06 |
+| `ui-e2e › src/page-scroll-sweep.spec.ts > page scroll sweep > should reach the last control of an alert dialog at the floor` | 21 | 2026-12-30 | 2027-01-06 |
+| `ui-e2e › src/page-scroll-sweep.spec.ts > page scroll sweep > should reach the last control of the Settings dialog at the floor` | 21 | 2026-12-30 | 2027-01-06 |
+| `ui-e2e › src/page-scroll-sweep.spec.ts > page scroll sweep > wrapped /parts > should reach its last control by Tab and by scrolling at every short viewport` | 21 | 2026-12-30 | 2027-01-06 |
+| `ui-e2e › src/page-scroll-sweep.spec.ts > page scroll sweep > wrapped /workflows > should reach its last control by Tab and by scrolling at every short viewport` | 21 | 2026-12-30 | 2027-01-06 |
+| `ui-e2e › src/page-scroll-sweep.spec.ts > page scroll sweep > wrapperless /auth/sign-in > should reach its last control by Tab and by scrolling at every short viewport` | 21 | 2026-12-30 | 2027-01-06 |
+| `ui-e2e › src/page-scroll-sweep.spec.ts > page scroll sweep > wrapperless /auth/sign-up > should reach its last control by Tab and by scrolling at every short viewport` | 21 | 2026-12-30 | 2027-01-06 |
+| `ui-e2e › src/project-creation-location-unsupported.spec.ts > Playwright WebKit exposes Home-only creation with no location picker` | 21 | 2026-12-30 | 2027-01-06 |
+| `ui-e2e › src/project-file-tree.spec.ts > project file tree > supports search, collapse, active delete, and deterministic import-shaped smoke` | 21 | 2026-12-30 | 2027-01-06 |
+| `ui-e2e › src/project-open-render-count.spec.ts > should hold commits and renders to the first view of a warm reopen within their budget (U1, G7)` | 21 | 2026-12-30 | 2027-01-06 |
+| `ui-e2e › src/settings-search.spec.ts > opens settings on a phone as a section list that steps into one section and back` | 21 | 2026-12-30 | 2027-01-06 |
+| `ui-e2e › src/settings-search.spec.ts > supports keyboard search selection in the mobile dialog` | 21 | 2026-12-30 | 2027-01-06 |
+| `ui-e2e › src/workspace-connection.spec.ts > large workspace connection > mints a copied marked folder without rebinding the connected original` | 21 | 2026-12-30 | 2027-01-06 |
+| `ui-e2e › src/workspace-connection.spec.ts > large workspace connection > repairs verified historical aliases without modifying project files or an ambiguous duplicate` | 21 | 2026-12-30 | 2027-01-06 |
+| `ui-e2e › src/workspace-connection.spec.ts > large workspace connection > revokes and restores a bound project in a second tab through root-change broadcasts` | 21 | 2026-12-30 | 2027-01-06 |
+| `ui-e2e › src/mobile-navigation-state.spec.ts > keeps a pending question and both answers on screen at half and full at 390×844 (I5, WB-09, PN-CHAT-4)` | 20 | 2026-12-31 | 2027-01-07 |
 
 </details>

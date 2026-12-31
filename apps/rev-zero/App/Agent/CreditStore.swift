@@ -59,6 +59,9 @@ final class CreditStore {
         ))
     }
 
+    /// Every request that Tau is paid for goes through here.
+    @ObservationIgnored private(set) lazy var line = PaidRequests { [weak self] in try? await self?.standing() }
+
     /// Called when there is enough for the refused request.
     @ObservationIgnored var onEnough: () -> Void = {}
     @ObservationIgnored private var refusals = 0
@@ -224,11 +227,15 @@ final class CreditStore {
         return (offers.owner.flatMap { UUID(uuidString: $0) }, Dictionary(offers.packs.map { ($0.product, $0.atoms) }) { _, last in last })
     }
 
+    private func standing() async throws -> CreditStanding {
+        readCreditStanding(answer: try await account.text(at: "v1/billing/credits", ["pageSize": "1"]))
+    }
+
     /// Whether Tau said.
     @discardableResult private func readBalance() async -> Bool {
         let asked = refusals
         do {
-            let standing = readCreditStanding(answer: try await account.text(at: "v1/billing/credits", ["pageSize": "1"]))
+            let standing = try await standing()
             (left, owed) = (standing.left, standing.owed)
             // An answer to a question from before the refusal is from before it too.
             if asked == refusals { learn { $0.left = standing.left ?? $0.left } }
@@ -275,5 +282,108 @@ final class CreditStore {
         let result = purchaseStep(state: states[id] ?? .open, event: event)
         states[id] = result.next == .open ? nil : result.next
         return result.effect
+    }
+}
+
+/// The requests that Tau is paid for, of every project, in one line (D458).
+///
+/// Tau sets the highest price of a request aside while it runs, so some of those that go out together can be refused
+/// although there is enough for each. Such a one waits until another has ended, and disturbs nobody. Only one that is
+/// refused with nothing else out, and that all there is does not cover, fails for want of credit. What happens when is
+/// decided by `creditLineStep` and `creditReturns`, which are proved; this class only performs the effects.
+final class PaidRequests {
+    private struct Waiter {
+        let id: UUID
+        let goes: CheckedContinuation<Void, any Error>
+    }
+
+    /// How many are out and how many wait.
+    private(set) var line = CreditLine(out: 0, waiting: 0, tries: 0)
+    private var waiters: [Waiter] = []
+    /// What the account holds now. `nil` when Tau does not say.
+    private let standing: () async -> CreditStanding?
+
+    init(standing: @escaping () async -> CreditStanding?) { self.standing = standing }
+
+    /// Sends a request when it is its turn, and again after a refusal that says nothing about the account. `ask` has shown
+    /// nothing to anybody when it throws `GatewayError.credit`.
+    func send<Answer>(_ ask: () async throws -> Answer) async throws -> Answer {
+        if take(.asks) == .wait { try await wait(inFront: false) }
+        while true {
+            do {
+                let answer = try await ask()
+                take(.ended)
+                return answer
+            } catch GatewayError.credit(let needs) {
+                switch take(.refused) {
+                case .wait: try await wait(inFront: true)
+                case .judge: try await judge(needs: needs)
+                default: throw GatewayError.credit(needs: needs)
+                }
+            } catch {
+                take(.ended)
+                throw error
+            }
+        }
+    }
+
+    /// It was refused with nothing else out. Returns when it is to be sent again.
+    private func judge(needs: Int64?) async throws {
+        let standing = await standing()
+        // It was stopped while the account was read.
+        guard !Task.isCancelled else {
+            take(.ended)
+            throw CancellationError()
+        }
+        let pause = creditReturns(needs: needs, left: standing?.left, held: standing?.held, tries: line.tries)
+        switch take(.judged(returns: pause != nil), needs: needs) {
+        case .wait: try await wait(inFront: true)
+        case .go:
+            do { try await Task.sleep(for: .seconds(Int(pause ?? 1))) } catch {
+                take(.ended)
+                throw error
+            }
+        default: throw GatewayError.credit(needs: needs)
+        }
+    }
+
+    @discardableResult
+    private func take(_ event: LineEvent, needs: Int64? = nil) -> LineEffect {
+        let step = creditLineStep(line: line, event: event)
+        line = step.next
+        switch step.effect {
+        case .letGo(let count):
+            let first = waiters.prefix(Int(count))
+            waiters.removeFirst(first.count)
+            for waiter in first { waiter.goes.resume() }
+        case .stop:
+            let all = waiters
+            waiters = []
+            // They would be refused as well. The person is told what the one needs that was.
+            for waiter in all { waiter.goes.resume(throwing: GatewayError.credit(needs: needs)) }
+        case .none, .go, .wait, .judge: break
+        }
+        return step.effect
+    }
+
+    /// The line counts it already. Nothing is awaited between that and its place here, so the two agree.
+    private func wait(inFront: Bool) async throws {
+        let id = UUID()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { goes in
+                waiters.insert(Waiter(id: id, goes: goes), at: inFront ? 0 : waiters.endIndex)
+                if Task.isCancelled { leave(id) }
+            }
+        } onCancel: {
+            Task { @MainActor [weak self] in self?.leave(id) }
+        }
+    }
+
+    /// It is not wanted any more. One that was let go meanwhile is out, and ends there.
+    private func leave(_ id: UUID) {
+        guard let place = waiters.firstIndex(where: { $0.id == id }) else { return }
+        let waiter = waiters.remove(at: place)
+        take(.left)
+        waiter.goes.resume(throwing: CancellationError())
     }
 }

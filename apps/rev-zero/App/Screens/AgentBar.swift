@@ -210,6 +210,7 @@ struct AgentBar: View {
     /// With the photos: in a drawer under the words, or on a wide or low screen, which has no room for one, alone.
     private var picking: some View {
         VStack(spacing: 0) {
+            BenchStopOverBar()
             if let remedy {
                 RemedyCard(matter: remedy) { dismissNote(forGood: true) }
                     .padding(.horizontal, isOpen ? 8 : Theme.pad).padding(.top, Theme.gap)

@@ -47,6 +47,8 @@ pub enum Panel {
     Conversation,
     /// It is opened from the project's title.
     History,
+    /// The circuit beside a board on the desk. It is offered where there is a circuit.
+    Bench,
 }
 
 /// What lies on top of everything else.
@@ -166,11 +168,11 @@ pub fn panel_pressed(pressed: Panel, on: OnScreen) -> OnScreen {
     OnScreen { panel: if closes { None } else { Some(pressed) }, at_sessions: on.at_sessions && !was_covered, ..on }
 }
 
-/// Which panels have a button. The history takes the place of the parts while it is open, or the box to write in would have
+/// Which panels have a button. The history and the bench take the place of the parts while they are open, or the box to write in would have
 /// no room.
 #[cfg_attr(not(kani), uniffi::export)]
 pub fn panel_buttons(open: Option<Panel>) -> Vec<Panel> {
-    let third = if open == Some(Panel::History) { Panel::History } else { Panel::Parts };
+    let third = open.filter(|panel| matches!(panel, Panel::History | Panel::Bench)).unwrap_or(Panel::Parts);
     vec![Panel::Parameters, third, Panel::Conversation]
 }
 

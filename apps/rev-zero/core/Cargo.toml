@@ -106,6 +106,10 @@ name = "trial"
 required-features = ["physics"]
 
 [[example]]
+name = "electronics_trial"
+required-features = ["physics"]
+
+[[example]]
 name = "attempt"
 required-features = ["physics"]
 

@@ -5,6 +5,7 @@
 //! written as JSON ([`json`]) or as a USD layer of its own ([`layer`]), and either gives the other without loss.
 //! [`keep`] finds what has to be solved for it and what is there already.
 
+mod at_rest;
 mod balance;
 mod bench;
 mod circuit;
@@ -96,7 +97,21 @@ pub struct Study {
     pub seconds: Option<f64>,
     /// What to photograph, the most telling first. Without any, the engine picks.
     pub pictures: Vec<String>,
+    /// For a circuit that an assembly wires together, with its own sources: at rest, in which of the states that its file declares.
+    /// `None` is a circuit over time, from the moment that it is fed.
+    #[uniffi(default = None)]
+    pub states: Option<StudyStates>,
 }
+
+/// Which states of a circuit at rest are tried: switches, driven pins, and the ends of every range.
+#[derive(uniffi::Enum, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum StudyStates {
+    All,
+}
+
+pub(crate) const STATES: &[(StudyStates, &str)] = &[(StudyStates::All, "all")];
+/// What a study of a circuit at rest can put a limit on.
+const AT_REST: [&str; 2] = ["current", "voltage"];
 
 /// Where something holds or pulls.
 #[derive(uniffi::Enum, Clone, Debug, PartialEq)]
@@ -177,6 +192,21 @@ pub struct StudyLimit {
     pub what: String,
     pub bound: StudyBound,
     pub value: f64,
+    /// In a circuit at rest, the part or the pin that it is on. `None` is what the study is about.
+    #[uniffi(default = None)]
+    pub on: Option<String>,
+}
+
+impl StudyLimit {
+    /// What tells the number of a limit in a circuit at rest from others of the same name: where, and which end of its range, for
+    /// the least of it is held against one limit and the most against another.
+    pub(crate) fn place(&self) -> Option<String> {
+        let on = self.on.as_ref()?;
+        let inside = on.strip_prefix('/').and_then(|path| path.split_once('/')).map_or(on.as_str(), |(_, inside)| inside);
+        let words: Vec<&str> = inside.split('/').filter(|word| *word != "Pins").collect();
+        let end = if self.bound == StudyBound::Above { "least" } else { "most" };
+        Some(format!("{end} at {}", words.join(" ")))
+    }
 }
 
 #[derive(uniffi::Enum, Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -229,6 +259,21 @@ pub fn study_problems(study: &Study) -> Vec<String> {
     });
     for (what, value) in [("grid", study.grid), ("seconds", study.seconds)] {
         check(value.is_none_or(|value| value.is_finite() && value > 0.0), &|| format!("“{what}” has to be more than 0."));
+    }
+    if study.states.is_some() {
+        check(study.kind == StudyKind::Circuit, &|| "“states” are those of a circuit.".into());
+        let is_bare = study.held.is_empty() && study.loads.is_empty() && study.mixes.is_empty() && study.own.is_empty() && study.seconds.is_none() && study.material.is_none();
+        check(is_bare && study.pictures.is_empty(), &|| {
+            "With “states” a circuit is at rest and has its own sources, so leave out “held”, “loads”, “mixes”, “own”, “seconds”, “material” and “pictures”.".into()
+        });
+        check(!study.expect.is_empty(), &|| "With “states” the study needs “expect”: what has to be so in each of them.".into());
+        for limit in &study.expect {
+            check(AT_REST.contains(&limit.what.as_str()), &|| format!("“{}” is not known of a circuit at rest. These are: {}.", limit.what, AT_REST.join(", ")));
+            check(limit.on.as_deref().or(study.of.as_deref()).is_some_and(is_name), &|| format!("The limit of “{}” needs “on”: a part or a pin of the circuit.", limit.what));
+        }
+    }
+    for limit in study.expect.iter().filter(|limit| limit.on.is_some()) {
+        check(study.states.is_some(), &|| format!("The limit of “{}” has “on”, which only a study of a circuit with “states” takes.", limit.what));
     }
     if let Err(problem) = checked_law(study.kind, &study.law) {
         check(false, &|| problem.clone());
@@ -342,7 +387,7 @@ pub fn study_problems(study: &Study) -> Vec<String> {
             let all: Vec<&str> = kind.measures.iter().copied().chain(own).collect();
             wrong_word("expect", &limit.what, kind.word, &all.join(", "))
         });
-        let is_repeated = |other: &StudyLimit| other.what == limit.what && other.bound == limit.bound;
+        let is_repeated = |other: &StudyLimit| other.what == limit.what && other.on == limit.on && other.bound == limit.bound;
         check(!study.expect[..index].iter().any(is_repeated), &|| {
             format!("“{}” has the same kind of limit twice.", limit.what)
         });
@@ -366,12 +411,20 @@ fn checked(study: Study) -> Result<Study, StudyFault> {
 /// nothing.
 fn settled(mut study: Study) -> Study {
     let mut words: Vec<String> = Vec::new();
+    let mut places: Vec<(String, Option<String>)> = Vec::new();
     for limit in &study.expect {
         if !words.contains(&limit.what) {
             words.push(limit.what.clone());
         }
+        let place = (limit.what.clone(), limit.on.clone());
+        if !places.contains(&place) {
+            places.push(place);
+        }
     }
-    let place = |limit: &StudyLimit| (words.iter().position(|word| *word == limit.what), limit.bound == StudyBound::Below);
+    let place = |limit: &StudyLimit| {
+        let on = places.iter().position(|(what, on)| *what == limit.what && *on == limit.on);
+        (words.iter().position(|word| *word == limit.what), on, limit.bound == StudyBound::Below)
+    };
     study.expect.sort_by_key(place);
     study
 }

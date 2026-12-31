@@ -27,6 +27,8 @@ final class TrialDesk {
     /// Somebody's finger went over a part that a rest would have taken, and nobody has held one yet.
     private(set) var teaches = false
     private var hasMoved = false
+    /// What there is to say of a servo that a program moves.
+    private(set) var says: String?
     /// Physics was turned on, and what can be pulled has not been shown yet.
     @ObservationIgnored private var isNews = false
     /// Somebody has pulled at something since physics was turned on.
@@ -135,6 +137,21 @@ final class TrialDesk {
     func pull(_ hand: TrialHand) {
         guard state.isHeld else { return }
         tell { await $0.hold(hand) }
+    }
+
+    /// The slider of a program's value was moved. The programs of the trial go where it is.
+    func slide(_ name: String, to value: Double) {
+        guard source != nil else { return }
+        tell { [weak self] source in
+            await source.slide(name, to: value)
+            await self?.slid()
+        }
+    }
+
+    /// A frame from before that may say that nothing moves any more.
+    private func slid() {
+        for waiting in frames.indices { frames[waiting].isStill = false }
+        send(.slid)
     }
 
     /// How far the part that is looked at can go, where physics has it now.
@@ -331,6 +348,7 @@ final class TrialDesk {
                     if frame.isAtEnd != touch.isAtEnd { touched(.followed(isAtEnd: frame.isAtEnd, hasMoved: true)) }
                 }
                 if hasMoved != frame.hasMoved { hasMoved = frame.hasMoved }
+                if says != frame.says { says = frame.says }
                 if frame.isStill { send(.still(run: state.run)) }
             }
             makeFrames()
@@ -384,6 +402,7 @@ final class TrialDesk {
         isMaking = false
         if isSlowed { isSlowed = false }
         if hasMoved { hasMoved = false }
+        if says != nil { says = nil }
     }
 
     private func prepare(_ run: UInt32) {
@@ -403,6 +422,7 @@ final class TrialDesk {
                 (self.source, self.reading, self.scene) = (source, reading, scene.id)
                 if let settled { basis = settled }
                 shown = TrialFrame(places: scene.build.instances.map { simd_float4x4(columnMajor: $0.transform) })
+                document.bench.tellTrial()
                 send(.ready(run: run))
             } catch {
                 self?.failed(run, error)

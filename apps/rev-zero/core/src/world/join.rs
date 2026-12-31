@@ -81,6 +81,11 @@ pub fn join(all: &mut World, mut one: World, place: &Pose, prefix: &str) {
             PullOn::Joint(on) => *on += joints,
         }
     }
+    for servo in &mut one.servos {
+        named(&mut servo.name);
+        servo.joint += joints;
+    }
+    all.servos.append(&mut one.servos);
     all.tendons.append(&mut one.tendons);
     all.pulls.append(&mut one.pulls);
     all.bodies.append(&mut one.bodies);

@@ -17,13 +17,13 @@ The firmware that Rev0 installs on a Pico W. It holds the board's end of [the li
 - If the loop hangs, the watchdog starts the chip anew within 200 ms. It also does so when the radio's chip has not answered for 10 seconds. A panic does it at once.
 - There is no pairing by the system, no Wi-Fi network and no USB.
 
-|                                                              |                                                                                                                                      |
-| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
-| Kind of board, version of the link, version of this firmware | 1, 1, 1 (`FIRMWARE` in `src/main.rs`)                                                                                                |
-| Image                                                        | 372,736 bytes: 91 whole sectors, 18 % of the flash                                                                                   |
-| SHA-256                                                      | `b692f3bc107b1a5200bed8926cc5948b15f6ffd77660dd3b2db6c7853b192544`, of the sources that this page came with. CI says the present one |
-| A board's file                                               | 745,984 bytes: 1,457 blocks                                                                                                          |
-| Memory                                                       | 25,628 bytes fixed of 270,336. The stack has the rest, and in the emulator never came near it: 236,852 bytes were not written once   |
+|                                                              |                                                                                                                                    |
+| ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Kind of board, version of the link, version of this firmware | 1, 1, 1 (`FIRMWARE` in `src/main.rs`)                                                                                              |
+| Image                                                        | 372,736 bytes: 91 whole sectors, 18 % of the flash                                                                                 |
+| SHA-256                                                      | In `image.sha256`. CI holds each build against it, and the app takes no other                                                      |
+| A board's file                                               | 745,984 bytes: 1,457 blocks                                                                                                        |
+| Memory                                                       | 25,628 bytes fixed of 270,336. The stack has the rest, and in the emulator never came near it: 236,852 bytes were not written once |
 
 ## Build
 

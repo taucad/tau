@@ -3,23 +3,36 @@
 //! Nothing here decides: it names the files. What proved functions read is `protocol/circuit.rs`, and the rules over it are
 //! in `protocol/wiring.rs` and `protocol/wiring_rules.rs`. A finished board (`electric/board.rs`) is another reader's.
 
+mod bench;
+pub mod driven;
 mod islands;
 mod joined;
 mod keys;
+pub(crate) mod library;
 mod model;
 mod names;
+pub(crate) mod open;
+pub mod parts;
 mod placing;
 mod plugged;
-mod program;
+pub(crate) mod program;
+pub mod steady;
+mod steady_takes;
+pub mod study;
 mod usd;
 
 pub use crate::protocol::{wiring, wiring_rules};
+pub use bench::*;
 pub use islands::*;
 pub use joined::*;
 pub use keys::*;
 pub use model::*;
+pub(crate) use open::is_ours;
+pub use open::{from_text, OpenCircuit, OpenCircuits, OpenRule};
 pub use placing::*;
 pub use plugged::*;
+pub use usd::Written;
+pub use crate::protocol::library::Basis;
 
 /// The plain types, and the laws of each part.
 pub mod circuit {

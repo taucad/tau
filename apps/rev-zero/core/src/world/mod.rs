@@ -68,6 +68,8 @@ pub struct World {
     pub tendons: Vec<Tendon>,
     /// What a person or an assistant can pull, in the order of the file.
     pub pulls: Vec<Pull>,
+    /// Drives that are told where to go while the world runs. No file has them: whoever runs a board's program puts them in.
+    pub servos: Vec<Servo>,
     pub ties: Vec<Tie>,
     /// Pairs of bodies that pass through each other.
     pub apart: Vec<[usize; 2]>,
@@ -342,6 +344,20 @@ pub struct Pull {
 pub enum PullOn {
     Tendon(usize),
     Joint(usize),
+}
+
+/// A drive on a joint whose target is told while the world runs, as the electronics in a servo tell its motor. It is one of
+/// MuJoCo's pulls, whose amount is the target.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Servo {
+    pub name: String,
+    pub joint: usize,
+    /// N·m to a radian, or N/m.
+    pub stiffness: f64,
+    /// N·m·s to a radian, or N·s/m.
+    pub damping: f64,
+    /// The most it can push with, above nought: N·m, or N.
+    pub most: f64,
 }
 
 /// What holds between bodies beyond the joints that move them.

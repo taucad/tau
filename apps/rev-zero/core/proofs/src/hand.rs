@@ -41,7 +41,7 @@ fn any_touch_event() -> TouchEvent {
 
 fn any_trial_event() -> TrialEvent {
     let run = kani::any();
-    match kani::any::<u8>() % 12 {
+    match kani::any::<u8>() % 13 {
         0 => TrialEvent::Try,
         1 => TrialEvent::Again,
         2 => TrialEvent::Stop,
@@ -52,6 +52,7 @@ fn any_trial_event() -> TrialEvent {
         7 => TrialEvent::Still { run },
         8 => TrialEvent::Took,
         9 => TrialEvent::LetGo,
+        12 => TrialEvent::Slid,
         10 => TrialEvent::Kept { run },
         _ => TrialEvent::NotKept { run },
     }

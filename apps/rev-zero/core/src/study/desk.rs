@@ -9,7 +9,9 @@ use super::{
     Study, StudyBody, StudyElectric, StudyFault, StudyFlow, StudyHeat, StudyKind, StudyModel, StudyOutcome, StudyRing, StudyShake, StudyStrength,
     equation::equation, kind_row, model::is_called, seepage::seepage, stand::{Stand, name_of, seen}, study_problems,
 };
+use super::at_rest;
 use crate::analysis::{Cpu, Runner, Stop};
+use crate::electronics::is_ours;
 use crate::{FieldHelp, Helped, PartMesh};
 use super::lightest::lightest;
 // In a line of its own, so that lanes that add a kind do not clash.
@@ -52,6 +54,8 @@ fn open<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
 /// The circuits that a study of one reads. No other study reads any.
 fn circuits_of(study: &Study, parts: &mut [StudyPlacedPart]) -> Vec<String> {
     let mut all: Vec<String> = parts.iter_mut().flat_map(|part| std::mem::take(&mut part.circuits)).filter(|_| study.kind == StudyKind::Circuit).collect();
+    // A study in states asks what an assembly wires together, and one over time a board.
+    all.retain(|text| is_ours(text) == study.states.is_some());
     // A board that is there twice is one circuit.
     all.sort_unstable();
     all.dedup();
@@ -114,6 +118,9 @@ impl StudyDesk {
         let (mut study, mut parts) = (study, parts);
         Stand::off(&mut study, &mut parts);
         let circuits = circuits_of(&study, &mut parts);
+        if study.states.is_some() {
+            return at_rest::name_of(&study, &circuits);
+        }
         if study.kind == StudyKind::Circuit && !is_on_board(&study, &circuits) {
             return None;
         }
@@ -163,6 +170,9 @@ impl StudyDesk {
         let (mut study, mut parts) = (study, parts);
         let stand = Stand::off(&mut study, &mut parts);
         let circuits = circuits_of(&study, &mut parts);
+        if study.states.is_some() {
+            return at_rest::answer(&study, &circuits, read);
+        }
         let bodies = seen(&study, bodies(parts));
         if read.is_some_and(|read| read != name_of(&study, &bodies, &circuits)) {
             return Err(StudyFault::one("The model or the study is another one than the check was made for."));

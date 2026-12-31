@@ -75,7 +75,7 @@ done
 
 # Every decision is made in the core (D300). A file that draws nothing and speaks to no service of the system can only
 # decide something, so there is no new one. scripts/logic.txt names those from before; it only gets shorter.
-shell='^import (struct |class |enum |func )?(SwiftUI|UIKit|AppKit|QuartzCore|Metal|MetalKit|RealityKit|ARKit|AVFoundation|Speech|PhotosUI|QuickLook|PDFKit|ImageIO|CoreGraphics|CoreVideo|CryptoKit|Security|AuthenticationServices|StoreKit|BackgroundTasks|UserNotifications|Network|FoundationModels|MLX[A-Za-z]*|Decider|DeviceModels|Darwin|UniformTypeIdentifiers|Combine|WidgetKit|ActivityKit|AppIntents)'
+shell='^import (struct |class |enum |func )?(SwiftUI|UIKit|AppKit|QuartzCore|Metal|MetalKit|RealityKit|ARKit|AVFoundation|Speech|PhotosUI|QuickLook|PDFKit|ImageIO|CoreGraphics|CoreVideo|CoreBluetooth|CryptoKit|Security|AuthenticationServices|StoreKit|BackgroundTasks|UserNotifications|Network|FoundationModels|MLX[A-Za-z]*|Decider|DeviceModels|Darwin|UniformTypeIdentifiers|Combine|WidgetKit|ActivityKit|AppIntents)'
 now="$(grep -rLE "$shell" --include=*.swift App | sort)"
 known="$(grep -v '^#' scripts/logic.txt | sort)"
 new="$(comm -23 <(echo "$now") <(echo "$known"))"

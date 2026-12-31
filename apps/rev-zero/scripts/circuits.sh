@@ -4,12 +4,13 @@
 # only when a file they read has changed (.github/workflows/rev-zero-circuits.yml).
 #
 #   scripts/circuits.sh                every proof
-#   scripts/circuits.sh wiring_rules   the proofs of one file: bench_link, circuit, electronics_usd, wiring, wiring_rules
+#   scripts/circuits.sh wiring_rules   the proofs of one file: bench_link, bench_rule, circuit, circuit_study, circuit_tests,
+#                                  driven, electronics_usd, library, wiring, wiring_rules
 #
 # Needs Kani 0.69.
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/../core/proofs"
 files=("$@")
-((${#files[@]})) || files=(bench_link circuit electronics_usd wiring wiring_rules)
+((${#files[@]})) || files=(bench_link bench_rule circuit circuit_study circuit_tests driven electronics_usd library wiring wiring_rules)
 cargo kani --features circuits "${files[@]/#/--harness=}" -j --output-format=terse

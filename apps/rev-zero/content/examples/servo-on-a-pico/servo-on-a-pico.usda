@@ -1,0 +1,321 @@
+#usda 1.0
+(
+    defaultPrim = "Bench"
+    metersPerUnit = 0.001
+    kilogramsPerUnit = 1
+    upAxis = "Z"
+)
+
+# A servo on a Raspberry Pi Pico: a breadboard, a Pico that a USB cable feeds, a servo with a pointer, a capacitor and three jumpers.
+# The parts are in the folder electronics, which comes with every project. What each pin sits in is built, and Nets says what is meant.
+def Xform "Bench" (
+    kind = "assembly"
+    prepend apiSchemas = ["TauElecCircuitAPI"]
+)
+{
+    uniform int tau:elec:schema = 1
+    # Volts are counted from this net.
+    rel tau:elec:circuit:ground = </Bench/Nets/GND>
+
+    # The breadboard is 8.5 mm high and stands on the table.
+    def Xform "Board" (
+        prepend references = @./electronics/breadboard-830.usda@
+    )
+    {
+        double3 xformOp:translate = (0, 0, 8.5)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    # Pin 1 stands over hole c1, so its two rows of pins are in columns c and h, rows 1 to 20.
+    def Xform "Pico" (
+        prepend references = @./electronics/pico-wh.usda@
+    )
+    {
+        double3 xformOp:translate = (5.08, 0, 8.5)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+        rel tau:elec:part:seatedIn = </Bench/Board>
+
+        # What the Pico does: the pointer's angle, which a person moves, and the pulse that tells it to the servo.
+        def Scope "Program" (
+            prepend apiSchemas = ["TauElecBehaviourAPI"]
+        )
+        {
+            uniform int tau:elec:behaviour:schema = 1
+            custom double tau:elec:value:angle = 90 (
+                customData = {
+                    dictionary tau = {
+                        bool live = 1
+                        double least = 0
+                        double most = 180
+                        double perSecond = 240
+                        string unit = "deg"
+                    }
+                }
+                doc = "Where the pointer stands"
+            )
+            # Its least and its most are the ends that the servo's sheet has, so the board can send no other.
+            custom double tau:elec:value:pulse = 0.00145 (
+                customData = {
+                    dictionary tau = {
+                        string is = "0.0005 + angle / 180 * 0.0019"
+                        double least = 0.0005
+                        double most = 0.0024
+                        string unit = "s"
+                    }
+                }
+            )
+
+            def Scope "ServoOut" (
+                prepend apiSchemas = ["TauElecChannelAPI"]
+            )
+            {
+                rel tau:elec:channel:pin = </Bench/Pico/Pins/GP15>
+                uniform token tau:elec:channel:kind = "pwm"
+                double tau:elec:channel:period = 0.02 (
+                    customData = {
+                        dictionary tau = {
+                            string source = "Luxorparts SG90 data sheet, https://www.kjell.com/globalassets/mediaassets/701916_87897_datasheet_en.pdf"
+                        }
+                    }
+                )
+                rel tau:elec:channel:width = </Bench/Pico/Program.tau:elec:value:pulse>
+                # What the pin does while nobody has allowed the board to move anything.
+                uniform token tau:elec:channel:unarmed = "low"
+            }
+        }
+    }
+
+    # The iPad's port and its cable. The plug is in the Pico's socket.
+    def Xform "Host" (
+        prepend references = @./electronics/usb-host.usda@
+    )
+    {
+        double3 xformOp:translate = (13.97, 2.67, 13.49)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        over "Pins"
+        {
+            over "VBUS"
+            {
+                rel tau:elec:pin:seat = </Bench/Pico/Pins/USB_VBUS>
+            }
+
+            over "GND"
+            {
+                rel tau:elec:pin:seat = </Bench/Pico/Pins/USB_GND>
+            }
+        }
+    }
+
+    def Xform "Servo" (
+        prepend references = @./electronics/sg90.usda@
+    )
+    {
+        double3 xformOp:translate = (80, -20, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    # Carries the servo's supply over the moment when it starts. Its legs are in holes i1, the plus, and i3.
+    def Xform "C1" (
+        prepend apiSchemas = ["TauElecPartAPI"]
+        customData = {
+            dictionary tau = {
+                string source = "Nichicon UVR1C471MPD, series VR, https://www.nichicon.co.jp/english/series_items/catalog_pdf/e-uvr.pdf"
+            }
+        }
+    )
+    {
+        uniform token tau:elec:part:kind = "capacitor"
+        uniform string tau:elec:part:model = "470 uF, 16 V"
+        custom string tau:part:made = "bought"
+        double tau:elec:part:capacitance = 0.00047
+        double tau:elec:part:tolerance = 0.2
+        double tau:elec:part:seriesResistance = 0.2 (
+            customData = {
+                dictionary tau = {
+                    bool assumed = 1
+                    string source = "The sheet has at most 0.56 ohms at 120 Hz, by its loss angle, and nothing at the speed of a servo that starts"
+                }
+            }
+        )
+        uniform bool tau:elec:part:polarised = true
+        double tau:elec:rating:voltage:max = 16
+        double3 xformOp:translate = (25.4, 0, 8.5)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "Body" (
+            prepend apiSchemas = ["PhysicsCollisionAPI"]
+            prepend payload = @./capacitor.scad@
+        )
+        {
+        }
+
+        def Scope "Pins"
+        {
+            def Xform "P" (
+                prepend apiSchemas = ["TauElecPinAPI"]
+            )
+            {
+                double3 xformOp:translate = (0, 0, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+                uniform int tau:elec:pin:number = 1
+                rel tau:elec:pin:seat = </Bench/Board/Pins/i1>
+            }
+
+            def Xform "N" (
+                prepend apiSchemas = ["TauElecPinAPI"]
+            )
+            {
+                double3 xformOp:translate = (0, -5.08, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+                uniform int tau:elec:pin:number = 2
+                rel tau:elec:pin:seat = </Bench/Board/Pins/i3>
+            }
+        }
+    }
+
+    # The three jumpers: signal, 5 V and ground, in the colours of the servo's own wires.
+
+    def Xform "WireSignal" (
+        prepend references = @./electronics/jumper.usda@
+    )
+    {
+        color3f[] primvars:displayColor = [(1, 0.35, 0.02)]
+
+        over "Pins"
+        {
+            over "A"
+            {
+                rel tau:elec:pin:seat = </Bench/Board/Pins/a20>
+            }
+
+            over "B"
+            {
+                rel tau:elec:pin:seat = </Bench/Servo/Pins/SIG>
+            }
+        }
+    }
+
+    def Xform "WirePower" (
+        prepend references = @./electronics/jumper.usda@
+    )
+    {
+        color3f[] primvars:displayColor = [(0.7, 0.03, 0.03)]
+
+        over "Pins"
+        {
+            over "A"
+            {
+                rel tau:elec:pin:seat = </Bench/Board/Pins/j1>
+            }
+
+            over "B"
+            {
+                rel tau:elec:pin:seat = </Bench/Servo/Pins/VCC>
+            }
+        }
+    }
+
+    def Xform "WireGround" (
+        prepend references = @./electronics/jumper.usda@
+    )
+    {
+        color3f[] primvars:displayColor = [(0.12, 0.05, 0.02)]
+
+        over "Pins"
+        {
+            over "A"
+            {
+                rel tau:elec:pin:seat = </Bench/Board/Pins/j3>
+            }
+
+            over "B"
+            {
+                rel tau:elec:pin:seat = </Bench/Servo/Pins/GND>
+            }
+        }
+    }
+
+    # What is meant to be joined. Rev0 holds what is built against it.
+    def Scope "Nets"
+    {
+        def Scope "GND" (
+            prepend apiSchemas = ["TauElecNetAPI"]
+        )
+        {
+            uniform token tau:elec:net:role = "ground"
+            rel tau:elec:net:pins = [
+                </Bench/Host/Pins/GND>,
+                </Bench/Pico/Pins/GND38>,
+                </Bench/Servo/Pins/GND>,
+                </Bench/C1/Pins/N>,
+            ]
+        }
+
+        def Scope "V5" (
+            prepend apiSchemas = ["TauElecNetAPI"]
+        )
+        {
+            uniform token tau:elec:net:role = "power"
+            double tau:elec:net:voltage = 5 (
+                customData = {
+                    dictionary tau = {
+                        string source = "What this circuit is meant to do, not a number of a part"
+                    }
+                }
+            )
+            rel tau:elec:net:pins = [
+                </Bench/Host/Pins/VBUS>,
+                </Bench/Pico/Pins/VBUS>,
+                </Bench/Servo/Pins/VCC>,
+                </Bench/C1/Pins/P>,
+            ]
+        }
+
+        def Scope "SERVO_SIG" (
+            prepend apiSchemas = ["TauElecNetAPI"]
+        )
+        {
+            uniform token tau:elec:net:role = "signal"
+            rel tau:elec:net:pins = [
+                </Bench/Pico/Pins/GP15>,
+                </Bench/Servo/Pins/SIG>,
+            ]
+        }
+    }
+
+    def Xform "Pointer" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+    )
+    {
+        float physics:mass = 0.002
+        double3 xformOp:translate = (85.5, -20, 31.4)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "Needle" (
+            prepend payload = @./pointer.scad@
+        )
+        {
+        }
+    }
+
+    def PhysicsFixedJoint "PointerOnHorn"
+    {
+        rel physics:body0 = </Bench/Servo/Horn>
+        rel physics:body1 = </Bench/Pointer>
+        point3f physics:localPos0 = (0, 0, 3.4)
+        point3f physics:localPos1 = (0, 0, 0)
+    }
+
+    def PhysicsFixedJoint "ServoOnTable"
+    {
+        rel physics:body1 = </Bench/Servo/Body>
+        point3f physics:localPos0 = (80, -20, 0)
+    }
+}
+
+def PhysicsScene "World"
+{
+    vector3f physics:gravityDirection = (0, 0, -1)
+    float physics:gravityMagnitude = 9810
+}

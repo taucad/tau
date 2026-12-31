@@ -535,8 +535,9 @@ impl Reader<'_> {
             if self.soft(&path).is_some() {
                 continue;
             }
-            // A tendon is drawn so that it can be seen. The solver has its own, which weighs nothing and touches nothing.
-            if usd::is_tendon(&self.stage.prim(path.clone()).map_err(failed)?)? {
+            // A tendon is drawn so that it can be seen. The solver has its own, which weighs nothing and touches nothing. A jumper
+            // is drawn from seat to seat, and nothing holds it there but the picture.
+            if usd::is_cord(&self.stage.prim(path.clone()).map_err(failed)?)? {
                 continue;
             }
             let body = match (self.owner(&path), loose) {

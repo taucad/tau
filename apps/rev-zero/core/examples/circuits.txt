@@ -1,0 +1,214 @@
+Circuits at rest, over fractions
+
+A divider: 9 V over 1000 and 2000 ohms, each within 5 percent
+  Passed: the source gives 0.0027 to 0.00333 A and may give at most 0.01 A. In all 8 states, on 0 assumed numbers.
+  Islands: 1. Solves: 11, with 26 laws given as they are listed. Metals within their bounds: 3.
+
+A bridge: 6 V over 100 and 220 ohms, and over 330 and 470, with 50 between
+  Islands: 1. Solves: 3, with 7 laws given as they are listed. Metals within their bounds: 4.
+
+A diode with a resistor: 5 V, 220 ohms, and a lamp of 2 V at up to 30 mA
+  Passed: R1 takes up to 0.132 W and may take at most 0.25 W. In all 8 states, on 0 assumed numbers.
+  Islands: 1. Solves: 35, with 98 laws given as they are listed. Metals within their bounds: 3.
+
+5 V behind 10 ohms into 5 to 20 ohms that may take 0.6 W
+  Not clear: the load takes up to 0.556 W, or more but surely no more than 0.625 W, and may take at most 0.6 W. The limit lies between what the states reach and what surely holds. In all 2 states, on 0 assumed numbers.
+  Islands: 1. Solves: 7, with 12 laws given as they are listed. Metals within their bounds: 2.
+
+The same with 0.7 W
+  Passed: the load takes up to 0.556 W, or more but surely no more than 0.625 W, and may take at most 0.7 W. In all 2 states, on 0 assumed numbers.
+  Islands: 1. Solves: 7, with 12 laws given as they are listed. Metals within their bounds: 2.
+
+The same with 0.5 W
+  Failed: the load takes up to 0.556 W, or more but surely no more than 0.625 W, and may take at most 0.5 W. In all 2 states, on 0 assumed numbers.
+  Islands: 1. Solves: 7, with 12 laws given as they are listed. Metals within their bounds: 2.
+
+Eight metals in a row
+  Passed: R9 takes up to 0.00309 W and may take at most 1 W. In its one state, on 0 assumed numbers.
+  Islands: 1. Solves: 5, with 31 laws given as they are listed. Metals within their bounds: 10.
+
+Nine metals in a row
+  Not clear: R10 is not worked out and may take at most 1 W. Rev0 cannot yet work out a circuit of this size: 9 metals hang together at R1's second leg. In no state, on 0 assumed numbers.
+  Islands: 1. Solves: 2, with 1 laws given as they are listed. Metals within their bounds: 2.
+
+A linear regulator that has its input
+  Passed: the source gives 0.105 A and may give at most 0.5 A. In all 2 states, on 0 assumed numbers.
+  Passed: the regulator's input gets 4.74 V and needs 4.5 to 12 V. In all 2 states, on 0 assumed numbers.
+  Passed: the regulator's input is above its output by 1.44 V and needs at least 1 V. In all 2 states, on 0 assumed numbers.
+  Passed: the regulator gives 0.1 A and may give at most 0.5 A. In its one state, on 0 assumed numbers.
+  Passed: the regulator takes up to 0.167 W and may take at most 0.5 W. In all 2 states, on 0 assumed numbers.
+  Passed: the chip's supply gets 3.3 V and works with 3 to 3.6 V. In its one state, on 0 assumed numbers.
+  Islands: 1. Solves: 11, with 16 laws given as they are listed. Metals within their bounds: 3.
+
+The same behind 10 ohms, so that its input sags
+  Not clear: the source gives 0.105 A and may give at most 0.5 A. It stands on the regulator, which does not surely have what it needs. Tried in 2 states, on 0 assumed numbers.
+  Failed: the regulator's input gets 3.95 V and needs 4.5 to 12 V. In all 2 states, on 0 assumed numbers.
+  Failed: the regulator's input is above its output by 0.65 V and needs at least 1 V. In all 2 states, on 0 assumed numbers.
+  Passed: the regulator gives 0.1 A and may give at most 0.5 A. In its one state, on 0 assumed numbers.
+  Not clear: the regulator takes up to 0.0848 W and may take at most 0.5 W. It stands on the regulator, which does not surely have what it needs. Tried in 2 states, on 0 assumed numbers.
+  Not clear: the chip's supply gets 3.3 V and works with 3 to 3.6 V. It stands on the regulator, which does not surely have what it needs. Tried in its one state, on 0 assumed numbers.
+  Islands: 1. Solves: 11, with 16 laws given as they are listed. Metals within their bounds: 3.
+
+A 3.3 V pin into an input that reads 2 V as high
+  Passed: the regulator's input gets 5 V and needs 4.3 to 12 V. In its one state, on 0 assumed numbers.
+  Passed: the regulator's input is above its output by 1.7 V and needs at least 1 V. In its one state, on 0 assumed numbers.
+  Passed: the regulator gives 0.00999 to 0.05 A and may give at most 0.5 A. In all 16 states, on 0 assumed numbers.
+  Passed: the board's pin gets 0 to 3.3 V and survives -0.5 to 3.8 V. In all 8 states, on 0 assumed numbers.
+  Passed: the board's pin high at the reader's input is 3.3 V and is read from 2 V. In all 4 states, on 0 assumed numbers.
+  Passed: the board's pin low at the reader's input is 0 to 0.0004 V and is read up to 1 V. In all 4 states, on 0 assumed numbers.
+  Islands: 1. Solves: 15, with 47 laws given as they are listed. Metals within their bounds: 4.
+
+A 3.3 V pin into an input that needs 3.5 V
+  Passed: the regulator's input gets 5 V and needs 4.3 to 12 V. In its one state, on 0 assumed numbers.
+  Passed: the regulator's input is above its output by 1.7 V and needs at least 1 V. In its one state, on 0 assumed numbers.
+  Passed: the regulator gives 0.00999 to 0.05 A and may give at most 0.5 A. In all 16 states, on 0 assumed numbers.
+  Passed: the board's pin gets 0 to 3.3 V and survives -0.5 to 3.8 V. In all 8 states, on 0 assumed numbers.
+  Failed: the board's pin high at the reader's input is 3.3 V and is read from 3.5 V. In all 4 states, on 0 assumed numbers.
+  Passed: the board's pin low at the reader's input is 0 to 0.0004 V and is read up to 1 V. In all 4 states, on 0 assumed numbers.
+  Islands: 1. Solves: 15, with 47 laws given as they are listed. Metals within their bounds: 4.
+
+The same pin left open until the board may move
+  Passed: the regulator's input gets 5 V and needs 4.3 to 12 V. In its one state, on 0 assumed numbers.
+  Passed: the regulator's input is above its output by 1.7 V and needs at least 1 V. In its one state, on 0 assumed numbers.
+  Passed: the regulator gives 0.00999 to 0.05 A and may give at most 0.5 A. In all 24 states, on 0 assumed numbers.
+  Failed: the board's pin is not worked out and survives -0.5 to 3.8 V. Nothing holds the board's pin. In no state, on 0 assumed numbers.
+  Passed: the board's pin high at the reader's input is 3.3 V and is read from 2 V. In all 4 states, on 0 assumed numbers.
+  Passed: the board's pin low at the reader's input is 0 to 0.0004 V and is read up to 1 V. In all 4 states, on 0 assumed numbers.
+  Islands: 1. Solves: 15, with 47 laws given as they are listed. Metals within their bounds: 3.
+
+And with a pull down
+  Passed: the regulator's input gets 5 V and needs 4.3 to 12 V. In its one state, on 0 assumed numbers.
+  Passed: the regulator's input is above its output by 1.7 V and needs at least 1 V. In its one state, on 0 assumed numbers.
+  Passed: the regulator gives 0.01 to 0.0503 A and may give at most 0.5 A. In all 24 states, on 0 assumed numbers.
+  Passed: the board's pin gets 0 to 3.29 V and survives -0.5 to 3.8 V. In all 12 states, on 0 assumed numbers.
+  Passed: the board's pin high at the reader's input is 3.29 V and is read from 2 V. In all 4 states, on 0 assumed numbers.
+  Passed: the board's pin low at the reader's input is 0 to 0.000398 V and is read up to 1 V. In all 4 states, on 0 assumed numbers.
+  Islands: 1. Solves: 19, with 75 laws given as they are listed. Metals within their bounds: 4.
+
+A button with a pull up
+  Passed: the board's pin gets 0 to 3.3 V and survives -0.5 to 3.8 V. In all 16 states, on 0 assumed numbers.
+  Islands: 1. Solves: 18, with 73 laws given as they are listed. Metals within their bounds: 3.
+
+A button without one
+  Failed: the board's pin is not worked out and survives -0.5 to 3.8 V. Nothing holds the board's pin. In no state, on 0 assumed numbers.
+  Islands: 1. Solves: 6, with 17 laws given as they are listed. Metals within their bounds: 2.
+
+A lamp the wrong way round
+  Not clear: R1 is not worked out and may take at most 1 W. The lamp would block, or carry more than its sheet says. Tried in 2 states, on 0 assumed numbers.
+  Islands: 1. Solves: 10, with 25 laws given as they are listed. Metals within their bounds: 2.
+
+A chip that asks for more than there can be
+  Not clear: the chip's supply is not worked out and works with at least 3 V. The chip would pull its supply below its return. Tried in its one state, on 0 assumed numbers.
+  Islands: 1. Solves: 5, with 6 laws given as they are listed. Metals within their bounds: 1.
+
+Thirteen ranges in one island
+  Not clear: R1 takes up to 0.0222 W and may take at most 1 W. What hangs together at the source's plus has 8192 states, which are too many to try. Tried in 1 of 8192 states, on 0 assumed numbers.
+  Islands: 1. Solves: 2, with 14 laws given as they are listed. Metals within their bounds: 2.
+
+A transistor
+  Not clear: R1 is not worked out and may take at most 1 W. Rev0 cannot yet work out a transistor: Q1. In no state, on 0 assumed numbers.
+  Islands: 1. Solves: 2, with 1 laws given as they are listed. Metals within their bounds: 2.
+
+The servo on a Pico that a USB port feeds
+  Passed: Pico/Inside/Reg's input gets 3.81 to 5.24 V and needs 1.8 to 5.5 V. In all 32 states, on 7 assumed numbers.
+  Failed: Host gives 0.06 to 1 A and may give at most 0.5 A. In all 32 states, on 7 assumed numbers.
+  Failed: Servo gets 4.13 to 5.23 V and is made for 4.8 to 6 V. In all 64 states, on 7 assumed numbers.
+  Passed: C1 gets 4.15 to 5.24 V and is made for at most 16 V. In all 32 states, on 7 assumed numbers.
+  Passed: Pico GP15 gets 0 to 3.3 V and survives -0.5 to 3.8 V. In all 8 states, on 8 assumed numbers.
+  Passed: Pico P3V3 gets 3.3 V and survives at most 3.63 V. In its one state, on 7 assumed numbers.
+  Passed: Pico VSYS gets 3.81 to 5.24 V and survives at most 5.5 V. In all 32 states, on 7 assumed numbers.
+  Passed: Pico VSYS gets 3.81 to 5.24 V and works with 1.8 to 5.5 V. In all 32 states, on 7 assumed numbers.
+  Passed: Pico VBUS gets 4.15 to 5.24 V and survives at most 5.5 V. In all 32 states, on 7 assumed numbers.
+  Passed: Pico USB_VBUS gets 4.15 to 5.24 V and survives at most 5.5 V. In all 32 states, on 7 assumed numbers.
+  Passed: Servo red gets 4.13 to 5.23 V and survives -0.3 to 6 V. In all 64 states, on 8 assumed numbers.
+  Passed: Servo orange gets -0.0109 to 3.3 V and survives -0.3 to 6 V. In all 16 states, on 10 assumed numbers.
+  Passed: Pico GP15 high at Servo orange is 3.29 to 3.3 V and is read from 2.4 V. In all 8 states, on 9 assumed numbers.
+  Passed: Pico GP15 low at Servo orange is -0.0109 to 0.00383 V and is read up to 0.8 V. In all 8 states, on 9 assumed numbers.
+
+  The supply at the 16 corners of the port, the Pico, the servo and the drop of the diode, with no leak at the servo's pin.
+   port V  Pico A  servo A  drop V |  port gives A  servo gets V  VSYS gets V
+   4.4     0.05    0.01     0      |  0.0600        4.3847        4.3850
+   4.4     0.05    0.01     0.34   |  0.0600        4.3847        4.0450
+   4.4     0.05    0.65     0      |  0.7000        4.2032        4.2250
+   4.4     0.05    0.65     0.34   |  0.7000        4.2032        3.8850
+   4.4     0.35    0.01     0      |  0.3600        4.3097        4.3100
+   4.4     0.35    0.01     0.34   |  0.3600        4.3097        3.9700
+   4.4     0.35    0.65     0      |  1.0000        4.1282        4.1500
+   4.4     0.35    0.65     0.34   |  1.0000        4.1282        3.8100
+   5.25    0.05    0.01     0      |  0.0600        5.2347        5.2350
+   5.25    0.05    0.01     0.34   |  0.0600        5.2347        4.8950
+   5.25    0.05    0.65     0      |  0.7000        5.0532        5.0750
+   5.25    0.05    0.65     0.34   |  0.7000        5.0532        4.7350
+   5.25    0.35    0.01     0      |  0.3600        5.1597        5.1600
+   5.25    0.35    0.01     0.34   |  0.3600        5.1597        4.8200
+   5.25    0.35    0.65     0      |  1.0000        4.9782        5.0000
+   5.25    0.35    0.65     0.34   |  1.0000        4.9782        4.6600
+  The port gives 0.0600 to 1.0000 A, and more than 0.5 A in 8 corners. The servo gets 4.1282 to 5.2347 V, and less than 4.8 V in 8. VSYS gets 3.8100 to 5.2350 V.
+  With the port at 5 V and the Pico at its most the servo sees 4.9125 V behind 0.2836 ohms.
+  Islands: 3. Solves: 95, with 573 laws given as they are listed. Metals within their bounds: 8.
+
+The same while the board has no program
+  Passed: Pico/Inside/Reg's input gets 3.81 to 5.24 V and needs 1.8 to 5.5 V. In all 16 states, on 7 assumed numbers.
+  Failed: Host gives 0.06 to 1 A and may give at most 0.5 A. In all 16 states, on 7 assumed numbers.
+  Failed: Servo gets 4.13 to 5.23 V and is made for 4.8 to 6 V. In all 16 states, on 7 assumed numbers.
+  Passed: C1 gets 4.15 to 5.24 V and is made for at most 16 V. In all 16 states, on 7 assumed numbers.
+  Failed: Pico GP15 is not worked out and survives -0.5 to 3.8 V. Nothing holds Pico GP15. In no state, on 8 assumed numbers.
+  Passed: Pico P3V3 gets 3.3 V and survives at most 3.63 V. In its one state, on 7 assumed numbers.
+  Passed: Pico VSYS gets 3.81 to 5.24 V and survives at most 5.5 V. In all 16 states, on 7 assumed numbers.
+  Passed: Pico VSYS gets 3.81 to 5.24 V and works with 1.8 to 5.5 V. In all 16 states, on 7 assumed numbers.
+  Passed: Pico VBUS gets 4.15 to 5.24 V and survives at most 5.5 V. In all 16 states, on 7 assumed numbers.
+  Passed: Pico USB_VBUS gets 4.15 to 5.24 V and survives at most 5.5 V. In all 16 states, on 7 assumed numbers.
+  Passed: Servo red gets 4.13 to 5.23 V and survives -0.3 to 6 V. In all 16 states, on 8 assumed numbers.
+  Failed: Servo orange is not worked out and survives -0.3 to 6 V. Nothing holds Pico GP15. In no state, on 10 assumed numbers.
+  Failed: Pico GP15 high at Servo orange is not worked out and is read from 2.4 V. Nothing holds Pico GP15. In no state, on 9 assumed numbers.
+  Failed: Pico GP15 low at Servo orange is not worked out and is read up to 0.8 V. Nothing holds Pico GP15. In no state, on 9 assumed numbers.
+  Islands: 3. Solves: 39, with 237 laws given as they are listed. Metals within their bounds: 6.
+
+Without WireSignal
+  Passed: Pico/Inside/Reg's input gets 3.81 to 5.24 V and needs 1.8 to 5.5 V. In all 16 states, on 7 assumed numbers.
+  Failed: Host gives 0.06 to 1 A and may give at most 0.5 A. In all 16 states, on 7 assumed numbers.
+  Failed: Servo gets 4.13 to 5.23 V and is made for 4.8 to 6 V. In all 16 states, on 7 assumed numbers.
+  Passed: C1 gets 4.15 to 5.24 V and is made for at most 16 V. In all 16 states, on 7 assumed numbers.
+  Passed: Pico GP15 gets 0 to 3.3 V and survives -0.5 to 3.8 V. In all 2 states, on 8 assumed numbers.
+  Passed: Pico P3V3 gets 3.3 V and survives at most 3.63 V. In its one state, on 7 assumed numbers.
+  Passed: Pico VSYS gets 3.81 to 5.24 V and survives at most 5.5 V. In all 16 states, on 7 assumed numbers.
+  Passed: Pico VSYS gets 3.81 to 5.24 V and works with 1.8 to 5.5 V. In all 16 states, on 7 assumed numbers.
+  Passed: Pico VBUS gets 4.15 to 5.24 V and survives at most 5.5 V. In all 16 states, on 7 assumed numbers.
+  Passed: Pico USB_VBUS gets 4.15 to 5.24 V and survives at most 5.5 V. In all 16 states, on 7 assumed numbers.
+  Passed: Servo red gets 4.13 to 5.23 V and survives -0.3 to 6 V. In all 16 states, on 8 assumed numbers.
+  Failed: Servo orange is not worked out and survives -0.3 to 6 V. Nothing holds Servo orange. In no state, on 9 assumed numbers.
+  Islands: 5. Solves: 41, with 241 laws given as they are listed. Metals within their bounds: 7.
+
+Without WirePower
+  Passed: Pico/Inside/Reg's input gets 3.97 to 5.24 V and needs 1.8 to 5.5 V. In all 8 states, on 4 assumed numbers.
+  Passed: Host gives 0.05 to 0.35 A and may give at most 0.5 A. In all 8 states, on 4 assumed numbers.
+  Failed: Servo is not worked out and is made for 4.8 to 6 V. Nothing holds Servo red. In no state, on 3 assumed numbers.
+  Passed: C1 gets 4.31 to 5.24 V and is made for at most 16 V. In all 8 states, on 4 assumed numbers.
+  Passed: Pico GP15 gets 0 to 3.3 V and survives -0.5 to 3.8 V. In all 4 states, on 6 assumed numbers.
+  Passed: Pico P3V3 gets 3.3 V and survives at most 3.63 V. In its one state, on 4 assumed numbers.
+  Passed: Pico VSYS gets 3.97 to 5.24 V and survives at most 5.5 V. In all 8 states, on 4 assumed numbers.
+  Passed: Pico VSYS gets 3.97 to 5.24 V and works with 1.8 to 5.5 V. In all 8 states, on 4 assumed numbers.
+  Passed: Pico VBUS gets 4.31 to 5.24 V and survives at most 5.5 V. In all 8 states, on 4 assumed numbers.
+  Passed: Pico USB_VBUS gets 4.31 to 5.24 V and survives at most 5.5 V. In all 8 states, on 4 assumed numbers.
+  Failed: Servo red is not worked out and survives -0.3 to 6 V. Nothing holds Servo red. In no state, on 4 assumed numbers.
+  Passed: Servo orange gets 0 to 3.3 V and survives -0.3 to 6 V. In all 4 states, on 10 assumed numbers.
+  Passed: Pico GP15 high at Servo orange is 3.3 V and is read from 2.4 V. In all 2 states, on 9 assumed numbers.
+  Passed: Pico GP15 low at Servo orange is 0 V and is read up to 0.8 V. In all 2 states, on 9 assumed numbers.
+  Islands: 5. Solves: 25, with 91 laws given as they are listed. Metals within their bounds: 7.
+
+Without WireGround
+  Passed: Pico/Inside/Reg's input gets 3.97 to 5.24 V and needs 1.8 to 5.5 V. In all 16 states, on 7 assumed numbers.
+  Passed: Host gives 0.05 to 0.35 A and may give at most 0.5 A. In all 16 states, on 7 assumed numbers.
+  Failed: Servo is not worked out and is made for 4.8 to 6 V. Nothing holds Servo brown. In no state, on 7 assumed numbers.
+  Passed: C1 gets 4.31 to 5.24 V and is made for at most 16 V. In all 16 states, on 7 assumed numbers.
+  Passed: Pico GP15 gets 0 to 3.3 V and survives -0.5 to 3.8 V. In all 4 states, on 8 assumed numbers.
+  Passed: Pico P3V3 gets 3.3 V and survives at most 3.63 V. In its one state, on 7 assumed numbers.
+  Passed: Pico VSYS gets 3.97 to 5.24 V and survives at most 5.5 V. In all 16 states, on 7 assumed numbers.
+  Passed: Pico VSYS gets 3.97 to 5.24 V and works with 1.8 to 5.5 V. In all 16 states, on 7 assumed numbers.
+  Passed: Pico VBUS gets 4.31 to 5.24 V and survives at most 5.5 V. In all 16 states, on 7 assumed numbers.
+  Passed: Pico USB_VBUS gets 4.31 to 5.24 V and survives at most 5.5 V. In all 16 states, on 7 assumed numbers.
+  Failed: Servo red is not worked out and survives -0.3 to 6 V. Nothing holds Servo brown. In no state, on 8 assumed numbers.
+  Failed: Servo orange is not worked out and survives -0.3 to 6 V. Nothing holds Servo brown. In no state, on 10 assumed numbers.
+  Failed: Pico GP15 high at Servo orange is not worked out and is read from 2.4 V. Nothing holds Servo brown. In no state, on 9 assumed numbers.
+  Failed: Pico GP15 low at Servo orange is not worked out and is read up to 0.8 V. Nothing holds Servo brown. In no state, on 9 assumed numbers.
+  Islands: 4. Solves: 43, with 265 laws given as they are listed. Metals within their bounds: 7.

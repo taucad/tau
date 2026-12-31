@@ -232,7 +232,7 @@ fn records() -> Result<(), Error> {
             let plain = TestResult { numbers: result.numbers.iter().map(|number| TestNumber { limit: None, ..number.clone() }).collect(), ..result };
             record.keep(&file, vec![7; 16], plain)?;
             let ways = Ways { design: Design::Realistic, picked: std::collections::HashMap::new() };
-            let list = record.checklist(vec![], needed_tests(&[], false, &ways, &[AskedStudy { study: Study { of: None, ..study.clone() }, ..asked.clone() }]));
+            let list = record.checklist(vec![], needed_tests(&[], false, &ways, &[AskedStudy { study: Study { of: None, ..study.clone() }, ..asked.clone() }], &[]));
             std::fs::remove_dir_all(&kept)?;
             if study.expect.is_empty() {
                 assert_eq!(said.state, SaidState::Answered);

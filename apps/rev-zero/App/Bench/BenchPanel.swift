@@ -64,6 +64,8 @@ struct BenchStop: View {
                 .styled(.action, desk.shown.showsStop ? .filled : .usual)
                 .frame(maxWidth: .infinity, minHeight: Theme.row)
                 .background(desk.shown.showsStop ? Theme.accent : Theme.fill, in: .capsule)
+                // The fill lets through what scrolls beneath it.
+                .background(Theme.canvas, in: .capsule)
                 .contentShape(.capsule)
         }
         .buttonStyle(.plain)

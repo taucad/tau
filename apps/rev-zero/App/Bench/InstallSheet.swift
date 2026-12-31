@@ -26,7 +26,10 @@ struct InstallSheet: View {
             }
             .surface(.page)
             .background(Theme.canvas)
-            .safeAreaInset(edge: .bottom, spacing: 0) { buttons.padding(Theme.pad).frame(maxWidth: Theme.barWidth) }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                // In large text the words scroll beneath them.
+                buttons.padding(Theme.pad).frame(maxWidth: Theme.barWidth).frame(maxWidth: .infinity).background(Theme.canvas)
+            }
             .titled("Rev0 on a board")
             .closes(desk.endInstall)
         }

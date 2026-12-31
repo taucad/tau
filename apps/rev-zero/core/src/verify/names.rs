@@ -31,6 +31,8 @@ pub(super) const READ: &str = "tau:check:read";
 pub(super) const WORDS: &str = "tau:check:words";
 pub(super) const WHEN: &str = "tau:check:when";
 pub(super) const TOOK: &str = "tau:check:took";
+pub(super) const FOUND: &str = "tau:check:found";
+pub(super) const ASSUMED: &str = "tau:check:assumed";
 
 /// Of a number.
 pub(super) const VALUE: &str = "tau:check:value";

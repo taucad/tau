@@ -60,6 +60,7 @@ enum DemoChecks {
                 try await DemoTrial.until { desk.busy == nil }
             }
             let reports = await app.store.reports(of: document.id)
+            if let report = reports.first { say("beside it: \(try DemoReports.record(of: report))") }
             say("reports: \(reports.map { "\($0.title), \($0.pictures.count) pictures" }.joined(separator: "; ")), open: \(desk.path.count == 1)")
         default: desk.open()
         }
@@ -215,6 +216,7 @@ private actor MadeUpChecks: ChecksSource {
     }
 
     func outcome(of id: String, on scene: ModelScene) async throws -> CheckOutcome { try await CheckedExample.bracket.check(scene) }
+    func answer(to test: ListedTest, on scene: ModelScene) async -> StudyAnswer? { nil }
 
     // MARK: - What was found
 

@@ -335,18 +335,9 @@ pub fn needed_tests(pieces: &[TestPiece], is_assembly: bool, ways: &Ways, studie
             rule(CLEAR, part.name, &title, named(CLEAR));
         }
     }
-    for AskedStudy { file, study, reads } in studies {
-        let stem = file.rsplit('/').next().and_then(|name| name.split('.').next()).unwrap_or(file);
-        let test = NeededTest {
-            id: file.clone(),
-            title: if study.name.is_empty() { stem.to_owned() } else { study.name.clone() },
-            part: None,
-            asks: TestAsks::Study { file: file.clone() },
-            limits: study.expect.iter().map(limit).collect(),
-            asked: Some(question_name(study)),
-            now: reads.clone(),
-            cost: TestCost::Heavy,
-        };
+    for asked in studies {
+        let study = &asked.study;
+        let test = asked_test(asked);
         let found: Vec<&str> = match study.of.as_deref() {
             None => vec![],
             Some(of) => wholes.iter().filter_map(|part| part.name).filter(|name| goes_by(Some(name), of)).collect(),
@@ -360,6 +351,21 @@ pub fn needed_tests(pieces: &[TestPiece], is_assembly: bool, ways: &Ways, studie
         }
     }
     tests
+}
+
+/// The test that a study is, of no part yet.
+pub(super) fn asked_test(AskedStudy { file, study, reads }: &AskedStudy) -> NeededTest {
+    let stem = file.rsplit('/').next().and_then(|name| name.split('.').next()).unwrap_or(file);
+    NeededTest {
+        id: file.clone(),
+        title: if study.name.is_empty() { stem.to_owned() } else { study.name.clone() },
+        part: None,
+        asks: TestAsks::Study { file: file.clone() },
+        limits: study.expect.iter().map(limit).collect(),
+        asked: Some(question_name(study)),
+        now: reads.clone(),
+        cost: TestCost::Heavy,
+    }
 }
 
 fn limit(limit: &crate::study::StudyLimit) -> NeededLimit {

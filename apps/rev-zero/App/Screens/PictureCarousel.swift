@@ -1,3 +1,4 @@
+import RevZeroCore
 import SwiftUI
 
 /// What an agent saw, in one row that moves under a finger. A tap shows a picture as large as the screen, and all others

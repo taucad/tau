@@ -20,6 +20,8 @@ import type {
   ParametersSource,
 } from '@taucad/workbench-panes/parameters/parameters-source';
 import { useProject, useParameterSetActor } from '#hooks/use-project.js';
+import { nextTableWait, tableWaitAfterLoad } from '#utils/table-wait.js';
+import type { TableWait } from '#utils/table-wait.js';
 import type { ParameterCommit, ParameterLevel } from '@taucad/viewer/parameters/rjsf-context';
 import type { cadMachine } from '#machines/cad.machine.js';
 import {
@@ -193,9 +195,6 @@ const selectIsPreviewUncommitted = (unit: GeometryUnit): boolean =>
 /** Whether a unit has kernel answers to estimate from. */
 const selectHasAnchors = (unit: GeometryUnit): boolean => selectCadHasAnchors(unit.getSnapshot());
 
-/** How long the next sample of a drag waits for the panes to show the last one's BRep table. Milliseconds. */
-const tableWaitLimit = 2000;
-
 /**
  * Drag-time dispatch for one geometry unit (D2).
  *
@@ -206,7 +205,8 @@ const tableWaitLimit = 2000;
  * through the ordinary checked write.
  *
  * A pane on a BRep view draws after the unit's own view has, so a sample that runs the kernel also waits until each such
- * pane shows the table of the one before, for at most {@link tableWaitLimit}. The released value waits for nothing.
+ * pane shows the table of the one before, for at most 2 s ({@link nextTableWait}). Once one such wait has run out,
+ * the rest of the gesture has none. The released value waits for nothing.
  *
  * Cancellation only matters at release, when the commit supersedes the last sample, so a kernel
  * that cannot cancel stays live while its last render fits the budget. A field on screen stays live
@@ -252,8 +252,8 @@ function useScrubDispatch(
   const frame = useRef<number | undefined>(undefined);
   /** The frame time at which the sample in hand began to wait for a table's program or check. Milliseconds. */
   const programAwaitedSince = useRef<number | undefined>(undefined);
-  /** The frame time at which the sample in hand began to wait for the last one's table. Milliseconds. */
-  const tableOwedSince = useRef<number | undefined>(undefined);
+  /** Where the gesture is with its waits for the panes to show the last sample's table. */
+  const tableWait = useRef<TableWait>(undefined);
   /** The sample last shown ahead of the kernel. */
   const estimated = useRef<HeldSample | undefined>(undefined);
   /** Counts the gestures that sent a sample; the held one has its number from its first sample on. */
@@ -265,7 +265,7 @@ function useScrubDispatch(
     const clearPending = (): void => {
       pending.current = undefined;
       programAwaitedSince.current = undefined;
-      tableOwedSince.current = undefined;
+      tableWait.current = undefined;
       if (frame.current !== undefined) {
         cancelAnimationFrame(frame.current);
         frame.current = undefined;
@@ -320,20 +320,22 @@ function useScrubDispatch(
       if (snapshot.hasTag('cad-loading')) {
         // A load is no part of the wait: the table it ends with has a program and a check of its own.
         programAwaitedSince.current = undefined;
-        tableOwedSince.current = undefined;
+        tableWait.current = tableWaitAfterLoad(tableWait.current);
         showAhead(unit, pending.current);
         frame.current = requestAnimationFrame(pump);
         return;
       }
       const next = pending.current;
       const sample = selectSampleToSend(unit, next, readRecord);
-      if (sample !== undefined && selectIsTableOwed(snapshot) && !isKernelFreeSample(snapshot, sample)) {
-        tableOwedSince.current ??= now;
-        if (now - tableOwedSince.current < tableWaitLimit) {
-          showAhead(unit, next);
-          frame.current = requestAnimationFrame(pump);
-          return;
-        }
+      const { wait, isHeld } = nextTableWait(tableWait.current, {
+        now,
+        isOwed: sample !== undefined && selectIsTableOwed(snapshot) && !isKernelFreeSample(snapshot, sample),
+      });
+      tableWait.current = wait;
+      if (isHeld) {
+        showAhead(unit, next);
+        frame.current = requestAnimationFrame(pump);
+        return;
       }
       if (sample !== undefined && isSampleAwaitingProgram(snapshot, sample)) {
         programAwaitedSince.current ??= now;
@@ -343,7 +345,6 @@ function useScrubDispatch(
         }
       }
       programAwaitedSince.current = undefined;
-      tableOwedSince.current = undefined;
       pending.current = undefined;
       // A sample granted only without a kernel is checked again against what it reaches: a rebuild while it waited may
       // have changed the slots or the program, and a sample they no longer hold would run the kernel.

@@ -472,7 +472,7 @@ jobs:
           cli_e2e=$(flag cli-e2e)
           # Browser rows (`browser`): a selected project with `verify-browser:shard-<n>` targets as one row per shard, and
           # every other selected project together in one row, since a row spends about two minutes on setup and these
-          # projects' tests take under five in all (2026-12-22). The viewer's 6 to 14 minutes run as its two shards,
+          # projects' tests take under five in all (2026-12-22). The viewer's 13 to 23 minutes run as its three shards,
           # which partition its files (packages/viewer/src/graphics/three/materials/field-shards.test.ts).
           browser_rows=$(jq -c --argjson projects "$(jq -c '.browser' <<< "$lanes")" '
             .graph.nodes as $nodes
@@ -1236,8 +1236,8 @@ jobs:
     runs-on: ubuntu-24.04
     # Writes the remote cache on `main` pushes and in `main`'s merge queue, like the affected lanes; pull requests read.
     environment: ${{ ((github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'merge_group' && startsWith(github.ref, 'refs/heads/gh-readonly-queue/main/'))) && 'nx-cache-write' || null }}
-    # The slowest row, viewer 2/2, takes 9 to 14 min; on slow runners it was cancelled at 20 before it
-    # ended (runs 52214891746 and 52224588047, 2026-12-28; viewer 1/2 took nearly twice its usual time in both).
+    # When the viewer ran as two shards its second took 9 to 14 min, and on slow runners it was cancelled at 20
+    # before it ended (runs 52214891746 and 52224588047, 2026-12-28; the first took nearly twice its usual time in both).
     timeout-minutes: 30
     strategy:
       fail-fast: ${{ github.event_name == 'merge_group' }} # Merge queue: a failed row cancels its siblings (see `fail-fast-*`)

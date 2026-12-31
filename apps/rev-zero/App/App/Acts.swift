@@ -42,7 +42,7 @@ extension AppModel {
         // On a narrow screen it is a drawer.
         case .list: asked = act
         #else
-        case .list: showList(!isListShown)
+        case .list: showsProjects.toggle()
         #endif
         case .settings: showsSettings = true
         case .undo: Task { await document?.undo() }

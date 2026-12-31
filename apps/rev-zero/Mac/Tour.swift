@@ -86,17 +86,19 @@ enum Tour {
         await show("real-things")
         app.showsThings = false
         await rest(1)
-        // The narrowest window, where the list waits while a panel is open, and comes back in its place when it is asked for.
+        // The narrowest window, which grows once a panel is open beside the list.
         if let window = NSApp.windows.first(where: \.isVisible) {
             let usual = window.frame
-            window.setFrame(NSRect(origin: usual.origin, size: CGSize(width: Theme.page.windowWidth, height: usual.height)), display: true)
-            await rest(2)
-            await show("narrow-panel")
-            app.perform(.list)
+            app.panel = nil
+            await rest(1)
+            let least = CGFloat(windowLeast(hasList: true, hasPanel: false))
+            window.setFrame(NSRect(origin: usual.origin, size: CGSize(width: least, height: usual.height)), display: true)
             await rest(2)
             await show("narrow-list")
             app.perform(.parts)
-            await rest(1)
+            await rest(2)
+            await show("narrow-both")
+            if window.frame.width < CGFloat(windowLeast(hasList: true, hasPanel: true)) { say("tour-problem the window is only \(window.frame.width) wide with both columns") }
             window.setFrame(usual, display: true)
             await rest(1)
         }

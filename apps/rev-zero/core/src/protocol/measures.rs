@@ -4,7 +4,7 @@
 //! There is one set for a finger and for a mouse. The owner compared the Mac with other apps and asked for the sizes of the
 //! phone there, so nothing is smaller for a mouse. What a Mac has of its own is windows, and they keep room for the model.
 
-use super::columns::{LIST, LIST_HEIGHT, ListPlace, MODEL, MODEL_BETWEEN, PANEL, columns};
+use super::columns::{LIST, MODEL, PANEL};
 use super::spacing::{MARGIN, TARGET, WITHIN};
 
 /// Between neighbouring things.
@@ -24,10 +24,10 @@ pub const WINDOW_LEAST: [u32; 2] = [720, 480];
 /// How narrow the list, the model and the panel can be drawn there. The model has no buttons under it on a Mac, but only
 /// the bar to ask in.
 pub const LIST_LEAST: u32 = 200;
-pub const MODEL_LEAST: u32 = 240;
+pub const MODEL_LEAST: u32 = 280;
 pub const PANEL_LEAST: u32 = 280;
-/// And how wide the panel can be drawn in a large one.
-pub const PANEL_MOST: u32 = 560;
+/// And how wide the panel can be drawn. The list goes up to `LIST`.
+pub const PANEL_MOST: u32 = 440;
 /// A sheet over a window, which a Mac makes as small as its words without this.
 pub const SHEET_LEAST: [u32; 2] = [520, 560];
 
@@ -39,18 +39,12 @@ const _: () = assert!(LIST_LEAST <= LIST && MODEL_LEAST <= MODEL && PANEL_LEAST 
 // A sheet never covers the whole width of the window it belongs to.
 const _: () = assert!(SHEET_LEAST[0] < WINDOW_LEAST[0]);
 
-/// Whether the list of projects has room in a window. The rule is that of an iPad: an open panel comes first, and the list is
-/// back once that closes. A window always has a button for the list, however low it is.
+/// The least width of a window by what is open in it. It grows when more is opened than it has room for, as Mac apps do, and
+/// cannot be made narrower than that.
 #[cfg_attr(not(kani), uniffi::export)]
-pub fn list_has_room(width: u32, has_panel: bool) -> bool {
-    columns(width, LIST_HEIGHT, has_panel).list != ListPlace::Waiting
-}
-
-/// How wide the panel of a window can be drawn, which the person sets by its edge.
-#[cfg_attr(not(kani), uniffi::export)]
-pub fn panel_most(width: u32, has_list: bool) -> u32 {
-    let beside = if has_list { LIST + MODEL_BETWEEN } else { MODEL };
-    width.saturating_sub(beside).clamp(PANEL, PANEL_MOST)
+pub fn window_least(has_list: bool, has_panel: bool) -> u32 {
+    let needed = MODEL_LEAST + if has_list { LIST } else { 0 } + if has_panel { PANEL_MOST } else { 0 };
+    if needed > WINDOW_LEAST[0] { needed } else { WINDOW_LEAST[0] }
 }
 
 /// The numbers above, for the app to draw with.
@@ -65,10 +59,10 @@ pub struct Measures {
     pub model_least: f64,
     pub panel: f64,
     pub panel_least: f64,
+    pub panel_most: f64,
     pub row_picture: f64,
     pub tile_width: f64,
     pub chip_height: f64,
-    pub window_width: f64,
     pub window_height: f64,
     pub sheet_width: f64,
     pub sheet_height: f64,
@@ -85,10 +79,10 @@ pub fn measures() -> Measures {
         model_least: MODEL_LEAST.into(),
         panel: PANEL.into(),
         panel_least: PANEL_LEAST.into(),
+        panel_most: PANEL_MOST.into(),
         row_picture: ROW_PICTURE.into(),
         tile_width: TILE_WIDTH.into(),
         chip_height: CHIP_HEIGHT.into(),
-        window_width: WINDOW_LEAST[0].into(),
         window_height: WINDOW_LEAST[1].into(),
         sheet_width: SHEET_LEAST[0].into(),
         sheet_height: SHEET_LEAST[1].into(),

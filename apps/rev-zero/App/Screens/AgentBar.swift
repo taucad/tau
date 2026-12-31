@@ -178,6 +178,12 @@ struct AgentBar: View {
                     openFiles(.success(files))
                     return true
                 }
+                #if os(macOS)
+                .pastesPictures(
+                    room: isBusy ? 0 : room, isWriting: isWriting, isFirst: isMain,
+                    files: { openFiles(.success($0)) }, picture: { data in Task { await read(data) } }
+                )
+                #endif
         }
         .padding(.horizontal, isOpen ? 8 : Theme.pad)
         .bottomRow()

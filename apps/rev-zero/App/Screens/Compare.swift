@@ -17,7 +17,9 @@ struct ComparePage: View {
     @State private var lost: Set<String> = []
     @State private var turning = Together()
     /// The idea that was to be kept, and what it and the one it goes into have both changed.
-    @State private var clash: (view: SceneViewed, things: [SceneThing])?
+    @State private var clash: (view: SceneViewed, things: [SceneThing], parts: [PartsChoice])?
+    /// The same for parts, which are chosen one by one.
+    @State private var parting: (view: SceneViewed, questions: [PartsAsked])?
     @State private var isKeeping = false
 
     var body: some View {
@@ -46,10 +48,13 @@ struct ComparePage: View {
         }
         .task(id: document.landings) { await load() }
         .confirmationDialog("Both were changed", isPresented: Binding(get: { clash != nil }, set: { if !$0 { clash = nil } }), titleVisibility: .visible, presenting: clash) { clash in // NATIVE
-            Button("Keep the idea’s") { keep(clash.view, asked: clash.things) }
+            Button("Keep the idea’s") { keep(clash.view, asked: clash.things, parts: clash.parts) }
             Button("Cancel", role: .cancel) {}
         } message: { clash in
             Text("\(document.words(for: clash.things)) changed in “\(title(of: clash.view))” and in what it was started from. Undo brings yours back.")
+        }
+        .sheet(isPresented: Binding(get: { parting != nil }, set: { if !$0 { parting = nil } })) {
+            if let parting { PartQuestions(questions: parting.questions, idea: title(of: parting.view)) { keep(parting.view, parts: $0) } }
         }
         .problemAlert()
     }
@@ -167,14 +172,15 @@ struct ComparePage: View {
     // MARK: - Keeping
 
     /// `asked` is what the person was told of and takes the idea's for.
-    private func keep(_ view: SceneViewed, asked: [SceneThing] = []) {
+    private func keep(_ view: SceneViewed, asked: [SceneThing] = [], parts: [PartsChoice] = []) {
         let seen = Set(open.map(\.view))
         isKeeping = true
         Task {
             defer { isKeeping = false }
-            switch await document.keep(view, of: past.views, seen: seen, asked: asked) {
+            switch await document.keep(view, of: past.views, seen: seen, asked: asked, parts: parts) {
             case .kept: app.isComparing = false
-            case .clash(let things): clash = (view, things)
+            case .clash(let things): clash = (view, things, parts)
+            case .parts(let questions): parting = (view, questions)
             case .failed: app.problem = "“\(title(of: view))” could not be kept, and nothing was changed. Try again."
             }
         }
@@ -186,17 +192,23 @@ extension ModelDocument {
         case kept, failed
         /// These changed in the idea and in what it goes into.
         case clash([SceneThing])
+        /// Both have other states of the same parts, and the person says which to go on with.
+        case parts([PartsAsked])
     }
 
     /// Take one idea in, put the others away that were `seen` beside it, and go on where it went. Keeping the main one only
     /// puts the others away. In a conflict nothing is done before the person has said so: `asked` is what they were told of.
-    func keep(_ view: SceneViewed, of views: [SceneViewed], seen: Set<String>, asked: [SceneThing] = []) async -> Kept {
+    func keep(_ view: SceneViewed, of views: [SceneViewed], seen: Set<String>, asked: [SceneThing] = [], parts: [PartsChoice] = []) async -> Kept {
         var place = view.view
         if view.name != nil {
-            var answer = await use(view.view)
+            var answer = await use(view.view, parts: parts)
             if case .conflict(let things) = answer {
+                if parts.isEmpty, asked.isEmpty {
+                    let questions = await partQuestions(in: view.view)
+                    guard questions.isEmpty else { return .parts(questions) }
+                }
                 guard things.allSatisfy(asked.contains) else { return .clash(things) }
-                answer = await use(view.view, regardless: true)
+                answer = await use(view.view, regardless: true, parts: parts)
             }
             switch answer {
             case .landed(let into, _, _), .unchanged(let into, _): place = into

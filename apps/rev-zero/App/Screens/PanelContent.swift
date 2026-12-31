@@ -37,7 +37,9 @@ struct PanelContent: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .sheet(isPresented: Bindable(app).showsThings) { ThingsPage(document: document).environment(app) }
-        .onDisappear { app.showsThings = false }
+        .sheet(isPresented: Bindable(app).showsCatalogue) { CataloguePage(document: document).environment(app) }
+        .sheet(isPresented: Bindable(app).showsNeeded) { NeededPage(document: document).environment(app) }
+        .onDisappear { (app.showsThings, app.showsCatalogue, app.showsNeeded) = (false, false, false) }
     }
 }
 

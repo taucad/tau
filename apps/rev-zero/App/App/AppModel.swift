@@ -143,6 +143,9 @@ final class AppModel {
     var isSharing = false
     /// The page of real things to put beside the model.
     var showsThings = false
+    /// The catalogue of parts to put beside the model, and the list of what there is to buy and to make for it.
+    var showsCatalogue = false
+    var showsNeeded = false
     /// How near each kind of check comes to an answer that is known, over the page of examples.
     var showsKnownAnswers = false
     var problem: String?
@@ -1634,6 +1637,8 @@ final class AppModel {
             lines.append("On top is the list of every kind of check that Rev0 can make, each with what it worked out for a question whose answer is known: \(KnownAnswers.ready.map(\.name).joined(separator: "; ")). A tap on one opens the example that shows it.")
         }
         if showsThings, document != nil { lines.append("The page of real things is open on top: phones, coins, tools and more at their real size, of which a tap puts one beside the model. You can do the same with place_beside.") }
+        if showsCatalogue, document != nil { lines.append("The catalogue is open on top: screws, bearings, motors, boards and everything else that is bought or follows a standard, with a field to search in. A tap on the plus of one puts it beside the model.") }
+        if showsNeeded, document != nil { lines.append("The list of what there is to buy and to make for the model is open on top: every part with its number, how it is written on an order, its maker, who sells it, who drew it and its licence.") }
         if let checks = document?.checks, checks.opened != nil {
             lines.append("The page of the model's checks is open on top: \(checks.said.words). It has each check with its number, its limit and when it ran. Only they can set a check aside.")
         }

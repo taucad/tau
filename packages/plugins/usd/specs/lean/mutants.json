@@ -1,0 +1,50 @@
+[
+  {
+    "id": "farther-arc-wins",
+    "drift": "the arc written farther away is the stronger one",
+    "file": "src/composition.ts",
+    "find": "right.depth - left.depth",
+    "replace": "left.depth - right.depth",
+    "test": "src/rules.differential.test.ts"
+  },
+  {
+    "id": "append-keeps-the-old-place",
+    "drift": "an appended item stays where the weaker list had it",
+    "file": "src/composition.ts",
+    "find": "items = [...without(items, last), ...last];",
+    "replace": "items = [...items, ...without(last, items)];",
+    "test": "src/rules.differential.test.ts"
+  },
+  {
+    "id": "reorder-drops-the-rest",
+    "drift": "reordering loses the items that it does not name",
+    "file": "src/composition.ts",
+    "find": "return [...without(wanted, missing), ...without(items, wanted)];",
+    "replace": "return without(wanted, missing);",
+    "test": "src/rules.differential.test.ts"
+  },
+  {
+    "id": "position-forgets-its-own",
+    "drift": "a joint that follows another loses the position written on it",
+    "file": "src/joint-rules.ts",
+    "find": "own + follows.ratio * leader",
+    "replace": "follows.ratio * leader",
+    "test": "src/rules.differential.test.ts"
+  },
+  {
+    "id": "circle-goes-unsaid",
+    "drift": "a circle of joints is not reported",
+    "file": "src/joint-rules.ts",
+    "find": "goesRound ||= found === undefined;",
+    "replace": "goesRound ||= false;",
+    "test": "src/rules.differential.test.ts"
+  },
+  {
+    "id": "chain-one-short",
+    "drift": "a chain through every joint is taken for a circle",
+    "file": "src/joint-rules.ts",
+    "find": "chain.length === links.length",
+    "replace": "chain.length === links.length - 1",
+    "test": "src/rules.differential.test.ts"
+  }
+]

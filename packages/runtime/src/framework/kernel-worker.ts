@@ -18,6 +18,7 @@ import type {
   GetParameterDeclarationsResult,
   GetParametersResult,
   KernelIssue,
+  KernelResult,
   CapabilitiesManifest,
   DeclaredExport,
   DeclaredExportRoute,
@@ -41,6 +42,9 @@ import type {
   RuntimeImplementationAsset,
   KernelExecuteOptions,
   KernelInterrupt,
+  KernelModelMesh,
+  KernelModelRenderInput,
+  KernelModels,
 } from '#types/runtime-kernel.types.js';
 import type { RuntimeFileLocator } from '#types/runtime-file.types.js';
 import type { RuntimeDocumentProtocol } from '#types/runtime-document-protocol.types.js';
@@ -130,6 +134,8 @@ import type {
   ExportRequest,
 } from '#types/runtime-middleware-v2.types.js';
 import { nonemptyExportFiles } from '#types/runtime-kernel-v2.types.js';
+import { modelMeshAction, modelMeshCodec } from '#framework/model-mesh-codec.js';
+import type { StoredModelMesh } from '#framework/model-mesh-codec.js';
 import { artifactContentIssueCode, asKnownArtifact } from '#types/runtime-artifact.js';
 import type {
   DescribeInput,
@@ -302,6 +308,8 @@ const sourceRevisionForArtifact = (artifact: MaterializedRender, fallback?: Sour
 const neverAbortedSignal = new AbortController().signal;
 /** Mesh phases followed for an early projection release; the compute queue keeps at most 4 tasks. */
 const maxProjectionReleases = 16;
+/** Descriptions kept in memory: the parts of a large assembly, and the few files open beside it. */
+const maxParameterResults = 64;
 const carriedKernelIssueSchema = runtimeIssueSchema.extend({
   code: z.unknown().optional().transform(toKernelIssueCode),
 });
@@ -882,12 +890,10 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
   private readonly fileStatCache = new Map<string, FileStat>();
   private bundlerFilesystemView: KernelFileSystem | undefined;
   private readonly compiledWasmModules = new Map<string, WebAssembly.Module>();
-  private parameterResultCache:
-    | {
-        readonly key: string;
-        readonly result: Extract<GetParametersResult, { success: true }>;
-      }
-    | undefined;
+  /** The latest descriptions by their key, oldest first: an assembly describes its parts between its own describes. */
+  private readonly parameterResultCache = new Map<string, Extract<GetParametersResult, { success: true }>>();
+  /** The models being used now, each by the one before it; empty while the operation is on its own file. */
+  private readonly modelStack: string[] = [];
   /** The last effective manifest this worker admitted, keyed by its revision and trusted execution context. */
   private admittedManifest: { readonly key: string; readonly manifest: ParameterManifest } | undefined;
   private readonly commonDependencyCache = new Map<string, Promise<CommonDependencySet>>();
@@ -2939,7 +2945,7 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
     this.watchUnsubscribe = undefined;
     this.assetHashCache.clear();
     this.implementationAssetBytes.clear();
-    this.parameterResultCache = undefined;
+    this.parameterResultCache.clear();
     this.commonDependencyCache.clear();
     this.middlewareDependencyCache.clear();
     this.compiledWasmModules.clear();
@@ -3080,10 +3086,10 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
       dependencyHash,
       canonicalJson(resolution),
     ].join('|');
-    const cached = this.parameterResultCache;
-    if (cached?.key === parameterCacheKey) {
+    const cached = this.parameterResultCache.get(parameterCacheKey);
+    if (cached) {
       // The manifest and source revision are frozen; only the issue list is the caller's to change.
-      return { ...cached.result, issues: [...cached.result.issues] };
+      return { ...cached, issues: [...cached.issues] };
     }
 
     // The manifest identity is hashed only for a result that has to be computed.
@@ -3296,10 +3302,11 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
       }),
     };
     if (result.success) {
-      this.parameterResultCache = {
-        key: parameterCacheKey,
-        result: { ...result, issues: [...result.issues] },
-      };
+      this.parameterResultCache.set(parameterCacheKey, { ...result, issues: [...result.issues] });
+      if (this.parameterResultCache.size > maxParameterResults) {
+        const [oldest] = this.parameterResultCache.keys();
+        this.parameterResultCache.delete(oldest!);
+      }
     }
 
     this.logger.debug('getParameters completed', {
@@ -3970,6 +3977,8 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
     options: {
       dependencyContext?: DependencyResolutionContext;
       owner?: OperationOwner;
+      /** A model used by another kernel: the caller's parameters only, and one stored mesh instead of a stored build. */
+      nested?: boolean;
     },
   ): Promise<{ artifact: MaterializedRender }> {
     const owner = options.owner ?? (await this.createOperationOwner(entry.file, 'request'));
@@ -4016,13 +4025,18 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
       return refused(renderContentResult.issues, renderOptionsResult.options);
     }
 
-    const createMiddleware = this.getCreateExecutionList(owner, renderContentResult.content, Boolean(entry.export));
+    const nested = options.nested === true;
+    const createMiddleware = this.getCreateExecutionList(
+      owner,
+      renderContentResult.content,
+      Boolean(entry.export),
+    ).filter(({ middleware }) => !nested || !middleware.resolveParameters);
     const resolvedArray = createMiddleware;
     let keyedParameters: Record<string, unknown>;
     let chainParameters: Record<string, unknown>;
     let readByResolvers: Dependency[] = [];
     try {
-      const allMiddleware = this.getMiddleware();
+      const allMiddleware = this.getMiddleware().filter(({ middleware }) => !nested || !middleware.resolveParameters);
       if (allMiddleware.some(({ enabled, middleware }) => enabled && middleware.resolveParameters)) {
         /* Hash the declared files before any resolver reads them: a write between that read and the hash
          * then shows as a change against this baseline, never as the baseline itself. */
@@ -4114,7 +4128,7 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
     /* No build action when it cannot store anything (the kernel has no snapshot serializer) or need not
      * (the live build is already stored or queued): middleware then sees reuse off for this phase (R3). */
     const buildCompute = (): KernelComputeCapability => {
-      if (!this.kernelStoresNativeHandleForOwner(owner) || live?.buildPublication !== undefined) {
+      if (nested || !this.kernelStoresNativeHandleForOwner(owner) || live?.buildPublication !== undefined) {
         return { status: 'off' };
       }
       return this.trackBuildPublication(
@@ -5211,6 +5225,8 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
   private async runMeshPhase(options: {
     /** The compute operation its middleware evaluate under, when the caller follows their outcome. */
     computeOperationId?: string;
+    /** `off` when the caller stores the mesh itself. */
+    reuse?: 'off';
     owner: OperationOwner;
     identity: RenderIdentity;
     selection: { view: string; mimeType: MediaType; instance?: string } | undefined;
@@ -5222,6 +5238,7 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
   }): Promise<RenderResult> {
     const {
       computeOperationId,
+      reuse,
       owner,
       identity,
       selection,
@@ -5314,11 +5331,14 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
               onLog: this.onLog,
               middlewareName: middleware.name,
               filesystem: this.filesystem,
-              compute: this.createComputeRuntime(
-                this.operationSignal ?? neverAbortedSignal,
-                computeOperationId,
-                identity.editKey === undefined ? undefined : { edit: identity.editKey, kind: 'mesh' },
-              ),
+              compute:
+                reuse === 'off'
+                  ? { status: 'off' }
+                  : this.createComputeRuntime(
+                      this.operationSignal ?? neverAbortedSignal,
+                      computeOperationId,
+                      identity.editKey === undefined ? undefined : { edit: identity.editKey, kind: 'mesh' },
+                    ),
               dependencies: identity.dependencies,
               dependencyHash: identity.dependencyHash,
               stateSchema: middleware.stateSchema,
@@ -5411,6 +5431,222 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
     } finally {
       meshSpan.end(meshSpanAttributes);
     }
+  }
+
+  /** Whether a registered kernel other than a catch-all reads files with this path's extension. */
+  protected kernelReads(_entryPath: string): boolean {
+    return false;
+  }
+
+  /**
+   * The project's other models for the kernel this runtime is made for. Its calls run inside the operation that is
+   * already on the serial lane: queueing one there would wait for the operation that asked.
+   */
+  private createModels(): KernelModels {
+    return {
+      reads: (entryPath) => this.kernelReads(entryPath),
+      resolve: async ({ entryPath }) =>
+        this.insideModel(entryPath, async (file) => {
+          const owner = await this.createOperationOwner(file, 'request');
+          return this.onGetDependenciesForOwner(owner, { entryPath }, this.createRuntime());
+        }),
+      describe: async ({ entryPath }) =>
+        this.insideModel(entryPath, async (file) => {
+          const owner = await this.createOperationOwner(file, 'request');
+          return this.getParametersInLane(file, { owner });
+        }),
+      render: async (input) => {
+        // Taken before the caller's own operation is set aside, so its reuse report counts this lookup. Each mesh is
+        // stored as it is made: a caller may use hundreds, and one that is superseded keeps those it had finished.
+        const compute = this.createComputeRuntime(
+          this.operationSignal ?? neverAbortedSignal,
+          undefined,
+          undefined,
+          true,
+        );
+        return this.insideModel(input.entryPath, async (file) => this.renderModel(file, input, compute));
+      },
+    };
+  }
+
+  /**
+   * Run one call for a model that another kernel uses, with what the worker keeps for the operation's own file set
+   * aside and put back. The caller's abort context stays: a superseded edit stops the model's native call too.
+   */
+  private async insideModel<Result>(path: string, run: (file: RuntimeFileLocator) => Promise<Result>): Promise<Result> {
+    const entryPath = assertRootedPath(path);
+    if (this.activeFilePath === entryPath || this.modelStack.includes(entryPath)) {
+      throw Object.assign(new Error(`Model ${entryPath} uses itself.`), {
+        issues: [
+          { code: 'RUNTIME', message: `Model ${entryPath} uses itself.`, type: 'kernel', severity: 'error' },
+        ] satisfies KernelIssue[],
+      });
+    }
+    const separator = entryPath.lastIndexOf('/');
+    const saved = {
+      activeFilePath: this.activeFilePath,
+      activeEvaluationSlot: this.activeEvaluationSlot,
+      retainedEvaluation: this.retainedEvaluation,
+      pendingNativeHandle: this.pendingNativeHandle,
+      buildRun: this.buildRun,
+      activeOperation: this.activeOperation,
+      controller: this.activeDocumentEvaluationController,
+      nativeOperation: this.activeDocumentNativeOperation,
+    };
+    this.modelStack.push(entryPath);
+    this.retainedEvaluation = undefined;
+    this.buildRun = { outcome: undefined };
+    this.activeOperation = undefined;
+    this.activeDocumentEvaluationController = undefined;
+    this.activeDocumentNativeOperation = undefined;
+    try {
+      return await run({
+        path: separator === -1 ? '' : entryPath.slice(0, separator),
+        filename: entryPath.slice(separator + 1),
+      });
+    } finally {
+      this.modelStack.pop();
+      this.activeFilePath = saved.activeFilePath;
+      this.activeEvaluationSlot = saved.activeEvaluationSlot;
+      this.retainedEvaluation = saved.retainedEvaluation;
+      this.pendingNativeHandle = saved.pendingNativeHandle;
+      this.buildRun = saved.buildRun;
+      this.activeOperation = saved.activeOperation;
+      this.activeDocumentEvaluationController = saved.controller;
+      this.activeDocumentNativeOperation = saved.nativeOperation;
+    }
+  }
+
+  /** One model's mesh from the store, or described, evaluated and meshed by its own kernel. */
+  private async renderModel(
+    file: RuntimeFileLocator,
+    input: KernelModelRenderInput,
+    compute: KernelComputeCapability,
+  ): Promise<KernelResult<KernelModelMesh>> {
+    const owner = await this.createOperationOwner(file, 'request');
+    const parameters = { ...input.parameters };
+    const supported = new Set(this.getRenderContentKeys(owner));
+    const content: RuntimeContentInput = Object.fromEntries(
+      Object.entries(input.content ?? {}).filter(([key]) => supported.has(key as RuntimeContentKey)),
+    );
+    const dependencyContext: DependencyResolutionContext = {};
+    const meshMiddleware = this.getMeshExecutionList(owner, content);
+    const dependencies = await this.computeDependencies({
+      operations: ['describe', 'evaluate', 'render'],
+      parameters,
+      content,
+      resolvedMiddleware: this.mergeExecutionLists(
+        this.getCreateExecutionList(owner, content, false),
+        meshMiddleware,
+      ).filter(({ middleware }) => !middleware.resolveParameters),
+      dependencyContext,
+      owner,
+    });
+    const hash = await this.computeDependencyHash(dependencies);
+    const build = async (): Promise<KernelResult<StoredModelMesh>> => {
+      const described = await this.getParametersInLane(file, { dependencyContext, owner });
+      if (!described.success) {
+        return described;
+      }
+      const { legacyProjection, defaults } = described.data;
+      if (legacyProjection.status !== 'usable') {
+        return createKernelError([
+          {
+            message: 'Parameter schema cannot be represented by the active Draft-7 execution path',
+            code: 'RUNTIME',
+            type: 'kernel',
+            severity: 'error',
+          },
+        ]);
+      }
+      const { artifact } = await this.materializeRender(
+        {
+          file,
+          parameters: mergeParameterDefaults({}, parameters, legacyProjection.schema),
+          parameterDefaults: defaults,
+          parameterManifest: described.data,
+          parameterSchema: legacyProjection.schema,
+        },
+        { dependencyContext, owner, nested: true },
+      );
+      try {
+        if (!artifact.result.success) {
+          return createKernelError(artifact.result.issues);
+        }
+        const offers = this.getDocumentViewOffers(owner, artifact.evaluationSlot?.offers);
+        const view = offers.find(({ mimeType }) => mimeType === 'model/gltf-binary');
+        if (!view) {
+          return createKernelError([
+            {
+              message: `${file.filename} makes no solid to place in another model.`,
+              code: 'VIEW_UNAVAILABLE',
+              type: 'kernel',
+              severity: 'error',
+            },
+          ]);
+        }
+        const selected = this.selectDocumentView(owner, artifact.evaluationSlot?.offers, view.id, undefined);
+        if (!selected.success) {
+          return createKernelError(selected.issues);
+        }
+        const rendered = await this.runMeshPhase({
+          reuse: 'off',
+          owner,
+          identity: { ...artifact.identity, dependencies, dependencyHash: hash },
+          selection: selected.selection,
+          renderOptions: {},
+          requestedContent: content,
+          resolvedMiddleware: meshMiddleware,
+          createResult: { success: true, data: undefined, issues: [...artifact.result.issues] },
+          renderArtifact: artifact,
+        });
+        if (!rendered.success) {
+          return createKernelError(rendered.issues);
+        }
+        const { content: bytes } = rendered.data;
+        if (!(bytes instanceof Uint8Array)) {
+          throw new TypeError(`${file.filename} rendered text in place of a mesh.`);
+        }
+        return { success: true, data: { bytes, issues: rendered.issues }, issues: [] };
+      } finally {
+        // The mesh is all that is used, so the native shape does not stay for the rest of the operation.
+        if (artifact.evaluationSlot) {
+          this.dropEvaluationHandle(artifact.evaluationSlot);
+        }
+      }
+    };
+
+    let refused: KernelIssue[] | undefined;
+    let mesh: StoredModelMesh;
+    let source: KernelModelMesh['source'] = 'computed';
+    try {
+      const compile = async (): Promise<StoredModelMesh> => {
+        const built = await build();
+        if (!built.success) {
+          refused = built.issues;
+          throw new Error('The model was not built.');
+        }
+        return built.data;
+      };
+      if (compute.status === 'on') {
+        const reused = await compute.evaluate({
+          action: modelMeshAction(hash),
+          codec: modelMeshCodec,
+          policy: 'best-effort',
+          compute: compile,
+        });
+        mesh = reused.value;
+        source = reused.source;
+      } else {
+        mesh = await compile();
+      }
+    } catch (error) {
+      if (refused) {
+        return createKernelError(refused);
+      }
+      throw error;
+    }
+    return { success: true, data: { bytes: mesh.bytes, hash, source }, issues: [...mesh.issues] };
   }
 
   private async createOperationOwner(file: RuntimeFileLocator, kind: OperationOwner['kind']): Promise<OperationOwner> {
@@ -6459,7 +6695,7 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
     }
     this.commonDependencyCache.clear();
     this.middlewareDependencyCache.clear();
-    this.parameterResultCache = undefined;
+    this.parameterResultCache.clear();
     this.onFileChanged(changedPaths);
   }
 
@@ -8372,10 +8608,12 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
     return this.computeDependencyHash(dependencies);
   }
 
+  // oxlint-disable-next-line max-params -- The publication facets are independent of each other.
   private createComputeRuntime(
     signal: AbortSignal,
     computeOperationId: string = randomUuid(),
     publication?: DeferredPublicationFacet,
+    immediate = false,
   ): KernelComputeCapability {
     this.computeHost ??= createComputeCapabilityHost({
       binding: this.computeBinding,
@@ -8415,6 +8653,7 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
       this.computeHost.capability(signal, computeOperationId, {
         ...(this.activeOperationHold === undefined ? {} : { hold: this.activeOperationHold }),
         ...(publication === undefined ? {} : { publication }),
+        ...(immediate ? { immediate } : {}),
       }),
     );
     const release = this.projectionReleases.get(computeOperationId);
@@ -8589,6 +8828,7 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
       compute: this.createComputeRuntime(signal),
       getCompiledWasmModule: (url) => this.getCompiledWasmModule(url),
       realm: realmResources,
+      models: this.createModels(),
       armInterrupt: (interrupt) => this.armInterrupt(interrupt),
     };
   }

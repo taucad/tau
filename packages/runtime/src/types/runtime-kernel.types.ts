@@ -17,7 +17,14 @@ import type { KernelComputeCapability } from '#types/runtime-compute.types.js';
 import type { ParameterResolutionOptions } from '@taucad/parameters';
 import type { RuntimeSpanTracer } from '#types/runtime-tracer.types.js';
 import type { ExecuteResult, KernelBundler } from '#types/runtime-bundler-service.types.js';
-import type { ContentHookInputFor, ContentKeysOf, RuntimeContentDeclaration } from '#types/runtime-content.types.js';
+import type {
+  ContentHookInputFor,
+  ContentKeysOf,
+  RuntimeContentDeclaration,
+  RuntimeContentInput,
+} from '#types/runtime-content.types.js';
+import type { GetDependenciesResult } from '#types/runtime-dependency.types.js';
+import type { GetParametersResult, KernelResult } from '#types/runtime.types.js';
 
 /** Exact content-free input passed to the terminal kernel create hook. @public */
 export type NativeBuildInput = {
@@ -233,6 +240,50 @@ export type RealmResources = {
 // Kernel Runtime
 // =============================================================================
 
+/** One model file of the project, as {@link KernelModels} takes it. @public */
+export type KernelModelInput = Readonly<{
+  /** Rooted path of the model file. */
+  entryPath: string;
+}>;
+
+/** A model file and the values its parameters take for this use. @public */
+export type KernelModelRenderInput = KernelModelInput &
+  Readonly<{
+    /** Values set over the file's own defaults; a parameter left out keeps its default. */
+    parameters?: Readonly<Record<string, unknown>>;
+    /** Content the caller wants in the mesh, such as feature edges; what the kernel cannot give is left out. */
+    content?: RuntimeContentInput;
+  }>;
+
+/** A rendered model: a GLB in glTF's own frame (Y up, metres). @public */
+export type KernelModelMesh = Readonly<{
+  bytes: Uint8Array<ArrayBuffer>;
+  /** Equal for equal files, parameters, kernel and content, so a caller can share what it derives from the bytes. */
+  hash: string;
+  /** `cache` when the compute store answered and no kernel built or meshed anything. */
+  source: 'cache' | 'computed';
+}>;
+
+/**
+ * Lets one kernel use the models that other kernels read, whatever their language: an assembly names files, and each
+ * is resolved, described and meshed by the kernel that would open it. Every mesh is stored on its own under the file's
+ * dependencies and parameters, so an assembly builds again only the parts that changed.
+ *
+ * Calls run inside the caller's operation, one after another. Parameter values saved for a file opened by itself do not
+ * apply here: the caller's values are set over the file's own defaults.
+ * @public
+ */
+export type KernelModels = Readonly<{
+  /** Whether a registered kernel other than a catch-all reads files with this path's extension. */
+  reads: (entryPath: string) => boolean;
+  /** The files a model reads. A kernel that uses a model returns these from its own `resolve`. */
+  resolve: (input: KernelModelInput) => Promise<GetDependenciesResult>;
+  /** The parameters a model declares. */
+  describe: (input: KernelModelInput) => Promise<GetParametersResult>;
+  /** The mesh of a model with some of its parameters set. */
+  render: (input: KernelModelRenderInput) => Promise<KernelResult<KernelModelMesh>>;
+}>;
+
 /**
  * Runtime services provided to kernel methods.
  * The bundler and execute services are lazily initialised -- kernels that
@@ -267,6 +318,8 @@ export type KernelRuntime = {
   readonly compute: KernelComputeCapability;
   /** Resources shared by every kernel in this JavaScript realm. */
   readonly realm: RealmResources;
+  /** The project's other models, each through its own kernel. Hosts with one kernel, such as test doubles, omit it. */
+  readonly models?: KernelModels;
   /**
    * Hand a build's interrupt words to the client, so that a superseding edit stops the native call running on this
    * thread instead of waiting for it to return. Call it once per build, after opening the build's epoch and before its

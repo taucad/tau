@@ -116,6 +116,7 @@
     "@taucad/ui-core": "workspace:*",
     "@taucad/ui-kit": "workspace:*",
     "@taucad/units": "workspace:*",
+    "@taucad/usd": "workspace:*",
     "@taucad/utils": "workspace:*",
     "@taucad/viewer": "workspace:*",
     "@taucad/warehouse": "workspace:*",

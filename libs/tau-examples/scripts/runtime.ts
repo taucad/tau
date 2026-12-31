@@ -14,6 +14,7 @@ import { replicad } from '@taucad/replicad';
 import { smlib } from '@taucad/smlib';
 import { smlibpy } from '@taucad/smlibpy';
 import { tscircuit } from '@taucad/tscircuit';
+import { usd } from '@taucad/usd';
 import type { RuntimeClient } from '@taucad/runtime/client';
 import { createNodeClient } from '@taucad/runtime/node';
 import { readManagedPreparation } from '@taucad/runtime/preparation/node';
@@ -47,6 +48,7 @@ export const exampleRuntime = defineRuntime({
     picogk(),
     // Checked-in thumbnails never carry a downloaded 3D model: boards render their bodies from local data only.
     tscircuit({ kernels: { default: { parts: 'local' } } }),
+    usd(),
   ],
   middleware: exampleMiddleware(),
 });
@@ -67,6 +69,7 @@ export const workspaceRuntime = defineRuntime({
     build123d(),
     picogk(),
     tscircuit(),
+    usd(),
   ],
   middleware: exampleMiddleware(),
 });

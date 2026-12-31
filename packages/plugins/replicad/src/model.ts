@@ -40,7 +40,11 @@ export type ShapeConfig = {
       opacity?: number;
       metalness?: number;
       roughness?: number;
-      material?: never;
+      /**
+       * What it is made of, by the id of an engineering material such as `aluminium-6061-t6` or `pla`, which gives the
+       * shape that material's look. The fields above say otherwise where they are set.
+       */
+      material?: string;
     }
   | {
       /** Standard glTF material. Color factors are linear; volume distances are metres. */

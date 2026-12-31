@@ -106,6 +106,7 @@
     "@taucad/smlib": "workspace:*",
     "@taucad/smlibpy": "workspace:*",
     "@taucad/tscircuit": "workspace:*",
+    "@taucad/usd": "workspace:*",
     "@taucad/zoo": "workspace:*",
     "citty": "catalog:",
     "consola": "catalog:",

@@ -83,6 +83,15 @@ export {
 } from '#utils/component-names.js';
 export { formatShapeName, isLegacyGeneratedShapeName, resolveShapeName, uniqueShapeName } from '#utils/shape-names.js';
 
+export { createCreasedMesh } from '#utils/creased-mesh.js';
+export { createMeshGlb } from '#utils/mesh-glb.js';
+export type { MeshGlbOptions, MeshPiece, MillimetreMesh } from '#utils/mesh-glb.js';
+export type { CreasedMesh } from '#utils/creased-mesh.js';
+
+// Materials
+export { engineeringMaterial, engineeringMaterials } from '#utils/engineering-materials.js';
+export type { EngineeringMaterial, MaterialLook, MaterialPicture } from '#utils/engineering-materials.js';
+
 // Color
 export { linearToSrgb, srgbHexToLinearTuple, srgbToLinear, srgbTupleToLinear } from '#utils/color-space.js';
 

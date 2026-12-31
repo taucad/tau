@@ -387,7 +387,7 @@ describe('OpenRSCADKernel', () => {
     // build of one release are byte-identical (`native-wasm-parity.test.ts`),
     // so they deliberately share this cache namespace. The build metadata moves
     // when the kernel's own meshing changes, which the engine release cannot see.
-    expect(definition.version).toBe('0.11.0-beta.6+tessellation2');
+    expect(definition.version).toBe('0.11.0-beta.6+tessellation2.bosl2.747-1');
   });
 
   it('keeps the geometry cache bounded across repeated parameter edits of one model', async () => {

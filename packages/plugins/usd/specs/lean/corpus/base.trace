@@ -1,0 +1,6086 @@
+T 0
+J 1/1 0 0/1 0
+J -3/2 - 0/1 -
+J 5/2 - 0/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 1 2 0 3 2 2
+LIST d:1,e:2,b:3,a:4,c:5 - d:6,a:7 . . . c:8,d:9,d:10
+T 1
+J -5/2 - 0/1 4
+J 5/2 - 0/1 0
+J 4/1 3 2/1 1
+J -5/2 - 0/1 0
+J -3/2 - 0/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 1 1 1 2 1 0
+LIST b:1,d:2,c:3,a:5 a:6,a:7 . . . . .
+T 2
+J 3/1 - 0/1 -
+J 1/1 - 0/1 0
+J 0/1 0 -1/1 -
+J -5/2 3 1/2 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 0 0 2 0 0 2
+LIST e:1,b:2 - . d:3,d:4,c:5 a:6 . e:7
+T 3
+J 5/2 0 1/2 2
+J 3/1 0 -1/2 0
+J -1/1 0 1/2 -
+J 1/2 - 0/1 2
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 3 2 2 4 2 1
+LIST e:1,b:2,d:3,c:4 - . . . . .
+T 4
+J 1/1 1 1/2 1
+J 1/2 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 4 2 2 4 1 2
+LIST c:1,a:2 - . c:5 d:6,c:7,d:8 . .
+T 5
+J -4/1 3 -1/1 3
+J -3/2 0 -2/1 3
+J -1/2 0 -1/2 0
+J 4/1 2 -1/2 -
+J 5/2 2 -1/1 4
+J -1/1 4 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 4 0 1 4 1 1
+LIST b:1,c:2,a:3 d:4,a:5,c:6 . . . . .
+T 6
+J 5/2 - 0/1 1
+J 7/2 - 0/1 0
+J -3/1 2 -1/2 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 2 0 0 1 2 2
+LIST b:1,d:2,a:3 - e:4,e:5,d:6 . . . .
+T 7
+J 1/2 0 2/1 0
+POSITIONS
+BELOW 0
+BELOW -
+ARC 2 0 0 2 0 2
+LIST d:1,e:2 - e:3,e:4,a:5 . d:6,e:7,b:8 . b:9,c:10
+T 8
+J -3/1 0 1/2 0
+POSITIONS
+BELOW 0
+BELOW -
+ARC 3 0 0 4 0 0
+LIST a:1,e:2 - e:3,c:4,e:5 a:6,b:7 . . .
+T 9
+J -1/1 - 0/1 1
+J 0/1 - 0/1 -
+J -2/1 - 0/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 2 0 1 0 1 2
+LIST . - . e:1 . a:2,c:3 .
+T 10
+J 0/1 - 0/1 -
+POSITIONS
+BELOW 0
+BELOW -
+ARC 4 2 2 2 1 2
+LIST d:1 a:2,b:3 . . . . .
+T 11
+J -2/1 1 -1/1 0
+J 4/1 0 1/2 0
+J 3/2 3 0/1 1
+J -5/2 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 4 2 1 2 1 0
+LIST b:1,c:2,a:3,d:5 - . . . b:6 .
+T 12
+J 3/1 3 1/2 -
+J 4/1 0 -1/1 0
+J 3/2 - 0/1 -
+J -1/1 1 1/2 2
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 1 1 1 2 1 2
+LIST e:1,b:2 - . e:3,d:4,a:5 . . a:6,d:7
+T 13
+J -4/1 - 0/1 1
+J 1/2 - 0/1 0
+J 2/1 1 2/1 -
+J 1/1 - 0/1 1
+J 5/2 3 -1/2 2
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 1 0 2 0 0 2
+LIST e:1 a:2 . . . . .
+T 14
+J 4/1 - 0/1 0
+J 3/2 0 1/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 2 1 0 4 0 0
+LIST . - . . . . .
+T 15
+J 3/2 - 0/1 0
+J 5/2 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 3 2 2 4 0 1
+LIST d:1 - . . . . .
+T 16
+J -1/2 0 -1/2 0
+J -5/2 2 2/1 -
+J 0/1 0 0/1 -
+J 3/2 - 0/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 0 1 0 0 2 2
+LIST e:1,d:2,a:4 - . . . d:6,c:7,a:8 .
+T 17
+J 1/2 2 -1/2 -
+J 2/1 1 0/1 -
+J 1/2 1 -1/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 3 1 1 4 0 2
+LIST e:1,b:2 - . e:3,b:4,b:5 . . b:6,e:7
+T 18
+J 5/2 - 0/1 0
+J 4/1 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 3 2 2 0 1 1
+LIST a:1,d:2 - a:3,b:4 c:5 . . .
+T 19
+J -5/2 - 0/1 1
+J 3/2 0 -2/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 1 2 0 0 0 2
+LIST . e:1 . . . . .
+T 20
+J -1/2 3 2/1 3
+J 1/2 - 0/1 -
+J -1/1 - 0/1 -
+J -5/2 - 0/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 4 2 2 4 0 0
+LIST d:1,e:3 a:4,b:5,a:6 . . . . .
+T 21
+J -5/2 - 0/1 -
+J -3/1 0 -1/2 0
+J -2/1 1 -1/2 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 2 2 0 2 1 1
+LIST c:1,a:2,e:3,b:4 c:5,b:6 . . . . .
+T 22
+J -5/2 0 -1/1 -
+J 0/1 0 -2/1 -
+J 1/2 0 -1/1 -
+J -7/2 - 0/1 0
+J -3/1 - 0/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 0 0 0 4 2 1
+LIST . - d:1,c:2,c:3 . . e:4,b:5 c:6,d:7
+T 23
+J 2/1 1 -1/1 1
+J 2/1 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 2 0 1 2 1 0
+LIST . - . . . c:1,d:2,e:3 .
+T 24
+J -2/1 0 2/1 -
+POSITIONS
+BELOW 0
+BELOW -
+ARC 2 0 1 1 1 1
+LIST c:1 - . . d:3,c:4,c:5 . .
+T 25
+J 0/1 2 1/1 -
+J -1/1 0 -2/1 -
+J 2/1 1 2/1 3
+J 2/1 - 0/1 1
+J -3/2 - 0/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 2 0 0 2 2 0
+LIST b:1,c:2,d:3 - . d:4 . . .
+T 26
+J -1/1 1 -1/1 2
+J -7/2 - 0/1 -
+J 3/2 1 -1/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 0 2 0 4 1 0
+LIST a:1,d:2 - e:3,b:4,a:5 . . . .
+T 27
+J 1/1 4 -1/2 0
+J 3/1 - 0/1 0
+J 4/1 - 0/1 1
+J -2/1 2 -1/2 2
+J 1/2 1 1/2 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 3 0 0 4 2 1
+LIST a:1 - c:3,b:4,e:5 . . . .
+T 28
+J -3/1 0 1/1 0
+POSITIONS
+BELOW 0
+BELOW -
+ARC 4 2 1 4 0 1
+LIST a:1 . . . . . .
+T 29
+J 7/2 4 0/1 2
+J 4/1 0 1/1 -
+J 7/2 1 -1/2 0
+J -7/2 0 2/1 2
+J 3/1 1 1/2 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 0 1 1 1 1 2
+LIST e:1 - e:2,a:3 . . e:4 .
+T 30
+J 3/2 3 1/2 1
+J -1/1 0 -1/2 0
+J -4/1 1 2/1 0
+J -3/1 - 0/1 1
+J 2/1 1 1/2 2
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 4 2 2 0 1 2
+LIST c:1,a:2 - e:5 a:6 b:7,e:8,b:9 . d:10
+T 31
+J -2/1 2 1/2 3
+J 2/1 - 0/1 0
+J 3/2 - 0/1 1
+J -3/2 1 1/1 3
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 0 2 1 2 2 0
+LIST b:1,e:2,c:3 - . . . . .
+T 32
+J 3/1 - 0/1 2
+J -7/2 - 0/1 0
+J 1/1 1 1/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 2 2 1 0 0 2
+LIST e:1,c:3 - . e:4,a:5,d:6 . . .
+T 33
+J 0/1 3 1/1 0
+J -3/1 0 1/1 0
+J -5/2 0 1/2 -
+J 3/2 - 0/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 0 2 2 2 1 2
+LIST d:1,b:2,c:3 - e:5,a:6,e:7 d:8,a:9 . a:10,a:11 .
+T 34
+J -4/1 1 -1/2 1
+J -3/1 - 0/1 -
+J 7/2 - 0/1 -
+J 3/2 - 0/1 2
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 0 0 1 1 2 1
+LIST c:1,d:2,a:3 - b:4 . . . .
+T 35
+J -7/2 3 2/1 0
+J 7/2 - 0/1 -
+J 7/2 - 0/1 1
+J -4/1 - 0/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 3 0 2 3 1 0
+LIST e:1 - . c:2,e:3,d:4 e:5 d:6 .
+T 36
+J 5/2 - 0/1 4
+J 3/1 0 0/1 -
+J 5/2 1 -1/1 -
+J -3/1 - 0/1 -
+J 0/1 2 -1/1 1
+J -2/1 3 0/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 3 1 2 1 0 2
+LIST . - . . . e:1,d:2,d:3 .
+T 37
+J 3/1 3 0/1 2
+J 1/1 - 0/1 0
+J -3/1 4 2/1 -
+J -3/2 1 -1/2 1
+J -3/1 1 -1/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 1 2 0 1 0 0
+LIST e:1 - . . . . c:2,e:3
+T 38
+J 1/1 - 0/1 0
+J -5/2 0 -1/1 -
+J 3/1 - 0/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 4 0 1 4 2 0
+LIST a:1,e:2 - c:3,a:4 . e:5 d:6,b:7 .
+T 39
+J 3/1 0 -1/1 0
+POSITIONS
+BELOW 0
+BELOW -
+ARC 3 0 1 1 0 1
+LIST . - . . . e:1,a:2 .
+T 40
+J -3/2 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW -
+ARC 3 0 2 2 1 0
+LIST b:1,e:2 - . e:3,e:4,a:5 a:6,c:7,d:8 . d:9
+T 41
+J -1/2 0 1/1 0
+POSITIONS
+BELOW 0
+BELOW -
+ARC 1 1 2 1 2 0
+LIST e:1,d:2,c:3 - . . . a:6 a:7,e:8
+T 42
+J -3/2 - 0/1 -
+J -3/2 - 0/1 0
+J 7/2 1 1/1 -
+J -7/2 2 1/2 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 1 1 0 3 0 1
+LIST a:1,b:2,e:3 - c:4,b:5 . . . .
+T 43
+J 0/1 - 0/1 2
+J -3/1 0 2/1 0
+J 2/1 - 0/1 1
+J 4/1 - 0/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 4 0 0 4 1 1
+LIST c:1 - e:2,a:3 . . . .
+T 44
+J -3/1 5 -2/1 3
+J 2/1 0 -2/1 -
+J 2/1 2 1/1 1
+J 1/2 2 2/1 2
+J 5/2 1 -2/1 1
+J 5/2 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 4 1 0 1 1 1
+LIST e:1,d:2 - e:3,b:4,d:5 . . . .
+T 45
+J -3/2 - 0/1 2
+J 1/1 0 -1/1 -
+J 7/2 1 1/1 1
+J 3/1 1 0/1 -
+J -3/2 - 0/1 2
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 3 1 1 4 0 1
+LIST b:1,e:2,d:4 - . . a:6,d:7,b:8 . .
+T 46
+J 3/1 1 -1/1 -
+J -3/1 0 -1/2 1
+J -2/1 1 1/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 4 2 1 4 1 0
+LIST . - . . . . e:1,a:2,a:3
+T 47
+J -7/2 2 -2/1 -
+J -3/1 0 1/1 0
+J -5/2 - 0/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 2 0 0 1 2 0
+LIST e:1,b:2,d:4,a:5 - . . d:6 . .
+T 48
+J 1/2 0 2/1 2
+J -5/2 - 0/1 0
+J 1/2 0 0/1 1
+J -5/2 1 1/2 -
+J 2/1 - 0/1 3
+J -2/1 - 0/1 2
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 1 1 2 4 1 2
+LIST e:1 - . . . . .
+T 49
+J 4/1 1 0/1 3
+J 1/2 0 1/1 -
+J 5/2 0 1/2 1
+J -7/2 - 0/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 2 0 1 4 2 2
+LIST d:1 - b:2 . . . .
+T 50
+J 0/1 3 1/1 0
+J 3/2 0 1/2 -
+J -4/1 - 0/1 0
+J 5/2 1 1/2 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 0 1 0 3 0 2
+LIST d:1,e:2 - d:3 . a:4,a:5 . .
+T 51
+J -3/1 0 -2/1 -
+J 7/2 0 -2/1 -
+J -2/1 1 1/2 1
+J -3/1 - 0/1 -
+J 1/2 0 1/1 -
+J 3/1 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 2 1 2 3 2 1
+LIST . - . . . . .
+T 52
+J 3/2 - 0/1 1
+J 1/1 0 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 4 2 2 2 2 0
+LIST e:1,c:2 a:3,d:4,c:5,d:6 . . . . .
+T 53
+J 1/1 - 0/1 -
+J -1/1 0 -1/1 0
+J 2/1 0 -2/1 0
+J 3/1 2 1/2 -
+J -3/1 - 0/1 3
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 0 0 2 4 0 1
+LIST d:1,e:2,a:4 - b:5,d:6,b:7 b:8,c:9 . . .
+T 54
+J 3/2 - 0/1 3
+J -1/1 0 0/1 0
+J -1/2 0 1/2 1
+J 7/2 2 -1/2 1
+J 2/1 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 3 0 1 3 1 2
+LIST a:1 - d:2,c:3,a:4 e:5,a:6 . . .
+T 55
+J 2/1 1 1/2 0
+J 0/1 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 2 0 0 3 2 0
+LIST . - . . . . .
+T 56
+J 3/2 0 -1/1 -
+J 3/2 0 -1/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 0 2 1 0 0 2
+LIST a:1,e:2 - c:4 . a:5,e:6 . .
+T 57
+J -7/2 2 0/1 -
+J 3/2 - 0/1 0
+J -7/2 - 0/1 0
+J 0/1 0 -2/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 0 1 2 0 0 0
+LIST b:1,d:2,e:3 - . . c:5,d:6 . .
+T 58
+J 2/1 0 1/2 0
+POSITIONS
+BELOW 0
+BELOW -
+ARC 2 2 2 4 2 0
+LIST . - . . . . .
+T 59
+J 7/2 3 -2/1 -
+J -1/1 0 1/2 0
+J 3/1 1 -1/1 -
+J 3/1 - 0/1 -
+J -5/2 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 0 2 2 1 2 2
+LIST c:1,d:2,e:4 - b:6,d:7 d:8 . . .
+T 60
+J 1/1 - 0/1 -
+J -7/2 2 -1/2 -
+J 1/1 - 0/1 1
+J 1/2 - 0/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 1 2 2 3 2 2
+LIST b:1,d:2 e:3,e:4 . . . . .
+T 61
+J 3/1 - 0/1 0
+J -3/1 2 -2/1 0
+J -7/2 - 0/1 2
+J -3/2 - 0/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 0 2 1 4 0 1
+LIST e:1,c:2,b:3,d:4,a:5 - e:6,d:7,e:8 . . a:9,c:10 .
+T 62
+J 0/1 0 2/1 -
+J -1/1 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 4 1 1 2 2 2
+LIST b:1,a:2 - . . d:3,c:4,c:5 c:6,b:7,b:8 .
+T 63
+J -7/2 0 1/2 0
+POSITIONS
+BELOW 0
+BELOW -
+ARC 2 0 1 2 0 2
+LIST e:1,d:2,a:3 c:5,b:6 . . . . .
+T 64
+J 1/1 - 0/1 0
+J 3/2 0 1/2 0
+J -4/1 - 0/1 0
+J 1/1 - 0/1 4
+J -1/2 4 -1/1 3
+J -7/2 - 0/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 2 0 0 1 2 1
+LIST . - . . . . c:1
+T 65
+J 1/1 2 -2/1 0
+J 7/2 - 0/1 0
+J 2/1 - 0/1 -
+J 4/1 - 0/1 2
+J -3/1 0 -1/2 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 2 2 0 4 1 2
+LIST b:1,e:2,a:4,d:5 - . . . . .
+T 66
+J 1/2 0 -2/1 -
+J -1/1 0 2/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 2 2 0 4 1 2
+LIST c:1,a:2,d:4,e:5 - . . . . .
+T 67
+J -5/2 - 0/1 -
+POSITIONS
+BELOW 0
+BELOW -
+ARC 1 0 0 0 2 2
+LIST . - . . . . .
+T 68
+J 7/2 0 -1/2 -
+J 1/1 0 1/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 2 1 0 4 2 0
+LIST e:1,d:2,b:4 - . . . c:5 .
+T 69
+J 4/1 2 2/1 2
+J -2/1 0 2/1 -
+J 1/1 1 1/2 -
+J 7/2 - 0/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 1 2 0 3 2 2
+LIST c:1,e:2,d:4 - . . . . .
+T 70
+J 4/1 0 -2/1 2
+J -7/2 - 0/1 1
+J -1/2 - 0/1 1
+J 2/1 - 0/1 2
+J 4/1 - 0/1 3
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 4 1 1 0 1 1
+LIST c:1,b:2 e:3 . . . . .
+T 71
+J 3/1 - 0/1 1
+J 0/1 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 2 2 1 1 1 1
+LIST b:1,a:2,c:3,e:5 - . . . b:6,c:7 a:8,e:9
+T 72
+J 3/2 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW -
+ARC 3 2 1 4 2 1
+LIST . - c:1,a:2 e:3 a:4,e:5 . e:6,d:7
+T 73
+J -3/1 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW -
+ARC 1 1 1 4 1 2
+LIST . c:1,d:2,e:3,a:4 . . . . .
+T 74
+J 1/2 0 0/1 0
+POSITIONS
+BELOW 0
+BELOW -
+ARC 2 0 2 3 1 2
+LIST e:1,d:2 - . d:3 . e:4 c:5,c:6,a:7
+T 75
+J -3/2 1 1/1 1
+J 3/1 0 0/1 0
+J 0/1 - 0/1 2
+J 4/1 2 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 3 1 1 1 2 2
+LIST c:1 b:2,a:3,c:4,c:5 . . . . .
+T 76
+J -5/2 4 -2/1 1
+J 1/1 0 -2/1 0
+J 0/1 - 0/1 4
+J -1/2 - 0/1 1
+J -1/2 3 0/1 -
+J -1/1 4 -1/2 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 3 2 0 2 0 1
+LIST a:1,c:2 - . b:4,c:5,a:6 b:7,b:8,a:9 . .
+T 77
+J -3/1 1 -2/1 -
+J 3/1 - 0/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 1 2 0 3 0 0
+LIST e:1,d:2,c:3 - . . . a:6,b:7,b:8 .
+T 78
+J 2/1 - 0/1 -
+J -1/2 0 1/2 0
+J 5/2 0 1/2 0
+J -1/2 - 0/1 1
+J -5/2 0 -1/2 2
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 0 0 1 1 0 1
+LIST c:1,d:2 - . . . d:4,e:5,a:6 b:7,a:8,d:9
+T 79
+J 1/2 2 -1/2 0
+J -5/2 0 0/1 0
+J 0/1 1 -2/1 -
+J 2/1 1 -2/1 1
+J -3/1 - 0/1 1
+J -1/2 3 2/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 2 2 0 4 0 0
+LIST b:1,e:3 - b:4 b:5,b:6 d:7,a:8,c:9 a:10,a:11 .
+T 80
+J -2/1 - 0/1 1
+J -2/1 - 0/1 0
+J -1/2 0 1/1 0
+J 7/2 - 0/1 -
+J 3/1 - 0/1 0
+J -1/1 1 1/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 2 2 2 2 0 0
+LIST . . . . . . .
+T 81
+J -3/2 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW -
+ARC 3 2 1 3 1 2
+LIST . - e:1,c:2,d:3 . b:4,e:5 . d:6
+T 82
+J -2/1 3 0/1 5
+J 4/1 4 -1/1 -
+J 0/1 1 -1/1 1
+J 4/1 0 -2/1 -
+J -3/1 4 1/2 0
+J 4/1 - 0/1 2
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 1 0 0 4 1 1
+LIST . - d:1,e:2 . . . b:3
+T 83
+J 2/1 - 0/1 0
+J -4/1 - 0/1 0
+J 7/2 - 0/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 0 0 1 3 1 1
+LIST d:1 - . . b:2,c:3 d:4,b:5,c:6 e:7
+T 84
+J -4/1 - 0/1 -
+J 1/1 0 0/1 0
+J 5/2 0 2/1 -
+J -2/1 2 2/1 2
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 1 1 2 0 1 2
+LIST e:1,d:2,c:3 - d:6 c:7,e:8,e:9 . . .
+T 85
+J 5/2 2 1/2 3
+J -3/1 - 0/1 0
+J -1/2 0 -1/2 0
+J -1/2 0 2/1 1
+J 5/2 - 0/1 3
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 4 1 2 1 2 2
+LIST c:1,b:2,e:4 - . . d:5,c:6,c:7 b:8 .
+T 86
+J 1/2 2 2/1 3
+J -3/2 2 2/1 0
+J 4/1 0 1/2 0
+J 1/1 - 0/1 2
+J 7/2 1 -1/1 3
+J 2/1 1 -2/1 2
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 1 1 1 3 1 2
+LIST a:1,c:3 - . . . . c:4
+T 87
+J 1/1 0 1/1 0
+POSITIONS
+BELOW 0
+BELOW -
+ARC 2 1 0 1 1 0
+LIST b:1,a:2,d:3 - a:5,e:6,c:7 b:8,c:9,e:10 . . b:11,b:12
+T 88
+J 1/1 0 2/1 -
+J -1/1 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 1 0 0 3 1 2
+LIST c:1,a:2 - a:6,b:7,a:8 . . b:9,d:10 b:11,a:12
+T 89
+J 7/2 2 2/1 0
+J -5/2 1 1/2 -
+J -3/2 - 0/1 1
+J -1/1 2 1/2 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 0 2 1 4 1 0
+LIST e:1,d:2,b:4 - . b:5,e:6 e:7 . .
+T 90
+J 1/1 4 2/1 2
+J -3/1 0 -1/2 -
+J 3/2 - 0/1 -
+J -1/2 - 0/1 2
+J 1/2 0 1/2 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 3 0 1 4 1 0
+LIST a:1 c:2 . . . . .
+T 91
+J 1/1 - 0/1 0
+J 1/1 - 0/1 2
+J 1/1 3 -1/1 -
+J 1/1 1 0/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 4 1 2 3 2 0
+LIST a:1,d:2,e:4 c:5,b:6,a:7 . . . . .
+T 92
+J -3/2 - 0/1 1
+J 5/2 0 -1/2 2
+J -1/2 0 1/2 1
+J -3/2 1 1/2 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 0 1 1 2 1 2
+LIST b:1 - . . d:3,d:4,d:5 . .
+T 93
+J -2/1 5 -2/1 5
+J 7/2 - 0/1 -
+J 3/1 - 0/1 0
+J 7/2 - 0/1 1
+J 0/1 2 -1/1 1
+J -7/2 3 1/2 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 3 2 0 1 2 1
+LIST . - a:1,c:2 b:3,d:4,b:5 e:6,a:7,a:8 . c:9
+T 94
+J -2/1 3 -2/1 -
+J -2/1 0 -1/1 0
+J -4/1 1 2/1 0
+J -1/1 1 1/1 0
+J 2/1 1 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 1 2 0 4 1 2
+LIST . - . . . a:1,a:2,c:3 .
+T 95
+J -7/2 1 -1/2 -
+J -1/1 0 1/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 4 2 2 3 0 2
+LIST b:1,c:2,d:4 - . . c:5,a:6 c:7 e:8,b:9,e:10
+T 96
+J 7/2 0 0/1 -
+J -2/1 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 4 2 2 4 2 0
+LIST a:1,d:2,c:3 - . a:4,b:5 . c:6,c:7 .
+T 97
+J 2/1 3 1/2 0
+J 1/1 2 1/1 0
+J 5/2 3 1/1 0
+J -5/2 0 -1/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 1 2 1 0 2 1
+LIST . - . . . b:1,a:2 .
+T 98
+J 1/2 - 0/1 -
+J 5/2 - 0/1 0
+J -3/2 1 0/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 0 2 1 0 2 1
+LIST . - . d:1,d:2 . a:3 a:4,b:5,e:6
+T 99
+J 0/1 1 1/1 -
+J -3/2 0 1/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 4 1 0 0 1 1
+LIST d:1,e:2,a:3,c:5 - . . . . .
+T 100
+J -3/2 0 1/1 0
+POSITIONS
+BELOW 0
+BELOW -
+ARC 3 1 1 0 0 0
+LIST b:1,a:2 - c:3,e:4 . b:5,c:6 . .
+T 101
+J 1/2 - 0/1 0
+J 1/2 0 1/2 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 1 0 0 0 1 1
+LIST . - . b:1,c:2 . . .
+T 102
+J -7/2 4 1/2 3
+J 5/2 0 -1/2 0
+J 7/2 1 1/2 -
+J 4/1 - 0/1 2
+J 1/2 3 -1/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 0 2 1 2 0 0
+LIST b:1,e:2 - b:3,e:4,a:5 e:6,a:7,d:8 . b:9,c:10 d:11,a:12
+T 103
+J 2/1 - 0/1 -
+J -3/1 0 1/2 1
+J -7/2 - 0/1 -
+J -4/1 - 0/1 3
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 0 2 1 4 0 0
+LIST c:1,a:2 - . a:3,e:4 c:5,b:6,e:7 a:8,a:9 .
+T 104
+J -5/2 0 -1/1 3
+J -4/1 - 0/1 -
+J 1/1 1 -1/1 0
+J -3/2 1 1/2 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 1 1 1 1 0 0
+LIST d:1,a:4 - . b:5,c:6 . a:7 .
+T 105
+J 7/2 2 -2/1 1
+J -5/2 0 -1/2 0
+J -3/2 - 0/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 0 2 2 3 2 2
+LIST a:1,b:2,d:3,c:4 - . . . e:6 .
+T 106
+J 2/1 1 -1/1 1
+J 3/2 0 -1/2 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 4 1 1 1 2 0
+LIST a:1,c:2,b:4 - . . c:6,d:7 . .
+T 107
+J -4/1 0 -1/1 2
+J 0/1 - 0/1 0
+J 3/2 2 -1/1 -
+J -1/2 2 -2/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 0 1 1 0 1 0
+LIST . - . . . . c:1
+T 108
+J -4/1 3 1/1 1
+J 4/1 0 2/1 0
+J 0/1 0 -1/1 -
+J 0/1 - 0/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 3 1 0 4 0 0
+LIST b:1,d:2 - . e:5,b:6 . . .
+T 109
+J -3/1 0 1/2 -
+J 1/2 0 -1/2 -
+J -5/2 3 -2/1 0
+J -2/1 0 1/2 3
+J -3/2 1 1/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 4 1 0 4 1 2
+LIST e:1 - a:2 . e:3 . .
+T 110
+J 5/2 4 -1/1 0
+J 1/1 0 1/2 -
+J 3/1 - 0/1 5
+J -1/1 0 -1/1 -
+J 2/1 - 0/1 1
+J 3/2 0 1/2 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 3 1 2 1 2 1
+LIST . - c:1 . a:2,e:3 . .
+T 111
+J -4/1 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW -
+ARC 0 1 0 0 2 0
+LIST c:1 - . c:2,d:3 . d:4,b:5 .
+T 112
+J 4/1 - 0/1 -
+J 1/1 0 -1/2 0
+J 0/1 1 0/1 0
+J -7/2 - 0/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 2 0 1 3 2 0
+LIST e:1,d:2 a:4,a:5,d:6 . . . . .
+T 113
+J -7/2 1 2/1 1
+J -3/1 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 0 1 1 3 1 1
+LIST b:1,c:2,e:3 - . . . c:4,a:5,e:6 .
+T 114
+J -1/2 - 0/1 1
+J -1/2 0 -1/1 0
+J -1/1 1 -1/2 -
+J 3/2 - 0/1 2
+J -3/1 2 1/2 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 1 2 1 3 2 1
+LIST a:1,c:2 - . . . . .
+T 115
+J 5/2 0 -1/2 0
+J 0/1 0 1/2 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 1 2 0 0 0 0
+LIST . - b:1,c:2,d:3 . . b:4,a:5,c:6 .
+T 116
+J 2/1 3 -1/2 -
+J 0/1 0 1/2 0
+J -3/1 1 2/1 1
+J 0/1 3 1/1 1
+J 3/1 2 1/1 0
+J -7/2 1 1/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 3 2 2 4 0 0
+LIST c:1,b:2 - . e:3 . . .
+T 117
+J -7/2 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW -
+ARC 3 2 0 2 2 1
+LIST e:1,c:3 d:5,d:6,c:7 . . . . .
+T 118
+J 0/1 1 -1/2 0
+J 3/1 0 -1/2 3
+J 7/2 - 0/1 1
+J -1/2 3 -2/1 1
+J 3/2 3 -2/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 1 0 0 3 1 2
+LIST b:1,e:2,d:3 - d:5,a:6,e:7 . . . c:8,e:9,d:10
+T 119
+J 4/1 1 -1/2 -
+J -4/1 0 -2/1 5
+J -4/1 - 0/1 -
+J -1/2 1 -1/1 0
+J 7/2 3 2/1 0
+J -7/2 - 0/1 2
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 2 1 1 4 1 2
+LIST d:1,e:2 - . c:4,e:5,a:6 . b:7,c:8,b:9 .
+T 120
+J -1/1 0 -1/1 2
+J -2/1 0 -1/2 2
+J -1/1 0 1/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 0 0 0 1 0 2
+LIST c:1,d:2,e:3 - . b:4,c:5 e:6,b:7,b:8 a:9,b:10 e:11,a:12
+T 121
+J -5/2 4 -1/2 1
+J -5/2 0 1/1 0
+J 5/2 - 0/1 -
+J 3/2 - 0/1 0
+J -4/1 2 0/1 -
+J 0/1 3 1/1 3
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 0 1 1 1 0 0
+LIST e:1,a:2,c:3,b:4 - . . . . .
+T 122
+J 4/1 2 1/1 2
+J -5/2 - 0/1 -
+J 4/1 - 0/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 0 2 2 0 1 1
+LIST b:1,e:4 - c:5,a:6 . . . .
+T 123
+J 5/2 0 -2/1 0
+POSITIONS
+BELOW 0
+BELOW -
+ARC 2 0 1 3 0 1
+LIST . - . e:1,d:2,b:3 b:4 . c:5,a:6
+T 124
+J -3/1 1 -1/2 2
+J 4/1 0 1/1 -
+J 0/1 - 0/1 1
+J 0/1 - 0/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 2 2 1 4 1 1
+LIST . - . a:1,d:2 . c:3 .
+T 125
+J -3/1 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW -
+ARC 3 2 0 1 2 0
+LIST c:1 - . . . c:2 .
+T 126
+J 1/2 2 2/1 1
+J 4/1 0 1/2 0
+J -2/1 1 1/1 1
+J -1/1 3 0/1 1
+J 1/1 - 0/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 4 1 1 1 1 0
+LIST b:1,e:2,d:4 - . a:5,e:6 . . c:7,a:8
+T 127
+J 7/2 1 1/2 1
+J -2/1 - 0/1 0
+J -2/1 2 -2/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 1 0 1 1 1 2
+LIST c:1,a:2 - . e:3,a:4,b:5 . d:6,a:7 .
+T 128
+J -3/1 0 -1/2 -
+J 3/2 0 -1/1 -
+J 4/1 1 1/2 1
+J -3/2 - 0/1 4
+J -7/2 3 2/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 3 0 1 1 2 0
+LIST d:1,e:2,b:3,a:4,c:5 e:6,e:7 . . . . .
+T 129
+J 5/2 - 0/1 1
+J 3/1 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 3 2 2 4 0 1
+LIST a:1,c:2,b:3 . . . . . .
+T 130
+J 7/2 - 0/1 1
+J 7/2 0 -2/1 0
+J 1/1 1 -2/1 0
+J 4/1 0 2/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 2 1 0 1 1 1
+LIST d:1,b:2,a:3 . . . . . .
+T 131
+J -4/1 - 0/1 -
+J -3/2 2 2/1 0
+J 2/1 0 0/1 1
+J 3/2 1 -1/2 4
+J 1/2 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 2 0 0 1 2 1
+LIST e:1,b:2 - . . . c:3 .
+T 132
+J -2/1 - 0/1 0
+J -1/2 0 -2/1 -
+J -1/1 - 0/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 1 2 1 1 2 2
+LIST c:1,e:2 - c:3,d:4 . . . .
+T 133
+J 3/1 - 0/1 2
+J -4/1 - 0/1 0
+J -7/2 0 0/1 0
+J 3/2 - 0/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 4 0 1 0 2 0
+LIST b:1,a:2 - . a:3,a:4 c:5,b:6,c:7 . c:8,c:9
+T 134
+J 1/1 2 -2/1 4
+J 0/1 0 1/1 0
+J 3/1 0 1/2 -
+J -3/2 - 0/1 1
+J 3/2 2 2/1 -
+J -4/1 4 1/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 2 1 2 4 1 2
+LIST e:1,b:2 e:3,d:4,b:5 . . . . .
+T 135
+J 1/1 0 1/1 0
+POSITIONS
+BELOW 0
+BELOW -
+ARC 0 0 2 3 2 2
+LIST e:1,a:3,c:5 - c:6,c:7 e:8 . . .
+T 136
+J 4/1 0 -1/2 2
+J -2/1 - 0/1 0
+J 4/1 0 2/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 1 2 1 0 2 0
+LIST c:1,d:2 - . . . . .
+T 137
+J -1/1 - 0/1 -
+POSITIONS
+BELOW 0
+BELOW -
+ARC 3 2 0 4 1 1
+LIST e:1,d:2,a:5 a:6,e:7,a:8 . . . . .
+T 138
+J 3/1 - 0/1 -
+POSITIONS
+BELOW 0
+BELOW -
+ARC 0 2 2 2 0 2
+LIST b:1,a:2,c:5 - a:6,c:7,b:8 . . . b:9,c:10,a:11
+T 139
+J 1/2 - 0/1 1
+J -2/1 0 1/2 -
+J 1/1 1 -1/2 0
+J -4/1 2 1/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 2 1 0 0 1 1
+LIST e:1 c:2,c:3,e:4 . . . . .
+T 140
+J -1/2 3 1/2 -
+J 1/2 0 2/1 0
+J 0/1 - 0/1 -
+J 3/2 2 -2/1 3
+J -3/2 - 0/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 2 1 2 1 0 2
+LIST b:1,c:3 - . d:5,b:6,c:7 c:8,a:9,e:10 c:11 .
+T 141
+J 7/2 - 0/1 2
+J -3/1 0 1/1 -
+J 0/1 1 -1/2 -
+J 1/1 1 1/1 -
+J 7/2 - 0/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 0 1 0 3 1 0
+LIST c:1 - b:2,c:3,e:4 . b:5 c:6,b:7 e:8
+T 142
+J -3/2 0 -2/1 1
+J 7/2 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 0 1 1 4 2 2
+LIST e:1 - . d:2,d:3,a:4 a:5,a:6,a:7 d:8 .
+T 143
+J 1/1 0 -1/2 1
+J 3/1 1 1/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 1 0 1 4 2 2
+LIST . - . . . . .
+T 144
+J -2/1 1 -1/2 2
+J -2/1 0 2/1 0
+J -3/1 0 -1/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 3 2 0 3 1 1
+LIST e:1,a:2 - . . . . a:4,e:5,a:6
+T 145
+J 1/2 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW -
+ARC 2 0 0 3 0 1
+LIST a:1,d:2 - d:4 c:5,d:6 . . .
+T 146
+J -1/2 2 -2/1 1
+J -2/1 0 2/1 -
+J 0/1 0 -1/2 1
+J -3/1 0 -2/1 2
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 2 1 2 1 0 2
+LIST e:1,b:2 - . b:3 . e:4,a:5,d:6 e:7,a:8
+T 147
+J -3/2 0 -1/2 -
+J 1/1 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 2 2 2 1 1 1
+LIST c:1,d:2,e:3 - . . e:4 . b:5
+T 148
+J 1/2 0 -2/1 -
+J -3/1 0 0/1 1
+J 1/1 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 1 1 0 3 2 1
+LIST e:1,c:3 - . . . d:4 .
+T 149
+J -1/1 0 -1/1 1
+J 1/1 0 2/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 4 0 1 4 2 2
+LIST . - . . a:1,a:2 b:3 a:4,c:5
+T 150
+J -1/2 - 0/1 -
+J 3/1 - 0/1 0
+J -3/1 0 -1/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 2 0 2 4 0 0
+LIST d:1,a:2 - b:6,b:7,b:8 c:9 . b:10 .
+T 151
+J 1/1 1 1/1 3
+J -2/1 - 0/1 0
+J -7/2 - 0/1 1
+J -1/1 - 0/1 2
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 3 2 2 0 2 0
+LIST d:1 - a:2,e:3,d:4 . . e:5,c:6 .
+T 152
+J -5/2 1 0/1 1
+J 5/2 - 0/1 0
+J -3/1 - 0/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 1 1 1 0 0 0
+LIST c:1,d:2,a:3,b:4 - . . . d:6,b:7,e:8 e:9,a:10,c:11
+T 153
+J 1/2 1 1/2 3
+J 0/1 - 0/1 0
+J 0/1 0 -1/1 -
+J 2/1 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 4 0 1 2 2 2
+LIST c:1 - c:2,d:3,b:4 . b:5,d:6,c:7 a:8 b:9,a:10,e:11
+T 154
+J 7/2 1 -2/1 1
+J 2/1 0 1/2 0
+J 3/1 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 1 1 2 3 1 1
+LIST . c:1,d:2,c:3,e:4 . . . . .
+T 155
+J -1/1 - 0/1 1
+J 1/2 1 2/1 0
+J -5/2 1 1/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 2 0 1 4 1 1
+LIST e:1 - . a:2,a:3 . a:4 .
+T 156
+J 2/1 - 0/1 -
+J 1/1 - 0/1 -
+J -7/2 0 1/2 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 2 0 0 4 2 2
+LIST a:1 - . e:2 d:3,b:4,c:5 b:6,d:7,b:8 d:9
+T 157
+J 5/2 0 0/1 2
+J 5/2 0 -1/2 -
+J -1/2 - 0/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 4 1 1 3 2 0
+LIST b:1,c:2 - . . . . c:3
+T 158
+J -5/2 0 -1/2 4
+J 0/1 - 0/1 -
+J 1/2 - 0/1 0
+J -1/2 - 0/1 -
+J -5/2 0 0/1 3
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 2 0 2 2 1 2
+LIST c:1,b:2,d:3 - . d:4 d:5 . c:6,b:7
+T 159
+J 4/1 - 0/1 0
+J 7/2 0 -1/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 3 2 0 2 1 1
+LIST a:1,c:3 - . a:4,a:5 e:6,d:7,e:8 . d:9,c:10
+T 160
+J -5/2 - 0/1 -
+J -3/1 2 0/1 0
+J -3/1 - 0/1 0
+J -3/1 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 2 0 1 2 0 0
+LIST d:1,c:2 - a:3,a:4,b:5 d:6 a:7,e:8,b:9 . b:10,b:11
+T 161
+J 1/2 - 0/1 0
+J -1/2 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 4 1 1 0 0 0
+LIST b:1,a:2,c:3 - a:6 a:7,a:8,b:9 . . .
+T 162
+J -7/2 3 2/1 -
+J -4/1 0 -1/1 0
+J -4/1 - 0/1 0
+J 4/1 1 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 4 1 2 1 0 2
+LIST d:1,a:2,b:3,c:4 - . . d:5 a:6,d:7,b:8 .
+T 163
+J 4/1 4 -1/2 1
+J 3/2 0 2/1 -
+J 7/2 1 -1/1 1
+J 3/1 2 1/2 1
+J 0/1 0 -1/2 4
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 2 1 2 0 1 2
+LIST . - . . . . .
+T 164
+J 3/2 - 0/1 -
+J 5/2 - 0/1 1
+J -5/2 - 0/1 1
+J -3/1 1 2/1 1
+J 3/1 - 0/1 4
+J -1/2 - 0/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 1 1 0 2 1 0
+LIST e:1,b:2,c:4 - e:5,c:6 . . a:7,b:8,d:9 .
+T 165
+J 0/1 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW -
+ARC 3 1 1 2 2 1
+LIST . - . . . b:1,b:2,c:3 .
+T 166
+J 7/2 3 -2/1 0
+J 0/1 - 0/1 0
+J 2/1 - 0/1 2
+J -7/2 - 0/1 1
+J -1/2 1 2/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 3 1 0 4 1 2
+LIST a:1 - . . d:2,e:3,d:4 . .
+T 167
+J -2/1 3 -1/2 2
+J -2/1 - 0/1 3
+J -4/1 0 -2/1 -
+J -5/2 - 0/1 1
+J -3/1 - 0/1 -
+J -3/1 0 0/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 4 2 2 1 1 2
+LIST e:1,b:2,c:3 - . a:5,e:6 d:7,e:8,e:9 . .
+T 168
+J 4/1 - 0/1 -
+J 3/1 - 0/1 -
+J 1/1 0 0/1 -
+J -5/2 2 0/1 2
+J 3/2 1 -2/1 1
+J 4/1 - 0/1 4
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 1 2 2 3 1 0
+LIST c:1,a:2,e:3,b:5 - d:6 . c:7 . .
+T 169
+J 4/1 0 -2/1 0
+J -5/2 0 2/1 0
+J 7/2 0 0/1 0
+J 1/2 - 0/1 2
+J -3/2 - 0/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 2 2 0 1 2 2
+LIST d:1,b:2,c:3 - . c:5,c:6 . . .
+T 170
+J -2/1 0 -1/1 1
+J 3/1 0 0/1 0
+J 0/1 - 0/1 1
+J -7/2 2 -2/1 -
+J -5/2 - 0/1 2
+J 2/1 - 0/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 4 0 1 4 2 1
+LIST c:1,b:2 - . . . . .
+T 171
+J -3/2 1 -1/1 0
+J 3/2 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 2 1 1 4 0 1
+LIST b:1,c:2 - . d:4 d:5,e:6,d:7 . .
+T 172
+J 5/2 - 0/1 -
+J 3/2 - 0/1 -
+J -7/2 - 0/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 0 1 0 0 1 1
+LIST b:1,c:2 - . . . . .
+T 173
+J 5/2 3 1/2 0
+J -1/2 0 2/1 0
+J 4/1 0 1/1 -
+J 1/2 1 0/1 1
+J -1/1 2 -1/1 3
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 3 2 0 2 0 0
+LIST c:1,d:2,a:3,e:4 - . c:6 d:7 . .
+T 174
+J 5/2 0 0/1 0
+POSITIONS
+BELOW 0
+BELOW -
+ARC 3 1 1 1 2 2
+LIST . - e:1 a:2 . . .
+T 175
+J 0/1 - 0/1 2
+J -2/1 - 0/1 -
+J -3/1 - 0/1 1
+J 7/2 - 0/1 -
+J 2/1 - 0/1 2
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 1 1 0 2 1 0
+LIST c:1 - . a:2,b:3,d:4 . . .
+T 176
+J -3/2 1 1/1 -
+J -5/2 0 -2/1 0
+J 2/1 0 -2/1 0
+J 2/1 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 3 0 0 4 2 1
+LIST e:1,a:2,d:3 - . . . . .
+T 177
+J -3/1 0 -2/1 0
+POSITIONS
+BELOW 0
+BELOW -
+ARC 4 0 1 4 0 2
+LIST . - . . . . .
+T 178
+J 1/2 - 0/1 3
+J -5/2 0 -1/2 -
+J -3/1 - 0/1 0
+J 2/1 - 0/1 1
+J 1/2 1 1/2 4
+J -1/2 - 0/1 2
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 0 2 2 2 2 2
+LIST c:1,e:3 - . . . . .
+T 179
+J 7/2 - 0/1 0
+J -1/1 0 1/1 0
+J -1/1 1 1/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 1 1 2 1 1 2
+LIST . - . . e:1 . .
+T 180
+J 1/1 1 -2/1 -
+J -7/2 0 1/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 2 1 2 0 0 0
+LIST a:1,b:2,e:4 - . d:5 e:6 . e:7
+T 181
+J -4/1 - 0/1 0
+J 5/2 - 0/1 0
+J -4/1 0 1/2 0
+J -3/1 1 1/2 -
+J 5/2 - 0/1 3
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 2 2 2 0 1 1
+LIST d:1,b:2,a:3,c:4,e:5 - . b:6,e:7,c:8 . b:9 e:10,d:11,d:12
+T 182
+J 1/1 1 0/1 1
+J -7/2 3 -1/1 0
+J -4/1 0 1/1 0
+J -4/1 0 -1/1 0
+J -4/1 - 0/1 4
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 1 1 2 0 0 1
+LIST . - . . . . .
+T 183
+J 3/2 0 2/1 0
+POSITIONS
+BELOW 0
+BELOW -
+ARC 0 2 2 4 1 2
+LIST b:1,e:2,d:3 - d:4,c:5 . . d:6,d:7 e:8
+T 184
+J -3/1 - 0/1 3
+J 7/2 - 0/1 0
+J 4/1 - 0/1 0
+J -3/1 1 2/1 2
+J 3/1 3 2/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 0 0 2 3 1 1
+LIST a:1,c:2 - . . c:5,a:6 . e:7,b:8,d:9
+T 185
+J 5/2 4 2/1 4
+J -1/1 - 0/1 -
+J -3/2 - 0/1 5
+J 0/1 1 1/2 4
+J 0/1 - 0/1 -
+J 4/1 2 -1/2 2
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 3 0 1 3 0 0
+LIST e:1 - . . . . .
+T 186
+J 5/2 1 -2/1 -
+J 1/2 - 0/1 0
+J -3/1 - 0/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 3 2 2 3 2 0
+LIST c:1,a:2 - . e:3,b:4 . . d:5
+T 187
+J -3/1 2 0/1 -
+J 4/1 - 0/1 0
+J -3/2 - 0/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 4 2 1 1 0 0
+LIST e:1,c:2,a:3,b:4 - c:6,a:7,d:8 . d:9,c:10,b:11 b:12,e:13,d:14 d:15,d:16
+T 188
+J -1/1 0 0/1 -
+J -3/1 - 0/1 0
+J 0/1 0 2/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 3 1 1 1 0 1
+LIST e:1,d:4,a:5 - b:6 . . . e:7,d:8
+T 189
+J -1/2 4 -2/1 1
+J 4/1 - 0/1 -
+J 7/2 0 -1/1 0
+J 5/2 1 -1/1 5
+J 1/1 - 0/1 -
+J -4/1 - 0/1 2
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 0 0 2 4 2 0
+LIST b:1,e:2,a:3,c:4 - . . d:5 . .
+T 190
+J -3/1 3 -1/1 -
+J 4/1 3 1/1 -
+J 5/2 - 0/1 1
+J 0/1 1 -1/2 3
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 3 0 0 2 1 0
+LIST b:1,a:2,e:4,c:5 - . b:6,d:7,c:8 . . .
+T 191
+J -5/2 - 0/1 0
+J 5/2 - 0/1 -
+J 3/2 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 2 0 2 0 2 2
+LIST a:1,c:2 - . e:3 . c:4,d:5,b:6 .
+T 192
+J -1/1 - 0/1 3
+J 1/2 - 0/1 0
+J 0/1 0 2/1 1
+J -1/2 1 2/1 1
+J -7/2 - 0/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 1 0 2 0 1 1
+LIST e:1,a:2 - . c:3 c:4 . .
+T 193
+J -2/1 2 -2/1 1
+J 0/1 - 0/1 -
+J 3/1 0 1/1 -
+J -3/2 0 0/1 0
+J 5/2 3 -1/1 1
+J 7/2 4 2/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 2 1 1 1 0 1
+LIST d:1,e:2 - b:3,e:4 . c:5,d:6 . .
+T 194
+J -7/2 - 0/1 1
+J -5/2 0 -2/1 -
+J 5/2 1 1/2 1
+J -3/1 2 -2/1 0
+J -1/1 - 0/1 3
+J 2/1 4 -1/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 2 1 2 2 2 2
+LIST c:1 . . . . . .
+T 195
+J -2/1 3 -2/1 2
+J -3/1 0 1/2 0
+J -2/1 2 -1/1 1
+J 1/2 1 -1/2 0
+J -7/2 - 0/1 2
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 1 0 2 1 0 0
+LIST . - b:1,d:2,d:3 . . . e:4,d:5
+T 196
+J 7/2 - 0/1 3
+J 0/1 0 -1/1 0
+J -1/1 - 0/1 0
+J -5/2 - 0/1 2
+J -2/1 - 0/1 2
+J 7/2 - 0/1 2
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 3 2 0 3 0 1
+LIST b:1,c:2,d:3 - . . . c:5 .
+T 197
+J 1/2 - 0/1 2
+J 2/1 0 -1/1 0
+J -3/2 - 0/1 0
+J -3/2 - 0/1 2
+J -1/1 3 0/1 0
+J -7/2 5 2/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 4 0 0 3 1 2
+LIST a:1 - b:2 . . a:3,e:4 b:5
+T 198
+J -4/1 0 1/1 1
+J 1/1 0 1/1 0
+J 5/2 0 -1/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 4 0 2 2 1 0
+LIST b:1,d:2,a:3,e:4 - e:5,b:6 . . c:7 .
+T 199
+J 7/2 0 0/1 1
+J 1/1 0 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 3 0 0 1 1 1
+LIST c:1,a:3,e:4 - . a:5 a:6,b:7 c:8,d:9,a:10 .
+T 200
+J -1/2 2 -2/1 3
+J -1/2 0 1/2 0
+J 3/2 0 2/1 -
+J -5/2 1 -1/1 0
+J 7/2 0 1/1 3
+J -1/2 - 0/1 2
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 4 1 0 3 0 2
+LIST e:1 - . c:2 d:3 e:4,e:5 a:6,b:7
+T 201
+J 5/2 0 -1/2 0
+J -7/2 0 1/2 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 1 2 0 4 2 1
+LIST c:1,d:2 - . e:4 . . .
+T 202
+J -3/1 - 0/1 -
+J 3/2 0 1/2 0
+J 2/1 0 -1/2 1
+J 3/1 0 -2/1 0
+J -3/2 - 0/1 0
+J 4/1 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 4 2 2 1 1 1
+LIST a:1 - . . c:2,d:3 a:4 a:5
+T 203
+J 7/2 2 0/1 -
+J 5/2 0 1/1 2
+J -1/2 0 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 4 2 0 4 0 1
+LIST e:1 - c:2 . . . .
+T 204
+J -2/1 0 2/1 0
+J 0/1 0 0/1 -
+J -1/2 - 0/1 -
+J -3/1 - 0/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 0 1 0 0 2 1
+LIST e:1 - . a:2,a:3 . . .
+T 205
+J -4/1 1 1/1 0
+J 0/1 - 0/1 1
+J 5/2 1 -1/2 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 0 1 2 2 2 0
+LIST e:1,a:2,b:3 - d:6,e:7 . c:8,e:9,e:10 . .
+T 206
+J 4/1 - 0/1 -
+J 4/1 0 0/1 0
+J -3/2 1 -1/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 3 2 2 0 0 0
+LIST c:1,e:2,a:3 - . a:4,c:5,b:6 . b:7,c:8,d:9 .
+T 207
+J 7/2 5 0/1 2
+J -7/2 0 1/2 -
+J 2/1 5 -1/1 -
+J -4/1 1 -1/1 4
+J 3/1 - 0/1 3
+J -3/2 2 2/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 1 2 2 0 1 2
+LIST b:1,c:2,e:3,a:4,d:5 - . d:6,b:7 . e:8,e:9 c:10,e:11,d:12
+T 208
+J 2/1 - 0/1 0
+J 4/1 - 0/1 0
+J -1/2 - 0/1 -
+J -4/1 1 0/1 1
+J -5/2 - 0/1 3
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 4 1 2 1 1 0
+LIST . - . e:1,b:2 b:3,a:4,c:5 b:6,d:7,b:8 .
+T 209
+J -2/1 2 2/1 2
+J 1/2 0 0/1 1
+J -1/2 - 0/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 3 0 0 1 2 1
+LIST c:1,b:2 - . . . . a:3
+T 210
+J 1/2 2 0/1 5
+J 3/1 0 -1/2 -
+J 1/2 1 -1/2 1
+J -1/1 3 1/1 1
+J 2/1 - 0/1 1
+J -4/1 - 0/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 0 0 0 3 0 2
+LIST d:1,b:2 - . c:3,a:4,a:5 . . e:6,b:7
+T 211
+J 3/2 3 1/2 2
+J 1/1 0 2/1 -
+J -1/1 1 -2/1 0
+J -3/1 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 2 1 0 0 1 1
+LIST e:1 - . c:2,e:3,a:4 . . e:5,b:6,e:7
+T 212
+J -1/2 - 0/1 4
+J 5/2 1 2/1 -
+J -2/1 0 -2/1 -
+J -3/1 1 -1/2 2
+J 4/1 3 -2/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 0 2 2 4 2 0
+LIST b:1,e:2,a:3,d:4 - . . d:6,a:7 . .
+T 213
+J 1/1 0 -1/1 1
+J 0/1 - 0/1 0
+J -1/2 0 1/1 -
+J -7/2 2 -2/1 2
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 1 2 0 3 1 2
+LIST e:1,d:2 - e:3,c:4 d:5,e:6 a:7,d:8,b:9 b:10,b:11 c:12,e:13,a:14
+T 214
+J 4/1 - 0/1 0
+J -1/1 0 -1/2 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 4 0 1 0 2 1
+LIST . - a:1,a:2 a:3,d:4 . . .
+T 215
+J 2/1 - 0/1 0
+J -4/1 0 -1/1 2
+J 2/1 - 0/1 2
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 0 1 1 0 2 0
+LIST d:1,c:2,b:4 - . a:5,b:6,a:7 . . .
+T 216
+J -4/1 0 2/1 1
+J -4/1 0 1/2 2
+J -4/1 0 2/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 0 0 2 4 2 1
+LIST e:1,b:2,c:4,a:5 - . . . . .
+T 217
+J 3/2 0 0/1 1
+J 2/1 0 1/2 -
+J -3/2 2 2/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 3 0 1 4 2 0
+LIST . - . . . . .
+T 218
+J -4/1 0 -1/1 0
+POSITIONS
+BELOW 0
+BELOW -
+ARC 1 1 2 1 2 1
+LIST . - d:1,a:2,d:3 . . . .
+T 219
+J -5/2 0 0/1 -
+J 3/1 0 1/1 0
+J 1/2 0 1/2 3
+J -3/2 - 0/1 -
+J 5/2 1 1/2 3
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 1 1 2 1 0 1
+LIST d:1,c:2,e:4 a:5 . . . . .
+T 220
+J 1/1 - 0/1 -
+J 1/1 - 0/1 0
+J 5/2 - 0/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 4 1 0 4 0 1
+LIST a:1,e:2,c:3 - . . e:6 b:7 .
+T 221
+J 0/1 - 0/1 1
+J -1/2 0 -1/2 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 2 0 1 1 2 0
+LIST a:1,c:2 - b:5,b:6,e:7 . e:8 . a:9,a:10,d:11
+T 222
+J -5/2 1 -1/2 2
+J 5/2 3 -1/2 -
+J 7/2 - 0/1 -
+J 5/2 1 2/1 2
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 4 1 0 0 1 2
+LIST c:1 - . . b:2,d:3,a:4 . .
+T 223
+J -3/2 - 0/1 0
+J -1/2 0 -1/2 0
+J 2/1 2 0/1 1
+J -1/1 - 0/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 0 1 2 1 2 1
+LIST c:1,e:2,a:3 - . . . . b:4
+T 224
+J 2/1 5 -2/1 3
+J 2/1 - 0/1 -
+J 5/2 - 0/1 1
+J 4/1 2 -1/2 1
+J -1/1 - 0/1 3
+J 3/2 - 0/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 2 0 2 2 0 2
+LIST . - c:1,c:2,e:3 . . . .
+T 225
+J 7/2 - 0/1 -
+POSITIONS
+BELOW 0
+BELOW -
+ARC 1 2 2 4 2 0
+LIST c:1,b:2 . . . . . .
+T 226
+J -4/1 3 -2/1 -
+J -5/2 2 -2/1 0
+J 5/2 1 1/1 3
+J 0/1 1 -1/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 1 0 0 0 0 2
+LIST . - . . b:1,e:2,d:3 e:4 c:5,d:6
+T 227
+J 0/1 0 -1/2 3
+J 3/2 - 0/1 1
+J -7/2 0 1/1 -
+J -4/1 2 -2/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 4 2 0 0 2 1
+LIST d:1 - . . . e:2 e:3,a:4
+T 228
+J -3/2 2 2/1 1
+J 2/1 3 -2/1 -
+J -1/1 0 1/2 1
+J 5/2 - 0/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 4 1 2 0 1 1
+LIST b:1 - b:2,d:3,a:4 e:5,d:6,a:7 . . .
+T 229
+J -3/1 - 0/1 -
+J -2/1 0 -2/1 -
+J -1/2 - 0/1 0
+J 1/2 - 0/1 2
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 1 1 0 0 2 0
+LIST . d:1,a:2,a:3,c:4 . . . . .
+T 230
+J 1/1 0 0/1 -
+POSITIONS
+BELOW 0
+BELOW -
+ARC 4 0 0 1 0 0
+LIST . - a:1,b:2,e:3 . . . .
+T 231
+J 1/1 - 0/1 -
+J 0/1 - 0/1 -
+J -2/1 1 -2/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 1 0 0 2 0 1
+LIST b:1,d:2 - . . . b:3,d:4 c:5,b:6
+T 232
+J 1/2 1 0/1 1
+J -1/1 0 1/2 0
+J 5/2 - 0/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 0 2 1 3 1 0
+LIST d:1,b:2 - b:4,b:5 . a:6 . .
+T 233
+J 2/1 4 0/1 2
+J -5/2 - 0/1 -
+J -3/1 1 1/2 0
+J 0/1 2 2/1 2
+J -3/2 - 0/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 3 1 1 4 1 2
+LIST e:1,b:2,a:3 - a:4 . . . d:5,a:6,d:7
+T 234
+J -5/2 - 0/1 -
+J 1/1 0 1/2 0
+J -4/1 - 0/1 -
+J 7/2 - 0/1 1
+J 0/1 1 -2/1 -
+J 4/1 - 0/1 4
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 2 0 1 4 0 1
+LIST b:1,c:2,a:3,d:4 a:5,a:6,e:7,e:8 . . . . .
+T 235
+J -2/1 - 0/1 -
+POSITIONS
+BELOW 0
+BELOW -
+ARC 1 1 0 4 0 2
+LIST . - e:1,a:2 b:3,c:4 . . a:5
+T 236
+J -3/1 2 1/2 -
+J 5/2 0 -1/2 0
+J 2/1 0 -1/2 0
+J -3/2 0 -1/2 -
+J 5/2 2 -2/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 3 0 0 0 2 2
+LIST e:1,b:2 - b:5 . . a:6 .
+T 237
+J -7/2 2 2/1 0
+J -2/1 0 0/1 0
+J 3/2 2 2/1 2
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 3 1 2 3 1 0
+LIST d:1 - . . a:2 . d:3
+T 238
+J -2/1 - 0/1 1
+J 2/1 - 0/1 -
+J 2/1 1 0/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 4 1 1 1 0 2
+LIST d:1 - . c:2 . . .
+T 239
+J 1/1 0 2/1 -
+POSITIONS
+BELOW 0
+BELOW -
+ARC 3 0 2 3 2 1
+LIST c:1,e:2 e:3 . . . . .
+T 240
+J -2/1 0 2/1 1
+J -2/1 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 0 1 2 3 2 1
+LIST a:1,e:3 - . e:4,b:5,a:6 . . .
+T 241
+J -1/2 - 0/1 3
+J 3/2 0 0/1 -
+J 2/1 - 0/1 1
+J 3/2 1 -2/1 0
+J -3/1 3 -1/2 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 3 2 2 4 0 0
+LIST d:1,c:2,a:4 a:6,e:7,b:8 . . . . .
+T 242
+J 3/1 3 -1/2 -
+J 1/1 0 -1/2 -
+J -7/2 1 -1/2 4
+J -3/2 - 0/1 -
+J 2/1 - 0/1 2
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 0 1 1 4 0 2
+LIST . - . . . . .
+T 243
+J 0/1 0 1/1 1
+J 3/1 0 2/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 3 1 0 4 0 1
+LIST . - . . . . .
+T 244
+J 7/2 - 0/1 1
+J 1/1 0 -1/2 0
+J 5/2 1 0/1 -
+J -1/2 2 -2/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 1 2 1 1 0 0
+LIST e:1,d:2,c:4 - b:6,a:7 e:8,e:9 e:10,a:11,e:12 d:13,a:14 d:15,b:16,e:17
+T 245
+J -3/2 1 0/1 0
+J -7/2 0 -1/2 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 3 1 1 3 2 0
+LIST . e:1,c:2,c:3,b:4 . . . . .
+T 246
+J -1/2 0 2/1 0
+POSITIONS
+BELOW 0
+BELOW -
+ARC 0 1 0 2 2 1
+LIST a:1,e:2,c:4 - . . . . .
+T 247
+J -4/1 - 0/1 1
+J 0/1 0 -1/1 0
+J 1/1 0 -1/1 -
+J 2/1 - 0/1 2
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 4 0 1 3 1 2
+LIST d:1,a:2,c:3 - . d:5,a:6,c:7 b:8,b:9,e:10 . c:11
+T 248
+J -2/1 1 1/1 -
+J -3/1 0 2/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 2 0 2 2 0 1
+LIST e:1,c:2 - b:3 d:4 . . .
+T 249
+J -7/2 - 0/1 -
+J 4/1 - 0/1 0
+J -1/1 - 0/1 0
+J 1/2 1 2/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 3 2 1 4 0 2
+LIST b:1,d:2,e:3 - . . . a:6 .
+T 250
+J 3/1 - 0/1 -
+J 7/2 1 -2/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 4 2 2 1 1 1
+LIST e:1,a:3 c:4,a:5,c:6 . . . . .
+T 251
+J 1/2 0 1/2 1
+J -3/1 - 0/1 0
+J 1/1 - 0/1 4
+J 4/1 0 1/1 1
+J -5/2 2 -1/2 3
+J 3/2 2 0/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 4 2 2 4 1 1
+LIST b:1,c:2,d:4 a:6,d:7,c:8,c:9 . . . . .
+T 252
+J 2/1 1 -1/1 3
+J 0/1 - 0/1 4
+J 3/2 - 0/1 0
+J 3/1 - 0/1 2
+J -2/1 4 -1/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 3 0 0 2 1 2
+LIST a:1,d:2 - . c:3,b:4,c:5 e:6,e:7,c:8 . .
+T 253
+J 0/1 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW -
+ARC 0 0 0 1 0 1
+LIST d:1,a:2 - . . . . .
+T 254
+J 0/1 - 0/1 -
+J -3/1 0 -2/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 4 1 0 2 2 0
+LIST d:1 - . b:2,b:3 . . d:4,d:5
+T 255
+J -1/1 1 1/1 -
+J -4/1 0 -1/2 0
+J 1/1 - 0/1 1
+J 5/2 - 0/1 2
+J 5/2 0 2/1 1
+J 5/2 3 1/1 2
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 1 1 2 2 1 0
+LIST a:1,d:2,b:3,c:5 - . . . . .
+T 256
+J -5/2 - 0/1 0
+J -7/2 - 0/1 0
+J 4/1 1 -1/1 1
+J -3/2 - 0/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 3 1 1 1 2 0
+LIST . - c:1 . . . .
+T 257
+J -4/1 0 -1/2 0
+POSITIONS
+BELOW 0
+BELOW -
+ARC 2 0 1 4 1 2
+LIST b:1,c:2 - d:6,b:7 . . c:8,c:9 c:10
+T 258
+J -1/1 2 -1/1 -
+J -4/1 - 0/1 -
+J 1/1 - 0/1 0
+J 1/2 4 -2/1 1
+J 1/1 - 0/1 2
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 1 1 1 0 2 1
+LIST d:1,e:3 - . c:4,b:5 b:6,d:7,c:8 . .
+T 259
+J 4/1 0 1/1 2
+J 3/1 - 0/1 0
+J -4/1 - 0/1 0
+J 4/1 - 0/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 2 1 2 4 0 1
+LIST d:1,b:2,e:3 - c:5,e:6,b:7 a:8 c:9,b:10,b:11 . e:12
+T 260
+J 3/2 0 2/1 0
+J 4/1 0 -1/2 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 1 0 2 4 2 0
+LIST d:1 - a:2,d:3 . . . d:4
+T 261
+J 2/1 1 0/1 -
+J 0/1 - 0/1 -
+J -4/1 1 1/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 2 0 1 0 2 0
+LIST b:1,d:2,c:3 . . . . . .
+T 262
+J -5/2 1 2/1 0
+J 4/1 0 -1/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 4 1 1 3 1 2
+LIST c:1,d:2 - . . . . .
+T 263
+J 3/2 2 0/1 4
+J 4/1 - 0/1 0
+J -1/2 - 0/1 -
+J -2/1 - 0/1 2
+J -7/2 1 -1/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 2 0 0 1 2 2
+LIST d:1 - . . e:2,d:3 . .
+T 264
+J -3/1 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW -
+ARC 3 1 2 3 0 1
+LIST . c:1 . . . . .
+T 265
+J 1/2 4 -1/1 -
+J -2/1 0 0/1 -
+J 4/1 1 2/1 -
+J 3/2 - 0/1 -
+J -3/1 - 0/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 3 1 1 0 0 0
+LIST d:1,c:2 - d:3,e:4,c:5 a:6,e:7 . c:8 .
+T 266
+J -2/1 0 -2/1 -
+POSITIONS
+BELOW 0
+BELOW -
+ARC 4 0 0 0 0 0
+LIST b:1,d:2 - . e:3,b:4,d:5 . . c:6,b:7,a:8
+T 267
+J -5/2 1 1/1 1
+J 5/2 0 1/1 -
+J -3/1 - 0/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 0 2 2 0 1 2
+LIST . - e:1,d:2 . c:3,a:4,e:5 . .
+T 268
+J -1/1 0 2/1 1
+J 2/1 0 1/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 0 1 2 2 2 1
+LIST a:1,c:2 - e:3,c:4,b:5 . . d:6,e:7,c:8 .
+T 269
+J 1/1 3 -1/2 -
+J 2/1 0 -1/1 0
+J -1/1 0 1/1 0
+J -3/1 0 -1/1 2
+J -7/2 - 0/1 3
+J -4/1 4 -1/2 2
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 0 0 0 3 2 0
+LIST a:1,d:2,c:3 - . . . . d:5,e:6
+T 270
+J -3/2 0 -1/2 -
+J 1/1 0 1/2 0
+J 1/2 1 1/1 2
+J -3/2 2 -1/2 0
+J -3/2 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 4 2 1 3 2 1
+LIST c:1,d:2,e:3 - . . . . c:5,a:6,a:7
+T 271
+J 7/2 0 -1/2 0
+POSITIONS
+BELOW 0
+BELOW -
+ARC 0 2 0 2 0 0
+LIST e:1,a:2,d:3 e:4,e:5 . . . . .
+T 272
+J 2/1 0 0/1 -
+POSITIONS
+BELOW 0
+BELOW -
+ARC 1 2 0 2 2 1
+LIST a:1 - . e:3 d:4 . .
+T 273
+J 0/1 2 -1/2 0
+J 7/2 - 0/1 0
+J 0/1 0 1/1 -
+J 7/2 - 0/1 2
+J -3/2 - 0/1 -
+J 4/1 - 0/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 1 1 2 1 1 0
+LIST d:1,a:2,b:3 - . . . . .
+T 274
+J 5/2 5 1/2 0
+J 3/1 - 0/1 0
+J 0/1 1 -1/2 1
+J 1/2 - 0/1 -
+J -1/2 - 0/1 0
+J 3/1 - 0/1 4
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 4 1 1 4 2 1
+LIST a:1,e:2 - . b:3 a:4,c:5 . .
+T 275
+J -3/2 2 2/1 0
+J -7/2 2 1/2 -
+J 7/2 0 2/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 4 0 1 2 2 2
+LIST . - a:1 . c:2,a:3 . c:4
+T 276
+J -3/1 0 -1/1 4
+J 3/1 0 -2/1 -
+J -3/1 1 1/2 -
+J 2/1 0 2/1 3
+J -3/2 1 1/1 -
+J -7/2 - 0/1 3
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 1 2 2 2 1 1
+LIST d:1,b:2 - e:3,a:4 . . . .
+T 277
+J 0/1 - 0/1 -
+J 4/1 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 4 2 0 2 0 2
+LIST . - . a:1,e:2,d:3 c:4,b:5,a:6 d:7,d:8 .
+T 278
+J 3/2 3 1/1 3
+J 3/2 - 0/1 -
+J -1/1 0 2/1 -
+J -2/1 - 0/1 2
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 1 1 0 2 1 0
+LIST . - . d:1,c:2 d:3,b:4 . a:5
+T 279
+J 3/1 1 1/1 -
+J 2/1 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 4 0 0 0 1 1
+LIST . - . . b:1,e:2,e:3 . .
+T 280
+J 3/1 - 0/1 0
+J 3/1 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 1 1 0 0 1 2
+LIST c:1,a:2 a:3,a:4,d:5,a:6 . . . . .
+T 281
+J -3/2 - 0/1 0
+J -3/1 0 -1/2 0
+J 3/2 1 -2/1 1
+J 3/2 0 -1/1 2
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 2 2 1 3 0 2
+LIST a:1,c:2 d:4,e:5,c:6 . . . . .
+T 282
+J 1/1 - 0/1 5
+J 1/2 - 0/1 0
+J 4/1 0 -1/1 0
+J 3/2 - 0/1 1
+J 5/2 - 0/1 3
+J 0/1 - 0/1 4
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 4 1 2 0 1 0
+LIST a:1,e:2 - . e:3,d:4,c:5 . . b:6,e:7,b:8
+T 283
+J 1/1 - 0/1 -
+J 4/1 0 2/1 -
+J 1/2 - 0/1 -
+J -1/1 1 2/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 3 0 0 3 2 2
+LIST a:1,d:2,c:3,b:4 . . . . . .
+T 284
+J 1/2 4 -2/1 4
+J -7/2 0 -1/2 -
+J 3/2 0 1/2 4
+J -7/2 - 0/1 2
+J 7/2 2 -1/2 -
+J 5/2 4 1/2 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 4 0 0 2 2 0
+LIST d:1,a:2,e:3 - . . . d:4,e:5 .
+T 285
+J 1/2 1 1/2 0
+J 4/1 - 0/1 0
+J -3/2 - 0/1 -
+J -1/2 - 0/1 2
+J 0/1 - 0/1 -
+J -3/1 1 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 1 1 1 1 2 0
+LIST d:1,a:3 e:4,c:5,b:6 . . . . .
+T 286
+J 3/1 1 -1/2 0
+J -3/2 0 -1/2 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 3 2 0 4 1 2
+LIST d:1,a:2 - . . . . .
+T 287
+J 4/1 - 0/1 2
+J -1/1 0 -2/1 0
+J 2/1 1 -2/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 0 1 1 2 0 2
+LIST d:1,b:2 . . . . . .
+T 288
+J 0/1 - 0/1 -
+J 7/2 0 1/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 3 0 0 4 1 2
+LIST . - d:1,a:2 . . . a:3,a:4,a:5
+T 289
+J -3/2 - 0/1 0
+J 5/2 0 1/1 1
+J -4/1 - 0/1 1
+J 2/1 0 0/1 0
+J -2/1 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 0 0 2 0 1 1
+LIST e:1,b:2,a:4 - . . d:6,a:7,b:8 c:9 d:10,b:11
+T 290
+J -2/1 - 0/1 4
+J 3/1 0 -2/1 0
+J -1/2 0 -2/1 -
+J -7/2 - 0/1 2
+J -2/1 - 0/1 -
+J -3/2 - 0/1 3
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 2 0 2 0 2 0
+LIST . - . e:1,a:2,c:3 b:4 b:5 .
+T 291
+J 4/1 - 0/1 4
+J 1/2 - 0/1 0
+J -1/2 0 1/2 0
+J 3/2 - 0/1 1
+J -4/1 - 0/1 -
+J -1/1 - 0/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 0 2 1 4 2 2
+LIST c:1 - . e:2,b:3,d:4 . . .
+T 292
+J 1/1 3 1/1 1
+J 1/1 0 1/1 0
+J 2/1 - 0/1 -
+J 4/1 - 0/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 1 1 1 0 0 2
+LIST . - e:1,b:2,d:3 b:4,c:5 . e:6,c:7 .
+T 293
+J -1/1 2 1/2 3
+J -2/1 0 1/2 0
+J -5/2 1 2/1 0
+J 3/2 1 0/1 1
+J -1/2 3 2/1 -
+J -4/1 3 -2/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 2 2 1 3 0 2
+LIST a:1 - . . . b:2,b:3,e:4 .
+T 294
+J -1/2 1 0/1 -
+J -5/2 - 0/1 0
+J 7/2 0 1/2 1
+J -1/1 0 0/1 5
+J -4/1 1 1/2 -
+J -7/2 2 -1/2 3
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 2 1 2 2 0 2
+LIST c:1,d:2 - d:3,a:4,b:5 c:6,b:7,a:8 c:9 . c:10,b:11,b:12
+T 295
+J -4/1 - 0/1 3
+J 1/1 0 2/1 0
+J 5/2 0 1/1 -
+J 2/1 - 0/1 0
+J 1/2 2 0/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 1 2 2 0 0 2
+LIST a:1,d:2,e:3 - . . b:4,c:5,d:6 . e:7
+T 296
+J -1/2 3 -1/2 0
+J -3/2 0 0/1 -
+J 5/2 0 -2/1 -
+J 3/1 - 0/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 4 1 2 2 0 2
+LIST c:1,e:2 - . . e:4 a:5,c:6,a:7 .
+T 297
+J 4/1 - 0/1 -
+J -3/1 0 -1/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 3 2 0 3 1 0
+LIST d:1,a:2,c:5 - c:6,e:7,a:8 . . . .
+T 298
+J -1/2 3 1/1 1
+J -1/1 - 0/1 -
+J -2/1 0 2/1 0
+J 3/2 1 -1/1 1
+J -2/1 - 0/1 -
+J 2/1 1 2/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 1 1 2 0 1 0
+LIST . - . . a:1 d:2,c:3,e:4 b:5,d:6
+T 299
+J 3/1 0 -1/1 0
+POSITIONS
+BELOW 0
+BELOW -
+ARC 0 2 0 3 1 2
+LIST c:1 - . a:2 b:3,c:4 . .
+T 300
+J -4/1 - 0/1 0
+J -1/1 0 2/1 0
+J 5/2 1 -1/2 1
+J 3/1 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 0 1 2 4 2 2
+LIST b:1,d:2,e:3 - . . . . d:4,c:5
+T 301
+J 5/2 0 2/1 -
+POSITIONS
+BELOW 0
+BELOW -
+ARC 4 1 0 2 2 0
+LIST e:1,d:3,c:5 a:6,c:7,b:8 . . . . .
+T 302
+J 2/1 - 0/1 1
+J 5/2 0 1/1 -
+J 3/1 0 1/2 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 1 1 0 4 0 1
+LIST . e:1,c:2,c:3,c:4 . . . . .
+T 303
+J 7/2 0 1/2 -
+J 0/1 0 1/2 0
+J -3/1 1 0/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 3 0 1 1 1 1
+LIST d:1 - . . . a:2 .
+T 304
+J 1/1 1 -2/1 1
+J 2/1 - 0/1 -
+J 2/1 - 0/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 1 2 0 0 2 0
+LIST a:1 - b:2,d:3,b:4 d:5 . . .
+T 305
+J -1/2 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW -
+ARC 2 1 0 1 0 1
+LIST e:1,b:2 - . d:6,b:7,d:8 . . .
+T 306
+J 3/1 5 1/1 3
+J 7/2 0 -2/1 -
+J -3/1 - 0/1 0
+J -2/1 0 2/1 -
+J -5/2 4 1/1 3
+J -7/2 1 -1/2 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 0 0 1 0 1 0
+LIST e:1,a:2,d:5 b:6,d:7,c:8 . . . . .
+T 307
+J 1/2 1 -1/1 -
+J 4/1 0 2/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 2 0 0 0 1 0
+LIST c:1,a:2 - a:5,e:6,e:7 . . . c:8
+T 308
+J -1/2 0 1/1 3
+J 1/1 0 -2/1 -
+J -4/1 - 0/1 -
+J -2/1 0 2/1 1
+J -1/2 0 -1/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 2 1 2 3 0 1
+LIST c:1,a:2 - . . . . .
+T 309
+J -5/2 2 1/2 -
+J -1/1 0 -1/2 0
+J -3/2 - 0/1 0
+J -1/2 2 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 1 0 2 1 2 0
+LIST b:1 - d:3 e:4,d:5,c:6 . b:7,c:8,b:9 b:10,a:11,b:12
+T 310
+J -3/2 3 -1/1 2
+J 3/1 0 0/1 0
+J -3/2 0 2/1 0
+J 5/2 - 0/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 2 1 0 2 2 1
+LIST c:1,e:2 - . a:3,a:4,e:5 . . .
+T 311
+J 3/2 3 0/1 3
+J 7/2 0 2/1 0
+J 5/2 - 0/1 1
+J 5/2 - 0/1 2
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 0 0 2 0 0 2
+LIST b:1,a:2 - . . d:3 . e:4,a:5,e:6
+T 312
+J 3/1 2 1/1 0
+J 5/2 0 0/1 0
+J 0/1 - 0/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 3 1 2 1 2 2
+LIST b:1 - a:3 c:4 . e:5,d:6 d:7,e:8,a:9
+T 313
+J 3/1 - 0/1 1
+J 4/1 - 0/1 0
+J -7/2 0 0/1 1
+J 0/1 2 0/1 -
+J -1/2 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 0 0 1 4 0 0
+LIST e:1,a:2,b:3 - . . a:5,b:6,c:7 e:8 .
+T 314
+J -1/1 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW -
+ARC 1 0 1 1 1 0
+LIST e:1 - . . . b:2,a:3 .
+T 315
+J -2/1 0 -1/1 3
+J 7/2 0 2/1 -
+J 2/1 0 2/1 1
+J 3/2 - 0/1 -
+J 2/1 - 0/1 0
+J -3/2 3 2/1 3
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 1 2 1 1 2 0
+LIST b:1,a:2 - . . . e:3,b:4,c:5 d:6,b:7
+T 316
+J -1/1 4 0/1 -
+J -4/1 - 0/1 1
+J 3/2 0 1/2 0
+J 3/2 2 1/2 -
+J -4/1 - 0/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 3 1 0 1 0 2
+LIST c:1,d:2 - . . a:6,b:7,b:8 . .
+T 317
+J 7/2 - 0/1 0
+J 3/2 - 0/1 -
+J -3/1 - 0/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 1 1 1 2 1 2
+LIST e:1 d:2 . . . . .
+T 318
+J -1/1 1 -1/2 2
+J -5/2 0 1/1 0
+J -2/1 1 0/1 3
+J -7/2 1 -2/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 4 0 2 3 1 0
+LIST a:1 - . . e:2,e:3,d:4 b:5,a:6,a:7 .
+T 319
+J 3/2 0 1/2 1
+J 0/1 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 2 0 0 1 0 2
+LIST . - . a:1,d:2,c:3 c:4,d:5 . b:6
+T 320
+J 3/1 3 2/1 1
+J 1/2 - 0/1 -
+J 2/1 0 0/1 1
+J -3/1 1 1/2 2
+J 5/2 3 -2/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 1 2 0 0 0 2
+LIST a:1,c:2,e:5 - . . . c:6,a:7,c:8 .
+T 321
+J -5/2 - 0/1 0
+J 3/2 0 1/2 -
+J 1/2 1 -2/1 -
+J -3/1 - 0/1 2
+J 4/1 - 0/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 1 2 2 1 0 1
+LIST a:1 - . b:2 e:3,c:4 . d:5
+T 322
+J -2/1 4 -1/2 5
+J -2/1 0 1/1 0
+J 4/1 - 0/1 -
+J 4/1 - 0/1 1
+J -1/2 1 -2/1 1
+J 7/2 3 2/1 3
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 1 1 1 4 1 2
+LIST b:1,c:3 a:5,a:6,d:7 . . . . .
+T 323
+J 2/1 2 1/1 1
+J 4/1 0 2/1 0
+J 4/1 0 -2/1 -
+J 2/1 2 0/1 1
+J 7/2 - 0/1 3
+J 3/2 - 0/1 4
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 3 2 0 0 1 0
+LIST b:1,a:2,c:3 b:6,e:7 . . . . .
+T 324
+J -2/1 2 -1/2 1
+J 0/1 0 1/1 0
+J 0/1 3 1/2 1
+J 7/2 1 1/2 -
+J 4/1 1 -1/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 1 2 0 1 0 2
+LIST e:1,d:2,c:4 - . b:5,b:6 . d:7,b:8 .
+T 325
+J 1/1 1 2/1 -
+J -7/2 - 0/1 0
+J -1/2 - 0/1 0
+J 7/2 0 -1/2 2
+J 3/2 3 -2/1 3
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 3 1 0 2 1 0
+LIST b:1,d:2,c:3 - . . e:4,e:5 b:6 a:7,d:8
+T 326
+J -1/1 0 -1/2 -
+J -4/1 4 -2/1 0
+J -1/2 0 1/2 1
+J -4/1 - 0/1 0
+J -2/1 2 2/1 1
+J 3/1 2 1/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 1 2 2 2 2 2
+LIST b:1,d:2 - . . . d:3 e:4
+T 327
+J 2/1 4 2/1 2
+J -3/1 - 0/1 -
+J -7/2 3 0/1 1
+J -5/2 1 1/1 0
+J -1/1 1 2/1 3
+J 3/2 1 1/2 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 2 1 2 0 2 1
+LIST . - b:1,e:2,d:3 . c:4,b:5,a:6 . .
+T 328
+J 3/1 - 0/1 1
+J 5/2 1 1/2 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 0 0 2 3 1 0
+LIST a:1 e:2,b:3,e:4,a:5 . . . . .
+T 329
+J 3/1 - 0/1 0
+J -1/1 0 -1/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 1 2 1 2 0 1
+LIST . - . . e:1 . .
+T 330
+J -7/2 1 1/1 4
+J 5/2 1 1/2 -
+J -2/1 0 2/1 -
+J -3/2 2 2/1 1
+J 2/1 1 1/2 2
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 2 1 2 2 2 2
+LIST . e:1,d:2,d:3 . . . . .
+T 331
+J -1/1 3 -1/2 5
+J 3/2 - 0/1 4
+J -5/2 0 -1/1 5
+J 5/2 2 0/1 0
+J 5/2 3 0/1 2
+J -3/1 1 -1/2 2
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 3 1 2 0 1 0
+LIST a:1,c:2 - d:5,a:6 . b:7 a:8,c:9,c:10 a:11,c:12,e:13
+T 332
+J -3/2 1 -1/1 -
+J 4/1 - 0/1 0
+J 3/2 - 0/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 1 0 0 3 1 0
+LIST e:1,b:2,a:3 e:5,b:6 . . . . .
+T 333
+J -3/1 - 0/1 -
+J -3/2 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 1 2 0 2 0 0
+LIST e:1 e:2 . . . . .
+T 334
+J -3/2 - 0/1 1
+J 1/2 - 0/1 0
+J -3/1 - 0/1 3
+J 4/1 2 0/1 0
+J 3/2 2 -1/1 3
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 4 0 2 2 2 0
+LIST e:1,d:2 - . . b:3,e:4 d:5,b:6,e:7 .
+T 335
+J -7/2 - 0/1 0
+J 7/2 - 0/1 2
+J -1/1 0 -1/1 2
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 2 0 2 0 0 0
+LIST e:1,b:2,a:3 e:4,e:5 . . . . .
+T 336
+J 1/2 - 0/1 1
+J 2/1 - 0/1 1
+J -2/1 1 -1/2 0
+J -1/2 - 0/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 4 2 1 0 2 2
+LIST d:1,a:2,b:4,c:5 - . . d:6,d:7,e:8 . .
+T 337
+J -1/2 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW -
+ARC 0 2 2 0 0 2
+LIST . - . . . . .
+T 338
+J 4/1 1 -1/2 0
+J 3/2 - 0/1 -
+J -2/1 - 0/1 1
+J -7/2 2 -1/2 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 4 0 1 2 2 1
+LIST c:1,e:2,a:3,b:4 c:6 . . . . .
+T 339
+J 4/1 - 0/1 -
+POSITIONS
+BELOW 0
+BELOW -
+ARC 2 1 0 1 1 2
+LIST a:1,d:2,c:3,b:5 - c:6,a:7 b:8,e:9,c:10 d:11,e:12 . d:13,d:14,c:15
+T 340
+J -2/1 3 -1/2 2
+J -3/2 - 0/1 -
+J -4/1 - 0/1 0
+J 0/1 0 0/1 2
+J 7/2 1 2/1 -
+J 5/2 4 -1/1 4
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 0 1 0 2 0 1
+LIST a:1 a:2,c:3,b:4,b:5 . . . . .
+T 341
+J 7/2 - 0/1 -
+POSITIONS
+BELOW 0
+BELOW -
+ARC 0 2 0 2 1 1
+LIST d:1,b:2,c:3 - d:6,c:7 . . . a:8,e:9
+T 342
+J 3/2 0 -1/2 -
+POSITIONS
+BELOW 0
+BELOW -
+ARC 3 1 1 2 1 0
+LIST a:1,e:3 - . c:4,a:5 . e:6,c:7,e:8 .
+T 343
+J -2/1 - 0/1 2
+J 5/2 0 1/2 0
+J 1/2 0 -1/1 0
+J -7/2 0 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 3 1 2 4 2 1
+LIST c:1,b:2,d:3,a:4 - . . . . e:5,c:6
+T 344
+J -7/2 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW -
+ARC 4 1 1 2 1 1
+LIST c:1,a:2 - . a:3,c:4,a:5 . b:6,b:7,e:8 b:9,a:10
+T 345
+J 1/1 0 0/1 0
+J -3/2 0 -1/2 -
+J -1/1 0 -1/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 2 2 2 3 2 1
+LIST e:1,a:2,b:3 - b:4,a:5,c:6 c:7,c:8,e:9 d:10 . c:11,b:12
+T 346
+J 1/2 - 0/1 0
+J -3/2 - 0/1 -
+J 5/2 - 0/1 4
+J -1/2 2 2/1 1
+J -3/2 - 0/1 0
+J -7/2 4 1/1 4
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 1 0 0 2 0 0
+LIST e:1,d:2 - . . d:3 . b:4,c:5
+T 347
+J 3/2 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW -
+ARC 3 0 1 1 1 1
+LIST d:1,c:3,b:4 - . . . . .
+T 348
+J 0/1 - 0/1 0
+J -2/1 - 0/1 -
+J -4/1 1 0/1 1
+J 3/2 1 1/2 0
+J -7/2 2 -1/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 3 0 0 3 0 0
+LIST d:1,a:2,b:3,e:4 - . . . b:5,a:6,d:7 b:8,e:9
+T 349
+J 4/1 0 1/2 2
+J 1/2 0 -2/1 0
+J -1/2 - 0/1 0
+J 2/1 2 1/1 1
+J 3/1 3 -1/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 4 2 2 0 2 1
+LIST d:1,b:3,e:5 - . . . . .
+T 350
+J 3/2 2 2/1 1
+J 1/1 0 0/1 0
+J 0/1 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 2 2 1 1 1 1
+LIST b:1,c:2 - . . a:3,e:4 c:5,b:6,e:7 .
+T 351
+J -4/1 0 1/2 0
+POSITIONS
+BELOW 0
+BELOW -
+ARC 4 1 0 4 0 2
+LIST c:1,a:2,b:4 c:5,b:6 . . . . .
+T 352
+J 1/1 0 -2/1 2
+J -4/1 2 -1/1 0
+J 1/1 - 0/1 0
+J -2/1 - 0/1 4
+J 0/1 1 1/1 3
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 2 2 2 0 1 2
+LIST c:1,a:2,d:3,e:5 - . d:6,c:7 b:8 . .
+T 353
+J 5/2 - 0/1 -
+J -2/1 0 1/2 -
+J 0/1 0 -1/2 0
+J 2/1 1 1/2 2
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 4 1 2 3 0 2
+LIST . - . . d:1,b:2 . c:3
+T 354
+J -7/2 - 0/1 -
+J -4/1 - 0/1 0
+J 1/2 0 1/2 -
+J 7/2 - 0/1 2
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 0 2 1 2 1 0
+LIST d:1 - c:2,d:3,a:4 . . c:5,a:6,e:7 .
+T 355
+J -1/1 1 -1/2 -
+J 0/1 0 1/1 0
+J -3/1 0 -1/1 1
+J 3/1 5 0/1 -
+J 4/1 - 0/1 -
+J -3/1 - 0/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 4 2 1 3 1 2
+LIST b:1,a:2 e:5,d:6,c:7 . . . . .
+T 356
+J -1/1 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW -
+ARC 1 2 1 0 1 1
+LIST d:1,b:2,c:3,e:4 d:6,a:7,d:8 . . . . .
+T 357
+J -3/2 - 0/1 0
+J -2/1 1 0/1 4
+J 7/2 - 0/1 -
+J 4/1 0 2/1 0
+J 3/1 - 0/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 3 0 1 2 2 2
+LIST e:1,b:2 - e:3,a:4 . d:5 . .
+T 358
+J 3/1 3 -1/2 3
+J -4/1 0 -1/2 0
+J 1/2 0 1/1 -
+J -3/2 1 -1/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 4 2 1 0 0 0
+LIST b:1,d:2,e:3,c:4 - c:5,b:6,b:7 . . . .
+T 359
+J -2/1 4 -2/1 0
+J 4/1 - 0/1 0
+J 5/2 - 0/1 1
+J -3/1 1 2/1 3
+J -7/2 - 0/1 3
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 2 0 0 2 2 1
+LIST c:1,b:2,e:3,a:5 - a:6,d:7 . a:8,e:9,a:10 . .
+T 360
+J 3/1 - 0/1 0
+J -3/2 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 4 1 2 1 1 0
+LIST d:1,c:2,e:3 - c:4,c:5,e:6 b:7,a:8 c:9,c:10 . .
+T 361
+J 4/1 2 -1/2 1
+J 0/1 2 0/1 0
+J 0/1 - 0/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 0 2 2 2 1 1
+LIST . - . e:1 a:2 b:3,b:4,a:5 .
+T 362
+J 0/1 0 -1/2 0
+POSITIONS
+BELOW 0
+BELOW -
+ARC 3 1 0 1 1 2
+LIST c:1,a:2 - . a:3 b:4,d:5,a:6 . .
+T 363
+J -1/1 0 -1/2 -
+J -1/1 - 0/1 0
+J 1/2 1 1/2 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 3 0 2 3 2 1
+LIST b:1,a:2 - d:5,a:6,b:7 . b:8,a:9 e:10 .
+T 364
+J -2/1 - 0/1 0
+J 1/2 - 0/1 0
+J 1/1 1 -1/2 1
+J -7/2 - 0/1 -
+J 4/1 - 0/1 1
+J -1/1 - 0/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 1 1 0 4 1 0
+LIST a:1,c:2,b:3 - . . . e:4 a:5
+T 365
+J -5/2 1 1/2 1
+J 2/1 0 -1/2 0
+J -2/1 0 -1/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 0 2 0 0 0 1
+LIST . - . . . . .
+T 366
+J -5/2 0 -1/2 2
+J 1/1 0 -2/1 -
+J 0/1 1 0/1 0
+J 2/1 - 0/1 2
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 1 0 1 0 1 0
+LIST d:1 . . . . . .
+T 367
+J 2/1 - 0/1 0
+J -2/1 0 1/2 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 0 1 2 4 1 1
+LIST e:1,d:2 - b:4 . . . b:5,d:6,d:7
+T 368
+J -5/2 0 0/1 1
+J 5/2 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 3 1 2 4 2 0
+LIST d:1,c:2,b:3 - b:4 d:5,e:6,a:7 . . .
+T 369
+J -3/2 - 0/1 0
+J 5/2 0 2/1 -
+J 0/1 - 0/1 1
+J -4/1 4 -1/1 -
+J -5/2 0 2/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 3 0 0 4 1 2
+LIST b:1,a:3,c:4 - . c:6 . . c:7,d:8
+T 370
+J -1/2 - 0/1 3
+J -3/2 0 -1/1 0
+J -1/2 1 0/1 0
+J -5/2 - 0/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 1 1 0 2 1 2
+LIST c:1,a:2 - . . e:3 . .
+T 371
+J -1/2 4 2/1 -
+J -7/2 0 -2/1 0
+J 0/1 0 0/1 1
+J -1/1 1 1/2 2
+J -7/2 - 0/1 2
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 1 0 2 2 1 0
+LIST . - c:1 . . . d:2,e:3
+T 372
+J -1/1 0 1/1 1
+J -3/1 - 0/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 0 1 0 3 1 0
+LIST b:1,e:2,d:3,a:4 - . e:5,d:6 . . d:7,e:8,c:9
+T 373
+J 2/1 0 1/2 3
+J 3/1 0 2/1 0
+J -5/2 - 0/1 -
+J 4/1 1 1/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 1 1 1 1 0 0
+LIST c:1 - d:2,e:3 . d:4 . .
+T 374
+J -7/2 1 -1/2 -
+J -3/1 - 0/1 -
+J -4/1 2 -2/1 -
+J 0/1 - 0/1 0
+J 5/2 - 0/1 3
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 3 1 2 2 1 0
+LIST b:1,e:2,d:3 . . . . . .
+T 375
+J -1/2 0 1/2 0
+POSITIONS
+BELOW 0
+BELOW -
+ARC 3 1 1 2 1 1
+LIST d:1 - . . d:2,a:3 c:4,a:5,a:6 .
+T 376
+J 3/1 0 -2/1 -
+J 1/1 0 -2/1 -
+J 7/2 2 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 0 2 0 1 0 2
+LIST c:1,a:2,b:3 . . . . . .
+T 377
+J -3/2 - 0/1 0
+J -7/2 0 -1/2 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 2 1 1 3 0 2
+LIST c:1 - . e:2 e:3,d:4 . .
+T 378
+J 0/1 2 1/1 -
+J -1/2 2 0/1 0
+J 3/1 1 1/2 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 0 2 2 4 1 1
+LIST b:1 - b:2,a:3,e:4 . . . .
+T 379
+J -1/2 - 0/1 -
+J -1/2 - 0/1 0
+J 3/2 0 -1/2 1
+J 4/1 1 -2/1 2
+J 3/1 - 0/1 3
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 0 2 2 2 0 2
+LIST d:1,a:2,b:3 - . . . . .
+T 380
+J 0/1 - 0/1 4
+J 0/1 0 1/2 0
+J -3/1 0 -1/1 0
+J 1/1 2 1/2 -
+J -2/1 - 0/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 0 0 1 2 0 1
+LIST e:1,b:3 - . c:5 b:6,e:7 . b:8
+T 381
+J 7/2 - 0/1 2
+J -5/2 - 0/1 -
+J 0/1 - 0/1 0
+J 1/2 1 2/1 2
+J -2/1 - 0/1 -
+J 5/2 - 0/1 5
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 1 2 1 1 0 1
+LIST b:1,c:2,e:3,d:5 - a:6 b:7,b:8,b:9 b:10,a:11,e:12 . .
+T 382
+J -1/2 2 2/1 -
+J -3/2 - 0/1 3
+J -3/1 - 0/1 1
+J 5/2 1 2/1 2
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 0 2 1 3 1 2
+LIST a:1,c:2,d:4 - b:6,b:7 b:8,b:9 . b:10,a:11 .
+T 383
+J 7/2 0 0/1 1
+J -1/2 0 -2/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 3 2 2 3 0 1
+LIST b:1 - a:2 . b:3,e:4 b:5 .
+T 384
+J 5/2 - 0/1 0
+J 3/2 - 0/1 0
+J 3/2 0 -1/1 -
+J -5/2 - 0/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 0 2 0 4 1 2
+LIST c:1,e:2 - . . . b:4 .
+T 385
+J -7/2 0 1/2 0
+POSITIONS
+BELOW 0
+BELOW -
+ARC 2 2 2 2 2 0
+LIST . - . e:1,d:2,e:3 . b:4,b:5 .
+T 386
+J -1/1 0 1/2 0
+POSITIONS
+BELOW 0
+BELOW -
+ARC 0 1 0 2 0 0
+LIST b:1 e:2,b:3,a:4 . . . . .
+T 387
+J 3/1 3 2/1 0
+J -7/2 - 0/1 2
+J -3/1 - 0/1 -
+J 7/2 - 0/1 2
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 4 0 1 3 1 0
+LIST e:1 b:2,b:3,c:4,e:5 . . . . .
+T 388
+J -3/1 0 2/1 0
+POSITIONS
+BELOW 0
+BELOW -
+ARC 3 2 1 1 1 2
+LIST . - e:1,c:2 . . . .
+T 389
+J 2/1 3 1/2 0
+J -3/2 0 -1/1 2
+J -3/1 1 -1/1 -
+J 7/2 2 2/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 0 2 0 4 1 2
+LIST e:1,c:2 - . . . b:3,c:4,e:5 .
+T 390
+J 3/2 2 1/1 -
+J 3/1 0 1/2 0
+J 5/2 0 -2/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 2 1 0 2 1 0
+LIST c:1,e:2,d:3 - . e:6,d:7 . . .
+T 391
+J 1/2 - 0/1 0
+J 2/1 0 -2/1 0
+J -5/2 0 1/1 1
+J -5/2 1 -1/2 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 0 2 1 1 0 1
+LIST c:1 - d:2,c:3,c:4 . c:5,c:6 c:7,d:8,c:9 a:10,c:11
+T 392
+J -2/1 0 2/1 0
+POSITIONS
+BELOW 0
+BELOW -
+ARC 4 2 2 2 1 2
+LIST e:1 - . d:2,c:3 . . .
+T 393
+J 3/2 - 0/1 2
+J -5/2 0 1/1 0
+J 1/2 - 0/1 -
+J 4/1 - 0/1 0
+J -3/1 - 0/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 4 0 1 3 0 1
+LIST a:1,b:2,c:3 - . . . . .
+T 394
+J 1/2 4 -1/2 0
+J 0/1 - 0/1 0
+J 7/2 - 0/1 -
+J 3/1 2 0/1 -
+J -4/1 - 0/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 3 2 1 4 2 0
+LIST a:1,b:2,e:3,c:4,d:5 - . a:6 . . b:7,a:8
+T 395
+J -1/1 0 1/1 0
+POSITIONS
+BELOW 0
+BELOW -
+ARC 4 2 1 4 1 0
+LIST e:1 - . . e:2 d:3,d:4 .
+T 396
+J 1/1 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW -
+ARC 1 0 2 2 2 2
+LIST c:1 - . . . . .
+T 397
+J 4/1 0 0/1 -
+J -4/1 3 1/2 -
+J 7/2 1 2/1 0
+J -3/2 - 0/1 1
+J 5/2 - 0/1 2
+J 3/1 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 2 2 0 1 0 0
+LIST . - . . . . .
+T 398
+J 1/2 0 -1/2 2
+J -7/2 - 0/1 -
+J -1/2 0 1/2 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 1 0 2 4 1 1
+LIST b:1 - . b:2,e:3,e:4 . . .
+T 399
+J 1/1 0 1/2 0
+J -5/2 0 1/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 1 1 0 3 1 0
+LIST d:1 - . d:2 . . a:3,d:4
+T 400
+J -2/1 - 0/1 -
+POSITIONS
+BELOW 0
+BELOW -
+ARC 2 0 0 2 1 2
+LIST . - . . a:1,c:2 b:3,d:4,d:5 e:6
+T 401
+J 3/2 0 2/1 0
+POSITIONS
+BELOW 0
+BELOW -
+ARC 1 1 2 0 1 1
+LIST . d:1,e:2,e:3,e:4 . . . . .
+T 402
+J -4/1 - 0/1 1
+J -5/2 0 2/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 3 1 1 0 0 2
+LIST b:1,a:2,c:3,e:4 - . . . . a:6,e:7
+T 403
+J 5/2 1 -2/1 -
+J -4/1 - 0/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 0 1 1 1 2 0
+LIST d:1,c:2,b:3,a:4 - . . . . a:5
+T 404
+J 4/1 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW -
+ARC 0 2 2 4 1 1
+LIST d:1,a:2,c:3 - e:4 . . . d:5
+T 405
+J -4/1 1 -1/1 0
+J 1/1 0 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 3 0 1 1 2 1
+LIST e:1 - . . . c:2,a:3 .
+T 406
+J -7/2 1 -1/2 3
+J -1/2 0 -2/1 -
+J 1/1 0 2/1 0
+J -3/2 1 1/2 0
+J -7/2 - 0/1 -
+J 5/2 - 0/1 2
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 2 0 0 2 2 0
+LIST c:1 - a:2 . . . .
+T 407
+J 1/1 2 -1/1 3
+J -2/1 0 1/2 0
+J -7/2 0 2/1 0
+J -4/1 2 -1/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 1 1 1 0 2 0
+LIST . - . . b:1,d:2 d:3 .
+T 408
+J -3/2 1 1/1 2
+J 7/2 - 0/1 0
+J -3/1 0 -2/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 1 0 0 3 0 1
+LIST c:1 - d:2,a:3 . . e:4,e:5 .
+T 409
+J 7/2 0 0/1 0
+POSITIONS
+BELOW 0
+BELOW -
+ARC 3 0 1 0 2 1
+LIST e:1,d:2,a:3 - c:5,b:6,a:7 a:8,b:9 . . .
+T 410
+J 1/2 - 0/1 5
+J 1/2 2 -1/1 0
+J -7/2 1 -1/1 1
+J -2/1 1 1/2 -
+J 3/2 - 0/1 -
+J 3/2 - 0/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 1 2 0 1 1 0
+LIST d:1,e:2,b:3 - b:5,d:6,d:7 . . c:8,e:9,e:10 .
+T 411
+J 4/1 3 2/1 5
+J 1/2 0 0/1 -
+J 5/2 3 -2/1 0
+J -2/1 1 2/1 4
+J 1/1 2 1/2 1
+J 5/2 3 -1/2 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 2 1 2 4 2 1
+LIST b:1,e:3,d:4 . . . . . .
+T 412
+J 3/2 0 -1/1 -
+J -1/1 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 4 2 2 2 2 2
+LIST a:1,d:3,e:4 - c:5,e:6 . . . .
+T 413
+J -7/2 2 1/1 1
+J -7/2 - 0/1 3
+J -3/1 0 -2/1 -
+J 1/1 1 2/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 0 2 0 3 2 2
+LIST d:1 e:2 . . . . .
+T 414
+J 7/2 1 -2/1 -
+J -1/1 - 0/1 0
+J 3/1 - 0/1 1
+J 3/2 - 0/1 4
+J 1/2 - 0/1 3
+J -2/1 - 0/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 3 2 2 0 0 2
+LIST a:1 a:2,b:3,c:4 . . . . .
+T 415
+J 3/1 - 0/1 1
+J 3/2 0 1/2 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 3 2 0 1 0 0
+LIST e:1,a:2 - . . d:3,d:4,b:5 . .
+T 416
+J -4/1 4 0/1 3
+J -2/1 - 0/1 4
+J -1/1 - 0/1 1
+J 3/2 - 0/1 -
+J 3/1 0 0/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 0 2 1 3 0 2
+LIST c:1,b:2,e:3,a:4 - e:6 . . . a:7,a:8
+T 417
+J 1/1 0 0/1 0
+J 4/1 2 -2/1 0
+J 1/2 1 1/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 0 2 2 4 0 2
+LIST e:1,d:2,a:3,c:4 b:5 . . . . .
+T 418
+J -2/1 0 1/2 0
+POSITIONS
+BELOW 0
+BELOW -
+ARC 0 0 0 2 0 1
+LIST e:1,b:2,c:3 - a:6 . . . .
+T 419
+J -3/2 3 0/1 1
+J 7/2 - 0/1 -
+J -4/1 - 0/1 0
+J -4/1 1 1/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 0 1 2 3 0 2
+LIST b:1,a:2 - . . . c:5 .
+T 420
+J -3/1 - 0/1 -
+J 7/2 - 0/1 -
+J -3/2 - 0/1 1
+J -1/1 0 -2/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 0 0 1 4 1 1
+LIST d:1 c:2,c:3 . . . . .
+T 421
+J 1/1 5 2/1 2
+J 5/2 - 0/1 3
+J -2/1 0 1/1 -
+J 1/2 0 2/1 3
+J 2/1 - 0/1 -
+J 1/1 3 0/1 2
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 1 1 0 4 0 1
+LIST c:1,e:2,b:3 - . . . . .
+T 422
+J -4/1 - 0/1 3
+J 1/2 0 -2/1 0
+J 3/2 - 0/1 0
+J 7/2 2 1/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 0 0 2 1 0 0
+LIST a:1,e:2 - . . . . .
+T 423
+J -2/1 - 0/1 -
+J 0/1 0 -1/1 0
+J -1/1 0 -1/1 1
+J 1/2 2 2/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 4 2 0 0 1 2
+LIST b:1,a:3 - . . e:4,c:5 . .
+T 424
+J -1/2 0 1/2 -
+J 1/2 0 0/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 4 2 0 1 1 2
+LIST e:1,c:2,a:3,d:4 - . a:6 . . .
+T 425
+J 1/1 - 0/1 -
+J 2/1 0 2/1 -
+J 1/1 1 1/1 -
+J 1/1 2 -1/2 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 2 1 0 0 0 0
+LIST e:1,b:3 - . b:5 . . .
+T 426
+J -4/1 - 0/1 1
+J -4/1 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 4 1 0 4 1 1
+LIST b:1 - d:3,c:4,b:5 . . . d:6
+T 427
+J 2/1 0 0/1 0
+POSITIONS
+BELOW 0
+BELOW -
+ARC 1 2 2 4 2 2
+LIST b:1,c:3 a:6 . . . . .
+T 428
+J 0/1 0 1/2 5
+J 1/1 0 -1/1 -
+J 1/2 1 -1/1 0
+J -2/1 - 0/1 1
+J 2/1 1 -1/1 -
+J 2/1 1 2/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 2 0 0 0 1 1
+LIST . - . . . . b:1
+T 429
+J -1/2 0 -1/1 3
+J 5/2 0 1/1 0
+J -3/1 - 0/1 0
+J 1/2 0 -2/1 0
+J 2/1 0 -1/2 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 1 1 2 3 0 0
+LIST c:1,d:2,b:3,a:5 - . a:6 . e:7,c:8 .
+T 430
+J 4/1 0 -1/2 1
+J -2/1 1 0/1 0
+J 5/2 - 0/1 1
+J 2/1 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 2 1 2 3 0 2
+LIST e:1,d:2,c:4 - d:6 . . . .
+T 431
+J -5/2 - 0/1 1
+J -1/2 0 1/1 0
+J -1/2 2 -2/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 2 0 2 1 1 0
+LIST d:1,e:2,a:4 - . . . a:5 c:6
+T 432
+J 7/2 - 0/1 2
+J -7/2 0 0/1 -
+J -4/1 1 2/1 0
+J 4/1 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 0 0 1 3 1 1
+LIST b:1 - . a:2,d:3 b:4 . .
+T 433
+J -5/2 - 0/1 5
+J -2/1 - 0/1 0
+J -4/1 - 0/1 1
+J 4/1 - 0/1 3
+J 5/2 2 1/2 -
+J 4/1 0 0/1 3
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 0 0 0 4 0 1
+LIST . - . c:1 . e:2,a:3,b:4 d:5,a:6
+T 434
+J -1/2 0 -1/2 0
+J -3/1 - 0/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 2 2 0 2 0 1
+LIST c:1,b:2,d:4 e:6,b:7,d:8 . . . . .
+T 435
+J 1/2 1 2/1 5
+J 3/1 0 1/2 0
+J 0/1 1 -2/1 0
+J -3/1 - 0/1 -
+J -1/2 1 -1/1 2
+J -4/1 2 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 3 1 1 4 0 2
+LIST a:1,b:2,e:3 - . . . e:4,e:5 a:6,b:7
+T 436
+J 7/2 1 1/2 0
+J 3/1 - 0/1 2
+J -3/1 1 -1/1 1
+J 1/1 - 0/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 3 0 0 4 1 2
+LIST b:1,d:2 - . b:3 . . .
+T 437
+J 5/2 - 0/1 -
+J 2/1 0 -1/1 -
+J -4/1 0 1/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 2 0 2 0 2 1
+LIST e:1,d:2,a:4,c:5 - a:6 . . . b:7,d:8,e:9
+T 438
+J 1/1 4 -1/2 4
+J 3/2 0 -2/1 0
+J -7/2 0 1/1 -
+J 3/2 0 1/1 2
+J 5/2 1 -1/2 1
+J 7/2 - 0/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 4 0 0 3 2 2
+LIST a:1,d:2,b:4 - . . d:5,d:6 e:7,b:8,b:9 b:10
+T 439
+J 7/2 - 0/1 1
+J -4/1 0 -1/1 0
+J 5/2 1 0/1 0
+J -3/2 - 0/1 2
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 2 1 2 1 1 1
+LIST a:1,e:2,b:3 - . . . . .
+T 440
+J -1/2 - 0/1 2
+J -5/2 - 0/1 0
+J 7/2 1 -1/2 1
+J 1/2 2 -1/2 0
+J 3/1 - 0/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 2 0 0 3 1 0
+LIST b:1,a:2,e:3 - . . e:4 e:5 .
+T 441
+J -1/1 - 0/1 3
+J -3/1 - 0/1 0
+J 2/1 - 0/1 0
+J -5/2 - 0/1 2
+J -3/2 1 1/1 -
+J -1/1 - 0/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 4 1 0 3 0 1
+LIST a:1 . . . . . .
+T 442
+J 1/2 1 1/1 2
+J -7/2 - 0/1 -
+J 1/1 1 1/1 2
+J 5/2 0 2/1 5
+J -2/1 - 0/1 -
+J -1/2 4 -1/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 2 2 1 3 0 1
+LIST e:1,d:2,c:3 - . . a:5,a:6 b:7,a:8 d:9
+T 443
+J -1/1 0 0/1 1
+J -1/2 0 -1/2 -
+J -4/1 0 1/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 4 1 0 2 2 0
+LIST . - . a:1 . d:2,e:3 d:4
+T 444
+J 2/1 - 0/1 0
+J -2/1 0 1/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 4 1 2 3 1 2
+LIST a:1,e:2,c:5 - . . d:6,c:7 . .
+T 445
+J -1/1 3 -2/1 2
+J 7/2 0 -1/1 -
+J -1/2 - 0/1 1
+J 1/2 2 -2/1 2
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 1 0 2 0 1 1
+LIST b:1,a:3 b:4 . . . . .
+T 446
+J -1/2 0 1/2 3
+J -7/2 0 -1/1 0
+J 3/1 - 0/1 0
+J 1/1 1 -1/2 0
+J 3/2 3 0/1 3
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 2 1 0 0 2 1
+LIST e:1,a:2 a:3,e:4 . . . . .
+T 447
+J -5/2 1 2/1 0
+J -5/2 - 0/1 0
+J 2/1 - 0/1 -
+J 3/2 - 0/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 4 1 0 2 2 2
+LIST a:1 - . . . . .
+T 448
+J -4/1 - 0/1 3
+J -1/2 0 2/1 0
+J 7/2 1 0/1 1
+J 7/2 1 1/2 3
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 1 0 2 1 1 1
+LIST b:1,a:2,d:3 - b:4,c:5,d:6 d:7 . d:8,a:9,b:10 .
+T 449
+J 0/1 3 1/2 -
+J 1/2 - 0/1 0
+J 1/2 - 0/1 1
+J -1/2 - 0/1 1
+J 3/1 0 -2/1 -
+J 1/2 - 0/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 1 2 0 2 1 2
+LIST c:1 c:2,e:3,d:4 . . . . .
+T 450
+J 3/1 - 0/1 -
+J -1/2 - 0/1 0
+J 4/1 - 0/1 0
+J -3/1 2 -1/1 0
+J 0/1 - 0/1 -
+J 2/1 4 -2/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 2 1 0 3 0 2
+LIST . - . . d:1,b:2,d:3 . b:4
+T 451
+J -3/1 - 0/1 0
+J 7/2 0 -1/1 0
+J 1/2 1 -1/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 4 2 2 1 2 1
+LIST d:1,c:3,b:4 - d:5 d:6 . . .
+T 452
+J 7/2 - 0/1 1
+J 3/2 0 1/2 0
+J -7/2 - 0/1 0
+J -5/2 1 1/2 -
+J -5/2 0 -1/2 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 3 0 2 1 0 0
+LIST a:1,b:2 - . . c:3,d:4,b:5 . .
+T 453
+J -4/1 4 -1/2 1
+J -5/2 0 2/1 0
+J 2/1 4 -1/1 1
+J -2/1 1 0/1 2
+J 4/1 3 1/2 2
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 0 0 1 2 1 2
+LIST d:1,a:2,b:3 - . . . . a:5,e:6
+T 454
+J -4/1 - 0/1 -
+J -3/2 0 -1/1 0
+J 7/2 0 1/1 1
+J -4/1 1 0/1 -
+J -7/2 3 1/2 3
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 3 2 2 0 2 0
+LIST b:1 - . . . b:2 c:3,b:4
+T 455
+J 5/2 - 0/1 0
+J 5/2 0 -1/2 0
+J 3/2 - 0/1 1
+J 0/1 - 0/1 1
+J 3/1 1 1/2 5
+J -3/2 0 1/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 1 2 2 4 0 2
+LIST b:1 - . . . . .
+T 456
+J 3/2 3 -2/1 3
+J 1/1 - 0/1 -
+J -7/2 - 0/1 0
+J -4/1 0 0/1 -
+J -2/1 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 1 0 2 3 2 0
+LIST c:1,d:2,e:3 - b:4,b:5 . . . .
+T 457
+J 5/2 - 0/1 -
+J 1/1 0 -1/1 0
+J 5/2 0 -1/1 -
+J 3/2 - 0/1 0
+J -1/2 - 0/1 3
+J -7/2 0 2/1 4
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 3 0 1 0 1 1
+LIST . - . c:1 . c:2 .
+T 458
+J 1/2 4 -1/2 -
+J -5/2 0 -1/2 0
+J 4/1 - 0/1 -
+J 1/2 2 -2/1 2
+J -4/1 5 1/1 -
+J -1/1 0 2/1 3
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 4 1 1 0 2 0
+LIST b:1,e:2 b:3 . . . . .
+T 459
+J 2/1 0 -2/1 0
+J 3/2 0 -1/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 4 1 1 0 1 0
+LIST c:1,e:2,d:3 - . . . . .
+T 460
+J 0/1 - 0/1 1
+J -7/2 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 3 1 0 2 0 0
+LIST e:1,d:2,c:3,a:5 - a:6,c:7 . . e:8,e:9 .
+T 461
+J -1/2 - 0/1 3
+J 1/1 0 0/1 -
+J 4/1 - 0/1 0
+J -3/1 1 2/1 0
+J 4/1 1 1/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 3 0 0 2 2 0
+LIST . - . c:1,c:2,c:3 c:4,d:5,d:6 . .
+T 462
+J -4/1 0 -1/1 0
+J 1/2 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 3 2 0 2 1 0
+LIST d:1,e:2,c:3 c:5,a:6 . . . . .
+T 463
+J 4/1 - 0/1 5
+J -3/1 0 0/1 0
+J -1/2 0 -1/1 -
+J -7/2 2 1/1 -
+J 0/1 3 2/1 1
+J -3/2 - 0/1 3
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 1 2 1 1 1 2
+LIST . - . d:1,d:2 . c:3,a:4 .
+T 464
+J -4/1 0 -1/1 3
+J 7/2 0 1/1 3
+J -1/1 0 1/1 1
+J 3/1 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 3 2 1 4 1 0
+LIST a:1,e:2 - e:4 d:5 . . b:6,e:7,a:8
+T 465
+J 1/2 - 0/1 1
+J -1/2 0 -1/2 -
+J -1/2 0 2/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 2 1 0 1 2 2
+LIST . - . . . c:1,d:2,c:3 e:4
+T 466
+J 3/2 1 1/2 4
+J -1/1 - 0/1 0
+J 5/2 - 0/1 1
+J -1/2 0 -2/1 -
+J 3/2 - 0/1 2
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 4 2 1 0 2 0
+LIST . - . . e:1,a:2 e:3 a:4
+T 467
+J 1/2 1 -2/1 -
+J -3/2 1 2/1 0
+J 7/2 0 0/1 2
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 0 0 1 2 2 1
+LIST d:1 - . . c:2,d:3 . .
+T 468
+J -1/2 0 0/1 1
+J 7/2 - 0/1 0
+J -3/2 2 -1/1 -
+J 4/1 3 -1/1 3
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 1 2 1 4 2 1
+LIST c:1,d:2 - . . c:6 a:7,a:8 c:9,b:10,c:11
+T 469
+J 5/2 2 1/1 -
+J -1/2 - 0/1 -
+J 0/1 - 0/1 -
+J -2/1 - 0/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 2 0 0 4 1 2
+LIST d:1,c:3 - . . . d:4 .
+T 470
+J -1/2 1 1/1 -
+J 1/2 0 1/2 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 2 0 1 4 2 2
+LIST b:1,a:2,d:4,e:5 - c:6,a:7,a:8 . d:9,b:10 . b:11
+T 471
+J 1/1 1 1/2 1
+J -1/2 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 1 0 0 2 2 0
+LIST . - e:1 e:2,c:3,e:4 . c:5 c:6,b:7
+T 472
+J 3/1 1 -1/1 -
+J 0/1 0 1/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 0 0 0 0 0 2
+LIST c:1 - a:2,a:3 . . . .
+T 473
+J -2/1 - 0/1 1
+J 5/2 0 2/1 0
+J -3/2 - 0/1 0
+J -2/1 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 4 0 2 0 0 2
+LIST c:1,d:3,b:4 - . e:6,c:7 . . .
+T 474
+J 5/2 - 0/1 0
+J 3/1 0 -1/1 0
+J 5/2 - 0/1 3
+J -1/1 0 1/2 1
+J -7/2 3 -2/1 2
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 3 2 2 1 0 1
+LIST e:1,d:2,a:3,c:4 - . e:6,b:7 . c:8,d:9 a:10
+T 475
+J -4/1 0 1/2 0
+POSITIONS
+BELOW 0
+BELOW -
+ARC 4 2 2 4 1 1
+LIST b:1,e:2,a:3,c:4 - . c:6,a:7 . b:8,e:9,b:10 .
+T 476
+J 1/1 0 -1/2 0
+J -3/1 3 2/1 1
+J 1/1 0 -1/2 1
+J 1/2 - 0/1 -
+J 4/1 - 0/1 -
+J -4/1 - 0/1 5
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 3 2 2 4 0 2
+LIST . - . . . b:1,a:2 .
+T 477
+J -4/1 0 -1/2 -
+POSITIONS
+BELOW 0
+BELOW -
+ARC 0 0 2 0 2 1
+LIST . - . . b:1,e:2 . .
+T 478
+J -1/1 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW -
+ARC 4 1 0 3 0 1
+LIST . - . b:1 . . .
+T 479
+J -4/1 0 1/2 1
+J -2/1 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 1 2 2 0 0 0
+LIST . - a:1,d:2,d:3 . c:4,e:5 . .
+T 480
+J -5/2 - 0/1 1
+J -1/2 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 3 1 0 3 1 0
+LIST d:1,e:2,c:3 - . . d:5,a:6,a:7 . e:8,b:9,b:10
+T 481
+J -4/1 - 0/1 0
+J 1/2 - 0/1 1
+J -4/1 0 1/2 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 1 2 2 3 1 2
+LIST e:1,a:2 - . . e:3,e:4,b:5 . d:6,c:7
+T 482
+J -3/1 0 2/1 -
+J 3/1 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 0 2 2 4 0 2
+LIST . - . . . . .
+T 483
+J 1/2 0 -1/2 1
+J 0/1 - 0/1 -
+J -3/1 3 -2/1 -
+J -1/1 2 -1/2 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 2 2 0 0 1 0
+LIST b:1,a:2 - . a:3 . . .
+T 484
+J 0/1 3 -1/2 2
+J 7/2 - 0/1 1
+J 0/1 - 0/1 1
+J -3/1 2 -1/1 2
+J -5/2 1 -1/2 2
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 0 0 1 0 0 1
+LIST c:1 - b:2 . . . .
+T 485
+J -7/2 3 2/1 2
+J 5/2 - 0/1 4
+J -3/1 0 0/1 3
+J 3/1 0 -2/1 1
+J -1/1 0 -1/2 2
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 0 2 0 4 1 1
+LIST a:1,d:2,c:3,b:4 - a:5,b:6,c:7 . d:8 d:9,b:10 .
+T 486
+J 5/2 - 0/1 0
+POSITIONS
+BELOW 0
+BELOW -
+ARC 0 2 2 2 1 1
+LIST d:1 - . d:2,a:3 c:4 b:5,c:6,e:7 .
+T 487
+J 4/1 - 0/1 0
+J -3/1 0 -1/1 0
+J 3/2 0 1/1 1
+J 2/1 2 0/1 2
+J -3/2 0 -1/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 2 2 1 2 1 1
+LIST b:1,e:2 - . . a:3,b:4 a:5,d:6,b:7 .
+T 488
+J 7/2 2 -2/1 -
+J 3/2 0 1/2 0
+J 2/1 1 2/1 3
+J -3/2 - 0/1 -
+J 5/2 - 0/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 3 0 0 3 0 0
+LIST b:1 - . e:2,d:3 . b:4,d:5 .
+T 489
+J 3/2 0 -2/1 1
+J 3/2 0 0/1 -
+J 1/2 - 0/1 1
+J 0/1 1 -2/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 2 2 2 2 0 0
+LIST c:1 - e:2,a:3 . . d:4 b:5,c:6,c:7
+T 490
+J -1/2 0 1/1 2
+J 1/2 0 1/2 0
+J -3/2 - 0/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 0 2 2 3 1 2
+LIST . - . . . c:1,b:2,a:3 .
+T 491
+J -7/2 - 0/1 -
+POSITIONS
+BELOW 0
+BELOW -
+ARC 2 1 1 3 1 2
+LIST b:1,d:2,e:4 . . . . . .
+T 492
+J 1/1 5 -1/1 1
+J 3/1 0 -1/2 3
+J 1/1 2 0/1 1
+J 1/2 - 0/1 2
+J 1/1 - 0/1 1
+J 7/2 5 -1/1 2
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 3 0 2 1 0 2
+LIST b:1,a:2,e:3 - . . . a:5,e:6 a:7
+T 493
+J -7/2 0 0/1 0
+POSITIONS
+BELOW 0
+BELOW -
+ARC 3 1 1 0 2 1
+LIST b:1,c:2 - . . a:5,b:6 b:7 .
+T 494
+J 1/2 - 0/1 0
+J 0/1 0 1/1 0
+J -3/2 1 -1/1 2
+J 4/1 4 -2/1 -
+J -1/1 - 0/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW -
+ARC 0 0 2 0 1 1
+LIST d:1 a:2,c:3 . . . . .
+T 495
+J 5/2 - 0/1 -
+J -4/1 0 0/1 -
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW -
+ARC 1 2 2 0 0 0
+LIST . - . . . . .
+T 496
+J 4/1 2 -2/1 3
+J -5/2 3 -1/2 0
+J 1/1 - 0/1 1
+J 4/1 - 0/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW -
+ARC 2 0 2 1 2 1
+LIST b:1,d:2,e:3 - d:5,e:6,d:7 . e:8,c:9,a:10 . .
+T 497
+J -5/2 - 0/1 -
+J -4/1 - 0/1 -
+J -1/1 2 2/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 0 0 0 3 1 2
+LIST a:1,b:2,d:3 b:4,e:5,d:6,d:7 . . . . .
+T 498
+J -3/1 - 0/1 -
+J 1/1 0 -2/1 -
+J 3/2 3 1/2 2
+J -3/2 1 -2/1 2
+J 7/2 - 0/1 3
+J 2/1 3 -1/2 4
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW 3
+BELOW 4
+BELOW 5
+BELOW -
+ARC 4 2 2 1 2 2
+LIST c:1 - . . . . b:2
+T 499
+J -2/1 - 0/1 0
+J 2/1 0 1/2 1
+J 2/1 - 0/1 1
+POSITIONS
+BELOW 0
+BELOW 1
+BELOW 2
+BELOW -
+ARC 2 0 1 2 2 0
+LIST a:1,d:2,e:3 - b:5,b:6,c:7 e:8,c:9,d:10 a:11,e:12 . .

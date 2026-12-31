@@ -141,23 +141,24 @@ nonisolated struct WorkLog: Codable, Hashable, Sendable {
         if steps[place].picture == nil { steps[place].picture = picture.name }
     }
 
-    /// The app looked at the model by itself. A look that found nothing and took no time is not worth a line.
+    /// The app looked at the model by itself.
     mutating func checked(since start: Date, _ check: ModelCheck) {
-        let isSound = check.verdict == .sound
-        guard !isSound || Date.now.timeIntervalSince(start) >= 0.5 else { return }
-        // Nothing is wrong with the shape itself.
-        if check.text.isEmpty, !check.open.isEmpty || !check.eased.isEmpty {
-            let words = check.open.isEmpty ? "Went through the checks, and one asks less than before" : "Went through the checks, and not all pass"
-            return steps.append(WorkStep(words: words, start: start, end: .now, reason: stepReason(text: check.problem)))
+        let told = checkTold(
+            verdict: check.verdict, wasQuick: Date.now.timeIntervalSince(start) < 0.5, hasFindings: !check.text.isEmpty, hasOpen: !check.open.isEmpty,
+            hasEased: !check.eased.isEmpty
+        )
+        let words: String
+        switch told {
+        case .nothing: return
+        case .testsOpen: words = "Went through the checks, and not all pass"
+        case .testsEased: words = "Went through the checks, and one asks less than before"
+        case .sound: words = "Checked the model"
+        case .fault: words = "Checked the model and found a fault"
+        case .doubt: words = "Checked the model and had a doubt"
+        case .unchecked: words = "Could not check all of the model"
         }
         // Only what is broken is a fault. The rest is a doubt, or was not looked at.
-        let words = switch check.verdict {
-        case .sound: "Checked the model"
-        case .broken: "Checked the model and found a fault"
-        case .doubtful: "Checked the model and had a doubt"
-        case .unchecked: "Could not check all of the model"
-        }
-        steps.append(WorkStep(words: words, start: start, end: .now, failed: check.verdict == .broken ? true : nil, reason: isSound ? nil : stepReason(text: check.problem)))
+        steps.append(WorkStep(words: words, start: start, end: .now, failed: told == .fault ? true : nil, reason: told == .sound ? nil : stepReason(text: check.problem)))
     }
 
     /// Words that arrive on the second try were not lost.

@@ -1,0 +1,86 @@
+#usda 1.0
+(
+    defaultPrim = "EngineCamera"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# A camera on an aluminium post that is screwed to an engine. studies/ asks how hard the engine shakes it.
+
+def Xform "EngineCamera" (
+    kind = "assembly"
+)
+{
+    def Scope "Looks"
+    {
+        def Material "Aluminium" (
+            prepend references = @./surfaces/materials.usda@</Materials/Aluminium>
+        )
+        {
+        }
+
+        def Material "CastIron" (
+            prepend references = @./surfaces/materials.usda@</Materials/CastIron>
+        )
+        {
+        }
+
+        def Material "ABS" (
+            prepend references = @./surfaces/materials.usda@</Materials/ABS>
+        )
+        {
+        }
+
+        def Material "Steel" (
+            prepend references = @./surfaces/materials.usda@</Materials/Steel>
+        )
+        {
+        }
+    }
+
+    def Xform "Post" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./post.scad@
+    )
+    {
+        rel material:binding = </EngineCamera/Looks/Aluminium>
+    }
+
+    def Xform "Camera" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./camera.scad@
+    )
+    {
+        rel material:binding = </EngineCamera/Looks/ABS>
+        double3 xformOp:translate = (0, 0, 96)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Engine" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./engine.scad@
+    )
+    {
+        rel material:binding = </EngineCamera/Looks/CastIron>
+    }
+
+    def Xform "LeftScrew" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./screw.scad@
+    )
+    {
+        rel material:binding = </EngineCamera/Looks/Steel>
+        double3 xformOp:translate = (-25, 0, 6)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "RightScrew" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./screw.scad@
+    )
+    {
+        rel material:binding = </EngineCamera/Looks/Steel>
+        double3 xformOp:translate = (25, 0, 6)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}

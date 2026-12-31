@@ -14,6 +14,8 @@ A band is written here before the example is built. It may become narrower. It b
 
 Every run without a bending sheet or solid is also held against its energy: what came in is what is held, what was lost and what bent something for good. What nobody can explain may be 1% of the most that went one way, and what lifts everything that moves by 0.01 mm. The worst run of an example is told, and one outside fails it ([D658](decisions/physics-words.md)).
 
+**M1**, **D4** and **T3** are also pulled by a finger, on a drawer, a cloth and the handle of a rope. It pulls with its most, to 1%, and never moves what stands on the ground ([D663](decisions/physics-words.md)).
+
 ## Adding one
 
 A kind of physics has a file in `core/examples/physics/`. An example is a row in its `EXAMPLES` and a function that runs the model and says what it measured. `run.rs` has what such a function needs: the place, speed and lean of a body, the angle of a joint, the force in a tie, and a hand that pulls. Add the file to `EVERY` in `main.rs`, and the example to the table here with its formula or source and its band.

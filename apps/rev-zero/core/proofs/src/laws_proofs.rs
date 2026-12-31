@@ -5,6 +5,7 @@
 use crate::laws::check::{Facts, Why, alike, among, is_known};
 use crate::laws::corner::{Corner, around};
 use crate::laws::curve::{Knot, at, rises};
+use crate::laws::hand::{at_end, is_joined, spread};
 use crate::laws::quantity::Dim;
 use crate::laws::rules::*;
 use crate::laws::same::unmatched;
@@ -305,5 +306,55 @@ fn nothing_needed_is_passed_over() {
     }
     if (0..some).all(|at| (0..few).any(|other| there[other] == needed[at])) {
         assert!(is_within(needed, there));
+    }
+}
+
+/// What is found to stand still is the smallest set that has what stood still before and both or none of each pair:
+/// `Joined` of `Words.lean`, no less and no more.
+#[kani::proof]
+#[kani::unwind(6)]
+fn what_is_joined_stands_still() {
+    const FRAMES: usize = 4;
+    let before: [bool; FRAMES] = kani::any();
+    let joined: [[usize; 2]; 3] = std::array::from_fn(|_| std::array::from_fn(|_| kani::any_where(|frame| *frame < FRAMES)));
+    let mut stands = before;
+    spread(&mut stands, &joined);
+    let holds = |set: &[bool; FRAMES]| (0..FRAMES).all(|frame| !before[frame] || set[frame]) && (0..3).all(|pair| set[joined[pair][0]] == set[joined[pair][1]]);
+    assert!(holds(&stands));
+    let other: [bool; FRAMES] = kani::any();
+    kani::assume(holds(&other));
+    for frame in 0..FRAMES {
+        assert!(!stands[frame] || other[frame]);
+    }
+    kani::cover!(stands[3] && !before[1] && !before[2] && !before[3]);
+}
+
+/// Two frames are joined only where each of the six ways is said, whatever else is.
+#[kani::proof]
+#[kani::unwind(9)]
+fn six_ways_join() {
+    let ways: [u8; 7] = kani::any();
+    let is_said = |way: u8| (0..7).any(|at| ways[at] == way);
+    assert!(is_joined(&ways) == (0..6).all(is_said));
+    kani::cover!(is_joined(&ways));
+}
+
+/// What is at its end or past it is there, what is far from both is not, and what trembles by less than `near` is there once.
+#[kani::proof]
+fn an_end_is_felt_once() {
+    let (value, lo, hi, near): (i64, i64, i64, i64) = kani::any();
+    let was: bool = kani::any();
+    let far = i64::from(i32::MAX);
+    kani::assume([value, lo, hi].into_iter().all(|one| -far <= one && one <= far) && 0 <= near && near <= far);
+    if value <= lo || value >= hi {
+        assert!(at_end(value, [lo, hi], near, was));
+    }
+    if value > lo + 4 * near && value < hi - 4 * near {
+        assert!(!at_end(value, [lo, hi], near, was));
+    }
+    if at_end(value, [lo, hi], near, false) {
+        let next: i64 = kani::any_where(|next| -far <= *next && *next <= far);
+        kani::assume((next - value).abs() <= near);
+        assert!(at_end(next, [lo, hi], near, true));
     }
 }

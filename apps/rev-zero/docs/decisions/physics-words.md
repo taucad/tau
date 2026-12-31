@@ -143,3 +143,12 @@ A muscle was nine numbers of MuJoCo that went past the parts. Now it is what `mu
 ## D662: What a file says and a world does not follow has one type
 
 The reader used to write a sentence wherever it left something out. Now each of them is a `Told`: what it is about, how many more it is true of, and one `Unread`, which says why. All sentences are in `core/src/world/told.rs`, so a new reason has to be named there, and whoever wants to act on one no longer has to read English. The sentences themselves are as they were.
+
+## D663: What a finger can move is read from the model
+
+Whether a finger can move a part used to be worked out beside the parts, from joints and bodies, and with physics on only the force of the pull told an end. Now `core/src/laws/hand.rs` reads both from the parts that MuJoCo is given. A frame stands still when it is joined to one that does in all six ways, by a lock or a motion that is set, and that cannot let go (`joined_is_still`). The other way does not hold: what only several joints together keep from moving is taken for loose, and a finger pulls at it for nothing.
+
+- With physics on, a joint that comes to its end in a hand is felt there, also when the pull is far below its most. A joint that was at its end when it was taken is felt only after it has left it.
+- An end has a width, so that what trembles there is felt once (`an_end_is_felt_once`). What reaches its end and the most of the pull together is felt once as well.
+- What adds up on a soft part while a finger holds it is the place where the finger wants it, not the law of the hold. That is `hold`, for every kind of part.
+- A tendon has no point to hold. A finger sets its pull.

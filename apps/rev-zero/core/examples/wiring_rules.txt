@@ -301,3 +301,43 @@ A pad behind a diode, with nothing to draw it down
     Rev0 cannot say what the chip's pad gets.
   No board moves this.
 
+A sensor whose return is on the rail of a module
+  A board may move this.
+
+The same with an open switch before the module
+  fed: failed
+    Nothing feeds the module's supply.
+    Nothing feeds its regulator's input.
+  survives: not known
+    Rev0 cannot say what the module's rail gets.
+  low-voltage: not known
+    Rev0 cannot say how high its regulator's output can be.
+  No board moves this.
+
+The same with that switch closed
+  survives: not known
+    Rev0 cannot say what the module's rail gets.
+  low-voltage: not known
+    Rev0 cannot say how high its regulator's output can be.
+  No board moves this.
+
+The same with 1,000 ohms before the module
+  survives: not known
+    Rev0 cannot say what the module's rail gets.
+  low-voltage: not known
+    Rev0 cannot say how high its regulator's output can be.
+  No board moves this.
+
+A sensor of 21 mA whose return is on the rail
+  A board may move this.
+
+A sensor of 23 mA whose return is on the rail
+  survives: not known
+    Rev0 cannot say what the module's rail gets.
+  low-voltage: not known
+    Rev0 cannot say how high its regulator's output can be.
+  No board moves this.
+
+A capacitor from the 3.3 V pin to the ground
+  A board may move this.
+

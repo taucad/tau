@@ -13,7 +13,7 @@ use std::process::ExitCode;
 
 use dashu_ratio::RBig;
 use rev_zero_core::electronics::circuit::*;
-use rev_zero_core::electronics::wiring_rules::{Names, RULES, bounds, hangs_on, rule, safety, sentence};
+use rev_zero_core::electronics::wiring_rules::{Names, RULES, bounds, rule, safety, sentence, takes_at_rail};
 
 const KEPT: &str = include_str!("wiring_rules.txt");
 const KEPT_AT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/examples/wiring_rules.txt");
@@ -580,6 +580,18 @@ fn cases() -> Vec<Case> {
     case("X1 with the switch closed", &beside_a_switch(true), &[Survives], &[]);
     case("X3 of the review: a driven pin through a capacitor", &through_a_capacitor(), &[LevelsKnown], &[Survives]);
     case("A pad behind a diode, with nothing to draw it down", &behind_a_diode(), &[Driven], &[Survives]);
+    // B1 of the fourth review: what hangs on the rail does so only while the module is fed.
+    case("A sensor whose return is on the rail of a module", &into_the_rail(None, 0.001), &[], &[]);
+    case("The same with an open switch before the module", &into_the_rail(Some(switch(Kind::Switch, false)), 0.001), &[Fed], &[Survives, LowVoltage]);
+    case("The same with that switch closed", &into_the_rail(Some(switch(Kind::Switch, true)), 0.001), &[], &[Survives, LowVoltage]);
+    case("The same with 1,000 ohms before the module", &into_the_rail(Some(resistor(1000.0)), 0.001), &[], &[Survives, LowVoltage]);
+    // M2: 22 mA hangs on the rail for the 50 that the module takes.
+    case("A sensor of 21 mA whose return is on the rail", &into_the_rail(None, 0.021), &[], &[]);
+    case("A sensor of 23 mA whose return is on the rail", &into_the_rail(None, 0.023), &[], &[Survives, LowVoltage]);
+    let mut one = bench();
+    let three = one.pin(36);
+    one.made.two("a capacitor", Part { kind: Kind::Capacitor, capacitance: Some(number(1e-7)), ..PART }, three, hole('g', 3));
+    case("A capacitor from the 3.3 V pin to the ground", &one.made, &[], &[]);
     // A bound of the worked example and of the servo's own supply is printed for its pins.
     let one = bench();
     for case in &mut all {
@@ -677,6 +689,37 @@ fn through_a_capacitor() -> Made {
     // A pin beside the driven one, whose chip does not say what it reads.
     chip(&mut made, "another chip", Pin { role: Role::Input, ..PIN }, [1, 0, 2], [0.0, 0.01]);
     made.circuit.channels.push(Channel { controller: 2, pin: first + 2, kind: ChannelKind::Level, period: None, unarmed: Unarmed::Low });
+    made.circuit.ground = Some(source + 1);
+    made
+}
+
+/// A module with a rail of its own on 5 V, behind a part or not, and a sensor on the 5 V whose return is on that rail.
+fn into_the_rail(before: Option<Part>, amperes: f64) -> Made {
+    let mut made = Made::new();
+    row(&mut made, 5);
+    let source = made.source("the supply", number(5.0), number(0.0), 1, 0);
+    let at = made.circuit.parts.len() as u32;
+    let pins = [
+        ("supply", Pin { role: Role::PowerIn, survives: [None, Some(5.5)], ..PIN }),
+        ("return", Pin { role: Role::Ground, ..PIN }),
+        ("rail", Pin { role: Role::Power, survives: [None, Some(3.63)], ..PIN }),
+    ];
+    let module = made.add("the module", &pins, |first| Part { kind: Kind::Module, supply: Some(first), back: Some(first + 1), draw: Some([0.05, 0.35]), ..PART });
+    let regulator = regulator(&mut made, "its regulator", Some(at), number(3.3));
+    for place in 0..3 {
+        made.inside(module + place, regulator + [0, 2, 1][place as usize]);
+    }
+    for (place, to) in (module..).zip([if before.is_some() { 2 } else { 1 }, 0, 3]) {
+        made.seat(place, to);
+    }
+    if let Some(part) = before {
+        made.two("a part before it", part, 1, 2);
+    }
+    let pins = [("supply", Pin { role: Role::PowerIn, ..PIN }), ("return", PIN)];
+    let sensor = made.add("the sensor", &pins, |first| Part { kind: Kind::Sensor, supply: Some(first), back: Some(first + 1), draw: Some([0.0, amperes]), ..PART });
+    made.seat(sensor, 1);
+    made.seat(sensor + 1, 4);
+    made.two("a resistor", resistor(100.0), 4, 3);
     made.circuit.ground = Some(source + 1);
     made
 }
@@ -993,7 +1036,15 @@ fn choices(made: &Made, metal: &[u32], law: &Law) -> Vec<(u32, u32, Does)> {
         Form::Switches { .. } => vec![Does::Ohms(0.0), Does::Nothing],
         Form::Passes { volts, .. } => vec![Does::Drops(0.0), Does::Drops(volts.most), Does::Blocks],
         Form::Takes([least, most]) => [0.0, least, most].into_iter().map(Does::Takes).chain((most > 0.0).then_some(Does::Levels(most))).collect(),
-        Form::Converts { .. } => vec![Does::Takes(0.0), Does::Takes(0.125), Does::Takes(2.0), Does::Levels(f64::INFINITY)],
+        // What a regulator takes is what it gives by its way, and it gives no more than it says.
+        Form::Converts { efficiency_least, own, .. } => {
+            let regulator = made.circuit.parts[law.part as usize].regulator;
+            let most = regulator.zip(efficiency_least).map_or(f64::INFINITY, |(one, efficiency)| {
+                one.current_most.map_or(f64::INFINITY, |most| most * one.volts.most / (one.input_least * efficiency)) + own.most
+            });
+            let is_said = most.is_finite();
+            [0.0, 0.125, if is_said { most } else { 2.0 }].into_iter().map(Does::Takes).chain([Does::Levels(most)]).collect()
+        }
         Form::Drives { ohms, low } => {
             let low = metal[low as usize];
             let unarmed = made.circuit.channels.iter().find(|channel| channel.pin == law.a).map(|channel| channel.unarmed);
@@ -1153,6 +1204,7 @@ struct Count {
     with_own: usize,
     own_known: usize,
     states: usize,
+    unfed: usize,
     whole: usize,
     sides: usize,
     unknown: usize,
@@ -1172,12 +1224,18 @@ fn attack(made: &Made, chance: &mut Chance, count: &mut Count) {
         let whole = part.resistance.map_or(0.0, |ohms| ohms.most);
         ways.push([0.0, 0.5, 1.0].iter().map(|turn| vec![(at[0], at[1], Does::Ohms(whole * turn)), (at[1], at[2], Does::Ohms(whole * (1.0 - turn)))]).collect());
     }
-    // The one thing that is taken as given of the world: what always hangs on a regulator's rail inside its module.
-    let hangs: Vec<(u32, u32, Does)> = laws
-        .iter()
-        .filter(|law| matches!(law.form, Form::Holds(_)))
-        .map(|law| (sets.metal[law.a as usize], sets.metal[law.b as usize], Does::Takes(hangs_on(&made.circuit, &sets.metal, law))))
-        .collect();
+    // The one thing that is taken as given of the world: a module takes at least its least from its regulator's rail, as long
+    // as it is fed. Here that is read from the volts of each state, and never from what `is_fed` says of all of them.
+    let mut hangs: Vec<(u32, u32, Does)> = Vec::new();
+    let mut fed_by: Vec<(usize, f64)> = Vec::new();
+    for law in laws.iter().filter(|law| matches!(law.form, Form::Holds(_))) {
+        let Some(regulator) = made.circuit.parts[law.part as usize].regulator else { continue };
+        let least = takes_at_rail(&made.circuit, &sets.metal, law);
+        if least > 0.0 {
+            hangs.push((sets.metal[law.a as usize], sets.metal[law.b as usize], Does::Takes(least)));
+            fed_by.push((sets.metal[regulator.input as usize] as usize, regulator.input_least));
+        }
+    }
     let all = ways.iter().fold(1usize, |all, ways| all.saturating_mul(ways.len()));
     let own: Vec<usize> = made.circuit.parts.iter().filter_map(|part| part.source).map(|source| sets.metal[source.minus as usize] as usize).filter(|metal| *metal != ground).collect();
     count.circuits += 1;
@@ -1187,6 +1245,12 @@ fn attack(made: &Made, chance: &mut Chance, count: &mut Count) {
     for at in 0..all.min(STATES) {
         let mut left = at;
         let mut state = hangs.clone();
+        let is_fed: Vec<bool> = hangs.iter().map(|_| chance.below(2) == 0).collect();
+        for (hang, is_fed) in state.iter_mut().zip(&is_fed) {
+            if !is_fed {
+                hang.2 = Does::Nothing;
+            }
+        }
         for ways in &ways {
             let one = if all <= STATES { left % ways.len() } else { chance.below(ways.len()) };
             left /= ways.len();
@@ -1197,7 +1261,13 @@ fn attack(made: &Made, chance: &mut Chance, count: &mut Count) {
             continue;
         }
         let Some(volts) = solve::<RBig>(metals, ground, &state) else { continue };
+        // A module that is fed has its draw, and one that is not has none.
+        let has_enough = |(input, least): &(usize, f64)| volts[*input].as_ref().is_some_and(|volts| volts.to_f64().value() >= *least);
+        if fed_by.iter().zip(&is_fed).any(|(by, is_fed)| has_enough(by) != *is_fed) {
+            continue;
+        }
         count.states += 1;
+        count.unfed += usize::from(is_fed.contains(&false));
         for (bound, volts) in bounds.iter().zip(&volts) {
             let Some(volts) = volts.as_ref().map(|volts| volts.to_f64().value()) else { continue };
             for (side, is_out) in [(bound.least, bound.least.is_some_and(|least| volts < least - 1e-9)), (bound.most, bound.most.is_some_and(|most| volts > most + 1e-9))] {
@@ -1254,10 +1324,11 @@ fn main() -> ExitCode {
     });
     let sum = |of: fn(&Count) -> usize| counts.iter().map(of).sum::<usize>();
     println!(
-        "{} random circuits, {} of them in every state; {} states solved exactly; {} sides of a bound compared, {} not known, {} outside",
+        "{} random circuits, {} of them in every state; {} states solved exactly, {} of them with a module that is not fed; {} sides of a bound compared, {} not known, {} outside",
         sum(|count| count.circuits),
         sum(|count| count.whole),
         sum(|count| count.states),
+        sum(|count| count.unfed),
         sum(|count| count.sides),
         sum(|count| count.unknown),
         sum(|count| count.outside)

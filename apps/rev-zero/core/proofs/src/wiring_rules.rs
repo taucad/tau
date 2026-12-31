@@ -11,7 +11,7 @@
 use crate::any_below;
 use crate::protocol::circuit::*;
 use crate::protocol::wiring_rules::{
-    Edge, Given, Graph, Held, Lift, Through, Tie, add, bounds_of, by, classes, each_place, each_way, held, holds_limit, is_low, lifted, low_voltage, over, reach, side, unite, ways, wider, worse,
+    Edge, Given, Graph, Held, Lift, Through, Tie, add, always_leads, bounds_of, by, classes, each_place, each_way, hangs_on, held, holds_limit, is_fed, is_low, lifted, low_voltage, over, reach, side, unite, ways, wider, worse,
 };
 
 /// A current that is given is nought or more, and is a number. Ohms are nought or more, or without end where no way of
@@ -740,6 +740,60 @@ fn the_bound_answers_by_islands() {
 #[kani::stub(crate::protocol::wiring_rules::over, any_over)]
 fn the_bound_answers_by_groups() {
     is_answered(true);
+}
+
+/// What `is_fed` said, where only what follows from it is asked.
+static mut IS_FED: bool = false;
+
+fn any_fed(_: &Circuit, _: &[u32], _: &[Law], _: &Regulator) -> bool {
+    unsafe { IS_FED }
+}
+
+/// Nothing hangs on a rail that may not be fed, nor where the supply of the module is not the input of the regulator. What
+/// hangs there is what the module takes at least without the regulator's own, and less through a switching one whose rail is
+/// above its least input.
+#[kani::proof]
+#[kani::unwind(4)]
+#[kani::stub(crate::protocol::wiring_rules::is_fed, any_fed)]
+fn nothing_hangs_on_a_rail_that_may_not_be_fed() {
+    let is_fed = kani::any();
+    unsafe { IS_FED = is_fed };
+    let supply = any_below(PINS) as u32;
+    let way = if kani::any() { Way::Linear } else { Way::Switching };
+    let efficiency_least = if kani::any() { Some(0.5) } else { None };
+    let regulator = Regulator { way, efficiency_least, volts: Number { most: 2.0, ..ONE }, own: Number { most: 0.5, ..ONE }, ..a_regulator(0, 1, 2) };
+    let inner = Part { kind: Kind::Regulator, inside: if kani::any() { Some(1) } else { None }, regulator: Some(regulator), ..PART };
+    let module = Part { kind: Kind::Module, supply: Some(supply), draw: Some([4.5, 5.0]), ..PART };
+    let is_inside = inner.inside.is_some();
+    let circuit = a_circuit(vec![inner, module], Vec::new(), Vec::new(), Vec::new(), None);
+    let hangs = hangs_on(&circuit, &[0, 1, 2], &[], &a_law(Form::Holds(ONE), PINS));
+    assert!((hangs > 0.0) == (is_fed && is_inside && supply == 0 && (way == Way::Linear || efficiency_least.is_some())));
+    assert!(hangs == 0.0 || hangs == if way == Way::Linear { 4.0 } else { 1.0 });
+    kani::cover!(hangs == 4.0);
+    kani::cover!(hangs == 1.0);
+}
+
+/// A supply always comes through a resistor either way, and through a diode in its direction. It is never counted on through a
+/// switch, also one that is closed, nor through a knob, a coil, a transistor, a capacitor or a pin that a program drives.
+#[kani::proof]
+fn no_switch_always_feeds() {
+    let passes = Form::Passes { volts: ONE, amperes: 1.0, softness: 1.0 };
+    let others = [Form::Switches { is_closed: kani::any() }, Form::Drives { ohms: ONE, low: 0 }, Form::Coils(ONE), Form::Follows, Form::Stores(ONE)];
+    let kind = any_kind();
+    assert!(always_leads(&Form::Resists(ONE), kind) == [kind != Kind::Potentiometer; 2]);
+    assert!(always_leads(&passes, kind) == [true, false]);
+    assert!(always_leads(&others[any_below(others.len())], kind) == [false; 2]);
+}
+
+/// A regulator whose return is not on the ground, or a circuit without a ground, is not known to be fed.
+#[kani::proof]
+#[kani::unwind(5)]
+fn nothing_is_fed_without_the_ground() {
+    let metal: [u32; PINS] = [0; PINS].map(|_| any_below(PINS) as u32);
+    let ground = if kani::any() { Some(any_below(PINS) as u32) } else { None };
+    kani::assume(ground.is_none_or(|ground| metal[ground as usize] != metal[2] || metal[ground as usize] == metal[0]));
+    let circuit = a_circuit(Vec::new(), Vec::new(), Vec::new(), Vec::new(), ground);
+    assert!(!is_fed(&circuit, &metal, &[], &a_regulator(0, 1, 2)));
 }
 
 /// What lifts a rail has an answer, never below what the regulator gives by itself. There is one exactly for a rail.

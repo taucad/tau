@@ -13,7 +13,7 @@
 //!
 //! # The bound
 //!
-//! It holds in every declared state at once (every switch either way, every channel unarmed, low or high, every range
+//! It is meant to hold in every declared state at once (every switch either way, every channel unarmed, low or high, every range
 //! anywhere), and it errs only to the careful side: what it cannot say is `None`, and `None` does not arm a board.
 //!
 //! Everything in a circuit but a source and a regulator only takes up power: through a resistor, a diode, a switch, a
@@ -61,10 +61,17 @@
 //! A metal that a regulator holds can be lifted: a regulator gives current and takes none. Its most is the greatest of
 //! its own most and of every other held metal at the rim of an island that it stands at, or that an edge ties to it. That
 //! is right as long as what those islands can put in is less than what hangs on the rail, which the model has only as
-//! the least draw of the module that the regulator is inside; otherwise its most is not known. Its least is its return's.
+//! the least draw of the module that the regulator is inside, brought to the rail ([`takes_at_rail`]). It hangs there only
+//! where the module is fed in every declared state ([`is_fed`]). Otherwise the rail's most is not known. Its least is its
+//! return's.
+//!
+//! **The controller is taken to run and to hold its program.** A channel that is `low` or `high` while unarmed counts as
+//! driven. A board that has just started, that waits for its firmware, or that holds no program drives nothing, and the bound
+//! says nothing of a pin that only its driver holds then. Its pads pull down until they are driven, which the model
+//! does not have yet.
 
 use super::circuit::{
-    Bound, By, Circuit, Finding, Form, Kind, Law, Part, Pin, Pull, Role, Rule, Sets, Sort, Source, Stands, Unarmed, back_of, is_driven, is_reading,
+    Bound, By, Circuit, Finding, Form, Kind, Law, Part, Pin, Pull, Regulator, Role, Rule, Sets, Sort, Source, Stands, Unarmed, Way, back_of, is_driven, is_reading,
 };
 
 /// What a law is to the bound.
@@ -154,15 +161,141 @@ pub(crate) fn wider(old: Option<[f64; 2]>, new: [f64; 2]) -> [f64; 2] {
     }
 }
 
-/// The module's least draw, when the regulator is inside one whose supply is on the regulator's input.
-pub fn hangs_on(circuit: &Circuit, metal: &[u32], law: &Law) -> f64 {
+/// What the module of a regulator takes at least from the regulator's rail while the module is fed, when its supply is on the
+/// regulator's input: the module's least draw without the regulator's own, brought to the rail by the regulator's way. A
+/// switching one gives its rail no less than the power of its least input, by its least efficiency.
+pub fn takes_at_rail(circuit: &Circuit, metal: &[u32], law: &Law) -> f64 {
     let part = &circuit.parts[law.part as usize];
     let (Some(outer), Some(regulator)) = (part.inside, part.regulator) else { return 0.0 };
     let outer = &circuit.parts[outer as usize];
-    match (outer.supply, outer.draw) {
-        (Some(supply), Some(draw)) if metal[supply as usize] == metal[regulator.input as usize] => draw[0].max(0.0),
-        _ => 0.0,
+    let (Some(supply), Some(draw)) = (outer.supply, outer.draw) else { return 0.0 };
+    if metal[supply as usize] != metal[regulator.input as usize] {
+        return 0.0;
     }
+    let through = (draw[0] - regulator.own.most).max(0.0);
+    match (regulator.way, regulator.efficiency_least) {
+        (Way::Linear, _) => through,
+        (Way::Switching, Some(efficiency)) => through * regulator.input_least * efficiency / regulator.volts.most,
+        (Way::Switching, None) => 0.0,
+    }
+}
+
+/// Marks every metal that one of these ties leads to from a marked one, either way. None goes on from a metal of `ends`.
+fn spread(ties: &[(usize, usize, bool)], is_in: &mut [bool], ends: &[bool]) {
+    for _ in 0..is_in.len() {
+        let mut is_more = false;
+        for (a, b, is_tie) in ties {
+            if *is_tie && is_in[*a] != is_in[*b] && !(ends[*a] && is_in[*a]) && !(ends[*b] && is_in[*b]) {
+                (is_in[*a], is_in[*b], is_more) = (true, true, true);
+            }
+        }
+        if !is_more {
+            break;
+        }
+    }
+}
+
+/// Whether a supply always comes through a law from its first end to its second, and from its second to its first. Never
+/// through what may be open or what a program drives, and not through a knob, which a hand turns.
+pub(crate) fn always_leads(form: &Form, kind: Kind) -> [bool; 2] {
+    match form {
+        Form::Resists(_) => [kind != Kind::Potentiometer; 2],
+        Form::Passes { .. } => [true, false],
+        _ => [false; 2],
+    }
+}
+
+/// Whether a regulator's input has at least what the regulator needs in every declared state.
+///
+/// Resistors, and diodes in their forward direction, lead to it from the one source on the ground that it can get anything
+/// from, with no switch and no driven pin between. And enough is left there when all that anything takes comes through
+/// each resistance of that way: every part at its most, and every resistor to the ground at the source's most volts, as if
+/// each diode, switch and knob between it and either were a join.
+pub(crate) fn is_fed(circuit: &Circuit, metal: &[u32], laws: &[Law], regulator: &Regulator) -> bool {
+    let of = |pin: u32| metal[pin as usize] as usize;
+    let Some(ground) = circuit.ground.map(of) else { return false };
+    let input = of(regulator.input);
+    if of(regulator.back) != ground || input == ground {
+        return false;
+    }
+    let is_knob = |law: &Law| circuit.parts[law.part as usize].kind == Kind::Potentiometer;
+    let joins = |law: &Law| matches!(law.form, Form::Passes { .. } | Form::Switches { .. } | Form::Coils(_) | Form::Follows) || is_knob(law);
+    let none = vec![false; metal.len()];
+    let (mut is_low, mut is_near) = (none.clone(), none.clone());
+    (is_low[ground], is_near[input]) = (true, true);
+    let ties: Vec<_> = laws.iter().map(|law| (of(law.a), of(law.b), joins(law))).collect();
+    spread(&ties, &mut is_low, &none);
+    if is_low[input] {
+        return false;
+    }
+    let ties: Vec<_> = laws.iter().map(|law| (of(law.a), of(law.b), joins(law) || matches!(law.form, Form::Resists(_) | Form::Drives { .. }))).collect();
+    spread(&ties, &mut is_near, &is_low);
+    // The one source.
+    let (mut sources, mut most) = (0, 0.0);
+    for law in laws {
+        if let Form::Feeds { volts, .. } = law.form {
+            if is_near[of(law.a)] || (is_near[of(law.b)] && !is_low[of(law.b)]) {
+                (sources, most) = (sources + 1, volts.most);
+            }
+        }
+    }
+    if sources != 1 {
+        return false;
+    }
+    let mut amperes = 0.0;
+    for law in laws {
+        let does_end = |other: u32| (is_near[of(law.a)] && !is_low[of(law.a)] && is_low[of(other)]) || (is_low[of(law.a)] && is_near[of(other)] && !is_low[of(other)]);
+        amperes += match law.form {
+            Form::Takes([_, most]) => most.max(0.0),
+            Form::Converts { way, efficiency_least, own } => {
+                let most = circuit.parts[law.part as usize].regulator.and_then(|one| Some((one, one.current_most?)));
+                match (way, most, efficiency_least) {
+                    (Way::Linear, Some((_, most)), _) => most + own.most,
+                    (Way::Switching, Some((one, most)), Some(efficiency)) => most * one.volts.most / (one.input_least * efficiency) + own.most,
+                    _ => f64::INFINITY,
+                }
+            }
+            Form::Resists(ohms) if does_end(law.b) => most / ohms.least,
+            Form::Drives { ohms, low } if does_end(low) => most / ohms.least,
+            _ => 0.0,
+        };
+    }
+    // For each metal the least that it has, where that is known. Each round takes the way one metal further.
+    let mut has: Vec<Option<f64>> = vec![None; metal.len()];
+    for _ in 0..=metal.len() {
+        let mut is_more = false;
+        for law in laws {
+            let (a, b) = (of(law.a), of(law.b));
+            let drop = match law.form {
+                Form::Resists(ohms) => ohms.most * amperes,
+                Form::Passes { volts, .. } => volts.most,
+                _ => 0.0,
+            };
+            let [on, back] = always_leads(&law.form, circuit.parts[law.part as usize].kind);
+            let from_source = match law.form {
+                Form::Feeds { volts, ohms } if b == ground => Some((a, volts.least - ohms.most * amperes)),
+                _ => None,
+            };
+            let steps = [from_source, has[a].filter(|_| on).map(|volts| (b, volts - drop)), has[b].filter(|_| back).map(|volts| (a, volts - drop))];
+            for (to, volts) in steps.into_iter().flatten() {
+                // A number that is none is not enough.
+                if !is_low[to] && volts >= regulator.input_least && has[to].is_none_or(|known| volts > known) {
+                    (has[to], is_more) = (Some(volts), true);
+                }
+            }
+        }
+        if !is_more {
+            break;
+        }
+    }
+    has[input].is_some()
+}
+
+/// What always hangs on the rail of a regulator: nought unless it is fed in every declared state.
+pub fn hangs_on(circuit: &Circuit, metal: &[u32], laws: &[Law], law: &Law) -> f64 {
+    let least = takes_at_rail(circuit, metal, law);
+    let is_fed = least > 0.0 && circuit.parts[law.part as usize].regulator.is_some_and(|regulator| is_fed(circuit, metal, laws, &regulator));
+    if is_fed { least } else { 0.0 }
 }
 
 /// What the laws hold.
@@ -240,6 +373,9 @@ pub(crate) fn add(graph: &mut Graph, circuit: &Circuit, metal: &[u32], laws: &[L
                 (true, true) => {}
                 (true, false) if graph.held[b].is_none() => graph.starts.push((b, a)),
                 (false, true) if graph.held[a].is_none() => graph.starts.push((a, b)),
+                // From a rail to what is held: it starts there, and carries nothing once it has settled.
+                (true, false) if graph.lifted[b].is_some() => graph.edges.push(edge(a, b, Tie::Loose)),
+                (false, true) if graph.lifted[a].is_some() => graph.edges.push(edge(a, b, Tie::Loose)),
                 // Right across a source of its own: the source counts from nought up, below.
                 _ if laws.iter().any(|one| matches!(one.form, Form::Feeds { .. }) && is_beside(one)) => {}
                 _ => graph.edges.push(edge(a, b, Tie::Beyond)),
@@ -540,7 +676,7 @@ pub(crate) fn lifted(circuit: &Circuit, metal: &[u32], laws: &[Law], graph: &Gra
             }
         }
     }
-    is_known &= put_in == 0.0 || put_in < hangs_on(circuit, metal, &laws[law]);
+    is_known &= put_in == 0.0 || put_in < hangs_on(circuit, metal, laws, &laws[law]);
     Some(if is_known { most } else { f64::INFINITY })
 }
 

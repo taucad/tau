@@ -377,18 +377,3 @@ extension Denial {
         }
     }
 }
-
-extension Outcome {
-    /// How an agent's work ended, for the one that started it.
-    var words: String {
-        switch self {
-        case .done: "finished"
-        case .flawed: "finished, but the app still finds a fault in the model"
-        case .gaveUp: "gave up"
-        case .failed: "failed, because its model did not answer"
-        case .declined: "declined the task"
-        case .stopped: "was stopped before it finished"
-        case .asked: "asked a question and waits for the answer"
-        }
-    }
-}

@@ -232,6 +232,26 @@ The plan was a second, smaller set for the mouse. The owner then found the Mac's
 
 A window grows when more is opened beside the model than it has room for, and cannot be made narrower than what is open needs. That is proved, and the smallest window is photographed. Before, the app closed by itself when a window with both columns was made narrow: AppKit counts the width of the list twice, and a model narrower than the list was a layout without an end.
 
+## D449: How work ends is the core's to say
+
+`protocol/finishing.rs` says what an agent's report adds for the one that started it, what the person reads under work that ended, when the app speaks for a model that said nothing, what follows when no agent moves any more, and what a model may name a project. `ending.rs` has the words of the report. Proved: every fault that is left and every question is reported, an answered request never ends in silence, and nobody waits for agents that stand still.
+
+These rules were still in Swift after the assistant's others had moved.
+
+## D450: Whose choice of a model holds is the core's to say
+
+`protocol/choice.rs` says whether the project's choice of a model, the one in the settings or Auto holds, whether an agent may have the model that another one named for it, and how hard a model is asked to think. Proved: a chosen model on the device gives way only to the project's own choice, no agent takes work off the device or to a company that was not allowed, what the person said for a project comes first, and a model is asked only for what it takes.
+
+## D451: When another version's files may be written is the core's to say
+
+`protocol/bringing.rs` says when what another device or a repository has may be written into an open project, and whose name a version has. Proved: nothing is written under somebody's hand, beside a save or into a project that was closed, and no address is ever the name on a version.
+
+Before, a finger that landed while the two models were compared was not looked at again, so the files could change under it.
+
+## D452: What reaches whom is the core's to say
+
+`protocol/reaching.rs` says whether words that the person wrote meanwhile go to the model at work, when an agent whose model failed gets another one, whose session an agent may read, and who may be given a question. Proved: words never go to a model that the person has turned away from, their own choice is never changed for them, and nobody is given their own question.
+
 ## D590: The core sets formulas
 
 The owner sent a picture of an answer with `\times` and `\text{N}` in it and asked for formulas to be shown properly wherever they can occur.

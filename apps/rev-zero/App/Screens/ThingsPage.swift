@@ -41,7 +41,12 @@ struct ThingsPage: View {
                     .multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
                     ZStack {
-                        if coming == thing.id { ProgressView() } else { Image(systemName: "plus.circle.fill").mark(beside: .heading) }
+                        if coming == thing.id {
+                            ProgressView().controlSize(ThisDevice.isMac ? .small : .regular)
+                        } else {
+                            // A button on a Mac draws its symbols a step smaller.
+                            Image(systemName: "plus.circle.fill").mark(beside: .heading).imageScale(ThisDevice.isMac ? .large : .medium)
+                        }
                     }
                     .frame(width: 28)
                 }
@@ -56,6 +61,7 @@ struct ThingsPage: View {
                 }
             }
             .labelStyle(.iconOnly)
+            .menuIndicator(.hidden)
             .frame(minWidth: Theme.target, minHeight: Theme.target)
         }
         // Each of the two answers to its own tap, where a list would give the row's to both.

@@ -1,0 +1,536 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "Harwin, metric hexagonal spacers with a stud",
+      "kind": "maker's table",
+      "address": "https://www.farnell.com/datasheets/1696434.pdf",
+      "read": "2026-12-31",
+      "note": "M3: stud 6, lengths from 4 to 40; M4: 7 across flats, stud 8, lengths from 6 to 35; how deep the hole is in a short body"
+    },
+    {
+      "name": "Harwin, metric hexagonal spacers",
+      "kind": "maker's table",
+      "address": "https://www.farnell.com/datasheets/1693803.pdf",
+      "read": "2026-12-31",
+      "note": "Across flats: 5 for M2.5, 5.5 for M3, 7 for M4"
+    },
+    {
+      "name": "Harwin R25-3000402",
+      "kind": "maker's page",
+      "address": "https://www.harwin.com/products/R25-3000402",
+      "read": "2026-12-31",
+      "note": "M2.5: 5 across flats, stud 5, and a body of 4 with a hole 2.5 deep"
+    },
+    {
+      "name": "Ettinger, spacers",
+      "kind": "maker's table",
+      "address": "https://www.farnell.com/datasheets/3795027.pdf",
+      "read": "2026-12-31",
+      "note": "M3: 5.5 across flats, stud 6: equal"
+    },
+    {
+      "name": "Wuerth WA-SMSI and WA-SPAII, as distributors list them",
+      "kind": "note",
+      "note": "Read in search results alone, for the pages could not be opened: M2 with 4 across flats and a stud of 5, M2.5 in polyamide with 5 across flats"
+    },
+    {
+      "name": "What is not agreed, or has one source",
+      "kind": "note",
+      "note": "M2 has one source for both its sizes, and Harwin has a M2 pillar of 5 across flats. Harwin also sells M3 pillars of 5 across flats. No source was read for aluminium alone, which is drawn with the sizes of brass. The range up to 40 is Harwin's for M3, and is taken for the others. Depth of the holes of a long body: ours"
+    }
+  ],
+  "limits": {
+    "class": "plain",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 100,
+    "triangles": 4000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "thread": "M2",
+        "ends": "female-female",
+        "material": "brass",
+        "length": 4
+      },
+      "designation": "M2x4 female-female brass",
+      "size": [
+        4,
+        4.619,
+        4
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 46.2626,
+        "to": 47.6788,
+        "why": "Hexagon 0.866 x 4^2 x 4 = 55.43; less its corners at both ends = 0.36; less the hole of 1.567, 4 deep in all, with two mouths = 7.86; together 47.21 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "M2: 4 across flats, 4.619 across corners, with two flats facing X"
+    },
+    {
+      "set": {
+        "thread": "M2",
+        "ends": "female-female",
+        "material": "aluminium",
+        "length": 40
+      },
+      "designation": "M2x40 female-female aluminium",
+      "size": [
+        4,
+        4.619,
+        40
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 523.7768,
+        "to": 539.8108,
+        "why": "Hexagon 0.866 x 4^2 x 40 = 554.26; less its corners at both ends = 0.36; less the holes of 1.567, 10 deep in all, with two mouths = 19.43; together 534.47 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "M2: 4 across flats, 4.619 across corners, with two flats facing X"
+    },
+    {
+      "set": {
+        "thread": "M2",
+        "ends": "male-female",
+        "material": "steel",
+        "length": 4
+      },
+      "designation": "M2x4 male-female steel",
+      "size": [
+        4,
+        4.619,
+        9
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 65.3737,
+        "to": 67.375,
+        "why": "Hexagon 0.866 x 4^2 x 4 = 55.43; less its corners at both ends = 0.36; plus the stud pi x 1^2 x 5, less its chamfer = 15.57; less the hole of 1.567, 2 deep, with its mouth = 3.93; together 66.71 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "M2: 4 across flats, 4.619 across corners, with two flats facing X, stud 5"
+    },
+    {
+      "set": {
+        "thread": "M2",
+        "ends": "male-female",
+        "material": "nylon",
+        "length": 40
+      },
+      "designation": "M2x40 male-female nylon",
+      "size": [
+        4,
+        4.619,
+        45
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 548.5579,
+        "to": 565.3504,
+        "why": "Hexagon 0.866 x 4^2 x 40 = 554.26; less its corners at both ends = 0.36; plus the stud pi x 1^2 x 5, less its chamfer = 15.57; less the hole of 1.567, 5 deep, with its mouth = 9.72; together 559.75 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "M2: 4 across flats, 4.619 across corners, with two flats facing X, stud 5"
+    },
+    {
+      "set": {
+        "thread": "M2.5",
+        "ends": "female-female",
+        "material": "brass",
+        "length": 4
+      },
+      "designation": "M2.5x4 female-female brass",
+      "size": [
+        5,
+        5.774,
+        4
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 71.4794,
+        "to": 73.6675,
+        "why": "Hexagon 0.866 x 5^2 x 4 = 86.60; less its corners at both ends = 0.70; less the hole of 2.013, 4 deep in all, with two mouths = 12.96; together 72.94 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "M2.5: 5 across flats, 5.774 across corners, with two flats facing X"
+    },
+    {
+      "set": {
+        "thread": "M2.5",
+        "ends": "female-female",
+        "material": "aluminium",
+        "length": 40
+      },
+      "designation": "M2.5x40 female-female aluminium",
+      "size": [
+        5,
+        5.774,
+        40
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 816.6026,
+        "to": 841.6007,
+        "why": "Hexagon 0.866 x 5^2 x 40 = 866.03; less its corners at both ends = 0.70; less the holes of 2.013, 10 deep in all, with two mouths = 32.06; together 833.27 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "M2.5: 5 across flats, 5.774 across corners, with two flats facing X"
+    },
+    {
+      "set": {
+        "thread": "M2.5",
+        "ends": "male-female",
+        "material": "steel",
+        "length": 4
+      },
+      "designation": "M2.5x4 male-female steel",
+      "size": [
+        5,
+        5.774,
+        9
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 101.6705,
+        "to": 104.7828,
+        "why": "Hexagon 0.866 x 5^2 x 4 = 86.60; less its corners at both ends = 0.70; plus the stud pi x 1.25^2 x 5, less its chamfer = 24.33; less the hole of 2.013, 2 deep, with its mouth = 6.48; together 103.75 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "M2.5: 5 across flats, 5.774 across corners, with two flats facing X, stud 5"
+    },
+    {
+      "set": {
+        "thread": "M2.5",
+        "ends": "male-female",
+        "material": "nylon",
+        "length": 40
+      },
+      "designation": "M2.5x40 male-female nylon",
+      "size": [
+        5,
+        5.774,
+        45
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 856.1493,
+        "to": 882.3579,
+        "why": "Hexagon 0.866 x 5^2 x 40 = 866.03; less its corners at both ends = 0.70; plus the stud pi x 1.25^2 x 5, less its chamfer = 24.33; less the hole of 2.013, 5 deep, with its mouth = 16.03; together 873.62 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "M2.5: 5 across flats, 5.774 across corners, with two flats facing X, stud 5"
+    },
+    {
+      "set": {
+        "thread": "M3",
+        "ends": "female-female",
+        "material": "brass",
+        "length": 4
+      },
+      "designation": "M3x4 female-female brass",
+      "size": [
+        5.5,
+        6.351,
+        4
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 82.822,
+        "to": 85.3574,
+        "why": "Hexagon 0.866 x 5.5^2 x 4 = 104.79; less its corners at both ends = 0.93; less the hole of 2.459, 4 deep in all, with two mouths = 19.34; together 84.51 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "M3: 5.5 across flats, 6.351 across corners, with two flats facing X"
+    },
+    {
+      "set": {
+        "thread": "M3",
+        "ends": "female-female",
+        "material": "aluminium",
+        "length": 40
+      },
+      "designation": "M3x40 female-female aluminium",
+      "size": [
+        5.5,
+        6.351,
+        40
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 969.8366,
+        "to": 999.5255,
+        "why": "Hexagon 0.866 x 5.5^2 x 40 = 1047.89; less its corners at both ends = 0.93; less the holes of 2.459, 12 deep in all, with two mouths = 57.33; together 989.63 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "M3: 5.5 across flats, 6.351 across corners, with two flats facing X"
+    },
+    {
+      "set": {
+        "thread": "M3",
+        "ends": "male-female",
+        "material": "steel",
+        "length": 4
+      },
+      "designation": "M3x4 male-female steel",
+      "size": [
+        5.5,
+        6.351,
+        10
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 133.5454,
+        "to": 137.6335,
+        "why": "Hexagon 0.866 x 5.5^2 x 4 = 104.79; less its corners at both ends = 0.93; plus the stud pi x 1.5^2 x 6, less its chamfer = 42.09; less the hole of 2.459, 2 deep, with its mouth = 9.67; together 136.27 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "M3: 5.5 across flats, 6.351 across corners, with two flats facing X, stud 6"
+    },
+    {
+      "set": {
+        "thread": "M3",
+        "ends": "male-female",
+        "material": "nylon",
+        "length": 40
+      },
+      "designation": "M3x40 male-female nylon",
+      "size": [
+        5.5,
+        6.351,
+        46
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 1039.1725,
+        "to": 1070.9839,
+        "why": "Hexagon 0.866 x 5.5^2 x 40 = 1047.89; less its corners at both ends = 0.93; plus the stud pi x 1.5^2 x 6, less its chamfer = 42.09; less the hole of 2.459, 6 deep, with its mouth = 28.66; together 1060.38 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "M3: 5.5 across flats, 6.351 across corners, with two flats facing X, stud 6"
+    },
+    {
+      "set": {
+        "thread": "M4",
+        "ends": "female-female",
+        "material": "brass",
+        "length": 6
+      },
+      "designation": "M4x6 female-female brass",
+      "size": [
+        7,
+        8.083,
+        6
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 198.1939,
+        "to": 204.2611,
+        "why": "Hexagon 0.866 x 7^2 x 6 = 254.61; less its corners at both ends = 1.93; less the hole of 3.242, 6 deep in all, with two mouths = 50.45; together 202.24 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "M4: 7 across flats, 8.083 across corners, with two flats facing X"
+    },
+    {
+      "set": {
+        "thread": "M4",
+        "ends": "female-female",
+        "material": "aluminium",
+        "length": 40
+      },
+      "designation": "M4x40 female-female aluminium",
+      "size": [
+        7,
+        8.083,
+        40
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 1531.225,
+        "to": 1578.0992,
+        "why": "Hexagon 0.866 x 7^2 x 40 = 1697.41; less its corners at both ends = 1.93; less the holes of 3.242, 16 deep in all, with two mouths = 133.01; together 1562.47 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "M4: 7 across flats, 8.083 across corners, with two flats facing X"
+    },
+    {
+      "set": {
+        "thread": "M4",
+        "ends": "male-female",
+        "material": "steel",
+        "length": 6
+      },
+      "designation": "M4x6 male-female steel",
+      "size": [
+        7,
+        8.083,
+        14
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 320.6054,
+        "to": 330.4199,
+        "why": "Hexagon 0.866 x 7^2 x 6 = 254.61; less its corners at both ends = 1.93; plus the stud pi x 2^2 x 8, less its chamfer = 99.69; less the hole of 3.242, 3 deep, with its mouth = 25.22; together 327.15 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "M4: 7 across flats, 8.083 across corners, with two flats facing X, stud 8"
+    },
+    {
+      "set": {
+        "thread": "M4",
+        "ends": "male-female",
+        "material": "nylon",
+        "length": 40
+      },
+      "designation": "M4x40 male-female nylon",
+      "size": [
+        7,
+        8.083,
+        48
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 1694.0921,
+        "to": 1745.9521,
+        "why": "Hexagon 0.866 x 7^2 x 40 = 1697.41; less its corners at both ends = 1.93; plus the stud pi x 2^2 x 8, less its chamfer = 99.69; less the hole of 3.242, 8 deep, with its mouth = 66.50; together 1728.67 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "M4: 7 across flats, 8.083 across corners, with two flats facing X, stud 8"
+    },
+    {
+      "set": {
+        "thread": "M3",
+        "ends": "female-female",
+        "material": "brass",
+        "length": 12
+      },
+      "designation": "M3x12 female-female brass",
+      "size": [
+        5.5,
+        6.351,
+        12
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 250.9836,
+        "to": 258.6667,
+        "why": "Hexagon 0.866 x 5.5^2 x 12 = 314.37; less its corners at both ends = 0.93; less the hole of 2.459, 12 deep in all, with two mouths = 57.33; together 256.11 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "M3: 5.5 across flats, 6.351 across corners, with two flats facing X"
+    },
+    {
+      "set": {
+        "thread": "M3",
+        "ends": "female-female",
+        "material": "nylon",
+        "length": 12.5
+      },
+      "designation": "M3x12.5 female-female nylon",
+      "size": [
+        5.5,
+        6.351,
+        12.5
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 263.8202,
+        "to": 271.8964,
+        "why": "Hexagon 0.866 x 5.5^2 x 12.5 = 327.47; less its corners at both ends = 0.93; less the holes of 2.459, 12 deep in all, with two mouths = 57.33; together 269.20 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "M3: 5.5 across flats, 6.351 across corners, with two flats facing X"
+    },
+    {
+      "set": {
+        "thread": "M5"
+      },
+      "refused": [
+        "notAmong thread"
+      ],
+      "from": "The datasheet has M2, M2.5, M3 and M4"
+    },
+    {
+      "set": {
+        "thread": "M4",
+        "length": 5
+      },
+      "refused": [
+        "below length"
+      ],
+      "from": "The datasheet: with M4 the body is at least 6 long"
+    },
+    {
+      "set": {
+        "thread": "M3",
+        "length": 45
+      },
+      "refused": [
+        "above length"
+      ],
+      "from": "The datasheet: a body is at most 40 long"
+    },
+    {
+      "set": {
+        "thread": "M3",
+        "s": 5
+      },
+      "refused": [
+        "notFree s"
+      ],
+      "from": "The datasheet: the width across flats is fixed by the thread"
+    },
+    {
+      "set": {
+        "thread": "M3",
+        "ends": "male-male"
+      },
+      "refused": [
+        "notAmong ends"
+      ],
+      "from": "The datasheet has a hole or a stud below, and always a hole on top"
+    }
+  ]
+}

@@ -1,0 +1,337 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["PhysicsMassAPI"]
+    variants = {
+        string size = "AA"
+    }
+    prepend variantSets = "size"
+)
+{
+    custom string tau:part:name = "Cylindrical cell"
+    custom string tau:part:summary = "Round battery cell. It stands on its minus end at Z = 0, with the plus end up."
+    custom token tau:part:category = "power/cells"
+    custom string[] tau:part:words = ["battery", "AA battery", "AAA battery", "18650", "21700", "14500", "lithium-ion cell", "mignon", "micro"]
+    custom string[] tau:part:standard = ["IEC 60086-2"]
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["the wrapper's print", "vents"]
+    custom string[] tau:part:dimensions = ["IEC 60086-2: AAA (LR03), AA (LR6), C (LR14) and D (LR20) at their largest", "18650 and 21700 with a flat top: Samsung INR18650-35E and INR21700-50E at their largest", "14500 with a flat top: Panasonic UR14500AC", "With a button top: protected cells, XTAR 14500, Fenix ARB-L18-3500 and ARB-L21-5000", "Lithium-ion cells: the poles are generic, and protected cells differ by a millimetre or two between makers", "The weights are the makers'"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+
+    custom string tau:part:params:size (
+        doc = "Size of the cell"
+    )
+    custom bool tau:part:params:button (
+        doc = "With a raised plus pole. AAA, AA, C and D always have it"
+    )
+    custom double tau:part:params:diameter (
+        doc = "Diameter"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:length (
+        doc = "Length over the pole"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:pole (
+        doc = "Diameter of the plus pole"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:proud (
+        doc = "How far the plus pole stands out"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:base (
+        doc = "Diameter of the minus plate"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+
+    variantSet "size" = {
+        "AAA" (
+            variants = {
+                string button = "true"
+            }
+            prepend variantSets = "button"
+        ) {
+            custom string tau:part:params:size = "AAA"
+            custom double tau:part:params:base = 4.3
+            variantSet "button" = {
+                "true" {
+                    custom bool tau:part:params:button = true
+                    custom double tau:part:params:diameter = 10.5
+                    custom double tau:part:params:length = 44.5
+                    custom double tau:part:params:pole = 3.8
+                    custom double tau:part:params:proud = 0.8
+                    custom string tau:part:designation = "Cell AAA"
+                    float physics:mass = 0.011
+
+                    def Xform "Plus"
+                    {
+                        custom token tau:mate:kind = "face"
+                        custom string tau:mate:size = "{pole}"
+                        double3 xformOp:translate = (0, 0, 44.5)
+                        uniform token[] xformOpOrder = ["xformOp:translate"]
+                    }
+                }
+            }
+        }
+        "AA" (
+            variants = {
+                string button = "true"
+            }
+            prepend variantSets = "button"
+        ) {
+            custom string tau:part:params:size = "AA"
+            custom double tau:part:params:base = 7
+            variantSet "button" = {
+                "true" {
+                    custom bool tau:part:params:button = true
+                    custom double tau:part:params:diameter = 14.5
+                    custom double tau:part:params:length = 50.5
+                    custom double tau:part:params:pole = 5.5
+                    custom double tau:part:params:proud = 1
+                    custom string tau:part:designation = "Cell AA"
+                    float physics:mass = 0.023
+
+                    def Xform "Plus"
+                    {
+                        custom token tau:mate:kind = "face"
+                        custom string tau:mate:size = "{pole}"
+                        double3 xformOp:translate = (0, 0, 50.5)
+                        uniform token[] xformOpOrder = ["xformOp:translate"]
+                    }
+                }
+            }
+        }
+        "C" (
+            variants = {
+                string button = "true"
+            }
+            prepend variantSets = "button"
+        ) {
+            custom string tau:part:params:size = "C"
+            custom double tau:part:params:base = 13
+            variantSet "button" = {
+                "true" {
+                    custom bool tau:part:params:button = true
+                    custom double tau:part:params:diameter = 26.2
+                    custom double tau:part:params:length = 50
+                    custom double tau:part:params:pole = 7.5
+                    custom double tau:part:params:proud = 1.5
+                    custom string tau:part:designation = "Cell C"
+                    float physics:mass = 0.066
+
+                    def Xform "Plus"
+                    {
+                        custom token tau:mate:kind = "face"
+                        custom string tau:mate:size = "{pole}"
+                        double3 xformOp:translate = (0, 0, 50)
+                        uniform token[] xformOpOrder = ["xformOp:translate"]
+                    }
+                }
+            }
+        }
+        "D" (
+            variants = {
+                string button = "true"
+            }
+            prepend variantSets = "button"
+        ) {
+            custom string tau:part:params:size = "D"
+            custom double tau:part:params:base = 18
+            variantSet "button" = {
+                "true" {
+                    custom bool tau:part:params:button = true
+                    custom double tau:part:params:diameter = 34.2
+                    custom double tau:part:params:length = 61.5
+                    custom double tau:part:params:pole = 9.5
+                    custom double tau:part:params:proud = 1.5
+                    custom string tau:part:designation = "Cell D"
+                    float physics:mass = 0.139
+
+                    def Xform "Plus"
+                    {
+                        custom token tau:mate:kind = "face"
+                        custom string tau:mate:size = "{pole}"
+                        double3 xformOp:translate = (0, 0, 61.5)
+                        uniform token[] xformOpOrder = ["xformOp:translate"]
+                    }
+                }
+            }
+        }
+        "14500" (
+            variants = {
+                string button = "false"
+            }
+            prepend variantSets = "button"
+        ) {
+            custom string tau:part:params:size = "14500"
+            custom double tau:part:params:base = 11
+            variantSet "button" = {
+                "false" {
+                    custom bool tau:part:params:button = false
+                    custom double tau:part:params:diameter = 14.3
+                    custom double tau:part:params:length = 49.5
+                    custom double tau:part:params:pole = 6
+                    custom double tau:part:params:proud = 0
+                    custom string tau:part:designation = "Cell 14500, flat top"
+                    float physics:mass = 0.0196
+
+                    def Xform "Plus"
+                    {
+                        custom token tau:mate:kind = "face"
+                        custom string tau:mate:size = "{pole}"
+                        double3 xformOp:translate = (0, 0, 49.5)
+                        uniform token[] xformOpOrder = ["xformOp:translate"]
+                    }
+                }
+                "true" {
+                    custom bool tau:part:params:button = true
+                    custom double tau:part:params:diameter = 14.3
+                    custom double tau:part:params:length = 50.5
+                    custom double tau:part:params:pole = 6
+                    custom double tau:part:params:proud = 1
+                    custom string tau:part:designation = "Cell 14500, button top"
+                    float physics:mass = 0.019
+
+                    def Xform "Plus"
+                    {
+                        custom token tau:mate:kind = "face"
+                        custom string tau:mate:size = "{pole}"
+                        double3 xformOp:translate = (0, 0, 50.5)
+                        uniform token[] xformOpOrder = ["xformOp:translate"]
+                    }
+                }
+            }
+        }
+        "18650" (
+            variants = {
+                string button = "false"
+            }
+            prepend variantSets = "button"
+        ) {
+            custom string tau:part:params:size = "18650"
+            custom double tau:part:params:base = 14
+            variantSet "button" = {
+                "false" {
+                    custom bool tau:part:params:button = false
+                    custom double tau:part:params:diameter = 18.55
+                    custom double tau:part:params:length = 65.25
+                    custom double tau:part:params:pole = 8
+                    custom double tau:part:params:proud = 0
+                    custom string tau:part:designation = "Cell 18650, flat top"
+                    float physics:mass = 0.05
+
+                    def Xform "Plus"
+                    {
+                        custom token tau:mate:kind = "face"
+                        custom string tau:mate:size = "{pole}"
+                        double3 xformOp:translate = (0, 0, 65.25)
+                        uniform token[] xformOpOrder = ["xformOp:translate"]
+                    }
+                }
+                "true" {
+                    custom bool tau:part:params:button = true
+                    custom double tau:part:params:diameter = 18.6
+                    custom double tau:part:params:length = 69
+                    custom double tau:part:params:pole = 6
+                    custom double tau:part:params:proud = 1
+                    custom string tau:part:designation = "Cell 18650, button top"
+                    float physics:mass = 0.05
+
+                    def Xform "Plus"
+                    {
+                        custom token tau:mate:kind = "face"
+                        custom string tau:mate:size = "{pole}"
+                        double3 xformOp:translate = (0, 0, 69)
+                        uniform token[] xformOpOrder = ["xformOp:translate"]
+                    }
+                }
+            }
+        }
+        "21700" (
+            variants = {
+                string button = "false"
+            }
+            prepend variantSets = "button"
+        ) {
+            custom string tau:part:params:size = "21700"
+            custom double tau:part:params:base = 17
+            variantSet "button" = {
+                "false" {
+                    custom bool tau:part:params:button = false
+                    custom double tau:part:params:diameter = 21.25
+                    custom double tau:part:params:length = 70.8
+                    custom double tau:part:params:pole = 9
+                    custom double tau:part:params:proud = 0
+                    custom string tau:part:designation = "Cell 21700, flat top"
+                    float physics:mass = 0.069
+
+                    def Xform "Plus"
+                    {
+                        custom token tau:mate:kind = "face"
+                        custom string tau:mate:size = "{pole}"
+                        double3 xformOp:translate = (0, 0, 70.8)
+                        uniform token[] xformOpOrder = ["xformOp:translate"]
+                    }
+                }
+                "true" {
+                    custom bool tau:part:params:button = true
+                    custom double tau:part:params:diameter = 21.5
+                    custom double tau:part:params:length = 76
+                    custom double tau:part:params:pole = 6
+                    custom double tau:part:params:proud = 1
+                    custom string tau:part:designation = "Cell 21700, button top"
+                    float physics:mass = 0.0725
+
+                    def Xform "Plus"
+                    {
+                        custom token tau:mate:kind = "face"
+                        custom string tau:mate:size = "{pole}"
+                        double3 xformOp:translate = (0, 0, 76)
+                        uniform token[] xformOpOrder = ["xformOp:translate"]
+                    }
+                }
+            }
+        }
+    }
+
+    def Xform "Minus"
+    {
+        custom token tau:mate:kind = "seat"
+    }
+}

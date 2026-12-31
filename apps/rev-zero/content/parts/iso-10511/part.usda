@@ -1,0 +1,186 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["MaterialBindingAPI"]
+    variants = {
+        string thread = "M3"
+        string material = "05"
+    }
+    prepend variantSets = ["thread", "material"]
+)
+{
+    custom string tau:part:name = "Nut with a nylon insert"
+    custom string tau:part:summary = "Thin hexagon nut with a collar that holds a nylon ring. It lies on Z = 0, centred on Z, with the ring on top."
+    custom token tau:part:category = "fasteners/nuts"
+    custom string[] tau:part:words = ["nylon insert nut", "self-locking nut", "lock nut", "stop nut", "nyloc"]
+    custom string[] tau:part:standard = ["ISO 10511", "DIN 985"]
+    custom string tau:part:designation = "ISO 10511 - {thread} - {material}"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["helical thread", "true shape of the collar and the insert", "weight of the nylon, counted as steel"]
+    custom string[] tau:part:dimensions = ["ISO 10511, table of dimensions: s max, m min, h max", "ISO 4035: da max", "ISO 261: pitch", "Generic: the collar and the insert between m and h"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+
+    custom string tau:part:params:thread (
+        doc = "Thread size"
+    )
+    custom string tau:part:params:material (
+        doc = "Property class"
+    )
+    custom double tau:part:params:d (
+        doc = "Thread diameter"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:pitch (
+        doc = "Pitch"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:da (
+        doc = "Countersink at the seat"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:s (
+        doc = "Width across flats"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:m (
+        doc = "Height of the thread"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:h (
+        doc = "Height over all"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+
+    variantSet "thread" = {
+        "M3" {
+            custom string tau:part:params:thread = "M3"
+            custom double tau:part:params:d = 3
+            custom double tau:part:params:pitch = 0.5
+            custom double tau:part:params:da = 3.45
+            custom double tau:part:params:s = 5.5
+            custom double tau:part:params:m = 1.55
+            custom double tau:part:params:h = 3.9
+        }
+        "M4" {
+            custom string tau:part:params:thread = "M4"
+            custom double tau:part:params:d = 4
+            custom double tau:part:params:pitch = 0.7
+            custom double tau:part:params:da = 4.6
+            custom double tau:part:params:s = 7
+            custom double tau:part:params:m = 1.95
+            custom double tau:part:params:h = 5
+        }
+        "M5" {
+            custom string tau:part:params:thread = "M5"
+            custom double tau:part:params:d = 5
+            custom double tau:part:params:pitch = 0.8
+            custom double tau:part:params:da = 5.75
+            custom double tau:part:params:s = 8
+            custom double tau:part:params:m = 2.45
+            custom double tau:part:params:h = 5
+        }
+        "M6" {
+            custom string tau:part:params:thread = "M6"
+            custom double tau:part:params:d = 6
+            custom double tau:part:params:pitch = 1
+            custom double tau:part:params:da = 6.75
+            custom double tau:part:params:s = 10
+            custom double tau:part:params:m = 2.9
+            custom double tau:part:params:h = 6
+        }
+        "M8" {
+            custom string tau:part:params:thread = "M8"
+            custom double tau:part:params:d = 8
+            custom double tau:part:params:pitch = 1.25
+            custom double tau:part:params:da = 8.75
+            custom double tau:part:params:s = 13
+            custom double tau:part:params:m = 3.7
+            custom double tau:part:params:h = 6.76
+        }
+        "M10" {
+            custom string tau:part:params:thread = "M10"
+            custom double tau:part:params:d = 10
+            custom double tau:part:params:pitch = 1.5
+            custom double tau:part:params:da = 10.8
+            custom double tau:part:params:s = 16
+            custom double tau:part:params:m = 4.7
+            custom double tau:part:params:h = 8.56
+        }
+        "M12" {
+            custom string tau:part:params:thread = "M12"
+            custom double tau:part:params:d = 12
+            custom double tau:part:params:pitch = 1.75
+            custom double tau:part:params:da = 13
+            custom double tau:part:params:s = 18
+            custom double tau:part:params:m = 5.7
+            custom double tau:part:params:h = 10.23
+        }
+    }
+
+    variantSet "material" = {
+        "04" {
+            custom string tau:part:params:material = "04"
+            rel material:binding = </Part/Steel>
+        }
+        "05" {
+            custom string tau:part:params:material = "05"
+            rel material:binding = </Part/Steel>
+        }
+    }
+
+    def Material "Steel"
+    {
+        custom string tau:material:id = "steel-s235"
+    }
+
+    def Xform "Seat"
+    {
+        custom token tau:mate:kind = "seat"
+    }
+
+    def Xform "Thread"
+    {
+        custom token tau:mate:kind = "thread-internal"
+        custom string tau:mate:size = "{thread}"
+    }
+}

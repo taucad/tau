@@ -1,0 +1,260 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["MaterialBindingAPI"]
+    variants = {
+        string size = "F623"
+    }
+    prepend variantSets = ["size"]
+)
+{
+    custom string tau:part:name = "Flanged ball bearing"
+    custom string tau:part:summary = "Deep groove ball bearing with a flange on its outer ring, open or with metal shields. The flange lies on Z = 0 and the bearing runs up from it, centred on Z."
+    custom token tau:part:category = "bearings/ball"
+    custom string[] tau:part:words = ["flange bearing", "flanged bearing", "miniature bearing", "F623ZZ", "F625ZZ", "F688ZZ", "F608ZZ"]
+    custom string tau:part:designation = "{size}{suffix}"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["rounded edges", "single balls", "ball cage", "raceway grooves", "lubricant"]
+    custom string[] tau:part:dimensions = ["NSK's tables of flanged miniature bearings: bore, outside, width, flange and least corner radius", "SMB Bearings' sheet for each bearing: the same sizes"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+    rel material:binding = </Part/Steel>
+
+    custom string tau:part:params:size (
+        doc = "Number of the bearing"
+    )
+    custom string tau:part:params:closure (
+        doc = "Closure of both sides"
+    )
+    custom double tau:part:params:d (
+        doc = "Bore"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:D (
+        doc = "Outside diameter"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:B (
+        doc = "Width, with the flange"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:Df (
+        doc = "Diameter of the flange"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:Bf (
+        doc = "Thickness of the flange"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:r (
+        doc = "Rounding of the edges, at least, which is not drawn"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom string tau:part:params:suffix (
+        doc = "What the closure adds to the number"
+        customData = {
+            dictionary tau = {
+                string role = "fixed"
+            }
+        }
+    )
+
+    variantSet "size" = {
+        "F623" (
+            variants = {
+                string closure = "ZZ"
+            }
+            prepend variantSets = ["closure"]
+        ) {
+            custom string tau:part:params:size = "F623"
+            custom double tau:part:params:d = 3
+            custom double tau:part:params:D = 10
+            custom double tau:part:params:Df = 11.5
+            custom double tau:part:params:r = 0.15
+            variantSet "closure" = {
+                "open" {
+                    custom string tau:part:params:closure = "open"
+                    custom string tau:part:params:suffix = ""
+                    custom double tau:part:params:B = 4
+                    custom double tau:part:params:Bf = 1
+                }
+                "ZZ" {
+                    custom string tau:part:params:closure = "ZZ"
+                    custom string tau:part:params:suffix = "ZZ"
+                    custom double tau:part:params:B = 4
+                    custom double tau:part:params:Bf = 1
+                }
+            }
+        }
+        "F624" (
+            variants = {
+                string closure = "ZZ"
+            }
+            prepend variantSets = ["closure"]
+        ) {
+            custom string tau:part:params:size = "F624"
+            custom double tau:part:params:d = 4
+            custom double tau:part:params:D = 13
+            custom double tau:part:params:Df = 15
+            custom double tau:part:params:r = 0.2
+            variantSet "closure" = {
+                "open" {
+                    custom string tau:part:params:closure = "open"
+                    custom string tau:part:params:suffix = ""
+                    custom double tau:part:params:B = 5
+                    custom double tau:part:params:Bf = 1
+                }
+                "ZZ" {
+                    custom string tau:part:params:closure = "ZZ"
+                    custom string tau:part:params:suffix = "ZZ"
+                    custom double tau:part:params:B = 5
+                    custom double tau:part:params:Bf = 1
+                }
+            }
+        }
+        "F625" (
+            variants = {
+                string closure = "ZZ"
+            }
+            prepend variantSets = ["closure"]
+        ) {
+            custom string tau:part:params:size = "F625"
+            custom double tau:part:params:d = 5
+            custom double tau:part:params:D = 16
+            custom double tau:part:params:Df = 18
+            custom double tau:part:params:r = 0.3
+            variantSet "closure" = {
+                "open" {
+                    custom string tau:part:params:closure = "open"
+                    custom string tau:part:params:suffix = ""
+                    custom double tau:part:params:B = 5
+                    custom double tau:part:params:Bf = 1
+                }
+                "ZZ" {
+                    custom string tau:part:params:closure = "ZZ"
+                    custom string tau:part:params:suffix = "ZZ"
+                    custom double tau:part:params:B = 5
+                    custom double tau:part:params:Bf = 1
+                }
+            }
+        }
+        "F688" (
+            variants = {
+                string closure = "ZZ"
+            }
+            prepend variantSets = ["closure"]
+        ) {
+            custom string tau:part:params:size = "F688"
+            custom double tau:part:params:d = 8
+            custom double tau:part:params:D = 16
+            custom double tau:part:params:Df = 18
+            custom double tau:part:params:r = 0.2
+            variantSet "closure" = {
+                "open" {
+                    custom string tau:part:params:closure = "open"
+                    custom string tau:part:params:suffix = ""
+                    custom double tau:part:params:B = 4
+                    custom double tau:part:params:Bf = 1
+                }
+                "ZZ" {
+                    custom string tau:part:params:closure = "ZZ"
+                    custom string tau:part:params:suffix = "ZZ"
+                    custom double tau:part:params:B = 5
+                    custom double tau:part:params:Bf = 1.1
+                }
+            }
+        }
+        "F608" (
+            variants = {
+                string closure = "ZZ"
+            }
+            prepend variantSets = ["closure"]
+        ) {
+            custom string tau:part:params:size = "F608"
+            custom double tau:part:params:d = 8
+            custom double tau:part:params:D = 22
+            custom double tau:part:params:Df = 25
+            custom double tau:part:params:r = 0.3
+            variantSet "closure" = {
+                "open" {
+                    custom string tau:part:params:closure = "open"
+                    custom string tau:part:params:suffix = ""
+                    custom double tau:part:params:B = 7
+                    custom double tau:part:params:Bf = 1.5
+                }
+                "ZZ" {
+                    custom string tau:part:params:closure = "ZZ"
+                    custom string tau:part:params:suffix = "ZZ"
+                    custom double tau:part:params:B = 7
+                    custom double tau:part:params:Bf = 1.5
+                }
+            }
+        }
+    }
+
+    def Material "Steel"
+    {
+        custom string tau:material:id = "steel-chrome-vanadium"
+    }
+
+    def Xform "Bore"
+    {
+        custom token tau:mate:kind = "bore"
+        custom string tau:mate:size = "{d}"
+    }
+
+    def Xform "Outside"
+    {
+        custom token tau:mate:kind = "shaft"
+        custom string tau:mate:size = "{D}"
+    }
+
+    def Xform "Axis"
+    {
+        custom token tau:mate:kind = "axis"
+    }
+
+    def Xform "Flange"
+    {
+        custom token tau:mate:kind = "face"
+    }
+}

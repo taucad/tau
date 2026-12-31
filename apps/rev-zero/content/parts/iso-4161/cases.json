@@ -1,0 +1,186 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or this file says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project. The thread is a plain bore of its nominal diameter, so that a screw of the warehouse, whose thread is a cylinder of the same diameter, fits it without cutting into it. The corners of the hexagon are turned off at 30 degrees from a circle of 0.95 of the width across flats; the standard leaves the angle between 15 and 30 degrees and the circle to the maker, so this is a usual choice and not a number of the standard. The slope of the flange is the middle of the range that the standard leaves, and has that one source.",
+  "sources": [
+    {
+      "name": "ISO 4161 (the standard followed; not bought, not copied)",
+      "kind": "standard"
+    },
+    {
+      "name": "ISO 4161:2012, the pages shown before buying",
+      "kind": "standard's preview",
+      "address": "https://cdn.standards.iteh.ai/samples/61523/6933d05d5928493fa0aaa091527bed78/ISO-4161-2012.pdf",
+      "read": "2026-12-31",
+      "note": "Table 1: P, c, da, dc, dw, m and s; the slope of the flange; the classes 8, 9, 10, 12 and A2-70; how a nut is designated"
+    },
+    {
+      "name": "Westfield Fasteners, hexagon flange nuts to DIN 6923",
+      "kind": "public table",
+      "address": "https://www.westfieldfasteners.co.uk/Standards/Nut-HexFlgPln-M.html",
+      "read": "2026-12-31",
+      "note": "P, c, da, dc, dw, m and s: all equal"
+    }
+  ],
+  "limits": {
+    "class": "plain",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 100,
+    "triangles": 4000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "thread": "M5",
+        "material": "8"
+      },
+      "designation": "ISO 4161 - M5 - 8",
+      "size": [
+        11.8,
+        11.8,
+        5.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 221.8602,
+        "to": 228.6518,
+        "why": "Hexagon 8 by 5 less its bore, the turned corners of its top and two countersinks: 176.18; the flange outside the hexagon, 11.8 wide, 1 thick at 9.8 and rising inwards at 20 degrees: 50.21. Together 226.39 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "dc max 11.8, m max 5, s max 8, dw min 9.8, c min 1, d 5; the nut lies on Z = 0"
+    },
+    {
+      "set": {
+        "thread": "M6",
+        "material": "10"
+      },
+      "designation": "ISO 4161 - M6 - 10",
+      "size": [
+        14.2,
+        14.2,
+        6.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 413.2211,
+        "to": 425.8708,
+        "why": "Hexagon 10 by 6 less its bore, the turned corners of its top and two countersinks: 345.57; the flange outside the hexagon, 14.2 wide, 1.1 thick at 12.2 and rising inwards at 20 degrees: 76.09. Together 421.65 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "dc max 14.2, m max 6, s max 10, dw min 12.2, c min 1.1, d 6; the nut lies on Z = 0"
+    },
+    {
+      "set": {
+        "thread": "M8",
+        "material": "A2-70"
+      },
+      "designation": "ISO 4161 - M8 - A2-70",
+      "size": [
+        17.9,
+        17.9,
+        8.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 868.4303,
+        "to": 895.0149,
+        "why": "Hexagon 13 by 8 less its bore, the turned corners of its top and two countersinks: 760.47; the flange outside the hexagon, 17.9 wide, 1.2 thick at 15.8 and rising inwards at 20 degrees: 125.68. Together 886.15 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "dc max 17.9, m max 8, s max 13, dw min 15.8, c min 1.2, d 8; the nut lies on Z = 0"
+    },
+    {
+      "set": {
+        "thread": "M10",
+        "material": "8"
+      },
+      "designation": "ISO 4161 - M10 - 8",
+      "size": [
+        21.8,
+        21.8,
+        10.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 1412.0385,
+        "to": 1455.2642,
+        "why": "Hexagon 15 by 10 less its bore, the turned corners of its top and two countersinks: 1150.71; the flange outside the hexagon, 21.8 wide, 1.5 thick at 19.6 and rising inwards at 20 degrees: 290.15. Together 1440.86 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "dc max 21.8, m max 10, s max 15, dw min 19.6, c min 1.5, d 10; the nut lies on Z = 0"
+    },
+    {
+      "set": {
+        "thread": "M12",
+        "material": "10"
+      },
+      "designation": "ISO 4161 - M12 - 10",
+      "size": [
+        26.0,
+        26.0,
+        12.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 2443.4988,
+        "to": 2518.2997,
+        "why": "Hexagon 18 by 12 less its bore, the turned corners of its top and two countersinks: 1987.98; the flange outside the hexagon, 26 wide, 1.8 thick at 23.8 and rising inwards at 20 degrees: 505.39. Together 2493.37 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "dc max 26, m max 12, s max 18, dw min 23.8, c min 1.8, d 12; the nut lies on Z = 0"
+    },
+    {
+      "set": {
+        "thread": "M4"
+      },
+      "refused": [
+        "notAmong thread"
+      ],
+      "from": "The datasheet: there is no M4 here"
+    },
+    {
+      "set": {
+        "thread": "M6",
+        "dc": 14
+      },
+      "refused": [
+        "notFree dc"
+      ],
+      "from": "The datasheet: this size is fixed by the thread"
+    },
+    {
+      "set": {
+        "thread": "M6",
+        "material": "6"
+      },
+      "refused": [
+        "notAmong material"
+      ],
+      "from": "The datasheet: 6 is none of its materials"
+    },
+    {
+      "set": {
+        "thread": "M6"
+      },
+      "typed": {
+        "thread": "M8"
+      },
+      "refused": [
+        "notFree thread"
+      ],
+      "from": "The datasheet: a thread is chosen, not typed; the selection is M6 and the value written is M8"
+    }
+  ]
+}

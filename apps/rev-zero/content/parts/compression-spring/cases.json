@@ -1,0 +1,223 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project. The part is a tube, so it weighs more than the spring that it stands for. A case can say what the datasheet refuses, and not yet which rule of the model is broken. Sizes that break one: {\"wire\": 3, \"outside\": 10, \"length\": 60} (the wire is more than a quarter of the outside); {\"wire\": 1, \"outside\": 10, \"length\": 15, \"coils\": 20} (the coils touch before the spring is this short).",
+  "sources": [
+    {
+      "name": "EN 13906-1 (what the sizes of a spring are called; it fixes no size, and the part claims none; not bought, not copied)",
+      "kind": "standard"
+    },
+    {
+      "name": "The sizes are free",
+      "kind": "note",
+      "note": "Wire, outside, length and coils are what the person supplies. Nothing here is read from a table, so there is nothing for two sources to agree on. The coils that do not work, 3 for closed and 2 for ground ends, are generic: they only tell whether the spring can be this short"
+    }
+  ],
+  "limits": {
+    "class": "plain",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 100,
+    "triangles": 4000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "wire": 1,
+        "outside": 10,
+        "length": 30,
+        "coils": 8,
+        "ends": "closed"
+      },
+      "designation": "Compression spring 1 x 10 x 30, 8 coils, closed",
+      "size": [
+        10.0,
+        10.0,
+        30.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 827.0243,
+        "to": 856.7123,
+        "why": "A tube: pi/4 (10^2 - 8^2) x 30. The wire itself would be about 222.1 mm3; together 848.23 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.05
+      },
+      "from": "Outside and free length as set"
+    },
+    {
+      "set": {
+        "wire": 0.2,
+        "outside": 2,
+        "length": 3,
+        "coils": 2,
+        "ends": "closed-ground"
+      },
+      "designation": "Compression spring 0.2 x 2 x 3, 2 coils, closed-ground",
+      "size": [
+        2.0,
+        2.0,
+        3.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 3.3081,
+        "to": 3.4268,
+        "why": "A tube: pi/4 (2^2 - 1.6^2) x 3. The wire itself would be about 0.7 mm3; together 3.39 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.05
+      },
+      "from": "Outside and free length as set"
+    },
+    {
+      "set": {
+        "wire": 5,
+        "outside": 60,
+        "length": 200,
+        "coils": 20,
+        "ends": "closed"
+      },
+      "designation": "Compression spring 5 x 60 x 200, 20 coils, closed",
+      "size": [
+        60.0,
+        60.0,
+        200.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 168467.906,
+        "to": 174515.4719,
+        "why": "A tube: pi/4 (60^2 - 50^2) x 200. The wire itself would be about 74638.9 mm3; together 172787.60 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.05
+      },
+      "from": "Outside and free length as set"
+    },
+    {
+      "set": {
+        "wire": 5,
+        "outside": 20,
+        "length": 40,
+        "coils": 2,
+        "ends": "closed-ground"
+      },
+      "designation": "Compression spring 5 x 20 x 40, 2 coils, closed-ground",
+      "size": [
+        20.0,
+        20.0,
+        40.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 9189.1585,
+        "to": 9519.0257,
+        "why": "A tube: pi/4 (20^2 - 10^2) x 40. The wire itself would be about 3701.1 mm3; together 9424.78 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.05
+      },
+      "from": "Outside and free length as set"
+    },
+    {
+      "set": {
+        "wire": 0.2,
+        "outside": 60,
+        "length": 200,
+        "coils": 40,
+        "ends": "closed"
+      },
+      "designation": "Compression spring 0.2 x 60 x 200, 40 coils, closed",
+      "size": [
+        60.0,
+        60.0,
+        200.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 7326.8224,
+        "to": 7589.8365,
+        "why": "A tube: pi/4 (60^2 - 59.6^2) x 200. The wire itself would be about 247.9 mm3; together 7514.69 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.05
+      },
+      "from": "Outside and free length as set"
+    },
+    {
+      "set": {
+        "wire": 0.1
+      },
+      "refused": [
+        "below wire"
+      ],
+      "from": "The datasheet: 0.2 to 5"
+    },
+    {
+      "set": {
+        "wire": 5.1
+      },
+      "refused": [
+        "above wire"
+      ],
+      "from": "The datasheet: 0.2 to 5"
+    },
+    {
+      "set": {
+        "outside": 1.9
+      },
+      "refused": [
+        "below outside"
+      ],
+      "from": "The datasheet: 2 to 60"
+    },
+    {
+      "set": {
+        "outside": 61
+      },
+      "refused": [
+        "above outside"
+      ],
+      "from": "The datasheet: 2 to 60"
+    },
+    {
+      "set": {
+        "length": 2
+      },
+      "refused": [
+        "below length"
+      ],
+      "from": "The datasheet: 3 to 200"
+    },
+    {
+      "set": {
+        "length": 201
+      },
+      "refused": [
+        "above length"
+      ],
+      "from": "The datasheet: 3 to 200"
+    },
+    {
+      "set": {
+        "coils": 1
+      },
+      "refused": [
+        "below coils"
+      ],
+      "from": "The datasheet: 2 to 40"
+    },
+    {
+      "set": {
+        "coils": 41
+      },
+      "refused": [
+        "above coils"
+      ],
+      "from": "The datasheet: 2 to 40"
+    }
+  ]
+}

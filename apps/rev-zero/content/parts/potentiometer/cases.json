@@ -1,0 +1,489 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "Bourns, PTV09",
+      "kind": "maker's drawing",
+      "address": "https://www.bourns.com/docs/Product-Datasheets/PTV09.pdf",
+      "read": "2026-12-31",
+      "note": "PTV09A-4: body 10.0 wide, 5.5 from the shaft to its edge, 6.8 high, lugs 11.4 over all, 2.0 wide and 3.8 long, pins 1.5 wide, 5.0 between the outer ones and 7.0 from the shaft; shafts of 15, 20, 25 and 30 with flats of 6, 7, 12 and 12 or 18 teeth 7 long and a slot of 1.0 x 1.5"
+    },
+    {
+      "name": "Alps Alpine RK09K, data sheet at RS",
+      "kind": "maker's drawing",
+      "read": "2026-12-31",
+      "note": "9.8 x 11 x 6.8 body and 6 mm shaft: another maker's control, within 0.2"
+    },
+    {
+      "name": "Alpha, RV16AF-10",
+      "kind": "maker's drawing",
+      "address": "https://static.rapidonline.com/pdf/571098_v1.pdf",
+      "read": "2026-12-31",
+      "note": "Can 16.5, plate 17, 9.1 behind the panel, thread M7x0.75 of 6.5, tab 1.2 x 2.8 x 2.0 at 7.8, lugs 5.0 apart and 13.5 from the shaft, shafts of 15, 20 and 25"
+    },
+    {
+      "name": "Buerklin, RV16AF",
+      "kind": "distributor",
+      "address": "https://www.buerklin.com/en/p/alpha/potentiometers/rv16af-20-15k-b5k/75E939",
+      "read": "2026-12-31",
+      "note": "M7x0.75, 6.5 long, shaft 6 and 15 long: equal"
+    },
+    {
+      "name": "Bourns, PEC11R",
+      "kind": "maker's drawing",
+      "address": "https://www.bourns.com/docs/Product-Datasheets/PEC11R.pdf",
+      "read": "2026-12-31",
+      "note": "Body 12.5 x 13.4 x 6.5, thread M7x0.75 of 5 or 7, pins 7.5 from the shaft and 3.7 long, 14.0 over the lugs, shafts of 15, 20, 25 and 30; no knurled shaft of 25"
+    },
+    {
+      "name": "Alps Alpine EC11, at RS",
+      "kind": "distributor",
+      "read": "2026-12-31",
+      "note": "6 mm shafts of 20 and 25: equal. The body of the PEC11R has its maker alone"
+    }
+  ],
+  "limits": {
+    "class": "many",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 400,
+    "triangles": 6000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "kind": "9 mm",
+        "end": "knurled",
+        "shaft": 15
+      },
+      "designation": "Potentiometer 9 mm, knurled shaft of 15",
+      "size": [
+        11.4,
+        12.5,
+        18.8
+      ],
+      "solids": 9,
+      "volume": {
+        "from": 870.1823,
+        "to": 896.8205,
+        "why": "base 10 x 6.050 x 2 = 121.00; body (10 x 11 - (4 - pi) x 0.6^2) x 4.8 = 526.52; two lugs 0.70 x (2 x 6.80 + pi/8 x 2^2) = 21.24; three pins 0.3 x 1.5 x (6.5 + 1.20) = 10.39; bushing pi/4 x 7^2 x 0.7 less its edge of 0.3 = 25.98; shaft pi/4 x 6^2 x 0.50 and a star of 18 teeth between 3 and 2.7, 25.32 x 7, less the slot of 1, about 5.7 x 1.5 = 182.81; together 887.94 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "11.4 over the lugs; 7 to the pins and half of 11 to the other side; the shaft 15 above Z = 0, and 3.8 below it"
+    },
+    {
+      "set": {
+        "kind": "9 mm",
+        "end": "knurled",
+        "shaft": 30
+      },
+      "designation": "Potentiometer 9 mm, knurled shaft of 30",
+      "size": [
+        11.4,
+        12.5,
+        33.8
+      ],
+      "solids": 9,
+      "volume": {
+        "from": 1285.815,
+        "to": 1325.1767,
+        "why": "base 10 x 6.050 x 2 = 121.00; body (10 x 11 - (4 - pi) x 0.6^2) x 4.8 = 526.52; two lugs 0.70 x (2 x 6.80 + pi/8 x 2^2) = 21.24; three pins 0.3 x 1.5 x (6.5 + 1.20) = 10.39; bushing pi/4 x 7^2 x 0.7 less its edge of 0.3 = 25.98; shaft pi/4 x 6^2 x 15.50 and a star of 18 teeth between 3 and 2.7, 25.32 x 7, less the slot of 1, about 5.7 x 1.5 = 606.93; together 1312.06 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "11.4 over the lugs; 7 to the pins and half of 11 to the other side; the shaft 30 above Z = 0, and 3.8 below it"
+    },
+    {
+      "set": {
+        "kind": "9 mm",
+        "end": "D",
+        "shaft": 15
+      },
+      "designation": "Potentiometer 9 mm, D shaft of 15",
+      "size": [
+        11.4,
+        12.5,
+        18.8
+      ],
+      "solids": 9,
+      "volume": {
+        "from": 865.5132,
+        "to": 892.0085,
+        "why": "base 10 x 6.050 x 2 = 121.00; body (10 x 11 - (4 - pi) x 0.6^2) x 4.8 = 526.52; two lugs 0.70 x (2 x 6.80 + pi/8 x 2^2) = 21.24; three pins 0.3 x 1.5 x (6.5 + 1.20) = 10.39; bushing pi/4 x 7^2 x 0.7 less its edge of 0.3 = 25.98; shaft pi/4 x 6^2 x 7.50 less its edge of 0.5, less the segment beyond 1.5, 9 x (pi/3 - sqrt(3)/4) = 5.528, x 6 = 178.05; together 883.18 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "11.4 over the lugs; 7 to the pins and half of 11 to the other side; the shaft 15 above Z = 0, and 3.8 below it"
+    },
+    {
+      "set": {
+        "kind": "9 mm",
+        "end": "D",
+        "shaft": 20
+      },
+      "designation": "Potentiometer 9 mm, D shaft of 20",
+      "size": [
+        11.4,
+        12.5,
+        23.8
+      ],
+      "solids": 9,
+      "volume": {
+        "from": 998.6404,
+        "to": 1029.211,
+        "why": "base 10 x 6.050 x 2 = 121.00; body (10 x 11 - (4 - pi) x 0.6^2) x 4.8 = 526.52; two lugs 0.70 x (2 x 6.80 + pi/8 x 2^2) = 21.24; three pins 0.3 x 1.5 x (6.5 + 1.20) = 10.39; bushing pi/4 x 7^2 x 0.7 less its edge of 0.3 = 25.98; shaft pi/4 x 6^2 x 12.50 less its edge of 0.5, less the segment beyond 1.5, 9 x (pi/3 - sqrt(3)/4) = 5.528, x 7 = 313.89; together 1019.02 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "11.4 over the lugs; 7 to the pins and half of 11 to the other side; the shaft 20 above Z = 0, and 3.8 below it"
+    },
+    {
+      "set": {
+        "kind": "9 mm",
+        "end": "D",
+        "shaft": 25
+      },
+      "designation": "Potentiometer 9 mm, D shaft of 25",
+      "size": [
+        11.4,
+        12.5,
+        28.8
+      ],
+      "solids": 9,
+      "volume": {
+        "from": 1110.099,
+        "to": 1144.0817,
+        "why": "base 10 x 6.050 x 2 = 121.00; body (10 x 11 - (4 - pi) x 0.6^2) x 4.8 = 526.52; two lugs 0.70 x (2 x 6.80 + pi/8 x 2^2) = 21.24; three pins 0.3 x 1.5 x (6.5 + 1.20) = 10.39; bushing pi/4 x 7^2 x 0.7 less its edge of 0.3 = 25.98; shaft pi/4 x 6^2 x 17.50 less its edge of 0.5, less the segment beyond 1.5, 9 x (pi/3 - sqrt(3)/4) = 5.528, x 12 = 427.63; together 1132.75 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "11.4 over the lugs; 7 to the pins and half of 11 to the other side; the shaft 25 above Z = 0, and 3.8 below it"
+    },
+    {
+      "set": {
+        "kind": "9 mm",
+        "end": "D",
+        "shaft": 30
+      },
+      "designation": "Potentiometer 9 mm, D shaft of 30",
+      "size": [
+        11.4,
+        12.5,
+        33.8
+      ],
+      "solids": 9,
+      "volume": {
+        "from": 1248.6433,
+        "to": 1286.867,
+        "why": "base 10 x 6.050 x 2 = 121.00; body (10 x 11 - (4 - pi) x 0.6^2) x 4.8 = 526.52; two lugs 0.70 x (2 x 6.80 + pi/8 x 2^2) = 21.24; three pins 0.3 x 1.5 x (6.5 + 1.20) = 10.39; bushing pi/4 x 7^2 x 0.7 less its edge of 0.3 = 25.98; shaft pi/4 x 6^2 x 22.50 less its edge of 0.5, less the segment beyond 1.5, 9 x (pi/3 - sqrt(3)/4) = 5.528, x 12 = 569.00; together 1274.13 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "11.4 over the lugs; 7 to the pins and half of 11 to the other side; the shaft 30 above Z = 0, and 3.8 below it"
+    },
+    {
+      "set": {
+        "kind": "16 mm",
+        "end": "knurled",
+        "shaft": 15
+      },
+      "designation": "Potentiometer 16 mm, knurled shaft of 15",
+      "size": [
+        17,
+        22,
+        24.1
+      ],
+      "solids": 9,
+      "volume": {
+        "from": 2416.2286,
+        "to": 2490.1948,
+        "why": "can pi/4 x 16.5^2 x 8.1 less its edge of 0.8 = 1715.93; plate pi/4 x 17^2 x 1 = 226.98; tab 1.2 x 2.8 x 2 = 6.72; strip (15 x 10 less the can within it, 103.44) x 1.6 = 74.49; three lugs (2 x 5 - (4 - pi) x 0.9^2 - pi x 0.6^2) x 0.4 = 9.81; bushing pi/4 x 7^2 x 6.5 less its edge of 0.3 = 249.19; shaft pi/4 x 6^2 x 2.50 and a star of 18 teeth between 3 and 2.7, 25.32 x 6, less the slot of 1, about 5.7 x 7 = 182.42; together 2465.54 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The plate 17 across; 13.5 to the ends of the lugs and 8.5 to the other side; the shaft above the panel and 9.1 behind it"
+    },
+    {
+      "set": {
+        "kind": "16 mm",
+        "end": "knurled",
+        "shaft": 25
+      },
+      "designation": "Potentiometer 16 mm, knurled shaft of 25",
+      "size": [
+        17,
+        22,
+        34.1
+      ],
+      "solids": 9,
+      "volume": {
+        "from": 2636.5667,
+        "to": 2717.2779,
+        "why": "can pi/4 x 16.5^2 x 8.1 less its edge of 0.8 = 1715.93; plate pi/4 x 17^2 x 1 = 226.98; tab 1.2 x 2.8 x 2 = 6.72; strip (15 x 10 less the can within it, 103.44) x 1.6 = 74.49; three lugs (2 x 5 - (4 - pi) x 0.9^2 - pi x 0.6^2) x 0.4 = 9.81; bushing pi/4 x 7^2 x 6.5 less its edge of 0.3 = 249.19; shaft pi/4 x 6^2 x 6.50 and a star of 18 teeth between 3 and 2.7, 25.32 x 12, less the slot of 1, about 5.7 x 14 = 407.26; together 2690.37 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The plate 17 across; 13.5 to the ends of the lugs and 8.5 to the other side; the shaft above the panel and 9.1 behind it"
+    },
+    {
+      "set": {
+        "kind": "16 mm",
+        "end": "D",
+        "shaft": 15
+      },
+      "designation": "Potentiometer 16 mm, D shaft of 15",
+      "size": [
+        17,
+        22,
+        24.1
+      ],
+      "solids": 9,
+      "volume": {
+        "from": 2434.2327,
+        "to": 2508.7501,
+        "why": "can pi/4 x 16.5^2 x 8.1 less its edge of 0.8 = 1715.93; plate pi/4 x 17^2 x 1 = 226.98; tab 1.2 x 2.8 x 2 = 6.72; strip (15 x 10 less the can within it, 103.44) x 1.6 = 74.49; three lugs (2 x 5 - (4 - pi) x 0.9^2 - pi x 0.6^2) x 0.4 = 9.81; bushing pi/4 x 7^2 x 6.5 less its edge of 0.3 = 249.19; shaft pi/4 x 6^2 x 8.50 less its edge of 0.5, less the segment beyond 1.5, 9 x (pi/3 - sqrt(3)/4) = 5.528, x 7 = 200.79; together 2483.91 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The plate 17 across; 13.5 to the ends of the lugs and 8.5 to the other side; the shaft above the panel and 9.1 behind it"
+    },
+    {
+      "set": {
+        "kind": "16 mm",
+        "end": "D",
+        "shaft": 25
+      },
+      "designation": "Potentiometer 16 mm, D shaft of 25",
+      "size": [
+        17,
+        22,
+        34.1
+      ],
+      "solids": 9,
+      "volume": {
+        "from": 2673.4014,
+        "to": 2755.2402,
+        "why": "can pi/4 x 16.5^2 x 8.1 less its edge of 0.8 = 1715.93; plate pi/4 x 17^2 x 1 = 226.98; tab 1.2 x 2.8 x 2 = 6.72; strip (15 x 10 less the can within it, 103.44) x 1.6 = 74.49; three lugs (2 x 5 - (4 - pi) x 0.9^2 - pi x 0.6^2) x 0.4 = 9.81; bushing pi/4 x 7^2 x 6.5 less its edge of 0.3 = 249.19; shaft pi/4 x 6^2 x 18.50 less its edge of 0.5, less the segment beyond 1.5, 9 x (pi/3 - sqrt(3)/4) = 5.528, x 14 = 444.84; together 2727.96 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The plate 17 across; 13.5 to the ends of the lugs and 8.5 to the other side; the shaft above the panel and 9.1 behind it"
+    },
+    {
+      "set": {
+        "kind": "16 mm",
+        "end": "round",
+        "shaft": 15
+      },
+      "designation": "Potentiometer 16 mm, round shaft of 15",
+      "size": [
+        17,
+        22,
+        24.1
+      ],
+      "solids": 9,
+      "volume": {
+        "from": 2470.7982,
+        "to": 2546.4349,
+        "why": "can pi/4 x 16.5^2 x 8.1 less its edge of 0.8 = 1715.93; plate pi/4 x 17^2 x 1 = 226.98; tab 1.2 x 2.8 x 2 = 6.72; strip (15 x 10 less the can within it, 103.44) x 1.6 = 74.49; three lugs (2 x 5 - (4 - pi) x 0.9^2 - pi x 0.6^2) x 0.4 = 9.81; bushing pi/4 x 7^2 x 6.5 less its edge of 0.3 = 249.19; shaft pi/4 x 6^2 x 8.50 less its edge of 0.5 = 238.11; together 2521.22 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The plate 17 across; 13.5 to the ends of the lugs and 8.5 to the other side; the shaft above the panel and 9.1 behind it"
+    },
+    {
+      "set": {
+        "kind": "16 mm",
+        "end": "round",
+        "shaft": 25
+      },
+      "designation": "Potentiometer 16 mm, round shaft of 25",
+      "size": [
+        17,
+        22,
+        34.1
+      ],
+      "solids": 9,
+      "volume": {
+        "from": 2747.8867,
+        "to": 2832.0057,
+        "why": "can pi/4 x 16.5^2 x 8.1 less its edge of 0.8 = 1715.93; plate pi/4 x 17^2 x 1 = 226.98; tab 1.2 x 2.8 x 2 = 6.72; strip (15 x 10 less the can within it, 103.44) x 1.6 = 74.49; three lugs (2 x 5 - (4 - pi) x 0.9^2 - pi x 0.6^2) x 0.4 = 9.81; bushing pi/4 x 7^2 x 6.5 less its edge of 0.3 = 249.19; shaft pi/4 x 6^2 x 18.50 less its edge of 0.5 = 520.85; together 2803.97 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The plate 17 across; 13.5 to the ends of the lugs and 8.5 to the other side; the shaft above the panel and 9.1 behind it"
+    },
+    {
+      "set": {
+        "kind": "EC11 encoder",
+        "end": "D",
+        "shaft": 15
+      },
+      "designation": "Rotary encoder EC11, D shaft of 15",
+      "size": [
+        14,
+        14.2,
+        25.2
+      ],
+      "solids": 9,
+      "volume": {
+        "from": 1374.7587,
+        "to": 1416.8431,
+        "why": "base 12.5 x 7.370 x 2 = 184.25; body (12.5 x 13.4 - (4 - pi) x 0.6^2) x 4.5 = 752.36; two lugs 0.75 x (2.5 x 5.95 + pi/8 x 2.5^2) = 25.99; three pins 0.3 x 0.8 x (7.2 + 0.50) = 5.54; bushing pi/4 x 7^2 x 5 less its edge of 0.3 = 191.46; shaft pi/4 x 6^2 x 10.00 less its edge of 0.5, less the segment beyond 1.5, 9 x (pi/3 - sqrt(3)/4) = 5.528, x 7 = 243.21; together 1402.81 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "14 over the lugs; 7.5 to the pins and half of 13.4 to the other side; the shaft 15 above Z = 0, and 10.2 below it"
+    },
+    {
+      "set": {
+        "kind": "EC11 encoder",
+        "end": "D",
+        "shaft": 30
+      },
+      "designation": "Rotary encoder EC11, D shaft of 30",
+      "size": [
+        14,
+        14.2,
+        40.2
+      ],
+      "solids": 9,
+      "volume": {
+        "from": 1783.3178,
+        "to": 1837.9091,
+        "why": "base 12.5 x 7.370 x 2 = 184.25; body (12.5 x 13.4 - (4 - pi) x 0.6^2) x 4.5 = 752.36; two lugs 0.75 x (2.5 x 5.95 + pi/8 x 2.5^2) = 25.99; three pins 0.3 x 0.8 x (7.2 + 0.50) = 5.54; bushing pi/4 x 7^2 x 7 less its edge of 0.3 = 268.43; shaft pi/4 x 6^2 x 23.00 less its edge of 0.5, less the segment beyond 1.5, 9 x (pi/3 - sqrt(3)/4) = 5.528, x 12 = 583.13; together 1819.71 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "14 over the lugs; 7.5 to the pins and half of 13.4 to the other side; the shaft 30 above Z = 0, and 10.2 below it"
+    },
+    {
+      "set": {
+        "kind": "EC11 encoder",
+        "end": "knurled",
+        "shaft": 15
+      },
+      "designation": "Rotary encoder EC11, knurled shaft of 15",
+      "size": [
+        14,
+        14.2,
+        25.2
+      ],
+      "solids": 9,
+      "volume": {
+        "from": 1350.9039,
+        "to": 1392.2582,
+        "why": "base 12.5 x 7.370 x 2 = 184.25; body (12.5 x 13.4 - (4 - pi) x 0.6^2) x 4.5 = 752.36; two lugs 0.75 x (2.5 x 5.95 + pi/8 x 2.5^2) = 25.99; three pins 0.3 x 0.8 x (7.2 + 0.50) = 5.54; bushing pi/4 x 7^2 x 5 less its edge of 0.3 = 191.46; shaft pi/4 x 6^2 x 4.00 and a star of 18 teeth between 3 and 2.7, 25.32 x 6, less the slot of 1, about 5.7 x 8 = 218.86; together 1378.47 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "14 over the lugs; 7.5 to the pins and half of 13.4 to the other side; the shaft 15 above Z = 0, and 10.2 below it"
+    },
+    {
+      "set": {
+        "kind": "EC11 encoder",
+        "end": "knurled",
+        "shaft": 30
+      },
+      "designation": "Rotary encoder EC11, knurled shaft of 30",
+      "size": [
+        14,
+        14.2,
+        40.2
+      ],
+      "solids": 9,
+      "volume": {
+        "from": 1723.9476,
+        "to": 1776.7215,
+        "why": "base 12.5 x 7.370 x 2 = 184.25; body (12.5 x 13.4 - (4 - pi) x 0.6^2) x 4.5 = 752.36; two lugs 0.75 x (2.5 x 5.95 + pi/8 x 2.5^2) = 25.99; three pins 0.3 x 0.8 x (7.2 + 0.50) = 5.54; bushing pi/4 x 7^2 x 7 less its edge of 0.3 = 268.43; shaft pi/4 x 6^2 x 11.00 and a star of 18 teeth between 3 and 2.7, 25.32 x 12, less the slot of 1, about 5.7 x 16 = 522.55; together 1759.13 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "14 over the lugs; 7.5 to the pins and half of 13.4 to the other side; the shaft 30 above Z = 0, and 10.2 below it"
+    },
+    {
+      "set": {
+        "kind": "9 mm",
+        "end": "round"
+      },
+      "refused": [
+        "notAmong end"
+      ],
+      "from": "The datasheet: the 9 mm one has no round shaft"
+    },
+    {
+      "set": {
+        "kind": "EC11 encoder",
+        "end": "round"
+      },
+      "refused": [
+        "notAmong end"
+      ],
+      "from": "The datasheet: the encoder has no round shaft"
+    },
+    {
+      "set": {
+        "kind": "16 mm",
+        "end": "D",
+        "shaft": 30
+      },
+      "refused": [
+        "above shaft",
+        "notAmong shaft"
+      ],
+      "from": "The datasheet: the 16 mm one ends at 25"
+    },
+    {
+      "set": {
+        "kind": "9 mm",
+        "end": "D",
+        "shaft": 12
+      },
+      "refused": [
+        "below shaft",
+        "notAmong shaft"
+      ],
+      "from": "The datasheet: the shortest shaft is 15"
+    },
+    {
+      "set": {
+        "kind": "EC11 encoder",
+        "end": "knurled",
+        "shaft": 25
+      },
+      "refused": [
+        "notAmong shaft"
+      ],
+      "from": "The datasheet: the maker does not offer this knurled shaft"
+    },
+    {
+      "set": {
+        "kind": "24 mm"
+      },
+      "refused": [
+        "notAmong kind"
+      ],
+      "from": "The datasheet: no such control"
+    }
+  ]
+}

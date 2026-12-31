@@ -1,0 +1,189 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "TIMCO, butt hinge with fixed pin 1838, at MKM",
+      "kind": "maker's data sheet",
+      "address": "https://checkout.mkm.com/content/products/pdf/25965/butt-hinge-fixed-pin-1838-self-colour-100-x-70-b059945_TechData_1.pdf",
+      "read": "2026-12-31",
+      "note": "Height, open width, thickness and knuckle of all six sizes, and the screw each takes. For the knuckle this is the one source"
+    },
+    {
+      "name": "B and Q, the same hinges",
+      "kind": "distributor",
+      "address": "https://www.diy.com/departments/timco-butt-hinges-fixed-pin-1838-steel-satin-chrome-75-x-50/5056110808550_BQ.prd",
+      "read": "2026-12-31",
+      "note": "This page and those of the other sizes: the diameter of the holes of 25, 38, 75, 90 and 100, and how many screws come with a pair: 2, 2, 3, 3 and 4 in a leaf. This is the same maker, so it is no second source for the sizes. For the 63 the three holes are generic, and their diameter comes from a search result of another shop"
+    },
+    {
+      "name": "RS PRO, butt hinges",
+      "kind": "distributor",
+      "address": "https://uk.rs-online.com/web/p/hinges/4365058",
+      "read": "2026-12-31",
+      "note": "75 x 49 x 1.4 and 50 x 38 x 1.2: within 1 mm and 0.1 mm of the first table. For 25, 38, 63 and 90 there is no second source"
+    },
+    {
+      "name": "RS PRO, butt hinge 100",
+      "kind": "distributor",
+      "address": "https://uk.rs-online.com/web/p/hinges/4365064",
+      "read": "2026-12-31",
+      "note": "100 x 71 x 1.75 with eight screws: within 1 mm and 0.05 mm of the first table"
+    }
+  ],
+  "limits": {
+    "class": "made",
+    "first_build_ms": 1000,
+    "build_again_ms": 100,
+    "mesh_ms": 400,
+    "triangles": 24000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "size": "25 x 25"
+      },
+      "designation": "Butt hinge 25 x 25, steel, fixed pin",
+      "size": [
+        25,
+        5.0,
+        25
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 982.9607,
+        "to": 1013.0513,
+        "why": "Two plates 2 x 1.2 x 25 x 9.8 = 588; knuckles of 14.33 mm2 over 24.6 with the strips that join them, 359.03; less 4 countersunk holes, 76.74; the pin pi x 1.3^2 x 25 = 132.73; together it = 1003.02 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Height 25, open width 25, knuckle 5.0"
+    },
+    {
+      "set": {
+        "size": "38 x 34"
+      },
+      "designation": "Butt hinge 38 x 34, steel, fixed pin",
+      "size": [
+        34,
+        5.6,
+        38
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 2075.4388,
+        "to": 2138.9727,
+        "why": "Two plates 2 x 1.2 x 38 x 14 = 1276.8; knuckles of 16.59 mm2 over 37.6 with the strips that join them, 633.69; less 4 countersunk holes, 98.31; the pin pi x 1.6^2 x 38 = 305.61; together it = 2117.79 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Height 38, open width 34, knuckle 5.6"
+    },
+    {
+      "set": {
+        "size": "63 x 44"
+      },
+      "designation": "Butt hinge 63 x 44, steel, fixed pin",
+      "size": [
+        44,
+        6.8,
+        63
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 5440.7263,
+        "to": 5607.2792,
+        "why": "Two plates 2 x 1.5 x 63 x 18.4 = 3477.6; knuckles of 24.98 mm2 over 62.2 with the strips that join them, 1574.7; less 6 countersunk holes, 215.1; the pin pi x 1.9^2 x 63 = 714.49; together it = 5551.76 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Height 63, open width 44, knuckle 6.8"
+    },
+    {
+      "set": {
+        "size": "75 x 50"
+      },
+      "designation": "Butt hinge 75 x 50, steel, fixed pin",
+      "size": [
+        50,
+        7.3,
+        75
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 7431.5238,
+        "to": 7659.0194,
+        "why": "Two plates 2 x 1.5 x 75 x 21.15 = 4758.8; knuckles of 27.33 mm2 over 74.2 with the strips that join them, 2053.2; less 6 countersunk holes, 317.9; the pin pi x 2.15^2 x 75 = 1089.2; together it = 7583.19 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Height 75, open width 50, knuckle 7.3"
+    },
+    {
+      "set": {
+        "size": "90 x 60"
+      },
+      "designation": "Butt hinge 90 x 60, steel, fixed pin",
+      "size": [
+        60,
+        8.7,
+        90
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 12456.5094,
+        "to": 12837.8311,
+        "why": "Two plates 2 x 1.7 x 90 x 25.45 = 7787.7; knuckles of 37.38 mm2 over 89.2 with the strips that join them, 3369.3; less 6 countersunk holes, 431.8; the pin pi x 2.65^2 x 90 = 1985.6; together it = 12710.7 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Height 90, open width 60, knuckle 8.7"
+    },
+    {
+      "set": {
+        "size": "100 x 70"
+      },
+      "designation": "Butt hinge 100 x 70, steel, fixed pin",
+      "size": [
+        70,
+        9.3,
+        100
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 16174.4037,
+        "to": 16669.5385,
+        "why": "Two plates 2 x 1.7 x 100 x 30.15 = 10251; knuckles of 40.59 mm2 over 99.2 with the strips that join them, 4064.6; less 8 countersunk holes, 545.1; the pin pi x 2.95^2 x 100 = 2734; together it = 16504.5 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Height 100, open width 70, knuckle 9.3"
+    },
+    {
+      "set": {
+        "size": "80 x 50"
+      },
+      "refused": [
+        "notAmong size"
+      ],
+      "from": "The table has no such hinge"
+    },
+    {
+      "set": {
+        "leaf": 2
+      },
+      "refused": [
+        "notFree leaf"
+      ],
+      "from": "The datasheet: the thickness is fixed by the size"
+    }
+  ]
+}

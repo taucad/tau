@@ -1,0 +1,195 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project. The height of the set screws and, on the large size, the four holes of 4 on 24 have one source alone. Edge breaks are generic. The limit of triangles is above that of the class, because eight round holes are in it.",
+  "sources": [
+    {
+      "name": "RCDrone, rigid flange coupling 3 to 8 mm",
+      "kind": "shop",
+      "address": "https://rcdrone.top/products/rigid-metal-flange-shaft-coupling-3-8mm-threaded-options",
+      "read": "2026-12-31",
+      "note": "Both sizes with all their numbers: 22, 10, 12, 2, four holes of 3 on 16, M3 at 8.0; and 32, 16, 13, 3, four holes of 4 on 24, M4 at 8.3"
+    },
+    {
+      "name": "OpenELAB, steel flange coupling",
+      "kind": "shop",
+      "address": "https://openelab.io/products/wheeltec-steel-flange-coupling-10mm",
+      "read": "2026-12-31",
+      "note": "Bore 4: flange 22, hub 10, four holes of 3 on 16, M3: all equal"
+    },
+    {
+      "name": "Bearings Canada, 8 mm flange coupling",
+      "kind": "shop",
+      "address": "https://bearingscanada.com/products/2pcs-8mm-flange-coupling-with-wrench-high-hardness",
+      "read": "2026-12-31",
+      "note": "8, 16, 32 and 13: all equal"
+    },
+    {
+      "name": "VXB, 8 mm rigid flange",
+      "kind": "shop",
+      "address": "https://vxb.com/products/4-piece-8mm-rigid-flange-shaft-coupling-kit-with-s",
+      "read": "2026-12-31",
+      "note": "8, 16, 32, a base of 3 with a cylinder of 10, M4: all equal"
+    }
+  ],
+  "limits": {
+    "class": "plain",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 100,
+    "triangles": 6000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "size": "small",
+        "bore": 3
+      },
+      "designation": "Flange hub, small, bore 3",
+      "size": [
+        22.0,
+        22.0,
+        12.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 1310.3575,
+        "to": 1357.396,
+        "why": "The flange pi/4 (22^2 - 3^2) x 2 and the hub pi/4 (10^2 - 3^2) x 10, less the edge breaks, four holes of 3 and two of 3 through the wall; together 1343.96 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The shops named: flange and height over all"
+    },
+    {
+      "set": {
+        "size": "small",
+        "bore": 4
+      },
+      "designation": "Flange hub, small, bore 4",
+      "size": [
+        22.0,
+        22.0,
+        12.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 1253.6681,
+        "to": 1298.6715,
+        "why": "The flange pi/4 (22^2 - 4^2) x 2 and the hub pi/4 (10^2 - 4^2) x 10, less the edge breaks, four holes of 3 and two of 3 through the wall; together 1285.81 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The shops named: flange and height over all"
+    },
+    {
+      "set": {
+        "size": "small",
+        "bore": 5
+      },
+      "designation": "Flange hub, small, bore 5",
+      "size": [
+        22.0,
+        22.0,
+        12.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 1178.0591,
+        "to": 1220.3484,
+        "why": "The flange pi/4 (22^2 - 5^2) x 2 and the hub pi/4 (10^2 - 5^2) x 10, less the edge breaks, four holes of 3 and two of 3 through the wall; together 1208.27 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The shops named: flange and height over all"
+    },
+    {
+      "set": {
+        "size": "small",
+        "bore": 6
+      },
+      "designation": "Flange hub, small, bore 6",
+      "size": [
+        22.0,
+        22.0,
+        12.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 1083.8883,
+        "to": 1122.7971,
+        "why": "The flange pi/4 (22^2 - 6^2) x 2 and the hub pi/4 (10^2 - 6^2) x 10, less the edge breaks, four holes of 3 and two of 3 through the wall; together 1111.68 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The shops named: flange and height over all"
+    },
+    {
+      "set": {
+        "size": "large",
+        "bore": 8
+      },
+      "designation": "Flange hub, large, bore 8",
+      "size": [
+        32.0,
+        32.0,
+        13.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 3415.7908,
+        "to": 3538.4089,
+        "why": "The flange pi/4 (32^2 - 8^2) x 3 and the hub pi/4 (16^2 - 8^2) x 10, less the edge breaks, four holes of 4 and two of 4 through the wall; together 3503.38 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The shops named: flange and height over all"
+    },
+    {
+      "set": {
+        "size": "small",
+        "bore": 8
+      },
+      "refused": [
+        "above bore"
+      ],
+      "from": "The datasheet: the small hub is 10 outside and has bores up to 6"
+    },
+    {
+      "set": {
+        "size": "large",
+        "bore": 6
+      },
+      "refused": [
+        "below bore"
+      ],
+      "from": "The datasheet: the large hub is sold with a bore of 8"
+    },
+    {
+      "set": {
+        "size": "small",
+        "bore": 7
+      },
+      "refused": [
+        "above bore",
+        "notAmong bore"
+      ],
+      "from": "The datasheet: there is no bore of 7"
+    },
+    {
+      "set": {
+        "size": "medium"
+      },
+      "refused": [
+        "notAmong size"
+      ],
+      "from": "The datasheet: small and large"
+    }
+  ]
+}

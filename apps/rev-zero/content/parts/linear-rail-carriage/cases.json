@@ -1,0 +1,228 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "HIWIN, MG series, catalogue GW-11-5-EN-2207-K, tables 3.79 and 3.81",
+      "kind": "maker's catalogue",
+      "address": "https://damencnc.com/userdata/file/3455-3_HIWIN_MGN_and_MGW_Product_Catalog_2023.pdf",
+      "read": "2026-12-31",
+      "note": "H, H1, N, W, B, B1, C, L1, L, M x l and the weight to 10 g"
+    },
+    {
+      "name": "HIWIN, MG Series 2025, dimensions of MGN-C and MGN-H",
+      "kind": "maker's catalogue of another region",
+      "address": "https://s3.amazonaws.com/www.motionusa.com/hiwin/2025/MG%20Series-2025.pdf",
+      "read": "2026-12-31",
+      "note": "The same: all equal, with the weight to the gram. Both catalogues are the maker's, and the sizes are those of one maker"
+    }
+  ],
+  "limits": {
+    "class": "plain",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 100,
+    "triangles": 4000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "size": "MGN7",
+        "length": "C"
+      },
+      "designation": "MGN7C",
+      "size": [
+        22.5,
+        17,
+        6.5
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 1751.3375,
+        "to": 1804.9499,
+        "why": "Block 84.35 mm2 (17 x 6.5 less 7.4 x 3.5 for the rail and two chamfers of 0.5) x 13.5 = 1138.72; end caps 75.53 mm2 x 9 = 679.77; less four threads M2 x 2.5 = 31.42; together 1787.08 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "H 8, H1 1.5, W 17, B 12, C 8, L1 13.5, L 22.5, M2 x 2.5. The weight, 10 g, is of MG Series 2025; the other catalogue rounds it to 10 g"
+    },
+    {
+      "set": {
+        "size": "MGN7",
+        "length": "H"
+      },
+      "designation": "MGN7H",
+      "size": [
+        30.8,
+        17,
+        6.5
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 2437.4404,
+        "to": 2512.0559,
+        "why": "Block 84.35 mm2 (17 x 6.5 less 7.4 x 3.5 for the rail and two chamfers of 0.5) x 21.8 = 1838.83; end caps 75.53 mm2 x 9 = 679.77; less four threads M2 x 2.5 = 31.42; together 2487.18 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "H 8, H1 1.5, W 17, B 12, C 13, L1 21.8, L 30.8, M2 x 2.5. The weight, 15 g, is of MG Series 2025; the other catalogue rounds it to 10 g"
+    },
+    {
+      "set": {
+        "size": "MGN9",
+        "length": "C"
+      },
+      "designation": "MGN9C",
+      "size": [
+        28.9,
+        20,
+        8
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 3085.971,
+        "to": 3180.4395,
+        "why": "Block 115.57 mm2 (20 x 8 less 9.4 x 4.7 for the rail and two chamfers of 0.5) x 18.9 = 2184.27; end caps 104.95 mm2 x 10 = 1049.50; less four threads M3 x 3 = 84.82; together 3148.95 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "H 10, H1 2, W 20, B 15, C 10, L1 18.9, L 28.9, M3 x 3. The weight, 16 g, is of MG Series 2025; the other catalogue rounds it to 10 g"
+    },
+    {
+      "set": {
+        "size": "MGN9",
+        "length": "H"
+      },
+      "designation": "MGN9H",
+      "size": [
+        39.9,
+        20,
+        8
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 4331.8156,
+        "to": 4464.4222,
+        "why": "Block 115.57 mm2 (20 x 8 less 9.4 x 4.7 for the rail and two chamfers of 0.5) x 29.9 = 3455.54; end caps 104.95 mm2 x 10 = 1049.50; less four threads M3 x 3 = 84.82; together 4420.22 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "H 10, H1 2, W 20, B 15, C 16, L1 29.9, L 39.9, M3 x 3. The weight, 26 g, is of MG Series 2025; the other catalogue rounds it to 10 g"
+    },
+    {
+      "set": {
+        "size": "MGN12",
+        "length": "C"
+      },
+      "designation": "MGN12C",
+      "size": [
+        34.7,
+        27,
+        10
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 6706.0899,
+        "to": 6911.3783,
+        "why": "Block 205.27 mm2 (27 x 10 less 12.4 x 5.2 for the rail and two chamfers of 0.5) x 21.7 = 4454.36; end caps 191.35 mm2 x 13 = 2487.55; less four threads M3 x 3.5 = 98.96; together 6842.95 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "H 13, H1 3, W 27, B 20, C 15, L1 21.7, L 34.7, M3 x 3.5. The weight, 34 g, is of MG Series 2025; the other catalogue rounds it to 10 g"
+    },
+    {
+      "set": {
+        "size": "MGN12",
+        "length": "H"
+      },
+      "designation": "MGN12H",
+      "size": [
+        45.4,
+        27,
+        10
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 8858.5511,
+        "to": 9129.7312,
+        "why": "Block 205.27 mm2 (27 x 10 less 12.4 x 5.2 for the rail and two chamfers of 0.5) x 32.4 = 6650.75; end caps 191.35 mm2 x 13 = 2487.55; less four threads M3 x 3.5 = 98.96; together 9039.34 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "H 13, H1 3, W 27, B 20, C 20, L1 32.4, L 45.4, M3 x 3.5. The weight, 54 g, is of MG Series 2025; the other catalogue rounds it to 10 g"
+    },
+    {
+      "set": {
+        "size": "MGN15",
+        "length": "C"
+      },
+      "designation": "MGN15C",
+      "size": [
+        42.1,
+        32,
+        12
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 11531.7792,
+        "to": 11884.7929,
+        "why": "Block 288.27 mm2 (32 x 12 less 15.4 x 6.2 for the rail and two chamfers of 0.5) x 26.7 = 7696.81; end caps 271.65 mm2 x 15.4 = 4183.41; less four threads M3 x 4 = 113.10; together 11767.12 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "H 16, H1 4, W 32, B 25, C 20, L1 26.7, L 42.1, M3 x 4. The weight, 59 g, is of MG Series 2025; the other catalogue rounds it to 10 g"
+    },
+    {
+      "set": {
+        "size": "MGN15",
+        "length": "H"
+      },
+      "designation": "MGN15H",
+      "size": [
+        58.8,
+        32,
+        12
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 16249.6061,
+        "to": 16747.043,
+        "why": "Block 288.27 mm2 (32 x 12 less 15.4 x 6.2 for the rail and two chamfers of 0.5) x 43.4 = 12510.92; end caps 271.65 mm2 x 15.4 = 4183.41; less four threads M3 x 4 = 113.10; together 16581.23 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "H 16, H1 4, W 32, B 25, C 25, L1 43.4, L 58.8, M3 x 4. The weight, 92 g, is of MG Series 2025; the other catalogue rounds it to 10 g"
+    },
+    {
+      "set": {
+        "size": "MGN12",
+        "length": "L"
+      },
+      "refused": [
+        "notAmong length"
+      ],
+      "from": "The catalogue: a block is C or H"
+    },
+    {
+      "set": {
+        "size": "MGN12",
+        "length": "C",
+        "W": 30
+      },
+      "refused": [
+        "notFree W"
+      ],
+      "from": "The datasheet: the width is fixed by the size"
+    }
+  ]
+}

@@ -1,0 +1,117 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project. The tabs and the two holes of the micro servo (2.5 thick, 28.4 apart, 2 wide) are measured in the drawings, which print no number for them. The round top over the gears is generic in outline.",
+  "sources": [
+    {
+      "name": "SG90, datasheet",
+      "kind": "maker's datasheet",
+      "address": "http://rcscomponents.kiev.ua/datasheets/SG90_Digital-info.pdf",
+      "read": "2026-12-31",
+      "note": "Shaft end 30.3, body 22.7 x 12.2, top 27, tabs 32.3 and 17 up"
+    },
+    {
+      "name": "SG90, second datasheet",
+      "kind": "maker's datasheet",
+      "address": "https://static.rapidonline.com/pdf/37-1330t.pdf",
+      "read": "2026-12-31",
+      "note": "22.2 x 11.8, tabs 32.2, underside of the tabs 16 up"
+    },
+    {
+      "name": "Micro servo, a shop's datasheet",
+      "kind": "shop's datasheet",
+      "address": "https://www.kjell.com/globalassets/mediaassets/701916_87897_datasheet_en.pdf",
+      "read": "2026-12-31",
+      "note": "22.8 x 12.4, tabs 32.0, 15.6 and 26.7, and 11 g where others say 9. The makers of this size differ by half a millimetre; the first datasheet is followed"
+    },
+    {
+      "name": "Feetech FS90",
+      "kind": "maker's datasheet",
+      "address": "https://www.pololu.com/file/0J1435/FS90-specs.pdf",
+      "read": "2026-12-31",
+      "note": "23.2 x 12.5 x 22, shaft 4.8, 9 g"
+    },
+    {
+      "name": "Hitec HS-422",
+      "kind": "maker's datasheet",
+      "address": "https://cdn.sparkfun.com/assets/1/1/f/a/3/HCS_HS-422_Specsheet_v2.2__102623.pdf",
+      "read": "2026-12-31",
+      "note": "40.6 x 19.8 x 36.6, tabs 53.4 and 2.5 thick, underside 26.8 up, four holes of 4.5 at 34.2 and 14.2 from the shaft and 10.0 across, shaft of 6 with 24 teeth, 45.5 g"
+    },
+    {
+      "name": "Hitec HS-311",
+      "kind": "maker's datasheet",
+      "address": "https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/489/HS-311.pdf",
+      "read": "2026-12-31",
+      "note": "40 x 20 x 36.5, tabs 52.8, holes at 33.9 and 13.9 and 10.2 across, 26.5 up: equal within half a millimetre"
+    },
+    {
+      "name": "Servo Database, Futaba S3003",
+      "kind": "table",
+      "address": "https://servodatabase.com/servos/futaba",
+      "read": "2026-12-31",
+      "note": "1.57 x 0.79 x 1.42 in, which is 40 x 20 x 36. Read as the search engine showed it"
+    }
+  ],
+  "limits": {
+    "class": "plain",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 100,
+    "triangles": 4000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "size": "micro 9 g"
+      },
+      "designation": "Servo, micro 9 g",
+      "size": [
+        32.3,
+        12.2,
+        30.3
+      ],
+      "solids": 2,
+      "volume": {
+        "from": 6854.8485,
+        "to": 7100.92,
+        "why": "Case 22.7 x 12.2 x 22, tabs 9.6 longer and 2.5 thick less 2 holes, the round top of 124.0 mm2 x 5, and the shaft of 4.8; together 7030.61 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.03
+      },
+      "from": "The datasheets named: tabs, width, and height from the bottom to the end of the shaft"
+    },
+    {
+      "set": {
+        "size": "standard"
+      },
+      "designation": "Servo, standard",
+      "size": [
+        53.4,
+        19.8,
+        41.1
+      ],
+      "solids": 2,
+      "volume": {
+        "from": 28235.8811,
+        "to": 29249.4768,
+        "why": "Case 40.6 x 19.8 x 34, tabs 12.8 longer and 2.5 thick less 4 holes, the round top of 349.7 mm2 x 2.6, and the shaft of 6; together 28959.88 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.03
+      },
+      "from": "The datasheets named: tabs, width, and height from the bottom to the end of the shaft"
+    },
+    {
+      "set": {
+        "size": "giant"
+      },
+      "refused": [
+        "notAmong size"
+      ],
+      "from": "The datasheet: micro and standard"
+    }
+  ]
+}

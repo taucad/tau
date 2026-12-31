@@ -1,0 +1,195 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["MaterialBindingAPI"]
+    variants = {
+        string material = "steel"
+    }
+    prepend variantSets = ["material"]
+)
+{
+    custom string tau:part:name = "Plate"
+    custom string tau:part:summary = "Rectangular piece of sheet or plate in a thickness that is sold in its material. It lies on Z = 0, centred."
+    custom token tau:part:category = "structure/stock"
+    custom string[] tau:part:words = ["sheet", "panel", "blank", "sheet metal", "plywood sheet", "acrylic sheet", "board"]
+    custom string tau:part:designation = "Plate {width} x {depth} x {thickness} - {material}"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:dimensions = ["The thicknesses are those that stockists and makers list for each material, at their nominal"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+
+    custom string tau:part:params:material (
+        doc = "Material"
+    )
+    custom double tau:part:params:width = 200 (
+        doc = "Width along X"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                double least = 5
+                double most = 3000
+            }
+        }
+    )
+    custom double tau:part:params:depth = 200 (
+        doc = "Depth along Y"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                double least = 5
+                double most = 3000
+            }
+        }
+    )
+    custom double tau:part:params:thickness (
+        doc = "Thickness"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+            }
+        }
+    )
+
+    variantSet "material" = {
+        "steel" {
+            custom string tau:part:params:material = "steel"
+            custom double tau:part:params:thickness = 3 (
+                customData = {
+                    dictionary tau = {
+                        double[] choices = [0.5, 1, 1.5, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20]
+                        double least = 0.5
+                        double most = 20
+                    }
+                }
+            )
+            rel material:binding = </Part/Steel>
+        }
+        "stainless_304" {
+            custom string tau:part:params:material = "stainless 304"
+            custom double tau:part:params:thickness = 2 (
+                customData = {
+                    dictionary tau = {
+                        double[] choices = [0.8, 1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10, 12, 15, 20]
+                        double least = 0.8
+                        double most = 20
+                    }
+                }
+            )
+            rel material:binding = </Part/Stainless>
+        }
+        "aluminium" {
+            custom string tau:part:params:material = "aluminium"
+            custom double tau:part:params:thickness = 3 (
+                customData = {
+                    dictionary tau = {
+                        double[] choices = [0.5, 0.8, 1, 1.5, 2, 2.5, 3, 4, 5, 6]
+                        double least = 0.5
+                        double most = 6
+                    }
+                }
+            )
+            rel material:binding = </Part/Aluminium>
+        }
+        "brass" {
+            custom string tau:part:params:material = "brass"
+            custom double tau:part:params:thickness = 2 (
+                customData = {
+                    dictionary tau = {
+                        double[] choices = [0.5, 0.8, 1, 1.5, 2, 3, 4, 5]
+                        double least = 0.5
+                        double most = 5
+                    }
+                }
+            )
+            rel material:binding = </Part/Brass>
+        }
+        "acrylic" {
+            custom string tau:part:params:material = "acrylic"
+            custom double tau:part:params:thickness = 3 (
+                customData = {
+                    dictionary tau = {
+                        double[] choices = [1.5, 2, 3, 4, 5, 6, 8, 10, 12, 15, 18]
+                        double least = 1.5
+                        double most = 18
+                    }
+                }
+            )
+            rel material:binding = </Part/Acrylic>
+        }
+        "polycarbonate" {
+            custom string tau:part:params:material = "polycarbonate"
+            custom double tau:part:params:thickness = 3 (
+                customData = {
+                    dictionary tau = {
+                        double[] choices = [1, 2, 3, 4, 5, 6, 8, 10, 12, 15]
+                        double least = 1
+                        double most = 15
+                    }
+                }
+            )
+            rel material:binding = </Part/Polycarbonate>
+        }
+        "plywood" {
+            custom string tau:part:params:material = "plywood"
+            custom double tau:part:params:thickness = 9 (
+                customData = {
+                    dictionary tau = {
+                        double[] choices = [4, 6.5, 9, 12, 15, 18, 21]
+                        double least = 4
+                        double most = 21
+                    }
+                }
+            )
+            rel material:binding = </Part/Plywood>
+        }
+    }
+
+    def Material "Steel"
+    {
+        custom string tau:material:id = "steel-s235"
+    }
+
+    def Material "Stainless"
+    {
+        custom string tau:material:id = "stainless-304"
+    }
+
+    def Material "Aluminium"
+    {
+        custom string tau:material:id = "aluminium-6061-t6"
+    }
+
+    def Material "Brass"
+    {
+        custom string tau:material:id = "brass-c360"
+    }
+
+    def Material "Acrylic"
+    {
+        custom string tau:material:id = "acrylic"
+    }
+
+    def Material "Polycarbonate"
+    {
+        custom string tau:material:id = "polycarbonate"
+    }
+
+    def Material "Plywood"
+    {
+        custom string tau:material:id = "plywood-birch"
+    }
+
+    def Xform "Under"
+    {
+        custom token tau:mate:kind = "face"
+    }
+}

@@ -1,0 +1,166 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["MaterialBindingAPI"]
+    variants = {
+        string shape = "disc"
+        string material = "N42"
+    }
+    prepend variantSets = ["shape", "material"]
+)
+{
+    custom string tau:part:name = "Neodymium magnet"
+    custom string tau:part:summary = "Sintered magnet, magnetised through its height. It lies on Z = 0, centred on Z."
+    custom token tau:part:category = "hardware/magnets"
+    custom string[] tau:part:words = ["neodymium", "disc magnet", "rare earth magnet", "round magnet", "ring magnet", "block magnet"]
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:dimensions = ["No standard fixes a size: the trade sells whole millimetres", "Grades: E-Magnets UK and Goudsmit Magnetics", "The broken edge of 0.2 mm: Radial Magnets, which says 0.1 to 0.4"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+
+    custom string tau:part:params:shape (
+        doc = "Shape"
+    )
+    custom string tau:part:params:material (
+        doc = "Grade"
+    )
+    custom double tau:part:params:size = 10 (
+        doc = "Diameter, or length of a block"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                double least = 2
+                double most = 60
+            }
+        }
+    )
+    custom double tau:part:params:width (
+        doc = "Width of a block"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+            }
+        }
+    )
+    custom double tau:part:params:height = 3 (
+        doc = "Height"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                double least = 1
+                double most = 30
+            }
+        }
+    )
+    custom double tau:part:params:hole (
+        doc = "Hole of a ring"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+            }
+        }
+    )
+
+    variantSet "shape" = {
+        "disc" {
+            custom string tau:part:params:shape = "disc"
+            custom string tau:part:designation = "Disc magnet {size} x {height} - {material}"
+            custom double tau:part:params:width = 10 (
+                customData = {
+                    dictionary tau = {
+                        string role = "fixed"
+                    }
+                }
+            )
+            custom double tau:part:params:hole = 4 (
+                customData = {
+                    dictionary tau = {
+                        string role = "fixed"
+                    }
+                }
+            )
+        }
+        "block" {
+            custom string tau:part:params:shape = "block"
+            custom string tau:part:designation = "Block magnet {size} x {width} x {height} - {material}"
+            custom double tau:part:params:width = 10 (
+                customData = {
+                    dictionary tau = {
+                        double least = 2
+                        double most = 60
+                    }
+                }
+            )
+            custom double tau:part:params:hole = 4 (
+                customData = {
+                    dictionary tau = {
+                        string role = "fixed"
+                    }
+                }
+            )
+        }
+        "ring" {
+            custom string tau:part:params:shape = "ring"
+            custom string tau:part:designation = "Ring magnet {size} x {hole} x {height} - {material}"
+            custom double tau:part:params:width = 10 (
+                customData = {
+                    dictionary tau = {
+                        string role = "fixed"
+                    }
+                }
+            )
+            custom double tau:part:params:hole = 4 (
+                customData = {
+                    dictionary tau = {
+                        double least = 1
+                        double most = 20
+                    }
+                }
+            )
+        }
+    }
+
+    variantSet "material" = {
+        "N35" {
+            custom string tau:part:params:material = "N35"
+            rel material:binding = </Part/N35>
+        }
+        "N42" {
+            custom string tau:part:params:material = "N42"
+            rel material:binding = </Part/N42>
+        }
+        "N52" {
+            custom string tau:part:params:material = "N52"
+            rel material:binding = </Part/N52>
+        }
+    }
+
+    def Material "N35"
+    {
+        custom string tau:material:id = "magnet-n35"
+    }
+
+    def Material "N42"
+    {
+        custom string tau:material:id = "magnet-n42"
+    }
+
+    def Material "N52"
+    {
+        custom string tau:material:id = "magnet-n52"
+    }
+
+    def Xform "Under"
+    {
+        custom token tau:mate:kind = "face"
+    }
+}

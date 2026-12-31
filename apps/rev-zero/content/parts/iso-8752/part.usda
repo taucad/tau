@@ -1,0 +1,243 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["MaterialBindingAPI"]
+    variants = {
+        string diameter = "3"
+        string material = "spring_steel"
+    }
+    prepend variantSets = ["diameter", "material"]
+)
+{
+    custom string tau:part:name = "Slotted spring pin"
+    custom string tau:part:summary = "Rolled pin with a slot, heavy duty, drawn as it sits in its hole: closed to the nominal diameter. It runs up from Z = 0, centred on Z, with the slot at +X."
+    custom token tau:part:category = "fasteners/pins"
+    custom string[] tau:part:words = ["roll pin", "tension pin", "slotted pin", "spring pin", "DIN 1481"]
+    custom string[] tau:part:standard = ["ISO 8752", "DIN 1481"]
+    custom string tau:part:designation = "ISO 8752 - {diameter} x {length} - {grade}"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:dimensions = ["ISO 8752, table 1: s nominal, a min, d1 max before mounting, and the lengths of each diameter", "ISO 8752, section 4: the hole is the nominal diameter, so that is what the outside is drawn at. The slot left open is a tenth of the diameter and the lead-in takes half the wall: both are ours, for the standard leaves them to the maker"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+
+    custom string tau:part:params:diameter (
+        doc = "Nominal diameter, which is the hole it goes in"
+    )
+    custom string tau:part:params:material (
+        doc = "Material"
+    )
+    custom double tau:part:params:length (
+        doc = "Length"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                double[] choices = [4, 5, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100, 120]
+            }
+        }
+    )
+    custom double tau:part:params:d (
+        doc = "Diameter in its hole"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:free (
+        doc = "Diameter before it is pressed in, at most"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:s (
+        doc = "Wall"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:a (
+        doc = "Length of the lead-in"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom string tau:part:params:grade (
+        doc = "What the standard calls the material"
+        customData = {
+            dictionary tau = {
+                string role = "fixed"
+            }
+        }
+    )
+
+    variantSet "diameter" = {
+        "1_5" {
+            custom string tau:part:params:diameter = "1.5"
+            custom double tau:part:params:d = 1.5
+            custom double tau:part:params:free = 1.8
+            custom double tau:part:params:s = 0.3
+            custom double tau:part:params:a = 0.25
+            custom double tau:part:params:length = 10 (
+                customData = {
+                    dictionary tau = {
+                        double least = 4
+                        double most = 20
+                    }
+                }
+            )
+        }
+        "2" {
+            custom string tau:part:params:diameter = "2"
+            custom double tau:part:params:d = 2
+            custom double tau:part:params:free = 2.4
+            custom double tau:part:params:s = 0.4
+            custom double tau:part:params:a = 0.35
+            custom double tau:part:params:length = 12 (
+                customData = {
+                    dictionary tau = {
+                        double least = 4
+                        double most = 30
+                    }
+                }
+            )
+        }
+        "2_5" {
+            custom string tau:part:params:diameter = "2.5"
+            custom double tau:part:params:d = 2.5
+            custom double tau:part:params:free = 2.9
+            custom double tau:part:params:s = 0.5
+            custom double tau:part:params:a = 0.4
+            custom double tau:part:params:length = 12 (
+                customData = {
+                    dictionary tau = {
+                        double least = 4
+                        double most = 30
+                    }
+                }
+            )
+        }
+        "3" {
+            custom string tau:part:params:diameter = "3"
+            custom double tau:part:params:d = 3
+            custom double tau:part:params:free = 3.5
+            custom double tau:part:params:s = 0.6
+            custom double tau:part:params:a = 0.5
+            custom double tau:part:params:length = 16 (
+                customData = {
+                    dictionary tau = {
+                        double least = 4
+                        double most = 40
+                    }
+                }
+            )
+        }
+        "4" {
+            custom string tau:part:params:diameter = "4"
+            custom double tau:part:params:d = 4
+            custom double tau:part:params:free = 4.6
+            custom double tau:part:params:s = 0.8
+            custom double tau:part:params:a = 0.65
+            custom double tau:part:params:length = 20 (
+                customData = {
+                    dictionary tau = {
+                        double least = 4
+                        double most = 50
+                    }
+                }
+            )
+        }
+        "5" {
+            custom string tau:part:params:diameter = "5"
+            custom double tau:part:params:d = 5
+            custom double tau:part:params:free = 5.6
+            custom double tau:part:params:s = 1
+            custom double tau:part:params:a = 0.9
+            custom double tau:part:params:length = 24 (
+                customData = {
+                    dictionary tau = {
+                        double least = 5
+                        double most = 80
+                    }
+                }
+            )
+        }
+        "6" {
+            custom string tau:part:params:diameter = "6"
+            custom double tau:part:params:d = 6
+            custom double tau:part:params:free = 6.7
+            custom double tau:part:params:s = 1.2
+            custom double tau:part:params:a = 1.2
+            custom double tau:part:params:length = 30 (
+                customData = {
+                    dictionary tau = {
+                        double least = 10
+                        double most = 100
+                    }
+                }
+            )
+        }
+        "8" {
+            custom string tau:part:params:diameter = "8"
+            custom double tau:part:params:d = 8
+            custom double tau:part:params:free = 8.8
+            custom double tau:part:params:s = 1.5
+            custom double tau:part:params:a = 1.6
+            custom double tau:part:params:length = 40 (
+                customData = {
+                    dictionary tau = {
+                        double least = 10
+                        double most = 120
+                    }
+                }
+            )
+        }
+    }
+
+    variantSet "material" = {
+        "spring_steel" {
+            custom string tau:part:params:material = "spring steel"
+            custom string tau:part:params:grade = "St"
+            rel material:binding = </Part/Spring_steel>
+        }
+        "stainless" {
+            custom string tau:part:params:material = "stainless"
+            custom string tau:part:params:grade = "A"
+            rel material:binding = </Part/Stainless>
+        }
+    }
+
+    def Material "Spring_steel"
+    {
+        custom string tau:material:id = "steel-chrome-vanadium"
+    }
+
+    def Material "Stainless"
+    {
+        custom string tau:material:id = "stainless-304"
+    }
+
+    def Xform "Outside"
+    {
+        custom token tau:mate:kind = "shaft"
+        custom string tau:mate:size = "{d}"
+    }
+}

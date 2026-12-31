@@ -1,0 +1,277 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "Multicomp Pro, instrument control knobs MP170822 to MP170827",
+      "kind": "maker's data sheet",
+      "address": "https://www.farnell.com/datasheets/2865780.pdf",
+      "read": "2026-12-31",
+      "note": "Skirt 16.2, 13.9 high without its marker, bore 12.3 deep, so 1.6 over it; D of 6 with 5 over the flat; spline 6 and 5.2. One source for the two bores"
+    },
+    {
+      "name": "APEM, control knobs",
+      "kind": "maker's data sheet",
+      "address": "https://www.farnell.com/datasheets/2722481.pdf",
+      "read": "2026-12-31",
+      "note": "Knobs from 11 to 38 across for shafts of 1/4 inch, held by grub screws #6-32, which are 3.5 across"
+    },
+    {
+      "name": "Rogan PT series, at Amplified Parts",
+      "kind": "shop",
+      "address": "https://www.amplifiedparts.com/node/46032/ask",
+      "read": "2026-12-31",
+      "note": "The knurled shaft of 6 mm has 18 teeth"
+    }
+  ],
+  "limits": {
+    "class": "toothed",
+    "first_build_ms": 500,
+    "build_again_ms": 150,
+    "mesh_ms": 300,
+    "triangles": 16000,
+    "kept_bytes": 8000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "diameter": 10,
+        "height": 8,
+        "shaft": "6 mm D"
+      },
+      "designation": "Knob 10 x 8, 6 mm D",
+      "size": [
+        10,
+        10,
+        8
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 272.231,
+        "to": 280.5646,
+        "why": "Skirt 174.42; grip with 36 flutes between 4.00 and 3.80, its rim broken = 265.99; less the line 1.49, the bore 6.4 deep 161.13; together 277.79 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "diameter 10, height 8"
+    },
+    {
+      "set": {
+        "diameter": 10,
+        "height": 8,
+        "shaft": "6 mm knurled"
+      },
+      "designation": "Knob 10 x 8, 6 mm knurled",
+      "size": [
+        10,
+        10,
+        8
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 277.2275,
+        "to": 285.7141,
+        "why": "Skirt 174.42; grip with 36 flutes between 4.00 and 3.80, its rim broken = 265.99; less the line 1.49, the bore 6.4 deep 156.03; together 282.89 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "diameter 10, height 8"
+    },
+    {
+      "set": {
+        "diameter": 10,
+        "height": 8,
+        "shaft": "6.35 mm round"
+      },
+      "designation": "Knob 10 x 8, 6.35 mm round",
+      "size": [
+        10,
+        10,
+        8
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 222.722,
+        "to": 229.54,
+        "why": "Skirt 174.42; grip with 36 flutes between 4.00 and 3.80, its rim broken = 265.99; less the line 1.49, the bore 6.4 deep 202.68 and the hole of the grub screw 8.97; together 227.27 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "diameter 10, height 8"
+    },
+    {
+      "set": {
+        "diameter": 16.2,
+        "height": 13.9,
+        "shaft": "6 mm D"
+      },
+      "designation": "Knob 16.2 x 13.9, 6 mm D",
+      "size": [
+        16.2,
+        16.2,
+        13.9
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 1661.6544,
+        "to": 1712.5214,
+        "why": "Skirt 795.34; grip with 36 flutes between 6.48 and 6.16, its rim broken = 1212.30; less the line 2.40, the bore 12.3 deep 309.68; together 1695.57 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "diameter 16.2, height 13.9"
+    },
+    {
+      "set": {
+        "diameter": 16.2,
+        "height": 13.9,
+        "shaft": "6 mm knurled"
+      },
+      "designation": "Knob 16.2 x 13.9, 6 mm knurled",
+      "size": [
+        16.2,
+        16.2,
+        13.9
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 1671.2572,
+        "to": 1722.4182,
+        "why": "Skirt 795.34; grip with 36 flutes between 6.48 and 6.16, its rim broken = 1212.30; less the line 2.40, the bore 12.3 deep 299.88; together 1705.36 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "diameter 16.2, height 13.9"
+    },
+    {
+      "set": {
+        "diameter": 50,
+        "height": 30,
+        "shaft": "6.35 mm round"
+      },
+      "designation": "Knob 50 x 30, 6.35 mm round",
+      "size": [
+        50,
+        50,
+        30
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 39915.7741,
+        "to": 41137.6856,
+        "why": "Skirt 16351.99; grip with 36 flutes between 20.00 and 19.00, its rim broken = 24975.07; less the line 7.54, the bore 12.3 deep 389.53 and the hole of the grub screw 199.61; together 40730.38 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "diameter 50, height 30"
+    },
+    {
+      "set": {
+        "diameter": 50,
+        "height": 30,
+        "shaft": "6 mm D"
+      },
+      "designation": "Knob 50 x 30, 6 mm D",
+      "size": [
+        50,
+        50,
+        30
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 40189.6471,
+        "to": 41419.9425,
+        "why": "Skirt 16351.99; grip with 36 flutes between 20.00 and 19.00, its rim broken = 24975.07; less the line 7.54, the bore 12.3 deep 309.68; together 41009.84 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "diameter 50, height 30"
+    },
+    {
+      "set": {
+        "diameter": 25,
+        "height": 16,
+        "shaft": "6.35 mm round"
+      },
+      "designation": "Knob 25 x 16, 6.35 mm round",
+      "size": [
+        25,
+        25,
+        16
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 4950.4712,
+        "to": 5102.0163,
+        "why": "Skirt 2180.27; grip with 36 flutes between 10.00 and 9.50, its rim broken = 3329.00; less the line 3.76, the bore 12.3 deep 389.53 and the hole of the grub screw 64.47; together 5051.50 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "diameter 25, height 16"
+    },
+    {
+      "set": {
+        "diameter": 9
+      },
+      "refused": [
+        "below diameter"
+      ],
+      "from": "The datasheet: from 10"
+    },
+    {
+      "set": {
+        "diameter": 51
+      },
+      "refused": [
+        "above diameter"
+      ],
+      "from": "The datasheet: up to 50"
+    },
+    {
+      "set": {
+        "height": 7
+      },
+      "refused": [
+        "below height"
+      ],
+      "from": "The datasheet: from 8"
+    },
+    {
+      "set": {
+        "height": 31
+      },
+      "refused": [
+        "above height"
+      ],
+      "from": "The datasheet: up to 30"
+    },
+    {
+      "set": {
+        "shaft": "8 mm"
+      },
+      "refused": [
+        "notAmong shaft"
+      ],
+      "from": "The datasheet: none for 8 mm"
+    },
+    {
+      "set": {
+        "shaft": "6 mm D",
+        "bore": 5
+      },
+      "refused": [
+        "notFree bore"
+      ],
+      "from": "The datasheet: the bore is fixed by the shaft"
+    }
+  ]
+}

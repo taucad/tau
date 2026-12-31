@@ -1,0 +1,427 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "Elesa, LM-TR adjustable feet (Ganter GN 343.1 and GN 343.2)",
+      "kind": "maker's data sheet",
+      "address": "https://www.elesa.com/siteassets/PDF/PDF_EN/LM-TR.pdf",
+      "read": "2026-12-31",
+      "note": "The table of LM-TR (d - l): D, d, l, l1, s. The one source of these sizes, since another maker's feet are other parts. Of the table, the threads up to M12"
+    },
+    {
+      "name": "Farnell, Fibet levelling feet",
+      "kind": "another maker's data sheet",
+      "address": "https://www.farnell.com/datasheets/1286877.pdf",
+      "read": "2026-12-31",
+      "note": "Feet of 40 and 50 with M8 x 50, M10 x 75 and M12 x 75: the same kind of sizes, other heights"
+    }
+  ],
+  "limits": {
+    "class": "plain",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 100,
+    "triangles": 4000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "thread": "M6",
+        "base": "25",
+        "stud": 40
+      },
+      "designation": "Levelling foot 25 - M6 x 40",
+      "size": [
+        25,
+        25,
+        60.5
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 6855.9059,
+        "to": 7065.7806,
+        "why": "Pad 1112.88, base 3903.83, neck 196.31, hexagon of 12 x 5.33 with its corners turned off 654.99, stud pi x 3^2 x 40 with its end broken 1127.81; together 6995.82 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "D 25, l1 20.5, s 12, l 40; the height is l1 + l"
+    },
+    {
+      "set": {
+        "thread": "M8",
+        "base": "25",
+        "stud": 40
+      },
+      "designation": "Levelling foot 25 - M8 x 40",
+      "size": [
+        25,
+        25,
+        60.5
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 7713.7061,
+        "to": 7949.84,
+        "why": "Pad 1112.88, base 3903.83, neck 196.31, hexagon of 12 x 5.33 with its corners turned off 654.99, stud pi x 4^2 x 40 with its end broken 2003.11; together 7871.13 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "D 25, l1 20.5, s 12, l 40; the height is l1 + l"
+    },
+    {
+      "set": {
+        "thread": "M8",
+        "base": "32",
+        "stud": 63
+      },
+      "designation": "Levelling foot 32 - M8 x 63",
+      "size": [
+        32,
+        32,
+        87.5
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 13208.2603,
+        "to": 13612.5948,
+        "why": "Pad 2219.02, base 7080.28, neck 234.62, hexagon of 12 x 6.37 with its corners turned off 784.69, stud pi x 4^2 x 63 with its end broken 3159.22; together 13477.82 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "D 32, l1 24.5, s 12, l 63; the height is l1 + l"
+    },
+    {
+      "set": {
+        "thread": "M8",
+        "base": "40",
+        "stud": 50
+      },
+      "designation": "Levelling foot 40 - M8 x 50",
+      "size": [
+        40,
+        40,
+        77.5
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 20238.2182,
+        "to": 20857.7555,
+        "why": "Pad 3942.15, base 12417.58, neck 411.48, hexagon of 15 x 7.15 with its corners turned off 1374.27, stud pi x 4^2 x 50 with its end broken 2505.77; together 20651.24 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "D 40, l1 27.5, s 15, l 50; the height is l1 + l"
+    },
+    {
+      "set": {
+        "thread": "M8",
+        "base": "50",
+        "stud": 80
+      },
+      "designation": "Levelling foot 50 - M8 x 80",
+      "size": [
+        50,
+        50,
+        109.5
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 31716.9865,
+        "to": 32687.9147,
+        "why": "Pad 6675.52, base 19758.02, neck 441.40, hexagon of 15 x 7.67 with its corners turned off 1475.60, stud pi x 4^2 x 80 with its end broken 4013.73; together 32364.27 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "D 50, l1 29.5, s 15, l 80; the height is l1 + l"
+    },
+    {
+      "set": {
+        "thread": "M10",
+        "base": "25",
+        "stud": 50
+      },
+      "designation": "Levelling foot 25 - M10 x 50",
+      "size": [
+        25,
+        25,
+        70.5
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 9584.7389,
+        "to": 9878.1492,
+        "why": "Pad 1112.88, base 3903.83, neck 196.31, hexagon of 12 x 5.33 with its corners turned off 654.99, stud pi x 5^2 x 50 with its end broken 3912.33; together 9780.35 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "D 25, l1 20.5, s 12, l 50; the height is l1 + l"
+    },
+    {
+      "set": {
+        "thread": "M10",
+        "base": "32",
+        "stud": 80
+      },
+      "designation": "Levelling foot 32 - M10 x 80",
+      "size": [
+        32,
+        32,
+        104.5
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 17303.5199,
+        "to": 17833.2195,
+        "why": "Pad 2219.02, base 7580.24, neck 366.59, hexagon of 15 x 6.37 with its corners turned off 1222.29, stud pi x 5^2 x 80 with its end broken 6268.52; together 17656.65 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "D 32, l1 24.5, s 15, l 80; the height is l1 + l"
+    },
+    {
+      "set": {
+        "thread": "M10",
+        "base": "40",
+        "stud": 50
+      },
+      "designation": "Levelling foot 40 - M10 x 50",
+      "size": [
+        40,
+        40,
+        77.5
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 21616.6492,
+        "to": 22278.3834,
+        "why": "Pad 3942.15, base 12417.58, neck 411.48, hexagon of 15 x 7.15 with its corners turned off 1374.27, stud pi x 5^2 x 50 with its end broken 3912.33; together 22057.81 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "D 40, l1 27.5, s 15, l 50; the height is l1 + l"
+    },
+    {
+      "set": {
+        "thread": "M10",
+        "base": "50",
+        "stud": 80
+      },
+      "designation": "Levelling foot 50 - M10 x 80",
+      "size": [
+        50,
+        50,
+        109.5
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 33926.6829,
+        "to": 34965.2548,
+        "why": "Pad 6675.52, base 19758.02, neck 441.40, hexagon of 15 x 7.67 with its corners turned off 1475.60, stud pi x 5^2 x 80 with its end broken 6268.52; together 34619.06 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "D 50, l1 29.5, s 15, l 80; the height is l1 + l"
+    },
+    {
+      "set": {
+        "thread": "M10",
+        "base": "60",
+        "stud": 50
+      },
+      "designation": "Levelling foot 60 - M10 x 50",
+      "size": [
+        60,
+        60,
+        87.5
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 54010.7255,
+        "to": 55664.1151,
+        "why": "Pad 12302.87, base 35764.41, neck 720.71, hexagon of 17 x 9.75 with its corners turned off 2412.66, stud pi x 5^2 x 50 with its end broken 3912.33; together 55112.99 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "D 60, l1 37.5, s 17, l 50; the height is l1 + l"
+    },
+    {
+      "set": {
+        "thread": "M12",
+        "base": "32",
+        "stud": 63
+      },
+      "designation": "Levelling foot 32 - M12 x 63",
+      "size": [
+        32,
+        32,
+        87.5
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 18118.1682,
+        "to": 18672.806,
+        "why": "Pad 2219.02, base 7580.24, neck 366.59, hexagon of 15 x 6.37 with its corners turned off 1222.29, stud pi x 6^2 x 63 with its end broken 7099.80; together 18487.93 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "D 32, l1 24.5, s 15, l 63; the height is l1 + l"
+    },
+    {
+      "set": {
+        "thread": "M12",
+        "base": "40",
+        "stud": 100
+      },
+      "designation": "Levelling foot 40 - M12 x 100",
+      "size": [
+        40,
+        40,
+        127.5
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 29782.0331,
+        "to": 30693.728,
+        "why": "Pad 3942.15, base 12872.83, neck 528.52, hexagon of 17 x 7.15 with its corners turned off 1761.93, stud pi x 6^2 x 100 with its end broken 11284.40; together 30389.83 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "D 40, l1 27.5, s 17, l 100; the height is l1 + l"
+    },
+    {
+      "set": {
+        "thread": "M12",
+        "base": "50",
+        "stud": 63
+      },
+      "designation": "Levelling foot 50 - M12 x 63",
+      "size": [
+        50,
+        50,
+        92.5
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 35811.1852,
+        "to": 36907.446,
+        "why": "Pad 6675.52, base 20307.67, neck 566.96, hexagon of 17 x 7.67 with its corners turned off 1892.08, stud pi x 6^2 x 63 with its end broken 7099.80; together 36542.03 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "D 50, l1 29.5, s 17, l 63; the height is l1 + l"
+    },
+    {
+      "set": {
+        "thread": "M12",
+        "base": "60",
+        "stud": 100
+      },
+      "designation": "Levelling foot 60 - M12 x 100",
+      "size": [
+        60,
+        60,
+        137.5
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 61235.3538,
+        "to": 63109.9055,
+        "why": "Pad 12302.87, base 35764.41, neck 720.71, hexagon of 17 x 9.75 with its corners turned off 2412.66, stud pi x 6^2 x 100 with its end broken 11284.40; together 62485.05 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "D 60, l1 37.5, s 17, l 100; the height is l1 + l"
+    },
+    {
+      "set": {
+        "thread": "M6",
+        "base": "25",
+        "stud": 63
+      },
+      "designation": "Levelling foot 25 - M6 x 63",
+      "size": [
+        25,
+        25,
+        83.5
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 7493.2094,
+        "to": 7722.5934,
+        "why": "Pad 1112.88, base 3903.83, neck 196.31, hexagon of 12 x 5.33 with its corners turned off 654.99, stud pi x 3^2 x 63 with its end broken 1778.12; together 7646.13 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "D 25, l1 20.5, s 12, l 63; the height is l1 + l"
+    },
+    {
+      "set": {
+        "thread": "M6",
+        "base": "40"
+      },
+      "refused": [
+        "notAmong base"
+      ],
+      "from": "The datasheet: M6 is made with a base of 25 alone"
+    },
+    {
+      "set": {
+        "thread": "M8",
+        "base": "60"
+      },
+      "refused": [
+        "notAmong base"
+      ],
+      "from": "The datasheet: a base of 60 begins with M10"
+    },
+    {
+      "set": {
+        "thread": "M12",
+        "base": "50",
+        "stud": 50
+      },
+      "refused": [
+        "notAmong stud"
+      ],
+      "from": "The datasheet: with M12 the stud begins with 63"
+    },
+    {
+      "set": {
+        "thread": "M7"
+      },
+      "refused": [
+        "notAmong thread"
+      ],
+      "from": "The datasheet: there is no M7"
+    },
+    {
+      "set": {
+        "thread": "M8",
+        "base": "40",
+        "s": 17
+      },
+      "refused": [
+        "notFree s"
+      ],
+      "from": "The datasheet: the hexagon is fixed by the thread and the base"
+    }
+  ]
+}

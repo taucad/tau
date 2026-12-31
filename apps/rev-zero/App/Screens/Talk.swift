@@ -252,7 +252,7 @@ struct Talk<Now: View>: View {
     @ViewBuilder private func words(_ entry: ChatEntry) -> some View {
         switch entry.role {
         case .person:
-            FoldedWords(lines: Int(Theme.talk.foldPerson)) { Text(entry.text) }
+            FoldedWords(lines: Int(Theme.talk.foldPerson)) { SaidLine(words: .written(entry.text)) }
                 .filled(Theme.personBubble)
                 .holdMenu(in: .rect(cornerRadius: Theme.talk.bubbleRadius)) {
                     Button("Copy", systemImage: "doc.on.doc") { Host.copy(entry.text) }

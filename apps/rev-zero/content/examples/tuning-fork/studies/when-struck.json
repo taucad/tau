@@ -1,0 +1,11 @@
+{
+  "study": 1,
+  "name": "When struck",
+  "kind": "tones",
+  "expect": {
+    "lowest_tone": {
+      "above": 431,
+      "below": 449
+    }
+  }
+}

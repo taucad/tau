@@ -159,3 +159,16 @@ Which answer rests on what came in before it (`heard_by`), and which message tel
 `protocol/pack.rs` says which content pack counts and which takes the place of another. The version in use only rises, a look for a newer one follows within the hour, also after the clock was set back, and a pause holds only on staging and ends by itself. Of several profiles for a model, the one with the longest beginning of its name counts (`longest_fit`, proved for four, each more repeats the step). Until now a clock that was set back stopped the app from looking for a newer pack.
 
 `cut_parts` in `protocol/context.rs` says what a request to a model on the device holds at each level. It is proved to be what was counted when the level was chosen.
+## D590: The core sets formulas
+
+The owner sent a picture of an answer with `\times` and `\text{N}` in it and asked for formulas to be shown properly wherever they can occur.
+
+`formulas.rs` finds them before anything else reads the words, because Markdown takes the backslash of `\(` away and a `_` or a `|` for its own. It knows `\( \)`, `\[ \]`, `$ $`, `$$ $$`, environments such as `align`, and a block of code called `math`. `formula_drawing.rs` sets them with the crates `ratex-*`, which do what KaTeX does, without JavaScript, and hands out outlines. So the app needs no font and no web view, and another platform only fills shapes. `formula_words.rs` says them in letters for a notice and in words for a voice.
+
+`protocol/formulas.rs` is proved: only its partner ends a formula, none goes on after an empty line, `$5 to $10` stays two prices, nothing is taken out of a table or a heading, and a line never ends between a minus and its number. Not proved: that the crates set a formula as it is meant.
+
+- What cannot be read is shown as it was written, in the letters of code. Letters that the fonts of formulas lack are shown as words.
+- While an answer comes in, a formula waits until it is whole.
+- "Copy" copies the LaTeX.
+- In a report the formulas are outlines too, sharp at any size, but they cannot be searched for.
+- Not built: chemistry (`\ce`), which would bring a second engine for patterns.

@@ -5,7 +5,7 @@
 
 use crate::{
     analysis::{Values, pulls},
-    materials::Material,
+    materials::{Family, Material},
     protocol::{StrengthLasts, strength_crushed, strength_first, strength_lasts},
 };
 
@@ -16,6 +16,8 @@ pub struct Stuff {
     pub young: f64,
     pub poisson: f64,
     pub density: f64,
+    /// The share of its length that it grows by for each kelvin.
+    pub grows: Option<f64>,
     /// Where it starts to stay bent. `None`: it breaks before that, or nobody knows.
     pub yields: Option<f64>,
     /// Where it breaks when it is pulled.
@@ -71,17 +73,22 @@ pub enum Lasts {
 }
 
 impl Stuff {
-    /// As the table has it, alike in every direction. `None` when it does not know how stiff the material is.
-    pub fn new(material: &Material) -> Option<Self> {
+    /// `up` is the direction in which a print is piled up, and `long` the one that wood is cut along. `None` when the table
+    /// does not know how stiff the material is.
+    pub fn new(material: &Material, up: [f64; 3], long: [f64; 3]) -> Option<Self> {
+        let across = material.across;
+        let is_weaker = across.young.is_some() || across.tensile_strength.is_some();
+        let (made, axis) = if material.family == Family::Wood { (Made::Grown, long) } else { (Made::Piled, up) };
         Some(Self {
             young: material.young?,
             // Most solids are near this, and strength hardly depends on it.
             poisson: material.poisson.unwrap_or(0.35).min(YIELDING),
             density: material.density,
+            grows: material.heat.expansion,
             yields: material.yield_strength,
             breaks: material.tensile_strength,
-            across: None,
-            trials: vec![],
+            across: is_weaker.then_some(Across { made, axis, young: across.young, breaks: across.tensile_strength }),
+            trials: material.fatigue.iter().map(|f| [f.stress, f.cycles]).collect(),
         })
     }
 

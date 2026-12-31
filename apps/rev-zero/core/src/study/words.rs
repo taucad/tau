@@ -68,6 +68,10 @@ pub enum StudyHold {
     Value,
     /// It gives off heat rays, and gets some back.
     Radiates,
+    /// It lies in water, and does not stand on a floor.
+    Floats,
+    /// The bed of a printer holds it until it is this high.
+    Sticks,
     /// It is this warm when the time begins.
     Starts,
 }
@@ -83,6 +87,8 @@ pub enum StudyCause {
     Warmth,
     Amperes,
     Stream,
+    /// Which way a magnet's north looks.
+    Magnet,
     /// What an equation of one's own gets here.
     Source,
 }
@@ -119,6 +125,13 @@ pub(crate) const HOLDS: &[Row<StudyHold>] = &[
         &["°C", "×"],
         "gives off heat rays in a room of this temperature, as this share of a black surface: about 0.9 for plastic, paint, wood and glass, 0.05 to 0.2 for bare metal",
     ),
+    row(StudyHold::Floats, "floats", &[], "lies in water, in place of standing on a floor; on all of it"),
+    row(
+        StudyHold::Sticks,
+        "sticks",
+        &["mm"],
+        "the printer's bed holds it until it is this high; its full height if it stays on to the end. Leave it out unless somebody said so, and both are worked out",
+    ),
     row(StudyHold::Starts, "starts", &["°C"], "is this warm at the start, inside too; on a part by its name, or on all of it"),
 ];
 
@@ -136,6 +149,12 @@ pub(crate) const CAUSES: &[Row<StudyCause>] = &[
     row(StudyCause::Warmth, "warmth", &["W"], "heat that goes in here; on a part by its name, or on all of it, it is made inside"),
     row(StudyCause::Amperes, "current", &["A"], "current that goes in here"),
     towards(StudyCause::Stream, "stream", &["m/s", "m/s", "m/s"], "fluid that comes in here, or at the part from far away"),
+    towards(
+        StudyCause::Magnet,
+        "magnet",
+        &["×", "×", "×"],
+        "the way that the north of this magnet looks, on a part by its name; how strong it is comes from its material",
+    ),
     row(StudyCause::Source, "source", &["×"], "how much of what your equation moves goes in here"),
 ];
 
@@ -263,6 +282,8 @@ pub(crate) const MEASURES: &[Measure] = &[
     measure("mass", StudyUnit::Gram, "what it weighs"),
     measure("buckles", StudyUnit::Times, "at how many times the load it gives way sideways"),
     measure("lowest_tone", StudyUnit::Hertz, "the lowest tone it rings at"),
+    measure("second_tone", StudyUnit::Hertz, "the next one above it"),
+    measure("third_tone", StudyUnit::Hertz, "the one above that"),
     measure("hottest", StudyUnit::Celsius, "the highest temperature in it"),
     measure("coldest", StudyUnit::Celsius, "the lowest temperature in it"),
     measure("frozen", StudyUnit::Times, "the share of the water in it that is ice; 1 is all of it"),
@@ -273,17 +294,31 @@ pub(crate) const MEASURES: &[Measure] = &[
     measure("fastest", StudyUnit::MetrePerSecond, "the highest speed of the fluid"),
     measure("capacity", StudyUnit::Picofarad, "the charge it holds for each volt"),
     measure("field", StudyUnit::VoltPerMillimetre, "the strongest electric field"),
+    measure("sparks_at", StudyUnit::Times, "at how many times these volts a spark goes through"),
     measure("resistance", StudyUnit::Ohm, "its resistance"),
     measure("loss", StudyUnit::Watt, "the heat that the current makes"),
+    measure("drop", StudyUnit::Volt, "the volts that the current costs on its way"),
+    measure("density", StudyUnit::AmperePerSquareMillimetre, "the most current for its area at any place"),
+    measure("pull", StudyUnit::Newton, "how hard the magnet is pulled that the first load names"),
     measure("flux", StudyUnit::Tesla, "the strongest magnetic field"),
-    measure("warp", StudyUnit::Millimetre, "how far it bends when it cools"),
-    measure("tips_at", StudyUnit::Degree, "the slope at which it falls over"),
+    measure("warp", StudyUnit::Millimetre, "how high the edge of its foot lifts off the table when it has cooled"),
+    measure("tips_at", StudyUnit::Degree, "the slope at which it falls over; 0 if it falls on a level floor"),
+    measure("carries", StudyUnit::Times, "how many times its own weight the water can carry; it floats above 1"),
+    measure("draught", StudyUnit::Millimetre, "how deep its lowest point lies in the water"),
+    measure("leans", StudyUnit::Degree, "how far it leans when it is left alone in the water"),
+    measure("comes_back", StudyUnit::Degree, "how far it can be pushed over in water, whichever way, and still come back"),
     measure("highest", StudyUnit::Times, "the highest number of your equation"),
     measure("lowest", StudyUnit::Times, "the lowest number of your equation"),
 ];
 
 const SOLID: &[StudyHold] = &[StudyHold::Fixed, StudyHold::Slides];
+/// What a study of strength knows besides: how warm the part is, as in one of heat.
+const SOLID_OR_WARM: &[StudyHold] =
+    &[StudyHold::Fixed, StudyHold::Slides, StudyHold::Temperature, StudyHold::Film, StudyHold::Radiates, StudyHold::Starts];
+const PULLS_OR_WARMTH: &[StudyCause] = &[StudyCause::Push, StudyCause::Pressure, StudyCause::Twist, StudyCause::Gravity, StudyCause::Spin, StudyCause::Warmth];
 const PULLS: &[StudyCause] = &[StudyCause::Push, StudyCause::Pressure, StudyCause::Twist, StudyCause::Gravity, StudyCause::Spin];
+
+const RINGING: &[&str] = &["lowest_tone", "second_tone", "third_tone"];
 
 const fn kind(
     kind: StudyKind,
@@ -305,18 +340,18 @@ const fn ready(mut row: KindRow) -> KindRow {
 
 /// In the order a person should see them.
 pub(crate) const KINDS: &[KindRow] = &[
-    kind(
+    ready(kind(
         StudyKind::Strength,
         "strength",
         true,
-        SOLID,
-        PULLS,
-        &["safety", "bend", "stress", "mass"],
-        "how far it bends, how hard it is stressed, and whether it holds",
-    ),
-    kind(StudyKind::Buckling, "buckling", false, SOLID, PULLS, &["buckles"], "when a slender part gives way sideways"),
-    kind(StudyKind::Tones, "tones", false, SOLID, &[], &["lowest_tone"], "the tones it rings at"),
-    kind(StudyKind::Sound, "sound", false, &[StudyHold::Open], &[], &["lowest_tone"], "the tones of the air inside it"),
+        SOLID_OR_WARM,
+        PULLS_OR_WARMTH,
+        &["safety", "bend", "stress", "mass", "hottest", "coldest"],
+        "how far it bends, how hard it is stressed, and whether it holds, also when parts of it are warmer than others",
+    )),
+    ready(kind(StudyKind::Buckling, "buckling", false, SOLID, PULLS, &["buckles"], "when a slender part gives way sideways")),
+    ready(kind(StudyKind::Tones, "tones", false, SOLID, &[], RINGING, "the tones it rings at")),
+    ready(kind(StudyKind::Sound, "sound", false, &[StudyHold::Open], &[], RINGING, "the tones of the air inside it")),
     ready(kind(
         StudyKind::Heat,
         "heat",
@@ -344,25 +379,33 @@ pub(crate) const KINDS: &[KindRow] = &[
         &["pressure_loss"],
         "water that seeps through sand, foam or a filter",
     )),
-    kind(
+    ready(kind(
         StudyKind::Charge,
         "charge",
         true,
         &[StudyHold::Voltage],
         &[],
-        &["capacity", "field"],
-        "charge and voltage between conductors",
-    ),
-    kind(
+        &["capacity", "field", "sparks_at"],
+        "charge and voltage between conductors; “voltage” is on a whole part, by its name",
+    )),
+    ready(kind(
         StudyKind::Current,
         "current",
         true,
         &[StudyHold::Voltage],
         &[StudyCause::Amperes],
-        &["resistance", "loss"],
-        "current through a solid, and what is lost of it",
-    ),
-    kind(StudyKind::Magnetism, "magnetism", false, &[], &[], &["flux"], "magnets and coils at rest"),
+        &["resistance", "loss", "drop", "density"],
+        "current through a solid, and what is lost of it; keep the place where it leaves at 0 V",
+    )),
+    ready(kind(
+        StudyKind::Magnetism,
+        "magnetism",
+        false,
+        &[],
+        &[StudyCause::Magnet],
+        &["pull", "flux"],
+        "magnets, and the steel round them, at rest; a load “magnet” for each magnet",
+    )),
     kind(
         StudyKind::Lightest,
         "lightest",
@@ -372,8 +415,16 @@ pub(crate) const KINDS: &[KindRow] = &[
         &["safety", "bend", "mass"],
         "the least material that still holds",
     ),
-    kind(StudyKind::Printing, "printing", false, &[], &[], &["warp"], "the warping that printing leaves"),
-    kind(StudyKind::Balance, "balance", false, &[], &[], &["tips_at", "mass"], "balance, floating and tipping"),
+    ready(kind(StudyKind::Printing, "printing", false, &[StudyHold::Sticks], &[], &["warp"], "the warping that printing leaves")),
+    ready(kind(
+        StudyKind::Balance,
+        "balance",
+        false,
+        &[StudyHold::Floats],
+        &[],
+        &["tips_at", "mass", "carries", "draught", "leans", "comes_back"],
+        "what it weighs and when it falls over; or, with “floats”, how it lies in water",
+    )),
     ready(kind(
         StudyKind::Equation,
         "equation",

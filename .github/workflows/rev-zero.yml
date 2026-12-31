@@ -205,6 +205,10 @@ jobs:
       - name: Compare electricity with known answers
         working-directory: apps/rev-zero/core
         run: cargo run --locked --release --example electric && cargo run --locked --release --example electric_studies
+      # A circuit read from its file, what is joined in it, and every rule of wiring broken once.
+      - name: Compare circuits with known answers
+        working-directory: apps/rev-zero/core
+        run: cargo run --locked --release --example electronics_usd && cargo run --locked --release --example electronics_bench && cargo run --locked --release --example wiring_rules
       - name: Refuse the broken ones
         working-directory: apps/rev-zero/core
         run: cargo run --release --example features -- --refused ../content/features/refused.jsonl

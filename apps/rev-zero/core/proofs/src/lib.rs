@@ -45,6 +45,10 @@ mod heat_rules;
 mod study_rules;
 #[path = "../../src/electric/rules.rs"]
 mod electric;
+#[path = "../../src/electronics/program/reach.rs"]
+mod electronics_reach;
+#[path = "../../src/electronics/usd/rules.rs"]
+mod electronics_rules;
 #[path = "../../src/field_passes.rs"]
 mod field_passes;
 #[path = "../../src/flow_places.rs"]
@@ -130,6 +134,7 @@ mod drive_proofs;
 mod laws_proofs;
 mod dictate;
 mod electric_proofs;
+mod electronics_usd;
 mod faces;
 mod failing;
 mod facts;

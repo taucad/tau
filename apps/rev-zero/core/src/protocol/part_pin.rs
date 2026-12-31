@@ -56,7 +56,19 @@ pub fn part_file_ok(name: &[u8]) -> bool {
 ///
 /// `sha256sum` prints the lines of files like this, so the pin of a part that needs nothing can be checked by hand.
 pub fn part_listing(files: &[PartFile], needs: &[(String, PartPin)]) -> Vec<u8> {
-    let mut lines: Vec<(Vec<u8>, PartHash)> = Vec::with_capacity(files.len() + needs.len());
+    let mut text = Vec::new();
+    for (name, hash) in part_listed(files, needs) {
+        text.extend_from_slice(&part_hash_text(hash));
+        text.extend_from_slice(b"  ");
+        text.extend_from_slice(&name);
+        text.push(b'\n');
+    }
+    text
+}
+
+/// The names and hashes of that text, in its order.
+pub fn part_listed(files: &[PartFile], needs: &[(String, PartPin)]) -> Vec<(Vec<u8>, PartHash)> {
+    let mut lines = Vec::with_capacity(files.len() + needs.len());
     for file in files {
         lines.push((file.name.as_bytes().to_vec(), file.hash));
     }
@@ -66,15 +78,7 @@ pub fn part_listing(files: &[PartFile], needs: &[(String, PartPin)]) -> Vec<u8> 
         name.extend_from_slice(place.as_bytes());
         lines.push((name, pin.0));
     }
-    let lines = part_sorted(lines, |a, b| a.0 < b.0);
-    let mut text = Vec::with_capacity(lines.iter().map(|(name, _)| name.len() + 67).sum());
-    for (name, hash) in &lines {
-        text.extend_from_slice(&part_hash_text(*hash));
-        text.extend_from_slice(b"  ");
-        text.extend_from_slice(name);
-        text.push(b'\n');
-    }
-    text
+    part_sorted(lines, |a, b| a.0 < b.0)
 }
 
 /// In order. A package has at most 64 files, and a project few packages, so the simplest sort does.
@@ -98,20 +102,31 @@ pub fn part_library_name(label: &str, from: &str, hash: PartHash, known: &[(Stri
     if let Some((name, _)) = known.iter().find(|(_, known)| known == from) {
         return Ok(name.clone());
     }
-    let mut name = String::with_capacity(PART_NAME_MOST);
-    for letter in label.chars().take(LABEL_MOST) {
-        let small = letter.to_ascii_lowercase();
-        let plain = small.is_ascii_lowercase() || small.is_ascii_digit() || matches!(small, '_' | '-');
-        name.push(if plain { small } else { '-' });
-    }
-    if !name.as_bytes().first().is_some_and(u8::is_ascii_alphanumeric) {
-        name.insert_str(0, "lib");
-    }
-    name.push('-');
-    for digit in &part_hash_text(hash)[..8] {
-        name.push(char::from(*digit));
-    }
+    let (made, length) = part_library_made(label, hash);
+    let name: String = made.iter().take(length).map(|byte| char::from(*byte)).collect();
     if known.iter().any(|(taken, _)| *taken == name) { Err(name) } else { Ok(name) }
+}
+
+/// The label in small letters with `-` for what no name has, after `lib` if a name cannot begin like that, and before eight digits
+/// of the hash. So it is neither `rev0` nor `own`. The second number says how many of the bytes it has.
+pub fn part_library_made(label: &str, hash: PartHash) -> ([u8; PART_NAME_MOST], usize) {
+    let (mut name, mut length) = ([0; PART_NAME_MOST], 0);
+    let mut add = |byte: u8| {
+        name[length] = byte;
+        length += 1;
+    };
+    let mut letters = label.chars().take(LABEL_MOST).map(|letter| match letter.to_ascii_lowercase() {
+        small @ ('a'..='z' | '0'..='9' | '_' | '-') => small as u8,
+        _ => b'-',
+    });
+    let first = letters.next();
+    if !first.is_some_and(|first| first.is_ascii_alphanumeric()) {
+        b"lib".iter().for_each(|byte| add(*byte));
+    }
+    first.into_iter().chain(letters).for_each(&mut add);
+    add(b'-');
+    part_hash_text(hash)[..8].iter().for_each(|byte| add(*byte));
+    (name, length)
 }
 
 /// How much of a source's own name is in the name of its library.

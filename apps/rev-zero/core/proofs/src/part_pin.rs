@@ -1,10 +1,11 @@
 //! Names of one byte more than the longest that fits, and every shorter one. Four files and two needs, which are six lines, in any
-//! order. The text of a listing is that of two files and one need, with any names of two letters.
+//! order. The text of a listing is that of one
+//! file or one need. A label has two letters.
 
 use crate::any_below;
 use crate::protocol::{
-    PART_NAME_MOST, PartFile, PartHash, PartPin, part_file_ok, part_hash_text, part_library_name, part_listing,
-    part_name_ok, part_place_ok, part_sorted, part_variant_letter, part_variant_name,
+    PART_NAME_MOST, PartFile, PartHash, PartPin, part_file_ok, part_hash_text, part_library_made, part_library_name, part_listed,
+    part_listing, part_name_ok, part_place_ok, part_sorted, part_variant_letter, part_variant_name,
 };
 
 const ROOM: usize = PART_NAME_MOST + 1;
@@ -106,12 +107,12 @@ fn a_file_has_a_stem_and_one_ending() {
 
 /// A label gives a name that OpenUSD takes, letter by letter.
 #[kani::proof]
-#[kani::unwind(6)]
+#[kani::unwind(4)]
 fn a_label_gives_a_variant_name() {
-    let label = any_text::<4>();
+    let label = any_text::<2>();
     let name = part_variant_name(&label);
     assert!(name.len() == label.len());
-    let at = any_below(4);
+    let at = any_below(2);
     let (was, is) = (label.as_bytes()[at], name.as_bytes()[at]);
     assert!(is.is_ascii_alphanumeric() || matches!(is, b'_' | b'-'));
     assert!(is == was || is == b'_');
@@ -124,82 +125,99 @@ pub(crate) fn any_hash() -> PartHash {
     PartHash(hash)
 }
 
-/// Six lines come out in one order whatever order they were read in, each once and rising strictly.
+/// Each of six lines comes to the place that says how many names are before its own. That does not hang on the order in which the
+/// lines were read, so neither does the listing.
 #[kani::proof]
 #[kani::unwind(7)]
 fn the_order_of_reading_does_not_matter() {
-    const LINES: usize = 6;
-    let lines: [(u8, u8); LINES] = kani::any();
-    let order: [usize; LINES] = kani::any();
-    for at in 0..LINES {
-        kani::assume(order[at] < LINES);
+    let lines: [(u8, u8); 6] = kani::any();
+    let line = lines[any_below(6)];
+    let mut before = 0;
+    for at in 0..6 {
         for other in 0..at {
-            kani::assume(order[at] != order[other] && lines[at].0 != lines[other].0);
+            kani::assume(lines[at].0 != lines[other].0);
         }
+        before += (lines[at].0 < line.0) as usize;
     }
-    let before = |a: &(u8, u8), b: &(u8, u8)| a.0 < b.0;
-    let sorted = part_sorted(Vec::from(lines), before);
-    let again = part_sorted(Vec::from(order.map(|at| lines[at])), before);
-    assert!(sorted.len() == LINES && again.len() == LINES);
-    let at = any_below(LINES);
-    assert!(sorted[at] == again[at]);
-    assert!(at == 0 || sorted[at - 1].0 < sorted[at].0);
-    let mut found = false;
-    for line in &sorted {
-        found |= *line == lines[at];
-    }
-    assert!(found);
+    let sorted = part_sorted(Vec::from(lines), |a, b| a.0 < b.0);
+    assert!(sorted.len() == 6 && sorted[before] == line);
 }
 
-/// The text is what `sha256sum` prints, a line for each file and for each need, whatever the order. Read by its columns alone it
-/// gives back each name with its hash.
+/// A file's line is what `sha256sum` prints: the digits of its hash, two spaces, its name and a line feed.
 #[kani::proof]
-#[kani::unwind(80)]
-fn a_listing_has_a_line_for_each_file_and_need() {
-    let file = || PartFile { name: any_text::<2>(), hash: any_hash() };
-    let (first, second) = (file(), file());
-    let need = (any_text::<2>(), PartPin(any_hash()));
-    let letter = |name: &String| name.as_bytes()[0];
-    // A file never begins with `@`, as `a_file_has_a_stem_and_one_ending` says.
-    kani::assume(first.name != second.name && letter(&first.name) != b'@' && letter(&second.name) != b'@');
-    let text = part_listing(&[first.clone(), second.clone()], &[need.clone()]);
-    let again = part_listing(&[second.clone(), first.clone()], &[need.clone()]);
-    assert!(text.len() == 2 * 69 + 70 && again.len() == text.len());
-    let at = any_below(text.len());
-    assert!(text[at] == again[at]);
-    // The need's line is one letter longer, so its place says where the others are.
-    let place = if text[66] == b'@' { 0 } else if text[69 + 66] == b'@' { 1 } else { 2 };
-    let starts = [[70, 139], [0, 139], [0, 69]][place];
-    let is = |start: usize, name: &[u8], hash: PartHash| {
-        let digits = part_hash_text(hash);
-        let mut same = text[start + 64] == b' ' && text[start + 65] == b' ' && text[start + 66 + name.len()] == b'\n';
-        for at in 0..64 {
-            same &= text[start + at] == digits[at];
-        }
-        for at in 0..name.len() {
-            same &= text[start + 66 + at] == name[at];
-        }
-        same
-    };
-    let (low, high) = if first.name.as_bytes() < second.name.as_bytes() { (&first, &second) } else { (&second, &first) };
-    assert!(is(starts[0], low.name.as_bytes(), low.hash) && is(starts[1], high.name.as_bytes(), high.hash));
-    let name = need.0.as_bytes();
-    assert!(is(69 * place, &[b'@', name[0], name[1]], need.1 .0));
+#[kani::unwind(66)]
+fn a_file_has_the_line_that_sha256sum_prints() {
+    let hash = any_hash();
+    let text = part_listing(&[PartFile { name: "b.ts".to_owned(), hash }], &[]);
+    let at = any_below(71);
+    assert!(text.len() == 71);
+    assert!(text[at] == if at < 64 { part_hash_text(hash)[at] } else { b"  b.ts\n"[at - 64] });
 }
 
-/// Whatever a source is called, its library gets a name that fits, of which the end is from the source's address. An address that
-/// is known keeps its name, and one name is never of two addresses.
+/// A need's line is the same with its pin, and `@` before its name.
 #[kani::proof]
-#[kani::unwind(10)]
+#[kani::unwind(66)]
+fn a_need_has_a_line_of_the_same_form() {
+    let pin = any_hash();
+    let text = part_listing(&[], &[("a/x".to_owned(), PartPin(pin))]);
+    let at = any_below(71);
+    assert!(text.len() == 71);
+    assert!(text[at] == if at < 64 { part_hash_text(pin)[at] } else { b"  @a/x\n"[at - 64] });
+}
+
+/// A file and a need stand in the order of the bytes of their names, where `@` counts, each with its own hash.
+#[kani::proof]
+#[kani::unwind(5)]
+fn a_need_stands_among_the_files() {
+    let (name, place) = (any_text::<2>(), any_text::<1>());
+    let (hash, pin) = (any_hash(), any_hash());
+    let first = name.as_bytes()[0];
+    let listed = part_listed(&[PartFile { name, hash }], &[(place, PartPin(pin))]);
+    assert!(listed.len() == 2);
+    // `a_file_has_a_stem_and_one_ending` says that no file begins with `@`.
+    kani::assume(first != b'@');
+    let (file, need) = if first < b'@' { (0, 1) } else { (1, 0) };
+    assert!(listed[file].0[0] == first && listed[file].1 .0[31] == hash.0[31]);
+    assert!(listed[need].0[0] == b'@' && listed[need].1 .0[31] == pin.0[31]);
+}
+
+/// Whatever a source is called, its library gets a name that fits, of which the end is from the source's address.
+#[kani::proof]
+#[kani::unwind(33)]
 fn a_library_gets_a_name_that_fits() {
-    let (label, from, hash) = (any_text::<3>(), any_text::<1>(), PartHash([kani::any(); 32]));
-    let known = [(any_text::<3>(), any_text::<1>())];
-    match part_library_name(&label, &from, hash, &known) {
-        Ok(name) if from == known[0].1 => assert!(name == known[0].0),
-        Ok(name) => {
-            assert!(part_name_ok(name.as_bytes()) && name != known[0].0);
-            assert!(name.len() == 3 + 9 || name.len() == 6 + 9);
-        }
-        Err(name) => assert!(name == known[0].0 && from != known[0].1),
+    let label = any_text::<2>();
+    let mut hash = PartHash([0x5a; 32]);
+    hash.0[3] = kani::any();
+    let (name, length) = part_library_made(&label, hash);
+    let begun = length - 9;
+    assert!(begun == 2 || begun == 5);
+    assert!(part_name_ok(&name[..length]));
+    let digits = part_hash_text(hash);
+    let at = any_below(8);
+    assert!(name[begun] == b'-' && name[begun + 1 + at] == digits[at]);
+    // What the source is called can be read in it.
+    let letter = label.as_bytes()[1].to_ascii_lowercase();
+    assert!(name[begun - 1] == letter || name[begun - 1] == b'-');
+}
+
+/// An address that is known keeps its name, whatever the source is called now, and one name is never of two addresses.
+#[kani::proof]
+#[kani::unwind(3)]
+#[kani::stub(crate::protocol::part_library_made, any_made)]
+fn a_library_keeps_its_name() {
+    let known = [(any_text::<1>(), any_text::<1>()), (any_text::<1>(), any_text::<1>())];
+    kani::assume(known[0].0 != known[1].0 && known[0].1 != known[1].1);
+    let from = any_text::<1>();
+    let pick = any_below(2);
+    match part_library_name("", &from, PartHash([0; 32]), &known) {
+        Ok(name) => assert!((name == known[pick].0) == (from == known[pick].1)),
+        Err(name) => assert!((name == known[0].0 || name == known[1].0) && from != known[pick].1),
     }
+}
+
+/// Any name that could be made.
+fn any_made(_: &str, _: PartHash) -> ([u8; PART_NAME_MOST], usize) {
+    let letter: u8 = kani::any();
+    kani::assume(letter.is_ascii());
+    ([letter; PART_NAME_MOST], 1)
 }

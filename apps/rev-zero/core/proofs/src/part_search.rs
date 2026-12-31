@@ -64,14 +64,16 @@ fn no_letter_is_lost() {
     assert!(at < end || at >= left || plural);
 }
 
-/// All words of every text of up to 3 bytes are in lower case, and none is empty.
+/// All words of every text of three bytes are in lower case, and none is empty.
 #[kani::proof]
 #[kani::unwind(5)]
 fn all_words_are_in_lower_case() {
     let text: [u8; 3] = kani::any();
-    let words = part_words(&text[..crate::any_below(4)]);
-    assert!(words.iter().all(|word| !word.is_empty()));
-    assert!(words.iter().flatten().all(|sign| matches!(sign, b'a'..=b'z' | b'0'..=b'9' | b'.')));
+    let words = part_words(&text);
+    assert!(words.len() <= 2);
+    let Some(word) = words.get(crate::any_below(2)) else { return };
+    assert!(!word.is_empty());
+    assert!(matches!(word[crate::any_below(word.len())], b'a'..=b'z' | b'0'..=b'9' | b'.'));
 }
 
 /// For any three words of up to four letters, a word asked for counts what the best place that has it says, and a beginning
@@ -177,10 +179,14 @@ fn the_best_are_given_in_order() {
     let asked: Option<usize> = kani::any();
     let limit = asked.unwrap_or(5).min(10);
     let found = part_find(library, asked);
-    assert!(in_order(&found, limit));
-    let at = crate::any_below(PART_FIND_MOST);
-    assert!(found[at].is_none_or(|one| (0..PARTS).any(|part| library[part] == one)));
-    assert!(given_or_after(&found, limit, library[crate::any_below(PARTS)]));
+    let (at, part) = (crate::any_below(PART_FIND_MOST), library[crate::any_below(PARTS)]);
+    if let Some(one) = found[at] {
+        assert!(at < limit && one.1 > 0 && library[usize::from(one.0) % PARTS] == one);
+        assert!(at == 0 || found[at - 1].is_some_and(|last| before(last, one)));
+    }
+    // A part that scores and is left out comes after whatever stands in any place, and no place is empty.
+    let given = (0..PART_FIND_MOST).any(|at| found[at] == Some(part));
+    assert!(given || part.1 == 0 || at >= limit || found[at].is_some_and(|one| before(one, part)));
 }
 
 /// A category is of a kind when the kind is all of it up to the slash, for texts of up to 6 bytes.

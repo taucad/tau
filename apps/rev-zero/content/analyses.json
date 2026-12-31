@@ -379,19 +379,19 @@
             {
               "study": "Over boiling soup",
               "finding": "safety",
-              "value": 2.393,
+              "value": 2.384,
               "unit": "×"
             },
             {
               "study": "Over boiling soup",
               "finding": "stress",
-              "value": 17.13,
+              "value": 17.2,
               "unit": "MPa"
             },
             {
               "study": "Over boiling soup",
               "finding": "bend",
-              "value": 0.04056,
+              "value": 0.04089,
               "unit": "mm"
             },
             {

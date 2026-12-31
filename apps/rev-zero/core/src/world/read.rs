@@ -36,6 +36,7 @@ use crate::engine::EngineError;
 use crate::materials;
 use crate::matrix::Matrix;
 use crate::protocol::linkage::{self, GROUND, Link};
+use crate::protocol::{mass_given, weight_given};
 use crate::usd;
 use crate::inspect::MAXIMUM_TRIANGLES;
 use crate::weigh::share;
@@ -72,6 +73,9 @@ fn failed(error: impl Display) -> EngineError {
 fn along(axis: usize) -> Vector {
     std::array::from_fn(|i| if i == axis { 1.0 } else { 0.0 })
 }
+
+/// What each mass is given for: pieces with their bodies, or whole bodies, by the prim that gives it in kilograms.
+type Given = BTreeMap<Path, (f64, Vec<(usize, Mass)>)>;
 
 /// How the file measures, in SI units.
 struct Units {
@@ -530,6 +534,8 @@ impl Reader<'_> {
             };
             exact.insert(body);
         }
+        // Pieces inside a body share a mass there, and those that are in none share one with the bodies beside them.
+        let (mut inside, mut beside) = (Given::new(), Given::new());
         for (index, part) in parts.iter().enumerate() {
             let path = Path::new(&part.name).map_err(failed)?;
             if self.soft(&path).is_some() {
@@ -575,6 +581,14 @@ impl Reader<'_> {
                 }
                 None => self.weighed(&prim, body, solid, density)?,
             };
+            let own = match self.given(&path)? {
+                Some((by, kilograms)) => {
+                    let given = if self.owner(&path).is_some() { &mut inside } else { &mut beside };
+                    given.entry(by).or_insert((kilograms, Vec::new())).1.push((body, own));
+                    Mass::default()
+                }
+                None => own,
+            };
             let collides = surrounding(&passable, &path).is_none()
                 && (!exact.contains(&body) || surrounding(&colliders, &path).is_some());
             let body = &mut self.world.bodies[body];
@@ -584,6 +598,7 @@ impl Reader<'_> {
                 body.shapes.push(Shape { is_filled, ..shape });
             }
         }
+        self.share(inside);
         for (prim, (form, place)) in round {
             let Some(body) = self.owner(prim.path()) else { continue };
             let material = self.material(&prim)?;
@@ -592,6 +607,7 @@ impl Reader<'_> {
                 && let Some(solid) = solid(&form)
             {
                 let own = self.weighed(&prim, body, solid.placed(&place), material.density)?;
+                let own = self.given(prim.path())?.filter(|(by, _)| by == prim.path()).map_or(own, |(_, kilograms)| own.scaled(kilograms / own.kilograms));
                 let body = &mut self.world.bodies[body];
                 body.mass = body.mass.with(&own);
             }
@@ -602,7 +618,7 @@ impl Reader<'_> {
             let name = prim.path().to_string();
             self.world.bodies[body].shapes.push(Shape { name, form, place, material, sticks: 0.0, is_filled: false, pieces: Vec::new() });
         }
-        self.weigh()
+        self.weigh(beside)
     }
 
     /// A static collider is a body that stays.
@@ -662,15 +678,34 @@ impl Reader<'_> {
         }))
     }
 
-    /// What one piece of a body weighs. What the piece says itself wins, then what the body says, then its material.
+    /// The mass that counts for what is at `path`, in kilograms, and the prim that gives it: as on the scales, the outermost that
+    /// gives one (D735). A body has one of its own, so this looks no further out than the body that the piece is in.
+    fn given(&self, path: &Path) -> Result<Option<(Path, f64)>, EngineError> {
+        let mut outward = Vec::new();
+        for path in path.ancestors().take_while(|path| path.parent().is_some() && !self.named.contains_key(path)) {
+            let prim = self.stage.prim(path.clone()).map_err(failed)?;
+            outward.push((path, self.file.positive(&prim, names::MASS)?.map(|mass| mass * self.units.kilogram)));
+        }
+        let found = weight_given(outward.iter().map(|(_, mass)| mass.and_then(mass_given)));
+        Ok(found.and_then(|(place, _)| outward.into_iter().nth(place)).and_then(|(by, mass)| Some((by, mass?))))
+    }
+
+    /// Gives each piece or body its share of the mass that is given for several, as their own would have it.
+    fn share(&mut self, given: Given) {
+        for (kilograms, pieces) in given.into_values() {
+            let all: f64 = pieces.iter().map(|(_, own)| own.kilograms).sum();
+            for (body, own) in pieces.into_iter().filter(|(_, own)| own.kilograms > 0.0) {
+                let body = &mut self.world.bodies[body];
+                body.mass = body.mass.with(&own.scaled(kilograms / all));
+            }
+        }
+    }
+
+    /// What one piece of a body weighs by what it is made of. What the piece says itself wins, then what the body says, then its
+    /// material.
     fn weighed(&self, prim: &Prim, body: usize, solid: Mass, density: f64) -> Result<Mass, EngineError> {
         let owner = &self.world.bodies[body].name;
         let is_piece = prim.path().as_str() != owner;
-        if is_piece && let Some(mass) = self.file.positive(prim, names::MASS)? {
-            // USD's rule: a mass wins over a density.
-            self.file.ask(prim, names::DENSITY);
-            return Ok(solid.scaled(mass * self.units.kilogram / solid.kilograms));
-        }
         let mut stated = if is_piece { self.file.positive(prim, names::DENSITY)? } else { None };
         if stated.is_none() {
             let owner = self.stage.prim(Path::new(owner).map_err(failed)?).map_err(failed)?;
@@ -679,8 +714,9 @@ impl Reader<'_> {
         Ok(solid.scaled(stated.map_or(density, |density| density * self.units.density())))
     }
 
-    /// What each body says of its own mass.
-    fn weigh(&mut self) -> Result<(), EngineError> {
+    /// What each body says of its own mass, and what is given for several of them together, as by a part with a joint in it.
+    /// `given` has the pieces beside them.
+    fn weigh(&mut self, mut given: Given) -> Result<(), EngineError> {
         for (path, index) in self.named.clone() {
             let prim = self.stage.prim(path.clone()).map_err(failed)?;
             let kilogram = self.units.kilogram;
@@ -705,10 +741,17 @@ impl Reader<'_> {
                 }
                 mass = Mass::ball(ALMOST_NOTHING);
             }
+            // A body inside another is weighed alone, as USD has it.
+            let around = path.parent().filter(|path| self.owner(path).is_none());
+            if let Some((by, kilograms)) = around.map(|path| self.given(&path)).transpose()?.flatten() {
+                given.entry(by).or_insert((kilograms, Vec::new())).1.push((index, mass));
+                mass = Mass::default();
+            }
             self.world.bodies[index].mass = mass;
             let sticks = self.file.positive(&prim, names::STICKINESS)?.unwrap_or(0.0) * kilogram * self.units.metre;
             self.world.bodies[index].shapes.iter_mut().for_each(|shape| shape.sticks = sticks);
         }
+        self.share(given);
         Ok(())
     }
 

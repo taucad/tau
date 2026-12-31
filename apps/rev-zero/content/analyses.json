@@ -29,7 +29,7 @@
             {
               "study": "A full shelf",
               "finding": "bend",
-              "value": 0.8644,
+              "value": 0.8626,
               "unit": "mm"
             },
             {
@@ -47,7 +47,7 @@
             {
               "study": "A full shelf",
               "finding": "bend",
-              "value": 1.864,
+              "value": 1.86,
               "unit": "mm"
             },
             {
@@ -84,7 +84,7 @@
             {
               "study": "A heavy coat",
               "finding": "bend",
-              "value": 0.0957,
+              "value": 0.09461,
               "unit": "mm"
             },
             {
@@ -152,7 +152,7 @@
             {
               "study": "Pressed open again and again",
               "finding": "bend",
-              "value": 1.608,
+              "value": 1.571,
               "unit": "mm"
             },
             {
@@ -189,7 +189,7 @@
             {
               "study": "At 100 bar",
               "finding": "bend",
-              "value": 0.004831,
+              "value": 0.004442,
               "unit": "mm"
             },
             {
@@ -263,7 +263,7 @@
             {
               "study": "A wet towel, printed lying",
               "finding": "bend",
-              "value": 0.32,
+              "value": 0.3141,
               "unit": "mm"
             },
             {
@@ -287,7 +287,7 @@
             {
               "study": "A wet towel, printed standing",
               "finding": "bend",
-              "value": 0.3956,
+              "value": 0.3884,
               "unit": "mm"
             },
             {
@@ -379,19 +379,19 @@
             {
               "study": "Over boiling soup",
               "finding": "safety",
-              "value": 2.384,
+              "value": 2.393,
               "unit": "×"
             },
             {
               "study": "Over boiling soup",
               "finding": "stress",
-              "value": 17.2,
+              "value": 17.13,
               "unit": "MPa"
             },
             {
               "study": "Over boiling soup",
               "finding": "bend",
-              "value": 0.04089,
+              "value": 0.03986,
               "unit": "mm"
             },
             {

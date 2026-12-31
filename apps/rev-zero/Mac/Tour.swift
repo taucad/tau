@@ -28,7 +28,7 @@ enum Tour {
             await show(tried)
         }
         say("tour-end")
-        return
+        if !tried.isEmpty { return }
         app.perform(.examples)
         await rest(3)
         await show("examples")

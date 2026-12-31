@@ -30,7 +30,9 @@ struct SessionBranches: View {
                         .previews(row.session, of: team)
                     if row.inside > 0 { fold(row) }
                 }
-                .background(alignment: .leading) { lines(row) }
+                .backgroundPreferenceValue(MarkMiddle.self) { middle in
+                    GeometryReader { area in lines(row, turnsAt: middle.map { area[$0].y } ?? area.size.height / 2) }
+                }
             }
         }
         .surface(.rows)
@@ -38,14 +40,15 @@ struct SessionBranches: View {
     }
 
     private func label(_ row: Row) -> some View {
-        HStack(spacing: 8) {
-            SessionSymbol(team: team, session: row.session)
+        MarkedRow {
+            SessionSymbol(team: team, session: row.session).anchorPreference(key: MarkMiddle.self, value: .center) { $0 }
+        } words: {
             VStack(alignment: .leading, spacing: 1) {
                 Text(row.session.title).styled(.name)
                 Text(team.line(about: row.session)).styled(.detail).contentTransition(.opacity)
             }
             .lineLimit(1)
-            Spacer(minLength: 0)
+        } end: {
             if row.inside == 0 { Image(systemName: "chevron.right").mark(beside: .name) }
         }
         .padding(.vertical, 6)
@@ -80,14 +83,14 @@ struct SessionBranches: View {
         .accessibilityValue(isOpen ? "Shown" : "Hidden")
     }
 
-    private func lines(_ row: Row) -> some View {
+    private func lines(_ row: Row, turnsAt middle: CGFloat) -> some View {
         ZStack(alignment: .leading) {
             ForEach(Array(row.lines.enumerated()), id: \.offset) { place, goesOn in
                 if goesOn {
                     Theme.branch.frame(width: 1.5).offset(x: CGFloat(place) * Branch.step + Branch.left - 0.75)
                 }
             }
-            Branch(goesOn: !row.isLast)
+            Branch(middle: middle, goesOn: !row.isLast)
                 .drawnAsBranch(in: Theme.branch)
                 .frame(width: Branch.width)
                 .offset(x: CGFloat(row.lines.count) * Branch.step)
@@ -106,6 +109,12 @@ struct SessionBranches: View {
     }
 }
 
+/// Where the mark of a row has its middle, for the line that leads to it.
+nonisolated private struct MarkMiddle: PreferenceKey {
+    static var defaultValue: Anchor<CGPoint>? { nil }
+    static func reduce(value: inout Anchor<CGPoint>?, nextValue: () -> Anchor<CGPoint>?) { value = value ?? nextValue() }
+}
+
 /// A line that comes down from the words above and turns to a session at the right.
 // CUSTOM: the system draws no line between a message and what came of it.
 private struct Branch: Shape {
@@ -114,11 +123,13 @@ private struct Branch: Shape {
     static let width: CGFloat = 38
     /// How much further in those stand that a session started.
     static let step: CGFloat = 26
+    /// How far down it turns: at the mark, which is level with the name and not in the middle of the row.
+    let middle: CGFloat
     /// Another session follows below, beside this one.
     let goesOn: Bool
 
     nonisolated func path(in area: CGRect) -> Path {
-        let (left, middle, turn) = (area.minX + Self.left, area.midY, min(14, area.midY - area.minY))
+        let (left, middle, turn) = (area.minX + Self.left, area.minY + middle, min(14, middle))
         return Path { path in
             path.move(to: CGPoint(x: left, y: area.minY))
             path.addLine(to: CGPoint(x: left, y: middle - turn))

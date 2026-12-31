@@ -85,6 +85,10 @@ required-features = ["replicad"]
 name = "exact"
 required-features = ["replicad"]
 
+[[example]]
+name = "warehouse"
+required-features = ["replicad"]
+
 [features]
 # Replicad in TypeScript. Off until the owner has tried it (charter D24).
 replicad = ["dep:rev-zero-replicad", "dep:rev-zero-solidgrad"]

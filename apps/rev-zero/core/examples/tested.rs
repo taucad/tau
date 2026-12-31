@@ -9,7 +9,7 @@ use std::time::Instant;
 
 use rev_zero_core::{
     AskedStudy, Build, Checklist, Design, DrawnPiece, Engine, ExportFormat, LimitSide, PartMesh, PartStanding, PartWay, ProjectFile, StudyBound, StudyCheck, StudyDesk, StudyFinding, StudyMet,
-    StudyOff, StudyOutcome, StudyPlacedPart, StudyRange, StudyUnit, TestPiece, TestRecord, TestState, Ways, checks_by_name, checks_from_usd, checks_over_model, checks_report, mesh_name, needed_tests, study_from_json, study_result, tested_parts,
+    SaidState, StudyOff, StudyOutcome, StudyPlacedPart, StudyRange, StudyUnit, TestPiece, TestRecord, TestState, Ways, checks_by_name, checks_from_usd, checks_over_model, checks_report, mesh_name, needed_tests, study_from_json, study_record, study_record_from_json, study_result, tested_parts,
 };
 
 type Error = Box<dyn std::error::Error>;
@@ -256,6 +256,14 @@ fn answered(kept: &Path) -> Result<(), Error> {
             let list = record.checklist(vec![], needed_tests(&[], false, &all_by(Design::Realistic), &[AskedStudy { file: file.clone(), study: study.clone(), reads: Some(read.clone()) }]));
             let one = &list.parts[0].tests[0];
             assert!(one.state == state, "{what} below {value}: {:?}", one.state);
+            // What is shared of it: the same verdict, and all that the engine took for granted.
+            let asked = AskedStudy { file: file.clone(), study: study.clone(), reads: Some(read.clone()) };
+            let text = study_record(&asked, one.result.clone().ok_or("nothing was kept")?, Some("3f2a91c04b".into()))?;
+            let shared = study_record_from_json(&text)?.result.tests.remove(0).said.ok_or("nothing is said")?;
+            assert_eq!(shared.state == SaidState::Passed, state == TestState::Passed);
+            let came = shared.result.ok_or("there is no result")?;
+            assert!(!outcome.assumed.is_empty() && came.assumed == outcome.assumed && came.found == outcome.found && came.read == read);
+            assert!(!text.to_lowercase().split(|sign: char| !sign.is_alphabetic()).any(|word| word == "safe"), "{text}");
         }
         println!("{what}: {} in {:?}, and the list says the same as the engine", study_result(&outcome, 1, 1).words, started.elapsed());
     }

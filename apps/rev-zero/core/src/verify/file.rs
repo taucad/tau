@@ -62,6 +62,9 @@ pub struct SaidResult {
     pub numbers: Vec<TestNumber>,
     pub when: u64,
     pub took_milliseconds: u32,
+    /// What came out that no number says, and what was taken for granted, a sentence each.
+    pub found: Vec<String>,
+    pub assumed: Vec<String>,
 }
 
 /// Why checks cannot be written or read, in sentences that say how to put it right.
@@ -105,12 +108,6 @@ pub fn checks_asked(list: &Checklist) -> ChecksFile {
     file(list, |test| (test.test.asks != TestAsks::Rule).then(|| written(test, false)))
 }
 
-/// One test with what came out, such as for the `study.json` of a report.
-#[uniffi::export]
-pub fn test_report(test: &ListedTest) -> ChecksFile {
-    ChecksFile { parts: test.test.part.iter().cloned().collect(), tests: vec![written(test, true)] }
-}
-
 fn file(list: &Checklist, how: impl Fn(&ListedTest) -> Option<WrittenTest>) -> ChecksFile {
     let mut tests: Vec<WrittenTest> = Vec::new();
     let mut places: HashMap<String, usize> = HashMap::new();
@@ -139,14 +136,15 @@ fn written(listed: &ListedTest, with_result: bool) -> WrittenTest {
     let said = with_result.then(|| {
         let state = said_of(listed.state);
         let result = listed.read.as_ref().zip(listed.result.as_ref()).filter(|_| speaks_of_result(state));
-        let result = result.map(|(read, result)| {
-            // Every field is named, so that a new one cannot be forgotten here. Whether it was met is in the state.
-            let TestResult { met: _, words, numbers, when, took_milliseconds } = result.clone();
-            SaidResult { read: read.clone(), words, numbers, when, took_milliseconds }
-        });
-        TestSaid { state, result }
+        TestSaid { state, result: result.map(|(read, result)| said_result(read, result)) }
     });
     WrittenTest { id: test.id.clone(), title: test.title.clone(), of: test.part.iter().cloned().collect(), asks: test.asks.clone(), said }
+}
+
+pub(super) fn said_result(read: &[u8], result: &TestResult) -> SaidResult {
+    // Every field is named, so that a new one cannot be forgotten here. Whether it was met is in the state.
+    let TestResult { met: _, words, numbers, when, took_milliseconds, found, assumed } = result.clone();
+    SaidResult { read: read.to_vec(), words, numbers, when, took_milliseconds, found, assumed }
 }
 
 /// The checks if nothing is wrong with them, and otherwise all that is.
@@ -185,7 +183,7 @@ pub(super) fn checked(file: ChecksFile) -> Result<ChecksFile, ChecksFault> {
                 format!("The check “{id}” says how it came out and has no result.")
             }
         });
-        let Some(SaidResult { read, words: _, numbers, when, took_milliseconds: _ }) = &said.result else { continue };
+        let Some(SaidResult { read, words: _, numbers, when, took_milliseconds: _, found: _, assumed: _ }) = &said.result else { continue };
         check(!read.is_empty(), &|| format!("The check “{id}” does not say what it read."));
         check(i64::try_from(*when).is_ok(), &|| format!("The check “{id}” ran at no time there is."));
         for number in numbers {

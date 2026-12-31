@@ -67,6 +67,7 @@ impl Kernel for Fields {
             mode: DisplayMode::Solid,
             made_of: row.map(MadeOf::from),
             made,
+            given: None,
             span: None,
         };
         Ok(Plan { parts: vec![part], warnings, ..Plan::default() })

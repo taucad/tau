@@ -352,6 +352,7 @@ impl Kernel for Replicad {
                     mode: DisplayMode::Solid,
                     made_of: made_of.clone(),
                     made,
+                    given: None,
                     span: None,
                 }
             }));

@@ -370,6 +370,7 @@ impl Kernel for Usd {
                                 mode: DisplayMode::Solid,
                                 made_of: stuff::of(&prim, density_unit).map_err(failed)?,
                                 made: stuff::made(&prim).map_err(failed)?.unwrap_or_default(),
+                                given: None,
                                 span: None,
                             });
                         }
@@ -416,6 +417,7 @@ impl Kernel for Usd {
                             mode: DisplayMode::Solid,
                             made_of,
                             made,
+                            given: None,
                             span: None,
                         });
                     }
@@ -423,6 +425,7 @@ impl Kernel for Usd {
                 },
             }
         }
+        stuff::give(&stage, &mut plan.parts).map_err(failed)?;
         plan.handles = handles(&stage, grips, &space, &plan.parts);
         plan.errors.extend(stage.composition_errors().iter().map(ToString::to_string));
         plan.warnings.extend(mixed_units(&stage));

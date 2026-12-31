@@ -219,6 +219,7 @@ impl Kernel for SolidGrad {
                     mode: DisplayMode::Solid,
                     made_of: part.stuff.made_of.clone(),
                     made: part.stuff.made,
+                    given: None,
                     span: None,
                 }
             }));

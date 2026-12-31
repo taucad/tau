@@ -54,7 +54,45 @@ Nothing is decided here yet.
 
 ## The words of a circuit (ELC-W6)
 
-Nothing is decided here yet.
+Each word is parts of the physical core, and a theorem says what they mean without naming them: the volts between points, and what everything else takes out of a point (`Takes`). All of it is in `specs/physics/Electronics.lean`, for any ordered field and any model around the word.
+
+| Word                       | Theorems                                                                                                                                                      |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Join, breadboard           | `join_means`, `join_takes_any`, `strips_mean`                                                                                                                 |
+| Wire                       | `wire_means`                                                                                                                                                  |
+| Source                     | `source_means`                                                                                                                                                |
+| Regulator                  | `regulator_means`, `regulator_unfed`                                                                                                                          |
+| What a part draws          | `draw_means`                                                                                                                                                  |
+| Diode, forward             | `diode_between`                                                                                                                                               |
+| Driven pin, pin that reads | `driven_means`, `driven_sound`, `reader_means`, `reader_exists`                                                                                               |
+| Value, channel             | `value_means`, `value_jumps`, `channel_means`, `channel_says`                                                                                                 |
+| Servo                      | `servo_means`, `servo_is_a_drive`, `servo_aims`, `servo_line`, `servo_takes`, `servo_pays`, `servo_keeps_its_volts`, `servo_alone_slows`, `servo_turned_back` |
+
+`bench_holds` is a source, a wire and a stalled servo with numbers, solved, so the theorems are about something.
+
+Not proved: what happens between moments. A theorem says that a servo at its greatest speed is not pushed further, not that it never gets there, which needs the real numbers. That the numbers of a part are true is not proved either, and that the program writes these parts waits for ELC-W5.
+
+### D930: A servo's current stops at that of its drive's greatest torque
+
+A load can turn a horn back against the pull. The horn then gets the pull and the line of torque together, up to twice the stall torque, and a current in step with that would pass the stall current (`servo_turned_back`). So the current is in step with the torque at the horn up to the greatest torque that the drive may give, and no further. While the servo does work or stands still that limit is never met. With it, a supply that can carry the drive's greatest torque keeps the servo its least volts in every motion.
+
+### D931: A servo's drive is an effort that follows a signal
+
+The target of a `Drive` is a number, and a servo's follows the width of a wave. So the servo's pull is one `gives` made of the width, the place and the speed. `servo_is_a_drive` proves that it is at each moment what a `Drive` with that target pushes with, so a solver may be given its own form of a drive.
+
+A pin that is low or high all the time sends no wave, and a wave outside the periods that the servo follows is none to it. Without a wave the drive does not pull. The line of torque stays, as what turning it by hand is like.
+
+### D932: A regulator does not give back what is pushed into its output
+
+Its input takes what its output gives, and never less than its own draw. If a current that is pushed into the output counted at the input, a regulator could give more power than it takes. The theorem of power needs its input at or above its least, and for a linear one above its output by its dropout. Without that check it gives power that nobody pays for (`regulator_unfed`).
+
+### D933: A driven pin is two resistances, of which one is there
+
+When high, the resistance lies between the pin and the pin of its domain, and when low between the pin and its part's return, as `Drives` in `core/src/protocol/circuit.rs` has it. Nothing is set, so the pin brings no power in: its rail pays for what it gives (`driven_sound`). That a pin gives its stated high or low within its limit is a check of its numbers: the drop at the limit has to leave the one and stay under the other.
+
+### D934: A value goes at the rate that brings it to where the board has it
+
+A value that may not jump is a coordinate. Its rate is what would bring it to what is wanted in one tick, held within what is stated, so one tick on it is exactly where `tick` of `core/link` puts it, but for the rounding to millionths. One that may jump is the signal itself, and no coordinate.
 
 ## The link (ELC-W8)
 

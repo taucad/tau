@@ -240,10 +240,10 @@ fn duct(table: &mut Table) -> Result<(), Refusal> {
         run.take(batch.steps, || Some(elsewhere.record().now.to_vec()))?;
     }
     table.row("    the same, with the steps done elsewhere", run.finish()?.pressure[0], d.pressure[0], 1e-9);
-    // Another processor that takes the oil for a tenth thicker must not get past the last step here.
-    let thicker = Fluid { viscosity: 1.1 * oil.viscosity, ..oil };
+    // Another processor that takes the oil for a tenth thicker, and has all else right, must not get past the last steps here.
     let mut run = tube.begin()?;
-    let mut wrong = Duct { fluid: thicker, ..tube }.begin()?.flow().clone();
+    let mut wrong = run.flow().clone();
+    wrong.tau = 0.5 + 1.1 * (wrong.tau - 0.5);
     while let Some(batch) = run.next() {
         (0..batch.steps).for_each(|_| wrong.step());
         run.take(batch.steps, || Some(wrong.record().now.to_vec()))?;

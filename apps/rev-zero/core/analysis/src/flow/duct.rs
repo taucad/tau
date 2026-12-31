@@ -52,7 +52,7 @@ pub struct Ducted {
     pub pressure: Vec<f64>,
     pub through: Vec<f64>,
     pub settled: bool,
-    /// How far the flow is from standing still, whoever did the steps: what one more step here changes in the momentum of
+    /// How far the flow is from standing still, whoever did the steps: what two more steps here change in the momentum of
     /// every cube, as a share of what pushes it through, and what comes in but does not go out, as a share of what comes in.
     pub unaccounted: [f64; 2],
     pub steps: u64,
@@ -389,8 +389,8 @@ struct Mouth {
 /// waits.
 ///
 /// Send off [`record`](Self::record) once. Then, while [`next`](Self::next) gives a batch, do its steps and call
-/// [`take`](Self::take), which asks for the state when a stretch is over. [`finish`](Self::finish) does one step of its own
-/// and says how much that changes: what another processor made is checked there. To give up, drop it.
+/// [`take`](Self::take), which asks for the state when a stretch is over. [`finish`](Self::finish) does two steps of its own
+/// and says how much they change: what another processor made is checked there. To give up, drop it.
 pub struct Ducting {
     flow: Flow,
     choice: Choice,
@@ -498,6 +498,8 @@ impl Ducting {
             (0..cells).map(|c| of(flow.moments(place(size, c)))).collect()
         };
         let before = momenta(&self.flow);
+        // Two, because how thick the fluid is only shows once what this processor let collide has moved on.
+        self.flow.step();
         self.flow.step();
         let changed: f64 = before.iter().flatten().zip(momenta(&self.flow).iter().flatten()).map(|(a, b)| f64::from((a - b).abs())).sum();
         // A third of the density is the pressure in a cube, and it pushes on every cube of the mouth.

@@ -128,6 +128,7 @@ mod values;
 mod verify;
 mod version;
 mod weigh;
+mod warehouse;
 mod wire;
 pub mod world;
 

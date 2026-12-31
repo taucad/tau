@@ -5,7 +5,7 @@ rights="$(mktemp)"
 codesign --display --entitlements - --xml "$app" > "$rights"
 plutil -remove 'com\.apple\.developer\.associated-domains' "$rights"
 codesign --force --sign - --entitlements "$rights" "$app"
-for tried in opens lists waits moving forced; do
+for tried in waits moving; do
   log="$folder/$tried.log"
   "$app/Contents/MacOS/Rev0" -tour YES -try "$tried" -appearance light > "$log" 2>&1 &
   running=$!

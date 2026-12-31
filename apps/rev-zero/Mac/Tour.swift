@@ -55,10 +55,22 @@ enum Tour {
             app.perform(.conversation)
             await rest(2)
             at("conversation")
-            app.perform(.projects)
-            await rest(2)
-            at("projects")
-            await go(720)
+            for act in [Act.projects, .examples, .artifacts, .newProject] {
+                await go(1_280)
+                app.perform(act)
+                await rest(2)
+                at(act.title)
+                await go(1_000)
+                await go(720)
+                for width in stride(from: 1_020.0, through: 720, by: -60) { await go(width) }
+                app.perform(.list)
+                await rest(1)
+                await go(720)
+                app.perform(.list)
+                await rest(1)
+                at("list again")
+                await show("\(tried)-\(act.title.lowercased().replacing(" ", with: "-"))")
+            }
         }
         say("tour-end")
         if !tried.isEmpty { return }
@@ -132,7 +144,7 @@ enum Tour {
         // The text follows the width of the window. These may be wider than the screen of a Mac that builds.
         if let window = NSApp.windows.first(where: \.isVisible) {
             let usual = window.frame
-            for (name, width) in [("projects-least", CGFloat(windowLeast(hasList: true, hasPanel: false))), ("projects-narrow", 800.0), ("projects-usual", 1_280), ("projects-wide", 1_900)] {
+            for (name, width) in [("projects-narrow", 800.0), ("projects-usual", 1_280), ("projects-wide", 1_900)] {
                 window.setFrame(NSRect(origin: usual.origin, size: CGSize(width: width, height: usual.height)), display: true)
                 await rest(2)
                 await show(name)

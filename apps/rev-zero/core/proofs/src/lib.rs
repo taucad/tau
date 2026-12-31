@@ -216,6 +216,7 @@ mod moves_proofs;
 mod placing;
 mod pointer;
 mod previews;
+mod reaching;
 mod recall;
 mod recounting;
 mod refusal;

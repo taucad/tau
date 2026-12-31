@@ -903,8 +903,9 @@ final class Team {
         let hasAnswered = member.messages.contains { $0["role"]?.string == "assistant" && $0["content"]?.array?.contains { $0["type"]?.string != "text" } == true }
         if modelFailed(fault: fault) {
             app.models.rest(member.pick.model)
-            if app.models.choice(app.content.pack, in: app.about(project)) != member.pick.model, !hasAnswered { member.pick = pick(for: member) }
         }
+        let isChosen = app.models.choice(app.content.pack, in: app.about(project)) == member.pick.model
+        if getsAnotherModel(hasFailed: modelFailed(fault: fault), isChosen: isChosen, hasAnswered: hasAnswered) { member.pick = pick(for: member) }
         switch faultMeets(fault: fault, isAway: app.away.isAway, hasAnswered: hasAnswered) {
         case .one(let failure):
             member.failure = error
@@ -1235,7 +1236,9 @@ final class Team {
                 return ToolResult(text: lines.isEmpty ? "There are none." : lines.joined(separator: "\n"))
             }
             guard let named, named !== member else { return .failure(Denial.noSuchAgent.words) }
-            guard member.id == 0 || reach(of: member).contains(where: { $0 === named }) || path(to: named).contains(where: { $0 === member }) else {
+            guard mayReadSession(
+                isItself: named === member, isMain: member.id == 0, mayWrite: reach(of: member).contains { $0 === named }, isBelow: path(to: named).contains { $0 === member }
+            ) else {
                 return .failure(Denial.notAllowed.words)
             }
             return ToolResult(text: transcript(of: named, last: input["last"]?.number.flatMap { Int(exactly: $0) }))
@@ -1303,7 +1306,7 @@ final class Team {
                 return .failure("You cannot pass that question there. Answer it, or leave out to, which gives it to the person.")
             }
             if let decider {
-                guard decider !== named, decider.role == .thread || decider.id == 0 else { return .failure(Denial.notAllowed.words) }
+                guard mayDecide(isAsking: decider === named, isThread: decider.role == .thread, isMain: decider.id == 0) else { return .failure(Denial.notAllowed.words) }
                 guard decider.halt != .fresh else { return .failure(Self.halted(decider)) }
                 if decider.id == 0 { isReportAside = true }
                 let words = Self.request(entry, of: named, because: "“\(member.title)” thinks that you know the answer.")

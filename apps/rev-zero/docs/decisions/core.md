@@ -248,6 +248,10 @@ These rules were still in Swift after the assistant's others had moved.
 
 Before, a finger that landed while the two models were compared was not looked at again, so the files could change under it.
 
+## D452: What reaches whom is the core's to say
+
+`protocol/reaching.rs` says whether words that the person wrote meanwhile go to the model at work, when an agent whose model failed gets another one, whose session an agent may read, and who may be given a question. Proved: words never go to a model that the person has turned away from, their own choice is never changed for them, and nobody is given their own question.
+
 ## D590: The core sets formulas
 
 The owner sent a picture of an answer with `\times` and `\text{N}` in it and asked for formulas to be shown properly wherever they can occur.

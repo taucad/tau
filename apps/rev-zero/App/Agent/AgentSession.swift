@@ -311,8 +311,10 @@ final class AgentSession {
     /// Whether what waits may go to the model that is at work. Not when the person has picked another one since, which
     /// can be one on this device so that nothing leaves it.
     private func canJoin(_ model: String) -> Bool {
-        !ModelCatalog.isOnDevice(model) && app.models.choice(app.content.pack, in: own) == chosen
-            && (app.models.canSee(model) || kept.allSatisfy(\.pictures.isEmpty))
+        mayJoin(
+            isOnDevice: ModelCatalog.isOnDevice(model), isSameChoice: app.models.choice(app.content.pack, in: own) == chosen,
+            canSee: app.models.canSee(model), hasPictures: !kept.allSatisfy(\.pictures.isEmpty)
+        )
     }
 
     /// The assistant is about to be asked, so this is the moment for what waits.

@@ -180,12 +180,17 @@ impl Water {
         Ok(Self { triangles, open, grid, solid, needs: weight.kilograms / water, middle: weight.middle })
     }
 
-    /// Turned about a level axis (0 for x, 1 for y) that keeps its direction, and left to rise or sink until the water
-    /// carries it. None when it sinks, or when water runs over a rim first.
-    pub fn heeled(&self, axis: usize, degrees: f64) -> Option<Heeled> {
-        let (sin, cos) = degrees.to_radians().sin_cos();
-        // Up, as the part sees it.
-        let up = if axis == 0 { [0.0, sin, cos] } else { [-sin, 0.0, cos] };
+    /// How many times its own weight the water can carry as it stands, before it closes over it or runs over a rim. It
+    /// floats above 1.
+    pub fn carries(&self) -> f64 {
+        let up = [0.0, 0.0, 1.0];
+        let (_, rim, dry) = self.dry(up);
+        self.pushed(up, rim, &dry).0 / self.needs
+    }
+
+    /// Its lowest point, how high the water may stand before it runs in, and which triangles have a dry hollow on their
+    /// outer side until then.
+    fn dry(&self, up: Point) -> (f64, f64, Vec<bool>) {
         let spills = self.spills(up);
         let heights = |t: &[Point; 3]| t.map(|p| dot(&p, &up));
         let low = self.triangles.iter().flat_map(heights).fold(f64::INFINITY, f64::min);
@@ -196,6 +201,16 @@ impl Water {
         let is_dry = |cube: &Option<usize>| cube.is_some_and(|c| spills[c] > own(c) + 1.01 * self.grid.side);
         let dry: Vec<bool> = self.open.iter().map(is_dry).collect();
         let rim = self.open.iter().zip(&dry).filter(|(_, d)| **d).filter_map(|(c, _)| c.map(|c| spills[c])).fold(high, f64::min);
+        (low, rim, dry)
+    }
+
+    /// Turned about a level axis (0 for x, 1 for y) that keeps its direction, and left to rise or sink until the water
+    /// carries it. None when it sinks, or when water runs over a rim first.
+    pub fn heeled(&self, axis: usize, degrees: f64) -> Option<Heeled> {
+        let (sin, cos) = degrees.to_radians().sin_cos();
+        // Up, as the part sees it.
+        let up = if axis == 0 { [0.0, sin, cos] } else { [-sin, 0.0, cos] };
+        let (low, rim, dry) = self.dry(up);
         let (mut least, mut most) = (low, rim);
         if self.pushed(up, most, &dry).0 < self.needs {
             return None;

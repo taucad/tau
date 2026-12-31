@@ -46,6 +46,8 @@ nonisolated struct WorkStep: Codable, Hashable, Identifiable, Sendable {
     var session: UInt32?
     /// `detail` is a piece of a model, and not a sentence.
     var isCode: Bool?
+    /// `detail` says what came of it, so it is read without a tap.
+    var isResult: Bool?
 
     /// Every picture of it.
     var looks: [WorkPicture] { seen ?? picture.map { [WorkPicture(name: $0, sight: sight)] } ?? [] }
@@ -113,7 +115,7 @@ nonisolated struct WorkLog: Codable, Hashable, Sendable {
         steps.removeFirst(max(0, steps.count - Self.limit))
     }
 
-    mutating func finish(call: String, as words: String, _ how: StepEnd = .done, picture: UUID? = nil, sight: Vantage? = nil, session: UInt32? = nil) {
+    mutating func finish(call: String, as words: String, _ how: StepEnd = .done, picture: UUID? = nil, sight: Vantage? = nil, detail: String? = nil, session: UInt32? = nil) {
         guard let place = steps.lastIndex(where: { $0.call == call }) else { return }
         (steps[place].words, steps[place].end, steps[place].call) = (words, .now, nil)
         // What was seen on the way has the one that the agent was shown.
@@ -123,6 +125,7 @@ nonisolated struct WorkLog: Codable, Hashable, Sendable {
         case .noAnswer(let why): steps[place].reason = stepReason(text: why)
         case .failed(let why): (steps[place].failed, steps[place].reason) = (true, stepReason(text: why))
         }
+        if let detail { (steps[place].detail, steps[place].isResult) = (detail, true) }
         if let session { steps[place].session = session }
     }
 
@@ -220,6 +223,7 @@ extension AgentTool {
         case .setParameters: "Adjusted sizes"
         case .readModel: "Read the model"
         case .measureModel: "Measured the model"
+        case .checkClaims: "Checked what it says about the model"
         case .lookAtModel: "Looked at the model"
         case .tryModel: "Tried the model"
         case .askModel: "Worked something out from the model"
@@ -238,7 +242,7 @@ extension AgentTool {
     var showsCode: Bool {
         switch self {
         case .writeModel, .writeExactModel, .editModel, .setParameters: true
-        case .writeAssembly, .writeFeatures, .placeBeside, .changeThing, .history, .undo, .lookUpLibrary, .readModel, .measureModel, .lookAtModel, .tryModel, .askModel, .createProject, .openProject, .renameProject, .pinProject, .show, .setAppearance, .setChoices, .setInstructions, .writeReport, .shareReport: false
+        case .writeAssembly, .writeFeatures, .placeBeside, .changeThing, .history, .undo, .lookUpLibrary, .readModel, .measureModel, .checkClaims, .lookAtModel, .tryModel, .askModel, .createProject, .openProject, .renameProject, .pinProject, .show, .setAppearance, .setChoices, .setInstructions, .writeReport, .shareReport: false
         }
     }
 
@@ -261,6 +265,7 @@ extension AgentTool {
         case .lookUpLibrary: input["query"]?.string
         case .readModel: input["file"]?.string
         case .measureModel: input["part"]?.string
+        case .checkClaims: input["claims"]?.array?.compactMap { $0["name"]?.string }.joined(separator: "\n")
         case .askModel: input["about"]?.string
         case .lookAtModel, .tryModel: input["expecting"]?.string
         case .writeReport: input["title"]?.string
@@ -288,7 +293,16 @@ extension ProjectStore {
     }
 
     /// Keep what the person sent, so that the conversation can show it.
-    func keep(sent pictures: [Attachment], of id: UUID) { _ = write(pictures.map { ($0.id, $0.data) }, to: Self.sent, of: id, most: Self.mostSent) }
+    /// What the disk does not take now, the store holds and writes later.
+    func keep(sent pictures: [Attachment], of id: UUID) {
+        try? keep(.pictures(Dictionary(pictures.map { ($0.id, $0.data) }) { $1 }), as: .pictures(id))
+    }
+
+    func write(sent pictures: [UUID: Data], of id: UUID) throws {
+        // The project may be deleted by now.
+        guard FileManager.default.fileExists(atPath: folder(id).path(percentEncoded: false)) else { return }
+        guard write(pictures.map { ($0.key, $0.value) }, to: Self.sent, of: id, most: Self.mostSent) else { throw CocoaError(.fileWriteUnknown) }
+    }
 
     private func write(_ pictures: [(name: UUID, data: Data)], to path: String, of id: UUID, most: Int) -> Bool {
         let folder = folder(id)

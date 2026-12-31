@@ -26,6 +26,7 @@ impl Solved {
 
     /// The same from an answer that is near, such as the sum of the answers to each load. That only saves time.
     pub fn going_on(part: Part, grid: &Grid, from: Option<&Answer>, good: f64, runner: &dyn Runner, stop: &Stop) -> Result<Self, Refusal> {
+        let part = part.snapped(grid);
         let problem = part.on(grid)?;
         let real = vec![true; part.touch.len()];
         Self::of(part, problem, &real, |_| [0.0; 3], from, good, runner, stop)

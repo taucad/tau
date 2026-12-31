@@ -130,14 +130,19 @@ actor EngineHost {
     /// Of the values only those count that choose a variant, which can bring something to change.
     nonisolated func controls(source: String, overrides: [ParameterOverride] = []) -> [Parameter]? { engine.controls(source: source, overrides: overrides) }
 
+    /// What the model says of itself, for the values in force. Like `controls`, it only reads text.
+    nonisolated func facts(source: String, overrides: [ParameterOverride]) -> ModelFacts { engine.facts(source: source, overrides: overrides) }
+
     /// Measure the model. Meshes stay in the engine, so nothing on screen changes. With its parts joined, no matter is
     /// counted twice where they run into each other, and `goal` adds what would go wrong when it is made that way.
     func inspect(source: String, overrides: [ParameterOverride], expected: Expectation?, for goal: DesignGoal? = nil, joined: Bool) throws -> Inspection {
         try engine.inspect(source: source, overrides: overrides, expected: expected, design: goal?.rule, joined: joined)
     }
 
-    /// What each part weighs. Nothing on screen changes.
-    func weigh(source: String, overrides: [ParameterOverride]) throws -> Weighing { try engine.weigh(source: source, overrides: overrides) }
+    /// What each part weighs, and how much material it takes when it is made as `design` says. Nothing on screen changes.
+    func weigh(source: String, overrides: [ParameterOverride], design: Design) throws -> Weighing {
+        try engine.weigh(source: source, overrides: overrides, design: design)
+    }
 
     /// End the running build and refuse later ones. It does not wait its turn behind that build.
     nonisolated func stop() { engine.stop() }

@@ -26,6 +26,8 @@ Hollow things are hollow to the solver: `world::fit` cuts them into convex piece
 
 ## D335: "Turn on gravity" is in the menu under the name, and has a row only while it is on
 
+It is "Turn on physics" since D620, and a finger takes hold by the rule of D621 ([a finger on the model](touch.md)).
+
 It was called "Try it" and stood over the bar with every model. The owner met it on a car that is one solid thing, could not tell what it was for, and then ruled that it is not to stand on the main screen all the time. So:
 
 - **It is in the menu under the project's name**, in the room's own menu too, and in the View menu of a Mac and an iPad (`Act::Gravity`). It is there for every model, and grey with a reason while it cannot be used.

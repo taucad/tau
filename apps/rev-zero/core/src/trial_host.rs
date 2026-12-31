@@ -654,7 +654,7 @@ impl TrialRun {
 
 impl TrialRun {
     fn of(world: &World, parts: Vec<Drawn>, cords: Vec<Cord>, skins: Vec<Vec<Skin>>, things: Vec<Thing>) -> Result<Self, EngineError> {
-        let written = mjcf(world);
+        let written = mjcf(world).map_err(|refusal| wrong(format!("This cannot be tried. {refusal}")))?;
         let simulation = Simulation::new(&physics::Mjcf { text: written.text, files: written.files, ties: written.ties })
             .map_err(|refusal| wrong(format!("This cannot be tried: {refusal}")))?;
         let mut known: HashMap<&str, usize> = HashMap::new();

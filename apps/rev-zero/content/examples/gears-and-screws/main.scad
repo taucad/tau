@@ -3,11 +3,11 @@ include <BOSL2/std.scad>
 include <BOSL2/gears.scad>
 include <BOSL2/screws.scad>
 
-// How many teeth the big wheel has
+// How many teeth the big wheel has (count)
 teeth = 28; // [16:1:40]
-// How many teeth the small wheel has
+// How many teeth the small wheel has (count)
 small_teeth = 12; // [9:1:20]
-// Turn the wheels
+// Turn the wheels (°)
 turn = 0; // [0:1:360]
 /* [Hidden] */
 $fn = 48;

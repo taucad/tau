@@ -2,7 +2,7 @@
 include <BOSL2/std.scad>
 include <BOSL2/screws.scad>
 
-// Length of the screws
+// Length of the screws (mm)
 length = 25; // [16:1:40]
 /* [Hidden] */
 $fn = 32;

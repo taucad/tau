@@ -82,6 +82,31 @@ const bend = ({ from, to, up, angle, radius }, dx, dy) => {
   );
 };
 
+/**
+ * For each of `parts` a line with the two sides of the sheet it is cut from and how thick that is, in millimetres. The
+ * line is empty for a part that is no sheet metal, or that cannot be laid flat.
+ */
+export const sides = (parts) => {
+  const known = new Map([[undefined, '']]);
+  const measured = (sheet) => {
+    try {
+      const { face, thickness } = sheet.pattern();
+      const [[x0, y0], [x1, y1]] = face.boundingBox.bounds;
+      return [x1 - x0, y1 - y0, thickness].join(' ');
+    } catch {
+      return '';
+    }
+  };
+  return parts
+    .map(({ flat: sheet }) => {
+      if (!known.has(sheet)) {
+        known.set(sheet, measured(sheet));
+      }
+      return known.get(sheet);
+    })
+    .join('\n');
+};
+
 /** `parts` are what the model gave. A part that is there several times has one pattern, with how many are needed. */
 export const flat = (parts) => {
   const patterns = new Map();

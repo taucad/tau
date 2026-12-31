@@ -18,45 +18,40 @@ struct Talk<Now: View>: View {
     /// The message whose start is the nearest one above what is in sight, while the person is on the way up.
     @State private var previous: TalkPart.ID?
     @State private var column = UUID()
-    @State private var position = ScrollPosition(edge: .bottom)
-    /// The first part that is drawn. Those before it follow as the person comes near them.
-    @State private var first: TalkPart.ID?
-    @State private var isGrowing = false
     @Environment(AppModel.self) private var app
 
     var body: some View {
         ScrollViewReader { list in
             ScrollView {
                 lines
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { ends.said = $0; look() }
             }
-            // It begins at the end. `defaultScrollAnchor` does too, but goes there again with every change, away from what somebody
-            // reads further up. So it does not follow the end by itself: `turn` does. A short one stands at the bottom.
-            .scrollPosition($position)
-            .defaultScrollAnchor(.bottom, for: .alignment)
-            .onChange(of: parts.count, initial: true) { first = parts.isEmpty ? nil : parts[begins(keeps: isBehind)].id }
-            .onScrollGeometryChange(for: Stand.self) { Stand($0) } action: { turn(from: $0, to: $1, in: list) }
-            .onScrollPhaseChange {
-                ends.isMoving = $1 != .idle
-                if $1 == .interacting { ends.isTaken = true }
-                // What was said while a finger held the list at its end.
-                if $1 == .idle { follow(in: list); drawEarlier() }
-            }
+            .defaultScrollAnchor(.bottom)
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { before, now in turn(by: now - before) }
             .scrollDismissesKeyboard(.interactively)
+            .overlay {
+                Color.clear.allowsHitTesting(false)
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { ends.seen = $0; look() }
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { ends.top = $0 }
+            }
             // The start of a long message is far away once its end has been read.
             .overlay(alignment: .top) {
-                Way(isOffered: previous != nil, alignment: .top) {
-                    PreviousButton { if let previous { Task { await go(to: previous, in: list) } } }
+                if let previous {
+                    PreviousButton { Task { await go(to: previous, in: list) } }
                         .padding(.top, Theme.talk.within)
+                        .transition(.scale(scale: 0.6).combined(with: .opacity))
                 }
             }
             // What is new never pulls anyone away from what they read. This is the way down instead.
             .overlay(alignment: .bottom) {
-                Way(isOffered: isBehind, alignment: .bottom) {
+                if isBehind {
                     RoundButton("To the end", symbol: "arrow.down") { withAnimation(Theme.quick) { list.scrollTo(TalkEnd.end, anchor: .bottom) } }
                         .padding(.bottom, Theme.talk.within)
+                        .transition(.scale(scale: 0.6).combined(with: .opacity))
                 }
             }
-            .ruled(wayUp: previous != nil, wayDown: isBehind)
+            .animation(Theme.quick, value: isBehind)
+            .animation(Theme.quick, value: previous == nil)
             .ruled(column: column, of: parts)
             .task(id: message.wrappedValue) {
                 guard let wanted = message.wrappedValue else { return }
@@ -67,13 +62,11 @@ struct Talk<Now: View>: View {
     }
 
     private var lines: some View {
-        // Not lazy: such a stack guesses how high its parts are and puts its place right by hundreds of points. With one
-        // the app could stand still for ever.
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(parts.enumerated().dropFirst(begins(keeps: true))), id: \.element.id) { place, part in
+        LazyVStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(parts.enumerated()), id: \.element.id) { place, part in
                 view(of: part)
                     .ruled(part, in: column)
-                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(TalkEnd.end)).minY } action: { ends.starts[part.id] = $0 }
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { ends.starts[part.id] = $0 }
                     .onDisappear { ends.starts[part.id] = nil }
                     .padding(.top, place == 0 ? 0 : TalkPart.space(parts[place - 1], part))
             }
@@ -84,127 +77,26 @@ struct Talk<Now: View>: View {
         // A line of words stays short enough to read on an iPad.
         .frame(maxWidth: Theme.barWidth)
         .frame(maxWidth: .infinity)
-        .coordinateSpace(.named(TalkEnd.end))
         .id(TalkEnd.end)
     }
 
-    /// The place of the first part that is drawn.
-    private func begins(keeps: Bool) -> Int {
-        Int(firstDrawn(count: UInt32(parts.count), first: parts.firstIndex { $0.id == first }.map(UInt32.init), keeps: keeps))
-    }
-
-    private var needsEarlier: Bool {
-        guard let stand = ends.stand, !ends.isSent else { return false }
-        return drawsEarlier(first: UInt32(begins(keeps: true)), above: whole(stand.place + stand.top), room: UInt32(max(whole(stand.room), 0)), isHeld: isHeld)
-    }
-
-    /// Draws what was said before, once the list has come to rest near the first part that is drawn.
-    private func drawEarlier() {
-        guard ends.growth == nil, needsEarlier else { return }
-        ends.growth = Task {
-            // When it opens, it is not at its end at once.
-            try? await Task.sleep(for: .milliseconds(100))
-            while needsEarlier { await draw(from: begins(keeps: true)) }
-            ends.growth = nil
-        }
-    }
-
-    /// Draws the part at `place` and some before it, and leaves what is in sight where it is.
-    private func draw(from place: Int) async {
-        isGrowing = true
-        first = parts[Int(earlierDrawn(first: UInt32(place)))].id
-        try? await Task.sleep(for: .milliseconds(150))
-        isGrowing = false
-    }
-
-    private func whole(_ length: CGFloat) -> Int32 { Int32(min(max(length, -1_000_000), 1_000_000)) }
-
     private func go(to part: TalkPart.ID, in list: ScrollViewProxy, isShown: Bool = true) async {
-        ends.isTaken = false
-        ends.isSent = true
-        ends.isFollowed = false
-        defer { ends.isSent = false }
-        if let place = parts.firstIndex(where: { $0.id == part }), place < begins(keeps: true) { await draw(from: place) }
         withAnimation(isShown ? Theme.quick : nil) { list.scrollTo(part, anchor: .top) }
-        // When something new comes in at the same moment, the list stays at its end instead.
+        // When something new comes in at the same moment, the list stays at its end instead. And how far a part is that was
+        // not drawn yet is a guess.
         try? await Task.sleep(for: .milliseconds(350))
-        // Whoever has taken hold of the list since then is not pulled back.
-        if ends.isTaken { return }
         list.scrollTo(part, anchor: .top)
-        try? await Task.sleep(for: .milliseconds(100))
     }
 
-    /// The list moved, or its height did. The core says how much of that the person did, whether the end is left, and when the
-    /// way to the start before is offered.
-    private func turn(from before: Stand, to stand: Stand, in list: ScrollViewProxy) {
-        // In hundredths a slow finger is seen too. What the list does by itself is nobody going up: when it changes
-        // its size, when a card comes in the bar below, or when a page opens over it.
-        let isResized = (before.height, before.room, before.top, before.bottom) != (stand.height, stand.room, stand.top, stand.bottom)
-        let step = isResized || isGrowing || !(isTheirs || ends.isSent) ? 0 : Int32(clamping: Int((stand.place - before.place) * 100))
-        ends.top = stand.place + stand.top
-        ends.moved = movedBy(moved: ends.moved, step: step)
-        let below = whole(stand.below)
-        if isGrowing, before.height != stand.height {
-            // What is in sight stays as far from the end as it was.
-            position.scrollTo(y: stand.place + stand.top + stand.below - before.below)
-        }
-        let isFar = hasLeftEnd(hadLeft: isBehind, behind: UInt32(max(below, 0)))
-        // For a moment nothing may be drawn that has a place. That says nothing about what is above.
-        let above = ends.starts.isEmpty ? previous : ends.moved < 0 || previous != nil ? start(above: ends.top) : nil
-        let offers = offersPrevious(isOffered: previous != nil, moved: ends.moved / 100, hasLeft: isFar, hasPrevious: above != nil)
+    /// The list moved: down, or below zero up. The core says when the way to the start before is offered.
+    private func turn(by step: CGFloat) {
+        ends.moved = step * ends.moved < 0 ? step : ends.moved + step
+        let above = ends.moved < 0 || previous != nil ? start(above: ends.top) : nil
+        let offers = offersPrevious(
+            isOffered: previous != nil, moved: Int32(clamping: Int(ends.moved)), behind: UInt32(clamping: Int(min(max(ends.said - ends.seen, 0), 1_000_000))), hasPrevious: above != nil
+        )
         let now = offers ? above : nil
-        // Once it has gone it takes a new way up to bring it back, not one more point of the same.
-        if previous != nil, now == nil { ends.moved = 0 }
-        #if DEBUG
-        let starts = parts.indices.compactMap { place in ends.starts[parts[place].id].map { "\(place):\(Int($0 - ends.top))" } }
-        Ruler.moved("\(Int(stand.place)),\(Int(stand.height)),\(below),\(ends.moved / 100),\(now == nil ? 0 : 1),\(isFar ? 1 : 0),\(Int(stand.room)),\(Int(stand.top)),\(Int(stand.bottom)),\(starts.joined(separator: "/"))", in: column)
-        #endif
         if now != previous { previous = now }
-        if isFar != isBehind { isBehind = isFar }
-        ends.isFollowed = followsEnd(followed: ends.isFollowed && !ends.isSent, below: below, step: step, isHeld: isTheirs)
-        ends.stand = stand
-        #if DEBUG
-        // One without any room is on a page that is not open.
-        Ruler.rests[column] = stand.room < 1 ? nil : (stand.below, ends.isFollowed)
-        #endif
-        follow(in: list)
-        drawEarlier()
-    }
-
-    private var isHeld: Bool {
-        #if DEBUG
-        return ends.isMoving || Ruler.isHeld
-        #else
-        return ends.isMoving
-        #endif
-    }
-
-    /// Whether a step of the list is somebody's. A Mac may not tell of the wheel of a mouse, so there every step is.
-    private var isTheirs: Bool {
-        #if os(macOS)
-        return true
-        #else
-        return isHeld
-        #endif
-    }
-
-    private var belongsAtEnd: Bool {
-        guard let stand = ends.stand else { return false }
-        return goesToEnd(follows: ends.isFollowed, below: whole(stand.below), isHeld: isHeld, canGoUp: stand.place > 1 - stand.top)
-    }
-
-    /// Brings the list to its end if it belongs there. Never from inside the layout that told so: there the list may ignore it,
-    /// or find another height, tell that, be sent again, and never get to draw. So it is sent after it, with a rest between, and
-    /// not for ever if it will not go there.
-    private func follow(in list: ScrollViewProxy) {
-        guard ends.way == nil, belongsAtEnd else { return }
-        ends.way = Task {
-            for _ in 0..<20 where belongsAtEnd {
-                list.scrollTo(TalkEnd.end, anchor: .bottom)
-                try? await Task.sleep(for: .milliseconds(50))
-            }
-            ends.way = nil
-        }
     }
 
     /// Where the last message begins that has its start above `top`. Only what is drawn has a place, and the parts before it
@@ -219,13 +111,18 @@ struct Talk<Now: View>: View {
         }.map { parts[$0].id }
     }
 
+    private func look() {
+        let isFar = ends.said - ends.seen > Theme.talk.leftBehind
+        if isFar != isBehind { isBehind = isFar }
+    }
+
     @ViewBuilder private func view(of part: TalkPart) -> some View {
         switch part.content {
         case .words(let entry): words(entry)
         case .question(let entry, let place): QuestionCard(entry: entry, team: team, place: place)
         case .answer(let words):
             VStack(alignment: .leading, spacing: Theme.talk.within) {
-                let groups = SaidGroup.all(in: words.asFarAsGiven)
+                let groups = SaidGroup.all(in: saidSoFar(words: words))
                 ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
                     SaidWords(group: group, isOneOfSeveral: groups.count > 1).bubble(Theme.assistantBubble)
                 }
@@ -252,7 +149,7 @@ struct Talk<Now: View>: View {
     @ViewBuilder private func words(_ entry: ChatEntry) -> some View {
         switch entry.role {
         case .person:
-            FoldedWords(lines: Int(Theme.talk.foldPerson)) { Text(entry.text) }
+            FoldedWords(lines: Int(Theme.talk.foldPerson)) { SaidLine(words: .written(entry.text)) }
                 .filled(Theme.personBubble)
                 .holdMenu(in: .rect(cornerRadius: Theme.talk.bubbleRadius)) {
                     Button("Copy", systemImage: "doc.on.doc") { Host.copy(entry.text) }
@@ -269,36 +166,6 @@ struct Talk<Now: View>: View {
 }
 
 private nonisolated enum TalkEnd { case end }
-
-/// Where a list stands, how high it and its room are, and how much of that room the bars above and below it cover.
-private nonisolated struct Stand: Equatable {
-    let place, height, room, top, bottom: CGFloat
-
-    init(_ list: ScrollGeometry) {
-        (place, height, room) = (list.contentOffset.y, list.contentSize.height, list.containerSize.height)
-        (top, bottom) = (list.contentInsets.top, list.contentInsets.bottom)
-    }
-
-    /// How far the end is below what is seen. The place is that of the screen's top, and the room is without the bars.
-    var below: CGFloat { height - room - top - place }
-}
-
-/// A button over the conversation that comes and goes. Only it moves then: an animation on the list as well would let the
-/// messages slide to their places while a finger scrolls them.
-private struct Way<Content: View>: View {
-    let isOffered: Bool
-    let alignment: Alignment
-    @ViewBuilder let button: () -> Content
-
-    var body: some View {
-        ZStack(alignment: alignment) {
-            // As large as the list, so that the button has its place before it comes.
-            Color.clear.allowsHitTesting(false)
-            if isOffered { button().transition(.scale(scale: 0.6).combined(with: .opacity)) }
-        }
-        .animation(Theme.quick, value: isOffered)
-    }
-}
 
 /// The way to where the message before begins.
 private struct PreviousButton: View {
@@ -318,27 +185,16 @@ private struct PreviousButton: View {
     }
 }
 
-/// Where what is in sight begins, below the top row, and what is drawn there. Not observed, because it changes with every point that is scrolled.
+/// Where the conversation ends, and where what is in sight begins and ends: below the top row, and above the bar or the
+/// keyboard. Not observed, because it changes with every point that is scrolled.
 private final class Ends {
+    var said: CGFloat = 0
+    var seen = CGFloat.infinity
     var top: CGFloat = 0
     /// Where each part that is drawn begins.
     var starts: [TalkPart.ID: CGFloat] = [:]
-    /// How far the person has moved the list since they last turned round, in hundredths of a point.
-    var moved: Int32 = 0
-    /// The list is held, or still on its way.
-    var isMoving = false
-    /// The person is at the end, and stays there when more is said.
-    var isFollowed = true
-    /// Where the list stands.
-    var stand: Stand?
-    /// It is being brought to its end.
-    var way: Task<Void, Never>?
-    /// Earlier parts are being drawn.
-    var growth: Task<Void, Never>?
-    /// The list is on its way to a message, away from its end.
-    var isSent = false
-    /// A finger has taken hold of the list since it was last sent somewhere.
-    var isTaken = false
+    /// How far the list has moved since it last turned round.
+    var moved: CGFloat = 0
 }
 
 extension View {
@@ -372,87 +228,54 @@ extension View {
 /// Long words, the first lines of them until the person wants the rest. The last line fades, so that nobody takes it for
 /// the end.
 // CUSTOM: the system cuts words with three dots and offers no way to the rest.
-///
-/// It has its height from the first moment. One that is drawn whole and folded afterwards would move everything below it
-/// while somebody scrolls.
 struct FoldedWords<Words: View>: View {
     let lines: Int
     @State var isOpen = false
     @ViewBuilder let words: () -> Words
+    /// The lines to show, as many as are too few to be folded, and all there is.
+    @State private var folded: CGFloat = 0
+    @State private var short: CGFloat = 0
+    @State private var whole: CGFloat = 0
     @ScaledMetric(relativeTo: .callout) private var line = 21
 
     var body: some View {
-        RoomLayout {
-            ruler(lines + Int(Theme.talk.foldLeast) - 1)
-            ViewThatFits(in: .vertical) { // NATIVE
-                whole
-                VStack(alignment: .leading, spacing: 4) {
-                    CutLayout(isCut: !isOpen) {
-                        ruler(lines)
-                        whole
+        let isLong = whole > short + 1
+        let isFolded = isLong && !isOpen
+        VStack(alignment: .leading, spacing: 4) {
+            words()
+                .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { whole = $0 }
+                // Cut, not shortened: the system would put three dots into the line that fades.
+                .frame(height: isFolded ? folded : nil, alignment: .top)
+                .mask {
+                    VStack(spacing: 0) {
+                        Color.black
+                        LinearGradient(colors: [.black, .black.opacity(isFolded ? 0.1 : 1)], startPoint: .top, endPoint: .bottom).frame(height: line)
                     }
-                    // Cut, not shortened: the system would put three dots into the line that fades.
-                    .mask {
-                        VStack(spacing: 0) {
-                            Color.black
-                            LinearGradient(colors: [.black, .black.opacity(isOpen ? 1 : 0.1)], startPoint: .top, endPoint: .bottom).frame(height: line)
-                        }
-                    }
-                    Text(isOpen ? "Show less" : "Show more")
-                        .underline().styled(.detail)
-                        .accessibilityAddTraits(.isButton)
                 }
-                .contentShape(.rect)
-                // All of it, because the two words alone are a small thing to hit.
-                .onTapGesture { withAnimation(Theme.quick) { isOpen.toggle() } }
+                .background(alignment: .top) {
+                    ZStack(alignment: .top) {
+                        measure(lines) { folded = $0 }
+                        measure(lines + Int(Theme.talk.foldLeast) - 1) { short = $0 }
+                    }
+                }
+            if isLong {
+                Text(isOpen ? "Show less" : "Show more")
+                    .underline().styled(.detail)
+                    .accessibilityAddTraits(.isButton)
             }
         }
+        .contentShape(.rect)
+        // All of it, because the two words alone are a small thing to hit.
+        .onTapGesture { if isLong { withAnimation(Theme.quick) { isOpen.toggle() } } }
     }
 
-    private var whole: some View { words().fixedSize(horizontal: false, vertical: true) }
-
-    /// As high as so many lines, and never seen.
-    private func ruler(_ lines: Int) -> some View {
+    private func measure(_ lines: Int, _ keep: @escaping (CGFloat) -> Void) -> some View {
         Text(Array(repeating: "M", count: lines).joined(separator: "\n"))
             .fixedSize()
             .hidden()
             .accessibilityHidden(true)
-    }
-}
-
-/// Offers the second view as much height as the first one has, and takes the height it then wants.
-private nonisolated struct RoomLayout: Layout {
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
-        guard subviews.count == 2 else { return .zero }
-        return subviews[1].sizeThatFits(offer(proposal.width, subviews))
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
-        guard subviews.count == 2 else { return }
-        subviews[0].place(at: bounds.origin, proposal: .unspecified)
-        subviews[1].place(at: bounds.origin, proposal: offer(proposal.width, subviews))
-    }
-
-    /// The one point is for sums that come back a hair larger than they were.
-    private func offer(_ width: CGFloat?, _ subviews: Subviews) -> ProposedViewSize {
-        ProposedViewSize(width: width, height: subviews[0].sizeThatFits(.unspecified).height + 1)
-    }
-}
-
-/// The second view, no higher than the first one while it is cut.
-private nonisolated struct CutLayout: Layout {
-    let isCut: Bool
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
-        guard subviews.count == 2 else { return .zero }
-        let whole = subviews[1].sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
-        return CGSize(width: whole.width, height: isCut ? min(whole.height, subviews[0].sizeThatFits(.unspecified).height) : whole.height)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
-        guard subviews.count == 2 else { return }
-        subviews[0].place(at: bounds.origin, proposal: .unspecified)
-        subviews[1].place(at: bounds.origin, proposal: ProposedViewSize(width: proposal.width, height: nil))
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { keep($0) }
     }
 }
 

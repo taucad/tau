@@ -1,7 +1,7 @@
 // A folded wall that fills the window of the frame.
-// Size of one repeat
+// Size of one repeat (mm)
 cell = 12; // [8:0.5:20]
-// Wall thickness
+// Wall thickness (mm)
 wall = 1.4; // [1:0.1:3]
 /* [Hidden] */
 step = max(1, min(cell / 14, wall * 0.7));

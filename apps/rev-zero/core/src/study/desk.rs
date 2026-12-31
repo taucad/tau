@@ -5,9 +5,14 @@
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use super::{Study, StudyBody, StudyFault, StudyFlow, StudyHeat, StudyKind, StudyModel, StudyOutcome, equation::equation, kind_row, seepage::seepage, study_problems};
+use super::{
+    Study, StudyBody, StudyElectric, StudyFault, StudyFlow, StudyHeat, StudyKind, StudyModel, StudyOutcome, StudyRing, StudyStrength,
+    equation::equation, kind_row, seepage::seepage, study_problems,
+};
 use crate::analysis::{Cpu, Runner, Stop};
 use crate::{FieldHelp, Helped, PartMesh};
+// In a line of its own, so that lanes that add a kind do not clash.
+use super::{balance::balance, printing::printing};
 
 /// A placed part of the drawing.
 #[derive(uniffi::Record, Clone, Debug, PartialEq)]
@@ -24,11 +29,16 @@ pub struct StudyPlacedPart {
 #[derive(uniffi::Object)]
 pub struct StudyDesk {
     heat: Mutex<StudyHeat>,
+    strength: Mutex<StudyStrength>,
+    electric: Mutex<StudyElectric>,
+    ring: Mutex<StudyRing>,
     flow: Mutex<StudyFlow>,
     stop: Mutex<Stop>,
     bytes: u64,
     /// Who does the sums.
     runner: Box<dyn Runner + Send>,
+    /// The same help, for flows.
+    help: Option<Arc<dyn FieldHelp>>,
 }
 
 fn open<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -42,10 +52,14 @@ impl StudyDesk {
     pub fn new(bytes: u64) -> Self {
         Self {
             heat: Mutex::new(StudyHeat::new(bytes)),
+            strength: Mutex::new(StudyStrength::new(bytes)),
+            electric: Mutex::new(StudyElectric::new(bytes)),
+            ring: Mutex::new(StudyRing::new(bytes)),
             flow: Mutex::new(StudyFlow::new(bytes / 2)),
             stop: Mutex::default(),
             bytes,
             runner: Box::new(Cpu),
+            help: None,
         }
     }
 
@@ -53,7 +67,7 @@ impl StudyDesk {
     /// node of a grid, until [`Self::clear`].
     #[uniffi::constructor]
     pub fn helped(bytes: u64, help: Arc<dyn FieldHelp>) -> Self {
-        Self { runner: Box::new(Helped::new(help)), ..Self::new(bytes) }
+        Self { runner: Box::new(Helped::new(help.clone())), help: Some(help), ..Self::new(bytes) }
     }
 
     /// Works a study out, which can take seconds, so never on the main thread. Fields are in the order of `parts`. One
@@ -75,9 +89,16 @@ impl StudyDesk {
         let runner: &dyn Runner = self.runner.as_ref();
         match study.kind {
             StudyKind::Heat => open(&self.heat).answer(&study, &model, runner, &stop),
+            StudyKind::Strength => open(&self.strength).answer(&study, &model, &mut open(&self.heat), runner, &stop),
             StudyKind::Seepage => seepage(&mut open(&self.heat), self.bytes / 2, &study, &model, runner, &stop),
-            StudyKind::Flow => open(&self.flow).answer(&study, &model, &stop),
+            StudyKind::Charge => open(&self.electric).charge(&study, &model, runner, &stop),
+            StudyKind::Current => open(&self.electric).current(&study, &model, runner, &stop),
+            StudyKind::Magnetism => open(&self.electric).magnetism(&study, &model, runner, &stop),
+            StudyKind::Flow => open(&self.flow).answer(&study, &model, self.help.as_ref(), &stop),
             StudyKind::Equation => equation(&mut open(&self.heat), &study, &model, runner, &stop),
+            StudyKind::Tones | StudyKind::Sound | StudyKind::Buckling => open(&self.ring).answer(&study, &model, runner, &stop),
+            StudyKind::Balance => balance(&study, &model),
+            StudyKind::Printing => printing(self.bytes, &study, &model, runner, &stop),
             _ => Err(StudyFault::one(format!("The app cannot work out a study of {} yet.", row.word))),
         }
     }
@@ -92,6 +113,15 @@ impl StudyDesk {
         if let Ok(mut heat) = self.heat.try_lock() {
             heat.clear();
         }
+        if let Ok(mut strength) = self.strength.try_lock() {
+            strength.clear();
+        }
+        if let Ok(mut electric) = self.electric.try_lock() {
+            electric.clear();
+        }
+        if let Ok(mut ring) = self.ring.try_lock() {
+            ring.clear();
+        }
         if let Ok(mut flow) = self.flow.try_lock() {
             flow.clear();
         }
@@ -102,6 +132,21 @@ impl StudyDesk {
     /// Solves of heat that were done, and answers that were added up from kept ones.
     pub fn heat_counts(&self) -> (u32, u32) {
         open(&self.heat).counts()
+    }
+
+    /// The same for strength.
+    pub fn strength_counts(&self) -> (u32, u32) {
+        open(&self.strength).counts()
+    }
+
+    /// Grids of charge or current that were solved.
+    pub fn electric_count(&self) -> u32 {
+        open(&self.electric).solved()
+    }
+
+    /// The same for tones, sound and buckling.
+    pub fn ring_counts(&self) -> (u32, u32) {
+        open(&self.ring).counts()
     }
 
     /// Flows that were worked out.

@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::Cursor;
 use std::sync::Arc;
 
-use openrscad_geom::Mesh;
+use openrscad_geom::{Kernel as _, Mesh};
 use openusd::gf::{Mat4d, Quatd, Quatf, Vec2f, Vec3d, Vec3f, quatd, vec2f, vec3f};
 use openusd::sdf::{self, ChildrenKey, Data, LayerOffset, ListOp, Path, Reference, SpecType, Specifier};
 use openusd::tf::Token;
@@ -24,9 +24,10 @@ use super::mapper::{self, PARAMETERS, SOURCE};
 use super::{Space, failed, joints, look, open_set, shown, stuff, tendons};
 use crate::engine::{EngineError, ExportFormat};
 use crate::contact::{self, Contacts, Together};
-use crate::inspect::{Depth, Measured, Place, Point};
+use crate::inspect::{self, Claimed, Depth, MAXIMUM_TRIANGLES, Measured, Place, Point, Surface};
 use crate::kernel::{Part, Plan, Recipe, Region, Shape, ShapeKey, Stop, no_exact_surfaces, no_flat_pattern};
 use crate::matrix::Matrix;
+use crate::memo::Memo;
 use crate::mesh::PartMesh;
 use crate::parts::DisplayMode;
 use crate::reads::{Digest, Files, Planner, Recorder};
@@ -243,9 +244,10 @@ pub(crate) fn simulated(planner: &Planner, files: &Arc<dyn Files>, items: &[Stoo
     }
     stop.check()?;
     problems.extend(fit(&mut world, &Solids::new(PIECES_BUDGET)));
+    let file = mjcf_file(&world).map_err(|refusal| EngineError::Geometry { reason: format!("This cannot be shared for MuJoCo. {refusal}") })?;
     // Two dashes in a row would end a comment.
     let said = problems.iter().map(|problem| format!("<!-- {} -->\n", problem.replace('-', "\u{2010}")));
-    Ok((said.collect::<String>() + &mjcf_file(&world)).into_bytes())
+    Ok((said.collect::<String>() + &file).into_bytes())
 }
 
 /// Where geometry in millimetres with Z up goes in the units of the file around it. A scene has files that measure
@@ -1068,7 +1070,54 @@ pub(crate) fn fused(plan: &Plan, format: ExportFormat, stop: &Stop) -> Result<Ve
 /// An assembly for the check of a finished model. Parts that touch stay separate bodies, as they are in the hand.
 pub(crate) fn measured(plan: &Plan, contacts: &Contacts, depth: Depth, stop: &Stop) -> Result<Measured, EngineError> {
     let place = |name: Option<&str>| Place { name: name.map_or("Model", within).to_owned(), line: 0, span: None };
-    contact::measured(plan, contacts, Together::Assembled, depth, place, stop)
+    if depth != Depth::Claims {
+        return contact::measured(plan, contacts, Together::Assembled, depth, place, stop);
+    }
+    let measured = contact::measured(plan, contacts, Together::Assembled, Depth::Quick, &place, stop)?;
+    Ok(Measured { claimed: side_by_side(plan, place, stop)?, ..measured })
+}
+
+/// Triangles of the solids that are united into one part. More is too slow on a phone.
+const COMBINED: usize = 60_000;
+
+/// The surfaces of the parts side by side, for what is claimed about them. `None` when there is too much of it.
+fn side_by_side(plan: &Plan, name: impl Fn(Option<&str>) -> Place, stop: &Stop) -> Result<Option<Claimed>, EngineError> {
+    let (mut whole, mut shapes, steps) = (Mesh::new(), Placed::default(), Memo::default());
+    let steps = steps.until(stop);
+    let mut own = Vec::new();
+    let drawn: Vec<&Part> = plan.parts.iter().filter(|part| part.mode != DisplayMode::Background).collect();
+    // A model of several statements is still one part of the assembly.
+    for pieces in drawn.chunk_by(|a, b| a.name == b.name) {
+        let mut meshes = Vec::with_capacity(pieces.len());
+        for part in pieces {
+            meshes.push(shapes.part(part, stop)?.0);
+        }
+        meshes.retain(|mesh| !mesh.is_empty());
+        let small = meshes.iter().map(|mesh| mesh.tris.len()).sum::<usize>() <= COMBINED;
+        // Pieces of one part that touch are one body. If they cannot be united they are shown side by side.
+        let united = (small && meshes.len() > 1).then(|| steps.union(meshes.clone()).ok()).flatten();
+        stop.check()?;
+        let start = whole.verts.len();
+        match united.filter(|mesh| !mesh.is_empty()) {
+            Some(mesh) => append(&mut whole, mesh),
+            None => meshes.into_iter().for_each(|mesh| append(&mut whole, mesh)),
+        }
+        if whole.tris.len() > MAXIMUM_TRIANGLES {
+            return Ok(None);
+        }
+        if whole.verts.len() > start {
+            own.push((name(pieces.first().and_then(|part| part.name.as_deref())).name, start..whole.verts.len()));
+        }
+    }
+    let mesh = Surface { verts: whole.verts, tris: whole.tris };
+    let (_, owner) = inspect::pieces(&mesh);
+    let parts = own.into_iter().map(|(name, own)| {
+        let mut bodies: Vec<usize> = owner[own].iter().copied().filter(|id| *id != usize::MAX).collect();
+        bodies.sort_unstable();
+        bodies.dedup();
+        (name, bodies)
+    });
+    Ok(Some(Claimed { parts: parts.collect(), mesh, is_assembly: true }))
 }
 
 /// The solid triangles of a shape, and what went wrong in making it.

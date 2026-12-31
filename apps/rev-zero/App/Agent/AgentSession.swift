@@ -1269,7 +1269,7 @@ final class AgentSession {
                     continue
                 }
                 if let tool = TeamTool(calledAs: call.name), TeamTool.memory.contains(tool) {
-                    let result = useMemory(tool, call)
+                    let result = await useMemory(tool, call)
                     results.append(result.message(for: call))
                     state = turnToolResult(state: state, failed: result.failed, changed: false)
                     continue
@@ -1294,7 +1294,7 @@ final class AgentSession {
                 state = turnToolResult(state: state, failed: result.failed, changed: changed || work.drafts != before.drafts)
                 var picture: UUID?
                 if let image = result.image, log?.hasSeen(in: call.id) != true, let id = self.document?.id { picture = await app.store.keep(picture: image, of: id) }
-                if let tool, case let end = result.end(of: tool) { note { $0.finish(call: call.id, as: end.words, end.how, picture: picture, sight: result.sight) } }
+                if let tool, case let end = result.end(of: tool) { note { $0.finish(call: call.id, as: end.words, end.how, picture: picture, sight: result.sight, detail: result.told?.words) } }
                 results.append(result.message(for: call))
             }
             guard asking == nil else {
@@ -1307,12 +1307,12 @@ final class AgentSession {
     }
 
     /// The assistant alone reads or writes the project's memory.
-    private func useMemory(_ tool: TeamTool, _ call: ToolCall) -> ToolResult {
+    private func useMemory(_ tool: TeamTool, _ call: ToolCall) async -> ToolResult {
         // It is kept with the project.
         guard let team, team.project == self.document?.id else { return .failure("No project is open, so there is no memory yet.") }
         func words(failed: Bool = false) -> String { tool.words(for: call.input, as: team.word, about: nil, failed: failed) ?? "" }
         note { $0.begin(words(), tool.detail(of: call.input), call: call.id) }
-        let result = team.useMemory(tool, call.input ?? [:])
+        let result = await team.useMemory(tool, call.input ?? [:])
         note { $0.finish(call: call.id, as: words(failed: result.failed), result.failed ? .failed(result.text) : .done) }
         return result
     }
@@ -1434,12 +1434,12 @@ final class AgentSession {
         if let team {
             return try await send(
                 Self.with(added, messages), to: pick, as: system(pack, words(for: .coordinator, in: team, pack), for: tools),
-                with: .array(tools.map { $0.definition(variants: variants) } + TeamTool.alone)
+                with: .array(tools.map { $0.definition(variants: variants) } + TeamTool.alone(hasProject: self.document != nil))
             ) { [weak self] text in self?.write(text) }
         }
         return try await send(
             Self.with(added, messages), to: pick, as: system(pack, pack.instructions + [roleBrief(topology: AgentTopology.solo.rules, role: AgentRole.coordinator.rawValue)]),
-            with: .array(tools.map { $0.definition(variants: variants) } + TeamTool.alone)
+            with: .array(tools.map { $0.definition(variants: variants) } + TeamTool.alone(hasProject: self.document != nil))
         ) { [weak self] text in self?.write(text) }
     }
 
@@ -1460,7 +1460,9 @@ final class AgentSession {
             "messages": .array(Self.marked(app.models.canSee(pick.model) ? messages : messages.map(\.withoutPictures))),
         ]
         let origin = RequestOrigin(project: self.document?.id, agent: agent, kernel: app.kernelLabel(in: self))
-        return try await app.providers.provider(for: pick.model).reply(to: body, for: origin, onText: onText)
+        let provider = app.providers.provider(for: pick.model)
+        guard !ModelCatalog.isOnDevice(pick.model) else { return try await provider.reply(to: body, for: origin, onText: onText) }
+        return try await app.credit.line.send { try await provider.reply(to: body, for: origin, onText: onText) }
     }
 
     // MARK: - One agent among several
@@ -1500,7 +1502,7 @@ final class AgentSession {
         away.begin(for: self) { [weak self] in await self?.cutShort() }
         #if DEBUG
         if member.role == .coordinator { try await Demo.linger(onText) }
-        if let scripted = try await DemoTeam.nextReply(for: member) {
+        if let scripted = try await app.credit.line.send({ try await DemoTeam.nextReply(for: member) }) {
             onText(scripted.text)
             return scripted
         }

@@ -1,0 +1,22 @@
+{
+  "study": 1,
+  "name": "The key at 5 V, untouched",
+  "kind": "charge",
+  "held": [
+    {
+      "how": "voltage",
+      "on": "Key",
+      "amount": 5
+    },
+    {
+      "how": "voltage",
+      "on": "Ring",
+      "amount": 0
+    }
+  ],
+  "expect": {
+    "capacity": {
+      "below": 5
+    }
+  }
+}

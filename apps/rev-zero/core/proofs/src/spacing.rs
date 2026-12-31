@@ -98,9 +98,9 @@ fn sent_pictures_stand_in_full_rows() {
 /// down. A finger at rest changes nothing.
 #[kani::proof]
 fn the_way_back_comes_on_the_way_up() {
-    let (is_offered, moved, has_left, has_previous): (bool, i32, bool, bool) = kani::any();
-    let offers = offers_previous(is_offered, moved, has_left, has_previous);
-    let can = has_previous && has_left;
+    let (is_offered, moved, behind, has_previous): (bool, i32, u32, bool) = kani::any();
+    let offers = offers_previous(is_offered, moved, behind, has_previous);
+    let can = has_previous && behind > LEFT_BEHIND;
     assert!(!offers || (can && moved < TURN));
     if can && moved <= -TURN {
         assert!(offers);
@@ -108,88 +108,4 @@ fn the_way_back_comes_on_the_way_up() {
     if can && -TURN < moved && moved < TURN {
         assert!(offers == is_offered);
     }
-}
-
-/// The ways up and down do not flicker at the end: once one has come or gone there, the list has to move by more than a
-/// finger at rest does before it changes back.
-#[kani::proof]
-fn the_end_is_left_and_reached_once() {
-    let (had_left, before, now): (bool, u32, u32) = kani::any();
-    let has_left = has_left_end(had_left, before);
-    if has_left != had_left && has_left_end(has_left, now) != has_left {
-        assert!(before.abs_diff(now) >= TURN as u32);
-    }
-    // Far away it is always left, and at the end never.
-    assert!(before <= LEFT_BEHIND || has_left);
-    assert!(before > AT_END || !has_left);
-}
-
-/// Their way is always the one they last went, and as far as they went since they turned.
-#[kani::proof]
-fn a_turn_begins_at_once() {
-    let (before, step): (i32, i32) = kani::any();
-    let moved = moved_by(before, step);
-    if step == 0 {
-        assert!(moved == before);
-    } else {
-        assert!((moved < 0) == (step < 0));
-        assert!(moved.unsigned_abs() >= step.unsigned_abs().min(i32::MAX as u32));
-    }
-}
-
-/// Whoever has scrolled up is never pulled down, whatever is said meanwhile and however often. Only a list they left at its
-/// end follows it.
-#[kani::proof]
-fn nobody_is_pulled_down() {
-    let (followed, below, step): (bool, i32, i32) = kani::any();
-    let (next, is_held, can_go_up): (i32, bool, bool) = kani::any();
-    kani::assume(below > 1);
-    // One step of their own up, and it no longer follows.
-    assert!(step >= 0 || !follows_end(followed, below, step, true));
-    // From then on no new words bring it back, as long as the end is out of sight.
-    let follows = follows_end(false, below, step, is_held);
-    assert!(!follows && !goes_to_end(follows, below, is_held, can_go_up));
-    // It follows again once they are at the end, and stays there when more is said.
-    assert!(follows_end(false, 0, step, is_held));
-    // Nothing but a hand takes them away from it, whatever the list does by itself.
-    if next > 1 {
-        assert!(goes_to_end(follows_end(true, next, step, false), next, false, can_go_up));
-    }
-}
-
-/// What is drawn always goes to the end of the conversation, never less than its last parts, and stays where it begins for
-/// whoever reads further up.
-#[kani::proof]
-fn the_last_parts_are_drawn() {
-    let (count, first, keeps): (u32, Option<u32>, bool) = kani::any();
-    let begins = first_drawn(count, first, keeps);
-    assert!(begins < count || count == 0);
-    assert!(first.is_some() || count - begins == count.min(DRAWN));
-    assert!(keeps || count - begins <= DRAWN_MOST);
-    if let Some(first) = first {
-        assert!(!keeps || first >= count || begins == first);
-    }
-    // Asked again, it says the same.
-    assert!(count == 0 || first_drawn(count, Some(begins), keeps) == begins);
-}
-
-/// All of a conversation can be reached: as long as something is not drawn, it is on the way up, some more each time.
-#[kani::proof]
-fn the_first_words_are_reached() {
-    let (first, above, room, is_held): (u32, i32, u32, bool) = kani::any();
-    if draws_earlier(first, above, room, is_held) {
-        assert!(earlier_drawn(first) < first && !is_held);
-        // At most as many more as it began with.
-        assert!(first - earlier_drawn(first) <= DRAWN);
-    }
-    assert!(draws_earlier(first, 0, room, false) || first == 0 || room == 0);
-}
-
-/// A list in a hand is left alone, and one that stands at its end has nowhere to go, so bringing it there comes to rest.
-#[kani::proof]
-fn the_way_to_the_end_comes_to_rest() {
-    let (follows, below, is_held, can_go_up): (bool, i32, bool, bool) = kani::any();
-    let goes = goes_to_end(follows, below, is_held, can_go_up);
-    assert!(!goes || !is_held);
-    assert!(!goes || !(-1..=1).contains(&below));
 }

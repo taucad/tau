@@ -51,6 +51,9 @@ fn model(engine: &Engine, path: &str) -> Result<(String, bool), Error> {
     let line = format!("{line}, sum {:016x}", sum(&first.meshes));
     let (shapes, strays) = copies(engine, &program)?;
     let line = format!("{line}, {shapes} different shapes{}", if strays == 0 { String::new() } else { format!("; {strays} PARTS ARE NOT WHERE THEY SHOULD BE") });
+    let sides = if program.may_be_flat() { engine.sides(&program, "{}", &|| false)? } else { Vec::new() };
+    let sides: Vec<_> = sides.into_iter().flatten().map(|[x, y, z]| format!("{x:.3} x {y:.3} x {z:.3}")).collect();
+    let line = if sides.is_empty() { line } else { format!("{line}, cut from {} mm", sides.join(", ")) };
     Ok((line, first.same(&again) && first.same(&fresh) && strays == 0))
 }
 

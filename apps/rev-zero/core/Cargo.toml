@@ -8,7 +8,8 @@ publish = false
 description = "Rev0's CAD core: OpenRSCAD compiled natively, with per-part incremental rebuilds"
 
 [workspace]
-members = ["replicad", "analysis", "physics"]
+members = ["replicad", "analysis", "physics", "solidgrad"]
+exclude = ["solidgrad/kernel"]
 
 [lib]
 crate-type = ["lib", "staticlib"]
@@ -41,6 +42,16 @@ similar = { version = "3", default-features = false, features = ["std"] }
 # Signatures on versions and seals. Shared with the Git server.
 tau-git-signing = { path = "../../../libs/git-engine/signing" }
 thiserror = "2"
+# Reads the Markdown that models write. Without its own HTML writer.
+pulldown-cmark = { version = "0.13", default-features = false }
+# Sets a formula written in LaTeX, as KaTeX does (D590). Without chemistry, which would bring a second engine for patterns.
+ratex-parser = { version = "0.1.16", default-features = false }
+ratex-layout = { version = "0.1.16", default-features = false }
+ratex-font = "0.1.16"
+ratex-types = "0.1.16"
+# The letters of it, and what reads their outlines. `ttf-parser` is the one that openrscad brings.
+ratex-katex-fonts = "0.1.16"
+ttf-parser = "0.25"
 # The picture of a project is a PNG here and WebP in Tau Cloud (D491). `png` is the one that openrscad brings.
 png = "0.17"
 image-webp = "0.2"
@@ -48,6 +59,7 @@ image-webp = "0.2"
 dashu-ratio = { version = "0.5", default-features = false, features = ["std"] }
 uniffi = "0.33"
 rev-zero-replicad = { path = "replicad", optional = true }
+rev-zero-solidgrad = { path = "solidgrad", optional = true }
 # What happens inside a part at rest: strength, heat, charge (D360).
 rev-zero-analysis = { path = "analysis" }
 # MuJoCo, which works out how things move, fall and bend (D324).
@@ -56,6 +68,10 @@ rev-zero-physics = { path = "physics", optional = true }
 # Tells the disk to finish writing. Rust's own way makes Apple's drives empty all they hold, for every single file.
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1", features = ["fs"] }
+
+[[example]]
+name = "kernels"
+required-features = ["replicad"]
 
 [[example]]
 name = "scripts"
@@ -67,7 +83,7 @@ required-features = ["replicad"]
 
 [features]
 # Replicad in TypeScript. Off until the owner has tried it (charter D24).
-replicad = ["dep:rev-zero-replicad"]
+replicad = ["dep:rev-zero-replicad", "dep:rev-zero-solidgrad"]
 # Physics. It needs `scripts/build-physics.sh` first.
 physics = ["dep:rev-zero-physics"]
 
@@ -103,3 +119,6 @@ unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }
 [[example]]
 name = "tried"
 required-features = ["replicad"]
+
+[profile.dev.package.solidgrad-kernel]
+opt-level = 3

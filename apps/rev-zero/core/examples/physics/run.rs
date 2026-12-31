@@ -146,7 +146,7 @@ pub fn length(a: Vector) -> f64 {
 
 impl Run {
     pub fn of(world: World) -> Result<Self, Box<dyn Error>> {
-        let written = world::mjcf(&world);
+        let written = world::mjcf(&world)?;
         let simulation = Simulation::new(&physics::Mjcf { text: written.text, files: written.files, ties: written.ties })?;
         let names = simulation.bodies();
         let bodies = world

@@ -2,9 +2,9 @@
 import { draw, drawCircle, makeCylinder } from 'replicad';
 
 export const defaultParams = {
-  // Width of the foot
+  // Width of the foot (mm)
   foot: 130, // [100:1:180]
-  // Thickness of the tube
+  // Thickness of the tube (mm)
   tube: 9, // [6:0.5:14]
 };
 

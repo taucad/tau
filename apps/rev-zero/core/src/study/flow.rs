@@ -17,6 +17,7 @@ use crate::analysis::flow::plan::{self, Kind};
 use crate::analysis::flow::{Duct, Ducted, Fluid, Opening, Pushed, Stream, Streamed, sharp};
 use crate::analysis::{Grid, Mesh, Refusal, Stop};
 use crate::materials::{self, fluid};
+use crate::{FieldHelp, ducted, streamed};
 use crate::protocol::{FlowWay, LimitSide, flow_seen, within};
 
 /// What flows when nobody has said.
@@ -56,6 +57,8 @@ struct Solver<'a> {
     fluid: Fluid,
     longest: f64,
     cubes: u64,
+    /// Without it the processor does every step.
+    help: Option<&'a Arc<dyn FieldHelp>>,
     stop: &'a Stop,
 }
 
@@ -76,7 +79,7 @@ impl StudyFlow {
     }
 
     /// Answers a study that [`super::study_problems`] finds nothing wrong with.
-    pub fn answer(&mut self, study: &Study, model: &StudyModel, stop: &Stop) -> Result<StudyOutcome, StudyFault> {
+    pub fn answer(&mut self, study: &Study, model: &StudyModel, help: Option<&Arc<dyn FieldHelp>>, stop: &Stop) -> Result<StudyOutcome, StudyFault> {
         if study.seconds.is_some() {
             return Err(StudyFault::one("A study of flow is about a stream that goes on evenly, so it takes no “seconds”."));
         }
@@ -115,7 +118,7 @@ impl StudyFlow {
         let [low, high] = bounds(model.looks_at().flat_map(|body| &body.shape.surface.points));
         let longest = (0..3).map(|a| high[a] - low[a]).fold(0.0, f64::max) / PIECES * 1e3;
         let flows = Fluid { density: made_of.density, viscosity: made_of.viscosity / made_of.density, sound: sound(made_of) };
-        let solver = Solver { study, model, fluid: flows, longest, cubes: self.bytes / CUBE, stop };
+        let solver = Solver { study, model, fluid: flows, longest, cubes: self.bytes / CUBE, help, stop };
         let places = study.held.iter().map(|held| &held.on).chain(study.loads.iter().map(|load| &load.on));
         let part = StudyPart {
             shape: model.name(),
@@ -134,6 +137,7 @@ impl StudyFlow {
             longest,
             fields: vec![],
             check: StudyCheck { imbalance: 0.0, residual: 0.0, off: None, steps: 0 },
+            found: vec![],
             assumed,
         };
         for one in answers {
@@ -317,7 +321,7 @@ impl Solver<'_> {
         }
         let is_sharp = sharp(&ready.part, speed);
         let stream = Stream { part: &ready.part, fluid: self.fluid, speed, sharp: is_sharp, cubes: self.cubes };
-        let found = stream.run(self.stop).map_err(|refusal| refused(&refusal, false))?;
+        let found = streamed(&stream, self.help, self.stop).map_err(|refusal| refused(&refusal, false))?;
         let Streamed { choice, drag, settled, unaccounted, steps, grid, turn, speeds, pressure, fill, .. } = &found;
         let is_fast = choice.kind == Kind::Fast;
         let solid = fill.everywhere(grid);
@@ -374,8 +378,8 @@ impl Solver<'_> {
             openings.push(Opening { at: middle(place, surface), pushed });
         }
         let duct = Duct { part: &ready.part, fluid: self.fluid, openings: &openings, cubes: self.cubes };
-        let found = duct.run(self.stop).map_err(|refusal| refused(&refusal, true))?;
-        let Ducted { across, pressure, through, settled, steps, grid, speeds, pressures, solid, .. } = &found;
+        let found = ducted(&duct, self.help, self.stop).map_err(|refusal| refused(&refusal, true))?;
+        let Ducted { across, pressure, settled, unaccounted, steps, grid, speeds, pressures, solid, .. } = &found;
         let loss = pressure.iter().zip(&openings).filter(|(_, opening)| opening.pushed.is_some()).fold(f64::NEG_INFINITY, |most, (p, _)| most.max(*p));
         let is_solid = |cube: usize| solid[cube];
         let turn = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
@@ -396,13 +400,11 @@ impl Solver<'_> {
             self.field(ready, ("pressure_loss", StudyUnit::Pascal), &|points| found.at_walls(points, &press), shown.inside(&press)),
             self.field(ready, ("fastest", StudyUnit::MetrePerSecond), &|points| found.at_walls(points, &fast), shown.inside(&fast)),
         ];
-        let comes: f64 = through.iter().filter(|q| **q > 0.0).sum();
-        let left = (through.iter().sum::<f64>() / comes).abs();
         let mut assumed = vec!["The stream comes in evenly over the opening, and leaves into the open.".into()];
         if !settled {
             assumed.push("The pressure still changed when the time was up, so nobody knows how far off it is.".into());
         }
-        Ok(Flowed { findings, fields, check: StudyCheck { imbalance: left, residual: left, off: None, steps: *steps as u32 }, assumed })
+        Ok(Flowed { findings, fields, check: StudyCheck { imbalance: unaccounted[1].abs(), residual: unaccounted[0].abs(), off: None, steps: *steps as u32 }, assumed })
     }
 }
 

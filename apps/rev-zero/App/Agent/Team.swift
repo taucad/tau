@@ -41,6 +41,10 @@ final class Team {
     @ObservationIgnored private var jobs: [Int: Job] = [:]
     @ObservationIgnored private var pumping: Task<Void, Never>?
     @ObservationIgnored private var isDirty = false
+    /// Goes on when the disk has taken what it refused.
+    @ObservationIgnored private var later: Task<Void, Never>?
+    /// The project was left. Whoever opens it again has a tree of their own.
+    @ObservationIgnored private var isClosed = false
     /// The revision of each view that the tree was last told of.
     @ObservationIgnored private var revisions: [String: UInt64] = [:]
     @ObservationIgnored private var watchers: [CheckedContinuation<Void, Never>] = []
@@ -230,6 +234,12 @@ final class Team {
 
     /// The person says to go on after a pause.
     func goOn() async throws {
+        let coordinator = tree.agents[0]
+        var words = member(0)?.lastWords ?? session.lastWords
+        // One that only waits or rests has nothing to say about it. The app would say that nothing was done.
+        words.goOn(isAtWork: origins == nil && (!Self.isQuiet(coordinator) || Self.unread(coordinator) > 0))
+        member(0)?.lastWords = words
+        session.lastWords = words
         resume(treePauses(tree: tree))
         // Threads may be at work without it, and nobody waits for what it says to a copy.
         if isAtWork(0), origins == nil { try await coordinatorEnds() }
@@ -254,6 +264,9 @@ final class Team {
         onHold = nil
         step(.interrupt(why: .closed))
         await pumping?.value
+        // What the disk has not taken by now, the store goes on trying.
+        isClosed = true
+        later?.cancel()
     }
 
     /// The system ended the time in the background.
@@ -655,13 +668,18 @@ final class Team {
     }
 
     private func change() {
+        guard !isClosed else { return }
         isDirty = true
         guard pumping == nil else { return }
         pumping = Task {
             while isDirty {
                 isDirty = false
-                do { try await app.store.save(record, of: project) } catch { log.error("The agents were not saved: \(error, privacy: .public)") }
-                if !isDirty { giveWhatIsOwed() }
+                var isWritten = true
+                do { try await app.store.save(record, of: project) } catch {
+                    isWritten = false
+                    waitForDisk(error)
+                }
+                if agentsGoOn(isWritten: isWritten, hasNewer: isDirty) { giveWhatIsOwed() }
             }
             pumping = nil
             if tree.phase != .running, !isAttended { onRest?() }
@@ -670,6 +688,18 @@ final class Team {
             watchers = []
             for watcher in watching { watcher.resume() }
             if tree.phase == .paused, !isAway, !isAttended || !isAtWork(0) { onHold?(cause) }
+        }
+    }
+
+    /// The disk refused what the agents are at. The store tries again, and they go on from there when it is written.
+    private func waitForDisk(_ error: any Error) {
+        guard later == nil else { return }
+        app.problem = "What the agents did could not be saved yet: \(message(for: error)) Rev0 keeps it and tries again. Leave the app open until there is room."
+        later = Task { [weak self, store = app.store, project] in
+            await store.written(.agents(project))
+            guard let self, !isClosed else { return }
+            later = nil
+            change()
         }
     }
 
@@ -1005,7 +1035,7 @@ final class Team {
             var picture: UUID?
             if let image = result.image, log(of: member)?.hasSeen(in: call.id) != true { picture = await app.store.keep(picture: image, of: project) }
             let end = result.end(of: tool)
-            note(for: member) { $0.finish(call: call.id, as: end.words, end.how, picture: picture, sight: result.sight) }
+            note(for: member) { $0.finish(call: call.id, as: end.words, end.how, picture: picture, sight: result.sight, detail: result.told?.words) }
             return keep(result, of: call, for: member)
         }
         member.running[call.id] = task
@@ -1301,7 +1331,7 @@ final class Team {
             return ToolResult(text: "Kept.")
         case .writeMemory, .readMemory:
             // The tree is saved with the memory when the tool's answer goes in.
-            return tool == .readMemory ? ToolResult(text: remembered) : write(input, by: member)
+            return tool == .readMemory ? ToolResult(text: remembered(about: input["title"]?.string)) : write(input, by: member)
         }
     }
 
@@ -1322,29 +1352,74 @@ final class Team {
     // MARK: - The project's memory
 
     /// The assistant alone reads or writes it.
-    func useMemory(_ tool: TeamTool, _ input: JSONValue) -> ToolResult {
-        guard tool == .writeMemory else { return ToolResult(text: remembered) }
+    func useMemory(_ tool: TeamTool, _ input: JSONValue) async -> ToolResult {
+        guard tool == .writeMemory else { return ToolResult(text: remembered(about: input["title"]?.string)) }
         let result = write(input, by: nil)
-        if !result.failed { change() }
-        return result
+        guard !result.failed else { return result }
+        change()
+        // It hears that something is kept when it is on the disk, or that it is not yet.
+        await pumping?.value
+        guard await app.store.isUnwritten(.agents(project)) else { return result }
+        return ToolResult(text: result.text + "\nThe disk did not take it yet. The app holds it and tries again by itself, so do not save it again.")
     }
 
-    private var remembered: String {
-        memory.isEmpty ? "The project memory is empty." : memory.map { "\($0.title) (from \($0.author)\($0.isKept == true ? ", always kept" : "")): \($0.text)" }.joined(separator: "\n")
+    /// Those that every request names come first, and among them the newest.
+    private var memoryInOrder: (told: [MemoryEntry], rest: [MemoryEntry]) {
+        let pinned = memory.count { $0.isKept == true }
+        var newer = (pinned: 0, other: 0), told: (pinned: [MemoryEntry], other: [MemoryEntry]) = ([], []), rest: [MemoryEntry] = []
+        for entry in memory.reversed() {
+            let isPinned = entry.isKept == true
+            let isNamed = isTold(isPinned: isPinned, newer: UInt32(isPinned ? newer.pinned : newer.other), pinned: UInt32(pinned))
+            if !isNamed { rest.append(entry) } else if isPinned { told.pinned.append(entry) } else { told.other.append(entry) }
+            if isPinned { newer.pinned += 1 } else { newer.other += 1 }
+        }
+        return (told.pinned + told.other, rest)
+    }
+
+    /// What the memory says, or what it says about `title`. An entry that does not fit in is named, and comes in full when it is asked for.
+    private func remembered(about title: String?) -> String {
+        guard !memory.isEmpty else { return "The project memory is empty." }
+        let wanted = title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let (told, rest) = memoryInOrder
+        var entries = told + rest
+        let exact = entries.first { $0.title.lowercased() == wanted.lowercased() }
+        if !wanted.isEmpty {
+            entries = entries.filter { $0.id != exact?.id && ($0.title.localizedStandardContains(wanted) || $0.text.localizedStandardContains(wanted)) }
+            if let exact { entries.insert(exact, at: 0) }
+            if entries.isEmpty { return "The project memory has nothing about “\(wanted)”. It has: \(memory.map(\.title).joined(separator: "; "))." }
+        }
+        var used: UInt32 = 0, lines: [String] = [], named: [String] = []
+        for entry in entries {
+            let line = "\(entry.title) (from \(entry.author)\(entry.isKept == true ? ", pinned" : "")): \(entry.text)"
+            let length = UInt32(clamping: line.count)
+            guard readsInFull(isAsked: entry.id == exact?.id, used: used, length: length) else {
+                named.append(entry.title)
+                continue
+            }
+            used = UInt32(clamping: UInt64(used) + UInt64(length))
+            lines.append(line)
+        }
+        if !named.isEmpty { lines.append("There is more about: \(named.joined(separator: "; ")). Read one with its title.") }
+        return lines.joined(separator: "\n")
     }
 
     /// Only what it is about. Who needs an entry reads it.
     var memoryTitles: JSONValue? {
         guard !memory.isEmpty else { return nil }
-        return ["type": "text", "text": .string("<project_memory>\nThe project memory has something about: \(memory.map(\.title).joined(separator: "; ")). Use read_memory to read it.\n</project_memory>")]
+        let (told, rest) = memoryInOrder
+        let more = rest.isEmpty ? "" : ", and \(rest.count) older entries"
+        return ["type": "text", "text": .string("<project_memory>\nThe project memory has something about: \(told.map { String($0.title.prefix(80)) }.joined(separator: "; "))\(more). Use read_memory to read it.\n</project_memory>")]
     }
 
     /// The newest of it in full, for a model on this device, which has no room for two more tools.
     var memoryInShort: JSONValue? {
         var room = 1_200
-        let kept = memory.reversed().prefix { entry in
-            room -= entry.title.count + entry.text.count
-            return room >= 0
+        // A long one leaves its place to those that fit.
+        let kept = memory.reversed().filter { entry in
+            let length = entry.title.count + entry.text.count
+            guard length <= room else { return false }
+            room -= length
+            return true
         }
         guard !kept.isEmpty else { return nil }
         return ["type": "text", "text": .string("Known about this project:\n" + kept.map { "- \($0.title): \($0.text)" }.joined(separator: "\n"))]
@@ -1371,40 +1446,42 @@ final class Team {
         "The person stopped “\(member.title)”. Leave that work, and do not give it to another agent, until they ask for it."
     }
 
-    /// `member` is the agent that writes, and `nil` for the assistant alone. When the memory is full, the core says which
-    /// entry makes room, and both the agent and the person are told.
+    /// `member` is the agent that writes, and `nil` for the assistant alone. Whatever has words in it is saved (`remember`, D577).
     private func write(_ input: JSONValue, by member: TeamMember?) -> ToolResult {
-        func words(_ key: String) -> String { (input[key]?.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
-        let (title, text) = (words("title"), words("text"))
-        guard !title.isEmpty, title.count <= 80 else { return .failure("Give a title of at most 80 characters.") }
-        guard text.count <= MemoryEntry.longest else { return .failure("That is \(text.count) characters. An entry has at most \(MemoryEntry.longest).") }
-        let before = memory.first { $0.title.lowercased() == title.lowercased() }
-        var others = memory.filter { $0.id != before?.id }
-        guard !text.isEmpty else {
-            memory = others
-            return ToolResult(text: "Taken away.")
-        }
+        let text = input["text"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let given = (input["title"]?.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let title = given.isEmpty ? freeTitle(for: text ?? "") : given
+        let same = memory.firstIndex { $0.title.lowercased() == title.lowercased() }
         let author = member.map(\.title).flatMap { $0.isEmpty ? nil : $0 } ?? "the assistant"
-        // Only the person lets go of what is kept.
-        let new = MemoryEntry(title: title, text: text, author: author, isKept: input["keep"]?.bool == true || before?.isKept == true ? true : nil)
-        let kept = others.prefix(Int(mostRemembered())).enumerated().reduce(UInt32(0)) { $1.element.isKept == true ? $0 | 1 << UInt32($1.offset) : $0 }
-        switch memoryRoom(count: UInt32(others.count), kept: kept) {
-        case .free:
-            memory = others + [new]
-            return ToolResult(text: "Kept.")
-        case .drops(let place):
-            let old = others.remove(at: Int(place))
-            memory = others + [new]
-            let words = "“\(old.title)” made room in the project memory"
-            let tell: (inout WorkLog) -> Void = { log in
-                log.begin(words, old.text, call: old.title)
-                log.finish(call: old.title, as: words)
-            }
-            if let member { note(for: member, tell) } else { session.note(tell) }
-            return ToolResult(text: "Kept. The memory was full, so its oldest entry made room and is gone: “\(old.title)”: \(old.text)\nIf that still matters, save it again and take away something that does not.")
-        case .full:
-            return .failure("Nothing was saved. The memory has \(mostRemembered()) entries, and all of them are always kept.\nTake one away that no longer matters, by writing it without text, or add this to an entry about the same thing.")
+        let said: SaidText = if let text { text.isEmpty ? .empty : .words } else { .missing }
+        // Only the person takes a pin away.
+        func new(_ before: MemoryEntry?) -> MemoryEntry {
+            MemoryEntry(title: title, text: text ?? "", author: author, isKept: input["keep"]?.bool == true || before?.isKept == true ? true : nil)
         }
+        switch remember(count: UInt32(memory.count), same: same.map(UInt32.init), text: said) {
+        case .adds:
+            memory.append(new(nil))
+            return ToolResult(text: given.isEmpty ? "Kept as “\(title)”." : "Kept.")
+        case .replaces(let place):
+            let old = memory.remove(at: Int(place))
+            memory.append(new(old))
+            guard old.author != author, old.text != text else { return ToolResult(text: "Kept.") }
+            // Two agents can write about one thing without having read each other's.
+            return ToolResult(text: "Kept. It took the place of what \(old.author) had saved under this title: \(old.text)\nIf some of that still holds, save both together.")
+        case .takesAway(let place):
+            memory.remove(at: Int(place))
+            return ToolResult(text: "Taken away.")
+        case .nothing:
+            return said == .empty ? ToolResult(text: "There was no entry with this title.") : .failure("There was no text to save, and nothing was changed. Give the text.")
+        }
+    }
+
+    /// The first words of a text that came without a title. It takes the place of no other entry.
+    private func freeTitle(for text: String) -> String {
+        let words = text.prefix { !$0.isNewline }.split(separator: " ").prefix(6).joined(separator: " ").prefix(60)
+        let title = words.isEmpty ? "Note" : String(words)
+        func isFree(_ title: String) -> Bool { !memory.contains { $0.title.lowercased() == title.lowercased() } }
+        return isFree(title) ? title : (2...).lazy.map { "\(title) \($0)" }.first(where: isFree) ?? title
     }
 
     /// Write down what an agent did. The coordinator's work belongs to the project's own conversation.

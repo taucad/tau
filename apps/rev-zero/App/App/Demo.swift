@@ -696,7 +696,7 @@ enum Demo {
                 try await Task.sleep(for: .seconds(2))
                 let activity = app.document.flatMap { app.activity(in: $0.id) }
                 print("activity: \(activity?.words ?? "none"), said in the conversation: \(app.isActivityInSight)") // lint: allow read by CI
-                print("working: \(app.agent.isWorking), over the model: \(app.panel?.rawValue ?? "nothing")") // lint: allow read by CI
+                print("working: \(app.agent.isWorking), over the model: \(app.panel?.title.lowercased() ?? "nothing")") // lint: allow read by CI
             case "working-typing":
                 app.agent.send("Round every edge that a hand touches")
                 try await Task.sleep(for: .seconds(1))
@@ -836,7 +836,7 @@ enum Demo {
                 app.document?.selection = app.document?.scene?.build.instances.first.flatMap { part in
                     part.sourceStart.flatMap { start in part.sourceEnd.map { start..<$0 } }
                 }
-            default: _ = await app.go(to: Destination(rawValue: view) ?? .model)
+            default: _ = await app.go(to: Destination(word: view) ?? .model)
             }
             await Ruler.report()
             print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI

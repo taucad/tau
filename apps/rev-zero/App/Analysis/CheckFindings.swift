@@ -49,7 +49,7 @@ struct CheckFindings: View {
         .problemAlert()
         .presentationDetents([.medium, .large], selection: $size)
         #if os(macOS)
-        .frame(minWidth: 520, minHeight: 560)
+        .frame(minWidth: Theme.page.sheetWidth, minHeight: Theme.page.sheetHeight)
         #endif
         .onChange(of: desk.openedReport) { if $1 != nil { size = .large } }
     }

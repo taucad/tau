@@ -27,7 +27,7 @@ struct ChecksPage: View {
         }
         .problemAlert()
         #if os(macOS)
-        .frame(minWidth: 520, minHeight: 560)
+        .frame(minWidth: Theme.page.sheetWidth, minHeight: Theme.page.sheetHeight)
         #endif
     }
 

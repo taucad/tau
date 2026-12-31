@@ -63,6 +63,8 @@ mod materials;
 mod measure;
 #[path = "../../solidgrad/src/rules.rs"]
 mod solidgrad_kept;
+mod measures;
+mod routing;
 mod solidgrad_rules;
 #[path = "../../replicad/src/moves_rules.rs"]
 mod moves;
@@ -108,6 +110,7 @@ mod bar;
 mod attempt;
 mod beat;
 mod behind;
+mod belonging;
 #[cfg(feature = "circuits")]
 mod bench_link;
 mod books;
@@ -177,6 +180,7 @@ mod merging;
 mod notice;
 mod offer;
 mod opens;
+mod owning;
 mod pack;
 mod page_rows;
 mod pages;

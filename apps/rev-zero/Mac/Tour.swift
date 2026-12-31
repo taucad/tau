@@ -27,29 +27,38 @@ enum Tour {
                 say("trying \(width)")
                 window.setFrame(NSRect(origin: usual.origin, size: CGSize(width: width, height: usual.height)), display: true, animate: tried == "moving")
                 await rest(1)
-                say("stood \(width): \(window.frame.width), list \(app.isListShown), \(split(in: window.contentView).joined(separator: " | "))")
+                say("stood \(width): \(window.frame.width), list \(app.isListShown), least \(window.minSize.width) \(window.contentMinSize.width), \(split(in: window.contentView).joined(separator: " | "))")
             }
-            for width in stride(from: 1_280.0, through: 720, by: -20) { await go(width) }
-            await show("\(tried)-panel")
-            app.perform(.list)
+            func at(_ words: String) { say("stood \(words): \(window.frame.width), least \(window.minSize.width), list \(app.isListShown), \(split(in: window.contentView).joined(separator: " | "))") }
+            for width in stride(from: 1_280.0, through: 1_040, by: -40) { await go(width) }
+            await show("\(tried)-both")
+            app.perform(.parts)
             await rest(2)
-            say("stood asked: list \(app.isListShown), \(split(in: window.contentView).joined(separator: " | "))")
+            at("panel closed")
+            await go(720)
             await show("\(tried)-list")
             app.perform(.parts)
             await rest(2)
-            say("stood panel again: list \(app.isListShown), \(split(in: window.contentView).joined(separator: " | "))")
-            for width in [900.0, 1_280, 720, 1_280, 1_050] {
-                await go(width)
-                app.perform(.parts)
-                await rest(1)
-                app.perform(.parts)
-                await rest(1)
-                say("stood opened at \(width): \(split(in: window.contentView).joined(separator: " | "))")
-            }
-            await go(1_080)
-            await show("\(tried)-both")
+            at("panel opened")
+            await show("\(tried)-grown")
+            app.perform(.list)
+            await rest(2)
+            at("list closed")
+            await go(720)
+            await show("\(tried)-panel")
+            app.perform(.list)
+            await rest(2)
+            at("list opened")
+            // Narrower than it may be, which a hand cannot do.
+            await go(900)
+            await go(720)
+            at("forced")
+            app.perform(.conversation)
+            await rest(2)
+            at("conversation")
             app.perform(.projects)
             await rest(2)
+            at("projects")
             await go(720)
         }
         say("tour-end")
@@ -86,19 +95,17 @@ enum Tour {
         await show("real-things")
         app.showsThings = false
         await rest(1)
-        // The narrowest window, which grows once a panel is open beside the list.
+        // The narrowest window, where the list waits while a panel is open, and comes back in its place when it is asked for.
         if let window = NSApp.windows.first(where: \.isVisible) {
             let usual = window.frame
-            app.panel = nil
-            await rest(1)
-            let least = CGFloat(windowLeast(hasList: true, hasPanel: false))
-            window.setFrame(NSRect(origin: usual.origin, size: CGSize(width: least, height: usual.height)), display: true)
+            window.setFrame(NSRect(origin: usual.origin, size: CGSize(width: Theme.page.windowWidth, height: usual.height)), display: true)
+            await rest(2)
+            await show("narrow-panel")
+            app.perform(.list)
             await rest(2)
             await show("narrow-list")
             app.perform(.parts)
-            await rest(2)
-            await show("narrow-both")
-            if window.frame.width < CGFloat(windowLeast(hasList: true, hasPanel: true)) { say("tour-problem the window is only \(window.frame.width) wide with both columns") }
+            await rest(1)
             window.setFrame(usual, display: true)
             await rest(1)
         }

@@ -8,7 +8,7 @@ use openrscad_syntax::{
 };
 
 use crate::materials::{self, Material};
-use crate::protocol::{typed, units::ModelUnit};
+use crate::protocol::{PartWay, typed, units::ModelUnit};
 
 /// What a parameter's control should be. Values are OpenSCAD literals.
 #[derive(uniffi::Enum, Clone, Debug, PartialEq)]
@@ -167,40 +167,68 @@ pub(crate) fn apply_overrides(program: &mut Program, overrides: &[ParameterOverr
     warnings
 }
 
-/// What an OpenSCAD file says its parts are made of: `material = "pla";` for all of it, and for single modules
-/// `materials = [["shaft", "steel-s235"], ["wheel", "acetal"]];`.
+/// What an OpenSCAD file says its parts are made of, and how: `material = "pla";` and `made = "3d-printing";` for all of it,
+/// and for single modules `materials = [["shaft", "steel-s235"], ["wheel", "acetal"]];` and `ways = [["shaft", "bought"]];`.
 #[derive(Default)]
 pub(crate) struct Stated {
-    whole: Option<&'static Material>,
-    modules: Vec<(String, Option<&'static Material>)>,
+    materials: Said<&'static Material>,
+    ways: Said<PartWay>,
 }
 
-impl Stated {
-    /// The last assignment counts, as OpenSCAD has it. A name that the table does not have says nothing, because a model
-    /// may use the word for something of its own.
-    pub fn by(program: &Program) -> Self {
+struct Said<T> {
+    whole: Option<T>,
+    modules: Vec<(String, Option<T>)>,
+}
+
+impl<T> Default for Said<T> {
+    fn default() -> Self {
+        Self { whole: None, modules: Vec::new() }
+    }
+}
+
+impl<T: Copy> Said<T> {
+    /// The last assignment counts, as OpenSCAD has it. A word that `known` does not have says nothing, because a model
+    /// may use the name for something of its own.
+    fn by(program: &Program, whole: &str, modules: &str, known: impl Fn(&str) -> Option<T>) -> Self {
         let last = |wanted: &str| {
             program.iter().rev().find_map(|statement| match &statement.node {
                 Stmt::Assign { name, value } if name == wanted => Some(value),
                 _ => None,
             })
         };
-        let row = |value: &Expr| if let Expr::Str(id) = value { materials::material(id) } else { None };
-        let pairs = if let Some(Expr::Vector(pairs)) = last("materials") { pairs.as_slice() } else { &[] };
+        let read = |value: &Expr| if let Expr::Str(word) = value { known(word) } else { None };
+        let pairs = if let Some(Expr::Vector(pairs)) = last(modules) { pairs.as_slice() } else { &[] };
         let pair = |item: &ListElem| match item {
             ListElem::Item(Expr::Vector(pair)) => match pair.as_slice() {
-                [ListElem::Item(Expr::Str(module)), ListElem::Item(id)] => Some((module.clone(), row(id))),
+                [ListElem::Item(Expr::Str(module)), ListElem::Item(word)] => Some((module.clone(), read(word))),
                 _ => None,
             },
             _ => None,
         };
-        Self { whole: last("material").and_then(row), modules: pairs.iter().filter_map(pair).collect() }
+        Self { whole: last(whole).and_then(read), modules: pairs.iter().filter_map(pair).collect() }
     }
 
     /// For a part by its name, which is the modules it is in with its own last. The nearest one that is listed counts.
-    pub fn of(&self, part: Option<&str>) -> Option<&'static Material> {
-        let listed = |called: &str| self.modules.iter().find(|(module, _)| is_copy(called, module)).map(|(_, row)| *row);
+    fn of(&self, part: Option<&str>) -> Option<T> {
+        let listed = |called: &str| self.modules.iter().find(|(module, _)| is_copy(called, module)).map(|(_, said)| *said);
         part.and_then(|part| part.rsplit('/').find_map(listed)).unwrap_or(self.whole)
+    }
+}
+
+impl Stated {
+    pub fn by(program: &Program) -> Self {
+        Self {
+            materials: Said::by(program, "material", "materials", materials::material),
+            ways: Said::by(program, "made", "ways", PartWay::named),
+        }
+    }
+
+    pub fn of(&self, part: Option<&str>) -> Option<&'static Material> {
+        self.materials.of(part)
+    }
+
+    pub fn made(&self, part: Option<&str>) -> Option<PartWay> {
+        self.ways.of(part)
     }
 }
 

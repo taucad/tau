@@ -633,13 +633,15 @@ if wants phone; then
 fi
 if wants work; then
   views light assembly assembly-parameters assembly-parts assembly-copies assembly-shared alone alone-parts alone-copy alone-script engine-parts chess-parts chess-copies chess-steps quadcopter-parts arm arm-moved arm-parameters arm-broken arm-hand trial trial-pulled trial-stopped trial-asked analysis analysis-offered analysis-bending analysis-cut analysis-heat analysis-flow analysis-results analysis-slideshow analysis-report analysis-live analysis-steps analysis-again box box-shared vase-shared link link-refused link-private repository
-  views light assembly-made quadcopter-made
+  views light assembly-made assembly-way quadcopter-made
   # Copies of a part are one row with their number, from an assembly and from a script.
   grep -Fq 'Parts: Cap × 2, Bolt × 8, Housing, Core.' "$out/assembly-parts-light.log" || failed=1
   # Every part of it says what it is made of, so its weight has no reservation (D338).
   grep -Eq '^weight: Weight: [0-9]+ g\. Every part is counted' "$out/assembly-parts-light.log" || failed=1
   # Cut from blocks it takes more material than it weighs (D358).
   grep -Eq '^weight: Weight: [0-9]+ g\. Making it takes about [0-9.]+ kg of material\.' "$out/assembly-made-light.log" || failed=1
+  # A part that the person has made in another way says so, and no other does (D613).
+  [[ "$(grep -Ec '^- .*, sheet metal, ' "$out/assembly-way-light.log")" == 1 ]] || failed=1
   # A part that names no material is of the usual one for prints, and its line says that nobody said so (D357).
   grep -Eq '^- .*: PLA, assumed, about [0-9.]+ g$' "$out/quadcopter-made-light.log" || failed=1
   grep -Fq 'demo ready: engine-parts Piston × 8 selected' "$out/engine-parts-light.log" || failed=1

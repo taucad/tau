@@ -108,6 +108,7 @@ mod context;
 mod credit;
 mod cubes_proofs;
 mod design;
+mod way;
 mod drive_proofs;
 mod dictate;
 mod electric_proofs;

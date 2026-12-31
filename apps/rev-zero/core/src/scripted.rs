@@ -184,7 +184,7 @@ fn not_plain(input: &Input<'_>) -> Vec<String> {
 }
 
 /// Sizes, bodies and faults, by the shapes that are kept from the last build.
-pub(crate) fn quick(input: &Input<'_>, depth: Depth, stop: &Stop) -> Result<Measured, EngineError> {
+pub(crate) fn quick(input: &Input<'_>, depth: Depth<'_>, stop: &Stop) -> Result<Measured, EngineError> {
     let plan = input.planner.plan_within(input.path, input.overrides, input.files, stop)?;
     let name = |name: Option<&str>| {
         let title = name.map_or(plan.title.as_str(), |name| name.trim_start_matches("/Model/"));

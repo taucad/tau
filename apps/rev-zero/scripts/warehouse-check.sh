@@ -7,6 +7,7 @@
 #   scripts/warehouse-check.sh iso-4762 --step /tmp/step    the same, and the STEP of each case
 #   scripts/warehouse-check.sh --record                     every part, and writes the number after a change
 #   scripts/warehouse-check.sh --spoil                      that parts which are spoiled are refused
+#   scripts/warehouse-check.sh --hardware                   writes the table of core/workshop/hardware.ts from the parts
 #
 # Needs a Mac or Linux. Linux needs libjavascriptcoregtk-4.1-dev, cmake and ninja. The first run builds OpenCascade, which takes
 # up to 25 minutes, and later ones take seconds.

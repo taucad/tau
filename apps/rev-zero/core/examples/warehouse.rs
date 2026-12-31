@@ -10,11 +10,15 @@
 //! - `--record` writes the pins of now in `number`, and raises the number where one is another.
 //! - `--since <file>` is an older `number`: with other pins the number has to be higher than there.
 //! - `--spoil` spoils the parts in the ways that have to be refused, one at a time, and builds nothing.
+//! - `--hardware` writes the table of `core/workshop/hardware.ts` from the datasheets and builds nothing. Without it that table is
+//!   held against them (D734).
+//! - `--training <folder>` writes the training data of the parts there, a folder for each, and checks neither the limits nor the
+//!   number (D726). `scripts/warehouse-training.sh` runs it for all parts and proves where everything is from.
 //!
 //! Nothing of it is in the app.
 
 use std::cell::Cell;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -356,6 +360,8 @@ struct Run<'a> {
     sheet: &'a Sheet,
     exact: &'a replicad::Engine,
     step: Option<&'a Path>,
+    /// Builds each case one time only, and so says nothing of how long it takes.
+    once: bool,
 }
 
 impl Run<'_> {
@@ -572,10 +578,14 @@ impl Run<'_> {
         };
         // The best of three, because what else the machine does is no part of the model.
         let (mut first, mut again) = (f64::INFINITY, f64::INFINITY);
-        for _ in 0..3 {
+        for _ in 0..if self.once { 0 } else { 3 } {
             engine.trim(0);
             first = first.min(build()?.1);
             again = again.min(build()?.1);
+        }
+        if self.once {
+            // Nothing of the case before is taken over.
+            engine.trim(0);
         }
         let model = build()?.0;
         let started = Instant::now();
@@ -657,49 +667,177 @@ fn milliseconds(from: Instant) -> f64 {
     from.elapsed().as_secs_f64() * 1e3
 }
 
-/// Holds the table of `core/workshop/hardware.ts` against the datasheets that there are, and only says what differs.
-fn hardware(sheets: &BTreeMap<String, Sheet>) -> Vec<String> {
-    let source = include_str!("../workshop/hardware.ts");
-    let mut rows: BTreeMap<String, HashMap<String, Vec<f64>>> = BTreeMap::new();
+/// A number of the table in `core/workshop/hardware.ts`: its row, its place in the row, and each part and parameter that gives it.
+type Given = (&'static str, usize, &'static [(&'static str, &'static str)]);
+
+/// What a datasheet gives of that table (D734). Parts that give the same number have to agree.
+const GIVEN: [Given; 15] = [
+    ("d", 0, &[("iso-4762", "d"), ("iso-7380", "d"), ("iso-10642", "d"), ("iso-4017", "d"), ("iso-4032", "d"), ("heat-set-insert", "d")]),
+    ("pitch", 0, &[("iso-4762", "pitch"), ("iso-7380", "pitch"), ("iso-10642", "pitch"), ("iso-4017", "pitch"), ("iso-4032", "pitch"), ("heat-set-insert", "pitch")]),
+    ("socket", 0, &[("iso-4762", "dk")]),
+    ("socket", 1, &[("iso-4762", "k")]),
+    ("key", 0, &[("iso-4762", "s")]),
+    ("button", 0, &[("iso-7380", "dk")]),
+    ("button", 1, &[("iso-7380", "k")]),
+    ("sunk", 0, &[("iso-10642", "dk")]),
+    ("hex", 0, &[("iso-4017", "s"), ("iso-4032", "s")]),
+    ("head", 0, &[("iso-4017", "k")]),
+    ("nut", 0, &[("iso-4032", "m")]),
+    ("washer", 0, &[("iso-7089", "d2")]),
+    ("washer", 1, &[("iso-7089", "h")]),
+    ("insert", 0, &[("heat-set-insert", "hole")]),
+    // The length that the part has when only its thread is chosen.
+    ("insert", 1, &[("heat-set-insert", "l")]),
+];
+const HARDWARE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/workshop/hardware.ts");
+const BY_HAND: &str = "// by hand";
+
+/// `hardware.ts` with the numbers of the datasheets in its table. A row that no datasheet has keeps its numbers and is marked.
+fn hardware(sheets: &BTreeMap<String, Sheet>, source: &str) -> Result<String, String> {
+    let (before, rest) = source.split_once("const sizes = {\n").ok_or("hardware.ts has no table of sizes")?;
+    let (table, after) = rest.split_once("} as const;\n").ok_or("the table of hardware.ts has no end")?;
+    let mut lines = String::new();
     let mut thread = String::new();
-    for line in source.lines().map(str::trim).skip_while(|line| *line != "const sizes = {").take_while(|line| *line != "} as const;") {
-        let Some((name, rest)) = line.split_once(':') else { continue };
-        let (name, rest) = (name.trim_matches('\'').to_owned(), rest.trim());
-        if rest == "{" {
-            thread = name;
-        } else {
-            let numbers = rest.trim_matches(|c| "[],".contains(c)).split(',').filter_map(|one| one.trim().parse().ok()).collect();
-            rows.entry(thread.clone()).or_default().insert(name, numbers);
+    for line in table.lines() {
+        let row = line.trim().split_once(": ");
+        if let Some((name, "{")) = row {
+            thread = name.trim_matches('\'').to_owned();
+        }
+        let Some((name, old)) = row.filter(|(_, rest)| *rest != "{") else {
+            let _ = writeln!(lines, "{line}");
+            continue;
+        };
+        let old = old.split("//").next().unwrap_or_default().trim().trim_end_matches(',');
+        let count = old.split(',').count();
+        let numbers = (0..count).map(|place| given(sheets, &thread, name, place)).collect::<Result<Vec<_>, _>>()?;
+        let numbers: Option<Vec<_>> = numbers.into_iter().collect();
+        let _ = match numbers {
+            Some(numbers) if old.starts_with('[') => writeln!(lines, "    {name}: [{}],", numbers.join(", ")),
+            Some(numbers) => writeln!(lines, "    {name}: {},", numbers.join(", ")),
+            None => writeln!(lines, "    {name}: {old}, {BY_HAND}"),
+        };
+    }
+    Ok(format!("{before}const sizes = {{\n{lines}}} as const;\n{after}"))
+}
+
+/// The number that the datasheets give for one place of the table. `None` when none has this thread.
+fn given(sheets: &BTreeMap<String, Sheet>, thread: &str, row: &str, place: usize) -> Result<Option<String>, String> {
+    let of = GIVEN.iter().find(|(name, at, _)| (*name, *at) == (row, place)).map_or(&[][..], |(_, _, of)| *of);
+    let mut found: Option<(&str, String)> = None;
+    for (part, parameter) in of {
+        let sheet = sheets.get(*part).ok_or_else(|| format!("hardware.ts needs {part}, which is not there"))?;
+        let label = PartValue::Text(thread.to_owned());
+        if !sheet.outer().iter().any(|set| set.name == "thread" && set.labels.contains(&label)) {
+            continue;
+        }
+        let says = sheet.says(&part_chosen(sheet, &[("thread".to_owned(), label)]));
+        let value = says.and_then(|says| says.declared.iter().find(|one| one.name == *parameter)).map(|one| text(&one.own));
+        let value = value.ok_or_else(|| format!("{part} has no {parameter} for {thread}"))?;
+        match &found {
+            Some((other, known)) if *known != value => return Err(format!("{row} of {thread} is {known} in {other} and {value} in {part}")),
+            _ => found = Some((part, value)),
         }
     }
-    // The name there, its place in the row, and the name in the datasheet.
-    const SAME: [(&str, &[(&str, usize, &str)]); 2] = [
-        ("iso-4762", &[("d", 0, "d"), ("pitch", 0, "pitch"), ("socket", 0, "dk"), ("socket", 1, "k"), ("key", 0, "s")]),
-        ("iso-7089", &[("washer", 0, "d2"), ("washer", 1, "h")]),
-    ];
-    let mut told = Vec::new();
-    let mut compared = 0;
-    for (part, names) in SAME {
-        let Some(sheet) = sheets.get(part) else { continue };
-        let mut seen = BTreeSet::new();
-        for says in sheet.all() {
-            let value = |name: &str| says.declared.iter().find(|one| one.name == name).map(|one| text(&one.own));
-            let Some(thread) = value("thread").filter(|thread| seen.insert(thread.clone())) else { continue };
-            let Some(row) = rows.get(&thread) else {
-                told.push(format!("{part}: hardware.ts has no {thread}"));
+    Ok(found.map(|(_, value)| value))
+}
+
+/// Where everything in the training data is from (D726). A file from anywhere else would say so here.
+const OWN: &str = "own";
+
+/// Writes what can be learned from a part into a folder of its own: the files of its package, the STEP of each case that builds,
+/// `cases.jsonl` with a line for each case, and `files.jsonl` with a line for each other file. Every line says its `source`.
+/// `cases.json` is not among them, because it names the tables of others. What is measured is what the engine measured, and a case
+/// that does not measure what was worked out by hand is a fault and is not written. Gives how many were built and refused.
+fn training(run: &Run<'_>, folder: &Path) -> Result<(usize, usize), Vec<String>> {
+    let failed = |path: &Path, error: std::io::Error| vec![format!("{}: {error}", path.display())];
+    let is_own = |says: &&Says| says.author.as_deref() == Some("Rev0") && says.children.iter().all(|child| child.part.starts_with(&format!("{LIBRARY}/")));
+    if !run.sheet.all().iter().all(is_own) {
+        return Err(vec!["it is not ours, or a part in it is not".to_owned()]);
+    }
+    let cases = run.shelf.text(run.part, CASES).and_then(|text| serde_json::from_str::<Value>(&text).ok()).ok_or_else(|| vec![format!("{CASES} cannot be read")])?;
+    // Nothing that was there before gets among them.
+    std::fs::create_dir(folder).map_err(|error| failed(folder, error))?;
+    let mut files = String::new();
+    let mut listed = |name: &str, bytes: &[u8]| {
+        let _ = writeln!(files, "{}", json!({ "source": OWN, "file": name, "bytes": bytes.len(), "sha256": pin_text(PartPin(hash_of(bytes))) }));
+    };
+    let write = |name: &str, bytes: &[u8]| std::fs::write(folder.join(name), bytes).map_err(|error| failed(&folder.join(name), error));
+    for (name, bytes) in run.shelf.package(run.part) {
+        write(name, bytes)?;
+        listed(name, bytes);
+    }
+    let (mut lines, mut told, mut built, mut refused) = (String::new(), Vec::new(), 0, 0);
+    for (at, case) in cases["cases"].as_array().into_iter().flatten().enumerate() {
+        let used = used(run, case);
+        // One line for each model of the part that was built with this.
+        let made: Vec<(Option<String>, Built)> = match run.case(case, at) {
+            Ok(None) => Vec::new(),
+            Ok(Some((_, choice, made))) => vec![(run.sheet.says(&choice).and_then(|says| says.model.clone()), made)],
+            Err(faults) => {
+                told.extend(faults.into_iter().map(|fault| format!("case {}: {fault}", at + 1)));
                 continue;
-            };
-            for (there, at, here) in names {
-                compared += 1;
-                let there = row.get(*there).and_then(|numbers| numbers.get(*at)).map(f64::to_string);
-                if there != value(here) {
-                    told.push(format!("{part}: {here} of {thread} is {} and in hardware.ts {}", value(here).unwrap_or_default(), there.unwrap_or_default()));
-                }
             }
+        };
+        let mut line = json!({ "source": OWN, "part": used.part, "datasheet": DATASHEET, "given": case["set"] });
+        if !case["typed"].is_null() {
+            line["typed"] = case["typed"].clone();
+        }
+        if made.is_empty() {
+            refused += 1;
+            let words = |fault: &datasheet::Fault| json!({ "kind": fault.kind.word(), "about": fault.about, "told": fault.told, "said": fault.said });
+            let mut faults: Vec<_> = used.faults.iter().map(words).collect();
+            // What only the model can tell, such as a rule of it that does not hold. The case was held against it above.
+            if faults.is_empty() {
+                let told = case["refused"].as_array().into_iter().flatten().filter_map(Value::as_str);
+                faults.extend(told.map(|told| told.split_once(' ').map_or(json!({ "kind": told }), |(kind, about)| json!({ "kind": kind, "about": about }))));
+            }
+            line["refused"] = json!(faults);
+            let _ = writeln!(lines, "{line}");
+        }
+        for (model, made) in made {
+            let faults = compare(case, &made);
+            if !faults.is_empty() {
+                told.extend(faults.into_iter().map(|fault| format!("case {}: {fault}", at + 1)));
+                continue;
+            }
+            built += 1;
+            let values: Map<String, Value> = used.resolved.iter().map(|held| (held.name.clone(), plain(&held.value))).collect();
+            let units: Map<String, Value> = used.resolved.iter().filter_map(|held| Some((held.name.clone(), json!(held.unit.as_ref()?)))).collect();
+            line["model"] = json!(model);
+            line["values"] = json!(values);
+            line["units"] = json!(units);
+            line["designation"] = json!(used.card.designation);
+            line["measured"] = json!({ "size": made.size, "solids": made.solids, "volume": made.volume, "triangles": made.triangles });
+            if let Some(step) = &made.step {
+                let name = format!("{}-{}.step", run.part, at + 1);
+                listed(&name, step.as_bytes());
+                line["step"] = json!(name);
+            }
+            let _ = writeln!(lines, "{line}");
         }
     }
-    told.push(format!("{compared} sizes of hardware.ts were compared"));
-    told
+    listed("cases.jsonl", lines.as_bytes());
+    write("cases.jsonl", lines.as_bytes())?;
+    write("files.jsonl", files.as_bytes())?;
+    if told.is_empty() { Ok((built, refused)) } else { Err(told) }
+}
+
+/// What a case gives the part, checked as the app checks it, with the app's words for what does not fit.
+fn used(run: &Run<'_>, case: &Value) -> datasheet::Used {
+    let (picks, mut given): (Values, Values) = values(&case["set"]).into_iter().partition(|(name, _)| run.sheet.has_set(name));
+    given.extend(values(&case["typed"]));
+    let notes = picks.iter().map(|(name, label)| (name.clone(), text(label))).collect();
+    let supply = datasheet::Supply { picks, values: given, ..datasheet::Supply::default() };
+    datasheet::used("/Part".to_owned(), format!("{LIBRARY}/{}", run.part), run.sheet, supply, &notes, Vec::new())
+}
+
+fn plain(value: &PartValue<String>) -> Value {
+    match value {
+        PartValue::Number(ticks) => json!(number(*ticks)),
+        PartValue::Flag(flag) => json!(flag),
+        PartValue::Text(text) => json!(text),
+        PartValue::Nothing => Value::Null,
+    }
 }
 
 /// One way to spoil a part, and words of the reason that it has to be refused for.
@@ -745,22 +883,26 @@ struct Asked {
     step: Option<PathBuf>,
     index: Option<PathBuf>,
     since: Option<PathBuf>,
+    training: Option<PathBuf>,
     record: bool,
     spoil: bool,
+    hardware: bool,
 }
 
 fn asked() -> Result<Asked, String> {
     let mut words = std::env::args().skip(1);
     let root = words.next().ok_or("Name the folder of the parts.")?.into();
-    let mut asked = Asked { root, parts: Vec::new(), step: None, index: None, since: None, record: false, spoil: false };
+    let mut asked = Asked { root, parts: Vec::new(), step: None, index: None, since: None, training: None, record: false, spoil: false, hardware: false };
     while let Some(word) = words.next() {
         let mut path = || words.next().map(PathBuf::from).ok_or_else(|| format!("{word} needs a path."));
         match word.as_str() {
             "--step" => asked.step = Some(path()?),
             "--index" => asked.index = Some(path()?),
             "--since" => asked.since = Some(path()?),
+            "--training" => asked.training = Some(path()?),
             "--record" => asked.record = true,
             "--spoil" => asked.spoil = true,
+            "--hardware" => asked.hardware = true,
             _ if word.starts_with('-') => return Err(format!("There is no {word}.")),
             _ => asked.parts.push(word.trim_end_matches('/').rsplit('/').next().unwrap_or_default().to_owned()),
         }
@@ -789,6 +931,12 @@ fn run(asked: &Asked) -> Result<bool, String> {
             Err(error) => fault(part, &error),
         }
     }
+    let table = std::fs::read_to_string(HARDWARE).map_err(|error| format!("{HARDWARE}: {error}"))?;
+    if asked.hardware {
+        std::fs::write(HARDWARE, hardware(&sheets, &table)?).map_err(|error| format!("{HARDWARE}: {error}"))?;
+        println!("the table of hardware.ts is written");
+        return Ok(good.get());
+    }
     let mut pins = Pins { shelf: &shelf, sheets: &sheets, known: BTreeMap::new() };
     for part in sheets.keys() {
         if let Err(error) = pins.of(part, &[]) {
@@ -796,11 +944,24 @@ fn run(asked: &Asked) -> Result<bool, String> {
         }
     }
     let exact = replicad::Engine::default();
+    if let Some(folder) = &asked.training {
+        for (part, sheet) in sheets.iter().filter(|(part, _)| asked.parts.is_empty() || asked.parts.contains(part)) {
+            let started = Instant::now();
+            let folder = folder.join(part);
+            let refused = refusals(&shelf, &lists, part, sheet);
+            let run = Run { shelf: &shelf, part, sheet, exact: &exact, step: Some(&folder), once: true };
+            match if refused.is_empty() { training(&run, &folder) } else { Err(refused) } {
+                Ok((built, refused)) => println!("{part}: {built} cases built and {refused} refused in {:.1} s", started.elapsed().as_secs_f64()),
+                Err(told) => told.iter().for_each(|told| fault(part, told)),
+            }
+        }
+        return Ok(good.get());
+    }
     for (part, sheet) in sheets.iter().filter(|(part, _)| asked.parts.is_empty() || asked.parts.contains(part)) {
         let refused = refusals(&shelf, &lists, part, sheet);
         let mut line = format!("{part}: {} combinations, {}", sheet.all().len(), if refused.is_empty() { "admitted; " } else { "REFUSED" });
         let told = if refused.is_empty() {
-            Run { shelf: &shelf, part, sheet, exact: &exact, step: asked.step.as_deref() }.cases(&mut line)
+            Run { shelf: &shelf, part, sheet, exact: &exact, step: asked.step.as_deref(), once: false }.cases(&mut line)
         } else {
             refused
         };
@@ -808,7 +969,11 @@ fn run(asked: &Asked) -> Result<bool, String> {
         told.iter().for_each(|told| fault(part, told));
     }
     if asked.parts.is_empty() {
-        hardware(&sheets).iter().for_each(|told| println!("hardware.ts: {told}"));
+        match hardware(&sheets, &table) {
+            Ok(now) if now == table => println!("hardware.ts has the numbers of the datasheets"),
+            Ok(_) => fault("hardware.ts", "its table is not what the datasheets give. Run with --hardware."),
+            Err(error) => fault("hardware.ts", &error),
+        }
     }
 
     // The number and what it stands for.

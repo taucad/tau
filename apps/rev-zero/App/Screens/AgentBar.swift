@@ -984,7 +984,8 @@ struct AgentNote: View {
     /// The one thing to do about it that needs nothing more to be read or chosen. The rest is in the conversation.
     @ViewBuilder private var help: some View {
         if let matter = content.matter {
-            if matter.remedy.first == .resume {
+            // Large words about credit have no room beside the button. A tap on them shows it, in the conversation.
+            if matter.remedy.first == .resume, matter.topUp == nil || !textSize.isAccessibilitySize || content.open == nil {
                 // Never broken in two, in large text either.
                 Button { app.agent.goOn() } label: { Text("Resume").lineLimit(1).fixedSize() }
             } else if matter.remedy.first != nil {

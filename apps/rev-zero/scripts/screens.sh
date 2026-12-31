@@ -287,10 +287,12 @@ said() {
         *) grep -Fxq 'top-up: enough, resume first' "$log" ;;
       esac
       ;;
-    # Out of credit in the middle of it, put away, and resumed: the threads go on.
+    # A request without credit waits while another is out. Alone it stops all, is put away, and resumed: the threads go on,
+    # and going on asks for no words (D458, D459).
     threads-no-credit*)
       grep '^credit: ' "$log" || true
-      grep -Fxq 'credit: put away, waits to go on: true' "$log" && grep -Fxq 'credit: resumed, at work: true, no problem' "$log"
+      [[ "$(grep -Fxc 'credit: 1 waits, at work: true, no problem' "$log")" == 2 ]] && grep -Fxq 'credit: put away, waits to go on: true' "$log" \
+        && grep -Fxq 'credit: resumed, at work: true, no problem' "$log" && grep -Fxq 'credit: paused and resumed, new words: 0' "$log"
       ;;
     threads-paused) grep -Fxq 'paused: Paused, then Waiting for “Spring”, then Paused' "$log" ;;
     # Git and GnuPG accept a version that the device's key signed. The Macs of CI have no GnuPG, and then only the app checks.

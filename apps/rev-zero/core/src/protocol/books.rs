@@ -93,6 +93,19 @@ pub fn standing_stated(left: Stated, owed: Stated) -> (Option<i64>, i64) {
     }
 }
 
+/// What Tau has set aside for requests that are not over, all kinds of credit together. `None` when nobody can say.
+pub fn held_stated(kinds: [Stated; 3]) -> Option<i64> {
+    let mut all: i64 = 0;
+    for kind in kinds {
+        match kind {
+            Stated::Atoms(atoms) if atoms >= 0 => all = all.saturating_add(atoms),
+            Stated::Missing => {}
+            _ => return None,
+        }
+    }
+    Some(all)
+}
+
 /// What a model used, when it is listed among those that were used at all.
 pub fn used_stated(atoms: Stated) -> Option<i64> {
     if let Stated::Atoms(atoms) = atoms { Some(atoms).filter(|atoms| *atoms > 0) } else { None }

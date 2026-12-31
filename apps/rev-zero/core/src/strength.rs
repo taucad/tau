@@ -16,8 +16,8 @@ pub use stuff::{Across, GivesWay, Lasts, Made, Stuff, ends, even, parting, split
 use std::collections::BTreeMap;
 
 use crate::{
-    analysis::{Answer, Body, Fill, Grid, Mass, Mesh, Part, Refusal, Runner, Solved, Spot, Stop, Swing, Touch, Warm, bits, furthest, sharpen, solve, spread, worst},
-    protocol::{STRENGTH_ALL, StrengthSeen, StrengthState, strength_off, strength_verdict},
+    analysis::{Answer, Body, Fill, Grid, Mass, Mesh, Part, Refusal, Runner, Solved, Spot, Stop, Swing, Touch, Warm, bits, facing, furthest, sharpen, solve, spread, worst},
+    protocol::{STRENGTH_ALL, StrengthSeen, StrengthState, cubes_across, strength_off, strength_verdict},
 };
 
 /// How far off the known answers were at most once a place had settled (`cargo run -p rev-zero-analysis --example holds`),
@@ -157,20 +157,43 @@ impl Loaded {
     /// The grid round the part, with a layer of nodes in the largest flat face that is held along each axis. Only nodes can be
     /// held, and moving that face to them would make a thin part thicker or thinner, which changes how far it bends far more.
     pub fn grid(&self, low: [f64; 3], high: [f64; 3], side: f64) -> Result<Grid, Refusal> {
-        let from: [f64; 3] = std::array::from_fn(|axis| {
-            let mut planes: BTreeMap<i64, (f64, f64)> = BTreeMap::new();
-            for (triangle, _) in self.mesh.triangles.iter().enumerate().filter(|(t, _)| self.held.get(*t).is_some_and(|held| held.contains(&true))) {
-                let [a, b, c] = self.mesh.triangles[triangle].map(|c| self.mesh.points[c as usize][axis]);
-                let near = 1e-6 * side;
-                if (a - b).abs() < near && (b - c).abs() < near {
-                    let plane = planes.entry((a / near).round() as i64).or_insert((a, 0.0));
-                    plane.1 += self.triangle(triangle as u32).1;
-                }
-            }
-            planes.values().fold((0.0, 0.0), |most, plane| if plane.1 > most.1 { *plane } else { most }).0
-        });
+        let from: [f64; 3] = std::array::from_fn(|axis| self.flat(axis, side).first().map_or(0.0, |face| face.0));
         let grid = Grid::round(std::array::from_fn(|x| low[x] - from[x]), std::array::from_fn(|x| high[x] - from[x]), side)?;
         Ok(Grid { origin: std::array::from_fn(|x| grid.origin[x] + from[x]), ..grid })
+    }
+
+    /// The flat faces that are held along an axis, the largest first: where each is, which way it faces, and its area.
+    fn flat(&self, axis: usize, side: f64) -> Vec<(f64, bool, f64)> {
+        let mut faces: BTreeMap<(i64, bool), f64> = BTreeMap::new();
+        let near = 1e-6 * side;
+        for (at, triangle) in self.mesh.triangles.iter().enumerate().filter(|(t, _)| self.held.get(*t).is_some_and(|held| held.contains(&true))) {
+            let corners = triangle.map(|c| self.mesh.points[c as usize]);
+            let [a, b, c] = corners.map(|p| p[axis]);
+            if (a - b).abs() < near && (b - c).abs() < near {
+                *faces.entry(((a / near).round() as i64, facing(corners)[axis] > 0.0)).or_default() += self.triangle(at as u32).1;
+            }
+        }
+        let mut faces: Vec<_> = faces.into_iter().map(|((at, is_upper), area)| (at as f64 * near, is_upper, area)).collect();
+        faces.sort_by(|a, b| b.2.total_cmp(&a.2));
+        faces
+    }
+
+    /// The side of the cubes, at least as large as the one that is given, for which a thin part that is held on two sides is
+    /// a whole number of cubes thick. Its other side would be moved onto the nodes otherwise, and it would be thicker or
+    /// thinner than it is.
+    pub fn side(&self, side: f64) -> f64 {
+        let thick = |axis: usize| {
+            let faces = self.flat(axis, side);
+            let first = faces.first()?;
+            let other = faces.iter().find(|other| other.1 != first.1)?;
+            Some((other.0 - first.0).abs())
+        };
+        let thin = (0..3).filter_map(thick).fold(f64::INFINITY, f64::min);
+        // One that is only just not reached counts.
+        match cubes_across((thin / side + 1e-6) as u32) {
+            Some(cubes) if thin.is_finite() => thin / f64::from(cubes),
+            _ => side,
+        }
     }
 
     /// What is fixed to the part, on the nodes of a grid.

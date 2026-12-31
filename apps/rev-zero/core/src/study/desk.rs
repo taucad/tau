@@ -11,6 +11,7 @@ use super::{
 };
 use crate::analysis::{Cpu, Runner, Stop};
 use crate::{FieldHelp, Helped, PartMesh};
+use super::lightest::lightest;
 // In a line of its own, so that lanes that add a kind do not clash.
 use super::{balance::balance, printing::printing};
 
@@ -163,8 +164,8 @@ impl StudyDesk {
             StudyKind::Tones | StudyKind::Sound | StudyKind::Buckling => open(&self.ring).answer(&study, &model, runner, &stop),
             StudyKind::Shaking | StudyKind::Knock => open(&self.shake).answer(&study, &model, runner, &stop),
             StudyKind::Balance => balance(&study, &model),
+            StudyKind::Lightest => lightest(self.bytes, &study, &model, runner, &stop),
             StudyKind::Printing => printing(self.bytes, &study, &model, runner, &stop),
-            _ => Err(StudyFault::one(format!("The app cannot work out a study of {} yet.", row.word))),
         };
         outcome.map(|mut outcome| {
             stand.back(&mut outcome);

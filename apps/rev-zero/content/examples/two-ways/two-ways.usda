@@ -1,0 +1,106 @@
+#usda 1.0
+(
+    defaultPrim = "TwoWays"
+    metersPerUnit = 0.001
+    kilogramsPerUnit = 1
+    upAxis = "Z"
+)
+
+# A shelf of acrylic held at one end, with 6 kg near its front edge. It is worked out in two ways that share nothing but
+# this file: MuJoCo bends it when physics is on, and studies/at-rest.json solves it on a grid of cubes. They agree within 5%.
+# Lengths are millimetres and masses kilograms, so a density is in kg/mm³, and a modulus or a strength in kilopascals.
+
+def Xform "TwoWays" (
+    kind = "assembly"
+)
+{
+    def Scope "Materials"
+    {
+        def Material "Acrylic" (
+            prepend apiSchemas = ["PhysicsMaterialAPI"]
+        )
+        {
+            string tau:material:id = "acrylic"
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.55, 0.76, 0.86)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.15
+                token outputs:surface
+            }
+        }
+
+        def Material "Steel" (
+            prepend apiSchemas = ["PhysicsMaterialAPI"]
+        )
+        {
+            string tau:material:id = "steel-s235"
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.56, 0.57, 0.58)
+                float inputs:metallic = 1
+                float inputs:roughness = 0.35
+                token outputs:surface
+            }
+        }
+
+        def Material "Wall" (
+            prepend apiSchemas = ["PhysicsMaterialAPI"]
+        )
+        {
+            float physics:density = 2e-06
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.86, 0.85, 0.82)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.9
+                token outputs:surface
+            }
+        }
+    }
+
+    def Xform "Wall" (
+        prepend apiSchemas = ["MaterialBindingAPI", "PhysicsRigidBodyAPI"]
+        prepend payload = @./wall.scad@
+    )
+    {
+        rel material:binding = </TwoWays/Materials/Wall>
+        bool physics:kinematicEnabled = true
+    }
+
+    def Xform "Board" (
+        prepend apiSchemas = ["MaterialBindingAPI", "PhysicsDeformableBodyAPI"]
+        prepend payload = @./board.scad@
+    )
+    {
+        rel material:binding = </TwoWays/Materials/Acrylic>
+        token tau:soft:form = "solid"
+        double3 xformOp:translate = (0, 0, 150)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Weight" (
+        prepend apiSchemas = ["MaterialBindingAPI", "PhysicsRigidBodyAPI"]
+        prepend payload = @./weight.scad@
+    )
+    {
+        rel material:binding = </TwoWays/Materials/Steel>
+        double3 xformOp:translate = (260, 0, 168)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def PhysicsFixedJoint "Held"
+    {
+        rel physics:body0 = </TwoWays/Wall>
+        rel physics:body1 = </TwoWays/Board>
+    }
+}

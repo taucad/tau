@@ -1,0 +1,110 @@
+#usda 1.0
+(
+    defaultPrim = "HangingBasket"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# A basket of 2 kg on a slack cord. Turn physics on: it falls 100 mm until the cord goes tight, and jerks at the hook with
+# eleven times its weight. studies/the-jerk.json asks whether the hook takes that.
+
+def Xform "HangingBasket" (
+    kind = "assembly"
+)
+{
+    def Scope "Looks"
+    {
+        def Material "Aluminium" (
+            prepend references = @./surfaces/materials.usda@</Materials/Aluminium>
+        )
+        {
+        }
+
+        def Material "Birch" (
+            prepend references = @./surfaces/materials.usda@</Materials/Birch>
+        )
+        {
+        }
+
+        def Material "Steel" (
+            prepend references = @./surfaces/materials.usda@</Materials/Steel>
+        )
+        {
+        }
+
+        def Material "Paint"
+        {
+            token outputs:surface.connect = </HangingBasket/Looks/Paint/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.86, 0.84, 0.8)
+                float inputs:roughness = 0.9
+                token outputs:surface
+            }
+        }
+    }
+
+    def Xform "Hook" (
+        prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+        prepend payload = @./hook.scad@
+    )
+    {
+        rel material:binding = </HangingBasket/Looks/Aluminium>
+    }
+
+    def Xform "Loop" (
+        prepend apiSchemas = ["MjcSiteAPI"]
+    )
+    {
+        double3 xformOp:translate = (0, -50, 5)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Wall" (
+        prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+        prepend payload = @./wall.scad@
+    )
+    {
+        rel material:binding = </HangingBasket/Looks/Paint>
+    }
+
+    def Xform "Basket" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+    )
+    {
+        float physics:mass = 2
+        double3 xformOp:translate = (0, -50, -175)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "Bowl" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+            prepend payload = @./basket.scad@
+        )
+        {
+            rel material:binding = </HangingBasket/Looks/Birch>
+        }
+
+        def Xform "Bow" (
+            prepend apiSchemas = ["MjcSiteAPI"]
+        )
+        {
+            double3 xformOp:translate = (0, 0, 97)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+    }
+
+    # 83 mm of it are between the hook and the bow, and it is 183 mm long. A thin steel rope that gives way by 1 mm for 10 N.
+    def MjcTendon "Cord" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        uniform token mjc:type = "spatial"
+        rel mjc:path = [</HangingBasket/Basket/Bow>, </HangingBasket/Loop>]
+        uniform double[] mjc:springlength = [0, 183]
+        uniform double mjc:stiffness = 10000
+        float tau:tendon:area = 2
+        rel material:binding = </HangingBasket/Looks/Steel>
+    }
+}

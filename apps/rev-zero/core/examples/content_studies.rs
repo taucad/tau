@@ -82,6 +82,8 @@ fn known() -> Vec<Known> {
         // Hooke, with nothing in the way of the bulge: the corner that is farthest from the walls moves three ways.
         row("sliding-block", "under-1-kg", "bend", squeezed * (30f64.powi(2) + (0.3f64 * 100.0).powi(2) + (0.3f64 * 60.0).powi(2)).sqrt(), 0.02),
         // Poisson's equation on a square: 0.07367 of the source times the side squared over the law.
+        // What is left is as hard as it may be, and no less than that: what it was asked for, or up to a twentieth more.
+        row("light-hook", "five-kilos", "safety", 3.08, 0.027),
         row("soap-film", "a-breath", "highest", 0.073_67 * 0.2 * 0.1f64.powi(2) / 0.05 * 1000.0, 0.02),
     ]
 }

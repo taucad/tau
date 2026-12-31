@@ -204,6 +204,19 @@ pub fn still_to_come(thick: f64, real: f64) -> f64 {
     if thick > real { (thick - real) / thick } else { 0.0 }
 }
 
+/// The search for the least share of material that holds, in thousandths: which to try next when `fails` is too little and
+/// `holds` is enough. `guess` is what the last answer makes likely. It ends when `holds` is as near to
+/// its limits as was asked, or when the two are no further apart than one part in `fine` of it.
+pub fn next_share(fails: u32, holds: u32, guess: u32, fine: u32, is_close: bool) -> Option<u32> {
+    let near = (holds / fine.max(1)).max(1);
+    if is_close || holds <= fails.saturating_add(near) {
+        return None;
+    }
+    // A guess at an end would tell nothing new, and one near it little.
+    let step = ((holds - fails) / 16).max(1);
+    Some(guess.clamp(fails + step, holds - step))
+}
+
 /// Moments that are looked at of one swing to and fro. Between two of them no swing is more than 0.1% higher.
 pub const TURNS: usize = 72;
 /// Moments that a knock is followed for, at most.

@@ -230,7 +230,7 @@ Which projects of the cloud the list shows beside those on the device is in `pro
 
 The plan was a second, smaller set for the mouse. The owner then found the Mac's words too small and asked for the usual sizes, so there is one set. `protocol/measures.rs` has what a page and a window need, beside `spacing.rs`, `style.rs` and `columns.rs`, and `Theme` has no such numbers of its own.
 
-In every size a window of a Mac can have, the list of projects, the model and a panel fit beside each other. That is proved, and the smallest window is photographed.
+The list of projects waits while a panel is open in a window that is too narrow for both, by the same rule as on an iPad, and what is beside the model never needs more room than the window has. That is proved, and the smallest window is photographed. Before, the app closed by itself when a window with both columns was made narrower than 1000: AppKit asked the model how narrow it can be, and never came to an end. It says so itself now.
 
 ## D590: The core sets formulas
 

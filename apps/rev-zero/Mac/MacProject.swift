@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 /// One model in the window, with its panels in the system's inspector.
 struct MacProject: View {
     let document: ModelDocument
+    @Environment(\.panelMost) private var panelMost
     @Environment(AppModel.self) private var app
     @State private var viewpoint = Viewpoint()
     @State private var isRenaming = false
@@ -38,13 +39,16 @@ struct MacProject: View {
                 AgentBar()
             }
         }
+        // It says itself how narrow it can be. AppKit asks what is in it otherwise, and with a column on both sides it never
+        // came to an end: the app closed in a window narrower than 1000.
+        .frame(minWidth: Theme.page.modelLeast, maxWidth: .infinity)
         .inspector(isPresented: Binding(get: { hasInspector }, set: { if !$0, hasInspector { close() } })) { // NATIVE
             inspector
                 // A list has a white of its own.
                 .scrollContentBackground(.hidden)
                 .background(Theme.canvas)
                 .fadesAtHead()
-                .inspectorColumnWidth(min: Theme.page.panelLeast, ideal: Theme.panelWidth, max: 560)
+                .inspectorColumnWidth(min: Theme.page.panelLeast, ideal: Theme.panelWidth, max: panelMost)
         }
         .navigationTitle(document.about.name)
         .navigationSubtitle(document.failure == nil ? document.idea ?? "" : "Not built")

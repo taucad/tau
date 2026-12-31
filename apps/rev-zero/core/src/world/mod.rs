@@ -24,7 +24,7 @@ pub use drive::Drive;
 pub use fit::fit;
 pub use join::join;
 pub use mass::Mass;
-pub use mjcf::{Mjcf, mjcf, mjcf_file};
+pub use mjcf::{Mjcf, TAKES, mjcf, mjcf_file};
 pub use parts::{Names, parts};
 pub use pose::Pose;
 pub(crate) use read::{floor, loose, read};

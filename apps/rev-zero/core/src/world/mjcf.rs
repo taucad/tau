@@ -3,6 +3,7 @@
 #[cfg(feature = "physics")]
 mod run;
 mod soft;
+mod takes;
 mod words;
 
 use std::collections::HashMap;
@@ -15,6 +16,7 @@ use super::pose::{Pose, Vector, add, cross, length, less, times};
 use super::drive::Form as DriveForm;
 use super::parts::parts;
 use super::refusal::{NotTaken, Refusal};
+pub use takes::TAKES;
 use words::words;
 
 use super::{

@@ -125,3 +125,9 @@ The app does not ask, so a trial costs what it did.
 - The work of a force is the force times the mean of the speeds before and after a step. The change of the speeds is then paid for exactly, whatever the solver did, so what is left over is what the solver's steps lose or gain on heights, springs and turning.
 - Damping, contacts, friction, stops and ties are one sum. MuJoCo works out how hard a stop holds as if nothing were damped, and its damping takes back what was too much. Each alone would seem to give out energy.
 - A sheet or a solid that bends has no account yet. MuJoCo does not say what is held in one. Wires do, and so do springs that yield.
+
+## D659: What a solver takes is data, and a model is handed over whole
+
+Each solver has rows that say which laws it has a word for, on what, and where their numbers may come from. `hand` gives it all of a model or nothing, and names what it does not take. The rows of MuJoCo are in `core/src/world/mjcf/takes.rs`, and [a page](../physics-solvers.md) is made from them. The studies and the circuits get theirs when they are written as parts.
+
+A row says that there is a word, not that every use of it fits: MuJoCo has no friction for a joint without its motion, for instance. So the writer still says what it found as parts again and holds that against the model (D652).

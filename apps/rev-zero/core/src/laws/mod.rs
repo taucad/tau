@@ -16,6 +16,7 @@ pub mod question;
 pub mod region;
 pub mod rules;
 pub mod same;
+pub mod takes;
 
 pub use check::{Unfit, Why, check};
 pub use curve::{Curve, Knot};
@@ -25,3 +26,4 @@ pub use quantity::Dim;
 pub use question::{Asks, Counts, First, Free, Limit, Question};
 pub use region::{Region, Surface};
 pub use same::differs;
+pub use takes::{Also, By, Does, Needs, Row, Sees, hand};

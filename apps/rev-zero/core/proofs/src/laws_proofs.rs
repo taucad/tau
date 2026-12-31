@@ -8,6 +8,7 @@ use crate::laws::curve::{Knot, at, rises};
 use crate::laws::quantity::Dim;
 use crate::laws::rules::*;
 use crate::laws::same::unmatched;
+use crate::laws::takes::{hand, is_within};
 
 impl Number for i32 {
     const ZERO: Self = 0;
@@ -263,5 +264,46 @@ fn what_is_missing_is_told() {
     if let Some(at) = unmatched(SOME, SOME, |i, j| ours[i] == theirs[j]) {
         let often = |list: &[u8]| list.iter().filter(|one| **one == ours[at]).count();
         assert!(often(&ours[..=at]) > often(&theirs));
+    }
+}
+
+/// A solver is given all of a model, unchanged, exactly when it takes every part. Otherwise it is given nothing, and what is
+/// named is each part that it does not take and no other: `given_is_all`, `given_iff_taken` and `refusal_names`.
+#[kani::proof]
+#[kani::unwind(5)]
+fn a_model_is_handed_over_whole_or_not_at_all() {
+    let takes: [bool; 3] = kani::any();
+    let many: usize = kani::any();
+    kani::assume(many <= takes.len());
+    let model = &takes[..many];
+    match hand(model, |is_taken| *is_taken) {
+        Ok(given) => {
+            assert!(std::ptr::eq(given, model));
+            assert!(model.iter().all(|is_taken| *is_taken));
+        }
+        Err(left) => {
+            assert!(!left.is_empty());
+            assert!(left.windows(2).all(|two| two[0] < two[1]));
+            assert!((0..many).all(|at| left.contains(&at) != model[at]));
+            assert!(left.iter().all(|at| *at < many));
+        }
+    }
+}
+
+/// What a part needs is there only when each of it is.
+#[kani::proof]
+#[kani::unwind(5)]
+fn nothing_needed_is_passed_over() {
+    let (needed, there): ([u8; 3], [u8; 3]) = (kani::any(), kani::any());
+    let (some, few): (usize, usize) = (kani::any(), kani::any());
+    kani::assume(some <= 3 && few <= 3);
+    let (needed, there) = (&needed[..some], &there[..few]);
+    let one: usize = kani::any();
+    kani::assume(one < some);
+    if is_within(needed, there) {
+        assert!((0..few).any(|at| there[at] == needed[one]));
+    }
+    if (0..some).all(|at| (0..few).any(|other| there[other] == needed[at])) {
+        assert!(is_within(needed, there));
     }
 }

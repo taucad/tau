@@ -92,7 +92,7 @@ impl Signal {
 }
 
 impl Shape {
-    fn signals(&self) -> Vec<&Signal> {
+    pub(super) fn signals(&self) -> Vec<&Signal> {
         match self {
             Self::Responds { by, .. } => vec![by],
             Self::Rubs(most) => vec![most],

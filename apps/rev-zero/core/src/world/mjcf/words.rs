@@ -8,9 +8,10 @@ mod matter;
 
 use std::sync::Arc;
 
+use super::takes::TAKES;
 use crate::laws::check::check;
 use crate::laws::same::differs;
-use crate::laws::{Live, Measure, Model, Part, Prim, Region, Shape, Signal, Step, Term};
+use crate::laws::{Live, Measure, Model, Needs, Part, Prim, Region, Shape, Signal, Step, Term, hand};
 use crate::world::parts::{Names, driven, parts};
 use crate::world::pose::{Pose, Vector};
 use crate::world::refusal::{NotTaken, Refusal};
@@ -94,6 +95,11 @@ pub fn words(model: &Model, names: &Names) -> Result<World, Refusal> {
     let all: Vec<Part> = model.all_parts().cloned().collect();
     let unfit = check(&all, |prim| model.dim(prim));
     Refusal::unless_none(unfit.into_iter().map(|one| NotTaken::Unfit { name: names.of(one.part).to_owned(), why: one.why }).collect())?;
+    let needs: Vec<(u32, Needs)> = all.iter().map(|part| (part.id, Needs::of(part))).collect();
+    if let Err(left) = hand(&needs, |(_, needs)| TAKES.iter().any(|row| row.takes(needs))) {
+        let named = left.into_iter().map(|at| NotTaken::Part { name: names.of(needs[at].0).to_owned() });
+        Refusal::unless_none(named.collect())?;
+    }
     // Whatever a body is, it carries something. A frame without that only stands between two joints.
     let carries = |frame: u32| model.parts.iter().filter_map(matter::carried).any(|point| model.home(point) == frame);
     let loose = (0..).zip(&model.frames).filter(|(_, frame)| frame.is_loose).map(|(index, _)| index);

@@ -5,10 +5,11 @@
  * 2. The everyday words are the words of the program, case for case and field for field.
  * 3. A number still counts what it counted when it was given its place: what the program says of it says so.
  * 4. Every word has a theorem that says what it means and names it, or a reason why it needs none.
+ * 5. The core of the program (`core/src/laws`) names no thing either, and has the cases and fields of the core here.
  *
  * Whether the theorems hold is for Lean (`scripts/specs.sh`).
  */
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 type Meaning = { readonly theorems?: readonly string[]; readonly choice?: string };
@@ -56,19 +57,19 @@ for (const module of tables.core) {
 }
 
 // 2.
-const leanBlock = (kind: string, name: string): string => {
-  const start = new RegExp(`^${kind} ${name}\\b.*$`, 'm').exec(everyday);
+const leanBlock = (kind: string, name: string, text = everyday): string => {
+  const start = new RegExp(`^${kind} ${name}\\b.*$`, 'm').exec(text);
   if (!start) {
     return '';
   }
-  const rest = everyday.slice(start.index + start[0].length);
+  const rest = text.slice(start.index + start[0].length);
   const end = /^\S/m.exec(rest);
   return end ? rest.slice(0, end.index) : rest;
 };
-const leanCases = (name: string): string[] =>
-  [...leanBlock('inductive', name).matchAll(/\|\s*(\w+)/g)].map((match) => match[1] ?? '');
-const leanFields = (name: string): string[] =>
-  [...leanBlock('structure', name).matchAll(/^\s+(\w+)\s*:/gm)].map((match) => match[1] ?? '');
+const leanCases = (name: string, text?: string): string[] =>
+  [...leanBlock('inductive', name, text).matchAll(/\|\s*(\w+)/g)].map((match) => match[1] ?? '');
+const leanFields = (name: string, text?: string): string[] =>
+  [...leanBlock('structure', name, text).matchAll(/^\s+(\w+)\s*:/gm)].map((match) => match[1] ?? '');
 
 type Named = { readonly name: string; readonly says: string };
 /** What an enum or a struct of the program has, each with the comment above it. */
@@ -90,7 +91,9 @@ const rust = (file: string, name: string): Named[] => {
     if (comment) {
       says = `${says} ${comment[1] ?? ''}`.trim();
     } else if (item) {
-      found.push({ name: item[1] ?? '', says });
+      // `by_length` there is `byLength` here.
+      const name = (item[1] ?? '').replaceAll(/_(\w)/g, (_, letter: string) => letter.toUpperCase());
+      found.push({ name, says });
       says = '';
     }
   }
@@ -99,6 +102,11 @@ const rust = (file: string, name: string): Named[] => {
 
 const world = 'core/src/world/mod.rs';
 const drive = 'core/src/world/drive.rs';
+const muscle = 'core/src/world/muscle.rs';
+const homes = new Map([
+  ['Drive', drive],
+  ['Muscle', muscle],
+]);
 const words = 'core/src/study/words.rs';
 const circuit = 'core/src/electric/circuit.rs';
 const files: ReadonlyMap<string, string> = new Map([
@@ -125,7 +133,7 @@ for (const name of [...structs, 'MaterialValues']) {
   // What a thing is called has no place in physics.
   program.set(
     name,
-    rust(name === 'Drive' ? drive : world, name).filter((item) => item.name !== 'name'),
+    rust(homes.get(name) ?? world, name).filter((item) => item.name !== 'name'),
   );
   const ours = name === 'MaterialValues' ? leanCases('MaterialValue') : leanFields(name);
   compare(name, ours, program.get(name)?.map((item) => item.name) ?? []);
@@ -184,6 +192,40 @@ for (const [word, { theorems = [], choice = '' }] of Object.entries(tables.meani
     }
   }
 }
+
+// 5.
+const laws = 'core/src/laws';
+for (const file of readdirSync(path.join(app, laws))) {
+  // A method of the language is no thing.
+  const thing = things.exec(readFileSync(path.join(app, laws, file), 'utf8').replaceAll('.chain(', '('));
+  if (thing) {
+    problems.push(`${laws}/${file}: names "${thing[0]}", and the core knows no thing and no solver`);
+  }
+}
+const core = tables.core.map((module) => withoutComments(lean.get(module) ?? '')).join('\n');
+const lower = (name: string): string => name.charAt(0).toLowerCase() + name.slice(1);
+const inCore = (name: string, file: string, ours: readonly string[]): void => {
+  const theirs = rust(`${laws}/${file}.rs`, name).map((item) => lower(item.name));
+  compare(`${laws}/${file}.rs ${name}`, ours, theirs);
+};
+inCore('Shape', 'part', leanCases('Law', core));
+inCore('Now', 'rules', leanCases('Law', core));
+inCore('Signal', 'part', leanCases('Signal', core));
+inCore('Prim', 'part', leanCases('Prim'));
+inCore('Region', 'region', leanCases('Enc'));
+inCore('Dim', 'quantity', leanFields('Dim', core));
+inCore('Counts', 'question', leanCases('Counts', core));
+inCore('Asks', 'question', leanCases('Asks', core));
+for (const name of ['First', 'Free', 'Limit', 'Question']) {
+  inCore(name, 'question', leanFields(name, core));
+}
+// How many measures a part has is the length of its list there.
+const partFields = leanFields('Part', core).filter((field) => field !== 'k');
+inCore(
+  'Part',
+  'part',
+  partFields.map((field) => (field === 'measure' ? 'measures' : field)),
+);
 
 for (const problem of problems) {
   console.error(problem);

@@ -7,17 +7,13 @@ use std::borrow::Cow;
 
 use super::*;
 use crate::protocol::softs::{damps_for, kind, kinds_touched, longest_free, weighs, yields_at};
+use crate::world::parts::{FLAT_YIELDS, ROUND_YIELDS, SHEET_CALMS, SOLID_CALMS};
 use crate::world::{Soft, SoftForm};
 
 /// A contact with something soft gives way less than others: a sheet is thinner than those let things sink in.
 const FIRM: &str = "solref=\"0.004 1\" solimp=\"0.9999 0.9999 0.0001\"";
 /// The same for a solid, which has the room.
 const FIRM_SOLID: &str = "solref=\"-100000 -600\" solimp=\"0.9999 0.99999 0.0001\"";
-/// The outer fibres of a bar start to yield, and the bend goes on until all of it has. MuJoCo knows only one point where it
-/// gives way at once, so that is put where the whole of the bar yields: a flat one holds 1.5 times as much by then, and a
-/// round one 1.7 times.
-const FLAT_YIELDS: f64 = 1.5;
-const ROUND_YIELDS: f64 = 1.7;
 /// How far from its shape a body touches a sheet that folds, in metres.
 const SKIN: f64 = 5e-5;
 /// The sine of half an angle that is none.
@@ -53,9 +49,13 @@ impl Writer<'_> {
 
     /// Whether a body moves, and only slides.
     fn slides(&self, body: usize) -> bool {
-        let Some(joint) = self.hangs[body] else { return false };
+        let Some(joint) = self.hangs[body].first().map(|joint| &self.world.joints[*joint]) else { return false };
         let carrier = joint.carrier.is_some_and(|carrier| self.slides(carrier));
-        let is_still = |body: usize| self.hangs[body].is_none() && self.world.bodies[body].kind == Kind::Fixed;
+        let is_still = |body: usize| self.hangs[body].is_empty() && self.world.bodies[body].kind == Kind::Fixed;
+        if self.hangs[body].len() > 1 {
+            let slides = |joint: &usize| matches!(self.world.joints[*joint].motion, Motion::Slide { .. });
+            return self.hangs[body].iter().all(slides) && (carrier || joint.carrier.is_none_or(is_still));
+        }
         match joint.motion {
             Motion::Slide { .. } => carrier || joint.carrier.is_none_or(is_still),
             Motion::Hold => carrier,
@@ -171,17 +171,17 @@ impl Writer<'_> {
             SoftForm::Solid { .. } => {
                 let yields = material.yields.map(|most| yields_at(most, young, poisson));
                 let yields = yields.map_or(String::new(), |strain| format!(" yield=\"{strain}\""));
-                format!("damping=\"0.002\"{yields}")
+                format!("damping=\"{SOLID_CALMS}\"{yields}")
             }
             SoftForm::Sheet { thickness, .. } => {
                 let yields = strain.map_or(String::new(), |strain| format!(" yield=\"{strain} {}\"", FLAT_YIELDS * strain));
-                format!("damping=\"0.0001\" elastic2d=\"both\" thickness=\"{thickness}\"{yields}")
+                format!("damping=\"{SHEET_CALMS}\" elastic2d=\"both\" thickness=\"{thickness}\"{yields}")
             }
             SoftForm::Wire { .. } => {
                 // It keeps its length by a condition, and has no stretch of its own.
                 self.line(depth, "<edge equality=\"true\" solref=\"0.002 1\" solimp=\"0.9999 0.9999 0.0001\"/>");
                 let yields = strain.map_or(String::new(), |strain| format!(" yield=\"0 {}\"", ROUND_YIELDS * strain));
-                format!("damping=\"{}\"{yields}", soft.swings_out())
+                format!("damping=\"{}\"{yields}", damps_for(material.damping, soft.slowest_swing()))
             }
         };
         self.line(depth, &format!("<elasticity young=\"{young}\" poisson=\"{poisson}\" {more}/>"));
@@ -250,15 +250,14 @@ impl Soft {
         (all, loose, longest_free(self.points.len(), 0.0, |point| held[point], piece))
     }
 
-    /// The damping that gives the slowest bend of a wire the share that its material has.
-    fn swings_out(&self) -> f64 {
+    /// How fast the slowest bend of a wire swings, in radians a second.
+    pub(in crate::world) fn slowest_swing(&self) -> f64 {
         let (SoftForm::Wire { radius }, Some(young)) = (&self.form, self.material.young) else { return 0.0 };
         let (all, _, (free, is_held_twice)) = self.lengths();
         // Of a rod that is held at one end, and at both.
         let shape = if is_held_twice { 22.37 } else { 3.516 };
         let stiffness = young * std::f64::consts::PI * radius.powi(4) / 4.0;
-        let slowest = shape * (stiffness * all / self.mass).sqrt() / (free * free);
-        damps_for(self.material.damping, slowest)
+        shape * (stiffness * all / self.mass).sqrt() / (free * free)
     }
 }
 

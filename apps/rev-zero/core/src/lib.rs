@@ -65,6 +65,7 @@ mod libraries;
 mod lines;
 mod listing;
 mod machining;
+pub mod laws;
 pub mod materials;
 mod matrix;
 mod measure;

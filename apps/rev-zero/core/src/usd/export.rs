@@ -244,6 +244,8 @@ pub(crate) fn simulated(planner: &Planner, files: &Arc<dyn Files>, items: &[Stoo
     }
     stop.check()?;
     problems.extend(fit(&mut world, &Solids::new(PIECES_BUDGET)));
+    let set = world.bodies.iter().filter(|body| matches!(body.kind, crate::world::Kind::Moved(_)));
+    problems.extend(set.map(|body| format!("{}: a file for MuJoCo cannot say how keyframes move it, so it stands still", body.name)));
     let file = mjcf_file(&world).map_err(|refusal| EngineError::Geometry { reason: format!("This cannot be shared for MuJoCo. {refusal}") })?;
     // Two dashes in a row would end a comment.
     let said = problems.iter().map(|problem| format!("<!-- {} -->\n", problem.replace('-', "\u{2010}")));

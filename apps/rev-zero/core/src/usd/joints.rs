@@ -148,11 +148,7 @@ pub(super) fn list(stage: &Stage) -> Result<(Vec<Joint>, Vec<String>), EngineErr
             Some(SLIDES) => Kind::Slides,
             Some(HOLDS) => Kind::Holds,
             // These have no position to set. They hold once the model is tried (`world`).
-            Some(BALL | DISTANCE) => continue,
-            Some(OTHER_JOINT) => {
-                problems.push(format!("{}: only joints of a kind move parts here, such as revolute ones", prim.path()));
-                continue;
-            }
+            Some(BALL | DISTANCE | OTHER_JOINT) => continue,
             _ => continue,
         };
         // The joint that closes a loop follows from the others, which only a solver works out.

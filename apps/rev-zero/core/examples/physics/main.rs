@@ -4,6 +4,8 @@
 //!
 //! `cargo run --release --features physics --example physics -- [C4 ...]`
 //!
+//! With `solvers` it writes `docs/physics-solvers.md` instead, which has to be up to date otherwise.
+//!
 //! Each kind of physics has a file of its own here. An example is a row in its `EXAMPLES` and a function that runs the
 //! model and says what it measured.
 
@@ -12,6 +14,7 @@ mod limbs;
 mod mechanisms;
 mod run;
 mod soft;
+mod solvers;
 mod springs;
 mod verdict;
 
@@ -26,6 +29,19 @@ const EVERY: &[&[Example]] = &[contact::EXAMPLES, soft::EXAMPLES, mechanisms::EX
 
 fn main() -> ExitCode {
     let wanted: Vec<String> = std::env::args().skip(1).collect();
+    let is_told = wanted.iter().any(|name| name == "solvers");
+    match solvers::solvers(is_told) {
+        Ok(true) if is_told => return ExitCode::SUCCESS,
+        Ok(true) => {}
+        Ok(false) => {
+            println!("docs/physics-solvers.md is not what the program has. Run this with `solvers`.");
+            return ExitCode::FAILURE;
+        }
+        Err(error) => {
+            println!("docs/physics-solvers.md: {error}");
+            return ExitCode::FAILURE;
+        }
+    }
     let mut examples: Vec<&Example> = EVERY.iter().copied().flatten().collect();
     let known = |name: &String| examples.iter().any(|example| example.is(name));
     if let Some(unknown) = wanted.iter().find(|name| !known(name)) {
@@ -48,6 +64,7 @@ fn main() -> ExitCode {
                     if let Err(error) = (example.measure)(example, &mut report) {
                         report.broke(error);
                     }
+                    report.paid(&run::accounts());
                     if let Ok(mut slot) = slot.lock() {
                         *slot = Some((report, clock.elapsed()));
                     }

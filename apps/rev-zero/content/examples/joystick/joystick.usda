@@ -1,0 +1,100 @@
+#usda 1.0
+(
+    defaultPrim = "Joystick"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# One joint with a law for each of its six ways. It holds the three that shift and the one that twists. The stick leans to the
+# front and to the side by 25 degrees each, against a spring for each. So it goes into the corners further than to a side:
+# acos(cos 25 cos 25) is 34.8 degrees.
+
+def Xform "Joystick" (
+    kind = "assembly"
+)
+{
+    def Scope "Looks"
+    {
+        def Material "ABS" (
+            prepend references = @./surfaces/materials.usda@</Materials/ABS>
+        )
+        {
+        }
+
+        def Material "Steel" (
+            prepend references = @./surfaces/materials.usda@</Materials/StainlessSteel>
+        )
+        {
+        }
+
+        def Material "Knob" (
+            prepend references = @./surfaces/materials.usda@</Materials/Brass>
+        )
+        {
+        }
+    }
+
+    # It is screwed to the desk, so it stays where it is.
+    def Xform "Base" (
+        prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+        prepend payload = @./base.scad@
+    )
+    {
+        rel material:binding = </Joystick/Looks/ABS>
+        # Nothing but the stick gets inside it, so it is taken without its hollows.
+        uniform token physics:approximation = "convexHull"
+        double3 xformOp:translate = (0, 0, 24)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Stick" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI"]
+    )
+    {
+        double3 xformOp:translate = (0, 0, 24)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "Shaft" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+            prepend payload = @./stick.scad@
+        )
+        {
+            rel material:binding = </Joystick/Looks/Steel>
+        }
+
+        def Xform "Knob" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+            prepend payload = @./knob.scad@
+        )
+        {
+            rel material:binding = </Joystick/Looks/Knob>
+            double3 xformOp:translate = (0, 0, 62)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+    }
+
+    # A lower limit above the upper one holds a way. The springs are 0.3 N m to a radian, in kg mm2/s2 to a degree.
+    def PhysicsJoint "Lean" (
+        prepend apiSchemas = ["PhysicsLimitAPI:transX", "PhysicsLimitAPI:transY", "PhysicsLimitAPI:transZ", "PhysicsLimitAPI:rotX", "PhysicsLimitAPI:rotY", "PhysicsLimitAPI:rotZ", "PhysicsDriveAPI:rotX", "PhysicsDriveAPI:rotY"]
+    )
+    {
+        rel physics:body0 = </Joystick/Base>
+        rel physics:body1 = </Joystick/Stick>
+        float limit:transX:physics:low = 1
+        float limit:transX:physics:high = -1
+        float limit:transY:physics:low = 1
+        float limit:transY:physics:high = -1
+        float limit:transZ:physics:low = 1
+        float limit:transZ:physics:high = -1
+        float limit:rotX:physics:low = -25
+        float limit:rotX:physics:high = 25
+        float limit:rotY:physics:low = -25
+        float limit:rotY:physics:high = 25
+        float limit:rotZ:physics:low = 1
+        float limit:rotZ:physics:high = -1
+        float drive:rotX:physics:stiffness = 5236
+        float drive:rotX:physics:damping = 60
+        float drive:rotY:physics:stiffness = 5236
+        float drive:rotY:physics:damping = 60
+    }
+}

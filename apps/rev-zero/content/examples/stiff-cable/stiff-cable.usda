@@ -1,0 +1,146 @@
+#usda 1.0
+(
+    defaultPrim = "StiffCable"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# A brake cable that rubs in its sleeve with 2 N, and lifts 1 kg. To raise the weight it has to be pulled with 9.81 + 2 N, and the
+# weight comes down again only when it is eased below 9.81 - 2 N. In between it stays wherever it is.
+
+def Xform "StiffCable" (
+    kind = "assembly"
+)
+{
+    def Scope "Looks"
+    {
+        def Material "Oak" (
+            prepend references = @./surfaces/materials.usda@</Materials/Oak>
+        )
+        {
+        }
+
+        def Material "Brass" (
+            prepend references = @./surfaces/materials.usda@</Materials/Brass>
+        )
+        {
+        }
+
+        def Material "CastIron" (
+            prepend references = @./surfaces/materials.usda@</Materials/CastIron>
+        )
+        {
+        }
+
+        def Material "Steel" (
+            prepend references = @./surfaces/materials.usda@</Materials/Steel>
+        )
+        {
+        }
+    }
+
+    def Xform "Frame" (
+        prepend apiSchemas = ["PhysicsCollisionAPI"]
+    )
+    {
+        def Xform "Wood" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+            prepend payload = @./frame.scad@
+        )
+        {
+            rel material:binding = </StiffCable/Looks/Oak>
+        }
+
+        def Xform "Wheel" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+            prepend payload = @./wheel.scad@
+        )
+        {
+            rel material:binding = </StiffCable/Looks/Brass>
+            double3 xformOp:translate = (0, 0, 220)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def Cylinder "Round"
+        {
+            uniform token purpose = "guide"
+            uniform token axis = "Y"
+            double height = 8
+            double radius = 20
+            double3 xformOp:translate = (0, 0, 220)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def Xform "Over" (
+            prepend apiSchemas = ["MjcSiteAPI"]
+        )
+        {
+            double3 xformOp:translate = (0, 0, 260)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def Xform "Out" (
+            prepend apiSchemas = ["MjcSiteAPI"]
+        )
+        {
+            double3 xformOp:translate = (20, 0, 70)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+    }
+
+    def Xform "Load" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+    )
+    {
+        float physics:mass = 1
+        double3 xformOp:translate = (-20, 0, 76)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "Iron" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+            prepend payload = @./weight.scad@
+        )
+        {
+            rel material:binding = </StiffCable/Looks/CastIron>
+        }
+
+        def Xform "Hook" (
+            prepend apiSchemas = ["MjcSiteAPI"]
+        )
+        {
+            double3 xformOp:translate = (0, 0, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+    }
+
+    def PhysicsPrismaticJoint "Lift"
+    {
+        rel physics:body0 = </StiffCable/Frame>
+        rel physics:body1 = </StiffCable/Load>
+        uniform token physics:axis = "Z"
+        float physics:lowerLimit = 0
+        float physics:upperLimit = 80
+    }
+
+    # Its friction is 2 N, all along its way through the sleeve.
+    def MjcTendon "Cable" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        uniform token mjc:type = "spatial"
+        rel mjc:path = [</StiffCable/Load/Hook>, </StiffCable/Frame/Round>, </StiffCable/Frame/Out>]
+        rel mjc:sideSites = [</StiffCable/Frame/Over>]
+        int[] mjc:sideSites:indices = [-1, 0, -1]
+        uniform double mjc:frictionloss = 2
+        float tau:tendon:area = 3
+        rel material:binding = </StiffCable/Looks/Steel>
+    }
+
+    # A hand on the far end of the cable, in newtons.
+    def MjcActuator "Pull"
+    {
+        rel mjc:target = </StiffCable/Cable>
+        uniform double mjc:ctrlRange:min = -16
+        uniform double mjc:ctrlRange:max = 0
+    }
+}

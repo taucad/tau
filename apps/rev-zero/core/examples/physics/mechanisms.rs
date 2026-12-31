@@ -1,6 +1,6 @@
-//! How parts move on each other: hinges, slides, balls, motors, gears, loops, screws and clips (M1 to M8).
+//! How parts move on each other: hinges, slides, balls, motors, gears, loops, screws and clips (M1 to M12).
 
-use rev_zero_core::world::{Drive, World};
+use rev_zero_core::world::{Drive, Hold, World};
 
 use crate::run::{Example, Outcome, Report, Run, Vector, length, less};
 
@@ -13,6 +13,10 @@ pub const EXAMPLES: &[Example] = &[
     Example { id: "M6", folder: "scissor-lift", entry: "scissor-lift.usda", fails: None, measure: rises },
     Example { id: "M7", folder: "screw-jack", entry: "screw-jack.usda", fails: None, measure: screws },
     Example { id: "M8", folder: "breakaway-clip", entry: "breakaway-clip.usda", fails: None, measure: lets_go },
+    Example { id: "M9", folder: "joystick", entry: "joystick.usda", fails: None, measure: steers },
+    Example { id: "M10", folder: "turntables", entry: "turntables.usda", fails: None, measure: runs_up },
+    Example { id: "M11", folder: "joint-row", entry: "joint-row.usda", fails: None, measure: hang_in_a_row },
+    Example { id: "M12", folder: "closed-loops", entry: "closed-loops.usda", fails: None, measure: go_round },
 ];
 
 const UP: Vector = [0.0, 0.0, 1.0];
@@ -230,5 +234,111 @@ fn lets_go(example: &Example, report: &mut Report) -> Outcome {
     run.pull("Pull", 0.0)?;
     run.go(1.0)?;
     report.holds("the keys fell", start[2] - run.at(keys)[2] > 0.02);
+    Ok(())
+}
+
+/// A stick on one joint with six ways: two of them are free up to 25 degrees, each with its spring, and four are held.
+fn steers(example: &Example, report: &mut Report) -> Outcome {
+    // Pushed sideways by its own weight, as if the desk stood on its side. The spring bears the torque of that, which is less the
+    // further it leans.
+    let push = 9.81;
+    let mut run = example.run_with(&[], |world| world.gravity = [push, 0.0, 0.0])?;
+    let stiffness = drive(&run.world, "Lean.rotY")?.stiffness;
+    let pivot = joint_named(&run.world, "Lean.rotY")?.at;
+    let stick = run.body("Stick")?;
+    let torque = run.mass(stick) * push * (run.at(stick)[2] - pivot[2]);
+    let expected = (0..50).fold(0.0_f64, |lean, _| torque * lean.cos() / stiffness);
+    run.go(3.0)?;
+    report.within("lean under its own weight, degrees", run.lean(stick, UP), expected.to_degrees(), 0.02);
+    // As hard as it takes to get to the ends.
+    let most = 25_f64.to_radians();
+    let corner = (most.cos() * most.cos()).acos().to_degrees();
+    for (name, toward, lean) in [("the side", [1.0, 0.0], 25.0), ("the front", [0.0, -1.0], 25.0), ("a corner", [1.0, -1.0], corner)] {
+        let mut run = example.run_with(&[], |world| world.gravity = [100.0 * toward[0], 100.0 * toward[1], 0.0])?;
+        run.go(2.0)?;
+        report.near(&format!("lean toward {name}, degrees"), run.lean(stick, UP), lean, 1.0);
+        report.near(&format!("way of its ball toward {name}, mm"), length(less(run.point(stick, pivot), pivot)) * 1e3, 0.0, 0.1);
+    }
+    Ok(())
+}
+
+/// A motor that is only told a speed falls behind by its friction over its damping. One with a spring stops where that pushes
+/// as hard as the motor, give or take what friction holds.
+fn runs_up(example: &Example, report: &mut Report) -> Outcome {
+    let mut run = example.run()?;
+    let (free, sprung) = (drive(&run.world, "Free_spin")?, drive(&run.world, "Sprung_spin")?);
+    let friction = joint_named(&run.world, "Free_spin")?.friction;
+    run.go(3.0)?;
+    report.within("speed of the first, rad/s", run.turning(run.body("Free")?), free.speed - friction / free.damping, 0.02);
+    let rest = sprung.damping * sprung.speed / sprung.stiffness;
+    report.near("angle of the second, degrees", run.joint("Sprung_spin")?, rest.to_degrees(), (friction / sprung.stiffness).to_degrees() + 0.1);
+    report.near("speed of the second, rad/s", run.turning(run.body("Sprung")?), 0.0, 0.01);
+    Ok(())
+}
+
+/// Down is suddenly slantwise, to the front and to the right. What hangs swings to twice the angle that it would rest at.
+fn hang_in_a_row(example: &Example, report: &mut Report) -> Outcome {
+    let (right, front) = (0.2_f64, 0.3_f64);
+    let mut run = example.run_with(&[], |world| {
+        let g = gravity(world);
+        world.gravity = [right * g, -front * g, -g];
+    })?;
+    let names = ["Turns", "Slides", "Meets", "Holds"];
+    let mut bodies = [0; 4];
+    for (body, name) in bodies.iter_mut().zip(names) {
+        *body = run.body(name)?;
+    }
+    // The bar itself is not in the line of its joint: how far it leans, and how far its top goes.
+    let tops = bodies.map(|body| run.world.bodies[body].place.at);
+    let (mut lean, mut way) = ([0.0_f64; 4], [0.0_f64; 4]);
+    run.each(1.0, |run| {
+        for (i, body) in bodies.into_iter().enumerate() {
+            lean[i] = lean[i].max(run.lean(body, UP));
+            way[i] = way[i].max(length(less(run.point(body, tops[i]), tops[i])) * 1e3);
+        }
+        false
+    })?;
+    report.within("Turns, furthest lean, degrees", lean[0], 2.0 * front.atan().to_degrees(), 0.03);
+    report.within("Slides, way, mm", way[1], 18.0, 0.03);
+    report.within("Meets, furthest lean, degrees", lean[2], 2.0 * right.hypot(front).atan().to_degrees(), 0.03);
+    for (what, found, band) in [
+        ("Turns, way of its top, mm", way[0], 0.1),
+        ("Slides, furthest lean, degrees", lean[1], 0.1),
+        ("Meets, way of its top, mm", way[2], 0.1),
+        ("Holds, furthest lean, degrees", lean[3], 0.1),
+        ("Holds, way of its top, mm", way[3], 0.1),
+    ] {
+        report.near(what, found, 0.0, band);
+    }
+    Ok(())
+}
+
+/// Two loops go round and stay closed. The third is a triangle of bars and does not move.
+fn go_round(example: &Example, report: &mut Report) -> Outcome {
+    for (name, pull, torque) in [("Point", "Turn_point", 0.02), ("Pin", "Turn_pin", 0.02), ("Welded", "Turn_welded", 1.0)] {
+        let mut run = example.run()?;
+        let (coupler, rocker) = (run.body(&format!("{name}_coupler"))?, run.body(&format!("{name}_rocker"))?);
+        let tie = run.world.ties.iter().find(|tie| tie.name.ends_with(&format!("{name}_C"))).ok_or("nothing closes the loop")?;
+        let (Hold::Meet { at, .. } | Hold::Hinge { at, .. } | Hold::Weld { at, .. }) = tie.hold else { return Err("it is no such tie".into()) };
+        run.pull(pull, torque)?;
+        let (crank, mut gap) = (format!("{name}_A"), 0.0_f64);
+        let (mut most, mut swing) = (0.0_f64, [f64::INFINITY, f64::NEG_INFINITY]);
+        run.each(6.0, |run| {
+            gap = gap.max(length(less(run.point(coupler, at), run.point(rocker, at))) * 1e3);
+            most = most.max(run.joint(&crank).map_or(0.0, f64::abs));
+            let angle = run.joint(&format!("{name}_D")).unwrap_or(f64::NAN);
+            swing = [swing[0].min(angle), swing[1].max(angle)];
+            most > 720.0
+        })?;
+        report.near(&format!("{name}, gap where the loop closes, mm"), gap, 0.0, 0.1);
+        if name == "Welded" {
+            report.near("Welded, way of the crank, degrees", most, 0.0, 0.1);
+            continue;
+        }
+        report.holds(&format!("{name}, the crank goes round twice"), most > 720.0);
+        // The rocker turns back where crank and coupler are in one line: 60 + 20 and 60 - 20 mm from the crank's pin.
+        let corner = |far: f64| ((40.0_f64.powi(2) + 60.0_f64.powi(2) - far * far) / (2.0 * 40.0 * 60.0)).acos().to_degrees();
+        report.near(&format!("{name}, swing of the rocker, degrees"), swing[1] - swing[0], corner(80.0) - corner(40.0), 0.5);
+    }
     Ok(())
 }

@@ -1311,7 +1311,12 @@ enum Demo {
         await app.document?.settled()
         guard try await enterRoom(in: app), let document = app.document, let room = RoomVisit.newest?.room else { return }
         let hand = room.hand, foot = room.foot
-        let forearm = hand.places().filter { hand.control(at: $0) == "Elbow.position" }
+        // On a slow simulator the model can still be on its way down, and until it stands no part can be taken.
+        var forearm: [CGPoint] = []
+        for _ in 0..<40 where forearm.isEmpty {
+            forearm = hand.places().filter { hand.control(at: $0) == "Elbow.position" }
+            if forearm.isEmpty { try await Task.sleep(for: .milliseconds(500)) }
+        }
         guard !forearm.isEmpty else { return print("demo failed: found no forearm in the room") } // lint: allow read by CI
         let start = forearm[forearm.count / 2]
         hand.landed(at: start)

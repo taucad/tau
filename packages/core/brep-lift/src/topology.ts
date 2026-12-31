@@ -74,7 +74,10 @@ export function distinctFaces(
       const b = records[other]!;
       return (
         a.kind === b.kind &&
-        distance3(a.origin, b.origin) < 1e-9 &&
+        // Two pieces of one cylinder may start at different places along its axis.
+        (a.kind === 'cylinder'
+          ? length3(cross3(sub3(a.origin, b.origin), a.z)) < 1e-9
+          : distance3(a.origin, b.origin) < 1e-9) &&
         distance3(a.z, b.z) < 1e-12 &&
         Math.abs(a.radius - b.radius) < 1e-12 &&
         Math.abs(a.major - b.major) < 1e-12 &&
@@ -251,7 +254,16 @@ export function methodOf(list: readonly PlainEquation[], point: Vec3): VertexMet
   if (bestLinearTriple(list)) {
     return 'linear';
   }
-  return lineQuadricOf(list) ? 'line-quadric' : conditioning(list, point) > 1e-9 ? 'newton' : 'none';
+  const triple = lineQuadricOf(list);
+  if (triple) {
+    const [a, b, quadric] = triple;
+    const along = unit3(cross3(list[a]!.linear!.normal, list[b]!.linear!.normal));
+    // A line that lies in the quadric, as where a wall meets its blend, or only touches it, is cut nowhere.
+    if (Math.abs(dot3(unit3(gradientOf(list[quadric]!.f, point)), along)) > 1e-6) {
+      return 'line-quadric';
+    }
+  }
+  return conditioning(list, point) > 1e-9 ? 'newton' : 'none';
 }
 
 /** Trim end points and midpoints within this distance (mm) are one. */

@@ -7,6 +7,7 @@
 import { checkArrivedTable } from '@taucad/brep-lift-core/check';
 import { readFaceTable, readParametricArtifact } from '@taucad/brep-table-core';
 import type { ParametricArtifact, TracedArtifact } from '@taucad/brep-table-core';
+import { massRates } from '@taucad/brep-table-core/rates';
 import { esbuildBundler } from '@taucad/esbuild';
 import { createRuntimeClient } from '@taucad/runtime/client';
 import { fromMemoryFs } from '@taucad/runtime/filesystem';
@@ -81,6 +82,14 @@ const moved: Record<string, string> = {
   'sunk.ts': `makeBaseBox(40, 40, 10)
     .fuse(draw([0, 10]).hLine(10).lineTo([8, 20]).hLineTo(0).close().sketchOnPlane('XZ').revolve())
     .cut(makeCylinder(3, p.x + 10))`,
+  // Turned solids whose profile comes back to the axis by a step as long as the one that left it, live on the tape.
+  'disc.ts': `draw([0, 0]).hLine(p.y + 12).vLine(p.x + 20).hLine(-12 - p.y).close().sketchOnPlane('XZ').revolve()`,
+  'disc-bore.ts': `draw([0, 0]).hLine(p.y + 12).vLine(p.x + 20).hLine(-12 - p.y).close().sketchOnPlane('XZ').revolve()
+    .cut(makeCylinder(4, 60, [0, 0, -10]))`,
+  'stepped-shaft.ts': `draw([0, 0]).hLine(p.y + 12).vLine(8).hLine(-4).vLine(p.x + 14).hLine(-8 - p.y).close()
+    .sketchOnPlane('XZ').revolve()`,
+  // The step back is of its own length: only at `y` = 0 does the profile end on the axis.
+  'disc-open.ts': `draw([0, 0]).hLine(12).vLine(p.x + 20).hLine(p.y - 12).close().sketchOnPlane('XZ').revolve()`,
   'full-ring.ts': `makeCylinder(20, 10).cut(drawCircle(3).translate(p.x + 20, 5).sketchOnPlane('XZ').revolve())`,
   'shell-post.ts': `drawRectangle(40, 30).sketchOnPlane().extrude(10).shell(2, (f) => f.inPlane('XY', 10))
     .fuse(drawCircle(3).sketchOnPlane('XY', 1).extrude(8).translate([p.x, 0, 0]))`,
@@ -134,6 +143,10 @@ const moved: Record<string, string> = {
   // One wall of the two level ones is opened: a wall of 1.6 mm still leaves a hollow, 1.4 mm high.
   'low-channel.ts': `draw([0, 0]).hLine(10).vLine(3).hLineTo(0).close().sketchOnPlane('XZ').extrude(8).translate([0, 0, 10])
     .shell(p.x + 1, (f) => f.inPlane('XY', 13))`,
+  // The box has no room for the walls of its shell until `x` is over 2, and the walls of the tray beside it go where the
+  // sides of that shell's hollow would.
+  'two-shells.ts': `[makeBaseBox(20, 20, 30).shell(12 - p.x, (f) => f.inPlane('XY', 30)),
+    makeBaseBox(46 - 2 * p.x, 46 - 2 * p.x, 19 + p.x).translate([0, 0, 11 - p.x]).shell(1, (f) => f.inPlane('XY', 30))]`,
   'closed-ring.ts': `draw([8, 0]).hLine(5 - p.x).vLine(20).hLineTo(8).close().sketchOnPlane('XZ').revolve()
     .shell(1, (f) => f.inPlane('XY', 20))`,
   // The corner at the bottom turns by 5 degrees; the side of the hollow after it is 0.02 mm long at 4.5455.
@@ -622,6 +635,7 @@ describe('boolean guards', () => {
     ['closed-neck.ts', 'the hollow of a shell gets under 0.001 wide in a neck', 0.6996],
     ['closed-neck-below.ts', 'the hollow of a shell that is opened below closes in a neck', 0.71],
     ['closed-ring.ts', 'the hollow of a turned shell gets too thin for the kernel', 2.9995],
+    ['two-shells.ts', 'the shell of one part gets room, where only the other part has a hollow at the base', 3],
     ['square-rim.ts', 'a wall comes to stand square on the opened face', 4.98],
     ['short-side.ts', 'the kernel joins two corners of a hollow', 4.5455],
     ['flat-arc.ts', 'an arc sweeps too little for the kernel', 2.995],
@@ -914,6 +928,39 @@ describe('boolean guards', () => {
     const read = readFaceTable(await contentOf(path, { x }, false), { trusted: true });
     expect(read.ok && checkArrivedTable(artifact as TracedArtifact, { '/x': x }, read.value).outcome).toBe('agrees');
   });
+
+  it.each([
+    ['disc.ts', [9, -19]],
+    ['disc-bore.ts', [9, -19]],
+    ['stepped-shaft.ts', [9, -13]],
+    ['disc-open.ts', [9, -19]],
+  ] as const)(
+    'should draw the height of %s, whose profile ends on the axis, and leave its radius',
+    async (path, xs) => {
+      const artifact = await artifactOf(path);
+      const levels = Object.fromEntries(artifact.slots.map(({ name, level }) => [name, level]));
+      expect(levels).toEqual({ x: 'exact', y: 'structural' });
+      const rates = massRates(artifact as TracedArtifact).parameters;
+      expect(Object.fromEntries(rates.map(({ pointer, kind }) => [pointer, kind]))).toEqual({
+        '/x': 'smooth',
+        '/y': 'none',
+      });
+      for (const x of xs) {
+        expect(planPreview(artifact, { '/x': x }).lane, String(x)).toBe('program');
+        // oxlint-disable-next-line no-await-in-loop -- one kernel, one build at a time.
+        const read = readFaceTable(await contentOf(path, { x }, false), { trusted: true });
+        expect(
+          read.ok && checkArrivedTable(artifact as TracedArtifact, { '/x': x }, read.value).outcome,
+          String(x),
+        ).toBe('agrees');
+        // Whatever moves the end of the profile may take it off the axis, by a hair too, alone or with the height.
+        for (const y of [1e-9, -1e-9, 1e-3, -1e-3, 2, -2]) {
+          expect(planPreview(artifact, { '/y': y }).lane, String(y)).not.toBe('program');
+          expect(planPreview(artifact, { '/x': x, '/y': y }).lane, String(y)).not.toBe('program');
+        }
+      }
+    },
+  );
 
   it('should call no parameter exact that a guard fails for at the base already', async () => {
     const base = { level: 'first-order', reason: 'no-guard' };

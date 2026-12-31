@@ -766,7 +766,7 @@ export function* interpret(
             ? { kind: 'sphere', c: centre, r: segment.r }
             : { kind: 'torus', c: centre, a: zAxis, major: rho(c), minor: segment.r },
         );
-      } else if (tape.live(ra) || tape.live(rb) || Math.abs(ra.v) >= 1e-12 || Math.abs(rb.v) >= 1e-12) {
+      } else if (Math.abs(ra.v) >= 1e-12 || Math.abs(rb.v) >= 1e-12) {
         const p = at(a[1]);
         if (same(a[1], b[1])) {
           put({ kind: 'plane', p, n: zAxis });

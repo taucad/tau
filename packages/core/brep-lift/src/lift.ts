@@ -442,6 +442,8 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
     const plain: Array<BaseRecord | undefined> = [];
     /** The rule surfaces on each matched face, by face. */
     const on = new Map<number, readonly RuleSurface[]>();
+    /** What each matched face may say of the shells and the fillets. */
+    const made: Array<Readonly<{ surfaces: readonly RuleSurface[]; isMade: boolean; isShown: boolean }>> = [];
     const mapped = input.parameterMaps?.[part.index];
     for (const face of part.faces) {
       yield;
@@ -532,22 +534,12 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
             hits.flatMap(({ surface }) => (surface.offer ? [] : [surface.bounds])),
             frame,
           ));
-      const shells = new Set(hits.flatMap(({ surface }) => (surface.of ? [surface.offer] : [])));
       for (const { surface } of hits) {
         for (let own: RuleSurface | undefined = surface; own; own = own.source) {
           matched.add(own);
         }
-        if (isMade) {
-          working.add(surface.offer);
-        }
       }
-      if (shells.size > 0) {
-        shelled.push({
-          // A side that either of two shells of one solid may have made says of neither that it did.
-          says: isShown && !isShelledTwice(shells),
-          sides: hits.flatMap(({ surface }) => (surface.of ? [{ shell: surface.offer, wall: surface.of }] : [])),
-        });
-      }
+      made.push({ surfaces: hits.map(({ surface }) => surface), isMade, isShown });
       const label = nameOf(face);
       const { record } = recordOf(best.surface, { guard, label });
       const { turn, way, of } = best.surface;
@@ -607,6 +599,18 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
           ),
         ),
     );
+    // A face answers for the shells and the fillets of its own part alone, not for those of a part it touches.
+    for (const { surfaces, isMade, isShown } of made) {
+      const own = surfaces.filter((surface) => whole.some((solid) => solid.has(surface)));
+      for (const { offer } of isMade ? own : []) {
+        working.add(offer);
+      }
+      const sides = own.flatMap((surface) => (surface.of ? [{ shell: surface.offer, wall: surface.of }] : []));
+      if (sides.length > 0) {
+        // A side that either of two shells of one solid may have made says of neither that it did.
+        shelled.push({ says: isShown && !isShelledTwice(new Set(sides.map(({ shell }) => shell))), sides });
+      }
+    }
     const vertices = yield* solveVertices({
       eq,
       part: part.index,

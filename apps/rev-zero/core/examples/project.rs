@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use rev_zero_core::{
     Design, Engine, ExportFormat, ParameterOverride, ProjectFile, control_trials, trial_finding, weight_claim,
+    worked_words,
 };
 
 type Error = Box<dyn std::error::Error>;
@@ -96,13 +97,14 @@ fn main() -> Result<(), Error> {
             }
             if arguments.iter().any(|a| a == "--weigh") {
                 let started = std::time::Instant::now();
-                let found = engine.weigh(text.clone(), set.clone())?;
+                let found = engine.weigh(text.clone(), set.clone(), design.unwrap_or(Design::Realistic))?;
                 for part in &found.parts {
                     let name = part.name.as_deref().unwrap_or("the model");
                     let material = part.material.as_deref().unwrap_or("no material");
-                    println!("  {name}: {material}, {:?} {}", part.weight, part.gap.map(|gap| format!("{gap:?}")).unwrap_or_default());
+                    println!("  {name}: {material}, {:?}, takes {:?} {}", part.weight, part.taken, part.gap.map(|gap| format!("{gap:?}")).unwrap_or_default());
                 }
                 println!("weight: {:?}, {:?}, in {:?}", found.whole, weight_claim(found.whole), started.elapsed());
+                println!("takes: {:?}", found.taken);
             }
             if trials {
                 let controls = engine.controls(text.clone(), Vec::new()).unwrap_or_default();
@@ -121,7 +123,7 @@ fn main() -> Result<(), Error> {
                     }
                 }
             }
-            match engine.build(text, set.clone(), held.clone()) {
+            match engine.build(text.clone(), set.clone(), held.clone()) {
                 Ok(build) => {
                     println!(
                         "  {:.1} ms: ran {} files, built {} shapes, reused {}; {} parts, {} triangles",
@@ -146,6 +148,17 @@ fn main() -> Result<(), Error> {
                     held.extend(build.instances.iter().map(|i| i.mesh_key).filter(|k| engine.take_mesh(*k).is_some()));
                 }
                 Err(error) => println!("  {error}"),
+            }
+            // After the build, because some of it is measured on the finished model.
+            let facts = engine.facts(text, set.clone());
+            for worked in facts.worked {
+                println!("  {} is {}", worked.name.clone(), worked_words(worked, ".".into()).text);
+            }
+            for rule in facts.rules {
+                println!("  {}: {}", if rule.holds { "holds" } else { "does not hold" }, rule.name);
+            }
+            for limit in facts.limits {
+                println!("  {} at {} {} because of: {}", limit.parameter, if limit.is_most { "most" } else { "least" }, limit.at, limit.rule);
             }
             known = files;
         }

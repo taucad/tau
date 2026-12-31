@@ -7,17 +7,23 @@
 mod ffi;
 mod moves;
 mod moves_rules;
+mod params;
 mod prepare;
+#[path = "../../src/terms.rs"]
+pub mod terms;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-pub use ffi::{ExactSurface, Mesh, Shape, Side};
+pub use ffi::{ExactSurface, Mesh, Shape, Side, Solids};
 pub use moves::{Moves, Slider, Speeds, Surface, Why};
+pub use params::{Read, facts};
 use prepare::Script;
 pub use prepare::{Fault, Value, defaults};
 
 /// Replicad itself and the script side of this crate.
 const LIBRARY: &str = include_str!("../native/replicad.js");
+/// The same words for scripts, built by another kernel through [`Solids`].
+const OTHER: &str = include_str!("../native/solidgrad.js");
 const FONT: &str = include_str!("../native/font.txt");
 const ENDINGS: [&str; 2] = ["ts", "js"];
 /// What a script can import by a bare name besides Replicad. The second is the app's side of a study.
@@ -76,7 +82,7 @@ pub struct Model {
 }
 
 /// A model's modules, ready to run.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Program {
     entry: String,
     modules: BTreeMap<String, Script>,
@@ -94,7 +100,7 @@ impl Program {
             let mut wanted = Vec::new();
             let mut find = |name: &str| {
                 if !name.starts_with('.') {
-                    let is_known = name == "replicad" || MODULES.iter().any(|(known, _)| *known == name);
+                    let is_known = name == "replicad" || name == params::MODULE || MODULES.iter().any(|(known, _)| *known == name);
                     return if is_known { Ok(name.to_owned()) } else { Err(format!("“{name}” is not available")) };
                 }
                 let found = locate(&path, name, read).ok_or_else(|| format!("There is no file for “{name}”"))?;
@@ -110,6 +116,13 @@ impl Program {
             let script = prepare::prepare(source, "study.ts", &mut |name| Ok(name.to_owned()));
             modules.insert(name.to_owned(), script.map_err(|fault| Error::Script { path: name.to_owned(), fault })?);
         }
+        let has_units = modules.values().any(|script: &Script| script.code.contains(&format!("__import({:?}", params::MODULE)));
+        if has_units {
+            let script = prepare::prepare(&params::module(), "params.ts", &mut |name| Ok(name.to_owned()));
+            let path = params::MODULE.to_owned();
+            let script = script.map_err(|fault| Error::Script { path: path.clone(), fault })?;
+            modules.insert(path, script);
+        }
         Ok(Self { entry: entry.to_owned(), modules })
     }
 
@@ -121,6 +134,11 @@ impl Program {
             format!("./{entry}")
         );
         Self::load(ASKS, &|path| if path == ASKS { Some(ask.clone()) } else { read(path) })
+    }
+
+    /// Whether a part may have a flat pattern. A part that has one is given it by this name.
+    pub fn may_be_flat(&self) -> bool {
+        self.modules.values().any(|script| script.code.contains("flat"))
     }
 
     /// The module at `entry` as a question about the one at `about`. Its run gives text and no shapes ([`Engine::ask`]).
@@ -159,7 +177,7 @@ impl Program {
 
 /// Whether a module is a file of the project and not one of ours.
 fn is_file(path: &str) -> bool {
-    path != ASKS && MODULES.iter().all(|(known, _)| *known != path)
+    path != ASKS && path != params::MODULE && MODULES.iter().all(|(known, _)| *known != path)
 }
 
 /// The file `name` means in the module at `from`: as written, with an ending, or as a folder.
@@ -187,26 +205,55 @@ pub struct Engine(ffi::Engine);
 
 impl Default for Engine {
     fn default() -> Self {
-        Self(ffi::Engine::new(LIBRARY))
+        Self(ffi::Engine::new(LIBRARY, None))
+    }
+}
+
+/// Runs the same scripts and makes no shapes itself.
+pub struct Scripts(ffi::Engine);
+
+impl Scripts {
+    pub fn new(solids: Solids) -> Self {
+        Self(ffi::Engine::new(OTHER, Some(solids)))
+    }
+
+    /// The parts of the model as JSON, with the names that the other kernel gave their shapes, and what the script printed.
+    pub fn run(&self, program: &Program, values: &str, stop: Asked<'_>) -> Result<(String, Vec<String>), Error> {
+        self.0.run(program, values, "", ffi::Want::Flat, stop).map(|model| (model.flat, model.echoes))
+    }
+
+    pub fn trim(&self, bytes: usize) {
+        self.0.trim(bytes);
     }
 }
 
 impl Engine {
     /// `values` is a JSON object that replaces the model's own default values.
     pub fn run(&self, program: &Program, values: &str, stop: Asked<'_>) -> Result<Model, Error> {
-        self.start(program, values, false, stop)
+        self.start(program, values, ffi::Want::Parts, stop)
     }
 
     /// The flat patterns of the model's sheet metal as a DXF file, in millimetres: what is cut, and each bend on a layer
     /// of its own.
     pub fn flat(&self, program: &Program, values: &str, stop: Asked<'_>) -> Result<String, Error> {
-        self.start(program, values, true, stop).map(|model| model.flat)
+        self.start(program, values, ffi::Want::Flat, stop).map(|model| model.flat)
     }
 
-    fn start(&self, program: &Program, values: &str, flat: bool, stop: Asked<'_>) -> Result<Model, Error> {
+    /// For each part of the model the two sides of the sheet it is cut from and how thick that is, in mm. `None` for a
+    /// part that is no sheet metal, or that cannot be laid flat. The model runs again for it.
+    pub fn sides(&self, program: &Program, values: &str, stop: Asked<'_>) -> Result<Vec<Option<[f64; 3]>>, Error> {
+        let read = |line: &str| {
+            let mut numbers = line.split(' ').map(|number| number.parse().ok().filter(|side: &f64| side.is_finite()));
+            Some([numbers.next()??, numbers.next()??, numbers.next()??])
+        };
+        let model = self.start(program, values, ffi::Want::Sides, stop)?;
+        Ok(model.flat.split('\n').map(read).collect())
+    }
+
+    fn start(&self, program: &Program, values: &str, want: ffi::Want, stop: Asked<'_>) -> Result<Model, Error> {
         // Every function of Replicad that writes text has the word in its name.
         let writes = program.modules.values().any(|it| it.code.contains("text") || it.code.contains("Text"));
-        self.0.run(program, values, if writes { FONT } else { "" }, flat, stop)
+        self.0.run(program, values, if writes { FONT } else { "" }, want, stop)
     }
 
     /// Runs a study ([`Program::study`]) or a question ([`Program::question`]). `asked` is JSON: what the study's measures

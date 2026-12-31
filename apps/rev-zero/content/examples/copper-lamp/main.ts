@@ -3,13 +3,13 @@ import { draw, drawCircle } from 'replicad';
 import type { Model, Material } from '@taucad/replicad/model';
 
 export const defaultParams = {
-  // Diameter of the shade
+  // Diameter of the shade (mm)
   diameter: 280, // [200:5:400]
-  // Height of the shade
+  // Height of the shade (mm)
   height: 145, // [125:5:220]
-  // Thickness of the copper
+  // Thickness of the copper (mm)
   wallThickness: 1.2, // [0.8:0.1:3]
-  // Roughness of the copper
+  // Roughness of the copper (share)
   roughness: 0.24, // [0.05:0.01:0.8]
 };
 const finish = { anisotropy: 0.85, brushRotation: 0, clearcoat: 0.3, glassRoughness: 0.07, lightStrength: 4 };

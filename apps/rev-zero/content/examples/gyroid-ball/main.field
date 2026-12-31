@@ -1,9 +1,9 @@
 // A ball made of one folded wall.
-// Diameter of the ball
+// Diameter of the ball (mm)
 size = 60; // [30:1:90]
-// Size of one repeat
+// Size of one repeat (mm)
 cell = 15; // [10:1:30]
-// Thickness of the wall
+// Thickness of the wall (mm)
 wall = 1.6; // [1:0.1:4]
 /* [Hidden] */
 material = "resin";

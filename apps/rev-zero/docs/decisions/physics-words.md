@@ -1,0 +1,63 @@
+# Decisions: the words of physics
+
+What every model of physics in Rev0 is made of, and what is proved about it. The proofs: [specs/physics](../../specs/physics/README.md). What a trial does with them: [physics](physics.md) and [physics in USD](usd-physics.md).
+
+## D640: Geometry measures, and seven laws answer
+
+A tendon, a rope over pulleys and a belt differ only in what is measured. A spring, a film of air and the grip of a finger do too. So nothing in the core is named after a thing. Geometry gives **measures** of where things are: a distance, a length along a path, a gap, the slope of a field. An element is a short list of measures with one **law**, which says what efforts answer them.
+
+| Law        | Does                                                      |
+| ---------- | --------------------------------------------------------- |
+| `responds` | Keeps energy by where the measures are, and may lose some |
+| `carries`  | Keeps energy by how fast they change                      |
+| `rubs`     | Loses energy, with an effort that is never beyond a most  |
+| `bounds`   | Keeps a value within limits                               |
+| `passes`   | Passes power from one measure to another, and takes none  |
+| `gives`    | An effort from outside                                    |
+| `sets`     | A motion from outside                                     |
+
+An eighth is added only when it does with power what no mix of these does, and its accounts are proved. A number may be a **signal**: of the time, of a finger, of another part.
+
+Every word of the app (a drive, a muscle, a coil, a way to hold a study) is written as such elements in `Everyday.lean`, with a theorem that says what it means. `specs/physics/tie.ts` compares the words with the Rust types, so a new word, field or unit in the program fails the build until it has its place. It runs in `scripts/lint.sh`, on every change.
+
+## D641: A law that is stored is made of numbers, and its energy is never stored
+
+A law in the proofs is a function, which no file holds. What is stored is a line and then pieces of polynomials, each from its knot on (`Curves.lean`). Whether such a curve makes no energy is a question about its coefficients, which a program can answer (`stored_sound`). The energy is what the curve adds up to, so the two cannot disagree. A few curves have names: the exponential, the sine and the hyperbolic tangent (`mathlib/RealLaws.lean`).
+
+## D642: What changes a law's strength is counted as coming from outside
+
+A spring that gets stiffer while it is stretched has work done on it. So a signal may only make a whole law stronger or weaker, and the accounts name what that brings in: how fast the strength changes, times the energy at the strength one (`Part.stirs`). A part that begins brings the energy it then holds (`begins_brings`).
+
+## D643: Things let go together, and by the size of the effort
+
+The parts of a tie are one group. When one of them would have to bear more than its most, all of them let go, for good. The size is that of all its components together, so it does not depend on which way the axes point. Force and torque are judged apart, because they cannot be added.
+
+## D644: A model that is left alone never gains energy, over any time
+
+At one moment this follows from the efforts cancelling at every coordinate (`power_balance`, `second_law`). Over time it is proved for the real numbers in `mathlib/RealEnergy.lean`: between two events, what the model keeps at the end less what it kept at the start is what came in less what was lost (`energy_over_time`). Through any number of stretches, landings and breaks it never keeps more than it did (`left_alone_never_gains`).
+
+- Speeds may not jump within a stretch. Second rates and efforts may, at as many moments as can be counted, as when a thing sticks and slips.
+- At a landing, what rubs has to work against the mean of the speeds before and after (`jump_loses`). A rule against the speed after alone is known to make energy when the slip turns round.
+- This is about the model and not about a solver, which steps through time and has errors of its own.
+
+## D645: A solver is given a thing whole, or not at all
+
+MuJoCo's joint has a spring that can stay bent, and its motor has a greatest force and a speed. Nothing in it has all three. The writer used to put such a drive into the spring, and the other two numbers were gone without a word. Now `Drive::form` gives one of two forms, each with every number that it can carry, or says what it cannot carry (`core/src/world/drive.rs`). Then nothing is written, physics does not come on, and one sentence names the joint and the numbers. Kani shows for every number that what is written is the whole drive, and that a refusal names all that would be lost and nothing else.
+
+A warning would not do. A model that moves otherwise than its file says looks right, and nobody reads the warning.
+
+`core/examples/world/stubborn.usda` has two such joints. It is a check and not an example in the app, because there is nothing to see in a model that does not move. It becomes one when a solver can take it.
+
+## D646: The most of a pull is taken before its gain
+
+`mjc:forceRange` limits what the slider asks for or what a muscle makes, and the gear multiplies it afterwards. That is what MuJoCo does and so what a file with these names means. Our comment and our proofs had it the other way round (`pull_means`, `muscle_means`).
+
+## D647: Settled is decided for each coordinate
+
+"Where does it settle" once asked that nothing speeds up. That is not enough: a thing that falls through syrup at a steady speed would be settled. Asking that nothing moves is too much, because a steady current and a steady flow go on. So each coordinate says what it counts (`Counts`): how something is now, or what has passed. The first may not change in a settled moment and the second may. No element may take up energy that it keeps or give any back. Then what comes in is all lost (`settled_pays`).
+
+A question holds everything that is not the model: where it starts, for how long, which numbers are free and between what, and what is to be told (`Question.lean`).
+
+## D648: One number for several components asks that they count the same
+
+A mass, a most and a bound stand for all components of their law, and the size of an effort is a sum of squares. With a push and a twist in one law, what is within the most would depend on whether the file is in metres or in millimetres (`mixed_means_nothing`). So such a part is refused where it is read (`Part.Fits`), and a tie has one part for its force and one for its torque.

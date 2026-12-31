@@ -8,6 +8,7 @@ use openrscad_syntax::{
 };
 
 use crate::materials::{self, Material};
+use crate::protocol::{typed, units::ModelUnit};
 
 /// What a parameter's control should be. Values are OpenSCAD literals.
 #[derive(uniffi::Enum, Clone, Debug, PartialEq)]
@@ -32,6 +33,10 @@ pub struct Parameter {
     pub name: String,
     pub group: String,
     pub summary: Option<String>,
+    /// What its numbers count, when the model says so. It is never guessed from the name.
+    pub unit: Option<ModelUnit>,
+    /// The unit a person sees them in, when the author wrote another one: `inch(2)` is 50.8 mm in the model.
+    pub shown_in: Option<ModelUnit>,
     /// The value written in the source, as an OpenSCAD literal.
     pub literal: String,
     /// It chooses a variant, so what else there is to change goes by it.
@@ -86,9 +91,25 @@ pub(crate) fn parameters(source: &str) -> Vec<Parameter> {
             name: p.name,
             group: p.group,
             summary: p.description,
+            unit: None,
             read_from: Vec::new(),
+            shown_in: None,
         })
+        .map(noted)
         .collect()
+}
+
+/// A parameter with the unit that its comment ends in: `// Width of the box (mm)`.
+fn noted(mut parameter: Parameter) -> Parameter {
+    let has_numbers = !matches!(parameter.control, ParameterControl::Toggle | ParameterControl::Text { .. });
+    if has_numbers
+        && let Some(text) = &parameter.summary
+        && let Some((rest, unit)) = typed::noted(text)
+    {
+        parameter.unit = Some(unit);
+        parameter.summary = Some(rest.to_owned()).filter(|rest| !rest.is_empty());
+    }
+    parameter
 }
 
 /// Parse a plain literal: a number, a boolean, a string or a vector of numbers.
@@ -101,7 +122,6 @@ fn parse_literal(text: &str) -> Option<Expr> {
 }
 
 /// A parameter known only by its name and a plain literal, or `None` when the literal is not one.
-#[cfg(feature = "replicad")]
 pub(crate) fn plain(name: String, text: &str) -> Option<Parameter> {
     let value = customizer::parse_value(text)?;
     let control = match &value {
@@ -110,7 +130,7 @@ pub(crate) fn plain(name: String, text: &str) -> Option<Parameter> {
         ParamValue::Text(_) => ParameterControl::Text { max_length: None },
         ParamValue::Vector(items) => ParameterControl::Vector { length: items.len() as u32 },
     };
-    Some(Parameter { name, group: String::new(), summary: None, literal: literal(&value), is_variant: false, control, read_from: Vec::new() })
+    Some(Parameter { name, group: String::new(), summary: None, unit: None, shown_in: None, literal: literal(&value), is_variant: false, control, read_from: Vec::new() })
 }
 
 /// Whether two literals are one value. A file of values keeps the value and not how it was written.

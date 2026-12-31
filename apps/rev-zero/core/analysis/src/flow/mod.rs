@@ -23,7 +23,7 @@ use collide::{Lanes, collide};
 pub use ends::End;
 use heat::Heat;
 use rayon::prelude::*;
-pub use duct::{Duct, Ducted, Opening, Pushed};
+pub use duct::{Duct, Ducted, Ducting, Opening, Pushed};
 pub use rules::Side;
 pub use propeller::{Cut, Propeller, Pull};
 pub use pour::{Filled, Picture, Pour, Poured};

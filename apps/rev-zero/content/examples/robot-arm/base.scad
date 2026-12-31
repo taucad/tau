@@ -1,5 +1,5 @@
 // The foot, bolted to the bench. The turret stands on top of it.
-// Across the foot
+// Across the foot (mm)
 width = 96; // [90:2:140]
 /* [Hidden] */
 $fn = 96;

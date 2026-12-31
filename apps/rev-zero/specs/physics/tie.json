@@ -1,0 +1,194 @@
+{
+  "core": [
+    "Phys",
+    "Core",
+    "Balance",
+    "Laws",
+    "Combine",
+    "Coordinates",
+    "Motion",
+    "Shapes",
+    "Curves",
+    "Units",
+    "Signals",
+    "Events",
+    "Solver",
+    "Question",
+    "Fits"
+  ],
+  "everyday": ["Everyday", "Meaning", "Words", "Witness"],
+  "meanings": {
+    "Form": {
+      "theorems": ["form_means"]
+    },
+    "Kind": {
+      "theorems": ["fixed_means"]
+    },
+    "carried": {
+      "theorems": ["carried_means"]
+    },
+    "Motion": {
+      "theorems": ["joint_means", "limits_mean"]
+    },
+    "Drive": {
+      "theorems": ["drive_means", "drive_sound", "drive_yields"]
+    },
+    "Hold": {
+      "theorems": ["tie_means", "follow_means", "reach_means"]
+    },
+    "Breaks": {
+      "theorems": ["breaks_means"]
+    },
+    "GuideKind": {
+      "theorems": ["guide_means"]
+    },
+    "Route": {
+      "theorems": ["route_means"]
+    },
+    "Tendon": {
+      "theorems": ["tendon_means"]
+    },
+    "Pull": {
+      "theorems": ["pull_means", "muscle_means"]
+    },
+    "Muscle": {
+      "theorems": ["muscle_means"]
+    },
+    "hold": {
+      "theorems": ["hand_means"]
+    },
+    "SoftForm": {
+      "theorems": ["soft_means"]
+    },
+    "touching": {
+      "theorems": ["touching_means"]
+    },
+    "Is": {
+      "theorems": ["circuit_means"]
+    },
+    "turning": {
+      "theorems": ["motor_both_ways"]
+    },
+    "StudyHold": {
+      "theorems": ["hold_means"]
+    },
+    "StudyCause": {
+      "theorems": ["cause_means"]
+    },
+    "gridHeld": {
+      "theorems": ["grid_means"]
+    },
+    "gridLoad": {
+      "theorems": ["grid_means"]
+    },
+    "gridFilm": {
+      "theorems": ["grid_means"]
+    },
+    "flowing": {
+      "theorems": ["flow_means"]
+    },
+    "laid": {
+      "theorems": ["laid_means"]
+    },
+    "PullOn": {
+      "choice": "It names the measure that a pull acts on, the measure of a path or the coordinate of a joint. It has no law of its own."
+    },
+    "MaterialValue": {
+      "choice": "Each value is one number of a law or of a region. Its place is given case by case in MaterialValue.place and it has no meaning apart from the law it is a number of."
+    },
+    "Wave": {
+      "choice": "A wave is a course of a value over time. Its value, its slope and what it has added up to are given by the reader of the file as three curves of the clock, because a sine has no value in an ordered field. Is.says takes them as given, and sine_course in mathlib/RealLaws.lean proves them for a sine."
+    },
+    "Physics": {
+      "choice": "It says whether the coordinates of a problem on a grid are three ways to shift at each node or one level at each node. The laws are those of grid_means."
+    },
+    "StudyKind": {
+      "choice": "It chooses a question and which laws of the material a study reads. StudyKind.asks gives the question; the laws are those of soft_means, hold_means, cause_means and flow_means."
+    },
+    "dents": {
+      "theorems": ["dents_mean"]
+    },
+    "touchingAt": {
+      "theorems": ["contact_means", "slip_means"]
+    },
+    "alike": {
+      "theorems": ["alike_means"]
+    },
+    "holdsUntil": {
+      "theorems": ["holdsUntil_means"]
+    }
+  },
+  "helpers": {
+    "Prim": "What geometry is asked to see. A notion of the core's side, not a word of the program.",
+    "Enc": "The generic stored forms of a region.",
+    "Curves": "The curves that the reader of a file makes of the numbers of a muscle.",
+    "Place": "Where a number of a material goes.",
+    "Course": "A course over time as three curves.",
+    "Meets": "Whether a word of a study becomes a law, one that is there only for a time, or belongs to the question.",
+    "Mix": "One way in which a cell answers: shares of its ways, a stiffness and a damping."
+  },
+  "counts": {
+    "Drive": {
+      "stiffness": "N/m, or N·m to a radian",
+      "damping": "N·s/m, or N·m·s to a radian",
+      "target": "Metres, or radians",
+      "speed": "m/s, or radians a second",
+      "most": "The most it can push with",
+      "yields": "How far from its target"
+    },
+    "Tendon": {
+      "limits": "in metres",
+      "stiffness": "N/m.",
+      "damping": "N·s/m.",
+      "rest": "The lengths",
+      "yields": "How far it is stretched",
+      "friction": "in newtons",
+      "area": "in m²"
+    },
+    "Pull": {
+      "gain": "Newtons, or newton metres on a joint that turns, to one of the slider",
+      "range": "The ends of the slider",
+      "most": "that the gain is taken of"
+    },
+    "Muscle": {
+      "timing": "Seconds",
+      "curve": "in measures of its best length",
+      "lengths": "in metres"
+    },
+    "Breaks": {
+      "force": "N.",
+      "torque": "N·m."
+    },
+    "MaterialValues": {
+      "density": "kg/m³",
+      "friction": "Sliding",
+      "spin": "in metres",
+      "bounce": "Share of the speed",
+      "young": "in pascals",
+      "poisson": "thinner",
+      "yields": "in pascals",
+      "damping": "the share of the damping"
+    },
+    "Is": {
+      "Resistor": "Ohms",
+      "Capacitor": "Farads, and the volts",
+      "Coil": "Henries, and the amperes",
+      "Volts": "Volts that the first end is above the second",
+      "Amps": "Amperes that run through it from the first end to the second",
+      "Diode": "from the first end to the second",
+      "Switch": "ohms from one moment on"
+    },
+    "Form": {
+      "Box": "Half of each side",
+      "Ellipsoid": "three radii",
+      "Cylinder": "the radius and half the length",
+      "Capsule": "half the length without its caps"
+    },
+    "Route": {
+      "Winds": "metres to a radian"
+    },
+    "Hold": {
+      "Follow": "both from where they start"
+    }
+  }
+}

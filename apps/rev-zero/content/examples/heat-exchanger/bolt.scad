@@ -1,7 +1,7 @@
 // A socket head bolt. It hangs from the origin, head up.
 include <shared/sizes.scad>
 
-// Length under the head
+// Length under the head (mm)
 length = 18; // [8:1:60]
 /* [Hidden] */
 $fn = 32;

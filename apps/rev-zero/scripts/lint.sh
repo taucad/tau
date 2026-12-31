@@ -45,6 +45,9 @@ forbid 'Rev[ ]Zero' 'The name is written Rev0.' App content project.yml docs REA
 forbid 'glassEffect\(|GlassEffectContainer|buttonStyle\(\.glass|GlassButtonStyle' 'Glass is drawn with .glass(in:), which keeps it out of what a menu lifts (App/DesignSystem/Lifted.swift).' "${swift[@]}" --exclude=Lifted.swift
 forbid '(^|[^A-Za-z.])Menu *(\{|\(content|$)|\.contextMenu *(\{|\()|configuration\.label.*\.glass\(' 'A menu opens from a MenuButton or .holdMenu, whose face is lifted without glass (App/DesignSystem/Lifted.swift).' "${swift[@]}" --exclude=Lifted.swift
 
+# The system lets a title that is too wide go on beneath the buttons beside it (D579).
+forbid 'placement: *\.principal' 'A title of our own goes into the bar with .barTitle, which keeps it between the buttons (App/DesignSystem/Rows.swift).' "${swift[@]}" Mac
+
 # A text says what it is for, and the core picks its size, weight and colour.
 styled=()
 while IFS= read -r file; do styled+=("$file"); done < <(
@@ -100,20 +103,24 @@ while IFS= read -r file; do
   failed=1
 done < <(cd core/src/protocol && find . -name '*.rs' ! -name mod.rs | sed 's|^\./||' | sort)
 
-# Elsewhere in the core a rule can hide in what reads, writes or asks. A new file there is read by the proofs too, or says in
-# its first lines why there is nothing to prove. core/proofs/unproved.txt names those from before; it only gets shorter.
+# Elsewhere in the core a rule can hide in what reads, writes or asks. A new file there is read by the proofs too, or its first
+# lines say why there is nothing to prove, or name the Lean file that proves it and the example in CI that compares the two.
+# core/proofs/unproved.txt names those from before; it only gets shorter.
 proved="$(grep -oE 'path = "\.\./\.\./src/[^"]+' core/proofs/src/lib.rs | sed 's|.*src/||')"
 loose="$(cd core/src && find . -name '*.rs' ! -path './protocol/*' ! -name lib.rs | sed 's|^\./||' | sort | while IFS= read -r file; do
   grep -qxF "$file" <<< "$proved" && continue
   grep -qxF "${file%%/*}/mod.rs" <<< "$proved" && continue
-  sed -n '/^\/\/!/!q;p' "$file" | grep -q 'Nothing here decides' && continue
+  first="$(sed -n '/^\/\/!/!q;p' "$file")"
+  grep -q 'Nothing here decides' <<< "$first" && continue
+  read -r lean example <<< "$(sed -nE 's/.*Proved in `(specs\/[^`]+\.lean)`, and compared by the example `([a-z_]+)`.*/\1 \2/p' <<< "$first")"
+  [[ -n "$lean" && -e "../../$lean" && -e "../examples/$example.rs" ]] && grep -q "example $example" ../../../../.github/workflows/rev-zero.yml && continue
   echo "$file"
 done)"
 listed="$(sed '/^#/d' core/proofs/unproved.txt | sort)"
 new="$(comm -23 <(sort <<< "$loose") <(echo "$listed"))"
 gone="$(comm -13 <(sort <<< "$loose") <(echo "$listed"))"
 if [[ -n "$new" ]]; then
-  printf 'New logic arrives with its proof (AGENTS.md). Put the rule in core/src/protocol, let core/proofs read the file, or say “Nothing here decides” and why in its first lines:\n%s\n\n' "$new"
+  printf 'New logic arrives with its proof (AGENTS.md). Put the rule in core/src/protocol, let core/proofs read the file, name the Lean file that proves it and the example that compares them, or say “Nothing here decides” and why in its first lines:\n%s\n\n' "$new"
   failed=1
 fi
 if [[ -n "$gone" ]]; then
@@ -142,6 +149,9 @@ for model in $(jq -r '.model, .stagingModel // empty' content/pack.json); do
     failed=1
   fi
 done
+
+# The proofs of physics are about the words of the program. A word that is new here needs a place there (docs/decisions/physics-words.md).
+node specs/physics/tie.ts || failed=1
 
 # A block of instructions that is put in between moves the numbers of those after it.
 if ! jq -e '(.instructions | length) as $n | .roles | .coordinator.blocks == [range($n)] and .lead.blocks == [2, 8] and .thread.blocks == [2, 8]' content/pack.json > /dev/null; then

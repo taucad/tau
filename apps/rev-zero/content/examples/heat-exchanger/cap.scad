@@ -2,7 +2,7 @@
 include <shared/sizes.scad>
 use <shared/pattern.scad>
 
-// Height of the port
+// Height of the port (mm)
 port_height = 18; // [8:1:40]
 /* [Hidden] */
 $fn = 96;

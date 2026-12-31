@@ -425,10 +425,10 @@ private struct SessionScreen: View {
         .navigationTitle(session?.title ?? team.word.titles)
         .navigationBarTitleDisplayMode(.inline)
         // Here and not on the two pages: while one takes the other's place both are there, and the bar has one title.
+        .barTitle(between: .one, and: session == nil ? .none : .one) {
+            Group { if let session { SessionTitle(team: team, session: session) } else { PageTitle(words: team.word.titles) } }.environment(app)
+        }
         .toolbar {
-            ToolbarItem(placement: .principal) {
-                Group { if let session { SessionTitle(team: team, session: session) } else { PageTitle(words: team.word.titles) } }.environment(app)
-            }
             if let session {
                 ToolbarItem(placement: .topBarTrailing) { SessionMenu(team: team, session: session).environment(app) }
             }

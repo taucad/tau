@@ -15,6 +15,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use crate::claims::{CheckedClaim, Claim};
 use crate::engine::{Build, EngineError, ExportFormat, ProjectFile};
 use crate::inspect::{Expectation, Inspection};
 use crate::kernel::{Shape as BuiltShape, ShapeKey};
@@ -27,6 +28,8 @@ use crate::scene_draw::{CardShape, compose, picture_content};
 use crate::scene_log::{Contents, Copied, Reply, SceneError, SceneLog, address_of};
 use crate::scene_view::{Done, Export, OnCard, SceneView, SurfaceName, Trouble, Work};
 use crate::source::{Parameter, ParameterOverride, is_same};
+use crate::second::SecondOpinion;
+use crate::values::ModelFacts;
 use crate::weigh::Weighing;
 
 #[derive(uniffi::Error, thiserror::Error, Clone, Debug, PartialEq, Eq)]
@@ -1610,11 +1613,26 @@ impl SceneHost {
         Ok(Some(capped(&lines.join("\n"), ANSWER)))
     }
 
-    /// What each part of the first item of `version` weighs. `None` when there is no such version.
-    pub fn weigh_at(&self, version: String) -> Result<Option<Weighing>, EngineError> {
+    /// Proves or refuses claims about the first item of `version` ([`crate::Engine::check_claims`]). `None` when there is no such
+    /// version.
+    pub fn check_claims_at(&self, version: String, claims: Vec<Claim>, everywhere: bool) -> Result<Option<Vec<CheckedClaim>>, EngineError> {
         let nothing = SceneChange { files: Vec::new(), start: None, values: Vec::new(), items: Vec::new() };
         let Some(page) = self.owner().laid_over(&version, nothing).map(Arc::new) else { return Ok(None) };
-        self.engine.weigh(&(page as Arc<dyn Reading>), Item::FIRST).map(Some)
+        self.engine.check_claims(&(page as Arc<dyn Reading>), Item::FIRST, &claims, everywhere).map(Some)
+    }
+
+    /// What each part of the first item of `version` weighs. `None` when there is no such version.
+    pub fn weigh_at(&self, version: String, design: Design) -> Result<Option<Weighing>, EngineError> {
+        let nothing = SceneChange { files: Vec::new(), start: None, values: Vec::new(), items: Vec::new() };
+        let Some(page) = self.owner().laid_over(&version, nothing).map(Arc::new) else { return Ok(None) };
+        self.engine.weigh(&(page as Arc<dyn Reading>), Item::FIRST, design).map(Some)
+    }
+
+    /// The first item of `version` as two kernels make it. `None` when there is no such version. It can take a minute.
+    pub fn second_opinion_at(&self, version: String) -> Result<Option<SecondOpinion>, EngineError> {
+        let nothing = SceneChange { files: Vec::new(), start: None, values: Vec::new(), items: Vec::new() };
+        let Some(page) = self.owner().laid_over(&version, nothing).map(Arc::new) else { return Ok(None) };
+        self.engine.second_opinion(&(page as Arc<dyn Reading>), Item::FIRST).map(Some)
     }
 
     /// What can be changed in the first item of `version`. `None` when its text cannot be read or there is no such version.
@@ -1622,6 +1640,19 @@ impl SceneHost {
         let nothing = SceneChange { files: Vec::new(), start: None, values: Vec::new(), items: Vec::new() };
         let page = self.owner().laid_over(&version, nothing).map(Arc::new);
         self.controls_of(page?, Item::FIRST)
+    }
+
+    /// What the first item of `version` says of itself for its values. Nothing when its text cannot be read or there is no
+    /// such version.
+    pub fn facts_at(&self, version: String) -> ModelFacts {
+        let nothing = SceneChange { files: Vec::new(), start: None, values: Vec::new(), items: Vec::new() };
+        let page = self.owner().laid_over(&version, nothing).map(Arc::new);
+        page.and_then(|page| {
+            let Some(Value::Text(file)) = page.value(&Register::Start) else { return None };
+            let values = values_of(&page, Item::FIRST);
+            self.engine.facts(&(page as Arc<dyn Reading>), &file, &values).ok()
+        })
+        .unwrap_or_default()
     }
 
     /// Asks for all items as one file. It is a job like the others; [`SceneHost::take_export`] has the file after it.

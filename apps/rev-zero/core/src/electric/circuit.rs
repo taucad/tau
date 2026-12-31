@@ -184,7 +184,10 @@ impl Circuit {
         let mut now = of.settle(0.0, &first, &start, least * 1e-3)?;
         let mut stored = start;
         of.note(&mut trace, 0.0, &now);
-        let (mut long, mut moved, mut unpaid, mut halved) = (1e-4 * seconds, 0.0, 0.0, 0);
+        // A swing is seen at so many moments of each turn, however little hangs on it.
+        let swings = self.elements.iter().filter_map(|e| if let Is::Volts(Wave::Sine { hertz, .. }) | Is::Amps(Wave::Sine { hertz, .. }) = e.is { Some(hertz) } else { None });
+        let widest = swings.map(|hertz| 1.0 / (rules::TURN * hertz)).fold(seconds / 200.0, f64::min);
+        let (mut long, mut moved, mut unpaid, mut halved) = (widest.min(1e-4 * seconds), 0.0, 0.0, 0);
         while t < seconds * (1.0 - 1e-12) {
             let corner = self.elements.iter().map(|e| e.is.corner(t)).fold(seconds, f64::min);
             // Not a sliver of time before a corner.
@@ -211,7 +214,7 @@ impl Circuit {
                     halved = 0;
                     of.note(&mut trace, t, &now);
                     if keep == Then::Longer {
-                        long = (2.0 * step).max(long.min(2.0 * step)).min(seconds / 200.0);
+                        long = (2.0 * step).max(long.min(2.0 * step)).min(widest);
                     }
                     if t == corner && t < seconds {
                         now = of.settle(t + least * 1e-3, &now, &stored, least * 1e-3)?;

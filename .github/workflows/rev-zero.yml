@@ -204,7 +204,7 @@ jobs:
       # The same for charge, current, magnets and circuits.
       - name: Compare electricity with known answers
         working-directory: apps/rev-zero/core
-        run: cargo run --locked --release --example electric && cargo run --locked --release --example electric_studies
+        run: cargo run --locked --release --example electric && cargo run --locked --release --example electric_studies && cargo run --locked --release --example circuit_studies
       - name: Refuse the broken ones
         working-directory: apps/rev-zero/core
         run: cargo run --release --example features -- --refused ../content/features/refused.jsonl

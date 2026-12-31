@@ -21,7 +21,7 @@ pub(crate) const MAXIMUM_TRIANGLES: usize = 400_000;
 /// Slider positions tried at the end of a turn.
 const MAXIMUM_TRIALS: usize = 24;
 /// Bodies and parts described one by one before the rest are only counted.
-const MAXIMUM_ROWS: usize = 24;
+pub(crate) const MAXIMUM_ROWS: usize = 24;
 /// Troubles in making it that are named for one model.
 const MOST_TROUBLES: usize = 8;
 /// Points closer than this are one point.
@@ -134,6 +134,15 @@ pub(crate) struct Whole {
     pub is_sum: bool,
 }
 
+/// The model as a surface, for what is claimed about it.
+pub(crate) struct Claimed {
+    pub mesh: Surface,
+    /// The name of each part, and the bodies of `mesh` it is in, as [`pieces`] numbers them.
+    pub parts: Vec<(String, Vec<usize>)>,
+    /// Each part has bodies of its own, with its hollows, because nothing was fused.
+    pub is_assembly: bool,
+}
+
 /// How much is asked of a measurement.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Depth {
@@ -141,13 +150,15 @@ pub(crate) enum Depth {
     Quick,
     /// Also how much material it is, and what would go wrong when it is made by the design. All parts are fused for that.
     Full(Option<Design>),
+    /// The surface of the whole model, to check claims against.
+    Claims,
 }
 
 impl Depth {
     /// The way of making it that it is judged for.
     pub fn judged(self) -> Option<Design> {
         match self {
-            Self::Quick => None,
+            Self::Quick | Self::Claims => None,
             Self::Full(design) => design.filter(|design| design_is_judged(*design)),
         }
     }
@@ -170,6 +181,8 @@ pub(crate) struct Measured {
     pub whole: Option<Whole>,
     /// The parts are apart by themselves, and only stand beside each other.
     pub is_assembly: bool,
+    /// The surface itself, when it was asked for with [`Depth::Claims`] and there is not too much of it.
+    pub claimed: Option<Claimed>,
     /// Statements that make a shape with nothing in it.
     pub empty: Vec<Place>,
     /// Cuts that remove nothing.
@@ -253,6 +266,11 @@ impl Measured {
             };
             let found = troubles(design, mesh, &owner, &all, is_bought);
             making.extend(found.into_iter().map(|(body, text)| (Of::Body(body), text)));
+        }
+        if depth == Depth::Claims {
+            let parts = self.parts.iter().map(|part| (part.place.name.clone(), part.bodies.clone())).collect();
+            let mesh = Surface { verts: mesh.verts.clone(), tris: mesh.tris.clone() };
+            self.claimed = Some(Claimed { mesh, parts, is_assembly: false });
         }
         self.whole = Some(Whole { bodies: all, open, making, is_unjudged: false, unknown: 0, is_sum: false });
         self

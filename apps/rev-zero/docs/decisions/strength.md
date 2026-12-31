@@ -78,7 +78,7 @@ A part grows where it is warm, and what keeps it from growing stresses it. So a 
 
 - **At 20 °C a part has no stress of its own**, unless `starts` says how warm it was when it was put together. The study says so.
 - **Growth is taken off before the stress is read.** A free bar that is warmed evenly would otherwise show the stress of one between two walls.
-- **What is held flat is moved onto the grid**, by at most a cube and mostly by half of one. Only nodes can be held. A sliver beyond them could grow freely, and that gave a warm bar between two walls 9% too much stress. Now it is off by 0.01%.
+- **The grid is laid through what is held flat.** Only nodes can be held. A sliver beyond them could grow freely, and that gave a warm bar between two walls 9% too much stress. So a layer of nodes lies in the largest flat face that is held along each axis, and only the others are moved onto the grid, mostly by less than half a cube. Moving a face makes a thin part thicker or thinner: a board of 1.6 mm that was drawn 9 mm above the ground came out 2.3 mm thick and bent by a third of what it should. A face is not moved past one that faces the other way.
 - **When it is hot, nobody can say what it still takes.** The strengths in the table are those at room temperature. Above 45 °C for plastics, wood and food, 150 °C for metals, and 300 °C for glass, ceramic and stone the study gives the stress and says "unknown". These limits are our choice.
 
 | Case                                               | Known from                     | Off  | Band |

@@ -54,4 +54,14 @@ An assembly binds a material to each part. A model that stands alone had no way 
 - **A name that the table does not have**: an exact model warns, because the key means nothing else there. An OpenSCAD model may use the word `material` for something of its own, so there it just has no weight.
 - **`workshop/materials.ts` is written from the table**, as the library for assemblies is (D321). It keeps the names it had, and has every row by its id. A coating takes what is under it: `painted('#1f5fa8', steel)`. Only an anodized part is aluminium without saying so.
 
-Nothing is assumed yet. A model that says nothing has no weight, and the list of parts says so.
+**What nobody says is assumed only where the design goal answers it:**
+
+| Goal           | Usual material | Why                                                         |
+| -------------- | -------------- | ----------------------------------------------------------- |
+| 3D printing    | PLA            | What home printers are loaded with, and what the rules name |
+| Resin printing | Printed resin  | There is one row for it                                     |
+| Sheet metal    | Steel          | The mild steel a workshop has in stock                      |
+| CNC machining  | Aluminium 6061 | The rules of that goal are written for it                   |
+| Realistic      | None           | It could be anything, so the list of parts says it is open  |
+
+Such a weight is "about" so much, and the part's line says "PLA, assumed". It counts for weight only and changes no look, because the app would else show a decision that nobody made. A part whose name says screw, nut or bearing is bought, so it stays open, and so does the body of an electronic component.

@@ -234,6 +234,12 @@ final class Team {
 
     /// The person says to go on after a pause.
     func goOn() async throws {
+        let coordinator = tree.agents[0]
+        var words = member(0)?.lastWords ?? session.lastWords
+        // One that only waits or rests has nothing to say about it. The app would say that nothing was done.
+        words.goOn(isAtWork: origins == nil && (!Self.isQuiet(coordinator) || Self.unread(coordinator) > 0))
+        member(0)?.lastWords = words
+        session.lastWords = words
         resume(treePauses(tree: tree))
         // Threads may be at work without it, and nobody waits for what it says to a copy.
         if isAtWork(0), origins == nil { try await coordinatorEnds() }
@@ -1029,7 +1035,7 @@ final class Team {
             var picture: UUID?
             if let image = result.image, log(of: member)?.hasSeen(in: call.id) != true { picture = await app.store.keep(picture: image, of: project) }
             let end = result.end(of: tool)
-            note(for: member) { $0.finish(call: call.id, as: end.words, end.how, picture: picture, sight: result.sight) }
+            note(for: member) { $0.finish(call: call.id, as: end.words, end.how, picture: picture, sight: result.sight, detail: result.told?.words) }
             return keep(result, of: call, for: member)
         }
         member.running[call.id] = task

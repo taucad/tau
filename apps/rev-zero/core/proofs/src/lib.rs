@@ -13,6 +13,10 @@
 #![cfg(kani)]
 #![allow(dead_code)]
 
+#[path = "../../src/claims/bounds.rs"]
+mod claims_bounds;
+#[path = "../../src/claims/outcome.rs"]
+mod claims_outcome;
 #[path = "../../analysis/src/rules.rs"]
 mod analysis;
 #[path = "../../analysis/src/flow"]
@@ -42,6 +46,9 @@ mod look;
 mod materials;
 #[path = "../../src/measure.rs"]
 mod measure;
+#[path = "../../solidgrad/src/rules.rs"]
+mod solidgrad_kept;
+mod solidgrad_rules;
 #[path = "../../replicad/src/moves_rules.rs"]
 mod moves;
 #[path = "../../src/faces/around.rs"]
@@ -58,6 +65,8 @@ mod protocol;
 mod halves;
 #[path = "../../src/usd/skin.rs"]
 mod skin;
+#[path = "../../src/world/drive.rs"]
+mod drive;
 #[path = "../../examples/physics/verdict.rs"]
 mod verdict;
 #[path = "../../src/reuse.rs"]
@@ -76,6 +85,7 @@ mod flow_proofs;
 mod flowing;
 mod artifacts;
 mod away;
+mod bar;
 mod attempt;
 mod beat;
 mod behind;
@@ -87,6 +97,7 @@ mod check_look;
 mod check_row;
 mod checks_file;
 mod choice;
+mod claims;
 mod closing;
 mod columns;
 mod command;
@@ -97,9 +108,11 @@ mod context;
 mod credit;
 mod cubes_proofs;
 mod design;
+mod drive_proofs;
 mod dictate;
 mod electric_proofs;
 mod faces;
+mod facts;
 mod field_passes_proofs;
 mod field_run;
 mod flow_places_proofs;
@@ -124,6 +137,8 @@ mod literals;
 mod listing;
 mod send;
 mod lines_proofs;
+mod agree;
+mod maker;
 mod materials_proofs;
 mod measure_proofs;
 mod look_proofs;
@@ -167,6 +182,8 @@ mod spin;
 mod contact;
 mod whole;
 mod why;
+mod seek;
+mod steps;
 mod storage;
 mod strength;
 mod study;
@@ -176,10 +193,13 @@ mod table;
 mod talk;
 mod tap;
 mod tendons;
+mod touch;
 mod trial;
 mod turns;
 mod usage;
 mod verdict_proofs;
+mod typed;
+mod units;
 mod verify;
 mod visit;
 mod weight;
@@ -187,8 +207,10 @@ mod wire;
 mod bubbles;
 mod signatures;
 mod excerpt;
+mod formulas;
 mod forward;
 mod grasp;
+mod hand;
 
 // How a part is best made.
 #[path = "../../analysis/src/lighter_rules.rs"]

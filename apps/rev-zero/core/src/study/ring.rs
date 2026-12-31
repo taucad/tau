@@ -7,7 +7,7 @@
 use std::sync::Arc;
 
 use super::keep::Namer;
-use super::solid::{study_is_held, study_loaded, study_stuff};
+use super::solid::{study_loaded, study_stuff};
 use super::{
     Study, StudyAnswer, StudyCheck, StudyFault, StudyField, StudyFinding, StudyInside, StudyKeep, StudyKind, StudyModel, StudyOff,
     StudyOutcome, StudyPart, StudyPartField, StudyPlace, StudyShape, StudySolve, StudySolved, StudySolver, StudyStuff, StudyUnit,
@@ -143,7 +143,7 @@ impl StudyRing {
         // What a material takes before it gives way is another study's.
         assumed.retain(|sentence| !sentence.contains("before it gives way"));
         match study.kind {
-            StudyKind::Tones if !study_is_held(study) => assumed.push("Nothing holds it, so it rings as if it hung from a thread.".into()),
+            StudyKind::Tones if study.held.is_empty() => assumed.push("Nothing holds it, so it rings as if it hung from a thread.".into()),
             StudyKind::Tones => assumed.push("What holds the part does not give way. On a soft hold its tones are lower.".into()),
             StudyKind::Buckling => {
                 if study.held.is_empty() {
@@ -165,7 +165,7 @@ impl StudyRing {
     }
 }
 
-pub(super) fn part(study: &Study, model: &StudyModel, stuff: Option<&Stuff>) -> StudyPart {
+fn part(study: &Study, model: &StudyModel, stuff: Option<&Stuff>) -> StudyPart {
     // The rest of the surface ends where another place begins, so all the places are in the name of the rest.
     let all = study.held.iter().map(|held| &held.on).chain(study.loads.iter().map(|load| &load.on));
     let text = all.clone().map(|place| format!("{place:?} {:?}", model.found(place))).collect::<Vec<_>>().join("\n");
@@ -280,7 +280,12 @@ impl Asked<'_> {
     /// The side of the cubes of the coarsest grid, in metres.
     fn first(&self) -> Result<f64, StudyFault> {
         if self.stuff.is_some() {
-            return first_side(self.model);
+            let side = self.model.finest(Physics::Solid, FIRST).map_err(|refusal| study_refused(&refusal))?;
+            // Cubes that end where a sheet or a bar ends bend as it does. With half of them empty, it takes a grid twice as
+            // fine for the same.
+            let [low, high] = self.model.single()?.shape.bounds();
+            let thin = (0..3).map(|x| high[x] - low[x]).fold(f64::INFINITY, f64::min);
+            return Ok(thin / (thin / side - 1e-6).ceil().max(1.0));
         }
         let points = || self.model.looks_at().flat_map(|body| &body.shape.surface.points);
         let size = |x: usize| points().map(|p| p[x]).fold(f64::NEG_INFINITY, f64::max) - points().map(|p| p[x]).fold(f64::INFINITY, f64::min);
@@ -301,7 +306,7 @@ impl Asked<'_> {
             let steps = modes.steps + bent.steps;
             (modes, steps)
         } else {
-            let modes = rings(&problem, &[stuff.density], &loaded.masses(&grid, &problem.fill)?, TOLD, 2.0 * good, self.runner, self.stop)?;
+            let modes = rings(&problem, &[stuff.density], &[], TOLD, 2.0 * good, self.runner, self.stop)?;
             let steps = modes.steps;
             (modes, steps)
         };
@@ -406,18 +411,8 @@ impl Asked<'_> {
     }
 }
 
-/// The side of the cubes of the coarsest grid for a solid, in metres.
-pub(super) fn first_side(model: &StudyModel) -> Result<f64, StudyFault> {
-    let side = model.finest(Physics::Solid, FIRST).map_err(|refusal| study_refused(&refusal))?;
-    // Cubes that end where a sheet or a bar ends bend as it does. With half of them empty, it takes a grid twice as
-    // fine for the same.
-    let [low, high] = model.single()?.shape.bounds();
-    let thin = (0..3).map(|x| high[x] - low[x]).fold(f64::INFINITY, f64::min);
-    Ok(thin / (thin / side - 1e-6).ceil().max(1.0))
-}
-
 /// A grid that begins where the part does.
-pub(super) fn beginning(low: [f64; 3], high: [f64; 3], side: f64) -> Result<Grid, Refusal> {
+fn beginning(low: [f64; 3], high: [f64; 3], side: f64) -> Result<Grid, Refusal> {
     let grid = Grid::round([0.0; 3], std::array::from_fn(|x| high[x] - low[x]), side)?;
     Ok(Grid { origin: low, ..grid })
 }

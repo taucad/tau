@@ -220,8 +220,7 @@ fn split(held: &StudyHeld) -> (&[f64], &[f64]) {
     match held.how {
         // The heat that a film takes away for each degree is in the matrix. Its temperature is not.
         // What a surface radiates is in every round of its solve.
-        // What is fixed to a part changes the tones, and how fast they fade does not.
-        StudyHold::Radiates | StudyHold::Weighs => (&held.amount, &[]),
+        StudyHold::Radiates => (&held.amount, &[]),
         StudyHold::Film => held.amount.split_at_checked(1).map_or((&[], &[]), |(degrees, rest)| (rest, degrees)),
         _ => (&[], &held.amount),
     }

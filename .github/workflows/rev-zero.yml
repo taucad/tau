@@ -46,7 +46,8 @@ jobs:
   proofs:
     name: Proofs
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # The rules have grown to more than seven hundred proofs, which take 17 to 19 minutes here.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -72,6 +73,10 @@ jobs:
             ~/.cargo/bin/cargo-kani
             ~/.cargo/bin/kani
           key: ${{ steps.kani.outputs.cache-primary-key }}
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
       - name: Rules of the house
         run: scripts/lint.sh
       - name: Prove the core's rules
@@ -193,9 +198,9 @@ jobs:
         working-directory: apps/rev-zero/core
         run: cargo run --release --example faces
       # Tones, buckling, shaking and knocks, in the same way.
-      - name: Compare tones, buckling, shaking and knocks with known answers
+      - name: Compare tones and buckling with known answers
         working-directory: apps/rev-zero/core
-        run: cargo run --locked --release -p rev-zero-analysis --example rings && cargo run --release --example ring_studies && cargo run --release --example shake_studies
+        run: cargo run --locked --release -p rev-zero-analysis --example rings && cargo run --release --example ring_studies
       # The same for charge, current, magnets and circuits.
       - name: Compare electricity with known answers
         working-directory: apps/rev-zero/core
@@ -259,6 +264,49 @@ jobs:
       - name: Make the shapes for physics
         working-directory: apps/rev-zero/core
         run: cargo run --release --example solids
+
+  # What is claimed about a model. On its own, because the feature lists fill their time already.
+  claims:
+    name: Claims
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      RUSTUP_TOOLCHAIN: '1.98'
+      # Each example links the whole core. Without this that takes longer than all that they check.
+      CARGO_PROFILE_RELEASE_LTO: 'off'
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.event_name != 'merge_group'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            apps/rev-zero/core/target
+          key: rev-zero-claims-${{ runner.os }}-${{ hashFiles('apps/rev-zero/core/**', 'libs/git-engine/**') }}
+          restore-keys: rev-zero-claims-${{ runner.os }}-
+      - run: rustup toolchain install 1.98 --profile minimal
+      - name: Build the questions
+        working-directory: apps/rev-zero/core
+        run: cargo build --locked --release --example promises --example triangles --example claims --example claims_solid
+      # Lean answered these questions with what it proved, so the checker that ships has to answer them the same.
+      - name: Compare the check of claims with Lean
+        working-directory: apps/rev-zero/core
+        run: |
+          cargo run --locked --release --example promises
+          cargo run --locked --release --example triangles
+      # A true and a false claim with every step a formula can have. No false one may pass.
+      - name: Refuse false claims
+        working-directory: apps/rev-zero/core
+        run: cargo run --locked --release --example claims
+      # The same for models of the other kernels, which are checked by their triangles.
+      - name: Refuse false claims about triangles
+        working-directory: apps/rev-zero/core
+        run: cargo run --locked --release --example claims_solid
 
   # For the eye, and quick to fail: what needs a Mac but no build.
   looks:
@@ -683,7 +731,7 @@ jobs:
   checks:
     # A draft answers under another name, so that the trunk goes on waiting for the run with every photograph.
     name: Rev0 checks${{ github.event.pull_request.draft && ' of a draft' || '' }}
-    needs: [plan, proofs, specs, judges, features, looks, app, building, turn, screens, phone, mac]
+    needs: [plan, proofs, specs, judges, features, claims, looks, app, building, turn, screens, phone, mac]
     # A run that a newer push replaced says nothing, rather than that something failed.
     if: ${{ github.event_name == 'merge_group' && always() || github.event_name == 'pull_request' && !cancelled() }}
     runs-on: ubuntu-latest

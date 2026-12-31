@@ -82,7 +82,7 @@ fn part(mesh: Mesh, stuff: Stuff, holds: &[Hold], loads: Vec<Pull>) -> Loaded {
     for (how, face) in holds {
         on(&mesh, face).0.into_iter().for_each(|t| held[t as usize] = *how);
     }
-    Loaded { mesh, stuff, held, loads, heated: None, swing: None, riders: vec![] }
+    Loaded { mesh, stuff, held, loads, heated: None }
 }
 
 fn work(stop: &Stop, good: f64) -> Work<'_> {

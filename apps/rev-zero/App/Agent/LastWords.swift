@@ -21,6 +21,13 @@ nonisolated struct LastWords: Sendable {
     /// More that wants an answer.
     mutating func beAsked() { (untold, words) = (untoldRequest(), "") }
 
+    /// Work that stood still goes on, which asks nothing new (D459). `isAtWork` is whether this session itself was in the
+    /// middle of a turn. What it said in the turn before is no answer to that.
+    mutating func goOn(isAtWork: Bool) {
+        untold = untoldResumed(state: untold, isAtWork: isAtWork)
+        if !isAtWork { words = "" }
+    }
+
     /// Something came in from other sessions.
     mutating func hearNews() { untold = untoldNews(state: untold) }
 
@@ -55,7 +62,7 @@ private extension ToolCall {
 private extension AgentTool {
     nonisolated var does: TurnDoes {
         switch self {
-        case .readModel, .measureModel, .lookAtModel, .tryModel, .askModel, .lookUpLibrary: .looks
+        case .readModel, .measureModel, .checkClaims, .lookAtModel, .tryModel, .askModel, .lookUpLibrary: .looks
         case .createProject, .openProject, .renameProject, .pinProject, .writeModel, .writeExactModel, .writeFeatures, .writeAssembly, .editModel, .setParameters, .placeBeside, .changeThing, .history, .undo, .show, .setAppearance, .setChoices, .setInstructions, .writeReport, .shareReport: .acts
         }
     }

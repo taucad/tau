@@ -29,7 +29,7 @@ fn steel(mesh: Mesh, touches: &[(Touch, Face)]) -> Part {
     for (with, face) in touches {
         touch(&mesh, &mut all, *with, face);
     }
-    Part { mesh, touch: all, body: Body::default(), swing: None, material: Values::stiff(210e9, 0.3), warm: None }
+    Part { mesh, touch: all, body: Body::default(), material: Values::stiff(210e9, 0.3), warm: None }
 }
 
 fn solved(part: &Part, side: f64) -> Result<Solved, Refusal> {

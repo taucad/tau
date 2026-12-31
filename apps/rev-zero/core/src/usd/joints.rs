@@ -18,6 +18,7 @@ use openusd_schemas::geom::XformCache;
 
 use super::failed;
 use crate::engine::EngineError;
+use crate::protocol::units::ModelUnit;
 
 /// Degrees for a joint that turns, the assembly's unit of length for one that slides.
 pub(super) use crate::world::names::POSITION;
@@ -59,6 +60,16 @@ impl Joint {
             Kind::Slides => self.limits,
             Kind::Holds => None,
         }
+    }
+
+    /// What its position counts: degrees, or the length that the assembly is written in, if it is one with a name.
+    pub fn unit(&self, stage: &Stage) -> Option<ModelUnit> {
+        if self.kind == Kind::Turns {
+            return Some(ModelUnit::Degree);
+        }
+        let metres = openusd_schemas::geom::stage_meters_per_unit(stage).ok()?;
+        let lengths = [(1e-6, ModelUnit::Micrometre), (1e-3, ModelUnit::Millimetre), (1e-2, ModelUnit::Centimetre), (1.0, ModelUnit::Metre), (0.0254, ModelUnit::Inch), (0.3048, ModelUnit::Foot)];
+        lengths.into_iter().find(|(size, _)| (metres / size - 1.0).abs() < 1e-6).map(|(_, unit)| unit)
     }
 
     /// Whole degrees are as fine as a finger can set.

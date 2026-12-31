@@ -10,6 +10,8 @@ enum DemoTeam {
 
     /// The sessions whose models never answer, so that they can be photographed at work. The coordinator has no title.
     private static var held: Set<String> = []
+    /// Whether one of them has asked and gets no answer.
+    private static var isHolding = false
 
     /// Agents that answer nothing more while they have this many answers left.
     private static var gates: [String: Int] = [:]
@@ -26,9 +28,13 @@ enum DemoTeam {
         if member.id == 0, results.contains(where: { $0["text"]?.string?.contains(" mm") == true }) { hasMeasured = true }
         let told = member.messages.flatMap { $0["content"]?.array ?? [] }.compactMap { $0["text"]?.string }
         if member.title == "Lid", let words = told.last(where: { $0.hasPrefix("<your_earlier_work>") }) { recalled = words }
-        if unpaid.contains(member.title) { throw GatewayError.credit(needs: Demo.price) }
         // It is seen after its first step.
-        if held.contains(member.title), member.title.isEmpty ? script[""]?.count == 1 : member.messages.count > 1 { try await Task.sleep(for: .seconds(3_600)) }
+        if held.contains(member.title), member.title.isEmpty ? script[""]?.count == 1 : member.messages.count > 1 {
+            isHolding = true
+            defer { isHolding = false }
+            while !unpaid.contains(member.title) { try await Task.sleep(for: .milliseconds(200)) }
+        }
+        if unpaid.contains(member.title) { throw GatewayError.credit(needs: Demo.price) }
         while let gate = gates[member.title], script[member.title]?.count == gate { try await Task.sleep(for: .milliseconds(50)) }
         guard let replies = script[member.title], let next = replies.first else { return nil }
         if replies.count > 1 { script[member.title]?.removeFirst() }
@@ -663,12 +669,17 @@ enum DemoTeam {
             print("left: waits to go on: \(app.agent.waitsToGoOn)") // lint: allow read by CI
             // What a tap on the bar does.
             if view != "threads-left" { app.showReply() }
-            if view == "threads-left-chat" { await DemoScroll.rest(in: app) }
             if view == "threads-left-open" { app.agent.team?.members.first { $0.title == "Clasp" }.map(app.open) }
         case "threads-no-credit", "threads-no-credit-open":
+            Demo.balance = 0
             func runOut() async throws {
+                // The spring's request is out, and may bring credit back. So the next one waits, and stops nobody.
+                for _ in 0..<400 where !isHolding { try await Task.sleep(for: .milliseconds(50)) }
                 unpaid = [""]
                 app.agent.send("Make the lid lower")
+                for _ in 0..<200 where app.credit.line.line.waiting == 0 { try await Task.sleep(for: .milliseconds(50)) }
+                print("credit: \(app.credit.line.line.waiting) waits, at work: \(team.isMoving), \(app.agent.problem ?? "no problem")") // lint: allow read by CI
+                unpaid = ["", "Spring"]
                 while app.agent.isWorking { try await Task.sleep(for: .milliseconds(50)) }
             }
             try await runOut()
@@ -681,6 +692,15 @@ enum DemoTeam {
             app.agent.goOn()
             while app.agent.isWorking { try await Task.sleep(for: .milliseconds(50)) }
             print("credit: resumed, at work: \(team.isMoving), \(app.agent.problem ?? "no problem")") // lint: allow read by CI
+            // The coordinator only waits now. Paused and resumed, it has nothing to say.
+            if let id = app.document?.id {
+                let count = team.conversation.count
+                await app.pause(id)
+                try await Task.sleep(for: .seconds(1))
+                await app.resume(id)
+                while app.agent.isWorking { try await Task.sleep(for: .milliseconds(50)) }
+                print("credit: paused and resumed, new words: \(team.conversation.count - count)") // lint: allow read by CI
+            }
             try await runOut()
             app.agent.putAway()
             app.showReply()
@@ -695,6 +715,11 @@ enum DemoTeam {
             await Demo.tellUse(of: id, in: app)
             app.projectInSettings = app.project(id)
         case "threads-open": open("Lid")
+        case "threads-long":
+            if let lid = team.members.first(where: { $0.title == "Lid" }) { team.rename(lid, to: Demo.longName) }
+            open(Demo.longName)
+            try await Task.sleep(for: .seconds(2))
+            DemoBar.report()
         case "threads-working": open("Clasp")
         case "threads-looks":
             open("Clasp")

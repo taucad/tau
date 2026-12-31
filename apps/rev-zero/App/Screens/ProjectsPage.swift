@@ -35,7 +35,7 @@ struct ProjectsPage: View {
         .navigationTitle(isBesideList ? "Projects" : "")
         .toolbar {
             if !isBesideList {
-                ToolbarItem(placement: .principal) { Wordmark() }
+                ToolbarItem(placement: .principal) { Wordmark() } // lint: allow a picture of one width, which fits everywhere (`WORDMARK` in bar.rs)
             }
             // While some are picked nothing may take them out of sight.
             if picked == nil {

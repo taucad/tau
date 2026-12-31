@@ -14,7 +14,7 @@ struct WaitingMessage: View {
                 SentPictureGrid(names: message.pictures.map(\.id), waiting: message.pictures)
                     .opacity(0.6)
             }
-            Text(message.words)
+            SaidLine(words: .written(message.words))
                 .styled(.words, .back)
                 // A long hold lifts this, and without anything behind them the words would be lost.
                 .filled(Theme.canvas)

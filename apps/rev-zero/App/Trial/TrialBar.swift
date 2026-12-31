@@ -1,7 +1,7 @@
 import RevZeroCore
 import SwiftUI
 
-/// The row over the bar while gravity is on. What turns it on is in the menu under the name, and in the menu bar (D335).
+/// The row over the bar while physics is on. What turns it on is in the menu under the name, and in the menu bar (D335).
 struct TrialBar: View {
     let desk: TrialDesk
     /// On a phone on its side the keyboard leaves no height for it.
@@ -36,8 +36,8 @@ struct TrialBar: View {
 
     @ViewBuilder private var buttons: some View {
         button("Start over", desk.again).disabled(desk.isPreparing).accessibilityHint("Lets it fall again from where it stood")
-        button("Put back", desk.stop).accessibilityHint("Turns gravity off, and everything is where it was")
-        button("Keep", desk.keep).disabled(!desk.canKeep).accessibilityHint("Turns gravity off and leaves everything where it is now")
+        button("Put back", desk.stop).accessibilityHint("Turns physics off, and everything is where it was")
+        button("Keep", desk.keep).disabled(!desk.canKeep).accessibilityHint("Turns physics off and leaves everything where it is now")
     }
 
     /// What is going on, until somebody has pulled at something.
@@ -45,8 +45,8 @@ struct TrialBar: View {
         switch desk.hint {
         case .none: nil
         case .reading: "Getting ready"
-        case .pull: "Gravity is on. Pull a part with \(Host.hand)."
-        case .nothingFalls: "Nothing falls. Pull a part with \(Host.hand)."
+        case .pull: "Physics is on. Pull a part with \(Host.hand)."
+        case .nothingFalls: "Nothing moves by itself. Pull a part with \(Host.hand)."
         }
     }
 

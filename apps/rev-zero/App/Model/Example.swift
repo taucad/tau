@@ -99,8 +99,6 @@ nonisolated struct Example: Identifiable, Hashable, Sendable {
             Example("flywheel", "Flywheel", "circle.circle", "Whether it stays whole at 12,000 turns a minute", is: "a heavy wheel on a shaft", entry: "flywheel.usda"),
             Example("printed-hook", "Printed hook", "square.stack.3d.up", "The same hook printed lying and standing", is: "two hooks printed in plastic", entry: "printed-hook.usda"),
             Example("tuning-fork", "Tuning fork", "tuningfork", "Which tone it gives when it is struck", is: "a tuning fork of aluminium", entry: "tuning-fork.usda"),
-            Example("engine-camera", "Engine camera", "video", "How hard a running engine shakes it", is: "a camera on a post that watches an engine", entry: "engine-camera.usda"),
-            Example("dropped-remote", "Dropped remote", "av.remote", "What a fall from a table does to its board", is: "a TV remote with its circuit board", entry: "dropped-remote.usda"),
             Example("side-table", "Side table", "table.furniture", "At what weight its thin column gives way", is: "a side table on one thin column", entry: "side-table.usda"),
             Example("pan-flute", "Pan flute", "music.note", "The chord that its four pipes give", is: "a small pan flute", entry: "pan-flute.usda"),
             Example("nest-box", "Nest box", "bird", "How hard a storm pushes on it", is: "a birdhouse", entry: "main.scad"),
@@ -129,7 +127,7 @@ nonisolated struct Example: Identifiable, Hashable, Sendable {
             Example("screw-jack", "Screw jack", "arrow.up.to.line", "One turn of the nut lifts it by 4 mm", is: "a jack that lifts with a screw", entry: "screw-jack.usda"),
             Example("breakaway-clip", "Breakaway clip", "link", "It lets go at 25 newtons", is: "a safety clip of a neck strap that lets go", entry: "breakaway-clip.usda"),
         ]),
-        Group(name: "With gravity", detail: "They have weight, and rest, slide, roll and bounce as the real ones do.", examples: [
+        Group(name: "With physics", detail: "They have weight, and rest, slide, roll and bounce as the real ones do.", examples: [
             Example("phone-stand", "Phone on a stand", "iphone", "Held by nothing but its weight", entry: "phone-stand.usda"),
             Example("roly-poly", "Roly-poly", "figure.roll", "Stands up again when it is pushed over", entry: "roly-poly.usda"),
             Example("stone-arch", "Stone arch", "building.columns", "Eleven loose stones, without mortar", entry: "stone-arch.usda"),

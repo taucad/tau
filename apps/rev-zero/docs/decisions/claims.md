@@ -1,0 +1,101 @@
+# Decisions: claims about a model
+
+"A bolt of 5 mm goes through here, wherever the sliders are." How such a sentence is proved or refused. What is proved about the check: [specs/geometry](../../specs/geometry/README.md#claims-about-a-model-of-the-app).
+
+## D490: A claim is kept, broken or open, and never guessed
+
+A claim names a region (a box, a rod, a tube or a ball) and says one of three things: there is no material in it, there is nothing but material in it, or there is none outside it. Its sizes are written with the names of the model, so `bore + 8` follows the slider.
+
+- **Kept** means proved for every point, and for every position of all sliders when that is asked. Not for a grid of points or a few positions.
+- **Broken** comes with a point and a position where it is false. That is proved too.
+- **Open** is all the rest, and is shown as open. It never counts as a pass.
+- Skins may touch. A shaft of 20 mm goes through a bore of 20 mm. Whoever wants play claims a larger shaft.
+- A region that might hold nothing at some position is refused, because everything is true of nothing.
+
+For a `.field` file it is about the formula, not about its triangles. How far those are off is a claim of its own (`Represents`), and is not checked yet. For every other model it is about the triangles (D495).
+
+## D491: Bounds in whole numbers, and no trust in a sine
+
+The check works out between which two numbers the formula lies over a whole box, in whole parts of 2⁻³² mm, always rounded outwards. No step rests on a machine's rounding, so a phone and a server give the same answer.
+
+Sines and powers of e are sums of a few terms with a proved remainder. Angles and logarithms are guessed, and the guess is checked with the sine or the power it must give back. What may have no value, such as a quotient by something that can be zero, gives no bounds, and then nothing is said.
+
+## D492: Equal parts cancel before bounds are taken
+
+`bore / 2 - bore / 2` is zero, but bounds of the two halves do not know that. Most claims that matter touch in that way: a wall that ends where the bore begins. So both formulas are taken apart into sums under least and greatest, and what is equal cancels. What is doubled and halved again is as it was, because a size is mostly said as a diameter and a formula mostly has the radius. A root of squares is no less than each of its sides, which is said aloud where it helps. Lean proves that none of this changes a value.
+
+Two shapes that only touch are not settled when the touching is hidden in a product of two sliders, or where two curves touch at a point. Such a claim stays open. A hundredth of play mostly settles it.
+
+## D493: Whoever finds the proof is not trusted
+
+First some 2,000 points are tried and the worst are followed uphill. A place found in this way is looked at again with exact bounds. Then space is cut in halves until every piece is settled. How it is cut is decided with ordinary numbers and one look ahead, and Lean proves that any way of cutting that ends is a proof.
+
+It stops after a fixed amount of work, not after a time, so that every device gives the same answer. On one core of a server most claims take 1 to 10 ms, for any position of up to five sliders. The slowest of the examples takes 0.8 s, and giving up takes 5 s. The time on a phone is still to be measured.
+
+## D494: The check in the app is Rust, and Lean answers the same questions
+
+Lean proves the definitions, and the app runs `core/src/claims/`, which follows them step by step. The two are tied in three ways.
+
+- Thousands of made-up questions about made-up formulas are answered by both, in `specs/geometry/corpus`. The build fails when one answer differs.
+- Kani proves that sums, whole parts and comparisons hold every result in 64 bits, and that no product or quotient on the way is too long.
+- `core/examples/claims.rs` makes a true and a false claim, a tenth of a millimetre on either side, with each step that a formula can have. Every false one has to be refused.
+
+The formula itself is read from the file by the same code that builds the model. That reading is trusted.
+
+## D495: Any other model is checked by its triangles, as its sliders stand
+
+A model of another kernel has no formula to look at, so the claim is about the closed mesh that the kernel made. That is what is shown, printed and exported. It holds for the position the sliders have now. Asked for every position, the answer is open.
+
+The check needs no float. Corners are whole parts of 2⁻¹⁸ mm, and a plane that keeps a triangle out of a region is found by the search and tried by the check. When no triangle enters the region, one ray settles for all of it whether it is material or air. For the wall round a hole, which has a dent, a ring of points does.
+
+- **A gap is never overlooked.** An open mesh, or one with a triangle the wrong way round, has no inside. The claim is refused with that reason.
+- **Skins may touch**, up to 4 of those parts (0.00002 mm), because a kernel's own corners are rounded.
+- **Eight metres** is the farthest a corner may be from the middle. Up to there 128 bits are proved to be enough.
+- **A round hole is narrower than its size.** Its flat pieces lie between corners on the circle, so a bore of 20 mm with 96 pieces lets a rod of 19.98 mm through and not one of 20 mm. That is true of what is printed, so it is reported as it is. The assistant is told to claim a little play.
+
+Not chosen: checking on a grid of points, which misses what is thinner than the grid, and asking each kernel for its own shape, which would mean one proof per kernel.
+
+## D496: Where no ray is fair, the points beside it decide
+
+A ray through a corner or along a side counts wrongly, so `Mesh.solid` counts only fair rays. A point in the plane of a face, or in line with a side, can have none to look along. It belongs to the solid when there are points right beside it, on every scale, that do. So the solid includes its skin, and triangles of no width, which kernels do make, change nothing.
+
+## D497: The assistant proves what it says, with a tool
+
+`check_claims` takes up to eight claims, each a short sentence and a region. It is a tool that reads, so every agent that works on a model has it. The assistant is told to use it before it says that something fits or holds, because a picture cannot show that and a model may believe it anyway.
+
+`claims_asked` in the core reads the input. A claim that lacks a number or a word is refused with what is missing, and then none of them is checked: proving something else than what was meant would be worse than no proof.
+
+Not chosen: free text or a formula as a claim, which nobody could read back to the person, and claims that the app thinks up by itself, which would be about what is easy to prove.
+
+## D498: The person reads what was looked at, not only what it was called
+
+In the list of the assistant's work the step says what came of it: “Proved 3 claims about the model”, “Found a claim that is not true” or “Could not decide every claim”. Under it, open without a tap, stands each claim: _proved_, _not true_ or _not decided_.
+
+- The name of a claim is the assistant's own and proves nothing. Beside it always stands the region with its place and its size, in numbers and not in names of the model.
+- What is not true comes with the place where it is false, and with the values of the sliders when it was about all of them.
+- The whole is called proved only when there is a claim and each one is proved. One that is open or false is never told as a pass, which Kani proves (`nothing_open_or_false_is_told_as_proved`).
+
+Showing the place on the model itself is not built yet.
+
+## D499: The gap between two parts is measured between their triangles
+
+“The pin has 0.2 mm of play in its hole.” The claim names two parts, as the measurements name them, and a gap. It is proved for every point of both, so it also says that they are two pieces and that neither is in the other.
+
+- **How it is proved.** A plane between two groups of triangles keeps all of them apart at once. Where the parts are close, it goes on down to single pairs. Then one ray from each connected piece of the skin tells that it is not inside the other part. That this is enough is `gap_sound`.
+- **How it is refused.** With the two closest points of the skins, so the answer says how much gap there is and where. When one part is inside the other, with a point that is in both.
+- **A part goes with what is joined to it.** Parts that a kernel has made one piece have no gap between them. The claim is then left open with that reason, and the assistant learns that its hinge will not turn. A hollow goes with the piece it is in.
+- The gap may be 8 ticks (0.00003 mm) smaller than was said, because a kernel's corners are rounded. The smallest gap that can be claimed is 0.001 mm.
+- It is about the parts as they stand. A hinge that is turned further is another claim.
+
+Every pair of parts in the app's examples is decided, mostly in less than 50 ms on one core of a server, the slowest in 0.7 s.
+
+Not chosen: cutting space into boxes, of which each holds one of the parts at most. It is easier to prove, and between slanted or round walls it needs tens of thousands of boxes. Not chosen either: the least distance as a number that the app works out and shows, because then the person would have to know which gap is enough.
+
+## D500: A volume is claimed as a range, and is exact
+
+“It needs no more than 20 cm³ of plastic.” The volume of a closed mesh is added up in whole ticks, without rounding, and compared with a least and a most. Lean proves that it comes to the same from wherever it is added up (`weighs_sound`), which is not so for an open mesh.
+
+- It is the volume of the triangles. A round part made of flat pieces has a little less than its formula gives.
+- What two parts of an assembly share would be counted twice. When parts are in the same place, or that was not checked, the claim is left open.
+- Not proved: that this sum is the measure of the set of points that the mesh stands for. That needs integrals, so Mathlib.
+- A `.field` model has no such claim yet, because its claims are about its formula.

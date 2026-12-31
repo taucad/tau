@@ -86,53 +86,18 @@ impl Warm {
     }
 }
 
-/// What pulls at the inside in a way that changes from place to place, such as a part's own mass while it swings.
-#[derive(Clone)]
-pub struct Swing(
-    /// In N/m³, at a place in metres.
-    pub Arc<dyn Fn([f64; 3]) -> [f64; 3] + Send + Sync>,
-);
-
-impl fmt::Debug for Swing {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Swing").finish_non_exhaustive()
-    }
-}
-
 #[derive(Debug, Clone)]
 pub struct Part {
     pub mesh: Mesh,
     /// One for each triangle.
     pub touch: Vec<Touch>,
     pub body: Body,
-    /// On top of `body`.
-    pub swing: Option<Swing>,
     /// [`Values::Solid`].
     pub material: Values,
     pub warm: Option<Warm>,
 }
 
 impl Part {
-    /// Whether anything pulls at the inside.
-    pub(crate) fn has_body(&self) -> bool {
-        self.swing.is_some() || !self.body.is_nothing()
-    }
-
-    /// What pulls at the inside near a place, as if it grew evenly from there on: right in the middle, and as it changes
-    /// over `side`.
-    pub(crate) fn body_near(&self, at: [f64; 3], side: f64) -> Body {
-        let Some(Swing(swing)) = &self.swing else { return self.body };
-        let here = swing(at);
-        let beside = |x: usize, by: f64| swing(std::array::from_fn(|i| if i == x { at[i] + by } else { at[i] }));
-        let slopes: [[f64; 3]; 3] = std::array::from_fn(|x| {
-            let (low, high) = (beside(x, -side / 2.0), beside(x, side / 2.0));
-            std::array::from_fn(|i| (high[i] - low[i]) / side)
-        });
-        let grows: [[f64; 3]; 3] = std::array::from_fn(|i| std::array::from_fn(|x| self.body.grows[i][x] + slopes[x][i]));
-        let still = std::array::from_fn(|i| self.body.still[i] + here[i] - (0..3).map(|x| slopes[x][i] * at[x]).sum::<f64>());
-        Body { still, grows }
-    }
-
     /// With each flat face that is held moved onto the nearest layer of nodes, if it faces along an axis. Only nodes can be
     /// held. A sliver of the part beyond them would be free, or one that is missing would leave them hanging in the air, and
     /// both would stress what is beside them.
@@ -149,18 +114,29 @@ impl Part {
                     planes.push((a, grid::facing(corners)[axis] > 0.0));
                 }
             }
+            // What surface each point is in: one that faces up the axis, and one that faces down it.
+            let mut faces = vec![[false; 2]; points.len()];
+            for triangle in &self.mesh.triangles {
+                let facing = grid::facing(triangle.map(|c| points[c as usize]));
+                let long = facing.iter().map(|v| v * v).sum::<f64>().sqrt();
+                if facing[axis].abs() > 1e-6 * long {
+                    triangle.iter().for_each(|c| faces[*c as usize][usize::from(facing[axis] < 0.0)] = true);
+                }
+            }
             for (plane, is_upper) in planes {
                 let at = (plane - grid.origin[axis]) / grid.side;
                 let to = |layer: f64| grid.origin[axis] + layer * grid.side;
                 let (inner, outer) = if is_upper { (at.floor(), at.ceil()) } else { (at.ceil(), at.floor()) };
-                // It must not be pushed past something else of the part.
-                let is_clear = |layer: f64| {
+                let is_passed = |at: f64, layer: f64| {
                     let (low, high) = (plane.min(to(layer)), plane.max(to(layer)));
-                    !points.iter().any(|p| p[axis] > low - 1e-6 * grid.side && p[axis] < high + 1e-6 * grid.side && !near(p[axis], plane))
+                    at > low - 1e-6 * grid.side && at < high + 1e-6 * grid.side && !near(at, plane)
                 };
+                // It must not be pushed past a face that faces the other way: nothing of the part would be left there, or a gap
+                // of it would be closed. The walls beside it, and a step or a round edge that faces as it does, go with it.
+                let is_clear = |layer: f64| !points.iter().zip(&faces).any(|(p, faces)| faces[usize::from(is_upper)] && is_passed(p[axis], layer));
                 let layer = if (at - inner).abs() <= 0.5 && is_clear(inner) { inner } else { outer };
                 if (0.0..=f64::from(grid.cells[axis])).contains(&layer) {
-                    points.iter_mut().filter(|p| near(p[axis], plane)).for_each(|p| p[axis] = to(layer));
+                    points.iter_mut().filter(|p| near(p[axis], plane) || is_passed(p[axis], layer)).for_each(|p| p[axis] = to(layer));
                 }
             }
         }
@@ -243,14 +219,12 @@ impl Part {
                 }),
             }
         }
-        if self.has_body() {
+        if !self.body.is_nothing() {
             for (cube, full) in fill.cubes.iter().zip(&fill.full) {
                 let at = grid.cube_place(*cube);
                 let middle = std::array::from_fn(|x| grid.origin[x] + (f64::from(at[x]) + 0.5) * grid.side);
                 let eighth = f64::from(*full) * grid.side.powi(3) / 8.0;
-                let more = self.swing.as_ref().map_or([0.0; 3], |Swing(swing)| swing(middle));
-                let still = self.body.at(middle);
-                let force: [f64; 3] = std::array::from_fn(|x| (still[x] + more[x]) * eighth);
+                let force = self.body.at(middle).map(|v| v * eighth);
                 grid.corners(*cube).into_iter().for_each(|node| put(node, force));
             }
         }
@@ -301,7 +275,7 @@ impl Part {
     }
 
     fn clone_without_mesh(&self) -> Self {
-        Self { mesh: Mesh::default(), touch: vec![], body: self.body, swing: self.swing.clone(), material: self.material, warm: self.warm.clone() }
+        Self { mesh: Mesh::default(), touch: vec![], body: self.body, material: self.material, warm: self.warm.clone() }
     }
 }
 

@@ -181,17 +181,16 @@ pub fn sharpen(part: &Part, problem: &Problem, answer: &Answer, good: f64, runne
         .collect::<Result<Vec<[usize; 8]>, Refusal>>()?;
 
     let mut load = problem.loads_on(prepared.nodes())?;
-    if part.has_body() {
+    if part.body != crate::Body::default() {
         for (cut, corners) in cuts.iter().zip(&corners) {
             let low = grid.cube_place(problem.fill.cubes[cut.index]);
             let full = f64::from(problem.fill.full[cut.index]);
             let place_of = |p: [f64; 3]| std::array::from_fn(|x| grid.origin[x] + grid.side * (f64::from(low[x]) + 0.5 + 0.5 * p[x]));
-            let body = part.body_near(place_of([0.0; 3]), grid.side);
-            let mean = body.at(place_of([0.0; 3]));
+            let mean = part.body.at(place_of([0.0; 3]));
             for (c, corner) in corners.iter().enumerate() {
                 let mut force = mean.map(|v| -v * full / 8.0);
                 for (i, weight) in cut.weights.iter().enumerate() {
-                    let there = body.at(place_of(place(i)));
+                    let there = part.body.at(place_of(place(i)));
                     force.iter_mut().zip(there).for_each(|(f, t)| *f += weight * shares[i][c] * t);
                 }
                 for (x, f) in force.into_iter().enumerate() {

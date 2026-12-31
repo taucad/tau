@@ -98,7 +98,7 @@ struct QuestionCard: View {
     }
 
     @ViewBuilder private func head(_ shown: ChatEntry, isAsked: Bool, below: CGFloat) -> some View {
-        let words = Text(shown.text.withoutSessionLinks).styled(isAsked ? .heading : .words).multilineTextAlignment(.leading)
+        let words = SaidLine(words: .written(shown.text.withoutSessionLinks)).styled(isAsked ? .heading : .words).multilineTextAlignment(.leading)
         if isAsked || shown.choices == nil {
             words.frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, below).accessibilityAddTraits(.isHeader)
         } else {
@@ -151,7 +151,7 @@ struct QuestionCard: View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 // What was decided is read like the question, and what can be tapped stands out.
-                let name = Text(title).styled(isOffered ? .name : .words)
+                let name = SaidLine(words: .written(title)).styled(isOffered ? .name : .words)
                 if isAdvised {
                     ViewThatFits(in: .horizontal) { // NATIVE: large text puts the mark on a line of its own
                         HStack(spacing: 8) { name; Advised() }
@@ -160,7 +160,7 @@ struct QuestionCard: View {
                 } else {
                     name.lineLimit(isTaken ? 6 : nil)
                 }
-                if let detail { Text(detail).styled(.detail) }
+                if let detail { SaidLine(words: .written(detail)).styled(.detail) }
             }
             .multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, alignment: .leading)

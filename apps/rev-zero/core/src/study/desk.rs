@@ -6,7 +6,7 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use super::{
-    Study, StudyBody, StudyElectric, StudyFault, StudyFlow, StudyHeat, StudyKind, StudyModel, StudyOutcome, StudyRing, StudyShake, StudyStrength,
+    Study, StudyBody, StudyElectric, StudyFault, StudyFlow, StudyHeat, StudyKind, StudyModel, StudyOutcome, StudyRing, StudyStrength,
     equation::equation, kind_row, seepage::seepage, study_problems,
 };
 use crate::analysis::{Cpu, Runner, Stop};
@@ -32,12 +32,13 @@ pub struct StudyDesk {
     strength: Mutex<StudyStrength>,
     electric: Mutex<StudyElectric>,
     ring: Mutex<StudyRing>,
-    shake: Mutex<StudyShake>,
     flow: Mutex<StudyFlow>,
     stop: Mutex<Stop>,
     bytes: u64,
     /// Who does the sums.
     runner: Box<dyn Runner + Send>,
+    /// The same help, for flows.
+    help: Option<Arc<dyn FieldHelp>>,
 }
 
 fn open<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -54,11 +55,11 @@ impl StudyDesk {
             strength: Mutex::new(StudyStrength::new(bytes)),
             electric: Mutex::new(StudyElectric::new(bytes)),
             ring: Mutex::new(StudyRing::new(bytes)),
-            shake: Mutex::new(StudyShake::new(bytes)),
             flow: Mutex::new(StudyFlow::new(bytes / 2)),
             stop: Mutex::default(),
             bytes,
             runner: Box::new(Cpu),
+            help: None,
         }
     }
 
@@ -66,7 +67,7 @@ impl StudyDesk {
     /// node of a grid, until [`Self::clear`].
     #[uniffi::constructor]
     pub fn helped(bytes: u64, help: Arc<dyn FieldHelp>) -> Self {
-        Self { runner: Box::new(Helped::new(help)), ..Self::new(bytes) }
+        Self { runner: Box::new(Helped::new(help.clone())), help: Some(help), ..Self::new(bytes) }
     }
 
     /// Works a study out, which can take seconds, so never on the main thread. Fields are in the order of `parts`. One
@@ -93,10 +94,9 @@ impl StudyDesk {
             StudyKind::Charge => open(&self.electric).charge(&study, &model, runner, &stop),
             StudyKind::Current => open(&self.electric).current(&study, &model, runner, &stop),
             StudyKind::Magnetism => open(&self.electric).magnetism(&study, &model, runner, &stop),
-            StudyKind::Flow => open(&self.flow).answer(&study, &model, &stop),
+            StudyKind::Flow => open(&self.flow).answer(&study, &model, self.help.as_ref(), &stop),
             StudyKind::Equation => equation(&mut open(&self.heat), &study, &model, runner, &stop),
             StudyKind::Tones | StudyKind::Sound | StudyKind::Buckling => open(&self.ring).answer(&study, &model, runner, &stop),
-            StudyKind::Shaking | StudyKind::Knock => open(&self.shake).answer(&study, &model, runner, &stop),
             StudyKind::Balance => balance(&study, &model),
             StudyKind::Printing => printing(self.bytes, &study, &model, runner, &stop),
             _ => Err(StudyFault::one(format!("The app cannot work out a study of {} yet.", row.word))),
@@ -121,9 +121,6 @@ impl StudyDesk {
         }
         if let Ok(mut ring) = self.ring.try_lock() {
             ring.clear();
-        }
-        if let Ok(mut shake) = self.shake.try_lock() {
-            shake.clear();
         }
         if let Ok(mut flow) = self.flow.try_lock() {
             flow.clear();

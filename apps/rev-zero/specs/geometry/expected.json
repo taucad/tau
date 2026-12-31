@@ -18,6 +18,16 @@
       "ShapeCases",
       "Air",
       "Moves",
+      "Reach",
+      "Wall",
+      "Meet",
+      "Gap",
+      "Curves",
+      "Bounds",
+      "Waves",
+      "Fields",
+      "Steps",
+      "Promises",
       "Moved",
       "Faces",
       "FaceCases",
@@ -26,6 +36,6 @@
       "FacesAsked"
     ],
     "axioms": ["propext", "Quot.sound", "Classical.choice"],
-    "oracle": "FacesOracle.lean"
+    "oracle": "PromisesOracle.lean"
   }
 }

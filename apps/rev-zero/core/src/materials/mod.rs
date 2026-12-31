@@ -15,6 +15,8 @@ pub(crate) mod workshop;
 pub use fluid::{Fluid, Frozen, fluid, fluids};
 pub(crate) use made_of::MadeOf;
 
+use crate::protocol::Design;
+
 /// A material as it can be bought, in the condition its name states.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Material {
@@ -165,6 +167,32 @@ pub(crate) fn shown(light: [f32; 3]) -> [f32; 3] {
 
 pub fn material(id: &str) -> Option<&'static Material> {
     table::MATERIALS.iter().find(|material| material.id == id)
+}
+
+/// Whether a part of this material is made in the way of a `design`. In a project for printing, a brass insert is still
+/// bought.
+pub(crate) fn is_made_by(design: Design, row: &Material) -> bool {
+    match design {
+        Design::Realistic => false,
+        Design::Printing => {
+            matches!(row.id, "pla" | "petg" | "abs" | "nylon-6" | "nylon-12" | "polycarbonate" | "polypropylene" | "tpu-95a")
+        }
+        Design::Resin => row.id == "resin",
+        Design::SheetMetal => matches!(row.family, Family::Metal),
+        Design::Machining => matches!(row.family, Family::Metal | Family::Plastic | Family::Wood) && row.id != "resin",
+    }
+}
+
+/// What a part of a project for a `design` is made of when nobody says. The assistant is told the same materials. `None`
+/// where it could be anything.
+pub(crate) fn usual(design: Design) -> Option<&'static Material> {
+    material(match design {
+        Design::Realistic => return None,
+        Design::Printing => "pla",
+        Design::Resin => "resin",
+        Design::SheetMetal => "steel-s235",
+        Design::Machining => "aluminium-6061-t6",
+    })
 }
 
 /// All there are, in the order a person should see them.

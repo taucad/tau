@@ -23,7 +23,7 @@ const config: KnipConfig = {
     '.claude/**',
     'apps/rev-zero/content/**',
     'apps/rev-zero/core/examples/**',
-    'apps/rev-zero/core/replicad/js/{ask,study}.ts',
+    'apps/rev-zero/core/replicad/js/{ask,params,study}.ts',
     'apps/rev-zero/core/workshop/**',
   ],
 
@@ -143,6 +143,7 @@ const config: KnipConfig = {
         'apps/react-e2e/scripts/benchmark-bundler-products.mts',
         'apps/ui-e2e/scripts/verify-safari-remote-host.mts',
         'apps/rev-zero/mathlib/audit.ts',
+        'apps/rev-zero/specs/physics/tie.ts',
         // `benchmark-bundler-products.mts` builds with this file as Vite's `configFile`.
         'apps/react-e2e/vite.bundler-products.config.ts',
         // `global-setup.ts` boots it for snapshot runs; `browser-command.ts` and

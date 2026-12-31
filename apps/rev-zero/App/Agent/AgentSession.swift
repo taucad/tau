@@ -1294,7 +1294,7 @@ final class AgentSession {
                 state = turnToolResult(state: state, failed: result.failed, changed: changed || work.drafts != before.drafts)
                 var picture: UUID?
                 if let image = result.image, log?.hasSeen(in: call.id) != true, let id = self.document?.id { picture = await app.store.keep(picture: image, of: id) }
-                if let tool, case let end = result.end(of: tool) { note { $0.finish(call: call.id, as: end.words, end.how, picture: picture, sight: result.sight) } }
+                if let tool, case let end = result.end(of: tool) { note { $0.finish(call: call.id, as: end.words, end.how, picture: picture, sight: result.sight, detail: result.told?.words) } }
                 results.append(result.message(for: call))
             }
             guard asking == nil else {
@@ -1460,7 +1460,9 @@ final class AgentSession {
             "messages": .array(Self.marked(app.models.canSee(pick.model) ? messages : messages.map(\.withoutPictures))),
         ]
         let origin = RequestOrigin(project: self.document?.id, agent: agent, kernel: app.kernelLabel(in: self))
-        return try await app.providers.provider(for: pick.model).reply(to: body, for: origin, onText: onText)
+        let provider = app.providers.provider(for: pick.model)
+        guard !ModelCatalog.isOnDevice(pick.model) else { return try await provider.reply(to: body, for: origin, onText: onText) }
+        return try await app.credit.line.send { try await provider.reply(to: body, for: origin, onText: onText) }
     }
 
     // MARK: - One agent among several
@@ -1500,7 +1502,7 @@ final class AgentSession {
         away.begin(for: self) { [weak self] in await self?.cutShort() }
         #if DEBUG
         if member.role == .coordinator { try await Demo.linger(onText) }
-        if let scripted = try await DemoTeam.nextReply(for: member) {
+        if let scripted = try await app.credit.line.send({ try await DemoTeam.nextReply(for: member) }) {
             onText(scripted.text)
             return scripted
         }

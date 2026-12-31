@@ -33,7 +33,7 @@ extension HandMarks {
             for point in stroke.points {
                 let at = point * scale
                 if let last = points.last { along += simd_distance(at, SIMD2(last.x, last.y)) }
-                points.append(SIMD4(at, along, 0))
+                points.append(SIMD4(at.x, at.y, along, 0))
             }
             let color = stroke.isAccent ? palette.accent : palette.ink
             var uniforms = StrokeUniforms(

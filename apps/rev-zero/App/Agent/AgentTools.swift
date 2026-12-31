@@ -253,7 +253,7 @@ enum AgentTool: String, CaseIterable {
             ], required: ["name", "from", "caption"])
             return object([
                 "title": ["type": "string", "description": "A short title in sentence case, in the person's language."],
-                "words": ["type": "string", "description": "The report in Markdown without its title: headings with ##, short paragraphs, lists, and tables for sizes, materials and results. Begin with what matters most. A picture stands on a line of its own as ![caption](name.jpg), next to what it shows. One that you leave out here goes to the end."],
+                "words": ["type": "string", "description": "The report in Markdown without its title: headings with ##, short paragraphs, lists, and tables for sizes, materials and results. Formulas stand in LaTeX, in \\( and \\) among words or in \\[ and \\] on a line of their own. Begin with what matters most. A picture stands on a line of its own as ![caption](name.jpg), next to what it shows. One that you leave out here goes to the end."],
                 "pictures": ["type": "array", "items": picture, "maxItems": .number(Double(AppModel.mostReportPictures))],
                 "files": ["type": "array", "items": ["type": "string", "enum": .array(ExportFormat.named.keys.sorted().map { .string($0) })], "description": "The model as files to hand over: step for machining when the model is exact, 3mf or stl for printing."],
                 "report": ["type": "string", "description": "The name of a report that is there, to write it again. Leave out for a new one."],

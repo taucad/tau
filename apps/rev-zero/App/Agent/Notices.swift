@@ -197,7 +197,7 @@ extension AppModel {
     }
 
     private static func short(_ text: String) -> String {
-        let plain = text.withoutSessionLinks.replacing(/[*`#]/, with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let plain = formulasPlain(words: text.withoutSessionLinks).replacing(/[*`#]/, with: "").trimmingCharacters(in: .whitespacesAndNewlines)
         return plain.count > 240 ? plain.prefix(240) + " …" : plain
     }
 

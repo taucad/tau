@@ -38,12 +38,12 @@ impl Reader<'_> {
         found: &mut BTreeSet<Path>,
     ) {
         let (Some(first), Some(second)) = (first, second) else {
-            self.warn(joint.path(), "a soft part is held by a body, and this joint names only one of the two");
+            self.leave_out(joint.path(), "a soft part is held by a body, and this joint names only one of the two");
             return;
         };
         let (soft, body) = if self.softs.contains_key(&second) { (second, first) } else { (first, second) };
         if self.softs.contains_key(&body) || kind != WrittenKind::Holds {
-            self.warn(joint.path(), format!("a soft part can only be held by a body, with a {}", names::HOLDS));
+            self.leave_out(joint.path(), format!("a soft part can only be held by a body, with a {}", names::HOLDS));
             return;
         }
         if !body.ancestors().any(|path| found.contains(&path)) {
@@ -64,7 +64,7 @@ impl Reader<'_> {
             let owner = self.stage.prim(path.clone()).map_err(failed)?;
             match self.softened(&owner, parts, pieces, &solids)? {
                 Ok(made) => self.world.softs.push(made),
-                Err(problem) => self.warn(path, problem),
+                Err(problem) => self.leave_out(&path, problem),
             }
         }
         if !self.step_is_stated && !self.world.softs.is_empty() {
@@ -98,9 +98,9 @@ impl Reader<'_> {
         let shape = solids::Shape { points, triangles: surface.triangles.clone() };
         // The size of the part is in the points already.
         let place = Pose::of(&part.place).0;
-        let stated = pulls::numbers(owner, names::THICKNESSES)?.first().copied().filter(|t| *t > 0.0);
+        let stated = self.file.numbers(owner, names::THICKNESSES)?.first().copied().filter(|t| *t > 0.0);
         let stated = stated.map(|thickness| thickness * self.units.metre);
-        let form = pulls::word(owner, names::SOFT_FORM)?.unwrap_or_else(|| "solid".to_owned());
+        let form = self.file.word(owner, names::SOFT_FORM)?.unwrap_or_else(|| "solid".to_owned());
         let metres = |points: &[Vector]| -> Vec<Vector> { points.iter().map(|point| times(*point, MILLIMETRE)).collect() };
         let (low, high) = bounds(&shape.points);
         let size = less(high, low);

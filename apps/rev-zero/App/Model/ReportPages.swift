@@ -76,6 +76,16 @@ nonisolated struct ReportPages {
         let first = blocks.count
         switch line.content {
         case .words(let words): add(words, size: Paper.words, gap: gap, indent: indent)
+        case .formula(let formula, _):
+            guard let piece = Formulas.drawing(of: formula)?.pieces.first else { break }
+            // As large as the words, or as fits.
+            let whole = width - indent, points = min(Paper.words, whole / max(CGFloat(piece.width), 0.01))
+            let size = CGSize(width: width, height: CGFloat(piece.ascent + piece.descent) * points)
+            let x = indent + (whole - CGFloat(piece.width) * points) / 2
+            blocks.append(Block(size: size, gap: gap) { context in
+                context.translateBy(x: x, y: CGFloat(piece.descent) * points)
+                piece.draw(in: context, points: points, ink: Paper.ink)
+            })
         case .code(let code):
             for (place, line) in code.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
                 var words = AttributedString(line.isEmpty ? " " : String(line))
@@ -160,7 +170,7 @@ nonisolated struct ReportPages {
         let columns: [ColumnWords] = table.sides.indices.map { column in
             let cells = rows.map { $0[column] }
             let words = cells.flatMap { cell in
-                cell.string.split(whereSeparator: \.isWhitespace).map { NSAttributedString(string: String($0), attributes: cell.length > 0 ? cell.attributes(at: 0, effectiveRange: nil) : [:]) }
+                cell.string.split(whereSeparator: \.isWhitespace).map { cell.attributedSubstring(from: NSRange($0.startIndex..<$0.endIndex, in: cell.string)) }
             }
             let (least, natural) = (words.map { Self.width($0) }.max() ?? 0, cells.map { Self.width($0) }.max() ?? 0)
             return ColumnWords(least: UInt32(least.rounded(.up)), natural: UInt32(max(least, natural).rounded(.up)))
@@ -171,7 +181,9 @@ nonisolated struct ReportPages {
         for (place, row) in rows.enumerated() {
             let cells = zip(row, widths).map { Self.lines($0, width: $1 + 0.5) }
             let line = Paper.words * Paper.line
-            let height = CGFloat(cells.map(\.count).max() ?? 1) * line + 2 * air
+            // A line with a fraction in it is higher.
+            let heights = cells.map { $0.map { max(line, Self.exactHeight(of: $0)) } }
+            let height = max(line, heights.map { $0.reduce(0, +) }.max() ?? 0) + 2 * air
             let isLast = place == rows.count - 1
             blocks.append(Block(size: CGSize(width: width, height: height * scale), gap: place == 0 ? gap : 0, keeps: place == 0 && !isLast) { context in
                 context.translateBy(x: indent, y: 0)
@@ -182,7 +194,9 @@ nonisolated struct ReportPages {
                 }
                 var left: CGFloat = 0
                 for (column, lines) in cells.enumerated() {
-                    for (number, words) in lines.enumerated() {
+                    var below = height - air
+                    for (words, high) in zip(lines, heights[column]) {
+                        below -= high
                         let free = widths[column] - Self.width(words)
                         let share: CGFloat = switch table.sides[column] {
                         case .leading: 0
@@ -190,8 +204,8 @@ nonisolated struct ReportPages {
                         case .trailing: 1
                         }
                         context.saveGState()
-                        context.translateBy(x: 0, y: height - air - CGFloat(number + 1) * line)
-                        Self.draw(words, x: left + max(0, free) * share, height: line, in: context)
+                        context.translateBy(x: 0, y: below)
+                        Self.draw(words, x: left + max(0, free) * share, height: high, in: context)
                         context.restoreGState()
                     }
                     left += widths[column] + between
@@ -246,12 +260,21 @@ nonisolated struct ReportPages {
         context.textMatrix = .identity
         context.textPosition = CGPoint(x: x, y: (height - ascent - descent) / 2 + descent)
         CTLineDraw(line, context)
+        for run in CTLineGetGlyphRuns(line) as? [CTRun] ?? [] {
+            guard let room = (CTRunGetAttributes(run) as NSDictionary)[FormulaRoom.key.rawValue] as? FormulaRoom else { continue }
+            context.saveGState()
+            context.translateBy(x: x + CTLineGetOffsetForStringIndex(line, CTRunGetStringRange(run).location, nil), y: (height - ascent - descent) / 2 + descent)
+            room.piece.draw(in: context, points: room.points, ink: room.ink)
+            context.restoreGState()
+        }
     }
 
-    private static func height(of line: CTLine, _ size: CGFloat) -> CGFloat {
+    private static func height(of line: CTLine, _ size: CGFloat) -> CGFloat { max(size * Paper.line, exactHeight(of: line)).rounded(.up) }
+
+    private static func exactHeight(of line: CTLine) -> CGFloat {
         var (ascent, descent) = (CGFloat(0), CGFloat(0))
         _ = CTLineGetTypographicBounds(line, &ascent, &descent, nil)
-        return max(size * Paper.line, ascent + descent).rounded(.up)
+        return ascent + descent
     }
 
     private static func line(_ text: NSAttributedString) -> CTLine { CTLineCreateWithAttributedString(text as CFAttributedString) }
@@ -280,12 +303,49 @@ nonisolated struct ReportPages {
             if intent.contains(.emphasized) { traits.insert(.traitItalic) }
             let usual = CTFontCreateUIFontForLanguage(intent.contains(.code) ? .userFixedPitch : .system, size, nil) ?? CTFontCreateWithName("Helvetica" as CFString, size, nil)
             let font = traits.isEmpty ? usual : CTFontCreateCopyWithSymbolicTraits(usual, size, nil, traits, traits) ?? usual
+            let ink = run.link == nil ? color : Paper.link
+            if let mark = run[FormulaMark.Key.self], let drawing = Formulas.drawing(of: mark.formula) {
+                for piece in drawing.pieces { text.append(FormulaRoom(piece: piece, points: size, ink: ink).words(font)) }
+                continue
+            }
             text.append(NSAttributedString(string: String(words[run.range].characters), attributes: [
                 NSAttributedString.Key(kCTFontAttributeName as String): font,
-                NSAttributedString.Key(kCTForegroundColorAttributeName as String): run.link == nil ? color : Paper.link,
+                NSAttributedString.Key(kCTForegroundColorAttributeName as String): ink,
             ]))
         }
         return text
+    }
+}
+
+/// Keeps the room of a formula free in a line of words.
+private nonisolated final class FormulaRoom: NSObject {
+    static let key = NSAttributedString.Key("rev0.formula.room")
+
+    let piece: FormulaPiece
+    let points: CGFloat
+    let ink: CGColor
+
+    init(piece: FormulaPiece, points: CGFloat, ink: CGColor) { (self.piece, self.points, self.ink) = (piece, points, ink) }
+
+    /// One sign that is as large as the formula. A line may end after it.
+    func words(_ font: CTFont) -> NSAttributedString {
+        var calls = CTRunDelegateCallbacks(
+            version: kCTRunDelegateVersion1,
+            dealloc: { Unmanaged<FormulaRoom>.fromOpaque($0).release() },
+            getAscent: { let room = Unmanaged<FormulaRoom>.fromOpaque($0).takeUnretainedValue(); return CGFloat(room.piece.ascent) * room.points },
+            getDescent: { let room = Unmanaged<FormulaRoom>.fromOpaque($0).takeUnretainedValue(); return CGFloat(room.piece.descent) * room.points },
+            getWidth: { let room = Unmanaged<FormulaRoom>.fromOpaque($0).takeUnretainedValue(); return CGFloat(room.piece.width) * room.points }
+        )
+        let kept = Unmanaged.passRetained(self)
+        guard let delegate = CTRunDelegateCreate(&calls, kept.toOpaque()) else {
+            kept.release()
+            return NSAttributedString()
+        }
+        return NSAttributedString(string: "\u{FFFC}", attributes: [
+            NSAttributedString.Key(kCTFontAttributeName as String): font,
+            NSAttributedString.Key(kCTRunDelegateAttributeName as String): delegate,
+            Self.key: self,
+        ])
     }
 }
 

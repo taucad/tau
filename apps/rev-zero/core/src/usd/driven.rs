@@ -17,7 +17,7 @@
 //! A name in a formula is a value of the same prim, or of the nearest one that it stands in. No part knows of another, so
 //! they can be written in different languages. The number that is written is a copy for other programs.
 //!
-//! Nothing here decides: in which order values are worked out, and that a circle is found, is in `protocol/formulas.rs`, and
+//! Nothing here decides: in which order values are worked out, and that a circle is found, is in `protocol/facts.rs`, and
 //! what a formula comes to in `facts.rs`. This reads and writes the stage, and has the words.
 
 use std::collections::HashMap;
@@ -34,7 +34,7 @@ use super::mapper::{self, PARAMETERS};
 use crate::engine::EngineError;
 use crate::facts;
 use crate::formula;
-use crate::protocol::formulas::ready;
+use crate::protocol::facts::ready;
 use crate::protocol::typed;
 use crate::protocol::units::ModelUnit;
 use crate::source::{Parameter, ParameterControl, ParameterOverride, literal, plain};

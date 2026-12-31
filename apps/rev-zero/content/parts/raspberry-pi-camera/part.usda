@@ -1,0 +1,122 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["PhysicsMassAPI"]
+    variants = {
+        string wide = "false"
+    }
+    prepend variantSets = "wide"
+)
+{
+    custom string tau:part:summary = "Camera on a board of 25 by 23.862 mm. The board lies on Z = 0, centred, and looks along +Z; the socket of its cable is under it at +Y."
+    custom token tau:part:category = "electronics/modules"
+    custom string[] tau:part:words = ["Pi camera", "camera board", "camera module", "IMX708"]
+    custom string tau:part:maker = "Raspberry Pi"
+    custom string tau:part:designation = "{mpn}"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["small components", "the lens elements", "the flat cable of the sensor"]
+    custom string[] tau:part:dimensions = ["Raspberry Pi, mechanical drawings of the Camera Module 3 and Camera Module 3 Wide: board, holes, sensor, lens and cable socket", "The height over all and the weight: Raspberry Pi's product brief and documentation, which shops repeat", "The cone in the lens and the slot for the cable are the model's own"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+    custom string tau:supply:maker:name = "Raspberry Pi approved resellers"
+    custom string tau:supply:maker:url = "https://www.raspberrypi.com/products/camera-module-3/"
+    float physics:mass = 0.004
+
+    custom bool tau:part:params:wide (
+        doc = "With the wide lens"
+    )
+    custom double tau:part:params:stack (
+        doc = "Height of sensor and lens over the board"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:barrel (
+        doc = "Height of the lens over the sensor"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:lens (
+        doc = "Diameter of the lens at its front"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+
+    variantSet "wide" = {
+        "false" {
+            custom bool tau:part:params:wide = false
+            custom double tau:part:params:stack = 7.63
+            custom double tau:part:params:barrel = 3.105
+            custom double tau:part:params:lens = 5.75
+            custom string tau:part:name = "Raspberry Pi Camera Module 3"
+            custom string tau:part:mpn = "SC0872"
+        }
+        "true" {
+            custom bool tau:part:params:wide = true
+            custom double tau:part:params:stack = 8.53
+            custom double tau:part:params:barrel = 4.23
+            custom double tau:part:params:lens = 6.95
+            custom string tau:part:name = "Raspberry Pi Camera Module 3 Wide"
+            custom string tau:part:mpn = "SC0874"
+        }
+    }
+
+    def Xform "Hole_1"
+    {
+        custom token tau:mate:kind = "hole"
+        custom string tau:mate:size = "2.2"
+        double3 xformOp:translate = (-10.5, -9.931, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Hole_2"
+    {
+        custom token tau:mate:kind = "hole"
+        custom string tau:mate:size = "2.2"
+        double3 xformOp:translate = (-10.5, 2.569, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Hole_3"
+    {
+        custom token tau:mate:kind = "hole"
+        custom string tau:mate:size = "2.2"
+        double3 xformOp:translate = (10.5, -9.931, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Hole_4"
+    {
+        custom token tau:mate:kind = "hole"
+        custom string tau:mate:size = "2.2"
+        double3 xformOp:translate = (10.5, 2.569, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Look"
+    {
+        custom token tau:mate:kind = "axis"
+        double3 xformOp:translate = (0, 2.469, 1.12)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}

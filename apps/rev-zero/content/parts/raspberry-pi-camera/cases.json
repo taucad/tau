@@ -1,0 +1,130 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "Raspberry Pi, Camera Module 3 mechanical drawing",
+      "kind": "maker's drawing",
+      "address": "https://datasheets.raspberrypi.com/camera/camera-module-3-standard-mechanical-drawing.pdf",
+      "read": "2026-12-31",
+      "note": "Board 25 x 23.862 x 1.12; holes of 2.2, 2.0 from the sides, 2.0 and 14.5 from the bottom; sensor 10.8 square, its middle 14.4 from the bottom; lens of 5.75, 6.98 to its front and 3.875 to the sensor's; cable socket 19.61 x 5.71 x 2.75. It gives 11.3 over all, where the brief has 11.5: the brief is followed, because shops and the documentation agree with it"
+    },
+    {
+      "name": "Raspberry Pi, Camera Module 3 Wide mechanical drawing",
+      "kind": "maker's drawing",
+      "address": "https://datasheets.raspberrypi.com/camera/camera-module-3-wide-mechanical-drawing.pdf",
+      "read": "2026-12-31",
+      "note": "The same board and socket; lens of 6.95, 8.3 to its front and 4.07 to the sensor's. It gives 12 over all, which its own parts pass: 8.3 + 1.12 + 2.75 = 12.17. The brief's 12.4 is followed"
+    },
+    {
+      "name": "Raspberry Pi, Camera Module 3 product brief",
+      "kind": "maker's page",
+      "address": "https://cdn.sparkfun.com/assets/c/b/3/a/1/Camera_Module_3_Product_Brief.pdf",
+      "read": "2026-12-31",
+      "note": "25 x 24 x 11.5, and 12.4 high with the wide lens; board and holes as those of Camera Module 2"
+    },
+    {
+      "name": "Raspberry Pi, camera documentation",
+      "kind": "maker's page",
+      "address": "https://www.raspberrypi.com/documentation/accessories/camera.html",
+      "read": "2026-12-31",
+      "note": "About 25 x 24 x 11.5 and 4 g; wide about 25 x 24 x 12.4 and 4 g"
+    },
+    {
+      "name": "element14, Camera Module 3",
+      "kind": "distributor",
+      "address": "https://community.element14.com/products/raspberry-pi/w/documents/27955/looking-sharp-new-raspberry-pi-camera-module-3-with-auto-focus",
+      "read": "2026-12-31",
+      "note": "4 g for both, as a search showed the page"
+    },
+    {
+      "name": "Tom's Hardware, Raspberry Pi Camera Module 3 review",
+      "kind": "review",
+      "address": "https://www.tomshardware.com/reviews/raspberry-pi-camera-module-v3",
+      "read": "2026-12-31",
+      "note": "25 x 23.9 x 11.5, as a search showed the page"
+    },
+    {
+      "name": "CPC, SC0872 and SC0874",
+      "kind": "distributor",
+      "address": "https://cpc.farnell.com/raspberry-pi/sc0872/raspberry-pi-camera-3/dp/SC19765",
+      "read": "2026-12-31",
+      "note": "SC0872 is the standard lens and SC0874 the wide one: https://cpc.farnell.com/raspberry-pi/sc0874/raspberry-pi-camera-3-wide/dp/SC19767"
+    }
+  ],
+  "limits": {
+    "class": "many",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 400,
+    "triangles": 6000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "wide": false
+      },
+      "designation": "SC0872",
+      "size": [
+        25,
+        23.862,
+        11.5
+      ],
+      "solids": 5,
+      "volume": {
+        "from": 1484.0098,
+        "to": 1529.4386,
+        "why": "Board 25 x 23.862 x 1.12 less four corners of 2 and four holes of 2.2 = 647.26; sensor 10.8 x 10.8 x 4.525, less its corners of 0.5 and its chamfer of 0.3 = 524.88; lens, a cone of 3.105 from 5.95 to 5.75 less the cone in it = 71.16; glass = 1.95; cable socket 19.61 x 5.71 x 2.75 less its slot 16.2 x 4 x 0.6 = 269.05; together 1514.30 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Board 25 by 23.862; 11.5 high over all, of which 2.75 is under the board, 1.12 is the board and 7.63 is over it"
+    },
+    {
+      "set": {
+        "wide": true
+      },
+      "designation": "SC0874",
+      "size": [
+        25,
+        23.862,
+        12.4
+      ],
+      "solids": 5,
+      "volume": {
+        "from": 1533.0268,
+        "to": 1579.9562,
+        "why": "Board 25 x 23.862 x 1.12 less four corners of 2 and four holes of 2.2 = 647.26; sensor 10.8 x 10.8 x 4.300, less its corners of 0.5 and its chamfer of 0.3 = 498.69; lens, a cone of 4.23 from 7.15 to 6.95 less the cone in it = 146.48; glass = 2.85; cable socket 19.61 x 5.71 x 2.75 less its slot 16.2 x 4 x 0.6 = 269.05; together 1564.31 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Board 25 by 23.862; 12.4 high over all, of which 2.75 is under the board, 1.12 is the board and 8.53 is over it"
+    },
+    {
+      "set": {
+        "wide": false
+      },
+      "typed": {
+        "wide": true
+      },
+      "refused": [
+        "notFree wide"
+      ],
+      "from": "The datasheet: a switch is chosen, not typed"
+    },
+    {
+      "set": {
+        "wide": true,
+        "lens": 8
+      },
+      "refused": [
+        "notFree lens"
+      ],
+      "from": "The datasheet: the lens is fixed by the choice"
+    }
+  ]
+}

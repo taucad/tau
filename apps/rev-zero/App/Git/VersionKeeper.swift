@@ -527,6 +527,14 @@ extension ProjectStore {
         return true
     }
 
+    /// How many parts of its own a project has, in words, or `nil` without any.
+    func ownParts(of id: UUID) -> String? { ownPartsSaid(folder: folder(id).path(percentEncoded: false)) }
+
+    /// The project's own parts as its newest version has them, for another project.
+    func partsSource(of id: UUID, named name: String, as project: String) throws -> PartsSource {
+        try versions(of: id).partsSource(name: name, project: project)
+    }
+
     /// Whether the files are not as the newest version has them. In the middle of a landing they are, as far as anybody made
     /// them.
     func hasChanges(_ versions: Versions) throws -> Bool {

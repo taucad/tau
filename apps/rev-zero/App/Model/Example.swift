@@ -81,6 +81,10 @@ nonisolated struct Example: Identifiable, Hashable, Sendable {
         Group(name: "Circuit boards", detail: "Finished boards, as their own editor saved them.", examples: [
             Example("led-board", "LED board", "cpu", "Parts on one side", is: "a circuit board with lights", entry: "main.circuit.json"),
             Example("two-sided-board", "Two-sided board", "memorychip", "Parts on both sides", is: "a circuit board with parts on both sides", entry: "main.circuit.json"),
+            Example("lamp-timer", "Lamp that waits", "timer", "How long after the switch it lights", is: "a circuit board with a lamp that comes on late", entry: "main.circuit.json"),
+            Example("ringing-coil", "Ringing coil", "waveform.path", "How 5 V become more than 9", is: "a circuit board with a coil and a capacitor", entry: "main.circuit.json"),
+            Example("charger", "Charger", "battery.100percent.bolt", "How full it is after three seconds", is: "a circuit board that fills a capacitor", entry: "main.circuit.json"),
+            Example("night-light", "Night light", "lightbulb", "One half of each swing gets through", is: "a circuit board with a small lamp for a transformer", entry: "main.circuit.json"),
         ]),
         Group(name: "Put to the test", detail: "Each brings a question with it, in its folder of studies.", examples: [
             Example("heat-sink", "Heat sink", "fan", "Fins that keep a chip cool", is: "cooling fins for a computer chip", entry: "heat-sink.usda"),
@@ -139,6 +143,7 @@ nonisolated struct Example: Identifiable, Hashable, Sendable {
             Example("breakaway-clip", "Breakaway clip", "link", "It lets go at 25 newtons", is: "a safety clip of a neck strap that lets go", entry: "breakaway-clip.usda"),
             Example("joystick", "Joystick", "gamecontroller", "It leans against its springs, and does not twist", entry: "joystick.usda"),
             Example("turntables", "Two turntables", "record.circle", "One keeps its speed, and a spring stops the other", entry: "turntables.usda"),
+            Example("hand-crank-lamp", "Hand crank with a lamp", "lightbulb.max", "What you turn with is what the lamp makes", is: "a generator with a wheel to turn by hand", entry: "hand-crank-lamp.usda"),
             Example("joint-row", "Four joints in a row", "align.horizontal.center", "A pin, a slide, a ball and a weld", entry: "joint-row.usda"),
             Example("closed-loops", "Closed loops", "point.3.connected.trianglepath.dotted", "Two go round, and the welded one cannot", entry: "closed-loops.usda"),
         ]),

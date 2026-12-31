@@ -320,6 +320,7 @@ pub fn datasheet(part: &str, sheet: &Sheet, picks: &[(String, PartValue<String>)
         "category": says.category,
         "made": says.made,
         "words": says.words,
+        "usual": says.usual.then_some(true),
         "standard": says.standard,
         "designation": says.designation,
         "maker": says.maker,

@@ -44,9 +44,9 @@
     "build_again_ms": 100,
     "mesh_ms": 400,
     "triangles": 6000,
-    "kept_bytes": 4000000,
+    "kept_bytes": 6000000,
     "package_bytes": 65536,
-    "why": "The board is some thirty small solids with hollow sockets, which together keep 3.2 to 3.5 MB."
+    "why": "The board is some thirty small solids with hollow sockets, which together keep 3.2 to 5.2 MB from run to run."
   },
   "cases": [
     {

@@ -162,3 +162,54 @@ pub fn part_remedy_helps(stop: PartStop, remedy: PartRemedy, is_own: bool, is_th
         PartRemedy::TakeAway => is_thing,
     }
 }
+
+/// What the plus of a part of another project does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub enum PartGoods {
+    /// It is taken from there and placed.
+    New,
+    /// The project has it, so one more is placed as it is here (D706).
+    Held,
+    /// The same, and the other project has it otherwise now. Taking that is a wish of its own.
+    Newer,
+    /// It cannot be taken, and is not here.
+    Unfit,
+}
+
+/// `is_fit` says that nothing is known that keeps it from being taken, `is_held` that the open project has it, and `differs` that
+/// taking it again would change something here or be a clash.
+pub fn part_goods(is_fit: bool, is_held: bool, differs: bool) -> PartGoods {
+    match (is_held, is_fit) {
+        (true, true) if differs => PartGoods::Newer,
+        (true, _) => PartGoods::Held,
+        (false, true) => PartGoods::New,
+        (false, false) => PartGoods::Unfit,
+    }
+}
+
+/// What one tap on a way out of a clash does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub enum PartTap {
+    /// All of it, and the part is added.
+    Adds,
+    /// It opens the other project, where the person goes on.
+    Opens,
+    /// There is nothing to tap. It is only said.
+    Nothing,
+}
+
+/// How a way out is offered, or that it is left out. `is_there` is one that is gone in the other project, `is_own` one that makes an
+/// own copy, `goes` says that it was tried with the part and everything would land, and `is_near` that the other project is on this
+/// device.
+pub fn part_tap(is_there: bool, is_own: bool, goes: bool, is_near: bool) -> Option<PartTap> {
+    match (is_there, goes) {
+        (true, _) => Some(if is_near { PartTap::Opens } else { PartTap::Nothing }),
+        (false, true) => Some(PartTap::Adds),
+        // An update that is not there yet can still be waited for.
+        (false, false) => (!is_own).then_some(PartTap::Nothing),
+    }
+}

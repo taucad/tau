@@ -21,6 +21,9 @@ struct CataloguePage: View {
     enum Place: Hashable {
         case variety(String)
         case part(PartsPick)
+        /// Where else there are parts, and what one of these places has.
+        case others
+        case other(PartsOrigin)
     }
 
     /// Whoever comes here mostly knows what they want, so the field to type it in is ready.
@@ -55,6 +58,8 @@ struct CataloguePage: View {
                 switch place {
                 case .variety(let id): variety(id)
                 case .part(let pick): PartSheet(document: document, pick: pick) { dismiss() }
+                case .others: OtherPartsPage(document: document) { path.append(.other($0)) }
+                case .other(let origin): TheirPartsPage(document: document, origin: origin) { dismiss() }
                 }
             }
             .alert("Not added", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {} message: { Text(problem ?? "") }
@@ -86,6 +91,18 @@ struct CataloguePage: View {
     // MARK: - All of them
 
     @ViewBuilder private var all: some View {
+        Section {
+            NavigationLink(value: Place.others) {
+                HStack(spacing: Theme.gap) {
+                    Image(systemName: "square.grid.2x2").placeholder(in: Theme.picture).frame(width: Theme.picture, height: Theme.picture).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("From your projects").styled(.name)
+                        Text("Parts that you made, or those at a link").styled(.detail)
+                    }
+                }
+            }
+            .listRowBackground(Theme.card)
+        }
         ForEach(kinds ?? [], id: \.id) { kind in
             Section {
                 ForEach(kind.varieties, id: \.id) { variety in
@@ -250,7 +267,8 @@ nonisolated enum PartsCatalogue {
 
     /// `nil` where none was drawn yet. A symbol of its kind stands there then.
     static func picture(of part: String) -> URL? {
-        guard let id = part.split(separator: "/").last, let file = pictures?.appending(path: "\(id).png") else { return nil }
+        // One of another project can have the same name as one of these.
+        guard part.hasPrefix("rev0/"), let id = part.split(separator: "/").last, let file = pictures?.appending(path: "\(id).png") else { return nil }
         return FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) ? file : nil
     }
 

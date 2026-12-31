@@ -1,0 +1,12 @@
+{
+  "study": 1,
+  "name": "Turned once a second",
+  "of": "LAMP1",
+  "kind": "circuit",
+  "seconds": 1,
+  "held": [
+    { "how": "voltage", "on": "J1.1", "amount": 3.1416 },
+    { "how": "voltage", "on": "J1.2", "amount": 0 }
+  ],
+  "expect": { "loss": { "above": 0.9, "below": 2 } }
+}

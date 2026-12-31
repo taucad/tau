@@ -9,6 +9,7 @@ use crate::name_words;
 use crate::protocol::{PART_REMEDIES, PartRemedy, PartStop, part_remedy_helps};
 use crate::warehouse::datasheet::Trouble as OfPart;
 use crate::warehouse::page::{refusal_words, sentence, user};
+use crate::warehouse::remote::PartsTheirs;
 use crate::warehouse::store::{PartsPrim, PartsWrong, prims_of};
 
 /// A part in the project that is not built.
@@ -87,6 +88,19 @@ impl Shelf {
         let is_offered = takes.iter().all(|part| self.offers(part));
         let remedies = PART_REMEDIES.into_iter().filter(|remedy| part_remedy_helps(stop, *remedy, is_own, is_thing, is_offered));
         PartsTrouble { name, part: part.to_owned(), things, prims, words, remedies: remedies.collect(), takes }
+    }
+}
+
+impl Owner {
+    /// Why nothing was changed, for the person. The search has to know the project.
+    pub(in crate::scene_host) fn said(&self, refusal: &PartsRefusal) -> String {
+        refusal_words(refusal, &|part| self.shelf.named(part))
+    }
+
+    /// What a part is called that another project has, or this one.
+    pub(in crate::scene_host) fn named_from(&self, theirs: &[PartsTheirs], part: &str) -> String {
+        let there = theirs.iter().find(|one| one.part == part && !one.name.is_empty());
+        there.map_or_else(|| self.shelf.named(part), |one| one.name.clone())
     }
 }
 
@@ -186,7 +200,7 @@ impl SceneHost {
     pub fn part_refusal_said(&self, refusal: PartsRefusal) -> String {
         let mut owner = self.owner();
         owner.search_project();
-        refusal_words(&refusal, &|part| owner.shelf.named(part))
+        owner.said(&refusal)
     }
 
     /// Whether something would lose the shape that it has with this change, which `tested` has built. The answer is why, for the

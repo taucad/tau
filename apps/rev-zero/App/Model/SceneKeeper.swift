@@ -56,7 +56,8 @@ nonisolated struct ScenePlacing: Sendable {
         /// Without files its model is in the project already. `traits` is what else is said of it.
         case new(name: String, path: String, files: [ProjectFile], traits: [SceneTrait])
         /// A part of the catalogue with its choices. Its files come along, and the project's list of parts says so.
-        case part(name: String, part: String, values: [ParameterOverride])
+        /// One of another project says where it is taken from.
+        case part(name: String, part: String, values: [ParameterOverride], theirs: PartsBringing? = nil)
         case there(item: String)
     }
 
@@ -65,6 +66,16 @@ nonisolated struct ScenePlacing: Sendable {
     var side: SceneSide
     /// Between their boxes, in millimetres.
     var gap: Double
+}
+
+/// A part of another project on its way into this one.
+nonisolated struct PartsBringing: Sendable {
+    let source: PartsSource
+    let part: String
+    /// What the person chose when the two projects had something else under one name.
+    var way: PartsRemedy?
+    /// The other project is on this device and can be opened.
+    let isNear: Bool
 }
 
 /// A change that was measured and has not landed, with what it was worked out from.
@@ -497,8 +508,17 @@ actor SceneKeeper {
     /// Work a wish out and build it, before anybody sees it. The person's own changes land without a trial, but this one was
     /// made by somebody else. What is ready has to be asked for with `SceneAsk.propose`.
     func plan(_ wish: PartsWish, in view: String) async -> PartsPlan {
+        await plan(in: view) { host.partsChangeAt(version: $0, wish: wish, with: $1) }
+    }
+
+    /// The same for a part of another project that is here already and is taken as it is there now.
+    func plan(_ theirs: PartsBringing, in view: String) async -> PartsPlan {
+        await plan(in: view) { host.bringChangeBy(version: $0, source: theirs.source, parts: [theirs.part], way: theirs.way, with: $1) }
+    }
+
+    private func plan(in view: String, by work: (String, SceneChange) -> PartsPlanned?) async -> PartsPlan {
         let nothing = SceneChange(files: [], start: nil, values: [], items: [])
-        guard let page = host.pageIn(view: view), let planned = host.partsChangeAt(version: page.version, wish: wish, with: nothing) else {
+        guard let page = host.pageIn(view: view), let planned = work(page.version, nothing) else {
             return .refused("That could not be done. Try again.")
         }
         switch planned {
@@ -511,6 +531,14 @@ actor SceneKeeper {
             }
             return .ready(SceneProposal(tested: tested, version: page.version, read: read, change: change, item: "", former: [], size: [], wrong: [], unseen: []))
         }
+    }
+
+    /// What another project has for this one.
+    func goods(of source: PartsSource, in view: String) -> PartsGoods? { host.pageIn(view: view).map { host.partsGoods(version: $0.version, source: source) } }
+
+    /// What stands in the way of taking a part from there, or nothing.
+    func clash(_ theirs: PartsBringing, in view: String) -> PartsClash? {
+        host.pageIn(view: view).flatMap { host.partsClash(version: $0.version, source: theirs.source, parts: [theirs.part], way: theirs.way, isNear: theirs.isNear) }
     }
 
     /// What the person has to choose before an idea can be used: parts that both changed.
@@ -536,12 +564,17 @@ actor SceneKeeper {
         case .there(let there):
             item = there
             former = [.place(rows: page.items.first { $0.item == there }?.place)]
-        case .part(let name, let part, let values):
+        case .part(let name, let part, let values, let theirs):
             item = host.newItem()
             former = [.there(is: false)]
             let traits: [SceneTrait] = [.there(is: true), .model(path: partsPlace(part: part)), .name(name: name)]
             change.items = (traits + values.map { .value(value: SceneValue(name: $0.name, literal: $0.literal)) }).map { SceneItemChange(item: item, change: $0) }
-            switch host.partsChangeAt(version: page.version, wish: .take(parts: [part]), with: change) {
+            let planned = if let theirs {
+                host.bringChangeBy(version: page.version, source: theirs.source, parts: [part], way: theirs.way, with: change)
+            } else {
+                host.partsChangeAt(version: page.version, wish: .take(parts: [part]), with: change)
+            }
+            switch planned {
             case .change(let whole, let read): (change, held) = (whole, read)
             case .refused(let refusal): return .refused(host.partRefusalSaid(refusal: refusal))
             case nil: return .impossible

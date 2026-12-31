@@ -224,6 +224,12 @@ said() {
       grep '^parts: ' "$log" || true
       [[ "$(grep -Fxc 'parts: offered: ["Plain washer"], not built: [], updated: nothing' "$log")" == 2 ]]
       ;;
+    parts-projects | parts-theirs | parts-clash)
+      grep '^parts: ' "$log" || true
+      grep -Fxq 'parts: Foot: there' "$log" && grep -Fxq 'parts: theirs: Cable clip new, Foot held' "$log" && grep -Fxq 'parts: projects: Cable holder 2 parts' "$log" || return 1
+      [[ "$1" != parts-clash ]] || grep -Eq '^parts: clash: “Cable clip” needs .*\[Open “Cable holder”, opens\] \[Keep both, adds\]$' "$log" || return 1
+      ! grep -Eq '^parts: .*(\.usda|\.json|own/|sha256|tau:)' "$log"
+      ;;
     parts-needed)
       grep '^parts: ' "$log" || true
       grep -Eq '^parts: needed: .*1 ISO 4762.*M3' "$log" && [[ "$(grep -Ec '^parts: .*, there$' "$log")" == 3 ]]
@@ -858,9 +864,9 @@ if wants dark; then views dark checks checks-test checks-held checks-parts; fi
 if wants phone; then views light history history-look history-picture history-ideas ideas-at-work compare compare-two compare-kept variants-at-work variants-made variants-chosen things things-open things-turning real-things real-things-page; fi
 if wants dark; then views dark history-look compare variants-at-work things things-open real-things-page; fi
 # The catalogue of parts: found by words, set, one that is refused beside others that are drawn, an update taken and undone, and
-# the list of what to buy.
-if wants phone; then views light catalogue catalogue-search part-sheet parts-refused parts-newer parts-updated parts-update-undone parts-needed wood wood-needed; fi
-if wants dark; then views dark catalogue part-sheet parts-refused parts-newer parts-needed wood-needed; fi
+# the list of what to buy. Then the parts of another project, and one that does not go with what is here.
+if wants phone; then views light catalogue catalogue-search part-sheet parts-refused parts-newer parts-updated parts-update-undone parts-needed parts-projects parts-theirs parts-clash wood wood-needed; fi
+if wants dark; then views dark catalogue part-sheet parts-refused parts-newer parts-needed parts-theirs parts-clash wood-needed; fi
 # Every kind of analysis against its known answer.
 if wants phone; then views light known-answers; fi
 if wants dark; then views dark known-answers; fi
@@ -914,7 +920,7 @@ if wants text; then
   views light welcome projects examples model composer models quick command away offer reply-parameters talk-working working-conversation working-typing working-waiting follow parameters parts alone-parts conversation settings settings-usage project-setup threads-usage permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
   views light settings-notifications
   views light things history-look history-ideas compare
-  views light real-things-page catalogue catalogue-search part-sheet parts-refused parts-newer parts-needed wood-needed
+  views light real-things-page catalogue catalogue-search part-sheet parts-refused parts-newer parts-needed parts-clash wood-needed
   views light known-answers
   views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-pictures threads-forwarded threads-previous
   views light threads-writing threads-model
@@ -1115,7 +1121,7 @@ if wants ipad; then
   views light no-credit-coming no-credit-short no-credit-added no-credit-enough
   views light questions-open questions-answered questions-own
   views light projects-working list-tapped formatting formatting-wide
-  views light things things-open real-things real-things-page catalogue catalogue-search part-sheet parts-refused parts-updated parts-needed history-ideas compare
+  views light things things-open real-things real-things-page catalogue catalogue-search part-sheet parts-refused parts-updated parts-needed parts-projects parts-theirs parts-clash history-ideas compare
   views light analysis analysis-cut analysis-results analysis-live
   views light checks checks-part checks-test checks-parts
   views dark projects sidebar

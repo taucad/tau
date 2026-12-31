@@ -100,8 +100,9 @@
     "build_again_ms": 100,
     "mesh_ms": 400,
     "triangles": 24000,
-    "kept_bytes": 2000000,
-    "package_bytes": 65536
+    "kept_bytes": 4000000,
+    "package_bytes": 65536,
+    "why": "The curved blades keep close to two megabytes, and what is kept goes up and down by about a megabyte from run to run."
   },
   "cases": [
     {

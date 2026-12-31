@@ -81,11 +81,56 @@ fn known() -> Vec<Known> {
         row("torsion-bar", "pulled-lever", "safety", 235.0 / (3f64.sqrt() * 16.0 * 10.0 / (PI * 0.01f64.powi(3)) / 1e6), 0.05),
         // Hooke, with nothing in the way of the bulge: the corner that is farthest from the walls moves three ways.
         row("sliding-block", "under-1-kg", "bend", squeezed * (30f64.powi(2) + (0.3f64 * 100.0).powi(2) + (0.3f64 * 60.0).powi(2)).sqrt(), 0.02),
-        // Poisson's equation on a square: 0.07367 of the source times the side squared over the law.
         // What is left is as hard as it may be, and no less than that: what it was asked for, or up to a twentieth more.
         row("light-hook", "five-kilos", "safety", 3.08, 0.027),
+        // Poisson's equation on a square: 0.07367 of the source times the side squared over the law.
         row("soap-film", "a-breath", "highest", 0.073_67 * 0.2 * 0.1f64.powi(2) / 0.05 * 1000.0, 0.02),
+        // Each law of a circuit at work: a capacitor, a lamp, a coil and a diode.
+        row("lamp-timer", "lamp-comes-on", "current", lamp_after(2.0)[1], 0.02),
+        row("lamp-timer", "half-a-second", "voltage", lamp_after(0.5)[0], 0.02),
+        // It swings past 5 V, by what is left after half a turn.
+        row("ringing-coil", "switched-on", "voltage", 5.0 * (1.0 + (-PI * 50.0 / (1e6_f64 - 50.0 * 50.0).sqrt()).exp()), 0.02),
+        // 1 V for each second.
+        row("charger", "three-seconds", "voltage", 0.001 * 3.0 / 1e-3, 0.01),
+        row("night-light", "on-a-transformer", "loss", half_waves(), 0.02),
+        row("hand-crank-lamp", "once-a-second", "loss", (0.5 * 2.0 * PI).powi(2) / 10.0, 0.01),
     ]
+}
+
+/// The current that makes these volts together over a resistor and over what is in a row with it.
+fn through(volts: f64, ohms: f64, over: impl Fn(f64) -> f64) -> f64 {
+    let (mut low, mut high) = (0.0f64, volts.max(0.0) / ohms);
+    for _ in 0..60 {
+        let amps = (low + high) / 2.0;
+        if over(amps) + ohms * amps < volts { low = amps } else { high = amps }
+    }
+    low
+}
+
+/// kT/q at 27 °C, in volts.
+const WARM: f64 = 0.025_865;
+
+/// A small red lamp: 2 V at 20 mA.
+fn lamp(amps: f64) -> f64 {
+    2.0 * WARM * (amps / 3.2e-19).ln_1p()
+}
+
+/// The volts of a capacitor of 4.7 mF that 5 V fill through 220 Ω, with a lamp and 100 Ω beside it, and the amperes of the lamp.
+fn lamp_after(seconds: f64) -> [f64; 2] {
+    let step = 1e-4;
+    let mut volts = 0.0;
+    for _ in 0..(seconds / step).round() as usize {
+        let half = volts + step / 2.0 * ((5.0 - volts) / 220.0 - through(volts, 100.0, lamp)) / 4.7e-3;
+        volts += step * ((5.0 - half) / 220.0 - through(half, 100.0, lamp)) / 4.7e-3;
+    }
+    [volts, through(volts, 100.0, lamp)]
+}
+
+/// The heat of 100 Ω behind a diode and a lamp on 5 V that swing, averaged over a turn.
+fn half_waves() -> f64 {
+    let many = 10_000;
+    let amps = |turn: f64| through(5.0 * (2.0 * PI * turn).sin(), 100.0, |amps| lamp(amps) + 1.752 * WARM * (amps / 2.52e-9).ln_1p());
+    (0..many).map(|i| 100.0 * amps((f64::from(i) + 0.5) / f64::from(many)).powi(2)).sum::<f64>() / f64::from(many)
 }
 
 /// How hard the cooler rim of a flat round lid is pulled along its edge, in MPa: for a disc that is free to grow it is

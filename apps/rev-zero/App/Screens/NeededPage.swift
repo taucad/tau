@@ -85,7 +85,7 @@ struct NeededPage: View {
     private func row(_ part: NeededPart) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Theme.gap) {
             VStack(alignment: .leading, spacing: 1) {
-                Text(part.title).styled(.name)
+                Text(title(of: part)).styled(.name)
                 ForEach(lines(of: part), id: \.self) { Text($0).styled(.detail) }
                 ForEach(part.package?.shops ?? [], id: \.self) { shop in
                     if let link = shop.link.flatMap(URL.init(string:)) {
@@ -100,6 +100,12 @@ struct NeededPage: View {
         }
         .textSelection(.enabled)
         .listRowBackground(Theme.card)
+    }
+
+    /// As the list of parts writes it. A model of one part has no name but the project's.
+    private func title(of part: NeededPart) -> String {
+        guard part.package == nil, let first = part.names.first else { return part.title }
+        return part.names.count > 1 ? nameWords(name: part.title) : partPlace(name: first).title ?? document.about.name
     }
 
     private func lines(of part: NeededPart) -> [String] {

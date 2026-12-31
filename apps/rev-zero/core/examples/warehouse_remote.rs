@@ -10,10 +10,11 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 
-use rev_zero_core::warehouse::remote::{PartsTheirs, PartsSource, parts_folder};
+use rev_zero_core::warehouse::page::{PartsClash, PartsGoods, PartsLead, own_parts_said, parts_lead, parts_projects_said};
+use rev_zero_core::warehouse::remote::{PartsSource, PartsTheirs, parts_folder};
 use rev_zero_core::warehouse::store::{Files, LOCK, Lock, PartsPrim, PartsRefusal, PartsRemedy, PartsWhy, PartsWish, index_of};
 use rev_zero_core::{
-    PartsAnswer, PartsPlanned, ProjectFile, SceneAnswer, SceneChange, SceneHost, VersionAuthor, VersionHost, VersionLink, Versions, read_version_link,
+    PartGoods, PartTap, PartsAnswer, PartsPlanned, ProjectFile, SceneAnswer, SceneChange, SceneHost, SceneItemChange, SceneTrait, VersionAuthor, VersionHost, VersionLink, Versions, read_version_link,
     version_link_path,
 };
 
@@ -379,6 +380,124 @@ fn clashing(root: &Path, old: &AppLibrary, new: &AppLibrary) -> Result<(), Failu
     Ok(())
 }
 
+/// What a person reads: no file, no name of a value or of a library, no word of code.
+fn plain(text: &str) -> Result<(), Failure> {
+    println!("  {text}");
+    let is_code = |word: &str| [".usda", ".scad", ".json", "/", "@", "_", "--"].iter().any(|mark| word.contains(mark));
+    check(!text.is_empty() && !text.split_whitespace().any(is_code) && !["pin", "lock", "file"].iter().any(|word| text.split_whitespace().any(|one| one == *word)), "it is plain")
+}
+
+impl Project {
+    fn version(&self) -> Result<String, Failure> {
+        Ok(self.host.page_in(self.view.clone()).ok_or("no such view")?.version)
+    }
+
+    fn goods(&self, source: &Arc<PartsSource>) -> Result<PartsGoods, Failure> {
+        let goods = self.host.parts_goods(self.version()?, Arc::clone(source));
+        for one in &goods.parts {
+            plain(&format!("{}: {} ({:?}){}", one.tile.title, one.tile.detail, one.goods, one.note.as_ref().map(|note| format!(" {note}")).unwrap_or_default()))?;
+        }
+        Ok(goods)
+    }
+
+    fn clash(&self, source: &Arc<PartsSource>, parts: &[String], way: Option<PartsRemedy>, is_near: bool) -> Result<Option<PartsClash>, Failure> {
+        let clash = self.host.parts_clash(self.version()?, Arc::clone(source), parts.to_vec(), way, is_near);
+        for text in clash.iter().flat_map(|clash| [&clash.words].into_iter().chain(clash.ways.iter().flat_map(|way| [&way.title, &way.words]))) {
+            plain(text)?;
+        }
+        Ok(clash)
+    }
+
+    /// One tap on a button: everything lands as one step, and one Undo takes all of it back.
+    fn tap(&self, source: &Arc<PartsSource>, parts: &[String], way: PartsRemedy) -> Result<(), Failure> {
+        check(self.clash(source, parts, Some(way.clone()), true)?.is_none(), "nothing stands in its way")?;
+        let (version, before) = (self.version()?, self.files()?);
+        let item = self.host.new_item();
+        let traits = [SceneTrait::There { is: true }, SceneTrait::Model { path: Some(format!("parts/{}/part.usda", parts[0])) }, SceneTrait::Name { name: Some("Added".to_owned()) }];
+        let mut with = change(&[]);
+        with.items = traits.map(|change| SceneItemChange { item: item.clone(), change }).to_vec();
+        let planned = self.host.bring_change_by(version, Arc::clone(source), parts.to_vec(), Some(way), with);
+        let Some(PartsPlanned::Change { change, .. }) = planned else { return Err(format!("It came to {planned:?}").into()) };
+        landed(PartsAnswer::Asked { answer: self.host.change(self.view.clone(), change)? })?;
+        self.is_whole()?;
+        check(self.host.page_in(self.view.clone()).ok_or("no such view")?.items.iter().any(|one| one.item == item), "it stands there")?;
+        let after = self.files()?;
+        landed(PartsAnswer::Asked { answer: self.host.undo(self.view.clone(), None)? })?;
+        check(self.files()? == before, "one Undo takes all of it back")?;
+        landed(PartsAnswer::Asked { answer: self.host.redo(self.view.clone(), None)? })?;
+        check(self.files()? == after, "and Redo brings it again")
+    }
+}
+
+/// What a person sees of another project, and each button of a clash.
+fn for_person(root: &Path, old: &AppLibrary, new: &AppLibrary) -> Result<(), Failure> {
+    let other = Other::new(root, "person-other", old, 2)?;
+    let first = other.source()?;
+    let folder = |folder: &Path| folder.to_string_lossy().into_owned();
+    check(own_parts_said(folder(&other.folder)).as_deref() == Some("4 parts") && own_parts_said(folder(root)).is_none(), "its parts are counted")?;
+    for (has_any, has_away) in [(false, false), (false, true), (true, true)] {
+        plain(&parts_projects_said(has_any, has_away).ok_or("nothing is said")?)?;
+    }
+    check(parts_projects_said(true, false).is_none(), "nothing is said where there is nothing to say")?;
+
+    // The bolt here is the later one, and stands on the plate as a thing of the scene and in a file.
+    let project = Project::with(&root.join("person"), Some(new), &[&format!("parts/{BOLT}")])?;
+    let goods = project.goods(&first)?;
+    let of = |goods: &PartsGoods, title: &str| goods.parts.iter().find(|one| one.tile.title == title).map(|one| one.goods);
+    check(goods.empty.is_none() && of(&goods, "Bracket") == Some(PartGoods::New) && of(&goods, "Stray") == Some(PartGoods::Unfit), "what can be added is told apart from what cannot")?;
+    let bracket = names(&[&project.offer(&first, "Bracket")?.part]);
+    let taps = |clash: &PartsClash| clash.ways.iter().map(|way| way.tap).collect::<Vec<_>>();
+    let clash = project.clash(&first, &bracket, None, true)?.ok_or("there is no clash")?;
+    check(taps(&clash) == [PartTap::Opens, PartTap::Adds], "the other project can be opened, or both are kept")?;
+    let far = project.clash(&first, &bracket, None, false)?.ok_or("there is no clash")?;
+    check(taps(&far) == [PartTap::Nothing, PartTap::Adds], "one from a link cannot be opened")?;
+    project.tap(&first, &bracket, clash.ways[1].remedy.clone())?;
+    check(of(&project.goods(&first)?, "Bracket") == Some(PartGoods::Held), "it is in the project now")?;
+
+    // The bolt there is the later one.
+    other.save(new, 2)?;
+    let second = other.source()?;
+    check(of(&project.goods(&second)?, "Bracket") == Some(PartGoods::Newer), "it was changed there since")?;
+    let way = project.clash(&second, &bracket, None, true)?.and_then(|clash| clash.ways.into_iter().find(|way| way.tap == PartTap::Adds)).map(|way| way.remedy);
+    let items = project.host.page().items.len();
+    let Some(PartsPlanned::Change { change: update, .. }) = project.host.bring_change_by(project.version()?, Arc::clone(&second), bracket.clone(), way, change(&[])) else { return Err("there is no update".into()) };
+    landed(PartsAnswer::Asked { answer: project.host.change(project.view.clone(), update)? })?;
+    project.is_whole()?;
+    check(of(&project.goods(&second)?, "Bracket") == Some(PartGoods::Held) && project.host.page().items.len() == items, "an update places nothing, and then it is as it is there")?;
+    let behind = Project::with(&root.join("person-behind"), Some(old), &[&format!("parts/{BOLT}")])?;
+    let clash = behind.clash(&second, &bracket, None, true)?.ok_or("there is no clash")?;
+    check(taps(&clash) == [PartTap::Adds, PartTap::Adds], "both are taken, or both are kept")?;
+    behind.tap(&second, &bracket, clash.ways[0].remedy.clone())?;
+
+    // A board here needs the bolt as it is. Only a newer library helps.
+    let board = Project::with(&root.join("person-board"), Some(old), &[&format!("parts/{BOARD}")])?;
+    let clash = board.clash(&second, &bracket, None, true)?.ok_or("there is no clash")?;
+    check(taps(&clash) == [PartTap::Nothing], "there is nothing newer to take yet")?;
+    board.give(new)?;
+    let clash = board.clash(&second, &bracket, None, true)?.ok_or("there is no clash")?;
+    check(taps(&clash) == [PartTap::Adds], "now there is")?;
+    board.tap(&second, &bracket, clash.ways[0].remedy.clone())?;
+
+    let mut files = own_parts(2);
+    files.retain(|path, _| !path.starts_with("parts/"));
+    let bare = Other { root: root.to_owned(), versions: Versions::open(&folder(&root.join("person-bare")))?, folder: root.join("person-bare") };
+    bare.save_files(&files)?;
+    let goods = project.goods(&bare.source()?)?;
+    check(goods.parts.is_empty(), "it has none")?;
+    plain(&goods.empty.ok_or("nothing is said of that")?)?;
+
+    let link = VersionLink { host: VersionHost::Tau, repository: PROJECT.to_owned(), version: "0".repeat(64), folder: String::new() };
+    let path = version_link_path(link.clone()).ok_or("no link")?;
+    let lead = |text: String, open: &str, here: &[&str]| parts_lead(text, open.to_owned(), names(here));
+    check(lead(format!("Look at this: https://tau.new{path}?a=b, please"), "", &[]) == PartsLead::Link { link }, "a link is found in a text")?;
+    check(lead(path.clone(), "", &[PROJECT]) == PartsLead::Here { project: PROJECT.to_owned() }, "a project on this device is taken from here")?;
+    for (text, open) in [(path, PROJECT), ("https://example.com/drone".to_owned(), "")] {
+        let PartsLead::Nowhere { words } = lead(text, open, &[PROJECT]) else { return Err("it leads somewhere".into()) };
+        println!("  {words}");
+    }
+    Ok(())
+}
+
 /// The same version from a link to GitHub. Only what was asked for is fetched.
 fn from_github(root: &Path, old: &AppLibrary) -> Result<(), Failure> {
     let other = Other::new(root, "github-other", old, 2)?;
@@ -507,9 +626,10 @@ fn main() -> Result<(), Failure> {
     let root = PathBuf::from(std::env::args().nth(1).ok_or("name an empty folder")?);
     std::fs::create_dir_all(&root)?;
     let (old, new) = (app_library(&root, 1)?, app_library(&root, 2)?);
-    let checks: [(&str, &dyn Fn() -> Result<(), Failure>); 4] = [
+    let checks: [(&str, &dyn Fn() -> Result<(), Failure>); 5] = [
         ("From another project", &|| adding(&root, &old)),
         ("Two states of one part", &|| clashing(&root, &old, &new)),
+        ("What a person sees", &|| for_person(&root, &old, &new)),
         ("From a link to GitHub", &|| from_github(&root, &old)),
         ("From a link to Tau", &|| from_tau(&root, &old)),
     ];

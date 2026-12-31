@@ -1,0 +1,505 @@
+#usda 1.0
+(
+    "WRITTEN BY write.sh from core/src/electronics/names.rs. Do not change it here."
+    doc = """The names of electronic circuits in USD, version 1.
+
+How to read a circuit without Rev0. Load the file with any USD library; nothing here has to be installed for that. With this folder
+on PXR_PLUGINPATH_NAME, Pixar's library knows the schemas as well, and gives what holds where nothing is written.
+
+1. A circuit is a prim with TauElecCircuitAPI in its apiSchemas, and everything below it. Read tau:elec:schema first. If it is more
+than 1, show the file and work nothing out from it: a later version may mean something else by a name. Otherwise a name that
+begins with tau:elec: and is not in this file is a mistake to report, but for tau:elec:value:<name>.
+2. A part is a prim with TauElecPartAPI. A pin is a prim with TauElecPinAPI, and it is a pin of the nearest part above it. A part inside
+another part is inside a module. Only apiSchemas and these names count. What a prim is called means nothing.
+3. A net is a prim with TauElecNetAPI. If the nearest part above it is nearer than the nearest circuit, its pins are joined inside that
+part, and its role means nothing. Otherwise they are meant to be joined, and nothing says that they are.
+4. Built are: each pin with its tau:elec:pin:seat; each pin of a part with tau:elec:part:seatedIn, with the pin of that part it stands
+over; the joins inside parts. The two pins of a wire touch through its ohms, which are 1.72e-8 x length / area for copper.
+5. Units are volts, amperes, ohms, farads, henries, seconds, metres, square metres, newton metres, kelvin and degrees, whatever the
+units of the file are. Only where a prim stands is in the units of the file.
+6. A number with :min and :max beside it, or tau:elec:part:tolerance, may be anywhere between.
+7. A number may say in its customData, in a dictionary tau, where it is from (string source) and that nobody measured it (bool
+assumed). If it does not, the nearest prim above it that says so counts, up to the circuit. Show assumed numbers as such.
+8. A shape is not here. It is what the part's prim holds beside this, as any prim. A wire is drawn from seat to seat.
+"""
+)
+
+class "TauElecCircuitAPI" (
+    doc = """On the Xform or Scope that holds a circuit. Everything below it is that circuit."""
+)
+{
+    uniform int tau:elec:schema (
+        doc = """Required. The version of these names that the circuit is written in: 1."""
+    )
+
+    rel tau:elec:circuit:ground (
+        doc = """One net. Volts are counted from the metal that holds the minus pin of a source among this net's pins. A net without such a pin, or with such pins on two metals, is refused."""
+    )
+}
+
+class "TauElecPartAPI" (
+    doc = """On the Xform of an electronic part. Its pins are below it, by convention under a child Pins. What it joins inside are nets below it, under Joined or Strips. The parts inside a module are below it, under Inside."""
+)
+{
+    uniform token tau:elec:part:kind (
+        allowedTokens = ["resistor", "capacitor", "inductor", "diode", "led", "switch", "button", "potentiometer", "transistor", "source", "battery", "regulator", "fuse", "crystal", "connector", "wire", "breadboard", "module", "chip", "servo", "motor", "sensor"]
+        doc = """Required. What kind of part it is."""
+    )
+
+    uniform string tau:elec:part:model = "" (
+        doc = """What a shop calls it."""
+    )
+
+    double tau:elec:part:resistance (
+        doc = """Ohms of a resistor, a fuse, or a potentiometer from end to end."""
+    )
+
+    double tau:elec:part:capacitance (
+        doc = """Farads of a capacitor."""
+    )
+
+    double tau:elec:part:inductance (
+        doc = """Henries of a coil."""
+    )
+
+    double tau:elec:part:tolerance = 0 (
+        doc = """The resistance, capacitance or inductance may be this share more or less: 0.05 is 5 %."""
+    )
+
+    double tau:elec:part:seriesResistance (
+        doc = """Ohms inside a capacitor or a coil."""
+    )
+
+    uniform bool tau:elec:part:polarised = false (
+        doc = """Pin 1 is the plus."""
+    )
+
+    double tau:elec:part:forward:voltage (
+        doc = """Volts of a point on a diode's curve. The current of the point is forward:current."""
+    )
+
+    double tau:elec:part:forward:current (
+        doc = """Amperes of that point."""
+    )
+
+    double tau:elec:part:softness = 1 (
+        doc = """How sharply a diode begins: its ideality."""
+    )
+
+    bool tau:elec:part:closed = false (
+        doc = """Whether a switch or a button is closed. A test may try both."""
+    )
+
+    double tau:elec:part:position = 0.5 (
+        doc = """Where a potentiometer stands, from 0 at its first pin to 1 at its third."""
+    )
+
+    double tau:elec:part:contactResistance (
+        doc = """Ohms of each seat in this part."""
+    )
+
+    rel tau:elec:part:supply (
+        doc = """One pin of the part, where its own draw goes in."""
+    )
+
+    rel tau:elec:part:return (
+        doc = """One pin of the part, where its own draw comes out. Its pins count their volts from here."""
+    )
+
+    double tau:elec:part:current:idle (
+        doc = """The least amperes of that draw. Refused without supply, return and current:max."""
+    )
+
+    double tau:elec:part:current:max (
+        doc = """The most amperes of that draw."""
+    )
+
+    double tau:elec:part:pins:current:max (
+        doc = """Amperes that all its driven pins may give together."""
+    )
+
+    double tau:elec:part:thermalResistance (
+        doc = """Kelvin for each watt, from the part to the air."""
+    )
+
+    rel tau:elec:part:seatedIn (
+        doc = """One part. Each pin of this part is in the pin of that part which it stands over: within 0.6 mm across, and from 0.5 mm below to 4 mm above."""
+    )
+
+    double tau:elec:rating:voltage:min (
+        doc = """The least volts across the part for it to work."""
+    )
+
+    double tau:elec:rating:voltage:max (
+        doc = """The most volts across the part."""
+    )
+
+    double tau:elec:rating:current:max (
+        doc = """The most amperes through the part."""
+    )
+
+    double tau:elec:rating:power:max (
+        doc = """The most watts that it may lose."""
+    )
+
+    double tau:elec:rating:temperature:min (
+        doc = """The least kelvin that it works at."""
+    )
+
+    double tau:elec:rating:temperature:max (
+        doc = """The most kelvin that it works at."""
+    )
+}
+
+class "TauElecPinAPI" (
+    doc = """On the Xform of one pin, below its part. Where the Xform is, the pin is."""
+)
+{
+    uniform int tau:elec:pin:number (
+        doc = """The pin as the part's drawing counts it."""
+    )
+
+    uniform int tau:elec:pin:gpio (
+        doc = """The pin as its board's chip numbers it, which is what a program names: GP15 of a Pico is 15, and its number is 20."""
+    )
+
+    uniform string tau:elec:pin:name (
+        doc = """What a person reads. Without it, the prim's name."""
+    )
+
+    uniform token tau:elec:pin:role = "passive" (
+        allowedTokens = ["passive", "power_in", "power_out", "power", "ground", "input", "output", "bidirectional", "open_drain", "analog", "no_connect"]
+        doc = """What the pin does."""
+    )
+
+    uniform token[] tau:elec:pin:functions = [] (
+        allowedTokens = ["gpio", "pwm", "adc"]
+        doc = """What the chip can do with it."""
+    )
+
+    rel tau:elec:pin:domain (
+        doc = """One pin: the supply whose volts are this pin's high."""
+    )
+
+    uniform bool tau:elec:pin:logicSupply = false (
+        doc = """A supply that a regulator makes for logic. No actuator may be fed from it."""
+    )
+
+    double tau:elec:pin:voltage (
+        doc = """The volts that a supply pin gives."""
+    )
+
+    double tau:elec:pin:voltage:min (
+        doc = """The least volts that the pin survives, counted from its part's return."""
+    )
+
+    double tau:elec:pin:voltage:max (
+        doc = """The most volts that the pin survives. More is a fault of safety."""
+    )
+
+    double tau:elec:pin:works:min (
+        doc = """The least volts that it works at."""
+    )
+
+    double tau:elec:pin:works:max (
+        doc = """The most volts that it works at."""
+    )
+
+    double tau:elec:pin:current:max (
+        doc = """The most amperes that it may give or take."""
+    )
+
+    double tau:elec:pin:high:min (
+        doc = """It reads as high from these volts. More than low:max."""
+    )
+
+    double tau:elec:pin:low:max (
+        doc = """It reads as low up to these volts."""
+    )
+
+    double tau:elec:pin:out:high:min (
+        doc = """The least volts that it gives when it drives high. With out:resistance x current:max more, no more than the voltage of its domain."""
+    )
+
+    double tau:elec:pin:out:low:max (
+        doc = """The most volts that it gives when it drives low. No less than out:resistance x current:max."""
+    )
+
+    double tau:elec:pin:out:resistance (
+        doc = """Ohms behind a pin that drives."""
+    )
+
+    double tau:elec:pin:leak = 0 (
+        doc = """The most amperes that leak through a pin that reads, either way."""
+    )
+
+    double tau:elec:pin:capacitance = 0 (
+        doc = """Farads of a pin that reads."""
+    )
+
+    uniform token tau:elec:pin:pull = "none" (
+        allowedTokens = ["none", "up", "down"]
+        doc = """Where a resistor in the part pulls the pin: up to its domain, or down to its part's return."""
+    )
+
+    double tau:elec:pin:pull:resistance (
+        doc = """Ohms of that resistor."""
+    )
+
+    rel tau:elec:pin:seat (
+        doc = """One pin that this pin is in. It wins over the part's seatedIn."""
+    )
+
+    uniform string tau:elec:pin:seat:name (
+        doc = """The pin by its name inside the circuit, when seat points at a circuit that a script makes."""
+    )
+}
+
+class "TauElecNetAPI" (
+    doc = """On a Scope. Below a part it is a join inside the part: its pins are one metal. Below a circuit it is what is meant to be joined."""
+)
+{
+    rel tau:elec:net:pins (
+        doc = """Required. The pins."""
+    )
+
+    uniform string[] tau:elec:net:pins:names (
+        doc = """One text for each target: the pin by its name where the target is a circuit that a script makes, and empty where it is a pin."""
+    )
+
+    uniform token tau:elec:net:role (
+        allowedTokens = ["signal", "power", "ground"]
+        doc = """What it is for. Without it, ground when it has a ground pin, else power when it has a supply pin, else signal."""
+    )
+
+    double tau:elec:net:voltage (
+        doc = """The volts that a rail is meant to have."""
+    )
+
+    uniform token tau:elec:net:class (
+        doc = """A row of the layout rules."""
+    )
+}
+
+class "TauElecWireAPI" (
+    doc = """On a part of kind wire. It is drawn between the seats of its two pins, and what it is made of is tau:material:id."""
+)
+{
+    double tau:elec:wire:area (
+        doc = """Square metres of metal across it."""
+    )
+
+    double tau:elec:wire:length (
+        doc = """Metres. Where the wire lies changes no number."""
+    )
+}
+
+class "TauElecSourceAPI" (
+    doc = """On a part of kind source or battery."""
+)
+{
+    rel tau:elec:source:plus (
+        doc = """Required. One pin of the part."""
+    )
+
+    rel tau:elec:source:minus (
+        doc = """Required. One pin of the part."""
+    )
+
+    double tau:elec:source:voltage (
+        doc = """Required. Volts between them."""
+    )
+
+    double tau:elec:source:voltage:min (
+        doc = """The least that they may be."""
+    )
+
+    double tau:elec:source:voltage:max (
+        doc = """The most that they may be."""
+    )
+
+    double tau:elec:source:current:max (
+        doc = """The most amperes that it gives. Nothing is said of what it does beyond."""
+    )
+
+    double tau:elec:source:resistance = 0 (
+        doc = """Ohms inside it, by which its volts sag."""
+    )
+
+    bool tau:elec:source:present = true (
+        doc = """Whether it is there. A test may try it away."""
+    )
+}
+
+class "TauElecRegulatorAPI" (
+    doc = """On a part of kind regulator: what it takes for what it gives."""
+)
+{
+    rel tau:elec:regulator:input (
+        doc = """Required. One pin of the part."""
+    )
+
+    rel tau:elec:regulator:output (
+        doc = """Required. One pin of the part."""
+    )
+
+    rel tau:elec:regulator:return (
+        doc = """Required. One pin of the part."""
+    )
+
+    uniform token tau:elec:regulator:way (
+        allowedTokens = ["linear", "switching"]
+        doc = """Required. A linear one takes the current that it gives. A switching one takes the power that it gives, over its efficiency."""
+    )
+
+    double tau:elec:regulator:voltage (
+        doc = """Required. Volts at its output."""
+    )
+
+    double tau:elec:regulator:voltage:min (
+        doc = """The least that they may be."""
+    )
+
+    double tau:elec:regulator:voltage:max (
+        doc = """The most that they may be."""
+    )
+
+    double tau:elec:regulator:input:min (
+        doc = """Required. The least volts at its input at which it works. Above 0."""
+    )
+
+    double tau:elec:regulator:input:max (
+        doc = """Required. The most volts at its input."""
+    )
+
+    double tau:elec:regulator:dropout = 0 (
+        doc = """Of a linear one: its input must also stay this many volts above its output."""
+    )
+
+    double tau:elec:regulator:efficiency:min (
+        doc = """Required for a switching one. The least share of the power taken that comes out: above 0 and at most 1."""
+    )
+
+    double tau:elec:regulator:current:own = 0 (
+        doc = """Amperes that it takes with nothing on its output."""
+    )
+
+    double tau:elec:regulator:current:max (
+        doc = """The most amperes that its output gives."""
+    )
+}
+
+class "TauElecActuatorAPI" (
+    doc = """On a part of kind servo or motor: how a circuit drives a joint. The part needs tau:elec:rating:voltage:min as well, and its stall current times those volts is no less than its stall torque times its greatest speed."""
+)
+{
+    rel tau:elec:actuator:joint (
+        doc = """Required. A UsdPhysics joint that turns, with a drive. The drive's targetPosition is what the actuator sets."""
+    )
+
+    rel tau:elec:actuator:signal (
+        doc = """Required. One pin of the part: what it reads. Its levels are counted from return."""
+    )
+
+    rel tau:elec:actuator:supply (
+        doc = """Required. One pin of the part, where its current goes in."""
+    )
+
+    rel tau:elec:actuator:return (
+        doc = """Required. One pin of the part, where its current comes out."""
+    )
+
+    uniform token tau:elec:actuator:decode = "pulseWidth" (
+        allowedTokens = ["pulseWidth"]
+        doc = """How the signal says where to go."""
+    )
+
+    double tau:elec:actuator:pulse:min (
+        doc = """Required. Seconds of the pulse that means angle:min."""
+    )
+
+    double tau:elec:actuator:pulse:max (
+        doc = """Required. Seconds of the pulse that means angle:max."""
+    )
+
+    double tau:elec:actuator:period:min (
+        doc = """The least seconds from pulse to pulse that it takes."""
+    )
+
+    double tau:elec:actuator:period:max (
+        doc = """The most."""
+    )
+
+    double tau:elec:actuator:angle:min (
+        doc = """Degrees. Without it, the joint's lower limit."""
+    )
+
+    double tau:elec:actuator:angle:max (
+        doc = """Degrees. Without it, the joint's upper limit."""
+    )
+
+    double tau:elec:actuator:speed:max (
+        doc = """Required. Degrees a second with nothing on the horn. At this speed it gives no torque."""
+    )
+
+    double tau:elec:actuator:torque:stall (
+        doc = """Required. Newton metres at a standstill. The drive's maxForce says the same in the units of the file."""
+    )
+
+    double tau:elec:actuator:current:idle (
+        doc = """Required. Amperes at rest with no load."""
+    )
+
+    double tau:elec:actuator:current:stall (
+        doc = """Required. Amperes at a standstill with full torque."""
+    )
+}
+
+class "TauElecControllerAPI" (
+    doc = """On a module that runs a program."""
+)
+{
+    uniform token tau:elec:controller:board (
+        doc = """Required. The kind of board, which says what firmware fits."""
+    )
+}
+
+class "TauElecBehaviourAPI" (
+    doc = """On a Scope below a controller: its program. Its values are double attributes tau:elec:value:<name> of the same prim, which no schema has because their names are the author's. The customData of a value has a dictionary tau with: is, a formula over the other values with numbers, brackets, + - * /, min(a, b) and max(a, b); or live, true for one that a person moves; and least, most, perSecond and unit."""
+)
+{
+    uniform int tau:elec:behaviour:schema = 1 (
+        doc = """What a board has to understand."""
+    )
+}
+
+class "TauElecChannelAPI" (
+    doc = """On a Scope below a program: what one pin does."""
+)
+{
+    rel tau:elec:channel:pin (
+        doc = """Required. One pin of the controller, with a gpio."""
+    )
+
+    uniform token tau:elec:channel:kind (
+        allowedTokens = ["level", "pwm"]
+        doc = """Required. A level is high while its value is not 0. A pwm is a wave that is high for as many seconds as its value says."""
+    )
+
+    double tau:elec:channel:period (
+        doc = """Required for pwm. Seconds from pulse to pulse."""
+    )
+
+    rel tau:elec:channel:width (
+        doc = """Required for pwm. One value of the program, in seconds."""
+    )
+
+    rel tau:elec:channel:level (
+        doc = """Required for level. One value of the program."""
+    )
+
+    uniform token tau:elec:channel:unarmed (
+        allowedTokens = ["low", "high", "open"]
+        doc = """Required. What the pin does while the board may move nothing."""
+    )
+}

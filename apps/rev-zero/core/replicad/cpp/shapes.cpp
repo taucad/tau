@@ -145,7 +145,7 @@ void declareShapes() {
   declareSurfaces();
   Def<TopoDS_Shape>().m("IsEqual", [](const TopoDS_Shape& s, const TopoDS_Shape& o) { return s.IsEqual(o); });
   Def<Shapes>() READ(Shapes, Size) READ(Shapes, IsEmpty).m("First", [](const Shapes& s) { return TopoDS_Shape(s.First()); });
-  Def<TopoDS_Compound>().ctor<>();
+  Def<TopoDS_Compound>().grows().ctor<>();
   Def<Bnd_Box>().m("Add", [](Bnd_Box& s, const Bnd_Box& o) { s.Add(o); }).m("IsOut", [](const Bnd_Box& s, const Bnd_Box& o) { return s.IsOut(o); }).m("IsOut", [](const Bnd_Box& s, const gp_Pnt& p) { return s.IsOut(p); });
   Def<Bnd_Box2d>().m("Add", [](Bnd_Box2d& s, const Bnd_Box2d& o) { s.Add(o); });
   struct Limits {}; Def<Limits>("Precision").s("Confusion", [] { return Precision::Confusion(); });

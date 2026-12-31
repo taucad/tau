@@ -58,6 +58,8 @@ pub struct Says {
     pub category: String,
     pub made: String,
     pub words: Vec<String>,
+    /// Whether this is the one that people mean when they say only what kind of thing it is.
+    pub usual: bool,
     pub standard: Vec<String>,
     pub maker: Option<String>,
     pub designation: Option<String>,
@@ -958,6 +960,7 @@ fn says(prim: &Prim, chosen: &[(&Variants, &usize)], faults: &mut Vec<String>) -
     says.made = said("tau:part:made")?.unwrap_or_default();
     says.words = list("tau:part:words")?;
     says.standard = list("tau:part:standard")?;
+    says.usual = get("tau:part:usual")?.is_some_and(|value| matches!(value, Value::Bool(true)));
     says.maker = said("tau:part:maker")?;
     says.mpn = said("tau:part:mpn")?;
     says.licence = said("tau:part:licence")?;

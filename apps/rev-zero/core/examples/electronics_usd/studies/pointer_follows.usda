@@ -1,0 +1,31 @@
+#usda 1.0
+(
+    defaultPrim = "Study"
+)
+
+def "Study"
+{
+    uniform string tau:study:name = "The pointer goes where it is told"
+    uniform token tau:study:kind = "circuit"
+    uniform token tau:study:what = "overTime"
+    rel tau:study:of = </Bench>
+    double tau:study:seconds = 2
+
+    # The value that a person moves, as a course over time: seconds and degrees.
+    def "Load_angle"
+    {
+        uniform token tau:study:what = "live"
+        rel tau:study:on = </Bench/Pico/Program.tau:elec:value:angle>
+        double[] tau:study:times = [0, 0.2, 0.2, 2]
+        double[] tau:study:amount = [0, 0, 180, 180]
+    }
+
+    def "Limit_arrives"
+    {
+        uniform token tau:study:what = "jointPosition"
+        rel tau:study:on = </Bench/Servo/Shaft>
+        double tau:study:after = 1.5
+        double tau:study:above = 175
+        double tau:study:below = 181
+    }
+}

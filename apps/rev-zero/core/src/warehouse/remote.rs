@@ -28,6 +28,10 @@
 //! `other`, and not as it is here. `remedies` says what helps, the best first ([`PartsRemedy`]). `takeTogether` has the names to
 //! call 4 and 5 with.
 //!
+//! For a person `host.partsGoods(version:source:)` has the same list in words, `host.partsClash(version:source:parts:way:isNear:)`
+//! says what stands in the way with the buttons that help, and `host.bringChangeBy(version:source:parts:way:with:)` works out the
+//! change for one of these, in one step of Undo.
+//!
 //! From then on the parts are copies in the project like any others. Nothing asks the source again.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -314,6 +318,15 @@ impl PartsSource {
         let link = VersionLink { host: VersionHost::Tau, repository: project.to_owned(), version: "0".repeat(ObjectId256::LENGTH * 2), folder: String::new() };
         let state = State { is_listed: true, found, chosen: BTreeSet::new() };
         Some(Self { label: name, from: link_from(&link)?, asks: None, state: Mutex::new(state) })
+    }
+
+    pub(crate) fn label(&self) -> &str {
+        &self.label
+    }
+
+    /// Whether every file is here that will ever be, so that one that is missing is missing there too.
+    pub(crate) fn is_whole(&self) -> bool {
+        self.asks.is_none()
     }
 
     /// What the project offers one that holds this.

@@ -42,6 +42,8 @@ struct Entry {
     standards: Vec<Vec<Vec<u8>>>,
     /// What it is called, each by its words.
     names: Vec<Vec<Vec<u8>>>,
+    /// Whether it is the one that is meant among equals.
+    usual: bool,
     /// Each word once, at the place where it counts most.
     words: Vec<(Vec<u8>, PartWordPlace)>,
 }
@@ -99,12 +101,14 @@ impl Entry {
             category: part.category.clone(),
             standards: part.standard.iter().map(|standard| part_words(standard.as_bytes())).collect(),
             names: names.iter().map(|name| part_words(name.as_bytes())).collect(),
+            usual: part.usual,
             words,
         }
     }
 
     fn score(&self, asked: &[Vec<u8>]) -> u32 {
         let known = || self.words.iter().map(|(word, place)| (word.as_slice(), *place));
-        part_ranked(asked.iter().map(|word| part_word_score(word, known())).sum(), self.names.iter().map(|name| part_name_asked(name, asked)).max().unwrap_or(0))
+        let name = self.names.iter().map(|name| part_name_asked(name, asked)).max().unwrap_or(0);
+        part_ranked(asked.iter().map(|word| part_word_score(word, known())).sum(), name, self.usual)
     }
 }

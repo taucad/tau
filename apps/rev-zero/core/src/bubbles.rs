@@ -4,7 +4,10 @@
 //! given. This reads Markdown the way models write it, and says the same aloud.
 
 use crate::addresses::next_address;
-use crate::protocol::{ItemSign, OpenSign, begins_bubble, item_sign, open_sign, within_rules};
+use crate::formula_drawing::{formula_drawing, is_wide, nodes};
+use crate::formula_words::{formula_aloud, formula_plain};
+use crate::formulas::{Formula, Part, Taken, without_half_formula};
+use crate::protocol::{ItemSign, OpenSign, begins_bubble, has_own_line, item_sign, open_sign, within_rules};
 use crate::traffic::without_session_links;
 use pulldown_cmark::{Alignment, Event, Options, Parser, Tag, TagEnd};
 
@@ -18,11 +21,16 @@ pub struct SaidRun {
     pub is_struck: bool,
     /// Where a tap on them leads.
     pub link: Option<String>,
+    /// They are a formula, and `text` says it as well as letters can.
+    pub formula: Option<Formula>,
 }
 
 impl SaidRun {
     fn has_look_of(&self, other: &Self) -> bool {
-        (self.is_bold, self.is_slanted, self.is_code, self.is_struck, &self.link)
+        // Two formulas side by side are two.
+        self.formula.is_none()
+            && other.formula.is_none()
+            && (self.is_bold, self.is_slanted, self.is_code, self.is_struck, &self.link)
             == (other.is_bold, other.is_slanted, other.is_code, other.is_struck, &other.link)
     }
 }
@@ -57,6 +65,8 @@ pub enum SaidSign {
 #[derive(uniffi::Enum, Clone, Debug, PartialEq)]
 pub enum SaidContent {
     Words { runs: Vec<SaidRun> },
+    /// In a line of its own.
+    Formula { formula: Formula, spoken: String },
     Code { text: String },
     Table { grid: SaidGrid },
     Quote { blocks: Vec<SaidBlock> },
@@ -84,9 +94,10 @@ pub struct SaidGrid {
 
 #[uniffi::export]
 pub fn said_bubbles(words: String) -> Vec<SaidBubble> {
-    let words = with_dashes(&words);
+    let taken = Taken::from(&words);
+    let words = with_dashes(&taken.words);
     let options = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
-    let mut reader = Reader { events: Parser::new_ext(&words, options).peekable(), lists: vec![], bubbles: vec![SaidBubble::default()] };
+    let mut reader = Reader { events: Parser::new_ext(&words, options).peekable(), taken: &taken, lists: vec![], bubbles: vec![SaidBubble::default()] };
     let blocks = reader.blocks(true);
     debug_assert!(blocks.is_empty());
     let bubbles = reader.bubbles.into_iter().map(|bubble| {
@@ -122,6 +133,7 @@ struct List {
 
 struct Reader<'a> {
     events: std::iter::Peekable<Parser<'a>>,
+    taken: &'a Taken,
     lists: Vec<List>,
     bubbles: Vec<SaidBubble>,
 }
@@ -234,9 +246,23 @@ impl<'a> Reader<'a> {
     }
 
     fn put_words(&mut self, is_top: bool, found: &mut Vec<SaidBlock>, runs: Vec<SaidRun>) {
-        if !runs.is_empty() {
+        for content in apart(runs) {
             let (mark, depth) = self.place();
-            self.put(is_top, found, SaidBlock { mark, depth, content: SaidContent::Words { runs } });
+            self.put(is_top, found, SaidBlock { mark, depth, content });
+        }
+    }
+
+    /// Words in one look, with the formulas in them.
+    fn say(&self, runs: &mut Vec<SaidRun>, words: &str, look: &SaidRun) {
+        for part in self.taken.parts(words) {
+            add(runs, match part {
+                Part::Words(words) => SaidRun { text: words.into(), ..look.clone() },
+                // What cannot be read is shown as it was written.
+                Part::Formula(formula) if nodes(&formula.source).is_none() => SaidRun { text: formula.source.clone(), is_code: true, ..look.clone() },
+                // Letters that the formula's fonts lack are words like others.
+                Part::Formula(formula) if formula_drawing(formula).is_none() => SaidRun { text: formula_plain(formula), ..look.clone() },
+                Part::Formula(formula) => SaidRun { text: formula_plain(formula), formula: Some(formula.clone()), ..look.clone() },
+            });
         }
     }
 
@@ -270,7 +296,7 @@ impl<'a> Reader<'a> {
                 _ => {}
             }
         }
-        text.trim_matches(['\n', '\r']).to_string()
+        self.taken.restored(text.trim_matches(['\n', '\r']))
     }
 
     fn table(&mut self, sides: &[Alignment]) -> SaidGrid {
@@ -326,7 +352,7 @@ impl<'a> Reader<'a> {
                     Tag::Strong => SaidRun { is_bold: true, ..look },
                     Tag::Emphasis => SaidRun { is_slanted: true, ..look },
                     Tag::Strikethrough => SaidRun { is_struck: true, ..look },
-                    Tag::Link { dest_url, .. } => SaidRun { link: Some(dest_url.to_string()), ..look },
+                    Tag::Link { dest_url, .. } => SaidRun { link: Some(self.taken.restored(&dest_url)), ..look },
                     _ => look,
                 }),
                 Event::End(_) => {
@@ -336,11 +362,11 @@ impl<'a> Reader<'a> {
                         break;
                     }
                 }
-                Event::Text(text) => add(&mut open, SaidRun { text: text.to_string(), ..look }),
-                Event::Code(text) => add(&mut open, SaidRun { text: text.to_string(), is_code: true, ..look }),
+                Event::Text(text) => self.say(&mut open, &text, &look),
+                Event::Code(text) => add(&mut open, SaidRun { text: self.taken.restored(&text), is_code: true, ..look }),
                 Event::InlineHtml(text) | Event::Html(text) if !is_break(&text) => {
                     link_addresses(&mut open, &mut runs);
-                    add(&mut runs, SaidRun { text: text.to_string(), ..look });
+                    add(&mut runs, SaidRun { text: self.taken.restored(&text), ..look });
                 }
                 Event::InlineHtml(_) | Event::Html(_) | Event::SoftBreak | Event::HardBreak => add(&mut open, SaidRun { text: "\n".into(), ..look }),
                 Event::TaskListMarker(is_done) => {
@@ -359,6 +385,10 @@ impl<'a> Reader<'a> {
 /// Take these runs over, with a link on every address that stands in them.
 fn link_addresses(open: &mut Vec<SaidRun>, runs: &mut Vec<SaidRun>) {
     for run in open.drain(..) {
+        if run.formula.is_some() {
+            add(runs, run);
+            continue;
+        }
         let mut start = 0;
         while let Some((place, link)) = next_address(&run.text, start).filter(|_| !run.is_code && run.link.is_none()) {
             add(runs, SaidRun { text: run.text[start..place.start].into(), ..run.clone() });
@@ -384,6 +414,41 @@ fn is_break(html: &str) -> bool {
     inside.is_some_and(|name| name.trim_end_matches('/').trim_end_matches(' ').eq_ignore_ascii_case("br"))
 }
 
+/// The words, and between them each formula that has a line of its own.
+fn apart(runs: Vec<SaidRun>) -> Vec<SaidContent> {
+    let mut contents = vec![];
+    let mut words: Vec<SaidRun> = vec![];
+    for run in runs {
+        match run.formula {
+            Some(formula) if has_own_line(formula.is_display, is_wide(&formula), true) => {
+                contents.extend(bare(std::mem::take(&mut words), !contents.is_empty()).map(|runs| SaidContent::Words { runs }));
+                let formula = Formula { is_display: true, ..formula };
+                contents.push(SaidContent::Formula { spoken: formula_aloud(&formula), formula });
+            }
+            _ => words.push(run),
+        }
+    }
+    let has_formula = !contents.is_empty();
+    contents.extend(bare(words, has_formula).map(|runs| SaidContent::Words { runs }));
+    contents
+}
+
+/// Words beside a formula, without the ends of lines at their edges. After one, the comma that belonged to it goes too.
+fn bare(mut runs: Vec<SaidRun>, is_after: bool) -> Option<Vec<SaidRun>> {
+    if is_after && let Some(first) = runs.first_mut().filter(|run| run.formula.is_none()) {
+        first.text = first.text.trim_start_matches('\n').into();
+        let rest = first.text.trim_start_matches([',', '.', ';', ':']);
+        if rest.is_empty() || rest.starts_with(char::is_whitespace) {
+            first.text = rest.trim_start().into();
+        }
+    }
+    if let Some(last) = runs.last_mut().filter(|run| run.formula.is_none()) {
+        last.text.truncate(last.text.trim_end().len());
+    }
+    runs.retain(|run| !run.text.is_empty());
+    (!runs.is_empty()).then_some(runs)
+}
+
 fn add(runs: &mut Vec<SaidRun>, run: SaidRun) {
     match runs.last_mut() {
         _ if run.text.is_empty() => {}
@@ -393,12 +458,16 @@ fn add(runs: &mut Vec<SaidRun>, run: SaidRun) {
 }
 
 fn plain(runs: &[SaidRun]) -> String {
-    runs.iter().map(|run| run.text.as_str()).collect()
+    runs.iter().map(|run| run.formula.as_ref().map_or_else(|| run.text.clone(), formula_aloud)).collect()
 }
 
 fn lines(runs: Vec<SaidRun>) -> Vec<Vec<SaidRun>> {
     let mut lines = vec![vec![]];
     for run in runs {
+        if run.formula.is_some() {
+            lines.last_mut().into_iter().for_each(|line| line.push(run.clone()));
+            continue;
+        }
         for (place, text) in run.text.split('\n').enumerate() {
             if place > 0 {
                 lines.push(vec![]);
@@ -447,6 +516,7 @@ fn sentences(blocks: &[SaidBlock]) -> Vec<String> {
     let of_one = |block: &SaidBlock| {
         let mut said = match &block.content {
             SaidContent::Words { runs } => vec![plain(runs)],
+            SaidContent::Formula { spoken, .. } => vec![spoken.clone()],
             SaidContent::Code { text } => vec![text.clone()],
             SaidContent::Table { grid } if grid.rows.is_empty() => vec![grid.spoken_header.clone()],
             SaidContent::Table { grid } => grid.spoken_rows.clone(),
@@ -470,7 +540,11 @@ fn sentences(blocks: &[SaidBlock]) -> Vec<String> {
 pub fn said_first(words: String) -> String {
     let bubbles = said_bubbles(words.clone());
     let Some(first) = bubbles.first() else { return without_session_links(words) };
-    let runs = |block: &SaidBlock| if let SaidContent::Words { runs } = &block.content { Some(plain(runs)) } else { None };
+    let runs = |block: &SaidBlock| match &block.content {
+        SaidContent::Words { runs } => Some(written(runs)),
+        SaidContent::Formula { formula, .. } => Some(fenced(formula)),
+        _ => None,
+    };
     let opening: Vec<String> = if first.heading.is_none() { first.blocks.iter().map_while(runs).collect() } else { vec![] };
     if opening.is_empty() {
         return said_aloud(words);
@@ -482,11 +556,47 @@ pub fn said_first(words: String) -> String {
     opening.join("\n")
 }
 
+/// Words that are read again with their formulas in them.
+fn written(runs: &[SaidRun]) -> String {
+    runs.iter().map(|run| run.formula.as_ref().map_or_else(|| run.text.clone(), fenced)).collect()
+}
+
+fn fenced(formula: &Formula) -> String {
+    format!("\\({}\\)", formula.source)
+}
+
+/// Words in one paragraph, with every formula small enough to stand in a line. `is_plain`: they are no Markdown, such as what
+/// a person wrote.
+#[uniffi::export]
+pub fn said_line(words: String, is_plain: bool) -> Vec<SaidRun> {
+    let mut runs = vec![];
+    if is_plain {
+        let taken = Taken::from(&words);
+        let reader = Reader { events: Parser::new_ext("", Options::empty()).peekable(), taken: &taken, lists: vec![], bubbles: vec![] };
+        reader.say(&mut runs, &taken.words, &SaidRun::default());
+    } else {
+        for block in said_bubbles(words).into_iter().flat_map(|bubble| bubble.blocks) {
+            let more = match block.content {
+                SaidContent::Words { runs } => runs,
+                SaidContent::Formula { formula, .. } => vec![SaidRun { text: formula_plain(&formula), formula: Some(formula), ..Default::default() }],
+                _ => continue,
+            };
+            if !runs.is_empty() {
+                add(&mut runs, SaidRun { text: " ".into(), ..Default::default() });
+            }
+            more.into_iter().for_each(|run| add(&mut runs, SaidRun { text: if run.formula.is_some() { run.text } else { run.text.replace('\n', " ") }, ..run }));
+        }
+    }
+    runs.iter_mut().filter_map(|run| run.formula.as_mut()).for_each(|formula| formula.is_display = false);
+    runs
+}
+
 /// An answer that is still being given, without what would look broken until the rest of it is there: half a link, a table
 /// that has no more than its first line, a line of nothing but signs, and bold words or code that have no end yet.
 #[uniffi::export]
 pub fn said_so_far(words: String) -> String {
-    let words = without_half_link(&words);
+    let taken = Taken::from(without_half_formula(&words));
+    let words = without_half_link(&taken.words);
     let mut lines: Vec<&str> = words.split('\n').collect();
     let bare = |line: Option<&&str>| line.map_or("", |line| line.trim()).to_string();
     while !lines.is_empty() && bare(lines.last()).is_empty() {
@@ -515,7 +625,7 @@ pub fn said_so_far(words: String) -> String {
         }
     }
     lines.push(&last);
-    lines.join("\n")
+    taken.restored(&lines.join("\n"))
 }
 
 /// While an answer is still being given, a link at its end may be half there. Its words are shown and its address is not.

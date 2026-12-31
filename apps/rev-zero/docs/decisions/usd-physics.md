@@ -21,6 +21,7 @@ A joint that follows another is a tie too, as between two gears. Where only a lo
 - **A part drawn into another** without a joint, as a pin or a screw, is held by the heaviest body that it is in, with a warning. That is so when a twentieth of it or more is inside, by the solids themselves. What stands on something or lies in it stays loose.
 - **A hollow part is hollow.** `world::fit` cuts it into convex pieces that stand off from it by a fiftieth of its size and at most 0.6 mm, and says so when they do not fit so closely. It takes a second for a box and about ten for a hand of 27 bones, so the pieces are kept. A thing by itself only meets the floor and stays whole, and so does one that its author gives `physics:approximation = "convexHull"`. A collider that the author wrote takes the place of ours for the whole body.
 - **Forces of a drive** are in the units of the file, as USD says. In a file in millimetres and kilograms, 1000 is one newton, and 1,000,000 is one newton metre.
+- **What has no effect is said.** `read/file.rs` hands the reader every value and keeps what it was asked for. What a file states about physics and nobody asked for gets one sentence for each name, as a speed at the start, a drive on a ball joint or a static friction that differs from the other. So the list cannot fall behind the reader. The same goes for a value that changes over time. Zero, no and no limit are not told, because programs write those out, and neither is a prim that is switched off or left out with a reason of its own.
 
 ## D329: A contact is tuned by trying it
 

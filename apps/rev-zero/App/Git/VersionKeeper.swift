@@ -262,7 +262,7 @@ final class VersionKeeper {
             var isWhole = false
             if let (project, files) = try await store.together(in: versions, by: author()) { isWhole = await !works(project, files) }
             // It goes on once that save is there, and a project that was closed meanwhile is left alone.
-            guard saves == 0, !isClosed else { return false }
+            guard mayBring(now: standing, keepsUnsaved: true) else { return false }
             let bringing = Task {
                 defer { self.bringing = nil }
                 guard let landed = try await store.bring(in: versions, by: author(), signing: signer(), whole: isWhole) else {
@@ -287,14 +287,16 @@ final class VersionKeeper {
         }
     }
 
+    private var standing: BringFacts { BringFacts(isClosed: isClosed, isBusy: isBusy(), saves: UInt32(clamping: saves), isSaved: edits == saved) }
+
     private func take(_ news: Elsewhere) async throws -> Bool {
         try await open()
         // What an earlier stop left is finished first, and what somebody is in the middle of is left alone.
         while try await step(sends: false) {}
-        guard let versions, !isClosed, !isBusy(), saves == 0, edits == saved else { throw GitHubProjectError.busy }
+        guard let versions, mayBring(now: standing, keepsUnsaved: false) else { throw GitHubProjectError.busy }
         var isWhole = false
         if let (project, files) = try await store.together(news, in: versions, by: author()) { isWhole = await !works(project, files) }
-        guard !isClosed, !isBusy(), saves == 0, edits == saved else { throw GitHubProjectError.busy }
+        guard mayBring(now: standing, keepsUnsaved: false) else { throw GitHubProjectError.busy }
         let bringing = Task {
             defer { self.bringing = nil }
             let clashes = try await store.bring(news, in: versions, by: author(), signing: signer(), whole: isWhole)
@@ -464,17 +466,11 @@ nonisolated struct VersionSigner: Sendable {
 
 extension VersionAuthor {
     /// For versions made before anybody signed in.
-    static var nobody: VersionAuthor { VersionAuthor(name: "Rev0", mail: "rev0@localhost", zone: here) }
+    static var nobody: VersionAuthor { versionAuthor(id: nil, name: nil, address: nil, zone: here) }
 
     /// A version goes wherever the project goes, so it never has the person's own address.
     init(_ account: Account) {
-        guard account.isSignedIn, let id = account.id else {
-            self = .nobody
-            return
-        }
-        // Somebody without a name has their address in its place.
-        let name = account.name == account.email ? nil : account.name
-        self.init(name: name ?? "Rev0", mail: "\(id)@users.noreply.tau.new", zone: Self.here)
+        self = versionAuthor(id: account.isSignedIn ? account.id : nil, name: account.name, address: account.email, zone: Self.here)
     }
 
     private static var here: Int16 { Int16(clamping: TimeZone.current.secondsFromGMT() / 60) }

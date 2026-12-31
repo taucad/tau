@@ -242,6 +242,12 @@ These rules were still in Swift after the assistant's others had moved.
 
 `protocol/choice.rs` says whether the project's choice of a model, the one in the settings or Auto holds, whether an agent may have the model that another one named for it, and how hard a model is asked to think. Proved: a chosen model on the device gives way only to the project's own choice, no agent takes work off the device or to a company that was not allowed, what the person said for a project comes first, and a model is asked only for what it takes.
 
+## D451: When another version's files may be written is the core's to say
+
+`protocol/bringing.rs` says when what another device or a repository has may be written into an open project, and whose name a version has. Proved: nothing is written under somebody's hand, beside a save or into a project that was closed, and no address is ever the name on a version.
+
+Before, a finger that landed while the two models were compared was not looked at again, so the files could change under it.
+
 ## D590: The core sets formulas
 
 The owner sent a picture of an answer with `\times` and `\text{N}` in it and asked for formulas to be shown properly wherever they can occur.

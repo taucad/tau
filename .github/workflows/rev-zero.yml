@@ -234,6 +234,9 @@ jobs:
         run: |
           cargo run --release --example warehouse_store -- "$RUNNER_TEMP/warehouse-store"
           cargo run --release --example warehouse_door -- "$RUNNER_TEMP/warehouse-door"
+          cargo run --release --example warehouse_page -- "$RUNNER_TEMP/warehouse-page"
+          cargo run --release --example warehouse_list -- ../content/parts
+          cargo run --release --example given_weights
       # From another project, from a link to GitHub and from one to Tau, with a stock Git in place of both servers.
       - name: Add parts of another project
         working-directory: apps/rev-zero/core

@@ -399,6 +399,9 @@ def shared(out):
         joint = UsdPhysics.Joint(prim)
         if not joint or prim.IsA(UsdPhysics.DistanceJoint):
             continue
+        # The sides of a joint of no kind are apart along its free ways.
+        if prim.GetTypeName() == "PhysicsJoint":
+            continue
         sides = []
         for body, at, turn in (
             (joint.GetBody0Rel(), joint.GetLocalPos0Attr(), joint.GetLocalRot0Attr()),
@@ -406,9 +409,6 @@ def shared(out):
         ):
             on = body.GetTargets()
             place = places.GetLocalToWorldTransform(stage.GetPrimAtPath(on[0])) if on else Gf.Matrix4d(1)
-            # The sides of a joint of no kind are apart along its free ways.
-            if prim.GetTypeName() == "PhysicsJoint":
-                continue
             name = prim.GetAttribute("physics:axis").Get() or "X"
             way = Gf.Rotation(Gf.Quatd(turn.Get())).TransformDir(Gf.Vec3d(*(float(name == axis) for axis in "XYZ")))
             sides.append((place.Transform(Gf.Vec3d(at.Get())), place.TransformDir(way).GetNormalized()))

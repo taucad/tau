@@ -37,6 +37,8 @@ use crate::materials;
 use crate::matrix::Matrix;
 use crate::protocol::linkage::{self, GROUND, Link};
 use crate::usd;
+use crate::inspect::MAXIMUM_TRIANGLES;
+use crate::weigh::share;
 
 /// m/s².
 const GRAVITY: f64 = 9.81;
@@ -195,8 +197,13 @@ pub(crate) fn loose(name: &str, parts: &[TrialPart]) -> World {
         shapes: Vec::new(),
     };
     let mut surfaces = Surfaces::default();
-    for part in parts {
+    let (united, _) = united(parts);
+    for (index, part) in parts.iter().enumerate() {
         let Some((shape, solid)) = surfaces.shape(part, &body.place, ASSUMED) else { continue };
+        let solid = match united.get(&index) {
+            Some(whole) => whole.as_ref().and_then(|whole| surfaces.shape(whole, &body.place, ASSUMED)).map_or_else(Mass::default, |(_, whole)| whole),
+            None => solid,
+        };
         body.mass = body.mass.with(&solid.scaled(ASSUMED.density));
         body.shapes.push(shape);
     }
@@ -206,6 +213,34 @@ pub(crate) fn loose(name: &str, parts: &[TrialPart]) -> World {
     }
     center(&mut world);
     world
+}
+
+/// The parts with pieces that overlap, each as one by the place of its first piece. The others have `None`. And the names of
+/// those that are too detailed for that.
+fn united(parts: &[TrialPart]) -> (BTreeMap<usize, Option<TrialPart>>, Vec<&str>) {
+    let mut groups: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+    for (index, part) in parts.iter().enumerate() {
+        groups.entry(&part.name).or_default().push(index);
+    }
+    let (mut united, mut unclear) = (BTreeMap::new(), Vec::new());
+    for (name, pieces) in groups {
+        let boxes = pieces.iter().map(|piece| {
+            let part = &parts[*piece];
+            bounds(&part.mesh.verts.iter().map(|point| part.place.apply(*point)).collect::<Vec<_>>())
+        });
+        if pieces.len() < 2 || !share(boxes.collect()) {
+            continue;
+        }
+        let count: usize = pieces.iter().map(|piece| parts[*piece].mesh.tris.len()).sum();
+        let whole = if count > MAXIMUM_TRIANGLES { None } else { soft::joined(parts, &pieces).flatten() };
+        let Some(whole) = whole else {
+            unclear.push(name);
+            continue;
+        };
+        united.extend(pieces.iter().map(|piece| (*piece, None)));
+        united.insert(pieces[0], Some(whole));
+    }
+    (united, unclear)
 }
 
 /// Puts the origin of what moves freely where its mass is. A solver counts the speed of a body at its origin, and one that
@@ -480,6 +515,10 @@ impl Reader<'_> {
         }
         let surrounding = |set: &BTreeSet<Path>, path: &Path| path.ancestors().find(|path| set.contains(path));
 
+        let (united, unclear) = united(parts);
+        for name in unclear {
+            self.warn(name, "its pieces may overlap and are too detailed to unite, so it may be taken as heavier than it is");
+        }
         let mut surfaces = Surfaces::default();
         let mut loose = None;
         // The bodies whose author said what they collide with.
@@ -527,7 +566,15 @@ impl Reader<'_> {
                 self.warn(&part.name, "it is too thin to weigh anything or to be touched");
                 continue;
             };
-            let own = self.weighed(&prim, body, solid, density)?;
+            // Where two pieces of a part overlap there is material once, so the first weighs what all of them do.
+            let own = match united.get(&index) {
+                Some(None) => Mass::default(),
+                Some(Some(whole)) => {
+                    let whole = surfaces.shape(whole, &place, ASSUMED).map_or(solid, |(_, whole)| whole);
+                    self.weighed(&prim, body, whole, density)?
+                }
+                None => self.weighed(&prim, body, solid, density)?,
+            };
             let collides = surrounding(&passable, &path).is_none()
                 && (!exact.contains(&body) || surrounding(&colliders, &path).is_some());
             let body = &mut self.world.bodies[body];

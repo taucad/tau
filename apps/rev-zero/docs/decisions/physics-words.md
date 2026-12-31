@@ -107,3 +107,11 @@ USD's plain `PhysicsJoint` has a limit and a drive for each of its six ways. It 
 Where all six ways are held it is a weld, with one free it is an ordinary hinge or slide, and with three free turns that nothing limits or drives it is a ball. Turns one after the other have a place where the first and the last are the same, at 90° of the second. A ball has none.
 
 A joint with several free ways cannot close a loop and cannot break, and both are told. It has no slider in the app yet.
+
+## D656: Where the pieces of a part overlap, there is material once
+
+A part whose file joins several shapes comes as several meshes. The sheet of parts has always united them before it weighs, and physics added them up, so a rod with two round ends weighed a third too much. Now physics unites them too. Pieces with more than 400,000 triangles together stay as they are, and that is told.
+
+## D657: What closes a loop is as firm as a stop
+
+MuJoCo gives a tie some play, and more of it the lighter the bodies are. With its own values a push of 50 N shifted a linkage of 10 g bars by a millimetre, and a welded one gave way by 16° at the crank. A tie now has the firmness that the stops of our joints have, and the same push shifts it by a few thousandths of a millimetre.

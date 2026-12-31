@@ -1,4 +1,4 @@
-//! How things rest, slide, roll, bounce and stick (C1 to C8).
+//! How things rest, slide, roll, bounce and stick (C1 to C11).
 
 use std::f64::consts::PI;
 
@@ -17,6 +17,8 @@ pub const EXAMPLES: &[Example] = &[
     Example { id: "C7", folder: "ball-and-glass", entry: "ball-and-glass.usda", fails: None, measure: stops_what_is_fast },
     Example { id: "C8", folder: "note-magnet", entry: "note-magnet.usda", fails: None, measure: sticks },
     Example { id: "C9", folder: "shaker", entry: "shaker.usda", fails: None, measure: shakes },
+    Example { id: "C10", folder: "puck-table", entry: "puck-table.usda", fails: None, measure: glides },
+    Example { id: "C11", folder: "six-forms", entry: "six-forms.usda", fails: None, measure: lie },
 ];
 
 /// What pulls everything down, in metres a second squared.
@@ -142,7 +144,55 @@ const SLIDES: f64 = 0.005;
 /// Each block starts to slide where the slope is atan of the friction between it and the board. That is the geometric mean
 /// of the two materials' own.
 fn slides(example: &Example, report: &mut Report) -> Outcome {
-    let mut run = example.run()?;
+    slide(example.run()?, "", report)?;
+    // A model says the same whichever of its parts comes first, and whichever way the frame lies that it is in.
+    let changed = |change: fn(&str) -> String| {
+        move |files: &mut std::collections::BTreeMap<String, Vec<u8>>| {
+            if let Some(file) = files.get_mut("ramp.usda") {
+                *file = change(&String::from_utf8_lossy(file)).into_bytes();
+            }
+        }
+    };
+    slide(example.run_of(changed(backwards), &[], |_| {})?, ", its parts in the other order", report)?;
+    let lies = |world: &mut World| {
+        let half = 15_f64.to_radians();
+        let about = |axis: usize| {
+            let mut turn = [half.cos(), 0.0, 0.0, 0.0];
+            turn[axis + 1] = half.sin();
+            Pose { at: [0.0; 3], turn }
+        };
+        // About X, then Y, then Z.
+        world.gravity = about(2).after(&about(1)).after(&about(0)).turned([0.0, 0.0, -GRAVITY]);
+        world.floor = None;
+    };
+    slide(example.run_of(changed(turned), &[], lies)?, ", all of it turned by 30 degrees about each axis", report)
+}
+
+/// The file with the things in its outermost one in the other order. Each begins with a line that is indented once.
+fn backwards(file: &str) -> String {
+    let Some((head, inside)) = file.split_once("\n{\n") else { return file.to_owned() };
+    let inside = inside.trim_end().trim_end_matches('}');
+    let mut things: Vec<String> = Vec::new();
+    for line in inside.lines() {
+        if line.starts_with("    def ") || things.is_empty() {
+            things.push(String::new());
+        }
+        if let Some(thing) = things.last_mut() {
+            thing.push_str(line);
+            thing.push('\n');
+        }
+    }
+    things.reverse();
+    format!("{head}\n{{\n{}}}\n", things.concat())
+}
+
+/// The file with its outermost thing turned.
+fn turned(file: &str) -> String {
+    let turn = "    double3 xformOp:rotateXYZ = (30, 30, 30)\n    uniform token[] xformOpOrder = [\"xformOp:rotateXYZ\"]\n";
+    file.replacen("\n{\n", &format!("\n{{\n{turn}\n"), 1)
+}
+
+fn slide(mut run: Run, how: &str, report: &mut Report) -> Outcome {
     let board = run.body("Board")?;
     let friction = |body: usize| run.world.bodies[body].shapes[0].material.friction;
     let blocks = ["Nylon", "Oak", "Rubber"];
@@ -167,7 +217,7 @@ fn slides(example: &Example, report: &mut Report) -> Outcome {
         }
     }
     for (name, _, slope, slid) in left {
-        report.near(&format!("slope at which {name} slides, degrees"), slid.unwrap_or(f64::NAN), slope, 1.0);
+        report.near(&format!("slope at which {name} slides{how}, degrees"), slid.unwrap_or(f64::NAN), slope, 1.0);
     }
     Ok(())
 }
@@ -349,5 +399,56 @@ fn shakes(example: &Example, report: &mut Report) -> Outcome {
     report.within("way of the tray, mm", (tray[1] - tray[0]) * 1e3, 40.0, 0.01);
     report.near("the slow tray leaves its block behind by, mm", slow, left_behind(0.02, 1.5, 0.3) * 1e3, 1.0);
     report.within("the fast tray leaves its block behind by, mm", fast, left_behind(0.02, 3.0, 0.3) * 1e3, 0.05);
+    Ok(())
+}
+
+/// Pushed slantwise and let go, a puck goes on straight and stops after v² / (2 µ g).
+fn glides(example: &Example, report: &mut Report) -> Outcome {
+    let mut run = example.run()?;
+    let puck = run.body("Puck")?;
+    let friction = run.world.bodies[puck].shapes[0].material.friction;
+    report.within("weight, g", run.mass(puck) * 1e3, 100.0, 0.01);
+    run.go(0.2)?;
+    let slant = std::f64::consts::FRAC_1_SQRT_2;
+    // Low, so that it does not tip.
+    let grip = run.at(puck);
+    let force = 3.0;
+    run.each(1.0, |run| {
+        let at = run.at(puck);
+        let to = [at[0] + force * slant, at[1] + force * slant, at[2]];
+        run.hold(puck, grip, to, 1.0);
+        length(run.speed(puck)) >= 1.0
+    })?;
+    run.let_go();
+    run.go(0.005)?;
+    let (start, speed) = (run.at(puck), run.speed(puck));
+    let fast = length(speed);
+    run.go(1.5)?;
+    let gone = less(run.at(puck), start);
+    report.within("way until it stops, mm", length(gone) * 1e3, fast * fast / (2.0 * friction * GRAVITY) * 1e3, 0.05);
+    report.near("angle between its way and the push, degrees", angle(gone, speed), 0.0, 1.0);
+    Ok(())
+}
+
+/// Each weighs its volume times the density of oak, and lies still on the floor.
+fn lie(example: &Example, report: &mut Report) -> Outcome {
+    let mut run = example.run()?;
+    let oak = density("oak")?;
+    let ball = |x: f64, y: f64, z: f64| 4.0 / 3.0 * PI * x * y * z;
+    let forms = [
+        ("Block", 0.05 * 0.04 * 0.03),
+        ("Egg", ball(0.026, 0.018, 0.014)),
+        ("Bar", PI * 0.014 * 0.014 * 0.05),
+        ("Pill", PI * 0.013 * 0.013 * 0.03 + ball(0.013, 0.013, 0.013)),
+        ("Wedge", 0.05 * 0.04 * 0.03 / 2.0),
+    ];
+    let bodies = forms.map(|(name, volume)| (name, volume, run.body(name)));
+    let before: Vec<Vector> = (0..run.world.bodies.len()).map(|body| run.at(body)).collect();
+    run.go(5.0)?;
+    for (name, volume, body) in bodies {
+        let body = body?;
+        report.within(&format!("{name}, weight, g"), run.mass(body) * 1e3, volume * oak * 1e3, 0.01);
+        report.near(&format!("{name}, way in 5 s, mm"), length(less(run.at(body), before[body])) * 1e3, 0.0, 0.5);
+    }
     Ok(())
 }

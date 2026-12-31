@@ -312,7 +312,8 @@ impl Writer<'_> {
         let stop = format!("solreflimit=\"{settle} 1\" solimplimit=\"{RIGID} {RIGID} 0.001\"");
         let grip = format!("solreffriction=\"{settle} 1\" solimpfriction=\"{HARD} {HARD} 0.001\"");
         self.line(2, &format!("<joint {stop} {grip}/>"));
-        self.line(2, &format!("<equality solref=\"{settle} 1\"/>"));
+        // As firm as a stop. With the solver's own values a push of 50 N on a light linkage shifts it by a millimetre.
+        self.line(2, &format!("<equality solref=\"{settle} 1\" solimp=\"{RIGID} {RIGID} 0.001\"/>"));
         self.line(2, &format!("<tendon {stop} {grip}/>"));
         // What stands on it says how it slides and bounces, as if the floor were of the same material.
         self.line(2, "<default class=\"floor\"><geom type=\"plane\" size=\"0 0 1\" priority=\"-1\"/></default>");

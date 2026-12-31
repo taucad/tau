@@ -278,7 +278,11 @@ fn area([a, b, c]: [[f64; 3]; 3]) -> f64 {
 
 /// Whether the boxes of any two of them share some space.
 fn overlap(meshes: &[Mesh]) -> bool {
-    let mut boxes: Vec<_> = meshes.iter().filter_map(Mesh::bbox).collect();
+    share(meshes.iter().filter_map(Mesh::bbox).collect())
+}
+
+/// Whether any two of these boxes share some space.
+pub(crate) fn share(mut boxes: Vec<([f64; 3], [f64; 3])>) -> bool {
     boxes.sort_by(|(a, _), (b, _)| a[0].total_cmp(&b[0]));
     boxes.iter().enumerate().any(|(index, (low, high))| {
         boxes[index + 1..]

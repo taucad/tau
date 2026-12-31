@@ -1,0 +1,116 @@
+#usda 1.0
+(
+    defaultPrim = "PuckTable"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# A puck on a table with a rim. Flick it: friction holds it back against the way it goes, whichever way that is, and never
+# turns it aside. From 1 m/s it stops after v^2 / (2 mu g), 255 mm. The friction of puck and table is 0.2.
+
+def Xform "PuckTable" (
+    kind = "assembly"
+)
+{
+    def Scope "Looks"
+    {
+        def Material "Table" (
+            prepend apiSchemas = ["PhysicsMaterialAPI"]
+        )
+        {
+            float physics:density = 0.0000007
+            float physics:dynamicFriction = 0.2
+            float physics:restitution = 0.6
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.78, 0.8, 0.82)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.25
+                token outputs:surface
+            }
+        }
+
+        def Material "Puck" (
+            prepend apiSchemas = ["PhysicsMaterialAPI"]
+        )
+        {
+            float physics:density = 0.0000014
+            float physics:dynamicFriction = 0.2
+            float physics:restitution = 0.6
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.75, 0.05, 0.03)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.3
+                token outputs:surface
+            }
+        }
+
+        def Material "Other" (
+            prepend apiSchemas = ["PhysicsMaterialAPI"]
+        )
+        {
+            float physics:density = 0.0000014
+            float physics:dynamicFriction = 0.2
+            float physics:restitution = 0.6
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.03, 0.12, 0.5)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.3
+                token outputs:surface
+            }
+        }
+
+        def Material "Oak" (
+            prepend references = @./surfaces/materials.usda@</Materials/Oak>
+        )
+        {
+        }
+    }
+
+    def Xform "Board" (
+        prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+        prepend payload = @./board.scad@
+    )
+    {
+        rel material:binding = </PuckTable/Looks/Table>
+    }
+
+    def Xform "Rim" (
+        prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+        prepend payload = @./rim.scad@
+    )
+    {
+        rel material:binding = </PuckTable/Looks/Oak>
+    }
+
+    def Xform "Puck" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "MaterialBindingAPI"]
+        prepend payload = @./puck.scad@
+    )
+    {
+        rel material:binding = </PuckTable/Looks/Puck>
+        double3 xformOp:translate = (-130, -130, 12)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Second" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "MaterialBindingAPI"]
+        prepend payload = @./puck.scad@
+    )
+    {
+        rel material:binding = </PuckTable/Looks/Other>
+        double3 xformOp:translate = (-60, 110, 12)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}

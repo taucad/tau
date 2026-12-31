@@ -226,7 +226,7 @@ impl Reader<'_> {
 }
 
 /// Several pieces as one part in the place of the first. `Some(None)` when there is only one.
-fn joined(parts: &[TrialPart], pieces: &[usize]) -> Option<Option<TrialPart>> {
+pub(super) fn joined(parts: &[TrialPart], pieces: &[usize]) -> Option<Option<TrialPart>> {
     let [first, _, ..] = pieces else { return Some(None) };
     let first = &parts[*first];
     let back = first.place.inverse()?;

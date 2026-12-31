@@ -14,7 +14,14 @@
       "kind": "maker's table",
       "address": "https://www.pfeiferindustries.com/documents/(3mm%20PowerGrip%20GT)%20Timing%20Belt%20Pulley%20PD%20and%20OD.pdf",
       "read": "2026-12-31",
-      "note": "GT3: the same with 0.762, and a tooth of 1.14. This profile has this source alone"
+      "note": "GT3: the same with 0.762. The diameters of this profile have this maker alone"
+    },
+    {
+      "name": "Pfeifer Industries, belt profiles and pitches",
+      "kind": "maker's table",
+      "address": "https://pfeiferindustries.com/documents/Timing%20Belt%20Tooth%20Profiles%20and%20Pitches.pdf",
+      "read": "2026-12-31",
+      "note": "GT3: a tooth of 1.14, turned from inches, which the groove takes as its depth. It has this source alone"
     },
     {
       "name": "Pfeifer Industries, 5 mm HTD pulleys, pitch and outside diameters",

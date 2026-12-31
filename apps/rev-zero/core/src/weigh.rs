@@ -3,6 +3,9 @@
 //! It is worked out when somebody asks and never as part of a build, because the pieces of a part have to be united first.
 //! Where two of them overlap, there is material once.
 //!
+//! A thing whose file gives its mass weighs that, with all that is in it (D735). Its shape is only an envelope, so it is not
+//! looked at.
+//!
 //! How a part is made decides how much of it that is: a print is mostly air, and a milled part leaves most of
 //! its block on the floor.
 
@@ -11,7 +14,7 @@ use std::collections::hash_map::Entry;
 
 use openrscad_geom::{Kernel as _, Mesh};
 
-use crate::engine::EngineError;
+use crate::engine::{EngineError, GivenMass};
 use crate::inspect::{self, CONTACT, MAXIMUM_TRIANGLES, Surface};
 use crate::kernel::{Part, Plan, ShapeKey, Stop};
 use crate::materials::{self, MadeOf};
@@ -26,11 +29,13 @@ use crate::store::Store;
 use crate::usd::Placed;
 use crate::ways::Ways;
 
-/// One part, by the name its [`Instance`](crate::Instance)s have.
+/// One part, or a thing of several parts whose mass is given for all of them together.
 #[derive(uniffi::Record, Clone, Debug, PartialEq)]
 pub struct WeighedPart {
     /// `None` for a model without named parts, which is one thing.
     pub name: Option<String>,
+    /// The names of the [`Instance`](crate::Instance)s that it is the weight of. For a part it is its own name.
+    pub pieces: Vec<String>,
     /// What it is made of, as a person reads it.
     pub material: Option<String>,
     /// Whether nobody said so, and it is what things in this project are usually made of.
@@ -71,11 +76,11 @@ pub(crate) fn weigh(plan: &Plan, store: Option<&Store>, ways: &Ways, stop: &Stop
     if let Some(problem) = plan.errors.first() {
         return Err(EngineError::Geometry { reason: problem.clone() });
     }
-    // The pieces of a part need not stand next to each other.
-    let mut places: HashMap<Option<&str>, usize> = HashMap::new();
+    // The pieces of a part need not stand next to each other. All that one given mass is for is one thing.
+    let mut places: HashMap<Thing<'_>, usize> = HashMap::new();
     let mut groups: Vec<Vec<&Part>> = Vec::new();
     for part in plan.parts.iter().filter(|part| part.mode != DisplayMode::Background) {
-        match places.entry(part.name.as_deref()) {
+        match places.entry(Thing::of(part)) {
             Entry::Occupied(place) => groups[*place.get()].push(part),
             Entry::Vacant(place) => {
                 place.insert(groups.len());
@@ -99,13 +104,33 @@ pub(crate) fn weigh(plan: &Plan, store: Option<&Store>, ways: &Ways, stop: &Stop
         let way = way(&group, ways);
         let design = design_of_way(way);
         let is_own_way = way.is_some() && way != way_of_design(ways.design) && !is_rule(&group, ways);
+        if let Some(GivenMass { by, micrograms }) = group.first().and_then(|part| part.given.as_ref()) {
+            // A part of several colours has its pieces next to each other.
+            let mut pieces: Vec<String> = group.iter().filter_map(|part| part.name.as_deref()).map(str::to_owned).collect();
+            pieces.dedup();
+            let weight = PartWeight::Given { micrograms: *micrograms };
+            parts.push(WeighedPart {
+                name: Some(by.clone()),
+                pieces,
+                material: made_of.and_then(|made_of| made_of.name.as_deref()).map(str::to_owned),
+                is_guessed: false,
+                weight,
+                taken: weight,
+                way,
+                is_own_way,
+                is_printed: false,
+                gap: None,
+            });
+            continue;
+        }
+        let pieces = name.iter().cloned().collect();
         let usual = materials::usual(design).filter(|_| is_open).map(MadeOf::from);
         let is_guessed = usual.is_some();
         // Without a material there is nothing to work out, and uniting pieces can take seconds.
         let Some(made_of) = made_of.or(usual.as_ref()) else {
             let (weight, taken) = (PartWeight::Unknown, PartWeight::Unknown);
             let gap = Some(WeightGap::NoMaterial);
-            parts.push(WeighedPart { name, material: None, is_guessed, weight, taken, way, is_own_way, is_printed: false, gap });
+            parts.push(WeighedPart { name, pieces, material: None, is_guessed, weight, taken, way, is_own_way, is_printed: false, gap });
             continue;
         };
         let alone = match group.as_slice() {
@@ -157,6 +182,7 @@ pub(crate) fn weigh(plan: &Plan, store: Option<&Store>, ways: &Ways, stop: &Stop
         });
         parts.push(WeighedPart {
             name,
+            pieces,
             material: made_of.name.as_deref().map(str::to_owned),
             is_guessed,
             weight,
@@ -170,6 +196,19 @@ pub(crate) fn weigh(plan: &Plan, store: Option<&Store>, ways: &Ways, stop: &Stop
     let whole = parts.iter().fold(WeightSum::default(), |sum, part| sum.with(part.weight));
     let taken = parts.iter().fold(WeightSum::default(), |sum, part| sum.with(part.taken));
     Ok(Weighing { parts, whole, taken })
+}
+
+/// What is weighed as one.
+#[derive(PartialEq, Eq, Hash)]
+enum Thing<'a> {
+    Given(&'a str),
+    Part(Option<&'a str>),
+}
+
+impl<'a> Thing<'a> {
+    fn of(part: &'a Part) -> Self {
+        part.given.as_ref().map_or(Self::Part(part.name.as_deref()), |given| Self::Given(&given.by))
+    }
 }
 
 /// How all the pieces of a part are made. One that has several ways, as a whole model in another can, has none.

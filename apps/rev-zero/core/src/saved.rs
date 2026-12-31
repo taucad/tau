@@ -8,7 +8,7 @@ use std::hash::Hash;
 
 use crate::bulk::Bulk;
 use crate::codec::{Reader, Writer};
-use crate::engine::{Bounds, Build, Finish, Handle, Instance, Picture, Texture};
+use crate::engine::{Bounds, Build, Finish, GivenMass, Handle, Instance, Picture, Texture};
 use crate::kernel::{Identity, KeyHasher, Region, Shape, ShapeKey};
 use crate::listing::ListedPart;
 use crate::mesh::PartMesh;
@@ -26,7 +26,7 @@ pub(crate) fn build_key(
     files: &dyn Files,
     overrides: &[ParameterOverride],
 ) -> ShapeKey {
-    let mut hasher = KeyHasher::new(Identity { id: "saved build", version: "4" });
+    let mut hasher = KeyHasher::new(Identity { id: "saved build", version: "5" });
     for kernel in kernels {
         (kernel.id, kernel.version).hash(&mut hasher);
     }
@@ -52,6 +52,17 @@ pub(crate) fn made_out(w: &mut Writer, made: Option<PartWay>) {
 
 pub(crate) fn made_in(r: &mut Reader<'_>) -> Option<Option<PartWay>> {
     r.option(|r| PartWay::named(&r.text()?))
+}
+
+pub(crate) fn given_out(w: &mut Writer, given: Option<&GivenMass>) {
+    w.option(&given, |w, given| {
+        w.bytes(given.by.as_bytes());
+        w.u64(given.micrograms);
+    });
+}
+
+pub(crate) fn given_in(r: &mut Reader<'_>) -> Option<Option<GivenMass>> {
+    r.option(|r| Some(GivenMass { by: r.text()?, micrograms: r.u64()? }))
 }
 
 pub(crate) fn mode_out(w: &mut Writer, mode: DisplayMode) {
@@ -160,6 +171,7 @@ impl Saved {
             mode_out(w, instance.mode);
             w.option(&instance.material, |w, id| w.bytes(id.as_bytes()));
             made_out(w, instance.made);
+            given_out(w, instance.given.as_ref());
             w.option(&instance.source_start, |w, value| w.u32(*value));
             w.option(&instance.source_end, |w, value| w.u32(*value));
         });
@@ -194,6 +206,7 @@ impl Saved {
                 mode: mode_in(r)?,
                 material: r.option(Reader::text)?,
                 made: made_in(r)?,
+                given: given_in(r)?,
                 // Only the project's own model is saved so.
                 beside: None,
                 source_start: r.option(Reader::u32)?,

@@ -411,6 +411,7 @@ impl Kernel for Usd {
                                 mode: DisplayMode::Solid,
                                 made_of: stuff::of(&prim, density_unit).map_err(failed)?,
                                 made: stuff::made(&prim).map_err(failed)?.unwrap_or_default(),
+                                given: None,
                                 span: None,
                             });
                         }
@@ -458,6 +459,7 @@ impl Kernel for Usd {
                             mode: DisplayMode::Solid,
                             made_of,
                             made,
+                            given: None,
                             span: None,
                         });
                     }
@@ -465,6 +467,7 @@ impl Kernel for Usd {
                 },
             }
         }
+        stuff::give(&stage, &mut plan.parts).map_err(failed)?;
         plan.handles = handles(&stage, grips, &space, &plan.parts);
         // That a part is not there has been told.
         let missing: Vec<_> = used.iter().filter(|one| one.faults.iter().any(|fault| fault.kind == Trouble::Missing)).map(|one| format!("/{}/{DATASHEET}", one.part)).collect();

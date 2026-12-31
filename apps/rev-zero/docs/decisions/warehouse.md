@@ -177,6 +177,8 @@ What the joined scene uses is kept, even if the side that was taken had dropped 
 
 The shape of a bought part is an envelope, so its volume says nothing about its weight. If the datasheet gives a mass above nought, that is what the part weighs with everything in it, and it needs no material. Otherwise it is weighed as before (D337, D358). A shape with neither makes the total unknown and never nought (`Weight.lean`).
 
+The mass is `physics:mass`, in the file's own unit of mass, and it counts in every assembly, not only in parts from the warehouse. The one given outermost counts. Its row among the weights has the name of the thing that gives it, and it takes as much as it weighs, whatever the design goal. The list of parts tells it only on a line that has all of its pieces, because it says nothing of one alone. A mass on something with nothing drawn in it is not counted, as nothing hidden is. Kani proves that the scales come to the same as the recursion in Lean for every tree of five things, and that a mass becomes the nearest whole microgram (`core/proofs/src/weight.rs`). `core/examples/given_weights.rs` weighs six assemblies, and each again after it was closed and opened.
+
 ## D736: The material is a choice, and how a part is made is said as in D613
 
 A stainless screw is another line of an order than a black one, so a part that comes in several materials has a variant set `material`, and it is in its name on an order.

@@ -10,6 +10,8 @@
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(not(kani), derive(uniffi::Enum))]
 pub enum PartWeight {
+    /// Its author said what it weighs, with everything inside it. That needs no material (D735).
+    Given { micrograms: u64 },
     /// Its author said what it is made of.
     Stated { micrograms: u64 },
     /// Nobody said what it is made of or how full it is printed, and Rev0 took what is usual.
@@ -26,6 +28,7 @@ pub struct WeightSum {
     pub micrograms: u64,
     /// How many of those rest on an assumption.
     pub assumed: u32,
+    /// How many rest on what their author said: what they weigh, or what they are made of.
     pub stated: u32,
     /// Parts that are not in the sum.
     pub unknown: u32,
@@ -57,6 +60,29 @@ pub fn micrograms(volume: f64, density: f64) -> Option<u64> {
     (weight >= 1.0).then_some((weight + 0.5) as u64)
 }
 
+/// A mass that is written in kilograms, to the nearest whole microgram. `None` for one that is not given: nought, less than
+/// nought, no number, or so little that it is nought in micrograms.
+pub fn mass_given(kilograms: f64) -> Option<u64> {
+    if !(kilograms > 0.0 && kilograms.is_finite()) {
+        return None;
+    }
+    let weight = (kilograms * 1e9 + 0.5) as u64;
+    (weight > 0).then_some(weight)
+}
+
+/// Whose mass counts for a shape. `outward` is what the thing with the shape gives, then what the thing around it gives, and
+/// so on to the outermost. The outermost that gives one counts, for all that is in it: its place in `outward`, and its mass.
+/// Shapes with the same answer are weighed together, once. A shape without one weighs what its material makes it.
+pub fn weight_given(outward: impl IntoIterator<Item = Option<u64>>) -> Option<(usize, u64)> {
+    let mut found = None;
+    for (place, mass) in outward.into_iter().enumerate() {
+        if let Some(mass) = mass.filter(|mass| *mass > 0) {
+            found = Some((place, mass));
+        }
+    }
+    found
+}
+
 /// What a part weighs once it is made, and what has to be there to make it, both in micrograms. `solid` is its shape full
 /// of its material. The estimates of [`material_needed`](super::material_needed) are in whole cubic millimetres, and must
 /// not say through that rounding that a part is more than its shape, or more than was taken for it.
@@ -68,7 +94,7 @@ pub fn weighed(solid: u64, in_part: Option<u64>, bought: Option<u64>) -> (u64, u
 impl WeightSum {
     pub fn with(self, part: PartWeight) -> Self {
         match part {
-            PartWeight::Stated { micrograms } => Self {
+            PartWeight::Given { micrograms } | PartWeight::Stated { micrograms } => Self {
                 micrograms: self.micrograms.saturating_add(micrograms),
                 stated: self.stated.saturating_add(1),
                 ..self

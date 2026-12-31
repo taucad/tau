@@ -7,7 +7,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::bulk::Bulk;
-use crate::engine::{Bounds, Build, Finish, Instance, Picture, Texture, grow};
+use crate::engine::{Bounds, Build, Finish, GivenMass, Instance, Picture, Texture, grow};
 use crate::kernel::{Shape as BuiltShape, ShapeKey};
 use crate::listing::{self, Drawn, ListedPart, Look, NeededParts};
 use crate::matrix::Matrix;
@@ -169,6 +169,7 @@ pub(crate) fn compose(
                     mode,
                     material: part.material.map(str::to_owned),
                     made: part.made,
+                    given: part.given.as_ref().map(|given| GivenMass { by: named(&given.by), ..given.clone() }),
                     beside: (!is_first).then(|| crate::scene_host::item_text(drawing.item)),
                     // A place in the text is one in the first item's file, which is the one that is open.
                     source_start: part.span.filter(|_| is_first).map(|span| span.0),

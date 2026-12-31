@@ -21,7 +21,7 @@ use sha2::{Digest, Sha256};
 use crate::bulk::Bulk;
 use crate::claims::exactly::{self, Skin};
 use crate::claims::{CheckedClaim, Claim, ClaimAnswer, Slider};
-use crate::engine::{EngineError, ExportFormat, Finish, Handle, Picture};
+use crate::engine::{EngineError, ExportFormat, Finish, GivenMass, Handle, Picture};
 use crate::contact::Looked;
 use crate::inspect::{Depth, MAXIMUM_TRIANGLES, Measured};
 use crate::materials::MadeOf;
@@ -316,6 +316,8 @@ pub(crate) struct Part {
     pub made_of: Option<MadeOf>,
     /// How the model says it is made. `None` when it does not.
     pub made: Option<PartWay>,
+    /// The mass that the file gives for it, alone or with others.
+    pub given: Option<GivenMass>,
     /// Byte range, in the entry file, of the outermost statement that made the part.
     pub span: Option<(u32, u32)>,
 }

@@ -79,11 +79,21 @@ pub struct Instance {
     pub material: Option<String>,
     /// How the model says it is made. [`crate::part_way`] has what follows, for a part whose model says nothing too.
     pub made: Option<PartWay>,
+    /// The mass that the file gives for it, alone or with others.
+    pub given: Option<GivenMass>,
     /// The thing it is of, as [`crate::SceneItem::item`] names it. `None` for the project's own model.
     pub beside: Option<String>,
     /// Byte range of the statement that made the part.
     pub source_start: Option<u32>,
     pub source_end: Option<u32>,
+}
+
+/// A mass that a file gives for a thing and all that is in it. Parts with the same `by` have it together, once.
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct GivenMass {
+    /// Where the thing is that gives it, such as `/Lid/Board`.
+    pub by: String,
+    pub micrograms: u64,
 }
 
 /// How a surface returns light. Every value runs from 0 to 1.
@@ -422,6 +432,7 @@ impl State {
                     mode,
                     material: part.made_of.as_ref().and_then(|made_of| made_of.id).map(str::to_owned),
                     made: part.made,
+                    given: part.given.clone(),
                     beside: None,
                     source_start: part.span.map(|s| s.0),
                     source_end: part.span.map(|s| s.1),

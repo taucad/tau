@@ -21,7 +21,7 @@ use sha2::{Digest as _, Sha256};
 use crate::claims::{self, CheckedClaim, Claim};
 use crate::codec::{Reader, Writer};
 use crate::engine::{
-    EngineError, ExportFormat, Finish as PartFinish, Handle, MAXIMUM_PARTS, Picture as PartPicture, on_deep_stack,
+    EngineError, ExportFormat, Finish as PartFinish, GivenMass, Handle, MAXIMUM_PARTS, Picture as PartPicture, on_deep_stack,
     planner,
 };
 use crate::inspect::{self, Depth, Expectation, Inspection};
@@ -34,7 +34,7 @@ use crate::ways::Ways;
 use crate::reads::{Digest, Files, Planner, Recorder, surface};
 use crate::scene_draw::picture_path;
 use crate::saved::{
-    color_in, finish_in, finish_out, handle_in, handle_out, made_in, made_out, mode_in, mode_out, picture_in, picture_out,
+    color_in, finish_in, finish_out, given_in, given_out, handle_in, handle_out, made_in, made_out, mode_in, mode_out, picture_in, picture_out,
 };
 use crate::source::{Parameter, ParameterOverride};
 use crate::values::ModelFacts;
@@ -107,6 +107,8 @@ pub struct ModelPart {
     pub material: Option<&'static str>,
     /// How the model says it is made.
     pub made: Option<PartWay>,
+    /// The mass that the file gives for it, alone or with others.
+    pub given: Option<GivenMass>,
     /// Where it is in an assembly.
     pub name: Option<Arc<str>>,
     /// The bytes of the statement that made it, in the model's own file.
@@ -159,6 +161,7 @@ impl Model {
             mode: part.mode,
             material: part.made_of.as_ref().and_then(|made_of| made_of.id),
             made: part.made,
+            given: part.given.clone(),
             name: part.name.clone(),
             span: part.span,
         });
@@ -183,6 +186,7 @@ impl Model {
             mode_out(w, part.mode);
             w.option(&part.material, |w, id| w.bytes(id.as_bytes()));
             made_out(w, part.made);
+            given_out(w, part.given.as_ref());
             w.option(&part.name, |w, name| w.bytes(name.as_bytes()));
             w.option(&part.span, |w, (start, end)| {
                 w.u32(*start);
@@ -200,7 +204,7 @@ impl Model {
 
     fn decode(r: &mut Reader<'_>) -> Option<Model> {
         Some(Model {
-            parts: r.list(126, |r| {
+            parts: r.list(127, |r| {
                 Some(ModelPart {
                     shape: ShapeKey(r.array()?),
                     place: matrix_in(r)?,
@@ -209,6 +213,7 @@ impl Model {
                     mode: mode_in(r)?,
                     material: r.option(Reader::text)?.and_then(|id| crate::materials::known_id(&id)),
                     made: made_in(r)?,
+                    given: given_in(r)?,
                     name: r.option(Reader::text)?.map(Arc::from),
                     span: r.option(|r| Some((r.u32()?, r.u32()?)))?,
                 })
@@ -1073,7 +1078,7 @@ impl SceneEngine {
 
     /// Names the facts about a key: one project's, made by this build of the app.
     fn key_of(&self, key: &Key) -> ShapeKey {
-        let mut hasher = KeyHasher::new(Identity { id: "scene fact", version: "3" });
+        let mut hasher = KeyHasher::new(Identity { id: "scene fact", version: "4" });
         for kernel in self.planner.kernels.iter() {
             let identity = kernel.identity();
             (identity.id, identity.version).hash(&mut hasher);

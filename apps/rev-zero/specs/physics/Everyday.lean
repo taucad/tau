@@ -127,16 +127,27 @@ def Form.region : Form K → Enc K
 
 /-! ## Bodies, joints and what drives them -/
 
-inductive Kind
+/-- Something that changes as its file says: how fast it goes, what that has added up to, and how fast that changes. For the
+way of a body the sum is where it is. For a voltage it is what the voltage has added up to. -/
+structure Course (K : Type) where
+  sum : K → K
+  value : K → K
+  slope : K → K
+
+inductive Kind (K : Type)
   | Free
   | Fixed
+  | Moved (course : Nat → Course K)
 
 /-- A body that is free has six coordinates and no part. One that is fixed has each of its six ways set to what it is at
-the start, `place`. -/
-def Kind.parts (id world body : Nat) (place : Nat → K) : Kind → List (P K)
+the start, `place`. One that its file moves has each set to what it is at the time. -/
+def Kind.parts (id world body : Nat) (place : Nat → K) : Kind K → List (P K)
   | .Free => []
   | .Fixed => [0, 1, 2, 3, 4, 5].map (fun w =>
       one (id + w) (.prim (.apart world body w)) (sets1 (.steady (place w)) (.steady 0) (.steady 0)))
+  | .Moved course => [0, 1, 2, 3, 4, 5].map (fun w =>
+      one (id + w) (.prim (.apart world body w))
+        (sets1 (.clock (course w).sum) (.clock (course w).value) (.clock (course w).slope)))
 
 /-- What a rigid body carries: six points, two on each of its own axes, each with a sixth of its mass. How far out the
 points on each axis are is what its three moments of inertia fix. -/
@@ -166,6 +177,12 @@ def Motion.parts (id a b : Nat) : Motion K → List (P K)
   | .Ball cone =>
       locks id a b [0, 1, 2] [] ++ leaning (id + 6) (.prim (.lean a b)) cone
   | .Hold => locks id a b [0, 1, 2] [3, 4, 5]
+
+/-- Joints one after the other between the frame `a` and a body: each with the frame that it moves, which the next one goes on
+from. Nothing is in the frames between, so they need no part. -/
+def chain (id a : Nat) : List (Motion K × Nat) → List (P K)
+  | [] => []
+  | (m, b) :: more => m.parts id a b ++ chain (id + 8) b more
 
 structure Drive (K : Type) where
   stiffness : K
@@ -310,10 +327,16 @@ inductive PullOn
   | Tendon (i : Nat)
   | Joint (i : Nat)
 
+/-- What a muscle does, as the core has it: the share of its gain at each length and at each speed, what it holds back
+with at rest, how long it takes to wake and to sleep when it is so far awake, and how it goes from the one to the other:
+`blends` is one where it is told far more than it does and nought where it is told far less. -/
 structure Muscle (K : Type) where
-  timing : K × K × K
-  curve : List K
-  lengths : Option (K × K)
+  byLength : K → K
+  bySpeed : K → K
+  rest : Pieces K
+  wakes : K → K
+  sleeps : K → K
+  blends : K → K
 
 structure Pull (K : Type) where
   on : PullOn
@@ -328,38 +351,25 @@ noncomputable def heldBetween (range : Option (K × K)) (x : K) : K :=
   | none => x
   | some (lo, hi) => if x < lo then lo else if hi < x then hi else x
 
-/-- The curves of a muscle and its two timings, as the core has them: how its pull depends on its length and on its
-speed, the energy it keeps at rest and the slope of that energy, how long it takes to wake and to sleep when it is so
-far awake, and how it goes from the one to the other: `blends` is one where it is told far more than it does and nought
-where it is told far less. The program's nine numbers and its third timing are one way to write such curves. -/
-structure Curves (K : Type) where
-  byLength : K → K
-  bySpeed : K → K
-  restHeld : K → K
-  restStill : K → K
-  wakes : K → K
-  sleeps : K → K
-  blends : K → K
-
 /-- What steers a pull: the live signal held in its range. -/
 noncomputable def Pull.asked (live : Nat) (p : Pull K) : Signal K Prim := .curve (heldBetween p.range) (.live live)
 
 /-- A pull on the measure `m`, steered by the live signal `live`. A plain pull gives its gain times what the signal
 asks for, which its most holds before the gain does anything. A muscle has a coordinate `awake`, which resists by a time and is given what is asked beyond it, so that it
 follows the signal in that time; an effort that it brings in from outside by its length, its speed and how awake it is;
-and an effort at rest that it does not bring in but keeps. -/
-noncomputable def Pull.parts (id live awake : Nat) (m : M K) (curves : Muscle K → Curves K) (p : Pull K) : List (P K) :=
+and an effort at rest that it does not bring in but keeps. The curves count the way in which it is drawn out, so a muscle
+that pulls the other way round is this on that measure times minus one. -/
+noncomputable def Pull.parts (id live awake : Nat) (m : M K) (p : Pull K) : List (P K) :=
   match p.muscle with
   | none => [one id m (gives1 (.times (.steady p.gain) (.curve (heldBetween p.most) (p.asked live))))]
-  | some muscle =>
-      let c := curves muscle
+  | some c =>
       let a : Signal K Prim := .value (.prim (.own awake))
       let more : Signal K Prim := .plus (p.asked live) (.times (.steady (-1)) a)
       let takes : Signal K Prim := .plus (.curve c.sleeps a)
         (.times (.curve c.blends more) (.plus (.curve c.wakes a) (.times (.steady (-1)) (.curve c.sleeps a))))
       [one id m (gives1 (.times (.steady p.gain) (.curve (heldBetween p.most)
          (.times (.times (.curve c.byLength (.value m)) (.curve c.bySpeed (.rate m))) a)))),
-       one (id + 1) m (oneShape ⟨c.restHeld, c.restStill, fun x _ => c.restStill x⟩),
+       one (id + 1) m (oneShape (c.rest.one (fun _ => 0))),
        one (id + 2) (.prim (.own awake)) (.responds takes (fun _ => 0) (fun _ _ => 0) (fun _ r j => r j)),
        one (id + 3) (.prim (.own awake)) (gives1 more)]
 
@@ -491,12 +501,6 @@ inductive Is (K : Type)
   | Amps (wave : Wave K)
   | Diode (leak softness : K)
   | Switch (closes closed : K)
-
-/-- A wave as the core has it: its value over time, what it has added up to, and how fast it changes. -/
-structure Course (K : Type) where
-  sum : K → K
-  value : K → K
-  slope : K → K
 
 def across (a b : Nat) : M K := less (.prim (.own a)) (.prim (.own b))
 

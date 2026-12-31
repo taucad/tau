@@ -172,6 +172,13 @@ fn input(written: &str) -> Option<String> {
     }
 }
 
+/// How an answer ended, from the reason that came with it. One that nobody knows is an end like any other.
+#[uniffi::export]
+pub fn answer_ending(reason: Option<String>) -> Ending {
+    let known = [Stopped::ToolUse, Stopped::MaxTokens, Stopped::Refusal];
+    ending_of(known.into_iter().find(|stopped| reason.as_deref() == Some(&self::reason(*stopped))).unwrap_or(Stopped::EndTurn))
+}
+
 fn reason(stopped: Stopped) -> String {
     match stopped {
         Stopped::EndTurn => "end_turn",

@@ -4,7 +4,7 @@ A report is what the assistant found out or worked out about a model, written do
 
 ## A report is a folder of the project (D460)
 
-`reports/<name>/` has `report.md`, the pictures it shows, files to hand over and `report.pdf`. So every version of the project has the report as it was then, it reaches the person's other devices, and nothing new has to be stored or backed up. `ProjectStore` leaves reports out of the model's files, and the way back to a GitHub repository takes them along. The folder is made whole elsewhere and moved into the project in one step.
+`reports/<name>/` has `report.md`, the pictures it shows, files to hand over and `report.pdf`. A report of a study has its record too, `study.json` (D680). So every version of the project has the report as it was then, it reaches the person's other devices, and nothing new has to be stored or backed up. `ProjectStore` leaves reports out of the model's files, and the way back to a GitHub repository takes them along. The folder is made whole elsewhere and moved into the project in one step.
 
 What others may see is an artifact in Tau: a title, the folder's path, one version, and a key while it is shared. It is written in the record of the project's repository in Tau's Git server, beside the branches it speaks of, so it is changed, moved, restored and deleted with them. A table of its own would have to be kept in step.
 

@@ -11,7 +11,7 @@ use super::solid::{study_loaded, study_stuff, study_times, study_volume};
 use super::{
     Study, StudyAnswer, StudyBound, StudyCause, StudyCheck, StudyFault, StudyField, StudyFinding, StudyHeat, StudyHold, StudyKeep, StudyKind, StudyLimit,
     StudyModel, StudyOff, StudyOutcome, StudyPart, StudyPartField, StudyPlace, StudySolve, StudySolved, StudySolver, StudyStuff,
-    StudyUnit, StudyWarmth, study_against, study_bytes, study_inside, study_on_points, study_plan, study_refused, study_spot,
+    StudyUnit, StudyWarmth, study_against, study_sure, study_bytes, study_inside, study_on_points, study_plan, study_refused, study_spot,
 };
 use crate::analysis::{Answer, Grid, Part, Physics, Refusal, Runner, Stop, Values, Warm, check, drawn, grows, inside, near, solve};
 use crate::materials::{Family, Material};
@@ -534,12 +534,12 @@ impl OnGrid<'_> {
     #[allow(clippy::too_many_arguments)]
     fn finding(&self, findings: &mut Vec<StudyFinding>, name: &str, mix: Option<&String>, value: f64, unit: StudyUnit, off: StudyOff, at: Option<[f64; 3]>) {
         let limits: Vec<&StudyLimit> = self.study.expect.iter().filter(|limit| limit.what == name).collect();
-        let one = |limit| StudyFinding { name: name.into(), mix: mix.cloned(), value, unit, off, range: None, at: at.map(study_spot), limit };
+        // A print has no proved bound for the sums, and what they leave is far below what the grid does.
+        let whole = off.grid.map(|grid| grid + off.solver.unwrap_or(SUMS));
+        let one = |limit| StudyFinding { name: name.into(), mix: mix.cloned(), value, unit, off, range: None, sure: study_sure(value, whole), at: at.map(study_spot), limit };
         if limits.is_empty() {
             findings.push(one(None));
         }
-        // A print has no proved bound for the sums, and what they leave is far below what the grid does.
-        let whole = off.grid.map(|grid| grid + off.solver.unwrap_or(SUMS));
         findings.extend(limits.into_iter().map(|limit| one(Some(study_against(value, whole, limit)))));
     }
 
@@ -590,7 +590,7 @@ impl StudySolver for OnGrid<'_> {
 
     fn prepare(&self) -> Result<Ready, Failed> {
         let [low, high] = self.model.single()?.shape.bounds();
-        Ok(Ready { grid: Grid::round(low, high, self.side)? })
+        Ok(Ready { grid: self.part.grid(low, high, self.side)? })
     }
 
     fn solve(&self, ready: &Ready, what: &StudySolve, from: Option<&Bent>, good: f64) -> Result<StudySolved<Bent>, Failed> {

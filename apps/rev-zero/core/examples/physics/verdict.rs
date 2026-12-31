@@ -6,6 +6,12 @@ pub fn is_inside(found: f64, expected: f64, band: f64) -> bool {
     found.is_finite() && expected.is_finite() && band.is_finite() && (found - expected).abs() <= band
 }
 
+/// Whether the energy of a run came from somewhere: what is unpaid is within the band, and nothing that can only lose has
+/// given out more than that.
+pub fn is_paid(unpaid: f64, lost: f64, band: f64) -> bool {
+    is_inside(unpaid, 0.0, band) && lost.is_finite() && lost >= -band
+}
+
 /// What has come of an example so far.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Tally {

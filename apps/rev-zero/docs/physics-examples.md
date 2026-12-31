@@ -12,6 +12,10 @@ It fails when a value is outside its band, when an example measures nothing, and
 
 A band is written here before the example is built. It may become narrower. It becomes wider only with a reason on this page.
 
+Every run without a bending sheet or solid is also held against its energy: what came in is what is held, what was lost and what bent something for good. What nobody can explain may be 1% of the most that went one way, and what lifts everything that moves by 0.01 mm. The worst run of an example is told, and one outside fails it ([D658](decisions/physics-words.md)).
+
+**M1**, **D4** and **T3** are also pulled by a finger, on a drawer, a cloth and the handle of a rope. It pulls with its most, to 1%, and never moves what stands on the ground ([D663](decisions/physics-words.md)).
+
 ## Adding one
 
 A kind of physics has a file in `core/examples/physics/`. An example is a row in its `EXAMPLES` and a function that runs the model and says what it measured. `run.rs` has what such a function needs: the place, speed and lean of a body, the angle of a joint, the force in a tie, and a hand that pulls. Add the file to `EVERY` in `main.rs`, and the example to the table here with its formula or source and its band.
@@ -42,31 +46,47 @@ Friction, bounce and density are those of the [materials table](decisions/materi
 | C8  | `note-magnet`    | How far magnet and note move in 10 s                            | 0                                                                                                                                   | 0.5 mm |
 |     |                  | The force that pulls the magnet straight off                    | 58.8 N, about 6 kg, from the [maker's page](https://www.supermagnete.de/eng/magnetic-hooks/hook-magnet-black-16.3mm-16.3mm_FTNB-16) | 10%    |
 |     |                  | The force that pushes it along the steel                        | 11.8 N, about 1.2 kg, from the same page                                                                                            | 10%    |
+| C9  | `shaker`         | How far the file moves the trays                                | 40 mm from end to end                                                                                                               | 1%     |
+|     |                  | How far a block slides on the slow tray, 1.5 times a second     | 0, because 1.78 m/s² is less than µ g = 2.94 m/s²                                                                                   | 1 mm   |
+|     |                  | How far a block slides on the fast tray, 3 times a second       | 30.4 mm, worked out in small steps for a thing that friction holds up to its most and slows by its most                             | 5%     |
+| C10 | `puck-table`     | How far a puck glides that is flicked slantwise at 1 m/s        | v² / (2 µ g), 255 mm                                                                                                                | 5%     |
+|     |                  | The angle between its way and the push                          | 0                                                                                                                                   | 1°     |
+| C11 | `six-forms`      | The weight of a block, an egg, a bar, a pill and a wedge of oak | Volume by formula times density                                                                                                     | 1%     |
+|     |                  | How far each moves in 5 s on the floor                          | 0                                                                                                                                   | 0.5 mm |
 
 How the less obvious ones are measured, and what was found:
 
 - **C2** starts each slope from the thing at rest. Dropped onto a slope, it tips over sooner.
 - **C3** has a band of 2 mm because friction in the solver gives way very slowly under a load that stays. With steps of a quarter of a millisecond the arch settles by about 1 mm in 10 s, with the usual ones by almost 3.
 - **C4** counts a block as sliding at 5 mm/s over the board, for the same reason. Rubber creeps by a fraction of a millimetre long before it slides.
+- **C4** is measured three times: as it is, with the parts of the file in the other order, and with all of it turned by 30° about each axis.
 - **C5** needs two values that are in no table, how much felt resists rolling and wood resists spinning. The example states them as estimates, so what is checked is that they do what the formula says.
 - **C6** takes the mean of 16 drops from heights that differ by less than 10 mm. One bounce depends on where within a step the ball lands, and can be more than 10% off.
 - **C7** needs steps of 1/20 of a millisecond: at 12 m/s the ball goes 0.6 mm in each. The glass does not break, as Rev0 has no cracks.
 - **C8** is measured as the maker does it, without the note: pulled off under a sheet of steel, and pushed along on top of one. The friction of the magnet is not from a table but from the two forces of its page. **A limit:** a foot of the magnet that is a hair out of touch still pulls, but has no friction. When a load tilts the magnet, it slides at about 60% of the force.
+- **C9** lets a block that rides along wander by up to 1 mm: it trembles on its tray by hundredths of a millimetre, and each time it comes down a little beside where it was.
 
 ## Hinge, slide, turn and hold
 
 Lengths and angles that a formula needs come from the file or from the shapes. Gravity is 9.81 m/s².
 
-| #   | Example          | What is measured                                                               | Formula or source                                                                                                       | Band          |
-| --- | ---------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- | ------------- |
-| M1  | `drawer-box`     | How far a lid opens and a drawer comes out when they are pushed, both ways     | The limits the box is drawn for: 105° and 75 mm                                                                         | 1° and 0.2 mm |
-| M2  | `ball-head`      | How far a camera on a ball head leans, toward three sides                      | Where a stem of radius r meets a rim of radius R at height h over the ball's centre: atan(R / h) - asin(r / √(R² + h²)) | 1°            |
-| M3  | `soft-lid`       | How long a lid with a damper takes to close, and at which angles it stays open | The sum of damping / (torque of the weight - friction) over the angle; it stays where friction is the larger            | 10%           |
-| M4  | `cup-lift`       | The torque of the shoulder's motor while the arm holds a cup                   | Each weight times how far out it is                                                                                     | 5%            |
-| M5  | `gearbox`        | Turns and torque of the big wheel for one of the small                         | The teeth: 14 / 28 and 28 / 14                                                                                          | 1% and 5%     |
-| M6  | `scissor-lift`   | The pull of the cable that holds the platform, at 15°, 25° and 40°             | Virtual work: the cable's force times its way is the weights times their rise                                           | 5%            |
-| M7  | `screw-jack`     | Lift for each turn of the nut, and the torque that raises the load             | The step of the thread, 4 mm; the load times the step / 2π, and the friction in the thread                              | 1% and 5%     |
-| M8  | `breakaway-clip` | The force at which a clip lets go                                              | The 25 N that its file states                                                                                           | 5%            |
+| #   | Example          | What is measured                                                                                                        | Formula or source                                                                                                       | Band                      |
+| --- | ---------------- | ----------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| M1  | `drawer-box`     | How far a lid opens and a drawer comes out when they are pushed, both ways                                              | The limits the box is drawn for: 105° and 75 mm                                                                         | 1° and 0.2 mm             |
+| M2  | `ball-head`      | How far a camera on a ball head leans, toward three sides                                                               | Where a stem of radius r meets a rim of radius R at height h over the ball's centre: atan(R / h) - asin(r / √(R² + h²)) | 1°                        |
+| M3  | `soft-lid`       | How long a lid with a damper takes to close, and at which angles it stays open                                          | The sum of damping / (torque of the weight - friction) over the angle; it stays where friction is the larger            | 10%                       |
+| M4  | `cup-lift`       | The torque of the shoulder's motor while the arm holds a cup                                                            | Each weight times how far out it is                                                                                     | 5%                        |
+| M5  | `gearbox`        | Turns and torque of the big wheel for one of the small                                                                  | The teeth: 14 / 28 and 28 / 14                                                                                          | 1% and 5%                 |
+| M6  | `scissor-lift`   | The pull of the cable that holds the platform, at 15°, 25° and 40°                                                      | Virtual work: the cable's force times its way is the weights times their rise                                           | 5%                        |
+| M7  | `screw-jack`     | Lift for each turn of the nut, and the torque that raises the load                                                      | The step of the thread, 4 mm; the load times the step / 2π, and the friction in the thread                              | 1% and 5%                 |
+| M8  | `breakaway-clip` | The force at which a clip lets go                                                                                       | The 25 N that its file states                                                                                           | 5%                        |
+| M9  | `joystick`       | How far a stick on one joint with six ways leans by its own weight, and how far it can go to a side and into a corner   | Weight times lever times cos θ is stiffness times θ; its limits, 25° each way, and acos(cos² 25°) = 34.8°               | 2% and 1°                 |
+| M10 | `turntables`     | The speed of a motor that is told a speed, against friction                                                             | The speed it is told less friction / damping: 3.29 rad/s                                                                | 2%                        |
+|     |                  | Where one stops that has a spring too                                                                                   | damping times speed / stiffness: 40°                                                                                    | What friction holds: 2.4° |
+| M11 | `joint-row`      | How far four bars swing when down is suddenly slantwise: one on a pin, one that slides, one on a ball, one that is held | Twice the angle they would rest at; the end of the slide, 18 mm; and 0                                                  | 3%, 0.1 mm, 0.1°          |
+| M12 | `closed-loops`   | The gap where a loop of four bars closes, by a ball, a pin and a weld                                                   | 0                                                                                                                       | 0.1 mm                    |
+|     |                  | The swing of the rocker while the crank goes round                                                                      | The law of cosines, with crank and coupler in one line: 63.1°                                                           | 0.5°                      |
+|     |                  | How far 1 N m moves the crank of the welded one                                                                         | 0                                                                                                                       | 0.1°                      |
 
 **M4** also holds the cup's height to 5 mm and its lean to 2°, because the fingers hold it by friction alone.
 
@@ -102,14 +122,15 @@ How the less obvious ones are measured, and what was found:
 
 ## Springs, cables and pulleys
 
-| #   | Example                | What is measured                                                            | Formula or source                                                   | Band |
-| --- | ---------------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------- | ---- |
-| T1  | `kitchen-scale`        | Way of the pan under 1 kg, and what the needle shows                        | Weight over stiffness                                               | 2%   |
-| T1b | `clothes-peg`          | How far it opens for a torque                                               | Torque over stiffness, less the 20° by which its spring is wound up | 2%   |
-| T2  | `overstretched-spring` | What stays after it was pulled by 30, 60 and 100 mm                         | How far it was pulled, less the 40 mm that it can take              | 5%   |
-| T3  | `block-and-tackle`     | The pull that lifts the load, and the way of the hand over that of the load | A quarter of the load, and 4                                        | 5%   |
-| T4  | `rope-on-a-bollard`    | The pull at which one turn of rope slips, over the hold                     | e^(µθ), at a friction of 0.3                                        | 5%   |
-| T5  | `catapult`             | The greatest speed of the ball                                              | Energy that the cord loses, less what lifts the arm and the ball    | 10%  |
+| #   | Example                | What is measured                                                                          | Formula or source                                                   | Band |
+| --- | ---------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------- | ---- |
+| T1  | `kitchen-scale`        | Way of the pan under 1 kg, and what the needle shows                                      | Weight over stiffness                                               | 2%   |
+| T1b | `clothes-peg`          | How far it opens for a torque                                                             | Torque over stiffness, less the 20° by which its spring is wound up | 2%   |
+| T2  | `overstretched-spring` | What stays after it was pulled by 30, 60 and 100 mm                                       | How far it was pulled, less the 40 mm that it can take              | 5%   |
+| T3  | `block-and-tackle`     | The pull that lifts the load, and the way of the hand over that of the load               | A quarter of the load, and 4                                        | 5%   |
+| T4  | `rope-on-a-bollard`    | The pull at which one turn of rope slips, over the hold                                   | e^(µθ), at a friction of 0.3                                        | 5%   |
+| T5  | `catapult`             | The greatest speed of the ball                                                            | Energy that the cord loses, less what lifts the arm and the ball    | 10%  |
+| T5b | `stiff-cable`          | The pull at which a cable that rubs in its sleeve raises 1 kg, and at which it comes down | The weight and 2 N more, and 2 N less                               | 5%   |
 
 **T2** may be off by half a millimetre where nothing should stay. **T4** counts the rope as slipping once the hand has given way by 2 mm. Before that it creeps by about one, as in C4.
 

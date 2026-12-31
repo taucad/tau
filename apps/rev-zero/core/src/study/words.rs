@@ -261,14 +261,40 @@ pub fn study_unit_sign(unit: StudyUnit) -> String {
     unit.sign().to_owned()
 }
 
-/// What a word such as `lowest_tone` is called on the screen. A finding and its field get the same name, which is how the
-/// worst spot finds its field.
+/// What a word such as `lowest_tone` is called on the screen. A finding and its field share the word, which is how the worst
+/// spot finds its field.
 #[uniffi::export]
 pub fn study_title(word: &str, mix: Option<String>) -> String {
     let words = if word == "bend" { "bending".to_owned() } else { word.replace('_', " ") };
     let mut letters = words.chars();
     let title: String = letters.next().into_iter().flat_map(char::to_uppercase).chain(letters).collect();
     mix.map_or(title.clone(), |mix| format!("{title}, {mix}"))
+}
+
+/// The name of a scale. Its colours show the quantity all over, and not only the place that the word is about.
+#[uniffi::export]
+pub fn study_field_title(word: &str, mix: Option<String>) -> String {
+    let quantity = match word {
+        "hottest" | "coldest" => "temperature",
+        "fastest" => "speed",
+        word => word,
+    };
+    study_title(quantity, mix)
+}
+
+/// What the button says that asks what a project wants to know of its model. `kinds` has one for each question, and `None` for
+/// a file that is no study.
+#[uniffi::export]
+pub fn study_ask_title(kinds: &[Option<StudyKind>], is_again: bool) -> String {
+    let words = match kinds {
+        // Its name says what each of them asks.
+        [_, _, ..] => return "Checks".into(),
+        [Some(StudyKind::Lightest)] => "Check the weight".to_owned(),
+        [Some(StudyKind::Printing)] => "Check the printing".to_owned(),
+        [Some(StudyKind::Equation) | None] | [] => "Check it".to_owned(),
+        [Some(kind)] => format!("Check {}", kind_row(*kind).word),
+    };
+    if is_again { format!("{words} again") } else { words }
 }
 
 const fn measure(word: &'static str, unit: StudyUnit, about: &'static str) -> Measure {

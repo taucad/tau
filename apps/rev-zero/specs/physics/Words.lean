@@ -135,9 +135,9 @@ theorem guide_means (id run1 run2 passed path region : Nat) (law1 law2 : One K) 
 /-! ## Pulls, muscles and hands -/
 
 /-- **A plain pull gives its gain times what is asked, held in its range and in its most.** -/
-theorem pull_means (p : Pull K) (id live awake n : Nat) (m : M K) (curves : Muscle K → Curves K) (μ : Moment K Prim)
+theorem pull_means (p : Pull K) (id live awake n : Nat) (m : M K) (μ : Moment K Prim)
     (o : Outside K) (plainly : p.muscle = none) (h r a e : Nat → K) :
-    ∀ part ∈ p.parts id live awake m curves, ((part.shape.now n μ o).admits 1 h r a e ↔
+    ∀ part ∈ p.parts id live awake m, ((part.shape.now n μ o).admits 1 h r a e ↔
       e 0 = -(p.gain * heldBetween p.most (heldBetween p.range (o.live live)))) := by
   intro part mem
   simp only [Pull.parts, plainly, List.mem_cons, List.not_mem_nil, or_false] at mem
@@ -146,34 +146,33 @@ theorem pull_means (p : Pull K) (id live awake n : Nat) (m : M K) (curves : Musc
 
 /-- How long a muscle takes to follow what it is told: as long as it takes to wake, as long as it takes to sleep, or
 between the two. -/
-def Curves.takes (c : Curves K) (awake asked : K) : K :=
+def Muscle.takes (c : Muscle K) (awake asked : K) : K :=
   c.sleeps awake + c.blends (asked - awake) * (c.wakes awake - c.sleeps awake)
 
 /-- **A muscle is four laws.** It gives, from outside, its gain times what it makes: a curve of its length times a
 curve of its speed times how awake it is, held in its most. It responds with the slope of the energy it keeps at rest. How awake
 it is resists by the time that it takes, and is given what is asked beyond it. -/
-theorem muscle_means (p : Pull K) (mu : Muscle K) (id live awake n : Nat) (m : M K) (curves : Muscle K → Curves K)
-    (μ : Moment K Prim) (o : Outside K) (is : p.muscle = some mu) (h r a : Nat → K) (e : Nat → Nat → K) :
-    let c := curves mu
+theorem muscle_means (p : Pull K) (c : Muscle K) (id live awake n : Nat) (m : M K)
+    (μ : Moment K Prim) (o : Outside K) (is : p.muscle = some c) (h r a : Nat → K) (e : Nat → Nat → K) :
     let now := (μ.see (.own awake)).val
     let asked := heldBetween p.range (o.live live)
-    (∀ part ∈ p.parts id live awake m curves, (part.shape.now n μ o).admits 1 h r a (e part.id)) ↔
+    (∀ part ∈ p.parts id live awake m, (part.shape.now n μ o).admits 1 h r a (e part.id)) ↔
       e id 0 = -(p.gain * heldBetween p.most (c.byLength (m.val μ.see) * c.bySpeed (m.rate n μ.see μ.v) * now)) ∧
-      e (id + 1) 0 = c.restStill (h 0) ∧ e (id + 2) 0 = c.takes now asked * r 0 ∧ e (id + 3) 0 = -(asked - now) := by
+      e (id + 1) 0 = c.rest.at_ (h 0) ∧ e (id + 2) 0 = c.takes now asked * r 0 ∧ e (id + 3) 0 = -(asked - now) := by
+  have still : ∀ x : K, x + 0 = x := fun x => by grind
   have minus : ∀ x y : K, x + -1 * y = x - y := fun x y => by grind
   simp only [Pull.parts, is, List.forall_mem_cons, List.not_mem_nil, false_imp_iff, implies_true, and_true, one,
     oneShape_admits]
-  simp only [gives1, Shape.now, Signal.now, Pull.asked, Law.scaled, Law.admits, all_one, Measure.val, Curves.takes, minus]
+  simp only [gives1, Shape.now, Signal.now, Pull.asked, Law.scaled, Law.admits, all_one, Measure.val, Muscle.takes, Pieces.one, minus, still]
 
 /-- **How awake a muscle is follows what it is told,** in the time that it takes: that time times how fast it changes is
 what is asked beyond it. -/
 theorem muscle_follows {takes asked now rate : K} (balance : takes * rate + -(asked - now) = 0) :
     takes * rate = asked - now := by grind
 
-/-- **What a muscle keeps at rest is well formed when its energy is bowed upward.** -/
-theorem muscle_rest_sound (c : Curves K) (bowed : ∀ x y, c.restHeld x + c.restStill x * (y - x) ≤ c.restHeld y) :
-    (One.mk c.restHeld c.restStill (fun x _ => c.restStill x)).Sound :=
-  ⟨bowed, fun h r => by grind⟩
+/-- **What a muscle holds back with at rest is well formed when its curve rises,** which a program checks. -/
+theorem muscle_rest_sound (c : Muscle K) (up : c.rest.Rises) : (c.rest.one (fun _ => 0)).Sound :=
+  stored_sound up (fun r => by grind)
 
 /-- **A hand never pulls with more than its most,** all directions together. What it holds may be a point of a rigid
 part, of a soft one or of a path. Within its most it pulls by its stiffness times how far the point is from the finger
@@ -248,6 +247,42 @@ theorem cannot_move_is_still {n : Nat} {model : List (Element K Prim)} {μ : Mom
     exact (lock_means (kept.1 j hj)).2.1
   · rw [e] at kept
     exact (kept.1 j hj).2.1.trans (unset el mem g dg ddg e j)
+
+/-- What stands still because of how it is joined: the frame that never moves, and each that is joined to one of these
+in all six ways by what says for itself how it moves, or that is `fixed` in it. -/
+inductive Joined (model : List (Element K Prim)) (μ : Moment K Prim) (fixed : Nat → Nat → Prop) (still : Nat) : Nat → Prop
+  | still : Joined model μ fixed still still
+  | on {own other a b : Nat} (one : Joined model μ fixed still other) (which : (own = a ∧ other = b) ∨ (own = b ∧ other = a))
+      (all : ∀ way, way < 6 → ∃ el ∈ model, Stops μ el ∧ ∃ j, j < el.k ∧ el.measure j = .prim (.apart a b way)) :
+      Joined model μ fixed still own
+  | within {own other a b : Nat} (one : Joined model μ fixed still other)
+      (which : (own = a ∧ other = b) ∨ (own = b ∧ other = a)) (is : fixed a b) : Joined model μ fixed still own
+
+/-- **What is joined to what stands still cannot be moved.** `rests` is what geometry says of a frame at a motion of the
+coordinates. Two frames of which none of the six ways changes rest together, and so do two that are fixed in each other.
+Then no hand can move a measure that does not change where a joined frame rests, such as the place of any of its points. -/
+theorem joined_is_still {n : Nat} {model : List (Element K Prim)} {μ : Moment K Prim} {fixed : Nat → Nat → Prop}
+    {still frame : Nat} {m : M K} (rests : Nat → (Nat → K) → Prop) (ground : ∀ w, rests still w)
+    (together : ∀ a b w, (∀ way, way < 6 → (Measure.prim (Prim.apart a b way) : M K).rate n μ.see w = 0) →
+      (rests a w ↔ rests b w))
+    (ride : ∀ a b w, fixed a b → (rests a w ↔ rests b w)) (joined : Joined model μ fixed still frame)
+    (its : ∀ w, rests frame w → m.rate n μ.see w = 0) : ¬ CanMove n model μ m := by
+  rintro ⟨w, allowed, moves⟩
+  refine moves (its w ?_)
+  clear its moves
+  induction joined with
+  | still => exact ground w
+  | @on own other a b one which all ih =>
+    have same := together a b w (fun way h => by
+      obtain ⟨el, mem, stops, j, hj, e⟩ := all way h
+      rw [← e]; exact allowed el mem stops j hj)
+    rcases which with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+    · exact same.2 ih
+    · exact same.1 ih
+  | @within own other a b one which is ih =>
+    rcases which with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+    · exact (ride _ _ w is).2 ih
+    · exact (ride _ _ w is).1 ih
 
 /-- Whether a component of a bound is at an end. -/
 def AtEnd (lo hi : Option K) (h : K) : Prop := lo = some h ∨ hi = some h
@@ -667,6 +702,7 @@ theorem holdsUntil_means (time : K) (bed others : List (P K)) (n : Nat) (o : Out
 #print axioms Phys.hand_means
 #print axioms Phys.cannot_move_is_same
 #print axioms Phys.cannot_move_is_still
+#print axioms Phys.joined_is_still
 #print axioms Phys.at_end_stops
 #print axioms Phys.linear_means
 #print axioms Phys.mixed_val

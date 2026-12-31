@@ -34,6 +34,9 @@ pub struct StudyFinding {
     /// Between which two numbers it goes to and fro, such as the drag of a stream that never settles. Then the person sees
     /// both and never `value` alone, and a limit is kept only when all of the range keeps it.
     pub range: Option<StudyRange>,
+    /// Between which two numbers the truth is, which is what a limit is compared with, now and whenever the limit changes.
+    /// `None` when nobody knows, and then no limit is kept or broken. The person reads `off` and `range`.
+    pub sure: Option<StudyRange>,
     /// Where on the model, in millimetres.
     pub at: Option<StudySpot>,
     pub limit: Option<StudyAgainst>,

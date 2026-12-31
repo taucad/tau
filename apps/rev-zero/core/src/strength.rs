@@ -13,8 +13,10 @@ mod stuff;
 
 pub use stuff::{Across, GivesWay, Lasts, Made, Stuff, ends, even, parting, splitting};
 
+use std::collections::BTreeMap;
+
 use crate::{
-    analysis::{Answer, Body, Grid, Mesh, Part, Refusal, Runner, Solved, Spot, Stop, Touch, Warm, sharpen, solve, worst},
+    analysis::{Answer, Body, Grid, Mesh, Part, Refusal, Runner, Solved, Spot, Stop, Touch, Warm, bits, furthest, sharpen, solve, worst},
     protocol::{STRENGTH_ALL, StrengthSeen, StrengthState, strength_off, strength_verdict},
 };
 
@@ -121,6 +123,33 @@ impl Loaded {
         Part { mesh: self.mesh.clone(), touch, body, material: self.stuff.values(), warm }
     }
 
+    /// The grid round the part, with a layer of nodes in the largest flat face that is held along each axis. Only nodes can be
+    /// held, and moving that face to them would make a thin part thicker or thinner, which changes how far it bends far more.
+    pub fn grid(&self, low: [f64; 3], high: [f64; 3], side: f64) -> Result<Grid, Refusal> {
+        let from: [f64; 3] = std::array::from_fn(|axis| {
+            let mut planes: BTreeMap<i64, (f64, f64)> = BTreeMap::new();
+            for (triangle, _) in self.mesh.triangles.iter().enumerate().filter(|(t, _)| self.held.get(*t).is_some_and(|held| held.contains(&true))) {
+                let [a, b, c] = self.mesh.triangles[triangle].map(|c| self.mesh.points[c as usize][axis]);
+                let near = 1e-6 * side;
+                if (a - b).abs() < near && (b - c).abs() < near {
+                    let plane = planes.entry((a / near).round() as i64).or_insert((a, 0.0));
+                    plane.1 += self.triangle(triangle as u32).1;
+                }
+            }
+            planes.values().fold((0.0, 0.0), |most, plane| if plane.1 > most.1 { *plane } else { most }).0
+        });
+        let grid = Grid::round(std::array::from_fn(|x| low[x] - from[x]), std::array::from_fn(|x| high[x] - from[x]), side)?;
+        Ok(Grid { origin: std::array::from_fn(|x| grid.origin[x] + from[x]), ..grid })
+    }
+
+    /// The middle of a triangle, and its area.
+    fn triangle(&self, at: u32) -> ([f64; 3], f64) {
+        let [a, b, c] = self.mesh.triangles[at as usize].map(|c| self.mesh.points[c as usize]);
+        let [u, v]: [[f64; 3]; 2] = [b, c].map(|p| std::array::from_fn(|x| p[x] - a[x]));
+        let across: [f64; 3] = std::array::from_fn(|x| u[(x + 1) % 3] * v[(x + 2) % 3] - u[(x + 2) % 3] * v[(x + 1) % 3]);
+        (std::array::from_fn(|x| (a[x] + b[x] + c[x]) / 3.0), across.iter().map(|v| v * v).sum::<f64>().sqrt() / 2.0)
+    }
+
     /// Solves for each load by itself.
     pub fn ready(self, grid: Grid, work: Work) -> Result<Ready, Refusal> {
         let wide = wider(&grid);
@@ -151,13 +180,6 @@ fn sum(answers: &[&Answer], times: &[f64]) -> Option<Answer> {
     Some(all)
 }
 
-/// The node that moves furthest.
-fn furthest(grid: &Grid, answer: &Answer) -> (f64, [f64; 3]) {
-    let long = |v: &[f64]| v.iter().map(|x| x * x).sum::<f64>().sqrt();
-    let all = answer.field.chunks_exact(3).zip(&answer.nodes).map(|(v, node)| (long(v), *node));
-    all.max_by(|a, b| a.0.total_cmp(&b.0)).map_or((0.0, grid.origin), |(far, node)| (far, grid.at(node)))
-}
-
 impl Ready {
     /// What a mix does, with each load so many times.
     pub fn mix(&self, times: &[f64], work: Work) -> Result<Strength, Refusal> {
@@ -173,11 +195,11 @@ impl Loaded {
     /// `rough` one with cubes twice as wide.
     pub fn mixed(&self, grid: &Grid, from: Option<&Answer>, rough: Option<&Answer>, times: &[f64], work: Work) -> Result<Strength, Refusal> {
         let solved = Solved::going_on(self.with(times), grid, from, work.good, work.runner, work.stop)?;
-        let bend = furthest(grid, &solved.answer);
+        let bend = furthest(&solved.part, &solved.problem, &solved.answer, &solved.bits);
         // It only says how far off the other one can be, so a hundredth will do.
-        let rough = match rough.map(|rough| self.sharpened(&wider(grid), rough, times, Work { good: 1e-2, ..work })) {
+        let rough = match rough.map(|rough| self.bends(&wider(grid), rough, times, Work { good: 1e-2, ..work })) {
             Some(Err(Refusal::Stopped)) => return Err(Refusal::Stopped),
-            rough => rough.and_then(Result::ok).map(|answer| furthest(grid, &answer).0),
+            rough => rough.and_then(Result::ok),
         };
         let bend_off = rough.map(|rough| if bend.0 > 0.0 { (rough / bend.0 - 1.0).abs().max(LEAST) } else { 0.0 });
         let stuff = &self.stuff;
@@ -194,10 +216,12 @@ impl Loaded {
         Ok(Strength { solved, bend, bend_off, hardest })
     }
 
-    /// An answer on plain cubes, made exact at the surface.
-    fn sharpened(&self, grid: &Grid, answer: &Answer, times: &[f64], work: Work) -> Result<Answer, Refusal> {
+    /// How far the point that moves furthest moves, by an answer on plain cubes that is made exact at the surface.
+    fn bends(&self, grid: &Grid, answer: &Answer, times: &[f64], work: Work) -> Result<f64, Refusal> {
         let part = self.with(times).snapped(grid);
-        sharpen(&part, &part.on(grid)?, answer, work.good, work.runner, work.stop)
+        let problem = part.on(grid)?;
+        let answer = sharpen(&part, &problem, answer, work.good, work.runner, work.stop)?;
+        Ok(furthest(&part, &problem, &answer, &bits(&part, &problem, |_| true)?).0)
     }
 }
 

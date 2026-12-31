@@ -67,6 +67,8 @@ mod halves;
 mod skin;
 #[path = "../../src/world/drive.rs"]
 mod drive;
+#[path = "../../src/laws/mod.rs"]
+mod laws;
 #[path = "../../examples/physics/verdict.rs"]
 mod verdict;
 #[path = "../../src/reuse.rs"]
@@ -112,9 +114,11 @@ mod cubes_proofs;
 mod design;
 mod way;
 mod drive_proofs;
+mod laws_proofs;
 mod dictate;
 mod electric_proofs;
 mod faces;
+mod failing;
 mod facts;
 mod field_passes_proofs;
 mod field_run;
@@ -176,6 +180,7 @@ mod part_seal;
 #[cfg(feature = "warehouse")]
 mod part_search;
 mod partners;
+mod pasting;
 mod physics;
 mod question;
 mod model_memory;
@@ -184,6 +189,7 @@ mod placing;
 mod pointer;
 mod previews;
 mod recall;
+mod recounting;
 mod refusal;
 mod remedy;
 mod report;
@@ -199,6 +205,7 @@ mod saving;
 mod scene;
 mod sessions;
 mod shade;
+mod sharing;
 mod sharpness;
 mod sign_in;
 mod skin_proofs;
@@ -229,6 +236,7 @@ mod verdict_proofs;
 mod typed;
 mod units;
 mod verify;
+mod verify_page;
 mod visit;
 mod weight;
 mod wire;

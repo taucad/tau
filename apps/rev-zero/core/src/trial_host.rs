@@ -2,6 +2,7 @@
 //!
 //! What may happen when is decided by [`crate::protocol::trial`]. This does the work of one run and ends with it.
 
+mod asked;
 mod attempt;
 mod bends;
 mod halves;
@@ -10,19 +11,20 @@ use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 
-use crate::engine::{EngineError, Instance, ProjectFile, on_deep_stack, planner};
+use crate::engine::{EngineError, Handle, Instance, ProjectFile, on_deep_stack, planner};
 use crate::kernel::{Input, Plan, Stop};
+use crate::laws::hand::{at_end, can_move};
 use crate::matrix::Matrix;
 use crate::mesh::{CREASE_COSINE, PartMesh, Supple};
 use crate::parts::DisplayMode;
-use crate::physics::{self, Frame, Grip, Hand, Health, Simulation};
-use crate::protocol::{TRIAL_FRAME, trial_joint_holds, trial_tendon_pull};
+use crate::physics::{Frame, Grip, Hand, Health, Simulation};
+use crate::protocol::{TRIAL_FRAME, touch_at_most, touch_force, trial_joint_holds, trial_tendon_pull};
 use crate::reads::{Files, Planner, ProjectFiles, Recorder};
 use crate::scene_host::{SceneItemChange, SceneTrait, SceneValue};
 use crate::solids::Solids;
 use crate::source::{Parameter, ParameterControl, ParameterOverride};
 use crate::usd;
-use crate::world::{Breaks, Hold, Kind, MILLIMETRE, Motion, Pose, PullOn, Soft, World, join, mjcf};
+use crate::world::{Breaks, Hold, Kind, MILLIMETRE, Motion, Pose, PullOn, Soft, World, join, mjcf, parts as parts_of};
 
 pub use attempt::*;
 use bends::Bend;
@@ -47,6 +49,8 @@ const PINCH: f64 = 5.0;
 const REACH: f64 = 0.3;
 /// How often in a frame the ties that can break are looked at. A blow is over in less than a frame.
 const LOOKS: u32 = 8;
+/// Into how many steps the range of a joint is cut to say whether it is at an end.
+const RANGE: i64 = 1_000_000;
 /// From where on people see that something has moved: metres, and half an angle in radians. Things settle by less.
 const SEEN: (f64, f64) = (1e-3, 1e-2);
 /// What still counts as the same place when a trial is kept: metres, and half an angle in radians.
@@ -109,10 +113,25 @@ pub struct TrialMoment {
     pub shapes: Vec<TrialShape>,
     /// How hard the finger pulls, in newtons. `None` while there is none.
     pub force: Option<f64>,
+    /// The hardest that it can pull what it holds, in newtons.
+    pub most: Option<f64>,
+    /// What is held can go no further: its joint is at an end that it was not at when it was taken, or the finger pulls as
+    /// hard as it can.
+    pub is_at_end: bool,
+    /// How far the part that is looked at can go, if it hangs on a joint.
+    pub way: Option<TrialWay>,
     /// Nothing moves any more.
     pub is_still: bool,
     /// Something is, or was at some time, where it did not begin.
     pub has_moved: bool,
+}
+
+/// The joint that a part hangs on, with everything where it is now.
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct TrialWay {
+    /// Its place among the parts of the drawing.
+    pub part: u32,
+    pub handle: Handle,
 }
 
 /// What the scene has to be told so that it looks as the trial left it.
@@ -145,14 +164,20 @@ struct Run {
     breaks: Vec<Weak>,
     things: Vec<Thing>,
     bodies: Vec<Moving>,
-    is_held: bool,
+    /// The most that what is held can be pulled with, while something is.
+    most: Option<f64>,
     /// What the finger has of something soft: the part, the point of it, and where that is in the solver.
     pinch: Option<(usize, [f64; 3], Grip)>,
     tug: Option<Tug>,
+    /// The part whose way is wanted, because it is selected or a finger is on it.
+    looked: Option<usize>,
+    /// A pull that was asked for in words, while it lasts.
+    asked: Option<asked::Asked>,
     /// When something last went anywhere, in the run's own time.
     moved: f64,
     /// Something has gone as far from its start as people see.
     has_moved: bool,
+    ends: Ends,
 }
 
 /// A tie that can break.
@@ -232,6 +257,8 @@ struct Tug {
 struct Moving {
     /// What the solver counts it as.
     index: usize,
+    /// What people call it.
+    name: String,
     start: Pose,
     /// Where it was when it last went anywhere.
     rested: Pose,
@@ -254,6 +281,19 @@ struct Thing {
     ties: Range<usize>,
     bodies: Range<usize>,
     softs: Range<usize>,
+}
+
+/// At which ends the thing is that a finger holds.
+#[derive(Default)]
+struct Ends {
+    /// The body that is held.
+    body: Option<usize>,
+    /// Its joint is at one.
+    limit: bool,
+    /// It was somewhere else since it was taken. A lid that is shut when a finger takes it does not knock.
+    has_left: bool,
+    /// The pull is as hard as it gets.
+    most: bool,
 }
 
 /// A joint that has a value of its own in the scene.
@@ -309,6 +349,10 @@ fn sliders(world: &World, controls: &[Parameter], values: &[ParameterOverride]) 
     for (index, joint) in world.joints.iter().enumerate() {
         // One that follows another goes along by itself.
         if world.ties.iter().any(|tie| matches!(tie.hold, Hold::Follow { joint, .. } if joint == index)) {
+            continue;
+        }
+        // Nor has a joint of several ways a slider.
+        if joint.after.is_some() || world.joints.iter().any(|other| other.after == Some(index)) {
             continue;
         }
         let Some((_, inside)) = joint.name.trim_start_matches('/').split_once('/') else { continue };
@@ -383,20 +427,6 @@ fn strengths(world: &World) -> Vec<f64> {
     }
     let pull = world.gravity.iter().map(|part| part * part).sum::<f64>().sqrt();
     group.iter().map(|of| STRENGTH.max(LIFTS * masses[*of] * pull)).collect()
-}
-
-/// Whether a finger can move each body: not one that is fixed, or held by joints without any play to one that is.
-fn can_move(world: &World) -> Vec<bool> {
-    let mut stands: Vec<bool> = world.bodies.iter().map(|body| body.kind == Kind::Fixed).collect();
-    let stiff = |joint: &&crate::world::Joint| matches!(joint.motion, Motion::Hold);
-    for _ in 0..world.joints.len() {
-        for joint in world.joints.iter().filter(stiff) {
-            if joint.carrier.is_none_or(|carrier| stands[carrier]) {
-                stands[joint.body] = true;
-            }
-        }
-    }
-    stands.into_iter().map(|stands| !stands).collect()
 }
 
 /// Finds what is drawn in the files, and joins the worlds of all items.
@@ -490,7 +520,7 @@ impl<'a> Reader<'a> {
         }
         // Without this a stand is as if filled, and throws out what stands in it.
         let solids = Arc::clone(&SOLIDS.lock().unwrap_or_else(PoisonError::into_inner));
-        reader.problems.extend(crate::world::fit(&mut reader.world, &solids));
+        reader.problems.extend(crate::world::fit(&mut reader.world, &solids).iter().map(ToString::to_string));
         Ok(reader)
     }
 
@@ -518,7 +548,7 @@ impl<'a> Reader<'a> {
     fn thing(&mut self, read: &Read<'_>, found: &[(Option<usize>, Matrix)], recorder: &Recorder) -> Result<(), EngineError> {
         let Read { thing, stands, .. } = *read;
         let (one, problems) = usd::world(&self.planner, &self.files, &thing.model, &thing.values, &Stop::default())?;
-        self.problems.extend(problems);
+        self.problems.extend(problems.iter().map(ToString::to_string));
         let place = Pose::of(&read.shift).0;
         let first = self.world.bodies.len();
         let mut owner = HashMap::new();
@@ -549,7 +579,7 @@ impl<'a> Reader<'a> {
         let mut roots: Vec<usize> = (0..one.bodies.len()).filter(|body| !hangs(*body)).collect();
         roots.sort_by(|a, b| one.bodies[*b].mass.kilograms.total_cmp(&one.bodies[*a].mass.kilograms));
         let is_fixed =
-            one.bodies.iter().any(|body| body.kind == Kind::Fixed) || one.joints.iter().any(|joint| joint.carrier.is_none());
+            one.bodies.iter().any(|body| body.kind.is_set()) || one.joints.iter().any(|joint| joint.carrier.is_none());
         roots.retain(|body| one.bodies[*body].kind == Kind::Free);
         let base = if is_fixed || roots.is_empty() { None } else { Some(roots.remove(0) + first) };
         self.things.push(Thing {
@@ -646,6 +676,13 @@ impl TrialRun {
         self.lock().let_go();
     }
 
+    /// Say with every frame from now on how far this part can go, and say it now.
+    pub fn look(&self, part: Option<u32>) -> Option<TrialWay> {
+        let mut run = self.lock();
+        run.looked = part.map(|part| part as usize);
+        run.way()
+    }
+
     /// What to tell the scene to keep things as they stood in this frame.
     pub fn kept(&self, places: Vec<u8>) -> TrialKept {
         self.lock().kept(&places)
@@ -655,20 +692,20 @@ impl TrialRun {
 impl TrialRun {
     fn of(world: &World, parts: Vec<Drawn>, cords: Vec<Cord>, skins: Vec<Vec<Skin>>, things: Vec<Thing>) -> Result<Self, EngineError> {
         let written = mjcf(world).map_err(|refusal| wrong(format!("This cannot be tried. {refusal}")))?;
-        let simulation = Simulation::new(&physics::Mjcf { text: written.text, files: written.files, ties: written.ties })
-            .map_err(|refusal| wrong(format!("This cannot be tried: {refusal}")))?;
+        let simulation = written.stand().map_err(|refusal| wrong(format!("This cannot be tried: {refusal}")))?;
         let mut known: HashMap<&str, usize> = HashMap::new();
         for (index, name) in simulation.bodies().iter().enumerate().skip(1) {
             known.insert(name, index);
         }
         let bodies = world.bodies.iter().zip(strengths(world)).map(|(body, most)| {
             let index = *known.get(body.name.as_str()).ok_or_else(|| wrong(format!("“{}” is lost to the solver", body.name)))?;
-            Ok(Moving { index, start: body.place, rested: body.place, most })
+            Ok(Moving { index, name: attempt::words(body.name.rsplit('/').next().unwrap_or_default()), start: body.place, rested: body.place, most })
         });
         let bodies = bodies.collect::<Result<Vec<_>, EngineError>>()?;
-        let can_move = can_move(world);
+        // The frame of a body has the number after its own.
+        let can_move = can_move(&parts_of(world).0);
         let leads = leads(world, &cords, &simulation);
-        let is_loose = |(index, part): (usize, &Drawn)| leads.contains_key(&index) || part.body.is_some_and(|body| can_move[body]);
+        let is_loose = |(index, part): (usize, &Drawn)| leads.contains_key(&index) || part.body.is_some_and(|body| can_move[body + 1]);
         let mut loose: Vec<bool> = parts.iter().enumerate().map(is_loose).collect();
         let pull = world.gravity.iter().map(|part| part * part).sum::<f64>().sqrt();
         let softs = world.softs.iter().zip(skins).map(|(soft, skins)| {
@@ -686,7 +723,7 @@ impl TrialRun {
         });
         let softs = softs.collect::<Result<Vec<_>, EngineError>>()?;
         let breaks = world.ties.iter().enumerate().filter_map(|(tie, one)| Some(Weak { tie, bears: one.breaks?, holds: true })).collect();
-        let run = Run { simulation, frame: Frame::default(), parts, cords, softs, leads, breaks, things, bodies, is_held: false, pinch: None, tug: None, moved: 0.0, has_moved: false };
+        let run = Run { simulation, frame: Frame::default(), parts, cords, softs, leads, breaks, things, bodies, most: None, pinch: None, tug: None, looked: None, asked: None, moved: 0.0, has_moved: false, ends: Ends::default() };
         Ok(Self { loose, skins: Mutex::default(), run: Mutex::new(run) })
     }
 
@@ -722,8 +759,9 @@ impl Run {
         }
         let shapes = self.shapes(&bodies);
         let force = self.tug.as_ref().map_or(self.frame.hand, |tug| self.frame.pulls.get(tug.lead.pull).map_or(0.0, |pull| pull.abs()));
-        let force = self.is_held.then_some(force);
-        Ok(TrialMoment { places, shapes, force, is_still: !self.is_held && self.frame.time - self.moved >= STILL, has_moved: self.has_moved })
+        let force = self.most.map(|_| force);
+        let is_at_end = self.is_at_end(force);
+        Ok(TrialMoment { places, shapes, force, most: self.most, is_at_end, way: self.way(), is_still: self.most.is_none() && self.frame.time - self.moved >= STILL, has_moved: self.has_moved })
     }
 
     /// The tendons, round where the bodies are now. A pull stretches one by a hundredth at most, which nobody sees.
@@ -751,6 +789,52 @@ impl Run {
             }
         }
         shapes
+    }
+
+    /// The joint with a value of its own that a body hangs on.
+    fn joint(&self, body: usize) -> Option<&Slider> {
+        self.things.iter().flat_map(|thing| &thing.joints).find(|joint| joint.body == body)
+    }
+
+    /// How far a body went from its start.
+    fn gone(&self, body: usize) -> Pose {
+        let body = &self.bodies[body];
+        self.pose(body).after(&body.start.inverse())
+    }
+
+    /// Whether what a finger holds can go no further.
+    fn is_at_end(&mut self, force: Option<f64>) -> bool {
+        let (Some(force), Some(most)) = (force, self.most) else { return false };
+        let limit = self.ends.body.and_then(|body| self.joint(body)).map(|joint| {
+            let share = (joint.now(|body| self.gone(body)) - joint.range[0]) / (joint.range[1] - joint.range[0]);
+            at_end((share * RANGE as f64) as i64, [0, RANGE], RANGE / 200, self.ends.limit)
+        });
+        let limit = limit.unwrap_or(false);
+        self.ends.has_left |= !limit;
+        self.ends.limit = limit;
+        self.ends.most = touch_at_most(touch_force(force as f32), touch_force(most as f32), self.ends.most);
+        self.ends.most || limit && self.ends.has_left
+    }
+
+    /// How far the part that is looked at can go. A loose part, a soft one and a tendon have no way of their own.
+    fn way(&self) -> Option<TrialWay> {
+        let part = self.looked.filter(|part| !self.leads.contains_key(part))?;
+        let joint = self.joint(self.parts.get(part)?.body?)?;
+        let gone = |body: usize| self.gone(body);
+        let carrier = joint.carrier.map_or(Pose::HERE, gone);
+        let handle = Handle {
+            parts: Vec::new(),
+            control: joint.control.clone(),
+            position: joint.now(gone),
+            min: joint.range[0],
+            max: joint.range[1],
+            turns: joint.turns,
+            // From a step of the value to degrees or millimetres.
+            ratio: if joint.turns { 1f64.to_degrees() } else { 1.0 / MILLIMETRE } / joint.scale,
+            pivot: carrier.apply(joint.at).map(|part| part / MILLIMETRE).to_vec(),
+            axis: carrier.turned(joint.axis).to_vec(),
+        };
+        Some(TrialWay { part: part as u32, handle })
     }
 
     /// Notes who went anywhere.
@@ -801,14 +885,17 @@ impl Run {
             let Some(grip) = known.or_else(found) else { return };
             let to = [a, b, c].map(|value| value * MILLIMETRE);
             self.simulation.hold(Some(Hand { grip, to, stiffness: STIFFNESS, most: soft.most }));
-            (self.is_held, self.pinch) = (true, Some((index, [x, y, z], grip)));
+            (self.most, self.pinch) = (Some(soft.most), Some((index, [x, y, z], grip)));
             return;
         }
         let Some(body) = part.body.map(|body| &self.bodies[body]) else { return };
         let grip = Grip::Body { body: body.index, at: part.place.apply([x, y, z]).map(|value| value * MILLIMETRE) };
         let to = [a, b, c].map(|value| value * MILLIMETRE);
         self.simulation.hold(Some(Hand { grip, to, stiffness: STIFFNESS, most: body.most }));
-        self.is_held = true;
+        if self.ends.body != part.body {
+            self.ends = Ends { body: part.body, ..Ends::default() };
+        }
+        self.most = Some(body.most);
     }
 
     fn tug(&mut self, part: usize, lead: Lead, to: [f64; 3]) {
@@ -822,7 +909,7 @@ impl Run {
         // Before the first frame no length is known.
         let amount = if reach > 0.0 { trial_tendon_pull(lead.most as f32, moved as f32, reach as f32) } else { 0.0 };
         self.simulation.pull(lead.pull, f64::from(amount));
-        self.is_held = true;
+        self.most = Some(lead.most.abs());
     }
 
     fn let_go(&mut self) {
@@ -830,7 +917,7 @@ impl Run {
             self.simulation.pull(tug.lead.pull, 0.0);
         }
         self.simulation.hold(None);
-        (self.is_held, self.pinch) = (false, None);
+        (self.most, self.pinch, self.asked, self.ends) = (None, None, None, Ends::default());
     }
 
     /// The frame that was on the screen, which can be a little older than the solver's last.

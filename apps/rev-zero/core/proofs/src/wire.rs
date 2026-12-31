@@ -22,6 +22,10 @@ fn only_a_finished_answer_runs_its_calls() {
     assert!((stopped == Stopped::EndTurn) == (ended == Ended::Done && !calls && !declined));
     assert!(ended != Ended::CutOff || stopped == Stopped::MaxTokens);
     assert!(ended != Ended::Filtered || stopped == Stopped::Refusal);
+    // And what an agent hears of it says the same.
+    assert!((ending_of(stopped) == Ending::Tools) == (stopped == Stopped::ToolUse));
+    assert!((ending_of(stopped) == Ending::CutOff) == (ended == Ended::CutOff));
+    assert!((ending_of(stopped) == Ending::Refused) == (stopped == Stopped::Refusal));
 }
 
 /// A piece goes on only with a call of its own index, the newest of them, and two calls with an id each are never put

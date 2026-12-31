@@ -79,24 +79,32 @@ private struct FindingRow: View {
             } label: {
                 Text(finding.name).styled(.words)
             }
-            if let limit = finding.limitWords, let verdict = finding.verdict {
-                let isMet = verdict == .yes
-                Label {
-                    Text("\(words(verdict)) \(limit)")
-                        .styled(.detail, isMet ? .usual : .problem)
-                } icon: {
-                    // The symbol says the same as the words, so nothing rests on its colour.
-                    if isMet { Image(systemName: "checkmark").mark(beside: .detail) } else {
-                        Image(systemName: verdict == .no ? "xmark.octagon" : "questionmark.circle").warningSign(beside: .detail)
-                    }
-                }
-            }
+            if let limit = finding.limitWords, let verdict = finding.verdict { LimitLine(verdict: verdict, limit: limit) }
             if finding.range == nil { Text(finding.offWords.map { "Can be off by \($0)" } ?? "Nobody knows how far off it is").styled(.detail) }
         }
         .accessibilityElement(children: .combine)
     }
+}
 
-    private func words(_ verdict: StudyMet) -> String {
+/// Whether a number keeps to its limit.
+struct LimitLine: View {
+    let verdict: StudyMet
+    /// `at most 10 MPa`
+    let limit: String
+
+    var body: some View {
+        let isMet = verdict == .yes
+        Label {
+            Text("\(words) \(limit)").styled(.detail, isMet ? .usual : .problem)
+        } icon: {
+            // The symbol says the same as the words, so nothing rests on its colour.
+            if isMet { Image(systemName: "checkmark").mark(beside: .detail) } else {
+                Image(systemName: verdict == .no ? "xmark.octagon" : "questionmark.circle").warningSign(beside: .detail)
+            }
+        }
+    }
+
+    private var words: String {
         switch verdict {
         case .yes: "Keeps to the limit of"
         case .no: "Breaks the limit of"
@@ -116,14 +124,15 @@ private extension CheckFinding {
 
 extension CheckOutcome {
     /// The core writes the words. The pictures have their scale and unit in them.
-    func report(with pictures: [CheckPicture]) throws -> ReportDraft {
+    /// `version` is the version of the project that it is of.
+    func report(with pictures: [CheckPicture], version: String?) throws -> ReportDraft {
         let numbers = findings.map { finding in
             CheckedNumber(
                 name: finding.name, amount: finding.amount, off: finding.range != nil ? "Within this range" : finding.offWords ?? "Nobody knows",
                 limit: finding.limitWords.map { $0.prefix(1).uppercased() + $0.dropFirst() }, verdict: finding.verdict
             )
         }
-        let words = checkReport(numbers: numbers, found: found, assumed: assumed, pictures: pictures.map { ReportPicture(file: $0.file.lastPathComponent, caption: $0.caption) })
-        return ReportDraft(title: reportCaption(words: name), words: words, pictures: try pictures.map { .init(name: $0.file.lastPathComponent, data: try Data(contentsOf: $0.file)) })
+        let words = checkReport(numbers: numbers, found: found, assumed: assumed, pictures: pictures.map { ReportPicture(file: $0.file.lastPathComponent, caption: $0.caption) }, of: ReportOf(version: version, record: answer.map { _ in StudyAnswer.file }))
+        return ReportDraft(title: reportCaption(words: name), words: words, pictures: try pictures.map { .init(name: $0.file.lastPathComponent, data: try Data(contentsOf: $0.file)) }, files: try answer.map { [try $0.record(version: version)] } ?? [])
     }
 }

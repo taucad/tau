@@ -29,3 +29,11 @@ Considered: the iPad app as it is, whose choices opened as sheets in the middle 
 The system draws a bar in a colour of its own over a view that does not scroll, so the model had a white strip above it in light, a grey one in dark, and a line under both. Now the paper goes from the top edge to the bottom in every column and in the settings, and the panel beside the model and the sheets have the same paper. What scrolls beneath the bar fades into the paper before it reaches the title (`Mac/Seamless.swift`), and before the bar at the foot (`overPaper`).
 
 A sheet had the same two strips, one for its title and one for its button, and no word of SwiftUI changes their colour. So on a Mac the app draws both itself, on the page's paper (`Closing.swift`).
+
+## D440: A picture on the clipboard goes with the request
+
+Command-V with a picture puts it beside the words, and so do copied files of pictures. A field for words turns a picture away before any other part of the app is asked, so `Mac/Pasting.swift` hears the keys of its window first. What a paste brings is in `protocol/pasting.rs`. Proved: a paste into another field is left to it, and words are never lost to a picture of them. A copied file is meant itself and not its name.
+
+A report and the files with it can be pulled into the Finder or another app. The model itself is saved from the menu, because its file is only made when somebody asks for it.
+
+Not done: the "Paste" of the Edit menu stays grey over a picture, and an iPad with a keyboard does not take one.

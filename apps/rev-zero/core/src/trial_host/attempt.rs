@@ -118,7 +118,7 @@ struct Work {
 }
 
 /// `hole_diameter` and `holeDiameter` both read "Hole diameter", as everywhere in the app.
-fn words(name: &str) -> String {
+pub(super) fn words(name: &str) -> String {
     let mut said = String::new();
     for letter in name.trim_start_matches(['_', '$']).chars() {
         if letter == '_' {
@@ -134,7 +134,7 @@ fn words(name: &str) -> String {
 }
 
 /// A number as people read it: three digits that count, or whole.
-fn number(value: f64) -> String {
+pub(super) fn number(value: f64) -> String {
     let digits = if value.abs() >= 100.0 { 0 } else if value.abs() >= 10.0 { 1 } else { 2 };
     let text = format!("{value:.digits$}");
     let text = if text.contains('.') { text.trim_end_matches('0').trim_end_matches('.') } else { &text };
@@ -142,7 +142,7 @@ fn number(value: f64) -> String {
 }
 
 impl AttemptSide {
-    fn way(self) -> [f64; 3] {
+    pub(super) fn way(self) -> [f64; 3] {
         match self {
             Self::Left => [-1.0, 0.0, 0.0],
             Self::Right => [1.0, 0.0, 0.0],
@@ -153,7 +153,7 @@ impl AttemptSide {
         }
     }
 
-    fn word(self) -> &'static str {
+    pub(super) fn word(self) -> &'static str {
         match self {
             Self::Left => "to the left",
             Self::Right => "to the right",
@@ -177,7 +177,7 @@ fn listed<'a>(names: impl Iterator<Item = &'a String>) -> Option<String> {
 }
 
 /// A way in words, without the sides that hardly count.
-fn said(way: [f64; 3]) -> String {
+pub(super) fn said(way: [f64; 3]) -> String {
     use AttemptSide::*;
     let most = way.iter().fold(0f64, |most, part| most.max(part.abs()));
     let sides = [[Left, Right], [Front, Behind], [Down, Up]];

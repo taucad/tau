@@ -8,7 +8,7 @@
 //!       "name": "Holds a full shelf", "of": ["/Bracket"], "study": "studies/holds.usda",
 //!       "state": "passed", "read": "5f1c…", "words": "The most stress is 12 MPa, of 40 MPa allowed.",
 //!       "numbers": [{ "name": "stress", "value": 12, "unit": "MPa", "most": 12.4, "below": 40 }],
-//!       "when": 1798606260, "took": 5200
+//!       "when": 1798606260, "took": 5200, "assumed": ["The load is spread evenly."]
 //!     }
 //!   }
 //! }
@@ -83,7 +83,13 @@ fn written(test: &WrittenTest) -> Value {
         ("numbers", came(|it| it.numbers.iter().map(number).collect())),
         ("when", came(|it| json!(it.when))),
         ("took", came(|it| json!(it.took_milliseconds))),
+        ("found", came(|it| json!(it.found)).filter(is_said)),
+        ("assumed", came(|it| json!(it.assumed)).filter(is_said)),
     ])
+}
+
+fn is_said(list: &Value) -> bool {
+    list.as_array().is_some_and(|list| !list.is_empty())
 }
 
 fn number(number: &TestNumber) -> Value {
@@ -153,7 +159,7 @@ impl<'a> Fields<'a> {
 }
 
 fn read(id: &str, value: &Value) -> Result<WrittenTest, ChecksFault> {
-    const KNOWN: &[&str] = &["name", "of", "study", "claim", "state", "was", "read", "words", "numbers", "when", "took"];
+    const KNOWN: &[&str] = &["name", "of", "study", "claim", "state", "was", "read", "words", "numbers", "when", "took", "found", "assumed"];
     let place = format!("The check “{id}”");
     let test = Fields::of(value, &place, KNOWN)?;
     let asks = match (test.text("study")?, test.text("claim")?) {
@@ -200,5 +206,7 @@ fn result(test: &Fields<'_>) -> Result<Option<SaidResult>, ChecksFault> {
         numbers,
         when: test.needed("when", test.whole("when")?)?,
         took_milliseconds: u32::try_from(took).map_err(|_| test.wrong("took", "fewer milliseconds"))?,
+        found: test.texts("found")?,
+        assumed: test.texts("assumed")?,
     }))
 }

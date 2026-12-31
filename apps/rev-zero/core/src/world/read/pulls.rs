@@ -2,10 +2,11 @@
 
 use super::*;
 use crate::protocol::tendons::{Step, pieces};
-use crate::world::{BodyPoint, Muscle, Pull, PullOn, Route, Guide, GuideKind, Strand, Tendon};
+use crate::world::muscle::Numbers;
+use crate::world::{BodyPoint, Pull, PullOn, Route, Guide, GuideKind, Strand, Tendon};
 
 /// What was read, or why it cannot be taken. What is left out is so left out only with a reason to tell.
-type Read<T> = Result<Result<T, String>, EngineError>;
+type Read<T> = Result<Result<T, Unread>, EngineError>;
 
 impl Reader<'_> {
     fn of_type(&self, name: &str) -> Result<Vec<Prim>, EngineError> {
@@ -37,7 +38,7 @@ impl Reader<'_> {
             let stiffness = self.file.positive(&prim, names::TENDON_STIFFNESS)?.unwrap_or(0.0);
             let yields = self.file.positive(&prim, names::TENDON_YIELD)?.map(|most| most * metre);
             if yields.is_some() && stiffness == 0.0 {
-                self.warn(prim.path(), "it has no stiffness, so it cannot stay longer");
+                self.warn(prim.path(), Unread::LongerBySlack);
             }
             self.world.tendons.push(Tendon {
                 name: prim.path().to_string(),
@@ -61,14 +62,14 @@ impl Reader<'_> {
         for (index, path) in self.file.targets(prim, names::PATH)?.iter().enumerate() {
             let known = self.joints.get(path).copied();
             let Some(joint) = known.filter(|joint| self.moves(*joint)) else {
-                return Ok(Err(format!("{path} is no joint that can wind it up")));
+                return Ok(Err(Unread::NoWinder(path.to_string())));
             };
             // Where a joint slides it is a plain number, and where it turns it is a radius.
             let unit = if matches!(self.world.joints[joint].motion, Motion::Slide { .. }) { 1.0 } else { self.units.metre };
             joints.push((joint, by.get(index).copied().unwrap_or(1.0) * unit));
         }
         if joints.is_empty() {
-            return Ok(Err("it names no joint that winds it up".into()));
+            return Ok(Err(Unread::Unwound));
         }
         Ok(Ok(Route::Winds(joints)))
     }
@@ -90,7 +91,7 @@ impl Reader<'_> {
         let (mut steps, mut guides) = (Vec::new(), Vec::new());
         for (step, index) in order.into_iter().enumerate() {
             let Some(place) = index.and_then(|index| path.get(index)) else {
-                return Ok(Err(format!("step {step} of its path is not there")));
+                return Ok(Err(Unread::NoStep(step)));
             };
             let side = index.and_then(|index| side_order.get(index).copied().flatten()).and_then(|side| sides.get(side));
             let friction = if grip.len() == 1 { grip[0] } else { grip.get(step).copied().unwrap_or(0.0) };
@@ -113,7 +114,7 @@ impl Reader<'_> {
             guides[last].friction = 0.0;
             strands.push(Strand { divisor, guides });
         });
-        Ok(if is_taken { Ok(Route::Through(strands)) } else { Err("each piece of a tendon starts and ends in a point".into()) })
+        Ok(if is_taken { Ok(Route::Through(strands)) } else { Err(Unread::OpenPiece) })
     }
 
     fn point(&mut self, path: &Path) -> Result<Option<BodyPoint>, EngineError> {
@@ -127,7 +128,7 @@ impl Reader<'_> {
 
     fn guide(&mut self, tendon: &Prim, path: &Path, side: Option<&Path>, friction: f64) -> Read<Guide> {
         let Some(BodyPoint { body, at }) = self.point(path)? else {
-            return Ok(Err(format!("{path} is not there")));
+            return Ok(Err(Unread::NotThere(path.to_string())));
         };
         let prim = self.stage.prim(path.clone()).map_err(failed)?;
         if applies(&prim, names::POINT)? {
@@ -139,13 +140,13 @@ impl Reader<'_> {
             _ => None,
         };
         let Some((form, place)) = form else {
-            return Ok(Err(format!("{path} is neither a point with {} nor a sphere or a cylinder", names::POINT)));
+            return Ok(Err(Unread::NoGuide(path.to_string())));
         };
         let side = match side {
             Some(side) => {
                 let point = self.point(side)?;
                 if point.is_none() {
-                    self.warn(tendon.path(), format!("{side} is not there"));
+                    self.warn(tendon.path(), Unread::NotThere(side.to_string()));
                 }
                 point
             }
@@ -170,7 +171,7 @@ impl Reader<'_> {
             }
             if had {
                 let name = tendon.name.clone();
-                self.warn(name, "its bends have no friction, because nothing pulls it and it has no stiffness");
+                self.warn(name, Unread::SlackBends);
             }
         }
     }
@@ -188,7 +189,7 @@ impl Reader<'_> {
 
     fn pull(&self, prim: &Prim) -> Read<Pull> {
         let Some(path) = self.file.targets(prim, names::PULL_ON)?.into_iter().next() else {
-            return Ok(Err("it names nothing to pull on".into()));
+            return Ok(Err(Unread::PullsNothing));
         };
         let name = path.to_string();
         let on = match self.world.tendons.iter().position(|tendon| tendon.name == name) {
@@ -196,7 +197,7 @@ impl Reader<'_> {
             None => self.joints.get(&path).copied().filter(|joint| self.moves(*joint)).map(PullOn::Joint),
         };
         let Some(on) = on else {
-            return Ok(Err(format!("{path} is no tendon, and no joint that turns or slides")));
+            return Ok(Err(Unread::NoPull(path.to_string())));
         };
         let [over_time, gain, bias] = names::PULL_KINDS.map(|name| self.file.word(prim, name));
         let kinds = [over_time?, gain?, bias?].map(|kind| kind.filter(|kind| kind != "none" && kind != "fixed"));
@@ -221,14 +222,34 @@ impl Reader<'_> {
                     }
                     _ => self.units.metre,
                 };
-                Some(Muscle {
+                let [first, last, force, _, shortest, longest, fastest, stretched, drawn] = std::array::from_fn(|i| or(&values, i, CURVE[i]));
+                let Some([least, most]) = self.file.range(prim, None, names::PULL_LENGTHS)? else {
+                    return Ok(Err(Unread::MuscleLength));
+                };
+                if force <= 0.0 || gain == 0.0 {
+                    return Ok(Err(Unread::MuscleForce));
+                }
+                // MuJoCo counts the length of a muscle in what its gear makes of the way. Here it is counted in the way itself.
+                let far = unit / gain.abs();
+                let best = (most - least) * far / (last - first);
+                let numbers = Numbers {
                     timing: std::array::from_fn(|i| or(&timing, i, TIMING[i])),
-                    curve: std::array::from_fn(|i| or(&values, i, CURVE[i])),
-                    lengths: self.file.range(prim, None, names::PULL_LENGTHS)?.map(|lengths| lengths.map(|length| length * unit)),
-                })
+                    zero: least * far - first * best,
+                    best,
+                    shortest,
+                    longest,
+                    fastest,
+                    stretched,
+                    drawn,
+                };
+                gain *= -force;
+                let Some(muscle) = numbers.muscle(gain.abs()) else {
+                    return Ok(Err(Unread::NoMuscle));
+                };
+                Some(muscle)
             }
             _ => {
-                return Ok(Err("only a plain pull and a muscle are read; give a joint a drive for the rest".into()));
+                return Ok(Err(Unread::OtherPull));
             }
         };
         let range = self.file.range(prim, Some(names::PULL_LIMITED), names::PULL_RANGE)?;
@@ -236,7 +257,8 @@ impl Reader<'_> {
             name: prim.path().to_string(),
             on,
             gain,
-            range: range.or(muscle.is_some().then_some([0.0, 1.0])),
+            // A muscle is told how far to work, and that is never more than all.
+            range: if muscle.is_some() { Some(range.unwrap_or([0.0, 1.0]).map(|end| end.clamp(0.0, 1.0))) } else { range },
             most: self.file.range(prim, Some(names::PULL_FORCE_LIMITED), names::PULL_FORCE)?,
             muscle,
         }))

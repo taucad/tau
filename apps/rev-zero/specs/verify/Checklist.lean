@@ -280,6 +280,66 @@ theorem elsewhere {Face : Type} (reaches : Face → Bool) (start old new rest : 
   have h2 : new.filter reaches = [] := List.filter_eq_nil_iff.mpr (fun f hf => by simp [gone f hf])
   simp only [List.filter_append, h1, h2]
 
+/-! ## Two inputs are never written down the same
+
+A name is made from text: each thing that a test reads is written after the one before. `Clear` says that a way of writing
+can be read back whatever follows, so two inputs with the same text are the same input. What is left to assume is that the
+hash gives two texts two names. In the app a number is eight bytes, and what has no fixed length comes after its length
+(`Namer` in `core/src/study/keep.rs`).
+-/
+
+/-- However it goes on, what was written first can be told from the text. -/
+def Clear {A B : Type} (write : A → List B) : Prop :=
+  ∀ a b rest more, write a ++ rest = write b ++ more → a = b ∧ rest = more
+
+theorem Clear.injective {A B : Type} {write : A → List B} (h : Clear write) {a b : A} (same : write a = write b) : a = b :=
+  (h a b [] [] (by simp [same])).1
+
+/-- What always takes the same room and can be told apart, such as a number in eight bytes. -/
+theorem clear_fixed {A B : Type} {write : A → List B} (n : Nat) (room : ∀ a, (write a).length = n)
+    (apart : ∀ a b, write a = write b → a = b) : Clear write := by
+  intro a b rest more h
+  have := List.append_inj h ((room a).trans (room b).symm)
+  exact ⟨apart a b this.1, this.2⟩
+
+/-- One thing after another. -/
+theorem clear_both {A C B : Type} {one : A → List B} {other : C → List B} (h : Clear one) (k : Clear other) :
+    Clear (fun x : A × C => one x.1 ++ other x.2) := by
+  intro x y rest more same
+  simp only [List.append_assoc] at same
+  obtain ⟨first, then_⟩ := h _ _ _ _ same
+  obtain ⟨second, last⟩ := k _ _ _ _ then_
+  exact ⟨Prod.ext first second, last⟩
+
+/-- Many things of one kind after their number, such as the bytes of a mesh, the pieces of a part or the neighbours of one. -/
+theorem clear_many {A B : Type} {write : A → List B} {count : Nat → List B} (h : Clear write) (k : Clear count) :
+    Clear (fun all : List A => count all.length ++ (all.map write).flatten) := by
+  intro all others rest more written
+  simp only [List.append_assoc] at written
+  obtain ⟨long, same⟩ := k _ _ _ _ written
+  clear k written
+  induction all generalizing others with
+  | nil =>
+    cases others with
+    | nil => exact ⟨rfl, by simpa using same⟩
+    | cons _ _ => simp at long
+  | cons one all again =>
+    cases others with
+    | nil => simp at long
+    | cons other others =>
+      simp only [List.map_cons, List.flatten_cons, List.append_assoc] at same
+      obtain ⟨first, same⟩ := h _ _ _ _ same
+      obtain ⟨tail, last⟩ := again others (by simpa using long) same
+      exact ⟨by rw [first, tail], last⟩
+
+/-- A run is given an input, names it once more and keeps its answer only under that name. Then an answer that is found by the
+name of what the model holds now is what a run would give now, whatever was handed to the run that wrote it. `hash` gives two
+texts two names, which is assumed. -/
+theorem kept_under_its_own_name {Input B Name Answer : Type} {write : Input → List B} (h : Clear write) (hash : List B → Name)
+    (no_clash : ∀ a b, hash a = hash b → a = b) (run : Input → Answer) {given now : Input} {name : Name}
+    (checked : hash (write given) = name) (found : hash (write now) = name) : run given = run now := by
+  rw [h.injective (no_clash _ _ (checked.trans found.symm))]
+
 end Checklist
 
 #print axioms Checklist.stands_true
@@ -309,3 +369,8 @@ end Checklist
 #print axioms Checklist.moved_together
 #print axioms Checklist.moved_apart
 #print axioms Checklist.elsewhere
+#print axioms Checklist.Clear.injective
+#print axioms Checklist.clear_fixed
+#print axioms Checklist.clear_both
+#print axioms Checklist.clear_many
+#print axioms Checklist.kept_under_its_own_name

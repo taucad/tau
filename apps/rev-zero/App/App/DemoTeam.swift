@@ -47,9 +47,9 @@ enum DemoTeam {
     static func run(in app: AppModel) async throws {
         try await app.create(named: "Stand")
         app.team = .flat
-        app.document?.write(
-            ["assembly.usda": Demo.stand, "plate.scad": Demo.plate, "post.scad": Demo.post], start: "assembly.usda"
-        )
+        // The plate grows downward, so a thicker one does not run into the posts, which its tests would refuse.
+        let base = Demo.plate.replacing("-30, 0]) cube(", with: "-30, 6]) mirror([0, 0, 1]) cube(")
+        app.document?.write(["assembly.usda": Demo.stand, "plate.scad": base, "post.scad": Demo.post], start: "assembly.usda")
         await app.document?.settled()
 
         func edit(_ file: String, _ old: String, _ new: String) -> Reply {
@@ -719,9 +719,7 @@ enum DemoTeam {
         case "threads-long":
             if let lid = team.members.first(where: { $0.title == "Lid" }) { team.rename(lid, to: Demo.longName) }
             open(Demo.longName)
-            try await Task.sleep(for: .seconds(2))
-            await DemoBar.waitForBothSides()
-            DemoBar.report()
+            try await DemoBar.reportAtRest(withRight: true)
         case "threads-working": open("Clasp")
         case "threads-looks":
             open("Clasp")
@@ -808,6 +806,12 @@ enum DemoTeam {
         if let problem = app.agent.problem { print("team: problem: \(problem)") } // lint: allow read by CI
     }
 
+    /// The same with these answers, for a demo elsewhere.
+    static func play(_ words: String, _ answers: [String: [Reply]], in app: AppModel) async throws {
+        script = answers
+        try await play(words, in: app)
+    }
+
     private static func last(in app: AppModel) -> String { app.document?.project.chat.last { $0.role == .assistant }?.text ?? "nothing" }
 
     private static func says(_ words: String) -> Reply {
@@ -824,6 +828,109 @@ enum DemoTeam {
     private static func does(_ calls: [ToolCall], saying words: String) -> Reply {
         let content: [JSONValue] = calls.map { ["type": "tool_use", "id": .string($0.id), "name": .string($0.name), "input": $0.input ?? [:]] }
         return Reply(content: (words.isEmpty ? [] : [["type": "text", "text": .string(words)]]) + content, text: words, calls: calls, stopReason: "tool_use")
+    }
+}
+
+/// `--demo passing`: whole turns of a played assistant with a model that has tests. CI reads what came of them.
+enum DemoPassing {
+    /// A shelf whose tests go by how thick it is written. Below 3 mm it cannot be made, and below 8 mm it does not hold.
+    private final class Bench: TestBench {
+        private let record: TestRecord
+        var isSilent = false
+        var ran: [String] = []
+
+        init() throws { record = try TestRecord(folder: URL.temporaryDirectory.appending(path: "passing-\(UUID().uuidString)").path(percentEncoded: false)) }
+
+        private static func thickness(_ now: ModelPage.Reading) -> Int {
+            now.files.values.joined().firstMatch(of: /thick = (\d+)/).flatMap { Int($0.1) } ?? 0
+        }
+
+        func checklist(of now: ModelPage.Reading, on page: ModelPage) async -> Checklist? {
+            // A result is found by what its test read, so the question is a part of the name.
+            func read(_ question: String) -> Data { Data("\(question) \(Self.thickness(now))".utf8) }
+            let made = NeededTest(id: "made", title: "Thick enough to make", part: "Shelf", asks: .claim(file: "checks/shelf.json"), limits: [], asked: nil, now: read("made"), cost: .quick)
+            let holds = NeededTest(id: "holds", title: "Holds a full row of books", part: "Shelf", asks: .claim(file: "checks/shelf.json"), limits: [], asked: nil, now: read("holds"), cost: .heavy)
+            // Whoever writes this into the model takes a test away.
+            return record.checklist(parts: ["Shelf"], tests: now.files.values.joined().contains("light use") ? [made] : [made, holds])
+        }
+
+        func run(_ tests: [NeededTest], of now: ModelPage.Reading, on page: ModelPage) async {
+            let thick = Self.thickness(now)
+            for test in tests where !isSilent {
+                guard let read = test.now else { continue }
+                ran.append("\(test.id) \(thick)")
+                let least = test.cost == .quick ? 3 : 8
+                let result = TestResult(met: thick >= least ? .yes : .no, words: "It is \(thick) mm thick, and \(least) mm are needed.", numbers: [], when: 0, tookMilliseconds: 0)
+                try? record.keep(id: test.id, read: read, result: result)
+            }
+            // One that never answers goes on until it is stopped.
+            while isSilent, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(50)) }
+        }
+    }
+
+    private static func says(_ words: String) -> Reply {
+        Reply(content: [["type": "text", "text": .string(words)]], text: words, stopReason: "end_turn")
+    }
+
+    private static func thick(_ old: Int, _ new: Int) -> Reply {
+        Demo.call("edit_model", ["edits": [["find": .string("thick = \(old)"), "replace": .string("thick = \(new)")]]])
+    }
+
+    static func run(in app: AppModel) async throws {
+        let bench = try Bench()
+        app.tests = bench
+        try await app.create(named: "Shelf")
+        guard let document = app.document else { return }
+        document.write("thick = 10;\ncube([200, 80, thick]);")
+        await document.settled()
+        _ = await app.go(to: .model)
+
+        func play(_ what: String, _ script: [Reply]) async throws {
+            bench.ran = []
+            Demo.script = script
+            app.agent.send("Make the shelf lighter")
+            while app.agent.isWorking { try await Task.sleep(for: .milliseconds(50)) }
+            print("passing: \(what): \(app.agent.problem ?? "ends well"), left \(Demo.script.count), ran \(bench.ran.joined(separator: ", "))") // lint: allow read by CI
+            app.agent.dismiss()
+        }
+        // Too thin to make, then too thin to hold, then right. The heavy test runs when it is asked for, and once for each.
+        try await play("corrected", [
+            thick(10, 2), says("It is lighter."), thick(2, 5), says("It is lighter."), Demo.call("run_checks", [:]), thick(5, 8), Demo.call("run_checks", [:]),
+            says("It is lighter and holds."),
+        ])
+        // It says that it is done, whatever it is told.
+        try await play("stubborn", [thick(8, 2), says("It is lighter."), says("It is as light as it gets.")])
+        // It goes on changing the model and never gets there. It is sent back three times.
+        try await play("hopeless", [thick(2, 1), says("Done."), thick(1, 4), says("Done."), thick(4, 5), says("Done."), thick(5, 6), says("Done."), says("Never read")])
+        // A turn that changes nothing is not held up by what is open.
+        try await play("only asked", [says("It is 6 mm thick.")])
+        // It takes a test away and stands by it. It is told once, and the person reads of it.
+        try await play("eased", [
+            Demo.call("edit_model", ["edits": [["find": "thick = 6", "replace": "thick = 10; // light use"]]]), says("Done."), says("It is for light use now."),
+        ])
+        document.write("thick = 6;\ncube([200, 80, thick]);")
+        await document.settled()
+        // What was found before is not worked out again, and tests that never answer hold nobody up.
+        bench.isSilent = true
+        try await play("silent", [thick(6, 7), says("Done."), says("It is not checked.")])
+        bench.isSilent = false
+
+        // A worker is sent back for what it made, and the one that leads it hears of what is still open.
+        app.team = .flat
+        let start = ToolCall(id: "start", name: "start_agent", input: ["role": "worker", "title": "Shelf", "task": "Make it lighter."])
+        let wait = ToolCall(id: "wait", name: "wait", input: [:])
+        let begins = Reply(
+            content: [start, wait].map { ["type": "tool_use", "id": .string($0.id), "name": .string($0.name), "input": $0.input ?? [:]] },
+            calls: [start, wait], stopReason: "tool_use"
+        )
+        bench.ran = []
+        try await DemoTeam.play("Make it lighter still", [
+            "": [begins, says("The shelf is lighter.")],
+            "Shelf": [thick(7, 2), says("Lighter."), thick(2, 9), says("Lighter."), Demo.call("run_checks", [:]), says("It holds.")],
+        ], in: app)
+        print("passing: with a worker: \(app.agent.problem ?? "ends well"), ran \(bench.ran.joined(separator: ", "))") // lint: allow read by CI
+        app.tests = nil
+        print("demo ready: passing") // lint: allow read by CI
     }
 }
 #endif

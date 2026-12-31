@@ -6,23 +6,22 @@ const PLAIN: PointerKeys = PointerKeys { shift: false, command: false };
 #[kani::proof]
 fn every_way_to_look_is_within_reach() {
     let command = PointerKeys { command: true, ..PLAIN };
-    assert!(pointer_drag(PointerButton::Main, PLAIN, false) == PointerAct::Orbit);
+    assert!(pointer_drag(PointerButton::Main, PLAIN) == PointerAct::Orbit);
     for is_smooth in [true, false] {
         assert!(pointer_scroll(is_smooth, command) == PointerAct::Zoom);
     }
     assert!(pointer_scroll(true, PLAIN) == PointerAct::Pan);
     assert!(pointer_scroll(false, PLAIN) == PointerAct::Zoom);
-    assert!(pointer_drag(PointerButton::Middle, PLAIN, kani::any()) == PointerAct::Pan);
+    assert!(pointer_drag(PointerButton::Middle, PLAIN) == PointerAct::Pan);
 }
 
-/// Only the main button on a joint moves a part. Looking round never changes the model.
+/// Only the main button without a key can take hold of a part, by the rule of a finger, and where it does not it turns the
+/// view as a finger does. Looking round in any other way never changes the model.
 #[kani::proof]
 fn looking_never_changes_the_model() {
-    let (button, keys, on_joint, is_smooth): (PointerButton, PointerKeys, bool, bool) = (kani::any(), kani::any(), kani::any(), kani::any());
-    if pointer_drag(button, keys, on_joint) == PointerAct::Work {
-        assert!(button == PointerButton::Main && on_joint && keys == PLAIN);
-    }
-    assert!(pointer_scroll(is_smooth, keys) != PointerAct::Work);
+    let (button, keys): (PointerButton, PointerKeys) = (kani::any(), kani::any());
+    assert!(pointer_touches(button, keys) == (button == PointerButton::Main && keys == PLAIN));
+    assert!(pointer_touches(button, keys) == (pointer_drag(button, keys) == PointerAct::Orbit));
 }
 
 /// One scroll at most halves or grows the view by half, whatever a mouse reports, and up is always nearer.

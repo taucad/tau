@@ -10,6 +10,12 @@ nonisolated struct TrialFrame: Sendable {
     var shapes: [Int: GPUMesh] = [:]
     /// How hard the finger pulls, in newtons.
     var force: Double?
+    /// The hardest that it can pull what it holds.
+    var most: Double?
+    /// What it holds can go no further.
+    var isAtEnd = false
+    /// How far the part that is looked at can go now.
+    var way: TrialWay?
     /// Nothing moves any more.
     var isStill = false
     /// Something has gone anywhere since the start.
@@ -26,6 +32,15 @@ nonisolated struct TrialHand: Sendable {
     var target: SIMD3<Float>
 }
 
+/// A pull that was asked for in words. It is even, and goes one way.
+nonisolated struct TrialPress: Sendable {
+    var part: Int
+    /// Where it takes hold, in the part's own millimetres.
+    var point: SIMD3<Float>
+    var towards: AttemptSide
+    var newtons: Double
+}
+
 /// What the parts can do, known before the first frame.
 nonisolated struct TrialReading: Sendable {
     /// For each part, whether a finger can move it.
@@ -40,6 +55,12 @@ nonisolated protocol TrialSource: Sendable {
     func next() async throws -> TrialFrame
     /// Pull with this hand from now on, or let go.
     func hold(_ hand: TrialHand?) async
+    /// Say with each frame from now on how far this part can go, and say it now.
+    func look(at part: Int?) async -> TrialWay?
+    /// Pull like this until told to let go.
+    func press(_ press: TrialPress) async
+    /// What has come of that so far, in words.
+    func pressed() async -> String?
     /// What the scene has to be told to look like this frame.
     func kept(in frame: TrialFrame) async -> TrialKept
 }

@@ -19,7 +19,7 @@ struct MacProject: View {
                     document: document, renderer: renderer, lines: app.showsLines, grid: app.showsGrid, viewpoint: viewpoint,
                     onSight: { [document] in document.isInSight = true }, bottomInset: ModelView.restInset + (document.check.isShown ? CheckRow.height : 0)
                 )
-                .overlay { TrialForce(desk: document.trial).allowsHitTesting(false) }
+                .overlay { HandWords(desk: document.trial).allowsHitTesting(false) }
                 .overlay { CheckMark(desk: document.check).allowsHitTesting(false) }
                 // Not under the inspector, or the model would not stand in the middle of what is seen.
                 .ignoresSafeArea(edges: .vertical)
@@ -62,6 +62,8 @@ struct MacProject: View {
             app.problem = problem
             document.check.problem = nil
         }
+        .showsChecks(of: document)
+        .followsChecks(of: document)
         .alert("Rename project", isPresented: $isRenaming) {
             TextField("Name", text: $name)
             Button("Cancel", role: .cancel) {}

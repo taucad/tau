@@ -85,6 +85,10 @@ enum DemoReports {
 
     /// The page of all artifacts, with one of a project that only another device has.
     private static func list(_ report: WrittenReport, in document: ModelDocument, at place: DemoArtifacts, _ app: AppModel) async throws {
+        // The page has the reports of every project, so none may be left of a view before this.
+        for earlier in app.projects where earlier.id != document.id {
+            if await !app.store.reports(of: earlier.id).isEmpty { await app.delete(earlier) }
+        }
         let other = "proj_\(String(repeating: "h", count: 21))", id = String(repeating: "e", count: 32)
         await place.name(other, "Cabinet hinge")
         _ = try await place.publish(id, of: other, title: "What the hinge holds", path: "reports/what-the-hinge-holds", commit: String(repeating: "c", count: 40), replaces: nil)
@@ -98,6 +102,16 @@ enum DemoReports {
         let all = app.shelf.lines(.all)
         say("artifacts: \(all.map { "\($0.title), \($0.stand)" }.joined(separator: "; "))")
         if Demo.view == "artifacts-other", let line = all.first(where: { $0.report == nil }) { app.show(line) }
+    }
+
+    /// The files that go with a report, and what the record of a study says: how it came out, and whether it names its version,
+    /// its assumptions and the study. The core reads it back when it writes it.
+    static func record(of report: WrittenReport) throws -> String {
+        let names = report.files.map(\.lastPathComponent)
+        guard let file = report.files.first(where: { $0.lastPathComponent == StudyAnswer.file }) else { return "\(names)" }
+        let record = try JSONDecoder().decode(JSONValue.self, from: Data(contentsOf: file))
+        let test = record["result"]?["tests"]?["studies/shelf.json"]
+        return "\(names), \(test?["state"]?.string ?? "nothing"), version \((record["version"]?.string ?? "").count == 40), assumed \(test?["assumed"]?.array?.count ?? 0), loads \(record["study"]?["loads"] != nil)"
     }
 
     static func keepPages(of report: WrittenReport, with words: String) throws {

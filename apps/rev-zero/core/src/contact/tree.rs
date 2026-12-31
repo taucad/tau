@@ -5,6 +5,9 @@
 use super::near::{self, Triangle};
 use crate::inspect::Point;
 
+/// Ways to look from a point, along no edge that a model is likely to have.
+pub(super) const RAYS: [Point; 3] = [[0.577_215, 0.301_029, 0.759_013], [-0.693_147, 0.434_294, 0.575_313], [0.141_592, -0.915_965, 0.375_494]];
+
 /// Triangles in a leaf.
 const LEAF: usize = 4;
 
@@ -48,7 +51,6 @@ impl Skin {
 
     /// Whether `point` has the body around it. Three rays have a vote, because one can graze an edge.
     pub fn holds(&self, point: Point) -> bool {
-        const RAYS: [Point; 3] = [[0.577_215, 0.301_029, 0.759_013], [-0.693_147, 0.434_294, 0.575_313], [0.141_592, -0.915_965, 0.375_494]];
         RAYS.iter().filter(|ray| self.crossings(point, **ray) % 2 == 1).count() >= 2
     }
 

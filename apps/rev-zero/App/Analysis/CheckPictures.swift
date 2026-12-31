@@ -45,7 +45,7 @@ enum CheckPictures {
                 let taken = try await patiently(place) {
                     let (whole, _, shot) = try await laid(wanted, of: outcome, on: scene, renderer: renderer, scale: 1.5)
                     guard let data = await jpeg(whole) else { throw Missing.file }
-                    let field = outcome.fields[Int(wanted.field)], finding = outcome.findings.first { $0.name == field.name }
+                    let field = outcome.fields[Int(wanted.field)], finding = field.worst(in: outcome)
                     return TakenPicture(data: data, title: title(field, finding, shot), words: caption(of: outcome, field, finding, shot))
                 }
                 try Task.checkCancellation()
@@ -80,7 +80,7 @@ enum CheckPictures {
 
     /// The model in its colours, and the same with the scale and the worst spot around it.
     private static func laid(_ wanted: CheckPictureOf, of outcome: CheckOutcome, on scene: ModelScene, renderer: Renderer, scale: CGFloat) async throws -> (whole: UIImage, model: CGImage, shot: Shot) {
-        let field = outcome.fields[Int(wanted.field)], finding = outcome.findings.first { $0.name == field.name }
+        let field = outcome.fields[Int(wanted.field)], finding = field.worst(in: outcome)
         guard let paint = await FieldPaint.make(field, of: outcome.meshes, finding: finding, on: scene, device: renderer.device) else { throw Missing.colours }
         let shot = Shot(paint, isCut: wanted.isCut, on: scene)
         guard let image = await renderer.picture(of: scene, in: paint, bending: shot.bending, camera: shot.camera, cut: shot.cut, size: side) else { throw Missing.drawing }
@@ -91,7 +91,7 @@ enum CheckPictures {
     }
 
     private static func picture(_ place: Int, _ wanted: CheckPictureOf, of outcome: CheckOutcome, on scene: ModelScene, renderer: Renderer, file: URL) async throws -> CheckPicture {
-        let field = outcome.fields[Int(wanted.field)], finding = outcome.findings.first { $0.name == field.name }
+        let field = outcome.fields[Int(wanted.field)], finding = field.worst(in: outcome)
         let (whole, image, shot) = try await laid(wanted, of: outcome, on: scene, renderer: renderer, scale: 2)
         guard let preview = await UIImage(cgImage: image).byPreparingThumbnail(ofSize: CGSize(width: 480, height: 480)) else { throw Missing.layout }
         guard let data = await jpeg(whole) else { throw Missing.file }

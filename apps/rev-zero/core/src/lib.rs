@@ -65,6 +65,7 @@ mod libraries;
 mod lines;
 mod listing;
 mod machining;
+pub mod laws;
 pub mod materials;
 mod matrix;
 mod measure;
@@ -82,6 +83,7 @@ mod printing;
 mod protocol;
 mod rays;
 mod reads;
+mod recounting;
 #[cfg(feature = "replicad")]
 mod exact;
 #[cfg(feature = "replicad")]

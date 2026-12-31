@@ -27,12 +27,17 @@ enum DemoBar {
         }
     }
 
-    /// For a page that has buttons at both sides. On a slow Mac those of a page that has just opened can take longer than the
-    /// page. One that never comes is told of by `report`, and that check fails.
-    static func waitForBothSides() async {
-        for _ in 0 ..< 60 where !bars.contains(where: { bar in
-            bar.buttons.contains { $0.midX < bar.title.midX } && bar.buttons.contains { $0.midX > bar.title.midX }
-        }) { try? await Task.sleep(for: .milliseconds(250)) }
+    /// What `report` says, once the page is there. On a busy Mac the way to it takes more than two seconds: the bar then still has the
+    /// titles of both pages, or no button at the right yet. What is not there after 15 more is said as it is.
+    static func reportAtRest(withRight: Bool) async throws {
+        try await Task.sleep(for: .seconds(2))
+        for _ in 0 ..< 60 where !isAtRest(withRight: withRight) { try await Task.sleep(for: .milliseconds(250)) }
+        report()
+    }
+
+    private static func isAtRest(withRight: Bool) -> Bool {
+        guard let bar = bars.first, bars.count == 1, faults.isEmpty else { return false }
+        return !withRight || bar.buttons.contains { $0.midX > bar.title.midX }
     }
 
     /// Says what stands where, for a title that is longer than its room.

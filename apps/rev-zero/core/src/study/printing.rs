@@ -121,6 +121,7 @@ pub(super) fn printing(bytes: u64, study: &Study, model: &StudyModel, runner: &d
         value,
         unit: StudyUnit::Millimetre,
         off: StudyOff { solver: None, grid: moved.filter(|_| value > 0.0).map(|moved| moved / value) },
+        sure: Some(StudyRange { lowest: can_be, highest: may_be }),
         range: (warps.len() > 1).then_some(StudyRange { lowest, highest }),
         at: lifts,
         limit,

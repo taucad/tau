@@ -56,7 +56,7 @@ impl Reader<'_> {
         self.part(apart);
         for (body, holder) in held {
             let (name, by) = (self.world.bodies[body].name.clone(), self.world.bodies[holder].name.clone());
-            self.warn(&name, format!("it is drawn into {by} and has no joint, so it is held there; give it a joint to let it move"));
+            self.warn(&name, Unread::DrawnInto(by.to_string()));
             self.world.joints.push(Joint {
                 name: format!("{name}.held"),
                 carrier: Some(holder),

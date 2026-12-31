@@ -276,14 +276,15 @@ private extension TestNumber {
 }
 
 extension ListedTest {
-    /// A result without colours, in the words of every other report.
-    var report: ReportDraft {
+    /// A result without colours, in the words of every other report. `answer` is there when a study was asked.
+    func report(_ answer: StudyAnswer?, version: String?) throws -> ReportDraft {
         let numbers = (result?.numbers ?? []).map { number in
             CheckedNumber(
                 name: number.name, amount: number.amount, off: number.sure,
                 limit: number.limitWords.map { $0.prefix(1).uppercased() + $0.dropFirst() }, verdict: number.verdict
             )
         }
-        return ReportDraft(title: reportCaption(words: test.title), words: checkReport(numbers: numbers, found: [], assumed: [], pictures: []))
+        let words = checkReport(numbers: numbers, found: result?.found ?? [], assumed: result?.assumed ?? [], pictures: [], of: ReportOf(version: version, record: answer.map { _ in StudyAnswer.file }))
+        return ReportDraft(title: reportCaption(words: test.title), words: words, files: try answer.map { [try $0.record(version: version)] } ?? [])
     }
 }

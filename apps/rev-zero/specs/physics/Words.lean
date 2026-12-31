@@ -248,6 +248,42 @@ theorem cannot_move_is_still {n : Nat} {model : List (Element K Prim)} {μ : Mom
   · rw [e] at kept
     exact (kept.1 j hj).2.1.trans (unset el mem g dg ddg e j)
 
+/-- What stands still because of how it is joined: the frame that never moves, and each that is joined to one of these
+in all six ways by what says for itself how it moves, or that is `fixed` in it. -/
+inductive Joined (model : List (Element K Prim)) (μ : Moment K Prim) (fixed : Nat → Nat → Prop) (still : Nat) : Nat → Prop
+  | still : Joined model μ fixed still still
+  | on {own other a b : Nat} (one : Joined model μ fixed still other) (which : (own = a ∧ other = b) ∨ (own = b ∧ other = a))
+      (all : ∀ way, way < 6 → ∃ el ∈ model, Stops μ el ∧ ∃ j, j < el.k ∧ el.measure j = .prim (.apart a b way)) :
+      Joined model μ fixed still own
+  | within {own other a b : Nat} (one : Joined model μ fixed still other)
+      (which : (own = a ∧ other = b) ∨ (own = b ∧ other = a)) (is : fixed a b) : Joined model μ fixed still own
+
+/-- **What is joined to what stands still cannot be moved.** `rests` is what geometry says of a frame at a motion of the
+coordinates. Two frames of which none of the six ways changes rest together, and so do two that are fixed in each other.
+Then no hand can move a measure that does not change where a joined frame rests, such as the place of any of its points. -/
+theorem joined_is_still {n : Nat} {model : List (Element K Prim)} {μ : Moment K Prim} {fixed : Nat → Nat → Prop}
+    {still frame : Nat} {m : M K} (rests : Nat → (Nat → K) → Prop) (ground : ∀ w, rests still w)
+    (together : ∀ a b w, (∀ way, way < 6 → (Measure.prim (Prim.apart a b way) : M K).rate n μ.see w = 0) →
+      (rests a w ↔ rests b w))
+    (ride : ∀ a b w, fixed a b → (rests a w ↔ rests b w)) (joined : Joined model μ fixed still frame)
+    (its : ∀ w, rests frame w → m.rate n μ.see w = 0) : ¬ CanMove n model μ m := by
+  rintro ⟨w, allowed, moves⟩
+  refine moves (its w ?_)
+  clear its moves
+  induction joined with
+  | still => exact ground w
+  | @on own other a b one which all ih =>
+    have same := together a b w (fun way h => by
+      obtain ⟨el, mem, stops, j, hj, e⟩ := all way h
+      rw [← e]; exact allowed el mem stops j hj)
+    rcases which with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+    · exact same.2 ih
+    · exact same.1 ih
+  | @within own other a b one which is ih =>
+    rcases which with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+    · exact (ride _ _ w is).2 ih
+    · exact (ride _ _ w is).1 ih
+
 /-- Whether a component of a bound is at an end. -/
 def AtEnd (lo hi : Option K) (h : K) : Prop := lo = some h ∨ hi = some h
 
@@ -666,6 +702,7 @@ theorem holdsUntil_means (time : K) (bed others : List (P K)) (n : Nat) (o : Out
 #print axioms Phys.hand_means
 #print axioms Phys.cannot_move_is_same
 #print axioms Phys.cannot_move_is_still
+#print axioms Phys.joined_is_still
 #print axioms Phys.at_end_stops
 #print axioms Phys.linear_means
 #print axioms Phys.mixed_val

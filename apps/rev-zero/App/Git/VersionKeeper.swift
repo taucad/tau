@@ -160,6 +160,15 @@ final class VersionKeeper {
         return try? await store.linkName(versions)
     }
 
+    /// The version on this device that has the project as it is now. `nil` when it could not be recorded.
+    func version() async -> String? {
+        askers += 1
+        defer { askers -= 1 }
+        await record()
+        guard edits == saved, let versions else { return nil }
+        return try? await store.version(versions)
+    }
+
     /// The version in Tau Cloud that has the project as it is now, once every change is sent. `nil` when some are not.
     func cloudVersion() async -> String? {
         askers += 1
@@ -592,6 +601,8 @@ extension ProjectStore {
 
     /// `nil` as well while something is in the files that no version has.
     func linkName(_ versions: Versions) throws -> String? { try hasChanges(versions) ? nil : versions.linkName() }
+
+    func version(_ versions: Versions) throws -> String? { try hasChanges(versions) ? nil : versions.newest() }
 
     func cloudVersion(_ versions: Versions) throws -> String? { try hasChanges(versions) ? nil : versions.cloudVersion() }
 

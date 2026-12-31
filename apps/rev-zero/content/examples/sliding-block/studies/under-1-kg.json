@@ -1,0 +1,24 @@
+{
+  "study": 1,
+  "name": "1 kg on it",
+  "of": "Block",
+  "kind": "strength",
+  "held": [
+    {
+      "how": "slides",
+      "on": "Corner"
+    }
+  ],
+  "loads": {
+    "plate": {
+      "what": "push",
+      "on": "Plate",
+      "amount": [0, 0, -9.81]
+    }
+  },
+  "expect": {
+    "bend": {
+      "below": 3
+    }
+  }
+}

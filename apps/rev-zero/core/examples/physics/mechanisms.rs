@@ -37,6 +37,7 @@ fn drive(world: &World, name: &str) -> Result<Drive, String> {
 /// A lid and a drawer are pushed as far as they go, both ways. The limits are what the box is drawn for.
 fn stops(example: &Example, report: &mut Report) -> Outcome {
     let mut run = example.run()?;
+    run.moves(&["Lid", "Drawer"], &[], report)?;
     for (lid, drawer, angle, way) in [(-0.15, -3.0, -105.0, -0.075), (0.05, 3.0, 0.0, 0.0)] {
         run.pull("Lift_lid", lid)?;
         run.pull("Pull_drawer", drawer)?;
@@ -50,6 +51,10 @@ fn stops(example: &Example, report: &mut Report) -> Outcome {
     run.pull("Lift_lid", 0.0)?;
     run.go(2.0)?;
     report.near("angle of the lid when let go, degrees", run.joint("Opening")?, -105.0, 1.0);
+    // It comes as far as it goes, and no pull is enough for more.
+    run.pull("Pull_drawer", 0.0)?;
+    run.tug("Drawer", [0.0, -100.0, 0.0], 5.0, report)?;
+    report.near("way of the drawer in a hand, mm", run.joint("Drawer_slide")? * 1e3, -75.0, 0.2);
     Ok(())
 }
 

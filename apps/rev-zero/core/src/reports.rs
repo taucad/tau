@@ -227,10 +227,20 @@ pub struct CheckedNumber {
     pub verdict: Option<StudyMet>,
 }
 
+/// The version of the project that an analysis is of, and the file beside the report that has its whole record.
+#[derive(Clone, Debug, Default, PartialEq, Eq, uniffi::Record)]
+pub struct ReportOf {
+    pub version: Option<String>,
+    pub record: Option<String>,
+}
+
+/// Signs of a version that are enough to find it.
+const VERSION_SIGNS: usize = 10;
+
 /// An analysis in the words of a report: the limits first, then every number, what no number says, the pictures,
-/// and what was assumed.
+/// what was assumed, and what it is of.
 #[uniffi::export]
-pub fn check_report(numbers: Vec<CheckedNumber>, found: Vec<String>, assumed: Vec<String>, pictures: Vec<ReportPicture>) -> String {
+pub fn check_report(numbers: Vec<CheckedNumber>, found: Vec<String>, assumed: Vec<String>, pictures: Vec<ReportPicture>, of: ReportOf) -> String {
     let limits = match limits_said(&numbers.iter().map(|number| number.verdict).collect::<Vec<_>>()) {
         LimitsSaid::NoLimit => "No limit was set, so this only says what was found.".into(),
         LimitsSaid::AllKept { all: 1 } => "The limit is kept.".into(),
@@ -270,6 +280,12 @@ pub fn check_report(numbers: Vec<CheckedNumber>, found: Vec<String>, assumed: Ve
         for sentence in &assumed {
             words.push_str(&format!("- {}\n", plain(sentence)));
         }
+    }
+    let version = of.version.map(|version| format!("This is of version {} of the model.", plain(&version.chars().take(VERSION_SIGNS).collect::<String>())));
+    let record = of.record.map(|file| format!("The file {} beside this report has the whole question with its loads and limits, and every number as it came out.", plain(&file)));
+    let said: Vec<String> = version.into_iter().chain(record).collect();
+    if !said.is_empty() {
+        words.push_str(&format!("\n## What it is of\n\n{}\n", said.join(" ")));
     }
     words
 }

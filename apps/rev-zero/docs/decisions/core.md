@@ -165,3 +165,16 @@ Which answer rests on what came in before it (`heard_by`), and which message tel
 `protocol/lineage.rs` says which session stands inside which and under which heading it is found. It is proved for four sessions, however they stand to each other, each more repeats the step. Records that go round in a circle end too; the app would have called itself without end.
 
 One fault is gone. A session with one part that failed and another that was still at work stood under "Done", because only its most unresolved part was looked at. Now every part counts that goes on or waits for the person, however deep it is.
+## D590: The core sets formulas
+
+The owner sent a picture of an answer with `\times` and `\text{N}` in it and asked for formulas to be shown properly wherever they can occur.
+
+`formulas.rs` finds them before anything else reads the words, because Markdown takes the backslash of `\(` away and a `_` or a `|` for its own. It knows `\( \)`, `\[ \]`, `$ $`, `$$ $$`, environments such as `align`, and a block of code called `math`. `formula_drawing.rs` sets them with the crates `ratex-*`, which do what KaTeX does, without JavaScript, and hands out outlines. So the app needs no font and no web view, and another platform only fills shapes. `formula_words.rs` says them in letters for a notice and in words for a voice.
+
+`protocol/formulas.rs` is proved: only its partner ends a formula, none goes on after an empty line, `$5 to $10` stays two prices, nothing is taken out of a table or a heading, and a line never ends between a minus and its number. Not proved: that the crates set a formula as it is meant.
+
+- What cannot be read is shown as it was written, in the letters of code. Letters that the fonts of formulas lack are shown as words.
+- While an answer comes in, a formula waits until it is whole.
+- "Copy" copies the LaTeX.
+- In a report the formulas are outlines too, sharp at any size, but they cannot be searched for.
+- Not built: chemistry (`\ce`), which would bring a second engine for patterns.

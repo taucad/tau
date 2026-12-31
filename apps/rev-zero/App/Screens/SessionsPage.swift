@@ -146,7 +146,7 @@ struct SessionsList: View {
                     Text(entry.title).styled(.words)
                     if entry.isKept == true { Image(systemName: "pin.fill").mark(beside: .detail).accessibilityLabel("Pinned") }
                 }
-                Text(entry.text).styled(.detail)
+                SaidLine(words: .written(entry.text)).styled(.detail)
             }
             .padding(.leading, 8).padding(.vertical, 6)
             .accessibilityElement(children: .combine)

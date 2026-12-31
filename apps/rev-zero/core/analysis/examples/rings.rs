@@ -9,8 +9,8 @@ use std::{
 };
 
 mod parts;
-use parts::{Table, bar, blank, block, circle, clamp, grid, on};
-use rev_zero_analysis::{Cpu, Fill, Grid, Held, Load, Mass, Mesh, Modes, Physics, Problem, Refusal, Stop, Values, buckles, fill, rings, solve, spread};
+use parts::{Table, bar, blank, block, circle, clamp, grid, leaning, on, turned};
+use rev_zero_analysis::{Cpu, Fill, Grid, Held, Load, Mass, Mesh, Modes, Physics, Problem, Refusal, Stop, Values, buckles, fill, rings, solve, spread, hollows as find_hollows};
 
 /// Young's modulus, Poisson's ratio, kg/m³.
 const STEEL: (f64, f64, f64) = (210e9, 0.3, 7850.0);
@@ -209,6 +209,69 @@ fn hollows(table: &mut Table) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// The same from the walls alone: where the hollows are, and how the air outside swings along.
+fn walls(table: &mut Table) -> Result<(), Refusal> {
+    let mut look = |what: &str, parts: &[Mesh], side: f64, known: f64, lasts: Option<f64>, band: f64| -> Result<(), Refusal> {
+        let start = Instant::now();
+        let (found, _) = find_hollows(parts, &[], side)?;
+        let Some(hollow) = found.first() else {
+            table.must(&format!("{what}: no hollow"), false);
+            return Ok(());
+        };
+        let (tones, modes) = hollow.tones(SOUND, 3, 1e-3, &Cpu, &Stop::default())?;
+        table.row(&format!("{what}, {} mouths, {} steps, {:.1} s", hollow.mouths.len(), modes.steps, start.elapsed().as_secs_f64()), tones[0].hertz, known, "Hz", band);
+        match (tones[0].lasts, lasts) {
+            (Some(got), Some(known)) => table.row("    how long it rings", got, known, "", 0.5),
+            (got, known) => table.must(&format!("    rings for {got:?}"), got.is_none() == known.is_none()),
+        }
+        Ok(())
+    };
+    // An open end acts 0.6133 radii longer (Levine and Schwinger, 1948).
+    let end = |radius: f64| 0.6133 * radius;
+    let pipe = |inner: f64, outer: f64, long: f64| turned(&[[inner, 0.0], [outer, 0.0], [outer, long], [inner, long]], 96);
+    let cup = |inner: f64, outer: f64, long: f64, floor: f64| turned(&[[0.0, 0.0], [outer, 0.0], [outer, long], [inner, long], [inner, floor], [0.0, floor]], 96);
+    let long = 0.2 + 2.0 * end(0.01);
+    // Each end sends out its own sound, so half as long as a pipe with one end closed that is half as long.
+    let lasts = |long: f64, radius: f64| 4.0 * long * long / (PI * radius * radius);
+    for side in [2e-3, 1e-3] {
+        look(&format!("a pipe with walls of 0.6 mm, cubes of {} mm", side * 1e3), &[pipe(0.01, 0.0106, 0.2)], side, SOUND / (2.0 * long), Some(lasts(long / 2.0, 0.01)), 0.04)?;
+        look("    leaning by 30 degrees", &[leaning(&pipe(0.01, 0.0106, 0.2), PI / 6.0)], side, SOUND / (2.0 * long), Some(lasts(long / 2.0, 0.01)), 0.04)?;
+    }
+    let long = 0.09 + end(0.04);
+    for side in [4e-3, 2e-3] {
+        look("a mug", &[cup(0.04, 0.0412, 0.093, 0.003)], side, SOUND / (4.0 * long), Some(lasts(long, 0.04)), 0.05)?;
+    }
+    let bottle = [[0.0, 0.0], [0.032, 0.0], [0.032, 0.084], [0.01, 0.084], [0.01, 0.112], [0.008, 0.112], [0.008, 0.082], [0.03, 0.082], [0.03, 0.002], [0.0, 0.002]];
+    let (neck, room) = (PI * 0.008_f64.powi(2), PI * 0.03_f64.powi(2) * 0.08);
+    let known = SOUND / TAU * (neck / (room * (0.03 + end(0.008) + 0.85 * 0.008 * (1.0 - 1.25 * 0.008 / 0.03)))).sqrt();
+    // As a small source in the open.
+    let bottled = 4.0 * PI / ((TAU * known / SOUND).powi(3) * room);
+    for side in [2e-3, 1e-3] {
+        look("a bottle", &[turned(&bottle, 96)], side, known, Some(bottled), 0.05)?;
+    }
+    let shut = |x: f64, y: f64, z: f64, thick: f64| {
+        let (outer, mut inner) = (bar(x + 2.0 * thick, y + 2.0 * thick, z + 2.0 * thick), bar(x, y, z));
+        inner.points.iter_mut().for_each(|p| p.iter_mut().for_each(|v| *v += thick));
+        let many = outer.points.len() as u32;
+        let triangles = outer.triangles.iter().copied().chain(inner.triangles.iter().map(|[a, b, c]| [a + many, c + many, b + many])).collect();
+        Mesh { points: [outer.points, inner.points].concat(), triangles }
+    };
+    look("a shut case with walls of 1.2 mm", &[shut(0.12, 0.08, 0.03, 1.2e-3)], 2e-3, SOUND / 0.24, None, 0.02)?;
+    look("    leaning by 20 degrees", &[leaning(&shut(0.12, 0.08, 0.03, 1.2e-3), PI / 9.0)], 2e-3, SOUND / 0.24, None, 0.02)?;
+    let case = shut(0.12, 0.08, 0.03, 1.2e-3);
+    let wall = on(&case, |[x, ..]| (x - 1.2e-3).abs() < 1e-9);
+    let open = Mesh { points: case.points.clone(), triangles: wall.iter().map(|i| case.triangles[*i as usize]).collect() };
+    let (found, _) = find_hollows(&[case], &[open], 2e-3)?;
+    let (tones, _) = found[0].tones(SOUND, 1, 1e-3, &Cpu, &Stop::default())?;
+    table.row("    with one wall taken for a mouth", tones[0].hertz, SOUND / 0.48, "Hz", 0.03);
+    let (found, _) = find_hollows(&[bar(0.1, 0.05, 0.02)], &[], 2e-3)?;
+    table.must("a block has no hollow", found.is_empty());
+    let corner = block(&[vec![[0.0, 0.0], [0.06, 0.0], [0.06, 0.005], [0.005, 0.005], [0.005, 0.06], [0.0, 0.06]]], &[[0, 1, 2], [0, 2, 3], [0, 3, 4], [0, 4, 5]], 0.04);
+    let (found, _) = find_hollows(&[corner], &[], 1e-3)?;
+    table.must("neither has a bracket", found.is_empty());
+    Ok(())
+}
+
 /// A steel leg that carries 1 N on its top.
 fn leg(mesh: &Mesh, side: f64, long: f64, top_held: bool, push: f64) -> Result<(Problem, Modes), Refusal> {
     let mut p = steel(mesh, side)?;
@@ -258,8 +321,8 @@ fn main() -> Result<(), Refusal> {
     let mut table = Table::default();
     println!("  {:<62} {:>11} {:>11}", "what", "measured", "known");
     type Row = fn(&mut Table) -> Result<(), Refusal>;
-    let rows: [(&str, Row); 8] =
-        [("bracket", bracket), ("strips", strips), ("fork", tuning), ("mount", mount), ("drop", drop), ("hollows", hollows), ("legs", legs), ("refused", refused)];
+    let rows: [(&str, Row); 9] =
+        [("bracket", bracket), ("strips", strips), ("fork", tuning), ("mount", mount), ("drop", drop), ("hollows", hollows), ("walls", walls), ("legs", legs), ("refused", refused)];
     let only = std::env::args().nth(1);
     for (_, row) in rows.iter().filter(|(name, _)| only.as_ref().is_none_or(|o| o == name)) {
         row(&mut table)?;

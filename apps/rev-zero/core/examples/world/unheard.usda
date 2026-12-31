@@ -1,0 +1,136 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# What the reader does not take: the speed of a thrown ball, a second friction, drives on two ball joints, and a target
+# that changes over time. What is written as nothing, or is switched off, is not worth a word.
+
+def Xform "World"
+{
+    def Material "Steel" (prepend apiSchemas = ["PhysicsMaterialAPI"])
+    {
+        float physics:density = 0.00000785
+        float physics:dynamicFriction = 0.4
+        float physics:staticFriction = 0.6
+    }
+
+    def Material "Even" (prepend apiSchemas = ["PhysicsMaterialAPI"])
+    {
+        float physics:density = 0.00000785
+        float physics:dynamicFriction = 0.4
+        float physics:staticFriction = 0.4
+    }
+
+    def Material "Nowhere" (prepend apiSchemas = ["PhysicsMaterialAPI"])
+    {
+        float physics:density = 1
+    }
+
+    def Sphere "Ball" (prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsCollisionAPI", "MaterialBindingAPI"])
+    {
+        uniform token purpose = "guide"
+        rel material:binding = </World/Even>
+        double radius = 10
+        vector3f physics:velocity = (1000, 0, 0)
+        vector3f physics:angularVelocity = (0, 0, 0)
+        bool physics:startsAsleep = 0
+        double3 xformOp:translate = (0, 0, 60)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Cube "NeckBase" (prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"])
+    {
+        uniform token purpose = "guide"
+        rel material:binding = </World/Steel>
+        double size = 10
+        double3 xformOp:translate = (0, 60, 5)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Cube "NeckHead" (prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsCollisionAPI", "MaterialBindingAPI"])
+    {
+        uniform token purpose = "guide"
+        rel material:binding = </World/Steel>
+        double size = 10
+        double3 xformOp:translate = (0, 60, 20)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def PhysicsSphericalJoint "Neck" (prepend apiSchemas = ["PhysicsDriveAPI:angular"])
+    {
+        rel physics:body0 = </World/NeckBase>
+        rel physics:body1 = </World/NeckHead>
+        point3f physics:localPos0 = (0, 0, 5)
+        point3f physics:localPos1 = (0, 0, -10)
+        float drive:angular:physics:stiffness = 1000
+    }
+
+    def Cube "WristBase" (prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"])
+    {
+        uniform token purpose = "guide"
+        rel material:binding = </World/Steel>
+        double size = 10
+        double3 xformOp:translate = (0, 120, 5)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Cube "WristHead" (prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsCollisionAPI", "MaterialBindingAPI"])
+    {
+        uniform token purpose = "guide"
+        rel material:binding = </World/Steel>
+        double size = 10
+        double3 xformOp:translate = (0, 120, 20)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def PhysicsSphericalJoint "Wrist" (prepend apiSchemas = ["PhysicsDriveAPI:angular"])
+    {
+        rel physics:body0 = </World/WristBase>
+        rel physics:body1 = </World/WristHead>
+        point3f physics:localPos0 = (0, 0, 5)
+        point3f physics:localPos1 = (0, 0, -10)
+        float drive:angular:physics:stiffness = 1000
+    }
+
+    def Cube "Box" (prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"])
+    {
+        uniform token purpose = "guide"
+        rel material:binding = </World/Even>
+        double size = 10
+        double3 xformOp:translate = (0, -60, 5)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Cube "Top" (prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsCollisionAPI", "MaterialBindingAPI"])
+    {
+        uniform token purpose = "guide"
+        rel material:binding = </World/Even>
+        double size = 10
+        double3 xformOp:translate = (0, -60, 20)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def PhysicsRevoluteJoint "Lid" (prepend apiSchemas = ["PhysicsDriveAPI:angular"])
+    {
+        rel physics:body0 = </World/Box>
+        rel physics:body1 = </World/Top>
+        uniform token physics:axis = "X"
+        point3f physics:localPos0 = (0, 0, 5)
+        point3f physics:localPos1 = (0, 0, -10)
+        float drive:angular:physics:stiffness = 1000
+        float drive:angular:physics:damping = 10
+        float drive:angular:physics:targetPosition = 0
+        float drive:angular:physics:targetPosition.timeSamples = { 0: 0, 24: 60 }
+    }
+
+    def PhysicsRevoluteJoint "Off"
+    {
+        rel physics:body0 = </World/Box>
+        rel physics:body1 = </World/Top>
+        bool physics:jointEnabled = 0
+        float physics:upperLimit = 30
+    }
+}

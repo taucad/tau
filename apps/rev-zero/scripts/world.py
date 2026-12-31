@@ -25,7 +25,15 @@ G = 9.81
 
 
 # What the reader has to say about a file, and says about no other.
-TOLD = {"pinned": "it is drawn into /World/Block and has no joint"}
+TOLD = {
+    "pinned": ["it is drawn into /World/Block and has no joint"],
+    "unheard": [
+        "/World/Ball: physics:velocity has no effect here",
+        "/World/Steel: physics:staticFriction has no effect here",
+        "/World/Neck and 1 more: drive:angular:physics:stiffness has no effect here",
+        "/World/Lid: drive:angular:physics:targetPosition changes over time, and that is not followed",
+    ],
+}
 
 
 class Run:
@@ -384,6 +392,11 @@ def shared(out):
             yield f"in shared.usdz the two sides of {prim.GetName()} are not at one place"
 
 
+def unheard(run):
+    # What has no effect is told, and the rest of the file is as it would be without it.
+    yield "weight of the ball, g", run.model.body("/World/Ball").mass[0] * 1e3, 7850 * 4 / 3 * math.pi * 0.01**3 * 1e3, 0.5
+
+
 def main():
     subprocess.run(["cargo", "build", "--quiet", "--example", "world"], cwd=core, check=True)
     said = []
@@ -409,11 +422,11 @@ def main():
                 is_right = band < 0 or abs(found - wanted) <= band
                 failed |= not is_right
                 print(f"  {'' if is_right else 'WRONG  '}{what}: {found:.4g}, and by the formula {wanted:.4g}")
-            told = TOLD.get(name)
-            if told and not any(told in problem for problem in problems):
-                failed = True
-                print(f"  WRONG  nothing said that {told}")
-            problems = [problem for problem in problems if not (told and told in problem)]
+            for told in TOLD.get(name, []):
+                if not any(told in problem for problem in problems):
+                    failed = True
+                    print(f"  WRONG  nothing said that {told}")
+                problems = [problem for problem in problems if told not in problem]
             for problem in problems + list(shared(pathlib.Path(out))) + said + [str(entry.message) for entry in heard]:
                 failed = True
                 print(f"  WRONG  {problem}")

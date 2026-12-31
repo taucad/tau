@@ -1,0 +1,52 @@
+{
+  "configs": {
+    "CreditLine.target.cfg": {
+      "tier": "pr",
+      "expect": "pass"
+    },
+    "CreditLine.target-prices.cfg": {
+      "tier": "pr",
+      "expect": "pass"
+    },
+    "CreditLine.target-top-up.cfg": {
+      "tier": "pr",
+      "expect": "pass"
+    },
+    "CreditLine.target-ends.cfg": {
+      "tier": "pr",
+      "expect": "pass"
+    },
+    "CreditLine.target-ends-prices.cfg": {
+      "tier": "pr",
+      "expect": "pass"
+    },
+    "CreditLine.target-ends-top-up.cfg": {
+      "tier": "pr",
+      "expect": "pass"
+    },
+    "CreditLine.target-ends-other-device.cfg": {
+      "tier": "pr",
+      "expect": "pass"
+    },
+    "CreditLine.target-ends-four.cfg": {
+      "tier": "pr",
+      "expect": "pass"
+    },
+    "CreditLine.before-resumes-in-vain.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NobodyResumesInVain"
+      },
+      "kind": "witness",
+      "ref": "README.md, What the app did before"
+    },
+    "CreditLine.before-never-ends.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "AllEnd"
+      },
+      "kind": "witness",
+      "ref": "README.md, What the app did before"
+    }
+  }
+}

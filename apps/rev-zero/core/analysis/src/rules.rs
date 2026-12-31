@@ -155,3 +155,52 @@ pub fn hunt(now: Hunt) -> Next {
         Next::Round(now.rounds)
     }
 }
+
+/// Of the cubes round a node, those that hang together by their faces with the most in them. Where two hang together by
+/// an edge or a corner only, a wall runs between them, and what flows must not get through there. The number of a cube is
+/// that of the node's corner in [`corner`], and `holds` is nothing for one that is not there.
+pub fn together(holds: [u32; 8]) -> [bool; 8] {
+    let mut best = ([false; 8], 0u64);
+    let mut seen = [false; 8];
+    let mut start = 0;
+    while start < 8 {
+        if holds[start] > 0 && !seen[start] {
+            let mut group = [false; 8];
+            group[start] = true;
+            // The furthest way round a node by faces has three steps, or four with cubes missing, or six at most.
+            let mut round = 0;
+            while round < 6 {
+                let mut c = 0;
+                while c < 8 {
+                    group[c] = group[c] || (holds[c] > 0 && (group[c ^ 1] || group[c ^ 2] || group[c ^ 4]));
+                    c += 1;
+                }
+                round += 1;
+            }
+            let mut sum = 0;
+            let mut c = 0;
+            while c < 8 {
+                if group[c] {
+                    seen[c] = true;
+                    sum += holds[c] as u64;
+                }
+                c += 1;
+            }
+            if sum > best.1 {
+                best = (group, sum);
+            }
+        }
+        start += 1;
+    }
+    best.0
+}
+
+/// How far a number may still be off after a step from one grid to another with cubes half as large, from what this step
+/// and the one before it changed. Where each step changes a third of what the last one did, all that are to come change
+/// half of this one. Where it is more than a third, all of the last step stands for what is left.
+pub fn still_off(now: f64, before: Option<f64>) -> f64 {
+    match before {
+        Some(before) if before >= 3.0 * now => now / 2.0,
+        _ => now,
+    }
+}

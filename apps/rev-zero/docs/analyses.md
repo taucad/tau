@@ -12,7 +12,7 @@ Each one asks as a person does. The engine draws a small part from its source, a
 
 It fails when an answer leaves its band, when an example breaks one of its limits, and when [`content/analyses.json`](../content/analyses.json) says something else than was measured. That file is the list. It has the name, the known answer with its source, the band, what was measured, and what the example shows, or else what the kind waits for.
 
-The lanes have checks of their own, with many more rows: `known`, `heat`, `heat_studies`, and others as they land. Those look at the engine from close by. This one looks at all of it from where a person stands.
+The lanes have checks of their own, with many more rows: `known`, `heat_studies`, `strength_studies`, `electric_studies`, `ring_studies`, `making_studies`, `flow_studies` and more. Those look at the engine from close by. This one looks at all of it from where a person stands.
 
 ## Adding one
 
@@ -32,6 +32,12 @@ Most are formulas, written out in the source beside the question. These are not:
 | What one square plate gives another one like it                      | 0.69 of what it gives off, when they are five times as wide as they are apart | The usual formula for the view factor, compared with a sum over both plates                                                                                                      |
 
 **The hole.** Books give 3.14, from the curve that R. C. J. Howland worked out by hand in 1930 for an endless strip. We could not read his paper itself. An endless strip comes out at 3.153 here, and our plate at 3.156, so the check now uses that.
+
+**Air, water and oil.** The studies are held against a round pipe, the measured drag of a ball and that of a box. The post between walls is what the engine itself is compared with, in `core/analysis/examples/flow.rs`. The curve for the ball and the number for the box come from the lane that brought them, and are not looked up again here.
+
+**Asked otherwise than the charter says.** Charge is asked of a ball in a hollow ball and not of a cable, because that formula has no ends to leave out. A bar that turns about its end stands in for a disc. How often a part can be loaded is said in a sentence with two digits, so its band is 5%, and Basquin's law is taken at the stress that the answer itself found: it says nothing about how good that stress is, which the rows above do.
+
+**Magnets.** The band is 8% and not the charter's 5%. The formula is for a magnet that passes other fields on just like air does. The one in our table does so 5% better, as real ones do, which weakens it. That fits what comes out: on four grids from 0.75 to 0.25 mm the pull settles 5 to 6% under the formula, and does not come nearer.
 
 **Not looked up yet:** the published cases for rubber, antennas and the least material. Their lanes have not begun.
 

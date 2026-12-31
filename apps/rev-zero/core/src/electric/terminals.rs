@@ -3,7 +3,9 @@
 
 use std::sync::Arc;
 
-use rev_zero_analysis::{Answer, Case, Held, Plan, Prepared, Problem, Refusal, Runner, Stop};
+use rev_zero_analysis::{Answer, Case, Film, Held, Plan, Prepared, Problem, Ready, Refusal, Runner, Stop};
+
+use crate::heat::{Work, bound};
 
 /// What is known of a terminal.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -19,8 +21,13 @@ pub struct Terminals {
     pub alone: Vec<Answer>,
     /// `between[i][j]` is what goes into `i` when only `j` is at 1 V: farads, or siemens.
     pub between: Vec<Vec<f64>>,
+    /// How far each of those can be off on this grid, proved (`specs/heat/Warm.lean`). `None` when no bound is known.
+    pub off: Option<Vec<Vec<f64>>>,
     pub steps: u32,
 }
+
+/// No solve is asked for less than this share of its load.
+const LEAST: f64 = 1e-11;
 
 impl Terminals {
     /// `held` has the nodes of each terminal. The problem's own list of held values stays empty.
@@ -50,10 +57,66 @@ impl Terminals {
             steps += answer.steps;
             alone.push(answer);
         }
-        Ok(Self { problem, alone, between, steps })
+        Ok(Self { problem, alone, between, off: None, steps })
     }
 
-    /// How far `between` is from its mirror image, as a share. It is one in truth (`specs/electric/Terminals.lean`), so this
+    /// The same for places that are joined to their voltage by films, as [`crate::heat::kept`] gives them. Their `toward`
+    /// does not matter. Each solve goes on until what is not yet right in `between` is at most a share `good` of it.
+    pub fn through(mut problem: Problem, films: &[Vec<Film>], good: f64, runner: &dyn Runner, stop: &Stop) -> Result<Self, Refusal> {
+        if films.iter().any(Vec::is_empty) {
+            return Err(Refusal::Unusable("a place too small for the grid"));
+        }
+        problem.film.extend(films.iter().flatten().map(|film| Film { toward: 0.0, ..*film }));
+        let nodes = problem.nodes();
+        let place = |film: &Film| Ok((nodes.binary_search(&film.node).map_err(|_| Refusal::Outside)?, film.pull));
+        let places = films.iter().map(|films| films.iter().map(place).collect::<Result<Vec<_>, _>>()).collect::<Result<Vec<_>, Refusal>>()?;
+        let work = |good| Work { runner, stop, good };
+        let mut limits = bound(&problem, work(1e-3))?;
+        let (prepared, mut ready): (Arc<Prepared>, Option<Box<dyn Ready>>) = {
+            let (prepared, plan) = Prepared::new(&problem)?;
+            let ready = if limits.is_none() { Some(runner.ready(plan)?) } else { None };
+            (prepared, ready)
+        };
+        let many = films.len();
+        let (mut alone, mut steps) = (vec![], 0);
+        let (mut between, mut off) = (vec![vec![0.0; many]; many], vec![vec![0.0; many]; many]);
+        for j in 0..many {
+            let mut acts = vec![0.0; nodes.len()];
+            places[j].iter().for_each(|(i, pull)| acts[*i] += pull);
+            let (mut ask, mut from) = (good.min(1e-5), None);
+            let answer = loop {
+                let answer = match (&mut limits, &mut ready) {
+                    (Some(limits), _) => limits.steady(acts.clone(), from.as_ref(), work(ask))?,
+                    (None, Some(ready)) => {
+                        let case = Case { acts: acts.clone(), given: vec![0.0; nodes.len()] };
+                        prepared.begin_case(case, from.as_ref(), ask, stop)?.run(ready.as_mut())?
+                    }
+                    (None, None) => return Err(Refusal::Unusable("a runner")),
+                };
+                steps += answer.steps;
+                for (i, place) in places.iter().enumerate() {
+                    let volts = if i == j { 1.0 } else { 0.0 };
+                    between[i][j] = place.iter().map(|(n, pull)| pull * (volts - answer.field[*n])).sum();
+                }
+                let Some(limits) = &mut limits else { break answer };
+                let far = limits.off(&acts, &answer, work(1e-2))?;
+                for (i, place) in places.iter().enumerate() {
+                    // The last bit is for the sums here.
+                    off[i][j] = place.iter().map(|(n, pull)| pull * (far[*n] + 1e-13)).sum();
+                }
+                let worst = (0..many).map(|i| off[i][j]).fold(0.0, f64::max) / between[j][j].abs();
+                if worst <= good || ask <= LEAST {
+                    break answer;
+                }
+                ask = (ask * (0.3 * good / worst).clamp(1e-3, 0.3)).max(LEAST);
+                from = Some(answer);
+            };
+            alone.push(answer);
+        }
+        Ok(Self { problem, alone, between, off: limits.is_some().then_some(off), steps })
+    }
+
+    /// How far `between` is from its mirror image, as a share. It is one in truth (`specs/electric/Electric.lean`), so this
     /// is an error that shows.
     pub fn askew(&self) -> f64 {
         let b = &self.between;
@@ -86,6 +149,11 @@ impl Terminals {
         all.steps = self.steps;
         all.residual = self.alone.iter().map(|a| a.residual).fold(0.0, f64::max);
         all
+    }
+
+    /// How far [`Terminals::into`] can be off for each one.
+    pub fn into_off(&self, volts: &[f64]) -> Option<Vec<f64>> {
+        Some(self.off.as_ref()?.iter().map(|row| row.iter().zip(volts).map(|(o, v)| o * v.abs()).sum()).collect())
     }
 
     /// What goes into each one.

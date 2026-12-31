@@ -49,6 +49,12 @@ boot() {
   xcrun simctl status_bar "$device" override --time 9:41 --batteryState charged --batteryLevel 100
 }
 
+# The picture that each example had taken of itself, for its thumbnail.png.
+keep_samples() {
+  mkdir -p "$out/samples"
+  cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/sample-*.{jpg,png} "$out/samples/" || failed=1
+}
+
 device=
 shown=
 trap 'xcrun simctl shutdown "$device"' EXIT
@@ -281,10 +287,12 @@ said() {
         *) grep -Fxq 'top-up: enough, resume first' "$log" ;;
       esac
       ;;
-    # Out of credit in the middle of it, put away, and resumed: the threads go on.
+    # A request without credit waits while another is out. Alone it stops all, is put away, and resumed: the threads go on,
+    # and going on asks for no words (D458, D459).
     threads-no-credit*)
       grep '^credit: ' "$log" || true
-      grep -Fxq 'credit: put away, waits to go on: true' "$log" && grep -Fxq 'credit: resumed, at work: true, no problem' "$log"
+      [[ "$(grep -Fxc 'credit: 1 waits, at work: true, no problem' "$log")" == 2 ]] && grep -Fxq 'credit: put away, waits to go on: true' "$log" \
+        && grep -Fxq 'credit: resumed, at work: true, no problem' "$log" && grep -Fxq 'credit: paused and resumed, new words: 0' "$log"
       ;;
     threads-paused) grep -Fxq 'paused: Paused, then Waiting for “Spring”, then Paused' "$log" ;;
     # Git and GnuPG accept a version that the device's key signed. The Macs of CI have no GnuPG, and then only the app checks.
@@ -396,12 +404,15 @@ said() {
     # Of a long conversation the last parts are drawn. The earlier ones come above what is in sight and do not move it.
     talk-long) grep '^scroll: ' "$log" || true; [[ "$(grep -c '^scroll: earlier words: .*, steady: true$' "$log")" == 3 ]] ;;
     # What was read in an answer: its bubbles, and in each the blocks with their depth and mark.
-    formatting | formatting-lists | formatting-wide)
+    formatting | formatting-lists | formatting-wide | formatting-formulas | formatting-formulas-more)
       grep '^said' "$log" || true
       local line lines
       case "$1" in
         formatting) lines=('said 0: [0 141] [0 table3x6]' 'said 1: # Changed from before [1• 31]' 'said first: The steering wheel has no slider of its own. It follows Steering at exactly 20 to 1, so ±18° at the road wheels gives one full turn each way.') ;;
         formatting-lists) lines=('said 0: # Print it [11. 43] [2• 19] [3◦ 22] [2• 19] [12. 14]' 'said 1: # Still to do [1done 13] [1open 12]' 'said 2: # Good to know [0 quote([0 30] [1• 14])] [0 rule] [0 46]') ;;
+        # No formula is seen as it was written, prices stay prices, and a voice says it in words.
+        formatting-formulas) lines=('said 1: # Will a strand buckle? [0 27] [0 formula(F crit equals the fraction pi squared E I, over (K L) squared, end of fraction, I equals the fraction pi d to the power 4, over 64, end of fraction)] [0 56] [0 table3x2]') ;;
+        formatting-formulas-more) lines=('said 0: [1• 52] [1• 22] [1 formula(the integral from 0 to L of w (x) d x equals the sum from i equals 1 to n of F i)] [0 quote([0 18])] [0 formula(sigma v equals the square root of 1 over 2 [(sigma 1 minus sigma 2) squared plus (sigma 2 minus sigma 3) squared plus (sigma 3 minus sigma 1) squared] is at most the fraction R p 0.2, over S, end of fraction)] [0 formula((x prime; y prime) equals (cos theta minus sin theta; sin theta cos theta) (x; y))]') ;;
         formatting-wide) lines=('said 0: [0 table7x2] [0 code3]') ;;
       esac
       for line in "${lines[@]}"; do grep -Fxq "$line" "$log" || { echo "$1: not read: $line"; return 1; }; done
@@ -686,12 +697,12 @@ if wants phone; then views light threads-held threads-held-main; fi
 if wants dark; then views dark threads-held threads-held-main; fi
 # Tables, lists and all else that an answer can have in it, also in a session and before all of it is there.
 if wants phone; then
-  views light formatting formatting-lists formatting-wide formatting-half threads-table scrolling talk-long
+  views light formatting formatting-lists formatting-wide formatting-half formatting-formulas formatting-formulas-more reply-formula threads-table scrolling talk-long
   shape=sideways prefix=sideways-
   views light formatting-wide
   shape= prefix=
 fi
-if wants dark; then views dark formatting formatting-lists formatting-wide; fi
+if wants dark; then views dark formatting formatting-lists formatting-wide formatting-formulas formatting-formulas-more reply-formula; fi
 # The choice of what models are designed for.
 if wants phone; then views light designs composer-projects composer-tapped; fi
 if wants dark; then views dark designs composer-projects; fi
@@ -704,7 +715,7 @@ if wants text; then
   prefix=large-text-
   views light styles
   views light threads-held threads-held-main
-  views light formatting formatting-lists formatting-wide
+  views light formatting formatting-lists formatting-wide formatting-formulas
   views light welcome projects examples model composer models quick command away offer reply-parameters talk-working working-conversation working-typing working-waiting follow parameters parts alone-parts conversation settings settings-usage project-setup threads-usage permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
   views light settings-notifications
   views light things history-look history-ideas compare
@@ -755,8 +766,7 @@ if wants use; then
   grep -q '^device: without Tau: Sign in' "$out/device-light.log" || failed=1
   # Every example opens, builds without a complaint and has its picture taken; an exact one is written as STEP too.
   shoot samples light 1200 || failed=1
-  mkdir -p "$out/samples"
-  cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/sample-*.{jpg,png} "$out/samples/" || failed=1
+  keep_samples
   cat "$out/samples-light.log"
 fi
 if wants speed; then
@@ -932,6 +942,7 @@ if [[ "$part" == named ]]; then
     [[ "$known" == *" $view "* ]] || { echo "There is no view called $view"; exit 1; }
   done
   views light "${named[@]}"
+  if [[ " ${named[*]} " == *" samples "* ]]; then keep_samples; fi
   views dark "${named[@]}"
   xcrun simctl ui "$device" content_size accessibility-extra-large
   prefix=large-text-

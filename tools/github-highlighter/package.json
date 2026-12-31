@@ -1,0 +1,35 @@
+{
+  "name": "@taucad/github-highlighter",
+  "version": "0.1.0",
+  "description": "Chrome extension that highlights the Tau file formats GitHub shows as plain text",
+  "type": "module",
+  "sideEffects": false,
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/taucad/tau.git",
+    "directory": "tools/github-highlighter"
+  },
+  "homepage": "https://github.com/taucad/tau/tree/main/tools/github-highlighter#readme",
+  "bugs": {
+    "url": "https://github.com/taucad/tau/issues"
+  },
+  "keywords": [
+    "chrome-extension",
+    "github",
+    "syntax-highlighting"
+  ],
+  "author": "Richard Fontein",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "imports": {
+    "#*.js": "./src/*.ts",
+    "#*": "./src/*"
+  },
+  "devDependencies": {
+    "@taucad/grammars": "workspace:*",
+    "playwright": "catalog:"
+  }
+}

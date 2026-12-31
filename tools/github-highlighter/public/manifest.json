@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "Tau syntax highlighting for GitHub",
+  "version": "0.1.0",
+  "description": "Highlights the Tau file formats GitHub shows as plain text: KCL, USD, CJSON, NDJSON and generator templates.",
+  "minimum_chrome_version": "134",
+  "content_scripts": [
+    {
+      "matches": ["https://github.com/*"],
+      "js": ["content.js"],
+      "css": ["content.css"],
+      "run_at": "document_idle"
+    }
+  ]
+}

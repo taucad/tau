@@ -24,6 +24,35 @@ nonisolated struct FrameUniforms {
     var glow = SIMD4<Float>.zero
 }
 
+extension HandMarks {
+    /// Over everything, the ring last. `scale` is a point's size in pixels.
+    func draw(with encoder: any MTLRenderCommandEncoder, way: any MTLRenderPipelineState, hand: any MTLRenderPipelineState, scale: Float, viewport: SIMD2<Float>, palette: Renderer.Palette) {
+        if !strokes.isEmpty { encoder.setRenderPipelineState(way) }
+        for stroke in strokes where stroke.points.count > 1 {
+            var points = [SIMD4<Float>](), along: Float = 0
+            for point in stroke.points {
+                let at = point * scale
+                if let last = points.last { along += simd_distance(at, SIMD2(last.x, last.y)) }
+                points.append(SIMD4(at, along, 0))
+            }
+            let color = stroke.isAccent ? palette.accent : palette.ink
+            var uniforms = StrokeUniforms(
+                viewport: viewport, width: stroke.width * scale, length: along, color: SIMD4(color.direction, stroke.strength),
+                halo: SIMD4(palette.background.direction, 0.6), count: UInt32(points.count)
+            )
+            encoder.setVertexBytes(&uniforms, length: MemoryLayout<StrokeUniforms>.stride, index: 0)
+            encoder.setFragmentBytes(&uniforms, length: MemoryLayout<StrokeUniforms>.stride, index: 0)
+            encoder.setVertexBytes(&points, length: MemoryLayout<SIMD4<Float>>.stride * points.count, index: 1)
+            encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: points.count * 2)
+        }
+        guard var ring = ring?.scaled(by: scale, viewport: viewport, palette: palette) else { return }
+        encoder.setRenderPipelineState(hand)
+        encoder.setVertexBytes(&ring, length: MemoryLayout<HandUniforms>.stride, index: 0)
+        encoder.setFragmentBytes(&ring, length: MemoryLayout<HandUniforms>.stride, index: 0)
+        encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+    }
+}
+
 nonisolated extension HandUniforms {
     func scaled(by scale: Float, viewport: SIMD2<Float>, palette: Renderer.Palette) -> Self {
         var one = self
@@ -144,6 +173,8 @@ final class Renderer {
     private let ground: any MTLRenderPipelineState
     /// The ring and the line of what is in a hand, over everything.
     private let hand: any MTLRenderPipelineState
+    /// How far a joint can go, under them.
+    private let way: any MTLRenderPipelineState
     private let writesDepth: any MTLDepthStencilState
     private let readsDepth: any MTLDepthStencilState
     private let ignoresDepth: any MTLDepthStencilState
@@ -218,7 +249,7 @@ final class Renderer {
         }
         guard let surface = pipeline("surface"), let fading = pipeline("surface", fragment: "fading_fragment"),
               let bend = library.makeFunction(name: "bend").flatMap({ try? device.makeComputePipelineState(function: $0) }), let edge = pipeline("edge"), let ground = pipeline("ground"),
-              let painted = pipeline("painted"), let slice = pipeline("slice"), let hand = pipeline("hand"),
+              let painted = pipeline("painted"), let slice = pipeline("slice"), let hand = pipeline("hand"), let way = pipeline("way"),
               let writesDepth = depth(writes: true), let readsDepth = depth(writes: false),
               let ignoresDepth = depth(writes: false, compares: .always),
               let blank = device.makeTexture(descriptor: .texture2DDescriptor(pixelFormat: .bgra8Unorm_srgb, width: 1, height: 1, mipmapped: false))
@@ -231,6 +262,7 @@ final class Renderer {
         self.painted = painted
         self.slice = slice
         self.hand = hand
+        self.way = way
         self.ignoresDepth = ignoresDepth
         self.writesDepth = writesDepth
         self.readsDepth = readsDepth
@@ -396,7 +428,7 @@ final class Renderer {
     func draw(
         _ drawing: Drawing, leaving: Drawing? = nil, camera: Camera, palette: Palette, scale: Float, targets: Targets,
         into texture: any MTLTexture, presenting drawable: (any MTLDrawable)? = nil, isOpaque: Bool = true, cut: SIMD4<Float>? = nil,
-        lines: Bool = true, grid: Bool = true, glow: Float = 0, held mark: HandUniforms? = nil, onFinish: (@MainActor @Sendable (_ milliseconds: Double) -> Void)? = nil
+        lines: Bool = true, grid: Bool = true, glow: Float = 0, held mark: HandMarks? = nil, onFinish: (@MainActor @Sendable (_ milliseconds: Double) -> Void)? = nil
     ) -> (any MTLCommandBuffer)? {
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = targets.color
@@ -510,12 +542,8 @@ final class Renderer {
             }
         }
         if let mark {
-            var mark = mark.scaled(by: scale, viewport: size, palette: palette)
             encoder.setDepthStencilState(ignoresDepth)
-            encoder.setRenderPipelineState(hand)
-            encoder.setVertexBytes(&mark, length: MemoryLayout<HandUniforms>.stride, index: 0)
-            encoder.setFragmentBytes(&mark, length: MemoryLayout<HandUniforms>.stride, index: 0)
-            encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+            mark.draw(with: encoder, way: way, hand: hand, scale: scale, viewport: size, palette: palette)
         }
         encoder.endEncoding()
         if let drawable { commands.present(drawable) }

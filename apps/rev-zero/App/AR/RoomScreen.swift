@@ -65,6 +65,7 @@ final class RoomScreen: UIView {
         let camera: any MTLRenderPipelineState
         let turned: any MTLRenderPipelineState
         let hand: any MTLRenderPipelineState
+        let way: any MTLRenderPipelineState
 
         init?() {
             guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue(), let library = device.makeDefaultLibrary()
@@ -86,6 +87,7 @@ final class RoomScreen: UIView {
                 camera = try pipeline("room_camera")
                 turned = try pipeline("room_turned")
                 hand = try pipeline("hand_fragment", vertex: "hand_vertex", isOver: true)
+                way = try pipeline("way_fragment", vertex: "way_vertex", isOver: true)
             } catch {
                 return nil
             }
@@ -255,19 +257,18 @@ final class RoomScreen: UIView {
         commands.commit()
     }
 
-    /// The ring and the line of what is in a hand, over the model and in the same picture, so that they stay on it.
-    private func draw(_ mark: HandUniforms, on target: any MTLTexture, in commands: any MTLCommandBuffer) {
+    /// The ring and the line of what is in a hand, and how far it can go, over the model and in the same picture, so that they stay on it.
+    private func draw(_ mark: HandMarks, on target: any MTLTexture, in commands: any MTLCommandBuffer) {
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = target
         pass.colorAttachments[0].loadAction = .load
         pass.colorAttachments[0].storeAction = .store
         guard let encoder = commands.makeRenderCommandEncoder(descriptor: pass) else { return }
         // Over a camera's picture all controls are dark.
-        var mark = mark.scaled(by: Float(target.width) / Float(max(bounds.width, 1)), viewport: [Float(target.width), Float(target.height)], palette: .dark)
-        encoder.setRenderPipelineState(tools.hand)
-        encoder.setVertexBytes(&mark, length: MemoryLayout<HandUniforms>.stride, index: 0)
-        encoder.setFragmentBytes(&mark, length: MemoryLayout<HandUniforms>.stride, index: 0)
-        encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+        mark.draw(
+            with: encoder, way: tools.way, hand: tools.hand, scale: Float(target.width) / Float(max(bounds.width, 1)),
+            viewport: [Float(target.width), Float(target.height)], palette: .dark
+        )
         encoder.endEncoding()
     }
 

@@ -4,7 +4,7 @@ using namespace metal;
 // What marks a part that is in a hand: a ring where it was taken hold of, and a line from there to the finger. Drawn over
 // everything, in the model's own picture, so that it is where the part is.
 
-// Laid out like `HandUniforms` in Renderer.swift. All lengths are in pixels, from the top left.
+// Laid out like `HandUniforms` in HandUniforms.swift. All lengths are in pixels, from the top left.
 struct Mark {
     float2 ring;
     float2 finger;
@@ -16,6 +16,44 @@ struct Mark {
     uint hasLine;
     uint isAtEnd;
 };
+
+// Laid out like `StrokeUniforms` in HandUniforms.swift.
+struct Stroke {
+    float2 viewport;
+    float width;
+    float length;
+    float4 color;      // its last part is how strong it is
+    float4 halo;
+    uint count;
+};
+
+struct StrokePoint {
+    float4 position [[position]];
+    float across;      // from the middle of the line
+    float along;       // from its first point
+};
+
+/// A ribbon along the points, two corners for each. A point has its place and how far along it is.
+vertex StrokePoint way_vertex(uint vertexID [[vertex_id]], constant Stroke &stroke [[buffer(0)]], constant float4 *points [[buffer(1)]]) {
+    uint index = vertexID >> 1, last = stroke.count - 1;
+    float2 way = points[min(index + 1, last)].xy - points[max(index, 1u) - 1].xy;
+    way = length(way) > 1e-4 ? normalize(way) : float2(1, 0);
+    float room = stroke.width * 1.1 + 1;
+    float side = (vertexID & 1) ? room : -room;
+    // The round ends stand out over the points.
+    float over = index == 0 ? -room : index == last ? room : 0;
+    float2 at = (points[index].xy + float2(-way.y, way.x) * side + way * over) / stroke.viewport * 2 - 1;
+    return { float4(at.x, -at.y, 0, 1), side, points[index].z + over };
+}
+
+fragment float4 way_fragment(StrokePoint in [[stage_in]], constant Stroke &stroke [[buffer(0)]]) {
+    float over = max(max(-in.along, in.along - stroke.length), 0.0);
+    float away = length(float2(in.across, over)) - stroke.width / 2;
+    float drawn = saturate(0.5 - away), around = saturate(0.5 - away + stroke.width * 0.6) * stroke.halo.a;
+    float3 color = pow(mix(stroke.halo.rgb, stroke.color.rgb, drawn), 2.2);
+    float alpha = max(drawn, around) * stroke.color.a;
+    return float4(color * alpha, alpha);
+}
 
 vertex float4 hand_vertex(uint vertexID [[vertex_id]], constant Mark &mark [[buffer(0)]]) {
     float2 end = mark.hasLine ? mark.finger : mark.ring;

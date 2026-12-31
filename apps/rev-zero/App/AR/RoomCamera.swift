@@ -38,7 +38,7 @@ struct RoomMoment {
     /// The middle of the model, in the room.
     var middle = SIMD3<Float>.zero
     /// What marks a part that is in a hand, in the picture's points.
-    var hand: HandUniforms?
+    var hand: HandMarks?
 }
 
 #if !targetEnvironment(simulator)

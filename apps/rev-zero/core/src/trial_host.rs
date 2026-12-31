@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 
-use crate::engine::{EngineError, Instance, ProjectFile, on_deep_stack, planner};
+use crate::engine::{EngineError, Handle, Instance, ProjectFile, on_deep_stack, planner};
 use crate::kernel::{Input, Plan, Stop};
 use crate::matrix::Matrix;
 use crate::mesh::{CREASE_COSINE, PartMesh, Supple};
@@ -110,10 +110,20 @@ pub struct TrialMoment {
     pub force: Option<f64>,
     /// The hardest that it can pull what it holds, in newtons.
     pub most: Option<f64>,
+    /// How far the part that is looked at can go, if it hangs on a joint.
+    pub way: Option<TrialWay>,
     /// Nothing moves any more.
     pub is_still: bool,
     /// Something is, or was at some time, where it did not begin.
     pub has_moved: bool,
+}
+
+/// The joint that a part hangs on, with everything where it is now.
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct TrialWay {
+    /// Its place among the parts of the drawing.
+    pub part: u32,
+    pub handle: Handle,
 }
 
 /// What the scene has to be told so that it looks as the trial left it.
@@ -151,6 +161,8 @@ struct Run {
     /// What the finger has of something soft: the part, the point of it, and where that is in the solver.
     pinch: Option<(usize, [f64; 3], Grip)>,
     tug: Option<Tug>,
+    /// The part whose way is wanted, because it is selected or a finger is on it.
+    looked: Option<usize>,
     /// A pull that was asked for in words, while it lasts.
     asked: Option<asked::Asked>,
     /// When something last went anywhere, in the run's own time.
@@ -652,6 +664,13 @@ impl TrialRun {
         self.lock().let_go();
     }
 
+    /// Say with every frame from now on how far this part can go, and say it now.
+    pub fn look(&self, part: Option<u32>) -> Option<TrialWay> {
+        let mut run = self.lock();
+        run.looked = part.map(|part| part as usize);
+        run.way()
+    }
+
     /// What to tell the scene to keep things as they stood in this frame.
     pub fn kept(&self, places: Vec<u8>) -> TrialKept {
         self.lock().kept(&places)
@@ -692,7 +711,7 @@ impl TrialRun {
         });
         let softs = softs.collect::<Result<Vec<_>, EngineError>>()?;
         let breaks = world.ties.iter().enumerate().filter_map(|(tie, one)| Some(Weak { tie, bears: one.breaks?, holds: true })).collect();
-        let run = Run { simulation, frame: Frame::default(), parts, cords, softs, leads, breaks, things, bodies, most: None, pinch: None, tug: None, asked: None, moved: 0.0, has_moved: false };
+        let run = Run { simulation, frame: Frame::default(), parts, cords, softs, leads, breaks, things, bodies, most: None, pinch: None, tug: None, looked: None, asked: None, moved: 0.0, has_moved: false };
         Ok(Self { loose, skins: Mutex::default(), run: Mutex::new(run) })
     }
 
@@ -729,7 +748,7 @@ impl Run {
         let shapes = self.shapes(&bodies);
         let force = self.tug.as_ref().map_or(self.frame.hand, |tug| self.frame.pulls.get(tug.lead.pull).map_or(0.0, |pull| pull.abs()));
         let force = self.most.map(|_| force);
-        Ok(TrialMoment { places, shapes, force, most: self.most, is_still: self.most.is_none() && self.frame.time - self.moved >= STILL, has_moved: self.has_moved })
+        Ok(TrialMoment { places, shapes, force, most: self.most, way: self.way(), is_still: self.most.is_none() && self.frame.time - self.moved >= STILL, has_moved: self.has_moved })
     }
 
     /// The tendons, round where the bodies are now. A pull stretches one by a hundredth at most, which nobody sees.
@@ -757,6 +776,31 @@ impl Run {
             }
         }
         shapes
+    }
+
+    /// How far the part that is looked at can go. A loose part, a soft one and a tendon have no way of their own.
+    fn way(&self) -> Option<TrialWay> {
+        let part = self.looked.filter(|part| !self.leads.contains_key(part))?;
+        let body = self.parts.get(part)?.body?;
+        let joint = self.things.iter().flat_map(|thing| &thing.joints).find(|joint| joint.body == body)?;
+        let gone = |body: usize| {
+            let body = &self.bodies[body];
+            self.pose(body).after(&body.start.inverse())
+        };
+        let carrier = joint.carrier.map_or(Pose::HERE, gone);
+        let handle = Handle {
+            parts: Vec::new(),
+            control: joint.control.clone(),
+            position: joint.now(gone),
+            min: joint.range[0],
+            max: joint.range[1],
+            turns: joint.turns,
+            // From a step of the value to degrees or millimetres.
+            ratio: if joint.turns { 1f64.to_degrees() } else { 1.0 / MILLIMETRE } / joint.scale,
+            pivot: carrier.apply(joint.at).map(|part| part / MILLIMETRE).to_vec(),
+            axis: carrier.turned(joint.axis).to_vec(),
+        };
+        Some(TrialWay { part: part as u32, handle })
     }
 
     /// Notes who went anywhere.

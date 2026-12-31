@@ -12,6 +12,8 @@ nonisolated struct TrialFrame: Sendable {
     var force: Double?
     /// The hardest that it can pull what it holds.
     var most: Double?
+    /// How far the part that is looked at can go now.
+    var way: TrialWay?
     /// Nothing moves any more.
     var isStill = false
     /// Something has gone anywhere since the start.
@@ -51,6 +53,8 @@ nonisolated protocol TrialSource: Sendable {
     func next() async throws -> TrialFrame
     /// Pull with this hand from now on, or let go.
     func hold(_ hand: TrialHand?) async
+    /// Say with each frame from now on how far this part can go, and say it now.
+    func look(at part: Int?) async -> TrialWay?
     /// Pull like this until told to let go.
     func press(_ press: TrialPress) async
     /// What has come of that so far, in words.

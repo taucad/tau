@@ -512,7 +512,10 @@ said() {
       ;;
     trial-menu) grep '^hold: ' "$log" || true; grep -Fxq 'hold: title, menu shown: true' "$log" ;;
     trial) grep -Fxq 'trial: turned on from a menu' "$log" ;;
-    trial-pulled) grep -Fxq 'trial: a finger holds a part' "$log" ;;
+    trial-pulled)
+      grep '^trial: how far' "$log" || true
+      grep -Fxq 'trial: a finger holds a part' "$log" && grep -Fxq 'trial: how far its joint goes is known: true, and drawn: true' "$log"
+      ;;
     # Half a file takes neither the parameters nor their values away.
     arm-broken)
       grep '^broken: ' "$log" || true
@@ -647,6 +650,7 @@ if wants work; then
   grep -Eq '^shared: 1 bodies of 0\.[1-9][0-9]* kg, 1 colliders' "$out/assembly-shared-light.log" || failed=1
   # A hand moves the forearm in one step that undo takes back.
   grep -Eq '^hand: pulled to (-?[0-9.]+), one undo is as written, redo is \1$' "$out/arm-hand-light.log" || failed=1
+  grep -Fxq 'hand: how far it goes is drawn, with its stops: true' "$out/arm-hand-light.log" || failed=1
   # The shared file, checked by the tool that comes with macOS. For the eye: a runner without it is no failure.
   cp "$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents/shared.usdz" "$out/" || failed=1
   usdchecker --arkit "$out/shared.usdz" 2>&1 | tee "$out/shared-check.txt" || true

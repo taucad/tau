@@ -35,6 +35,8 @@ protocol HandHolder: AnyObject {
     var outlook: Outlook? { get }
     /// Whether joints may be worked by hand here now.
     var isWorked: Bool { get }
+    /// The part that is selected, if it is one.
+    var selected: Int? { get }
     /// Where the top row of buttons ends, in points.
     var top: CGFloat { get }
     /// Where a part is drawn, on its way or not.
@@ -81,6 +83,8 @@ final class ModelHand: NSObject {
     /// Where a pointer is, until somebody has looked what is under it.
     private var hovering: CGPoint?
     private var looking: Task<Void, Never>?
+    /// How the joint stood when the part was taken, with physics on.
+    private var taken: Double?
     /// The part is pulled because somebody asked for it in words, and no finger is on it.
     private var asked: TrialPress?
 
@@ -249,6 +253,7 @@ final class ModelHand: NSObject {
         landing.depth = dot(at - outlook.eye, outlook.forward)
         if asked == nil, let seen = outlook.place(of: at) { landing.slip = CGVector(dx: landing.start.x - seen.x, dy: landing.start.y - seen.y) }
         self.landing = landing
+        taken = nil
         if !touch.physics, let handle = holder?.scene?.handle(of: landing.part) { grasp = Grasp(handle, at: at) }
         follow()
     }
@@ -485,8 +490,66 @@ final class ModelHand: NSObject {
         return 0
     }
 
+    /// What is drawn over the model.
+    func marks() -> HandMarks? {
+        let marks = HandMarks(strokes: strokes(), ring: ring())
+        return marks.ring == nil && marks.strokes.isEmpty ? nil : marks
+    }
+
+    /// How far a joint can go, with a stop at each end, a dot where the part was and the stretch that a hand has changed.
+    private func strokes() -> [HandStroke] {
+        guard let way = way() else { return [] }
+        let strength: Float = way.isWhole ? 1 : 0.4
+        func line(_ numbers: [Float]) -> [SIMD2<Float>] { stride(from: 0, to: numbers.count - 1, by: 2).map { [numbers[$0], numbers[$0 + 1]] } }
+        var strokes = [HandStroke(points: line(way.track), width: 1.2, strength: 0.6 * strength)]
+        if !way.changed.isEmpty { strokes.append(HandStroke(points: line(way.changed), width: 3.4, strength: strength, isAccent: true)) }
+        strokes += way.stops.map { HandStroke(points: line($0.line), width: $0.isReached ? 4 : 1.8, strength: strength) }
+        if let was = line(way.was).first { strokes.append(HandStroke(points: [was, was + [0.01, 0]], width: 5.2, strength: strength)) }
+        return strokes
+    }
+
+    /// How far the joint can go of the part that a finger is on, or else of the one that is selected.
+    private func way() -> GraspWay? {
+        let marks = touchMarks(touch: touch)
+        guard let holder, let scene = holder.scene, let outlook = holder.outlook, let desk else { return nil }
+        let marked = marks.mark == .none ? nil : Int(marks.part)
+        let part = marked ?? holder.selected
+        if desk.pulls { desk.look(at: part) }
+        guard let part, scene.build.instances.indices.contains(part) else { return nil }
+        let handle: Handle, now: Double, was: Double
+        if desk.pulls {
+            guard holder.tried != nil, let way = desk.way, Int(way.part) == part else { return nil }
+            if marks.mark == .held, taken == nil { taken = way.handle.position }
+            (handle, now, was) = (way.handle, way.handle.position, taken ?? way.handle.position)
+        } else {
+            guard holder.isWorked, desk.document?.isFixed == false, let found = grasp?.handle ?? scene.handle(of: part) else { return nil }
+            (handle, now, was) = (found, grasp?.place.position ?? found.position, found.position)
+        }
+        let columns = [outlook.seen.columns.0, outlook.seen.columns.1, outlook.seen.columns.2, outlook.seen.columns.3]
+        let view = GraspView(projection: columns.flatMap { [$0.x, $0.y, $0.z, $0.w] }, width: outlook.size.width, height: outlook.size.height, scale: outlook.scale)
+        // Through the point that was taken. Without one, through the middle of the part, or its corner where the axis is in its middle.
+        let through: [SIMD3<Float>]
+        if let point = grasp?.point {
+            through = [point]
+        } else if let landing, landing.part == part {
+            through = [place(of: landing, isDrawn: true)].compactMap(\.self)
+        } else if let mesh = scene.meshes[scene.build.instances[part].meshKey], let place = holder.drawnPlace(of: part) {
+            through = [(mesh.low + mesh.high) / 2, mesh.high].map { (place * SIMD4($0, 1)).direction }
+        } else {
+            through = []
+        }
+        for point in through {
+            let way = graspWay(
+                handle: handle, point: [Double(point.x), Double(point.y), Double(point.z)], position: now, was: was, mark: marks.mark,
+                isSelected: marked == nil, view: view
+            )
+            if !way.track.isEmpty { return way }
+        }
+        return nil
+    }
+
     /// The ring where the part was taken, and the line from there to the finger.
-    func marks() -> HandUniforms? {
+    private func ring() -> HandUniforms? {
         guard touch.stage == .held, let landing, let at = place(of: landing, isDrawn: true), let ring = holder?.outlook?.place(of: at) else { return nil }
         let gap = grasp?.gap ?? hypot(ring.x - landing.goal.x, ring.y - landing.goal.y)
         return HandUniforms(

@@ -401,3 +401,88 @@ pub fn touch_chip(finger: TouchSpot, width: i32, height: i32, view_width: i32, v
     }
     TouchSpot { across: within(finger.across), down: (finger.down + CHIP_CLEAR + tall).max(top + tall) }
 }
+
+/// A whole turn, in thousandths of a degree.
+pub const TOUCH_TURN: u32 = 360_000;
+
+/// A way drawn shorter than this on the screen, in tenths of a point, is a smudge and is left out: a slide seen from
+/// its end, or a small part far off.
+pub const TOUCH_WAY_LEAST: u32 = 240;
+
+/// What is drawn of how far a part can go.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+pub enum TouchTrack {
+    None,
+    /// Part of a circle about the joint's axis, with a stop at each end.
+    Arc,
+    /// A whole circle with no stops, for what turns all the way round.
+    Circle,
+    /// A straight line along the joint's axis, with a stop at each end.
+    Line,
+}
+
+/// The way of a joint as the model has it: where it ends, where the part is and where it was when it was taken.
+/// Thousandths of a degree if it turns, thousandths of a millimetre if it slides.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Record))]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub struct TouchWay {
+    pub turns: bool,
+    pub low: i32,
+    pub high: i32,
+    pub now: i32,
+    pub was: i32,
+}
+
+/// How far the part can go, counted from where it is: the renderer draws it through the point that was taken, `back`
+/// behind it and `on` ahead of it, so the point is always on what is drawn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Record))]
+pub struct TouchTravel {
+    pub track: TouchTrack,
+    pub back: u32,
+    pub on: u32,
+    /// Where the part was when it was taken, from where it is now. The stretch between is what a hand has changed.
+    pub was: i64,
+    /// At full strength, because the part is in a hand. Otherwise it is faint: an answer, or a part that is selected.
+    pub is_whole: bool,
+    pub is_at_low: bool,
+    pub is_at_high: bool,
+}
+
+/// How far a part can go is drawn for what a finger is on and for what is selected, and for nothing else. A joint
+/// with no way to go has none, and what goes all the way round has no ends.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn touch_travel(mark: TouchMark, is_selected: bool, way: TouchWay) -> TouchTravel {
+    let none = TouchTravel { track: TouchTrack::None, back: 0, on: 0, was: 0, is_whole: false, is_at_low: false, is_at_high: false };
+    if (mark == TouchMark::None && !is_selected) || way.low >= way.high {
+        return none;
+    }
+    let (low, high) = (i64::from(way.low), i64::from(way.high));
+    let now = i64::from(way.now).clamp(low, high);
+    let was = i64::from(way.was).clamp(low, high) - now;
+    let is_whole = mark == TouchMark::Held;
+    let turn = i64::from(TOUCH_TURN);
+    if way.turns && high - low >= turn {
+        // The same place comes round again, so where it was is the nearer way round.
+        let was = (was + turn / 2).rem_euclid(turn) - turn / 2;
+        return TouchTravel { track: TouchTrack::Circle, back: TOUCH_TURN / 2, on: TOUCH_TURN / 2, was, ..TouchTravel { is_whole, ..none } };
+    }
+    TouchTravel {
+        track: if way.turns { TouchTrack::Arc } else { TouchTrack::Line },
+        // Both fit: the whole way is less than two to the thirty-second.
+        back: (now - low) as u32,
+        on: (high - now) as u32,
+        was,
+        is_whole,
+        is_at_low: now == low,
+        is_at_high: now == high,
+    }
+}
+
+/// Whether a way of this length on the screen is drawn at all.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn touch_way_shows(length: u32) -> bool {
+    length >= TOUCH_WAY_LEAST
+}

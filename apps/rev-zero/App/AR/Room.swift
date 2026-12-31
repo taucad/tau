@@ -817,6 +817,7 @@ final class Room {
 extension Room: HandHolder {
     var tried: TrialFrame? { trial.frame }
     var isWorked: Bool { isPlaced }
+    var selected: Int? { scene?.selected(by: chosen.selection, parts: chosen.parts) }
     var top: CGFloat { above + Theme.target + 10 }
 
     /// As the phone sees it. While it hangs in front of the camera or is on its way, no part can be taken.

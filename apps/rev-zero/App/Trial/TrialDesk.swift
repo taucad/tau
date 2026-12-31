@@ -137,6 +137,26 @@ final class TrialDesk {
         tell { await $0.hold(hand) }
     }
 
+    /// How far the part that is looked at can go, where physics has it now.
+    @ObservationIgnored private(set) var way: TrialWay?
+    @ObservationIgnored private var looked: Int?
+
+    /// Somebody wants to see how far this part can go.
+    func look(at part: Int?) {
+        guard part != looked, source != nil else { return }
+        (looked, way) = (part, nil)
+        tell { [weak self] source in
+            let way = await source.look(at: part)
+            await self?.saw(way)
+        }
+    }
+
+    private func saw(_ way: TrialWay?) {
+        guard let looked, let way, Int(way.part) == looked else { return }
+        self.way = way
+        wake()
+    }
+
     /// No finger is on the part that is held: it was asked for in words. Nothing is felt then.
     private(set) var isAsked = false
 
@@ -305,6 +325,7 @@ final class TrialDesk {
                 let frame = frames[passed - 1]
                 frames.removeFirst(passed)
                 shown = frame
+                if let way = frame.way, Int(way.part) == looked { self.way = way }
                 if touch.stage == .held, touch.physics {
                     if let grip, grip.force != frame.force { self.grip?.force = frame.force }
                     let isAtEnd = touchAtMost(force: touchForce(force: Float(frame.force ?? 0)), most: touchForce(force: Float(frame.most ?? 0)), was: touch.isAtEnd)
@@ -358,6 +379,7 @@ final class TrialDesk {
         work?.cancel()
         holding?.cancel()
         (work, holding, source, reading, scene, basis, shown) = (nil, nil, nil, nil, nil, nil, nil)
+        (looked, way) = (nil, nil)
         frames = []
         pace = trialPace()
         isMaking = false

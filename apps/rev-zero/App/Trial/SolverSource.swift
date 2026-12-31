@@ -40,13 +40,15 @@ actor SolverSource: TrialSource {
             let part = Int(shape.part)
             shapes[part] = meshes[part].flatMap { GPUMesh($0, vertices: shape.vertices, edges: shape.edges) }
         }
-        return TrialFrame(places: places, shapes: shapes, force: moment.force, most: moment.most, isStill: moment.isStill, hasMoved: moment.hasMoved)
+        return TrialFrame(places: places, shapes: shapes, force: moment.force, most: moment.most, way: moment.way, isStill: moment.isStill, hasMoved: moment.hasMoved)
     }
 
     func hold(_ hand: TrialHand?) async {
         guard let hand else { run?.letGo(); return }
         run?.hold(part: UInt32(hand.part), point: Self.numbers(hand.point), target: Self.numbers(hand.target))
     }
+
+    func look(at part: Int?) async -> TrialWay? { run?.look(part: part.map { UInt32($0) }) }
 
     func press(_ press: TrialPress) async {
         run?.press(part: UInt32(press.part), point: Self.numbers(press.point), towards: press.towards, newtons: press.newtons)

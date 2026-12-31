@@ -1296,6 +1296,7 @@ enum Demo {
         await document.settled()
         try await pull(from: CGPoint(x: start.x - 48, y: start.y - 84))
         await document.settled()
+        print("hand: how far it goes is drawn, with its stops: \(canvas.hand.marks().map { $0.strokes.count >= 4 && $0.ring != nil } == true)") // lint: allow read by CI
     }
 
     /// The same in the room, by the same rule. The hand stays on it for the photograph, and the arm stands where it stood.

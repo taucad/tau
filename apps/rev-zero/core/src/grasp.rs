@@ -2,8 +2,12 @@
 //!
 //! Nothing here decides: `protocol/grasp.rs` says how far it goes at once and where it ends. This is the geometry around it.
 
+mod way;
+
 use crate::engine::Handle;
 use crate::protocol::{joint_at_limit, joint_moved, joint_moves, joint_within};
+
+pub use way::*;
 
 type V = [f64; 3];
 

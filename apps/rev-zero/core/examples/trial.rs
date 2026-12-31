@@ -5,7 +5,8 @@
 //!
 //! `twice=<x>,<y>,<z>` sets a second one down that far from the first, in millimetres.
 //! `press=<part>:<newtons>:<side>` pulls evenly for two seconds, as somebody asks for it in words, and prints the answer.
-//! `pull` moves a finger that far, in millimetres, over the first second and lets go after the second.
+//! `pull` moves a finger that far, in millimetres, over the first second and lets go after the second. It also says how far
+//! the joint can go that the part hangs on, and where that is by then.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -103,6 +104,10 @@ fn main() -> Result<(), Error> {
         let last = loop {
             let time = f64::from(frames) / 60.0;
             if let Some((part, by)) = &part {
+                if frames == 0 || frames == 119 {
+                    let said = |way: rev_zero_core::Handle| format!("{} is {:.2} of {:.2} to {:.2}, about {:.2?} along {:.3?}", way.control, way.position, way.min, way.max, way.pivot, way.axis);
+                    println!("  after {time:.2} s: {}", trial.look(Some(*part as u32)).map_or("no way of its own".into(), |way| said(way.handle)));
+                }
                 if time < 2.0 {
                     let at = &build.instances[*part].transform[12..15];
                     let to = at.iter().zip(by).map(|(at, by)| f64::from(*at) + by * time.min(1.0)).collect();

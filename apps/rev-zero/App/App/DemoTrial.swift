@@ -44,6 +44,7 @@ enum DemoTrial {
             // The arm comes after the finger.
             try await Task.sleep(for: .seconds(1))
             print("trial: \(desk.state.isHeld ? "a finger holds a part" : "nothing is held")") // lint: allow read by CI
+            print("trial: how far its joint goes is known: \(desk.way != nil), and drawn: \(canvas.hand.marks()?.strokes.isEmpty == false)") // lint: allow read by CI
         case "trial-tendons":
             desk.start()
             // The muscles that hold no pull lift the forearm a little by themselves.

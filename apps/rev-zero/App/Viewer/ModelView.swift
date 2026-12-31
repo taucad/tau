@@ -862,6 +862,7 @@ extension ModelCanvas: HandHolder {
 
     /// A result lies on the model, or it is one of several that are compared.
     var isWorked: Bool { !isOnlyTurned && paint == nil }
+    var selected: Int? { scene?.selected(by: selection, parts: parts) }
     var top: CGFloat { above + Theme.target + 10 }
 
     func drawnPlace(of part: Int) -> simd_float4x4? { renderer.place(of: part, in: drawing) }
@@ -951,6 +952,12 @@ nonisolated extension ModelScene {
     func title(of part: Int) -> String? {
         guard build.instances.indices.contains(part) else { return nil }
         return build.instances[part].name.map { partPlace(name: $0).title ?? nameWords(name: $0) }
+    }
+
+    /// The first part that is selected.
+    func selected(by selection: Range<UInt32>?, parts: Set<String>) -> Int? {
+        guard selection != nil || !parts.isEmpty else { return nil }
+        return build.instances.firstIndex { $0.isSelected(by: selection, parts: parts) }
     }
 
     /// The first joint that a hand can work and that moves this part.

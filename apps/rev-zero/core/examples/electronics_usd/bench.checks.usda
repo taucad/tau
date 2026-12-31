@@ -1,0 +1,61 @@
+#usda 1.0
+(
+    defaultPrim = "Bench"
+    metersPerUnit = 0.001
+    kilogramsPerUnit = 1
+    upAxis = "Z"
+    subLayers = [
+        @./bench.usda@
+    ]
+)
+
+over "Bench" (
+    prepend apiSchemas = ["TauCheckedAPI"]
+)
+{
+    rel tau:checks = [
+        </Checks/rules>,
+        </Checks/wired_as_meant>,
+        </Checks/servo_supply>,
+        </Checks/pointer_follows>,
+    ]
+}
+
+def Scope "Checks"
+{
+    def "rules" (
+        kind = "component"
+    )
+    {
+        uniform token tau:check:kind = "rule"
+        uniform string tau:check:name = "Rules of wiring"
+        rel tau:check:of = </Bench>
+    }
+
+    def "wired_as_meant" (
+        kind = "component"
+    )
+    {
+        uniform token tau:check:kind = "study"
+        rel tau:check:of = </Bench>
+        uniform asset tau:check:study = @./studies/wired_as_meant.usda@
+    }
+
+    def "servo_supply" (
+        kind = "component"
+    )
+    {
+        uniform token tau:check:kind = "study"
+        rel tau:check:of = [</Bench/Host>, </Bench/Servo>, </Bench/Pico>]
+        uniform asset tau:check:study = @./studies/servo_supply.usda@
+    }
+
+    def "pointer_follows" (
+        kind = "component"
+    )
+    {
+        uniform token tau:check:kind = "study"
+        rel tau:check:of = [</Bench/Servo>, </Bench/Pointer>]
+        uniform asset tau:check:study = @./studies/pointer_follows.usda@
+    }
+}

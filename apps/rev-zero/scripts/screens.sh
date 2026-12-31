@@ -72,8 +72,6 @@ take() {
   # It times every example and an analysis first, also when a draft names it.
   # On a stalled Mac that took nine minutes.
   [[ "$view" != speed ]] || patience=2000
-  # It opens and closes threads for minutes.
-  [[ "$view" != threads-loops ]] || patience=1200
   # Only a change is worth the second it takes.
   [[ "$look" == "$shown" ]] || xcrun simctl ui "$device" appearance "$look" || return 2
   shown="$look"
@@ -624,7 +622,7 @@ if wants phone; then
   views light welcome projects preview sidebar examples examples-held examples-tapped model plain composer photos models effort kernels teams selection quick command away paused offer reply reply-parameters reply-conversation talk talk-working working working-parameters working-conversation working-typing working-waiting follow parameters parts conversation settings settings-usage settings-assistant settings-models settings-account settings-privacy settings-about settings-signatures project-general project-setup project-usage threads-usage threads-usage-list permission credit no-credit refused licences threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working threads-paused "${downloads[@]}"
   views light settings-notifications
   views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-pictures threads-forwarded threads-previous
-  views light threads-writing threads-model threads-loops
+  views light threads-writing threads-model
   views light steps-refused threads-hop threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
   views light threads-left threads-left-chat threads-left-open
   views light no-credit-chat no-credit-typing threads-no-credit threads-no-credit-open
@@ -938,8 +936,8 @@ if wants ipad; then
   hunted=0 found=0
   until ((SECONDS > 1750)); do
     ((++hunted))
-    if ((share == 1)); then hunt=(threads-loops); else hunt=(threads-open threads-writing threads-open threads-nested threads-messages); fi
-    if ((hunted % 3 == 2)); then shape=1194x834; elif ((hunted % 3 == 0)); then shape=678x900; else shape=; fi
+    hunt=(threads-open threads-writing threads-open threads-nested threads-open threads-messages)
+    if ((hunted % 5 == 4)); then shape=1194x834; elif ((hunted % 5 == 0)); then shape=678x900; else shape=; fi
     prefix="hunt-$hunted-"
     for view in "${hunt[@]}"; do
       if shoot "$view" light && ! grep -q '^loop: ' "$out/$prefix$view-light.log"; then rm -f "$out/$prefix$view-light".*; else ((++found)); fi

@@ -2,19 +2,6 @@
   "$schema": "../../tools/vitest-ci/quarantine.schema.json",
   "entries": [
     {
-      "test": "src/runtime-child-render.integration.test.ts > daemon runtime child per agent root (from source) > renders an export and a project STEP on send on its image runtime, beside the root runtime child (R9)",
-      "variant": {
-        "os": "win32"
-      },
-      "owner": "rifont",
-      "issue": 383,
-      "tracker": "taucad/tau-brain",
-      "class": "unreproduced",
-      "created": "2026-12-17",
-      "expires": "2026-12-31",
-      "evidence": "3 flake events (retry 3) in its last 88 executions; runs 49389039521, 49716345610, 49964579857"
-    },
-    {
       "test": "src/revisions.sync-telemetry.test.ts > the disk host sync attempt reporter follows the Node host consent (runtime observability PR-7) > should send no sync attempt while the host consent is unknown (the account preference is loading), and send once it is granted",
       "variant": {
         "os": "win32"

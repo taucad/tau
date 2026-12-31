@@ -3,11 +3,16 @@
 //! Nothing here decides: which combinations there are, what is sound and what a value may be is in `protocol/part_datasheet.rs`.
 //! What is told from here beside that is what cannot be read as a datasheet at all: a unit the app does not have, or a value that
 //! two places write, of which OpenUSD would show only the stronger.
+//!
+//! What one use of a part gives it is read here too, from a prim or from a thing of the scene, and what comes of that is one
+//! [`Used`] for both (D731).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Display;
 use std::io::{self, Cursor};
+use std::sync::{Arc, Mutex, PoisonError};
 
+use openrscad_syntax::customizer::{self, ParamValue};
 use openusd::ar::{Asset, ResolvedPath, Resolver};
 use openusd::sdf;
 use openusd::usd::{Attribute, Prim, PrimPredicate, SpecSite, Stage};
@@ -16,14 +21,17 @@ use openusd::vt::{Dictionary, Value};
 use crate::materials;
 use crate::protocol::units::{ModelUnit, TICKS};
 use crate::protocol::{
-    PART_MOST_COMBINATIONS, PartChoice, PartDatasheet, PartKind, PartParameter, PartPiece, PartSet, PartUnsound, PartValue, part_admit, part_chosen,
-    part_designation, part_made_ok, part_parameter_ok, part_ticks, part_variant_letter, typed,
+    PART_MOST_COMBINATIONS, PartChoice, PartDatasheet, PartFault, PartFaultKind, PartKind, PartParameter, PartPiece, PartSet, PartUnsound, PartValue, part_admit,
+    part_check_instance, part_chosen, part_designation, part_made_ok, part_nearest, part_parameter_ok, part_resolved, part_ticks, part_variant_letter, typed,
 };
-use crate::reads::{folder, resolve};
+use crate::reads::{Digest, Files as _, Recorder, folder, resolve};
+use crate::source;
+use crate::warehouse::seal::{self, Breach, Brought, IN_PROJECT, is_inside};
 
 /// The file of a package that is its datasheet.
 pub const DATASHEET: &str = "part.usda";
 const PARAMETERS: &str = "tau:part:params:";
+const SUPPLY: &str = "tau:supply:";
 /// The words that a declaration may have under `tau` in its `customData`.
 const WORDS: [&str; 6] = ["unit", "least", "most", "step", "choices", "role"];
 
@@ -55,6 +63,10 @@ pub struct Says {
     pub designation: Option<String>,
     /// The number of its maker, which its designation can have in it.
     pub mpn: Option<String>,
+    pub licence: Option<String>,
+    pub author: Option<String>,
+    /// Where to buy it, `shop:sku` and what it is.
+    pub lines: Vec<(String, String)>,
     /// In kilograms.
     pub mass: Option<f64>,
     /// The ids of the materials bound to it.
@@ -92,6 +104,124 @@ pub struct Child {
     pub values: Vec<(String, PartValue<String>)>,
 }
 
+/// What one use of a part gives it, whether it is a prim of an assembly or a thing of the scene (D731).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Supply {
+    /// The label of each choice that it makes. [`PartValue::Nothing`] for one that is not there.
+    pub picks: Vec<(String, PartValue<String>)>,
+    /// The other values. For one that follows the project's, the number that came out, and [`PartValue::Nothing`] when none did.
+    pub values: Vec<(String, PartValue<String>)>,
+    /// The formulas of those that follow.
+    pub follows: Vec<(String, String)>,
+    /// How it is made, where that is not left to the part.
+    pub made: Option<String>,
+    /// Where to buy it, `shop:sku` and what it is.
+    pub lines: Vec<(String, String)>,
+}
+
+/// What a part says for its line in a list, under the choices made.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Card {
+    pub name: String,
+    pub category: String,
+    /// As it stands on an order, with every value in its place.
+    pub designation: Option<String>,
+    pub standard: Vec<String>,
+    pub maker: Option<String>,
+    pub mpn: Option<String>,
+    pub licence: Option<String>,
+    pub author: Option<String>,
+    /// Where the part itself says it can be bought, as in [`Supply::lines`].
+    pub lines: Vec<(String, String)>,
+}
+
+/// The value that a parameter has in the end.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Held {
+    pub name: String,
+    pub value: PartValue<String>,
+    /// As the datasheet writes it. [`unit`] reads it.
+    pub unit: Option<String>,
+}
+
+/// Why a use of a part is not built.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Trouble {
+    /// A value or a choice does not fit.
+    Value(PartFaultKind),
+    /// A rule of the part's model does not hold.
+    Unfit,
+    /// Something from outside says what only the part may say.
+    Sealed,
+    /// The project does not hold the part.
+    Missing,
+    /// The part's datasheet, or a model of it, cannot be read here.
+    Unreadable,
+}
+
+impl Trouble {
+    /// As the assistant has it.
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Value(kind) => kind.word(),
+            Self::Unfit => "unfit",
+            Self::Sealed => "sealed",
+            Self::Missing => "missing",
+            Self::Unreadable => "unreadable",
+        }
+    }
+
+    pub fn named(word: &str) -> Option<Self> {
+        use PartFaultKind::{Above, Below, NotAmong, NotFree, OffStep, Unknown, WrongKind};
+        let values = [Unknown, WrongKind, Below, Above, NotAmong, NotFree, OffStep].map(Self::Value);
+        values.into_iter().chain([Self::Unfit, Self::Sealed, Self::Missing, Self::Unreadable]).find(|one| one.word() == word)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Fault {
+    pub kind: Trouble,
+    /// The parameter it is about. Empty when it is about no single one.
+    pub about: String,
+    /// For the assistant, without the use's own name: `above length: 35; 5 to 30 with thread M3`.
+    pub told: String,
+    /// For a person, with no name of a file or a parameter: “with thread M3 the length under the head goes from 5 to 30 mm. It is 35.”
+    pub said: String,
+}
+
+/// One use of a part, checked. Everything that asks what a part is in a model goes by this: the build, the list of parts, the
+/// scales and the trials.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Used {
+    /// The prim, such as `/World/Bolt_1`. The parts of a build that it makes have names that begin with it. For a thing of the
+    /// scene it is the prim of the datasheet itself.
+    pub name: String,
+    /// `<library>/<part>`.
+    pub part: String,
+    pub supply: Supply,
+    /// The label in force of every choice.
+    pub chosen: Vec<(String, PartValue<String>)>,
+    /// The value of every parameter, the choices among them, in the datasheet's order. Empty when there are `faults`.
+    pub resolved: Vec<Held>,
+    /// It is not built when there are any.
+    pub faults: Vec<Fault>,
+    /// What it weighs with everything in it, in kilograms, where the part gives that.
+    pub mass: Option<f64>,
+    /// How it is made: the use's own word, or else the part's.
+    pub made: String,
+    pub card: Card,
+}
+
+/// The use that a prim belongs to: the innermost, where one part is inside another.
+pub fn used_at<'a>(used: &'a [Arc<Used>], prim: &str) -> Option<&'a Arc<Used>> {
+    used.iter().filter(|one| is_at(&one.name, prim)).max_by_key(|one| one.name.len())
+}
+
+/// Whether a prim is this one or lies in it.
+pub fn is_at(whole: &str, prim: &str) -> bool {
+    prim.strip_prefix(whole).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+}
+
 impl PartDatasheet<String> for Sheet {
     fn outer(&self) -> &[PartSet<String>] {
         &self.outer
@@ -113,6 +243,17 @@ impl PartDatasheet<String> for Sheet {
 impl Sheet {
     pub fn says(&self, choice: &PartChoice) -> Option<&Says> {
         self.says.get(&[choice.outer(), choice.inner()].concat())
+    }
+
+    /// The sets that are there under a choice, each with the place of its label.
+    pub fn in_force<'a>(&'a self, choice: &'a PartChoice) -> impl Iterator<Item = (&'a PartSet<String>, usize)> {
+        let (outer, inner) = (self.outer.iter().zip(choice.outer()), self.inner(choice.outer()).iter().zip(choice.inner()));
+        outer.chain(inner).map(|(set, at)| (set, *at))
+    }
+
+    /// Whether it has a parameter of this name under any choice.
+    pub fn declares(&self, name: &str) -> bool {
+        self.says.values().flat_map(|says| &says.declared).any(|one| one.name == name)
     }
 
     /// Every combination there is, by the places of its labels, in their order.
@@ -160,9 +301,8 @@ impl Sheet {
 
     /// `thread M3, material 12.9`.
     pub fn label(&self, choice: &PartChoice) -> String {
-        let (outer, inner) = (self.outer.iter().zip(choice.outer()), self.inner(choice.outer()).iter().zip(choice.inner()));
-        let label = |(set, at): (&PartSet<String>, &usize)| format!("{} {}", set.name, set.labels.get(*at).map_or("none".to_owned(), text));
-        let all: Vec<_> = outer.chain(inner).map(label).collect();
+        let label = |(set, at): (&PartSet<String>, usize)| format!("{} {}", set.name, set.labels.get(at).map_or("none".to_owned(), text));
+        let all: Vec<_> = self.in_force(choice).map(label).collect();
         if all.is_empty() { "as it is".to_owned() } else { all.join(", ") }
     }
 
@@ -214,6 +354,16 @@ pub fn text(value: &PartValue<String>) -> String {
     }
 }
 
+/// A value as a control has it. `None` for what no control has.
+pub(crate) fn literal(value: &PartValue<String>) -> Option<String> {
+    Some(source::literal(&match value {
+        PartValue::Number(ticks) => ParamValue::Number(number(*ticks)),
+        PartValue::Flag(flag) => ParamValue::Bool(*flag),
+        PartValue::Text(text) => ParamValue::Text(text.clone()),
+        PartValue::Nothing => return None,
+    }))
+}
+
 /// The number that is written for so many ticks.
 pub fn number(ticks: i64) -> f64 {
     ticks as f64 / TICKS as f64
@@ -255,13 +405,7 @@ pub fn open(place: &str, read: impl Fn(&str) -> Option<Vec<u8>> + 'static) -> Re
     if bytes.contains(&b'\r') || bytes.starts_with(b"\xef\xbb\xbf") {
         faults.push("the file has a carriage return or a byte-order mark".to_owned());
     }
-    // The part as an instance has it, so that a choice made here is stronger than the part's own and can be taken back.
-    let around = format!("#usda 1.0\ndef \"Part\" (\n    references = @/{place}@\n)\n{{\n}}\n");
-    let stage = Stage::builder()
-        .resolver(Shelf { read: Box::new(read), around })
-        .schema_registry(openusd_schemas::schema_registry())
-        .open(AROUND)
-        .map_err(failed)?;
+    let stage = around(place, Box::new(read))?;
     // This composes it, and only then is its layer there.
     let mut sheet = read_prim(&stage.prim("/Part").map_err(failed)?)?;
     faults.extend(stage.composition_errors().iter().map(|error| format!("it does not go together: {error}")));
@@ -276,6 +420,405 @@ pub fn open(place: &str, read: impl Fn(&str) -> Option<Vec<u8>> + 'static) -> Re
     faults.append(&mut sheet.faults);
     faults.dedup();
     Ok(Sheet { faults, ..sheet })
+}
+
+/// The part as a use of it has it, so that a choice made here is stronger than the part's own and can be taken back.
+fn around(place: &str, read: Box<dyn Fn(&str) -> Option<Vec<u8>>>) -> Result<Stage, String> {
+    let around = format!("#usda 1.0\ndef \"Part\" (\n    references = @/{place}@\n)\n{{\n}}\n");
+    let builder = Stage::builder().resolver(Shelf { read, around }).schema_registry(openusd_schemas::schema_registry());
+    builder.open(AROUND).map_err(failed)
+}
+
+/// A part's datasheet with the packages that belong to the part: its own, and all that it needs.
+pub struct Opened {
+    pub sheet: Arc<Sheet>,
+    pub own: BTreeSet<String>,
+}
+
+/// A datasheet that was read before, with what each file was then.
+struct Kept {
+    part: String,
+    reads: Vec<(String, Option<Digest>)>,
+    sheet: Arc<Sheet>,
+}
+
+/// More parts than most projects have. Reading one goes through every combination of its choices.
+const MOST_KEPT: usize = 64;
+static KEPT: Mutex<Vec<Kept>> = Mutex::new(Vec::new());
+
+/// The datasheet of a part that the project holds, as `<library>/<part>`. It is read by itself, so nothing that the project says
+/// of the part is in it. `None` when the project does not hold it.
+pub(crate) fn of_project(part: &str, files: &Recorder) -> Option<Result<Opened, String>> {
+    let sheet = match sheet_of(part, files)? {
+        Ok(sheet) => sheet,
+        Err(reason) => return Some(Err(reason)),
+    };
+    let own = closure(part, &mut |part| sheet_of(part, files)?.ok().map(|sheet| sheet.needs()));
+    Some(Ok(Opened { sheet, own }))
+}
+
+fn sheet_of(part: &str, files: &Recorder) -> Option<Result<Arc<Sheet>, String>> {
+    let place = format!("{part}/{DATASHEET}");
+    files.digest(&format!("{IN_PROJECT}{place}"))?;
+    let is_same = |kept: &Kept| kept.part == part && kept.reads.iter().all(|(path, was)| files.digest(path) == *was);
+    {
+        let mut all = KEPT.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(at) = all.iter().position(is_same) {
+            let kept = all.remove(at);
+            let sheet = Arc::clone(&kept.sheet);
+            all.insert(0, kept);
+            return Some(Ok(sheet));
+        }
+    }
+    let (book, files) = (Arc::new(Mutex::new(BTreeMap::new())), files.clone());
+    let notes = Arc::clone(&book);
+    let read = move |place: &str| {
+        let path = format!("{IN_PROJECT}{place}");
+        notes.lock().unwrap_or_else(PoisonError::into_inner).insert(path.clone(), files.digest(&path));
+        files.read(&path).map(|bytes| bytes.to_vec())
+    };
+    let sheet = match open(&place, read) {
+        Ok(sheet) => Arc::new(sheet),
+        Err(reason) => return Some(Err(reason)),
+    };
+    let reads = std::mem::take(&mut *book.lock().unwrap_or_else(PoisonError::into_inner)).into_iter().collect();
+    let mut all = KEPT.lock().unwrap_or_else(PoisonError::into_inner);
+    all.insert(0, Kept { part: part.to_owned(), reads, sheet: Arc::clone(&sheet) });
+    all.truncate(MOST_KEPT);
+    Some(Ok(sheet))
+}
+
+/// The part and everything that it needs, at any depth.
+fn closure(part: &str, needs: &mut dyn FnMut(&str) -> Option<BTreeSet<String>>) -> BTreeSet<String> {
+    let (mut own, mut left) = (BTreeSet::new(), vec![part.to_owned()]);
+    while let Some(next) = left.pop() {
+        if own.insert(next.clone()) {
+            left.extend(needs(&next).unwrap_or_default());
+        }
+    }
+    own
+}
+
+/// What a supply was written as where that is not in it: a choice that is not there, by its set, and why a formula came to nothing,
+/// by its parameter.
+pub type Notes = HashMap<String, String>;
+
+/// What a prim gives the part that it is a use of: only what stands outside the packages `own`. A choice is read from the
+/// selection alone. `came` says for a parameter that follows a formula whether that came to a value.
+pub fn supply_of_prim(prim: &Prim, root: &str, own: &BTreeSet<String>, sheet: &Sheet, came: &dyn Fn(&str) -> bool) -> Result<(Supply, Notes), String> {
+    let (mut supply, mut notes) = (Supply::default(), Notes::new());
+    let is_outside = |site: &&SpecSite| !is_inside(root, own, &site.layer);
+    let mut selected: BTreeMap<String, String> = BTreeMap::new();
+    for site in prim.prim_stack().map_err(failed)?.iter().filter(is_outside) {
+        let Some(Value::VariantSelectionMap(all)) = field(site, "variantSelection") else { continue };
+        for (set, variant) in all {
+            selected.entry(set).or_insert(variant);
+        }
+    }
+    let labels: HashMap<String, Vec<PartValue<String>>> = sheet.sets().into_iter().map(|(set, _)| (set.name, set.labels)).collect();
+    for (set, variant) in selected {
+        let label = labels.get(&set).and_then(|labels| labels.iter().find(|label| label_name(label) == variant));
+        if label.is_none() {
+            notes.insert(set.clone(), variant);
+        }
+        supply.picks.push((set, label.cloned().unwrap_or(PartValue::Nothing)));
+    }
+    for attribute in prim.authored_attributes().map_err(failed)? {
+        let name = attribute.name();
+        if !name.starts_with("tau:") {
+            continue;
+        }
+        let stack = attribute.property_stack().map_err(failed)?;
+        let outside: Vec<&SpecSite> = stack.iter().filter(is_outside).collect();
+        if outside.is_empty() {
+            continue;
+        }
+        let value = || Ok::<_, String>(attribute.get::<Value>().map_err(failed)?);
+        if let Some(name) = name.strip_prefix(PARAMETERS) {
+            let formula = outside.iter().find_map(|site| formula(site));
+            // One that only adds a word to the part's own value gives none.
+            let is_given = outside.iter().any(|site| field(site, "default").is_some_and(|value| value != Value::ValueBlock));
+            if !is_given && formula.is_none() && sheet.declares(name) {
+                continue;
+            }
+            let value = if formula.is_some() && !came(name) { None } else { value()? };
+            supply.values.push((name.to_owned(), value.as_ref().map_or(PartValue::Nothing, part_value)));
+            supply.follows.extend(formula.map(|formula| (name.to_owned(), formula)));
+        } else if name == "tau:part:made" {
+            supply.made = value()?.as_ref().and_then(word);
+        } else if let Some(name) = name.strip_prefix(SUPPLY) {
+            supply.lines.extend(value()?.as_ref().and_then(plain).map(|value| (name.to_owned(), value)));
+        }
+    }
+    Ok((supply, notes))
+}
+
+/// What a thing of the scene gives its part. The literal of a choice is its label, in quotes or as `true` and `false`.
+pub(crate) fn supply_of_values(sheet: &Sheet, values: &[(String, String)]) -> (Supply, Notes) {
+    let (mut supply, mut notes) = (Supply::default(), Notes::new());
+    for (name, literal) in values {
+        let value = match customizer::parse_value(literal) {
+            Some(ParamValue::Number(number)) => part_ticks(number).map_or(PartValue::Nothing, PartValue::Number),
+            Some(ParamValue::Bool(flag)) => PartValue::Flag(flag),
+            Some(ParamValue::Text(text)) => PartValue::Text(text),
+            _ => PartValue::Nothing,
+        };
+        if sheet.has_set(name) {
+            notes.insert(name.clone(), if value == PartValue::Nothing { literal.clone() } else { text(&value) });
+            supply.picks.push((name.clone(), value));
+        } else {
+            supply.values.push((name.clone(), value));
+        }
+    }
+    (supply, notes)
+}
+
+/// The name of the variant with this label.
+pub fn label_name(label: &PartValue<String>) -> String {
+    match label {
+        PartValue::Text(label) => variant_name(label),
+        PartValue::Flag(flag) => flag.to_string(),
+        _ => String::new(),
+    }
+}
+
+/// The formula that a site has beside a value.
+fn formula(site: &SpecSite) -> Option<String> {
+    let Some(Value::Dictionary(data)) = field(site, "customData") else { return None };
+    let Some(Value::Dictionary(tau)) = data.get("tau") else { return None };
+    tau.get("is").and_then(word)
+}
+
+/// A line of a supplier as text.
+fn plain(value: &Value) -> Option<String> {
+    word(value).or_else(|| real(value).map(|number| number.to_string()))
+}
+
+/// Checks what a use gives its part, and works out what it is then. `faults` are those that were found before.
+pub fn used(name: String, part: String, sheet: &Sheet, supply: Supply, notes: &Notes, mut faults: Vec<Fault>) -> Used {
+    let choice = part_chosen(sheet, &supply.picks);
+    let words = Words { sheet, choice: &choice, supply: &supply, notes };
+    part_check_instance(sheet, &supply.picks, &supply.values, &mut |fault| faults.push(words.fault(&fault)));
+    let chosen = sheet.in_force(&choice).filter_map(|(set, at)| Some((set.name.clone(), set.labels.get(at)?.clone()))).collect();
+    let mut used = Used { name, part, chosen, faults, ..Used::default() };
+    if let Some(says) = sheet.says(&choice) {
+        let mut all = Vec::new();
+        part_resolved(&says.declared, &supply.values, &mut |name, value| all.push((name.clone(), value.clone())));
+        used.mass = says.mass;
+        used.made = supply.made.clone().unwrap_or_else(|| says.made.clone());
+        used.card = Card {
+            name: says.name.clone(),
+            category: says.category.clone(),
+            designation: says.designation.as_ref().and_then(|pattern| says.filled(pattern, &all)),
+            standard: says.standard.clone(),
+            maker: says.maker.clone(),
+            mpn: says.mpn.clone(),
+            licence: says.licence.clone(),
+            author: says.author.clone(),
+            lines: says.lines.clone(),
+        };
+        if used.faults.is_empty() {
+            let unit = |about: &About| about.unit.as_ref().map(|(word, _)| word.clone());
+            used.resolved = all.into_iter().zip(&says.about).map(|((name, value), about)| Held { name, value, unit: unit(about) }).collect();
+        }
+    }
+    used.supply = supply;
+    used
+}
+
+/// What says why a value does not fit.
+struct Words<'a> {
+    sheet: &'a Sheet,
+    choice: &'a PartChoice,
+    supply: &'a Supply,
+    notes: &'a Notes,
+}
+
+impl Words<'_> {
+    /// The words for a person that a parameter has under some choice, in the middle of a sentence.
+    fn doc(&self, name: &str) -> String {
+        let of = |says: &Says| says.declared.iter().position(|one| one.name == name).map(|at| says.about[at].doc.clone());
+        let doc = self.sheet.says(self.choice).and_then(of).or_else(|| self.sheet.all().into_iter().find_map(of));
+        let doc = doc.filter(|doc| !doc.is_empty()).unwrap_or_else(|| name.replace('_', " "));
+        let mut letters = doc.chars();
+        match (letters.next(), letters.clone().next()) {
+            (Some(first), Some(second)) if second.is_lowercase() => first.to_lowercase().chain(letters).collect(),
+            _ => doc,
+        }
+    }
+
+    /// The choices without which the parameter would have other ends or numbers: `thread M3`.
+    fn hangs_on(&self, name: &str, is_for_person: bool) -> String {
+        let at = [self.choice.outer(), self.choice.inner()].concat();
+        let limits = |says: &Says| says.declared.iter().find(|one| one.name == name).map(|one| (one.least, one.most, one.step, one.among.clone()));
+        let Some(now) = self.sheet.says(self.choice).map(limits) else { return String::new() };
+        let matters = |place: usize| {
+            self.sheet.says.iter().any(|(other, says)| {
+                let is_beside = other.len() == at.len() && other.iter().zip(&at).enumerate().all(|(one, (a, b))| one == place || a == b);
+                is_beside && limits(says) != now
+            })
+        };
+        let sets = self.sheet.in_force(self.choice).enumerate().filter(|(place, _)| matters(*place));
+        let words = sets.map(|(_, (set, at))| {
+            let label = set.labels.get(at).map(text).unwrap_or_default();
+            format!("{} {label}", if is_for_person { self.doc(&set.name) } else { set.name.clone() })
+        });
+        words.collect::<Vec<_>>().join(" and ")
+    }
+
+    fn fault(&self, fault: &PartFault<String>) -> Fault {
+        let (told, said) = self.words(fault);
+        Fault { kind: Trouble::Value(fault.kind), about: fault.name.clone(), told: format!("{} {}{told}", fault.kind.word(), fault.name), said }
+    }
+
+    fn words(&self, PartFault { kind, name }: &PartFault<String>) -> (String, String) {
+        let doc = self.doc(name);
+        let given = self.supply.values.iter().find(|(one, _)| one == name).map(|(_, value)| value);
+        if let Some(label) = self.supply.picks.iter().any(|(set, _)| set == name).then(|| self.notes.get(name).cloned().unwrap_or_default())
+            && matches!(kind, PartFaultKind::NotAmong | PartFaultKind::Unknown)
+        {
+            return self.choice_words(*kind, name, &doc, &label);
+        }
+        let says = self.sheet.says(self.choice);
+        let at = says.and_then(|says| says.declared.iter().position(|one| one.name == *name));
+        let Some((one, about)) = says.zip(at).map(|(says, at)| (&says.declared[at], &says.about[at])) else {
+            let known: Vec<_> = says.iter().flat_map(|says| &says.declared).filter(|one| one.free || self.sheet.has_set(&one.name)).map(|one| one.name.as_str()).collect();
+            return (format!("; has {}", known.join(", ")), format!("it has nothing called “{name}”"));
+        };
+        let unit = about.unit.as_ref().map(|(_, unit)| *unit);
+        let shown = |ticks: i64| unit.map_or_else(|| number(ticks).to_string(), |unit| unit.beside(&number(ticks).to_string()));
+        let value = given.map(text).unwrap_or_default();
+        let with = |is_for_person| Some(self.hangs_on(name, is_for_person)).filter(|words| !words.is_empty());
+        let (told_with, said_with) = (with(false).map(|words| format!(" with {words}")).unwrap_or_default(), with(true).map(|words| format!("with {words} ")).unwrap_or_default());
+        let ticks = match given {
+            Some(PartValue::Number(ticks)) => *ticks,
+            _ => 0,
+        };
+        match kind {
+            PartFaultKind::Unknown => unreachable!("it is declared"),
+            PartFaultKind::WrongKind => {
+                let kind = match (one.kind, one.step) {
+                    (PartKind::Number, Some(TICKS)) => "a whole number",
+                    (PartKind::Number, _) => "a number",
+                    (PartKind::Flag, _) => "yes or no",
+                    (PartKind::Text, _) => "a text",
+                };
+                match (self.supply.follows.iter().find(|(one, _)| one == name), self.notes.get(name)) {
+                    (Some((_, formula)), why) => {
+                        let why = why.map_or_else(|| "does not come to a value".to_owned(), Clone::clone);
+                        (format!(": “{formula}” {why}"), format!("the {doc} follows something that does not come to {kind}"))
+                    }
+                    _ => (format!(": {}", kind.trim_start_matches("a ")), format!("the {doc} is {kind}")),
+                }
+            }
+            PartFaultKind::Below | PartFaultKind::Above => {
+                let (told, said) = match (one.least, one.most) {
+                    (Some(least), Some(most)) => {
+                        let range = format!("{} to {}", number(least), shown(most));
+                        (range.clone(), format!("goes from {range}"))
+                    }
+                    (Some(least), None) => (format!("at least {}", shown(least)), format!("is at least {}", shown(least))),
+                    (_, most) => (format!("at most {}", shown(most.unwrap_or(0))), format!("is at most {}", shown(most.unwrap_or(0)))),
+                };
+                (format!(": {value}; {told}{told_with}"), format!("{said_with}the {doc} {said}. It is {value}"))
+            }
+            PartFaultKind::OffStep => {
+                let (step, from) = (one.step.unwrap_or(TICKS), one.least.unwrap_or(0));
+                let is_whole = step == TICKS && from % TICKS == 0;
+                let said = if is_whole { "is a whole number".to_owned() } else { format!("goes in steps of {} from {}", shown(step), shown(from)) };
+                (format!(": {value}; step {} from {}", number(step), number(from)), format!("the {doc} {said}. It is {value}"))
+            }
+            PartFaultKind::NotAmong => {
+                let near: Vec<i64> = <[_; 2]>::from(part_nearest(one, ticks)).into_iter().flatten().collect();
+                let told = near.iter().map(|ticks| number(*ticks).to_string()).collect::<Vec<_>>().join(", ");
+                let said = match near.as_slice() {
+                    [under, over] => format!(". The nearest are {} and {}", number(*under), shown(*over)),
+                    [only] => format!(". The nearest is {}", shown(*only)),
+                    _ => String::new(),
+                };
+                (format!(": {value}; nearest {told}{told_with}"), format!("{said_with}there is no {doc} of {}{said}", shown(ticks)))
+            }
+            PartFaultKind::NotFree if self.sheet.has_set(name) => {
+                let is_there = self.sheet.in_force(self.choice).any(|(set, _)| set.name == *name && given.is_some_and(|given| set.labels.contains(given)));
+                let told = match given {
+                    Some(label) if is_there => format!("select the variant {}", label_name(label)),
+                    _ => format!("it is chosen by its variant set, and there is no {value}"),
+                };
+                (format!(": {told}"), format!("the {doc} is chosen, not typed{}", if is_there { format!(". Choose {value}") } else { String::new() }))
+            }
+            PartFaultKind::NotFree => {
+                let own = if let PartValue::Number(ticks) = one.own { shown(ticks) } else { text(&one.own) };
+                (format!(": {value}; the part itself has {own}"), format!("the {doc} comes with the part and is {own}"))
+            }
+        }
+    }
+
+    /// A choice that is not there, or whose set is not.
+    fn choice_words(&self, kind: PartFaultKind, name: &str, doc: &str, label: &str) -> (String, String) {
+        let known: Vec<_> = self.sheet.sets().into_iter().map(|(set, _)| set.name).collect();
+        if kind == PartFaultKind::Unknown {
+            return (format!(": there is no such choice; has {}", known.join(", ")), format!("it has no choice called “{name}”"));
+        }
+        let Some((set, _)) = self.sheet.in_force(self.choice).find(|(set, _)| set.name == *name) else {
+            return (format!(": {label}; there is nothing to choose with {}", self.sheet.label(self.choice)), format!("there is no {doc} to choose here"));
+        };
+        let labels = set.labels.iter().map(text).collect::<Vec<_>>().join(", ");
+        (format!(": {label}; there are {labels}"), format!("there is no {doc} {label}. There are {labels}"))
+    }
+}
+
+/// What a part says of the parts inside it that it may not, or that does not fit them, under every combination of its choices
+/// (D716). A part with any of it does not get into a library. `place` and `read` are as in [`open`].
+pub fn children_refused(place: &str, read: impl Fn(&str) -> Option<Vec<u8>> + Clone + 'static) -> Result<Vec<String>, String> {
+    let stage = around(place, Box::new(read.clone()))?;
+    let part = stage.prim("/Part").map_err(failed)?;
+    let mut sheets: HashMap<String, Option<Arc<Sheet>>> = HashMap::new();
+    let mut sheet = |part: &str| {
+        let open = || open(&format!("{part}/{DATASHEET}"), read.clone()).ok().map(Arc::new);
+        sheets.entry(part.to_owned()).or_insert_with(open).clone()
+    };
+    let mut told = BTreeSet::new();
+    let outer = sets(&part, false)?;
+    for at in places(&outer) {
+        choose(&part, &outer, &at)?;
+        let inner = sets(&part, true)?;
+        for within in places(&inner) {
+            choose(&part, &inner, &within)?;
+            for below in part.filtered_descendants(PrimPredicate::ALL).map_err(failed)? {
+                let below = below.map_err(failed)?;
+                let Some(brought) = seal::brought(&below, "")? else { continue };
+                let Some(sheet_there) = sheet(&brought.part) else {
+                    told.insert(format!("missing {}", brought.part));
+                    continue;
+                };
+                let own = closure(&brought.part, &mut |part| sheet(part).map(|sheet| sheet.needs()));
+                let faults = sealed_faults(&below, "", &brought, &own, &sheet_there, &[])?;
+                let (supply, notes) = supply_of_prim(&below, "", &own, &sheet_there, &|_| false)?;
+                let name = below.path().to_string();
+                let used = used(name.clone(), brought.part.clone(), &sheet_there, supply, &notes, faults);
+                told.extend(used.faults.iter().map(|fault| format!("{}: {}", name.trim_start_matches("/Part/"), fault.told)));
+            }
+        }
+        unchoose(&part, &inner)?;
+    }
+    unchoose(&part, &outer)?;
+    let layers = stage.layer_identifiers().into_iter().filter_map(|name| stage.layer(&name).ok().flatten());
+    told.extend(layers.filter(|layer| !layer.borrow().relocates().is_empty()).map(|layer| format!("{} moves prims to other places", layer.identifier())));
+    Ok(told.into_iter().collect())
+}
+
+/// What is said of a part from outside and may not be, as faults. A parameter that the part does not have is told as unknown, by
+/// the check of the values.
+pub fn sealed_faults(prim: &Prim, root: &str, brought: &Brought, own: &BTreeSet<String>, sheet: &Sheet, moving: &[String]) -> Result<Vec<Fault>, String> {
+    let all = seal::breaches(prim, root, brought, own, &|name| sheet.declares(name), moving)?;
+    let is_unknown = |breach: &Breach| breach.what.strip_prefix(PARAMETERS).is_some_and(|name| !sheet.declares(name));
+    let fault = |Breach { what, file }| Fault {
+        kind: Trouble::Sealed,
+        about: String::new(),
+        told: format!("sealed {what} in {file}"),
+        said: "something changes it from outside. A part from a library cannot be changed. Make it yours to change it".to_owned(),
+    };
+    Ok(all.into_iter().filter(|breach| !is_unknown(breach)).map(fault).collect())
 }
 
 /// Reads the datasheet that this prim refers to. It makes every choice there is on the way, where the stage is edited, and takes
@@ -410,6 +953,8 @@ fn says(prim: &Prim, chosen: &[(&Variants, &usize)], faults: &mut Vec<String>) -
     says.standard = list("tau:part:standard")?;
     says.maker = said("tau:part:maker")?;
     says.mpn = said("tau:part:mpn")?;
+    says.licence = said("tau:part:licence")?;
+    says.author = said("tau:part:author")?;
     says.designation = said("tau:part:designation")?;
     for (name, value) in [("name", &says.name), ("summary", &says.summary)] {
         if value.is_empty() {
@@ -427,6 +972,9 @@ fn says(prim: &Prim, chosen: &[(&Variants, &usize)], faults: &mut Vec<String>) -
             continue;
         }
         let stack = attribute.property_stack().map_err(failed)?;
+        if let Some(line) = name.strip_prefix(SUPPLY) {
+            says.lines.extend(get(&name)?.as_ref().and_then(plain).map(|value| (line.to_owned(), value)));
+        }
         if let Some(name) = name.strip_prefix(PARAMETERS) {
             let is_choice = chosen.iter().any(|(set, _)| set.name == name);
             declared.push((stack.iter().map(written_at).min(), declaration(&attribute, name, is_choice, &stack, faults)?));
@@ -671,7 +1219,7 @@ fn models(part: &Prim, says: &mut Says, faults: &mut Vec<String>) -> Result<(), 
     Ok(())
 }
 
-fn field(site: &SpecSite, name: &str) -> Option<Value> {
+pub(super) fn field(site: &SpecSite, name: &str) -> Option<Value> {
     site.layer.borrow().data().try_field(&site.path, name).ok().flatten().map(|value| value.into_owned())
 }
 
@@ -721,7 +1269,7 @@ fn words(value: &Value) -> Vec<String> {
     }
 }
 
-fn failed(error: impl Display) -> String {
+pub(super) fn failed(error: impl Display) -> String {
     error.to_string()
 }
 

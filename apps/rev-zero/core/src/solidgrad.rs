@@ -24,7 +24,7 @@ use crate::replicad::{CHECKED, EXPORTED, Fineness, Said, Stuff, high, names, tol
 use crate::scripted::{self, Maker};
 use crate::second::Volume;
 use crate::source::Parameter;
-use crate::values::ModelFacts;
+use crate::values::{ModelFacts, RuleNow};
 
 const IDENTITY: Identity = Identity { id: "solidgrad", version: "SolidGrad 0.11.0, 3d8de71" };
 
@@ -193,6 +193,10 @@ impl Kernel for SolidGrad {
 
     fn facts(&self, input: &Input<'_>) -> Result<ModelFacts, EngineError> {
         scripted::facts(input)
+    }
+
+    fn rules(&self, input: &Input<'_>) -> Result<Vec<RuleNow>, EngineError> {
+        scripted::rules(input)
     }
 
     fn controls(&self, input: &Input<'_>) -> Result<Vec<Parameter>, EngineError> {

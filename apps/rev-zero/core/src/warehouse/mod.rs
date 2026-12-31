@@ -10,6 +10,6 @@ pub mod index;
 mod page;
 pub mod pin;
 mod remote;
-mod seal;
+pub mod seal;
 pub mod search;
 mod store;

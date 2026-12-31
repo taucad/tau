@@ -152,7 +152,7 @@ struct ProjectScreen: View {
                     isAway: visit?.needsViewer == false, isPictured: app.peek?.project == document.id,
                     viewpoint: viewpoint, onSight: { [document] in document.isInSight = true }, bottomInset: covered
                 )
-                .overlay { TrialForce(desk: document.trial).allowsHitTesting(false) }
+                .overlay { HandWords(desk: document.trial).allowsHitTesting(false) }
                 .overlay { CheckMark(desk: document.check).allowsHitTesting(false) }
                 .ignoresSafeArea()
                 .opacity(viewerOpacity)

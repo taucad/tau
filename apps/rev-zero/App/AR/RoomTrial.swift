@@ -3,7 +3,7 @@ import RevZeroCore
 import simd
 import UIKit
 
-/// A trial of the model in the room (D355): its parts are where the trial has them, and a finger pulls at them.
+/// A trial of the model in the room (D355): its parts are where the trial has them. A finger pulls at them by way of `ModelHand`.
 ///
 /// The trial is the same as in the viewer (`App/Trial/TrialDesk.swift`). Its floor is under the model's foot, which in the
 /// room is the table that the model stands on.
@@ -17,14 +17,6 @@ final class RoomTrial {
     /// Seconds since the light was last worked out for the parts where they are.
     private var sinceLight = 0.0
     private var isLit = false
-    private var finger: Finger?
-
-    private struct Finger {
-        var hand: TrialHand
-        var place: CGPoint
-        /// How far from the phone it took hold, in metres. The finger moves it across the picture and never towards the phone.
-        var depth: Float
-    }
 
     /// RealityKit's mesh of a bent part. It lasts as long as the trial, and its points go where they are in each picture.
     final class Skin {
@@ -92,7 +84,7 @@ final class RoomTrial {
     func isNewest(_ scene: UUID) -> Bool { desk?.isNewest(scene) != false }
 
     func end() {
-        (frame, finger, isLit) = (nil, nil, false)
+        (frame, isLit) = (nil, false)
         skins = [:]
     }
 
@@ -121,33 +113,5 @@ final class RoomTrial {
             }
         }
         return box
-    }
-
-    // MARK: - A finger
-
-    /// Take hold of what a finger is on. False when nothing there can be pulled.
-    func take(_ hit: (index: Int, at: SIMD3<Float>), in scene: UUID, under place: CGPoint, depth: Float) -> Bool {
-        guard let places, places.indices.contains(hit.index), desk?.canPull(hit.index, of: scene) == true else { return false }
-        let own = (places[hit.index].inverse * SIMD4(hit.at, 1)).direction
-        finger = Finger(hand: TrialHand(part: hit.index, point: own, target: hit.at), place: place, depth: depth)
-        return true
-    }
-
-    func pull(to place: CGPoint) { finger?.place = place }
-
-    func letGo() {
-        guard finger != nil else { return }
-        finger = nil
-        desk?.letGo()
-    }
-
-    /// The finger rests on the glass and the phone moves, so where it pulls to is asked again for each picture.
-    func pull(with camera: RoomCamera, into model: (SIMD3<Float>) -> SIMD3<Float>) {
-        guard var finger, let sight = camera.sight, let ray = camera.ray(at: finger.place) else { return }
-        let along = simd_dot(ray.direction, sight.forward)
-        guard along > 0.01 else { return }
-        finger.hand.target = model(ray.origin + ray.direction * (finger.depth / along))
-        self.finger = finger
-        desk?.hold(finger.hand, finger: finger.place)
     }
 }

@@ -36,6 +36,8 @@ use crate::engine::{EngineError, ExportFormat, Finish, Handle, Picture, Texture}
 use crate::inspect::{Depth, Measured};
 use crate::kernel::{ExactShape, Identity, Input, Kernel, Part, Plan, Stop};
 use crate::materials::MadeOf;
+use crate::protocol::PartWay;
+use crate::ways::unknown_way;
 use crate::matrix::Matrix;
 use crate::parts::DisplayMode;
 use crate::reads::{Files, Kernels, Planner, Recorder};
@@ -168,7 +170,7 @@ impl Usd {
         prim: &Prim,
         source: &str,
         at: &Matrix,
-        made_of: Option<MadeOf>,
+        (made_of, made): (Option<MadeOf>, Option<PartWay>),
         input: &Input<'_>,
         stop: &Stop,
         plan: &mut Plan,
@@ -221,6 +223,7 @@ impl Usd {
             // What the assembly says about it wins, and what it leaves open is the part's own.
             finish: if look.color.is_some() { look.finish } else { part.finish },
             made_of: made_of.clone().or_else(|| part.made_of.clone()),
+            made: made.or(part.made),
             // Spans are of the entry file, and this part's statement is in another.
             span: None,
             ..part.clone()
@@ -366,6 +369,7 @@ impl Kernel for Usd {
                                 finish: look.finish,
                                 mode: DisplayMode::Solid,
                                 made_of: stuff::of(&prim, density_unit).map_err(failed)?,
+                                made: stuff::made(&prim).map_err(failed)?.unwrap_or_default(),
                                 span: None,
                             });
                         }
@@ -382,9 +386,13 @@ impl Kernel for Usd {
             let world = matrix(places.local_to_world_transform(&prim).map_err(failed)?);
             let placed = space.to_ours.then_inside(&world);
             let made_of = stuff::of(&prim, density_unit).map_err(failed)?;
+            let made = stuff::made(&prim).map_err(failed)?.unwrap_or_else(|word| {
+                plan.warnings.push(format!("{}: {}", prim.path(), unknown_way(&word)));
+                None
+            });
             match source {
                 Some(source) => {
-                    Self::part(&prim, &source, &placed.then_inside(&space.from_ours), made_of, input, stop, &mut plan)?;
+                    Self::part(&prim, &source, &placed.then_inside(&space.from_ours), (made_of, made), input, stop, &mut plan)?;
                 }
                 None => match polygons::recipe(&prim).map_err(failed)? {
                     Some(recipe) => {
@@ -407,6 +415,7 @@ impl Kernel for Usd {
                             finish: Finish { texture, ..look.finish },
                             mode: DisplayMode::Solid,
                             made_of,
+                            made,
                             span: None,
                         });
                     }
@@ -428,7 +437,7 @@ impl Kernel for Usd {
         Ok(ExactShape::None)
     }
 
-    fn measure(&self, input: &Input<'_>, depth: Depth, stop: &Stop) -> Result<Measured, EngineError> {
+    fn measure(&self, input: &Input<'_>, depth: Depth<'_>, stop: &Stop) -> Result<Measured, EngineError> {
         export::measured(&*input.planner.plan_within(input.path, input.overrides, input.files, stop)?, &input.planner.contacts, depth, stop)
     }
 

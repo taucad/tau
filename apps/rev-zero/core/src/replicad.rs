@@ -18,7 +18,7 @@ use crate::common::{Common, Shared};
 use crate::contact::{Closeness, Faces, Looked};
 use crate::faces;
 use crate::facts::{Made, Measures};
-use crate::inspect::{self, CONTACT, Depth, LoosePart, MAXIMUM_TRIANGLES, Measured, Place, Surface};
+use crate::inspect::{self, CONTACT, Depth, LoosePart, MAXIMUM_TRIANGLES, Measured, Place, Surface, wound};
 use crate::kernel::{
     ExactShape, Identity, Input, Kernel, KeyHasher, Part, Plan, Recipe, Region, Shape, ShapeKey, Stop, no_exact_surfaces,
     no_flat_pattern,
@@ -31,7 +31,8 @@ use crate::scripted::{self, Maker, failed};
 use crate::second::Volume;
 use crate::source::Parameter;
 use crate::values::ModelFacts;
-use crate::protocol::{FaceStray, SURE};
+use crate::ways::unknown_way;
+use crate::protocol::{FaceStray, PartWay, SURE};
 
 const IDENTITY: Identity = Identity { id: "replicad", version: "OpenCascade 8.0.2, mended 1" };
 
@@ -181,6 +182,7 @@ pub(crate) struct Stuff {
     pub color: Option<[f32; 4]>,
     pub finish: Finish,
     pub made_of: Option<MadeOf>,
+    pub made: Option<PartWay>,
 }
 
 /// What a script says about a part beside its shape.
@@ -189,13 +191,15 @@ pub(crate) struct Said<'a> {
     pub finish: Option<[f64; 2]>,
     /// Empty when it names none.
     pub material: &'a str,
+    /// A word of [`PartWay`]. Empty when it says none.
+    pub made: &'a str,
     /// kg/m³.
     pub density: Option<f64>,
 }
 
 impl<'a> From<&'a replicad::Part> for Said<'a> {
     fn from(part: &'a replicad::Part) -> Self {
-        Self { color: part.color, finish: part.finish, material: &part.material, density: part.density }
+        Self { color: part.color, finish: part.finish, material: &part.material, made: &part.made, density: part.density }
     }
 }
 
@@ -212,6 +216,7 @@ impl Stuff {
                 |[metalness, roughness]| Finish { metalness: metalness as f32, roughness: roughness as f32, texture: None },
             ),
             made_of: MadeOf::new(row, name, part.density),
+            made: PartWay::named(part.made),
         }
     }
 }
@@ -226,6 +231,14 @@ pub(crate) fn unknown_materials<'a>(parts: impl Iterator<Item = Said<'a>>) -> Ve
     names.dedup();
     let about = |name| format!("There is no material \"{name}\". workshop/materials.ts has their names");
     names.into_iter().map(about).collect()
+}
+
+/// A way of making that nobody knows.
+pub(crate) fn unknown_ways<'a>(parts: impl Iterator<Item = Said<'a>>) -> Vec<String> {
+    let mut words: Vec<_> = parts.map(|part| part.made).filter(|word| !word.is_empty() && PartWay::named(word).is_none()).collect();
+    words.sort_unstable();
+    words.dedup();
+    words.into_iter().map(unknown_way).collect()
 }
 
 /// What a script says with `console.warn` is for whoever wrote it, and the rest it writes is not.
@@ -312,11 +325,12 @@ impl Kernel for Replicad {
         let (said, echoes) = told(std::mem::take(&mut model.echoes));
         warnings.extend(said);
         warnings.extend(unknown_materials(model.parts.iter().map(Said::from)));
+        warnings.extend(unknown_ways(model.parts.iter().map(Said::from)));
         let fineness = self.fineness(&model)?;
         let title = model.parts.first().map(|part| part.title.clone()).unwrap_or_default();
         let names = names(model.parts.iter().map(|part| self::title(part, "Part")).collect());
         let mut parts = Vec::new();
-        for (index, ((pieces, Stuff { color, finish, made_of }), name)) in pieces(model.parts).into_iter().zip(names).enumerate() {
+        for (index, ((pieces, Stuff { color, finish, made_of, made }), name)) in pieces(model.parts).into_iter().zip(names).enumerate() {
             let mut sheet = sheets.clone().map(|sheets| (sheets, index));
             parts.extend(pieces.into_iter().map(|piece| {
                 let mut hasher = KeyHasher::new(IDENTITY);
@@ -337,6 +351,7 @@ impl Kernel for Replicad {
                     finish,
                     mode: DisplayMode::Solid,
                     made_of: made_of.clone(),
+                    made,
                     span: None,
                 }
             }));
@@ -389,7 +404,7 @@ impl Kernel for Replicad {
         })
     }
 
-    fn measure(&self, input: &Input<'_>, depth: Depth, stop: &Stop) -> Result<Measured, EngineError> {
+    fn measure(&self, input: &Input<'_>, depth: Depth<'_>, stop: &Stop) -> Result<Measured, EngineError> {
         if depth == Depth::Quick {
             return scripted::quick(input, depth, stop);
         }
@@ -397,7 +412,8 @@ impl Kernel for Replicad {
         let mut measured = Measured::default();
         let (mut triangles, mut loose) = (0, Vec::new());
         let mut meshes: HashMap<[u8; 16], Mesh> = HashMap::new();
-        for part in &model.parts {
+        let names = names(model.parts.iter().map(|part| title(part, "Part")).collect());
+        for (part, called) in model.parts.iter().zip(names) {
             let name = title(part, "Part");
             // A script makes a shape over many lines, so there is no one line to point at.
             let place = Place { name, line: 1, span: None };
@@ -413,7 +429,9 @@ impl Kernel for Replicad {
             triangles += mesh.tris.len();
             let to = placed_at(origin);
             let points = mesh.verts.iter().map(|point| to.apply(*point)).collect();
-            loose.push(LoosePart { place, points, tris: Some(mesh.tris.clone()) });
+            let Stuff { made_of, made, .. } = Stuff::of(&Said::from(part));
+            let way = depth.way(called.as_deref(), made, made_of.and_then(|made_of| made_of.id));
+            loose.push(LoosePart { place, points, tris: wound(mesh.tris.clone(), &to), is_own: true, way });
         }
         if triangles > MAXIMUM_TRIANGLES {
             return scripted::quick(input, depth, stop);

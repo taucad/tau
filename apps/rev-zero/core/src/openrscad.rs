@@ -15,7 +15,7 @@ use crate::contact::{self, Together};
 use crate::engine::{EngineError, ExportFormat, Finish};
 use crate::facts;
 use crate::formula;
-use crate::inspect::{CONTACT, Depth, LoosePart, MAXIMUM_TRIANGLES, Measured, Place, Surface};
+use crate::inspect::{CONTACT, Depth, LoosePart, MAXIMUM_TRIANGLES, Measured, Place, Surface, wound};
 use crate::kernel::{ExactShape, Identity, Input, Kernel, KeyHasher, Part, Plan, Recipe, Region, Shape, ShapeKey, Stop, no_exact_surfaces, no_flat_pattern};
 use crate::libraries;
 use crate::materials::MadeOf;
@@ -173,8 +173,8 @@ impl Kernel for OpenRscad {
         let parts = parts::split(output.node)
             .into_iter()
             .zip(names)
-            .map(|(piece, name)| (stated.of(name.as_deref()), piece, name))
-            .map(|(row, piece, name)| Part {
+            .map(|(piece, name)| (stated.of(name.as_deref()), stated.made(name.as_deref()), piece, name))
+            .map(|(row, made, piece, name)| Part {
                 name,
                 recipe: Arc::new(Subtree::new(piece.node, Arc::clone(&self.kept))),
                 transform: piece.transform,
@@ -182,6 +182,7 @@ impl Kernel for OpenRscad {
                 finish: if piece.color.is_some() { Finish::PLAIN } else { Finish::of(row) },
                 mode: piece.mode,
                 made_of: row.map(MadeOf::from),
+                made,
                 span: piece.span,
             })
             .collect();
@@ -231,9 +232,10 @@ impl Kernel for OpenRscad {
         Ok(ExactShape::None)
     }
 
-    fn measure(&self, input: &Input<'_>, depth: Depth, stop: &Stop) -> Result<Measured, EngineError> {
-        let (output, ..) = evaluate(input)?;
+    fn measure(&self, input: &Input<'_>, depth: Depth<'_>, stop: &Stop) -> Result<Measured, EngineError> {
+        let (output, program, _) = evaluate(input)?;
         stop.check()?;
+        let (names, stated) = (Modules::of(&program).names(&output.node), Stated::by(&program));
         let text = &*input.text()?;
         let outline = crate::engine::model_outline(text.to_owned());
         let places = Places::new(text, &outline);
@@ -242,7 +244,7 @@ impl Kernel for OpenRscad {
         let mut measured = Measured { is_flat: geom::is_2d(&output.node), ..Measured::default() };
         let mut empty: Vec<Option<(u32, u32)>> = Vec::new();
         let (mut triangles, mut loose) = (0, Vec::new());
-        for piece in parts::split(output.node.clone()) {
+        for (piece, name) in parts::split(output.node.clone()).into_iter().zip(names) {
             if piece.mode == DisplayMode::Background {
                 continue;
             }
@@ -254,9 +256,11 @@ impl Kernel for OpenRscad {
             }
             triangles += mesh.tris.len();
             loose.push(LoosePart {
-                tris: None,
                 place: places.at(piece.span),
                 points: mesh.verts.iter().map(|v| piece.transform.apply(*v)).collect(),
+                tris: wound(mesh.tris.clone(), &piece.transform),
+                is_own: false,
+                way: depth.way(name.as_deref(), stated.made(name.as_deref()), stated.of(name.as_deref()).map(|row| row.id)),
             });
         }
         // A statement in a loop may make nothing on some rounds; only one that never does is a fault.

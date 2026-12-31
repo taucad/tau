@@ -20,7 +20,7 @@ use crate::kernel::{
 };
 use crate::matrix::Matrix;
 use crate::parts::DisplayMode;
-use crate::replicad::{CHECKED, EXPORTED, Fineness, Said, Stuff, high, names, told, unknown_materials};
+use crate::replicad::{CHECKED, EXPORTED, Fineness, Said, Stuff, high, names, told, unknown_materials, unknown_ways};
 use crate::scripted::{self, Maker};
 use crate::second::Volume;
 use crate::source::Parameter;
@@ -100,6 +100,7 @@ fn said(part: &Value) -> Said<'_> {
         color: list("color", 3).map(|color| [number(&color[0]), number(&color[1]), number(&color[2]), number(&part["opacity"])]),
         finish: list("finish", 2).map(|given| [number(&given[0]), number(&given[1])]),
         material: part["material"].as_str().unwrap_or_default(),
+        made: part["made"].as_str().unwrap_or_default(),
         density: part["density"].as_f64().filter(|density| *density > 0.0),
     }
 }
@@ -121,6 +122,7 @@ impl SolidGrad {
         let lost = || Error::Failed("The parts of the model were lost".to_owned());
         let parts: Vec<Value> = serde_json::from_str(&parts).map_err(|_| lost())?;
         warnings.extend(unknown_materials(parts.iter().map(said)));
+        warnings.extend(unknown_ways(parts.iter().map(said)));
         let read = |part: &Value| {
             let shape = &part["shape"];
             let names = shape.as_array().map_or(std::slice::from_ref(shape), Vec::as_slice);
@@ -216,6 +218,7 @@ impl Kernel for SolidGrad {
                     finish: part.stuff.finish.clone(),
                     mode: DisplayMode::Solid,
                     made_of: part.stuff.made_of.clone(),
+                    made: part.stuff.made,
                     span: None,
                 }
             }));
@@ -260,7 +263,7 @@ impl Kernel for SolidGrad {
         Ok(ExactShape::Unknown("SolidGrad does not say how far its triangles are from it"))
     }
 
-    fn measure(&self, input: &Input<'_>, depth: Depth, stop: &Stop) -> Result<Measured, EngineError> {
+    fn measure(&self, input: &Input<'_>, depth: Depth<'_>, stop: &Stop) -> Result<Measured, EngineError> {
         if depth == Depth::Quick {
             return scripted::quick(input, depth, stop);
         }
@@ -268,7 +271,8 @@ impl Kernel for SolidGrad {
         let mut measured = Measured::default();
         let (mut triangles, mut loose) = (0, Vec::new());
         let mut meshes: HashMap<[u8; 16], Mesh> = HashMap::new();
-        for part in &model.parts {
+        let names = names(model.parts.iter().map(|part| part.title.clone()).collect());
+        for (part, called) in model.parts.iter().zip(names) {
             // A script makes a shape over many lines, so there is no one line to point at.
             let place = Place { name: part.title.clone(), line: 1, span: None };
             let mut all = Mesh { verts: Vec::new(), tris: Vec::new() };
@@ -283,7 +287,9 @@ impl Kernel for SolidGrad {
             if all.verts.is_empty() {
                 measured.empty.push(place);
             } else {
-                loose.push(LoosePart { place, points: all.verts, tris: Some(all.tris) });
+                let Stuff { made_of, made, .. } = &part.stuff;
+                let way = depth.way(called.as_deref(), *made, made_of.as_ref().and_then(|made_of| made_of.id));
+                loose.push(LoosePart { place, points: all.verts, tris: all.tris, is_own: true, way });
             }
         }
         if triangles > MAXIMUM_TRIANGLES {

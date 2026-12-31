@@ -20,7 +20,7 @@ use crate::engine::{Build, EngineError, ExportFormat, ProjectFile};
 use crate::inspect::{Expectation, Inspection};
 use crate::kernel::{Shape as BuiltShape, ShapeKey};
 use crate::mesh::PartMesh;
-use crate::protocol::Design;
+use crate::ways::Ways;
 use crate::protocol::scene::*;
 use crate::reads::{folder, surface};
 use crate::scene_build::{Mended, Model, Reading, SceneEngine};
@@ -1573,18 +1573,18 @@ impl SceneHost {
 
     /// The same for the first item of `version` with other values laid over it, which are recorded nowhere. What the person
     /// does meanwhile is not in it. `None` when there is no such version. [`crate::protocol::needs_joined_check`] says whether
-    /// the parts are `joined`, which judging it for its `design` needs.
+    /// the parts are `joined`, which judging it for how it is made needs.
     pub fn inspect_at(
         &self,
         version: String,
         values: Vec<SceneValue>,
         expected: Option<Expectation>,
-        design: Option<Design>,
+        ways: Option<Ways>,
         joined: bool,
     ) -> Result<Option<Inspection>, EngineError> {
         let laid = SceneChange { files: Vec::new(), start: None, values, items: Vec::new() };
         let Some(page) = self.owner().laid_over(&version, laid).map(Arc::new) else { return Ok(None) };
-        self.engine.inspect(&(page as Arc<dyn Reading>), Item::FIRST, expected.as_ref(), design, joined).map(Some)
+        self.engine.inspect(&(page as Arc<dyn Reading>), Item::FIRST, expected.as_ref(), ways.as_ref(), joined).map(Some)
     }
 
     /// Runs `text` as a question about the model in the file `about` of `version`, or about the first item when that is
@@ -1622,10 +1622,10 @@ impl SceneHost {
     }
 
     /// What each part of the first item of `version` weighs. `None` when there is no such version.
-    pub fn weigh_at(&self, version: String, design: Design) -> Result<Option<Weighing>, EngineError> {
+    pub fn weigh_at(&self, version: String, ways: Ways) -> Result<Option<Weighing>, EngineError> {
         let nothing = SceneChange { files: Vec::new(), start: None, values: Vec::new(), items: Vec::new() };
         let Some(page) = self.owner().laid_over(&version, nothing).map(Arc::new) else { return Ok(None) };
-        self.engine.weigh(&(page as Arc<dyn Reading>), Item::FIRST, design).map(Some)
+        self.engine.weigh(&(page as Arc<dyn Reading>), Item::FIRST, &ways).map(Some)
     }
 
     /// The first item of `version` as two kernels make it. `None` when there is no such version. It can take a minute.

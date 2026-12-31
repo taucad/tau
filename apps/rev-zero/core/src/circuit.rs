@@ -18,6 +18,7 @@ use crate::engine::{EngineError, ExportFormat, Finish};
 use crate::inspect::{Depth, Measured};
 use crate::kernel::{ExactShape, Identity, Input, Kernel, Part, Plan, Stop};
 use crate::materials::{self, MadeOf};
+use crate::protocol::PartWay;
 use crate::matrix::Matrix;
 use crate::openrscad::{Kept, Subtree};
 use crate::parts::DisplayMode;
@@ -317,6 +318,8 @@ impl<'a> Board<'a> {
             finish: if [r, g, b] == GOLD { POLISHED } else { Finish::PLAIN },
             mode: DisplayMode::Solid,
             made_of: materials::material(material).map(MadeOf::from),
+            // A board and what is on it are ordered.
+            made: Some(PartWay::Bought),
             span: None,
         });
     }
@@ -509,7 +512,7 @@ impl Kernel for Circuit {
         Ok(ExactShape::None)
     }
 
-    fn measure(&self, input: &Input<'_>, depth: Depth, stop: &Stop) -> Result<Measured, EngineError> {
+    fn measure(&self, input: &Input<'_>, depth: Depth<'_>, stop: &Stop) -> Result<Measured, EngineError> {
         crate::usd::measured(&*input.planner.plan_within(input.path, input.overrides, input.files, stop)?, &input.planner.contacts, depth, stop)
     }
 

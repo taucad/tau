@@ -75,7 +75,7 @@ impl Kernel for Exact {
         self.maker(input)?.export(input, format, stop)
     }
 
-    fn measure(&self, input: &Input<'_>, depth: Depth, stop: &Stop) -> Result<Measured, EngineError> {
+    fn measure(&self, input: &Input<'_>, depth: Depth<'_>, stop: &Stop) -> Result<Measured, EngineError> {
         self.maker(input)?.measure(input, depth, stop)
     }
 

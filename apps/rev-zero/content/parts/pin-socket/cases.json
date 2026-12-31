@@ -1,0 +1,276 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "Würth Elektronik, WR-PHD 61300411821 and 61300821821",
+      "kind": "maker's drawing",
+      "address": "https://www.we-online.com/catalog/datasheet/61300411821.pdf",
+      "read": "2026-12-31",
+      "note": "2.54 mm: body 8.5 high, 2.5 or 5.08 wide and 10.66 long with four places, so 0.5 more than they are; 3.1 below. In the section of the two rows (.../61300821821.pdf) the contact ends 6.11 under the top, which this maker alone gives"
+    },
+    {
+      "name": "econ connect, BLG1X and BLG2X",
+      "kind": "maker's drawing",
+      "address": "https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/6160/BLG1Xzz.pdf",
+      "read": "2026-12-31",
+      "note": "2.54 mm, 2 to 40 places: body 8.50 high, 2.50 wide, 2.54 a place and 0.50 more; tails 0.64 x 0.40, 3.15 below with 0.25 either way. Two rows (.../BLG2Xzz.pdf): 5.00 wide with 0.15 either way, so the 5.08 of Würth is within it"
+    },
+    {
+      "name": "RS PRO, two rows of 2.54 mm",
+      "kind": "distributor",
+      "address": "https://docs.rs-online.com/0a9c/A700000015729765.pdf",
+      "read": "2026-12-31",
+      "note": "Tails 0.64 x 0.40, as a search showed the page. Würth draws them 0.74 wide"
+    },
+    {
+      "name": "Würth Elektronik, 62000411821 and 62000821821",
+      "kind": "maker's drawing",
+      "address": "https://www.we-online.com/catalog/datasheet/62000411821.pdf",
+      "read": "2026-12-31",
+      "note": "2.00 mm: body 4.3 high, 2.5 or 4 wide and 8.4 long with four places, so 0.4 more than they are; tails 0.5 x 0.2, 2.7 below"
+    },
+    {
+      "name": "econ connect, FHS43D",
+      "kind": "maker's drawing",
+      "address": "https://static.rapidonline.com/pdf/02-7216_v1.pdf",
+      "read": "2026-12-31",
+      "note": "2.00 mm, two rows, 1 to 40 places: body 4.30 high and 4.00 wide; tails 0.50 x 0.20. It has 2.80 below with 0.20 either way and 0.50 more than the places with 0.30 either way, so both sizes of Würth are within it"
+    },
+    {
+      "name": "W+P, series 316",
+      "kind": "maker's drawing",
+      "address": "https://wppro.com/en/series/316.pdf",
+      "read": "2026-12-31",
+      "note": "2.00 mm: body 4.30 high, one row 2.40 wide, where Würth has 2.5 with 0.2 either way; tails 0.50 x 0.20. The contact ends 4.00 under the top, which this maker alone gives"
+    }
+  ],
+  "limits": {
+    "class": "many",
+    "first_build_ms": 1000,
+    "build_again_ms": 100,
+    "mesh_ms": 400,
+    "triangles": 6000,
+    "kept_bytes": 2500000,
+    "package_bytes": 65536,
+    "why": "Two rows of forty are eighty sloped holes, cut at once: about 500 ms of work. No other case comes near it. What is kept of it changes from run to run, up to 2.4 MB."
+  },
+  "cases": [
+    {
+      "set": {
+        "pitch": "2.54",
+        "pins": 1,
+        "rows": 1
+      },
+      "designation": "Pin socket 2.54 mm, 1 x 1",
+      "size": [
+        3.04,
+        2.5,
+        11.6
+      ],
+      "solids": 2,
+      "volume": {
+        "from": 59.712,
+        "to": 61.5399,
+        "why": "Body 3.04 x 2.5 x 8.5 = 64.60; less 1 holes, each a slope 0.489 deep from 1.778 to 0.8 square and 0.8^2 x 5.611 under it, 4.443 = 4.44; 1 tails 0.64 x 0.4 x 3.1, less a quarter of the last 0.32, 0.773 = 0.77; together 60.93 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "1 x 2.54 + 0.5 long, 2.5 wide, 8.5 + 3.1 high. How wide the holes are is the model's own"
+    },
+    {
+      "set": {
+        "pitch": "2.54",
+        "pins": 4,
+        "rows": 1
+      },
+      "designation": "Pin socket 2.54 mm, 1 x 4",
+      "size": [
+        10.66,
+        2.5,
+        11.6
+      ],
+      "solids": 5,
+      "volume": {
+        "from": 207.6105,
+        "to": 213.966,
+        "why": "Body 10.66 x 2.5 x 8.5 = 226.52; less 4 holes, each a slope 0.489 deep from 1.778 to 0.8 square and 0.8^2 x 5.611 under it, 4.443 = 17.77; 4 tails 0.64 x 0.4 x 3.1, less a quarter of the last 0.32, 0.773 = 3.09; together 211.85 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "4 x 2.54 + 0.5 long, 2.5 wide, 8.5 + 3.1 high. How wide the holes are is the model's own"
+    },
+    {
+      "set": {
+        "pitch": "2.54",
+        "pins": 20,
+        "rows": 1
+      },
+      "designation": "Pin socket 2.54 mm, 1 x 20",
+      "size": [
+        51.3,
+        2.5,
+        11.6
+      ],
+      "solids": 21,
+      "volume": {
+        "from": 996.4026,
+        "to": 1026.9048,
+        "why": "Body 51.3 x 2.5 x 8.5 = 1090.12; less 20 holes, each a slope 0.489 deep from 1.778 to 0.8 square and 0.8^2 x 5.611 under it, 4.443 = 88.85; 20 tails 0.64 x 0.4 x 3.1, less a quarter of the last 0.32, 0.773 = 15.46; together 1016.74 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "20 x 2.54 + 0.5 long, 2.5 wide, 8.5 + 3.1 high. How wide the holes are is the model's own"
+    },
+    {
+      "set": {
+        "pitch": "2.54",
+        "pins": 40,
+        "rows": 2
+      },
+      "designation": "Pin socket 2.54 mm, 2 x 40",
+      "size": [
+        102.1,
+        5.08,
+        11.6
+      ],
+      "solids": 81,
+      "volume": {
+        "from": 4032.825,
+        "to": 4156.2788,
+        "why": "Body 102.1 x 5.08 x 8.5 = 4408.68; less 80 holes, each a slope 0.489 deep from 1.778 to 0.8 square and 0.8^2 x 5.611 under it, 4.443 = 355.40; 80 tails 0.64 x 0.4 x 3.1, less a quarter of the last 0.32, 0.773 = 61.85; together 4115.13 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "40 x 2.54 + 0.5 long, 5.08 wide, 8.5 + 3.1 high. How wide the holes are is the model's own"
+    },
+    {
+      "set": {
+        "pitch": "2.00",
+        "pins": 1,
+        "rows": 2
+      },
+      "designation": "Pin socket 2.00 mm, 2 x 1",
+      "size": [
+        2.4,
+        4,
+        7.0
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 37.1628,
+        "to": 38.3005,
+        "why": "Body 2.4 x 4 x 4.3 = 41.28; less 2 holes, each a slope 0.375 deep from 1.400 to 0.65 square and 0.65^2 x 3.625 under it, 1.943 = 3.89; 2 tails 0.5 x 0.2 x 2.7, less a quarter of the last 0.25, 0.264 = 0.53; together 37.92 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "1 x 2 + 0.4 long, 4 wide, 4.3 + 2.7 high. How wide the holes are is the model's own"
+    },
+    {
+      "set": {
+        "pitch": "2.00",
+        "pins": 10,
+        "rows": 1
+      },
+      "designation": "Pin socket 2.00 mm, 1 x 10",
+      "size": [
+        20.4,
+        2.5,
+        7.0
+      ],
+      "solids": 11,
+      "volume": {
+        "from": 198.4561,
+        "to": 204.5313,
+        "why": "Body 20.4 x 2.5 x 4.3 = 219.30; less 10 holes, each a slope 0.375 deep from 1.400 to 0.65 square and 0.65^2 x 3.625 under it, 1.943 = 19.43; 10 tails 0.5 x 0.2 x 2.7, less a quarter of the last 0.25, 0.264 = 2.64; together 202.51 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "10 x 2 + 0.4 long, 2.5 wide, 4.3 + 2.7 high. How wide the holes are is the model's own"
+    },
+    {
+      "set": {
+        "pitch": "2.00",
+        "pins": 40,
+        "rows": 2
+      },
+      "designation": "Pin socket 2.00 mm, 2 x 40",
+      "size": [
+        80.4,
+        4,
+        7.0
+      ],
+      "solids": 81,
+      "volume": {
+        "from": 1223.5594,
+        "to": 1261.0153,
+        "why": "Body 80.4 x 4 x 4.3 = 1382.88; less 80 holes, each a slope 0.375 deep from 1.400 to 0.65 square and 0.65^2 x 3.625 under it, 1.943 = 155.45; 80 tails 0.5 x 0.2 x 2.7, less a quarter of the last 0.25, 0.264 = 21.10; together 1248.53 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "40 x 2 + 0.4 long, 4 wide, 4.3 + 2.7 high. How wide the holes are is the model's own"
+    },
+    {
+      "set": {
+        "pitch": "1.27"
+      },
+      "refused": [
+        "notAmong pitch"
+      ],
+      "from": "The datasheet: there is no pitch of 1.27 here"
+    },
+    {
+      "set": {
+        "pins": 0
+      },
+      "refused": [
+        "below pins"
+      ],
+      "from": "The datasheet: a row has from 1 to 40 pins"
+    },
+    {
+      "set": {
+        "pins": 41
+      },
+      "refused": [
+        "above pins"
+      ],
+      "from": "The datasheet: a row has from 1 to 40 pins"
+    },
+    {
+      "set": {
+        "rows": 0
+      },
+      "refused": [
+        "below rows"
+      ],
+      "from": "The datasheet: one row or two"
+    },
+    {
+      "set": {
+        "rows": 3
+      },
+      "refused": [
+        "above rows"
+      ],
+      "from": "The datasheet: one row or two"
+    },
+    {
+      "set": {
+        "pitch": "2.00",
+        "height": 8.5
+      },
+      "refused": [
+        "notFree height"
+      ],
+      "from": "The datasheet: the body is fixed by the pitch"
+    }
+  ]
+}

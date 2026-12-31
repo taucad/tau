@@ -1,0 +1,1037 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "Elesa+Ganter, components for aluminium profiles, GN 50i, GN 50b and GN 51b",
+      "kind": "maker's catalogue",
+      "address": "https://www.elesa-ganter.com/siteassets/catalogues/Aluminum_profiles_EN.pdf",
+      "read": "2026-12-31",
+      "note": "Width, heights, length and place of the thread of every nut, and its weight. GN 50i type N for slot 5, 6 and 8 with a ball; GN 50b type V for slot 10 and type S; GN 51b type N, the hammer nuts"
+    },
+    {
+      "name": "What this means",
+      "kind": "note",
+      "note": "No standard gives nuts for these profiles, and makers differ: every size has this one source, and the nuts are that maker's. No second maker's table could be read"
+    }
+  ],
+  "limits": {
+    "class": "plain",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 100,
+    "triangles": 4000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "nut": "drop-in 5",
+        "thread": "M3"
+      },
+      "designation": "T-slot nut drop-in 5, M3",
+      "size": [
+        11.5,
+        8,
+        4.8
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 240.1468,
+        "to": 247.4983,
+        "why": "Section across the slot times length: 262.02; plus the ball below it = 2.14; less the hole of 2.459 with its mouth on top = 19.11. The areas are summed in squares of 0.02 mm; together 245.05 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length 11.5, width 8, heights 4 and 0.8"
+    },
+    {
+      "set": {
+        "nut": "drop-in 5",
+        "thread": "M4"
+      },
+      "designation": "T-slot nut drop-in 5, M4",
+      "size": [
+        11.5,
+        8,
+        4.8
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 226.111,
+        "to": 233.0327,
+        "why": "Section across the slot times length: 262.02; plus the ball below it = 2.14; less the hole of 3.242 with its mouth on top = 33.44. The areas are summed in squares of 0.02 mm; together 230.73 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length 11.5, width 8, heights 4 and 0.8"
+    },
+    {
+      "set": {
+        "nut": "drop-in 5",
+        "thread": "M5"
+      },
+      "designation": "T-slot nut drop-in 5, M5",
+      "size": [
+        11.5,
+        8,
+        4.8
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 206.4343,
+        "to": 212.7537,
+        "why": "Section across the slot times length: 262.02; plus the ball below it = 2.14; less the hole of 4.134 with its mouth on top = 53.51. The areas are summed in squares of 0.02 mm; together 210.65 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length 11.5, width 8, heights 4 and 0.8"
+    },
+    {
+      "set": {
+        "nut": "drop-in 5 stainless",
+        "thread": "M4"
+      },
+      "designation": "T-slot nut drop-in 5 stainless, M4",
+      "size": [
+        11.5,
+        8,
+        4.8
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 226.111,
+        "to": 233.0327,
+        "why": "Section across the slot times length: 262.02; plus the ball below it = 2.14; less the hole of 3.242 with its mouth on top = 33.44. The areas are summed in squares of 0.02 mm; together 230.73 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length 11.5, width 8, heights 4 and 0.8"
+    },
+    {
+      "set": {
+        "nut": "drop-in 5 stainless",
+        "thread": "M5"
+      },
+      "designation": "T-slot nut drop-in 5 stainless, M5",
+      "size": [
+        11.5,
+        8,
+        4.8
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 206.4343,
+        "to": 212.7537,
+        "why": "Section across the slot times length: 262.02; plus the ball below it = 2.14; less the hole of 4.134 with its mouth on top = 53.51. The areas are summed in squares of 0.02 mm; together 210.65 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length 11.5, width 8, heights 4 and 0.8"
+    },
+    {
+      "set": {
+        "nut": "drop-in 6",
+        "thread": "M3"
+      },
+      "designation": "T-slot nut drop-in 6, M3",
+      "size": [
+        17,
+        11,
+        6.9
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 758.7005,
+        "to": 781.926,
+        "why": "Section across the slot times length: 798.86; plus the ball below it = 3.90; less the hole of 2.459 with its mouth on top = 28.58. The areas are summed in squares of 0.02 mm; together 774.18 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length 17, width 11, heights 6 and 0.9"
+    },
+    {
+      "set": {
+        "nut": "drop-in 6",
+        "thread": "M4"
+      },
+      "designation": "T-slot nut drop-in 6, M4",
+      "size": [
+        17,
+        11,
+        6.9
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 737.7288,
+        "to": 760.3123,
+        "why": "Section across the slot times length: 798.86; plus the ball below it = 3.90; less the hole of 3.242 with its mouth on top = 49.98. The areas are summed in squares of 0.02 mm; together 752.78 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length 17, width 11, heights 6 and 0.9"
+    },
+    {
+      "set": {
+        "nut": "drop-in 6",
+        "thread": "M5"
+      },
+      "designation": "T-slot nut drop-in 6, M5",
+      "size": [
+        17,
+        11,
+        6.9
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 707.0756,
+        "to": 728.7207,
+        "why": "Section across the slot times length: 798.86; plus the ball below it = 3.90; less the hole of 4.134 with its mouth on top = 81.26. The areas are summed in squares of 0.02 mm; together 721.51 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length 17, width 11, heights 6 and 0.9"
+    },
+    {
+      "set": {
+        "nut": "drop-in 6",
+        "thread": "M6"
+      },
+      "designation": "T-slot nut drop-in 6, M6",
+      "size": [
+        17,
+        11,
+        6.9
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 674.2074,
+        "to": 694.8464,
+        "why": "Section across the slot times length: 798.86; plus the ball below it = 3.90; less the hole of 4.918 with its mouth on top = 114.80. The areas are summed in squares of 0.02 mm; together 687.97 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length 17, width 11, heights 6 and 0.9"
+    },
+    {
+      "set": {
+        "nut": "drop-in 8",
+        "thread": "M4"
+      },
+      "designation": "T-slot nut drop-in 8, M4",
+      "size": [
+        23,
+        14,
+        8.6
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 1529.8669,
+        "to": 1576.6996,
+        "why": "Section across the slot times length: 1604.85; plus the ball below it = 14.48; less the hole of 3.242 with its mouth on top = 58.24. The areas are summed in squares of 0.02 mm; together 1561.09 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length 23, width 14, heights 7 and 1.6"
+    },
+    {
+      "set": {
+        "nut": "drop-in 8",
+        "thread": "M5"
+      },
+      "designation": "T-slot nut drop-in 8, M5",
+      "size": [
+        23,
+        14,
+        8.6
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 1494.1453,
+        "to": 1539.8844,
+        "why": "Section across the slot times length: 1604.85; plus the ball below it = 14.48; less the hole of 4.134 with its mouth on top = 94.69. The areas are summed in squares of 0.02 mm; together 1524.64 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length 23, width 14, heights 7 and 1.6"
+    },
+    {
+      "set": {
+        "nut": "drop-in 8",
+        "thread": "M6"
+      },
+      "designation": "T-slot nut drop-in 8, M6",
+      "size": [
+        23,
+        14,
+        8.6
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 1455.2676,
+        "to": 1499.8166,
+        "why": "Section across the slot times length: 1604.85; plus the ball below it = 14.48; less the hole of 4.918 with its mouth on top = 134.36. The areas are summed in squares of 0.02 mm; together 1484.97 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length 23, width 14, heights 7 and 1.6"
+    },
+    {
+      "set": {
+        "nut": "drop-in 8",
+        "thread": "M8"
+      },
+      "designation": "T-slot nut drop-in 8, M8",
+      "size": [
+        23,
+        14,
+        8.6
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 1348.1409,
+        "to": 1389.4106,
+        "why": "Section across the slot times length: 1604.85; plus the ball below it = 14.48; less the hole of 6.647 with its mouth on top = 243.67. The areas are summed in squares of 0.02 mm; together 1375.65 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length 23, width 14, heights 7 and 1.6"
+    },
+    {
+      "set": {
+        "nut": "drop-in 8 stainless",
+        "thread": "M4"
+      },
+      "designation": "T-slot nut drop-in 8 stainless, M4",
+      "size": [
+        23,
+        14,
+        8.6
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 1529.8669,
+        "to": 1576.6996,
+        "why": "Section across the slot times length: 1604.85; plus the ball below it = 14.48; less the hole of 3.242 with its mouth on top = 58.24. The areas are summed in squares of 0.02 mm; together 1561.09 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length 23, width 14, heights 7 and 1.6"
+    },
+    {
+      "set": {
+        "nut": "drop-in 8 stainless",
+        "thread": "M5"
+      },
+      "designation": "T-slot nut drop-in 8 stainless, M5",
+      "size": [
+        23,
+        14,
+        8.6
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 1494.1453,
+        "to": 1539.8844,
+        "why": "Section across the slot times length: 1604.85; plus the ball below it = 14.48; less the hole of 4.134 with its mouth on top = 94.69. The areas are summed in squares of 0.02 mm; together 1524.64 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length 23, width 14, heights 7 and 1.6"
+    },
+    {
+      "set": {
+        "nut": "drop-in 8 stainless",
+        "thread": "M6"
+      },
+      "designation": "T-slot nut drop-in 8 stainless, M6",
+      "size": [
+        23,
+        14,
+        8.6
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 1455.2676,
+        "to": 1499.8166,
+        "why": "Section across the slot times length: 1604.85; plus the ball below it = 14.48; less the hole of 4.918 with its mouth on top = 134.36. The areas are summed in squares of 0.02 mm; together 1484.97 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length 23, width 14, heights 7 and 1.6"
+    },
+    {
+      "set": {
+        "nut": "drop-in 8 stainless",
+        "thread": "M8"
+      },
+      "designation": "T-slot nut drop-in 8 stainless, M8",
+      "size": [
+        23,
+        14,
+        8.6
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 1348.1409,
+        "to": 1389.4106,
+        "why": "Section across the slot times length: 1604.85; plus the ball below it = 14.48; less the hole of 6.647 with its mouth on top = 243.67. The areas are summed in squares of 0.02 mm; together 1375.65 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length 23, width 14, heights 7 and 1.6"
+    },
+    {
+      "set": {
+        "nut": "drop-in 10",
+        "thread": "M4"
+      },
+      "designation": "T-slot nut drop-in 10, M4",
+      "size": [
+        20,
+        14,
+        5.3
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 1210.4293,
+        "to": 1247.4833,
+        "why": "Body under the lips, with its slanted edges = 991.80; plus the neck 9.6 wide and 1.5 high = 288.00; less the hole of 3.242 with both mouths = 44.67. The areas are summed in squares of 0.02 mm; together 1235.13 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length 20, width 14, heights 3.8 and 1.5"
+    },
+    {
+      "set": {
+        "nut": "drop-in 10",
+        "thread": "M5"
+      },
+      "designation": "T-slot nut drop-in 10, M5",
+      "size": [
+        20,
+        14,
+        5.3
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 1183.014,
+        "to": 1219.2287,
+        "why": "Body under the lips, with its slanted edges = 991.80; plus the neck 9.6 wide and 1.5 high = 288.00; less the hole of 4.134 with both mouths = 72.64. The areas are summed in squares of 0.02 mm; together 1207.16 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length 20, width 14, heights 3.8 and 1.5"
+    },
+    {
+      "set": {
+        "nut": "drop-in 10",
+        "thread": "M6"
+      },
+      "designation": "T-slot nut drop-in 10, M6",
+      "size": [
+        20,
+        14,
+        5.3
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 1152.8092,
+        "to": 1188.0993,
+        "why": "Body under the lips, with its slanted edges = 991.80; plus the neck 9.6 wide and 1.5 high = 288.00; less the hole of 4.918 with both mouths = 103.46. The areas are summed in squares of 0.02 mm; together 1176.34 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length 20, width 14, heights 3.8 and 1.5"
+    },
+    {
+      "set": {
+        "nut": "drop-in 10",
+        "thread": "M8"
+      },
+      "designation": "T-slot nut drop-in 10, M8",
+      "size": [
+        20,
+        14,
+        5.3
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 1068.199,
+        "to": 1100.8989,
+        "why": "Body under the lips, with its slanted edges = 991.80; plus the neck 9.6 wide and 1.5 high = 288.00; less the hole of 6.647 with both mouths = 189.80. The areas are summed in squares of 0.02 mm; together 1090.00 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length 20, width 14, heights 3.8 and 1.5"
+    },
+    {
+      "set": {
+        "nut": "slide-in 6",
+        "thread": "M4"
+      },
+      "designation": "T-slot nut slide-in 6, M4",
+      "size": [
+        10,
+        9.6,
+        4
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 281.8138,
+        "to": 290.4407,
+        "why": "Body under the lips, with its slanted edges = 265.50; plus the neck 5.6 wide and 1 high = 56.00; less the hole of 3.242 with both mouths = 33.93. The areas are summed in squares of 0.02 mm; together 287.57 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length 10, width 9.6, heights 3 and 1"
+    },
+    {
+      "set": {
+        "nut": "slide-in 6",
+        "thread": "M5"
+      },
+      "designation": "T-slot nut slide-in 6, M5",
+      "size": [
+        10,
+        9.6,
+        4
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 260.9802,
+        "to": 268.9694,
+        "why": "Body under the lips, with its slanted edges = 265.50; plus the neck 5.6 wide and 1 high = 56.00; less the hole of 4.134 with both mouths = 55.19. The areas are summed in squares of 0.02 mm; together 266.31 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length 10, width 9.6, heights 3 and 1"
+    },
+    {
+      "set": {
+        "nut": "slide-in 6",
+        "thread": "M6"
+      },
+      "designation": "T-slot nut slide-in 6, M6",
+      "size": [
+        10,
+        9.6,
+        4
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 239.1568,
+        "to": 246.478,
+        "why": "Body under the lips, with its slanted edges = 265.50; plus the neck 5.6 wide and 1 high = 56.00; less the hole of 4.918 with both mouths = 77.46. The areas are summed in squares of 0.02 mm; together 244.04 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length 10, width 9.6, heights 3 and 1"
+    },
+    {
+      "set": {
+        "nut": "slide-in 8",
+        "thread": "M4"
+      },
+      "designation": "T-slot nut slide-in 8, M4",
+      "size": [
+        16,
+        15.8,
+        6
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 1117.1535,
+        "to": 1151.3521,
+        "why": "Body under the lips, with its slanted edges = 947.20; plus the neck 7.6 wide and 2 high = 243.20; less the hole of 3.242 with both mouths = 50.45. The areas are summed in squares of 0.02 mm; together 1139.95 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length 16, width 15.8, heights 4 and 2"
+    },
+    {
+      "set": {
+        "nut": "slide-in 8",
+        "thread": "M5"
+      },
+      "designation": "T-slot nut slide-in 8, M5",
+      "size": [
+        16,
+        15.8,
+        6
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 1086.1942,
+        "to": 1119.4451,
+        "why": "Body under the lips, with its slanted edges = 947.20; plus the neck 7.6 wide and 2 high = 243.20; less the hole of 4.134 with both mouths = 82.04. The areas are summed in squares of 0.02 mm; together 1108.36 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length 16, width 15.8, heights 4 and 2"
+    },
+    {
+      "set": {
+        "nut": "slide-in 8",
+        "thread": "M6"
+      },
+      "designation": "T-slot nut slide-in 8, M6",
+      "size": [
+        16,
+        15.8,
+        6
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 1052.1684,
+        "to": 1084.3777,
+        "why": "Body under the lips, with its slanted edges = 947.20; plus the neck 7.6 wide and 2 high = 243.20; less the hole of 4.918 with both mouths = 116.76. The areas are summed in squares of 0.02 mm; together 1073.64 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length 16, width 15.8, heights 4 and 2"
+    },
+    {
+      "set": {
+        "nut": "slide-in 8",
+        "thread": "M8"
+      },
+      "designation": "T-slot nut slide-in 8, M8",
+      "size": [
+        16,
+        15.8,
+        6
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 959.2062,
+        "to": 988.5697,
+        "why": "Body under the lips, with its slanted edges = 947.20; plus the neck 7.6 wide and 2 high = 243.20; less the hole of 6.647 with both mouths = 211.62. The areas are summed in squares of 0.02 mm; together 978.78 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length 16, width 15.8, heights 4 and 2"
+    },
+    {
+      "set": {
+        "nut": "slide-in 10",
+        "thread": "M4"
+      },
+      "designation": "T-slot nut slide-in 10, M4",
+      "size": [
+        20,
+        19.5,
+        10.5
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 2808.8284,
+        "to": 2894.813,
+        "why": "Body under the lips, with its slanted edges = 1993.75; plus the neck 9.6 wide and 5 high = 960.00; less the hole of 3.242 with both mouths = 87.60. The areas are summed in squares of 0.02 mm; together 2866.15 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length 20, width 19.5, heights 5.5 and 5"
+    },
+    {
+      "set": {
+        "nut": "slide-in 10",
+        "thread": "M5"
+      },
+      "designation": "T-slot nut slide-in 10, M5",
+      "size": [
+        20,
+        19.5,
+        10.5
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 2755.0863,
+        "to": 2839.4257,
+        "why": "Body under the lips, with its slanted edges = 1993.75; plus the neck 9.6 wide and 5 high = 960.00; less the hole of 4.134 with both mouths = 142.44. The areas are summed in squares of 0.02 mm; together 2811.31 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length 20, width 19.5, heights 5.5 and 5"
+    },
+    {
+      "set": {
+        "nut": "slide-in 10",
+        "thread": "M6"
+      },
+      "designation": "T-slot nut slide-in 10, M6",
+      "size": [
+        20,
+        19.5,
+        10.5
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 2696.4971,
+        "to": 2779.043,
+        "why": "Body under the lips, with its slanted edges = 1993.75; plus the neck 9.6 wide and 5 high = 960.00; less the hole of 4.918 with both mouths = 202.22. The areas are summed in squares of 0.02 mm; together 2751.53 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length 20, width 19.5, heights 5.5 and 5"
+    },
+    {
+      "set": {
+        "nut": "slide-in 10",
+        "thread": "M8"
+      },
+      "designation": "T-slot nut slide-in 10, M8",
+      "size": [
+        20,
+        19.5,
+        10.5
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 2531.8426,
+        "to": 2609.348,
+        "why": "Body under the lips, with its slanted edges = 1993.75; plus the neck 9.6 wide and 5 high = 960.00; less the hole of 6.647 with both mouths = 370.24. The areas are summed in squares of 0.02 mm; together 2583.51 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length 20, width 19.5, heights 5.5 and 5"
+    },
+    {
+      "set": {
+        "nut": "hammer 6",
+        "thread": "M4"
+      },
+      "designation": "T-slot nut hammer 6, M4",
+      "size": [
+        5.9,
+        11.5,
+        4
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 175.4547,
+        "to": 180.8258,
+        "why": "Body under the lips, with its slanted edges and two round corners = 183.04; plus the neck 5.6 wide and 1 high = 29.93; less the hole of 3.242 with both mouths = 33.93. The areas are summed in squares of 0.02 mm; together 179.04 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length 5.9, width 11.5, heights 3 and 1"
+    },
+    {
+      "set": {
+        "nut": "hammer 6 stainless",
+        "thread": "M4"
+      },
+      "designation": "T-slot nut hammer 6 stainless, M4",
+      "size": [
+        5.9,
+        11.5,
+        4
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 175.4547,
+        "to": 180.8258,
+        "why": "Body under the lips, with its slanted edges and two round corners = 183.04; plus the neck 5.6 wide and 1 high = 29.93; less the hole of 3.242 with both mouths = 33.93. The areas are summed in squares of 0.02 mm; together 179.04 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length 5.9, width 11.5, heights 3 and 1"
+    },
+    {
+      "set": {
+        "nut": "hammer 8",
+        "thread": "M4"
+      },
+      "designation": "T-slot nut hammer 8, M4",
+      "size": [
+        8,
+        16.5,
+        6.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 554.8352,
+        "to": 571.8199,
+        "why": "Body under the lips, with its slanted edges and two round corners = 533.98; plus the neck 7.6 wide and 1.5 high = 82.63; less the hole of 3.242 with both mouths = 50.45. The areas are summed in squares of 0.02 mm; together 566.16 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length 8, width 16.5, heights 4.5 and 1.5"
+    },
+    {
+      "set": {
+        "nut": "hammer 8",
+        "thread": "M5"
+      },
+      "designation": "T-slot nut hammer 8, M5",
+      "size": [
+        8,
+        16.5,
+        6.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 523.8759,
+        "to": 539.9129,
+        "why": "Body under the lips, with its slanted edges and two round corners = 533.98; plus the neck 7.6 wide and 1.5 high = 82.63; less the hole of 4.134 with both mouths = 82.04. The areas are summed in squares of 0.02 mm; together 534.57 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length 8, width 16.5, heights 4.5 and 1.5"
+    },
+    {
+      "set": {
+        "nut": "hammer 8",
+        "thread": "M6"
+      },
+      "designation": "T-slot nut hammer 8, M6",
+      "size": [
+        8,
+        16.5,
+        6.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 489.8501,
+        "to": 504.8455,
+        "why": "Body under the lips, with its slanted edges and two round corners = 533.98; plus the neck 7.6 wide and 1.5 high = 82.63; less the hole of 4.918 with both mouths = 116.76. The areas are summed in squares of 0.02 mm; together 499.85 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length 8, width 16.5, heights 4.5 and 1.5"
+    },
+    {
+      "set": {
+        "nut": "hammer 8 stainless",
+        "thread": "M6"
+      },
+      "designation": "T-slot nut hammer 8 stainless, M6",
+      "size": [
+        8,
+        16.5,
+        6.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 489.8501,
+        "to": 504.8455,
+        "why": "Body under the lips, with its slanted edges and two round corners = 533.98; plus the neck 7.6 wide and 1.5 high = 82.63; less the hole of 4.918 with both mouths = 116.76. The areas are summed in squares of 0.02 mm; together 499.85 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length 8, width 16.5, heights 4.5 and 1.5"
+    },
+    {
+      "set": {
+        "nut": "hammer 10",
+        "thread": "M4"
+      },
+      "designation": "T-slot nut hammer 10, M4",
+      "size": [
+        9.8,
+        19.4,
+        8.7
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 1126.4289,
+        "to": 1160.9114,
+        "why": "Body under the lips, with its slanted edges and two round corners = 967.25; plus the neck 9.6 wide and 3 high = 254.91; less the hole of 3.242 with both mouths = 72.74. The areas are summed in squares of 0.02 mm; together 1149.42 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length 9.8, width 19.4, heights 5.7 and 3"
+    },
+    {
+      "set": {
+        "nut": "hammer 10",
+        "thread": "M5"
+      },
+      "designation": "T-slot nut hammer 10, M5",
+      "size": [
+        9.8,
+        19.4,
+        8.7
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 1081.7999,
+        "to": 1114.9163,
+        "why": "Body under the lips, with its slanted edges and two round corners = 967.25; plus the neck 9.6 wide and 3 high = 254.91; less the hole of 4.134 with both mouths = 118.28. The areas are summed in squares of 0.02 mm; together 1103.88 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length 9.8, width 19.4, heights 5.7 and 3"
+    },
+    {
+      "set": {
+        "nut": "hammer 10",
+        "thread": "M6"
+      },
+      "designation": "T-slot nut hammer 10, M6",
+      "size": [
+        9.8,
+        19.4,
+        8.7
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 1033.0361,
+        "to": 1064.6596,
+        "why": "Body under the lips, with its slanted edges and two round corners = 967.25; plus the neck 9.6 wide and 3 high = 254.91; less the hole of 4.918 with both mouths = 168.04. The areas are summed in squares of 0.02 mm; together 1054.12 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length 9.8, width 19.4, heights 5.7 and 3"
+    },
+    {
+      "set": {
+        "nut": "hammer 10",
+        "thread": "M8"
+      },
+      "designation": "T-slot nut hammer 10, M8",
+      "size": [
+        9.8,
+        19.4,
+        8.7
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 896.0892,
+        "to": 923.5205,
+        "why": "Body under the lips, with its slanted edges and two round corners = 967.25; plus the neck 9.6 wide and 3 high = 254.91; less the hole of 6.647 with both mouths = 307.78. The areas are summed in squares of 0.02 mm; together 914.38 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length 9.8, width 19.4, heights 5.7 and 3"
+    },
+    {
+      "set": {
+        "nut": "hammer 10 stainless",
+        "thread": "M6"
+      },
+      "designation": "T-slot nut hammer 10 stainless, M6",
+      "size": [
+        9.8,
+        19.4,
+        8.7
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 1033.0361,
+        "to": 1064.6596,
+        "why": "Body under the lips, with its slanted edges and two round corners = 967.25; plus the neck 9.6 wide and 3 high = 254.91; less the hole of 4.918 with both mouths = 168.04. The areas are summed in squares of 0.02 mm; together 1054.12 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length 9.8, width 19.4, heights 5.7 and 3"
+    },
+    {
+      "set": {
+        "nut": "hammer 10 stainless",
+        "thread": "M8"
+      },
+      "designation": "T-slot nut hammer 10 stainless, M8",
+      "size": [
+        9.8,
+        19.4,
+        8.7
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 896.0892,
+        "to": 923.5205,
+        "why": "Body under the lips, with its slanted edges and two round corners = 967.25; plus the neck 9.6 wide and 3 high = 254.91; less the hole of 6.647 with both mouths = 307.78. The areas are summed in squares of 0.02 mm; together 914.38 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length 9.8, width 19.4, heights 5.7 and 3"
+    },
+    {
+      "set": {
+        "nut": "drop-in 5",
+        "thread": "M6"
+      },
+      "refused": [
+        "notAmong thread"
+      ],
+      "from": "The maker has no M6 for slot 5"
+    },
+    {
+      "set": {
+        "nut": "hammer 8 stainless",
+        "thread": "M4"
+      },
+      "refused": [
+        "notAmong thread"
+      ],
+      "from": "The maker has the stainless one with M6 alone"
+    },
+    {
+      "set": {
+        "nut": "slide-in 5"
+      },
+      "refused": [
+        "notAmong nut"
+      ],
+      "from": "The maker has them for the slots 6, 8 and 10"
+    },
+    {
+      "set": {
+        "nut": "drop-in 8",
+        "thread": "M5",
+        "b": 13
+      },
+      "refused": [
+        "notFree b"
+      ],
+      "from": "The datasheet: the width is fixed by the nut"
+    }
+  ]
+}

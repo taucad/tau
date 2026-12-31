@@ -1,0 +1,191 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["MaterialBindingAPI"]
+    variants = {
+        string model = "WROOM-32E"
+    }
+    prepend variantSets = "model"
+)
+{
+    custom string tau:part:name = "ESP32-WROOM module"
+    custom string tau:part:summary = "Wi-Fi and Bluetooth microcontroller to solder on a board. It lies on Z = 0, centred, with its antenna at +X."
+    custom token tau:part:category = "electronics/modules"
+    custom string[] tau:part:words = ["ESP32 module", "wifi module", "WROOM"]
+    custom string tau:part:maker = "Espressif"
+    custom string tau:part:designation = "{mpn}"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["the pads under the board", "what is under the lid, which is solid here", "the lettering"]
+    custom string[] tau:part:dimensions = ["Espressif's datasheet of each module, physical dimensions: board, pads and lid", "The antenna is measured in those drawings, and its thickness and the rounds of the lid are the model's own", "No published weight was found: it weighs its volume in board material"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+    rel material:binding = </Part/Board>
+
+    custom string tau:part:params:model (
+        doc = "Model"
+    )
+    custom double tau:part:params:long (
+        doc = "Length of the board"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:high (
+        doc = "Height over all"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom int tau:part:params:beside (
+        doc = "Pads on each long side"
+        customData = {
+            dictionary tau = {
+                string role = "fixed"
+            }
+        }
+    )
+    custom int tau:part:params:behind (
+        doc = "Pads on the side away from the antenna"
+        customData = {
+            dictionary tau = {
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:pitch (
+        doc = "From pad to pad on the long sides"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:first (
+        doc = "From the end to the first pad on the long sides"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:lid (
+        doc = "Length of the metal lid"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:across (
+        doc = "Width of the metal lid"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:gap (
+        doc = "From the end of the board to the lid"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:side (
+        doc = "From the side at -Y to the lid"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:aerial (
+        doc = "From the side at +Y to the antenna"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+
+    variantSet "model" = {
+        "WROOM-32E" {
+            custom string tau:part:params:model = "WROOM-32E"
+            custom string tau:part:mpn = "ESP32-WROOM-32E"
+            custom double tau:part:params:long = 25.5
+            custom double tau:part:params:high = 3.1
+            custom int tau:part:params:beside = 14
+            custom int tau:part:params:behind = 10
+            custom double tau:part:params:pitch = 1.27
+            custom double tau:part:params:first = 1.5
+            custom double tau:part:params:lid = 17.6
+            custom double tau:part:params:across = 15.8
+            custom double tau:part:params:gap = 1.05
+            custom double tau:part:params:side = 1.1
+            custom double tau:part:params:aerial = 1.6
+        }
+        "S3-WROOM-1" {
+            custom string tau:part:params:model = "S3-WROOM-1"
+            custom string tau:part:mpn = "ESP32-S3-WROOM-1"
+            custom double tau:part:params:long = 25.5
+            custom double tau:part:params:high = 3.1
+            custom int tau:part:params:beside = 14
+            custom int tau:part:params:behind = 12
+            custom double tau:part:params:pitch = 1.27
+            custom double tau:part:params:first = 1.5
+            custom double tau:part:params:lid = 17.6
+            custom double tau:part:params:across = 15.8
+            custom double tau:part:params:gap = 1.05
+            custom double tau:part:params:side = 1
+            custom double tau:part:params:aerial = 1.2
+        }
+        "C3-WROOM-02" {
+            custom string tau:part:params:model = "C3-WROOM-02"
+            custom string tau:part:mpn = "ESP32-C3-WROOM-02"
+            custom double tau:part:params:long = 20
+            custom double tau:part:params:high = 3.2
+            custom int tau:part:params:beside = 9
+            custom int tau:part:params:behind = 0
+            custom double tau:part:params:pitch = 1.5
+            custom double tau:part:params:first = 0.9
+            custom double tau:part:params:lid = 12.37
+            custom double tau:part:params:across = 15.7
+            custom double tau:part:params:gap = 0.71
+            custom double tau:part:params:side = 1.15
+            custom double tau:part:params:aerial = 0.9
+        }
+    }
+
+    def Material "Board"
+    {
+        custom string tau:material:id = "fr4"
+    }
+
+    def Xform "Seat"
+    {
+        custom token tau:mate:kind = "seat"
+    }
+}

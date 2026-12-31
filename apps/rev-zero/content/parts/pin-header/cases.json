@@ -1,0 +1,486 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "Würth Elektronik, WR-PHD 61300411121 and 61300821121",
+      "kind": "maker's drawing",
+      "address": "https://www.we-online.com/catalog/datasheet/61300411121.pdf",
+      "read": "2026-12-31",
+      "note": "2.54 mm, straight, one and two rows: pin 0.64, body 2.54 high and 2.54 or 5.08 wide, 6.0 above, 3.0 below. The two rows: .../61300821121.pdf"
+    },
+    {
+      "name": "Würth Elektronik, WR-PHD 6130xx11021 and 61300821021",
+      "kind": "maker's drawing",
+      "address": "https://nonprod.docs.rs-online.com/b362/0900766b81346517.pdf",
+      "read": "2026-12-31",
+      "note": "2.54 mm, angled: 1.5 from the body to the first row, 6.0 out, 3.0 below. The 1.5 is given by this maker alone. The two rows: https://www.we-online.com/catalog/datasheet/61300821021.pdf"
+    },
+    {
+      "name": "Harwin, M20-9990345",
+      "kind": "maker's page",
+      "address": "https://www.farnell.com/datasheets/4376834.pdf",
+      "read": "2026-12-31",
+      "note": "2.54 mm: pin 0.64, 3 below, 11.64 over all with 6.1 above, so the body is 2.54 high. The 6.1 is within the 0.2 that Würth allows on 6.0"
+    },
+    {
+      "name": "W+P, series 314",
+      "kind": "maker's drawing",
+      "address": "https://wppro.com/en/series/314.pdf",
+      "read": "2026-12-31",
+      "note": "2.00 mm, straight and angled: pin 0.50, body 2.00 high and 2.00 or 4.00 wide, 2.80 below. Angled: 2.90 from the far face of the body of 2.00, so 0.9 from the near one, given by this maker alone. 3.90 above"
+    },
+    {
+      "name": "Würth Elektronik, 62000411121 and 62000821121",
+      "kind": "maker's drawing",
+      "address": "https://www.we-online.com/catalog/datasheet/62000411121.pdf",
+      "read": "2026-12-31",
+      "note": "2.00 mm, straight: pin 0.5, body 2 high and 2 or 4 wide, 4 above. It has 2.7 below, with 0.3 either way: the 2.8 of W+P and of GCT BF060 is followed"
+    },
+    {
+      "name": "GCT, BF050",
+      "kind": "maker's drawing",
+      "address": "https://www.farnell.com/cad/3782929.pdf",
+      "read": "2026-12-31",
+      "note": "2.00 mm, two rows: pin 0.50, body 2.00 high and 4.00 wide, 4.00 above as a standard length"
+    },
+    {
+      "name": "DigiKey, GCT BF060-10A-B-0600-0280-0305-L-D",
+      "kind": "distributor",
+      "address": "https://www.digikey.ca/en/products/detail/gct/BF060-10A-B-0600-0280-0305-L-D/16397035",
+      "read": "2026-12-31",
+      "note": "2.00 mm, angled: 2.80 below, as a search showed the page"
+    },
+    {
+      "name": "Multicomp Pro, MC-HVT1",
+      "kind": "maker's drawing",
+      "address": "https://www.zeuthen.desy.de/~sulanke/Projects/ICECUBE/mDOM/mainboard/datasheets/con_1.27mm_hdr_2pos_st_th_MC-HVT1-S02-G.pdf",
+      "read": "2026-12-31",
+      "note": "1.27 mm, one row: pin 0.4, body 1.5 high and 2.1 wide, 3.0 above, 2.3 below"
+    },
+    {
+      "name": "W+P, series 707 and 712",
+      "kind": "maker's drawing",
+      "address": "https://wppro.com/serie/707.pdf",
+      "read": "2026-12-31",
+      "note": "1.27 mm: pin 0.40, body 2.10 wide with one row and 3.40 with two (712, https://wppro.com/serie/712.pdf, for its body of 1.00), 1.50 high, 2.29 below. Angled: 2.20 from the far face of the body of 1.50, so 0.7 from the near one, given by this maker alone"
+    },
+    {
+      "name": "Würth Elektronik, 62200821121",
+      "kind": "maker's drawing",
+      "address": "https://www.we-online.com/catalog/datasheet/62200821121.pdf",
+      "read": "2026-12-31",
+      "note": "1.27 mm, two rows: pin 0.40, body 1.5 high and 3.4 wide, 2.3 below. It has 3.8 above: the 3.0 of Multicomp and Sullins is followed"
+    },
+    {
+      "name": "Sullins, GRPB",
+      "kind": "maker's drawing",
+      "address": "https://s3.amazonaws.com/catalogspreads-pdf/PAGE94-95%20.050%20MALE%20HDR%20ST%20RA%20SMT.pdf",
+      "read": "2026-12-31",
+      "note": "1.27 mm, one and two rows: pin 0.40, 3.00 above, 2.30 below"
+    }
+  ],
+  "limits": {
+    "class": "many",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 400,
+    "triangles": 14000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536,
+    "why": "Eighty bent pins have about 160 triangles each, most of them in the round of the bend."
+  },
+  "cases": [
+    {
+      "set": {
+        "pitch": "2.54",
+        "pins": 1,
+        "rows": 1,
+        "angled": false
+      },
+      "designation": "Pin header 2.54 mm, 1 x 1, straight",
+      "size": [
+        2.54,
+        2.54,
+        11.54
+      ],
+      "solids": 2,
+      "volume": {
+        "from": 20.1362,
+        "to": 20.7526,
+        "why": "Body 1 x (2.54 x 2.54 - 2 x 0.3175^2 for the notches) x 2.54 = 15.87; 1 pins of 0.64^2 x 11.54, less two points of 0.1042 x 0.64^3 each, 4.672 = 4.67. The pins go through the body and are counted whole; together 20.55 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "1 x 2.54 long, 2.54 wide, 3 + 2.54 + 6 high"
+    },
+    {
+      "set": {
+        "pitch": "2.54",
+        "pins": 4,
+        "rows": 1,
+        "angled": false
+      },
+      "designation": "Pin header 2.54 mm, 1 x 4, straight",
+      "size": [
+        10.16,
+        2.54,
+        11.54
+      ],
+      "solids": 8,
+      "volume": {
+        "from": 80.5448,
+        "to": 83.0104,
+        "why": "Body 4 x (2.54 x 2.54 - 2 x 0.3175^2 for the notches) x 2.54 = 63.50; 4 pins of 0.64^2 x 11.54, less two points of 0.1042 x 0.64^3 each, 4.672 = 18.69. The pins go through the body and are counted whole; together 82.19 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "4 x 2.54 long, 2.54 wide, 3 + 2.54 + 6 high"
+    },
+    {
+      "set": {
+        "pitch": "2.54",
+        "pins": 20,
+        "rows": 2,
+        "angled": false
+      },
+      "designation": "Pin header 2.54 mm, 2 x 20, straight",
+      "size": [
+        50.8,
+        5.08,
+        11.54
+      ],
+      "solids": 60,
+      "volume": {
+        "from": 815.4849,
+        "to": 840.4487,
+        "why": "Body 20 x (2.54 x 5.08 - 2 x 0.3175^2 for the notches) x 2.54 = 645.24; 40 pins of 0.64^2 x 11.54, less two points of 0.1042 x 0.64^3 each, 4.672 = 186.89. The pins go through the body and are counted whole; together 832.13 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "20 x 2.54 long, 5.08 wide, 3 + 2.54 + 6 high"
+    },
+    {
+      "set": {
+        "pitch": "2.54",
+        "pins": 40,
+        "rows": 2,
+        "angled": false
+      },
+      "designation": "Pin header 2.54 mm, 2 x 40, straight",
+      "size": [
+        101.6,
+        5.08,
+        11.54
+      ],
+      "solids": 120,
+      "volume": {
+        "from": 1630.9698,
+        "to": 1680.8975,
+        "why": "Body 40 x (2.54 x 5.08 - 2 x 0.3175^2 for the notches) x 2.54 = 1290.48; 80 pins of 0.64^2 x 11.54, less two points of 0.1042 x 0.64^3 each, 4.672 = 373.77. The pins go through the body and are counted whole; together 1664.25 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "40 x 2.54 long, 5.08 wide, 3 + 2.54 + 6 high"
+    },
+    {
+      "set": {
+        "pitch": "2.54",
+        "pins": 6,
+        "rows": 1,
+        "angled": true
+      },
+      "designation": "Pin header 2.54 mm, 1 x 6, angled",
+      "size": [
+        15.24,
+        10.36,
+        5.54
+      ],
+      "solids": 12,
+      "volume": {
+        "from": 126.9555,
+        "to": 130.8418,
+        "why": "Body 6 x (2.54 x 2.54 - 2 x 0.3175^2 for the notches) x 2.54 = 95.25; 6 pins in each row of 0.64^2 x 14.035 along their middle, with a bend of radius 0.64, less two points of 0.64^3 / 16 each = 34.30. The pins go through the body and are counted whole; together 129.55 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "6 x 2.54 long; 1.5 + 2.54 + 6 out from the first row, half a pin and 0 x 2.54 behind it; 2.54 + 3 high"
+    },
+    {
+      "set": {
+        "pitch": "2.54",
+        "pins": 40,
+        "rows": 2,
+        "angled": true
+      },
+      "designation": "Pin header 2.54 mm, 2 x 40, angled",
+      "size": [
+        101.6,
+        12.9,
+        8.08
+      ],
+      "solids": 120,
+      "volume": {
+        "from": 1794.3796,
+        "to": 1849.3096,
+        "why": "Body 40 x (2.54 x 5.08 - 2 x 0.3175^2 for the notches) x 2.54 = 1290.48; 40 pins in each row of 0.64^2 x 14.035 and 19.115 along their middle, with a bend of radius 0.64, less two points of 0.64^3 / 16 each = 540.52. The pins go through the body and are counted whole; together 1831.00 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "40 x 2.54 long; 1.5 + 2.54 + 6 out from the first row, half a pin and 1 x 2.54 behind it; 5.08 + 3 high"
+    },
+    {
+      "set": {
+        "pitch": "2.00",
+        "pins": 10,
+        "rows": 2,
+        "angled": false
+      },
+      "designation": "Pin header 2.00 mm, 2 x 10, straight",
+      "size": [
+        20,
+        4,
+        8.8
+      ],
+      "solids": 30,
+      "volume": {
+        "from": 196.9596,
+        "to": 202.989,
+        "why": "Body 10 x (2 x 4 - 2 x 0.2500^2 for the notches) x 2 = 157.50; 20 pins of 0.5^2 x 8.8, less two points of 0.1042 x 0.5^3 each, 2.174 = 43.48. The pins go through the body and are counted whole; together 200.98 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "10 x 2 long, 4 wide, 2.8 + 2 + 4 high"
+    },
+    {
+      "set": {
+        "pitch": "2.00",
+        "pins": 40,
+        "rows": 1,
+        "angled": false
+      },
+      "designation": "Pin header 2.00 mm, 1 x 40, straight",
+      "size": [
+        80,
+        2,
+        8.8
+      ],
+      "solids": 80,
+      "volume": {
+        "from": 389.0192,
+        "to": 400.9279,
+        "why": "Body 40 x (2 x 2 - 2 x 0.2500^2 for the notches) x 2 = 310.00; 40 pins of 0.5^2 x 8.8, less two points of 0.1042 x 0.5^3 each, 2.174 = 86.96. The pins go through the body and are counted whole; together 396.96 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "40 x 2 long, 2 wide, 2.8 + 2 + 4 high"
+    },
+    {
+      "set": {
+        "pitch": "2.00",
+        "pins": 4,
+        "rows": 1,
+        "angled": true
+      },
+      "designation": "Pin header 2.00 mm, 1 x 4, angled",
+      "size": [
+        8,
+        7.15,
+        4.8
+      ],
+      "solids": 8,
+      "volume": {
+        "from": 40.5944,
+        "to": 41.8371,
+        "why": "Body 4 x (2 x 2 - 2 x 0.2500^2 for the notches) x 2 = 31.00; 4 pins in each row of 0.5^2 x 10.485 along their middle, with a bend of radius 0.5, less two points of 0.5^3 / 16 each = 10.42. The pins go through the body and are counted whole; together 41.42 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "4 x 2 long; 0.9 + 2 + 4 out from the first row, half a pin and 0 x 2 behind it; 2 + 2.8 high"
+    },
+    {
+      "set": {
+        "pitch": "2.00",
+        "pins": 5,
+        "rows": 2,
+        "angled": true
+      },
+      "designation": "Pin header 2.00 mm, 2 x 5, angled",
+      "size": [
+        10,
+        9.15,
+        6.8
+      ],
+      "solids": 15,
+      "volume": {
+        "from": 107.6111,
+        "to": 110.9053,
+        "why": "Body 5 x (2 x 4 - 2 x 0.2500^2 for the notches) x 2 = 78.75; 5 pins in each row of 0.5^2 x 10.485 and 14.485 along their middle, with a bend of radius 0.5, less two points of 0.5^3 / 16 each = 31.06. The pins go through the body and are counted whole; together 109.81 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "5 x 2 long; 0.9 + 2 + 4 out from the first row, half a pin and 1 x 2 behind it; 4 + 2.8 high"
+    },
+    {
+      "set": {
+        "pitch": "1.27",
+        "pins": 10,
+        "rows": 1,
+        "angled": false
+      },
+      "designation": "Pin header 1.27 mm, 1 x 10, straight",
+      "size": [
+        12.7,
+        2.1,
+        6.8
+      ],
+      "solids": 20,
+      "volume": {
+        "from": 48.9957,
+        "to": 50.4956,
+        "why": "Body 10 x (1.27 x 2.1 - 2 x 0.1588^2 for the notches) x 1.5 = 39.25; 10 pins of 0.4^2 x 6.8, less two points of 0.1042 x 0.4^3 each, 1.075 = 10.75. The pins go through the body and are counted whole; together 50.00 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "10 x 1.27 long, 2.1 wide, 2.3 + 1.5 + 3 high"
+    },
+    {
+      "set": {
+        "pitch": "1.27",
+        "pins": 5,
+        "rows": 2,
+        "angled": false
+      },
+      "designation": "Pin header 1.27 mm, 2 x 5, straight",
+      "size": [
+        6.35,
+        3.4,
+        6.8
+      ],
+      "solids": 15,
+      "volume": {
+        "from": 41.8986,
+        "to": 43.1812,
+        "why": "Body 5 x (1.27 x 3.4 - 2 x 0.1588^2 for the notches) x 1.5 = 32.01; 10 pins of 0.4^2 x 6.8, less two points of 0.1042 x 0.4^3 each, 1.075 = 10.75. The pins go through the body and are counted whole; together 42.75 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "5 x 1.27 long, 3.4 wide, 2.3 + 1.5 + 3 high"
+    },
+    {
+      "set": {
+        "pitch": "1.27",
+        "pins": 4,
+        "rows": 1,
+        "angled": true
+      },
+      "designation": "Pin header 1.27 mm, 1 x 4, angled",
+      "size": [
+        5.08,
+        5.4,
+        4.4
+      ],
+      "solids": 8,
+      "volume": {
+        "from": 20.6091,
+        "to": 21.24,
+        "why": "Body 4 x (1.27 x 2.1 - 2 x 0.1588^2 for the notches) x 1.5 = 15.70; 4 pins in each row of 0.4^2 x 8.378 along their middle, with a bend of radius 0.4, less two points of 0.4^3 / 16 each = 5.33. The pins go through the body and are counted whole; together 21.03 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "4 x 1.27 long; 0.7 + 1.5 + 3 out from the first row, half a pin and 0 x 1.27 behind it; 2.1 + 2.3 high"
+    },
+    {
+      "set": {
+        "pitch": "1.27",
+        "pins": 5,
+        "rows": 2,
+        "angled": true
+      },
+      "designation": "Pin header 1.27 mm, 2 x 5, angled",
+      "size": [
+        6.35,
+        6.67,
+        5.7
+      ],
+      "solids": 15,
+      "volume": {
+        "from": 46.4405,
+        "to": 47.8622,
+        "why": "Body 5 x (1.27 x 3.4 - 2 x 0.1588^2 for the notches) x 1.5 = 32.01; 5 pins in each row of 0.4^2 x 8.393 and 10.933 along their middle, with a bend of radius 0.4, less two points of 0.4^3 / 16 each = 15.38. The pins go through the body and are counted whole; together 47.39 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "5 x 1.27 long; 0.7 + 1.5 + 3 out from the first row, half a pin and 1 x 1.27 behind it; 3.4 + 2.3 high"
+    },
+    {
+      "set": {
+        "pitch": "2.50"
+      },
+      "refused": [
+        "notAmong pitch"
+      ],
+      "from": "The datasheet: there is no pitch of 2.50 here"
+    },
+    {
+      "set": {
+        "pins": 0
+      },
+      "refused": [
+        "below pins"
+      ],
+      "from": "The datasheet: a row has from 1 to 40 pins"
+    },
+    {
+      "set": {
+        "pins": 41
+      },
+      "refused": [
+        "above pins"
+      ],
+      "from": "The datasheet: a row has from 1 to 40 pins"
+    },
+    {
+      "set": {
+        "pins": 4.5
+      },
+      "refused": [
+        "offStep pins"
+      ],
+      "from": "The datasheet: pins are counted whole"
+    },
+    {
+      "set": {
+        "rows": 3
+      },
+      "refused": [
+        "above rows"
+      ],
+      "from": "The datasheet: one row or two"
+    },
+    {
+      "set": {
+        "pitch": "2.00",
+        "pin": 0.64
+      },
+      "refused": [
+        "notFree pin"
+      ],
+      "from": "The datasheet: the pin is fixed by the pitch"
+    }
+  ]
+}

@@ -1,0 +1,271 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "EN 10219-2 (the standard followed; not bought, not copied)",
+      "kind": "standard"
+    },
+    {
+      "name": "Bieber Marburg, list of the steel it keeps in stock",
+      "kind": "distributor",
+      "address": "https://www.bieber-marburg.de/wp-content/uploads/2025/12/lagervorratsliste.pdf",
+      "read": "2026-12-31",
+      "note": "All eight sections, as black tube to EN 10219 in S235JRH, with the mass of a metre. The masses of the 3 mm walls fit the corners drawn here within 1 %. Those of the 2 mm walls are up to 4 % more, as if the corners were sharper"
+    },
+    {
+      "name": "Projectmaterials, hollow structural sections",
+      "kind": "public table",
+      "address": "https://blog.projectmaterials.com/steel/hss-structural-hollow-sections",
+      "read": "2026-12-31",
+      "note": "The same sections without 40x20x2, with rounder masses; 40x20x2 has the stock list alone"
+    },
+    {
+      "name": "Eurocode Applied, properties of square hollow sections",
+      "kind": "public table",
+      "address": "https://eurocodeapplied.com/design/en1993/shs-design-properties",
+      "read": "2026-12-31",
+      "note": "The corners of EN 10219-2 for walls up to 6 mm: outside 2 t, inside 1 t. This is the one source for the corners"
+    }
+  ],
+  "limits": {
+    "class": "plain",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 100,
+    "triangles": 4000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "section": "20x20x2",
+        "length": 10,
+        "material": "S235"
+      },
+      "designation": "Hollow section EN 10219-2 - 20x20x2 x 10 - S235",
+      "size": [
+        20,
+        20,
+        10
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 1310.2513,
+        "to": 1350.361,
+        "why": "The area is 2 x 2 x (20 + 20 - 4) - 0.8584 x (4^2 - 2^2) = 133.7 mm2; times 10 mm it = 1336.99 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Sides 20 and 20, wall 2. By the area a metre weighs 1.05 kg; the stock list prints 1.12 kg"
+    },
+    {
+      "set": {
+        "section": "25x25x2",
+        "length": 6000,
+        "material": "S355"
+      },
+      "designation": "Hollow section EN 10219-2 - 25x25x2 x 6000 - S355",
+      "size": [
+        25,
+        25,
+        6000
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 1021350.7776,
+        "to": 1052616.6178,
+        "why": "The area is 2 x 2 x (25 + 25 - 4) - 0.8584 x (4^2 - 2^2) = 173.7 mm2; times 6000 mm it = 1.04219e+06 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Sides 25 and 25, wall 2. By the area a metre weighs 1.36 kg; the stock list prints 1.44 kg"
+    },
+    {
+      "set": {
+        "section": "30x30x2",
+        "length": 1000,
+        "material": "S235"
+      },
+      "designation": "Hollow section EN 10219-2 - 30x30x2 x 1000 - S235",
+      "size": [
+        30,
+        30,
+        1000
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 209425.1296,
+        "to": 215836.103,
+        "why": "The area is 2 x 2 x (30 + 30 - 4) - 0.8584 x (4^2 - 2^2) = 213.7 mm2; times 1000 mm it = 213699 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Sides 30 and 30, wall 2. By the area a metre weighs 1.68 kg; the stock list prints 1.75 kg"
+    },
+    {
+      "set": {
+        "section": "40x40x3",
+        "length": 250,
+        "material": "S355"
+      },
+      "designation": "Hollow section EN 10219-2 - 40x40x3 x 250 - S355",
+      "size": [
+        40,
+        40,
+        250
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 103101.6354,
+        "to": 106257.8079,
+        "why": "The area is 2 x 3 x (40 + 40 - 6) - 0.8584 x (6^2 - 3^2) = 420.8 mm2; times 250 mm it = 105206 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Sides 40 and 40, wall 3. By the area a metre weighs 3.30 kg; the stock list prints 3.30 kg"
+    },
+    {
+      "set": {
+        "section": "50x50x3",
+        "length": 2000,
+        "material": "S235"
+      },
+      "designation": "Hollow section EN 10219-2 - 50x50x3 x 2000 - S235",
+      "size": [
+        50,
+        50,
+        2000
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 1060013.0832,
+        "to": 1092462.4633,
+        "why": "The area is 2 x 3 x (50 + 50 - 6) - 0.8584 x (6^2 - 3^2) = 540.8 mm2; times 2000 mm it = 1.08165e+06 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Sides 50 and 50, wall 3. By the area a metre weighs 4.25 kg; the stock list prints 4.28 kg"
+    },
+    {
+      "set": {
+        "section": "40x20x2",
+        "length": 500,
+        "material": "S355"
+      },
+      "designation": "Hollow section EN 10219-2 - 40x20x2 x 500 - S355",
+      "size": [
+        40,
+        20,
+        500
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 104712.5648,
+        "to": 107918.0515,
+        "why": "The area is 2 x 2 x (40 + 20 - 4) - 0.8584 x (4^2 - 2^2) = 213.7 mm2; times 500 mm it = 106850 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Sides 40 and 20, wall 2. By the area a metre weighs 1.68 kg; the stock list prints 1.75 kg"
+    },
+    {
+      "set": {
+        "section": "50x30x3",
+        "length": 750,
+        "material": "S235"
+      },
+      "designation": "Hollow section EN 10219-2 - 50x30x3 x 750 - S235",
+      "size": [
+        50,
+        30,
+        750
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 309304.9062,
+        "to": 318773.4237,
+        "why": "The area is 2 x 3 x (50 + 30 - 6) - 0.8584 x (6^2 - 3^2) = 420.8 mm2; times 750 mm it = 315617 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Sides 50 and 30, wall 3. By the area a metre weighs 3.30 kg; the stock list prints 3.33 kg"
+    },
+    {
+      "set": {
+        "section": "60x40x3",
+        "length": 1500,
+        "material": "S355"
+      },
+      "designation": "Hollow section EN 10219-2 - 60x40x3 x 1500 - S355",
+      "size": [
+        60,
+        40,
+        1500
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 795009.8124,
+        "to": 819346.8475,
+        "why": "The area is 2 x 3 x (60 + 40 - 6) - 0.8584 x (6^2 - 3^2) = 540.8 mm2; times 1500 mm it = 811235 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Sides 60 and 40, wall 3. By the area a metre weighs 4.25 kg; the stock list prints 4.28 kg"
+    },
+    {
+      "set": {
+        "section": "100x100x5"
+      },
+      "refused": [
+        "notAmong section"
+      ],
+      "from": "The datasheet: 100x100x5 is not one of the sections kept here"
+    },
+    {
+      "set": {
+        "length": 9
+      },
+      "refused": [
+        "below length"
+      ],
+      "from": "The datasheet: a piece is at least 10 mm long"
+    },
+    {
+      "set": {
+        "length": 6001
+      },
+      "refused": [
+        "above length"
+      ],
+      "from": "The datasheet: a bar is at most 6 m long"
+    },
+    {
+      "set": {
+        "t": 4
+      },
+      "refused": [
+        "notFree t"
+      ],
+      "from": "The datasheet: the wall is fixed by the section"
+    },
+    {
+      "set": {
+        "material": "S275"
+      },
+      "refused": [
+        "notAmong material"
+      ],
+      "from": "The datasheet: the steels are S235 and S355"
+    }
+  ]
+}

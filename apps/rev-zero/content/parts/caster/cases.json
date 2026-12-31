@@ -1,0 +1,311 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "TENTE, 1430POI025P60-35x30",
+      "kind": "maker's data sheet",
+      "address": "https://docs.rs-online.com/8743/A700000011718997.pdf",
+      "read": "2026-12-31",
+      "note": "Wheel 25 x 12, plate 35 x 30, holes 4.2 at 28 x 23, head 24.5, offset 9, height 36, 30 g; 24 over the axle"
+    },
+    {
+      "name": "TENTE, 1430POI032P60-38x32",
+      "kind": "maker's data sheet",
+      "address": "https://docs.rs-online.com/d58d/A700000011718036.pdf",
+      "read": "2026-12-31",
+      "note": "Wheel 32 x 14, plate 38 x 32, holes 4.2 at 30 x 24, head 26.5, offset 11, height 42.5, 46 g; 26 over the axle"
+    },
+    {
+      "name": "TENTE, 1430POI038P60-46x38",
+      "kind": "maker's data sheet",
+      "address": "https://docs.rs-online.com/e758/A700000011718048.pdf",
+      "read": "2026-12-31",
+      "note": "Head 32, height 50.5, 71 g"
+    },
+    {
+      "name": "TENTE, core catalogue",
+      "kind": "maker's catalogue",
+      "address": "https://media.tente.com/download/TENTE_Core_Catalogue_1-1_EN_TUK.pdf",
+      "read": "2026-12-31",
+      "note": "The rows of the three above, with the plate of 46 x 38 and its holes; series 1470, a second source for 50 and 75: wheels 19 and 25 wide, plate 60 x 60, holes 6.3 at 38 and 48, height 70 and 100, offset 25"
+    },
+    {
+      "name": "Blickle, castors TPA",
+      "kind": "maker's table",
+      "address": "https://www.blickle.com/wheels-castors/standard-range/anti-static-castors/anti-static-castors-tpa-els-series",
+      "read": "2026-12-31",
+      "note": "LPA: heights 71, 100 and 123, offsets 23, 29 and 33, plate 60 x 60, holes 6.2 at 38 and 48. LRA with threaded pin: heights 69, 98 and 121, M10 x 30; the head of 43 is the plate of LRA with a bolt hole"
+    },
+    {
+      "name": "Blickle, LPA-TPA 50G and 75G, LRA-TPA 50G and 75G",
+      "kind": "maker's data sheets",
+      "address": "https://docs.rs-online.com/855f/A700000016161720.pdf",
+      "read": "2026-12-31",
+      "note": "0.2, 0.3, 0.1 and 0.2 kg, as rounded there; also aec8/A700000016161783.pdf, a2e2/A700000016162150.pdf and 64e6/A700000016162198.pdf"
+    },
+    {
+      "name": "Blickle, LRA-TPA 100G",
+      "kind": "maker's page",
+      "address": "https://www.blickle.com/product/lra-tpa-100g-303776",
+      "read": "2026-12-31",
+      "note": "0.3 kg"
+    },
+    {
+      "name": "Blickle, LPA-VPA 100G",
+      "kind": "maker's page",
+      "address": "https://www.blickle.co.uk/product/lpa-vpa-100g-275131",
+      "read": "2026-12-31",
+      "note": "0.4 kg with a tyre of rubber: taken for LPA-TPA 100G, whose weight was not found"
+    }
+  ],
+  "limits": {
+    "class": "plain",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 100,
+    "triangles": 5600,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536,
+    "why": "Wheel, axle, swivel head and four slots are round, each round face meshed in 60 pieces."
+  },
+  "cases": [
+    {
+      "set": {
+        "mount": "plate",
+        "wheel": "25"
+      },
+      "designation": "Swivel caster 25, plate 35 x 30",
+      "size": [
+        39.0,
+        30.0,
+        36.0
+      ],
+      "solids": 5,
+      "volume": {
+        "from": 10869.0391,
+        "to": 11201.7648,
+        "why": "Plate 1480.28, swivel head 2726.03, fork 1085.52, wheel pi x 12.5^2 x 12 with its edges broken by 1.8 less the axle 5497.44, axle 301.59; together 11090.86 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Wheel 25, height 36; behind the swivel axis 9 + 12.5, before it 17.5"
+    },
+    {
+      "set": {
+        "mount": "plate",
+        "wheel": "32"
+      },
+      "designation": "Swivel caster 32, plate 38 x 32",
+      "size": [
+        46.0,
+        32.0,
+        42.5
+      ],
+      "solids": 5,
+      "volume": {
+        "from": 16646.72,
+        "to": 17156.3134,
+        "why": "Plate 1729.28, swivel head 2943.93, fork 1326.91, wheel pi x 16^2 x 14 with its edges broken by 2.1 less the axle 10659.59, axle 326.73; together 16986.45 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Wheel 32, height 42.5; behind the swivel axis 11 + 16, before it 19"
+    },
+    {
+      "set": {
+        "mount": "plate",
+        "wheel": "38"
+      },
+      "designation": "Swivel caster 38, plate 46 x 38",
+      "size": [
+        55.0,
+        38.0,
+        50.5
+      ],
+      "solids": 5,
+      "volume": {
+        "from": 27131.7718,
+        "to": 27962.3362,
+        "why": "Plate 2478.04, swivel head 5723.67, fork 1845.81, wheel pi x 19^2 x 16 with its edges broken by 2.4 less the axle 17286.10, axle 351.86; together 27685.48 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Wheel 38, height 50.5; behind the swivel axis 13 + 19, before it 23"
+    },
+    {
+      "set": {
+        "mount": "plate",
+        "wheel": "50"
+      },
+      "designation": "Swivel caster 50, plate 60 x 60",
+      "size": [
+        78.0,
+        60.0,
+        71.0
+      ],
+      "solids": 5,
+      "volume": {
+        "from": 67919.8564,
+        "to": 69999.0357,
+        "why": "Plate 8240.37, swivel head 18732.23, fork 5651.17, wheel pi x 25^2 x 19 with its edges broken by 2.85 less the axle 35123.97, axle 1558.23; together 69305.98 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Wheel 50, height 71; behind the swivel axis 23 + 25, before it 30"
+    },
+    {
+      "set": {
+        "mount": "plate",
+        "wheel": "75"
+      },
+      "designation": "Swivel caster 75, plate 60 x 60",
+      "size": [
+        96.5,
+        60.0,
+        100.0
+      ],
+      "solids": 5,
+      "volume": {
+        "from": 143855.3875,
+        "to": 148259.1239,
+        "why": "Plate 8240.37, swivel head 23899.75, fork 6804.24, wheel pi x 37.5^2 x 25 with its edges broken by 3.75 less the axle 105987.03, axle 1859.82; together 146791.21 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Wheel 75, height 100; behind the swivel axis 29 + 37.5, before it 30"
+    },
+    {
+      "set": {
+        "mount": "plate",
+        "wheel": "100"
+      },
+      "designation": "Swivel caster 100, plate 60 x 60",
+      "size": [
+        113.0,
+        60.0,
+        123.0
+      ],
+      "solids": 5,
+      "volume": {
+        "from": 225801.2992,
+        "to": 232713.5839,
+        "why": "Plate 8240.37, swivel head 21315.99, fork 8207.82, wheel pi x 50^2 x 25 with its edges broken by 3.75 less the axle 190785.49, axle 1859.82; together 230409.49 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Wheel 100, height 123; behind the swivel axis 33 + 50, before it 30"
+    },
+    {
+      "set": {
+        "mount": "stem",
+        "wheel": "50"
+      },
+      "designation": "Swivel caster 50, threaded pin M10 x 30",
+      "size": [
+        69.5,
+        43.0,
+        99.0
+      ],
+      "solids": 5,
+      "volume": {
+        "from": 62772.0147,
+        "to": 64693.6069,
+        "why": "Pin 2341.53, swivel head 19378.17, fork 5651.17, wheel pi x 25^2 x 19 with its edges broken by 2.85 less the axle 35123.97, axle 1558.23; together 64053.08 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Wheel 50, height 69 and 30 of the pin; behind the swivel axis 23 + 25, before it 21.5"
+    },
+    {
+      "set": {
+        "mount": "stem",
+        "wheel": "75"
+      },
+      "designation": "Swivel caster 75, threaded pin M10 x 30",
+      "size": [
+        88.0,
+        43.0,
+        128.0
+      ],
+      "solids": 5,
+      "volume": {
+        "from": 138707.5458,
+        "to": 142953.6951,
+        "why": "Pin 2341.53, swivel head 24545.69, fork 6804.24, wheel pi x 37.5^2 x 25 with its edges broken by 3.75 less the axle 105987.03, axle 1859.82; together 141538.31 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Wheel 75, height 98 and 30 of the pin; behind the swivel axis 29 + 37.5, before it 21.5"
+    },
+    {
+      "set": {
+        "mount": "stem",
+        "wheel": "100"
+      },
+      "designation": "Swivel caster 100, threaded pin M10 x 30",
+      "size": [
+        104.5,
+        43.0,
+        151.0
+      ],
+      "solids": 5,
+      "volume": {
+        "from": 220653.4575,
+        "to": 227408.1551,
+        "why": "Pin 2341.53, swivel head 21961.93, fork 8207.82, wheel pi x 50^2 x 25 with its edges broken by 3.75 less the axle 190785.49, axle 1859.82; together 225156.59 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Wheel 100, height 121 and 30 of the pin; behind the swivel axis 33 + 50, before it 21.5"
+    },
+    {
+      "set": {
+        "mount": "stem",
+        "wheel": "25"
+      },
+      "refused": [
+        "notAmong wheel"
+      ],
+      "from": "The datasheet: the small wheels come with a plate alone"
+    },
+    {
+      "set": {
+        "wheel": "40"
+      },
+      "refused": [
+        "notAmong wheel"
+      ],
+      "from": "The datasheet: the series goes from 38 to 50"
+    },
+    {
+      "set": {
+        "mount": "bolt"
+      },
+      "refused": [
+        "notAmong mount"
+      ],
+      "from": "The datasheet: plate or stem"
+    },
+    {
+      "set": {
+        "mount": "plate",
+        "wheel": "50",
+        "height": 70
+      },
+      "refused": [
+        "notFree height"
+      ],
+      "from": "The datasheet: the height is fixed by the wheel"
+    }
+  ]
+}

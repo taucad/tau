@@ -1,0 +1,197 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["PhysicsMassAPI"]
+    variants = {
+        string size = "6_x_6"
+    }
+    prepend variantSets = "size"
+)
+{
+    custom string tau:part:name = "Tactile switch"
+    custom string tau:part:summary = "Push button for a board, with four pins. The body stands on the board at Z = 0 with its middle at the origin; the pins lie at X = plus and minus half of `long`."
+    custom token tau:part:category = "electronics/switches"
+    custom string[] tau:part:words = ["tact switch", "push button", "momentary switch", "micro switch", "button"]
+    custom string tau:part:designation = "Tactile switch {size} x {height}"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["the contact dome inside", "marks"]
+    custom string[] tau:part:dimensions = ["6 x 6: C&K PTS645, Diptronics DTS-6 and Omron B3F", "12 x 12: Omron B3FS and B3F", "4.5 x 4.5: C&K PTS453, with distributors' listings for 4.3 and 7", "The rivets, and the pins' shape between board and tip, are read from the drawings", "The weight is worked out for the lowest height: plastic at 1.35 g/cm3, cover and pins of steel at 7.9 g/cm3"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+
+    custom string tau:part:params:size (
+        doc = "Body across"
+    )
+    custom double tau:part:params:height (
+        doc = "From the board to the top of the button"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+            }
+        }
+    )
+    custom double tau:part:params:side (
+        doc = "Body across"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:body (
+        doc = "Height of the body"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:button (
+        doc = "Button across"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:long (
+        doc = "Between the pins, across the legs"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:short (
+        doc = "Between the pins, along the side"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:leg (
+        doc = "Width of a pin"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:span (
+        doc = "Over the pins where they are widest"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:tail (
+        doc = "Length of the pins below the board"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:rivet (
+        doc = "Between the rivets"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+
+    variantSet "size" = {
+        "6_x_6" {
+            custom string tau:part:params:size = "6 x 6"
+            custom double tau:part:params:height = 4.3 (
+                customData = {
+                    dictionary tau = {
+                        double least = 4.3
+                        double most = 13
+                        double[] choices = [4.3, 5, 7, 9.5, 13]
+                    }
+                }
+            )
+            custom double tau:part:params:side = 6
+            custom double tau:part:params:body = 3.5
+            custom double tau:part:params:button = 3.5
+            custom double tau:part:params:long = 6.5
+            custom double tau:part:params:short = 4.5
+            custom double tau:part:params:leg = 0.7
+            custom double tau:part:params:span = 7.9
+            custom double tau:part:params:tail = 3.5
+            custom double tau:part:params:rivet = 4.3
+            float physics:mass = 0.00029
+        }
+        "12_x_12" {
+            custom string tau:part:params:size = "12 x 12"
+            custom double tau:part:params:height = 4.3 (
+                customData = {
+                    dictionary tau = {
+                        double least = 4.3
+                        double most = 8.5
+                        double[] choices = [4.3, 8.5]
+                    }
+                }
+            )
+            custom double tau:part:params:side = 12
+            custom double tau:part:params:body = 3.5
+            custom double tau:part:params:button = 7.1
+            custom double tau:part:params:long = 12.5
+            custom double tau:part:params:short = 5
+            custom double tau:part:params:leg = 1
+            custom double tau:part:params:span = 13.9
+            custom double tau:part:params:tail = 3.5
+            custom double tau:part:params:rivet = 8
+            float physics:mass = 0.00106
+        }
+        "4_5_x_4_5" {
+            custom string tau:part:params:size = "4.5 x 4.5"
+            custom double tau:part:params:height = 3.8 (
+                customData = {
+                    dictionary tau = {
+                        double least = 3.8
+                        double most = 7
+                        double[] choices = [3.8, 4.3, 7]
+                    }
+                }
+            )
+            custom double tau:part:params:side = 4.5
+            custom double tau:part:params:body = 2.9
+            custom double tau:part:params:button = 2.5
+            custom double tau:part:params:long = 5
+            custom double tau:part:params:short = 3
+            custom double tau:part:params:leg = 0.7
+            custom double tau:part:params:span = 6.3
+            custom double tau:part:params:tail = 3.5
+            custom double tau:part:params:rivet = 3.2
+            float physics:mass = 0.00016
+        }
+    }
+
+    def Xform "Board"
+    {
+        custom token tau:mate:kind = "seat"
+    }
+}

@@ -1,0 +1,89 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["PhysicsMassAPI"]
+    variants = {
+        string encoder = "false"
+    }
+    prepend variantSets = ["encoder"]
+)
+{
+    custom string tau:part:name = "Micro gear motor"
+    custom string tau:part:summary = "The shaft goes along +X from the front of the gearbox at X = 0, with its flat up; the motor lies behind at -X."
+    custom token tau:part:category = "actuators/motors"
+    custom string[] tau:part:words = ["N20 motor", "micro metal gearmotor", "small geared motor", "gear motor"]
+    custom string tau:part:designation = "Micro gear motor, gearbox {gearbox}"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["gears", "terminals", "leads"]
+    custom string[] tau:part:dimensions = ["The drawing of one maker (Pololu, micro metal gearmotors), held against the GA12-N20 of another", "The gearbox of 12.5 mm and the encoder: one source alone"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+
+    custom double tau:part:params:gearbox = 9 (
+        doc = "Length of the gearbox"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                double[] choices = [9, 12.5]
+            }
+        }
+    )
+    custom bool tau:part:params:encoder (
+        doc = "With an encoder"
+    )
+
+    variantSet "encoder" = {
+        "false" {
+            custom bool tau:part:params:encoder = false
+            float physics:mass = 0.0095
+        }
+        "true" {
+            custom bool tau:part:params:encoder = true
+            float physics:mass = 0.011
+        }
+    }
+
+    def Xform "Face"
+    {
+        custom token tau:mate:kind = "face"
+        double3 xformOp:translate = (0, 0, 0)
+        float xformOp:rotateY = 90
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateY"]
+    }
+
+    def Xform "Shaft"
+    {
+        custom token tau:mate:kind = "shaft"
+        custom string tau:mate:size = "3"
+        double3 xformOp:translate = (0, 0, 0)
+        float xformOp:rotateY = 90
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateY"]
+    }
+
+    def Xform "Hole_1"
+    {
+        custom token tau:mate:kind = "thread-internal"
+        custom string tau:mate:size = "M1.6"
+        double3 xformOp:translate = (0, 4.5, 0)
+        float xformOp:rotateY = 90
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateY"]
+    }
+
+    def Xform "Hole_2"
+    {
+        custom token tau:mate:kind = "thread-internal"
+        custom string tau:mate:size = "M1.6"
+        double3 xformOp:translate = (0, -4.5, 0)
+        float xformOp:rotateY = 90
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateY"]
+    }
+}

@@ -1,0 +1,364 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project. For a part made of parts, size, solids and volume are of its own model alone: the parts beneath are held by their own cases, and each case lists under children the prims that exist under its set.",
+  "sources": [
+    {
+      "name": "Arduino, Nano datasheet A000005",
+      "kind": "maker's drawing",
+      "address": "https://docs.arduino.cc/resources/datasheets/A000005-datasheet.pdf",
+      "read": "2026-12-31",
+      "note": "43.2 x 18 x 1.6; holes of 1.8, 40.64 x 15.24 apart; two rows of 15 pins, 15.24 apart. The drawing is turned by 180 degrees from the part"
+    },
+    {
+      "name": "Arduino, Nano Every datasheet ABX00028",
+      "kind": "maker's drawing",
+      "address": "https://docs.arduino.cc/resources/datasheets/ABX00028-datasheet.pdf",
+      "read": "2026-12-31",
+      "note": "43.18 x 17.78; holes of 1.65 at the same places; the same rows"
+    },
+    {
+      "name": "Arduino, Nano 33 IoT datasheet ABX00027",
+      "kind": "maker's drawing",
+      "address": "https://docs.arduino.cc/resources/datasheets/ABX00027-datasheet.pdf",
+      "read": "2026-12-31",
+      "note": "43.16 x 17.77, where the others have 43.18 x 17.78, which is 1.7 by 0.7 inch and is followed"
+    },
+    {
+      "name": "Arduino, Nano ESP32 datasheet ABX00083",
+      "kind": "maker's drawing",
+      "address": "https://docs.arduino.cc/resources/datasheets/ABX00083-datasheet.pdf",
+      "read": "2026-12-31",
+      "note": "43.18 x 17.78; holes of 1.65; the same rows; USB-C socket 1.0 beyond the edge"
+    },
+    {
+      "name": "LDLC and PiShop, Arduino Nano",
+      "kind": "distributor",
+      "address": "https://www.ldlc.com/en/product/PB00734146.html",
+      "read": "2026-12-31",
+      "note": "45 x 18 and 7 g; the 45 is over the USB socket, which gives 44.88 here. PiShop has 45 x 18 and 7 g: https://www.pishop.us/product/arduino-nano/"
+    },
+    {
+      "name": "Arduino Store, Nano, Nano Every, Nano 33 IoT and Nano ESP32",
+      "kind": "maker's page",
+      "address": "https://store.arduino.cc/products/arduino-nano-every",
+      "read": "2026-12-31",
+      "note": "45 x 18; Nano 7 g; Every and 33 IoT 5 g with headers. Two rows of 15 pins weigh 1.8 g (each pin 0.059 g: 2.54 cubed of nylon and 0.64 x 0.64 x 11.54 of brass), so 3.2 g without. The store has 30 g for the Nano ESP32, which is with its box: worked out, board 768 mm2 x 1.6 at 1.9 g/cm3 = 2.3, radio module 0.8, USB-C socket 0.6, small parts 0.3, together 4, and 5.8 with headers"
+    },
+    {
+      "name": "RS, Nano Every, 33 IoT and ESP32 with and without headers",
+      "kind": "distributor",
+      "address": "https://uk.rs-online.com/web/p/arduino/2686963",
+      "read": "2026-12-31",
+      "note": "ABX00092 is the ESP32 without headers; ABX00033 the Every with them (/1927590); ABX00032 the 33 IoT with them (/1927589). The Nano is sold only with its headers"
+    }
+  ],
+  "limits": {
+    "class": "many",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 400,
+    "triangles": 6000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "model": "Nano",
+        "headers": true
+      },
+      "designation": "A000005",
+      "size": [
+        44.88,
+        17.78,
+        5.4
+      ],
+      "solids": 7,
+      "volume": {
+        "from": 1352.0125,
+        "to": 1393.4006,
+        "why": "Board 43.18 x 17.78 x 1.6 less four holes of 1.8 = 1212.10; chips = 49.00; radio module = 0.00; reset button = 20.00; USB socket, a shell with its tongue = 98.50; together 1379.60 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "children": [
+        {
+          "prim": "ICSP",
+          "part": "rev0/pin-header",
+          "set": {
+            "pitch": "2.54",
+            "angled": false,
+            "pins": 3,
+            "rows": 2
+          }
+        },
+        {
+          "prim": "Header_1",
+          "part": "rev0/pin-header",
+          "set": {
+            "pitch": "2.54",
+            "angled": false,
+            "pins": 15,
+            "rows": 1
+          }
+        },
+        {
+          "prim": "Header_2",
+          "part": "rev0/pin-header",
+          "set": {
+            "pitch": "2.54",
+            "angled": false,
+            "pins": 15,
+            "rows": 1
+          }
+        }
+      ],
+      "from": "The board, with the USB socket 1.7 beyond its edge; the headers are parts beneath"
+    },
+    {
+      "set": {
+        "model": "Nano Every",
+        "headers": false
+      },
+      "designation": "ABX00028",
+      "size": [
+        44.68,
+        17.78,
+        4.2
+      ],
+      "solids": 9,
+      "volume": {
+        "from": 1340.4593,
+        "to": 1381.4938,
+        "why": "Board 43.18 x 17.78 x 1.6 less four holes of 1.65 = 1214.70; chips = 79.90; radio module = 0.00; reset button = 20.00; USB socket, a shell with its tongue = 53.21; together 1367.82 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "children": [],
+      "from": "The board, with the USB socket 1.5 beyond its edge; the headers are parts beneath"
+    },
+    {
+      "set": {
+        "model": "Nano Every",
+        "headers": true
+      },
+      "designation": "ABX00033",
+      "size": [
+        44.68,
+        17.78,
+        4.2
+      ],
+      "solids": 9,
+      "volume": {
+        "from": 1340.4593,
+        "to": 1381.4938,
+        "why": "Board 43.18 x 17.78 x 1.6 less four holes of 1.65 = 1214.70; chips = 79.90; radio module = 0.00; reset button = 20.00; USB socket, a shell with its tongue = 53.21; together 1367.82 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "children": [
+        {
+          "prim": "Header_1",
+          "part": "rev0/pin-header",
+          "set": {
+            "pitch": "2.54",
+            "angled": false,
+            "pins": 15,
+            "rows": 1
+          }
+        },
+        {
+          "prim": "Header_2",
+          "part": "rev0/pin-header",
+          "set": {
+            "pitch": "2.54",
+            "angled": false,
+            "pins": 15,
+            "rows": 1
+          }
+        }
+      ],
+      "from": "The board, with the USB socket 1.5 beyond its edge; the headers are parts beneath"
+    },
+    {
+      "set": {
+        "model": "Nano 33 IoT",
+        "headers": false
+      },
+      "designation": "ABX00027",
+      "size": [
+        44.68,
+        17.78,
+        4.2
+      ],
+      "solids": 8,
+      "volume": {
+        "from": 1607.7053,
+        "to": 1656.9208,
+        "why": "Board 43.18 x 17.78 x 1.6 less four holes of 1.65 = 1214.70; chips = 49.00; radio module = 303.60; reset button = 20.00; USB socket, a shell with its tongue = 53.21; together 1640.52 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "children": [],
+      "from": "The board, with the USB socket 1.5 beyond its edge; the headers are parts beneath"
+    },
+    {
+      "set": {
+        "model": "Nano 33 IoT",
+        "headers": true
+      },
+      "designation": "ABX00032",
+      "size": [
+        44.68,
+        17.78,
+        4.2
+      ],
+      "solids": 8,
+      "volume": {
+        "from": 1607.7053,
+        "to": 1656.9208,
+        "why": "Board 43.18 x 17.78 x 1.6 less four holes of 1.65 = 1214.70; chips = 49.00; radio module = 303.60; reset button = 20.00; USB socket, a shell with its tongue = 53.21; together 1640.52 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "children": [
+        {
+          "prim": "Header_1",
+          "part": "rev0/pin-header",
+          "set": {
+            "pitch": "2.54",
+            "angled": false,
+            "pins": 15,
+            "rows": 1
+          }
+        },
+        {
+          "prim": "Header_2",
+          "part": "rev0/pin-header",
+          "set": {
+            "pitch": "2.54",
+            "angled": false,
+            "pins": 15,
+            "rows": 1
+          }
+        }
+      ],
+      "from": "The board, with the USB socket 1.5 beyond its edge; the headers are parts beneath"
+    },
+    {
+      "set": {
+        "model": "Nano ESP32",
+        "headers": false
+      },
+      "designation": "ABX00092",
+      "size": [
+        43.18,
+        17.78,
+        3.6
+      ],
+      "solids": 5,
+      "volume": {
+        "from": 1508.5102,
+        "to": 1554.6891,
+        "why": "Board 43.18 x 17.78 x 1.6 less four holes of 1.65 = 1214.70; chips = 24.00; radio module = 280.59; reset button = 20.00; USB socket, a shell with its tongue = 0.00; together 1539.30 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "children": [
+        {
+          "prim": "USB",
+          "part": "rev0/usb-c-receptacle",
+          "set": {
+            "mount": "16 pin, on the board"
+          }
+        }
+      ],
+      "from": "The board; its USB-C socket is a part beneath; the headers are parts beneath"
+    },
+    {
+      "set": {
+        "model": "Nano ESP32",
+        "headers": true
+      },
+      "designation": "ABX00083",
+      "size": [
+        43.18,
+        17.78,
+        3.6
+      ],
+      "solids": 5,
+      "volume": {
+        "from": 1508.5102,
+        "to": 1554.6891,
+        "why": "Board 43.18 x 17.78 x 1.6 less four holes of 1.65 = 1214.70; chips = 24.00; radio module = 280.59; reset button = 20.00; USB socket, a shell with its tongue = 0.00; together 1539.30 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "children": [
+        {
+          "prim": "USB",
+          "part": "rev0/usb-c-receptacle",
+          "set": {
+            "mount": "16 pin, on the board"
+          }
+        },
+        {
+          "prim": "Header_1",
+          "part": "rev0/pin-header",
+          "set": {
+            "pitch": "2.54",
+            "angled": false,
+            "pins": 15,
+            "rows": 1
+          }
+        },
+        {
+          "prim": "Header_2",
+          "part": "rev0/pin-header",
+          "set": {
+            "pitch": "2.54",
+            "angled": false,
+            "pins": 15,
+            "rows": 1
+          }
+        }
+      ],
+      "from": "The board; its USB-C socket is a part beneath; the headers are parts beneath"
+    },
+    {
+      "set": {
+        "model": "Nano",
+        "headers": false
+      },
+      "refused": [
+        "notAmong headers"
+      ],
+      "from": "The datasheet: the Nano is sold only with its headers"
+    },
+    {
+      "set": {
+        "model": "Nano 33 BLE"
+      },
+      "refused": [
+        "notAmong model"
+      ],
+      "from": "The datasheet: the Nano 33 BLE is none of its models"
+    },
+    {
+      "set": {
+        "hole": 2
+      },
+      "refused": [
+        "notFree hole"
+      ],
+      "from": "The datasheet: the hole is fixed by the model"
+    }
+  ]
+}

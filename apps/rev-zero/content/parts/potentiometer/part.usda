@@ -1,0 +1,357 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["PhysicsMassAPI"]
+    variants = {
+        string kind = "9_mm"
+    }
+    prepend variantSets = "kind"
+)
+{
+    custom string tau:part:name = "Potentiometer or rotary encoder"
+    custom string tau:part:summary = "Turning control with a 6 mm shaft along Z. The 9 mm one stands on the board at Z = 0; the 16 mm one and the EC11 encoder lie behind the panel, whose back is Z = 0. The pins are on the side of -Y."
+    custom token tau:part:category = "electronics/controls"
+    custom string[] tau:part:words = ["pot", "potentiometer", "volume knob", "variable resistor", "rotary encoder", "EC11", "RV16", "RV09"]
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["thread", "the nut and the washer", "the neck below the knurl"]
+    custom string[] tau:part:dimensions = ["9 mm: Bourns PTV09A-4", "16 mm: Alpha RV16AF-10, with its thread M7x0.75", "EC11: Bourns PEC11R-4", "The knurl's depth and the shape of the lugs are generic", "The weight is worked out for the shortest shaft: bodies as if filled at 1.3 to 1.4 g/cm3, metal at 7.9 g/cm3"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+
+    custom string tau:part:params:kind (
+        doc = "Which control"
+    )
+    custom string tau:part:params:end (
+        doc = "End of the shaft"
+    )
+    custom double tau:part:params:shaft (
+        doc = "From Z = 0 to the end of the shaft"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+            }
+        }
+    )
+    custom double tau:part:params:spindle = 6 (
+        doc = "Diameter of the shaft"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:width (
+        doc = "Width of the body"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:depth (
+        doc = "Depth of the body"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:behind (
+        doc = "How far the body lies behind Z = 0"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:thick (
+        doc = "Thickness of the body"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:thread (
+        doc = "Thread, or the collar of the 9 mm one"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:neck (
+        doc = "Length of the thread; 5 on the encoder with a shaft of 15"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:span (
+        doc = "Over the lugs, or the plate"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:lug (
+        doc = "Width of the lugs at the sides"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:reach (
+        doc = "Length of those lugs below the body"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:pitch (
+        doc = "Between the pins"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:pin (
+        doc = "Width of a pin"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:aside (
+        doc = "From the shaft to the pins, or to the ends of the soldering lugs"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:down (
+        doc = "Length of the pins below the body"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+
+    variantSet "kind" = {
+        "9_mm" (
+            variants = {
+                string end = "knurled"
+            }
+            prepend variantSets = "end"
+        ) {
+            custom string tau:part:params:kind = "9 mm"
+            custom double tau:part:params:width = 10
+            custom double tau:part:params:depth = 11
+            custom double tau:part:params:behind = 0
+            custom double tau:part:params:thick = 6.8
+            custom double tau:part:params:thread = 7
+            custom double tau:part:params:neck = 0.7
+            custom double tau:part:params:span = 11.4
+            custom double tau:part:params:lug = 2
+            custom double tau:part:params:reach = 3.8
+            custom double tau:part:params:pitch = 2.5
+            custom double tau:part:params:pin = 1.5
+            custom double tau:part:params:aside = 7
+            custom double tau:part:params:down = 3
+            variantSet "end" = {
+                "knurled" {
+                    custom string tau:part:params:end = "knurled"
+                    custom double tau:part:params:shaft = 15 (
+                        customData = {
+                            dictionary tau = {
+                                double least = 15
+                                double most = 30
+                                double[] choices = [15, 20, 25, 30]
+                            }
+                        }
+                    )
+                    custom string tau:part:designation = "Potentiometer 9 mm, knurled shaft of {shaft}"
+                    float physics:mass = 0.0028
+                }
+                "D" {
+                    custom string tau:part:params:end = "D"
+                    custom double tau:part:params:shaft = 15 (
+                        customData = {
+                            dictionary tau = {
+                                double least = 15
+                                double most = 30
+                                double[] choices = [15, 20, 25, 30]
+                            }
+                        }
+                    )
+                    custom string tau:part:designation = "Potentiometer 9 mm, D shaft of {shaft}"
+                    float physics:mass = 0.0028
+                }
+            }
+
+            def Xform "Board"
+            {
+                custom token tau:mate:kind = "seat"
+            }
+        }
+        "16_mm" (
+            variants = {
+                string end = "knurled"
+            }
+            prepend variantSets = "end"
+        ) {
+            custom string tau:part:params:kind = "16 mm"
+            custom double tau:part:params:width = 16.5
+            custom double tau:part:params:depth = 16.5
+            custom double tau:part:params:behind = 9.1
+            custom double tau:part:params:thick = 9.1
+            custom double tau:part:params:thread = 7
+            custom double tau:part:params:neck = 6.5
+            custom double tau:part:params:span = 17
+            custom double tau:part:params:lug = 0
+            custom double tau:part:params:reach = 0
+            custom double tau:part:params:pitch = 5
+            custom double tau:part:params:pin = 2
+            custom double tau:part:params:aside = 13.5
+            custom double tau:part:params:down = 0
+            variantSet "end" = {
+                "knurled" {
+                    custom string tau:part:params:end = "knurled"
+                    custom double tau:part:params:shaft = 15 (
+                        customData = {
+                            dictionary tau = {
+                                double least = 15
+                                double most = 25
+                                double[] choices = [15, 20, 25]
+                            }
+                        }
+                    )
+                    custom string tau:part:designation = "Potentiometer 16 mm, knurled shaft of {shaft}"
+                    float physics:mass = 0.0077
+                }
+                "D" {
+                    custom string tau:part:params:end = "D"
+                    custom double tau:part:params:shaft = 15 (
+                        customData = {
+                            dictionary tau = {
+                                double least = 15
+                                double most = 25
+                                double[] choices = [15, 20, 25]
+                            }
+                        }
+                    )
+                    custom string tau:part:designation = "Potentiometer 16 mm, D shaft of {shaft}"
+                    float physics:mass = 0.0078
+                }
+                "round" {
+                    custom string tau:part:params:end = "round"
+                    custom double tau:part:params:shaft = 15 (
+                        customData = {
+                            dictionary tau = {
+                                double least = 15
+                                double most = 25
+                                double[] choices = [15, 20, 25]
+                            }
+                        }
+                    )
+                    custom string tau:part:designation = "Potentiometer 16 mm, round shaft of {shaft}"
+                    float physics:mass = 0.0081
+                }
+            }
+
+            def Xform "Panel"
+            {
+                custom token tau:mate:kind = "thread-external"
+                custom string tau:mate:size = "M7x0.75"
+            }
+        }
+        "EC11_encoder" (
+            variants = {
+                string end = "D"
+            }
+            prepend variantSets = "end"
+        ) {
+            custom string tau:part:params:kind = "EC11 encoder"
+            custom double tau:part:params:width = 12.5
+            custom double tau:part:params:depth = 13.4
+            custom double tau:part:params:behind = 6.5
+            custom double tau:part:params:thick = 6.5
+            custom double tau:part:params:thread = 7
+            custom double tau:part:params:neck = 7
+            custom double tau:part:params:span = 14
+            custom double tau:part:params:lug = 2.5
+            custom double tau:part:params:reach = 3.2
+            custom double tau:part:params:pitch = 2.5
+            custom double tau:part:params:pin = 0.8
+            custom double tau:part:params:aside = 7.5
+            custom double tau:part:params:down = 3.7
+            variantSet "end" = {
+                "D" {
+                    custom string tau:part:params:end = "D"
+                    custom double tau:part:params:shaft = 15 (
+                        customData = {
+                            dictionary tau = {
+                                double least = 15
+                                double most = 30
+                                double[] choices = [15, 20, 25, 30]
+                            }
+                        }
+                    )
+                    custom string tau:part:designation = "Rotary encoder EC11, D shaft of {shaft}"
+                    float physics:mass = 0.005
+                }
+                "knurled" {
+                    custom string tau:part:params:end = "knurled"
+                    custom double tau:part:params:shaft = 15 (
+                        customData = {
+                            dictionary tau = {
+                                double least = 15
+                                double most = 30
+                                double[] choices = [15, 20, 30]
+                            }
+                        }
+                    )
+                    custom string tau:part:designation = "Rotary encoder EC11, knurled shaft of {shaft}"
+                    float physics:mass = 0.0048
+                }
+            }
+
+            def Xform "Panel"
+            {
+                custom token tau:mate:kind = "thread-external"
+                custom string tau:mate:size = "M7x0.75"
+            }
+        }
+    }
+}

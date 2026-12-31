@@ -1,0 +1,397 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "Motedis, profile 20x20 type B slot 6",
+      "kind": "maker's drawing",
+      "address": "https://www.motedis.es/en/Profile-20x20-B-Type-slot-6",
+      "read": "2026-12-31",
+      "note": "Grid 20, slot 6, depth 5.5, bore 5.5"
+    },
+    {
+      "name": "Motedis, profile 30x30 type B slot 8",
+      "kind": "maker's drawing",
+      "address": "https://www.motedis.es/en/Profile-30x30-B-Type-slot-8",
+      "read": "2026-12-31",
+      "note": "Grid 30, slot 8, depth 9, bore 7.3, area 2.90 cm2; 30x60 has 5.6"
+    },
+    {
+      "name": "Motedis, profile 40x40 L type I slot 8",
+      "kind": "maker's drawing",
+      "address": "https://www.motedis.es/en/Profile-40x40L-I-Type-slot-8",
+      "read": "2026-12-31",
+      "note": "Grid 40, slot 8, depth 12.25, lip 4.5, bore 6.8, corner 4. It prints an area of 4.46 cm2, which is taken for a misprint of 6.46; 40x80 has 11.38"
+    },
+    {
+      "name": "Motedis, profile 45x45 L type B slot 10",
+      "kind": "maker's drawing",
+      "address": "https://www.motedis.es/en/Profile-45x45L-B-Type-slot-10",
+      "read": "2026-12-31",
+      "note": "Grid 45, slot 10, depth 14.5 in the drawing and 14 in the text, bore 10, area 5.70 cm2; 45x90 has 11.2"
+    },
+    {
+      "name": "Motedis, profile 40x40 type B slot 6",
+      "kind": "maker's drawing",
+      "address": "https://www.motedis.es/en/Profile-40x40-B-type-slot-6",
+      "read": "2026-12-31",
+      "note": "The 2x2 of the series 20: area 4.62 cm2"
+    },
+    {
+      "name": "Bosch Rexroth, strut profiles, at RS",
+      "kind": "maker's data sheet",
+      "address": "https://docs.rs-online.com/d36a/A700000006655669.pdf",
+      "read": "2026-12-31",
+      "note": "Areas in cm2: 20x20 1.6, 30x30 3.1, 30x60 5.5, 45x45 L 6.0, 45x90 L 11.3, 90x90 L 24.1. The 90x90 drawn here is a tenth lighter than that"
+    },
+    {
+      "name": "item, profile 8 40x40 light, at RS",
+      "kind": "maker's data sheet",
+      "address": "https://docs.rs-online.com/6c2f/A700000016010640.pdf",
+      "read": "2026-12-31",
+      "note": "Grid 40, slot 8, depth 12.25, lip 4.5, bore 6.8, corner 4, area 6.46 cm2"
+    }
+  ],
+  "limits": {
+    "class": "toothed",
+    "first_build_ms": 500,
+    "build_again_ms": 150,
+    "mesh_ms": 300,
+    "triangles": 16000,
+    "kept_bytes": 8000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "series": "20 slot 6",
+        "section": "1x1",
+        "length": 20
+      },
+      "designation": "T-slot profile 20 slot 6, 1x1, 20 mm",
+      "size": [
+        20,
+        20,
+        20
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 3289.7757,
+        "to": 3356.2358,
+        "why": "The area of the drawn section, summed by the corners of its outline and its hollows, is 166.15 mm2; times 20 = 3323.01 mm3. The band is 1 % each way for the round corners and bores."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "1 by 1 cells of 20 mm. Makers print an area of 1.6 cm2, and the one drawn is 1.66"
+    },
+    {
+      "set": {
+        "series": "20 slot 6",
+        "section": "1x2",
+        "length": 3000
+      },
+      "designation": "T-slot profile 20 slot 6, 1x2, 3000 mm",
+      "size": [
+        20,
+        40,
+        3000
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 971463.2239,
+        "to": 991088.7436,
+        "why": "The area of the drawn section, summed by the corners of its outline and its hollows, is 327.09 mm2; times 3000 = 981276 mm3. The band is 1 % each way for the round corners and bores."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "1 by 2 cells of 20 mm. Makers print an area of 3.33 cm2, and the one drawn is 3.27"
+    },
+    {
+      "set": {
+        "series": "20 slot 6",
+        "section": "2x2",
+        "length": 500
+      },
+      "designation": "T-slot profile 20 slot 6, 2x2, 500 mm",
+      "size": [
+        40,
+        40,
+        500
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 235241.5258,
+        "to": 239993.8799,
+        "why": "The area of the drawn section, summed by the corners of its outline and its hollows, is 475.24 mm2; times 500 = 237618 mm3. The band is 1 % each way for the round corners and bores."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "2 by 2 cells of 20 mm. Makers print an area of 4.62 cm2, and the one drawn is 4.75"
+    },
+    {
+      "set": {
+        "series": "30 slot 8",
+        "section": "1x1",
+        "length": 1000
+      },
+      "designation": "T-slot profile 30 slot 8, 1x1, 1000 mm",
+      "size": [
+        30,
+        30,
+        1000
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 294032.4775,
+        "to": 299972.5275,
+        "why": "The area of the drawn section, summed by the corners of its outline and its hollows, is 297.00 mm2; times 1000 = 297003 mm3. The band is 1 % each way for the round corners and bores."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "1 by 1 cells of 30 mm. Makers print an area of 2.9 cm2, and the one drawn is 2.97"
+    },
+    {
+      "set": {
+        "series": "30 slot 8",
+        "section": "1x2",
+        "length": 200
+      },
+      "designation": "T-slot profile 30 slot 8, 1x2, 200 mm",
+      "size": [
+        30,
+        60,
+        200
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 109895.6696,
+        "to": 112115.7841,
+        "why": "The area of the drawn section, summed by the corners of its outline and its hollows, is 555.03 mm2; times 200 = 111006 mm3. The band is 1 % each way for the round corners and bores."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "1 by 2 cells of 30 mm. Makers print an area of 5.5 cm2, and the one drawn is 5.55"
+    },
+    {
+      "set": {
+        "series": "30 slot 8",
+        "section": "2x2",
+        "length": 750
+      },
+      "designation": "T-slot profile 30 slot 8, 2x2, 750 mm",
+      "size": [
+        60,
+        60,
+        750
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 679536.6668,
+        "to": 693264.6803,
+        "why": "The area of the drawn section, summed by the corners of its outline and its hollows, is 915.20 mm2; times 750 = 686401 mm3. The band is 1 % each way for the round corners and bores."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "2 by 2 cells of 30 mm. No printed area was found for this one"
+    },
+    {
+      "set": {
+        "series": "40 slot 8",
+        "section": "1x1",
+        "length": 300
+      },
+      "designation": "T-slot profile 40 slot 8, 1x1, 300 mm",
+      "size": [
+        40,
+        40,
+        300
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 194320.7654,
+        "to": 198246.4374,
+        "why": "The area of the drawn section, summed by the corners of its outline and its hollows, is 654.28 mm2; times 300 = 196284 mm3. The band is 1 % each way for the round corners and bores."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "1 by 1 cells of 40 mm. Makers print an area of 6.46 cm2, and the one drawn is 6.54"
+    },
+    {
+      "set": {
+        "series": "40 slot 8",
+        "section": "1x2",
+        "length": 250
+      },
+      "designation": "T-slot profile 40 slot 8, 1x2, 250 mm",
+      "size": [
+        40,
+        80,
+        250
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 282459.8354,
+        "to": 288166.0947,
+        "why": "The area of the drawn section, summed by the corners of its outline and its hollows, is 1141.25 mm2; times 250 = 285313 mm3. The band is 1 % each way for the round corners and bores."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "1 by 2 cells of 40 mm. Makers print an area of 11.38 cm2, and the one drawn is 11.41"
+    },
+    {
+      "set": {
+        "series": "40 slot 8",
+        "section": "2x2",
+        "length": 100
+      },
+      "designation": "T-slot profile 40 slot 8, 2x2, 100 mm",
+      "size": [
+        80,
+        80,
+        100
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 181383.6656,
+        "to": 185047.9821,
+        "why": "The area of the drawn section, summed by the corners of its outline and its hollows, is 1832.16 mm2; times 100 = 183216 mm3. The band is 1 % each way for the round corners and bores."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "2 by 2 cells of 40 mm. No printed area was found for this one"
+    },
+    {
+      "set": {
+        "series": "45 slot 10",
+        "section": "1x1",
+        "length": 600
+      },
+      "designation": "T-slot profile 45 slot 10, 1x1, 600 mm",
+      "size": [
+        45,
+        45,
+        600
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 366364.0634,
+        "to": 373765.3576,
+        "why": "The area of the drawn section, summed by the corners of its outline and its hollows, is 616.77 mm2; times 600 = 370065 mm3. The band is 1 % each way for the round corners and bores."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "1 by 1 cells of 45 mm. Makers print an area of 6 cm2, and the one drawn is 6.17"
+    },
+    {
+      "set": {
+        "series": "45 slot 10",
+        "section": "1x2",
+        "length": 1200
+      },
+      "designation": "T-slot profile 45 slot 10, 1x2, 1200 mm",
+      "size": [
+        45,
+        90,
+        1200
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 1321239.785,
+        "to": 1347931.4979,
+        "why": "The area of the drawn section, summed by the corners of its outline and its hollows, is 1112.15 mm2; times 1200 = 1.33459e+06 mm3. The band is 1 % each way for the round corners and bores."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "1 by 2 cells of 45 mm. Makers print an area of 11.3 cm2, and the one drawn is 11.12"
+    },
+    {
+      "set": {
+        "series": "45 slot 10",
+        "section": "2x2",
+        "length": 400
+      },
+      "designation": "T-slot profile 45 slot 10, 2x2, 400 mm",
+      "size": [
+        90,
+        90,
+        400
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 862977.0871,
+        "to": 880410.9677,
+        "why": "The area of the drawn section, summed by the corners of its outline and its hollows, is 2179.24 mm2; times 400 = 871694 mm3. The band is 1 % each way for the round corners and bores."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "2 by 2 cells of 45 mm. Makers print an area of 24.1 cm2, and the one drawn is 21.79"
+    },
+    {
+      "set": {
+        "series": "50 slot 10"
+      },
+      "refused": [
+        "notAmong series"
+      ],
+      "from": "The datasheet: there is no such series"
+    },
+    {
+      "set": {
+        "series": "20 slot 6",
+        "section": "1x3"
+      },
+      "refused": [
+        "notAmong section"
+      ],
+      "from": "The datasheet: the sections are 1x1, 1x2 and 2x2"
+    },
+    {
+      "set": {
+        "length": 19
+      },
+      "refused": [
+        "below length"
+      ],
+      "from": "The datasheet: at least 20 mm"
+    },
+    {
+      "set": {
+        "length": 3001
+      },
+      "refused": [
+        "above length"
+      ],
+      "from": "The datasheet: at most 3 m"
+    },
+    {
+      "set": {
+        "slot": 8
+      },
+      "refused": [
+        "notFree slot"
+      ],
+      "from": "The datasheet: the slot is fixed by the series"
+    },
+    {
+      "set": {
+        "wall": 3
+      },
+      "refused": [
+        "notFree wall"
+      ],
+      "from": "The datasheet: the walls are fixed"
+    }
+  ]
+}

@@ -7,7 +7,15 @@ use crate::waiting::waits;
 use crate::{Analysis, Found, How};
 
 pub const MAKING: &[Analysis] = &[
-    waits("B1", "Making it", "The least material that still holds", "A published case, to be chosen", 0.05, "Lighter shapes"),
+    Analysis {
+        id: "B1",
+        group: "Making it",
+        name: "The least material that still holds",
+        example: Some("light-hook"),
+        source: "Its own limit: what stays is as hard stressed as it may be",
+        band: 0.053,
+        how: How::Measured(lightens),
+    },
     waits("B2", "Making it", "What a size does to the result, and the best size", "The difference of two solves", 0.05, "Lighter shapes"),
     Analysis {
         id: "B3",
@@ -29,6 +37,15 @@ pub const MAKING: &[Analysis] = &[
         how: How::Measured(floats),
     },
 ];
+
+/// An arm of 40 x 16 x 8 mm on a wall, pushed at its end, that has to take five times the load. Less material would not, and
+/// more would be more than it needs.
+fn lightens() -> Result<Found, Error> {
+    let study = r#"{ "name": "Arm", "kind": "lightest", "held": [{ "how": "fixed", "on": { "side": "left" } }],
+        "loads": { "end": { "what": "push", "on": { "side": "right" }, "amount": [0, 0, -400] } }, "expect": { "safety": { "above": 5 } } }"#;
+    let (got, unit) = ask(part("Arm", "aluminium-6061-t6", "cube([40, 8, 16]);")?, study, "safety")?;
+    Ok(Found { got, known: 5.0, unit })
+}
 
 /// A plate of 80 x 20 x 5 mm that comes off the bed when it is 2 mm high. Every layer of 0.2 mm pulls at half the height
 /// of what is under it, from there to the top.

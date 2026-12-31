@@ -7,6 +7,8 @@ pub enum FlowWay {
     Round,
     /// Into the part at one opening and out at another.
     Through,
+    /// Shut in, and set whirling at the start.
+    Within,
 }
 
 /// What can be measured of a flow.
@@ -16,15 +18,27 @@ pub enum FlowMeasure {
     Lift,
     PressureLoss,
     Fastest,
+    Left,
 }
 
 impl FlowWay {
-    /// A stream goes through a part as soon as the study says where it can leave.
-    pub fn of(openings: usize) -> Self {
-        if openings == 0 { Self::Round } else { Self::Through }
+    /// A stream goes through a part as soon as the study says where it can leave. What is shut in has no stream, and only turns.
+    /// `None` when the study says both.
+    pub fn of(openings: usize, streams: usize, spins: usize) -> Option<Self> {
+        match (openings, streams, spins) {
+            (0, _, 0) => Some(Self::Round),
+            (_, _, 0) => Some(Self::Through),
+            (0, 0, _) => Some(Self::Within),
+            _ => None,
+        }
     }
 
-    /// A stream through a part needs a place where it goes in, and one from far away has none.
+    /// Only what slows down needs a time after which it is looked at. A stream goes on evenly.
+    pub fn is_over_time(self) -> bool {
+        self == Self::Within
+    }
+
+    /// A stream through a part needs a place where it goes in. One from far away has none, and neither has what whirls as a whole.
     pub fn takes(self, is_placed: bool) -> bool {
         is_placed == (self == Self::Through)
     }
@@ -34,6 +48,7 @@ impl FlowWay {
         match self {
             Self::Round => &[FlowMeasure::Drag, FlowMeasure::Lift, FlowMeasure::Fastest],
             Self::Through => &[FlowMeasure::PressureLoss, FlowMeasure::Fastest],
+            Self::Within => &[FlowMeasure::Left, FlowMeasure::Fastest],
         }
     }
 }
@@ -46,6 +61,7 @@ impl FlowMeasure {
             Self::Lift => "lift",
             Self::PressureLoss => "pressure_loss",
             Self::Fastest => "fastest",
+            Self::Left => "left",
         }
     }
 }

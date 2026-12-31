@@ -23,7 +23,7 @@
             {
               "study": "A full shelf",
               "finding": "stress",
-              "value": 89.16,
+              "value": 89.14,
               "unit": "MPa"
             },
             {
@@ -84,7 +84,7 @@
             {
               "study": "A heavy coat",
               "finding": "bend",
-              "value": 0.09461,
+              "value": 0.09466,
               "unit": "mm"
             },
             {
@@ -287,7 +287,7 @@
             {
               "study": "A wet towel, printed standing",
               "finding": "bend",
-              "value": 0.3884,
+              "value": 0.3883,
               "unit": "mm"
             },
             {
@@ -721,7 +721,7 @@
             {
               "study": "400 A through the bar",
               "finding": "density",
-              "value": 9.446,
+              "value": 9.447,
               "unit": "A/mm²"
             }
           ]
@@ -756,6 +756,43 @@
     {
       "name": "Making it",
       "analyses": [
+        {
+          "id": "B1",
+          "group": "Making it",
+          "name": "The least material that still holds",
+          "example": "light-hook",
+          "source": "Its own limit: what stays is as hard stressed as it may be",
+          "band": 0.053,
+          "measured": 5.237,
+          "known": 5.0,
+          "unit": "×",
+          "shows": [
+            {
+              "study": "A bag of 5 kg",
+              "finding": "stays",
+              "value": 0.1158,
+              "unit": "×"
+            },
+            {
+              "study": "A bag of 5 kg",
+              "finding": "mass",
+              "value": 0.9201,
+              "unit": "g"
+            },
+            {
+              "study": "A bag of 5 kg",
+              "finding": "safety",
+              "value": 3.116,
+              "unit": "×"
+            },
+            {
+              "study": "A bag of 5 kg",
+              "finding": "bend",
+              "value": 0.1455,
+              "unit": "mm"
+            }
+          ]
+        },
         {
           "id": "B3",
           "group": "Making it",
@@ -914,15 +951,6 @@
       "source": "A published case, to be chosen",
       "band": 0.1,
       "waits": "A second engine"
-    },
-    {
-      "id": "B1",
-      "group": "Making it",
-      "name": "The least material that still holds",
-      "example": null,
-      "source": "A published case, to be chosen",
-      "band": 0.05,
-      "waits": "Lighter shapes"
     },
     {
       "id": "B2",

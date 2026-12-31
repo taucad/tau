@@ -18,6 +18,7 @@ mod surface;
 mod warm;
 pub mod water;
 mod wet;
+mod whirl;
 
 use collide::{Lanes, collide};
 pub use ends::End;
@@ -29,6 +30,7 @@ pub use propeller::{Cut, Propeller, Pull};
 pub use pour::{Filled, Picture, Pour, Poured};
 pub use water::Holds;
 pub use wet::Wet;
+pub use whirl::{Moment, Whirl, Whirled};
 pub use warm::{Carrier, Gives, Risen, Rising, STILL_AIR, Warmed};
 pub use stream::{AIR, Batch, Fluid, Stream, Streamed, Streaming, WATER, sharp};
 use rules::{SHARE, Source, WAYS, opposite, source};

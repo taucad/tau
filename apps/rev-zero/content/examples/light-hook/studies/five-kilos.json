@@ -1,0 +1,30 @@
+{
+  "study": 1,
+  "name": "A bag of 5 kg",
+  "kind": "lightest",
+  "material": "pla",
+  "held": [
+    {
+      "how": "fixed",
+      "on": { "side": "back" }
+    }
+  ],
+  "loads": {
+    "bag": {
+      "what": "push",
+      "on": {
+        "near": [0, 9, 23],
+        "within": 5
+      },
+      "amount": [0, 0, -49]
+    }
+  },
+  "expect": {
+    "safety": {
+      "above": 3
+    },
+    "stays": {
+      "below": 0.5
+    }
+  }
+}

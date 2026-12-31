@@ -1,0 +1,27 @@
+{
+  "study": 1,
+  "name": "When the cord goes tight",
+  "of": "Hook",
+  "kind": "strength",
+  "held": [
+    {
+      "how": "fixed",
+      "on": "Wall"
+    }
+  ],
+  "loads": {
+    "basket": {
+      "what": "push",
+      "on": {
+        "near": [0, -50, 5],
+        "within": 5
+      },
+      "amount": [0, 0, -219]
+    }
+  },
+  "expect": {
+    "safety": {
+      "above": 2
+    }
+  }
+}

@@ -32,7 +32,7 @@ mod small;
 mod solve;
 
 pub use check::{Check, check, reading};
-pub use grid::{Fill, Grid, Mesh, SLIVER, Share, fill, join, spread};
+pub use grid::{Fill, Grid, Mesh, SLIVER, Share, facing, fill, join, spread};
 pub use hollow::{Hollow, Mouth, Tone, hollows};
 pub use near::{near, under};
 pub use modes::{Mass, Mode, Modes, buckles, rings};

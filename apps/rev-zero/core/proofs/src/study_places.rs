@@ -216,3 +216,17 @@ fn thinner_layers_add_a_share() {
     let share = rules::still_to_come(thick, real);
     assert!((0.0..=1.0).contains(&share));
 }
+
+/// Every share that is tried lies between one that is too little and one that is enough, so the search ends, and with one
+/// that is enough. Without a reason to end there is always one to try.
+#[kani::proof]
+fn a_lighter_shape_is_looked_for_between_the_two() {
+    let (fails, holds, guess, fine): (u32, u32, u32, u32) = kani::any();
+    let is_close: bool = kani::any();
+    kani::assume(fails <= holds && holds <= 1000);
+    match rules::next_share(fails, holds, guess, fine, is_close) {
+        Some(next) => assert!(!is_close && fails < next && next < holds),
+        None => assert!(is_close || holds - fails <= (holds / fine.max(1)).max(1)),
+    }
+    kani::cover!(rules::next_share(fails, holds, guess, fine, is_close).is_some());
+}

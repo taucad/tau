@@ -12,6 +12,8 @@ description = "Kani proofs over the exact protocol source the app ships"
 agents = []
 # So does the scene: `scripts/scene.sh`.
 scene = []
+# And circuits, what is wired and the link to a board: `scripts/circuits.sh`.
+circuits = []
 # And the parts warehouse, so that its proofs do not wait for all others: `scripts/warehouse.sh`.
 warehouse = []
 

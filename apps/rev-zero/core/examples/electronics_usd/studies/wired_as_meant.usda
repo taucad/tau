@@ -1,0 +1,14 @@
+#usda 1.0
+(
+    defaultPrim = "Study"
+)
+
+def "Study"
+{
+    uniform string tau:study:name = "Wired as meant"
+    uniform token tau:study:kind = "circuit"
+    uniform token tau:study:what = "joined"
+    rel tau:study:of = </Bench>
+    # A comparison of what is built with what is meant, as the model stands. It has no states to try.
+    uniform token tau:study:states = "nominal"
+}

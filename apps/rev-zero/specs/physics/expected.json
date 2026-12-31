@@ -19,7 +19,8 @@
       "Everyday",
       "Meaning",
       "Words",
-      "Witness"
+      "Witness",
+      "Electronics"
     ],
     "axioms": ["propext", "Quot.sound", "Classical.choice"],
     "oracle": ""

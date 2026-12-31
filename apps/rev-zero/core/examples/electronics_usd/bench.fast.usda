@@ -1,0 +1,29 @@
+#usda 1.0
+(
+    defaultPrim = "Bench"
+    metersPerUnit = 0.001
+    kilogramsPerUnit = 1
+    upAxis = "Z"
+    subLayers = [
+        @./bench.usda@
+    ]
+)
+
+# The worked example with a program that lets its value jump: 100,000 degrees a second in place of 240. Whatever
+# then limits the pointer is the servo and not the program. Used with studies/arrives_too_soon.usda, which must fail.
+over "Bench"
+{
+    over "Pico"
+    {
+        over "Program"
+        {
+            custom double tau:elec:value:angle (
+                customData = {
+                    dictionary tau = {
+                        double perSecond = 100000
+                    }
+                }
+            )
+        }
+    }
+}

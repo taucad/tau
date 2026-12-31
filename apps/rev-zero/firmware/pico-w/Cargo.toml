@@ -1,0 +1,66 @@
+[package]
+name = "rev-zero-pico-w"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+description = "Rev0's own firmware for the Raspberry Pi Pico W"
+
+[workspace]
+
+# The versions and commits are those of trouble's own `examples/rp-pico-w` at a146dcf.
+[dependencies]
+# `link` is a link to core/link. Through it the crate lies inside this workspace, and only then is the image the same in every
+# folder: cargo names a crate from outside by its whole path, and the names decide the order in the image.
+rev-zero-link = { path = "link" }
+embassy-executor = { version = "0.10", default-features = false, features = [
+  "platform-cortex-m",
+  "executor-thread",
+  "executor-interrupt",
+  "unsafe-assume-single-core",
+] }
+embassy-time = { version = "0.5.1", default-features = false }
+embassy-rp = { version = "0.10", features = ["unstable-pac", "time-driver", "critical-section-impl", "rp2040"] }
+embassy-futures = "0.1.2"
+embassy-sync = "0.9"
+trouble-host = { git = "https://github.com/embassy-rs/trouble.git", rev = "a146dcfcf4bc89d8e61f1720cebb9ff77ec016f3", default-features = false, features = [
+  "peripheral",
+  "gatt",
+  "derive",
+  "connection-params-update",
+  "default-packet-pool-mtu-128",
+] }
+cyw43 = { version = "0.7.0", features = ["bluetooth"] }
+cyw43-pio = "0.10.0"
+cortex-m = "0.7.6"
+cortex-m-rt = "0.7.0"
+heapless = "0.9"
+static_cell = "2"
+# Named only for its feature: the chip cannot compare and swap by itself.
+portable-atomic = { version = "1.5", features = ["critical-section"] }
+bt-hci = "0.11"
+bt-hci-serial = { version = "0.1", optional = true }
+
+[features]
+# For the emulator only (tools/emulate.mjs), which has no radio: the Bluetooth host speaks to its radio over UART0 on GPIO 0 and 1.
+wire = ["dep:bt-hci-serial"]
+
+[profile.release]
+debug = 2
+lto = "fat"
+codegen-units = 1
+opt-level = "s"
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[patch.crates-io]
+bt-hci = { git = "https://github.com/embassy-rs/bt-hci.git", rev = "6ee17d4d2daed9231a66062ac7107a8a6c508c64" }
+bt-hci-serial = { git = "https://github.com/embassy-rs/bt-hci.git", rev = "6ee17d4d2daed9231a66062ac7107a8a6c508c64" }
+bt-hci-transport = { git = "https://github.com/embassy-rs/bt-hci.git", rev = "6ee17d4d2daed9231a66062ac7107a8a6c508c64" }
+cyw43 = { git = "https://github.com/embassy-rs/embassy.git", rev = "88d43b66b800d6d5e7483214b35f866c0870f41a" }
+cyw43-pio = { git = "https://github.com/embassy-rs/embassy.git", rev = "88d43b66b800d6d5e7483214b35f866c0870f41a" }
+embassy-rp = { git = "https://github.com/embassy-rs/embassy.git", rev = "88d43b66b800d6d5e7483214b35f866c0870f41a" }
+embassy-sync = { git = "https://github.com/embassy-rs/embassy.git", rev = "88d43b66b800d6d5e7483214b35f866c0870f41a" }
+embassy-executor = { git = "https://github.com/embassy-rs/embassy.git", rev = "88d43b66b800d6d5e7483214b35f866c0870f41a" }
+embassy-time = { git = "https://github.com/embassy-rs/embassy.git", rev = "88d43b66b800d6d5e7483214b35f866c0870f41a" }

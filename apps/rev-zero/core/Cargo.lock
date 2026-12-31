@@ -2065,6 +2065,7 @@ dependencies = [
  "ratex-parser",
  "ratex-types",
  "rev-zero-analysis",
+ "rev-zero-link",
  "rev-zero-physics",
  "rev-zero-replicad",
  "rev-zero-solidgrad",
@@ -2078,6 +2079,13 @@ dependencies = [
  "thiserror 2.0.24",
  "ttf-parser",
  "uniffi",
+]
+
+[[package]]
+name = "rev-zero-link"
+version = "0.1.0"
+dependencies = [
+ "sha2 0.10.9",
 ]
 
 [[package]]

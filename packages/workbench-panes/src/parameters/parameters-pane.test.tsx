@@ -694,14 +694,16 @@ describe('ParametersPane context row', () => {
     expect(closeEntry).not.toHaveBeenCalled();
   });
 
-  it('reports the dragged value to the source for the shown model and clears it', () => {
+  it('reports the dragged value to the source for the shown model, and only that field clears it', () => {
     const reportActivity = vi.fn();
     renderPane({ reportActivity });
     const { commit } = captured.edit as ParameterEdit & { kind: 'authoritative' };
     const activity = { pointer: '/width', label: 'Width', valueText: '21 in', isLive: true };
 
-    commit.announce?.(activity);
-    commit.announce?.(undefined);
+    commit.announce?.(activity, '/width');
+    commit.announce?.(undefined, '/height');
+    expect(reportActivity).toHaveBeenCalledOnce();
+    commit.announce?.(undefined, '/width');
 
     expect(reportActivity.mock.calls).toEqual([
       ['main.ts', activity],

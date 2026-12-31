@@ -706,6 +706,33 @@ describe('ParametersNumber', () => {
       expect(field).toHaveValue('10');
     });
 
+    it('converts an edit still being written when the display unit has changed since', () => {
+      const pending: ParameterDraft = {
+        text: '20',
+        unit: 'mm',
+        valid: true,
+        final: {
+          status: 'pending',
+          requestId: parameterRequestIdSchema.parse('test:pending'),
+          base: { pointer: '/value', value: 10 },
+        },
+      };
+      render(
+        <TestWrapper>
+          <ParametersNumber
+            value={10}
+            defaultValue={10}
+            descriptor='length'
+            fieldProjection={{ ...testProjection('length', defaultUnits), displayUnit: '[in_i]', adornment: 'in' }}
+            parameterCommit={{ ...createParameterCommit(), draft: () => pending }}
+            onChange={vi.fn()}
+            aria-label='Pending width'
+          />
+        </TestWrapper>,
+      );
+      expect(screen.getByRole('spinbutton', { name: 'Pending width' })).toHaveValue('0.7874');
+    });
+
     it('keeps a dirty draft when an equal authority value is echoed back', async () => {
       const user = userEvent.setup();
       const parameterCommit = createParameterCommit();
@@ -1245,7 +1272,7 @@ describe('ParametersNumber', () => {
           pointer: '/width',
           value: 21,
           pressure: 'final',
-          draft: { text: '2.1 cm', valid: true },
+          draft: { text: '2.1 cm', unit: 'mm', valid: true },
           base: {
             pointer: '/width',
             value: 10,
@@ -1309,15 +1336,44 @@ describe('ParametersNumber', () => {
 
       fireSliderPointerEvent(sliderInput, 'pointerdown', { clientX: 0 });
       fireSliderPointerEvent(sliderInput, 'pointermove', { clientX: 30 });
-      expect(announce).toHaveBeenLastCalledWith({
-        pointer: '/width',
-        label: 'Width',
-        valueText: '16 mm',
-        isLive: true,
-      });
+      expect(announce).toHaveBeenLastCalledWith(
+        {
+          pointer: '/width',
+          label: 'Width',
+          valueText: '16 mm',
+          isLive: true,
+        },
+        '/width',
+      );
 
       fireSliderPointerEvent(sliderInput, 'pointerup', { clientX: 30 });
-      expect(announce).toHaveBeenLastCalledWith(undefined);
+      expect(announce).toHaveBeenLastCalledWith(undefined, '/width');
+    });
+
+    it('should take the value off the viewer when the drag reaches one that cannot be entered', () => {
+      const announce = vi.fn();
+      const { container } = render(
+        <TestWrapper>
+          <ParametersNumber
+            value={10}
+            defaultValue={10}
+            descriptor='length'
+            min={0}
+            max={12}
+            fieldProjection={{ ...testProjection('length', defaultUnits), constraints: { exclusiveMaximum: 12 } }}
+            parameterCommit={{ ...createParameterCommit(), scrub: vi.fn(), announce }}
+            onChange={vi.fn()}
+          />
+        </TestWrapper>,
+      );
+      const sliderInput = container.querySelector<HTMLElement>('[data-slot="slider-input"]')!;
+      Object.defineProperty(sliderInput, 'offsetWidth', { configurable: true, value: 100 });
+
+      fireSliderPointerEvent(sliderInput, 'pointerdown', { clientX: 0 });
+      fireSliderPointerEvent(sliderInput, 'pointermove', { clientX: 10 });
+      expect(announce).toHaveBeenLastCalledWith(expect.objectContaining({ pointer: '/value' }), '/value');
+      fireSliderPointerEvent(sliderInput, 'pointermove', { clientX: 100 });
+      expect(announce).toHaveBeenLastCalledWith(undefined, '/value');
     });
 
     it('should say the model is not following a sample its lane drops, or a drag with no lane', () => {
@@ -1339,7 +1395,7 @@ describe('ParametersNumber', () => {
 
       fireSliderPointerEvent(sliderInput, 'pointerdown', { clientX: 0 });
       fireSliderPointerEvent(sliderInput, 'pointermove', { clientX: 30 });
-      expect(announce).toHaveBeenLastCalledWith(expect.objectContaining({ isLive: false }));
+      expect(announce).toHaveBeenLastCalledWith(expect.objectContaining({ isLive: false }), '/value');
       fireSliderPointerEvent(sliderInput, 'pointerup', { clientX: 30 });
 
       rerender(
@@ -1355,7 +1411,7 @@ describe('ParametersNumber', () => {
       );
       fireSliderPointerEvent(sliderInput, 'pointerdown', { clientX: 0 });
       fireSliderPointerEvent(sliderInput, 'pointermove', { clientX: 30 });
-      expect(announce).toHaveBeenLastCalledWith(expect.objectContaining({ isLive: false }));
+      expect(announce).toHaveBeenLastCalledWith(expect.objectContaining({ isLive: false }), '/value');
     });
 
     it('should end its own drag when the row leaves mid-gesture, and do nothing when it leaves at rest', () => {
@@ -1385,7 +1441,7 @@ describe('ParametersNumber', () => {
       fireSliderPointerEvent(sliderInput, 'pointermove', { clientX: 30 });
       unmount();
 
-      expect(announce).toHaveBeenLastCalledWith(undefined);
+      expect(announce).toHaveBeenLastCalledWith(undefined, '/value');
       expect(endScrub).toHaveBeenCalledExactlyOnceWith();
     });
 

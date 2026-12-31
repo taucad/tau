@@ -226,6 +226,8 @@ function EntryParameters({
   const parameters = useMemo(() => getActiveGroupValues(entry), [entry]);
   const parameterGroup = useStableGroup(entry === undefined ? undefined : entry.groups[entry.activeGroup]);
   const { commitValue, target, reportActivity } = source;
+  /** The field whose drag the viewer shows: another row's drag that ends leaves it there. */
+  const announcedPointer = useRef<string | undefined>(undefined);
   const parameterCommit = useMemo((): ParameterCommit | undefined => {
     if (parameterManifest === undefined || activeGroup === undefined) {
       return undefined;
@@ -252,7 +254,11 @@ function EntryParameters({
       ...(reportActivity === undefined
         ? {}
         : {
-            announce: (activity) => {
+            announce: (activity, pointer) => {
+              if (activity === undefined && announcedPointer.current !== pointer) {
+                return;
+              }
+              announcedPointer.current = activity === undefined ? undefined : pointer;
               reportActivity(entryPath, activity);
             },
           }),

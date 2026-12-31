@@ -94,9 +94,9 @@ export type ParameterCommit = Readonly<{
   endScrub?(final?: Promise<boolean>): Promise<void>;
   /**
    * Say which field is being dragged and the value it shows, so the viewer can show it over the model; `undefined`
-   * ends it. The value is the row's own text with its unit, never a second formatting of the number.
+   * ends the drag of the field `pointer` names, and no other field's: two fingers can drag two rows. The value is the row's own text with its unit, never a second formatting of the number.
    */
-  announce?(activity: ParameterActivity | undefined): void;
+  announce?(activity: ParameterActivity | undefined, pointer: string): void;
 }>;
 
 /**

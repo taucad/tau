@@ -8,7 +8,7 @@ import { ParametersNumberField } from '#parameters/parameters-number-field.jsx';
 import { validateParameterInputValue } from '#parameters/parameter-field.js';
 import type { ParameterFieldBinding } from '#parameters/parameter-field.js';
 import type { ParameterCommit } from '#parameters/rjsf-context.js';
-import type { FieldBase } from '#parameters/parameter-edit.js';
+import type { FieldBase, ParameterDraft } from '#parameters/parameter-edit.js';
 
 const defaultRangeForZero = 100;
 
@@ -68,11 +68,15 @@ const formatDisplayValue = (value: number, binding: ParameterFieldBinding, displ
  * The number a submitted text stands for, in the display unit. A control that mounts while another control's
  * edit is still being written (a field's phone page) shows this instead of the value the edit replaces.
  */
-const displayedInput = (text: string, binding: ParameterFieldBinding, displayUnit?: string): number | undefined => {
+const displayedInput = (
+  { text, unit }: ParameterDraft,
+  binding: ParameterFieldBinding,
+  displayUnit?: string,
+): number | undefined => {
   const parsed = parseInput({
     text,
     locale: globalThis.navigator.language,
-    inputUnit: displayUnit ?? '1',
+    inputUnit: unit ?? displayUnit ?? '1',
     expectedUnit: binding.nativeUnit ?? '1',
     ...(binding.quantityKind === undefined ? {} : { kind: binding.quantityKind }),
     space: binding.space ?? 'linear',
@@ -252,7 +256,7 @@ export const ParametersNumber = React.memo(function ParametersNumber({
       ? localValue.value
       : ((isLeading || retainedDraft?.final?.status !== 'pending'
           ? undefined
-          : displayedInput(retainedDraft.text, binding, displayUnit)) ??
+          : displayedInput(retainedDraft, binding, displayUnit)) ??
         displayValue(currentBase.value, binding, displayUnit));
   /* Another writer's value that arrived while this row was being edited: the draft is kept, and the
    * row says the field moved underneath it rather than silently overwriting either side. */
@@ -319,11 +323,11 @@ export const ParametersNumber = React.memo(function ParametersNumber({
       const interrupted = gesture.current;
       gesture.current = undefined;
       if (interrupted !== undefined) {
-        interrupted.announce?.(undefined);
+        interrupted.announce?.(undefined, instancePointer);
         void interrupted.endScrub?.();
       }
     },
-    [continualChange],
+    [continualChange, instancePointer],
   );
 
   const toNative = (next: number): number => toNativeValue(fieldProjection, next);
@@ -331,9 +335,9 @@ export const ParametersNumber = React.memo(function ParametersNumber({
   const send = (
     native: number,
     pressure: 'transient' | 'final',
-    options: Readonly<{ base: EditBase; retainedText?: string }>,
+    options: Readonly<{ base: EditBase; retainedText?: string; inputUnit?: string }>,
   ): Promise<boolean> | undefined => {
-    const { base: submittedBase, retainedText } = options;
+    const { base: submittedBase, retainedText, inputUnit = displayUnit } = options;
     if (commit === undefined) {
       // The parent applies the value at once; it leads until the parent renders it back.
       edits.send({ type: 'submitted', from: submittedBase.value, value: native });
@@ -365,6 +369,7 @@ export const ParametersNumber = React.memo(function ParametersNumber({
                 pressure: 'final',
                 draft: {
                   text: submittedText,
+                  ...(inputUnit === undefined ? {} : { unit: inputUnit }),
                   valid: true,
                 },
               }
@@ -423,10 +428,11 @@ export const ParametersNumber = React.memo(function ParametersNumber({
     const recovery = commit?.draft(instancePointer);
     const retry = draftRef.current === '' && recovery?.final?.status === 'refused';
     const text = retry ? recovery.text : draftRef.current;
+    const inputUnit = (retry ? recovery.unit : undefined) ?? displayUnit;
     const parsed = parseInput({
       text,
       locale: globalThis.navigator.language,
-      inputUnit: displayUnit ?? '1',
+      inputUnit: inputUnit ?? '1',
       expectedUnit: binding.nativeUnit ?? '1',
       ...(binding.quantityKind === undefined ? {} : { kind: binding.quantityKind }),
       space: binding.space ?? 'linear',
@@ -455,7 +461,7 @@ export const ParametersNumber = React.memo(function ParametersNumber({
       Math.abs(native.value.value - submittedBase.value) >
         Number.EPSILON * Math.max(1, Math.abs(native.value.value), Math.abs(submittedBase.value)) * 8
     ) {
-      void send(native.value.value, 'final', { base: submittedBase, retainedText });
+      void send(native.value.value, 'final', { base: submittedBase, retainedText, inputUnit });
     }
   };
 
@@ -536,6 +542,8 @@ export const ParametersNumber = React.memo(function ParametersNumber({
         const shownValue = displayValue(native, binding, displayUnit);
         setLocalValue({ value: shownValue, authorityValue });
         if (validateParameterInputValue(binding, native) !== undefined) {
+          // The row shows a value that cannot be entered, and the viewer must not go on showing the one before it.
+          commit?.announce?.(undefined, instancePointer);
           return;
         }
         /* The scrub lane owns coalescing. A source-unit claim travels as the row's unit-bearing
@@ -548,13 +556,16 @@ export const ParametersNumber = React.memo(function ParametersNumber({
           gesture.current = commit;
           /* The viewer shows the dragged value over the model, in the row's own words. */
           const shownText = shownNumber(shownValue).text;
-          commit.announce?.({
-            pointer: instancePointer,
-            label: name ?? ariaLabel ?? instancePointer,
-            valueText:
-              fieldProjection.adornment === undefined ? shownText : `${shownText} ${fieldProjection.adornment}`,
-            isLive: commit.scrub !== undefined && commit.followsScrub?.(sample) !== false,
-          });
+          commit.announce?.(
+            {
+              pointer: instancePointer,
+              label: name ?? ariaLabel ?? instancePointer,
+              valueText:
+                fieldProjection.adornment === undefined ? shownText : `${shownText} ${fieldProjection.adornment}`,
+              isLive: commit.scrub !== undefined && commit.followsScrub?.(sample) !== false,
+            },
+            instancePointer,
+          );
         }
         if (commit?.scrub !== undefined) {
           commit.scrub(sample);
@@ -566,7 +577,7 @@ export const ParametersNumber = React.memo(function ParametersNumber({
       }}
       onSliderRelease={(next) => {
         gesture.current = undefined;
-        commit?.announce?.(undefined);
+        commit?.announce?.(undefined, instancePointer);
         continualChange.flush();
         const final = commitValue(next);
         if (final === undefined) {
@@ -577,7 +588,7 @@ export const ParametersNumber = React.memo(function ParametersNumber({
       }}
       onSliderCancel={() => {
         gesture.current = undefined;
-        commit?.announce?.(undefined);
+        commit?.announce?.(undefined, instancePointer);
         continualChange.cancel();
         void commit?.endScrub?.();
         revert();

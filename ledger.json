@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-31T18:07:31.096Z",
+  "updatedAt": "2026-12-31T18:16:04.234Z",
   "ingested": [
     {
       "run": 50118981537,
@@ -12,45 +12,6 @@
       "conclusion": "failure",
       "artifacts": 31,
       "counted": 9348,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 50119973257,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3838",
-      "sha": "a70ce666c8edd1e4ef480d826d0b731d038cee55",
-      "at": "2026-12-17T18:15:22Z",
-      "conclusion": "success",
-      "artifacts": 27,
-      "counted": 22614,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 50121215076,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "af19349310cf6087bd8f0050514a48c044851b49",
-      "at": "2026-12-17T18:15:29Z",
-      "conclusion": "cancelled",
-      "artifacts": 0,
-      "counted": 0,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 50121215259,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "af19349310cf6087bd8f0050514a48c044851b49",
-      "at": "2026-12-17T18:11:05Z",
-      "conclusion": "success",
-      "artifacts": 1,
-      "counted": 1,
       "replayed": 0,
       "rejected": 0
     },
@@ -16180,6 +16141,19 @@
       "lineage": "pr-4489",
       "sha": "d9c6c77de08adac2561bb6f9f5e0a72bdeda0226",
       "at": "2026-12-31T18:07:13Z",
+      "conclusion": "success",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 53012798561,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-4479",
+      "sha": "f8e82413925fcc52c50ef63752951b096af416b4",
+      "at": "2026-12-31T18:15:45Z",
       "conclusion": "success",
       "artifacts": 0,
       "counted": 0,
@@ -152918,7 +152892,6 @@
     }
   },
   "shadowTimedRuns": [
-    52081457412,
     52083292524,
     52085194054,
     52086138864,
@@ -153317,7 +153290,8 @@
     53001010184,
     53003441200,
     53004799715,
-    53012349769
+    53012349769,
+    53012798561
   ],
   "quarantineTracks": {
     "apps/cli-e2e/quarantine.json [\"src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns\",null,null,null] #346 2026-12-25": {

@@ -129,6 +129,34 @@ theorem shaken {push stiff slow : Rat} (ne : stiff * stiff + slow * slow ≠ 0) 
     stiff * in_time + slow * behind = push ∧ stiff * behind - slow * in_time = 0 := by
   constructor <;> grind
 
+/-! ## The load at one moment
+
+A study of shaking looks at the worst moment as at a part at rest under a load: `study/shake.rs`. `still` is how the part
+hangs when what holds it is pushed for ever, `pull` what its mass weighs then against any shape. Each tone stands for `more`
+than its share of that. -/
+
+/-- Each tone so many times on top of a movement. -/
+def onTop (still : V) : List (Rat × Rat × V) → V
+  | [] => still
+  | (more, _, x) :: rest => P.add (P.scale more x) (onTop still rest)
+
+/-- What its mass pulls with then: as much as it did, and for each tone its size times what is on top. -/
+def pulls (pull : V → Rat) : List (Rat × Rat × V) → V → Rat
+  | [], y => pull y
+  | (more, size, x) :: rest, y => more * (size * P.heavy x y) + pulls pull rest y
+
+/-- With that load and no other, the part at rest has just the shape that it swings through at this moment. So the stress of
+one is the stress of the other, also of the tones that were not looked for, as far as they follow at once. -/
+theorem as_a_load (stiff_add : ∀ x y z, P.stiff (P.add x y) z = P.stiff x z + P.stiff y z)
+    (stiff_scale : ∀ c x z, P.stiff (P.scale c x) z = c * P.stiff x z) {pull : V → Rat} {still : V}
+    (hangs : ∀ y, P.stiff still y = pull y) :
+    ∀ tones : List (Rat × Rat × V), (∀ t ∈ tones, IsMode P t.2.1 t.2.2) → ∀ y, P.stiff (onTop P still tones) y = pulls P pull tones y
+  | [], _, y => hangs y
+  | (more, size, x) :: rest, modes, y => by
+    have h1 : P.stiff x y = size * P.heavy x y := modes (more, size, x) (by simp) y
+    have h2 := as_a_load stiff_add stiff_scale hangs rest (fun t ht => modes t (by simp [ht])) y
+    rw [onTop, pulls, stiff_add, stiff_scale, h1, h2]
+
 end Modes
 
 #print axioms Modes.never_under
@@ -141,3 +169,4 @@ end Modes
 #print axioms Modes.shared_self
 #print axioms Modes.at_most_all
 #print axioms Modes.shaken
+#print axioms Modes.as_a_load

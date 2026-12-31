@@ -28,7 +28,7 @@ fn solved(mesh: Mesh, side: f64) -> Result<(Solved, f64), Refusal> {
     let mut touches = vec![];
     touch(&mesh, &mut touches, Touch::FIXED, |p| p[2] == 0.0);
     touch(&mesh, &mut touches, Touch { pull: [0.0, -100.0 / area, 0.0], ..Touch::default() }, |p| p[2] == end && p[1] >= 0.0);
-    let part = Part { mesh, touch: touches, body: Body::default(), material: Values::stiff(YOUNG, 0.3), warm: None };
+    let part = Part { mesh, touch: touches, body: Body::default(), swing: None, material: Values::stiff(YOUNG, 0.3), warm: None };
     let solved = Solved::new(part, &Grid::round(low, high, side)?, 1e-4, &Cpu, &Stop::default())?;
     let work = solved.problem.loads.iter().map(|l| l.amount * solved.answer.at(l.node).map_or(0.0, |v| v[usize::from(l.axis)])).sum();
     Ok((solved, work))

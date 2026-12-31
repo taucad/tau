@@ -516,7 +516,7 @@ said() {
     # Nothing made up: the app's own tests of each part, run by themselves.
     checks-real)
       grep '^checks: ' "$log" || true
-      grep -Eq '^checks: All 17 checks pass' "$log" && grep -Fxq 'checks: with the model: Heat exchanger with checks.zip' "$log" || return 1
+      grep -Eq '^checks: 18 of 20 checks pass' "$log" && grep -Fxq 'checks: with the model: Heat exchanger with checks.zip' "$log" || return 1
       # The file that goes to somebody else: the model, and over it the layer with its checks.
       cp "$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents/checked.zip" "$out/" || return 1
       unzip -l "$out/checked.zip" | tee "$out/checked.txt"

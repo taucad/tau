@@ -129,7 +129,7 @@ mod verify;
 mod version;
 mod ways;
 mod weigh;
-mod warehouse;
+pub mod warehouse;
 mod wire;
 pub mod world;
 

@@ -9,6 +9,8 @@ on:
     branches: [rev-zero]
     paths: &paths
       - apps/rev-zero/core/src/protocol/part_*.rs
+      - apps/rev-zero/core/src/protocol/typed.rs
+      - apps/rev-zero/core/src/protocol/units.rs
       - apps/rev-zero/core/src/protocol/way.rs
       - apps/rev-zero/core/proofs/src/part_*.rs
       - apps/rev-zero/core/proofs/src/lib.rs

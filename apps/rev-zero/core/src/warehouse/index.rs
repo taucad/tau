@@ -35,20 +35,20 @@
 //!
 //! Nothing here decides: names and pins are read by `protocol/part_pin.rs` and `protocol/part_lock.rs`, and what is found is in
 //! `protocol/part_search.rs`.
-#![allow(dead_code)] // Until something writes or reads one.
 
 use std::collections::BTreeMap;
 
 use serde_json::{Map, Value, json};
 
-use crate::protocol::{PartHash, PartPin, part_hash_read, part_hash_text, part_name_ok, part_pin_read, part_pin_text};
+use crate::protocol::{part_hash_read, part_hash_text, part_name_ok, part_pin_read, part_pin_text};
+pub use crate::protocol::{PartHash, PartPin};
 
 /// What a reader of today understands.
 const SCHEMA: u64 = 1;
 
 /// One state of a library.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Index {
+pub struct Index {
     /// What the library is called in `parts/`.
     pub library: String,
     /// Rises with every state of the library: the app's build number, for the app's own. A pin cannot say which is newer.
@@ -58,7 +58,7 @@ pub(crate) struct Index {
 
 /// One part of it.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Indexed {
+pub struct Indexed {
     pub pin: PartPin,
     /// The files of the package.
     pub files: BTreeMap<String, PartHash>,
@@ -81,7 +81,7 @@ pub(crate) struct Indexed {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct IndexedParameter {
+pub struct IndexedParameter {
     pub name: String,
     /// What it is, in words for a person.
     pub doc: String,
@@ -103,7 +103,7 @@ pub(crate) struct IndexedParameter {
 
 /// A place where another thing meets the part.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct IndexedMate {
+pub struct IndexedMate {
     pub name: String,
     pub kind: String,
 }

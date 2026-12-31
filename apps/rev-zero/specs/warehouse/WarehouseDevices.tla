@@ -6,7 +6,7 @@
    moves on when the app on that device is updated, and it holds only its newest state. A project holds a copy of
    every package it added.
 
-   The module holds the design the charter takes and the designs it refuses side by side, so that they are told
+   The module holds the design the app takes and the designs it refuses side by side, so that they are told
    apart by a check and not by argument. Design is one of:
 
      "copy"          a project names a package by a pin and holds a copy of exactly what it pinned; a person's

@@ -6,9 +6,9 @@
 
 The folder holds `lean/`, `tla/` and an `expected.json` with the order of the Lean modules (`lean.modules`), the axioms
 they may rest on (`lean.axioms`), what TLC says of each configuration (`tlc`, and `tlc_long` for the long ones) and, where
-there are any, the runs that nobody finished (`tlc_open`), which stay out. Every file is copied byte for byte, so whatever
-the app's runner asks for is asked of the folder: the first module and the namespace have one name, and a configuration is
-called `<Module>.<scenario>.cfg`.
+there are any, the runs that nobody finished (`tlc_open`), which stay out. Every file is copied as it is, except that "the
+charter" in a comment becomes "the app". So whatever the app's runner asks for is asked of the folder: the first module and
+the namespace have one name, and a configuration is called `<Module>.<scenario>.cfg`.
 
 A run that passes is `nightly` and one that fails `pr`, unless the app's own `expected.json` already says otherwise. That
 tier, the memory a run may take and its reference are kept.
@@ -23,10 +23,15 @@ from pathlib import Path
 SPECS = Path(__file__).resolve().parent.parent / "specs"
 
 
+def taken(path):
+    """A file as it stands in the app."""
+    return re.sub(rb"\b([Tt]he|[Tt]his) charter\b", rb"\1 app", path.read_bytes())
+
+
 def lean(source, expected):
     """The files of specs/warehouse-lean, by name."""
     modules = expected["lean"]["modules"]
-    files = {f"{name}.lean": (source / "lean" / f"{name}.lean").read_bytes() for name in modules}
+    files = {f"{name}.lean": taken(source / "lean" / f"{name}.lean") for name in modules}
     for name in sorted({path.name for path in (source / "lean").glob("*.lean")} - set(files)):
         sys.exit(f"lean/{name} is in no list of expected.json.")
     for name, text in files.items():
@@ -40,7 +45,7 @@ def lean(source, expected):
 
 def tla(source, expected, before):
     """The files of specs/warehouse, by name."""
-    files = {path.name: path.read_bytes() for path in sorted((source / "tla").glob("*.tla"))}
+    files = {path.name: taken(path) for path in sorted((source / "tla").glob("*.tla"))}
     configs = {}
     verdicts = {**expected.get("tlc", {}), **expected.get("tlc_long", {})}
     for path in sorted((source / "tla").glob("*.cfg")):
@@ -50,7 +55,7 @@ def tla(source, expected, before):
         module, _, scenario = path.stem.partition(".")
         if f"{module}.tla" not in files or not scenario:
             sys.exit(f"tla/{name}: a configuration is called <Module>.<scenario>.cfg.")
-        files[name] = path.read_bytes()
+        files[name] = taken(path)
         known = before.get(name, {})
         verdict = verdicts.get(name, verdicts.get(path.stem, ""))
         broken = re.search(r"(\S+) is violated", verdict)

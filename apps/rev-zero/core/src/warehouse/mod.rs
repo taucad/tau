@@ -4,10 +4,12 @@
 //! Nothing here decides: what fits a part, what a project may hold and what the list of parts counts are the rules in
 //! `protocol/part_*.rs`. The files here read, write and ask.
 
-mod datasheet;
-mod index;
+pub mod datasheet;
+pub mod door;
+pub mod index;
 mod page;
+pub mod pin;
 mod remote;
 mod seal;
-mod search;
+pub mod search;
 mod store;

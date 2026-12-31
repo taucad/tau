@@ -132,7 +132,7 @@ enum Tour {
         // The text follows the width of the window. These may be wider than the screen of a Mac that builds.
         if let window = NSApp.windows.first(where: \.isVisible) {
             let usual = window.frame
-            for (name, width) in [("projects-narrow", 800.0), ("projects-usual", 1_280), ("projects-wide", 1_900)] {
+            for (name, width) in [("projects-least", CGFloat(windowLeast(hasList: true, hasPanel: false))), ("projects-narrow", 800.0), ("projects-usual", 1_280), ("projects-wide", 1_900)] {
                 window.setFrame(NSRect(origin: usual.origin, size: CGSize(width: width, height: usual.height)), display: true)
                 await rest(2)
                 await show(name)

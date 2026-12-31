@@ -41,7 +41,14 @@ struct MacHome: View {
     @ViewBuilder private var screen: some View {
         if let document = app.document {
             MacProject(document: document).id(document.id)
-        } else if app.opening != nil || !app.isLoaded {
+        } else {
+            // As in `MacProject`: the window keeps the room for a page, and what is on it has no say.
+            page.frame(minWidth: 0, maxWidth: .infinity)
+        }
+    }
+
+    @ViewBuilder private var page: some View {
+        if app.opening != nil || !app.isLoaded {
             Theme.canvas.ignoresSafeArea()
         } else if app.isAtProjects {
             ProjectsPage(isBesideList: true)

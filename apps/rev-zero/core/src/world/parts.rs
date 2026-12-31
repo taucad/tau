@@ -14,7 +14,7 @@ pub use matter::{FLAT_YIELDS, ROUND_YIELDS, SHEET_CALMS, SOLID_CALMS, material};
 
 use super::pose::{facing, less, times};
 use super::{
-    Breaks, Drive, FAR, Form, Guide, GuideKind, Hold, Joint, Kind, Motion, Pair, Pose, Pull, PullOn, Route, Surface, Tendon, World,
+    Breaks, Course, Drive, FAR, Form, Guide, GuideKind, Hold, Joint, Kind, Motion, Pair, Pose, Pull, PullOn, Route, Surface, Tendon, World,
 };
 use crate::laws::{Counts, Curve, Dim, Frame, Live, Measure, Model, Own, Part, Placed, Point, Prim, Region, Shape, Signal, Step, Term};
 
@@ -96,8 +96,10 @@ pub fn parts(world: &World) -> (Model, Names) {
     }
     for (index, body) in world.bodies.iter().enumerate() {
         to.names.parts.insert(to.next(), body.name.clone());
-        if body.kind == Kind::Fixed {
-            to.fixed(index, &body.place);
+        match &body.kind {
+            Kind::Free => {}
+            Kind::Fixed => to.fixed(index, &body.place),
+            Kind::Moved(course) => to.moved(index, &body.place, course),
         }
         to.body(index, body);
     }
@@ -179,6 +181,19 @@ impl Builder<'_> {
         let still = || [number(0.0), number(0.0), number(0.0)];
         let ways = (0..6).map(|way| Prim::Apart { a, b: frame_of(Some(body)), way }.into()).collect();
         self.part(ways, Shape::Sets((0..6).map(|_| still()).collect()));
+    }
+
+    /// Each of the six ways is set to what it is at that time.
+    fn moved(&mut self, body: usize, place: &Pose, course: &Course) {
+        let a = self.seen(None, place);
+        let set = |curve: &Curve| {
+            let clock = |curve: Option<Curve>| Signal::Clock(curve.unwrap_or(Curve::NOTHING));
+            let rate = curve.slope();
+            let second = rate.as_ref().and_then(Curve::slope);
+            [Signal::Clock(curve.clone()), clock(rate), clock(second)]
+        };
+        let ways = (0..6).map(|way| Prim::Apart { a, b: frame_of(Some(body)), way }.into()).collect();
+        self.part(ways, Shape::Sets(course.0.iter().map(set).collect()));
     }
 
     /// Between a frame on each side, whose X is the axis of the joint. The first is moved back by where the joint is.

@@ -15,7 +15,7 @@ use crate::kernel::{Input, Plan, Stop};
 use crate::matrix::Matrix;
 use crate::mesh::{CREASE_COSINE, PartMesh, Supple};
 use crate::parts::DisplayMode;
-use crate::physics::{self, Frame, Grip, Hand, Health, Simulation};
+use crate::physics::{Frame, Grip, Hand, Health, Simulation};
 use crate::protocol::{TRIAL_FRAME, trial_joint_holds, trial_tendon_pull};
 use crate::reads::{Files, Planner, ProjectFiles, Recorder};
 use crate::scene_host::{SceneItemChange, SceneTrait, SceneValue};
@@ -385,7 +385,7 @@ fn strengths(world: &World) -> Vec<f64> {
 
 /// Whether a finger can move each body: not one that is fixed, or held by joints without any play to one that is.
 fn can_move(world: &World) -> Vec<bool> {
-    let mut stands: Vec<bool> = world.bodies.iter().map(|body| body.kind == Kind::Fixed).collect();
+    let mut stands: Vec<bool> = world.bodies.iter().map(|body| body.kind.is_set()).collect();
     let stiff = |joint: &&crate::world::Joint| matches!(joint.motion, Motion::Hold);
     for _ in 0..world.joints.len() {
         for joint in world.joints.iter().filter(stiff) {
@@ -547,7 +547,7 @@ impl<'a> Reader<'a> {
         let mut roots: Vec<usize> = (0..one.bodies.len()).filter(|body| !hangs(*body)).collect();
         roots.sort_by(|a, b| one.bodies[*b].mass.kilograms.total_cmp(&one.bodies[*a].mass.kilograms));
         let is_fixed =
-            one.bodies.iter().any(|body| body.kind == Kind::Fixed) || one.joints.iter().any(|joint| joint.carrier.is_none());
+            one.bodies.iter().any(|body| body.kind.is_set()) || one.joints.iter().any(|joint| joint.carrier.is_none());
         roots.retain(|body| one.bodies[*body].kind == Kind::Free);
         let base = if is_fixed || roots.is_empty() { None } else { Some(roots.remove(0) + first) };
         self.things.push(Thing {
@@ -653,8 +653,7 @@ impl TrialRun {
 impl TrialRun {
     fn of(world: &World, parts: Vec<Drawn>, cords: Vec<Cord>, skins: Vec<Vec<Skin>>, things: Vec<Thing>) -> Result<Self, EngineError> {
         let written = mjcf(world).map_err(|refusal| wrong(format!("This cannot be tried. {refusal}")))?;
-        let simulation = Simulation::new(&physics::Mjcf { text: written.text, files: written.files, ties: written.ties })
-            .map_err(|refusal| wrong(format!("This cannot be tried: {refusal}")))?;
+        let simulation = written.stand().map_err(|refusal| wrong(format!("This cannot be tried: {refusal}")))?;
         let mut known: HashMap<&str, usize> = HashMap::new();
         for (index, name) in simulation.bodies().iter().enumerate().skip(1) {
             known.insert(name, index);

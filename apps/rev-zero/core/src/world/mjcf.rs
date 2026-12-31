@@ -1,5 +1,7 @@
 //! Writes a world as MuJoCo's own format, for our solver and for anybody else's.
 
+#[cfg(feature = "physics")]
+mod run;
 mod soft;
 mod words;
 
@@ -16,7 +18,7 @@ use super::refusal::{NotTaken, Refusal};
 use words::words;
 
 use super::{
-    MILLIMETRE, Body, BodyPoint, Form, Hold, Joint, Kind, Motion, Muscle, Pair, Pull, PullOn, Route, Shape, Guide, GuideKind, Surface, Tendon,
+    MILLIMETRE, Body, BodyPoint, Course, Form, Hold, Joint, Kind, Motion, Muscle, Pair, Pull, PullOn, Route, Shape, Guide, GuideKind, Surface, Tendon,
     World,
 };
 
@@ -29,6 +31,9 @@ pub struct Mjcf {
     pub files: Vec<(String, Vec<u8>)>,
     /// For each tie of the world, which of MuJoCo's equality constraints hold it. None for a reach, which is a tendon.
     pub ties: Vec<Vec<usize>>,
+    /// The bodies that whoever runs the world puts where they are, by name, with where that is in the world. The text has
+    /// them as bodies so heavy that nothing moves them.
+    pub moved: Vec<(String, Pose, Arc<Course>)>,
 }
 
 /// How far a contact swings in a step, in radians. More would let a bounce depend on where in a step things meet, and less
@@ -50,6 +55,11 @@ const LEAN: f64 = 0.1;
 /// How far what sticks is stretched before it lets go, in metres. Without this a contact ends where it stops pushing, and
 /// cannot pull. With less than a fifth of a millimetre it lets go before it has pulled with all its force.
 const LETS_GO: f64 = 5e-4;
+/// How many times the weight of all else a body has that nothing moves but its file. Between two steps it is off by one part
+/// in as many.
+const UNMOVED: f64 = 1e6;
+/// Metres. How large such a body is, for how hard it is to turn.
+const UNMOVED_SIZE: f64 = 0.1;
 /// Square metres. MuJoCo refuses a mesh with a smaller triangle.
 const SMALLEST_TRIANGLE: f64 = 1e-13;
 
@@ -186,7 +196,8 @@ pub fn mjcf(world: &World) -> Result<Mjcf, Refusal> {
     write(world, false)
 }
 
-/// The world as one file for other people, which opens in MuJoCo by itself.
+/// The world as one file for other people, which opens in MuJoCo by itself. MuJoCo's files cannot say how a body moves over
+/// time, so what keyframes move stands still in it.
 ///
 /// # Errors
 /// As [`mjcf`].
@@ -214,6 +225,9 @@ fn write(world: &World, is_alone: bool) -> Result<Mjcf, Refusal> {
     let (model, names) = parts(world);
     let mut found = words(&model, &names)?;
     found.prepare(world);
+    if is_alone {
+        found.bodies.iter_mut().filter(|body| body.kind.is_set()).for_each(|body| body.kind = Kind::Fixed);
+    }
     let world = &found;
     let count = world.bodies.len();
     let mut writer = Writer {
@@ -287,6 +301,10 @@ impl Writer<'_> {
         // Bodies on a joint do collide where the author wants it. The others are left out one by one below.
         self.line(2, "<flag filterparent=\"disable\"/>");
         self.line(1, "</option>");
+        // The solver stops when what is left to gain is small beside this, and what cannot be moved is no measure.
+        if let Some(usual) = self.usual_mass() {
+            self.line(1, &format!("<statistic meaninertia=\"{usual}\"/>"));
+        }
         let settle = self.settle;
         self.line(1, "<default>");
         self.line(2, &format!("<geom solimp=\"{YIELDING} {HARD} 0.001\"/>"));
@@ -374,15 +392,22 @@ impl Writer<'_> {
         let body: &Body = &self.world.bodies[index];
         let Pose { at, turn } = carrier.inverse().after(&body.place);
         let name = escaped(&body.name);
-        self.line(depth, &format!("<body name=\"{name}\" pos=\"{}\" quat=\"{}\">", list(&at), list(&turn)));
+        let is_moved = matches!(body.kind, Kind::Moved(_));
+        let floats = if is_moved { " gravcomp=\"1\"" } else { "" };
+        self.line(depth, &format!("<body name=\"{name}\" pos=\"{}\" quat=\"{}\"{floats}>", list(&at), list(&turn)));
         let depth = depth + 1;
         match self.hangs[index] {
             Some(joint) => self.joint(joint, &body.place, depth),
-            None if body.kind == Kind::Free => self.line(depth, "<freejoint align=\"false\"/>"),
+            None if body.kind != Kind::Fixed => self.line(depth, "<freejoint align=\"false\"/>"),
             None => {}
         }
         let mass = &body.mass;
-        if mass.kilograms > 0.0 {
+        if let Kind::Moved(course) = &body.kind {
+            self.out.moved.push((body.name.clone(), body.place, Arc::clone(course)));
+            let heavy = UNMOVED * self.world.bodies.iter().map(|body| body.mass.kilograms).sum::<f64>();
+            let turns = heavy * UNMOVED_SIZE * UNMOVED_SIZE;
+            self.line(depth, &format!("<inertial mass=\"{heavy}\" pos=\"0 0 0\" diaginertia=\"{turns} {turns} {turns}\"/>"));
+        } else if mass.kilograms > 0.0 {
             let (kilograms, center, inertia) = (mass.kilograms, list(&mass.center), list(&mass.inertia));
             self.line(depth, &format!("<inertial mass=\"{kilograms}\" pos=\"{center}\" fullinertia=\"{inertia}\"/>"));
         }
@@ -475,9 +500,36 @@ impl Writer<'_> {
     fn contacts(&mut self) {
         let name = |body: usize| escaped(&self.world.bodies[body].name);
         let apart = self.world.apart.iter();
-        let lines: Vec<_> =
+        let mut lines: Vec<_> =
             apart.map(|[a, b]| format!("<exclude body1=\"{}\" body2=\"{}\"/>", name(*a), name(*b))).collect();
+        lines.extend(self.passed().into_iter().map(|(a, b)| {
+            format!("<exclude body1=\"{}\" body2=\"{}\"/>", name(a), b.map_or("world".to_owned(), name))
+        }));
         self.section("contact", &lines);
+    }
+
+    /// What keyframes move goes through whatever else cannot give way.
+    fn passed(&self) -> Vec<(usize, Option<usize>)> {
+        let is_moved = |body: usize| matches!(self.world.bodies[body].kind, Kind::Moved(_));
+        let mut all = Vec::new();
+        for one in (0..self.world.bodies.len()).filter(|one| is_moved(*one)) {
+            all.push((one, None));
+            for (other, body) in self.world.bodies.iter().enumerate() {
+                let is_known = is_moved(other) && other <= one || self.world.apart.contains(&[one.min(other), one.max(other)]);
+                if body.kind.is_set() && !is_known {
+                    all.push((one, Some(other)));
+                }
+            }
+        }
+        all
+    }
+
+    /// The mean mass of the bodies that can be moved, in a world that has others that cannot.
+    fn usual_mass(&self) -> Option<f64> {
+        let bodies = &self.world.bodies;
+        let masses: Vec<f64> = bodies.iter().filter(|body| !body.kind.is_set()).map(|body| body.mass.kilograms).collect();
+        let is_needed = bodies.iter().any(|body| matches!(body.kind, Kind::Moved(_))) && !masses.is_empty();
+        is_needed.then(|| masses.iter().sum::<f64>() / masses.len() as f64)
     }
 
     /// A point of the world as a body has it.

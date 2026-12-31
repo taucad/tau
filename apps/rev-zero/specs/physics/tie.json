@@ -22,7 +22,7 @@
       "theorems": ["form_means"]
     },
     "Kind": {
-      "theorems": ["fixed_means"]
+      "theorems": ["fixed_means", "moved_means"]
     },
     "carried": {
       "theorems": ["carried_means"]

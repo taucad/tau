@@ -136,6 +136,7 @@ nonisolated struct Example: Identifiable, Hashable, Sendable {
             Example("bouncing-balls", "Bouncing balls", "basketball", "Rubber, oak and steel from the same height", entry: "bouncing-balls.usda"),
             Example("ball-and-glass", "Ball at a pane", "square.split.2x1", "A spring shoots it at 12 metres a second", entry: "ball-and-glass.usda"),
             Example("note-magnet", "Magnet and a note", "note.text", "It holds almost six kilograms", entry: "note-magnet.usda"),
+            Example("shaker", "Two shaking trays", "arrow.left.and.right", "The fast one leaves its block behind", entry: "shaker.usda"),
         ]),
         Group(name: "Things that bend", detail: "Real materials that give way, spring back or stay bent.", examples: [
             Example("phone-case", "Phone case", "iphone", "Two clips hold a phone", entry: "phone-case.usda"),

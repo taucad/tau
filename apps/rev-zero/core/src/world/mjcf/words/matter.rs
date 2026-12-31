@@ -64,7 +64,7 @@ impl Finder<'_> {
                 parts: Vec::new(),
                 place: Pose { at: frame.at, turn: frame.turn },
                 mass: Mass::default(),
-                kind: if self.fixed[index] { Kind::Fixed } else { Kind::Free },
+                kind: self.kinds[index].clone(),
                 shapes: Vec::new(),
             });
         }

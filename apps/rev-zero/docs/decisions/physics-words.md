@@ -91,3 +91,11 @@ One thing still goes past the parts: the nine numbers of a muscle.
 A rigid body becomes six points that carry its mass in all three directions. They have its mass, its centre and its resistance to turning (`points_carry` in `Meaning.lean`), and gravity gives each of them its weight. So nothing in the core knows of an inertia. The writer adds the points up again and gives MuJoCo the axes and the three numbers that it wants. The two lists are compared by that sum, not point by point, since many sets of six points are the same body.
 
 A soft part is one region of cells with one law said once for each cell, not a list of thousands of parts. What a shape is made of, how it grips and which pairs do not touch belongs to its skin. What only the solver needs stays with the solver: the time step, the convex pieces of a mesh, and how fine a soft part is cut.
+
+## D654: What a file moves goes on its way, whatever pushes on it
+
+A body with `physics:kinematicEnabled` and keyframes was read as one that stands still. Now each of its six ways is set by a course over time (`moved_means` in `Meaning.lean`): where it is, how fast it goes and how that changes. `tau:body:repeats` lets it begin again after its last keyframe.
+
+Between two keyframes USD goes straight on, so the speed jumps at each of them, and nothing that lies on the body could follow. We round each corner over 1/24 s at most, at one steady acceleration (`a_corner_joins_two_lines`, Kani). A curve through all keyframes would be smoother, but it swings past a place where the file keeps still, and a press would then not rest.
+
+MuJoCo has no word for this. In its own way to move a body, what lies on it does not feel the speed. So the body is written a million times heavier than all else, and the solver is given its place, its speed and the push that takes it to its next place, at every step. A file that is shared for MuJoCo cannot hold a course, so such a body stands still there.

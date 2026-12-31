@@ -42,6 +42,9 @@ Friction, bounce and density are those of the [materials table](decisions/materi
 | C8  | `note-magnet`    | How far magnet and note move in 10 s                            | 0                                                                                                                                   | 0.5 mm |
 |     |                  | The force that pulls the magnet straight off                    | 58.8 N, about 6 kg, from the [maker's page](https://www.supermagnete.de/eng/magnetic-hooks/hook-magnet-black-16.3mm-16.3mm_FTNB-16) | 10%    |
 |     |                  | The force that pushes it along the steel                        | 11.8 N, about 1.2 kg, from the same page                                                                                            | 10%    |
+| C9  | `shaker`         | How far the file moves the trays                                | 40 mm from end to end                                                                                                               | 1%     |
+|     |                  | How far a block slides on the slow tray, 1.5 times a second     | 0, because 1.78 m/s² is less than µ g = 2.94 m/s²                                                                                   | 1 mm   |
+|     |                  | How far a block slides on the fast tray, 3 times a second       | 30.4 mm, worked out in small steps for a thing that friction holds up to its most and slows by its most                             | 5%     |
 
 How the less obvious ones are measured, and what was found:
 
@@ -52,6 +55,7 @@ How the less obvious ones are measured, and what was found:
 - **C6** takes the mean of 16 drops from heights that differ by less than 10 mm. One bounce depends on where within a step the ball lands, and can be more than 10% off.
 - **C7** needs steps of 1/20 of a millisecond: at 12 m/s the ball goes 0.6 mm in each. The glass does not break, as Rev0 has no cracks.
 - **C8** is measured as the maker does it, without the note: pulled off under a sheet of steel, and pushed along on top of one. The friction of the magnet is not from a table but from the two forces of its page. **A limit:** a foot of the magnet that is a hair out of touch still pulls, but has no friction. When a load tilts the magnet, it slides at about 60% of the force.
+- **C9** lets a block that rides along wander by up to 1 mm: it trembles on its tray by hundredths of a millimetre, and each time it comes down a little beside where it was.
 
 ## Hinge, slide, turn and hold
 

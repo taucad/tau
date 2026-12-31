@@ -20,6 +20,9 @@ pub struct Mjcf {
     pub ties: Vec<Vec<usize>>,
 }
 
+/// Where a body is at each time, in seconds from the start: one that goes its way whatever pushes on it.
+pub type Course = std::sync::Arc<dyn Fn(f64) -> Place + Send + Sync>;
+
 /// Why a world cannot be run.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Refusal(pub String);

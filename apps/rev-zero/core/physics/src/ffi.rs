@@ -5,7 +5,7 @@ use std::ptr::NonNull;
 
 use crate::check::check;
 use crate::rules::{Event, Hold, claim, good, holds};
-use crate::{Frame, Grip, Hand, Health, Mjcf, Place, Refusal, Soft, State, Strain, Tendon};
+use crate::{Course, Frame, Grip, Hand, Health, Mjcf, Place, Refusal, Soft, State, Strain, Tendon};
 
 #[repr(C)]
 struct RawSolver {
@@ -66,7 +66,9 @@ unsafe extern "C" {
     fn solver_sizes(solver: *const RawSolver) -> RawSizes;
     fn solver_name(solver: *const RawSolver, kind: i32, index: i32) -> *const c_char;
     fn solver_soft(solver: *const RawSolver, soft: i32, first: *mut i32, count: *mut i32);
-    fn solver_step(solver: *mut RawSolver, steps: i32, hand: *const RawHand) -> RawHealth;
+    fn solver_step(solver: *mut RawSolver, steps: i32, hand: *const RawHand, led: *const i32, count: i32, places: *const Place) -> RawHealth;
+    fn solver_can_lead(solver: *const RawSolver, body: i32) -> bool;
+    fn solver_time(solver: *const RawSolver) -> f64;
     fn solver_pull(solver: *mut RawSolver, pull: i32, amount: f64);
     fn solver_fall(solver: *mut RawSolver, gravity: *const f64);
     fn solver_held(solver: *const RawSolver, constraint: i32) -> bool;
@@ -110,6 +112,8 @@ pub struct Simulation {
     is_good: bool,
     tendons: Vec<String>,
     hand: Option<Hand>,
+    /// The bodies that go their own way, and where that is.
+    led: Vec<(i32, Course)>,
     /// Time asked for that did not fill a step yet.
     owed: f64,
 }
@@ -161,7 +165,7 @@ impl Simulation {
         // SAFETY: the index is below the number of constraints the solver gave.
         let held = (0..sizes.ties).map(|one| unsafe { solver_held(raw.as_ptr(), one) }).collect();
         let owners = vec![None; constraints];
-        let mut made = Self { raw, sizes, bodies, softs, pulls, ties, owners, held, is_good: true, tendons, hand: None, owed: 0.0 };
+        let mut made = Self { raw, sizes, bodies, softs, pulls, ties, owners, held, is_good: true, tendons, hand: None, led: Vec::new(), owed: 0.0 };
         if !(1e-5..=0.1).contains(&sizes.timestep) {
             return Err(Refusal("Its steps are too short or too long".to_owned()));
         }
@@ -193,6 +197,19 @@ impl Simulation {
         &self.tendons
     }
 
+    /// From now on a body goes this way, whatever pushes on it. It has to be one that nothing holds and that is far heavier
+    /// than all else: what it is pushed by within a step would move it.
+    pub fn lead(&mut self, body: usize, course: Course) -> Result<(), Refusal> {
+        let index = body as i32;
+        // SAFETY: the solver looks whether it has such a body.
+        if body >= self.bodies.len() || !unsafe { solver_can_lead(self.raw.as_ptr(), index) } {
+            return Err(Refusal("Something that is to go its own way is held".to_owned()));
+        }
+        self.led.retain(|(other, _)| *other != index);
+        self.led.push((index, course));
+        Ok(())
+    }
+
     /// Goes on by this much time, in steps of the world's own. What does not fill a step is kept for the next call.
     /// One call works out ten seconds at most.
     pub fn step(&mut self, seconds: f64) -> Health {
@@ -208,9 +225,17 @@ impl Simulation {
             };
             RawHand { body, soft, point, at, to: hand.to, stiffness: hand.stiffness, most: hand.most }
         });
-        // SAFETY: the solver is ours alone, and `hand` outlives the call.
+        let led: Vec<i32> = self.led.iter().map(|(body, _)| *body).collect();
+        // SAFETY: a number, read from the solver.
+        let start = unsafe { solver_time(self.raw.as_ptr()) };
+        let moments = if led.is_empty() { 0 } else { steps as usize + 2 };
+        let time = |moment: usize| start + (moment as f64 - 1.0) * self.sizes.timestep;
+        let places: Vec<Place> = (0..moments).flat_map(|moment| self.led.iter().map(move |(_, course)| course(time(moment)))).collect();
+        // SAFETY: the solver is ours alone, `hand` outlives the call, and there is a place for each body that is led a step
+        // ago, now and after each step.
         let health = unsafe {
-            solver_step(self.raw.as_ptr(), steps as i32, hand.as_ref().map_or(std::ptr::null(), std::ptr::from_ref))
+            let hand = hand.as_ref().map_or(std::ptr::null(), std::ptr::from_ref);
+            solver_step(self.raw.as_ptr(), steps as i32, hand, led.as_ptr(), led.len() as i32, places.as_ptr())
         };
         self.is_good = good(self.is_good, Event::Stepped { well: health.kind == 0 });
         let what = match health.kind {

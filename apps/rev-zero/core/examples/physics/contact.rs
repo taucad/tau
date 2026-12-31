@@ -16,6 +16,7 @@ pub const EXAMPLES: &[Example] = &[
     Example { id: "C6", folder: "bouncing-balls", entry: "bouncing-balls.usda", fails: None, measure: bounces },
     Example { id: "C7", folder: "ball-and-glass", entry: "ball-and-glass.usda", fails: None, measure: stops_what_is_fast },
     Example { id: "C8", folder: "note-magnet", entry: "note-magnet.usda", fails: None, measure: sticks },
+    Example { id: "C9", folder: "shaker", entry: "shaker.usda", fails: None, measure: shakes },
 ];
 
 /// What pulls everything down, in metres a second squared.
@@ -297,5 +298,56 @@ fn sticks(example: &Example, report: &mut Report) -> Outcome {
         }
         report.within(what, most, expected, 0.1);
     }
+    Ok(())
+}
+
+/// How far a thing slides to and fro on a tray that goes `size` metres to each side, `hertz` times a second, between two
+/// ends of its way: worked out with friction that holds up to its most, and at its most where it slides.
+fn left_behind(size: f64, hertz: f64, friction: f64) -> f64 {
+    let turn = 2.0 * PI * hertz;
+    let (step, most) = (1e-5, friction * GRAVITY);
+    let (mut way, mut speed, mut time) = (0.0_f64, 0.0_f64, 0.0_f64);
+    let mut ends = [f64::INFINITY, f64::NEG_INFINITY];
+    while time < 6.0 / hertz {
+        // The tray's acceleration, which a thing at rest on it has to be given.
+        let asked = -size * turn * turn * (turn * time).cos();
+        let next = if speed == 0.0 {
+            if asked.abs() <= most { 0.0 } else { (asked.signum() * most - asked) * step }
+        } else {
+            speed + (-speed.signum() * most - asked) * step
+        };
+        // It stops where its speed would turn round.
+        speed = if speed * next < 0.0 { 0.0 } else { next };
+        way += speed * step;
+        time += step;
+        if time > 4.0 / hertz {
+            ends = [ends[0].min(way), ends[1].max(way)];
+        }
+    }
+    ends[1] - ends[0]
+}
+
+/// The block on the slow tray rides along, and the one on the fast tray is left behind. Friction gives both 0.3 g at most.
+fn shakes(example: &Example, report: &mut Report) -> Outcome {
+    let mut run = example.run()?;
+    let pairs = [("SlowTray", "SlowBlock"), ("FastTray", "FastBlock")];
+    let bodies = pairs.map(|(tray, block)| Ok::<_, Box<dyn std::error::Error>>([run.body(tray)?, run.body(block)?]));
+    let [Ok(slow), Ok(fast)] = bodies else { return Err("a tray or a block is not there".into()) };
+    let way = |run: &Run, [tray, block]: [usize; 2]| run.moved(block).at[0] - run.moved(tray).at[0];
+    let mut ends = [[f64::INFINITY, f64::NEG_INFINITY]; 2];
+    let mut tray = [f64::INFINITY, f64::NEG_INFINITY];
+    run.each(4.0, |run| {
+        if run.time() > 2.0 {
+            for (ends, pair) in ends.iter_mut().zip([slow, fast]) {
+                *ends = [ends[0].min(way(run, pair)), ends[1].max(way(run, pair))];
+            }
+            tray = [tray[0].min(run.moved(fast[0]).at[0]), tray[1].max(run.moved(fast[0]).at[0])];
+        }
+        false
+    })?;
+    let [slow, fast] = ends.map(|[least, most]| (most - least) * 1e3);
+    report.within("way of the tray, mm", (tray[1] - tray[0]) * 1e3, 40.0, 0.01);
+    report.near("the slow tray leaves its block behind by, mm", slow, left_behind(0.02, 1.5, 0.3) * 1e3, 1.0);
+    report.within("the fast tray leaves its block behind by, mm", fast, left_behind(0.02, 3.0, 0.3) * 1e3, 0.05);
     Ok(())
 }

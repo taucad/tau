@@ -112,6 +112,28 @@ void pushed(const mjModel* m, mjData* d, const SolverHand* hand, double* force) 
   mj_applyFT(m, d, way, none, at, body, d->qfrc_applied);
 }
 
+// How fast a floating body goes from one place to another in one step: along the axes of the world, and about its own.
+void speed_between(const mjModel* m, const double* from, const double* to, double speed[6]) {
+  mju_sub3(speed, to, from);
+  mju_subQuat(speed + 3, to + 3, from + 3);
+  mju_scl(speed, speed, 1 / m->opt.timestep, 6);
+}
+
+// Puts a body that goes its own way where it is now, at the speed at which it came, and pushes it so that it is at its next
+// place after the step. The solver has to know that it speeds up, or what lies on it would lag behind.
+void lead(const mjModel* m, mjData* d, int body, const double* before, const double* now, const double* next) {
+  const int joint = m->body_jntadr[body], at = m->jnt_dofadr[joint];
+  double speed[6];
+  mju_copy(d->qpos + m->jnt_qposadr[joint], now, 7);
+  speed_between(m, before, now, d->qvel + at);
+  if (!next) return;
+  speed_between(m, now, next, speed);
+  for (int i = 0; i < 6; i++) {
+    const double weighs = i < 3 ? m->body_mass[body] : m->body_inertia[3 * body + i - 3];
+    d->qfrc_applied[at + i] = weighs * (speed[i] - d->qvel[at + i]) / m->opt.timestep;
+  }
+}
+
 // The places as they are now. A step leaves those from its beginning.
 void placed(const mjModel* m, mjData* d) {
   mj_kinematics(m, d);
@@ -226,18 +248,29 @@ void solver_soft(const Solver* s, int32_t soft, int32_t* first, int32_t* count) 
   *count = s->model->flex_vertnum[soft];
 }
 
-SolverHealth solver_step(Solver* s, int32_t steps, const SolverHand* hand) {
+bool solver_can_lead(const Solver* s, int32_t body) {
+  const mjModel* m = s->model;
+  return body > 0 && body < m->nbody && m->body_jntnum[body] == 1 && m->jnt_type[m->body_jntadr[body]] == mjJNT_FREE;
+}
+
+double solver_time(const Solver* s) { return s->data->time; }
+
+SolverHealth solver_step(Solver* s, int32_t steps, const SolverHand* hand, const int32_t* led, int32_t count, const double* places) {
   if (s->broken) return {3, 0, s->data->time};
   volatile bool fine = true;
   SolverHealth health = {0, 0, 0};
   const bool ran = guarded([&] {
-    for (int32_t i = 0; i < steps; i++) {
+    const int all = 7 * count;
+    const double* now = places + all;
+    for (int32_t i = 0; i < steps; i++, now += all) {
       pushed(s->model, s->data, hand, &s->hand);
+      for (int32_t j = 0, at = 0; j < count; j++, at += 7) lead(s->model, s->data, led[j], now + at - all, now + at, now + at + all);
       mj_step(s->model, s->data);
       health = looked(s->model, s->data);
       if (health.kind) { fine = false; return; }
       if (moving(s->model, s->data)) s->moved = s->data->time;
     }
+    for (int32_t j = 0, at = 0; j < count; j++, at += 7) lead(s->model, s->data, led[j], now + at - all, now + at, nullptr);
     placed(s->model, s->data);
   });
   if (!ran) health = {3, 0, s->data->time};

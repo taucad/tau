@@ -4,6 +4,7 @@
 //! all that is below it. A part that none of them owns is still a real thing, so all such parts together are one more body.
 //! One that has a collider of its own is what USD calls static, and stays where it is.
 
+mod courses;
 mod drawn_in;
 mod file;
 mod pulls;
@@ -205,7 +206,7 @@ pub(crate) fn loose(name: &str, parts: &[TrialPart]) -> World {
 /// spins far from it gains speed out of nothing until it flies away.
 fn center(world: &mut World) {
     for (index, body) in world.bodies.iter_mut().enumerate() {
-        if body.kind == Kind::Fixed || world.joints.iter().any(|joint| joint.body == index) {
+        if body.kind.is_set() || world.joints.iter().any(|joint| joint.body == index) {
             continue;
         }
         let by = body.mass.center;
@@ -315,6 +316,7 @@ impl Reader<'_> {
                 self.leave_out(prim.path(), "it names a part that is not there");
             }
         }
+        let starts = self.starts(&found)?;
         for prim in self.prims.clone() {
             if !found.contains(prim.path()) {
                 continue;
@@ -324,13 +326,14 @@ impl Reader<'_> {
             let is_static = !rigid.contains(prim.path()) && applies(&prim, names::COLLISION)?;
             let is_off = !self.file.flag(&prim, names::BODY_ENABLED, true)? || self.file.flag(&prim, names::KINEMATIC, false)?;
             let (place, _) = Pose::of(&self.placed(&prim)?);
+            let kind = self.kind(&prim, &place, is_static || is_off, starts)?;
             self.named.insert(prim.path().clone(), self.world.bodies.len());
             self.world.bodies.push(Body {
                 name: prim.path().to_string(),
                 parts: Vec::new(),
                 place,
                 mass: Mass::default(),
-                kind: if is_static || is_off { Kind::Fixed } else { Kind::Free },
+                kind,
                 shapes: Vec::new(),
             });
         }
@@ -533,7 +536,7 @@ impl Reader<'_> {
                 let body = &mut self.world.bodies[body];
                 body.mass = body.mass.with(&own);
             }
-            if matches!(form, Form::Plane) && self.world.bodies[body].kind == Kind::Free {
+            if matches!(form, Form::Plane) && self.world.bodies[body].kind != Kind::Fixed {
                 self.leave_out(prim.path(), "a plane without an end cannot move, so it is left out");
                 continue;
             }
@@ -693,7 +696,7 @@ impl Reader<'_> {
     fn join(&mut self, written: Vec<Written>) -> Result<(), EngineError> {
         let mut tree: Vec<Option<Link>> = vec![None; self.world.bodies.len() + 1];
         for (index, body) in self.world.bodies.iter().enumerate() {
-            if body.kind == Kind::Fixed {
+            if body.kind.is_set() {
                 linkage::link(&mut tree, GROUND, index + 1, HELD);
             }
         }
@@ -837,7 +840,7 @@ impl Reader<'_> {
     fn tie(&mut self, joint: &Written) {
         let path = joint.prim.path();
         let bodies = [joint.from, joint.to];
-        let is_fixed = |body: Option<usize>| body.is_none_or(|body| self.world.bodies[body].kind == Kind::Fixed);
+        let is_fixed = |body: Option<usize>| body.is_none_or(|body| self.world.bodies[body].kind.is_set());
         if bodies.into_iter().all(is_fixed) {
             return;
         }
@@ -943,7 +946,7 @@ impl Reader<'_> {
 
     /// Puts a floor under a model that would fall.
     fn ground(&mut self) {
-        let mut stands: Vec<bool> = self.world.bodies.iter().map(|body| body.kind == Kind::Fixed).collect();
+        let mut stands: Vec<bool> = self.world.bodies.iter().map(|body| body.kind.is_set()).collect();
         let mut held: Vec<Pair> = self.world.joints.iter().map(|joint| [joint.carrier, Some(joint.body)]).collect();
         held.extend(self.world.ties.iter().filter_map(|tie| tie.hold.bodies()));
         for _ in 0..held.len() {

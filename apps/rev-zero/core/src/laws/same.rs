@@ -440,6 +440,11 @@ fn say_curve(to: &mut Sentence, curve: &Curve) {
             to.word("waves");
             to.numbers.extend([*size, *turn, *from]);
         }
+        Curve::Again { every, climbs, of } => {
+            to.word("again");
+            to.numbers.extend([*every, *climbs]);
+            say_curve(to, of);
+        }
     }
 }
 

@@ -30,7 +30,12 @@ SolverSizes solver_sizes(const Solver*);
 // kind: 0 body, 1 soft body, 2 pull, 3 tie, 4 tendon.
 const char* solver_name(const Solver*, int32_t kind, int32_t index);
 void solver_soft(const Solver*, int32_t soft, int32_t* first, int32_t* count);
-SolverHealth solver_step(Solver*, int32_t steps, const SolverHand* hand);
+// `led` are `count` bodies that go their own way. `places` has 7 numbers for each of them, for a
+// step ago, for now and for after each step.
+SolverHealth solver_step(Solver*, int32_t steps, const SolverHand* hand, const int32_t* led, int32_t count, const double* places);
+// Whether a body floats freely, so that it can be led.
+bool solver_can_lead(const Solver*, int32_t body);
+double solver_time(const Solver*);
 void solver_pull(Solver*, int32_t pull, double amount);
 // Which way things fall from now on, and how fast: 3 numbers, in m/s².
 void solver_fall(Solver*, const double* gravity);

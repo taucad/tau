@@ -5,6 +5,7 @@
 //!
 //! The bodies stand as the model is posed: a joint that is set to 20° starts there.
 
+mod course;
 mod drive;
 mod fit;
 mod join;
@@ -18,6 +19,7 @@ mod refusal;
 
 use std::sync::Arc;
 
+pub use course::Course;
 pub use drive::Drive;
 pub use fit::fit;
 pub use join::join;
@@ -87,11 +89,20 @@ pub struct Body {
     pub shapes: Vec<Shape>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Kind {
     /// It goes where forces and its joint let it.
     Free,
     Fixed,
+    /// It goes where its file says, whatever pushes on it.
+    Moved(Arc<Course>),
+}
+
+impl Kind {
+    /// Nothing that pushes on it moves it.
+    pub fn is_set(&self) -> bool {
+        !matches!(self, Self::Free)
+    }
 }
 
 #[derive(Clone, Debug)]

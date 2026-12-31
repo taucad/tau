@@ -7,6 +7,7 @@
 //! All numbers are in metres, kilograms, seconds, kelvins, amperes and radians.
 
 pub mod check;
+pub mod corner;
 pub mod curve;
 pub mod model;
 pub mod part;

@@ -127,16 +127,27 @@ def Form.region : Form K → Enc K
 
 /-! ## Bodies, joints and what drives them -/
 
-inductive Kind
+/-- Something that changes as its file says: how fast it goes, what that has added up to, and how fast that changes. For the
+way of a body the sum is where it is. For a voltage it is what the voltage has added up to. -/
+structure Course (K : Type) where
+  sum : K → K
+  value : K → K
+  slope : K → K
+
+inductive Kind (K : Type)
   | Free
   | Fixed
+  | Moved (course : Nat → Course K)
 
 /-- A body that is free has six coordinates and no part. One that is fixed has each of its six ways set to what it is at
-the start, `place`. -/
-def Kind.parts (id world body : Nat) (place : Nat → K) : Kind → List (P K)
+the start, `place`. One that its file moves has each set to what it is at the time. -/
+def Kind.parts (id world body : Nat) (place : Nat → K) : Kind K → List (P K)
   | .Free => []
   | .Fixed => [0, 1, 2, 3, 4, 5].map (fun w =>
       one (id + w) (.prim (.apart world body w)) (sets1 (.steady (place w)) (.steady 0) (.steady 0)))
+  | .Moved course => [0, 1, 2, 3, 4, 5].map (fun w =>
+      one (id + w) (.prim (.apart world body w))
+        (sets1 (.clock (course w).sum) (.clock (course w).value) (.clock (course w).slope)))
 
 /-- What a rigid body carries: six points, two on each of its own axes, each with a sixth of its mass. How far out the
 points on each axis are is what its three moments of inertia fix. -/
@@ -491,12 +502,6 @@ inductive Is (K : Type)
   | Amps (wave : Wave K)
   | Diode (leak softness : K)
   | Switch (closes closed : K)
-
-/-- A wave as the core has it: its value over time, what it has added up to, and how fast it changes. -/
-structure Course (K : Type) where
-  sum : K → K
-  value : K → K
-  slope : K → K
 
 def across (a b : Nat) : M K := less (.prim (.own a)) (.prim (.own b))
 

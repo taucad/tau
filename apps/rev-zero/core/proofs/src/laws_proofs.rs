@@ -3,6 +3,7 @@
 //! components as a law of the app needs in one: two of slip, or three of a push.
 
 use crate::laws::check::{Facts, Why, alike, among, is_known};
+use crate::laws::corner::{Corner, around};
 use crate::laws::curve::{Knot, at, rises};
 use crate::laws::quantity::Dim;
 use crate::laws::rules::*;
@@ -147,6 +148,34 @@ fn a_curve_that_rises_never_falls() {
     let knots = &knots[..count];
     kani::assume(rises(start, value, slope, knots) && x <= y);
     assert!(at(start, value, slope, knots, x) <= at(start, value, slope, knots, y));
+}
+
+/// A rounded corner is on the one line where it begins and on the other where it ends. Between them it is beyond both, by no
+/// more than the bend of half the corner, so it never leaves what two lines that meet there say by more than that.
+#[kani::proof]
+#[kani::unwind(8)]
+fn a_corner_joins_two_lines() {
+    let [time, place, before, half, bends, x] = small::<6>(2);
+    kani::assume(0 < half && time - half <= x);
+    let corner = Corner { time, at: place, before, half, bends };
+    let knots = around(corner);
+    let curve = |x| at(time - half, knots[0].value, before, &knots, x);
+    let one = |x| place + before * (x - time);
+    let other = |x| place + corner.after() * (x - time);
+    assert!(curve(time - half) == one(time - half) && curve(time + half) == other(time + half));
+    if x <= time + half {
+        for line in [one(x), other(x)] {
+            let beyond = curve(x) - line;
+            assert!(if bends < 0 { beyond <= 0 } else { 0 <= beyond });
+        }
+        let nearer = if x <= time { one(x) } else { other(x) };
+        assert!((curve(x) - nearer).abs() <= bends.abs() * half * half);
+        // The slope of the piece at `x` goes evenly from the one line's to the other's.
+        let slope = |x| knots[0].more[0] + 2 * knots[0].more[1] * (x - knots[0].at);
+        assert!(slope(time - half) == before && slope(time + half) == corner.after());
+    } else {
+        assert!(curve(x) == other(x));
+    }
 }
 
 /// The powers of a product are the sums, a quotient undoes a product, and an effort times what it acts on is an energy.

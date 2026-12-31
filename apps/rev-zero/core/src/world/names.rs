@@ -12,6 +12,10 @@ pub const TIME_STEP: &str = "mjc:option:timestep";
 pub const RIGID_BODY: &str = "PhysicsRigidBodyAPI";
 pub const BODY_ENABLED: &str = "physics:rigidBodyEnabled";
 pub const KINEMATIC: &str = "physics:kinematicEnabled";
+/// A body that keyframes move begins again after the last of them.
+pub const REPEATS: &str = "tau:body:repeats";
+/// What the names of the numbers begin with that place a prim.
+pub const PLACES: &str = "xformOp:";
 
 pub const MASS: &str = "physics:mass";
 /// How exactly the shape of a mesh is touched.

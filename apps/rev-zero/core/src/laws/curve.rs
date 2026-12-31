@@ -21,6 +21,8 @@ pub enum Curve {
     Levels { size: f64, over: f64 },
     /// `size · sin(turn · x + from)`.
     Waves { size: f64, turn: f64, from: f64 },
+    /// The first stretch of another, as long as `every`, again and again. Each time it begins `climbs` further up.
+    Again { every: f64, climbs: f64, of: Box<Curve> },
 }
 
 /// A piece at a place that is `beyond` its knot.
@@ -88,6 +90,10 @@ impl Curve {
             Self::Grows { size, over } => size * (x / over).exp_m1(),
             Self::Levels { size, over } => size * (x / over).tanh(),
             Self::Waves { size, turn, from } => size * (turn * x + from).sin(),
+            Self::Again { every, climbs, of } => {
+                let rounds = (x / every).floor();
+                rounds * climbs + of.at(x - rounds * every)
+            }
         }
     }
 
@@ -98,7 +104,24 @@ impl Curve {
             Self::Pieces { start, value, slope, knots } => rises(*start, *value, *slope, knots),
             Self::Grows { size, over } | Self::Levels { size, over } => 0.0 <= *size && 0.0 < *over,
             Self::Waves { size, .. } => *size == 0.0,
+            Self::Again { .. } => false,
         }
+    }
+
+    /// How fast it changes at each place. `None` where that is none of these curves.
+    pub fn slope(&self) -> Option<Self> {
+        Some(match self {
+            Self::Pieces { start, slope, knots, .. } => {
+                let of = |knot: &Knot| {
+                    let [one, two, three, four] = knot.more;
+                    Knot { at: knot.at, value: one, more: [2.0 * two, 3.0 * three, 4.0 * four, 0.0] }
+                };
+                Self::Pieces { start: *start, value: *slope, slope: 0.0, knots: knots.iter().map(of).collect() }
+            }
+            Self::Waves { size, turn, from } => Self::Waves { size: size * turn, turn: *turn, from: from + std::f64::consts::FRAC_PI_2 },
+            Self::Again { every, of, .. } => Self::Again { every: *every, climbs: 0.0, of: Box::new(of.slope()?) },
+            Self::Grows { .. } | Self::Levels { .. } => return None,
+        })
     }
 
     /// The slope and the rest of a curve that is one line through nought.
@@ -136,6 +159,7 @@ impl Curve {
             }
             Self::Grows { size, over } | Self::Levels { size, over } => size.is_finite() && over.is_finite(),
             Self::Waves { size, turn, from } => [size, turn, from].into_iter().all(|number| number.is_finite()),
+            Self::Again { every, climbs, of } => *every > 0.0 && every.is_finite() && climbs.is_finite() && of.is_finite(),
         }
     }
 }

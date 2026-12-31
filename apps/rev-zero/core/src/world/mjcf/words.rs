@@ -6,13 +6,15 @@
 
 mod matter;
 
+use std::sync::Arc;
+
 use crate::laws::check::check;
 use crate::laws::same::differs;
 use crate::laws::{Live, Measure, Model, Part, Prim, Region, Shape, Signal, Step, Term};
 use crate::world::parts::{Names, driven, parts};
 use crate::world::pose::{Pose, Vector};
 use crate::world::refusal::{NotTaken, Refusal};
-use crate::world::{BodyPoint, Breaks, Drive, FAR, Form, Guide, GuideKind, Hold, Joint, Motion, Pair, Pull, PullOn, Route, Strand, Tendon, Tie, World};
+use crate::world::{BodyPoint, Breaks, Course, Drive, FAR, Form, Guide, GuideKind, Hold, Joint, Kind, Motion, Pair, Pull, PullOn, Route, Strand, Tendon, Tie, World};
 
 /// The ways of a frame in another that are held, a bit for each.
 type Ways = u8;
@@ -68,8 +70,8 @@ struct Finder<'a> {
     bodies: Vec<u32>,
     /// The frame of each body.
     loose: Vec<u32>,
-    /// Of each frame, whether the file says that it does not move.
-    fixed: Vec<bool>,
+    /// Of each frame, whether something sets where it is.
+    kinds: Vec<Kind>,
     kept: Vec<Kept>,
     /// The way that each joint leaves free.
     ways: Vec<Option<Prim>>,
@@ -95,7 +97,7 @@ pub fn words(model: &Model, names: &Names) -> Result<World, Refusal> {
         names,
         bodies: Vec::with_capacity(model.frames.len()),
         loose: (0..).zip(&model.frames).filter(|(_, frame)| frame.is_loose).map(|(index, _)| index).collect(),
-        fixed: vec![false; model.frames.len()],
+        kinds: vec![Kind::Free; model.frames.len()],
         kept: model.owns.iter().map(|_| Kept::Nothing).collect(),
         ways: Vec::new(),
         lengths: Vec::new(),
@@ -125,6 +127,17 @@ fn steady(signal: &Signal) -> Option<f64> {
         Signal::Steady(number) => Some(*number),
         _ => None,
     }
+}
+
+/// What sets the six ways of a body: numbers of nought, or a course. The rate and the second rate that a course has are held
+/// against these afterwards, like all else.
+fn kind(set: &[[Signal; 3]]) -> Option<Kind> {
+    if set.iter().flatten().all(|signal| steady(signal) == Some(0.0)) {
+        return Some(Kind::Fixed);
+    }
+    let curves = set.iter().map(|[value, ..]| if let Signal::Clock(curve) = value { Some(curve.clone()) } else { None });
+    let curves: Vec<_> = curves.collect::<Option<_>>()?;
+    Some(Kind::Moved(Arc::new(Course(curves.try_into().ok()?))))
 }
 
 fn single(part: &Part) -> Option<&Measure> {
@@ -198,12 +211,12 @@ impl Finder<'_> {
             {
                 self.kept[own] = Kept::AtRest;
             }
-            (Shape::Sets(set), None) if set.iter().flatten().all(|signal| steady(signal) == Some(0.0)) => {
+            (Shape::Sets(set), None) if let Some(kind) = kind(set) => {
                 if let Some((a, b, ALL)) = ways(part)
                     && self.bodies[a as usize] == 0
                     && self.model.frames[b as usize].is_loose
                 {
-                    self.fixed[b as usize] = true;
+                    self.kinds[b as usize] = kind;
                 }
             }
             _ => {}
@@ -217,7 +230,7 @@ impl Finder<'_> {
         }
         match single(part).and_then(Measure::as_prim) {
             Some(Prim::Own(own)) => self.kept[own as usize] != Kept::Nothing,
-            _ => matches!(part.shape, Shape::Sets(_)) && ways(part).is_some_and(|(_, b, ways)| ways == ALL && self.fixed[b as usize]),
+            _ => matches!(part.shape, Shape::Sets(_)) && ways(part).is_some_and(|(_, b, ways)| ways == ALL && self.kinds[b as usize].is_set()),
         }
     }
 
@@ -286,7 +299,7 @@ impl Finder<'_> {
         let axis: Vector = Pose { at: [0.0; 3], turn }.turned([1.0, 0.0, 0.0]);
         let name = self.name(held.part);
         let is_hung = |body: usize| self.out.joints.iter().any(|joint| joint.body == body);
-        if let Some(body) = other.filter(|body| held.breaks.is_none() && !self.fixed[self.loose[*body] as usize] && !is_hung(*body) && !self.is_under(one, *body)) {
+        if let Some(body) = other.filter(|body| held.breaks.is_none() && !self.kinds[self.loose[*body] as usize].is_set() && !is_hung(*body) && !self.is_under(one, *body)) {
             let (motion, way) = match held.ways {
                 TURNS => (Motion::Turn { limits: None }, Some(3)),
                 SLIDES => (Motion::Slide { limits: None }, Some(0)),

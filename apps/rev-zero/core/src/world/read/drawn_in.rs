@@ -25,7 +25,7 @@ impl Reader<'_> {
         // The heavier holds the lighter, so nothing is held in a ring.
         let weight = |body: usize| {
             let Body { kind, mass, .. } = &self.world.bodies[body];
-            (if *kind == Kind::Fixed { f64::INFINITY } else { mass.kilograms }, count - body)
+            (if kind.is_set() { f64::INFINITY } else { mass.kilograms }, count - body)
         };
         let is_heavier = |one: usize, other: usize| {
             let ((a, i), (b, j)) = (weight(one), weight(other));
@@ -33,7 +33,7 @@ impl Reader<'_> {
         };
         let (mut held, mut apart) = (Vec::new(), Vec::new());
         for body in 0..count {
-            if is_joined[body] || self.world.bodies[body].kind == Kind::Fixed {
+            if is_joined[body] || self.world.bodies[body].kind.is_set() {
                 continue;
             }
             let (Some(solid), Some((low, high))) = (&solids[body], boxes[body]) else { continue };

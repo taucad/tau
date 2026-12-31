@@ -114,6 +114,21 @@ theorem fixed_means (id world body n : Nat) (place : Nat → K) (μ : Moment K P
   · simp only [one, sets1, Shape.now, Signal.now, Law.admits] at ok
     exact ok 0 (by omega)
 
+/-- **A body that its file moves is where the file says, whatever pushes on it.** At each moment every one of its six ways
+has the place, the speed and the change of speed of its course. No effort is named, so none changes that. -/
+theorem moved_means (id world body n : Nat) (place : Nat → K) (course : Nat → Course K) (μ : Moment K Prim) (o : Outside K) :
+    ∀ w, w < 6 → ∃ p ∈ ((Kind.Moved course).parts id world body place : List (P K)),
+      p.measure 0 = .prim (.apart world body w) ∧
+      ∀ h r a e : Nat → K, (p.shape.now n μ o).admits 1 h r a e ↔
+        h 0 = (course w).sum o.time ∧ r 0 = (course w).value o.time ∧ a 0 = (course w).slope o.time := by
+  intro w hw
+  refine ⟨one (id + w) (.prim (.apart world body w))
+    (sets1 (.clock (course w).sum) (.clock (course w).value) (.clock (course w).slope)), ?_, rfl, fun h r a e => ?_⟩
+  · simp only [Kind.parts, List.mem_map]
+    exact ⟨w, by simp only [List.mem_cons, List.not_mem_nil, or_false]; omega, rfl⟩
+  · simp only [one, sets1, Shape.now, Signal.now, Law.admits]
+    exact ⟨fun ok => ok 0 (by omega), fun ok i hi => by rw [show i = 0 by omega]; exact ok⟩
+
 /-- **A rigid body carries as six points do.** Take a body of mass `m` that moves at `(vx, vy, vz)` and turns at
 `(wx, wy, wz)` about its own axes. Six points, two on each axis at the distances `dx`, `dy` and `dz` from its
 centre, each with a sixth of the mass, have together twice the energy of motion that the body has with the
@@ -462,6 +477,7 @@ theorem drive_sound (d : Drive K) (hk : 0 ≤ d.stiffness) (hc : 0 ≤ d.damping
 #print axioms Phys.lockWays_are
 #print axioms Phys.locks_mean
 #print axioms Phys.fixed_means
+#print axioms Phys.moved_means
 #print axioms Phys.six_points_carry
 #print axioms Phys.points_carry
 #print axioms Phys.carried_means

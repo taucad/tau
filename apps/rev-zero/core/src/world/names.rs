@@ -126,6 +126,7 @@ pub const PULL_FORCE: [&str; 2] = ["mjc:forceRange:min", "mjc:forceRange:max"];
 pub const PULL_KINDS: [&str; 3] = ["mjc:dynType", "mjc:gainType", "mjc:biasType"];
 pub const PULL_TIMING: &str = "mjc:dynPrm";
 pub const PULL_GAIN: &str = "mjc:gainPrm";
+pub const PULL_BIAS: &str = "mjc:biasPrm";
 pub const PULL_LENGTHS: [&str; 2] = ["mjc:lengthRange:min", "mjc:lengthRange:max"];
 
 /// How hard each place where a body touches something can be pulled before it lets go, as a force in the file's units.
@@ -155,6 +156,44 @@ pub const YIELD_STRENGTH: &str = "tau:material:yieldStrength";
 /// How soon it stops to swing: the share of the damping with which it would not swing at all.
 pub const DAMPING: &str = "tau:material:damping";
 pub const POISSON: &str = "physics:poissonsRatio";
+
+/// What names about physics begin with, those of other simulators among them.
+const ABOUT_PHYSICS: [&str; 14] = [
+    "physics:",
+    "drive:",
+    "limit:",
+    "mjc:",
+    "tau:body:",
+    "tau:drive:",
+    "tau:joint:",
+    "tau:material:",
+    "tau:muscle:",
+    "tau:soft:",
+    "tau:tendon:",
+    "physx",
+    "newton:",
+    "state:",
+];
+
+/// No news to the author when the solver does not hear them: a tendon's look is drawn from the first (`usd/tendons.rs`),
+/// strength is for studies, because in a trial no material breaks, joints are posed by the next two (`usd/joints.rs`),
+/// and the last names the scene, of which there is one.
+const HEARD_ELSEWHERE: [&str; 9] = [
+    "tau:tendon:coils",
+    "tau:tendon:coilRadius",
+    "tau:muscle:volume",
+    "tau:muscle:tendonLength",
+    "tau:material:tensileStrength",
+    "tau:material:stretchAtBreak",
+    POSITION,
+    BY_LOOP,
+    "physics:simulationOwner",
+];
+
+/// Whether a file that says this expects the solver to heed it.
+pub fn is_physics(name: &str) -> bool {
+    ABOUT_PHYSICS.iter().any(|start| name.starts_with(start)) && !HEARD_ELSEWHERE.contains(&name)
+}
 
 pub struct Side {
     pub body: &'static str,

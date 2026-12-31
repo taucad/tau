@@ -188,6 +188,7 @@ mod wire;
 mod bubbles;
 mod signatures;
 mod excerpt;
+mod formulas;
 mod forward;
 mod grasp;
 mod hand;

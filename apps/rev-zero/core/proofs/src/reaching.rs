@@ -34,7 +34,7 @@ fn a_session_is_read_only_from_its_own_line() {
 #[kani::proof]
 fn a_question_goes_to_somebody_who_can_answer() {
     let (is_asking, is_thread, is_main): (bool, bool, bool) = kani::any();
-    let decides = may_decide(is_asking, is_thread, is_main);
+    let decides = agent_may_pass_to(is_asking, is_thread, is_main);
     assert!(!decides || !is_asking && (is_thread || is_main));
     assert!(decides || is_asking || !is_thread && !is_main);
 }

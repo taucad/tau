@@ -21,8 +21,8 @@ pub fn may_read_session(is_itself: bool, is_main: bool, may_write: bool, is_belo
     !is_itself && (is_main || may_write || is_below)
 }
 
-/// Whether a question can be given to this session to answer: a thread or the coordinator, and never the one that asks.
+/// Whether an agent can pass a question on to this session: a thread or the coordinator, and never the one that asks.
 #[cfg_attr(not(kani), uniffi::export)]
-pub fn may_decide(is_asking: bool, is_thread: bool, is_main: bool) -> bool {
+pub fn agent_may_pass_to(is_asking: bool, is_thread: bool, is_main: bool) -> bool {
     !is_asking && (is_thread || is_main)
 }

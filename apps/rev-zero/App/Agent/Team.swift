@@ -1306,7 +1306,7 @@ final class Team {
                 return .failure("You cannot pass that question there. Answer it, or leave out to, which gives it to the person.")
             }
             if let decider {
-                guard mayDecide(isAsking: decider === named, isThread: decider.role == .thread, isMain: decider.id == 0) else { return .failure(Denial.notAllowed.words) }
+                guard agentMayPassTo(isAsking: decider === named, isThread: decider.role == .thread, isMain: decider.id == 0) else { return .failure(Denial.notAllowed.words) }
                 guard decider.halt != .fresh else { return .failure(Self.halted(decider)) }
                 if decider.id == 0 { isReportAside = true }
                 let words = Self.request(entry, of: named, because: "“\(member.title)” thinks that you know the answer.")

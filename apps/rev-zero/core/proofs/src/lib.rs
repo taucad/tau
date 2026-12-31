@@ -58,6 +58,8 @@ mod protocol;
 mod halves;
 #[path = "../../src/usd/skin.rs"]
 mod skin;
+#[path = "../../src/world/drive.rs"]
+mod drive;
 #[path = "../../examples/physics/verdict.rs"]
 mod verdict;
 #[path = "../../src/reuse.rs"]
@@ -97,6 +99,7 @@ mod context;
 mod credit;
 mod cubes_proofs;
 mod design;
+mod drive_proofs;
 mod dictate;
 mod electric_proofs;
 mod faces;

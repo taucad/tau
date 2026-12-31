@@ -238,11 +238,12 @@ theorem passing_needs_its_sign :
     ∃ e r : Nat → Rat, (Law.passes (fun _ _ => (1 : Rat))).admits 1 (fun _ => 0) r (fun _ => 0) e ∧ 0 < dot 1 e r := by
   refine ⟨fun _ => 1, fun _ => 1, fun j hj => ?_, ?_⟩ <;> simp [sum, dot] <;> grind
 
-/-! ## What the writer for one solver does today
+/-! ## What the writer for one solver takes of a drive
 
-The writer of the program at commit `06deec4e91` decides in `core/src/world/mjcf.rs` at line 630 whether a drive is
-written as the joint's own spring. A drive that yields always is, and then only its stiffness, damping, target and
-yield reach the file. This is that decision, and a drive that loses two of its numbers by it. -/
+MuJoCo has two forms for a drive: the joint's own spring, which can stay bent, and a motor, which has a greatest force
+and a speed. The writer once put every drive that yields into the first form, where the other two numbers were lost
+without a word. Now it takes a drive whole or refuses it. This is `Drive::form` of `core/src/world/drive.rs`; the program
+itself is checked for every number by Kani in `core/proofs/src/drive_proofs.rs`. -/
 
 /-- The six numbers of a drive as the writer sees them. -/
 structure Said where
@@ -254,15 +255,36 @@ structure Said where
   yields : Option Rat
 deriving DecidableEq
 
-def isSpring (d : Said) : Bool := d.yields.isSome || (d.most.isNone && d.speed == 0)
+/-- The two forms, each with the numbers that it can carry. -/
+inductive InForm
+  | spring (stiffness damping target : Rat) (yields : Option Rat)
+  | motor (stiffness damping target speed : Rat) (most : Option Rat)
 
-/-- What reaches the file. -/
-def written (d : Said) : Said :=
-  if isSpring d then { d with speed := 0, most := none } else { d with yields := none }
+/-- The drive that a form is. -/
+def InForm.is : InForm → Said
+  | .spring k d x y => ⟨k, d, x, 0, none, y⟩
+  | .motor k d x s m => ⟨k, d, x, s, m, none⟩
 
-/-- **Today a drive that yields loses its greatest force and its speed without a word.** -/
-theorem today_drops : ∃ d : Said, written d ≠ d ∧ (written d).most = none ∧ d.most ≠ none :=
-  ⟨⟨1, 0, 0, 0, some 2, some 1⟩, by decide⟩
+/-- What the writer does: `none` is a refusal. -/
+def written (d : Said) : Option InForm :=
+  if d.yields.isSome && (d.most.isSome || d.speed != 0) then none
+  else if d.most.isSome || d.speed != 0 then some (.motor d.stiffness d.damping d.target d.speed d.most)
+  else some (.spring d.stiffness d.damping d.target d.yields)
+
+/-- **What is written is the whole drive.** -/
+theorem written_drops_nothing (d : Said) (w : InForm) (is : written d = some w) : w.is = d := by
+  obtain ⟨k, c, x, s, m, y⟩ := d
+  cases m <;> cases y <;> by_cases h : s = 0 <;> simp_all [written] <;> subst is <;> simp [InForm.is]
+
+/-- **Only what neither form can carry is refused.** -/
+theorem refused_has_no_form (d : Said) (is : written d = none) (w : InForm) : w.is ≠ d := by
+  rintro rfl
+  cases w with
+  | spring k c x y => simp [InForm.is, written] at is
+  | motor k c x s m => cases m <;> by_cases h : s = 0 <;> simp [InForm.is, written, h] at is
+
+/-- **And there is such a drive:** one that stays bent and has a greatest force. -/
+theorem some_are_refused : written ⟨1, 0, 0, 0, some 2, some 1⟩ = none := by decide
 
 #print axioms Phys.rate0
 #print axioms Phys.series_is_yield
@@ -277,5 +299,7 @@ theorem today_drops : ∃ d : Said, written d ≠ d ∧ (written d).most = none 
 #print axioms Phys.radiating_is_unsound_below_nothing
 #print axioms Phys.helping_is_unsound
 #print axioms Phys.passing_needs_its_sign
-#print axioms Phys.today_drops
+#print axioms Phys.written_drops_nothing
+#print axioms Phys.refused_has_no_form
+#print axioms Phys.some_are_refused
 end Phys

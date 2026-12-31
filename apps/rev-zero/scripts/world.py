@@ -26,6 +26,10 @@ G = 9.81
 
 # What the reader has to say about a file, and says about no other.
 TOLD = {"pinned": "it is drawn into /World/Block and has no joint"}
+# What is not written at all, and every piece of the reason that has to be told.
+REFUSED = {
+    "stubborn": ["/World/Servo", "a greatest force of 2 N·m.", "/World/Slides", "a greatest force of 3 N and a speed of 50 mm/s"]
+}
 
 
 class Run:
@@ -401,6 +405,13 @@ def main():
             )
             print(name)
             problems = [line.strip() for line in made.stdout.splitlines() if line.startswith("  !")]
+            if name in REFUSED:
+                missing = [piece for piece in REFUSED[name] if piece not in made.stderr]
+                print(f"  {made.stderr.strip()}")
+                if missing or not made.returncode or any(pathlib.Path(out).iterdir()):
+                    failed = True
+                    print(f"  WRONG  it is written, or nothing said {missing}")
+                continue
             if made.returncode:
                 failed = True
                 print(f"  WRONG  {made.stderr.strip()}")

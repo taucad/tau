@@ -28,17 +28,17 @@ mathlib/check.sh                # what needs the real numbers: energy over time,
 
 ## What holds
 
-| Theorem                                           | In plain words                                                                             |
-| ------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `power_balance`, `second_law`                     | What comes in is what is kept and what is lost, and nothing is ever lost backwards         |
-| `motion_is_one`                                   | A model at a moment has one motion, even where it has several ways to share a weight       |
-| `law_total`, `rubs_answers`                       | No law is ever stuck                                                                       |
-| `solves_through`, `solves_back`, `admits_inUnits` | Neither the choice of coordinates nor that of units changes what a model means             |
-| `given_is_all`, `refusal_names`                   | A solver gets all that was said, or a refusal that names what it does not take             |
-| `letting_go_loses`, `jump_loses`                  | Neither breaking nor landing makes energy                                                  |
-| `energy_over_time`, `left_alone_never_gains`      | The same over time, in the real numbers                                                    |
-| `table_is_mixes`                                  | Any table of stiffnesses that takes work is some springs, each on a mix of ways            |
-| `today_drops`                                     | A defect of the program today: a drive that yields loses its greatest force without a word |
+| Theorem                                           | In plain words                                                                                  |
+| ------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `power_balance`, `second_law`                     | What comes in is what is kept and what is lost, and nothing is ever lost backwards              |
+| `motion_is_one`                                   | A model at a moment has one motion, even where it has several ways to share a weight            |
+| `law_total`, `rubs_answers`                       | No law is ever stuck                                                                            |
+| `solves_through`, `solves_back`, `admits_inUnits` | Neither the choice of coordinates nor that of units changes what a model means                  |
+| `given_is_all`, `refusal_names`                   | A solver gets all that was said, or a refusal that names what it does not take                  |
+| `letting_go_loses`, `jump_loses`                  | Neither breaking nor landing makes energy                                                       |
+| `energy_over_time`, `left_alone_never_gains`      | The same over time, in the real numbers                                                         |
+| `table_is_mixes`                                  | Any table of stiffnesses that takes work is some springs, each on a mix of ways                 |
+| `written_drops_nothing`, `refused_has_no_form`    | What the writer gives the solver is the whole drive, and it refuses only what no form can carry |
 
 ## What it does not say
 

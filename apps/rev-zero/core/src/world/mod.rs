@@ -5,6 +5,7 @@
 //!
 //! The bodies stand as the model is posed: a joint that is set to 20° starts there.
 
+mod drive;
 mod fit;
 mod join;
 mod mass;
@@ -12,15 +13,18 @@ mod mjcf;
 pub(crate) mod names;
 mod pose;
 mod read;
+mod refusal;
 
 use std::sync::Arc;
 
+pub use drive::Drive;
 pub use fit::fit;
 pub use join::join;
 pub use mass::Mass;
 pub use mjcf::{Mjcf, mjcf, mjcf_file};
 pub use pose::Pose;
 pub(crate) use read::{floor, loose, read};
+pub use refusal::{NotTaken, Refusal};
 
 use crate::engine::{EngineError, ProjectFile, on_deep_stack, planner};
 use crate::kernel::Stop;
@@ -239,23 +243,6 @@ pub enum Motion {
     Hold,
 }
 
-/// A spring, a damper or a motor. What it pushes with is `stiffness · (target − position) + damping · (speed − its speed)`.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Drive {
-    /// N/m, or N·m to a radian.
-    pub stiffness: f64,
-    /// N·s/m, or N·m·s to a radian.
-    pub damping: f64,
-    /// Metres, or radians.
-    pub target: f64,
-    /// m/s, or radians a second.
-    pub speed: f64,
-    /// The most it can push with. `None` has no limit.
-    pub most: Option<f64>,
-    /// How far from its target it goes before it stays bent.
-    pub yields: Option<f64>,
-}
-
 /// A string that pulls on what it runs past. It has a length and nothing else: no weight, and it touches nothing but what
 /// it runs over.
 #[derive(Clone, Debug)]
@@ -328,7 +315,7 @@ pub struct Pull {
     pub gain: f64,
     /// The ends of the slider.
     pub range: Option<[f64; 2]>,
-    /// The least and the most it pushes with, whatever the slider says.
+    /// The least and the most that the gain is taken of: what the slider asks for, or what a muscle makes, held between them.
     pub most: Option<[f64; 2]>,
     pub muscle: Option<Muscle>,
 }

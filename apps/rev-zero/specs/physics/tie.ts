@@ -31,7 +31,7 @@ const problems: string[] = [];
 const lean = new Map(
   expected.lean.modules.map((name) => [name, readFileSync(path.join(here, `${name}.lean`), 'utf8')] as const),
 );
-const withoutComments = (text: string): string => text.replaceAll(/\/-[\s\S]*?-\//g, ' ').replaceAll(/--.*$/gm, ' ');
+const withoutComments = (text: string): string => text.replaceAll(/\/-[\S\s]*?-\//g, ' ').replaceAll(/--.*$/gm, ' ');
 const everyday = withoutComments(lean.get('Everyday') ?? '');
 
 // 1.
@@ -85,7 +85,7 @@ const rust = (file: string, name: string): Named[] => {
     if (line.startsWith('}')) {
       break;
     }
-    const comment = /^ {4}\/\/\/ ?(.*)$/.exec(line);
+    const comment = /^ {4}\/{3} ?(.*)$/.exec(line);
     const item = /^ {4}(?:pub )?(\w+)/.exec(line);
     if (comment) {
       says = `${says} ${comment[1] ?? ''}`.trim();
@@ -98,6 +98,7 @@ const rust = (file: string, name: string): Named[] => {
 };
 
 const world = 'core/src/world/mod.rs';
+const drive = 'core/src/world/drive.rs';
 const words = 'core/src/study/words.rs';
 const circuit = 'core/src/electric/circuit.rs';
 const files: Readonly<Record<string, string>> = {
@@ -111,9 +112,9 @@ const files: Readonly<Record<string, string>> = {
 };
 const structs = ['Drive', 'Tendon', 'Pull', 'Muscle', 'Breaks'];
 const compare = (name: string, ours: readonly string[], theirs: readonly string[]): void => {
-  const [a, b] = [ours.toSorted().join(', '), theirs.toSorted().join(', ')];
-  if (a !== b || a === '') {
-    problems.push(`${name}: the proofs have [${a}] and the program has [${b}]`);
+  const isSame = ours.length === theirs.length && ours.every((word) => theirs.includes(word));
+  if (!isSame || ours.length === 0) {
+    problems.push(`${name}: the proofs have [${ours.join(', ')}] and the program has [${theirs.join(', ')}]`);
   }
 };
 const program = new Map<string, Named[]>();
@@ -125,7 +126,7 @@ for (const name of [...structs, 'MaterialValues']) {
   // What a thing is called has no place in physics.
   program.set(
     name,
-    rust(world, name).filter((item) => item.name !== 'name'),
+    rust(name === 'Drive' ? drive : world, name).filter((item) => item.name !== 'name'),
   );
   const ours = name === 'MaterialValues' ? leanCases('MaterialValue') : leanFields(name);
   compare(name, ours, program.get(name)?.map((item) => item.name) ?? []);
@@ -156,7 +157,7 @@ for (const name of structs) {
 // 4.
 const statements = new Map<string, string>();
 for (const text of lean.values()) {
-  for (const match of withoutComments(text).matchAll(/^theorem\s+(\S+)([\s\S]*?):=/gm)) {
+  for (const match of withoutComments(text).matchAll(/^theorem\s+(\S+)([\S\s]*?):=/gm)) {
     statements.set(match[1] ?? '', match[2] ?? '');
   }
 }

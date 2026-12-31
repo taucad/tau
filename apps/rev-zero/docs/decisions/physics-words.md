@@ -39,3 +39,15 @@ At one moment this follows from the efforts cancelling at every coordinate (`pow
 - Speeds may not jump within a stretch. Second rates and efforts may, at as many moments as can be counted, as when a thing sticks and slips.
 - At a landing, what rubs has to work against the mean of the speeds before and after (`jump_loses`). A rule against the speed after alone is known to make energy when the slip turns round.
 - This is about the model and not about a solver, which steps through time and has errors of its own.
+
+## D645: A solver is given a thing whole, or not at all
+
+MuJoCo's joint has a spring that can stay bent, and its motor has a greatest force and a speed. Nothing in it has all three. The writer used to put such a drive into the spring, and the other two numbers were gone without a word. Now `Drive::form` gives one of two forms, each with every number that it can carry, or says what it cannot carry (`core/src/world/drive.rs`). Then nothing is written, physics does not come on, and one sentence names the joint and the numbers. Kani shows for every number that what is written is the whole drive, and that a refusal names all that would be lost and nothing else.
+
+A warning would not do. A model that moves otherwise than its file says looks right, and nobody reads the warning.
+
+`core/examples/world/stubborn.usda` has two such joints. It is a check and not an example in the app, because there is nothing to see in a model that does not move. It becomes one when a solver can take it.
+
+## D646: The most of a pull is taken before its gain
+
+`mjc:forceRange` limits what the slider asks for or what a muscle makes, and the gear multiplies it afterwards. That is what MuJoCo does and so what a file with these names means. Our comment and our proofs had it the other way round (`pull_means`, `muscle_means`).

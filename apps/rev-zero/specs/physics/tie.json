@@ -147,7 +147,7 @@
     "Pull": {
       "gain": "Newtons, or newton metres on a joint that turns, to one of the slider",
       "range": "The ends of the slider",
-      "most": "it pushes with"
+      "most": "that the gain is taken of"
     },
     "Muscle": {
       "timing": "Seconds",

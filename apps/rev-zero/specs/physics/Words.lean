@@ -134,11 +134,11 @@ theorem guide_means (id run1 run2 passed path region : Nat) (law1 law2 : One K) 
 
 /-! ## Pulls, muscles and hands -/
 
-/-- **A plain pull gives its gain times what is asked, each held in its range.** -/
+/-- **A plain pull gives its gain times what is asked, held in its range and in its most.** -/
 theorem pull_means (p : Pull K) (id live awake n : Nat) (m : M K) (curves : Muscle K → Curves K) (μ : Moment K Prim)
     (o : Outside K) (plainly : p.muscle = none) (h r a e : Nat → K) :
     ∀ part ∈ p.parts id live awake m curves, ((part.shape.now n μ o).admits 1 h r a e ↔
-      e 0 = -heldBetween p.most (p.gain * heldBetween p.range (o.live live))) := by
+      e 0 = -(p.gain * heldBetween p.most (heldBetween p.range (o.live live)))) := by
   intro part mem
   simp only [Pull.parts, plainly, List.mem_cons, List.not_mem_nil, or_false] at mem
   subst mem
@@ -149,8 +149,8 @@ between the two. -/
 def Curves.takes (c : Curves K) (awake asked : K) : K :=
   c.sleeps awake + c.blends (asked - awake) * (c.wakes awake - c.sleeps awake)
 
-/-- **A muscle is four laws.** It gives, from outside, its gain times a curve of its length times a curve of its
-speed times how awake it is, held in its range. It responds with the slope of the energy it keeps at rest. How awake
+/-- **A muscle is four laws.** It gives, from outside, its gain times what it makes: a curve of its length times a
+curve of its speed times how awake it is, held in its most. It responds with the slope of the energy it keeps at rest. How awake
 it is resists by the time that it takes, and is given what is asked beyond it. -/
 theorem muscle_means (p : Pull K) (mu : Muscle K) (id live awake n : Nat) (m : M K) (curves : Muscle K → Curves K)
     (μ : Moment K Prim) (o : Outside K) (is : p.muscle = some mu) (h r a : Nat → K) (e : Nat → Nat → K) :
@@ -158,7 +158,7 @@ theorem muscle_means (p : Pull K) (mu : Muscle K) (id live awake n : Nat) (m : M
     let now := (μ.see (.own awake)).val
     let asked := heldBetween p.range (o.live live)
     (∀ part ∈ p.parts id live awake m curves, (part.shape.now n μ o).admits 1 h r a (e part.id)) ↔
-      e id 0 = -heldBetween p.most (p.gain * (c.byLength (m.val μ.see) * c.bySpeed (m.rate n μ.see μ.v) * now)) ∧
+      e id 0 = -(p.gain * heldBetween p.most (c.byLength (m.val μ.see) * c.bySpeed (m.rate n μ.see μ.v) * now)) ∧
       e (id + 1) 0 = c.restStill (h 0) ∧ e (id + 2) 0 = c.takes now asked * r 0 ∧ e (id + 3) 0 = -(asked - now) := by
   have minus : ∀ x y : K, x + -1 * y = x - y := fun x y => by grind
   simp only [Pull.parts, is, List.forall_mem_cons, List.not_mem_nil, false_imp_iff, implies_true, and_true, one,

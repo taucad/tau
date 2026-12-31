@@ -85,6 +85,7 @@ mod pages;
 // The parts warehouse. Proved by `scripts/warehouse.sh`.
 mod part_bom;
 mod part_datasheet;
+mod part_door;
 mod part_guard;
 mod part_json;
 mod part_lock;
@@ -219,6 +220,7 @@ pub use pack::*;
 pub use pages::*;
 pub use part_bom::*;
 pub use part_datasheet::*;
+pub use part_door::*;
 pub use part_guard::*;
 pub use part_json::*;
 pub use part_lock::*;

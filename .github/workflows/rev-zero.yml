@@ -231,7 +231,9 @@ jobs:
       # Takes, updates, drops and puts back parts in a project, and brings two devices' parts together.
       - name: Try the parts of the warehouse in a project
         working-directory: apps/rev-zero/core
-        run: cargo run --release --example warehouse_store -- "$RUNNER_TEMP/warehouse-store"
+        run: |
+          cargo run --release --example warehouse_store -- "$RUNNER_TEMP/warehouse-store"
+          cargo run --release --example warehouse_door -- "$RUNNER_TEMP/warehouse-door"
       # Counts the solves that each change to a study takes, and compares what was put together with what is solved afresh.
       - name: Spare the solves that nothing asks for
         working-directory: apps/rev-zero/core

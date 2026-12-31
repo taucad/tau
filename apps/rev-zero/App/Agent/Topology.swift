@@ -118,6 +118,7 @@ extension AgentTool {
         case .writeExactModel: .writeExactModel
         case .writeAssembly: .writeAssembly
         case .editModel: .editModel
+        case .findPart: .findPart
         case .lookUpLibrary: .lookUpLibrary
         case .setParameters: .setParameters
         case .placeBeside: .placeBeside

@@ -153,14 +153,14 @@ actor SceneKeeper {
     private let longJobs = DispatchQueue(label: "com.taucad.revzero.scene.long-jobs", qos: .utility)
 
     /// The viewer and the room draw what this one shows. A picture for an agent has a camera of its own.
-    private static let surface: UInt32 = 0
+    static let surface: UInt32 = 0
     /// The main one. Every other view has a name that was drawn at random.
     static let mainView = String(repeating: "0", count: 32)
 
     /// Only the newest is kept for whoever listens.
     nonisolated let news: AsyncStream<SceneNews>
     private let teller: AsyncStream<SceneNews>.Continuation
-    private let host: SceneHost
+    let host: SceneHost
     private let device: any MTLDevice
     private var asks = 0
     private var isShown = false
@@ -467,7 +467,8 @@ actor SceneKeeper {
             let (texts, others) = (plain(page).files, Set(page.files.map(\.path)))
             for file in files {
                 if let there = texts[file.path], let bytes = file.bytes, there == String(data: bytes, encoding: .utf8) { continue }
-                guard !others.contains(file.path) else { return .taken }
+                // Only the core writes in the copies of parts, and it has worked out what they come to.
+                guard !others.contains(file.path) || isPartsCopy(path: file.path) else { return .taken }
                 change.files.append(file)
             }
             change.items = [
@@ -763,7 +764,7 @@ final class ModelPage {
     }
 
     let view: String
-    private let stage: SceneKeeper
+    let stage: SceneKeeper
     private weak var document: ModelDocument?
     /// As it was called last, for whoever still reads when the project was closed.
     private var project: Project

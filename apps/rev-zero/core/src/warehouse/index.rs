@@ -210,7 +210,7 @@ impl Indexed {
         })
     }
 
-    fn json(&self) -> Value {
+    pub(super) fn json(&self) -> Value {
         let files: Map<_, _> = self.files.iter().map(|(name, hash)| (name.clone(), digits(&part_hash_text(*hash)))).collect();
         let needs: Map<_, _> = self.needs.iter().map(|(name, pin)| (name.clone(), digits(&part_pin_text(*pin)))).collect();
         let mates = self.mates.iter().map(|mate| json!({ "name": mate.name, "kind": mate.kind }));

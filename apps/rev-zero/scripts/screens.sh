@@ -856,7 +856,8 @@ if wants work; then
   # A thread knows what it did in its last turn, one that nobody uses is resolved, and a full memory says what it drops.
   grep -Fxq 'team: a thread recalls its file: true, its measurement: true' "$out/team-light.log" || failed=1
   grep -Fxq 'team: after a week: unseen stays: true, seen is resolved: true, reopened stays: true' "$out/team-light.log" || failed=1
-  grep -Fxq 'team: full memory: says what went: true, pinned stays: true, entries: 32' "$out/team-light.log" || failed=1
+  grep -Fxq 'team: memory: long text kept: true, read: true, old one read: true, pinned named: true, not named: true, cut short takes nothing away: true, entries: 42' "$out/team-light.log" || failed=1
+  grep -Fxq 'team: full disk: held: true, written later: true' "$out/team-light.log" || failed=1
   grep -Fxq 'team: both parts changed: true, workers left: 0, answer: The stand has thicker feet and taller posts.' "$out/team-light.log" || failed=1
   grep -Fxq 'team: after the answer: The lid is round, as you asked.' "$out/team-light.log" || failed=1
   # A closed thread and a finished worker go on when they are written to, and no second session appears.

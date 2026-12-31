@@ -1,0 +1,90 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["MaterialBindingAPI"]
+    variants = {
+        string shaft = "6_mm_D"
+    }
+    prepend variantSets = "shaft"
+)
+{
+    custom string tau:part:name = "Knob for a shaft"
+    custom string tau:part:summary = "Fluted knob with a skirt and a pointer line. Its axis is Z, its underside is at Z = 0 and the line points along +X."
+    custom token tau:part:category = "hardware/knobs"
+    custom string[] tau:part:words = ["knob", "dial", "volume knob", "pot knob", "potentiometer knob"]
+    custom string tau:part:designation = "Knob {diameter} x {height}, {shaft}"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["the grub screw", "the hollow under the skirt", "the coloured marker"]
+    custom string[] tau:part:dimensions = ["Multicomp Pro MP1708: 16.2 and 13.9 mm, bore 12.3 mm deep, D of 6 mm with 5 mm over the flat, spline between 5.2 and 6 mm", "APEM: knobs for a shaft of 6.35 mm with a grub screw #6-32", "The flutes, the skirt and the line are the model's own"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+    rel material:binding = </Part/Plastic>
+
+    custom string tau:part:params:shaft (
+        doc = "Shaft it fits"
+    )
+    custom double tau:part:params:diameter = 16.2 (
+        doc = "Diameter"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                double least = 10
+                double most = 50
+            }
+        }
+    )
+    custom double tau:part:params:height = 13.9 (
+        doc = "Height"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                double least = 8
+                double most = 30
+            }
+        }
+    )
+    custom double tau:part:params:bore (
+        doc = "Diameter of the bore"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+
+    variantSet "shaft" = {
+        "6_mm_D" {
+            custom string tau:part:params:shaft = "6 mm D"
+            custom double tau:part:params:bore = 6
+        }
+        "6_mm_knurled" {
+            custom string tau:part:params:shaft = "6 mm knurled"
+            custom double tau:part:params:bore = 6
+        }
+        "6_35_mm_round" {
+            custom string tau:part:params:shaft = "6.35 mm round"
+            custom double tau:part:params:bore = 6.35
+        }
+    }
+
+    def Material "Plastic"
+    {
+        custom string tau:material:id = "abs"
+    }
+
+    def Xform "Shaft"
+    {
+        custom token tau:mate:kind = "bore"
+        custom string tau:mate:size = "{bore}"
+    }
+}

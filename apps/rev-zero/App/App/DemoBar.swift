@@ -27,18 +27,17 @@ enum DemoBar {
         }
     }
 
-    /// For a page that has just opened and has buttons at both sides. On a slow Mac they can take longer than the page, and
-    /// while it slides in, the bar has the titles of both pages. So this waits until there is one, and nothing has moved
-    /// since the last look. What never comes to that is told of by `report`, and that check fails.
-    static func waitForBothSides() async {
-        var last: [Bar] = []
-        for _ in 0 ..< 60 {
-            let now = bars
-            let hasBoth = now.contains { bar in bar.buttons.contains { $0.midX < bar.title.midX } && bar.buttons.contains { $0.midX > bar.title.midX } }
-            if hasBoth, now == last, now.allSatisfy(\.isAlone) { return }
-            last = now
-            try? await Task.sleep(for: .milliseconds(250))
-        }
+    /// What `report` says, once the page is there. On a busy Mac the way to it takes more than two seconds: the bar then still has the
+    /// titles of both pages, or no button at the right yet. What is not there after 15 more is said as it is.
+    static func reportAtRest(withRight: Bool) async throws {
+        try await Task.sleep(for: .seconds(2))
+        for _ in 0 ..< 60 where !isAtRest(withRight: withRight) { try await Task.sleep(for: .milliseconds(250)) }
+        report()
+    }
+
+    private static func isAtRest(withRight: Bool) -> Bool {
+        guard let bar = bars.first, bars.count == 1, faults.isEmpty else { return false }
+        return !withRight || bar.buttons.contains { $0.midX > bar.title.midX }
     }
 
     /// Says what stands where, for a title that is longer than its room.
@@ -55,12 +54,10 @@ enum DemoBar {
 
     private static func ends(_ frame: CGRect) -> String { "\(Int(frame.minX.rounded())) to \(Int(frame.maxX.rounded()))" }
 
-    private struct Bar: Equatable {
+    private struct Bar {
         let title: CGRect
         let buttons: [CGRect]
         let width: CGFloat
-        /// No other page has its title in the same bar.
-        let isAlone: Bool
     }
 
     /// Every bar on the screen with a title of ours. The places come from the views, so none is from an earlier page.
@@ -69,11 +66,10 @@ enum DemoBar {
         return windows.flatMap(views).compactMap { $0 as? UINavigationBar }.filter { $0.window != nil && !$0.isHidden }.flatMap { bar -> [Bar] in
             let inside = views(in: bar).filter { !$0.bounds.isEmpty && isSeen($0, in: bar) }
             func place(_ view: UIView) -> CGRect { view.convert(view.bounds, to: bar) }
-            let titles = inside.filter { $0 is Mark.Place }.map(place)
-            return titles.map { title in
+            return inside.filter { $0 is Mark.Place }.map(place).map { title in
                 // The title may be a button itself, and that stands in the middle of it.
                 let buttons = inside.filter { $0 is UIControl }.map(place).filter { abs($0.midX - title.midX) > 2 }
-                return Bar(title: title, buttons: buttons.sorted { $0.minX < $1.minX }, width: bar.bounds.width, isAlone: titles.count == 1)
+                return Bar(title: title, buttons: buttons.sorted { $0.minX < $1.minX }, width: bar.bounds.width)
             }
         }
     }

@@ -62,6 +62,8 @@ struct MacProject: View {
             app.problem = problem
             document.check.problem = nil
         }
+        .showsChecks(of: document)
+        .followsChecks(of: document)
         .alert("Rename project", isPresented: $isRenaming) {
             TextField("Name", text: $name)
             Button("Cancel", role: .cancel) {}

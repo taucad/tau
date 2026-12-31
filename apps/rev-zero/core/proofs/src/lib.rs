@@ -213,6 +213,7 @@ mod verdict_proofs;
 mod typed;
 mod units;
 mod verify;
+mod verify_page;
 mod visit;
 mod weight;
 mod wire;

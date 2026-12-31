@@ -11,7 +11,7 @@ use super::on_grid::bounds;
 use super::rules;
 use super::{
     Study, StudyBody, StudyCheck, StudyFault, StudyFinding, StudyHold, StudyModel, StudyOff, StudyOutcome, StudyPart, StudySpot, StudyStuff, StudyUnit,
-    study_against, study_plan_whole, study_refused, study_spot,
+    study_against, study_sure, study_plan_whole, study_refused, study_spot,
 };
 use crate::analysis::balance::{Water, Weight, stands, together, weight};
 use crate::analysis::{Fill, Grid, Mesh, Refusal, fill};
@@ -90,7 +90,7 @@ impl Findings<'_> {
     /// `off` is a share that is estimated. Nothing is solved for, so nothing is off because of that.
     fn add(&mut self, name: &str, value: f64, unit: StudyUnit, off: Option<f64>, at: Option<StudySpot>) {
         let off = StudyOff { solver: Some(0.0), grid: off };
-        let one = |limit| StudyFinding { name: name.into(), mix: None, value, unit, off, range: None, at, limit };
+        let one = |limit| StudyFinding { name: name.into(), mix: None, value, unit, off, range: None, sure: study_sure(value, off.whole()), at, limit };
         let mut limits = self.study.expect.iter().filter(|limit| limit.what == name).peekable();
         if limits.peek().is_none() {
             self.all.push(one(None));

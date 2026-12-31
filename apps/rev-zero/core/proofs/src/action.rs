@@ -3,15 +3,15 @@ use crate::protocol::*;
 /// Facts that can be true together. `has_model` and the rest are about the project that is open.
 fn any_facts() -> ActFacts {
     let facts: ActFacts = kani::any();
-    kani::assume(facts.has_project || !(facts.has_model || facts.can_undo || facts.can_redo || facts.has_parameters || facts.is_apart || facts.is_in_room || facts.is_fixed || facts.is_falling));
-    kani::assume(facts.has_model || !(facts.is_apart || facts.is_falling));
+    kani::assume(facts.has_project || !(facts.has_model || facts.can_undo || facts.can_redo || facts.has_parameters || facts.is_apart || facts.is_in_room || facts.is_fixed || facts.is_falling || facts.has_studies || facts.is_checking));
+    kani::assume(facts.has_model || !(facts.is_apart || facts.is_falling || facts.is_checking));
     kani::assume(facts.device.sees_room || !facts.is_in_room);
     facts
 }
 
 /// The list that menus are drawn from has every entry, and each once.
 #[kani::proof]
-#[kani::unwind(33)]
+#[kani::unwind(34)]
 fn every_entry_is_in_the_menus_once() {
     let act: Act = kani::any();
     assert!(ACTS.iter().filter(|other| **other == act).count() == 1);
@@ -53,9 +53,14 @@ fn what_is_offered_can_be_done() {
         Act::ResetParameters => assert!(facts.has_parameters && facts.has_changed_parameters),
         Act::Share => assert!(facts.has_model && !facts.is_building && !facts.is_sharing),
         Act::Room => assert!(facts.device.sees_room && (facts.has_model || facts.is_in_room)),
+        Act::Checks => assert!(facts.device.checks && facts.has_model && !facts.is_in_room),
         Act::Fit | Act::Lines | Act::Grid => assert!(facts.has_model && !facts.is_in_room),
         Act::Whole => assert!(facts.is_apart),
         Act::Gravity => assert!(facts.has_model && !facts.is_in_room && !facts.is_apart && !facts.is_fixed && !facts.is_falling),
+        // Only one of the two is on the model at a time.
+        Act::Check => {
+            assert!(!facts.device.checks && facts.has_model && facts.has_studies && !facts.is_in_room && !facts.is_apart && !facts.is_fixed && !facts.is_falling && !facts.is_checking)
+        }
         Act::Rename | Act::ProjectSettings | Act::Conversation | Act::History | Act::Parts => assert!(facts.has_project),
         Act::Photos | Act::Files => assert!(facts.pictures_left > 0),
         Act::Dictate => assert!(facts.device.hears && !facts.is_hearing),
@@ -87,6 +92,8 @@ fn a_reason_is_true() {
             WhyOff::Apart => facts.is_apart,
             WhyOff::Fixed => facts.is_fixed,
             WhyOff::Falling => facts.is_falling,
+            WhyOff::NoStudies => !facts.has_studies,
+            WhyOff::Checking => facts.is_checking,
             WhyOff::NoRoomForList => !facts.fits_list,
             WhyOff::EnoughPictures => facts.pictures_left == 0,
             WhyOff::NothingRuns => !facts.is_working,

@@ -5,7 +5,7 @@ import SwiftUI
 /// project's name, so nothing of it stands over the model before (D373).
 struct CheckRow: View {
     /// In that menu.
-    static func title(for desk: CheckDesk) -> String { desk.isOutdated ? "Check again" : "Check it" }
+    static func title(for desk: CheckDesk) -> String { studyAskTitle(kinds: desk.studies.map(\.kind), isAgain: desk.isOutdated) }
     static let symbol = "gauge.with.needle"
     /// What the scale and the row cover of the model.
     static let height: CGFloat = 150
@@ -43,7 +43,7 @@ struct CheckBar: View {
                     case .working:
                         HStack(spacing: 8) {
                             ProgressView().controlSize(.small)
-                            Text("Checking").styled(.detail)
+                            Text(desk.study.map { "Checking: \($0.name)" } ?? "Checking").styled(.detail).lineLimit(1)
                         }
                         .padding(.leading, 14)
                         .accessibilityElement(children: .combine)

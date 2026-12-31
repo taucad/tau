@@ -190,7 +190,8 @@ fn judged(finding: &StudyFinding, limit: &StudyLimit) -> super::StudyAgainst {
 /// A number whose range was measured on parts with known answers: lowest, worked out, highest.
 fn ranged(name: &str, unit: StudyUnit, [lowest, value, highest]: [f64; 3], is_known: bool) -> StudyFinding {
     let off = StudyOff { solver: None, grid: None };
-    StudyFinding { name: name.into(), mix: None, value, unit, off, range: is_known.then_some(StudyRange { lowest, highest }), at: None, limit: None }
+    let range = is_known.then_some(StudyRange { lowest, highest });
+    StudyFinding { name: name.into(), mix: None, value, unit, off, range, sure: range, at: None, limit: None }
 }
 
 /// A number of which nobody knows how far off it is.

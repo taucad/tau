@@ -37,6 +37,13 @@ const rectangle = ([u0, u1, v0, v1]: Box): Curve[] => [
 const circle = (u: number, v: number, radius: number): Curve[] => [
   { type: 'arc', centre: [u, v], radius, start: 0, sweep: 2 * Math.PI },
 ];
+/** A slot with round ends, of radius 1, its left end around `(u, v)` and its right end 3 farther on. */
+const slot = (u: number, v: number): Curve[] => [
+  { type: 'line', from: [u, v - 1], to: [u + 3, v - 1] },
+  { type: 'arc', centre: [u + 3, v], radius: 1, start: -Math.PI / 2, sweep: Math.PI },
+  { type: 'line', from: [u + 3, v + 1], to: [u, v + 1] },
+  { type: 'arc', centre: [u, v], radius: 1, start: Math.PI / 2, sweep: Math.PI },
+];
 const level = (z: number): number[] => [0, 0, z, 1, 0, 0, 0, 1, 0, 0, 0, 1];
 const plane = (box: Box, loops: ReadonlyArray<readonly Curve[]> = [rectangle(box)], z = 0): FaceSpec => ({
   kind: faceKind.plane,
@@ -135,6 +142,73 @@ describe('createDrawnCheck', () => {
     expect(findingOf(base, [plane(box, [outline, circle(7, 7, 1), circle(7, 7, 2)])])?.test).toBe('hole');
   });
 
+  it.each([
+    ['a hole half in the notch of its outline', [rectangle([2, 8, 11, 19])], [rectangle([6, 14, 10, 20])]],
+    [
+      'a hole half over another of its shape',
+      [rectangle([1, 4, 1, 4]), rectangle([5, 8, 1, 4])],
+      [rectangle([1, 4, 1, 4]), rectangle([3, 6, 1, 4])],
+    ],
+    ['a slot half over another of its shape', [slot(2, 2), slot(8, 2)], [slot(2, 2), slot(4, 2)]],
+  ])('finds %s, where they cross at no point off their ends', (_, holes, moved) => {
+    const box: Box = [0, 20, 0, 20];
+    const notched: Curve[] = [
+      { type: 'line', from: [0, 0], to: [20, 0] },
+      { type: 'line', from: [20, 0], to: [20, 10] },
+      { type: 'line', from: [20, 10], to: [10, 10] },
+      { type: 'line', from: [10, 10], to: [10, 20] },
+      { type: 'line', from: [10, 20], to: [0, 20] },
+      { type: 'line', from: [0, 20], to: [0, 0] },
+    ];
+    const faceWith = (loops: ReadonlyArray<readonly Curve[]>) => plane(box, [notched, ...loops]);
+    expect(findingOf([faceWith(holes)], [faceWith(holes)])).toBeUndefined();
+    expect(findingOf([faceWith(holes)], [faceWith(moved)])).toEqual({ test: 'hole', part: 0, face: 0 });
+  });
+
+  it('finds a hole in the place of another, wherever that is', () => {
+    const faceWith = (...holes: ReadonlyArray<readonly Curve[]>) => plane(square, [rectangle(square), ...holes]);
+    const base = [faceWith(circle(3, 3, 1), circle(7, 7, 1))];
+    for (const u of [2, 3, 4.1, 5.3, 6.7, 8]) {
+      expect(findingOf(base, [faceWith(circle(u, 5, 1), circle(u, 5, 1))])?.test, String(u)).toBe('hole');
+      const hole = rectangle([u - 1, u + 1, 2.3, 4.9]);
+      expect(findingOf(base, [faceWith(hole, hole)])?.test, String(u)).toBe('hole');
+    }
+  });
+
+  it('takes the loop flagged as the outer one for the outline, though a hole has grown around it', () => {
+    const wide: Box = [-20, 30, -20, 30];
+    const base = [plane(square, [rectangle(square), circle(5, 5, 1)])];
+    expect(findingOf(base, [plane(wide, [rectangle(square), circle(5, 5, 20)])])?.test).toBe('hole');
+  });
+
+  it('compares the holes of a closed face at every whole turn', () => {
+    const turn = 2 * Math.PI;
+    const tube = (...holes: ReadonlyArray<readonly Curve[]>): FaceSpec => ({
+      kind: faceKind.cylinder,
+      surface: [...level(0), 5],
+      flags: faceFlag.closedU,
+      box: [0, turn, 0, 10],
+      loops: [rectangle([0, turn, 0, 10]), ...holes],
+    });
+    const base = [tube(circle(1, 5, 0.2), circle(3, 5, 0.6))];
+    // Written a turn on, each hole is where it was; the small one may lie in the other all the same.
+    expect(findingOf(base, [tube(circle(1, 5, 0.2), circle(3 + turn, 5, 0.6))])).toBeUndefined();
+    expect(findingOf(base, [tube(circle(1, 5, 0.2), circle(1 + turn, 5, 0.6))])?.test).toBe('hole');
+    expect(findingOf(base, [tube(circle(1 + turn, 5, 0.2), circle(1, 5, 0.6))])?.test).toBe('hole');
+  });
+
+  it('holds against a step each pair of trims or loops that the base does not have, whatever else it has', () => {
+    const box: Box = [0, 30, 0, 30];
+    const crossed = rectangle([5, 15, 2, 4]);
+    const base = plane(box, [rectangle(square), crossed, circle(3, 7, 1)]);
+    expect(findingOf([base], [base])).toBeUndefined();
+    expect(findingOf([base], [plane(box, [rectangle(square), crossed, circle(9.5, 7, 1)])])?.test).toBe('crossing');
+    const away = circle(20, 20, 1);
+    const holed = plane(box, [rectangle(square), away, circle(3, 7, 1)]);
+    expect(findingOf([holed], [holed])).toBeUndefined();
+    expect(findingOf([holed], [plane(box, [rectangle(square), away, circle(25, 7, 1)])])?.test).toBe('hole');
+  });
+
   it('holds a crossing or a hole of the base against no step, and tells of it', () => {
     const box: Box = [0, 30, 0, 30];
     const crossed = plane(box, [rectangle(square), rectangle([5, 15, 2, 4])]);
@@ -192,6 +266,36 @@ describe('createDrawnCheck', () => {
     const faces = Array.from({ length: count }, (_, face) => [0, face] as const);
     expect(check.findingOf(table, faces)).toEqual({ test: 'limit', part: 0, face: 0 });
     expect(check.findingOf(table, faces.slice(0, 200))).toBeUndefined();
+  });
+
+  it('counts the holes of a face, and has room for a perforated plate', () => {
+    const plate = (columns: number, rows: number): FaceTable => {
+      const box: Box = [0, 3 * columns + 1, 0, 3 * rows + 1];
+      const holes = Array.from({ length: columns * rows }, (_, index) =>
+        circle(3 * (index % columns) + 2, 3 * Math.floor(index / columns) + 2, 1),
+      );
+      return tableOf(plane(box, [rectangle(box), ...holes]));
+    };
+    const testOf = (table: FaceTable) => createDrawnCheck(table).findingOf(table, [[0, 0]])?.test;
+    expect(testOf(plate(16, 15))).toBeUndefined();
+    // 860 holes in columns of 43: 46,000 in all, and under the limit but for what the holes' own test takes.
+    expect(testOf(plate(20, 43))).toBe('limit');
+  });
+
+  it('leaves what is too much to test at the base to the kernel', () => {
+    // Rings in one another on one plane: each has a pair with each other.
+    const rings = (count: number): FaceTable =>
+      tableOf(
+        ...Array.from({ length: count }, (_, index) => {
+          const radius = index + 1;
+          return plane([-radius, radius, -radius, radius], [circle(0, 0, radius), circle(0, 0, radius - 0.5)]);
+        }),
+      );
+    const [few, many] = [rings(50), rings(300)];
+    expect(createDrawnCheck(few).findingOf(few, [[0, 49]])).toBeUndefined();
+    const check = createDrawnCheck(many);
+    expect(check.base).toEqual([]);
+    expect(check.findingOf(many, [[0, 299]])?.test).toBe('limit');
   });
 
   it('answers the same for one face of a part with too many pairs of faces to list', () => {

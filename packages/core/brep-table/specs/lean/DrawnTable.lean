@@ -1,21 +1,27 @@
 /-!
 DrawnTable — the check of a drawn step (`packages/core/brep-table/src/drawn-check.ts`).
 
-`outside`, `crossing`, `hole` and `overlap` mirror the four tests on the outline of one face, and on two faces.
+`outside`, `crossing`, `misplaced` and `overlap` mirror the four tests on the outline of one face, and on two faces.
 Proved, for a face without a finding: every point of every trim is in the face's box, to within the slack
 (`nothing_outside`); a point that two trims share is near an end of one of them, or the two only touch or are parallel
-(`nothing_crosses`); and a hole made of lines lies in the outline, and in no other hole, whole, where it shares no point
-with them (`hole_stays`, `hole_apart`). For `overlap` the other way: a finding is a point that both faces hold
+(`nothing_crosses`); and a trim of a hole lies in the outline, and in no other hole, whole, where it shares no point with
+them (`hole_stays`, `hole_apart`). For `overlap` the other way: a finding is a point that both faces hold
 (`overlap_true`).
+
+Not proved. `hole_stays` and `hole_apart` ask that the trim keeps its side of a loop it does not touch. That is proved for
+a line, whatever lines and arcs the loop has (`line_keeps_side`). For an arc of a hole it is the assumption
+`ArcsKeepSide`.
 
 Numbers. The proofs hold in every ordered field whose numbers from zero up have the roots that `root` gives (`Roots`),
 so also for points whose coordinates are no fractions; the oracle runs the same definitions on fractions. Distances are
 compared squared.
 
-Bounds. The code has doubles read from 32-bit words. An arc comes with its two ends and with how much of its circle it
-covers: the angles that give them are not modelled, and the test beside the code holds the ends against the records.
-That a hole with arcs stays whole on one side is not proved, nor is anything said of a hole that touches the outline.
-What a kernel would draw is not modelled at all.
+Bounds. The code has doubles read from 32-bit words, and its loops close to within their rounding. An arc comes with its
+two ends and with how much of its circle it covers: the angles that give them are not modelled, and the test beside the
+code holds the ends against the records. Nor are the whole turns at which the code compares the holes of a closed face,
+the pairs of the base that it does not tell of again, and the limits of its work; its unit tests have those. That two
+trims share no point does not follow from `nothing_crosses`: of a trim that touches the outline or another hole, nothing
+is said but for its own point. What a kernel would draw is not modelled at all.
 -/
 set_option linter.unusedSectionVars false
 namespace DrawnTable
@@ -593,20 +599,29 @@ def RayHits (n x a b : Pt K) : Prop :=
   (0 < s0 ↔ ¬ 0 < s1) ∧ if s1 < s0 then 0 < place else place < 0
 instance (n x a b : Pt K) : Decidable (RayHits n x a b) := by unfold RayHits; infer_instance
 
-/-- How often the ray from `x` along the unit vector `n` crosses a trim, `h` a root of what is left of its radius. -/
-def rayCount (root : K → K) (n x : Pt K) : Curve K → Nat
-  | .line p q => if RayHits n x p q then 1 else 0
-  | .arc c r p q span =>
-    let w := c.sub x
-    let left := r * r - w.cross n * w.cross n
-    if 0 < left then
-      ([root left, -root left].filter fun h =>
-        decide (0 < w.dot n + h ∧ OnArc c p q span ⟨x.u + (w.dot n + h) * n.u, x.v + (w.dot n + h) * n.v⟩)).length
-    else 0
+/-- Whether a point is inside the circle of an arc. -/
+def InDisc (c : Pt K) (r : K) (x : Pt K) : Prop := (x.sub c).dot (x.sub c) < r * r
+instance (c : Pt K) (r : K) (x : Pt K) : Decidable (InDisc c r x) := by unfold InDisc; infer_instance
+
+/-- Whether the ray from a point inside the circle of an arc leaves it through the arc from `p` to `q`, counter-clockwise:
+by the levels of the ends, or, where the ray does not run between them, by the side of the chord the point is on. -/
+def Leaves (n x p q : Pt K) : Prop :=
+  let s0 := (p.sub x).cross n
+  let s1 := (q.sub x).cross n
+  let place := s0 * (q.sub x).dot n - s1 * (p.sub x).dot n
+  if (0 < s0 ↔ ¬ 0 < s1) then s1 < s0 else place < 0 ∨ place = 0 ∧ (p.sub x).dot n < (q.sub x).dot n
+instance (n x p q : Pt K) : Decidable (Leaves n x p q) := by unfold Leaves; infer_instance
+
+/-- Whether the ray from `x` along `n` crosses a trim an odd number of times. An arc is its chord and its circle. -/
+def Hits (n x : Pt K) : Curve K → Prop
+  | .line p q => RayHits n x p q
+  | .arc c r p q span => if span = .whole then InDisc c r x else if InDisc c r x then Leaves n x p q else RayHits n x p q
+instance (n x : Pt K) (c : Curve K) : Decidable (Hits n x c) := by cases c <;> unfold Hits <;> infer_instance
 
 /-- `isInCurves`: an odd number of crossings. -/
-def inside (root : K → K) (n x : Pt K) (loop : List (Curve K)) : Bool :=
-  (loop.map (rayCount root n x)).foldr (fun k odd => (k % 2 == 1) ^^ odd) false
+def inside (n x : Pt K) : List (Curve K) → Bool
+  | [] => false
+  | c :: rest => decide (Hits n x c) ^^ inside n x rest
 
 /-- Two straight pieces, each given by a start and a way, share a point. -/
 def Share (a b x y : Pt K) : Prop := ∃ t s, 0 ≤ t ∧ t ≤ 1 ∧ 0 ≤ s ∧ s ≤ 1 ∧ along a b t = along x y s
@@ -801,109 +816,719 @@ theorem edge_way {n x y a b : Pt K} (nz : n.dot n ≠ 0) (free : ¬ Share a b x 
   · have := edge_up (a := b) (b := a) nz (fun h => free (share_flip h)) up (by grind)
     rw [ray_swap n x a b, ray_swap n y a b, this]; grind
 
-/-- The lines from `p` through some points and back to `first`. -/
-def polygon (first : Pt K) : Pt K → List (Pt K) → List (Curve K)
-  | p, [] => [.line p first]
-  | p, q :: rest => .line p q :: polygon first q rest
+/-! An arc, seen from the two ends of a way that it does not touch. What the chord says of it is `edge_way`; the circle
+adds the points between the chord and the arc, `Right` of the chord. -/
 
-/-- Two lines share no point. -/
-def Free (c d : Curve K) : Prop :=
-  match c, d with
-  | .line a b, .line x y => ¬ Share a b x y
-  | _, _ => False
+/-- Right of the way from `p` to `q`; on it, the side to which the ray goes. -/
+def Right (n x p q : Pt K) : Prop :=
+  let side := (q.sub p).cross (x.sub p)
+  let rise := (q.sub p).cross n
+  side < 0 ∨ side = 0 ∧ (rise < 0 ∨ rise = 0 ∧ 0 < (q.sub p).dot n)
+instance (n x p q : Pt K) : Decidable (Right n x p q) := by unfold Right; infer_instance
 
-theorem inside_cons (root : K → K) (n x a b : Pt K) (rest : List (Curve K)) :
-    inside root n x (.line a b :: rest) = (decide (RayHits n x a b) ^^ inside root n x rest) := by
-  unfold inside rayCount
-  by_cases h : RayHits n x a b <;> simp [h, List.foldr]
+theorem sign_mul {a b : K} (h : 0 < b) : (a * b < 0 ↔ a < 0) ∧ (a * b = 0 ↔ a = 0) := by
+  have p : a < 0 → a * b < 0 := fun l => by have := mul_pp (a := -a) (b := b) (by grind) h; grind
+  have q : 0 < a → 0 < a * b := fun l => mul_pp l h
+  have z : a = 0 → a * b = 0 := fun e => by rw [e]; grind
+  have t : a < 0 ∨ a = 0 ∨ 0 < a := by grind
+  generalize a * b = c at *
+  grind
 
-theorem polygon_up {root : K → K} {n x y first : Pt K} (nz : n.dot n ≠ 0) (up : 0 ≤ (y.sub x).cross n) :
-    ∀ (rest : List (Pt K)) (p : Pt K), (∀ c ∈ polygon first p rest, Free c (.line x y)) →
-      (inside root n x (polygon first p rest) ^^ inside root n y (polygon first p rest)) =
-        (decide (Ahead n x y p) ^^ decide (Ahead n x y first)) := by
-  have step : ∀ a b : Pt K, Free (.line a b) (.line x y) →
-      (decide (RayHits n x a b) ^^ decide (RayHits n y a b)) = (decide (Ahead n x y a) ^^ decide (Ahead n x y b)) := by
-    intro a b free
-    have := edge_way nz free up
-    by_cases h1 : RayHits n x a b <;> by_cases h2 : RayHits n y a b <;> by_cases h3 : Ahead n x y a <;>
-      by_cases h4 : Ahead n x y b <;> simp_all
-  intro rest
-  induction rest with
-  | nil =>
-    intro p free
-    have := step p first (free _ (by simp [polygon]))
-    simp only [polygon, inside_cons]; simpa [inside] using this
-  | cons q rest ih =>
-    intro p free
-    have h1 := step p q (free _ (by simp [polygon]))
-    have h2 := ih q (fun c m => free c (by simp [polygon, m]))
-    simp only [polygon, inside_cons]
-    generalize inside root n x (polygon first q rest) = i1 at *
-    generalize inside root n y (polygon first q rest) = i2 at *
-    revert h1 h2
-    generalize decide (RayHits n x p q) = r1
-    generalize decide (RayHits n y p q) = r2
-    generalize decide (Ahead n x y p) = a1
-    generalize decide (Ahead n x y q) = a2
-    generalize decide (Ahead n x y first) = a3
-    revert i1 i2 r1 r2 a1 a2 a3; decide
+theorem place_side (n x p q : Pt K) :
+    (p.sub x).cross n * (q.sub x).dot n - (q.sub x).cross n * (p.sub x).dot n =
+      (q.sub p).cross (x.sub p) * n.dot n := by unfold Pt.sub Pt.cross Pt.dot; grind
 
-/-- Going straight without touching a polygon, one stays inside it, or outside. -/
-theorem polygon_steady {root : K → K} {n x y p : Pt K} {rest : List (Pt K)} (nz : n.dot n ≠ 0)
-    (free : ∀ c ∈ polygon p p rest, Free c (.line x y)) :
-    inside root n x (polygon p p rest) = inside root n y (polygon p p rest) := by
+theorem leaves_number {s0 s1 d0 d1 place side : K} (lt : place < 0 ↔ side < 0) (eq : place = 0 ↔ side = 0)
+    (mid : place = 0 → (0 < s0 ↔ ¬ 0 < s1) ∨ s0 = s1) :
+    (if (0 < s0 ↔ ¬ 0 < s1) then s1 < s0 else place < 0 ∨ place = 0 ∧ d0 < d1) ↔
+      (((0 < s0 ↔ ¬ 0 < s1) ∧ if s1 < s0 then 0 < place else place < 0) ↔
+        ¬ (side < 0 ∨ side = 0 ∧ (s1 - s0 < 0 ∨ s1 - s0 = 0 ∧ 0 < d1 - d0))) := by
+  by_cases b : (0 < s0 ↔ ¬ 0 < s1)
+  · simp only [b, ite_true, true_and]
+    by_cases h : s1 < s0
+    · simp only [h, ite_true]; grind
+    · simp only [h, ite_false]; grind
+  · simp only [b, ite_false, false_and]
+    grind
+
+theorem share_back {a b d m : K} (h : 0 < d) (e : a * d = m * b) : a = m / d * b := by
+  have o : d * d⁻¹ = 1 := Field.mul_inv_cancel (by grind)
+  rw [Field.div_eq_mul_inv]; grind
+
+theorem chord_depth {c p q : Pt K} {r : K} (np : (p.sub c).dot (p.sub c) = r * r) (nq : (q.sub c).dot (q.sub c) = r * r)
+    (t : K) : t * (1 - t) * (q.sub p).dot (q.sub p) = r * r - ((along p q t).sub c).dot ((along p q t).sub c) := by
+  unfold along Pt.sub Pt.dot at *; grind
+
+/-- A point of the line through two points of a circle, inside the circle, is between the two. -/
+theorem on_chord {c p q x : Pt K} {r : K} (np : (p.sub c).dot (p.sub c) = r * r) (nq : (q.sub c).dot (q.sub c) = r * r)
+    (ne : p ≠ q) (disc : InDisc c r x) (line : (q.sub p).cross (x.sub p) = 0) :
+    ∃ t, 0 < t ∧ t < 1 ∧ x = along p q t := by
+  have d : 0 < (q.sub p).dot (q.sub p) := by
+    have h1 := sq_nn (q.sub p).u
+    have h2 := sq_nn (q.sub p).v
+    by_cases z : 0 < (q.sub p).dot (q.sub p)
+    · exact z
+    · exfalso; apply ne
+      have u : (q.sub p).u * (q.sub p).u = 0 := by unfold Pt.dot at z; grind
+      have v : (q.sub p).v * (q.sub p).v = 0 := by unfold Pt.dot at z; grind
+      have := Field.of_mul_eq_zero u
+      have := Field.of_mul_eq_zero v
+      cases p; cases q; simp only [Pt.sub, Pt.mk.injEq] at *; grind
+  have e : x = along p q ((x.sub p).dot (q.sub p) / (q.sub p).dot (q.sub p)) := by
+    have hu : (x.sub p).u * (q.sub p).dot (q.sub p) = (x.sub p).dot (q.sub p) * (q.sub p).u := by
+      unfold Pt.sub Pt.cross Pt.dot at *; grind
+    have hv : (x.sub p).v * (q.sub p).dot (q.sub p) = (x.sub p).dot (q.sub p) * (q.sub p).v := by
+      unfold Pt.sub Pt.cross Pt.dot at *; grind
+    have hu := share_back d hu
+    have hv := share_back d hv
+    generalize (x.sub p).dot (q.sub p) / (q.sub p).dot (q.sub p) = t at *
+    cases x; unfold along; simp only [Pt.sub, Pt.mk.injEq] at *; constructor <;> grind
+  generalize (x.sub p).dot (q.sub p) / (q.sub p).dot (q.sub p) = t at e
+  have key : t * (1 - t) * (q.sub p).dot (q.sub p) = r * r - (x.sub c).dot (x.sub c) := by
+    rw [e]; exact chord_depth np nq t
+  have pos : 0 < t * (1 - t) * (q.sub p).dot (q.sub p) := by unfold InDisc at disc; grind
+  have pos' : 0 < t * (1 - t) := by
+    by_cases h : 0 < t * (1 - t)
+    · exact h
+    · have := mul_nn (a := -(t * (1 - t))) (b := (q.sub p).dot (q.sub p)) (by grind) (by grind)
+      grind
+  refine ⟨t, ?_, ?_, e⟩
+  · by_cases h : 0 < t
+    · exact h
+    · have := mul_nn (a := -t) (b := 1 - t) (by grind) (by grind); grind
+  · by_cases h : t < 1
+    · exact h
+    · have := mul_nn (a := t) (b := t - 1) (by grind) (by grind); grind
+
+/-- Inside the circle, the arc is hit where its chord is, but for the points right of the chord. -/
+theorem leaves_right {n c p q x : Pt K} {r : K} (nn : 0 < n.dot n) (np : (p.sub c).dot (p.sub c) = r * r)
+    (nq : (q.sub c).dot (q.sub c) = r * r) (ne : p ≠ q) (disc : InDisc c r x) :
+    Leaves n x p q ↔ (RayHits n x p q ↔ ¬ Right n x p q) := by
+  have e := place_side n x p q
+  obtain ⟨m1, m2⟩ := sign_mul (a := (q.sub p).cross (x.sub p)) nn
+  have r : (q.sub p).cross n = (q.sub x).cross n - (p.sub x).cross n := by unfold Pt.sub Pt.cross; grind
+  have l : (q.sub p).dot n = (q.sub x).dot n - (p.sub x).dot n := by unfold Pt.sub Pt.dot; grind
+  have mid : (q.sub p).cross (x.sub p) = 0 →
+      (0 < (p.sub x).cross n ↔ ¬ 0 < (q.sub x).cross n) ∨ (p.sub x).cross n = (q.sub x).cross n := by
+    intro z
+    obtain ⟨t, t0, t1, et⟩ := on_chord np nq ne disc z
+    have h0 : (p.sub x).cross n = -(t * (q.sub p).cross n) := by rw [et]; unfold along Pt.sub Pt.cross; grind
+    have h1 : (q.sub x).cross n = (1 - t) * (q.sub p).cross n := by rw [et]; unfold along Pt.sub Pt.cross; grind
+    rw [h0, h1]
+    generalize (q.sub p).cross n = m
+    by_cases a : 0 < m
+    · have := mul_pp t0 a; have := mul_pp (a := 1 - t) (by grind) a; left; grind
+    · by_cases b : m = 0
+      · right; rw [b]; grind
+      · have := mul_pp (b := -m) t0 (by grind); have := mul_pp (a := 1 - t) (b := -m) (by grind) (by grind); left; grind
+  rw [← m2] at mid
+  rw [← e] at m1 m2 mid
+  unfold Leaves RayHits Right
+  simp only [r, l]
+  exact leaves_number m1 m2 mid
+
+theorem sq_zero {a : K} (h : a * a = 0) : a = 0 := by rcases Field.of_mul_eq_zero h with h | h <;> exact h
+
+theorem apart {p q : Pt K} (ne : p ≠ q) : 0 < (q.sub p).dot (q.sub p) := by
+  have h1 := sq_nn (q.sub p).u
+  have h2 := sq_nn (q.sub p).v
+  by_cases z : 0 < (q.sub p).dot (q.sub p)
+  · exact z
+  · exfalso; apply ne
+    have := sq_zero (a := (q.sub p).u) (by unfold Pt.dot at z; grind)
+    have := sq_zero (a := (q.sub p).v) (by unfold Pt.dot at z; grind)
+    cases p; cases q; simp only [Pt.sub, Pt.mk.injEq] at *; grind
+
+/-- `way_over`, by the levels `sY - tm` and `sY + (1 - t)m` of `p` and `q` and the sine `w` of the two ways. -/
+theorem way_signs {a a' b b' y m k w sw sw' : K} (ha : 0 ≤ a) (ha' : 0 ≤ a') (hy : y = a + a')
+    (hb : (0 < b ↔ 0 < m) ∧ (b < 0 ↔ m < 0)) (hb' : (0 < b' ↔ 0 < m) ∧ (b' < 0 ↔ m < 0)) (hm : m = b + b')
+    (h1 : (0 < sw ↔ 0 < w ∧ sw ≠ 0) ∧ (sw < 0 ↔ w < 0 ∧ sw ≠ 0)) (h1' : (0 < sw' ↔ w < 0 ∧ sw' ≠ 0) ∧ (sw' < 0 ↔ 0 < w ∧ sw' ≠ 0))
+    (z : sw = 0 → w = 0 ∨ a = 0) (z' : sw' = 0 → w = 0 ∨ a' = 0) (zz : ¬ (sw = 0 ∧ sw' = 0 ∧ w ≠ 0))
+    (flat : m = 0 → k ≠ 0 ∧ (0 < y → (0 < w ↔ 0 < k) ∧ (w < 0 ↔ k < 0) ∧ (sw = 0 ↔ a = 0) ∧ (sw' = 0 ↔ a' = 0)) ∧
+      (y = 0 → w = 0)) :
+    ((((0 < a - b ↔ ¬ 0 < a + b') ∧ if a + b' < a - b then 0 < sw else sw < 0) ↔
+        ¬ (sw < 0 ∨ sw = 0 ∧ (m < 0 ∨ m = 0 ∧ 0 < k))) ↔
+      (((0 < -a' - b ↔ ¬ 0 < b' - a') ∧ if b' - a' < -a' - b then 0 < sw' else sw' < 0) ↔
+        ¬ (sw' < 0 ∨ sw' = 0 ∧ (m < 0 ∨ m = 0 ∧ 0 < k)))) ↔
+      ((0 < a - b ∧ ¬ 0 < -a' - b ∧ w < 0) ↔ (0 < a + b' ∧ ¬ 0 < b' - a' ∧ 0 < w)) := by
+  by_cases m0 : m = 0
+  · obtain ⟨k0, f1, f2⟩ := flat m0
+    have b0 : b = 0 := by grind
+    have b0' : b' = 0 := by grind
+    clear flat hb hb' z z'
+    subst b0 b0' hy
+    by_cases y0 : 0 < a + a'
+    · obtain ⟨g1, g2, g3, g4⟩ := f1 y0
+      clear f1 f2; grind
+    · have := f2 (by grind); grind
+  · by_cases mp : 0 < m
+    · have n1 : ¬ a + b' < a - b := by grind
+      have n2 : ¬ b' - a' < -a' - b := by grind
+      simp only [n1, n2, ite_false]; grind
+    · have n1 : a + b' < a - b := by grind
+      have n2 : b' - a' < -a' - b := by grind
+      simp only [n1, n2, ite_true]; grind
+
+theorem sign_scale {a b : K} (h : 0 < b) : (0 < b * a ↔ 0 < a) ∧ (b * a < 0 ↔ a < 0) := by
+  have h1 := sign_mul (a := a) h
+  have h2 := sign_mul (a := -a) h
+  constructor <;> grind
+
+/-- Where a way up passes between `p` and `q`, their being ahead of it changes as the sides of its two ends do. -/
+theorem way_over {n p q x y : Pt K} {t s : K} (nn : 0 < n.dot n) (ne : p ≠ q) (t0 : 0 < t) (t1 : t < 1) (s0 : 0 ≤ s)
+    (s1 : s ≤ 1) (z : along p q t = along x y s) (up : 0 ≤ (y.sub x).cross n) :
+    ((RayHits n x p q ↔ ¬ Right n x p q) ↔ (RayHits n y p q ↔ ¬ Right n y p q)) ↔
+      (Ahead n x y p ↔ Ahead n x y q) := by
+  have zu : p.u + t * (q.u - p.u) = x.u + s * (y.u - x.u) := by unfold along at z; exact congrArg Pt.u z
+  have zv : p.v + t * (q.v - p.v) = x.v + s * (y.v - x.v) := by unfold along at z; exact congrArg Pt.v z
+  let w := (y.sub x).cross (q.sub p)
+  let m := (q.sub p).cross n
+  let k := (q.sub p).dot n
+  let y' := (y.sub x).cross n
+  have px : (p.sub x).cross n = s * y' - t * m := by simp only [y', m]; unfold Pt.sub Pt.cross; grind
+  have qx : (q.sub x).cross n = s * y' + (1 - t) * m := by simp only [y', m]; unfold Pt.sub Pt.cross; grind
+  have py : (p.sub y).cross n = -((1 - s) * y') - t * m := by simp only [y', m]; unfold Pt.sub Pt.cross; grind
+  have qy : (q.sub y).cross n = (1 - t) * m - (1 - s) * y' := by simp only [y', m]; unfold Pt.sub Pt.cross; grind
+  have sx : (q.sub p).cross (x.sub p) = s * w := by simp only [w]; unfold Pt.sub Pt.cross; grind
+  have sy : (q.sub p).cross (y.sub p) = (1 - s) * -w := by simp only [w]; unfold Pt.sub Pt.cross; grind
+  have ap : (p.sub x).dot n * (y.sub x).cross n - (y.sub x).dot n * (p.sub x).cross n = t * (-w * n.dot n) := by
+    simp only [w]; unfold Pt.sub Pt.cross Pt.dot; grind
+  have aq : (q.sub x).dot n * (y.sub x).cross n - (y.sub x).dot n * (q.sub x).cross n = (1 - t) * (w * n.dot n) := by
+    simp only [w]; unfold Pt.sub Pt.cross Pt.dot; grind
+  have hx := place_side n x p q
+  have hy := place_side n y p q
+  rw [sx] at hx; rw [sy] at hy
+  have flat : w * n.dot n = y' * k - m * (y.sub x).dot n := by
+    simp only [w, y', m, k]; unfold Pt.sub Pt.cross Pt.dot; grind
+  have size : m * m + k * k = (q.sub p).dot (q.sub p) * n.dot n := by
+    simp only [m, k]; unfold Pt.sub Pt.cross Pt.dot; grind
+  have big := mul_pp (apart ne) nn
+  have t1' : 0 < 1 - t := by grind
+  have o1 := sign_mul (a := s * w) nn
+  have o2 := sign_mul (a := -(s * w)) nn
+  have o3 := sign_mul (a := (1 - s) * -w) nn
+  have o4 := sign_mul (a := -((1 - s) * -w)) nn
+  have pp1 : 0 < s * w * n.dot n ↔ 0 < s * w := by grind
+  have pp2 : 0 < (1 - s) * -w * n.dot n ↔ 0 < (1 - s) * -w := by grind
+  have ap' : 0 < t * (-w * n.dot n) ↔ w < 0 := by
+    rw [(sign_scale t0).1]; have := sign_mul (a := w) nn; grind
+  have aq' : 0 < (1 - t) * (w * n.dot n) ↔ 0 < w := by
+    rw [(sign_scale t1').1]; have := sign_mul (a := -w) nn; grind
+  unfold RayHits Right Ahead
+  simp only [hx, hy, ap, aq, sx, sy, pp1, pp2, ap', aq', o1.1, o3.1]
+  rw [px, qx, py, qy]
+  have side : ∀ {l : K}, 0 ≤ l → ∀ v : K, (0 < l * v ↔ 0 < v ∧ l * v ≠ 0) ∧ (l * v < 0 ↔ v < 0 ∧ l * v ≠ 0) := by
+    intro l l0 v
+    by_cases e : 0 < l
+    · have := sign_scale (a := v) e; grind
+    · have : l = 0 := by grind
+      rw [this]; grind
+  have zero : ∀ l v : K, l * v = 0 → l = 0 ∨ v = 0 := fun l v h => Field.of_mul_eq_zero h
+  have s1' : 0 ≤ 1 - s := by grind
+  refine way_signs (y := y') (m := m) (k := k) (w := w) (mul_nn s0 up) (mul_nn s1' up) (by grind) (sign_scale t0)
+    (sign_scale t1') (by grind) (side s0 w) ?_ ?_ ?_ ?_ ?_
+  · have := side s1' (-w); grind
+  · intro e; rcases zero _ _ e with h | h
+    · right; rw [h]; grind
+    · left; exact h
+  · intro e; rcases zero _ _ e with h | h
+    · right; rw [h]; grind
+    · left; grind
+  · rintro ⟨e, e', no⟩
+    have := (zero _ _ e).resolve_right no
+    have := (zero _ _ e').resolve_right (by grind)
+    grind
+  · intro m0
+    have k0 : k ≠ 0 := by intro k0; rw [m0, k0] at size; grind
+    rw [m0] at flat
+    have flat : w * n.dot n = y' * k := by grind
+    refine ⟨k0, fun yp => ?_, fun y0 => ?_⟩
+    · have h1 := sign_scale (a := k) yp
+      have h2 := sign_mul (a := w) nn
+      have h3 := sign_mul (a := -w) nn
+      have w0 : w ≠ 0 := by grind
+      refine ⟨by grind, by grind, ?_, ?_⟩
+      · constructor <;> intro e
+        · rw [(zero _ _ e).resolve_right w0]; grind
+        · rw [(zero _ _ e).resolve_right (by grind)]; grind
+      · constructor <;> intro e
+        · rw [(zero _ _ e).resolve_right (by grind)]; grind
+        · rw [(zero _ _ e).resolve_right (by grind)]; grind
+    · rw [y0] at flat
+      exact (sign_mul nn).2.mp (by grind)
+
+/-- From inside a circle to a point that is not, a straight way meets the circle. -/
+theorem exit {root : K → K} (roots : Roots root) {c a b : Pt K} {r : K} (ha : InDisc c r a) (hb : ¬ InDisc c r b) :
+    ∃ t, 0 ≤ t ∧ t ≤ 1 ∧ ((along a b t).sub c).dot ((along a b t).sub c) = r * r := by
+  let A := (b.sub a).dot (b.sub a)
+  let B := (a.sub c).dot (b.sub a)
+  let C := (a.sub c).dot (a.sub c) - r * r
+  have value : ∀ t, ((along a b t).sub c).dot ((along a b t).sub c) - r * r = A * t * t + 2 * B * t + C := by
+    intro t; simp only [A, B, C]; unfold along Pt.sub Pt.dot; grind
+  have c0 : C < 0 := by simp only [C]; unfold InDisc at ha; grind
+  have f1 : 0 ≤ A + 2 * B + C := by
+    have := value 1; rw [along_1] at this; unfold InDisc at hb; grind
+  have a0 : 0 < A := apart (by intro e; subst e; exact hb ha)
+  have ac := mul_pp (a := -C) (b := A) (by grind) a0
+  have bb := sq_nn B
+  have real := roots (B * B - A * C) (by grind)
+  generalize root (B * B - A * C) = h at real
+  have key : ∀ g : K, 0 ≤ g → g * g = B * B - A * C → ∃ t, 0 ≤ t ∧ t ≤ 1 ∧
+      ((along a b t).sub c).dot ((along a b t).sub c) = r * r := by
+    intro g g0 gg
+    have low : 0 ≤ g - B := by
+      by_cases l : 0 ≤ g - B
+      · exact l
+      · have := mul_pp (a := B - g) (b := B + g) (by grind) (by grind); grind
+    have ab : 0 < A + B := by grind
+    have top : g - B ≤ A := by
+      by_cases l : g - B ≤ A
+      · exact l
+      · have h1 := mul_pp (a := g - (A + B)) (b := g + (A + B)) (by grind) (by grind)
+        have h2 := mul_nn (a := A) (b := A + 2 * B + C) (by grind) f1
+        grind
+    obtain ⟨t0, t1⟩ := share_01 a0 low top
+    refine ⟨(g - B) / A, t0, t1, ?_⟩
+    have v := value ((g - B) / A)
+    have e : A * ((g - B) / A) = g - B := by
+      have o : A * A⁻¹ = 1 := Field.mul_inv_cancel (by grind)
+      rw [Field.div_eq_mul_inv]; grind
+    generalize (g - B) / A = t at *
+    have : A * (A * t * t + 2 * B * t + C) = 0 := by
+      have : A * (A * t * t + 2 * B * t + C) = (A * t) * (A * t) + 2 * B * (A * t) + A * C := by grind
+      rw [this, e]; grind
+    have := (Field.of_mul_eq_zero this).resolve_left (by grind)
+    grind
+  by_cases h0 : 0 ≤ h
+  · exact key h h0 real
+  · exact key (-h) (by grind) (by grind)
+
+/-- Of three points of a circle, one that is a sum of shares of the others has them equal, or less than the shares. -/
+theorem shares {x y z : Pt K} {r a b g : K} (nx : x.dot x = r * r) (ny : y.dot y = r * r) (nz : z.dot z = r * r)
+    (hb : 0 < b) (hg : 0 < g) (u : a * x.u = b * y.u + g * z.u) (v : a * x.v = b * y.v + g * z.v) (l : b + g ≤ a) :
+    y = z := by
+  have h1 : a * a * (r * r) = b * b * (r * r) + g * g * (r * r) + 2 * (b * g) * y.dot z := by
+    have e : a * a * (r * r) = (a * x.u) * (a * x.u) + (a * x.v) * (a * x.v) := by rw [← nx]; unfold Pt.dot; grind
+    rw [e, u, v]; unfold Pt.dot at *; grind
+  have h2 := mul_nn (a := a - (b + g)) (b := a + (b + g)) (by grind) (by grind)
+  have h3 := mul_nn h2 (sq_nn r)
+  have bg := mul_pp hb hg
+  have h4 : 0 ≤ (b * g) * (y.dot z - r * r) := by grind
+  have h5 : 0 ≤ y.dot z - r * r := by
+    by_cases l : 0 ≤ y.dot z - r * r
+    · exact l
+    · have := mul_pp (b := -(y.dot z - r * r)) bg (by grind); grind
+  have h6 : (z.sub y).dot (z.sub y) = 2 * (r * r) - 2 * y.dot z := by unfold Pt.sub Pt.dot at *; grind
+  by_cases e : y = z
+  · exact e
+  · have := apart e; grind
+
+theorem one_way {x y : Pt K} {r a b : K} (hr : 0 < r) (nx : x.dot x = r * r) (ny : y.dot y = r * r) (ha : 0 < a)
+    (hb : 0 < b) (u : a * x.u = b * y.u) (v : a * x.v = b * y.v) : x = y := by
+  have h1 : (a * a - b * b) * (r * r) = 0 := by
+    have e : a * a * (r * r) = (a * x.u) * (a * x.u) + (a * x.v) * (a * x.v) := by rw [← nx]; unfold Pt.dot; grind
+    rw [u, v] at e; unfold Pt.dot at *; grind
+  have rr := mul_pp hr hr
+  have h2 := (Field.of_mul_eq_zero h1).resolve_right (by grind)
+  have ab : a = b := by rcases same_square (a := a) (b := b) (by grind) with h | h <;> grind
+  subst ab
+  have hu : a * (x.u - y.u) = 0 := by grind
+  have hv : a * (x.v - y.v) = 0 := by grind
+  have := (Field.of_mul_eq_zero hu).resolve_left (by grind)
+  have := (Field.of_mul_eq_zero hv).resolve_left (by grind)
+  cases x; cases y; simp only [Pt.mk.injEq]; grind
+
+/-- A point of the circle right of the chord, or on it, is on the arc. -/
+theorem right_on_arc {p q x : Pt K} {r : K} {span : Span} (hr : 0 < r) (np : p.dot p = r * r) (nq : q.dot q = r * r)
+    (nx : x.dot x = r * r) (w : Turns span p q) (h : (q.sub p).cross (x.sub p) ≤ 0) : Holds span p q x := by
+  have h : 0 ≤ x.cross q + q.cross p + p.cross x := by unfold Pt.sub Pt.cross at *; grind
+  have iu : x.cross q * p.u + q.cross p * x.u + p.cross x * q.u = 0 := by unfold Pt.cross; grind
+  have iv : x.cross q * p.v + q.cross p * x.v + p.cross x * q.v = 0 := by unfold Pt.cross; grind
+  have self : ∀ a : Pt K, a.cross a = 0 := by intro a; unfold Pt.cross; grind
+  have flip : ∀ a b : Pt K, a.cross b = -b.cross a := by intro a b; unfold Pt.cross; grind
+  cases span with
+  | whole => trivial
+  | minor =>
+    obtain ⟨pq, w⟩ := w
+    have w' : q.cross p ≤ 0 := by rw [flip]; grind
+    by_cases z : q.cross p = 0
+    · -- The ends are opposite.
+      by_cases g : 0 ≤ p.cross x
+      · by_cases a : 0 ≤ x.cross q
+        · exact ⟨g, a⟩
+        · exact absurd (one_way (a := p.cross x) (b := -x.cross q) hr nq np (by grind) (by grind) (by grind) (by grind)).symm pq
+      · exact absurd (one_way (a := x.cross q) (b := -p.cross x) hr np nq (by grind) (by grind) (by grind) (by grind)) pq
+    · by_cases g : 0 ≤ p.cross x
+      · by_cases a : 0 ≤ x.cross q
+        · exact ⟨g, a⟩
+        · have := shares (x := q) (y := x) (z := p) (r := r) (a := p.cross x) (b := -q.cross p) (g := -x.cross q) nq nx np
+            (by grind) (by grind) (by grind) (by grind) (by grind)
+          subst this; rw [self] at g h; grind
+      · have := shares (x := p) (y := x) (z := q) (r := r) (a := x.cross q) (b := -q.cross p) (g := -p.cross x) np nx nq
+          (by grind) (by grind) (by grind) (by grind) (by grind)
+        subst this; rw [self] at h; grind
+  | major =>
+    rintro ⟨a, b⟩
+    have w : 0 < q.cross p := w
+    have := shares (x := x) (y := p) (z := q) (r := r) (a := q.cross p) (b := q.cross x) (g := x.cross p) nx np nq a b
+      (by have := flip q x; have := flip x p; grind) (by have := flip q x; have := flip x p; grind)
+      (by have := flip q x; have := flip x p; grind)
+    subst this; rw [self] at w; grind
+
+/-- Two trims, or a trim and a way, have no point in common. -/
+def Free (c d : Curve K) : Prop := ∀ x, On c x → ¬ On d x
+
+theorem along_between {a b : Pt K} {t s l : K} : along (along a b t) (along a b s) l = along a b (t + l * (s - t)) := by
+  unfold along; simp only [Pt.mk.injEq]; constructor <;> grind
+
+theorem along_back {a b : Pt K} {t : K} : along b a t = along a b (1 - t) := by
+  unfold along; simp only [Pt.mk.injEq]; constructor <;> grind
+
+theorem side_along (p q x y : Pt K) (t : K) :
+    (q.sub p).cross ((along x y t).sub p) = (q.sub p).cross (x.sub p) + t * ((q.sub p).cross (y.sub p) - (q.sub p).cross (x.sub p)) := by
+  unfold along Pt.sub Pt.cross; grind
+
+theorem side_mix {a b t : K} (t0 : 0 ≤ t) (t1 : t ≤ 1) (ha : a ≤ 0) (hb : b ≤ 0) : a + t * (b - a) ≤ 0 := by
+  have := mul_nn t0 (b := -b) (by grind)
+  have := mul_nn (a := 1 - t) (b := -a) (by grind) (by grind)
+  grind
+
+/-- A way that starts inside the circle, stays right of the chord and does not touch the arc ends inside the circle. -/
+theorem stays_in {root : K → K} (roots : Roots root) {c p q a b : Pt K} {r : K} {span : Span}
+    (s : Sound (.arc c r p q span)) (free : Free (.arc c r p q span) (.line a b)) (ha : InDisc c r a)
+    (la : (q.sub p).cross (a.sub p) ≤ 0) (lb : (q.sub p).cross (b.sub p) ≤ 0) : InDisc c r b := by
+  by_cases hb : InDisc c r b
+  · exact hb
+  · exfalso
+    obtain ⟨t, t0, t1, e⟩ := exit roots ha hb
+    obtain ⟨hr, np, nq, w⟩ := s
+    refine free (along a b t) ⟨e, right_on_arc hr np nq e w ?_⟩ ⟨t, t0, t1, rfl⟩
+    have h := side_mix t0 t1 la lb
+    rw [← side_along] at h
+    unfold Pt.sub Pt.cross at *; grind
+
+theorem free_part {c : Curve K} {x y : Pt K} (free : Free c (.line x y)) {t s : K} (t0 : 0 ≤ t) (t1 : t ≤ 1) (s0 : 0 ≤ s)
+    (s1 : s ≤ 1) : Free c (.line (along x y t) (along x y s)) := by
+  intro z oz ⟨l, l0, l1, e⟩
+  refine free z oz ⟨t + l * (s - t), ?_, ?_, by rw [e, along_between]⟩
+  · exact (mix l0 l1 t0 t1 s0 s1).1
+  · exact (mix l0 l1 t0 t1 s0 s1).2
+
+theorem ends_on {c p q : Pt K} {r : K} {span : Span} (s : Sound (.arc c r p q span)) :
+    On (.arc c r p q span) p ∧ On (.arc c r p q span) q := by
+  obtain ⟨hr, np, nq, w⟩ := s
+  have self : ∀ a : Pt K, a.cross a = 0 := by intro a; unfold Pt.cross; grind
+  refine ⟨⟨np, ?_⟩, ⟨nq, ?_⟩⟩ <;> cases span <;> simp only [OnArc, Holds, Turns, self] at * <;> grind
+
+/-- What the circle adds to the chord is there at both ends of a way that touches neither the arc nor the chord. -/
+theorem cap_steady {root : K → K} (roots : Roots root) {n c p q x y : Pt K} {r : K} {span : Span}
+    (s : Sound (.arc c r p q span)) (ne : p ≠ q) (free : Free (.arc c r p q span) (.line x y)) (chord : ¬ Share p q x y) :
+    (InDisc c r x ∧ Right n x p q) → (InDisc c r y ∧ Right n y p q) := by
+  rintro ⟨dx, rx⟩
+  obtain ⟨hr, np, nq, w⟩ := id s
+  have zero : (0 : K) ≤ 0 := by grind
+  have one : (0 : K) ≤ 1 := OrderedRing.zero_le_one
+  have one' : (1 : K) ≤ 1 := by grind
+  have off : ∀ t, 0 ≤ t → t ≤ 1 → InDisc c r (along x y t) → (q.sub p).cross ((along x y t).sub p) ≠ 0 := by
+    intro t t0 t1 d e
+    obtain ⟨l, l0, l1, el⟩ := on_chord np nq ne d e
+    exact chord ⟨l, t, by grind, by grind, t0, t1, el.symm⟩
+  have lx : (q.sub p).cross (x.sub p) < 0 := by
+    have := off 0 zero one (by rw [along_0]; exact dx)
+    rw [along_0] at this; unfold Right at rx; grind
+  by_cases ly : (q.sub p).cross (y.sub p) ≤ 0
+  · have dy := stays_in roots s free dx (by grind) ly
+    have := off 1 one one' (by rw [along_1]; exact dy)
+    rw [along_1] at this
+    exact ⟨dy, by unfold Right; grind⟩
+  · exfalso
+    have den : 0 < (q.sub p).cross (y.sub p) - (q.sub p).cross (x.sub p) := by grind
+    obtain ⟨t0, t1⟩ := share_01 (a := -(q.sub p).cross (x.sub p)) den (by grind) (by grind)
+    have e : (q.sub p).cross ((along x y (-(q.sub p).cross (x.sub p) / ((q.sub p).cross (y.sub p) - (q.sub p).cross (x.sub p)))).sub p) = 0 := by
+      rw [side_along]
+      have o := Field.mul_inv_cancel (a := (q.sub p).cross (y.sub p) - (q.sub p).cross (x.sub p)) (by grind)
+      rw [Field.div_eq_mul_inv]; grind
+    generalize -(q.sub p).cross (x.sub p) / ((q.sub p).cross (y.sub p) - (q.sub p).cross (x.sub p)) = t at *
+    refine off t t0 t1 (stays_in roots s ?_ dx (by grind) (by rw [e]; exact zero)) e
+    have := free_part free zero one t0 t1
+    rwa [along_0] at this
+
+theorem free_back {c : Curve K} {x y : Pt K} (free : Free c (.line x y)) : Free c (.line y x) := by
+  have := free_part free (t := 1) (s := 0) OrderedRing.zero_le_one (by grind) (by grind) OrderedRing.zero_le_one
+  rwa [along_0, along_1] at this
+
+/-- One arc of an outline, seen from the two ends of a way up that it does not touch. -/
+theorem arc_way {root : K → K} (roots : Roots root) {n c p q x y : Pt K} {r : K} {span : Span} (nn : 0 < n.dot n)
+    (s : Sound (.arc c r p q span)) (part : span ≠ .whole) (free : Free (.arc c r p q span) (.line x y))
+    (up : 0 ≤ (y.sub x).cross n) :
+    (Hits n x (.arc c r p q span) ↔ Hits n y (.arc c r p q span)) ↔ (Ahead n x y p ↔ Ahead n x y q) := by
+  obtain ⟨hr, np, nq, w⟩ := id s
+  have ne : p ≠ q := by
+    cases span with
+    | whole => exact absurd rfl part
+    | minor => rintro rfl; exact w.1 rfl
+    | major => rintro rfl; have w : 0 < (p.sub c).cross (p.sub c) := w; unfold Pt.cross at w; grind
+  have hits : ∀ z, Hits n z (.arc c r p q span) ↔ (RayHits n z p q ↔ ¬ (InDisc c r z ∧ Right n z p q)) := by
+    intro z
+    simp only [Hits, part, ite_false]
+    by_cases d : InDisc c r z
+    · simp only [d, ite_true, true_and]; exact leaves_right nn np nq ne d
+    · simp only [d, ite_false, false_and]; grind
+  rw [hits x, hits y]
+  by_cases chord : Share p q x y
+  · obtain ⟨t, l, t0, t1, l0, l1, e⟩ := chord
+    obtain ⟨op, oq⟩ := ends_on s
+    have way : On (.line x y) (along p q t) := ⟨l, l0, l1, e⟩
+    have t0' : 0 < t := by
+      by_cases h : t = 0
+      · subst h; rw [along_0] at way; exact absurd way (free p op)
+      · grind
+    have t1' : t < 1 := by
+      by_cases h : t = 1
+      · subst h; rw [along_1] at way; exact absurd way (free q oq)
+      · grind
+    have dz : InDisc c r (along p q t) := by
+      have h1 := mul_pp (mul_pp t0' (b := 1 - t) (by grind)) (apart ne)
+      rw [chord_depth np nq] at h1; unfold InDisc; grind
+    have lz : (q.sub p).cross ((along p q t).sub p) = 0 := by unfold along Pt.sub Pt.cross; grind
+    have zero : (0 : K) ≤ 0 := by grind
+    have one : (0 : K) ≤ 1 := OrderedRing.zero_le_one
+    have one' : (1 : K) ≤ 1 := by grind
+    have inX : Right n x p q → InDisc c r x := fun h => by
+      have f := free_part free l0 l1 zero one
+      rw [along_0, ← e] at f
+      exact stays_in roots s f dz (by rw [lz]; exact zero) (by unfold Right at h; grind)
+    have inY : Right n y p q → InDisc c r y := fun h => by
+      have f := free_part free l0 l1 one one'
+      rw [along_1, ← e] at f
+      exact stays_in roots s f dz (by rw [lz]; exact zero) (by unfold Right at h; grind)
+    have := way_over nn ne t0' t1' l0 l1 e up
+    grind
+  · have h1 := cap_steady (n := n) roots s ne free chord
+    have h2 := cap_steady (n := n) roots s ne (free_back free) (fun h => chord (share_turn h))
+    have h3 := edge_way (n := n) (by grind) chord up
+    grind
+
+/-! ### Loops of lines and arcs -/
+
+/-- Whether a trim goes from `a` to `b`, along it or back. A whole circle goes from any point to itself. -/
+def Ends : Curve K → Pt K → Pt K → Prop
+  | .line p q, a, b => a = p ∧ b = q ∨ a = q ∧ b = p
+  | .arc _ _ p q span, a, b => if span = .whole then a = b else a = p ∧ b = q ∨ a = q ∧ b = p
+
+/-- The trims go one after the other from `p` to `last`. -/
+def Chain (last : Pt K) : Pt K → List (Curve K) → Prop
+  | p, [] => p = last
+  | p, c :: rest => ∃ q, Ends c p q ∧ Chain last q rest
+
+/-- A closed run of lines and arcs. -/
+def Closed (loop : List (Curve K)) : Prop := (∃ p, Chain p p loop) ∧ ∀ c ∈ loop, Sound c
+
+/-- One trim of an outline, seen from the two ends of a way up that it does not touch. -/
+theorem trim_way {root : K → K} (roots : Roots root) {n x y a b : Pt K} {c : Curve K} (nn : 0 < n.dot n) (s : Sound c)
+    (ends : Ends c a b) (free : Free c (.line x y)) (up : 0 ≤ (y.sub x).cross n) :
+    (Hits n x c ↔ Hits n y c) ↔ (Ahead n x y a ↔ Ahead n x y b) := by
+  cases c with
+  | line p q =>
+    have no : ¬ Share p q x y := fun ⟨t, l, t0, t1, l0, l1, e⟩ => free _ ⟨t, t0, t1, rfl⟩ ⟨l, l0, l1, e⟩
+    have := edge_way (n := n) (by grind) no up
+    simp only [Hits]
+    rcases ends with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> grind
+  | arc c r p q span =>
+    by_cases whole : span = .whole
+    · subst whole
+      simp only [Ends, ite_true] at ends
+      subst ends
+      have out : ∀ {x y : Pt K}, Free (.arc c r p q .whole) (.line x y) → InDisc c r x → InDisc c r y := by
+        intro x y free dx
+        by_cases dy : InDisc c r y
+        · exact dy
+        · obtain ⟨t, t0, t1, e⟩ := exit roots dx dy
+          exact absurd ⟨t, t0, t1, rfl⟩ (free _ ⟨e, trivial⟩)
+      have h1 := out free
+      have h2 := out (free_back free)
+      simp only [Hits, ite_true]
+      grind
+    · have := arc_way roots nn s whole free up
+      simp only [Ends, whole, ite_false] at ends
+      rcases ends with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> grind
+
+theorem chain_up {root : K → K} (roots : Roots root) {n x y last : Pt K} (nn : 0 < n.dot n)
+    (up : 0 ≤ (y.sub x).cross n) : ∀ (loop : List (Curve K)) (p : Pt K), Chain last p loop → (∀ c ∈ loop, Sound c) →
+      (∀ c ∈ loop, Free c (.line x y)) →
+      (inside n x loop ^^ inside n y loop) = (decide (Ahead n x y p) ^^ decide (Ahead n x y last)) := by
+  intro loop
+  induction loop with
+  | nil => intro p e _ _; cases e; simp [inside]
+  | cons c rest ih =>
+    intro p ⟨q, ends, chain⟩ sound free
+    have h1 := trim_way roots nn (sound c (by simp)) ends (free c (by simp)) up
+    have h2 := ih q chain (fun d m => sound d (by simp [m])) (fun d m => free d (by simp [m]))
+    simp only [inside]
+    generalize inside n x rest = i1 at *
+    generalize inside n y rest = i2 at *
+    by_cases a1 : Hits n x c <;> by_cases a2 : Hits n y c <;> by_cases a3 : Ahead n x y p <;>
+      by_cases a4 : Ahead n x y q <;> simp_all
+
+/-- Going straight without touching a closed run of lines and arcs, one stays inside it, or outside. -/
+theorem loop_steady {root : K → K} (roots : Roots root) {n x y : Pt K} {loop : List (Curve K)} (nn : 0 < n.dot n)
+    (closed : Closed loop) (free : ∀ c ∈ loop, Free c (.line x y)) : inside n x loop = inside n y loop := by
+  obtain ⟨⟨p, chain⟩, sound⟩ := closed
   by_cases up : 0 ≤ (y.sub x).cross n
-  · have := polygon_up (root := root) nz up rest p free
-    revert this; generalize inside root n x _ = a; generalize inside root n y _ = b
+  · have := chain_up roots nn up loop p chain sound free
+    revert this; generalize inside n x _ = a; generalize inside n y _ = b
     generalize decide (Ahead n x y p) = c; revert a b c; decide
-  · have back : ∀ c ∈ polygon p p rest, Free c (.line y x) := by
-      intro c m
-      have := free c m
-      cases c with
-      | line a b => exact fun h => this (share_turn h)
-      | arc => exact this
-    have := polygon_up (root := root) nz (x := y) (y := x) (by unfold Pt.sub Pt.cross at *; grind) rest p back
-    revert this; generalize inside root n x _ = a; generalize inside root n y _ = b
+  · have := chain_up roots nn (x := y) (y := x) (by unfold Pt.sub Pt.cross at *; grind) loop p chain sound
+      (fun c m => free_back (free c m))
+    revert this; generalize inside n x _ = a; generalize inside n y _ = b
     generalize decide (Ahead n y x p) = c; revert a b c; decide
 
-theorem share_part {a b x y : Pt K} {t : K} (t0 : 0 ≤ t) (t1 : t ≤ 1) (h : Share a b x (along x y t)) :
-    Share a b x y := by
-  obtain ⟨s, u, s0, s1, u0, u1, e⟩ := h
-  have := mul_nn u0 t0
-  have := mul_nn (a := 1 - u) (b := t) (by grind) t0
-  refine ⟨s, u * t, s0, s1, by grind, by grind, ?_⟩
-  rw [e]; unfold along; simp only [Pt.mk.injEq]; grind
+/-- A trim that a loop does not touch is on one side of it. -/
+def KeepsSide (n : Pt K) (d : Curve K) : Prop :=
+  ∀ loop, Closed loop → (∀ c ∈ loop, Free c d) → ∀ x y, On d x → On d y → inside n x loop = inside n y loop
 
-/-- Every point of a hole made of lines is on one side of an outline of lines that the hole does not touch. -/
-theorem hole_one_side {root : K → K} {n p : Pt K} {rest : List (Pt K)} (nz : n.dot n ≠ 0) (first : Pt K) :
-    ∀ (hole : List (Pt K)) (q : Pt K),
-      (∀ c ∈ polygon p p rest, ∀ d ∈ polygon first q hole, Free c d) →
-      ∀ d ∈ polygon first q hole, ∀ x, On d x →
-        inside root n x (polygon p p rest) = inside root n q (polygon p p rest) := by
-  have piece : ∀ a b x : Pt K, (∀ c ∈ polygon p p rest, Free c (.line a b)) → On (.line a b) x →
-      inside root n x (polygon p p rest) = inside root n a (polygon p p rest) := by
-    intro a b x free on
-    obtain ⟨t, t0, t1, rfl⟩ := on
-    refine (polygon_steady nz fun c m => ?_).symm
-    have := free c m
-    cases c with
-    | line => exact fun h => this (share_part t0 t1 h)
-    | arc => exact this
-  intro hole
-  induction hole with
-  | nil =>
-    intro q free d m x on
-    simp only [polygon, List.mem_singleton] at m; subst m
-    exact piece q first x (fun c mc => free c mc _ (by simp [polygon])) on
-  | cons r hole ih =>
-    intro q free d m x on
-    have here := fun c mc => free c mc (.line q r) (by simp [polygon])
-    simp only [polygon, List.mem_cons] at m
-    rcases m with rfl | m
-    · exact piece q r x here on
-    · rw [ih r (fun c mc d md => free c mc d (by simp [polygon, md])) d m x on]
-      exact piece q r r here ⟨1, OrderedRing.zero_le_one, by grind, (along_1 q r).symm⟩
+/-- So is a line, whatever the loop is made of. -/
+theorem line_keeps_side {root : K → K} (roots : Roots root) {n : Pt K} (nn : 0 < n.dot n) (a b : Pt K) :
+    KeepsSide n (.line a b) := by
+  rintro loop closed free x y ⟨t, t0, t1, rfl⟩ ⟨s, s0, s1, rfl⟩
+  exact loop_steady roots nn closed fun c m => free_part (free c m) t0 t1 s0 s1
 
+/-- **Not proved: an assumption.** So is an arc: a hole's arc that shares no point with a closed run of lines and arcs is on
+one side of it. `hole_stays` and `hole_apart` take it, as `KeepsSide`, for the arcs of a hole alone. -/
+def ArcsKeepSide (n : Pt K) : Prop :=
+  ∀ c r p q span, Sound (.arc c r p q span) → KeepsSide n (.arc c r p q span)
+
+/-- With it, every trim of a hole keeps its side. -/
+theorem trim_keeps_side {root : K → K} (roots : Roots root) {n : Pt K} (nn : 0 < n.dot n) (arcs : ArcsKeepSide n)
+    {d : Curve K} (s : Sound d) : KeepsSide n d := by
+  cases d with
+  | line a b => exact line_keeps_side roots nn a b
+  | arc c r p q span => exact arcs c r p q span s
+
+/-- Where the circle around the origin through `p` meets a way from `p` between its tangent and the chord to `q`. -/
+def between_ends (p q : Pt K) : Pt K :=
+  let way : Pt K := ⟨2 * (q.u - p.u) - p.v, 2 * (q.v - p.v) + p.u⟩
+  let share := 2 * p.dot way / way.dot way
+  ⟨p.u - share * way.u, p.v - share * way.v⟩
+
+/-- The point of a trim that stands for it, off its ends: a share of 0.37 along a line; on a whole circle, along the
+ray; and on an arc `between_ends`. -/
+def sample (n : Pt K) : Curve K → Pt K
+  | .line p q => along p q (37 / 100)
+  | .arc c r p q span =>
+    let x := if span = .whole then ⟨r * n.u, r * n.v⟩ else between_ends (p.sub c) (q.sub c)
+    ⟨c.u + x.u, c.v + x.v⟩
+
+/-- The sides of `between_ends`, by the sine `b` and the cosine `a` of the ends. -/
+theorem between_sides {R a b d s x : K} (rr : 0 < R) (whole : a * a + b * b = R * R) (size : d = 9 * R + 4 * b - 8 * a)
+    (hs : 0 < d → s * d = 4 * (a - R)) (hx : x = b + s * (a + 2 * b)) :
+    0 < d ∧ (0 ≤ b → 0 ≤ -(s * (R + 2 * b)) ∧ 0 ≤ x) ∧ (b < 0 → ¬ (0 < -x ∧ 0 < s * (R + 2 * b))) := by
+  have d0 : 0 < d := by
+    rw [size]
+    by_cases d : 0 < 9 * R + 4 * b - 8 * a
+    · exact d
+    · have h1 := mul_nn (a := 8 * a - 4 * b - 9 * R) (b := 8 * a - 4 * b + 9 * R) (by grind) (by grind)
+      have h2 := sq_nn (a + 2 * b)
+      have h3 := mul_pp rr rr
+      grind
+  have hs := hs d0
+  have ra : 0 ≤ R - a := by
+    by_cases h : 0 ≤ R - a
+    · exact h
+    · have := mul_pp (a := a - R) (b := a + R) (by grind) (by grind); have := sq_nn b; grind
+  have depth : x * d = R * (b + 4 * (R - a)) := by
+    have : x * d = b * d + s * d * (a + 2 * b) := by rw [hx]; grind
+    rw [this, hs, size]; grind
+  have s0 : 0 ≤ -s := by
+    by_cases h : 0 ≤ -s
+    · exact h
+    · have := mul_pp (a := s) (b := d) (by grind) d0; grind
+  clear hs hx size
+  refine ⟨d0, fun b0 => ⟨?_, ?_⟩, fun b0 => ?_⟩
+  · have := mul_nn s0 (b := R + 2 * b) (by grind); grind
+  · by_cases h : 0 ≤ x
+    · exact h
+    · have := mul_pp (a := -x) (b := d) (by grind) d0
+      have := mul_nn (a := R) (b := b + 4 * (R - a)) (by grind) (by grind)
+      grind
+  · rintro ⟨h1, h2⟩
+    have g1 := mul_pp h1 d0
+    have g2 : b + 4 * (R - a) < 0 := by
+      by_cases h : b + 4 * (R - a) < 0
+      · exact h
+      · have := mul_nn (a := R) (b := b + 4 * (R - a)) (by grind) (by grind); grind
+    have g3 : R + 2 * b < 0 := by
+      by_cases h : R + 2 * b < 0
+      · exact h
+      · have := mul_nn s0 (b := R + 2 * b) (by grind); grind
+    have g4 := mul_nn (a := R - a) (b := R - a) ra ra
+    have g5 := mul_pp (a := -b - 4 * (R - a)) (b := R) (by grind) rr
+    have g6 := mul_pp (a := -b) (b := -(R + 2 * b)) (by grind) (by grind)
+    clear depth s0 h1 h2 g1 g3
+    grind
+
+theorem between_ends_on {p q : Pt K} {r : K} {span : Span} (hr : 0 < r) (np : p.dot p = r * r) (nq : q.dot q = r * r)
+    (w : Turns span p q) (part : span ≠ .whole) :
+    (between_ends p q).dot (between_ends p q) = r * r ∧ Holds span p q (between_ends p q) := by
+  let way : Pt K := ⟨2 * (q.u - p.u) - p.v, 2 * (q.v - p.v) + p.u⟩
+  let share := 2 * p.dot way / way.dot way
+  have size : way.dot way = 9 * (r * r) + 4 * p.cross q - 8 * p.dot q := by
+    simp only [way]; unfold Pt.dot Pt.cross at *; grind
+  have pw : p.dot way = 2 * (p.dot q - r * r) := by simp only [way]; unfold Pt.dot at *; grind
+  have cw : p.cross way = r * r + 2 * p.cross q := by simp only [way]; unfold Pt.dot Pt.cross at *; grind
+  have wq : way.cross q = -p.dot q - 2 * p.cross q := by simp only [way]; unfold Pt.dot Pt.cross at *; grind
+  have whole : p.dot q * p.dot q + p.cross q * p.cross q = r * r * (r * r) := by
+    have : p.dot q * p.dot q + p.cross q * p.cross q = p.dot p * q.dot q := by unfold Pt.dot Pt.cross; grind
+    rw [this, np, nq]
+  have hs : 0 < way.dot way → share * way.dot way = 2 * p.dot way := by
+    intro d0
+    have o := Field.mul_inv_cancel (a := way.dot way) (by grind)
+    simp only [share]; rw [Field.div_eq_mul_inv]
+    generalize (way.dot way)⁻¹ = i at *; generalize way.dot way = d at *; generalize p.dot way = e at *
+    clear np nq size pw cw wq whole; grind
+  have xd : (between_ends p q).dot (between_ends p q) =
+      p.dot p - share * (2 * p.dot way) + share * (share * way.dot way) := by
+    simp only [between_ends, share, way]; unfold Pt.dot; grind
+  have px : p.cross (between_ends p q) = -(share * p.cross way) := by
+    simp only [between_ends, share, way]; unfold Pt.cross; grind
+  have xq : (between_ends p q).cross q = p.cross q - share * way.cross q := by
+    simp only [between_ends, share, way]; unfold Pt.cross; grind
+  have flip : ∀ a b : Pt K, a.cross b = -b.cross a := by intro a b; unfold Pt.cross; grind
+  obtain ⟨d0, h1, h2⟩ := between_sides (s := share) (x := (between_ends p q).cross q) (mul_pp hr hr) whole size
+    (fun d0 => by rw [hs d0, pw]; generalize p.dot q = a; generalize r * r = R; clear np nq size pw cw wq whole hs xd; grind)
+    (by rw [xq, wq]; generalize p.dot q = a; generalize p.cross q = b; clear np nq size pw cw wq whole hs xd; grind)
+  refine ⟨by rw [xd, hs d0, np]; generalize p.dot way = e; clear np nq size pw cw wq whole hs xd; grind, ?_⟩
+  cases span with
+  | whole => exact absurd rfl part
+  | minor =>
+    obtain ⟨g1, g2⟩ := h1 w.2
+    exact ⟨by rw [px, cw]; exact g1, g2⟩
+  | major =>
+    have w : 0 < q.cross p := w
+    rintro ⟨g1, g2⟩
+    refine h2 (by rw [flip] at w; grind) ⟨by rw [← flip]; exact g1, ?_⟩
+    rw [flip, px, cw] at g2
+    generalize share * (r * r + 2 * p.cross q) = e at *; clear np nq size pw cw wq whole hs xd; grind
+
+/-- The point of a trim is on it. -/
+theorem sample_on {n : Pt K} (unit : n.dot n = 1) {d : Curve K} (s : Sound d) : On d (sample n d) := by
+  cases d with
+  | line p q =>
+    have o : (0 : K) < 1 := OrderedRing.zero_lt_one
+    have h : (0 : K) ≤ 37 / 100 ∧ (37 / 100 : K) ≤ 1 := share_01 (by grind) (by grind) (by grind)
+    exact ⟨37 / 100, h.1, h.2, rfl⟩
+  | arc c r p q span =>
+    obtain ⟨hr, np, nq, w⟩ := s
+    have centred : ∀ x : Pt K, (⟨c.u + x.u, c.v + x.v⟩ : Pt K).sub c = x := by
+      intro x; cases x; simp only [Pt.sub, Pt.mk.injEq]; grind
+    by_cases whole : span = .whole
+    · subst whole
+      refine ⟨?_, trivial⟩
+      have e := centred ⟨r * n.u, r * n.v⟩
+      simp only [sample, ite_true] at *; rw [e]; unfold Pt.dot at *; grind
+    · have h := between_ends_on hr np nq w whole
+      simp only [sample, whole, ite_false]
+      exact ⟨by rw [centred]; exact h.1, by unfold OnArc; rw [centred]; exact h.2⟩
 /-! ### A face -/
 
 /-- The numbers that the tests are given: how near an end a crossing is a joint, the least sine of two directions, and
@@ -913,7 +1538,7 @@ structure Limits (K : Type) where
   g : K
   n : Pt K
 
-/-- A face's outline: the loop with the largest box, and the other loops, its holes. -/
+/-- A face's outline: its outer loop, and the other loops, its holes. -/
 structure Face (K : Type) where
   box : Box K
   /-- What a trim may leave the box by, along `u` and `v`. -/
@@ -922,12 +1547,6 @@ structure Face (K : Type) where
   holes : List (List (Curve K))
 
 def Face.trims (f : Face K) : List (Curve K) := f.outline ++ f.holes.flatten
-
-/-- The point of a loop that stands for it: a share of 0.37 along a line, or the start of an arc. -/
-def sample : List (Curve K) → Pt K
-  | [] => ⟨0, 0⟩
-  | .line p q :: _ => along p q (37 / 100)
-  | .arc _ _ p _ _ :: _ => p
 
 def Within (box : Box K) (slack : Pt K) (b : Box K) : Prop :=
   box.u0 - slack.u ≤ b.u0 ∧ b.u1 ≤ box.u1 + slack.u ∧ box.v0 - slack.v ≤ b.v0 ∧ b.v1 ≤ box.v1 + slack.v
@@ -942,9 +1561,23 @@ def pairs {α : Type} (test : α → α → Bool) : List α → Bool
 def crossing (l : Limits K) (root : K → K) (f : Face K) : Bool :=
   pairs (fun a b => decide (Crosses l.e l.g (root (radicand a b)) a b)) f.trims
 
-def misplaced (l : Limits K) (root : K → K) (f : Face K) : Bool :=
-  f.holes.any (fun h => !inside root l.n (sample h) f.outline) ||
-    pairs (fun h k => inside root l.n (sample h) k || inside root l.n (sample k) h) f.holes
+/-- The box of a loop. -/
+def loopBox (loop : List (Curve K)) : Box K :=
+  match loop.map boxOf with
+  | [] => ⟨0, 0, 0, 0⟩
+  | b :: rest => rest.foldl (fun m c => ⟨low m.u0 c.u0, high m.u1 c.u1, low m.v0 c.v0, high m.v1 c.v1⟩) b
+
+def Near (e a b : K) : Prop := a - b < e ∧ b - a < e
+/-- Whether two boxes are one, to within `e`. -/
+def OneBox (e : K) (a b : Box K) : Prop := Near e a.u0 b.u0 ∧ Near e a.u1 b.u1 ∧ Near e a.v0 b.v0 ∧ Near e a.v1 b.v1
+instance (e : K) (a b : Box K) : Decidable (OneBox e a b) := by unfold OneBox Near; infer_instance
+
+/-- Whether the point of a trim of `hole` is inside `loop`. -/
+def hasPointIn (n : Pt K) (hole loop : List (Curve K)) : Bool := hole.any fun d => inside n (sample n d) loop
+
+def misplaced (l : Limits K) (f : Face K) : Bool :=
+  f.holes.any (fun h => h.any fun d => !inside l.n (sample l.n d) f.outline) ||
+    pairs (fun h k => decide (OneBox l.e (loopBox h) (loopBox k)) || hasPointIn l.n h k || hasPointIn l.n k h) f.holes
 
 theorem pairs_none {α : Type} {test : α → α → Bool} : ∀ {l : List α}, pairs test l = false →
     l.Pairwise fun a b => test a b = false := by
@@ -979,51 +1612,28 @@ theorem nothing_crosses {l : Limits K} {root : K → K} (roots : Roots root) {f 
   · exact .inl nt
   · exact no_crossing (by simpa using h) (roots _ (radicand_nn oa ob nt)) oa ob
 
-/-- A loop made of lines. -/
-def Lined (loop : List (Curve K)) : Prop := ∃ p rest, loop = polygon p p rest
-
-/-- No line of one loop has a point of the other. -/
-def Clear (a b : List (Curve K)) : Prop := ∀ c ∈ a, ∀ d ∈ b, Free c d
-
-theorem sample_on {p : Pt K} {rest : List (Pt K)} :
-    ∃ d ∈ polygon p p rest, On d (sample (polygon p p rest)) := by
-  have o : (0 : K) < 1 := OrderedRing.zero_lt_one
-  have h : (0 : K) ≤ 37 / 100 ∧ (37 / 100 : K) ≤ 1 :=
-    share_01 (by grind) (by grind) (by grind)
-  cases rest with
-  | nil => exact ⟨.line p p, by simp [polygon], 37 / 100, h.1, h.2, rfl⟩
-  | cons q rest => exact ⟨.line p q, by simp [polygon], 37 / 100, h.1, h.2, rfl⟩
-
-/-- A hole of lines that does not touch a loop of lines is where its sample is, whole. -/
-theorem hole_whole {root : K → K} {n : Pt K} (nz : n.dot n ≠ 0) {loop hole : List (Curve K)} (a : Lined loop)
-    (b : Lined hole) (clear : Clear loop hole) {d : Curve K} (m : d ∈ hole) {x : Pt K} (on : On d x) :
-    inside root n x loop = inside root n (sample hole) loop := by
-  obtain ⟨p, rest, rfl⟩ := a
-  obtain ⟨q, more, rfl⟩ := b
-  obtain ⟨d', m', on'⟩ := sample_on (p := q) (rest := more)
-  rw [hole_one_side nz q more q clear d m x on, hole_one_side nz q more q clear d' m' _ on']
-
-/-- **N.** Without a finding, a hole lies whole in the outline, where both are made of lines and do not touch. -/
-theorem hole_stays {l : Limits K} (nz : l.n.dot l.n ≠ 0) {root : K → K} {f : Face K}
-    (none : misplaced l root f = false) {hole : List (Curve K)} (mh : hole ∈ f.holes) (a : Lined f.outline)
-    (b : Lined hole) (clear : Clear f.outline hole) {d : Curve K} (m : d ∈ hole) {x : Pt K} (on : On d x) :
-    inside root l.n x f.outline = true := by
-  rw [hole_whole nz a b clear m on]
+/-- **N.** Without a finding, a trim of a hole lies whole in the outline, where it does not touch it. -/
+theorem hole_stays {l : Limits K} (unit : l.n.dot l.n = 1) {f : Face K} (none : misplaced l f = false)
+    (closed : Closed f.outline) {hole : List (Curve K)} (mh : hole ∈ f.holes) {d : Curve K} (m : d ∈ hole) (s : Sound d)
+    (clear : ∀ c ∈ f.outline, Free c d) (keeps : KeepsSide l.n d) {x : Pt K} (on : On d x) :
+    inside l.n x f.outline = true := by
+  rw [keeps f.outline closed clear x (sample l.n d) on (sample_on unit s)]
   simp only [misplaced, Bool.or_eq_false_iff, List.any_eq_false] at none
-  have := none.1 hole mh; simpa using this
+  have := none.1 hole mh; simp only [List.any_eq_true, _root_.not_exists, _root_.not_and] at this
+  have := this d m; simpa using this
 
-/-- **N.** Without a finding, no hole has a point in another, where both are made of lines and do not touch. -/
-theorem hole_apart {l : Limits K} (nz : l.n.dot l.n ≠ 0) {root : K → K} {f : Face K}
-    (none : misplaced l root f = false) :
-    f.holes.Pairwise fun h k => Lined h → Lined k →
-      (Clear k h → ∀ d ∈ h, ∀ x, On d x → inside root l.n x k = false) ∧
-      (Clear h k → ∀ d ∈ k, ∀ x, On d x → inside root l.n x h = false) := by
+/-- **N.** Without a finding, no trim of a hole has a point in another hole that it does not touch. -/
+theorem hole_apart {l : Limits K} (unit : l.n.dot l.n = 1) {f : Face K} (none : misplaced l f = false) :
+    f.holes.Pairwise fun h k => ∀ a b, (a = h ∧ b = k ∨ a = k ∧ b = h) → Closed b → ∀ d ∈ a, Sound d →
+      (∀ c ∈ b, Free c d) → KeepsSide l.n d → ∀ x, On d x → inside l.n x b = false := by
   simp only [misplaced, Bool.or_eq_false_iff] at none
   refine (pairs_none none.2).imp ?_
-  intro h k t a b
-  simp only [Bool.or_eq_false_iff] at t
-  exact ⟨fun clear d m x on => by rw [hole_whole nz b a clear m on]; exact t.1,
-    fun clear d m x on => by rw [hole_whole nz a b clear m on]; exact t.2⟩
+  intro h k t a b which closed d m s clear keeps x on
+  simp only [Bool.or_eq_false_iff, hasPointIn, List.any_eq_false] at t
+  rw [keeps b closed clear x (sample l.n d) on (sample_on unit s)]
+  rcases which with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+  · have := t.1.2 d m; simpa using this
+  · have := t.2 d m; simpa using this
 
 /-! ### Two faces on one surface -/
 
@@ -1073,11 +1683,11 @@ def samplesIn (e : K) (b : Box K) : List (Pt K) :=
       ⟨b.u0 + (b.u1 - b.u0) * ((i + 113 / 100) / (63 / 10)), b.v0 + (b.v1 - b.v0) * ((j + 121 / 100) / (63 / 10))⟩
 
 /-- A plane face: in its box, and inside an odd number of its loops. -/
-def Face.on (l : Limits K) (root : K → K) (f : Face K) (frame : Frame K) : Placed K where
+def Face.on (l : Limits K) (f : Face K) (frame : Frame K) : Placed K where
   at_ := frame.at_
   find := frame.find
   holds x := decide (f.box.Has x) &&
-    (f.outline :: f.holes).foldr (fun loop odd => inside root l.n x loop ^^ odd) false
+    (f.outline :: f.holes).foldr (fun loop odd => inside l.n x loop ^^ odd) false
 
 def overlap (e : K) (a b : Placed K) (samples : List (Pt K)) : Bool := samples.any (meetsAt e a b)
 
@@ -1095,19 +1705,48 @@ theorem frame_find {f : Frame K} (xx : f.x.dot f.x = 1) (yy : f.y.dot f.y = 1) (
     f.find (f.at_ p) = p := by
   cases p; unfold Frame.find Frame.at_ Vec.sub Vec.dot at *; simp only [Pt.mk.injEq]; constructor <;> grind
 
-/-! ### What the tests must not say -/
+/-! ### What the tests must not miss
 
-/-- The test of crossings alone lets a hole leave its outline whole, and the test of holes sees it. -/
-theorem moved_hole_seen : let l : Limits Rat := ⟨1 / 10000, 1 / 1000000000, ⟨225 / 353, 272 / 353⟩⟩
-    let square (u v s : Rat) := polygon (⟨u, v⟩ : Pt Rat) ⟨u, v⟩ [⟨u + s, v⟩, ⟨u + s, v + s⟩, ⟨u, v + s⟩]
-    let f : Face Rat := ⟨⟨0, 9, 0, 9⟩, ⟨0, 0⟩, square 0 0 4, [square 6 6 1]⟩
-    crossing l id f = false ∧ misplaced l id f = true := by decide +kernel
+Two holes that touch cross nowhere but at their ends, so `crossing` alone does not say that they share no point. -/
 
-/-- A hole half out of its outline is seen as a crossing, though its sample is inside. -/
-theorem half_out_seen : let l : Limits Rat := ⟨1 / 10000, 1 / 1000000000, ⟨225 / 353, 272 / 353⟩⟩
-    let square (u v s : Rat) := polygon (⟨u, v⟩ : Pt Rat) ⟨u, v⟩ [⟨u + s, v⟩, ⟨u + s, v + s⟩, ⟨u, v + s⟩]
-    let f : Face Rat := ⟨⟨0, 9, 0, 9⟩, ⟨0, 0⟩, square 0 0 4, [square 3 2 1.5]⟩
-    crossing l id f = true ∧ misplaced l id f = false := by decide +kernel
+def limits : Limits Rat := ⟨1 / 10000, 1 / 1000000000, ⟨225 / 353, 272 / 353⟩⟩
+
+/-- The lines from `p` through some points and back to `first`. -/
+def polygon (first : Pt K) : Pt K → List (Pt K) → List (Curve K)
+  | p, [] => [.line p first]
+  | p, q :: rest => .line p q :: polygon first q rest
+
+def rectangle (a b c d : Rat) : List (Curve Rat) := polygon ⟨a, c⟩ ⟨a, c⟩ [⟨b, c⟩, ⟨b, d⟩, ⟨a, d⟩]
+
+/-- A slot with round ends, of radius 1, from `u` to `u + 4` between the centres of its ends. -/
+def slot (u : Rat) : List (Curve Rat) :=
+  [.line ⟨u, 2⟩ ⟨u + 4, 2⟩, .arc ⟨u + 4, 3⟩ 1 ⟨u + 4, 2⟩ ⟨u + 4, 4⟩ .minor, .line ⟨u + 4, 4⟩ ⟨u, 4⟩,
+    .arc ⟨u, 3⟩ 1 ⟨u, 4⟩ ⟨u, 2⟩ .minor]
+
+/-- The answers for a plane of 30 by 20 with an outline and holes. -/
+def answers (outline : List (Curve Rat)) (holes : List (List (Curve Rat))) : Bool × Bool × Bool :=
+  let f : Face Rat := ⟨⟨0, 30, 0, 20⟩, ⟨0, 0⟩, outline, holes⟩
+  (outside f, crossing limits id f, misplaced limits f)
+
+/-- A hole that left its outline whole. -/
+theorem moved_hole_seen : answers (rectangle 0 4 0 4) [rectangle 6 7 6 7] = (false, false, true) := by decide +kernel
+
+/-- A hole half in the notch of an L, its edges level with the notch's. -/
+theorem notch_seen : answers (polygon ⟨0, 0⟩ ⟨0, 0⟩ [⟨20, 0⟩, ⟨20, 10⟩, ⟨10, 10⟩, ⟨10, 20⟩, ⟨0, 20⟩])
+    [rectangle 6 14 10 20] = (false, false, true) := by decide +kernel
+
+/-- Two equal holes, one half over the other along their edges. -/
+theorem level_seen : answers (rectangle 0 30 0 20) [rectangle 3 7 3 7, rectangle 5 9 3 7] = (false, false, true) := by
+  decide +kernel
+
+/-- Two equal slots, one half over the other: the points of their arcs see it, and the ends of the arcs would not. -/
+theorem slots_seen : answers (rectangle 0 30 0 20) [slot 3, slot 5] = (false, false, true) := by decide +kernel
+
+/-- Two holes in one place, whose points are all on each other's edges. -/
+theorem same_place_seen : answers (rectangle 0 30 0 20) [slot 3, slot 3] = (false, false, true) := by decide +kernel
+
+/-- A hole in its place, beside another. -/
+theorem sound_passes : answers (rectangle 0 30 0 20) [slot 3, slot 10] = (false, false, false) := by decide +kernel
 
 end DrawnTable
 
@@ -1153,19 +1792,50 @@ end DrawnTable
 #print axioms DrawnTable.share_turn
 #print axioms DrawnTable.edge_up
 #print axioms DrawnTable.edge_way
-#print axioms DrawnTable.inside_cons
-#print axioms DrawnTable.polygon_up
-#print axioms DrawnTable.polygon_steady
-#print axioms DrawnTable.share_part
-#print axioms DrawnTable.hole_one_side
+#print axioms DrawnTable.sign_mul
+#print axioms DrawnTable.place_side
+#print axioms DrawnTable.leaves_number
+#print axioms DrawnTable.share_back
+#print axioms DrawnTable.chord_depth
+#print axioms DrawnTable.on_chord
+#print axioms DrawnTable.leaves_right
+#print axioms DrawnTable.sq_zero
+#print axioms DrawnTable.apart
+#print axioms DrawnTable.way_signs
+#print axioms DrawnTable.sign_scale
+#print axioms DrawnTable.way_over
+#print axioms DrawnTable.exit
+#print axioms DrawnTable.shares
+#print axioms DrawnTable.one_way
+#print axioms DrawnTable.right_on_arc
+#print axioms DrawnTable.along_between
+#print axioms DrawnTable.along_back
+#print axioms DrawnTable.side_along
+#print axioms DrawnTable.side_mix
+#print axioms DrawnTable.stays_in
+#print axioms DrawnTable.free_part
+#print axioms DrawnTable.ends_on
+#print axioms DrawnTable.cap_steady
+#print axioms DrawnTable.free_back
+#print axioms DrawnTable.arc_way
+#print axioms DrawnTable.trim_way
+#print axioms DrawnTable.chain_up
+#print axioms DrawnTable.loop_steady
+#print axioms DrawnTable.line_keeps_side
+#print axioms DrawnTable.trim_keeps_side
+#print axioms DrawnTable.between_sides
+#print axioms DrawnTable.between_ends_on
+#print axioms DrawnTable.sample_on
 #print axioms DrawnTable.pairs_none
 #print axioms DrawnTable.nothing_outside
 #print axioms DrawnTable.nothing_crosses
-#print axioms DrawnTable.sample_on
-#print axioms DrawnTable.hole_whole
 #print axioms DrawnTable.hole_stays
 #print axioms DrawnTable.hole_apart
 #print axioms DrawnTable.overlap_true
 #print axioms DrawnTable.frame_find
 #print axioms DrawnTable.moved_hole_seen
-#print axioms DrawnTable.half_out_seen
+#print axioms DrawnTable.notch_seen
+#print axioms DrawnTable.level_seen
+#print axioms DrawnTable.slots_seen
+#print axioms DrawnTable.same_place_seen
+#print axioms DrawnTable.sound_passes

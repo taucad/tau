@@ -56,27 +56,11 @@
     "test": "src/drawn-check.differential.test.ts"
   },
   {
-    "id": "hole-only-in-the-outline",
-    "drift": "a hole inside another hole passes",
-    "file": "src/drawn-check.ts",
-    "find": "if (other !== loop && other !== largest && isInLoop(drawn, other, u, v)) {",
-    "replace": "if (false as boolean) {",
-    "test": "src/drawn-check.differential.test.ts"
-  },
-  {
-    "id": "hole-in-the-first-loop",
-    "drift": "the first loop is the outline, whatever its size",
-    "file": "src/drawn-check.ts",
-    "find": "if (size > area) {",
-    "replace": "if (area < 0) {",
-    "test": "src/drawn-check.differential.test.ts"
-  },
-  {
     "id": "ray-counts-both-ways",
     "drift": "the ray also counts the crossings behind its point",
     "file": "src/drawn-check.ts",
-    "find": "if (s0 > s1 ? place > 0 : place < 0) {",
-    "replace": "if (place !== 0) {",
+    "find": "        ? place > 0\n        : place < 0;",
+    "replace": "        ? place !== 0\n        : place !== 0;",
     "test": "src/drawn-check.differential.test.ts"
   },
   {
@@ -102,5 +86,117 @@
     "find": "isInside = isInLoop(drawn, loop, x, y) !== isInside;",
     "replace": "isInside = isInLoop(drawn, loop, x, y) || isInside;",
     "test": "src/drawn-check.differential.test.ts"
+  },
+  {
+    "id": "hole-only-in-the-outline",
+    "drift": "a hole inside another hole passes",
+    "file": "src/drawn-check.ts",
+    "find": "        isNews(known.hole, step, pairOf(loop, other))\n",
+    "replace": "        (false as boolean)\n",
+    "test": "src/drawn-check.differential.test.ts"
+  },
+  {
+    "id": "hole-asks-one-hole-of-two",
+    "drift": "of two holes only the points of the first are looked for in the other",
+    "file": "src/drawn-check.ts",
+    "find": "          hasPointIn(drawn, other, loop, u, v)) &&",
+    "replace": "          (false as boolean)) &&",
+    "test": "src/drawn-check.differential.test.ts"
+  },
+  {
+    "id": "hole-asks-its-first-trim",
+    "drift": "one point stands for a whole hole in the outline",
+    "file": "src/drawn-check.ts",
+    "find": "  const [first, end] = curvesOfLoop(drawn.words, loop);\n  for (let curve = first; curve < end; curve += stride) {\n    const [u, v] = pointOf(drawn.part.curves, curve);",
+    "replace": "  const [first] = curvesOfLoop(drawn.words, loop);\n  for (let curve = first; curve < first + stride; curve += stride) {\n    const [u, v] = pointOf(drawn.part.curves, curve);",
+    "test": "src/drawn-check.differential.test.ts"
+  },
+  {
+    "id": "arc-asks-its-end",
+    "drift": "the point of an arc is its start, on the line of a slot that slides along its own",
+    "file": "src/drawn-check.ts",
+    "find": "  return [u - share * wayU, v - share * wayV];",
+    "replace": "  return share > 9 ? [0, 0] : [u, v];",
+    "test": "src/drawn-check.differential.test.ts"
+  },
+  {
+    "id": "one-place-passes",
+    "drift": "two holes in one place pass, their points on each other's edges",
+    "file": "src/drawn-check.ts",
+    "find": "        (isOneBox(loops, one, two, u, v) ||\n",
+    "replace": "        (one === two ||\n",
+    "test": "src/drawn-check.test.ts"
+  },
+  {
+    "id": "outer-flag-ignored",
+    "drift": "the largest loop is the outline, whatever the flag says",
+    "file": "src/drawn-check.ts",
+    "find": "  return flags === 1 ? flagged : largest;",
+    "replace": "  return flags === 9 ? flagged : largest;",
+    "test": "src/drawn-check.differential.test.ts"
+  },
+  {
+    "id": "hole-in-the-first-loop",
+    "drift": "the first loop is the outline where none is flagged",
+    "file": "src/drawn-check.ts",
+    "find": "    if (size > area) {",
+    "replace": "    if (area < 0) {",
+    "test": "src/drawn-check.differential.test.ts"
+  },
+  {
+    "id": "arc-forgets-its-circle",
+    "drift": "an arc is its chord",
+    "file": "src/drawn-check.ts",
+    "find": "      isInCircle = wu * wu + wv * wv < radius * radius;\n      if",
+    "replace": "      isInCircle = false as boolean;\n      if",
+    "test": "src/drawn-check.differential.test.ts"
+  },
+  {
+    "id": "arc-fills-the-other-side",
+    "drift": "the points left of an arc's chord are between the two",
+    "file": "src/drawn-check.ts",
+    "find": "      : place < 0 || (place === 0 && startAlong < endAlong)",
+    "replace": "      : place > 0 || (place === 0 && startAlong < endAlong)",
+    "test": "src/drawn-check.differential.test.ts"
+  },
+  {
+    "id": "hole-forgets-the-turn-of-the-outline",
+    "drift": "a hole of a closed face written a whole turn on is out of its outline",
+    "file": "src/drawn-check.ts",
+    "find": "if (!isAnyTurn(flags, u, v, (x, y) => isInLoop(drawn, outline, x, y))) {",
+    "replace": "if (!isAnyTurn(0, u, v, (x, y) => isInLoop(drawn, outline, x, y))) {",
+    "test": "src/drawn-check.test.ts"
+  },
+  {
+    "id": "hole-forgets-the-turn-of-a-hole",
+    "drift": "two holes of a closed face lie over each other a whole turn apart",
+    "file": "src/drawn-check.ts",
+    "find": "  const turns = turnsOf(words.faces[face * recordWords.face + 4]!);",
+    "replace": "  const turns = turnsOf(0);",
+    "test": "src/drawn-check.test.ts"
+  },
+  {
+    "id": "base-excuses-the-face",
+    "drift": "a crossing of the base excuses every later one",
+    "file": "src/drawn-check.ts",
+    "find": "  return !known.has(pair);",
+    "replace": "  return known.size === 0;",
+    "test": "src/drawn-check.test.ts"
+  },
+  {
+    "id": "hole-work-uncounted",
+    "drift": "a step with many holes takes any time",
+    "file": "src/drawn-check.ts",
+    "find": "      work += 1;\n      if (starts[next]! > high) {",
+    "replace": "      if (starts[next]! > high) {",
+    "test": "src/drawn-check.test.ts"
+  },
+  {
+    "id": "base-work-unbounded",
+    "drift": "creating the check takes any time",
+    "file": "src/drawn-check.ts",
+    "find": "const baseLimit = 500_000;",
+    "replace": "const baseLimit = Infinity;",
+    "test": "src/drawn-check.test.ts"
   }
 ]

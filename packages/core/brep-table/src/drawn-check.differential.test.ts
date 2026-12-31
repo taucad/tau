@@ -56,6 +56,8 @@ type Face = Readonly<{
   x: Point;
   isFlipped: boolean;
   loops: ReadonlyArray<readonly Trim[]>;
+  /** The loops flagged as the outer one. */
+  outers: readonly number[];
 }>;
 type Case = readonly [Face, Face];
 
@@ -82,6 +84,13 @@ const at = ([u, v]: Point, eighths: number, [x, y]: Point): Point => [u + eighth
 const closed = (corners: readonly Point[]): Trim[] =>
   corners.map((from, index) => ({ kind: 'line', from, to: corners[(index + 1) % corners.length]! }));
 
+const moved = (loop: readonly Trim[], by: number): readonly Trim[] => {
+  const on = ([u, v]: Point): Point => [u + by, v];
+  return loop.map((trim) =>
+    trim.kind === 'line' ? { ...trim, from: on(trim.from), to: on(trim.to) } : { ...trim, centre: on(trim.centre) },
+  );
+};
+
 const generate = (seed: number, count: number): Case[] => {
   const random = randomOf(seed);
   const below = (n: number): number => Math.floor(random() * n);
@@ -89,7 +98,7 @@ const generate = (seed: number, count: number): Case[] => {
   const point = (reach: number): Point => [eighth * between(-reach, reach), eighth * between(-reach, reach)];
 
   /** A closed loop no farther than `eighths` from a point, along either axis. */
-  const loop = (centre: Point, eighths: number): Trim[] => {
+  const loop = (centre: Point, eighths: number, kind = below(7)): Trim[] => {
     const first = below(directions.length);
     const arc = (from: number, to: number): Extract<Trim, { kind: 'arc' }> => ({
       kind: 'arc',
@@ -100,7 +109,7 @@ const generate = (seed: number, count: number): Case[] => {
       isTurned: random() < 0.5,
     });
     const step = between(4, 32);
-    switch (below(6)) {
+    switch (kind) {
       case 0: {
         const [w, h] = [eighth * between(1, eighths), eighth * between(1, eighths)];
         const [u, v] = centre;
@@ -136,6 +145,31 @@ const generate = (seed: number, count: number): Case[] => {
           { ...arc(first + 18, to + 18), centre: [p[0] + q[0] - centre[0], p[1] + q[1] - centre[1]] },
         ];
       }
+      case 5: {
+        // A slot with round ends.
+        const [u, v] = centre;
+        const radius = Math.max(1, Math.floor(eighths / 2));
+        const half = eighth * (eighths - radius);
+        const height = eighth * radius;
+        const cap = (middle: number, from: Point, to: Point): Trim => ({
+          kind: 'arc',
+          centre: [middle, v],
+          eighths: radius,
+          from,
+          to,
+          isTurned: random() < 0.5,
+        });
+        const [top, bottom]: [Point, Point] = [
+          [0, 65],
+          [0, -65],
+        ];
+        return [
+          { kind: 'line', from: [u - half, v - height], to: [u + half, v - height] },
+          cap(u + half, bottom, top),
+          { kind: 'line', from: [u + half, v + height], to: [u - half, v + height] },
+          cap(u - half, top, bottom),
+        ];
+      }
       default: {
         return closed(
           Array.from({ length: 6 }, (_, index) =>
@@ -151,17 +185,28 @@ const generate = (seed: number, count: number): Case[] => {
     const size = between(16, 40);
     // A box too small, now and then.
     const reach = eighth * (random() < 0.15 ? size - between(1, 4) : size);
-    const holes = Array.from({ length: below(4) }, () => {
+    const holes = Array.from({ length: below(4) }, (_, index) => {
       const [u, v] = point(random() < 0.8 ? Math.ceil(size / 2) : size + 8);
-      // Off the grid of the outlines: a hole's point on an outline is neither in nor out of it.
-      return loop([centre[0] + u + 7, centre[1] + v + 11], between(2, 8));
+      // Off the grid of the outlines, and of each other: a point on a loop is neither in nor out of it.
+      return loop([centre[0] + u + 7 + 12 * index, centre[1] + v + 11 + 9 * index], between(2, 8));
     });
+    if (random() < 0.15) {
+      // Two holes of one shape, one over the other along their level edges, or in its place.
+      const first = loop([centre[0] + 3, centre[1] + 5], 6, random() < 0.5 ? 0 : 5);
+      holes.push(first, [...moved(first, random() < 0.3 ? 0 : between(1, 80))]);
+    }
+    // The outline is not always the first loop.
+    const place = random() < 0.5 ? 0 : below(holes.length + 1);
+    const loops = [...holes.slice(0, place), loop(centre, size), ...holes.slice(place)];
+    const flags = random();
+    const other = below(loops.length);
     return {
       box: [centre[0] - reach, centre[0] + reach, centre[1] - reach, centre[1] + reach],
       origin: [0, 0, 0],
       x: [65, 0],
       isFlipped: false,
-      loops: [loop(centre, size), ...holes],
+      loops,
+      outers: flags < 0.7 ? [place] : flags < 0.8 ? [] : flags < 0.9 ? [other] : [place, other],
     };
   };
 
@@ -202,8 +247,8 @@ const traceLines = (name: string, faces: Case): string[] => [
   ...faces.flatMap((face) => [
     `F ${text(face.box)}`,
     `P ${text(face.origin)} ${text(frameOf(face), eighth)}`,
-    ...face.loops.flatMap((loop) => [
-      'O',
+    ...face.loops.flatMap((loop, index) => [
+      `O ${face.outers.includes(index) ? '1' : '0'}`,
       ...loop.map((trim) =>
         trim.kind === 'line'
           ? `L ${text(endsOf(trim).flat())}`
@@ -239,6 +284,7 @@ const tableOf = (faces: Case): FaceTable => {
       flags: 0,
       box: box as [number, number, number, number],
       loops: face.loops.map((loop) => loop.map((trim) => curveOf(trim))),
+      outers: face.outers,
     };
   });
   // Trusted: most of these faces are not ones that a table may hold.

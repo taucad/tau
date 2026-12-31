@@ -34,6 +34,7 @@ fn any_role() -> Role {
 const OTHER: Pin = Pin {
     part: 0,
     number: None,
+    gpio: None,
     role: Role::Passive,
     functions: Functions(0),
     domain: None,
@@ -180,6 +181,7 @@ fn every_kind_has_its_laws() {
 }
 
 /// So has every pin, whatever its role and what it is tied to. One that a program drives takes no leak and stores nothing.
+/// A leak is two laws, from the part's supply to the pin and from the pin to the part's return, and each is used up.
 #[kani::proof]
 #[kani::unwind(5)]
 fn every_pin_has_its_laws() {
@@ -188,12 +190,13 @@ fn every_pin_has_its_laws() {
     let is_driven = is_driven(&circuit, 0);
     let mut count = 0;
     each_law(&circuit, 0, |law| {
-        assert!(is_right(law) && law.a == 0);
+        assert!(is_right(law) && (law.a == 0 || law.b == 0) && law.a != law.b);
         assert!(!is_driven || !matches!(law.form, Form::Takes(_) | Form::Stores(_)));
+        assert!(!matches!(law.form, Form::Takes([least, _]) if least < 0.0));
         count += 1;
     });
-    assert!(count <= 3);
-    kani::cover!(count == 3);
+    assert!(count <= 4);
+    kani::cover!(count == 4);
 }
 
 /// No pin is driven and read at once, and one of two ways is driven exactly when a channel names it.

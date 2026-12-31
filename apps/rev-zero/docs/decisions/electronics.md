@@ -25,12 +25,16 @@ What proved functions read is one file without dependencies, `core/src/protocol/
 
 Proved with Kani (`core/proofs/src/circuit.rs`):
 
-- `each_law` never stops short, for every kind of part with any of its numbers missing, and for a pin of every role. Each law lies between pins that there are, and its sort is what its form says. The part and one pin are proved apart, with numbers fixed but for a source's ohms.
+- `each_law` never stops short, for every kind of part with any of its numbers missing, and for a pin of every role. Each law lies between pins that there are, and its sort is what its form says. A pin's law lies between that pin and another, and a leak is two laws that use current up: from the part's supply to the pin, and from the pin to the part's return. The part and one pin are proved apart, with numbers fixed but for a source's ohms.
 - No pin is driven and read at once.
 - No two rules have the same id.
 - `may_move` is true only when the person allowed it and confirmed the bench, the board and its program are the right ones, and all four rules of safety have passed. "Not known" is no pass.
 
 Assumed: every pin that a part names is in the list. The reader holds that (ELC-W2).
+
+The ground is a pin: the minus of a source among the pins of the net that the file names. A net that a wire runs through lies on several metals, and only a source's minus says which one is nought.
+
+`core/src/electric/` and `specs/electric/` are older and are about fields, magnets and circuits in time. `core/src/electronics/` and `specs/wiring/` are about circuits as parts, pins and wires.
 
 Not proved: that a law is the right one for a part. That is the table in the charter, and a reviewer compares the two.
 
@@ -50,7 +54,17 @@ Nothing is decided here yet.
 
 ## The rules of wiring (ELC-W4)
 
-Nothing is decided here yet.
+### D915: How many volts a metal can have is worked out once, without a solve
+
+A board may be armed only when no pin can get more than it survives. `bounds` in `core/src/protocol/wiring_rules.rs` says how many volts each metal can have in every declared state at once, from the list of `laws` alone, and `survives` reads it. What it cannot say is "not known", which does not arm.
+
+It rests on one statement: everything but a source and a regulator only takes up power, so no single law carries more across a level, downward, than all that is put in above it. Along resistors the volts therefore rise by at most what is put in times the ohms. It is worked out by islands, with what parts use up as given currents, and by groups, with it as one more law that takes up power, and the nearer answer counts. A switch is never a way. A diode and a part that always takes some current keep a metal on one side only. A metal that a regulator holds can be lifted by what stands beside it. Nothing stands on such a metal: a source or a regulator whose minus or return is there makes its island "not known".
+
+Proved in Lean, for any size (`specs/wiring/Bound.lean`): `crossing`, `most`, `most_kept`, `least`, `least_kept`.
+
+Assumed, and not proved: what always hangs on a regulator's rail, which the model has as the least draw of the regulator's module, takes up what leaks into the rail. A capacitor to the ground or to a source starts at that metal. A diode, and a part whose least draw is above nought, carry some current whenever their first end is higher.
+
+Not proved: that `bounds` is the Lean statement. It was read, and attacked with random small circuits that were solved exactly in their declared states (the charter has the counts). That `bounds` has an answer for every circuit is ELC-W4's Kani proof, still to write. The theorem is over fractions, and the code rounds.
 
 ## The words of a circuit (ELC-W6)
 

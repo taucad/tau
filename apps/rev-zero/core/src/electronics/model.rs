@@ -14,6 +14,18 @@ pub struct Model {
     pub net_names: Vec<String>,
     /// One for each number that the file states.
     pub sources_of_numbers: Vec<SourceOfNumber>,
+    /// One for each part that runs a program.
+    pub boards: Vec<Board>,
+}
+
+/// A part that runs a program, and which kind of board the file says it is.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Board {
+    /// The part, as its place in the circuit's parts. A channel's `controller` is this.
+    pub part: u32,
+    /// `tau:elec:controller:board`: the file's word for the kind, as `pico-w`. The link sends a board's kind as a number, and
+    /// which number a word stands for is a constant of `core/link`. A word that it does not know is refused by name.
+    pub kind: String,
 }
 
 /// Where a number of the file is from, as the nearest of its attribute, its pin and its part says.

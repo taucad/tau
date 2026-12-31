@@ -90,6 +90,9 @@ pub struct Pin {
     pub part: u32,
     /// `tau:elec:pin:number`. In a name a pin is this number when it has one (ELC-D7).
     pub number: Option<u32>,
+    /// `tau:elec:pin:gpio`: the pin as its board's chip numbers it, which is what a program's table names. GP15 of a Pico
+    /// is 15 here and 20 in `number`. A channel on a pin without one is refused where the file is read.
+    pub gpio: Option<u8>,
     pub role: Role,
     pub functions: Functions,
     /// `tau:elec:pin:domain`: the pin whose volts are this pin's high.
@@ -274,7 +277,9 @@ pub struct Circuit {
     pub joins: Vec<Join>,
     pub nets: Vec<Net>,
     pub channels: Vec<Channel>,
-    /// `tau:elec:circuit:ground`: a pin of the metal from which volts are counted.
+    /// `tau:elec:circuit:ground` names a net. This is the minus pin of a source among that net's pins, and volts are counted
+    /// from its metal. The reader refuses a ground net that has no such pin, or whose such pins lie on two metals: a net
+    /// that a wire runs through lies on several metals, and only a source's minus says which one is nought.
     pub ground: Option<u32>,
 }
 
@@ -299,11 +304,13 @@ pub struct Meant {
 /// Whether a law makes one island of its two ends.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Sort {
-    /// Its current depends on the volts at both ends. Its ends are in one island.
+    /// Its current depends on the volts at both ends. Its ends are in one island. A `Drives` law has three ends and puts
+    /// `a` into one island with `b` and with `low`.
     Edge,
     /// A current that does not depend on the volts. It joins nothing, and is a given at each end.
     Load,
-    /// It fixes the volts of `a` over `b` whatever current flows. It joins nothing; `a` is held when `b` is.
+    /// It fixes the volts of `a` over `b` whatever current flows. `a` is held when `b` is, and then it joins nothing.
+    /// Between two metals of which neither is held it joins them as an edge does, since each then depends on the other.
     Hold,
 }
 
@@ -337,12 +344,16 @@ pub enum Form {
     Feeds { volts: Number, ohms: Number },
     /// A regulator's output: `a` is held at `volts` over `b`, under the needed check of its input.
     Holds(Number),
-    /// Amperes within a range, whatever the volts.
+    /// Amperes within a range, from `a` to `b`: out of the metal of `a` and into the metal of `b`. With a least that is
+    /// not below nought it is what a part uses up, and it flows only while `a` is above `b`: a part that takes current
+    /// never pulls its supply below its return. With a least below nought it also gives current back, whatever the volts.
     Takes([f64; 2]),
-    /// A regulator's input: what its output's island gave, by its way, with its own draw. A kept answer.
+    /// A regulator's input: what its output's island gave, by its way, with its own draw. A kept answer. It is used up
+    /// as a `Takes` is, and flows only while `a` is above `b`.
     Converts { way: Way, efficiency_least: Option<f64>, own: Number },
     /// A pin that a program drives: to `a` from the pin of its domain when high and from its part's return when low,
-    /// through `ohms`. `b` is the domain's pin; `low` is the return's.
+    /// through `ohms`. `b` is the domain's pin; `low` is the return's. While its channel says `Open` it conducts to
+    /// neither.
     Drives { ohms: Number, low: u32 },
 }
 
@@ -365,6 +376,17 @@ fn times(number: Number, by: f64) -> Number {
 
 fn law(part: u32, a: u32, b: u32, form: Form, sort: Sort, when: When) -> Law {
     Law { part, a, b, form, sort, when }
+}
+
+/// The pin from which a part's pins count their volts: its own return, or else its actuator's, its regulator's, or its
+/// source's minus.
+pub fn back_of(part: &Part) -> Option<u32> {
+    part.back.or(part.actuator.map(|actuator| actuator.back)).or(part.regulator.map(|regulator| regulator.back)).or(part.source.map(|source| source.minus))
+}
+
+/// The pin that feeds a part: its own supply, or else its actuator's, or its regulator's input.
+pub fn supply_of(part: &Part) -> Option<u32> {
+    part.supply.or(part.actuator.map(|actuator| actuator.supply)).or(part.regulator.map(|regulator| regulator.input))
 }
 
 /// The laws of one part, and of its pins. This is the one place that says which word is an edge, a load or a hold:
@@ -482,24 +504,33 @@ pub fn is_reading(circuit: &Circuit, pin: u32) -> bool {
 fn pin_laws(circuit: &Circuit, at: u32, place: u32, take: &mut impl FnMut(Law)) {
     let part = &circuit.parts[at as usize];
     let pin = &circuit.pins[place as usize];
+    let back = back_of(part).filter(|back| *back != place);
+    // A pin is no rail of itself: no law has both ends on one pin.
+    let domain = pin.domain.filter(|domain| *domain != place);
     if is_driven(circuit, place) {
-        if let (Some(ohms), Some(domain), Some(back)) = (pin.out_resistance, pin.domain, part.back) {
+        if let (Some(ohms), Some(domain), Some(back)) = (pin.out_resistance, domain, back) {
             take(law(at, place, domain, Form::Drives { ohms, low: back }, Sort::Edge, When::Always));
         }
     }
     if is_reading(circuit, place) {
-        if let (Some(leak), Some(back)) = (pin.leak, part.back) {
-            take(law(at, place, back, Form::Takes([-leak, leak]), Sort::Load, When::Always));
+        // A leak is no current from nowhere. It comes from the part's supply or goes to its return, so it is two laws.
+        if let Some(leak) = pin.leak {
+            if let Some(back) = back {
+                take(law(at, place, back, Form::Takes([0.0, leak]), Sort::Load, When::Always));
+            }
+            if let Some(supply) = supply_of(part).filter(|supply| *supply != place) {
+                take(law(at, supply, place, Form::Takes([0.0, leak]), Sort::Load, When::Always));
+            }
         }
-        if let (Some(farads), Some(back)) = (pin.capacitance, part.back) {
+        if let (Some(farads), Some(back)) = (pin.capacitance, back) {
             take(law(at, place, back, Form::Stores(farads), Sort::Edge, When::OverTime));
         }
     }
     if let Some(ohms) = pin.pull_resistance {
         let to = match pin.pull {
             Pull::None => None,
-            Pull::Up => pin.domain,
-            Pull::Down => part.back,
+            Pull::Up => domain,
+            Pull::Down => back,
         };
         if let Some(to) = to {
             take(law(at, place, to, Form::Resists(ohms), Sort::Edge, When::Always));
@@ -507,7 +538,17 @@ fn pin_laws(circuit: &Circuit, at: u32, place: u32, take: &mut impl FnMut(Law)) 
     }
 }
 
-/// Metals and laws that are worked out together, and alone. From `islands.rs`.
+/// What `islands` refuses with: regulators whose inputs read each other's outputs round in a circle, so that none of their
+/// islands could be worked out first. The parts, by their places, in the order of the circle.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Circle {
+    pub regulators: Vec<u32>,
+}
+
+/// Metals and laws that are worked out together, and alone. From `islands`.
+///
+/// Metals that are not held are joined when an edge lies between them, whatever its `when` and whatever a switch's state,
+/// and when a hold lies between them. A class that no law touches is no island: an empty strip of a breadboard is none.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Island {
     /// Its metals that are not held, by their numbers in [`Sets::metal`], sorted.
@@ -519,8 +560,10 @@ pub struct Island {
     pub held: Vec<u32>,
     /// Islands whose kept answers it reads (a regulator's output, for its input). They are worked out first.
     pub reads: Vec<u32>,
-    /// Some held metal is reached from every metal by laws that conduct steadily. Otherwise nothing holds it: it is not
-    /// solved, every limit on it fails, and its loads count as nought in every island.
+    /// With every switch open and every channel as it is while unarmed, each of its metals reaches a held metal through
+    /// laws that conduct steadily. A solve asks the same again for the state that it solves: where the answer is no,
+    /// nothing holds the island in that state, it is not solved there, every limit on it fails, and its loads count as
+    /// nought in every island, in that state. The bound of `survives` does not read this.
     pub is_held: bool,
 }
 

@@ -208,6 +208,12 @@ The same file says how much still holds of the size that an agent promised, whet
 
 `protocol/resting.rs` says whether a request without an answer is kept to go on with, whether another model may take it, how a misread command is taken back, and what the bar calls the trouble. Proved: a request that failed or stands still is never lost, and always shows a button that lets it go on. What the model would not do is not offered again. No other model steps in once something was said or changed, or against the person's choice. Taking back a misread command undoes that command alone.
 
+## D445: One list says whose a file of a project is
+
+The store, the versions and the assistant each had their own list of the files that are the app's. `protocol/owning.rs` has the only one now. Proved: whatever the assistant may write is read back and goes to every device, and nothing hidden is read as a part of the model. The lists did differ in one thing: what the Finder leaves in a folder (`.DS_Store`) went to the model as one of its files. It no longer does.
+
+What a model is written in is asked of the core too (`start_kind`), and not told from its name in the app.
+
 ## D590: The core sets formulas
 
 The owner sent a picture of an answer with `\times` and `\text{N}` in it and asked for formulas to be shown properly wherever they can occur.

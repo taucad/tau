@@ -208,8 +208,8 @@ final class Measurements {
     }
 
     nonisolated static func kernel(of build: Build? = nil, startingIn start: String, source: String) -> String {
-        guard start.hasSuffix(".usda") else { return kernel(of: start, uses: source) }
-        let parts = Set((build?.readFiles ?? []).filter { !$0.hasSuffix(".usda") }.compactMap(kernelName)).sorted()
+        guard modelKind(path: start) == .assembly else { return kernel(of: start, uses: source) }
+        let parts = Set((build?.readFiles ?? []).compactMap(kernelName)).sorted()
         return parts.isEmpty ? "Assembly" : "Assembly of \(parts.joined(separator: " and "))"
     }
 
@@ -220,11 +220,13 @@ final class Measurements {
     }
 
     private nonisolated static func kernelName(_ path: String) -> String? {
-        if path.hasSuffix(".scad") { return "OpenSCAD" }
-        if path.hasSuffix(".ts") { return "Replicad" }
-        if path.hasSuffix(".field") { return "Lattice" }
-        if path.hasSuffix(".circuit.json") { return "Circuit board" }
-        return nil
+        switch modelKind(path: path) {
+        case .solids: "OpenSCAD"
+        case .exact: "Replicad"
+        case .lattice: "Lattice"
+        case .board: "Circuit board"
+        case .assembly, nil: nil
+        }
     }
 
     private static func extent(of build: Build) -> String {

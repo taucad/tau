@@ -68,13 +68,13 @@ nonisolated struct Project: Codable, Identifiable, Hashable, Sendable {
         set { entry = newValue == Self.defaultEntry ? nil : newValue }
     }
     /// Whether the model is put together from other models.
-    var isAssembly: Bool { start.hasSuffix(".usda") }
+    var isAssembly: Bool { modelKind(path: start) == .assembly }
     /// Whether the model is written as exact shapes, which a STEP file can hold.
-    var isExact: Bool { start.hasSuffix(".ts") }
+    var isExact: Bool { modelKind(path: start) == .exact }
     /// The kernel of a model that is one file.
     var kernel: Kernel? { isExact ? .replicad : hasOutline ? .openscad : nil }
     /// Whether the model's text is in the language `modelOutline` reads.
-    var hasOutline: Bool { start.hasSuffix(".scad") }
+    var hasOutline: Bool { modelKind(path: start) == .solids }
 }
 
 /// What a project was doing when the person paused it.

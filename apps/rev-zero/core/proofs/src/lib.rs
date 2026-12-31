@@ -45,6 +45,8 @@ mod heat_rules;
 mod study_rules;
 #[path = "../../src/electric/rules.rs"]
 mod electric;
+#[path = "../../src/electronics/driven/rules.rs"]
+mod driven_rules;
 #[path = "../../src/electronics/program/reach.rs"]
 mod electronics_reach;
 #[path = "../../src/electronics/usd/rules.rs"]
@@ -110,6 +112,10 @@ mod beat;
 mod behind;
 #[cfg(feature = "circuits")]
 mod bench_link;
+// `bench` is the link's own source, above.
+#[cfg(feature = "circuits")]
+#[path = "bench.rs"]
+mod bench_rule;
 mod books;
 mod briefs;
 mod builds;
@@ -120,6 +126,10 @@ mod checks_file;
 mod choice;
 #[cfg(feature = "circuits")]
 mod circuit;
+#[cfg(feature = "circuits")]
+mod circuit_study;
+#[cfg(feature = "circuits")]
+mod circuit_tests;
 mod claims;
 mod closing;
 mod columns;
@@ -136,6 +146,8 @@ mod drive_proofs;
 mod laws_proofs;
 mod dictate;
 mod electric_proofs;
+#[cfg(feature = "circuits")]
+mod driven;
 #[cfg(feature = "circuits")]
 mod electronics_usd;
 mod faces;
@@ -158,6 +170,8 @@ mod landings;
 mod fine;
 mod halves_proofs;
 mod legend;
+#[cfg(feature = "circuits")]
+mod library;
 mod lift;
 mod limits;
 mod lineage;

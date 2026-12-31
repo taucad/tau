@@ -124,7 +124,7 @@ pub struct Model {
     /// The parts that could not be worked out and are missing.
     pub errors: Vec<String>,
     pub echoes: Vec<String>,
-    /// The circuits of its boards, as Circuit JSON: which components there are and what is wired to what.
+    /// Its circuits, each as a text: a board as Circuit JSON, and what an assembly wires together as USD (`electronics/open.rs`).
     pub circuits: Vec<String>,
 }
 

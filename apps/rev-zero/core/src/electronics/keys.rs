@@ -14,7 +14,9 @@ use super::circuit::*;
 use super::islands::Found;
 use super::joined::part_name;
 use super::model::Model;
-use super::wiring::{Called, Holding, Row, arrange, called, ends, held_metals, is_real, name_in_order, net_sets, settle, unite_all};
+use super::names;
+use super::study::{Check, Of, Read, Reads};
+use super::wiring::{Called, Holding, Row, arrange, called, ends, held_metals, is_real, name_in_order, net_sets, settle, unite_all, wanted};
 use crate::kernel::{Identity, KeyHasher};
 
 /// All names of a circuit are made with this one identity, whichever language said it. Its version changes when what a name
@@ -54,6 +56,189 @@ pub fn keys(model: &Model, root: &str, found: &Found) -> Keys {
     let islands = naming.islands(found);
     let circuit = naming.circuit(&islands, &nets);
     Keys { joined: naming.joined(&found.sets), parts, nets, islands, circuit }
+}
+
+/// What a comparison of the built and the meant reads: which pins touch, and which are meant to.
+pub fn meant_key(model: &Model, root: &str, found: &Found) -> Key {
+    let naming = Naming { model, circuit: &model.circuit, idle: &model.circuit, root };
+    let mut text = Text::of("as meant");
+    text.bytes(&naming.joined(&found.sets).0);
+    let circuit = &model.circuit;
+    let sets = wanted(circuit);
+    let pins = (0..circuit.pins.len() as u32).filter(|pin| is_real(circuit.parts[circuit.pins[*pin as usize].part as usize].kind));
+    let mut sizes = vec![0u32; circuit.pins.len()];
+    pins.clone().for_each(|pin| sizes[sets[pin as usize] as usize] += 1);
+    let line = |pin: u32| {
+        let mut line = Text::default();
+        naming.pin(&mut line, pin);
+        Row { key: line, ends: [sets[pin as usize]; 3] }
+    };
+    text.rows(pins.filter(|pin| sizes[sets[*pin as usize] as usize] > 1).map(line).collect());
+    text.key()
+}
+
+/// What the rules of wiring read: all of it but what no rule asks for. What a source and a regulator may give and what a part is
+/// rated for are limits of the checks at rest.
+pub fn rules_key(model: &Model, root: &str) -> Option<Key> {
+    let mut bare = model.clone();
+    for part in &mut bare.circuit.parts {
+        part.rating = [None; 6];
+        if let Some(source) = &mut part.source {
+            source.current_most = None;
+        }
+    }
+    let found = super::islands::find(&bare.circuit).ok()?;
+    let keys = keys(&bare, root, &found);
+    let circuit = &bare.circuit;
+    let naming = Naming { model: &bare, circuit, idle: circuit, root };
+    let mut text = Text::of("rules");
+    let called = |part: u32| {
+        let mut line = Text::default();
+        line.word(part_name(model, root, part));
+        line.bytes(&keys.parts[part as usize].0);
+        line.maybe(circuit.parts[part as usize].inside, |line, outer| line.word(part_name(model, root, outer)));
+        line
+    };
+    text.set((0..circuit.parts.len() as u32).map(called).collect(), |text, line| text.bytes(&line.0));
+    text.set(keys.nets, |text, net| text.bytes(&net.0));
+    text.byte((circuit.joins.iter().any(|join| join.by == By::Seat) || circuit.parts.iter().any(|part| part.kind == Kind::Wire)).into());
+
+    // Which pins touch, and what lies between their metals. The holes are left out, so that another hole of the same strip is the
+    // same. What touches and what is one metal are numbered apart.
+    let metal = |pin: u32| found.sets.metal[pin as usize];
+    let touch = |pin: u32| found.sets.touch[pin as usize] + circuit.pins.len() as u32;
+    let ground = circuit.ground.map(metal);
+    let is_seated = |pin: u32| circuit.joins.iter().any(|join| join.by == By::Seat && (join.a == pin || join.b == pin));
+    let mut rows = Vec::new();
+    for (at, pin) in (0..).zip(&circuit.pins).filter(|(_, pin)| is_real(circuit.parts[pin.part as usize].kind)) {
+        let mut line = Text::default();
+        line.byte(0);
+        naming.pin(&mut line, at);
+        line.byte((circuit.parts[pin.part as usize].seated_in.is_some() && !is_seated(at)).into());
+        line.byte((ground == Some(metal(at))).into());
+        rows.push(Row { key: line, ends: [touch(at), metal(at), metal(at)] });
+    }
+    for law in &found.laws {
+        let mut line = Text::default();
+        line.byte(1);
+        line.word(part_name(model, root, law.part));
+        naming.law(&mut line, law, &circuit.channels, &|text, pin| naming.pin(text, pin));
+        let ends = ends(law).map(metal);
+        ends.iter().for_each(|end| line.byte((ground == Some(*end)).into()));
+        rows.push(Row { key: line, ends });
+    }
+    text.rows(rows);
+    let channels = circuit.channels.iter().map(|channel| {
+        let Channel { controller, pin, kind: _, period: _, unarmed: _ } = *channel;
+        let mut line = Text::default();
+        line.word(part_name(model, root, controller));
+        naming.pin(&mut line, pin);
+        naming.channel(&mut line, channel);
+        line
+    });
+    text.set(channels.collect(), |text, line| text.bytes(&line.0));
+    // How many are assumed is said with the result.
+    let assumed = model.sources_of_numbers.iter().filter(|number| number.is_assumed && is_of_rules(&number.name)).map(|number| {
+        let mut line = Text::default();
+        line.word(number.path.strip_prefix(root).unwrap_or(&number.path));
+        line.word(&number.name);
+        line
+    });
+    text.set(assumed.collect(), |text, line| text.bytes(&line.0));
+    Some(text.key())
+}
+
+/// Whether a number can matter to the rules of wiring, by its name. What [`rules_key`] leaves out does not.
+pub fn is_of_rules(name: &str) -> bool {
+    !(name.starts_with("tau:elec:rating:") || name == names::SOURCE_CURRENT_MOST)
+}
+
+/// What some checks of a circuit at rest read. The value of a limit is not in it, unless a regulator needs it.
+pub fn rest_key(model: &Model, root: &str, found: &Found, reads: &Reads) -> Key {
+    let circuit = &model.circuit;
+    let naming = Naming { model, circuit, idle: circuit, root };
+    let metal = |pin: u32| found.sets.metal[pin as usize];
+    let part = |text: &mut Text, at: u32| {
+        text.word(part_name(model, root, at));
+        text.word(kind_word(circuit.parts[at as usize].kind));
+        text.maybe(circuit.parts[at as usize].inside, |text, outer| {
+            text.word(part_name(model, root, outer));
+            // What a module states for itself covers what is in it.
+            text.byte(circuit.parts[outer as usize].draw.is_some().into());
+        });
+    };
+    let law_line = |place: u32| {
+        let law = &found.laws[place as usize];
+        let mut line = Text::default();
+        part(&mut line, law.part);
+        naming.law(&mut line, law, &circuit.channels, &|text, pin| naming.pin(text, pin));
+        let ends = ends(law).map(metal);
+        for end in ends {
+            reads.metals.get(&end).into_iter().flatten().for_each(|flag| line.byte((*flag).into()));
+        }
+        (line, ends)
+    };
+    let mut text = Text::of("at rest");
+    let mut rows = Vec::new();
+    for place in &reads.laws {
+        let (mut line, ends) = law_line(*place);
+        line.byte(0);
+        rows.push(Row { key: line, ends });
+    }
+    for (at, (check, sum, stance)) in reads.asked.iter().enumerate() {
+        for (of, times) in sum {
+            let mut line = Text::default();
+            line.word("asked");
+            line.whole(at as u32);
+            naming.check(&mut line, *check);
+            line.maybe(*stance, Text::byte);
+            line.whole(times.cast_unsigned());
+            let ends = match *of {
+                Of::Volts(metal) => {
+                    reads.metals.get(&metal).into_iter().flatten().for_each(|flag| line.byte((*flag).into()));
+                    [metal; 3]
+                }
+                Of::Out(law, end) => {
+                    let (own, ends) = law_line(law);
+                    line.byte(end);
+                    line.bytes(&own.0);
+                    ends
+                }
+            };
+            rows.push(Row { key: line, ends });
+        }
+    }
+    text.rows(rows);
+    let regulators = reads.regulators.iter().map(|at| {
+        let mut line = Text::default();
+        part(&mut line, *at);
+        line.maybe(circuit.parts[*at as usize].regulator, |line, of| naming.regulator(line, of, &|text, pin| naming.pin(text, pin)));
+        line
+    });
+    text.set(regulators.collect(), |text, line| text.bytes(&line.0));
+    let named = reads.named.iter().map(|(pin, metals)| {
+        let mut line = Text::default();
+        naming.pin(&mut line, *pin);
+        line.whole(*metals);
+        line
+    });
+    text.set(named.collect(), |text, line| text.bytes(&line.0));
+    let assumed = reads.assumed.iter().map(|read| {
+        let mut line = Text::default();
+        match *read {
+            Read::Part(part, name) => {
+                line.word(part_name(model, root, part));
+                line.word(name);
+            }
+            Read::Pin(pin, name) => {
+                naming.pin(&mut line, pin);
+                line.word(name);
+            }
+        }
+        line
+    });
+    text.set(assumed.collect(), |text, line| text.bytes(&line.0));
+    text.key()
 }
 
 /// A program's name, from its table as `core/link` writes it: its values, formulas and channels.
@@ -291,17 +476,7 @@ impl Naming<'_> {
             text.number(resistance);
             text.byte(is_present.into());
         });
-        text.maybe(*regulator, |text, regulator| {
-            let Regulator { input, output, back, way, volts, input_least, input_most, dropout, efficiency_least, own, current_most } = regulator;
-            [input, output, back].into_iter().for_each(|pin| say(text, pin));
-            text.byte(way_byte(way));
-            text.number(volts);
-            text.real(input_least);
-            for one in [input_most, dropout, efficiency_least, current_most] {
-                text.maybe(one, Text::real);
-            }
-            text.number(own);
-        });
+        text.maybe(*regulator, |text, regulator| self.regulator(text, regulator, say));
         text.maybe(*actuator, |text, actuator| {
             let Actuator { joint: _, signal, supply, back, pulse, period, angle, speed_most, torque_stall, current_idle, current_stall } = actuator;
             [signal, supply, back].into_iter().for_each(|pin| say(text, pin));
@@ -310,6 +485,57 @@ impl Naming<'_> {
             [torque_stall, current_idle, current_stall].into_iter().for_each(|one| text.number(one));
         });
         rating.iter().for_each(|one| text.maybe(*one, Text::real));
+    }
+
+    fn regulator(&self, text: &mut Text, regulator: Regulator, say: &impl Fn(&mut Text, u32)) {
+        let Regulator { input, output, back, way, volts, input_least, input_most, dropout, efficiency_least, own, current_most } = regulator;
+        [input, output, back].into_iter().for_each(|pin| say(text, pin));
+        text.byte(way_byte(way));
+        text.number(volts);
+        text.real(input_least);
+        for one in [input_most, dropout, efficiency_least, current_most] {
+            text.maybe(one, Text::real);
+        }
+        text.number(own);
+    }
+
+    /// Which states a driven pin has, and what it does before the board may move anything.
+    fn channel(&self, text: &mut Text, channel: &Channel) {
+        let Channel { controller: _, pin: _, kind, period, unarmed } = *channel;
+        text.byte(match kind {
+            ChannelKind::Level => 0,
+            ChannelKind::Pwm => 1,
+        });
+        text.maybe(period, Text::real);
+        text.byte(match unarmed {
+            Unarmed::Low => 0,
+            Unarmed::High => 1,
+            Unarmed::Open => 2,
+        });
+    }
+
+    /// Which limit is asked, and of what.
+    fn check(&self, text: &mut Text, check: Check) {
+        let (word, at) = match check {
+            Check::Gives(at) => ("gives", at),
+            Check::Input(at) => ("input", at),
+            Check::Dropout(at) => ("dropout", at),
+            Check::Rated(at) => ("rated", at),
+            Check::Power(at) => ("power", at),
+            Check::Survives(at) => ("survives", at),
+            Check::Works(at) => ("works", at),
+            Check::High(from, _) => ("high", from),
+            Check::Low(from, _) => ("low", from),
+        };
+        text.word(word);
+        match check {
+            Check::Gives(_) | Check::Input(_) | Check::Dropout(_) | Check::Rated(_) | Check::Power(_) => text.word(part_name(self.model, self.root, at)),
+            Check::Survives(_) | Check::Works(_) => self.pin(text, at),
+            Check::High(_, to) | Check::Low(_, to) => {
+                self.pin(text, at);
+                self.pin(text, to);
+            }
+        }
     }
 
     /// Everything that a pin says of itself, but for its number and its name.
@@ -418,18 +644,8 @@ impl Naming<'_> {
                 // Which states the pin has is its channel's to say.
                 let mut lines = Vec::new();
                 for channel in channels.iter().filter(|channel| channel.pin == a) {
-                    let Channel { controller: _, pin: _, kind, period, unarmed } = *channel;
                     let mut line = Text::default();
-                    line.byte(match kind {
-                        ChannelKind::Level => 0,
-                        ChannelKind::Pwm => 1,
-                    });
-                    line.maybe(period, Text::real);
-                    line.byte(match unarmed {
-                        Unarmed::Low => 0,
-                        Unarmed::High => 1,
-                        Unarmed::Open => 2,
-                    });
+                    self.channel(&mut line, channel);
                     lines.push(line);
                 }
                 text.set(lines, |text, line| text.bytes(&line.0));

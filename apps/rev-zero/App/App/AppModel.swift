@@ -19,6 +19,8 @@ enum Panel: String, CaseIterable, Identifiable {
     case parameters, parts, conversation
     /// It is opened from the project's title.
     case history
+    /// The circuit beside a board on the desk. It is offered where there is a circuit.
+    case bench
     var id: String { rawValue }
     var title: String { rawValue.capitalized }
     var symbol: String {
@@ -27,6 +29,7 @@ enum Panel: String, CaseIterable, Identifiable {
         case .parts: "square.stack.3d.up"
         case .conversation: "text.bubble"
         case .history: "clock.arrow.circlepath"
+        case .bench: "cpu"
         }
     }
 }
@@ -339,6 +342,7 @@ final class AppModel {
     }
 
     func enterBackground() async {
+        document?.bench.away()
         // Before anything else: iOS ends an app that uses the graphics processor from the background.
         language.enterBackground()
         spinner.stop()
@@ -1473,6 +1477,11 @@ final class AppModel {
         Task { await document?.look(like: sight) }
     }
 
+    /// Something lies over the whole project, with every button of it.
+    var isProjectCovered: Bool {
+        showsSettings || projectInSettings != nil || reportsInSight != nil || showsCredit || showsThings || document?.checks.opened != nil
+    }
+
     /// The button of a panel opens it, and closes it again. A session has the place of the others, and makes room for them.
     func toggle(_ panel: Panel) {
         measurements.began("opening or closing a panel")
@@ -1579,12 +1588,14 @@ final class AppModel {
             case .parts: "the model and the list of its parts"
             case .conversation: "this conversation, with the model behind it"
             case .history: "the model and the list of its steps and ideas"
+            case .bench: "the model and the bench panel, which links to a board on their desk"
             case nil: "the model"
             }
             lines.append("The person has the project “\(document.project.name)” open and sees \(view).")
             if let session = self.session { lines.append("The \((agent.team?.word ?? .sessions).one) “\(session.title)” is open beside it.") }
             if isElsewhere { lines.append("They look at “\(document.idea ?? "Main")” at this moment. You work in “\(now?.idea ?? "Main")”, and what follows is about that one.") }
             if let idea = now == nil ? document.idea : now?.idea { lines.append("This is an idea of theirs, “\(idea)”, beside the main model. What you change is changed in the idea alone.") }
+            if document.bench.isCircuit, panel == .bench || document.bench.shown.isLinked { lines.append(document.bench.inWords) }
             if isComparing { lines.append("The main model and its open ideas stand side by side, and they can keep one of them.") }
             if isInRoom { lines.append("The model stands in their room, seen through the camera.\(flags.contains(.debugging) ? " “Adjust brightness” in the menu at the top opens a slider for the light on it, which only they can move." : "")") }
             if let check = document.check.outcome, let field = document.check.field {

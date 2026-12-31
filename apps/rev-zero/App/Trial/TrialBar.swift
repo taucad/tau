@@ -12,6 +12,7 @@ struct TrialBar: View {
         VStack(spacing: 8) {
             if desk.isOn, !(isLow && isTyping), let words { note(words) }
             if !desk.isOn, desk.teaches { note("Hold a part to move it") }
+            if desk.isOn, !(isLow && isTyping), let says = desk.says { note(says) }
             if desk.isOn, desk.isSlowed { note("Slowed down") }
             if desk.isOn, !(isLow && isTyping) {
                 // The largest letters have no room beside each other.
@@ -28,6 +29,7 @@ struct TrialBar: View {
         .padding(.top, desk.isOn || desk.teaches ? Theme.gap : 0)
         .animation(Theme.quick, value: desk.isOn)
         .animation(Theme.quick, value: desk.isSlowed)
+        .animation(Theme.quick, value: desk.says)
         .animation(Theme.quick, value: desk.teaches)
         .animation(Theme.quick, value: desk.hint)
         #if os(iOS)

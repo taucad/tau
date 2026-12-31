@@ -26,7 +26,7 @@ use openusd::vt::Value;
 
 use super::names as is;
 use super::{
-    CAUSES, HOLDS, KINDS, SIDES, Study, StudyBound, StudyFault, StudyHeld, StudyLimit, StudyLoad, StudyMix, StudyOwn,
+    CAUSES, HOLDS, KINDS, SIDES, STATES, Study, StudyBound, StudyFault, StudyHeld, StudyLimit, StudyLoad, StudyMix, StudyOwn,
     StudyPlace, StudyPortion, StudyUnit, cause_row, checked, hold_row, kind_row, settled,
 };
 
@@ -139,7 +139,7 @@ pub(crate) fn target(name: &str) -> Option<Path> {
 
 fn written(study: &Study) -> Result<Data, StudyFault> {
     // Every field is named, so that a new one cannot be forgotten here.
-    let Study { name, of, kind, material, law, held, loads, mixes, own, expect, accuracy, grid, seconds, pictures } = study;
+    let Study { name, of, kind, material, law, held, loads, mixes, own, expect, accuracy, grid, seconds, pictures, states } = study;
     let mut out = Writer { data: Data::rooted() };
     if let Some(root) = out.data.spec_mut(&Path::abs_root()) {
         root.add("defaultPrim", token(is::STUDY));
@@ -167,6 +167,9 @@ fn written(study: &Study) -> Result<Data, StudyFault> {
     }
     if !pictures.is_empty() {
         out.put(&top, is::PICTURES, "string[]", Value::StringVec(pictures.clone()))?;
+    }
+    if let Some((_, word)) = states.and_then(|states| STATES.iter().find(|(is, _)| *is == states)) {
+        out.put(&top, is::STATES, "token", token(word))?;
     }
     for (index, held) in (1..).zip(held) {
         let prim = out.prim(&top, &format!("{}{index}", is::HELD))?;
@@ -197,6 +200,9 @@ fn written(study: &Study) -> Result<Data, StudyFault> {
     for (index, limit) in (1..).zip(expect) {
         let prim = out.prim(&top, &format!("{}{index}", is::LIMIT))?;
         out.put(&prim, is::WHAT, "token", token(&limit.what))?;
+        if let Some(on) = &limit.on {
+            out.refer(&prim, is::ON, is::ON_NAME, on)?;
+        }
         let bound = if limit.bound == StudyBound::Above { is::ABOVE } else { is::BELOW };
         out.put(&prim, bound, "double", Value::Double(limit.value))?;
     }
@@ -329,6 +335,10 @@ impl Reader<'_> {
             grid: self.number(top, is::GRID)?,
             seconds: self.number(top, is::SECONDS)?,
             pictures: self.texts(top, is::PICTURES)?,
+            states: match self.value(top, is::STATES) {
+                None => None,
+                Some(_) => Some(self.word(top, is::STATES, STATES.iter().copied())?),
+            },
         };
         for prim in self.below(top, is::HELD) {
             let how = self.word(&prim, is::WHAT, HOLDS.iter().map(|row| (row.is, row.word)))?;
@@ -354,9 +364,10 @@ impl Reader<'_> {
         for prim in self.below(top, is::LIMIT) {
             let what = self.text(&prim, is::WHAT)?;
             let what = what.ok_or_else(|| StudyFault::one(format!("{prim} needs {}.", is::WHAT)))?;
+            let on = self.referred(&prim, is::ON, is::ON_NAME)?;
             for (bound, name) in [(StudyBound::Above, is::ABOVE), (StudyBound::Below, is::BELOW)] {
                 if let Some(value) = self.number(&prim, name)? {
-                    study.expect.push(StudyLimit { what: what.clone(), bound, value });
+                    study.expect.push(StudyLimit { what: what.clone(), bound, value, on: on.clone() });
                 }
             }
         }

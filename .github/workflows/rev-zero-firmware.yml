@@ -54,6 +54,9 @@ jobs:
           cp -R .cargo .gitignore Cargo.* build.rs link memory.x radio rust-toolchain.toml src tools "$other/firmware/pico-w/"
           "$other/firmware/pico-w/tools/build.sh"
           cmp out/rev0-pico-w.bin "$other/firmware/pico-w/out/rev0-pico-w.bin"
+      - name: Compare with the image that the app takes
+        run: |
+          echo "$(cut -d' ' -f1 image.sha256)  out/rev0-pico-w.bin" | sha256sum --check - || { echo "Put the new sum into firmware/pico-w/image.sha256. The app writes no file from another image."; exit 1; }
       - name: Say the size and the sum
         run: |
           {

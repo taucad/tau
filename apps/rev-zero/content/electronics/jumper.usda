@@ -1,0 +1,58 @@
+#usda 1.0
+(
+    defaultPrim = "Jumper"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# A jumper wire with a pin at each end. Its ends are where its seats are, and Rev0 draws it as a cord between them, so it has no model
+# file. Such wires differ: many have thinner copper than this one, and then more ohms.
+def Xform "Jumper" (
+    kind = "component"
+    prepend apiSchemas = ["TauElecPartAPI", "TauElecWireAPI"]
+    customData = {
+        dictionary tau = {
+            string source = "DigiKey Standard DKS-20MM-20, https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/5617/Jumper%20Wires%20-%20DIGIKEY%20STANDARD.pdf"
+        }
+    }
+)
+{
+    uniform token tau:elec:part:kind = "wire"
+    uniform string tau:elec:part:model = "Jumper wire, 20 cm, two pins"
+    custom string tau:part:made = "bought"
+    # Square metres of copper and metres of it. The ohms follow from these and the material, and not from where the wire lies.
+    double tau:elec:wire:area = 2.05e-7 (
+        customData = {
+            dictionary tau = {
+                string source = "24 AWG as the sheet of DigiKey DKS-20MM-20 has it, which is 0.205 mm2 by the definition of the gauge"
+            }
+        }
+    )
+    double tau:elec:wire:length = 0.2
+    custom token tau:material:id = "copper"
+
+    def Scope "Pins"
+    {
+        def Xform "A" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+        )
+        {
+        }
+
+        def Xform "B" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+        )
+        {
+        }
+    }
+
+    def Scope "Joined"
+    {
+        def Scope "wire" (
+            prepend apiSchemas = ["TauElecNetAPI"]
+        )
+        {
+            rel tau:elec:net:pins = [<../../Pins/A>, <../../Pins/B>]
+        }
+    }
+}

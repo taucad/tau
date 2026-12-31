@@ -70,10 +70,14 @@ final class Quitting: NSObject, NSApplicationDelegate {
     private var isDone = false
 
     /// On a Mac a person is away as soon as another app is in front.
-    func applicationDidResignActive(_ notification: Notification) { app?.notices.left() }
+    func applicationDidResignActive(_ notification: Notification) {
+        app?.document?.bench.left()
+        app?.notices.left()
+    }
 
     func applicationDidBecomeActive(_ notification: Notification) {
         app?.notices.returned()
+        app?.document?.bench.returned()
         app?.agent.team?.resolveUnused()
     }
 

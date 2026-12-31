@@ -82,10 +82,11 @@ pub fn study_tool_schema() -> String {
         // One line for each number, and the form of a limit once and not thirty times. A wrong name is refused with the right ones.
         let numbers = expect["properties"].as_object().into_iter().flatten().map(|(word, limit)| format!("{word}: {}", limit["description"].as_str().unwrap_or_default()));
         let numbers = numbers.collect::<Vec<_>>().join("; ");
+        let one = json!({ "type": "object", "additionalProperties": false, "properties": { "above": { "type": "number" }, "below": { "type": "number" }, "on": { "type": "string" } } });
         *expect = json!({
             "type": "object",
             "description": format!("What the answer has to be, by the number that it is about. Without a limit you only get numbers. {numbers}"),
-            "additionalProperties": { "type": "object", "additionalProperties": false, "properties": { "above": { "type": "number" }, "below": { "type": "number" } } },
+            "additionalProperties": { "anyOf": [one, { "type": "array", "items": one }] },
         });
     }
     schema["required"] = json!(["name", "kind", "expecting"]);
@@ -234,10 +235,11 @@ fn told(study: Study, json: String, outcome: StudyOutcome, read: Option<Vec<u8>>
     // Whether another model could make clear what is not known.
     let mut is_close = false;
     for limit in &study.expect {
-        let mut of_it = numbers.iter().filter(|finding| finding.name == limit.what).peekable();
+        let place = limit.place();
+        let mut of_it = numbers.iter().filter(|finding| finding.name == limit.what && (place.is_none() || finding.mix == place)).peekable();
         if of_it.peek().is_none() {
             end = study_end_step(end, None);
-            unsure.push(format!("{} was asked for, and this analysis gives no number for it", study_title(&limit.what, None)));
+            unsure.push(format!("{} was asked for, and this analysis gives no number for it", study_title(&limit.what, limit.place())));
         }
         for finding in of_it {
             let engine = outcome.findings.iter().filter(|other| other.name == finding.name && other.mix == finding.mix).filter_map(|other| other.limit.as_ref());
@@ -267,7 +269,7 @@ fn told(study: Study, json: String, outcome: StudyOutcome, read: Option<Vec<u8>>
         let engine = finding.limit.filter(|own| !study.expect.iter().any(|limit| is_of(limit, &finding.name, own)));
         let own = engine.map(|own| (own.bound, own.value, Some(own.met)));
         let Some((bound, value, engine)) = own.or((finding.name == SAFETY && !asks_safety).then_some((StudyBound::Above, GIVES_WAY, None))) else { continue };
-        let limit = StudyLimit { what: finding.name.clone(), bound, value };
+        let limit = StudyLimit { what: finding.name.clone(), bound, value, on: None };
         let met = kept(finding, &limit, engine);
         end = study_end_own(end, met);
         let what = format!("{} is {}, and has to be {}", title(finding), amount(finding), wanted(&limit, finding.unit.sign()));

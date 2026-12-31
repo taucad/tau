@@ -25,7 +25,12 @@ struct AgentBar: View {
     /// What there is to open about a model.
     static func panels(of app: AppModel) -> [Action] {
         // One in the place of another, or the box to write in would have no room.
-        Panel.allCases.filter { $0 != (app.panel == .history ? .parts : .history) }.map { panel in
+        let third: Panel = switch app.panel {
+        case .history: .history
+        case .bench: .bench
+        case .parameters, .parts, .conversation, nil: .parts
+        }
+        return Panel.allCases.filter { [.parameters, .conversation, third].contains($0) }.map { panel in
             // The parameters and the parts are for the hands, whatever the assistant is doing. An answer is a way into the
             // conversation by itself.
             Action(title: panel.title, symbol: panel.symbol, isOn: app.panel == panel, staysBesideNote: panel != .conversation) { app.toggle(panel) }
@@ -211,6 +216,7 @@ struct AgentBar: View {
     /// With the photos: in a drawer under the words, or on a wide or low screen, which has no room for one, alone.
     private var picking: some View {
         VStack(spacing: 0) {
+            BenchStopOverBar()
             if let remedy {
                 RemedyCard(matter: remedy) { dismissNote(forGood: true) }
                     .padding(.horizontal, isOpen ? 8 : Theme.pad).padding(.top, Theme.gap)

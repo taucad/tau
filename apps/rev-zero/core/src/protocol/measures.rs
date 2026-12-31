@@ -21,13 +21,11 @@ pub const CHIP_HEIGHT: u32 = 36;
 /// The least a window of a Mac can be: a little less than half of the smallest screen a Mac has, so that two stand side by
 /// side.
 pub const WINDOW_LEAST: [u32; 2] = [720, 480];
-/// How narrow the list, the model and the panel can be drawn there. The model has no buttons under it on a Mac, but only
-/// the bar to ask in.
+/// How narrow the list and the panel can be drawn there, and how wide.
 pub const LIST_LEAST: u32 = 200;
-pub const MODEL_LEAST: u32 = 280;
+pub const LIST_MOST: u32 = 280;
 pub const PANEL_LEAST: u32 = 280;
-/// And how wide the panel can be drawn. The list goes up to `LIST`.
-pub const PANEL_MOST: u32 = 440;
+pub const PANEL_MOST: u32 = 420;
 /// A sheet over a window, which a Mac makes as small as its words without this.
 pub const SHEET_LEAST: [u32; 2] = [520, 560];
 
@@ -35,15 +33,18 @@ const _: () = assert!(WITHIN < GAP && GAP < MARGIN);
 const _: () = assert!(CHIP_HEIGHT < TARGET && TARGET <= ROW_PICTURE);
 // Two tiles stand side by side on a phone 360 wide.
 const _: () = assert!(2 * TILE_WIDTH + GAP + 2 * MARGIN <= 360);
-const _: () = assert!(LIST_LEAST <= LIST && MODEL_LEAST <= MODEL && PANEL_LEAST <= PANEL);
+const _: () = assert!(LIST_LEAST <= LIST_MOST && PANEL_LEAST <= PANEL && PANEL <= PANEL_MOST);
 // A sheet never covers the whole width of the window it belongs to.
 const _: () = assert!(SHEET_LEAST[0] < WINDOW_LEAST[0]);
+// The list floats over the page, and AppKit keeps its width free a second time: a page beside a list and a panel that is
+// narrower than the list is a layout without an end, at which the app is closed. Tried on a Mac with macOS 27.
+const _: () = assert!(LIST_MOST < MODEL);
 
 /// The least width of a window by what is open in it. It grows when more is opened than it has room for, as Mac apps do, and
 /// cannot be made narrower than that.
 #[cfg_attr(not(kani), uniffi::export)]
 pub fn window_least(has_list: bool, has_panel: bool) -> u32 {
-    let needed = MODEL_LEAST + if has_list { LIST } else { 0 } + if has_panel { PANEL_MOST } else { 0 };
+    let needed = MODEL + if has_list { LIST_MOST } else { 0 } + if has_panel { PANEL_MOST } else { 0 };
     if needed > WINDOW_LEAST[0] { needed } else { WINDOW_LEAST[0] }
 }
 
@@ -56,7 +57,7 @@ pub struct Measures {
     pub bar_width: f64,
     pub list: f64,
     pub list_least: f64,
-    pub model_least: f64,
+    pub list_most: f64,
     pub panel: f64,
     pub panel_least: f64,
     pub panel_most: f64,
@@ -76,7 +77,7 @@ pub fn measures() -> Measures {
         bar_width: BAR_WIDTH.into(),
         list: LIST.into(),
         list_least: LIST_LEAST.into(),
-        model_least: MODEL_LEAST.into(),
+        list_most: LIST_MOST.into(),
         panel: PANEL.into(),
         panel_least: PANEL_LEAST.into(),
         panel_most: PANEL_MOST.into(),

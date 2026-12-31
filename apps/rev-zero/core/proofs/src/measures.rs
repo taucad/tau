@@ -7,9 +7,11 @@ fn a_window_has_room_for_what_is_open() {
     let (width, has_list, has_panel): (u32, bool, bool) = (kani::any(), kani::any(), kani::any());
     kani::assume(width >= window_least(has_list, has_panel));
     let (list, panel): (u32, u32) = (kani::any(), kani::any());
-    kani::assume(if has_list { (LIST_LEAST..=LIST).contains(&list) } else { list == 0 });
+    kani::assume(if has_list { (LIST_LEAST..=LIST_MOST).contains(&list) } else { list == 0 });
     kani::assume(if has_panel { (PANEL_LEAST..=PANEL_MOST).contains(&panel) } else { panel == 0 });
-    assert!(width >= list + panel && width - list - panel >= MODEL_LEAST);
+    assert!(width >= list + panel && width - list - panel >= MODEL);
+    // And never less than the list has, or the system finds no end.
+    assert!(width - list - panel > list);
 }
 
 /// With one column a window can stand beside another one on the smallest screen, and closing something never makes it grow.

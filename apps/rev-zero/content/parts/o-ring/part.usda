@@ -1,0 +1,152 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["MaterialBindingAPI"]
+    variants = {
+        string section = "3_53"
+        string material = "NBR_70"
+    }
+    prepend variantSets = ["section", "material"]
+)
+{
+    custom string tau:part:name = "O-ring"
+    custom string tau:part:summary = "Rubber ring of round cord. It lies round Z, centred on Z = 0."
+    custom token tau:part:category = "seals/rings"
+    custom string[] tau:part:words = ["seal ring", "rubber ring", "gasket ring", "AS568"]
+    custom string[] tau:part:standard = ["ISO 3601-1", "AS568"]
+    custom string tau:part:designation = "O-ring ISO 3601-1 - {inside} x {section} - {material}"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "exact"
+    custom string[] tau:part:dimensions = ["ISO 3601-1, whose size codes are the dash numbers of AS568: cord and inside diameter, each at its nominal", "ERIKS and Greene Tweed: the two tables read"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+
+    custom string tau:part:params:section (
+        doc = "Thickness of the cord, in millimetres"
+    )
+    custom string tau:part:params:material (
+        doc = "Rubber and its hardness"
+    )
+    custom double tau:part:params:inside (
+        doc = "Inside diameter"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+            }
+        }
+    )
+    custom double tau:part:params:cord (
+        doc = "Thickness of the cord"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+
+    variantSet "section" = {
+        "1_78" {
+            custom string tau:part:params:section = "1.78"
+            custom double tau:part:params:cord = 1.78
+            custom double tau:part:params:inside = 10.82 (
+                customData = {
+                    dictionary tau = {
+                        double[] choices = [2.57, 2.9, 3.68, 4.47, 5.28, 6.07, 7.65, 9.25, 10.82, 12.42, 14, 15.6, 17.17, 18.77, 20.35, 21.95, 23.52, 25.12, 26.7, 28.3, 29.87, 31.47, 33.05, 34.65, 37.82, 41, 44.17, 47.35, 50.52, 53.7, 56.87, 60.05, 63.22, 66.4, 69.57, 72.75, 75.92, 82.27, 88.62, 94.97, 101.32, 107.67, 114.02, 120.37, 126.72, 133.07]
+                    }
+                }
+            )
+        }
+        "2_62" {
+            custom string tau:part:params:section = "2.62"
+            custom double tau:part:params:cord = 2.62
+            custom double tau:part:params:inside = 18.72 (
+                customData = {
+                    dictionary tau = {
+                        double[] choices = [1.24, 2.06, 2.84, 3.63, 4.42, 5.23, 6.02, 7.59, 9.19, 10.77, 12.37, 13.94, 15.54, 17.12, 18.72, 20.3, 21.89, 23.47, 25.07, 26.64, 28.24, 29.82, 31.42, 32.99, 34.59, 36.17, 37.77, 39.34, 40.94, 42.52, 44.12, 45.69, 47.29, 48.9, 50.47, 52.07, 53.64, 55.25, 56.82, 58.42, 59.99, 61.6, 63.17, 64.77, 66.34, 67.95, 69.52, 71.12, 72.69, 75.87, 82.22, 88.57, 94.92, 101.27, 107.62, 113.97, 120.32, 126.67, 133.02, 139.37, 145.72, 152.07, 158.42, 164.77, 171.12, 177.47, 183.82, 190.17, 196.52]
+                    }
+                }
+            )
+        }
+        "3_53" {
+            custom string tau:part:params:section = "3.53"
+            custom double tau:part:params:cord = 3.53
+            custom double tau:part:params:inside = 24.99 (
+                customData = {
+                    dictionary tau = {
+                        double[] choices = [4.34, 5.94, 7.52, 9.12, 10.69, 12.29, 13.87, 15.47, 17.04, 18.64, 20.22, 21.82, 23.39, 24.99, 26.57, 28.17, 29.74, 31.34, 32.92, 34.52, 36.09, 37.69, 40.87, 44.04, 47.22, 50.39, 53.57, 56.74, 59.92, 63.09, 66.27, 69.44, 72.62, 75.79, 78.97, 82.14, 85.32, 88.49, 91.67, 94.84, 98.02, 101.19, 104.37, 107.54, 110.72, 113.89, 117.07, 120.24, 123.42, 126.59, 129.77, 132.94, 136.12, 139.29, 142.47, 145.64, 148.82, 151.99, 158.34, 164.69, 171.04, 177.39, 183.74, 196.44]
+                    }
+                }
+            )
+        }
+        "5_33" {
+            custom string tau:part:params:section = "5.33"
+            custom double tau:part:params:cord = 5.33
+            custom double tau:part:params:inside = 50.17 (
+                customData = {
+                    dictionary tau = {
+                        double[] choices = [10.46, 12.07, 13.64, 15.24, 16.81, 18.42, 19.99, 21.59, 23.16, 24.77, 26.34, 27.94, 29.51, 31.12, 32.69, 34.29, 37.47, 40.64, 43.82, 46.99, 50.17, 53.34, 56.52, 59.69, 62.87, 69.22, 72.39, 78.74, 81.92, 85.09, 88.27, 91.44, 94.62, 97.79, 100.97, 104.14, 107.32, 110.49, 113.67, 116.84, 120.02, 123.19, 126.37, 129.54, 132.72, 135.89, 139.07, 142.24, 145.42, 148.59, 151.77, 158.12, 164.47, 170.82, 177.17, 183.52, 189.87, 196.22]
+                    }
+                }
+            )
+        }
+        "6_99" {
+            custom string tau:part:params:section = "6.99"
+            custom double tau:part:params:cord = 6.99
+            custom double tau:part:params:inside = 126.37 (
+                customData = {
+                    dictionary tau = {
+                        double[] choices = [113.67, 116.84, 120.02, 123.19, 126.37, 129.54, 132.72, 135.89, 139.07, 142.24, 145.42, 148.59, 151.77, 158.12, 164.47, 170.82, 177.17, 183.52, 189.87, 196.22]
+                    }
+                }
+            )
+        }
+    }
+
+    variantSet "material" = {
+        "NBR_70" {
+            custom string tau:part:params:material = "NBR 70"
+            rel material:binding = </Part/NBR_70>
+        }
+        "FKM_75" {
+            custom string tau:part:params:material = "FKM 75"
+            rel material:binding = </Part/FKM_75>
+        }
+        "silicone_70" {
+            custom string tau:part:params:material = "silicone 70"
+            rel material:binding = </Part/Silicone_70>
+        }
+        "EPDM_70" {
+            custom string tau:part:params:material = "EPDM 70"
+            rel material:binding = </Part/EPDM_70>
+        }
+    }
+
+    def Material "NBR_70"
+    {
+        custom string tau:material:id = "rubber-nbr"
+    }
+
+    def Material "FKM_75"
+    {
+        custom string tau:material:id = "rubber-fkm"
+    }
+
+    def Material "Silicone_70"
+    {
+        custom string tau:material:id = "silicone"
+    }
+
+    def Material "EPDM_70"
+    {
+        custom string tau:material:id = "rubber-epdm"
+    }
+}

@@ -12,7 +12,11 @@ export const defaultParams = {
 };
 
 export default function main({ d, dk, k, s, t, length } = defaultParams) {
-  const head = drawCircle(dk / 2).sketchOnPlane('XY').extrude(k);
-  const socket = drawPolysides(s / Math.sqrt(3), 6).sketchOnPlane('XY', k - t).extrude(t);
+  const head = drawCircle(dk / 2)
+    .sketchOnPlane('XY')
+    .extrude(k);
+  const socket = drawPolysides(s / Math.sqrt(3), 6)
+    .sketchOnPlane('XY', k - t)
+    .extrude(t);
   return head.cut(socket).fuse(makeCylinder(d / 2, length, [0, 0, -length]));
 }

@@ -37,11 +37,7 @@
         "material": "200 HV"
       },
       "designation": "ISO 7089 - M1.6 - 200 HV",
-      "size": [
-        4,
-        4,
-        0.3
-      ],
+      "size": [4, 4, 0.3],
       "solids": 1,
       "volume": {
         "from": 3.0272,
@@ -59,11 +55,7 @@
         "material": "300 HV"
       },
       "designation": "ISO 7089 - M2 - 300 HV",
-      "size": [
-        5,
-        5,
-        0.3
-      ],
+      "size": [5, 5, 0.3],
       "solids": 1,
       "volume": {
         "from": 4.6551,
@@ -81,11 +73,7 @@
         "material": "A2"
       },
       "designation": "ISO 7089 - M2.5 - A2",
-      "size": [
-        6,
-        6,
-        0.5
-      ],
+      "size": [6, 6, 0.5],
       "solids": 1,
       "volume": {
         "from": 11.0489,
@@ -103,11 +91,7 @@
         "material": "A4"
       },
       "designation": "ISO 7089 - M3 - A4",
-      "size": [
-        7,
-        7,
-        0.5
-      ],
+      "size": [7, 7, 0.5],
       "solids": 1,
       "volume": {
         "from": 14.9166,
@@ -125,11 +109,7 @@
         "material": "200 HV"
       },
       "designation": "ISO 7089 - M4 - 200 HV",
-      "size": [
-        9,
-        9,
-        0.8
-      ],
+      "size": [9, 9, 0.8],
       "solids": 1,
       "volume": {
         "from": 38.4907,
@@ -147,11 +127,7 @@
         "material": "300 HV"
       },
       "designation": "ISO 7089 - M5 - 300 HV",
-      "size": [
-        10,
-        10,
-        1
-      ],
+      "size": [10, 10, 1],
       "solids": 1,
       "volume": {
         "from": 55.3484,
@@ -169,11 +145,7 @@
         "material": "A2"
       },
       "designation": "ISO 7089 - M6 - A2",
-      "size": [
-        12,
-        12,
-        1.6
-      ],
+      "size": [12, 12, 1.6],
       "solids": 1,
       "volume": {
         "from": 126.8942,
@@ -191,11 +163,7 @@
         "material": "A4"
       },
       "designation": "ISO 7089 - M8 - A4",
-      "size": [
-        16,
-        16,
-        1.6
-      ],
+      "size": [16, 16, 1.6],
       "solids": 1,
       "volume": {
         "from": 228.3702,
@@ -213,11 +181,7 @@
         "material": "200 HV"
       },
       "designation": "ISO 7089 - M10 - 200 HV",
-      "size": [
-        20,
-        20,
-        2
-      ],
+      "size": [20, 20, 2],
       "solids": 1,
       "volume": {
         "from": 446.0355,
@@ -235,11 +199,7 @@
         "material": "300 HV"
       },
       "designation": "ISO 7089 - M12 - 300 HV",
-      "size": [
-        24,
-        24,
-        2.5
-      ],
+      "size": [24, 24, 2.5],
       "solids": 1,
       "volume": {
         "from": 783.1598,
@@ -255,9 +215,7 @@
       "set": {
         "thread": "M7"
       },
-      "refused": [
-        "notAmong thread"
-      ],
+      "refused": ["notAmong thread"],
       "from": "The datasheet: there is no M7 in the normal series here"
     },
     {
@@ -265,9 +223,7 @@
         "thread": "M3",
         "h": 1
       },
-      "refused": [
-        "notFree h"
-      ],
+      "refused": ["notFree h"],
       "from": "The datasheet: the thickness is fixed by the thread"
     },
     {
@@ -275,9 +231,7 @@
         "thread": "M3",
         "material": "brass"
       },
-      "refused": [
-        "notAmong material"
-      ],
+      "refused": ["notAmong material"],
       "from": "The datasheet: brass is none of its materials"
     }
   ]

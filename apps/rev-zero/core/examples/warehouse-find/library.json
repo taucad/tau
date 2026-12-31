@@ -15,15 +15,7 @@
         {
           "doc": "Legs and thickness",
           "inside": null,
-          "labels": [
-            "20x20x3",
-            "25x25x3",
-            "30x30x3",
-            "40x40x4",
-            "50x50x5",
-            "40x20x4",
-            "50x30x5"
-          ],
+          "labels": ["20x20x3", "25x25x3", "30x30x3", "40x40x4", "50x50x5", "40x20x4", "50x30x5"],
           "name": "section",
           "set": true,
           "type": "string"
@@ -39,25 +31,16 @@
         {
           "doc": "Material and grade",
           "inside": null,
-          "labels": [
-            "steel S235",
-            "steel S355"
-          ],
+          "labels": ["steel S235", "steel S355"],
           "name": "material",
           "set": true,
           "type": "string"
         }
       ],
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
-      "standard": [
-        "EN 10056-1"
-      ],
+      "standard": ["EN 10056-1"],
       "summary": "It runs along +Z from Z = 0, centred on Z.",
-      "words": [
-        "angle iron",
-        "L profile",
-        "steel angle"
-      ]
+      "words": ["angle iron", "L profile", "steel angle"]
     },
     "arduino-nano": {
       "category": "electronics/boards",
@@ -74,12 +57,7 @@
         {
           "doc": "Model",
           "inside": null,
-          "labels": [
-            "Nano",
-            "Nano Every",
-            "Nano 33 IoT",
-            "Nano ESP32"
-          ],
+          "labels": ["Nano", "Nano Every", "Nano 33 IoT", "Nano ESP32"],
           "name": "model",
           "set": true,
           "type": "string"
@@ -87,10 +65,7 @@
         {
           "doc": "With pin headers soldered on",
           "inside": "model",
-          "labels": [
-            "false",
-            "true"
-          ],
+          "labels": ["false", "true"],
           "name": "headers",
           "set": true,
           "type": "bool"
@@ -99,12 +74,7 @@
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "standard": [],
       "summary": "The board lies on Z = 0, centred, with its long side along X and its main connector at -X.",
-      "words": [
-        "Arduino",
-        "Nano",
-        "small Arduino",
-        "microcontroller board"
-      ]
+      "words": ["Arduino", "Nano", "small Arduino", "microcontroller board"]
     },
     "arduino-uno": {
       "category": "electronics/boards",
@@ -121,11 +91,7 @@
         {
           "doc": "Revision",
           "inside": null,
-          "labels": [
-            "R3",
-            "R4 Minima",
-            "R4 WiFi"
-          ],
+          "labels": ["R3", "R4 Minima", "R4 WiFi"],
           "name": "revision",
           "set": true,
           "type": "string"
@@ -134,12 +100,7 @@
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "standard": [],
       "summary": "The board lies on Z = 0, centred, with its long side along X and its main connector at -X.",
-      "words": [
-        "Arduino",
-        "Uno",
-        "ATmega328 board",
-        "microcontroller board"
-      ]
+      "words": ["Arduino", "Uno", "ATmega328 board", "microcontroller board"]
     },
     "asme-b18-3": {
       "category": "fasteners/screws",
@@ -154,35 +115,13 @@
         {
           "doc": "Thread size",
           "inside": null,
-          "labels": [
-            "#4-40",
-            "#6-32",
-            "#8-32",
-            "#10-24",
-            "#10-32",
-            "1/4-20",
-            "5/16-18",
-            "3/8-16",
-            "1/2-13"
-          ],
+          "labels": ["#4-40", "#6-32", "#8-32", "#10-24", "#10-32", "1/4-20", "5/16-18", "3/8-16", "1/2-13"],
           "name": "thread",
           "set": true,
           "type": "string"
         },
         {
-          "choices": [
-            6.35,
-            9.525,
-            12.7,
-            15.875,
-            19.05,
-            25.4,
-            31.75,
-            38.1,
-            50.8,
-            63.5,
-            76.2
-          ],
+          "choices": [6.35, 9.525, 12.7, 15.875, 19.05, 25.4, 31.75, 38.1, 50.8, 63.5, 76.2],
           "doc": "Length, in millimetres (the standard's inch lengths, each times 25.4)",
           "name": "length",
           "type": "double",
@@ -191,26 +130,16 @@
         {
           "doc": "Material and grade",
           "inside": null,
-          "labels": [
-            "ASTM A574 alloy steel",
-            "ASTM F837 stainless"
-          ],
+          "labels": ["ASTM A574 alloy steel", "ASTM F837 stainless"],
           "name": "material",
           "set": true,
           "type": "string"
         }
       ],
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
-      "standard": [
-        "ASME B18.3"
-      ],
+      "standard": ["ASME B18.3"],
       "summary": "The seat is at Z = 0, the head above it, and the shank goes down along -Z.",
-      "words": [
-        "inch cap screw",
-        "imperial socket bolt",
-        "UNC screw",
-        "UNF screw"
-      ]
+      "words": ["inch cap screw", "imperial socket bolt", "UNC screw", "UNF screw"]
     },
     "axial-fan": {
       "category": "thermal/fans",
@@ -225,17 +154,7 @@
         {
           "doc": "Frame",
           "inside": null,
-          "labels": [
-            "25",
-            "30",
-            "40",
-            "50",
-            "60",
-            "80",
-            "92",
-            "120",
-            "140"
-          ],
+          "labels": ["25", "30", "40", "50", "60", "80", "92", "120", "140"],
           "name": "size",
           "set": true,
           "type": "string"
@@ -243,13 +162,7 @@
         {
           "doc": "Depth",
           "inside": "size",
-          "labels": [
-            "7",
-            "10",
-            "15",
-            "20",
-            "25"
-          ],
+          "labels": ["7", "10", "15", "20", "25"],
           "name": "depth",
           "set": true,
           "type": "string"
@@ -258,13 +171,7 @@
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "standard": [],
       "summary": "It lies on Z = 0, centred, and blows along +Z.",
-      "words": [
-        "cooling fan",
-        "case fan",
-        "computer fan",
-        "4010 fan",
-        "brushless fan"
-      ]
+      "words": ["cooling fan", "case fan", "computer fan", "4010 fan", "brushless fan"]
     },
     "ball-screw": {
       "category": "motion/leadscrews",
@@ -279,12 +186,7 @@
         {
           "doc": "Designation",
           "inside": null,
-          "labels": [
-            "SFU1204",
-            "SFU1605",
-            "SFU1610",
-            "SFU2005"
-          ],
+          "labels": ["SFU1204", "SFU1605", "SFU1610", "SFU2005"],
           "name": "size",
           "set": true,
           "type": "string"
@@ -301,11 +203,7 @@
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "standard": [],
       "summary": "It runs along +Z from Z = 0, centred on Z.",
-      "words": [
-        "SFU1605",
-        "SFU1204",
-        "ballscrew"
-      ]
+      "words": ["SFU1605", "SFU1204", "ballscrew"]
     },
     "bar-stock": {
       "category": "structure/stock",
@@ -320,11 +218,7 @@
         {
           "doc": "Section",
           "inside": null,
-          "labels": [
-            "round",
-            "square",
-            "flat"
-          ],
+          "labels": ["round", "square", "flat"],
           "name": "section",
           "set": true,
           "type": "string"
@@ -356,29 +250,16 @@
         {
           "doc": "Material and grade",
           "inside": null,
-          "labels": [
-            "steel S235",
-            "steel S355"
-          ],
+          "labels": ["steel S235", "steel S355"],
           "name": "material",
           "set": true,
           "type": "string"
         }
       ],
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
-      "standard": [
-        "EN 10060",
-        "EN 10059",
-        "EN 10058"
-      ],
+      "standard": ["EN 10060", "EN 10059", "EN 10058"],
       "summary": "It runs along +Z from Z = 0, centred on Z.",
-      "words": [
-        "round bar",
-        "square bar",
-        "flat bar",
-        "rod",
-        "steel bar"
-      ]
+      "words": ["round bar", "square bar", "flat bar", "rod", "steel bar"]
     },
     "barrel-jack": {
       "category": "electronics/connectors",
@@ -393,11 +274,7 @@
         {
           "doc": "Plug it takes",
           "inside": "mount",
-          "labels": [
-            "5.5 x 2.1",
-            "5.5 x 2.5",
-            "3.5 x 1.35"
-          ],
+          "labels": ["5.5 x 2.1", "5.5 x 2.5", "3.5 x 1.35"],
           "name": "size",
           "set": true,
           "type": "string"
@@ -405,27 +282,16 @@
         {
           "doc": "How it is mounted",
           "inside": null,
-          "labels": [
-            "on the board",
-            "in a panel"
-          ],
+          "labels": ["on the board", "in a panel"],
           "name": "mount",
           "set": true,
           "type": "string"
         }
       ],
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
-      "standard": [
-        "IEC 60130-10"
-      ],
+      "standard": ["IEC 60130-10"],
       "summary": "The board's top is Z = 0 and the opening faces -X at the origin.",
-      "words": [
-        "DC jack",
-        "power jack",
-        "power socket",
-        "DC socket",
-        "wall adapter socket"
-      ]
+      "words": ["DC jack", "power jack", "power socket", "DC socket", "wall adapter socket"]
     },
     "battery-9v": {
       "category": "power/cells",
@@ -438,16 +304,9 @@
       "needs": {},
       "parameters": [],
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
-      "standard": [
-        "IEC 60086-2"
-      ],
+      "standard": ["IEC 60086-2"],
       "summary": "It stands on Z = 0 with the snaps up.",
-      "words": [
-        "9V battery",
-        "PP3",
-        "block battery",
-        "6LR61"
-      ]
+      "words": ["9V battery", "PP3", "block battery", "6LR61"]
     },
     "battery-holder": {
       "category": "power/holders",
@@ -462,12 +321,7 @@
         {
           "doc": "Cell",
           "inside": null,
-          "labels": [
-            "AA",
-            "AAA",
-            "18650",
-            "CR2032"
-          ],
+          "labels": ["AA", "AAA", "18650", "CR2032"],
           "name": "cell",
           "set": true,
           "type": "string"
@@ -484,11 +338,7 @@
         {
           "doc": "Leads",
           "inside": "cell",
-          "labels": [
-            "wires",
-            "pins",
-            "surface mount"
-          ],
+          "labels": ["wires", "pins", "surface mount"],
           "name": "mount",
           "set": true,
           "type": "string"
@@ -497,13 +347,7 @@
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "standard": [],
       "summary": "It lies on Z = 0, centred.",
-      "words": [
-        "battery box",
-        "battery case",
-        "cell holder",
-        "AA holder",
-        "18650 holder"
-      ]
+      "words": ["battery box", "battery case", "cell holder", "AA holder", "18650 holder"]
     },
     "butt-hinge": {
       "category": "hardware/hinges",
@@ -516,14 +360,7 @@
       "needs": {},
       "parameters": [
         {
-          "choices": [
-            25,
-            40,
-            50,
-            63,
-            75,
-            100
-          ],
+          "choices": [25, 40, 50, 63, 75, 100],
           "doc": "Height",
           "name": "height",
           "type": "double",
@@ -558,11 +395,7 @@
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "standard": [],
       "summary": "The pin's axis is Z, and the open leaves lie in the plane Y = 0.",
-      "words": [
-        "hinge",
-        "door hinge",
-        "leaf hinge"
-      ]
+      "words": ["hinge", "door hinge", "leaf hinge"]
     },
     "cable-gland": {
       "category": "enclosure/glands",
@@ -577,29 +410,16 @@
         {
           "doc": "Thread",
           "inside": null,
-          "labels": [
-            "M12x1.5",
-            "M16x1.5",
-            "M20x1.5",
-            "M25x1.5",
-            "M32x1.5"
-          ],
+          "labels": ["M12x1.5", "M16x1.5", "M20x1.5", "M25x1.5", "M32x1.5"],
           "name": "thread",
           "set": true,
           "type": "string"
         }
       ],
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
-      "standard": [
-        "EN 62444"
-      ],
+      "standard": ["EN 62444"],
       "summary": "The seat is at Z = 0, the thread goes down along -Z.",
-      "words": [
-        "cable grip",
-        "strain relief",
-        "cord grip",
-        "cable entry"
-      ]
+      "words": ["cable grip", "strain relief", "cord grip", "cable entry"]
     },
     "can-motor": {
       "category": "actuators/motors",
@@ -614,13 +434,7 @@
         {
           "doc": "Size",
           "inside": null,
-          "labels": [
-            "130",
-            "370",
-            "380",
-            "540",
-            "775"
-          ],
+          "labels": ["130", "370", "380", "540", "775"],
           "name": "size",
           "set": true,
           "type": "string"
@@ -629,13 +443,7 @@
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "standard": [],
       "summary": "The mounting face lies on Z = 0 and the shaft goes up along +Z.",
-      "words": [
-        "DC motor",
-        "toy motor",
-        "RS-540",
-        "775 motor",
-        "130 motor"
-      ]
+      "words": ["DC motor", "toy motor", "RS-540", "775 motor", "130 motor"]
     },
     "caster": {
       "category": "hardware/casters",
@@ -648,14 +456,7 @@
       "needs": {},
       "parameters": [
         {
-          "choices": [
-            25,
-            32,
-            40,
-            50,
-            75,
-            100
-          ],
+          "choices": [25, 32, 40, 50, 75, 100],
           "doc": "Diameter of the wheel",
           "name": "wheel",
           "type": "double",
@@ -664,10 +465,7 @@
         {
           "doc": "How it is fixed",
           "inside": null,
-          "labels": [
-            "plate",
-            "stem"
-          ],
+          "labels": ["plate", "stem"],
           "name": "mount",
           "set": true,
           "type": "string"
@@ -676,11 +474,7 @@
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "standard": [],
       "summary": "The wheel stands on Z = 0 and the mounting face is on top.",
-      "words": [
-        "castor",
-        "swivel wheel",
-        "trolley wheel"
-      ]
+      "words": ["castor", "swivel wheel", "trolley wheel"]
     },
     "coin-cell": {
       "category": "power/cells",
@@ -695,30 +489,16 @@
         {
           "doc": "Size",
           "inside": null,
-          "labels": [
-            "CR1220",
-            "CR1632",
-            "CR2016",
-            "CR2025",
-            "CR2032",
-            "LR44"
-          ],
+          "labels": ["CR1220", "CR1632", "CR2016", "CR2025", "CR2032", "LR44"],
           "name": "size",
           "set": true,
           "type": "string"
         }
       ],
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
-      "standard": [
-        "IEC 60086-2"
-      ],
+      "standard": ["IEC 60086-2"],
       "summary": "It lies on Z = 0 with the positive face up.",
-      "words": [
-        "CR2032",
-        "button cell",
-        "watch battery",
-        "coin battery"
-      ]
+      "words": ["CR2032", "button cell", "watch battery", "coin battery"]
     },
     "compression-spring": {
       "category": "springs/compression",
@@ -764,25 +544,16 @@
         {
           "doc": "Ends",
           "inside": null,
-          "labels": [
-            "closed",
-            "closed-ground"
-          ],
+          "labels": ["closed", "closed-ground"],
           "name": "ends",
           "set": true,
           "type": "string"
         }
       ],
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
-      "standard": [
-        "EN 13906-1"
-      ],
+      "standard": ["EN 13906-1"],
       "summary": "It runs along +Z from Z = 0, centred on Z.",
-      "words": [
-        "coil spring",
-        "push spring",
-        "helical spring"
-      ]
+      "words": ["coil spring", "push spring", "helical spring"]
     },
     "control-knob": {
       "category": "hardware/knobs",
@@ -813,11 +584,7 @@
         {
           "doc": "Shaft it fits",
           "inside": null,
-          "labels": [
-            "6 mm D",
-            "6 mm knurled",
-            "6.35 mm round"
-          ],
+          "labels": ["6 mm D", "6 mm knurled", "6.35 mm round"],
           "name": "shaft",
           "set": true,
           "type": "string"
@@ -826,12 +593,7 @@
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "standard": [],
       "summary": "Its axis is Z and its underside is at Z = 0.",
-      "words": [
-        "knob",
-        "dial",
-        "volume knob",
-        "pot knob"
-      ]
+      "words": ["knob", "dial", "volume knob", "pot knob"]
     },
     "corner-bracket": {
       "category": "structure/brackets",
@@ -846,11 +608,7 @@
         {
           "doc": "Profile series",
           "inside": null,
-          "labels": [
-            "20",
-            "30",
-            "40"
-          ],
+          "labels": ["20", "30", "40"],
           "name": "series",
           "set": true,
           "type": "string"
@@ -859,12 +617,7 @@
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "standard": [],
       "summary": "The two outer faces lie on Z = 0 and on X = 0.",
-      "words": [
-        "angle bracket",
-        "L bracket",
-        "gusset",
-        "2020 corner"
-      ]
+      "words": ["angle bracket", "L bracket", "gusset", "2020 corner"]
     },
     "cylindrical-cell": {
       "category": "power/cells",
@@ -879,15 +632,7 @@
         {
           "doc": "Size",
           "inside": null,
-          "labels": [
-            "AAA",
-            "AA",
-            "C",
-            "D",
-            "14500",
-            "18650",
-            "21700"
-          ],
+          "labels": ["AAA", "AA", "C", "D", "14500", "18650", "21700"],
           "name": "size",
           "set": true,
           "type": "string"
@@ -895,29 +640,16 @@
         {
           "doc": "With a raised button",
           "inside": "size",
-          "labels": [
-            "false",
-            "true"
-          ],
+          "labels": ["false", "true"],
           "name": "button",
           "set": true,
           "type": "bool"
         }
       ],
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
-      "standard": [
-        "IEC 60086-2",
-        "IEC 61960-3"
-      ],
+      "standard": ["IEC 60086-2", "IEC 61960-3"],
       "summary": "It stands on Z = 0 with the positive end up.",
-      "words": [
-        "18650",
-        "AA battery",
-        "AAA battery",
-        "21700",
-        "lithium cell",
-        "battery"
-      ]
+      "words": ["18650", "AA battery", "AAA battery", "21700", "lithium cell", "battery"]
     },
     "cyw43439": {
       "category": "electronics/modules",
@@ -932,12 +664,7 @@
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "standard": [],
       "summary": "It stands on Z = 0, centred.",
-      "words": [
-        "wireless chip",
-        "wifi chip",
-        "radio module",
-        "bluetooth chip"
-      ]
+      "words": ["wireless chip", "wifi chip", "radio module", "bluetooth chip"]
     },
     "deep-groove-ball-bearing": {
       "category": "bearings/ball",
@@ -952,21 +679,7 @@
         {
           "doc": "Basic designation",
           "inside": null,
-          "labels": [
-            "623",
-            "624",
-            "625",
-            "626",
-            "608",
-            "688",
-            "6000",
-            "6001",
-            "6002",
-            "6200",
-            "6201",
-            "6202",
-            "6204"
-          ],
+          "labels": ["623", "624", "625", "626", "608", "688", "6000", "6001", "6002", "6200", "6201", "6202", "6204"],
           "name": "size",
           "set": true,
           "type": "string"
@@ -974,28 +687,16 @@
         {
           "doc": "Shields or seals",
           "inside": null,
-          "labels": [
-            "open",
-            "ZZ",
-            "2RS"
-          ],
+          "labels": ["open", "ZZ", "2RS"],
           "name": "closure",
           "set": true,
           "type": "string"
         }
       ],
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
-      "standard": [
-        "ISO 15"
-      ],
+      "standard": ["ISO 15"],
       "summary": "Its axis is Z and it is centred on its width.",
-      "words": [
-        "ball bearing",
-        "radial bearing",
-        "skate bearing",
-        "608",
-        "6000 series"
-      ]
+      "words": ["ball bearing", "radial bearing", "skate bearing", "608", "6000 series"]
     },
     "din-127": {
       "category": "fasteners/washers",
@@ -1010,17 +711,7 @@
         {
           "doc": "The thread it goes with",
           "inside": null,
-          "labels": [
-            "M2",
-            "M2.5",
-            "M3",
-            "M4",
-            "M5",
-            "M6",
-            "M8",
-            "M10",
-            "M12"
-          ],
+          "labels": ["M2", "M2.5", "M3", "M4", "M5", "M6", "M8", "M10", "M12"],
           "name": "thread",
           "set": true,
           "type": "string"
@@ -1028,25 +719,16 @@
         {
           "doc": "Material and grade",
           "inside": null,
-          "labels": [
-            "spring steel",
-            "A2"
-          ],
+          "labels": ["spring steel", "A2"],
           "name": "material",
           "set": true,
           "type": "string"
         }
       ],
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
-      "standard": [
-        "DIN 127-B"
-      ],
+      "standard": ["DIN 127-B"],
       "summary": "It lies on Z = 0, centred on Z.",
-      "words": [
-        "split washer",
-        "lock washer",
-        "spring washer"
-      ]
+      "words": ["split washer", "lock washer", "spring washer"]
     },
     "din-1587": {
       "category": "fasteners/nuts",
@@ -1061,14 +743,7 @@
         {
           "doc": "Thread size",
           "inside": null,
-          "labels": [
-            "M4",
-            "M5",
-            "M6",
-            "M8",
-            "M10",
-            "M12"
-          ],
+          "labels": ["M4", "M5", "M6", "M8", "M10", "M12"],
           "name": "thread",
           "set": true,
           "type": "string"
@@ -1076,25 +751,16 @@
         {
           "doc": "Material and grade",
           "inside": null,
-          "labels": [
-            "6",
-            "A2-50"
-          ],
+          "labels": ["6", "A2-50"],
           "name": "material",
           "set": true,
           "type": "string"
         }
       ],
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
-      "standard": [
-        "DIN 1587"
-      ],
+      "standard": ["DIN 1587"],
       "summary": "It lies on Z = 0, centred on Z.",
-      "words": [
-        "acorn nut",
-        "dome nut",
-        "cap nut"
-      ]
+      "words": ["acorn nut", "dome nut", "cap nut"]
     },
     "din-471": {
       "category": "fasteners/retaining",
@@ -1109,18 +775,7 @@
         {
           "doc": "Shaft diameter",
           "inside": null,
-          "labels": [
-            "3",
-            "4",
-            "5",
-            "6",
-            "8",
-            "10",
-            "12",
-            "15",
-            "20",
-            "25"
-          ],
+          "labels": ["3", "4", "5", "6", "8", "10", "12", "15", "20", "25"],
           "name": "shaft",
           "set": true,
           "type": "string"
@@ -1128,26 +783,16 @@
         {
           "doc": "Material and grade",
           "inside": null,
-          "labels": [
-            "spring steel",
-            "stainless"
-          ],
+          "labels": ["spring steel", "stainless"],
           "name": "material",
           "set": true,
           "type": "string"
         }
       ],
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
-      "standard": [
-        "DIN 471"
-      ],
+      "standard": ["DIN 471"],
       "summary": "It lies on Z = 0, centred on Z.",
-      "words": [
-        "circlip",
-        "snap ring",
-        "external circlip",
-        "shaft circlip"
-      ]
+      "words": ["circlip", "snap ring", "external circlip", "shaft circlip"]
     },
     "din-472": {
       "category": "fasteners/retaining",
@@ -1162,17 +807,7 @@
         {
           "doc": "Bore diameter",
           "inside": null,
-          "labels": [
-            "8",
-            "10",
-            "12",
-            "15",
-            "16",
-            "19",
-            "22",
-            "26",
-            "32"
-          ],
+          "labels": ["8", "10", "12", "15", "16", "19", "22", "26", "32"],
           "name": "bore",
           "set": true,
           "type": "string"
@@ -1180,26 +815,16 @@
         {
           "doc": "Material and grade",
           "inside": null,
-          "labels": [
-            "spring steel",
-            "stainless"
-          ],
+          "labels": ["spring steel", "stainless"],
           "name": "material",
           "set": true,
           "type": "string"
         }
       ],
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
-      "standard": [
-        "DIN 472"
-      ],
+      "standard": ["DIN 472"],
       "summary": "It lies on Z = 0, centred on Z.",
-      "words": [
-        "internal circlip",
-        "bore circlip",
-        "internal snap ring",
-        "retaining ring for a bore"
-      ]
+      "words": ["internal circlip", "bore circlip", "internal snap ring", "retaining ring for a bore"]
     },
     "din-562": {
       "category": "fasteners/nuts",
@@ -1214,16 +839,7 @@
         {
           "doc": "Thread size",
           "inside": null,
-          "labels": [
-            "M1.6",
-            "M2",
-            "M2.5",
-            "M3",
-            "M4",
-            "M5",
-            "M6",
-            "M8"
-          ],
+          "labels": ["M1.6", "M2", "M2.5", "M3", "M4", "M5", "M6", "M8"],
           "name": "thread",
           "set": true,
           "type": "string"
@@ -1231,26 +847,16 @@
         {
           "doc": "Material and grade",
           "inside": null,
-          "labels": [
-            "steel",
-            "A2"
-          ],
+          "labels": ["steel", "A2"],
           "name": "material",
           "set": true,
           "type": "string"
         }
       ],
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
-      "standard": [
-        "DIN 562"
-      ],
+      "standard": ["DIN 562"],
       "summary": "It lies on Z = 0, centred on Z.",
-      "words": [
-        "square nut",
-        "thin square nut",
-        "captive nut",
-        "nut for a slot"
-      ]
+      "words": ["square nut", "thin square nut", "captive nut", "nut for a slot"]
     },
     "din-6885": {
       "category": "fasteners/keys",
@@ -1265,15 +871,7 @@
         {
           "doc": "Width by height",
           "inside": null,
-          "labels": [
-            "2x2",
-            "3x3",
-            "4x4",
-            "5x5",
-            "6x6",
-            "8x7",
-            "10x8"
-          ],
+          "labels": ["2x2", "3x3", "4x4", "5x5", "6x6", "8x7", "10x8"],
           "name": "section",
           "set": true,
           "type": "string"
@@ -1281,33 +879,13 @@
         {
           "doc": "Ends",
           "inside": null,
-          "labels": [
-            "A",
-            "B"
-          ],
+          "labels": ["A", "B"],
           "name": "form",
           "set": true,
           "type": "string"
         },
         {
-          "choices": [
-            6,
-            8,
-            10,
-            12,
-            14,
-            16,
-            18,
-            20,
-            22,
-            25,
-            28,
-            32,
-            36,
-            40,
-            45,
-            50
-          ],
+          "choices": [6, 8, 10, 12, 14, 16, 18, 20, 22, 25, 28, 32, 36, 40, 45, 50],
           "doc": "Length",
           "name": "length",
           "type": "double",
@@ -1315,16 +893,9 @@
         }
       ],
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
-      "standard": [
-        "DIN 6885-1"
-      ],
+      "standard": ["DIN 6885-1"],
       "summary": "It lies on Z = 0 with its length along X, centred.",
-      "words": [
-        "shaft key",
-        "feather key",
-        "machine key",
-        "keyway key"
-      ]
+      "words": ["shaft key", "feather key", "machine key", "keyway key"]
     },
     "din-976": {
       "category": "fasteners/rods",
@@ -1339,15 +910,7 @@
         {
           "doc": "Thread size",
           "inside": null,
-          "labels": [
-            "M3",
-            "M4",
-            "M5",
-            "M6",
-            "M8",
-            "M10",
-            "M12"
-          ],
+          "labels": ["M3", "M4", "M5", "M6", "M8", "M10", "M12"],
           "name": "thread",
           "set": true,
           "type": "string"
@@ -1363,27 +926,16 @@
         {
           "doc": "Material and grade",
           "inside": null,
-          "labels": [
-            "4.8",
-            "8.8",
-            "A2-70"
-          ],
+          "labels": ["4.8", "8.8", "A2-70"],
           "name": "material",
           "set": true,
           "type": "string"
         }
       ],
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
-      "standard": [
-        "DIN 976-1"
-      ],
+      "standard": ["DIN 976-1"],
       "summary": "It runs along +Z from Z = 0, centred on Z.",
-      "words": [
-        "studding",
-        "all-thread",
-        "threaded bar",
-        "stud"
-      ]
+      "words": ["studding", "all-thread", "threaded bar", "stud"]
     },
     "dip-package": {
       "category": "electronics/packages",
@@ -1407,10 +959,7 @@
         {
           "doc": "Row spacing",
           "inside": null,
-          "labels": [
-            "7.62",
-            "15.24"
-          ],
+          "labels": ["7.62", "15.24"],
           "name": "width",
           "set": true,
           "type": "string"
@@ -1418,28 +967,16 @@
         {
           "doc": "In a socket",
           "inside": null,
-          "labels": [
-            "false",
-            "true"
-          ],
+          "labels": ["false", "true"],
           "name": "socket",
           "set": true,
           "type": "bool"
         }
       ],
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
-      "standard": [
-        "JEDEC MS-001",
-        "JEDEC MS-011"
-      ],
+      "standard": ["JEDEC MS-001", "JEDEC MS-011"],
       "summary": "It stands on the board at Z = 0, centred, pin 1 at -X and -Y.",
-      "words": [
-        "DIP chip",
-        "IC",
-        "dual in-line package",
-        "DIP-8",
-        "IC socket"
-      ]
+      "words": ["DIP chip", "IC", "dual in-line package", "DIP-8", "IC socket"]
     },
     "esp32-devkit": {
       "category": "electronics/boards",
@@ -1457,10 +994,7 @@
         {
           "doc": "Model",
           "inside": null,
-          "labels": [
-            "DevKitC V4",
-            "S3-DevKitC-1"
-          ],
+          "labels": ["DevKitC V4", "S3-DevKitC-1"],
           "name": "model",
           "set": true,
           "type": "string"
@@ -1468,10 +1002,7 @@
         {
           "doc": "With pin headers soldered on",
           "inside": null,
-          "labels": [
-            "false",
-            "true"
-          ],
+          "labels": ["false", "true"],
           "name": "headers",
           "set": true,
           "type": "bool"
@@ -1480,12 +1011,7 @@
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "standard": [],
       "summary": "The board lies on Z = 0, centred, with its long side along X and its main connector at -X.",
-      "words": [
-        "ESP32",
-        "ESP32 board",
-        "wifi microcontroller board",
-        "NodeMCU-32"
-      ]
+      "words": ["ESP32", "ESP32 board", "wifi microcontroller board", "NodeMCU-32"]
     },
     "esp32-wroom": {
       "category": "electronics/modules",
@@ -1500,11 +1026,7 @@
         {
           "doc": "Model",
           "inside": null,
-          "labels": [
-            "WROOM-32E",
-            "S3-WROOM-1",
-            "C3-WROOM-02"
-          ],
+          "labels": ["WROOM-32E", "S3-WROOM-1", "C3-WROOM-02"],
           "name": "model",
           "set": true,
           "type": "string"
@@ -1513,11 +1035,7 @@
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "standard": [],
       "summary": "It lies on Z = 0, centred, with its antenna at +X.",
-      "words": [
-        "ESP32 module",
-        "wifi module",
-        "WROOM"
-      ]
+      "words": ["ESP32 module", "wifi module", "WROOM"]
     },
     "flanged-ball-bearing": {
       "category": "bearings/ball",
@@ -1532,28 +1050,16 @@
         {
           "doc": "Basic designation",
           "inside": null,
-          "labels": [
-            "F623",
-            "F624",
-            "F625",
-            "F688",
-            "F608"
-          ],
+          "labels": ["F623", "F624", "F625", "F688", "F608"],
           "name": "size",
           "set": true,
           "type": "string"
         }
       ],
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
-      "standard": [
-        "ISO 15"
-      ],
+      "standard": ["ISO 15"],
       "summary": "Its axis is Z and the flange lies on Z = 0.",
-      "words": [
-        "flange bearing",
-        "F608",
-        "F623"
-      ]
+      "words": ["flange bearing", "F608", "F623"]
     },
     "gear-rack": {
       "category": "transmission/gears",
@@ -1568,14 +1074,7 @@
         {
           "doc": "Module",
           "inside": null,
-          "labels": [
-            "0.5",
-            "0.8",
-            "1",
-            "1.5",
-            "2",
-            "3"
-          ],
+          "labels": ["0.5", "0.8", "1", "1.5", "2", "3"],
           "name": "module",
           "set": true,
           "type": "string"
@@ -1606,15 +1105,9 @@
         }
       ],
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
-      "standard": [
-        "ISO 53"
-      ],
+      "standard": ["ISO 53"],
       "summary": "It lies on Z = 0 and runs along +X from X = 0, teeth up.",
-      "words": [
-        "rack",
-        "rack and pinion",
-        "toothed bar"
-      ]
+      "words": ["rack", "rack and pinion", "toothed bar"]
     },
     "gridfinity-baseplate": {
       "category": "storage/gridfinity",
@@ -1647,10 +1140,7 @@
         {
           "doc": "With holes for magnets",
           "inside": null,
-          "labels": [
-            "false",
-            "true"
-          ],
+          "labels": ["false", "true"],
           "name": "magnets",
           "set": true,
           "type": "bool"
@@ -1659,11 +1149,7 @@
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "standard": [],
       "summary": "It lies on Z = 0 with one corner cell centred on the origin.",
-      "words": [
-        "gridfinity grid",
-        "gridfinity base",
-        "bin plate"
-      ]
+      "words": ["gridfinity grid", "gridfinity base", "bin plate"]
     },
     "gridfinity-bin": {
       "category": "storage/gridfinity",
@@ -1705,10 +1191,7 @@
         {
           "doc": "With a stacking lip",
           "inside": null,
-          "labels": [
-            "false",
-            "true"
-          ],
+          "labels": ["false", "true"],
           "name": "lip",
           "set": true,
           "type": "bool"
@@ -1716,10 +1199,7 @@
         {
           "doc": "With holes for magnets",
           "inside": null,
-          "labels": [
-            "false",
-            "true"
-          ],
+          "labels": ["false", "true"],
           "name": "magnets",
           "set": true,
           "type": "bool"
@@ -1728,12 +1208,7 @@
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "standard": [],
       "summary": "It stands on Z = 0 with one corner cell centred on the origin.",
-      "words": [
-        "storage bin",
-        "gridfinity box",
-        "sorting bin",
-        "parts bin"
-      ]
+      "words": ["storage bin", "gridfinity box", "sorting bin", "parts bin"]
     },
     "ground-shaft": {
       "category": "motion/shafts",
@@ -1746,18 +1221,7 @@
       "needs": {},
       "parameters": [
         {
-          "choices": [
-            3,
-            4,
-            5,
-            6,
-            8,
-            10,
-            12,
-            16,
-            20,
-            25
-          ],
+          "choices": [3, 4, 5, 6, 8, 10, 12, 16, 20, 25],
           "doc": "Diameter",
           "name": "diameter",
           "type": "double",
@@ -1773,17 +1237,9 @@
         }
       ],
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
-      "standard": [
-        "ISO 286-2"
-      ],
+      "standard": ["ISO 286-2"],
       "summary": "It runs along +Z from Z = 0, centred on Z.",
-      "words": [
-        "smooth rod",
-        "linear rod",
-        "linear shaft",
-        "precision rod",
-        "guide rod"
-      ]
+      "words": ["smooth rod", "linear rod", "linear shaft", "precision rod", "guide rod"]
     },
     "heat-set-insert": {
       "category": "fasteners/inserts",
@@ -1798,14 +1254,7 @@
         {
           "doc": "Thread size",
           "inside": null,
-          "labels": [
-            "M2",
-            "M2.5",
-            "M3",
-            "M4",
-            "M5",
-            "M6"
-          ],
+          "labels": ["M2", "M2.5", "M3", "M4", "M5", "M6"],
           "name": "thread",
           "set": true,
           "type": "string"
@@ -1813,11 +1262,7 @@
         {
           "doc": "Length",
           "inside": "thread",
-          "labels": [
-            "short",
-            "standard",
-            "long"
-          ],
+          "labels": ["short", "standard", "long"],
           "name": "length",
           "set": true,
           "type": "string"
@@ -1826,12 +1271,7 @@
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "standard": [],
       "summary": "Its axis is Z, its top at Z = 0, and it goes down along -Z.",
-      "words": [
-        "threaded insert",
-        "brass insert",
-        "knurled insert",
-        "melt-in insert"
-      ]
+      "words": ["threaded insert", "brass insert", "knurled insert", "melt-in insert"]
     },
     "heatsink": {
       "category": "thermal/sinks",
@@ -1888,11 +1328,7 @@
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "standard": [],
       "summary": "The base lies on Z = 0, centred, fins up along +Z.",
-      "words": [
-        "heat sink",
-        "cooler",
-        "finned aluminium block"
-      ]
+      "words": ["heat sink", "cooler", "finned aluminium block"]
     },
     "hex-standoff": {
       "category": "spacers/standoffs",
@@ -1907,12 +1343,7 @@
         {
           "doc": "Thread size",
           "inside": null,
-          "labels": [
-            "M2",
-            "M2.5",
-            "M3",
-            "M4"
-          ],
+          "labels": ["M2", "M2.5", "M3", "M4"],
           "name": "thread",
           "set": true,
           "type": "string"
@@ -1920,10 +1351,7 @@
         {
           "doc": "Ends",
           "inside": null,
-          "labels": [
-            "female-female",
-            "male-female"
-          ],
+          "labels": ["female-female", "male-female"],
           "name": "ends",
           "set": true,
           "type": "string"
@@ -1939,12 +1367,7 @@
         {
           "doc": "Material and grade",
           "inside": null,
-          "labels": [
-            "brass",
-            "aluminium",
-            "steel",
-            "nylon"
-          ],
+          "labels": ["brass", "aluminium", "steel", "nylon"],
           "name": "material",
           "set": true,
           "type": "string"
@@ -1953,12 +1376,7 @@
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "standard": [],
       "summary": "It runs along +Z from Z = 0, centred on Z.",
-      "words": [
-        "standoff",
-        "hex spacer",
-        "PCB standoff",
-        "threaded pillar"
-      ]
+      "words": ["standoff", "hex spacer", "PCB standoff", "threaded pillar"]
     },
     "hollow-section": {
       "category": "structure/stock",
@@ -1973,16 +1391,7 @@
         {
           "doc": "Sides and wall",
           "inside": null,
-          "labels": [
-            "20x20x2",
-            "25x25x2",
-            "30x30x2",
-            "40x40x3",
-            "50x50x3",
-            "40x20x2",
-            "50x30x3",
-            "60x40x3"
-          ],
+          "labels": ["20x20x2", "25x25x2", "30x30x2", "40x40x3", "50x50x3", "40x20x2", "50x30x3", "60x40x3"],
           "name": "section",
           "set": true,
           "type": "string"
@@ -1998,27 +1407,16 @@
         {
           "doc": "Material and grade",
           "inside": null,
-          "labels": [
-            "steel S235",
-            "steel S355"
-          ],
+          "labels": ["steel S235", "steel S355"],
           "name": "material",
           "set": true,
           "type": "string"
         }
       ],
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
-      "standard": [
-        "EN 10219-2"
-      ],
+      "standard": ["EN 10219-2"],
       "summary": "It runs along +Z from Z = 0, centred on Z.",
-      "words": [
-        "box section",
-        "square tube",
-        "rectangular tube",
-        "RHS",
-        "SHS"
-      ]
+      "words": ["box section", "square tube", "rectangular tube", "RHS", "SHS"]
     },
     "iso-10511": {
       "category": "fasteners/nuts",
@@ -2033,15 +1431,7 @@
         {
           "doc": "Thread size",
           "inside": null,
-          "labels": [
-            "M3",
-            "M4",
-            "M5",
-            "M6",
-            "M8",
-            "M10",
-            "M12"
-          ],
+          "labels": ["M3", "M4", "M5", "M6", "M8", "M10", "M12"],
           "name": "thread",
           "set": true,
           "type": "string"
@@ -2049,28 +1439,16 @@
         {
           "doc": "Material and grade",
           "inside": null,
-          "labels": [
-            "05",
-            "04"
-          ],
+          "labels": ["05", "04"],
           "name": "material",
           "set": true,
           "type": "string"
         }
       ],
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
-      "standard": [
-        "ISO 10511",
-        "DIN 985"
-      ],
+      "standard": ["ISO 10511", "DIN 985"],
       "summary": "It lies on Z = 0, centred on Z.",
-      "words": [
-        "nylon insert nut",
-        "self-locking nut",
-        "lock nut",
-        "stop nut",
-        "DIN 985"
-      ]
+      "words": ["nylon insert nut", "self-locking nut", "lock nut", "stop nut", "DIN 985"]
     },
     "iso-10642": {
       "category": "fasteners/screws",
@@ -2085,46 +1463,14 @@
         {
           "doc": "Thread size",
           "inside": null,
-          "labels": [
-            "M3",
-            "M4",
-            "M5",
-            "M6",
-            "M8",
-            "M10",
-            "M12"
-          ],
+          "labels": ["M3", "M4", "M5", "M6", "M8", "M10", "M12"],
           "name": "thread",
           "set": true,
           "type": "string"
         },
         {
           "choices": [
-            2.5,
-            3,
-            4,
-            5,
-            6,
-            8,
-            10,
-            12,
-            16,
-            20,
-            25,
-            30,
-            35,
-            40,
-            45,
-            50,
-            55,
-            60,
-            65,
-            70,
-            80,
-            90,
-            100,
-            110,
-            120
+            2.5, 3, 4, 5, 6, 8, 10, 12, 16, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 80, 90, 100, 110, 120
           ],
           "doc": "Length",
           "name": "length",
@@ -2134,28 +1480,16 @@
         {
           "doc": "Material and grade",
           "inside": null,
-          "labels": [
-            "010.9",
-            "08.8",
-            "012.9"
-          ],
+          "labels": ["010.9", "08.8", "012.9"],
           "name": "material",
           "set": true,
           "type": "string"
         }
       ],
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
-      "standard": [
-        "ISO 10642",
-        "DIN 7991"
-      ],
+      "standard": ["ISO 10642", "DIN 7991"],
       "summary": "The seat is at Z = 0, the head above it, and the shank goes down along -Z.",
-      "words": [
-        "flat head screw",
-        "flush screw",
-        "FHCS",
-        "countersunk bolt"
-      ]
+      "words": ["flat head screw", "flush screw", "FHCS", "countersunk bolt"]
     },
     "iso-2338": {
       "category": "fasteners/pins",
@@ -2170,48 +1504,13 @@
         {
           "doc": "Diameter",
           "inside": null,
-          "labels": [
-            "1",
-            "1.5",
-            "2",
-            "2.5",
-            "3",
-            "4",
-            "5",
-            "6",
-            "8",
-            "10"
-          ],
+          "labels": ["1", "1.5", "2", "2.5", "3", "4", "5", "6", "8", "10"],
           "name": "diameter",
           "set": true,
           "type": "string"
         },
         {
-          "choices": [
-            4,
-            5,
-            6,
-            8,
-            10,
-            12,
-            16,
-            20,
-            25,
-            30,
-            35,
-            40,
-            45,
-            50,
-            55,
-            60,
-            65,
-            70,
-            80,
-            90,
-            100,
-            110,
-            120
-          ],
+          "choices": [4, 5, 6, 8, 10, 12, 16, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 80, 90, 100, 110, 120],
           "doc": "Length",
           "name": "length",
           "type": "double",
@@ -2220,25 +1519,16 @@
         {
           "doc": "Material and grade",
           "inside": null,
-          "labels": [
-            "steel",
-            "A1"
-          ],
+          "labels": ["steel", "A1"],
           "name": "material",
           "set": true,
           "type": "string"
         }
       ],
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
-      "standard": [
-        "ISO 2338"
-      ],
+      "standard": ["ISO 2338"],
       "summary": "It runs along +Z from Z = 0, centred on Z.",
-      "words": [
-        "locating pin",
-        "parallel pin",
-        "alignment pin"
-      ]
+      "words": ["locating pin", "parallel pin", "alignment pin"]
     },
     "iso-4017": {
       "category": "fasteners/screws",
@@ -2253,46 +1543,14 @@
         {
           "doc": "Thread size",
           "inside": null,
-          "labels": [
-            "M3",
-            "M4",
-            "M5",
-            "M6",
-            "M8",
-            "M10",
-            "M12"
-          ],
+          "labels": ["M3", "M4", "M5", "M6", "M8", "M10", "M12"],
           "name": "thread",
           "set": true,
           "type": "string"
         },
         {
           "choices": [
-            2.5,
-            3,
-            4,
-            5,
-            6,
-            8,
-            10,
-            12,
-            16,
-            20,
-            25,
-            30,
-            35,
-            40,
-            45,
-            50,
-            55,
-            60,
-            65,
-            70,
-            80,
-            90,
-            100,
-            110,
-            120
+            2.5, 3, 4, 5, 6, 8, 10, 12, 16, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 80, 90, 100, 110, 120
           ],
           "doc": "Length",
           "name": "length",
@@ -2302,29 +1560,16 @@
         {
           "doc": "Material and grade",
           "inside": null,
-          "labels": [
-            "8.8",
-            "10.9",
-            "A2-70",
-            "A4-70"
-          ],
+          "labels": ["8.8", "10.9", "A2-70", "A4-70"],
           "name": "material",
           "set": true,
           "type": "string"
         }
       ],
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
-      "standard": [
-        "ISO 4017",
-        "DIN 933"
-      ],
+      "standard": ["ISO 4017", "DIN 933"],
       "summary": "The seat is at Z = 0, the head above it, and the shank goes down along -Z.",
-      "words": [
-        "hex bolt",
-        "hexagon bolt",
-        "set bolt",
-        "machine bolt"
-      ]
+      "words": ["hex bolt", "hexagon bolt", "set bolt", "machine bolt"]
     },
     "iso-4026": {
       "category": "fasteners/screws",
@@ -2339,39 +1584,13 @@
         {
           "doc": "Thread size",
           "inside": null,
-          "labels": [
-            "M1.6",
-            "M2",
-            "M2.5",
-            "M3",
-            "M4",
-            "M5",
-            "M6",
-            "M8",
-            "M10",
-            "M12"
-          ],
+          "labels": ["M1.6", "M2", "M2.5", "M3", "M4", "M5", "M6", "M8", "M10", "M12"],
           "name": "thread",
           "set": true,
           "type": "string"
         },
         {
-          "choices": [
-            2.5,
-            3,
-            4,
-            5,
-            6,
-            8,
-            10,
-            12,
-            16,
-            20,
-            25,
-            30,
-            35,
-            40
-          ],
+          "choices": [2.5, 3, 4, 5, 6, 8, 10, 12, 16, 20, 25, 30, 35, 40],
           "doc": "Length",
           "name": "length",
           "type": "double",
@@ -2380,26 +1599,16 @@
         {
           "doc": "Material and grade",
           "inside": null,
-          "labels": [
-            "45H",
-            "A2-21H"
-          ],
+          "labels": ["45H", "A2-21H"],
           "name": "material",
           "set": true,
           "type": "string"
         }
       ],
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
-      "standard": [
-        "ISO 4026",
-        "DIN 913"
-      ],
+      "standard": ["ISO 4026", "DIN 913"],
       "summary": "Its axis is Z, the socket end at Z = 0 and the point down along -Z.",
-      "words": [
-        "grub screw",
-        "set screw",
-        "headless screw"
-      ]
+      "words": ["grub screw", "set screw", "headless screw"]
     },
     "iso-4032": {
       "category": "fasteners/nuts",
@@ -2414,18 +1623,7 @@
         {
           "doc": "Thread size",
           "inside": null,
-          "labels": [
-            "M1.6",
-            "M2",
-            "M2.5",
-            "M3",
-            "M4",
-            "M5",
-            "M6",
-            "M8",
-            "M10",
-            "M12"
-          ],
+          "labels": ["M1.6", "M2", "M2.5", "M3", "M4", "M5", "M6", "M8", "M10", "M12"],
           "name": "thread",
           "set": true,
           "type": "string"
@@ -2433,29 +1631,16 @@
         {
           "doc": "Material and grade",
           "inside": null,
-          "labels": [
-            "8",
-            "6",
-            "10",
-            "A2-70",
-            "A4-70"
-          ],
+          "labels": ["8", "6", "10", "A2-70", "A4-70"],
           "name": "material",
           "set": true,
           "type": "string"
         }
       ],
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
-      "standard": [
-        "ISO 4032",
-        "DIN 934"
-      ],
+      "standard": ["ISO 4032", "DIN 934"],
       "summary": "It lies on Z = 0, centred on Z.",
-      "words": [
-        "hex nut",
-        "full nut",
-        "nut"
-      ]
+      "words": ["hex nut", "full nut", "nut"]
     },
     "iso-4035": {
       "category": "fasteners/nuts",
@@ -2470,18 +1655,7 @@
         {
           "doc": "Thread size",
           "inside": null,
-          "labels": [
-            "M1.6",
-            "M2",
-            "M2.5",
-            "M3",
-            "M4",
-            "M5",
-            "M6",
-            "M8",
-            "M10",
-            "M12"
-          ],
+          "labels": ["M1.6", "M2", "M2.5", "M3", "M4", "M5", "M6", "M8", "M10", "M12"],
           "name": "thread",
           "set": true,
           "type": "string"
@@ -2489,28 +1663,16 @@
         {
           "doc": "Material and grade",
           "inside": null,
-          "labels": [
-            "04",
-            "05",
-            "A2-035",
-            "A4-035"
-          ],
+          "labels": ["04", "05", "A2-035", "A4-035"],
           "name": "material",
           "set": true,
           "type": "string"
         }
       ],
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
-      "standard": [
-        "ISO 4035",
-        "DIN 439"
-      ],
+      "standard": ["ISO 4035", "DIN 439"],
       "summary": "It lies on Z = 0, centred on Z.",
-      "words": [
-        "jam nut",
-        "lock nut",
-        "half nut"
-      ]
+      "words": ["jam nut", "lock nut", "half nut"]
     },
     "iso-4161": {
       "category": "fasteners/nuts",
@@ -2525,13 +1687,7 @@
         {
           "doc": "Thread size",
           "inside": null,
-          "labels": [
-            "M5",
-            "M6",
-            "M8",
-            "M10",
-            "M12"
-          ],
+          "labels": ["M5", "M6", "M8", "M10", "M12"],
           "name": "thread",
           "set": true,
           "type": "string"
@@ -2539,27 +1695,16 @@
         {
           "doc": "Material and grade",
           "inside": null,
-          "labels": [
-            "8",
-            "10",
-            "A2-70"
-          ],
+          "labels": ["8", "10", "A2-70"],
           "name": "material",
           "set": true,
           "type": "string"
         }
       ],
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
-      "standard": [
-        "ISO 4161",
-        "DIN 6923"
-      ],
+      "standard": ["ISO 4161", "DIN 6923"],
       "summary": "It lies on Z = 0, centred on Z.",
-      "words": [
-        "flange nut",
-        "serrated nut",
-        "collar nut"
-      ]
+      "words": ["flange nut", "serrated nut", "collar nut"]
     },
     "iso-4762": {
       "category": "fasteners/screws",
@@ -2574,49 +1719,14 @@
         {
           "doc": "Thread size",
           "inside": null,
-          "labels": [
-            "M1.6",
-            "M2",
-            "M2.5",
-            "M3",
-            "M4",
-            "M5",
-            "M6",
-            "M8",
-            "M10",
-            "M12"
-          ],
+          "labels": ["M1.6", "M2", "M2.5", "M3", "M4", "M5", "M6", "M8", "M10", "M12"],
           "name": "thread",
           "set": true,
           "type": "string"
         },
         {
           "choices": [
-            2.5,
-            3,
-            4,
-            5,
-            6,
-            8,
-            10,
-            12,
-            16,
-            20,
-            25,
-            30,
-            35,
-            40,
-            45,
-            50,
-            55,
-            60,
-            65,
-            70,
-            80,
-            90,
-            100,
-            110,
-            120
+            2.5, 3, 4, 5, 6, 8, 10, 12, 16, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 80, 90, 100, 110, 120
           ],
           "doc": "Length",
           "name": "length",
@@ -2626,31 +1736,16 @@
         {
           "doc": "Material and grade",
           "inside": null,
-          "labels": [
-            "8.8",
-            "10.9",
-            "12.9",
-            "A2-70",
-            "A4-70"
-          ],
+          "labels": ["8.8", "10.9", "12.9", "A2-70", "A4-70"],
           "name": "material",
           "set": true,
           "type": "string"
         }
       ],
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
-      "standard": [
-        "ISO 4762",
-        "DIN 912"
-      ],
+      "standard": ["ISO 4762", "DIN 912"],
       "summary": "The seat is at Z = 0, the head above it, and the shank goes down along -Z.",
-      "words": [
-        "hex socket bolt",
-        "cap screw",
-        "SHCS",
-        "socket screw",
-        "machine screw"
-      ]
+      "words": ["hex socket bolt", "cap screw", "SHCS", "socket screw", "machine screw"]
     },
     "iso-7045": {
       "category": "fasteners/screws",
@@ -2665,48 +1760,14 @@
         {
           "doc": "Thread size",
           "inside": null,
-          "labels": [
-            "M1.6",
-            "M2",
-            "M2.5",
-            "M3",
-            "M4",
-            "M5",
-            "M6",
-            "M8",
-            "M10"
-          ],
+          "labels": ["M1.6", "M2", "M2.5", "M3", "M4", "M5", "M6", "M8", "M10"],
           "name": "thread",
           "set": true,
           "type": "string"
         },
         {
           "choices": [
-            2.5,
-            3,
-            4,
-            5,
-            6,
-            8,
-            10,
-            12,
-            16,
-            20,
-            25,
-            30,
-            35,
-            40,
-            45,
-            50,
-            55,
-            60,
-            65,
-            70,
-            80,
-            90,
-            100,
-            110,
-            120
+            2.5, 3, 4, 5, 6, 8, 10, 12, 16, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 80, 90, 100, 110, 120
           ],
           "doc": "Length",
           "name": "length",
@@ -2716,27 +1777,16 @@
         {
           "doc": "Material and grade",
           "inside": null,
-          "labels": [
-            "4.8",
-            "A2-50",
-            "A2-70"
-          ],
+          "labels": ["4.8", "A2-50", "A2-70"],
           "name": "material",
           "set": true,
           "type": "string"
         }
       ],
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
-      "standard": [
-        "ISO 7045",
-        "DIN 7985"
-      ],
+      "standard": ["ISO 7045", "DIN 7985"],
       "summary": "The seat is at Z = 0, the head above it, and the shank goes down along -Z.",
-      "words": [
-        "cross recess screw",
-        "pan head machine screw",
-        "cross head screw"
-      ]
+      "words": ["cross recess screw", "pan head machine screw", "cross head screw"]
     },
     "iso-7089": {
       "category": "fasteners/washers",
@@ -2751,18 +1801,7 @@
         {
           "doc": "The thread it goes with",
           "inside": null,
-          "labels": [
-            "M1.6",
-            "M2",
-            "M2.5",
-            "M3",
-            "M4",
-            "M5",
-            "M6",
-            "M8",
-            "M10",
-            "M12"
-          ],
+          "labels": ["M1.6", "M2", "M2.5", "M3", "M4", "M5", "M6", "M8", "M10", "M12"],
           "name": "thread",
           "set": true,
           "type": "string"
@@ -2770,28 +1809,16 @@
         {
           "doc": "Material and grade",
           "inside": null,
-          "labels": [
-            "200 HV",
-            "300 HV",
-            "A2",
-            "A4"
-          ],
+          "labels": ["200 HV", "300 HV", "A2", "A4"],
           "name": "material",
           "set": true,
           "type": "string"
         }
       ],
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
-      "standard": [
-        "ISO 7089",
-        "DIN 125-A"
-      ],
+      "standard": ["ISO 7089", "DIN 125-A"],
       "summary": "It lies on Z = 0, centred on Z.",
-      "words": [
-        "flat washer",
-        "plain washer",
-        "form A washer"
-      ]
+      "words": ["flat washer", "plain washer", "form A washer"]
     },
     "iso-7093": {
       "category": "fasteners/washers",
@@ -2806,15 +1833,7 @@
         {
           "doc": "The thread it goes with",
           "inside": null,
-          "labels": [
-            "M3",
-            "M4",
-            "M5",
-            "M6",
-            "M8",
-            "M10",
-            "M12"
-          ],
+          "labels": ["M3", "M4", "M5", "M6", "M8", "M10", "M12"],
           "name": "thread",
           "set": true,
           "type": "string"
@@ -2822,28 +1841,16 @@
         {
           "doc": "Material and grade",
           "inside": null,
-          "labels": [
-            "200 HV",
-            "A2",
-            "A4"
-          ],
+          "labels": ["200 HV", "A2", "A4"],
           "name": "material",
           "set": true,
           "type": "string"
         }
       ],
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
-      "standard": [
-        "ISO 7093-1",
-        "DIN 9021"
-      ],
+      "standard": ["ISO 7093-1", "DIN 9021"],
       "summary": "It lies on Z = 0, centred on Z.",
-      "words": [
-        "fender washer",
-        "penny washer",
-        "mudguard washer",
-        "repair washer"
-      ]
+      "words": ["fender washer", "penny washer", "mudguard washer", "repair washer"]
     },
     "iso-7380": {
       "category": "fasteners/screws",
@@ -2858,46 +1865,14 @@
         {
           "doc": "Thread size",
           "inside": null,
-          "labels": [
-            "M3",
-            "M4",
-            "M5",
-            "M6",
-            "M8",
-            "M10",
-            "M12"
-          ],
+          "labels": ["M3", "M4", "M5", "M6", "M8", "M10", "M12"],
           "name": "thread",
           "set": true,
           "type": "string"
         },
         {
           "choices": [
-            2.5,
-            3,
-            4,
-            5,
-            6,
-            8,
-            10,
-            12,
-            16,
-            20,
-            25,
-            30,
-            35,
-            40,
-            45,
-            50,
-            55,
-            60,
-            65,
-            70,
-            80,
-            90,
-            100,
-            110,
-            120
+            2.5, 3, 4, 5, 6, 8, 10, 12, 16, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 80, 90, 100, 110, 120
           ],
           "doc": "Length",
           "name": "length",
@@ -2907,27 +1882,16 @@
         {
           "doc": "Material and grade",
           "inside": null,
-          "labels": [
-            "010.9",
-            "08.8",
-            "012.9",
-            "A2-070"
-          ],
+          "labels": ["010.9", "08.8", "012.9", "A2-070"],
           "name": "material",
           "set": true,
           "type": "string"
         }
       ],
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
-      "standard": [
-        "ISO 7380-1"
-      ],
+      "standard": ["ISO 7380-1"],
       "summary": "The seat is at Z = 0, the head above it, and the shank goes down along -Z.",
-      "words": [
-        "dome head screw",
-        "BHCS",
-        "round head socket screw"
-      ]
+      "words": ["dome head screw", "BHCS", "round head socket screw"]
     },
     "iso-8752": {
       "category": "fasteners/pins",
@@ -2942,46 +1906,13 @@
         {
           "doc": "Nominal diameter",
           "inside": null,
-          "labels": [
-            "1.5",
-            "2",
-            "2.5",
-            "3",
-            "4",
-            "5",
-            "6",
-            "8"
-          ],
+          "labels": ["1.5", "2", "2.5", "3", "4", "5", "6", "8"],
           "name": "diameter",
           "set": true,
           "type": "string"
         },
         {
-          "choices": [
-            4,
-            5,
-            6,
-            8,
-            10,
-            12,
-            16,
-            20,
-            25,
-            30,
-            35,
-            40,
-            45,
-            50,
-            55,
-            60,
-            65,
-            70,
-            80,
-            90,
-            100,
-            110,
-            120
-          ],
+          "choices": [4, 5, 6, 8, 10, 12, 16, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 80, 90, 100, 110, 120],
           "doc": "Length",
           "name": "length",
           "type": "double",
@@ -2990,25 +1921,16 @@
         {
           "doc": "Material and grade",
           "inside": null,
-          "labels": [
-            "spring steel",
-            "stainless"
-          ],
+          "labels": ["spring steel", "stainless"],
           "name": "material",
           "set": true,
           "type": "string"
         }
       ],
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
-      "standard": [
-        "ISO 8752"
-      ],
+      "standard": ["ISO 8752"],
       "summary": "It runs along +Z from Z = 0, centred on Z.",
-      "words": [
-        "roll pin",
-        "tension pin",
-        "slotted pin"
-      ]
+      "words": ["roll pin", "tension pin", "slotted pin"]
     },
     "jst-xh": {
       "category": "electronics/connectors",
@@ -3032,10 +1954,7 @@
         {
           "doc": "Side entry",
           "inside": null,
-          "labels": [
-            "false",
-            "true"
-          ],
+          "labels": ["false", "true"],
           "name": "angled",
           "set": true,
           "type": "bool"
@@ -3044,12 +1963,7 @@
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "standard": [],
       "summary": "The body lies on the board at Z = 0; pin 1 is at the origin and the row runs along +X.",
-      "words": [
-        "JST connector",
-        "XH connector",
-        "balance plug",
-        "2.5 mm connector"
-      ]
+      "words": ["JST connector", "XH connector", "balance plug", "2.5 mm connector"]
     },
     "lead-screw": {
       "category": "motion/leadscrews",
@@ -3064,13 +1978,7 @@
         {
           "doc": "Thread",
           "inside": null,
-          "labels": [
-            "Tr8x2",
-            "Tr8x4",
-            "Tr8x8",
-            "Tr10x2",
-            "Tr12x3"
-          ],
+          "labels": ["Tr8x2", "Tr8x4", "Tr8x8", "Tr10x2", "Tr12x3"],
           "name": "thread",
           "set": true,
           "type": "string"
@@ -3087,12 +1995,7 @@
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "standard": [],
       "summary": "It runs along +Z from Z = 0, centred on Z.",
-      "words": [
-        "T8 lead screw",
-        "trapezoidal screw",
-        "spindle",
-        "Tr8"
-      ]
+      "words": ["T8 lead screw", "trapezoidal screw", "spindle", "Tr8"]
     },
     "lead-screw-nut": {
       "category": "motion/leadscrews",
@@ -3107,11 +2010,7 @@
         {
           "doc": "Thread",
           "inside": null,
-          "labels": [
-            "Tr8x2",
-            "Tr8x4",
-            "Tr8x8"
-          ],
+          "labels": ["Tr8x2", "Tr8x4", "Tr8x8"],
           "name": "thread",
           "set": true,
           "type": "string"
@@ -3120,11 +2019,7 @@
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "standard": [],
       "summary": "Its axis is Z and the flange lies on Z = 0.",
-      "words": [
-        "T8 nut",
-        "brass lead screw nut",
-        "anti-backlash nut"
-      ]
+      "words": ["T8 nut", "brass lead screw nut", "anti-backlash nut"]
     },
     "led": {
       "category": "electronics/indicators",
@@ -3139,12 +2034,7 @@
         {
           "doc": "Diameter",
           "inside": null,
-          "labels": [
-            "3",
-            "5",
-            "8",
-            "10"
-          ],
+          "labels": ["3", "5", "8", "10"],
           "name": "size",
           "set": true,
           "type": "string"
@@ -3152,14 +2042,7 @@
         {
           "doc": "Colour of the lens",
           "inside": null,
-          "labels": [
-            "red",
-            "green",
-            "blue",
-            "yellow",
-            "white",
-            "clear"
-          ],
+          "labels": ["red", "green", "blue", "yellow", "white", "clear"],
           "name": "colour",
           "set": true,
           "type": "string"
@@ -3168,12 +2051,7 @@
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "standard": [],
       "summary": "The flange lies on Z = 0, the dome goes up and the legs down.",
-      "words": [
-        "light emitting diode",
-        "5 mm LED",
-        "indicator light",
-        "lamp"
-      ]
+      "words": ["light emitting diode", "5 mm LED", "indicator light", "lamp"]
     },
     "leveling-foot": {
       "category": "hardware/feet",
@@ -3188,12 +2066,7 @@
         {
           "doc": "Thread size",
           "inside": null,
-          "labels": [
-            "M6",
-            "M8",
-            "M10",
-            "M12"
-          ],
+          "labels": ["M6", "M8", "M10", "M12"],
           "name": "thread",
           "set": true,
           "type": "string"
@@ -3218,11 +2091,7 @@
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "standard": [],
       "summary": "The base stands on Z = 0 and the stud goes up along +Z.",
-      "words": [
-        "adjustable foot",
-        "machine foot",
-        "levelling mount"
-      ]
+      "words": ["adjustable foot", "machine foot", "levelling mount"]
     },
     "linear-ball-bearing": {
       "category": "bearings/linear",
@@ -3237,13 +2106,7 @@
         {
           "doc": "Designation",
           "inside": null,
-          "labels": [
-            "LM6UU",
-            "LM8UU",
-            "LM10UU",
-            "LM12UU",
-            "LM16UU"
-          ],
+          "labels": ["LM6UU", "LM8UU", "LM10UU", "LM12UU", "LM16UU"],
           "name": "size",
           "set": true,
           "type": "string"
@@ -3251,10 +2114,7 @@
         {
           "doc": "The long form, LMxLUU",
           "inside": "size",
-          "labels": [
-            "false",
-            "true"
-          ],
+          "labels": ["false", "true"],
           "name": "long",
           "set": true,
           "type": "bool"
@@ -3263,11 +2123,7 @@
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "standard": [],
       "summary": "Its axis is Z and it is centred on its width.",
-      "words": [
-        "LM8UU",
-        "linear bushing",
-        "ball bushing"
-      ]
+      "words": ["LM8UU", "linear bushing", "ball bushing"]
     },
     "linear-bearing-block": {
       "category": "bearings/linear",
@@ -3284,12 +2140,7 @@
         {
           "doc": "Designation",
           "inside": null,
-          "labels": [
-            "SC8UU",
-            "SC10UU",
-            "SC12UU",
-            "SC16UU"
-          ],
+          "labels": ["SC8UU", "SC10UU", "SC12UU", "SC16UU"],
           "name": "size",
           "set": true,
           "type": "string"
@@ -3298,11 +2149,7 @@
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "standard": [],
       "summary": "The shaft runs along X through the origin, and the mounting face is above it.",
-      "words": [
-        "SC8UU",
-        "pillow block linear bearing",
-        "slide block"
-      ]
+      "words": ["SC8UU", "pillow block linear bearing", "slide block"]
     },
     "linear-rail": {
       "category": "motion/rails",
@@ -3317,12 +2164,7 @@
         {
           "doc": "Designation",
           "inside": null,
-          "labels": [
-            "MGN7",
-            "MGN9",
-            "MGN12",
-            "MGN15"
-          ],
+          "labels": ["MGN7", "MGN9", "MGN12", "MGN15"],
           "name": "size",
           "set": true,
           "type": "string"
@@ -3339,12 +2181,7 @@
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "standard": [],
       "summary": "It lies on Z = 0 and runs along +X from X = 0.",
-      "words": [
-        "MGN rail",
-        "linear guide",
-        "guide rail",
-        "profile rail"
-      ]
+      "words": ["MGN rail", "linear guide", "guide rail", "profile rail"]
     },
     "linear-rail-carriage": {
       "category": "motion/rails",
@@ -3359,12 +2196,7 @@
         {
           "doc": "Designation",
           "inside": null,
-          "labels": [
-            "MGN7",
-            "MGN9",
-            "MGN12",
-            "MGN15"
-          ],
+          "labels": ["MGN7", "MGN9", "MGN12", "MGN15"],
           "name": "size",
           "set": true,
           "type": "string"
@@ -3372,10 +2204,7 @@
         {
           "doc": "Block",
           "inside": "size",
-          "labels": [
-            "C",
-            "H"
-          ],
+          "labels": ["C", "H"],
           "name": "length",
           "set": true,
           "type": "string"
@@ -3384,12 +2213,7 @@
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "standard": [],
       "summary": "The rail's top is at Z = 0 and the carriage is centred over it.",
-      "words": [
-        "MGN block",
-        "rail block",
-        "slider",
-        "linear guide carriage"
-      ]
+      "words": ["MGN block", "rail block", "slider", "linear guide carriage"]
     },
     "magnet": {
       "category": "hardware/magnets",
@@ -3404,11 +2228,7 @@
         {
           "doc": "Shape",
           "inside": null,
-          "labels": [
-            "disc",
-            "block",
-            "ring"
-          ],
+          "labels": ["disc", "block", "ring"],
           "name": "shape",
           "set": true,
           "type": "string"
@@ -3448,11 +2268,7 @@
         {
           "doc": "Material and grade",
           "inside": null,
-          "labels": [
-            "N35",
-            "N42",
-            "N52"
-          ],
+          "labels": ["N35", "N42", "N52"],
           "name": "material",
           "set": true,
           "type": "string"
@@ -3461,12 +2277,7 @@
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "standard": [],
       "summary": "It lies on Z = 0, centred on Z.",
-      "words": [
-        "neodymium",
-        "disc magnet",
-        "rare earth magnet",
-        "round magnet"
-      ]
+      "words": ["neodymium", "disc magnet", "rare earth magnet", "round magnet"]
     },
     "n20-gearmotor": {
       "category": "actuators/motors",
@@ -3479,10 +2290,7 @@
       "needs": {},
       "parameters": [
         {
-          "choices": [
-            9,
-            10
-          ],
+          "choices": [9, 10],
           "doc": "Length of the gearbox",
           "name": "gearbox",
           "type": "double",
@@ -3491,10 +2299,7 @@
         {
           "doc": "With an encoder",
           "inside": null,
-          "labels": [
-            "false",
-            "true"
-          ],
+          "labels": ["false", "true"],
           "name": "encoder",
           "set": true,
           "type": "bool"
@@ -3503,11 +2308,7 @@
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "standard": [],
       "summary": "The shaft goes along +X from the gearbox's face at X = 0.",
-      "words": [
-        "N20 motor",
-        "micro metal gearmotor",
-        "small geared motor"
-      ]
+      "words": ["N20 motor", "micro metal gearmotor", "small geared motor"]
     },
     "nema-bracket": {
       "category": "actuators/mounts",
@@ -3522,11 +2323,7 @@
         {
           "doc": "Frame",
           "inside": null,
-          "labels": [
-            "NEMA 14",
-            "NEMA 17",
-            "NEMA 23"
-          ],
+          "labels": ["NEMA 14", "NEMA 17", "NEMA 23"],
           "name": "frame",
           "set": true,
           "type": "string"
@@ -3535,11 +2332,7 @@
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "standard": [],
       "summary": "The foot lies on Z = 0 and the motor's axis is along X.",
-      "words": [
-        "motor mount",
-        "stepper bracket",
-        "L bracket for NEMA 17"
-      ]
+      "words": ["motor mount", "stepper bracket", "L bracket for NEMA 17"]
     },
     "nema-stepper": {
       "category": "actuators/steppers",
@@ -3554,13 +2347,7 @@
         {
           "doc": "Frame",
           "inside": null,
-          "labels": [
-            "NEMA 8",
-            "NEMA 11",
-            "NEMA 14",
-            "NEMA 17",
-            "NEMA 23"
-          ],
+          "labels": ["NEMA 8", "NEMA 11", "NEMA 14", "NEMA 17", "NEMA 23"],
           "name": "frame",
           "set": true,
           "type": "string"
@@ -3584,27 +2371,16 @@
         {
           "doc": "With a flat on the shaft",
           "inside": null,
-          "labels": [
-            "false",
-            "true"
-          ],
+          "labels": ["false", "true"],
           "name": "flat",
           "set": true,
           "type": "bool"
         }
       ],
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
-      "standard": [
-        "NEMA ICS 16"
-      ],
+      "standard": ["NEMA ICS 16"],
       "summary": "The flange lies on Z = 0, the shaft goes up along +Z and the body down.",
-      "words": [
-        "stepper motor",
-        "NEMA 17",
-        "NEMA 23",
-        "3D printer motor",
-        "step motor"
-      ]
+      "words": ["stepper motor", "NEMA 17", "NEMA 23", "3D printer motor", "step motor"]
     },
     "o-ring": {
       "category": "seals/rings",
@@ -3625,13 +2401,7 @@
           "unit": "mm"
         },
         {
-          "choices": [
-            1.78,
-            2.62,
-            3.53,
-            5.33,
-            6.99
-          ],
+          "choices": [1.78, 2.62, 3.53, 5.33, 6.99],
           "doc": "Thickness of the cord",
           "name": "section",
           "type": "double",
@@ -3640,27 +2410,16 @@
         {
           "doc": "Material and grade",
           "inside": null,
-          "labels": [
-            "NBR 70",
-            "FKM 75",
-            "silicone 70",
-            "EPDM 70"
-          ],
+          "labels": ["NBR 70", "FKM 75", "silicone 70", "EPDM 70"],
           "name": "material",
           "set": true,
           "type": "string"
         }
       ],
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
-      "standard": [
-        "ISO 3601-1"
-      ],
+      "standard": ["ISO 3601-1"],
       "summary": "It lies as a ring round Z, centred on Z = 0.",
-      "words": [
-        "seal ring",
-        "rubber ring",
-        "gasket ring"
-      ]
+      "words": ["seal ring", "rubber ring", "gasket ring"]
     },
     "oled-display": {
       "category": "electronics/displays",
@@ -3677,11 +2436,7 @@
         {
           "doc": "Diagonal",
           "inside": null,
-          "labels": [
-            "0.91 in",
-            "0.96 in",
-            "1.3 in"
-          ],
+          "labels": ["0.91 in", "0.96 in", "1.3 in"],
           "name": "size",
           "set": true,
           "type": "string"
@@ -3690,13 +2445,7 @@
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "standard": [],
       "summary": "The board lies on Z = 0, centred, with its long side along X and its main connector at -X.",
-      "words": [
-        "SSD1306",
-        "OLED",
-        "small screen",
-        "I2C display",
-        "0.96 inch display"
-      ]
+      "words": ["SSD1306", "OLED", "small screen", "I2C display", "0.96 inch display"]
     },
     "panel-switch": {
       "category": "electronics/switches",
@@ -3711,11 +2460,7 @@
         {
           "doc": "Kind",
           "inside": null,
-          "labels": [
-            "toggle",
-            "rocker",
-            "push button"
-          ],
+          "labels": ["toggle", "rocker", "push button"],
           "name": "kind",
           "set": true,
           "type": "string"
@@ -3723,14 +2468,7 @@
         {
           "doc": "Cut-out",
           "inside": "kind",
-          "labels": [
-            "6 mm round",
-            "12 mm round",
-            "16 mm round",
-            "19 mm round",
-            "19 x 13 rocker",
-            "30 x 22 rocker"
-          ],
+          "labels": ["6 mm round", "12 mm round", "16 mm round", "19 mm round", "19 x 13 rocker", "30 x 22 rocker"],
           "name": "size",
           "set": true,
           "type": "string"
@@ -3739,13 +2477,7 @@
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "standard": [],
       "summary": "The panel's front is Z = 0; the body goes back along -Z.",
-      "words": [
-        "toggle switch",
-        "rocker switch",
-        "power switch",
-        "on off switch",
-        "panel button"
-      ]
+      "words": ["toggle switch", "rocker switch", "power switch", "on off switch", "panel button"]
     },
     "pcb-support": {
       "category": "spacers/supports",
@@ -3760,24 +2492,13 @@
         {
           "doc": "Hole in the board",
           "inside": null,
-          "labels": [
-            "3.2",
-            "4"
-          ],
+          "labels": ["3.2", "4"],
           "name": "hole",
           "set": true,
           "type": "string"
         },
         {
-          "choices": [
-            4.8,
-            6.4,
-            8,
-            9.5,
-            12.7,
-            15.9,
-            19.1
-          ],
+          "choices": [4.8, 6.4, 8, 9.5, 12.7, 15.9, 19.1],
           "doc": "Height between the boards",
           "name": "height",
           "type": "double",
@@ -3787,11 +2508,7 @@
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "standard": [],
       "summary": "It runs along +Z from Z = 0, centred on Z.",
-      "words": [
-        "board standoff",
-        "snap-in standoff",
-        "plastic PCB spacer"
-      ]
+      "words": ["board standoff", "snap-in standoff", "plastic PCB spacer"]
     },
     "pin-header": {
       "category": "electronics/connectors",
@@ -3806,11 +2523,7 @@
         {
           "doc": "Pitch",
           "inside": null,
-          "labels": [
-            "2.54",
-            "2.00",
-            "1.27"
-          ],
+          "labels": ["2.54", "2.00", "1.27"],
           "name": "pitch",
           "set": true,
           "type": "string"
@@ -3836,10 +2549,7 @@
         {
           "doc": "Bent at a right angle",
           "inside": null,
-          "labels": [
-            "false",
-            "true"
-          ],
+          "labels": ["false", "true"],
           "name": "angled",
           "set": true,
           "type": "bool"
@@ -3848,12 +2558,7 @@
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "standard": [],
       "summary": "The body lies on the board at Z = 0; pin 1 is at the origin and the row runs along +X.",
-      "words": [
-        "header pins",
-        "male header",
-        "0.1 inch header",
-        "pin strip"
-      ]
+      "words": ["header pins", "male header", "0.1 inch header", "pin strip"]
     },
     "pin-socket": {
       "category": "electronics/connectors",
@@ -3868,10 +2573,7 @@
         {
           "doc": "Pitch",
           "inside": null,
-          "labels": [
-            "2.54",
-            "2.00"
-          ],
+          "labels": ["2.54", "2.00"],
           "name": "pitch",
           "set": true,
           "type": "string"
@@ -3898,11 +2600,7 @@
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "standard": [],
       "summary": "The body lies on the board at Z = 0; pin 1 is at the origin and the row runs along +X.",
-      "words": [
-        "female header",
-        "header socket",
-        "receptacle strip"
-      ]
+      "words": ["female header", "header socket", "receptacle strip"]
     },
     "plate": {
       "category": "structure/stock",
@@ -3931,23 +2629,7 @@
           "unit": "mm"
         },
         {
-          "choices": [
-            0.5,
-            0.8,
-            1,
-            1.5,
-            2,
-            3,
-            4,
-            5,
-            6,
-            8,
-            10,
-            12,
-            15,
-            18,
-            20
-          ],
+          "choices": [0.5, 0.8, 1, 1.5, 2, 3, 4, 5, 6, 8, 10, 12, 15, 18, 20],
           "doc": "Thickness",
           "name": "thickness",
           "type": "double",
@@ -3956,15 +2638,7 @@
         {
           "doc": "Material and grade",
           "inside": null,
-          "labels": [
-            "steel S235",
-            "stainless 304",
-            "aluminium 6060",
-            "brass",
-            "acrylic",
-            "polycarbonate",
-            "plywood"
-          ],
+          "labels": ["steel S235", "stainless 304", "aluminium 6060", "brass", "acrylic", "polycarbonate", "plywood"],
           "name": "material",
           "set": true,
           "type": "string"
@@ -3973,13 +2647,7 @@
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "standard": [],
       "summary": "It lies on Z = 0, centred.",
-      "words": [
-        "sheet",
-        "panel",
-        "blank",
-        "plywood sheet",
-        "acrylic sheet"
-      ]
+      "words": ["sheet", "panel", "blank", "plywood sheet", "acrylic sheet"]
     },
     "potentiometer": {
       "category": "electronics/controls",
@@ -3994,22 +2662,13 @@
         {
           "doc": "Kind",
           "inside": null,
-          "labels": [
-            "9 mm potentiometer",
-            "16 mm potentiometer",
-            "EC11 encoder"
-          ],
+          "labels": ["9 mm potentiometer", "16 mm potentiometer", "EC11 encoder"],
           "name": "kind",
           "set": true,
           "type": "string"
         },
         {
-          "choices": [
-            15,
-            20,
-            25,
-            30
-          ],
+          "choices": [15, 20, 25, 30],
           "doc": "Length of the shaft",
           "name": "shaft",
           "type": "double",
@@ -4018,11 +2677,7 @@
         {
           "doc": "Shaft",
           "inside": "kind",
-          "labels": [
-            "D",
-            "knurled",
-            "round"
-          ],
+          "labels": ["D", "knurled", "round"],
           "name": "end",
           "set": true,
           "type": "string"
@@ -4031,13 +2686,7 @@
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "standard": [],
       "summary": "The mounting face is Z = 0 and the shaft goes up along +Z.",
-      "words": [
-        "pot",
-        "rotary encoder",
-        "trimmer",
-        "volume control",
-        "EC11"
-      ]
+      "words": ["pot", "rotary encoder", "trimmer", "volume control", "EC11"]
     },
     "pull-handle": {
       "category": "hardware/handles",
@@ -4050,13 +2699,7 @@
       "needs": {},
       "parameters": [
         {
-          "choices": [
-            64,
-            96,
-            128,
-            160,
-            192
-          ],
+          "choices": [64, 96, 128, 160, 192],
           "doc": "Distance between the screws",
           "name": "centres",
           "type": "double",
@@ -4082,12 +2725,7 @@
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "standard": [],
       "summary": "The feet stand on Z = 0, centred, with the bar along X.",
-      "words": [
-        "handle",
-        "drawer pull",
-        "cabinet handle",
-        "grab handle"
-      ]
+      "words": ["handle", "drawer pull", "cabinet handle", "grab handle"]
     },
     "raspberry-pi": {
       "category": "electronics/boards",
@@ -4104,10 +2742,7 @@
         {
           "doc": "Model",
           "inside": null,
-          "labels": [
-            "4 B",
-            "5"
-          ],
+          "labels": ["4 B", "5"],
           "name": "model",
           "set": true,
           "type": "string"
@@ -4116,12 +2751,7 @@
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "standard": [],
       "summary": "The board lies on Z = 0, centred, with its long side along X and its main connector at -X.",
-      "words": [
-        "Pi 4",
-        "Pi 5",
-        "single board computer",
-        "SBC"
-      ]
+      "words": ["Pi 4", "Pi 5", "single board computer", "SBC"]
     },
     "raspberry-pi-camera": {
       "category": "electronics/modules",
@@ -4136,10 +2766,7 @@
         {
           "doc": "With the wide lens",
           "inside": null,
-          "labels": [
-            "false",
-            "true"
-          ],
+          "labels": ["false", "true"],
           "name": "wide",
           "set": true,
           "type": "bool"
@@ -4148,11 +2775,7 @@
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "standard": [],
       "summary": "The board lies on Z = 0, centred, and looks along +Z.",
-      "words": [
-        "Pi camera",
-        "camera board",
-        "camera module"
-      ]
+      "words": ["Pi camera", "camera board", "camera module"]
     },
     "raspberry-pi-pico": {
       "category": "electronics/boards",
@@ -4170,10 +2793,7 @@
         {
           "doc": "With the wireless chip",
           "inside": null,
-          "labels": [
-            "false",
-            "true"
-          ],
+          "labels": ["false", "true"],
           "name": "wireless",
           "set": true,
           "type": "bool"
@@ -4181,10 +2801,7 @@
         {
           "doc": "With pin headers soldered on",
           "inside": "wireless",
-          "labels": [
-            "false",
-            "true"
-          ],
+          "labels": ["false", "true"],
           "name": "headers",
           "set": true,
           "type": "bool"
@@ -4193,13 +2810,7 @@
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "standard": [],
       "summary": "The board lies on Z = 0, centred, with its long side along X and its main connector at -X.",
-      "words": [
-        "Pico",
-        "Pico W",
-        "Pico H",
-        "RP2040 board",
-        "microcontroller board"
-      ]
+      "words": ["Pico", "Pico W", "Pico H", "RP2040 board", "microcontroller board"]
     },
     "raspberry-pi-zero": {
       "category": "electronics/boards",
@@ -4216,11 +2827,7 @@
         {
           "doc": "Model",
           "inside": null,
-          "labels": [
-            "Zero",
-            "Zero W",
-            "Zero 2 W"
-          ],
+          "labels": ["Zero", "Zero W", "Zero 2 W"],
           "name": "model",
           "set": true,
           "type": "string"
@@ -4228,10 +2835,7 @@
         {
           "doc": "With the pin header soldered on",
           "inside": "model",
-          "labels": [
-            "false",
-            "true"
-          ],
+          "labels": ["false", "true"],
           "name": "headers",
           "set": true,
           "type": "bool"
@@ -4240,11 +2844,7 @@
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "standard": [],
       "summary": "The board lies on Z = 0, centred, with its long side along X and its main connector at -X.",
-      "words": [
-        "Pi Zero",
-        "Zero 2 W",
-        "small single board computer"
-      ]
+      "words": ["Pi Zero", "Zero 2 W", "small single board computer"]
     },
     "rc-servo": {
       "category": "actuators/servos",
@@ -4259,10 +2859,7 @@
         {
           "doc": "Size",
           "inside": null,
-          "labels": [
-            "micro 9 g",
-            "standard"
-          ],
+          "labels": ["micro 9 g", "standard"],
           "name": "size",
           "set": true,
           "type": "string"
@@ -4271,13 +2868,7 @@
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "standard": [],
       "summary": "The mounting tabs lie on Z = 0, the output shaft goes up along +Z.",
-      "words": [
-        "servo",
-        "rc servo",
-        "standard servo",
-        "micro servo",
-        "9g servo"
-      ]
+      "words": ["servo", "rc servo", "standard servo", "micro servo", "9g servo"]
     },
     "round-spacer": {
       "category": "spacers/spacers",
@@ -4292,15 +2883,7 @@
         {
           "doc": "The screw it goes over",
           "inside": null,
-          "labels": [
-            "M2",
-            "M2.5",
-            "M3",
-            "M4",
-            "M5",
-            "M6",
-            "M8"
-          ],
+          "labels": ["M2", "M2.5", "M3", "M4", "M5", "M6", "M8"],
           "name": "screw",
           "set": true,
           "type": "string"
@@ -4316,12 +2899,7 @@
         {
           "doc": "Material and grade",
           "inside": null,
-          "labels": [
-            "aluminium",
-            "brass",
-            "steel",
-            "nylon"
-          ],
+          "labels": ["aluminium", "brass", "steel", "nylon"],
           "name": "material",
           "set": true,
           "type": "string"
@@ -4330,11 +2908,7 @@
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "standard": [],
       "summary": "It runs along +Z from Z = 0, centred on Z.",
-      "words": [
-        "sleeve spacer",
-        "bushing spacer",
-        "unthreaded spacer"
-      ]
+      "words": ["sleeve spacer", "bushing spacer", "unthreaded spacer"]
     },
     "round-tube": {
       "category": "structure/stock",
@@ -4347,30 +2921,14 @@
       "needs": {},
       "parameters": [
         {
-          "choices": [
-            6,
-            8,
-            10,
-            12,
-            16,
-            20,
-            25,
-            30,
-            40,
-            50
-          ],
+          "choices": [6, 8, 10, 12, 16, 20, 25, 30, 40, 50],
           "doc": "Outside diameter",
           "name": "outside",
           "type": "double",
           "unit": "mm"
         },
         {
-          "choices": [
-            1,
-            1.5,
-            2,
-            3
-          ],
+          "choices": [1, 1.5, 2, 3],
           "doc": "Wall",
           "name": "wall",
           "type": "double",
@@ -4387,25 +2945,16 @@
         {
           "doc": "Material and grade",
           "inside": null,
-          "labels": [
-            "steel E235",
-            "steel E355"
-          ],
+          "labels": ["steel E235", "steel E355"],
           "name": "material",
           "set": true,
           "type": "string"
         }
       ],
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
-      "standard": [
-        "EN 10305-1"
-      ],
+      "standard": ["EN 10305-1"],
       "summary": "It runs along +Z from Z = 0, centred on Z.",
-      "words": [
-        "pipe",
-        "tubing",
-        "hollow rod"
-      ]
+      "words": ["pipe", "tubing", "hollow rod"]
     },
     "rubber-foot": {
       "category": "hardware/feet",
@@ -4420,11 +2969,7 @@
         {
           "doc": "Shape",
           "inside": null,
-          "labels": [
-            "dome",
-            "cylinder",
-            "square"
-          ],
+          "labels": ["dome", "cylinder", "square"],
           "name": "style",
           "set": true,
           "type": "string"
@@ -4449,12 +2994,7 @@
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "standard": [],
       "summary": "It stands on Z = 0 with its sticky face up.",
-      "words": [
-        "bumper",
-        "adhesive foot",
-        "anti-slip pad",
-        "stick-on foot"
-      ]
+      "words": ["bumper", "adhesive foot", "anti-slip pad", "stick-on foot"]
     },
     "screw-end-support": {
       "category": "motion/blocks",
@@ -4471,14 +3011,7 @@
         {
           "doc": "Designation",
           "inside": null,
-          "labels": [
-            "BK10",
-            "BF10",
-            "BK12",
-            "BF12",
-            "KP08",
-            "KFL08"
-          ],
+          "labels": ["BK10", "BF10", "BK12", "BF12", "KP08", "KFL08"],
           "name": "size",
           "set": true,
           "type": "string"
@@ -4487,14 +3020,7 @@
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "standard": [],
       "summary": "The screw runs along X through the origin.",
-      "words": [
-        "BK12",
-        "BF12",
-        "KP08",
-        "KFL08",
-        "pillow block",
-        "bearing block"
-      ]
+      "words": ["BK12", "BF12", "KP08", "KFL08", "pillow block", "bearing block"]
     },
     "shaft-collar": {
       "category": "transmission/collars",
@@ -4507,19 +3033,7 @@
       "needs": {},
       "parameters": [
         {
-          "choices": [
-            3,
-            4,
-            5,
-            6,
-            8,
-            10,
-            12,
-            15,
-            16,
-            20,
-            25
-          ],
+          "choices": [3, 4, 5, 6, 8, 10, 12, 15, 16, 20, 25],
           "doc": "Bore",
           "name": "bore",
           "type": "double",
@@ -4528,26 +3042,16 @@
         {
           "doc": "How it holds",
           "inside": null,
-          "labels": [
-            "set-screw",
-            "clamp"
-          ],
+          "labels": ["set-screw", "clamp"],
           "name": "style",
           "set": true,
           "type": "string"
         }
       ],
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
-      "standard": [
-        "DIN 705"
-      ],
+      "standard": ["DIN 705"],
       "summary": "Its axis is Z and it is centred on its width.",
-      "words": [
-        "set collar",
-        "clamp collar",
-        "stop collar",
-        "locking collar"
-      ]
+      "words": ["set collar", "clamp collar", "stop collar", "locking collar"]
     },
     "shaft-coupling": {
       "category": "transmission/couplings",
@@ -4562,11 +3066,7 @@
         {
           "doc": "Kind",
           "inside": null,
-          "labels": [
-            "rigid",
-            "jaw",
-            "beam"
-          ],
+          "labels": ["rigid", "jaw", "beam"],
           "name": "style",
           "set": true,
           "type": "string"
@@ -4574,46 +3074,20 @@
         {
           "doc": "Outside by length",
           "inside": "style",
-          "labels": [
-            "14x25",
-            "19x25",
-            "20x30",
-            "25x30",
-            "30x40"
-          ],
+          "labels": ["14x25", "19x25", "20x30", "25x30", "30x40"],
           "name": "size",
           "set": true,
           "type": "string"
         },
         {
-          "choices": [
-            3,
-            4,
-            5,
-            6,
-            6.35,
-            8,
-            10,
-            12,
-            14
-          ],
+          "choices": [3, 4, 5, 6, 6.35, 8, 10, 12, 14],
           "doc": "Bore at one end",
           "name": "bore_a",
           "type": "double",
           "unit": "mm"
         },
         {
-          "choices": [
-            3,
-            4,
-            5,
-            6,
-            6.35,
-            8,
-            10,
-            12,
-            14
-          ],
+          "choices": [3, 4, 5, 6, 6.35, 8, 10, 12, 14],
           "doc": "Bore at the other end",
           "name": "bore_b",
           "type": "double",
@@ -4623,13 +3097,7 @@
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "standard": [],
       "summary": "Its axis is Z and it is centred on its width.",
-      "words": [
-        "coupler",
-        "motor coupling",
-        "flexible coupling",
-        "jaw coupling",
-        "5 to 8 mm coupler"
-      ]
+      "words": ["coupler", "motor coupling", "flexible coupling", "jaw coupling", "5 to 8 mm coupler"]
     },
     "shaft-hub": {
       "category": "transmission/hubs",
@@ -4642,15 +3110,7 @@
       "needs": {},
       "parameters": [
         {
-          "choices": [
-            3,
-            4,
-            5,
-            6,
-            8,
-            10,
-            12
-          ],
+          "choices": [3, 4, 5, 6, 8, 10, 12],
           "doc": "Bore",
           "name": "bore",
           "type": "double",
@@ -4659,10 +3119,7 @@
         {
           "doc": "Flange",
           "inside": null,
-          "labels": [
-            "small",
-            "large"
-          ],
+          "labels": ["small", "large"],
           "name": "size",
           "set": true,
           "type": "string"
@@ -4671,11 +3128,7 @@
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "standard": [],
       "summary": "Its axis is Z and the flange lies on Z = 0.",
-      "words": [
-        "flange coupling",
-        "mounting hub",
-        "wheel hub"
-      ]
+      "words": ["flange coupling", "mounting hub", "wheel hub"]
     },
     "shaft-support": {
       "category": "motion/blocks",
@@ -4690,15 +3143,7 @@
         {
           "doc": "Designation",
           "inside": null,
-          "labels": [
-            "SK8",
-            "SK10",
-            "SK12",
-            "SK16",
-            "SHF8",
-            "SHF10",
-            "SHF12"
-          ],
+          "labels": ["SK8", "SK10", "SK12", "SK16", "SHF8", "SHF10", "SHF12"],
           "name": "size",
           "set": true,
           "type": "string"
@@ -4707,12 +3152,7 @@
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "standard": [],
       "summary": "The shaft runs along X through the origin.",
-      "words": [
-        "SK8",
-        "SHF8",
-        "rod holder",
-        "rod clamp"
-      ]
+      "words": ["SK8", "SHF8", "rod holder", "rod clamp"]
     },
     "sleeve-bushing": {
       "category": "bearings/plain",
@@ -4725,18 +3165,7 @@
       "needs": {},
       "parameters": [
         {
-          "choices": [
-            3,
-            4,
-            5,
-            6,
-            8,
-            10,
-            12,
-            15,
-            16,
-            20
-          ],
+          "choices": [3, 4, 5, 6, 8, 10, 12, 15, 16, 20],
           "doc": "Bore",
           "name": "bore",
           "type": "double",
@@ -4761,10 +3190,7 @@
         {
           "doc": "With a flange",
           "inside": null,
-          "labels": [
-            "false",
-            "true"
-          ],
+          "labels": ["false", "true"],
           "name": "flange",
           "set": true,
           "type": "bool"
@@ -4772,27 +3198,16 @@
         {
           "doc": "Material and grade",
           "inside": null,
-          "labels": [
-            "sintered bronze",
-            "bronze"
-          ],
+          "labels": ["sintered bronze", "bronze"],
           "name": "material",
           "set": true,
           "type": "string"
         }
       ],
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
-      "standard": [
-        "ISO 2795",
-        "ISO 4379"
-      ],
+      "standard": ["ISO 2795", "ISO 4379"],
       "summary": "It runs along +Z from Z = 0, centred on Z.",
-      "words": [
-        "plain bearing",
-        "bronze bushing",
-        "oil-filled bushing",
-        "bush"
-      ]
+      "words": ["plain bearing", "bronze bushing", "oil-filled bushing", "bush"]
     },
     "spur-gear": {
       "category": "transmission/gears",
@@ -4805,16 +3220,7 @@
       "needs": {},
       "parameters": [
         {
-          "choices": [
-            0.5,
-            0.8,
-            1,
-            1.25,
-            1.5,
-            2,
-            2.5,
-            3
-          ],
+          "choices": [0.5, 0.8, 1, 1.25, 1.5, 2, 2.5, 3],
           "doc": "Module",
           "name": "module",
           "type": "double",
@@ -4847,17 +3253,9 @@
         }
       ],
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
-      "standard": [
-        "ISO 53",
-        "ISO 54"
-      ],
+      "standard": ["ISO 53", "ISO 54"],
       "summary": "Its axis is Z and it is centred on its width.",
-      "words": [
-        "gear",
-        "cog",
-        "pinion",
-        "straight cut gear"
-      ]
+      "words": ["gear", "cog", "pinion", "straight cut gear"]
     },
     "stepper-driver": {
       "category": "electronics/modules",
@@ -4874,10 +3272,7 @@
         {
           "doc": "With its heat sink",
           "inside": null,
-          "labels": [
-            "false",
-            "true"
-          ],
+          "labels": ["false", "true"],
           "name": "heatsink",
           "set": true,
           "type": "bool"
@@ -4885,10 +3280,7 @@
         {
           "doc": "With pin headers soldered on",
           "inside": null,
-          "labels": [
-            "false",
-            "true"
-          ],
+          "labels": ["false", "true"],
           "name": "headers",
           "set": true,
           "type": "bool"
@@ -4897,13 +3289,7 @@
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "standard": [],
       "summary": "The board lies on Z = 0, centred, with its long side along X and its main connector at -X.",
-      "words": [
-        "A4988",
-        "DRV8825",
-        "TMC2209",
-        "stepper stick",
-        "motor driver"
-      ]
+      "words": ["A4988", "DRV8825", "TMC2209", "stepper stick", "motor driver"]
     },
     "t-slot-extrusion": {
       "category": "structure/profiles",
@@ -4918,12 +3304,7 @@
         {
           "doc": "Series and slot",
           "inside": null,
-          "labels": [
-            "20 slot 6",
-            "30 slot 8",
-            "40 slot 8",
-            "45 slot 10"
-          ],
+          "labels": ["20 slot 6", "30 slot 8", "40 slot 8", "45 slot 10"],
           "name": "series",
           "set": true,
           "type": "string"
@@ -4931,11 +3312,7 @@
         {
           "doc": "Section",
           "inside": "series",
-          "labels": [
-            "1x1",
-            "1x2",
-            "2x2"
-          ],
+          "labels": ["1x1", "1x2", "2x2"],
           "name": "section",
           "set": true,
           "type": "string"
@@ -4952,14 +3329,7 @@
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "standard": [],
       "summary": "It runs along +Z from Z = 0, centred on Z.",
-      "words": [
-        "2020 extrusion",
-        "aluminium extrusion",
-        "T-slot",
-        "slotted profile",
-        "strut profile",
-        "frame profile"
-      ]
+      "words": ["2020 extrusion", "aluminium extrusion", "T-slot", "slotted profile", "strut profile", "frame profile"]
     },
     "t-slot-nut": {
       "category": "fasteners/nuts",
@@ -4974,12 +3344,7 @@
         {
           "doc": "Slot of the profile",
           "inside": null,
-          "labels": [
-            "5",
-            "6",
-            "8",
-            "10"
-          ],
+          "labels": ["5", "6", "8", "10"],
           "name": "slot",
           "set": true,
           "type": "string"
@@ -4987,13 +3352,7 @@
         {
           "doc": "Thread size",
           "inside": "slot",
-          "labels": [
-            "M3",
-            "M4",
-            "M5",
-            "M6",
-            "M8"
-          ],
+          "labels": ["M3", "M4", "M5", "M6", "M8"],
           "name": "thread",
           "set": true,
           "type": "string"
@@ -5001,11 +3360,7 @@
         {
           "doc": "How it goes in",
           "inside": null,
-          "labels": [
-            "slide-in",
-            "drop-in",
-            "hammer"
-          ],
+          "labels": ["slide-in", "drop-in", "hammer"],
           "name": "style",
           "set": true,
           "type": "string"
@@ -5013,10 +3368,7 @@
         {
           "doc": "Material and grade",
           "inside": null,
-          "labels": [
-            "steel",
-            "stainless"
-          ],
+          "labels": ["steel", "stainless"],
           "name": "material",
           "set": true,
           "type": "string"
@@ -5025,13 +3377,7 @@
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "standard": [],
       "summary": "The thread's axis is Z and the face that meets the slot is at Z = 0.",
-      "words": [
-        "T-nut",
-        "slot nut",
-        "hammer nut",
-        "extrusion nut",
-        "2020 nut"
-      ]
+      "words": ["T-nut", "slot nut", "hammer nut", "extrusion nut", "2020 nut"]
     },
     "tactile-switch": {
       "category": "electronics/switches",
@@ -5046,23 +3392,13 @@
         {
           "doc": "Body",
           "inside": null,
-          "labels": [
-            "6 x 6",
-            "12 x 12",
-            "4.5 x 4.5"
-          ],
+          "labels": ["6 x 6", "12 x 12", "4.5 x 4.5"],
           "name": "body",
           "set": true,
           "type": "string"
         },
         {
-          "choices": [
-            4.3,
-            5,
-            7,
-            9.5,
-            13
-          ],
+          "choices": [4.3, 5, 7, 9.5, 13],
           "doc": "Height to the top of the button",
           "name": "height",
           "type": "double",
@@ -5072,12 +3408,7 @@
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "standard": [],
       "summary": "It stands on the board at Z = 0, centred.",
-      "words": [
-        "tact switch",
-        "push button",
-        "momentary button",
-        "PCB button"
-      ]
+      "words": ["tact switch", "push button", "momentary button", "PCB button"]
     },
     "terminal-block": {
       "category": "electronics/connectors",
@@ -5092,11 +3423,7 @@
         {
           "doc": "Pitch",
           "inside": null,
-          "labels": [
-            "3.5",
-            "5.0",
-            "5.08"
-          ],
+          "labels": ["3.5", "5.0", "5.08"],
           "name": "pitch",
           "set": true,
           "type": "string"
@@ -5114,11 +3441,7 @@
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "standard": [],
       "summary": "The body lies on the board at Z = 0; pin 1 is at the origin and the row runs along +X.",
-      "words": [
-        "screw terminal",
-        "PCB terminal",
-        "wire terminal"
-      ]
+      "words": ["screw terminal", "PCB terminal", "wire terminal"]
     },
     "timing-belt": {
       "category": "transmission/belts",
@@ -5133,11 +3456,7 @@
         {
           "doc": "Belt profile",
           "inside": null,
-          "labels": [
-            "GT2",
-            "HTD3M",
-            "HTD5M"
-          ],
+          "labels": ["GT2", "HTD3M", "HTD5M"],
           "name": "profile",
           "set": true,
           "type": "string"
@@ -5145,12 +3464,7 @@
         {
           "doc": "Width",
           "inside": "profile",
-          "labels": [
-            "6",
-            "9",
-            "10",
-            "15"
-          ],
+          "labels": ["6", "9", "10", "15"],
           "name": "width",
           "set": true,
           "type": "string"
@@ -5168,12 +3482,7 @@
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "standard": [],
       "summary": "A closed belt lies as a ring round Z, centred on its width.",
-      "words": [
-        "GT2 belt",
-        "toothed belt",
-        "synchronous belt",
-        "drive belt"
-      ]
+      "words": ["GT2 belt", "toothed belt", "synchronous belt", "drive belt"]
     },
     "timing-idler": {
       "category": "transmission/belts",
@@ -5190,9 +3499,7 @@
         {
           "doc": "Belt profile",
           "inside": null,
-          "labels": [
-            "GT2"
-          ],
+          "labels": ["GT2"],
           "name": "profile",
           "set": true,
           "type": "string"
@@ -5200,10 +3507,7 @@
         {
           "doc": "With teeth",
           "inside": null,
-          "labels": [
-            "false",
-            "true"
-          ],
+          "labels": ["false", "true"],
           "name": "toothed",
           "set": true,
           "type": "bool"
@@ -5220,21 +3524,13 @@
         {
           "doc": "Belt width",
           "inside": "profile",
-          "labels": [
-            "6",
-            "9",
-            "10"
-          ],
+          "labels": ["6", "9", "10"],
           "name": "belt",
           "set": true,
           "type": "string"
         },
         {
-          "choices": [
-            3,
-            4,
-            5
-          ],
+          "choices": [3, 4, 5],
           "doc": "Bore",
           "name": "bore",
           "type": "double",
@@ -5244,12 +3540,7 @@
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "standard": [],
       "summary": "Its axis is Z and it is centred on its width.",
-      "words": [
-        "idler pulley",
-        "GT2 idler",
-        "belt idler",
-        "tensioner pulley"
-      ]
+      "words": ["idler pulley", "GT2 idler", "belt idler", "tensioner pulley"]
     },
     "timing-pulley": {
       "category": "transmission/belts",
@@ -5264,12 +3555,7 @@
         {
           "doc": "Belt profile",
           "inside": null,
-          "labels": [
-            "GT2",
-            "GT3",
-            "HTD3M",
-            "HTD5M"
-          ],
+          "labels": ["GT2", "GT3", "HTD3M", "HTD5M"],
           "name": "profile",
           "set": true,
           "type": "string"
@@ -5286,27 +3572,13 @@
         {
           "doc": "Belt width",
           "inside": "profile",
-          "labels": [
-            "6",
-            "9",
-            "10",
-            "15"
-          ],
+          "labels": ["6", "9", "10", "15"],
           "name": "belt",
           "set": true,
           "type": "string"
         },
         {
-          "choices": [
-            3,
-            4,
-            5,
-            6,
-            6.35,
-            8,
-            10,
-            12
-          ],
+          "choices": [3, 4, 5, 6, 6.35, 8, 10, 12],
           "doc": "Bore",
           "name": "bore",
           "type": "double",
@@ -5316,13 +3588,7 @@
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "standard": [],
       "summary": "Its axis is Z and it is centred on its width.",
-      "words": [
-        "GT2 pulley",
-        "belt pulley",
-        "toothed pulley",
-        "synchronous pulley",
-        "belt wheel"
-      ]
+      "words": ["GT2 pulley", "belt pulley", "toothed pulley", "synchronous pulley", "belt wheel"]
     },
     "usb-c-receptacle": {
       "category": "electronics/connectors",
@@ -5337,27 +3603,16 @@
         {
           "doc": "How it is mounted",
           "inside": null,
-          "labels": [
-            "16 pin, on the board",
-            "6 pin, power only",
-            "mid-mount"
-          ],
+          "labels": ["16 pin, on the board", "6 pin, power only", "mid-mount"],
           "name": "mount",
           "set": true,
           "type": "string"
         }
       ],
       "pin": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
-      "standard": [
-        "USB Type-C"
-      ],
+      "standard": ["USB Type-C"],
       "summary": "The board's top is Z = 0 and the opening faces -X at the origin.",
-      "words": [
-        "USB-C connector",
-        "USB C port",
-        "type C socket",
-        "charging port"
-      ]
+      "words": ["USB-C connector", "USB C port", "type C socket", "charging port"]
     }
   },
   "schema": 1

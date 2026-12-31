@@ -14,5 +14,8 @@ export const facts = (p = defaultParams) => ({
 });
 
 export default function main({ d1, d2, h } = defaultParams) {
-  return drawCircle(d2 / 2).cut(drawCircle(d1 / 2)).sketchOnPlane('XY').extrude(h);
+  return drawCircle(d2 / 2)
+    .cut(drawCircle(d1 / 2))
+    .sketchOnPlane('XY')
+    .extrude(h);
 }

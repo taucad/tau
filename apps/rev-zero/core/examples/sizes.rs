@@ -41,7 +41,7 @@ fn solved(mesh: &rev_zero_replicad::Mesh) -> Result<(Solved, f64), Error> {
         }
     });
     let touch = touch.collect();
-    let part = Part { mesh: Mesh { points, triangles: mesh.triangles.clone() }, touch, body: Body::default(), material: Values::stiff(210e9, 0.3) };
+    let part = Part { mesh: Mesh { points, triangles: mesh.triangles.clone() }, touch, body: Body::default(), material: Values::stiff(210e9, 0.3), warm: None };
     let solved = Solved::new(part, &Grid::round(low, high, SIDE)?, 1e-4, &Cpu, &Stop::default())?;
     let work = solved.problem.loads.iter().map(|l| l.amount * solved.answer.at(l.node).map_or(0.0, |v| v[usize::from(l.axis)])).sum();
     Ok((solved, work))

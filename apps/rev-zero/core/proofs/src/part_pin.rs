@@ -83,7 +83,7 @@ fn a_place_is_two_names() {
     }
 }
 
-/// A file of a package has a plain stem and an ending that the app reads. So it is no folder, no hidden file and no `cases.json`,
+/// A file of a package has a plain stem and an ending of USD or of a language for models. So it is no folder, no hidden file and no `cases.json`,
 /// and in a listing it cannot be taken for a need.
 #[kani::proof]
 #[kani::unwind(12)]
@@ -94,9 +94,9 @@ fn a_file_has_a_stem_and_one_ending() {
     kani::assume(dot < name.len() && name[dot] == b'.');
     let at = any_below(10);
     if part_file_ok(name) {
-        assert!(dot > 0 && matches!(&name[dot + 1..], b"usda" | b"ts" | b"scad" | b"field"));
+        assert!(dot > 0 && matches!(&name[dot + 1..], b"usda" | b"ts" | b"scad" | b"field" | b"kcl" | b"py"));
         assert!(at >= dot || matches!(name[at], b'a'..=b'z' | b'0'..=b'9' | b'_' | b'-'));
-    } else if dot > 0 && matches!(&name[dot + 1..], b"usda" | b"ts" | b"scad" | b"field") {
+    } else if dot > 0 && matches!(&name[dot + 1..], b"usda" | b"ts" | b"scad" | b"field" | b"kcl" | b"py") {
         let mut plain = true;
         for byte in &name[..dot] {
             plain &= matches!(byte, b'a'..=b'z' | b'0'..=b'9' | b'_' | b'-');

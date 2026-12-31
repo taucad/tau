@@ -23,8 +23,9 @@ use std::time::Instant;
 
 use rev_zero_core::warehouse::datasheet::{self, DATASHEET, Says, Sheet, number, text};
 use rev_zero_core::warehouse::index::{self, Index, Indexed};
+use rev_zero_core::warehouse::pin::{hash_of, pin_of};
 use rev_zero_core::{
-    Engine, ParameterOverride, PartChoice, PartDatasheet as _, PartHash, PartPin, PartValue, ProjectFile, part_check_instance, part_chosen,
+    Engine, ParameterOverride, PartChoice, PartDatasheet as _, PartFile, PartHash, PartPin, PartValue, ProjectFile, part_check_instance, part_chosen,
     part_for_model, part_hash_text, part_model_agrees, part_name_ok, part_nearest, part_parameter_ok, part_resolved, part_ticks,
 };
 use rev_zero_replicad as replicad;
@@ -281,13 +282,13 @@ impl Pins<'_> {
             let of = need.strip_prefix(&format!("{LIBRARY}/")).ok_or_else(|| format!("{part} needs {need} of another library"))?;
             needs.insert(need.clone(), self.of(of, &over)?);
         }
-        let pin = index::pin(&self.files(part), &needs);
+        let pin = pin_of(&index::listed(&self.files(part)), &index::needed(&needs));
         self.known.insert(part.to_owned(), (pin, needs));
         Ok(pin)
     }
 
     fn files(&self, part: &str) -> BTreeMap<String, PartHash> {
-        self.shelf.package(part).map(|(name, bytes)| (name.clone(), index::hash(bytes))).collect()
+        self.shelf.package(part).map(|(name, bytes)| (name.clone(), hash_of(bytes))).collect()
     }
 
     fn index(self, number: u64) -> Index {
@@ -727,7 +728,8 @@ fn spoil(shelf: &Shelf, lists: &Lists) -> bool {
         }
     }
     // And one byte more, without a word of it in `number`.
-    let pin = |shelf: &Shelf| index::pin(&shelf.package("iso-7089").map(|(name, bytes)| (name.clone(), index::hash(bytes))).collect(), &BTreeMap::new());
+    let files = |shelf: &Shelf| shelf.package("iso-7089").map(|(name, bytes)| PartFile { name: name.clone(), hash: hash_of(bytes) }).collect::<Vec<_>>();
+    let pin = |shelf: &Shelf| pin_of(&files(shelf), &[]);
     let changed = shelf.spoiled("iso-7089", "model.ts", &[("\n", "\n\n")]).is_ok_and(|other| pin(&other) != pin(shelf));
     println!("{}: a byte more gives another pin", if changed { "refused" } else { "FAULT" });
     good && changed

@@ -40,15 +40,16 @@ pub fn part_place_ok(place: &[u8]) -> bool {
     part_name_ok(&place[..at]) && part_name_ok(&place[at + 1..])
 }
 
-/// Whether a file of this name belongs to its package: a stem out of the letters of a name, and one ending that the app reads.
+/// Whether a file of this name belongs to its package: a stem out of the letters of a name, and the ending of USD or of a
+/// language for models. A device that does not read that language builds another model of the part (D727).
 ///
 /// `cases.json`, which says what a part of the library must measure, does not, and neither does what a system leaves in a folder.
 pub fn part_file_ok(name: &[u8]) -> bool {
     let Some(at) = name.iter().position(|byte| *byte == b'.') else { return false };
     let (stem, ending) = name.split_at(at);
-    let known = ending == b".usda" || ending == b".ts" || ending == b".scad" || ending == b".field";
+    let kernel = ending == b".ts" || ending == b".scad" || ending == b".field" || ending == b".kcl" || ending == b".py";
     let letter = |byte: &u8| byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'_' | b'-');
-    known && !stem.is_empty() && stem.len() <= PART_NAME_MOST && stem.iter().all(letter)
+    (kernel || ending == b".usda") && !stem.is_empty() && stem.len() <= PART_NAME_MOST && stem.iter().all(letter)
 }
 
 /// The text that a package's pin is the SHA-256 of: for each file its hash, two spaces, its name and a line feed, and for each

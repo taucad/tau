@@ -329,7 +329,7 @@ fn bring<T: Clone>(sheet: &impl PartDatasheet<T>, choice: &mut PartChoice) {
 }
 
 /// The first label of every set. A set without a label has a first one too, which is not there: so it is seen, and refused.
-pub fn part_first<T: Clone>(sheet: &impl PartDatasheet<T>) -> PartChoice {
+pub fn part_first_choice<T: Clone>(sheet: &impl PartDatasheet<T>) -> PartChoice {
     let mut choice = outermost(sheet);
     bring(sheet, &mut choice);
     choice
@@ -348,7 +348,7 @@ fn step<T>(sets: &[PartSet<T>], at: &mut [usize]) -> bool {
     false
 }
 
-/// The combination after this one: every one that there is comes once, from [`part_first`] on.
+/// The combination after this one: every one that there is comes once, from [`part_first_choice`] on.
 pub fn part_next<T: Clone>(sheet: &impl PartDatasheet<T>, choice: &PartChoice) -> Option<PartChoice> {
     let mut next = *choice;
     if step(sheet.inner(choice.outer()), &mut next.at[choice.outer..choice.all]) {
@@ -363,7 +363,7 @@ pub fn part_next<T: Clone>(sheet: &impl PartDatasheet<T>, choice: &PartChoice) -
 
 /// Shows every combination of choices that is there. An answer of `false` means that there are too many, and some were not seen.
 pub fn part_combinations<T: Clone>(sheet: &impl PartDatasheet<T>, see: &mut impl FnMut(&PartChoice)) -> bool {
-    let mut choice = part_first(sheet);
+    let mut choice = part_first_choice(sheet);
     for _ in 0..PART_MOST_COMBINATIONS {
         see(&choice);
         match part_next(sheet, &choice) {
@@ -449,7 +449,7 @@ pub fn part_admit<T: Clone + PartialEq>(sheet: &impl PartDatasheet<T>, see: &mut
         });
     });
     if !all {
-        see(&part_first(sheet), PartUnsound::TooMany);
+        see(&part_first_choice(sheet), PartUnsound::TooMany);
     }
     is_sound && all
 }

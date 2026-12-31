@@ -39,10 +39,10 @@
 use std::collections::BTreeMap;
 
 use serde_json::{Map, Value, json};
-use sha2::{Digest as _, Sha256};
 
 use super::datasheet::{Sheet, number, text as said};
-use crate::protocol::{part_hash_read, part_hash_text, part_name_ok, part_pin_read, part_pin_text};
+use super::pin::pin_of;
+use crate::protocol::{PartFile, part_hash_read, part_hash_text, part_name_ok, part_pin_read, part_pin_text};
 pub use crate::protocol::{PartHash, PartPin};
 
 /// What a reader of today understands.
@@ -53,7 +53,7 @@ const SCHEMA: u64 = 1;
 pub struct Index {
     /// What the library is called in `parts/`.
     pub library: String,
-    /// Rises with every state of the library: the app's build number, for the app's own. A pin cannot say which is newer.
+    /// Rises with every state of the library. The app's own has it in `content/parts/number`. A pin cannot say which is newer.
     pub number: u64,
     pub parts: BTreeMap<String, Indexed>,
 }
@@ -168,7 +168,7 @@ impl Indexed {
             });
         }
         Some(Self {
-            pin: pin(&files, &needs),
+            pin: pin_of(&listed(&files), &needed(&needs)),
             files,
             needs,
             name: own.name.clone(),
@@ -232,22 +232,14 @@ impl Indexed {
     }
 }
 
-/// The hash of a file of a package.
-pub fn hash(bytes: &[u8]) -> PartHash {
-    PartHash(Sha256::digest(bytes).into())
+/// The files of a package as a pin lists them.
+pub fn listed(files: &BTreeMap<String, PartHash>) -> Vec<PartFile> {
+    files.iter().map(|(name, hash)| PartFile { name: name.clone(), hash: *hash }).collect()
 }
 
-/// The pin of a package: the hash of a line for each file and each need, in the order of the names (D703).
-pub fn pin(files: &BTreeMap<String, PartHash>, needs: &BTreeMap<String, PartPin>) -> PartPin {
-    let files = files.iter().map(|(name, hash)| (name.clone(), *hash));
-    let needs = needs.iter().map(|(name, pin)| (format!("@{name}"), pin.0));
-    let lines: BTreeMap<String, PartHash> = files.chain(needs).collect();
-    let mut listing = Vec::new();
-    for (name, hash) in lines {
-        listing.extend(part_hash_text(hash));
-        listing.extend(format!("  {name}\n").bytes());
-    }
-    PartPin(hash(&listing))
+/// What a package needs, as a pin lists it.
+pub fn needed(needs: &BTreeMap<String, PartPin>) -> Vec<(String, PartPin)> {
+    needs.iter().map(|(name, pin)| (name.clone(), *pin)).collect()
 }
 
 impl IndexedParameter {

@@ -6,7 +6,7 @@
 use crate::protocol::units::ModelUnit;
 use crate::protocol::{
     PartChoice, PartDatasheet, PartFault, PartFaultKind, PartKind, PartParameter, PartPiece, PartSet, PartUnsound, PartValue, part_admit,
-    part_check, part_check_instance, part_combinations, part_designation, part_first, part_model_agrees, part_nearest, part_next, part_parameter_ok,
+    part_check, part_check_instance, part_combinations, part_designation, part_first_choice, part_model_agrees, part_nearest, part_next, part_parameter_ok,
     part_resolved, part_sets_sound, part_unsound, part_unsound_at,
 };
 use PartFaultKind::*;
@@ -281,7 +281,7 @@ fn every_combination_is_seen_once() {
     let ((here, is_here), (there, is_there)) = (rank(&sheet, &now), rank(&sheet, &other));
     kani::assume(is_here && is_there);
 
-    let first = part_first(&sheet);
+    let first = part_first_choice(&sheet);
     assert!(rank(&sheet, &first) == (0, true));
     match part_next(&sheet, &now) {
         Some(next) => {
@@ -563,7 +563,7 @@ fn insert() -> Insert {
 /// The worked line `insert_admitted` of `Nested.lean`, a combination at a time. Its four are counted below.
 fn a_combination_of_the_insert_is_sound(at: usize) {
     let insert = insert();
-    let mut choice = part_first(&insert);
+    let mut choice = part_first_choice(&insert);
     for _ in 0..at {
         choice = part_next(&insert, &choice).unwrap();
     }
@@ -701,7 +701,7 @@ fn a_set_without_its_parameter_is_refused() {
     let mut other = bolt();
     other.0[0].name = 9;
     let mut told = false;
-    part_unsound_at(&other, &part_first(&other), &mut |what| told |= what == PartUnsound::NotSaid(9));
+    part_unsound_at(&other, &part_first_choice(&other), &mut |what| told |= what == PartUnsound::NotSaid(9));
     assert!(told);
 }
 

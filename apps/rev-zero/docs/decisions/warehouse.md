@@ -2,7 +2,7 @@
 
 Parts that a person buys or makes, such as a screw of a standard, a bearing or a board. Each is described once, with what it can be set to, and placed as often as somebody likes. A wrong value is refused by name.
 
-The rules are in `core/src/protocol/part_*.rs` with their proofs, the statements for any size in [`specs/warehouse-lean`](../../specs/warehouse-lean/README.md), and two devices with one project in [`specs/warehouse`](../../specs/warehouse/README.md). **Nothing of it is in the app yet.** The files are there, each with one small rule and its proof, and what is written below is what they are built to.
+The rules are in `core/src/protocol/part_*.rs` with their proofs, the statements for any size in [`specs/warehouse-lean`](../../specs/warehouse-lean/README.md), and two devices with one project in [`specs/warehouse`](../../specs/warehouse/README.md). **Nothing of it is in the app yet.** The rules, the search and the check of a library are written, and so are the first five parts in `content/parts`. No screen and no tool of the assistant reads them. What is written below is what the rest is built to.
 
 D701 to D760 are for this subject. The first of them follow the parts of the design: what a project holds (D701 to D709), what a part takes (D710 to D719), and what is done with parts (from D720).
 
@@ -77,7 +77,7 @@ A size is whole millionths of its unit, as everywhere in the app (D471). So two 
 Every fault is named with the size it is about, and the rest of the model still builds. A missing bolt is seen, and a wrong one is ordered.
 
 - “Lid screw: with thread M3 the length under the head goes from 5 to 30 mm. It is 35.” Where only some numbers exist, the nearest on both sides are named. The warehouse never rounds.
-- **A size may follow the project's by a formula** (D476). What counts is the number that comes out.
+- **A size may follow the project's by a formula** (D476). What counts is the number that comes out. A formula that gives none is a fault like any other.
 - While a choice is wrong, only the choices are named, because what the sizes are held against is not known yet.
 
 A person's own model keeps the freedom of D474.
@@ -140,7 +140,7 @@ A device builds the first that it reads, in the part's order, and says so when i
 
 ## D728: The library comes with the app
 
-It is a resource like the real things. A part's model is code, and code reaches a device only with the app (D12). Its number is the app's build number, which only rises (D706). No server keeps old parts. A project's own saved versions hold every one it ever had.
+It is a resource like the real things. A part's model is code, and code reaches a device only with the app (D12). Its number is the one in `content/parts/number`, which goes up with every change of a part (D706). The app's build number would offer an update where nothing has changed. No server keeps old parts. A project's own saved versions hold every one it ever had.
 
 ## D729: The real things become parts later
 

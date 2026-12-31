@@ -8,7 +8,7 @@ use std::{fs, io};
 
 use sha2::{Digest, Sha256};
 
-use super::index::Index;
+use super::index::{Index, listed};
 use crate::protocol::{
     PartAdded, PartFile, PartHash, PartLine, PartLock, PartNeed, PartPin, PartUnfit, part_file_ok, part_library_name,
     part_listing, part_resolve,
@@ -65,8 +65,7 @@ pub fn offered(index: &Index) -> (Vec<PartLine>, Vec<PartNeed>) {
         let name = format!("{}/{id}", index.library);
         let need = |(need, pin): (&String, &PartPin)| PartNeed { by: name.clone(), name: need.clone(), pin: Some(*pin) };
         needs.extend(part.needs.iter().map(need));
-        let files = part.files.iter().map(|(name, hash)| PartFile { name: name.clone(), hash: *hash }).collect();
-        lines.push(PartLine { name, added: Some(PartAdded { pin: part.pin, number: index.number, files }) });
+        lines.push(PartLine { name, added: Some(PartAdded { pin: part.pin, number: index.number, files: listed(&part.files) }) });
     }
     (lines, needs)
 }

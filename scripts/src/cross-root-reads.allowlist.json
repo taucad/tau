@@ -150,6 +150,11 @@
     "reason": "reads a static asset from another app's public directory"
   },
   {
+    "file": "apps/ui/specs/parameter-lane/parameter-lane.conformance.test.ts",
+    "target": "packages/core/brep-lift/src/fixtures/check/l-bracket.tpa0.gz",
+    "reason": "test fixture read from another project: the replay draws on the traced table brep-lift's own check tests use"
+  },
+  {
     "file": "apps/ui/app/runtime/attachment-transcode-sources.test.ts",
     "target": "packages/plugins/heif/src/fixtures/small.heic",
     "reason": "test fixture read from another project: the heif package owns the HEIC fixtures its parity tests share"

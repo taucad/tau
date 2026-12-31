@@ -95,7 +95,7 @@ const layouts = new WeakMap<FaceTable, WeakMap<readonly ArtifactOutput[], Layout
 /** For each curve, each pole and each surface word of a part: the face that owns it, −1 for none. */
 type Owners = Readonly<Record<'surfaces' | 'curves' | 'trimPoles', Int32Array>>;
 
-const ownersOf = (words: PartWords): Owners => {
+export const ownersOf = (words: PartWords): Owners => {
   const owners: Owners = {
     surfaces: new Int32Array(words.surfaces.length).fill(-1),
     curves: new Int32Array(words.curves.length).fill(-1),

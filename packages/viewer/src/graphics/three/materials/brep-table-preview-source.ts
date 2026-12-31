@@ -4,7 +4,7 @@
  * React and no Three here, so a state machine can own one.
  */
 
-import type { FaceTable, OutputValues, ParametricArtifact } from '@taucad/brep-table-core';
+import type { ArtifactOutput, FaceTable, OutputValues, ParametricArtifact } from '@taucad/brep-table-core';
 
 /**
  * The program-lane answer of `planPreview` (`@taucad/scalar-core`), as it is.
@@ -23,13 +23,20 @@ export type BrepTablePreviewStep = Readonly<{
   content: Uint8Array<ArrayBuffer>;
   /** The values. A plan starts from the artifact's base, so a step may be skipped. */
   plan: BrepTablePreviewPlan;
+  /**
+   * The words the plan's values are for, where they are not the artifact's own outputs: an estimate combined from the
+   * tables of several builds (`combineAnchors`). `content` is then the newest of them, with a program or without one.
+   * Pass the same array while the words are the same.
+   */
+  outputs?: readonly ArtifactOutput[];
 }>;
 
 /**
  * What became of a step.
  * - `drawn`: its words are written, and a frame is requested.
  * - `waiting`: no view shows the step's content. It is drawn if that content comes on screen while it is the last step.
- * - `refused`: the view cannot draw it, and the picture is as it was. The step needs the kernel lane.
+ * - `refused`: the view cannot draw it, and the picture is as it was, or the table's own words where the step
+ *   brought other `outputs` than the one before it. The step needs the kernel lane.
  *
  * @public
  */

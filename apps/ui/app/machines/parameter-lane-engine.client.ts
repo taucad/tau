@@ -1,5 +1,6 @@
 import { addDemotions, applyDemotions } from '@taucad/brep-lift-core/check';
 import { planPreview, scalarSlotValue } from '@taucad/scalar-core';
+import { planEstimate } from '#machines/parameter-anchors.js';
 import { checkArrivedBrepTable } from '@taucad/viewer/graphics/three/materials/brep-table-check';
 
 /**
@@ -11,6 +12,7 @@ export const parameterLaneEngine = {
   addDemotions,
   applyDemotions,
   checkArrivedBrepTable,
+  planEstimate,
   planPreview,
   scalarSlotValue,
 };

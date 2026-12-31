@@ -74,6 +74,7 @@ struct WrittenReportPage: View {
                 Section {
                     Button { opened = report.pdf } label: { Label("Read the report", systemImage: "doc.richtext").contentShape(.rect) }
                     ShareLink(item: report.pdf) { Label("Share as a PDF", systemImage: "square.and.arrow.up") } // NATIVE
+                        .dragsOut(report.pdf)
                 } footer: {
                     Text("Written \(report.written.formatted(date: .long, time: .omitted)).").footnote()
                 }
@@ -85,6 +86,7 @@ struct WrittenReportPage: View {
                     Section("Files with it") {
                         ForEach(report.files, id: \.self) { file in
                             ShareLink(item: file) { Label(file.lastPathComponent, systemImage: "shippingbox").lineLimit(1).truncationMode(.middle) }
+                                .dragsOut(file)
                         }
                     }
                 }

@@ -1,0 +1,61 @@
+BenchService { service: "E5F40EF9-E275-4092-AA82-CDA5B0311409", to_board: "8E13F5AD-9E62-41C3-AE72-4C03DB40829B", from_board: "CEB8BF3F-5D41-4EA8-A15E-92D56D32AA44" }
+Rules: Passed, not passed: [], unlike: []
+  Host: VBUS in Pico USB_VBUS, GND in Pico USB_GND
+  C1: pin 1 (P) in Board i1, pin 2 (N) in Board i3
+  Pico: pin 1 (GP0) in Board c1 to pin 40 (VBUS) in Board h1, 40 pins
+  WireSignal: Board a20 to Servo orange
+  WirePower: Board j1 to Servo red
+  WireGround: Board j3 to Servo brown
+Sliders: [BenchSlider { value: 0, name: "angle", unit: Some(Degree), scale: ValueScale { least: 0.0, most: 180.0, step: 1.0 } }]
+Before a board: NoBoard, needs Board, on false, stop false, slider at 90; the board: no program, moving false
+A board of another Rev0: Stranger, needs Board, on false, stop false, slider at 90; the board: no program, moving false
+Sheet: SupplyOut
+Sheet: HoldAndPlug
+Sheet: Choose
+Sheet: Choose
+Sheet: Waiting
+Sheet: Installed
+Linked: Linked, needs Confirmed, on false, stop false, slider at 90; the board: pin 15 Level(false), moving false
+Tapped too soon: Linked, needs Confirmed, on false, stop false, slider at 90; the board: pin 15 Level(false), moving false
+The bench is like this: Linked, needs nothing, on false, stop false, slider at 90; the board: pin 15 Level(false), moving false
+Let it move: Moves, needs nothing, on true, stop true, slider at 90; the board: pin 15 Wave { period: 20000, high: 1450 }, moving true
+The slider at 120, two seconds later: Moves, needs nothing, on true, stop true, slider at 120; the board: pin 15 Wave { period: 20000, high: 1766 }, moving true
+The slider past its end: Moves, needs nothing, on true, stop true, slider at 180; the board: pin 15 Wave { period: 20000, high: 2400 }, moving true
+Stop, at once: Stopping, needs nothing, on false, stop true, slider at 180; the board: pin 15 Level(false), moving false
+And after that: Linked, needs nothing, on false, stop false, slider at 180; the board: pin 15 Level(false), moving false
+Let it move again: Moves, needs nothing, on true, stop true, slider at 180; the board: pin 15 Wave { period: 20000, high: 2400 }, moving true
+An edit, at once: Stopping, needs Circuit, on false, stop true, slider at 180; the board: pin 15 Level(false), moving false
+The same circuit after the edit: Linked, needs nothing, on false, stop false, slider at 180; the board: pin 15 Level(false), moving false
+Another start of the angle: Sending, needs Program, on false, stop false, slider at 80; the board: pin 15 Level(false), moving false
+Once the board has it: Linked, needs nothing, on false, stop false, slider at 80; the board: pin 15 Level(false), moving false
+Let it move: Moves, needs nothing, on true, stop true, slider at 80; the board: pin 15 Wave { period: 20000, high: 1344 }, moving true
+The app falls silent for 400 ms: Moves, needs nothing, on true, stop true, slider at 80; the board: pin 15 Level(false), moving false
+It is back: StoppedByItself, needs nothing, on false, stop false, slider at 80; the board: pin 15 Level(false), moving false
+And after that: StoppedByItself, needs nothing, on false, stop false, slider at 80; the board: pin 15 Level(false), moving false
+Let it move: Moves, needs nothing, on true, stop true, slider at 80; the board: pin 15 Wave { period: 20000, high: 1344 }, moving true
+The app leaves the screen: Stopping, needs nothing, on false, stop true, slider at 80; the board: pin 15 Level(false), moving false
+The link goes while it moves: Lost, needs Board, on false, stop false, slider at 80; the board: pin 15 Level(false), moving false
+5 V from the port: Passed
+5 V from the port, and a tap: Moves, needs nothing, on true, stop true, slider at 90; the board: pin 15 Wave { period: 20000, high: 1450 }, moving true
+30 V from the port: Failed
+  Survives Failed: Pico VSYS could get 30 V and survives 5.5 V. Pico VBUS could get 30 V and survives 5.5 V. Pico USB_VBUS could get 30 V and survives 5.5 V. Servo red could get 30 V and survives 6 V.
+  LowVoltage Failed: Host VBUS gives up to 30 V. Rev0 works with 24 V or less. Host VBUS could be 30 V above Host GND. Rev0 works with 24 V or less.
+30 V from the port, and a tap: Linked, needs Safety, on false, stop false, slider at 90; the board: pin 15 Level(false), moving false
+A value that nothing takes: “Bench.volts” cannot be set to 5
+The orange wire in the 5 V: Failed, as meant: Some(Failed)
+  Pico GP15 and Servo orange should be joined and are not.
+  Pico VBUS and Servo orange are joined and should not be.
+The orange wire in the 5 V, and a tap: Linked, needs Meant, on false, stop false, slider at 90; the board: pin 15 Level(false), moving false
+The same where nothing says what is meant: NotKnown, as meant: None
+  Rev0 cannot say whether Servo brown is joined to the ground of its board.
+  Rev0 cannot say what Pico P3V3 gets.
+  Rev0 cannot say what Pico VSYS gets.
+  Rev0 cannot say what Pico VBUS gets.
+  Rev0 cannot say what Pico USB_VBUS gets.
+  Rev0 cannot say what Servo red gets.
+  Rev0 cannot say what Servo orange gets.
+  Rev0 cannot say how high Pico/Inside/Reg OUT can be.
+  Rev0 cannot say how high Host VBUS can be.
+The same where nothing says what is meant, and a tap: Linked, needs SafetyKnown, on false, stop false, slider at 90; the board: pin 15 Level(false), moving false
+A file from what is not the firmware: false
+Writes: 106

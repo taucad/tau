@@ -1,0 +1,13 @@
+{
+  "study": 1,
+  "name": "The supply carries the servo",
+  "kind": "circuit",
+  "expect": {
+    "current": { "on": "/Bench/Host", "below": 0.5 },
+    "voltage": [
+      { "on": "/Bench/Servo", "above": 4.8 },
+      { "on": "/Bench/Pico/Pins/VSYS", "above": 1.8 }
+    ]
+  },
+  "states": "all"
+}

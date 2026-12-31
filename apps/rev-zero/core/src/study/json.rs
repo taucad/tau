@@ -15,7 +15,7 @@
 use serde_json::{Map, Value, json};
 
 use super::{
-    CAUSES, HOLDS, KINDS, MEASURES, MOST_NUMBERS, Row, SIDES, Study, StudyBound, StudyCause, StudyFault, StudyHeld, StudyHold,
+    AT_REST, CAUSES, HOLDS, KINDS, MEASURES, MOST_NUMBERS, Row, SIDES, STATES, Study, StudyBound, StudyCause, StudyFault, StudyHeld, StudyHold, StudyKind,
     StudyLimit, StudyLoad, StudyMix, StudyOwn, StudyPlace, StudyPortion, StudyUnit, USUAL_ACCURACY, cause_row, checked, hold_row, kind_row, law_size,
 };
 
@@ -121,7 +121,7 @@ impl Reader<'_> {
     fn study(&mut self, value: &Value) -> Option<Study> {
         const FIELDS: &[&str] = &[
             "study", "name", "of", "kind", "material", "law", "held", "loads", "mixes", "own", "expect", "accuracy", "grid", "seconds",
-            "pictures",
+            "pictures", "states",
         ];
         let object = self.object(value, "A study", FIELDS)?;
         if let Some(version) = object.get("study")
@@ -137,6 +137,7 @@ impl Reader<'_> {
         let mut optional = |key: &str| object.get(key).and_then(|value| self.number(value, &format!("“{key}”")));
         let (accuracy, grid, seconds) = (optional("accuracy"), optional("grid"), optional("seconds"));
 
+        let states = object.get("states").and_then(|value| self.word(value, "“states”", STATES.iter().copied()));
         let law = self.list(object, "law").iter();
         let law = law.filter_map(|row| self.amount(Some(row), "“law”")).flatten().collect();
         let held = self.list(object, "held").iter().enumerate();
@@ -152,7 +153,7 @@ impl Reader<'_> {
         let pictures = self.list(object, "pictures").iter();
         let pictures = pictures.filter_map(|value| self.text(value, "Each of “pictures”")).collect();
         let accuracy = accuracy.unwrap_or(USUAL_ACCURACY);
-        Some(Study { name: name?, of, kind: kind?, material, law, held, loads, mixes, own, expect, accuracy, grid, seconds, pictures })
+        Some(Study { name: name?, of, kind: kind?, material, law, held, loads, mixes, own, expect, accuracy, grid, seconds, pictures, states })
     }
 
     fn held(&mut self, value: &Value, place: &str) -> Option<StudyHeld> {
@@ -229,15 +230,24 @@ impl Reader<'_> {
         Some(StudyOwn { name: name.to_owned(), unit: unit?, from: from? })
     }
 
+    /// The limits of one word, or a list of them for several places of a circuit.
     fn limits(&mut self, what: &str, value: &Value) -> Vec<StudyLimit> {
+        if let Value::Array(all) = value {
+            return all.iter().flat_map(|one| self.limits_at(what, one)).collect();
+        }
+        self.limits_at(what, value)
+    }
+
+    fn limits_at(&mut self, what: &str, value: &Value) -> Vec<StudyLimit> {
         let place = format!("The limit of “{what}”");
-        let Some(object) = self.object(value, &place, &["above", "below"]) else { return Vec::new() };
-        if object.is_empty() {
+        let Some(object) = self.object(value, &place, &["on", "above", "below"]) else { return Vec::new() };
+        let on = object.get("on").and_then(|on| self.text(on, &format!("{place}: “on”")));
+        if object.keys().all(|key| key == "on") {
             self.problems.push(format!("{place} needs “above” or “below”."));
         }
-        let limits = object.iter().filter_map(|(bound, value)| {
+        let limits = object.iter().filter(|(key, _)| *key != "on").filter_map(|(bound, value)| {
             let bound = if bound == "above" { StudyBound::Above } else { StudyBound::Below };
-            Some(StudyLimit { what: what.to_owned(), bound, value: self.number(value, &place)? })
+            Some(StudyLimit { what: what.to_owned(), bound, value: self.number(value, &place)?, on: on.clone() })
         });
         limits.collect()
     }
@@ -274,7 +284,7 @@ fn act(key: &str, word: &str, on: &StudyPlace, values: &[f64]) -> Value {
 
 fn written(study: &Study) -> Value {
     // Every field is named, so that a new one cannot be forgotten here.
-    let Study { name, of, kind, material, law, held, loads, mixes, own, expect, accuracy, grid, seconds, pictures } = study;
+    let Study { name, of, kind, material, law, held, loads, mixes, own, expect, accuracy, grid, seconds, pictures, states } = study;
     let mut out = Map::new();
     out.insert("study".into(), VERSION.into());
     out.insert("name".into(), name.as_str().into());
@@ -296,11 +306,24 @@ fn written(study: &Study) -> Value {
     let all = own.iter().map(|own| (own.name.clone(), json!({ "unit": own.unit.sign(), "from": own.from })));
     put("own", (!own.is_empty()).then(|| Value::Object(all.collect())));
     let mut limits: Map<String, Value> = Map::new();
+    let mut places: Vec<(&str, Option<&str>, Map<String, Value>)> = Vec::new();
     for limit in expect {
         let bound = if limit.bound == StudyBound::Above { "above" } else { "below" };
-        let entry = limits.entry(limit.what.clone()).or_insert_with(|| json!({}));
-        if let Some(entry) = entry.as_object_mut() {
-            entry.insert(bound.into(), number(limit.value));
+        let place = (limit.what.as_str(), limit.on.as_deref());
+        let at = places.iter().position(|(what, on, _)| (*what, *on) == place).unwrap_or_else(|| {
+            let on = limit.on.iter().map(|on| ("on".to_owned(), on.as_str().into())).collect();
+            places.push((place.0, place.1, on));
+            places.len() - 1
+        });
+        places[at].2.insert(bound.into(), number(limit.value));
+    }
+    for (what, _, one) in places {
+        match limits.get_mut(what) {
+            None => {
+                limits.insert(what.into(), Value::Object(one));
+            }
+            Some(Value::Array(all)) => all.push(Value::Object(one)),
+            Some(first) => *first = Value::Array(vec![first.take(), Value::Object(one)]),
         }
     }
     put("expect", (!limits.is_empty()).then_some(Value::Object(limits)));
@@ -308,6 +331,7 @@ fn written(study: &Study) -> Value {
     put("grid", grid.map(number));
     put("seconds", seconds.map(number));
     put("pictures", (!pictures.is_empty()).then(|| pictures.as_slice().into()));
+    put("states", states.and_then(|states| STATES.iter().find(|(is, _)| *is == states)).map(|(_, word)| Value::from(*word)));
     Value::Object(out)
 }
 
@@ -359,8 +383,15 @@ pub fn study_schema(all: bool) -> String {
     );
     let limit = |row: &&super::Measure| {
         let about = format!("{}, in {}", row.about, row.unit.sign());
-        let bounds = json!({ "above": { "type": "number" }, "below": { "type": "number" } });
-        (row.word.to_owned(), json!({ "type": "object", "additionalProperties": false, "description": about, "properties": bounds }))
+        let one = json!({ "type": "object", "additionalProperties": false, "properties": { "above": { "type": "number" }, "below": { "type": "number" }, "on": { "type": "string" } } });
+        let has_places = AT_REST.contains(&row.word) && kinds.iter().any(|kind| kind.kind == StudyKind::Circuit);
+        let is = if has_places {
+            json!({ "description": about, "anyOf": [one, { "type": "array", "items": one }] })
+        } else {
+            let bounds = json!({ "above": { "type": "number" }, "below": { "type": "number" } });
+            json!({ "type": "object", "additionalProperties": false, "description": about, "properties": bounds })
+        };
+        (row.word.to_owned(), is)
     };
     let schema = json!({
         "type": "object",
@@ -406,6 +437,10 @@ pub fn study_schema(all: bool) -> String {
             "grid": { "type": "number", "description": "Side of a cube of the grid in mm. Leave it out" },
             "seconds": { "type": "number", "description": "How long to follow it. Left out: the state it comes to in the end" },
             "pictures": { "type": "array", "items": { "type": "string" }, "description": "What to photograph" },
+            "states": words(
+                STATES.iter().map(|(_, word)| *word).collect(),
+                "Only for a circuit that an assembly wires together, with sources of its own: at rest, in every state that its parts can be in. Then “expect” is a limit of current or voltage with “on”, a part or a pin such as /Bench/Servo, or a list of them; “held”, “loads” and “seconds” are left out".into(),
+            ),
         },
     });
     schema.to_string()

@@ -12,6 +12,7 @@ use std::time::Instant;
 use crate::bulk::Bulk;
 use crate::circuit::Circuit;
 use crate::claims::{self, CheckedClaim, Claim};
+use crate::electronics::{BenchProblem, BenchReading, OpenCircuits};
 use crate::field::Fields;
 use crate::inspect::{self, Depth, Expectation, Inspection};
 use crate::kernel::{self, Input, Kernel, Plan, Recipe, ShapeKey, Stop};
@@ -160,7 +161,7 @@ pub struct Build {
     /// is not empty the model on screen is wrong somewhere.
     pub degradations: Vec<String>,
     pub echoes: Vec<String>,
-    /// The circuits of its boards, as Circuit JSON: which components there are and what is wired to what.
+    /// Its circuits, each as a text: a board as Circuit JSON, and what an assembly wires together as USD (`electronics/open.rs`).
     pub circuits: Vec<String>,
     /// Distinct part shapes computed by this build, and those reused from earlier ones.
     pub rebuilt_parts: u32,
@@ -595,6 +596,26 @@ impl Engine {
             self.planner.kernel(&project.entry)?.facts(&input)
         })
         .unwrap_or_default()
+    }
+
+    /// What a person is told of the model's circuits: what is plugged where, whether that is as meant, and how each rule of
+    /// wiring stands. Worked out anew each time. None for a model without a circuit.
+    pub fn circuits(&self, source: String, overrides: Vec<ParameterOverride>) -> OpenCircuits {
+        let project = self.snapshot(&source);
+        let files: Arc<dyn Files> = Arc::new(project.files);
+        on_deep_stack(|| usd::circuits(&self.planner, &files, &project.entry, &overrides))
+            .unwrap_or_else(|error| OpenCircuits { circuits: Vec::new(), problems: vec![error.to_string()] })
+    }
+
+    /// The model's circuit, to be held beside a board on the desk. It takes a moment and waits for no build. `None`: there is
+    /// no circuit in it.
+    pub fn bench(&self, source: String, overrides: Vec<ParameterOverride>) -> Result<Option<Arc<BenchReading>>, BenchProblem> {
+        let project = self.snapshot(&source);
+        let files: Arc<dyn Files> = Arc::new(project.files);
+        // What stops here is no answer of the reader's, and a circuit that nobody could read moves nothing.
+        on_deep_stack(|| Ok(usd::bench(&self.planner, &files, &project.entry, &overrides)))
+            .unwrap_or_else(|error| Err(crate::electronics::problem(error)))
+            .map(|found| found.map(Arc::new))
     }
 
     /// Build the model, reusing every part whose shape did not change. `held`

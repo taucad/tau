@@ -9,20 +9,45 @@ on:
     branches: [rev-zero]
     paths: &paths
       - apps/rev-zero/core/link/**
+      - apps/rev-zero/core/physics/**
       - apps/rev-zero/core/src/electronics/**
-      - apps/rev-zero/core/src/protocol/circuit.rs
+      - apps/rev-zero/core/src/protocol/bench.rs
+      - apps/rev-zero/core/src/protocol/circuit*.rs
+      - apps/rev-zero/core/src/laws/**
+      - apps/rev-zero/core/src/protocol/library.rs
+      - apps/rev-zero/core/src/protocol/study_end.rs
+      - apps/rev-zero/core/src/protocol/verify.rs
       - apps/rev-zero/core/src/protocol/wiring*.rs
+      - apps/rev-zero/core/src/study/at_rest.rs
+      - apps/rev-zero/core/src/trial_host.rs
+      - apps/rev-zero/core/src/trial_host/**
+      - apps/rev-zero/core/src/usd/jumpers.rs
+      - apps/rev-zero/core/src/usd/mod.rs
+      - apps/rev-zero/core/src/verify/circuit.rs
+      - apps/rev-zero/core/src/verify/list.rs
+      - apps/rev-zero/core/src/verify/run.rs
+      - apps/rev-zero/core/src/world/**
+      - apps/rev-zero/core/proofs/src/bench.rs
       - apps/rev-zero/core/proofs/src/bench_link.rs
-      - apps/rev-zero/core/proofs/src/circuit.rs
+      - apps/rev-zero/core/proofs/src/circuit*.rs
+      - apps/rev-zero/core/proofs/src/driven.rs
       - apps/rev-zero/core/proofs/src/electronics_usd.rs
+      - apps/rev-zero/core/proofs/src/library.rs
       - apps/rev-zero/core/proofs/src/wiring*.rs
       - apps/rev-zero/core/proofs/src/lib.rs
       - apps/rev-zero/core/proofs/Cargo.*
       - apps/rev-zero/core/Cargo.lock
+      - apps/rev-zero/core/examples/circuit_tests.*
+      - apps/rev-zero/core/examples/circuits.*
       - apps/rev-zero/core/examples/electronics_*
+      - apps/rev-zero/core/examples/electronics_library/**
       - apps/rev-zero/core/examples/wiring_rules.*
+      - apps/rev-zero/content/electronics/**
+      - apps/rev-zero/content/examples/servo-on-a-pico/**
       - apps/rev-zero/content/schema/tauElec/**
+      - apps/rev-zero/scripts/build-physics.sh
       - apps/rev-zero/scripts/circuits.sh
+      - apps/rev-zero/scripts/electronics.py
       - .github/workflows/rev-zero-circuits.yml
   push:
     branches: [rev-zero]
@@ -72,9 +97,21 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
-      # A circuit read from its file, what is joined in it, and every rule of wiring broken once.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: apps/rev-zero/core/physics/native/linux
+          key: rev-zero-solver-${{ runner.os }}-${{ hashFiles('apps/rev-zero/scripts/build-physics.sh', 'apps/rev-zero/core/physics/mujoco/**') }}
+      - name: Prepare MuJoCo
+        run: CC=clang CXX=clang++ scripts/build-physics.sh linux
+      - name: Compare the breadboard and the Pico with the script that writes them
+        run: python3 scripts/electronics.py --check
+      # A circuit read from its file, what is joined in it, every rule of wiring broken once, and the parts that come with
+      # the app with the example made of them. Circuits worked out at rest, against their formulas. The tests of the example in
+      # the checklist, with which of them run after each edit. And its servo in a trial: with its program, with each wire out,
+      # and with a port that gives too little (ELC-I18).
       - name: Compare circuits with known answers
         working-directory: apps/rev-zero/core
         run: |
-          cargo build --locked --release --example electronics_usd --example electronics_bench --example wiring_rules
-          for example in electronics_usd electronics_bench wiring_rules; do target/release/examples/$example; done
+          examples=(circuit_tests circuits electronics_usd electronics_bench electronics_link electronics_library electronics_trial wiring_rules)
+          cargo build --locked --release --features physics "${examples[@]/#/--example=}"
+          for example in "${examples[@]}"; do "target/release/examples/$example"; done

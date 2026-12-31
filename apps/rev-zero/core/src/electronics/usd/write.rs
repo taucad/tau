@@ -15,7 +15,7 @@ use openusd::usd::Stage;
 use openusd::usda;
 use openusd::vt::{Dictionary, Value};
 
-use super::{Cord, From, Refused, Why, Written, rules};
+use super::{Cord, From, Refused, Seats, Why, Written, rules};
 use crate::electronics::circuit::{By, ChannelKind, Functions, Kind, Number, Part, Pin, Pull, Way};
 use crate::electronics::names::{self, Form, SCHEMAS};
 use crate::electronics::program::Said;
@@ -481,6 +481,13 @@ fn degrees_of(radians: f64) -> f64 {
 }
 
 pub(super) fn write(of: &Written) -> Wrote<String> {
+    let text = unread(of)?;
+    same(of, &text)?;
+    Ok(text)
+}
+
+/// The text before anybody read it again.
+pub(super) fn unread(of: &Written) -> Wrote<String> {
     let circuit = &of.model.circuit;
     let counts = [
         (circuit.parts.len(), of.model.part_paths.len().min(of.part_models.len())),
@@ -528,31 +535,34 @@ pub(super) fn write(of: &Written) -> Wrote<String> {
     out.joins()?;
     out.nets()?;
     out.programs()?;
-    let text = usda::TextWriter::write_to_string(&out.out.data).map_err(Refused::file)?;
-    same(of, &text)?;
-    Ok(text)
+    usda::TextWriter::write_to_string(&out.out.data).map_err(Refused::file)
 }
 
 /// What is written has to say the same when it is read. A wave of rounding is let by only in the drive of a joint, which has 32
 /// bits in USD.
 fn same(of: &Written, text: &str) -> Wrote<()> {
-    let differs = || Refused::new(&of.path, Why::NotTheSame);
-    let stage = Stage::builder()
-        .resolver(Alone(text.to_owned()))
-        .schema_registry(openusd_schemas::schema_registry())
-        .open(ALONE)
-        .map_err(Refused::file)?;
     // The pins that sat where they stood are the ones that do so again.
     let circuit = &of.model.circuit;
     let seats: Vec<[u32; 2]> = circuit.joins.iter().zip(&of.join_paths).filter(|(_, from)| from.is_empty()).map(|(join, _)| [join.a, join.b]).collect();
-    let mut read = super::read::read(&stage, &|_, _| seats.clone())?;
-    let Some(mut again) = read.circuits.pop().filter(|_| read.circuits.is_empty() && read.newer.is_empty()) else { return Err(differs()) };
+    let mut again = again(text, &|_, _| seats.clone())?;
     for (joint, was) in again.joints.iter_mut().zip(&of.joints) {
         if (joint.most - was.most).abs() <= 1e-6 * was.most.abs() {
             joint.most = was.most;
         }
     }
-    if again == *of { Ok(()) } else { Err(differs()) }
+    if again == *of { Ok(()) } else { Err(Refused::new(&of.path, Why::NotTheSame)) }
+}
+
+/// The one circuit of a written layer.
+pub(super) fn again(text: &str, seats: &Seats<'_>) -> Wrote<Written> {
+    let stage = Stage::builder()
+        .resolver(Alone(text.to_owned()))
+        .schema_registry(openusd_schemas::schema_registry())
+        .open(ALONE)
+        .map_err(Refused::file)?;
+    let mut read = super::read::read(&stage, seats)?;
+    let is_one = read.circuits.len() == 1 && read.newer.is_empty();
+    read.circuits.pop().filter(|_| is_one).ok_or_else(|| Refused::new("/", Why::NotTheSame))
 }
 
 /// The one file that a written layer needs.

@@ -200,6 +200,11 @@ fn write(of: &str, from: &Expr, place: &impl Fn(&str) -> Option<u8>, steps: &mut
 impl Program {
     /// The table that a board runs. Values that others follow come first, and the rest in the order of the program.
     pub fn table(&self, circuit: &Circuit) -> Result<Table, Unfit> {
+        self.table_in_order(circuit).map(|(table, _)| table)
+    }
+
+    /// The table, and for each value of it its place in [`Program::values`].
+    pub fn table_in_order(&self, circuit: &Circuit) -> Result<(Table, Vec<usize>), Unfit> {
         let count = |what, count, most| if count > most { Err(Unfit::Count { what, count, most }) } else { Ok(()) };
         count("values", self.values.len(), VALUES)?;
         let mut formulas = Vec::new();
@@ -241,7 +246,7 @@ impl Program {
             table.channels += 1;
         }
         table::look_at(&table).map_err(Unfit::Table)?;
-        if kind_of(&self.board).is_some_and(|kind| fits(kind, &table)) { Ok(table) } else { Err(Unfit::Board) }
+        if kind_of(&self.board).is_some_and(|kind| fits(kind, &table)) { Ok((table, order)) } else { Err(Unfit::Board) }
     }
 
     fn value(&self, from: usize, formula: Option<&Expr>, place: &impl Fn(usize) -> Option<u8>) -> Result<Value, Unfit> {

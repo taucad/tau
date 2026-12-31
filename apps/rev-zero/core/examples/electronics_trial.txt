@@ -1,0 +1,27 @@
+What moves in a trial because a program says so
+The solver's step. The pointer is sent from 0 to 120 degrees at once. Degrees after so many frames of 1/60 s:
+  step, us        3        6       12       24       48  farthest
+        10    16.88    35.00    71.25   119.94   119.94    119.94  0.00 from the first at most
+        50    16.87    34.99    71.24   119.94   119.94    119.94  0.01 from the first at most
+       100    16.85    34.98    71.22   119.94   119.94    119.94  0.03 from the first at most
+       250    16.82    34.94    71.19   119.94   119.94    119.94  0.06 from the first at most
+       500    16.82    34.94    71.19   119.94   119.94    119.94  0.06 from the first at most, which a trial has unless its file states one
+      1000    16.63    34.76    71.01   119.94   119.94    119.94  0.24 from the first at most
+      2000    16.63    34.76    71.01   119.94   119.94    119.94  0.24 from the first at most
+The example. Its slider goes from 0 to 180 at 0.2 s, and its program there at 240 degrees a second. At 1.5 s:
+  ok as it is: 180.0 degrees, has to be 175.0 to 181.0. At most 0.1063 of 0.176 N m.
+     The supply held Servo back. It has 4.91 V behind 0.284 ohms, and needs 4.8 V. Tried with Host at 5 V and Pico taking its most.
+  ok the orange wire out: 0.0 degrees, has to be -0.1 to 0.1. At most 0.0000 of 0.176 N m.
+     Servo does not pull. No program drives what is joined to Servo orange.
+  ok the red wire out: 0.0 degrees, has to be -0.1 to 0.1. At most 0.0000 of 0.176 N m.
+     Servo does not pull. Nothing feeds Servo red.
+  ok the brown wire out: 0.0 degrees, has to be -0.1 to 0.1. At most 0.0000 of 0.176 N m.
+     Servo does not pull. Nothing joins Servo brown to the ground.
+  ok the port at 4.4 V: 0.0 degrees, has to be -0.1 to 0.1. At most 0.0000 of 0.176 N m.
+     Servo does not pull. The supply held it back: it gets 4.31 V while it takes nothing, and needs 4.8 V. Tried with Host at 4.4 V and Pico taking its most.
+The same with a program that lets its value jump. 0.2 s after that:
+  ok as it is: 71.2 degrees, has to be 67.5 to 77.5. At most 0.1063 of 0.176 N m.
+     The supply held Servo back. It has 4.91 V behind 0.284 ohms, and needs 4.8 V. Tried with Host at 5 V and Pico taking its most.
+  ok it is not at 175 degrees yet, so a study that asks for that fails
+  ok with a supply of its own: 117.8 degrees, has to be 115.0 to 125.0. At most 0.1760 of 0.176 N m.
+     Nothing is said.

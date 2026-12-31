@@ -30,6 +30,7 @@ struct RevZeroApp: App {
                     case .active:
                         app.away.returned()
                         app.notices.returned()
+                        app.document?.bench.returned()
                         app.agent.team?.resolveUnused()
                         app.language.enterForeground()
                         app.measurements.resume()
@@ -44,6 +45,8 @@ struct RevZeroApp: App {
                         app.away.left()
                         app.notices.left()
                         Task { await app.enterBackground() }
+                    // The board stops before the app is out of sight, and also under the list of apps.
+                    case .inactive: app.document?.bench.left()
                     default: break
                     }
                 }

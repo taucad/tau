@@ -315,7 +315,7 @@ impl Attempt {
             let pulled = if ask.kind == AttemptKind::Pull { Some(named(ask.part.as_deref(), &names)?) } else { None };
             // Among them what is hollow and could not be cut into pieces.
             let (unsure, skins) = (read.problems, read.finer);
-            let run = TrialRun::of(&read.world, read.parts, read.cords, read.skins, read.things)?.run.into_inner().unwrap_or_else(PoisonError::into_inner);
+            let run = TrialRun::of(&read.world, read.parts, read.cords, read.skins, read.things, read.boards)?.run.into_inner().unwrap_or_else(PoisonError::into_inner);
             let began = run.bodies.iter().map(|body| body.start).collect();
             let places = instances.iter().flat_map(|instance| &instance.transform).flat_map(|value| value.to_le_bytes()).collect();
             let work = Work {
@@ -518,6 +518,7 @@ impl Work {
             }
         }
         lines.extend(self.weights());
+        lines.extend(self.run.boards.said().map(|said| format!("SERVOS that a program moves, with what it begins with: {said}")));
         lines.extend(self.unsure.iter().map(|problem| format!("NOT CHECKED: {problem}")));
         lines.push("It is a simulation and an estimate, no promise. Nothing in the model was changed.".to_owned());
         lines.join("\n")

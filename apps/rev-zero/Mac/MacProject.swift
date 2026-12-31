@@ -5,7 +5,6 @@ import UniformTypeIdentifiers
 /// One model in the window, with its panels in the system's inspector.
 struct MacProject: View {
     let document: ModelDocument
-    @Environment(\.panelMost) private var panelMost
     @Environment(AppModel.self) private var app
     @State private var viewpoint = Viewpoint()
     @State private var isRenaming = false
@@ -48,7 +47,7 @@ struct MacProject: View {
                 .scrollContentBackground(.hidden)
                 .background(Theme.canvas)
                 .fadesAtHead()
-                .inspectorColumnWidth(min: Theme.page.panelLeast, ideal: Theme.panelWidth, max: panelMost)
+                .inspectorColumnWidth(min: Theme.page.panelLeast, ideal: Theme.panelWidth, max: Theme.page.panelMost)
         }
         .navigationTitle(document.about.name)
         .navigationSubtitle(document.failure == nil ? document.idea ?? "" : "Not built")

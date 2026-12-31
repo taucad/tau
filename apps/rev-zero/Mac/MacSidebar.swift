@@ -46,8 +46,7 @@ struct MacSidebar: View {
         .deletesProject($doomed)
         .onChange(of: app.asked, initial: true) {
             guard app.asked == .findProject else { return }
-            app.showList(true)
-            (app.asked, isSearching) = (nil, true)
+            (app.asked, app.showsProjects, isSearching) = (nil, true, true)
         }
     }
 

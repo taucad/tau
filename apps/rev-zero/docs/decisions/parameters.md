@@ -35,7 +35,7 @@ A slider without a range of its own goes by what it counts: whole numbers for th
 
 `export const facts` names amounts, such as the room for the hand, and rules, such as a blend that stays on the foot. Both are read from the text and worked out with every step of a slider, before anything is built.
 
-- **A rule moves the ends of the sliders that it speaks of,** as far as the other values leave room, and the rule's name stands under a slider that has come to such an end. An end is worked out only where the rule goes evenly with the value. When that is so, where the end lies, and which units go together are in `core/src/protocol/formulas.rs`, proved in Kani. Elsewhere the rule only says whether it holds. That a step never passes the rule and gives up no step more than it must is proved in Kani (`core/proofs/src/steps.rs`).
+- **A rule moves the ends of the sliders that it speaks of,** as far as the other values leave room, and the rule's name stands under a slider that has come to such an end. An end is worked out only where the rule goes evenly with the value. When that is so, where the end lies, and which units go together are in `core/src/protocol/facts.rs`, proved in Kani. Elsewhere the rule only says whether it holds. That a step never passes the rule and gives up no step more than it must is proved in Kani (`core/proofs/src/steps.rs`).
 - **A typed value may break a rule.** Then the rule says so in the list, and the assistant reads it as a problem. Refusing would leave no way to change two values one after the other.
 - **Units are followed through the sums.** What is certain to be wrong is said. Where a plain number was multiplied in, as in `holes * 12`, nothing is said, because the 12 may be a size.
 

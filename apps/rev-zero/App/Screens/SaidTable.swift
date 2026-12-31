@@ -8,6 +8,8 @@ struct SaidTableView: View {
     let table: SaidTable
     /// It goes on at the right.
     @State private var hasMore = false
+    @Environment(\.textPoints) private var points
+    @Environment(\.displayScale) private var scale
 
     var body: some View {
         // The first that fits: what the columns ask for at least is the ideal width of the first.
@@ -36,13 +38,15 @@ struct SaidTableView: View {
         TableLayout(sides: table.sides, rows: table.rows.count + 1, isMoved: isMoved) {
             ForEach(table.sides.indices, id: \.self) { column in
                 // Every word of the column in a line of its own, which is as wide as the longest.
-                Text(words(of: column)).styled(.heading).fixedSize().hidden().accessibilityHidden(true)
+                Text(words(of: column)).styled(.heading).fixedSize()
+                    .frame(minWidth: formulas(in: column), alignment: .leading)
+                    .hidden().accessibilityHidden(true)
             }
             ForEach(0...table.rows.count, id: \.self) { row in
                 Color.clear
                     .overlay(alignment: .bottom) { if row < table.rows.count { Theme.line.frame(height: 1) } }
                     .accessibilityElement()
-                    .accessibilityLabel(row == 0 ? table.spokenHeader : table.spoken(table.rows[row - 1]))
+                    .accessibilityLabel(row == 0 ? table.spokenHeader : table.spokenRows[row - 1])
                     .accessibilityAddTraits(row == 0 ? .isHeader : [])
                     // Then its cells are heard one by one, because something in them can be opened.
                     .accessibilityHidden(hasLinks(row))
@@ -60,9 +64,16 @@ struct SaidTableView: View {
     private func cells(_ row: Int) -> [AttributedString] { row == 0 ? table.header : table.rows[row - 1] }
     private func hasLinks(_ row: Int) -> Bool { cells(row).contains { $0.runs.contains { $0.link != nil } } }
 
+    /// The widest piece of a formula.
+    private func formulas(in column: Int) -> CGFloat {
+        (0...table.rows.count).flatMap { Formulas.pieces(cells($0)[column], points: points, scale: scale) }.max() ?? 0
+    }
+
     private func words(of column: Int) -> String {
         (0...table.rows.count).flatMap { row -> [String] in
-            let cell = cells(row)[column]
+            var cell = cells(row)[column]
+            // A formula is measured as it is drawn.
+            for place in cell.runs[FormulaMark.Key.self].filter({ $0.0 != nil }).map(\.1).reversed() { cell.replaceSubrange(place, with: AttributedString(" ")) }
             // The label of a session has room at both ends, which does not break.
             let said = cell.runs[\.link].map { link, place in
                 let words = String(cell[place].characters)
@@ -74,7 +85,7 @@ struct SaidTableView: View {
     }
 }
 
-private nonisolated extension SaidTable.Side {
+private nonisolated extension SaidSide {
     var text: TextAlignment {
         switch self {
         case .leading: .leading
@@ -94,7 +105,7 @@ private nonisolated extension SaidTable.Side {
 
 /// Places the longest words of every column, which are only measured, then what lies behind every row, then the cells.
 private nonisolated struct TableLayout: Layout {
-    let sides: [SaidTable.Side]
+    let sides: [SaidSide]
     let rows: Int
     let isMoved: Bool
 
@@ -121,12 +132,14 @@ private nonisolated struct TableLayout: Layout {
         let widths = widths(in: bounds.width, cache)
         var top = bounds.minY
         for (row, height) in heights(widths, subviews).enumerated() {
+            let line = above(row, widths, subviews)
             subviews[sides.count + row].place(at: CGPoint(x: bounds.minX, y: top), proposal: ProposedViewSize(width: bounds.width, height: height))
             var left = bounds.minX
             for (column, width) in widths.enumerated() {
                 let share = sides[column].share
+                let drop = line - size(row, column, width, subviews)[.firstTextBaseline]
                 cell(row, column, subviews).place(
-                    at: CGPoint(x: left + width * share, y: top + (row == 0 ? 0 : air)), anchor: UnitPoint(x: share, y: 0),
+                    at: CGPoint(x: left + width * share, y: top + (row == 0 ? 0 : air) + drop), anchor: UnitPoint(x: share, y: 0),
                     proposal: ProposedViewSize(width: width, height: nil)
                 )
                 left += width + gap
@@ -146,9 +159,22 @@ private nonisolated struct TableLayout: Layout {
         return tableColumns(columns: columns, width: room).map { CGFloat($0) }
     }
 
+    private func size(_ row: Int, _ column: Int, _ width: CGFloat, _ subviews: Subviews) -> ViewDimensions {
+        cell(row, column, subviews).dimensions(in: ProposedViewSize(width: width, height: nil))
+    }
+
+    /// How far the first line of a row lies below its top. All its cells stand on it, also beside a fraction.
+    private func above(_ row: Int, _ widths: [CGFloat], _ subviews: Subviews) -> CGFloat {
+        widths.enumerated().map { size(row, $0, $1, subviews)[.firstTextBaseline] }.max() ?? 0
+    }
+
     private func heights(_ widths: [CGFloat], _ subviews: Subviews) -> [CGFloat] {
         (0..<rows).map { row in
-            let words = widths.enumerated().map { cell(row, $0, subviews).sizeThatFits(ProposedViewSize(width: $1, height: nil)).height }.max() ?? 0
+            let line = above(row, widths, subviews)
+            let words = widths.enumerated().map { column, width in
+                let size = size(row, column, width, subviews)
+                return line - size[.firstTextBaseline] + size.height
+            }.max() ?? 0
             return words + (row == 0 ? 0 : air) + (row == rows - 1 ? 0 : air)
         }
     }

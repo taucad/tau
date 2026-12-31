@@ -42,6 +42,16 @@ similar = { version = "3", default-features = false, features = ["std"] }
 # Signatures on versions and seals. Shared with the Git server.
 tau-git-signing = { path = "../../../libs/git-engine/signing" }
 thiserror = "2"
+# Reads the Markdown that models write. Without its own HTML writer.
+pulldown-cmark = { version = "0.13", default-features = false }
+# Sets a formula written in LaTeX, as KaTeX does (D590). Without chemistry, which would bring a second engine for patterns.
+ratex-parser = { version = "0.1.16", default-features = false }
+ratex-layout = { version = "0.1.16", default-features = false }
+ratex-font = "0.1.16"
+ratex-types = "0.1.16"
+# The letters of it, and what reads their outlines. `ttf-parser` is the one that openrscad brings.
+ratex-katex-fonts = "0.1.16"
+ttf-parser = "0.25"
 # The picture of a project is a PNG here and WebP in Tau Cloud (D491). `png` is the one that openrscad brings.
 png = "0.17"
 image-webp = "0.2"

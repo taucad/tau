@@ -1,0 +1,18 @@
+{
+  "study": 1,
+  "name": "Afloat with nothing on board",
+  "kind": "balance",
+  "held": [
+    {
+      "how": "floats"
+    }
+  ],
+  "expect": {
+    "carries": {
+      "above": 1.5
+    },
+    "comes_back": {
+      "above": 15
+    }
+  }
+}

@@ -1,7 +1,7 @@
 //! What a model says of itself with `facts`, worked out for the values in force: amounts to show, rules that hold or do
 //! not, and how far each rule lets a slider go. Nothing runs; the terms were read from the text (`replicad/src/params.rs`).
 //!
-//! Nothing here decides: which units go together and where a rule ends are in `protocol/formulas.rs`, where a slider stops in
+//! Nothing here decides: which units go together and where a rule ends are in `protocol/facts.rs`, where a slider stops in
 //! `steps.rs` and the search for a wish in `seek.rs`, all proved. This walks through the terms, has the words, and picks where
 //! a search begins, which can cost a try and no more, because only what a model measured is said of it.
 
@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use openrscad_geom::Mesh;
 
 use crate::protocol::{
-    formulas::{Follows, Powers, end, ready},
+    facts::{Follows, Powers, end, ready},
     seek::{Came, Seek, asks, seek},
     units::ModelUnit,
 };

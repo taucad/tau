@@ -34,10 +34,10 @@ pub const HEAT: &[Analysis] = &[
         id: "H3",
         group: "Heat",
         name: "Stress from heat",
-        example: None,
+        example: Some("pot-lid"),
         source: "Formula for a bar held at both ends",
         band: 0.03,
-        how: How::Waits("Strength"),
+        how: How::Measured(held),
     },
     Analysis {
         id: "H4",
@@ -105,6 +105,19 @@ fn cools() -> Result<Found, Error> {
     let steel = material("steel-s235").ok_or("steel")?;
     let holds = steel.density * steel.heat.specific_heat.ok_or("a specific heat")? * 0.02;
     Ok(Found { got: got - ROOM, known: (200.0 - ROOM) * (-600.0 * 30.0 * 6.0 / holds).exp(), unit: StudyUnit::Kelvin })
+}
+
+/// Aluminium between two walls, 50 K warmer than when it had no stress.
+fn held() -> Result<Found, Error> {
+    let id = "aluminium-6061-t6";
+    let study = r#"{ "name": "Gets warm", "kind": "strength", "held": [
+        { "how": "slides", "on": { "side": "left" } }, { "how": "slides", "on": { "side": "right" } },
+        { "how": "slides", "on": { "side": "front" } }, { "how": "slides", "on": { "side": "bottom" } },
+        { "how": "temperature", "amount": 70 }] }"#;
+    let (got, unit) = ask(part("Bar", id, "cube([60, 12, 10]);")?, study, "stress")?;
+    let metal = material(id).ok_or("no aluminium")?;
+    let (stiff, grows) = (metal.young.ok_or("no stiffness")?, metal.heat.expansion.ok_or("no growth")?);
+    Ok(Found { got, known: stiff * grows * 50.0 / 1e6, unit })
 }
 
 /// Two black plates of 100 x 100 x 2 mm, 20 mm apart, one of them kept at 300 °C. The other one gets that share of what

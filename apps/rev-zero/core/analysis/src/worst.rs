@@ -152,7 +152,7 @@ impl Close<'_> {
     fn look(&self, place: &mut Place) -> Result<(), Refusal> {
         let (Some(looks), spot) = (place.looks, &mut place.spot) else { return Ok(()) };
         let from = place.finer.as_ref().unwrap_or(self.solved);
-        let next = from.closer(spot.at, 1e-3, self.runner, self.stop)?;
+        let next = from.closer(spot.at, if self.solved.part.warm.is_some() { 1e-5 } else { 1e-3 }, self.runner, self.stop)?;
         let Some((now, at, stress)) = self.read(&next, spot.at, 3.0 * from.problem.grid.side) else {
             place.looks = None;
             return Ok(());

@@ -100,7 +100,7 @@ build/Build/Products/Release/decide --least 102 < training/requests.jsonl
 build/Build/Products/Release/decide --least 280 < training/adjustments.jsonl   # its likeliest answers alone, 325 questions
 build/Build/Products/Release/decide --least 320 < training/commands.jsonl      # the same, 350 questions
 build/Build/Products/Release/decide --least 140 < training/kernel_choice.jsonl # the same, 170 questions
-build/Build/Products/Release/decide --least 145 < training/examples.jsonl      # the same, 166 questions
+build/Build/Products/Release/decide --least 145 < training/examples.jsonl      # the same, 164 questions
 build/Build/Products/Release/decide --least 118 < training/meant.jsonl         # the same, 144 questions
 ```
 

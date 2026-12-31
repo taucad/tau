@@ -1,4 +1,6 @@
+import RevZeroCore
 import SwiftUI
+import Synchronization
 
 /// The words of one group of an answer, and the tables, lists, quotes and code among them.
 struct SaidWords: View {
@@ -37,10 +39,11 @@ private struct SaidLines: View {
         }
     }
 
-    @ViewBuilder private func view(of mark: SaidMark) -> some View {
+    @ViewBuilder private func view(of mark: SaidSign) -> some View {
         switch mark {
         // A dot says nothing to who hears it.
-        case .sign(let sign): Text(sign).accessibilityHidden(sign.first?.isNumber != true)
+        case .dot(let sign): Text(sign).accessibilityHidden(true)
+        case .number(let sign): Text(sign)
         case .task(let isDone):
             Image(systemName: isDone ? "checkmark.square.fill" : "square").imageScale(.small)
                 .accessibilityLabel(isDone ? "Done" : "Not done")
@@ -50,6 +53,7 @@ private struct SaidLines: View {
     @ViewBuilder private func content(of line: SaidGroup.Line) -> some View {
         switch line.content {
         case .words(let words): SaidLine(words: words)
+        case .formula(let formula, let spoken): FormulaLine(formula: formula, spoken: spoken)
         case .code(let code): SaidCode(code: code)
         case .table(let table): SaidTableView(table: table)
         case .quote(let lines):
@@ -81,6 +85,9 @@ struct SaidLine: View {
     let words: AttributedString
     @Environment(\.sessions) private var sessions
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.displayScale) private var scale
+    @Environment(\.textPoints) private var points
 
     var body: some View {
         let ink = Styles.link(contrast)
@@ -88,13 +95,17 @@ struct SaidLine: View {
         let pieces = said.runs[\.link].map { (link: $0.0, words: AttributedString(said[$0.1])) }
         if pieces.contains(where: { $0.link?.session != nil }) {
             pieces.reduce(Text(verbatim: "")) { text, piece in
-                guard let link = piece.link, link.session != nil else { return Text("\(text)\(Text(piece.words))") }
+                guard let link = piece.link, link.session != nil else { return Text("\(text)\(self.text(piece.words))") }
                 return Text("\(text)\(SessionLabel.text(piece.words, link, ink))")
             }
             .textRenderer(SessionLabels(ink: ink))
         } else {
-            Text(said)
+            text(said)
         }
+    }
+
+    private func text(_ words: AttributedString) -> Text {
+        words.hasFormula ? Formulas.text(words, points: points, scale: scale, isDark: scheme == .dark) : Text(words)
     }
 
     /// What names no session of this project is left as plain words, so that nothing looks as if it could be opened when it
@@ -198,5 +209,95 @@ private nonisolated struct SessionLabels: TextRenderer {
         let width = size * 0.8
         let height = width * sign.size.height / sign.size.width
         context.draw(sign, in: CGRect(x: first.place.minX + size / 2, y: first.place.midY - height / 2, width: width, height: height))
+    }
+}
+
+// MARK: - From the core
+
+/// A part of an answer that has a bubble of its own, as the core reads it (`saidBubbles`), with words the system can show.
+nonisolated struct SaidGroup: Sendable {
+    /// One block of it, below the one before.
+    struct Line: Sendable {
+        /// Before the first block of an item in a list.
+        var mark: SaidSign?
+        /// How many lists it stands in.
+        var depth: Int
+        var content: Content
+
+        /// Its words, when it is nothing but words.
+        var words: AttributedString? { if case .words(let words) = content { words } else { nil } }
+
+        fileprivate init(_ block: SaidBlock) {
+            (mark, depth) = (block.mark, Int(block.depth))
+            content = switch block.content {
+            case .words(let runs): .words(AttributedString(runs))
+            case .formula(let formula, let spoken): .formula(formula, spoken: spoken)
+            case .code(let text): .code(text)
+            case .table(let grid): .table(SaidTable(grid))
+            case .quote(let blocks): .quote(blocks.map(Line.init))
+            case .rule: .rule
+            }
+        }
+    }
+
+    enum Content: Sendable {
+        case words(AttributedString)
+        /// In a line of its own.
+        case formula(Formula, spoken: String)
+        case code(String)
+        case table(SaidTable)
+        case quote([Line])
+        /// A line across.
+        case rule
+    }
+
+    var heading: AttributedString?
+    var lines: [Line]
+
+    /// What was read is kept for a while, because a view asks again each time it is laid out.
+    static func all(in words: String) -> [SaidGroup] {
+        if let known = known.withLock({ $0[words] }) { return known }
+        let groups = saidBubbles(words: words).map { SaidGroup(heading: $0.heading.map(AttributedString.init), lines: $0.blocks.map(Line.init)) }
+        known.withLock {
+            // About half a megabyte with what is made of it, and most of it from answers that are long gone.
+            if $0.count >= 64 || $0.keys.reduce(words.utf8.count, { $0 + $1.utf8.count }) > 131_072 { $0.removeAll() }
+            $0[words] = groups
+        }
+        return groups
+    }
+
+    private static let known = Mutex<[String: [SaidGroup]]>([:])
+}
+
+nonisolated struct SaidTable: Sendable {
+    var sides: [SaidSide]
+    var header: [AttributedString]
+    var rows: [[AttributedString]]
+    /// For who hears it.
+    var spokenHeader: String
+    var spokenRows: [String]
+
+    fileprivate init(_ grid: SaidGrid) {
+        (sides, spokenHeader, spokenRows) = (grid.sides, grid.spokenHeader, grid.spokenRows)
+        header = grid.header.map(AttributedString.init)
+        rows = grid.rows.map { $0.map(AttributedString.init) }
+    }
+}
+
+nonisolated extension AttributedString {
+    init(_ runs: [SaidRun]) {
+        self = runs.enumerated().reduce(into: AttributedString()) { words, item in
+            let (place, run) = item
+            var part = AttributedString(run.text)
+            var look: InlinePresentationIntent = []
+            if run.isBold { look.insert(.stronglyEmphasized) }
+            if run.isSlanted { look.insert(.emphasized) }
+            if run.isCode { look.insert(.code) }
+            if run.isStruck { look.insert(.strikethrough) }
+            if !look.isEmpty { part.inlinePresentationIntent = look }
+            part.link = run.link.flatMap { URL(string: $0) }
+            part[FormulaMark.Key.self] = run.formula.map { FormulaMark(formula: $0, place: place) }
+            words += part
+        }
     }
 }

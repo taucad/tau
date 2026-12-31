@@ -1,0 +1,72 @@
+#usda 1.0
+(
+    defaultPrim = "MagneticCatch"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# A magnet in the frame and a steel plate on the door. studies/ asks how hard they hold.
+
+def Xform "MagneticCatch" (
+    kind = "assembly"
+)
+{
+    def Scope "Looks"
+    {
+        def Material "Oak" (
+            prepend references = @./surfaces/materials.usda@</Materials/Oak>
+        )
+        {
+        }
+
+        def Material "NeodymiumMagnet" (
+            prepend references = @./surfaces/materials.usda@</Materials/NeodymiumMagnet>
+        )
+        {
+        }
+
+        def Material "Steel" (
+            prepend references = @./surfaces/materials.usda@</Materials/Steel>
+        )
+        {
+        }
+    }
+
+    def Xform "Frame" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./frame.scad@
+    )
+    {
+        rel material:binding = </MagneticCatch/Looks/Oak>
+    }
+
+    def Xform "Magnet" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./magnet.scad@
+    )
+    {
+        rel material:binding = </MagneticCatch/Looks/NeodymiumMagnet>
+        double3 xformOp:translate = (0, 0, 5)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Plate" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./plate.scad@
+    )
+    {
+        rel material:binding = </MagneticCatch/Looks/Steel>
+        double3 xformOp:translate = (0, 0, 12)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Door" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./door.scad@
+    )
+    {
+        rel material:binding = </MagneticCatch/Looks/Oak>
+        double3 xformOp:translate = (0, 0, 14)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}

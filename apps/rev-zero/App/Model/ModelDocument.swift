@@ -65,7 +65,7 @@ final class ModelDocument: Identifiable, ModelInWords {
         didSet { if scene?.id != oldValue?.id { check.drew(); checks.drew() } }
     }
     /// The questions that the project has about its model, each with the name of its content.
-    private var studies: [String: String] = [:] {
+    private(set) var studies: [String: String] = [:] {
         didSet { check.find(studies, from: stage) }
     }
     /// What its parts weigh, as it last was at rest. `nil` until somebody asks.
@@ -1159,7 +1159,13 @@ final class ModelDocument: Identifiable, ModelInWords {
             // Also when something only moved.
             if isOther, isMain { (isPictured, isPhotographed) = (false, false) }
             let step = Snapshot(files: page.files.merging([page.start: ""]) { text, _ in text }, start: page.start, overrides: page.overrides)
-            if step.files != files || step.start != project.start || step.overrides != project.overrides { apply(step, isChange: !isElsewhere) }
+            if step.files != files || step.start != project.start || step.overrides != project.overrides {
+                apply(step, isChange: !isElsewhere)
+            } else if isOther, !isElsewhere {
+                // Such as a question about the model, which is no text of it and has to reach the project's files all the same.
+                project.updatedAt = .now
+                save()
+            }
         }
         settle(\.items, at: page.items)
         settle(\.studies, at: page.others.filter { ProjectStudy.isStudy($0.key) })
@@ -1223,6 +1229,9 @@ final class ModelDocument: Identifiable, ModelInWords {
         guard isBuilding else { return }
         await withCheckedContinuation { waiting.append($0) }
     }
+
+    /// The questions that the project has about its model, by path.
+    func studyTexts() async -> [String: String] { await stage.studies(in: studies) }
 
     /// The version of the project that has this scene. `nil` when the model has moved on, is an idea that was not chosen, or could
     /// not be saved.
@@ -1489,6 +1498,7 @@ nonisolated func message(for error: any Error) -> String {
     case EngineError.Geometry(let reason): reason
     case SceneFault.NotRecorded(let reason), SceneFault.Unreadable(let reason): reason
     case SceneFault.Unknown: "This project was made by a newer version of Rev0. Update the app to open it."
+    case StudyFault.Problems(let problems): problems.joined(separator: " ")
     case EngineError.StaleEdit: "That value changed a moment ago. Try again."
     case EngineError.Internal: "The model engine stopped. Your project is safe; undo the last change or try again."
     case SigningError.Form: "The signature could not be made."

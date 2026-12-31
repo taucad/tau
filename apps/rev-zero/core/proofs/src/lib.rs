@@ -228,6 +228,7 @@ mod steps;
 mod storage;
 mod strength;
 mod study;
+mod study_end;
 mod study_places;
 mod style;
 mod table;

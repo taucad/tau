@@ -8,7 +8,7 @@ use std::time::Instant;
 use openrscad_geom::{Kernel as _, Mesh};
 
 use super::list::{Around, CLEAR, CLOSED, CUT, ONE_PIECE, PRINTS, RESIN, Place, Whole, grow, named, neighbours, pairs, points, rule_name, rule_of, wholes};
-use super::{NeededTest, TestNumber, TestPiece, TestRecord, TestResult};
+use super::{NeededTest, TestAsks, TestNumber, TestPiece, TestRecord, TestResult};
 use crate::contact::are_apart;
 use crate::engine::EngineError;
 use crate::inspect::{CONTACT, NO_CUTTER, RESIN_STAYS, Surface, open_edges, pieces as bodies, sealed};
@@ -18,7 +18,7 @@ use crate::matrix::Matrix;
 use crate::memo::Memo;
 use crate::mesh::PartMesh;
 use crate::printing::troubles;
-use crate::protocol::{StudyMet, TestAgainst, TestBox, in_steps, does_clash, in_one_piece, judged, may_clash};
+use crate::protocol::{LimitSide, StudyMet, TestAgainst, TestBox, in_steps, does_clash, in_one_piece, judged, may_clash};
 use crate::study::{StudyOutcome, study_title};
 
 /// A piece of the drawing with its mesh.
@@ -289,6 +289,15 @@ fn short(value: f64) -> String {
     format!("{value:.*}", (2 - before).clamp(0, 6) as usize)
 }
 
+/// What has to hold of every study with a limit, also when nobody asks for it: the part does not give way under its load. A
+/// study without any limit is a question, and has nothing to pass.
+const OWN_LIMIT: (&str, f64) = ("Safety", crate::study::GIVES_WAY);
+
+/// Whether a number is the one that a limit is on. A mix of loads comes after a comma, and a limit holds for each of them.
+fn is_of(what: &str, name: &str) -> bool {
+    name.strip_prefix(what).is_some_and(|rest| rest.is_empty() || rest.starts_with(", "))
+}
+
 /// Puts the limits that are asked now beside kept numbers.
 pub(super) fn judge(test: &NeededTest, result: &mut TestResult) {
     if test.limits.is_empty() {
@@ -296,10 +305,8 @@ pub(super) fn judge(test: &NeededTest, result: &mut TestResult) {
     }
     let mut against = Vec::new();
     for limit in &test.limits {
-        // A mix of loads comes after a comma, and a limit holds for each of them.
-        let is_of = |name: &str| name.strip_prefix(limit.what.as_str()).is_some_and(|rest| rest.is_empty() || rest.starts_with(", "));
         let mut is_said = false;
-        for number in result.numbers.iter_mut().filter(|number| is_of(&number.name)) {
+        for number in result.numbers.iter_mut().filter(|number| is_of(&limit.what, &number.name)) {
             is_said = true;
             let one = Some(TestAgainst { reach: number.least.zip(number.most), side: limit.side, limit: limit.value });
             // Of two limits on one number, the one that is not kept is shown.
@@ -310,6 +317,17 @@ pub(super) fn judge(test: &NeededTest, result: &mut TestResult) {
         }
         if !is_said {
             against.push(None);
+        }
+    }
+    // A shelf that breaks does not pass for bending little.
+    let (what, value) = OWN_LIMIT;
+    if matches!(test.asks, TestAsks::Study { .. }) && !test.limits.iter().any(|limit| limit.what == what) {
+        for number in result.numbers.iter_mut().filter(|number| is_of(what, &number.name)) {
+            let one = Some(TestAgainst { reach: number.least.zip(number.most), side: LimitSide::Above, limit: value });
+            if judged(&[one]) != StudyMet::Yes {
+                number.limit = Some(super::TestLimit { side: LimitSide::Above, value });
+            }
+            against.push(one);
         }
     }
     result.met = judged(&against);

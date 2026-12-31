@@ -1,0 +1,303 @@
+The worked example
+  890 pins, 126 metals, 38 laws
+  the port's plus: 0.0000000 V to 5.2500000 V
+  the Pico's VBUS: 0.0000000 V to 5.2500000 V
+  the Pico's VSYS: 0.0000000 V to 5.2500000 V
+  the Pico's 3V3: 0.0000000 V to 3.3000000 V
+  the Pico's GP15: 0.0000000 V to 3.3040000 V
+  the servo's red wire: 0.0000000 V to 5.2500000 V
+  the servo's orange wire: 0.0000000 V to 3.3040026 V
+  the servo's brown wire: 0.0000000 V to 0.0172026 V
+  A board may move this.
+
+Two pins that a program drives, on one wire
+  one-driver: failed
+    Two pins drive the same wire: the Pico's GP14 and the Pico's GP15.
+  A board may move this.
+
+A sensor whose supply goes nowhere
+  fed: failed
+    Nothing feeds the sensor's supply.
+  A board may move this.
+
+The orange wire out
+  driven: failed
+    Nothing drives the servo's orange wire.
+  A board may move this.
+
+A pin that stays free, in a row of its own
+  A board may move this.
+
+A pin that must stay free, on a jumper
+  left-alone: failed
+    The sensor's free pin must stay unconnected, and the Pico's VBUS touches it.
+  A board may move this.
+
+The capacitor turned round
+  right-way: failed
+    C1 is the wrong way round. Its plus is on the port's minus.
+  A board may move this.
+
+A servo that does not say what it reads as high
+  levels-known: failed
+    Rev0 does not know what the servo's orange wire reads as high.
+  A board may move this.
+
+The Pico's first pin beside its hole
+  seated: failed
+    The Pico's GP0 is over no hole.
+  A board may move this.
+
+The signal left open while the board may not move
+  unarmed-held: failed
+    The servo's orange wire would float until the board may move, because the Pico's GP15 is left open.
+  survives: not known
+    Rev0 cannot say what the Pico's GP15 gets.
+    Rev0 cannot say what the servo's orange wire gets.
+  No board moves this.
+
+The same with 1,000 ohms to the ground
+  A board may move this.
+
+The red wire on 3.3 V
+  logic-supply: failed
+    The servo's red wire gets its power from the Pico's 3V3, which is for chips. It needs the 5 V pin or a supply of its own.
+  No board moves this.
+
+The brown wire out
+  one-ground: failed
+    The servo's brown wire and the Pico's GND are not joined.
+  survives: not known
+    Rev0 cannot say what the servo's red wire gets.
+    Rev0 cannot say what the servo's orange wire gets.
+  No board moves this.
+
+The brown wire out, where nobody wrote what is meant
+  one-ground: failed
+    The servo's brown wire and the Pico's GND are not joined.
+  survives: not known
+    Rev0 cannot say what the servo's red wire gets.
+    Rev0 cannot say what the servo's orange wire gets.
+  No board moves this.
+
+A pad that survives 3.8 V on 5 V
+  survives: failed
+    The sensor's pad could get 5.25 V and survives 3.8 V.
+  No board moves this.
+
+A supply of 30 V
+  low-voltage: failed
+    A big supply's plus gives up to 30 V. Rev0 works with 24 V or less.
+    A big supply's plus could be 30 V above the Pico's regulator's return. Rev0 works with 24 V or less.
+  No board moves this.
+
+Two batteries of 12.5 V, one on the other
+  low-voltage: failed
+    Another battery's plus could be 25 V above the Pico's regulator's return. Rev0 works with 24 V or less.
+  No board moves this.
+
+The red wire on 3.3 V behind an open switch
+  fed: failed
+    Nothing feeds the servo's red wire.
+  logic-supply: failed
+    The servo's red wire gets its power from the Pico's 3V3, which is for chips. It needs the 5 V pin or a supply of its own.
+  survives: not known
+    Rev0 cannot say what the servo's red wire gets.
+  No board moves this.
+
+The same with the switch closed
+  logic-supply: failed
+    The servo's red wire gets its power from the Pico's 3V3, which is for chips. It needs the 5 V pin or a supply of its own.
+  survives: not known
+    Rev0 cannot say what the servo's red wire gets.
+  No board moves this.
+
+The red wire on 3.3 V behind a button
+  fed: failed
+    Nothing feeds the servo's red wire.
+  logic-supply: failed
+    The servo's red wire gets its power from the Pico's 3V3, which is for chips. It needs the 5 V pin or a supply of its own.
+  survives: not known
+    Rev0 cannot say what the servo's red wire gets.
+  No board moves this.
+
+The red wire on 3.3 V behind a fuse
+  logic-supply: failed
+    The servo's red wire gets its power from the Pico's 3V3, which is for chips. It needs the 5 V pin or a supply of its own.
+  No board moves this.
+
+The red wire on 3.3 V behind a resistor
+  logic-supply: failed
+    The servo's red wire gets its power from the Pico's 3V3, which is for chips. It needs the 5 V pin or a supply of its own.
+  No board moves this.
+
+The red wire on 3.3 V behind a lamp
+  fed: failed
+    Nothing feeds the servo's red wire.
+  logic-supply: failed
+    The servo's red wire gets its power from the Pico's 3V3, which is for chips. It needs the 5 V pin or a supply of its own.
+  No board moves this.
+
+The red wire on 3.3 V behind a diode
+  logic-supply: failed
+    The servo's red wire gets its power from the Pico's 3V3, which is for chips. It needs the 5 V pin or a supply of its own.
+  No board moves this.
+
+The red wire on 3.3 V behind a coil
+  logic-supply: failed
+    The servo's red wire gets its power from the Pico's 3V3, which is for chips. It needs the 5 V pin or a supply of its own.
+  survives: not known
+    Rev0 cannot say what the Pico's GP15 gets.
+    Rev0 cannot say what the Pico's 3V3 gets.
+    Rev0 cannot say what the servo's red wire gets.
+    Rev0 cannot say what the servo's orange wire gets.
+  low-voltage: not known
+    Rev0 cannot say how high the Pico's regulator's output can be.
+  No board moves this.
+
+The red wire on 3.3 V behind a transistor
+  fed: failed
+    Nothing feeds the servo's red wire.
+  logic-supply: not known
+    Rev0 cannot say what the servo's red wire gets its power from.
+  survives: not known
+    Rev0 cannot say what the Pico's GP15 gets.
+    Rev0 cannot say what the Pico's 3V3 gets.
+    Rev0 cannot say what the servo's red wire gets.
+    Rev0 cannot say what the servo's orange wire gets.
+  low-voltage: not known
+    Rev0 cannot say how high the Pico's regulator's output can be.
+  No board moves this.
+
+The red wire on a pin that gives a signal
+  fed: failed
+    Nothing feeds the servo's red wire.
+  logic-supply: failed
+    The servo's red wire gets its power from the Pico's GP3, which only gives a signal. It needs the 5 V pin or a supply of its own.
+  No board moves this.
+
+A lamp on 5 V and one on 3.3 V
+  A board may move this.
+
+A jumper from 5 V to the Pico's 3.3 V pin
+  one-driver: failed
+    Two pins drive the same wire: the Pico's regulator's output and the port's plus.
+  logic-supply: failed
+    The servo's red wire gets its power from the Pico's 3V3, which is for chips. It needs the 5 V pin or a supply of its own.
+  survives: failed
+    The Pico's GP15 could get 5.25 V and survives 3.8 V.
+    The Pico's 3V3 could get 5.25 V and survives 3.63 V.
+  No board moves this.
+
+The same with no servo
+  one-driver: failed
+    Two pins drive the same wire: the Pico's regulator's output and the port's plus.
+  survives: failed
+    The Pico's 3V3 could get 5.25 V and survives 3.63 V.
+  No board moves this.
+
+A jumper from 5 V to GP15
+  one-driver: failed
+    Two pins drive the same wire: the Pico's GP15 and the port's plus.
+  survives: failed
+    The Pico's GP15 could get 5.25 V and survives 3.8 V.
+    The Pico's 3V3 could get 5.25 V and survives 3.63 V.
+  No board moves this.
+
+A coil between the Pico's supply and the servo's
+  survives: not known
+    Rev0 cannot say what the Pico's VSYS gets.
+    Rev0 cannot say what the Pico's VBUS gets.
+    Rev0 cannot say what the Pico's socket's 5 V gets.
+    Rev0 cannot say what the servo's red wire gets.
+  low-voltage: not known
+    Rev0 cannot say how high the port's plus can be.
+  No board moves this.
+
+The red wire out
+  fed: failed
+    Nothing feeds the servo's red wire.
+  A board may move this.
+
+Written, and nothing plugged in
+  fed: failed
+    Nothing feeds the servo's red wire.
+  driven: failed
+    Nothing drives the servo's orange wire.
+  logic-supply: not known
+    Rev0 cannot say what the servo's red wire gets its power from.
+  one-ground: not known
+    Rev0 cannot say whether the servo's brown wire is joined to the ground of its board.
+  survives: not known
+    Rev0 cannot say what the Pico's GP0 gets.
+    Rev0 cannot say what the Pico's 3V3 gets.
+    Rev0 cannot say what the Pico's VSYS gets.
+    Rev0 cannot say what the Pico's VBUS gets.
+    Rev0 cannot say what the Pico's socket's 5 V gets.
+  low-voltage: not known
+    Rev0 cannot say how high the Pico's regulator's output can be.
+  No board moves this.
+
+The servo on 5 V of its own
+  the port's plus: 0.0000000 V to 5.2500000 V
+  the Pico's VBUS: 0.0000000 V to 5.2500000 V
+  the Pico's VSYS: 0.0000000 V to 5.2500000 V
+  the Pico's 3V3: 0.0000000 V to 3.3000000 V
+  the Pico's GP15: -0.0040000 V to 3.3040000 V
+  the servo's red wire: 4.6505847 V to 5.3494153 V
+  the servo's orange wire: -0.0040026 V to 3.3040026 V
+  the servo's brown wire: -0.0344053 V to 0.0344053 V
+  A board may move this.
+
+The servo on 6.2 V of its own
+  survives: failed
+    The servo's red wire could get 6.64 V and survives 6.5 V.
+  No board moves this.
+
+The same on 5 V with a capacitor across it
+  the servo's red wire: -0.0994153 V to 5.3494153 V
+  A board may move this.
+
+The same with a resistor across it
+  survives: not known
+    Rev0 cannot say what the servo's red wire gets.
+    Rev0 cannot say what the servo's orange wire gets.
+  low-voltage: not known
+    Rev0 cannot say how high the servo's supply's plus can be.
+  No board moves this.
+
+The same with its minus joined to nothing
+  one-ground: failed
+    The servo's brown wire and the Pico's GND are not joined.
+  survives: not known
+    Rev0 cannot say what the servo's red wire gets.
+    Rev0 cannot say what the servo's orange wire gets.
+  low-voltage: not known
+    Rev0 cannot say how high the servo's supply's plus can be.
+  No board moves this.
+
+X1 of the review: a switch beside 1,000 ohms, open in the file
+  survives: failed
+    The chip's pad could get 5 V and survives 3.8 V.
+  No board moves this.
+
+X1 with the switch closed
+  survives: failed
+    The chip's pad could get 5 V and survives 3.8 V.
+  No board moves this.
+
+X3 of the review: a driven pin through a capacitor
+  levels-known: failed
+    Rev0 does not know what the board's pad gives as high.
+    Rev0 does not know what another chip's pad reads as high.
+  survives: not known
+    Rev0 cannot say what the chip's pad gets.
+  No board moves this.
+
+A pad behind a diode, with nothing to draw it down
+  driven: failed
+    Nothing drives the chip's pad.
+  survives: not known
+    Rev0 cannot say what the chip's pad gets.
+  No board moves this.
+

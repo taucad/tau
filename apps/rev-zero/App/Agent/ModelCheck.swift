@@ -46,7 +46,6 @@ struct TurnWork {
     private(set) var draft: ModelDraft?
     /// Counts the drafts, so that each is looked at like a change: a turn never ends quietly on one.
     private(set) var drafts = 0
-    private static let mostKept = 50
 
     mutating func keep(_ draft: ModelDraft) { (self.draft, drafts) = (draft, drafts + 1) }
 
@@ -141,7 +140,9 @@ struct TurnWork {
         guard seen != nil else { return }
         // What somebody has changed again since then it has not seen.
         for (name, last) in page.now.versions where last == landing { seen?[name] = last }
-        if let inverse { own = own.suffix(Self.mostKept - 1) + [ModelDocument.OwnChange(on: page, at: next, undoneBy: inverse)] }
+        guard let inverse else { return }
+        own.append(ModelDocument.OwnChange(on: page, at: next, undoneBy: inverse))
+        own.removeFirst(Int(oldestThatGo(list: .ownChanges, count: UInt32(own.count))))
     }
 
     /// What still holds of what it said.

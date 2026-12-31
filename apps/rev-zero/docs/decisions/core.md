@@ -252,6 +252,10 @@ Before, a finger that landed while the two models were compared was not looked a
 
 `protocol/reaching.rs` says whether words that the person wrote meanwhile go to the model at work, when an agent whose model failed gets another one, whose session an agent may read, and who may be given a question. Proved: words never go to a model that the person has turned away from, their own choice is never changed for them, and nobody is given their own question.
 
+## D453: What is let go when there is too much is the core's to say
+
+`protocol/letting_go.rs` has how much is kept of a list that only grows, how long the titles and task lists of agents may be, and what a small model hears of the project memory. Whether Auto works with a team is in `choice.rs`, and which number a name gets that others have in `names.rs`. Proved: the newest is never let go, and what a small model is told always fits.
+
 ## D590: The core sets formulas
 
 The owner sent a picture of an answer with `\times` and `\text{N}` in it and asked for formulas to be shown properly wherever they can occur.

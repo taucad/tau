@@ -1075,12 +1075,7 @@ final class Team {
     /// Start the idea from the version that the thread has read. The result is its name.
     private func beginVariant(for member: TeamMember, work: inout TurnWork) async -> String? {
         guard let document = session.document, document.id == project, let request = work.author?.request, !work.isStopped else { return nil }
-        let taken = Set(await document.past().views.compactMap { $0.name?.lowercased() })
-        var (name, count) = (member.title, 1)
-        while taken.contains(name.lowercased()) {
-            count += 1
-            name = "\(member.title) \(count)"
-        }
+        let name = freeName(name: member.title, taken: await document.past().views.compactMap(\.name))
         // After the app was closed it knows no version, but what it had read by itself.
         var known: Known?
         if work.version.isEmpty, let before = await document.page(in: work.view)?.read() {
@@ -1246,7 +1241,7 @@ final class Team {
             guard let named else { return .failure(Denial.noSuchAgent.words) }
             guard sessions(of: member.id).contains(where: { $0 === named }) else { return .failure(Denial.notAllowed.words) }
             let title = (input["title"]?.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !title.isEmpty, title.count <= 60 else { return .failure("Give a title of at most 60 characters.") }
+            guard isSessionTitle(letters: UInt32(clamping: title.count)) else { return .failure("Give a title of at most 60 characters.") }
             rename(named, to: title)
             return ToolResult(text: "Renamed.")
         case .stopAgent:
@@ -1322,7 +1317,7 @@ final class Team {
                 guard let title = task["title"]?.string, !title.isEmpty else { return nil }
                 return SessionTask(title: String(title.prefix(80)), state: task["state"]?.string.flatMap(SessionTask.State.init(rawValue:)) ?? .open)
             }
-            guard !tasks.isEmpty, tasks.count <= SessionTask.limit else { return .failure("Give between 1 and \(SessionTask.limit) tasks, each with a title.") }
+            guard isTaskList(count: UInt32(clamping: tasks.count)) else { return .failure("Give between 1 and \(SessionTask.limit) tasks, each with a title.") }
             (member.tasks, member.tasksPlace) = (tasks, nil)
             return ToolResult(text: "Kept.")
         case .writeMemory, .readMemory:
@@ -1409,12 +1404,10 @@ final class Team {
 
     /// The newest of it in full, for a model on this device, which has no room for two more tools.
     var memoryInShort: JSONValue? {
-        var room = 1_200
-        // A long one leaves its place to those that fit.
+        var room: UInt32?
         let kept = memory.reversed().filter { entry in
-            let length = entry.title.count + entry.text.count
-            guard length <= room else { return false }
-            room -= length
+            guard let left = roomAfterEntry(room: room, letters: UInt32(clamping: entry.title.count + entry.text.count)) else { return false }
+            room = left
             return true
         }
         guard !kept.isEmpty else { return nil }
@@ -1475,9 +1468,7 @@ final class Team {
     /// The first words of a text that came without a title. It takes the place of no other entry.
     private func freeTitle(for text: String) -> String {
         let words = text.prefix { !$0.isNewline }.split(separator: " ").prefix(6).joined(separator: " ").prefix(60)
-        let title = words.isEmpty ? "Note" : String(words)
-        func isFree(_ title: String) -> Bool { !memory.contains { $0.title.lowercased() == title.lowercased() } }
-        return isFree(title) ? title : (2...).lazy.map { "\(title) \($0)" }.first(where: isFree) ?? title
+        return freeName(name: words.isEmpty ? "Note" : String(words), taken: memory.map(\.title))
     }
 
     /// Write down what an agent did. The coordinator's work belongs to the project's own conversation.
@@ -1522,11 +1513,9 @@ final class Team {
     // MARK: - Seats
 
     /// Workers that have finished stay to be looked at, but not for ever.
-    private static let mostWorkers = 60
-
     private func forgetOldWorkers() {
         let finished = members.filter { $0.role != .thread && $0.aside != nil }.sorted { $0.changedAt < $1.changedAt }
-        let old = Set(finished.dropLast(Self.mostWorkers).map(\.id))
+        let old = Set(finished.prefix(Int(oldestThatGo(list: .finished, count: UInt32(finished.count)))).map(\.id))
         if !old.isEmpty { members.removeAll { old.contains($0.id) } }
     }
 

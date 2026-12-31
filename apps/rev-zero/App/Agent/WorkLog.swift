@@ -105,14 +105,12 @@ nonisolated struct WorkLog: Codable, Hashable, Sendable {
     var steps: [WorkStep] = []
     var passed: [Passed]?
 
-    /// More than one request may take. The oldest make room.
-    private static let limit = 80
 
     /// A tool begins. One that was begun before and is only waited for again stays the same step.
     mutating func begin(_ words: String, _ detail: String? = nil, isCode: Bool = false, session: UInt32? = nil, call: String) {
         guard !steps.contains(where: { $0.call == call }) else { return }
         steps.append(WorkStep(words: words, detail: detail, start: .now, call: call, session: session, isCode: isCode ? true : nil))
-        steps.removeFirst(max(0, steps.count - Self.limit))
+        steps.removeFirst(Int(oldestThatGo(list: .steps, count: UInt32(steps.count))))
     }
 
     mutating func finish(call: String, as words: String, _ how: StepEnd = .done, picture: UUID? = nil, sight: Vantage? = nil, detail: String? = nil, session: UInt32? = nil) {
@@ -209,7 +207,7 @@ nonisolated struct SessionTask: Codable, Hashable, Sendable {
     var title: String
     var state: State
 
-    static let limit = 12
+    static var limit: Int { Int(mostTasks()) }
 }
 
 extension AgentTool {

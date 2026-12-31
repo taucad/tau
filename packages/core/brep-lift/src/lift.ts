@@ -23,7 +23,7 @@ import type { Term, Vec, Vec3 } from '#tape.js';
 import { solveVertices } from '#vertices.js';
 import type { LiftMark, Net } from '#rules/interpret.js';
 import { equations, newtonIterations } from '#solve.js';
-import { createRecorder, leastSweep, mayOverlap, plainRecord, recordWords } from '#surfaces.js';
+import { createRecorder, leastSweep, mayOverlap, plainRecord, reachesPast, recordWords } from '#surfaces.js';
 import type { FramedRecord, RuleSurface, ScalarRecord } from '#surfaces.js';
 import { readTopology } from '#topology.js';
 import type { PlainPlane } from '#topology.js';
@@ -111,10 +111,10 @@ const leastEdge = 0.01;
 const leastTrim = 1.1e-4;
 /**
  * The least span of a face's box, as a share of how far it is from the origin of its frame. A 32-bit number is off by
- * up to 6e-8 of itself, and the table is refused where the ends of a trim, or the trim and its box, differ by more than
- * 1e-4 of that span (V5, V15).
+ * up to 6e-8 of itself, and the table is refused where the ends of two trims, or a trim and its box, differ by more
+ * than 1e-4 of that span and 1e-6 (V5, V15).
  */
-const leastSpan = 1.5e-3;
+const leastSpan = 1.2e-3;
 
 /** Brings 1e-7, the most an identity may be off, to the margin of a topology guard. */
 const identityScale = scalarGuardMargins.topology / 1e-7;
@@ -366,6 +366,21 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
   const doubled = new Set<RuleSurface['offer']>();
   const notLiftedFaces: Array<{ part: number; face: number }> = [];
 
+  /** Whether one of some shells is of a solid that another of them had hollowed. */
+  const isShelledTwice = (shells: ReadonlySet<RuleSurface['offer']>): boolean =>
+    shells.size > 1 &&
+    interpretation.finders.some(
+      ({ offer, operand }) =>
+        shells.has(offer) &&
+        operand.surfaces.some((surface) => {
+          let first: RuleSurface | undefined = surface;
+          while (first && !first.of) {
+            first = first.source;
+          }
+          return first?.offer !== undefined && shells.has(first.offer);
+        }),
+    );
+
   const nets = interpretation.solids.flatMap((solid) => solid.nets ?? []);
   /** The numbers of a free-form face, where one side by rule has a pole at each of its own and no other. */
   const polesOf = (face: BaseFace, part: BasePart): ReadonlyArray<{ word: number; values: Term[] }> | undefined => {
@@ -463,11 +478,15 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
           }
         }
       }
+      const frame = [kernel.x, kernel.y] as const;
+      const corners = (): Vec3[] => {
+        const [u0, u1, v0, v1] = face.box;
+        return [u0, u1].flatMap((u) => [v0, v1].map((v) => evaluateRecordPoint(kernel, u, v)));
+      };
       if (kernel.kind === 'plane' && hits.length > 1) {
         // One plane may hold faces far from one another: those that end before this one starts are others.
-        const [u0, u1, v0, v1] = face.box;
-        const corners = [u0, u1].flatMap((u) => [v0, v1].map((v) => evaluateRecordPoint(kernel, u, v)));
-        const near = hits.filter(({ surface }) => mayOverlap(surface.bounds, corners, [kernel.x, kernel.y]));
+        const box = corners();
+        const near = hits.filter(({ surface }) => mayOverlap(surface.bounds, box, frame));
         hits.splice(0, hits.length, ...(near.length > 0 ? near : hits));
       }
       let best = hits.sort((a, b) => a.fit - b.fit || a.error - b.error)[0];
@@ -500,6 +519,15 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
       }
       own.add(best.surface);
       const isMade = hits.every(({ surface }) => surface.offer);
+      /** Whether what no shell or fillet made is too small to be this face: a hole that ends on the floor of a box. */
+      const isShown =
+        isMade ||
+        (kernel.kind === 'plane' &&
+          reachesPast(
+            corners(),
+            hits.flatMap(({ surface }) => (surface.offer ? [] : [surface.bounds])),
+            frame,
+          ));
       const shells = new Set(hits.flatMap(({ surface }) => (surface.of ? [surface.offer] : [])));
       for (const { surface } of hits) {
         for (let own: RuleSurface | undefined = surface; own; own = own.source) {
@@ -508,8 +536,8 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
         if (isMade) {
           working.add(surface.offer);
         }
-        // A side that two shells may have made says of neither that it did.
-        if (isMade && surface.of && shells.size === 1) {
+        // A side that either of two shells of one solid may have made says of neither that it did.
+        if (isShown && surface.of && !isShelledTwice(shells)) {
           offset.set(surface.offer, (offset.get(surface.offer) ?? new Set()).add(surface.of));
         }
       }
@@ -795,7 +823,7 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
             const farthest = max(sub(0, words[2 * at]!), words[2 * at + 1]!);
             guard(
               `${nameOf(face)}: box not too small for where it is`,
-              sub(size, mul(farthest, leastSpan)),
+              sub(max(size, term(0.01)), mul(farthest, leastSpan)),
               'topology',
             );
           }

@@ -39,7 +39,7 @@ export type Vertex = {
 export type Topology = Readonly<{
   curves: ReadonlyArray<ReadonlyArray<readonly CurveRef[]>>;
   vertices: readonly Vertex[];
-  /** The first face with an edge that no face shares, which no solid has; undefined where a face has no surface. */
+  /** The first face with an edge that no face shares, which no solid has; undefined where a trim says too little. */
   open: number | undefined;
 }>;
 
@@ -344,8 +344,9 @@ export function* readTopology(
       ref.neighbour = twin?.ref.face ?? -1;
     }
   }
-  // An edge of no length, at a pole or an apex, is on one face alone.
-  const open = flat.every(({ mid }) => mid)
+  // Halfway along a trim that is no line or arc may be another place than on its twin: such a part is not judged. An edge
+  // of no length, at a pole or an apex, is on one face alone.
+  const open = flat.every(({ ref, mid }) => mid && (ref.curve.type === 'line' || ref.curve.type === 'arc'))
     ? flat.find(({ ref, mid }) => ref.neighbour < 0 && !isNear(points[ref.v0]!, mid!, joinTolerance))?.ref.face
     : undefined;
   yield;

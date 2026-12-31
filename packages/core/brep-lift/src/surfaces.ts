@@ -466,3 +466,24 @@ export function mayOverlap(
     return Math.min(Math.max(...a), Math.max(...b)) - Math.max(Math.min(...a), Math.min(...b)) > 1e-7;
   });
 }
+
+/**
+ * Whether a flat face reaches past others on its plane at the base, by the boxes around them.
+ * @param f - Points the face touches every side of the box of.
+ * @param others - For each of the others, points it is in the hull of; undefined when nothing is known of it.
+ * @param frame - Two unit vectors along the plane, across one another.
+ * @returns `true` only when the others alone cannot make the face.
+ */
+export function reachesPast(
+  f: readonly Vec3[],
+  others: ReadonlyArray<readonly Vec3[] | undefined>,
+  frame: readonly [Vec3, Vec3],
+): boolean {
+  return (
+    others.every(Boolean) &&
+    frame.some((axis) => {
+      const [own, all] = [f, others.flatMap((points) => points!)].map((points) => points.map((q) => dot3(q, axis)));
+      return Math.max(...own!) > Math.max(...all!) + 1e-3 || Math.min(...own!) < Math.min(...all!) - 1e-3;
+    })
+  );
+}

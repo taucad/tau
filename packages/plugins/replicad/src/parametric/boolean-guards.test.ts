@@ -318,6 +318,10 @@ const moved: Record<string, string> = {
   // The second shell gives up its hollow, while the first still has all its walls.
   'double-shell.ts': `draw([0, 0]).hLineTo(p.x + 100).vLineTo(50).tangentArcTo([150, 200]).hLineTo(0).close()
     .sketchOnPlane('XZ').revolve().shell(4, (f) => f.parallelTo('XY')).shell(8, (f) => f.inPlane('XY'))`,
+  // A hole that ends on the floor of a box: both have an end there, and the floor reaches past the hole.
+  'floor-hole.ts': `drawRectangle(40, 30).sketchOnPlane().extrude(12).shell(2, (f) => f.inPlane('XY', 12))
+    .fuse(drawCircle(4).translate(p.x, 0).sketchOnPlane('XY', 1).extrude(6))
+    .cut(drawCircle(2).translate(p.x, 0).sketchOnPlane('XY', 2).extrude(20))`,
   // Two hollows of one shell, on the two sides of a wall of the shell before.
   'double-hollow.ts': `draw([0, 0]).hLineTo(30).vLineTo(40).hLineTo(0).close().sketchOnPlane('XZ').revolve()
     .shell(4, (f) => f.parallelTo('XY')).shell(p.x + 1, (f) => f.inPlane('XY'))`,
@@ -718,6 +722,7 @@ describe('boolean guards', () => {
     ['short-lean.ts', 0.0098],
     ['cone-point.ts', -11.9],
     ['seam-tab.ts', 0.045],
+    ['floor-hole.ts', 9],
     ['double-hollow.ts', 0.995],
     ['double-hollow-moved.ts', 0.995],
     ['far-pipe.ts', -0.5],

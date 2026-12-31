@@ -254,7 +254,7 @@ Before, a finger that landed while the two models were compared was not looked a
 
 ## D453: What is let go when there is too much is the core's to say
 
-`protocol/letting_go.rs` has how much is kept of a list that only grows, how long the titles and task lists of agents may be, and what a small model hears of the project memory. Whether Auto works with a team is in `choice.rs`, and which number a name gets that others have in `names.rs`. Proved: the newest is never let go, and what a small model is told always fits.
+`protocol/letting_go.rs` has how much is kept of a list that only grows, how long the titles and task lists of agents may be, and what a small model hears of the project memory. Whether Auto works with a team is in `choice.rs`, and which number a name gets that others have in `names.rs`. Proved: the newest is never let go, and what a small model is told always fits. `kernel.rs` says which guides an agent needs, and `answering.rs` how long a token serves.
 
 ## D590: The core sets formulas
 

@@ -1547,11 +1547,6 @@ final class AgentSession {
             }
         }
         let explained = makingToExplain(decided: making, open: open)
-        let unneeded: [AgentTool] = switch explained {
-        case .either: []
-        case .solids: [.writeExactModel]
-        case .exact: [.lookUpLibrary]
-        }
         let ofOneKernel = [AgentTool.lookUpLibrary, .writeExactModel].filter(tools.contains)
         let design = pack.designs?[app.design(in: self.document).rawValue]
         // The rules are of no use to who cannot write a model.
@@ -1562,7 +1557,7 @@ final class AgentSession {
         func guides(_ tools: [AgentTool]) -> [String] { tools.compactMap { pack.guides?[$0.rawValue] } }
         let parts = [
             words + guides(tools.filter { !ofOneKernel.contains($0) }),
-            guides(ofOneKernel.filter { !unneeded.contains($0) }) + goal,
+            guides(ofOneKernel.filter { needsGuide(explained: explained, about: $0 == .writeExactModel ? .exact : .solids) }) + goal,
         ]
         return parts.filter { !$0.isEmpty }.map {
             ["type": "text", "text": .string($0.joined(separator: "\n\n")), "cache_control": ["type": "ephemeral"]]

@@ -32,11 +32,11 @@
     "class": "plain",
     "first_build_ms": 500,
     "build_again_ms": 100,
-    "mesh_ms": 100,
+    "mesh_ms": 200,
     "triangles": 8000,
     "kept_bytes": 2000000,
     "package_bytes": 65536,
-    "reason": "More triangles: a dome is curved in two directions, and as fine as the app shows a shape this one takes some 7,300 where a flat head takes 1,000."
+    "reason": "More triangles, and the time to make them: a dome is curved in two directions, and as fine as the app shows a shape this one takes some 7,300 where a flat head takes 1,000."
   },
   "cases": [
     {

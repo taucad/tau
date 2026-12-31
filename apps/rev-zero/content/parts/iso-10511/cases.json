@@ -39,11 +39,11 @@
     "class": "plain",
     "first_build_ms": 500,
     "build_again_ms": 100,
-    "mesh_ms": 100,
+    "mesh_ms": 200,
     "triangles": 8000,
     "kept_bytes": 2000000,
     "package_bytes": 65536,
-    "reason": "More triangles: the nut, its collar and its insert are two solids with nine turned faces between them, where a nut has five."
+    "reason": "More triangles, and the time to make them: the nut, its collar and its insert are two solids with nine turned faces between them, where a nut has five."
   },
   "cases": [
     {

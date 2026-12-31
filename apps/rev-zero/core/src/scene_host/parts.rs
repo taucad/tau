@@ -7,6 +7,7 @@
 use std::collections::BTreeMap;
 
 mod assistant;
+mod shown;
 
 pub use assistant::{PartsReady, PartsTold};
 

@@ -174,6 +174,8 @@ mod part_meet;
 #[cfg(feature = "warehouse")]
 mod part_model;
 #[cfg(feature = "warehouse")]
+mod part_page;
+#[cfg(feature = "warehouse")]
 mod part_pin;
 #[cfg(feature = "warehouse")]
 mod part_plan;

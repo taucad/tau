@@ -2,7 +2,7 @@
 
 Parts that a person buys or makes, such as a screw of a standard, a bearing or a board. Each is described once, with what it can be set to, and placed as often as somebody likes. A wrong value is refused by name.
 
-The rules are in `core/src/protocol/part_*.rs` with their proofs, the statements for any size in [`specs/warehouse-lean`](../../specs/warehouse-lean/README.md), and two devices with one project in [`specs/warehouse`](../../specs/warehouse/README.md). The core takes, updates, drops and puts back parts, brings two lines of work together (`core/src/warehouse/store.rs`, `core/examples/warehouse_store.rs`), and checks and builds a project that references one. The assistant finds parts and places them (`core/src/warehouse/door.rs`, `core/examples/warehouse_door.rs`), once the app has given the project its library. What is written below is what the rest is built to.
+The rules are in `core/src/protocol/part_*.rs` with their proofs, the statements for any size in [`specs/warehouse-lean`](../../specs/warehouse-lean/README.md), and two devices with one project in [`specs/warehouse`](../../specs/warehouse/README.md). The library is in `content/parts`. A person adds parts from the catalogue and sees there what one comes in (D745 to D749), and the assistant finds and places them (D741 to D744). The core takes, updates, drops and puts back parts, brings two lines of work together (`core/src/warehouse/store.rs`, `core/examples/warehouse_store.rs`), and checks and builds a project that references one.
 
 D701 to D760 are for this subject. The first of them follow the parts of the design: what a project holds (D701 to D709), what a part takes (D710 to D719), and what is done with parts (from D720).
 
@@ -218,6 +218,38 @@ What was missing before is left alone. A project that lacks a part from an older
 ## D744: The guide for parts is with the tool, and is tried
 
 What the assistant is told of parts is under `find_part` in the `guides` of `content/pack.json`. An app that does not have the tool leaves it out, so an older one is never told to place what it cannot. It says that it comes before the other guides, which still tell how to draw a screw. `core/examples/warehouse_door.rs` writes every text that the guide shows into a project and builds it.
+
+## D745: A typed size is found with its size
+
+“M3 screw 12” is the way people say it, and the fastest way from there to a screw on the model is one tap. So the catalogue does more than find the part. The words that are a choice of it, letter for letter, are chosen, and the plus of the row adds exactly what the row says.
+
+- **What is typed stays, and sizes that are written as one word are read as two as well**: `M3x12`, `4X20`, `12mm`. A fan that is called 40x40 is still found by that.
+- **A label counts when all its words were asked for**, the one with the most words wins, and a word is used once. A plain number is a length only where the part has one length to set, because else nobody knows which is meant.
+- **Nothing is guessed.** What was not said is as the part has it, and the row writes the designation, so the person sees what they get before the tap.
+
+`part_question`, `part_meant` in `core/src/protocol/part_page.rs`, proved in `core/proofs/src/part_page.rs` for texts of 4 letters and for three words against three labels.
+
+## D746: The sheet of a part holds only what fits
+
+A page that lets somebody put together a screw which does not exist would have to refuse it afterwards. So every state of the sheet is one that can be added (`part_fitting`). Another thread takes the lengths of that thread with it. A length that the new thread does not have goes, and the part's own stands in its place. Where a value is refused, the one before it stays, and a line says why. Proved: what is kept has no fault, is what was given, is all of it when nothing was wrong, and no choice goes that could have stayed. The proofs are for one set inside another, two choices and one value (`core/proofs/src/part_page.rs`).
+
+## D747: A part that is not built says what can be done about it
+
+The list of parts has these first, and the rest of the model is drawn. Each says why in a sentence, and has only the buttons that help (`part_remedy_helps`): *Choose again*, *Put back*, *Make it yours*, *Add again* or *Update*, *Take away*. Proved: nothing is offered that cannot be done, a thing of the scene can always be taken away, and a copy that was changed can always be put right without that. *Put back* asks the scene's history, then the library, and then the versions of the project, for a project that came from another device.
+
+*Choose again* opens the sheet of D746 with those of its values that fit.
+
+## D748: An update is tried before it is kept, and one Undo takes it back
+
+The project is built with the newer copies where nobody sees it. If anything that had a shape has none then, the update is not taken, and the person is told which thing it was. The checks of a project run after that as after every change, so a check that fails with the new state is seen on its page and is no reason to refuse. The row stays with *Undo* until something else changes.
+
+## D749: Two lines of work ask about parts, not about files
+
+When an idea is used that has other states of the same parts, the person says for each group which to go on with, and is told what would be left without its part. The idea's is what is marked at first, because they came to use the idea. Between two devices the card with the two pictures stays the only question, and names the parts, since a picture does not show that a screw is of another state.
+
+## D750: The pictures of parts are drawn by the app
+
+The view `part-pictures` of `scripts/screens.sh` adds every part to a project as a person does, and draws it as the examples are drawn. It runs on a Mac when a part has no picture. The pictures lie in `content/parts-pictures` and not in the packages, so a better picture changes no pin. Where one is missing, a symbol of the part's kind stands there.
 
 ## D756: A part in a trial weighs what it weighs on the scales
 

@@ -30,7 +30,7 @@ use crate::reads::{folder, resolve};
 
 /// Where a project says what it holds.
 pub const LOCK: &str = "parts/lock.json";
-const PARTS: &str = "parts/";
+pub(crate) const PARTS: &str = "parts/";
 /// What a reader of today understands.
 const SCHEMA: u64 = 1;
 /// The app's own library, and how the lock file says where that is from.
@@ -403,6 +403,16 @@ pub fn uses(tree: &dyn Tree) -> Vec<PartUse> {
         }
     }
     uses.into_iter().collect()
+}
+
+/// The prims of the project's USD files that refer to this part.
+pub fn prims_of(tree: &dyn Tree, part: &str) -> Vec<PartsPrim> {
+    let mut prims = Vec::new();
+    for (file, text) in texts(tree, |path| path.ends_with(".usda") && package_of(path).is_none()) {
+        let is_of = |to: &Mention| !to.prim.is_empty() && package_of(&to.path).is_some_and(|(place, _)| place == part);
+        prims.extend(mentions(&file, &text).into_iter().filter(is_of).map(|to| PartsPrim { file: file.clone(), prim: to.prim }));
+    }
+    prims
 }
 
 /// A library that parts can be taken from.

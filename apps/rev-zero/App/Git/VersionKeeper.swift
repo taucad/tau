@@ -138,6 +138,13 @@ final class VersionKeeper {
         return question
     }
 
+    /// The files of a part as they were added, for putting it back where the scene does not remember them. This project may
+    /// come from another device.
+    func copies(of part: String) async -> [ProjectFile] {
+        guard let versions else { return [] }
+        return (try? await Self.work { try versions.copiesOf(part: part) }) ?? []
+    }
+
     /// Send versions there from now on, and bring in what is new there. `nil` keeps them on this device.
     func use(_ place: (any VersionPlace)?) {
         self.place = place

@@ -22,6 +22,8 @@ pub enum Act {
     Redo,
     Parameters,
     Parts,
+    /// The parts to buy or make, of which a tap puts one beside the model.
+    Catalogue,
     Conversation,
     History,
     /// Every test of the model, on one page.
@@ -54,7 +56,7 @@ pub enum Act {
 }
 
 /// In the order of the menus.
-pub const ACTS: [Act; 34] = [
+pub const ACTS: [Act; 35] = [
     Act::NewProject,
     Act::Projects,
     Act::Examples,
@@ -69,6 +71,7 @@ pub const ACTS: [Act; 34] = [
     Act::List,
     Act::Parameters,
     Act::Parts,
+    Act::Catalogue,
     Act::Conversation,
     Act::History,
     Act::Checks,
@@ -241,6 +244,8 @@ pub fn act_stands(act: Act, facts: ActFacts) -> ActStands {
         Act::Room => lacks(&[(f.has_project, NoProject), (f.has_model, NoModel)]),
         // In the room the person walks around the model.
         Act::Fit | Act::Lines | Act::Grid | Act::Checks => lacks(&[(f.has_project, NoProject), (f.has_model, NoModel), (!f.is_in_room, InRoom)]),
+        // What it adds stands beside something.
+        Act::Catalogue => lacks(&[(f.has_project, NoProject), (f.has_model, NoModel), (!f.is_in_room, InRoom), (!f.is_fixed, Fixed)]),
         Act::Whole => lacks(&[(f.has_project, NoProject), (f.has_model, NoModel), (f.is_apart, AllShown)]),
         Act::Gravity => lacks(&[
             (f.has_project, NoProject),
@@ -278,7 +283,7 @@ pub fn act_menu(act: Act) -> ActMenu {
     match act {
         Settings => ActMenu::App,
         NewProject | Projects | Examples | Artifacts | Rename | ProjectSettings | Share => ActMenu::File,
-        Undo | Redo | FindProject => ActMenu::Edit,
+        Undo | Redo | FindProject | Catalogue => ActMenu::Edit,
         List | Parameters | Parts | Conversation | History | Checks | Check | Room | Fit | Whole | Lines | Grid | Gravity | ResetParameters => ActMenu::View,
         Write | Photos | Files | Dictate | Talk | Stop | Model | Kernel | Team => ActMenu::Assistant,
     }
@@ -302,6 +307,7 @@ pub fn act_shortcut(act: Act) -> Option<Shortcut> {
         Act::Projects => plain(b'0'),
         Act::Parameters => plain(b'1'),
         Act::Parts => plain(b'2'),
+        Act::Catalogue => plain(b'k'),
         Act::Conversation => plain(b'3'),
         Act::History => plain(b'4'),
         Act::Checks => plain(b'5'),
@@ -376,6 +382,7 @@ pub fn act_title(act: Act) -> String {
         Act::Redo => "Redo",
         Act::Parameters => "Parameters",
         Act::Parts => "Parts",
+        Act::Catalogue => "Catalogue",
         Act::Conversation => "Conversation",
         Act::History => "History and ideas",
         Act::Checks => "Checks",

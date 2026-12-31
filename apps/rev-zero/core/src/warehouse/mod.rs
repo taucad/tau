@@ -8,7 +8,7 @@ pub mod datasheet;
 pub mod door;
 pub mod index;
 pub mod json;
-mod page;
+pub mod page;
 pub mod pin;
 mod remote;
 pub mod seal;

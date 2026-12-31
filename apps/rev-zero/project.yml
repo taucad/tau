@@ -52,6 +52,9 @@ targets:
       - path: content/parts
         type: folder
         buildPhase: resources
+      - path: content/parts-pictures
+        type: folder
+        buildPhase: resources
     dependencies:
       - package: RevZeroCore
       - package: Decider
@@ -143,6 +146,9 @@ targets:
         buildPhase: resources
       # The parts that a project can take, with the index that scripts/warehouse-index.sh writes.
       - path: content/parts
+        type: folder
+        buildPhase: resources
+      - path: content/parts-pictures
         type: folder
         buildPhase: resources
     dependencies:

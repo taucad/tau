@@ -65,6 +65,19 @@
       "created": "2026-12-30",
       "expires": "2027-01-13",
       "evidence": "7 flake events (retry 7) in its last 230 executions; runs 49985022392, 50006289071, 50231603129, 50245653680, 52216394621, 52398567743, 52511426929"
+    },
+    {
+      "test": "src/runtime-child-render.integration.test.ts > daemon runtime child per agent root (from source) > renders an export and a project STEP on send on its image runtime, beside the root runtime child (R9)",
+      "variant": {
+        "os": "win32"
+      },
+      "owner": "rifont",
+      "issue": 383,
+      "tracker": "taucad/tau-brain",
+      "class": "timing-budget",
+      "created": "2026-12-31",
+      "expires": "2027-01-14",
+      "evidence": "6 flake events (retry 4, same-hash 2) in its last 230 executions; runs 50249187213, 50317344072, 50403157838, 51058464266, 51596593869, 52234204859"
     }
   ]
 }

@@ -67,6 +67,8 @@ mod halves;
 mod skin;
 #[path = "../../src/world/drive.rs"]
 mod drive;
+#[path = "../../src/laws/mod.rs"]
+mod laws;
 #[path = "../../examples/physics/verdict.rs"]
 mod verdict;
 #[path = "../../src/reuse.rs"]
@@ -109,6 +111,7 @@ mod credit;
 mod cubes_proofs;
 mod design;
 mod drive_proofs;
+mod laws_proofs;
 mod dictate;
 mod electric_proofs;
 mod faces;

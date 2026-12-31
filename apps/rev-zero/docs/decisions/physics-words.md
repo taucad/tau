@@ -61,3 +61,13 @@ A question holds everything that is not the model: where it starts, for how long
 ## D648: One number for several components asks that they count the same
 
 A mass, a most and a bound stand for all components of their law, and the size of an effort is a sum of squares. With a push and a twist in one law, what is within the most would depend on whether the file is in metres or in millimetres (`mixed_means_nothing`). So such a part is refused where it is read (`Part.Fits`), and a tie has one part for its force and one for its torque.
+
+## D649: The program has the core of the proofs as types of its own
+
+`core/src/laws` has the parts, measures, signals, laws and questions of `specs/physics`, case for case and field for field, and `specs/physics/tie.ts` fails when they differ. It names no thing and no solver. Two of its files decide and are proved with Kani: `rules.rs`, where an answer that a law admits does the work that the law keeps and loses, less what it brings in (`laws_proofs.rs`), and `check.rs`, which refuses a part that cannot be read and never makes it fit.
+
+The proofs with Kani use whole numbers, because those neither round nor overflow at this size, and at most two components. For real numbers and any count, the theorems in Lean speak.
+
+## D650: A law is stored as numbers
+
+A theorem may speak of any function, and a file cannot hold one. So a law that responds has a curve of its value and a curve of its rate for each component, and the curve is of one of four kinds: pieces of polynomials, an exponential, one that levels off, and a wave. A law in which one component answers to another is a sum of springs on mixes of measures (`table_is_mixes`), so nothing is lost. Whether a curve can be made into a law is read from its numbers (`rises`), which may refuse a curve that does rise and never takes one that falls.

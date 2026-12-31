@@ -938,7 +938,7 @@ if wants ipad; then
   hunted=0 found=0
   until ((SECONDS > 1750)); do
     ((++hunted))
-    if ((share == 1)); then hunt=(threads-loops); else hunt=(threads-writing threads-open threads-nested threads-messages); fi
+    if ((share == 1)); then hunt=(threads-loops); else hunt=(threads-open threads-writing threads-open threads-nested threads-messages); fi
     if ((hunted % 3 == 2)); then shape=1194x834; elif ((hunted % 3 == 0)); then shape=678x900; else shape=; fi
     prefix="hunt-$hunted-"
     for view in "${hunt[@]}"; do

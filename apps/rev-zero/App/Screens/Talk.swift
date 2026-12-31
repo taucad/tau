@@ -70,8 +70,7 @@ struct Talk<Now: View>: View {
     }
 
     private var lines: some View {
-        // Not lazy: such a stack guesses how high its parts are and puts its place right by hundreds of points. With one
-        // the app could stand still for ever.
+        // Not lazy: such a stack guesses how high its parts are and puts its place right by hundreds of points.
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(parts.enumerated().dropFirst(begins(keeps: true))), id: \.element.id) { place, part in
                 view(of: part)
@@ -114,6 +113,7 @@ struct Talk<Now: View>: View {
 
     /// Draws the part at `place` and some before it, and leaves what is in sight where it is.
     private func draw(from place: Int) async {
+        ends.corrections = 0
         isGrowing = true
         first = parts[Int(earlierDrawn(first: UInt32(place)))].id
         try? await Task.sleep(for: .milliseconds(150))
@@ -148,23 +148,30 @@ struct Talk<Now: View>: View {
         ends.top = stand.place + stand.top
         ends.moved = movedBy(moved: ends.moved, step: step)
         let below = whole(stand.below)
-        if isGrowing, before.height != stand.height {
-            // What is in sight stays as far from the end as it was.
+        if isGrowing, before.height != stand.height, ends.corrections < 8 {
+            // What is in sight stays as far from the end as it was. This has to be in the same layout, or it would be seen to
+            // jump, so it is done only so many times.
+            ends.corrections += 1
             position.scrollTo(y: stand.place + stand.top + stand.below - before.below)
         }
-        let isFar = hasLeftEnd(hadLeft: isBehind, behind: UInt32(max(below, 0)))
+        let isFar = hasLeftEnd(hadLeft: ends.isBehind, behind: UInt32(max(below, 0)))
         // For a moment nothing may be drawn that has a place. That says nothing about what is above.
-        let above = ends.starts.isEmpty ? previous : ends.moved < 0 || previous != nil ? start(above: ends.top) : nil
-        let offers = offersPrevious(isOffered: previous != nil, moved: ends.moved / 100, hasLeft: isFar, hasPrevious: above != nil)
+        let above = ends.starts.isEmpty ? ends.previous : ends.moved < 0 || ends.previous != nil ? start(above: ends.top) : nil
+        let offers = offersPrevious(isOffered: ends.previous != nil, moved: ends.moved / 100, hasLeft: isFar, hasPrevious: above != nil)
         let now = offers ? above : nil
         // Once it has gone it takes a new way up to bring it back, not one more point of the same.
-        if previous != nil, now == nil { ends.moved = 0 }
+        if ends.previous != nil, now == nil { ends.moved = 0 }
         #if DEBUG
         let starts = parts.indices.compactMap { place in ends.starts[parts[place].id].map { "\(place):\(Int($0 - ends.top))" } }
         Ruler.moved("\(Int(stand.place)),\(Int(stand.height)),\(below),\(ends.moved / 100),\(now == nil ? 0 : 1),\(isFar ? 1 : 0),\(Int(stand.room)),\(Int(stand.top)),\(Int(stand.bottom)),\(starts.joined(separator: "/"))", in: column)
         #endif
-        if now != previous { previous = now }
-        if isFar != isBehind { isBehind = isFar }
+        if now != ends.previous || isFar != ends.isBehind {
+            (ends.previous, ends.isBehind) = (now, isFar)
+            AfterLayout.tell { [ends] in
+                if previous != ends.previous { previous = ends.previous }
+                if isBehind != ends.isBehind { isBehind = ends.isBehind }
+            }
+        }
         ends.isFollowed = followsEnd(followed: ends.isFollowed && !ends.isSent, below: below, step: step, isHeld: isTheirs)
         ends.stand = stand
         #if DEBUG
@@ -335,6 +342,11 @@ private final class Ends {
     var isFollowed = true
     /// Where the list stands.
     var stand: Stand?
+    /// What the buttons will show once the layout is over (`AfterLayout`).
+    var isBehind = false
+    var previous: TalkPart.ID?
+    /// How often the list was put right while the earlier parts now on their way were drawn.
+    var corrections = 0
     /// It is being brought to its end.
     var way: Task<Void, Never>?
     /// Earlier parts are being drawn.

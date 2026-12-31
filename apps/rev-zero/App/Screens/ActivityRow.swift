@@ -30,8 +30,12 @@ struct ActivityRow: View {
         // Scrolled away, it leaves the words to the bar.
         .onScrollVisibilityChange(threshold: 0.5) {
             Loops.note("activity in sight", "\($0)")
-            app.isActivityInSight = $0
+            tell(isInSight: $0)
         }
-        .onDisappear { app.isActivityInSight = false }
+        .onDisappear { tell(isInSight: false) }
+    }
+
+    private func tell(isInSight: Bool) {
+        AfterLayout.tell { [app] in if app.isActivityInSight != isInSight { app.isActivityInSight = isInSight } }
     }
 }

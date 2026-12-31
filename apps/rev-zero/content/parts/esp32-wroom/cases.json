@@ -1,0 +1,128 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "Espressif, ESP32-WROOM-32E data sheet v2.1, figure 10",
+      "kind": "maker's drawing",
+      "address": "https://www.espressif.com/sites/default/files/documentation/esp32-wroom-32e_esp32-wroom-32ue_datasheet_en.pdf",
+      "read": "2026-12-31",
+      "note": "Board 18 x 25.5 x 0.8, 3.1 over all; 38 pads 0.9 wide and 0.45 deep with half holes of 0.55, 1.27 apart, 14 on each side from 1.5 and 10 behind over 11.43; lid 15.8 x 17.6, 1.05 from the end and 1.1 from the side"
+    },
+    {
+      "name": "Espressif, ESP32-S3-WROOM-1 data sheet v1.8, figure 10-1",
+      "kind": "maker's drawing",
+      "address": "https://www.espressif.com/sites/default/files/documentation/esp32-s3-wroom-1_wroom-1u_datasheet_en.pdf",
+      "read": "2026-12-31",
+      "note": "The same board; 40 pads, 14 on each side and 12 behind over 13.97; lid 15.8 x 17.6, 1.05 from the end and 1 from the side"
+    },
+    {
+      "name": "Espressif, ESP32-C3-WROOM-02 data sheet v1.7, figure 10-1",
+      "kind": "maker's drawing",
+      "address": "https://www.espressif.com/sites/default/files/documentation/esp32-c3-wroom-02_datasheet_en.pdf",
+      "read": "2026-12-31",
+      "note": "Board 18 x 20 x 0.8, 3.2 over all; 18 pads 1.5 apart, 9 on each side from 0.9; lid 15.7 x 12.37, 0.71 from the end and 1.15 from the side"
+    },
+    {
+      "name": "atomic14, ESP32 module sizes",
+      "kind": "public table",
+      "address": "https://www.atomic14.com/esp32/sizes/",
+      "read": "2026-12-31",
+      "note": "18 x 25.5 x 3.1 for WROOM-32E and S3-WROOM-1, 18 x 20 x 3.2 for C3-WROOM-02. The pads and the lid are given by the maker alone"
+    }
+  ],
+  "limits": {
+    "class": "many",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 400,
+    "triangles": 8000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536,
+    "why": "Forty half holes in the edges have about 130 triangles each."
+  },
+  "cases": [
+    {
+      "set": {
+        "model": "WROOM-32E"
+      },
+      "designation": "ESP32-WROOM-32E",
+      "size": [
+        25.5,
+        18,
+        3.1
+      ],
+      "solids": 41,
+      "volume": {
+        "from": 982.8189,
+        "to": 1012.9052,
+        "why": "Board and pads 25.5 x 18 x 0.8 = 367.20, less 38 half holes pi x 0.275^2 / 2 x 0.8 = 3.61; lid 17.6 x 15.8 x 2.3 = 639.58, less its rounds of 0.3 = 638.13; antenna 32.96 mm2 x 0.035 = 1.15; together 1002.88 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Board 25.5 by 18 by 0.8 and 3.1 over all; one board, one lid, one antenna and 38 pads"
+    },
+    {
+      "set": {
+        "model": "S3-WROOM-1"
+      },
+      "designation": "ESP32-S3-WROOM-1",
+      "size": [
+        25.5,
+        18,
+        3.1
+      ],
+      "solids": 43,
+      "volume": {
+        "from": 982.6326,
+        "to": 1012.7132,
+        "why": "Board and pads 25.5 x 18 x 0.8 = 367.20, less 40 half holes pi x 0.275^2 / 2 x 0.8 = 3.80; lid 17.6 x 15.8 x 2.3 = 639.58, less its rounds of 0.3 = 638.13; antenna 32.96 mm2 x 0.035 = 1.15; together 1002.69 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Board 25.5 by 18 by 0.8 and 3.1 over all; one board, one lid, one antenna and 40 pads"
+    },
+    {
+      "set": {
+        "model": "C3-WROOM-02"
+      },
+      "designation": "ESP32-C3-WROOM-02",
+      "size": [
+        20,
+        18,
+        3.2
+      ],
+      "solids": 21,
+      "volume": {
+        "from": 737.247,
+        "to": 759.8158,
+        "why": "Board and pads 20 x 18 x 0.8 = 288.00, less 18 half holes pi x 0.275^2 / 2 x 0.8 = 1.71; lid 12.37 x 15.7 x 2.4 = 466.10, less its rounds of 0.3 = 464.85; antenna 32.96 mm2 x 0.035 = 1.15; together 752.29 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Board 20 by 18 by 0.8 and 3.2 over all; one board, one lid, one antenna and 18 pads"
+    },
+    {
+      "set": {
+        "model": "WROVER"
+      },
+      "refused": [
+        "notAmong model"
+      ],
+      "from": "The datasheet: it has the three WROOM modules with an antenna of their own"
+    },
+    {
+      "set": {
+        "model": "WROOM-32E",
+        "long": 20
+      },
+      "refused": [
+        "notFree long"
+      ],
+      "from": "The datasheet: the board is fixed by the model"
+    }
+  ]
+}

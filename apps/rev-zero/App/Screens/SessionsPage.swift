@@ -1,8 +1,8 @@
 import RevZeroCore
 import SwiftUI
 
-/// Every session of a project, under headings that say how it stands, those that need the person first. A
-/// session that is opened here takes its place, so the way back from it leads to the project (D249).
+/// Every session of a project, under headings that say how it stands, those that need the person first. The way back from a
+/// session that is opened here leads here (D249).
 struct SessionsList: View {
     let team: Team
     /// It stands beside an open session, where there is no room to search as well.

@@ -1,0 +1,7 @@
+{
+  "lean": {
+    "modules": ["DrawnTable"],
+    "axioms": ["propext", "Quot.sound", "Classical.choice"],
+    "oracle": "DrawnTableOracle.lean"
+  }
+}

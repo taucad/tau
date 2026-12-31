@@ -1,0 +1,106 @@
+[
+  {
+    "id": "outside-reads-one-side",
+    "drift": "a trim that leaves its box on the high side of U is not seen",
+    "file": "src/drawn-check.ts",
+    "find": "(loops[loop]! < box[0] - slackU || loops[loop + 1]! > box[1] + slackU)",
+    "replace": "(loops[loop]! < box[0] - slackU)",
+    "test": "src/drawn-check.differential.test.ts"
+  },
+  {
+    "id": "outside-forgets-the-arc-extent",
+    "drift": "the box of an arc is the box of its two ends",
+    "file": "src/drawn-check.ts",
+    "find": "if (isOnArc(curves, curve, u + across, v + along)) {",
+    "replace": "if (curve < 0) {",
+    "test": "src/drawn-check.differential.test.ts"
+  },
+  {
+    "id": "crossing-ignores-the-end",
+    "drift": "lines cross where their extensions do",
+    "file": "src/drawn-check.ts",
+    "find": "if (t < 0 || t > 1 || s < 0 || s > 1) {",
+    "replace": "if (t < 0 || t > 1) {",
+    "test": "src/drawn-check.differential.test.ts"
+  },
+  {
+    "id": "crossing-calls-a-joint-a-crossing",
+    "drift": "two curves that share an end cross there",
+    "file": "src/drawn-check.ts",
+    "find": "return startU * startU + startV * startV > least && endU * endU + endV * endV > least;",
+    "replace": "return true;",
+    "test": "src/drawn-check.differential.test.ts"
+  },
+  {
+    "id": "arcs-cross-once",
+    "drift": "only one of the two points that two circles share is looked at",
+    "file": "src/drawn-check.ts",
+    "find": "if (isOnArc(curves, a, x, y) && isCrossingAt(curves, a, b, x, y)) {",
+    "replace": "if (sign < 0 && isOnArc(curves, a, x, y) && isCrossingAt(curves, a, b, x, y)) {",
+    "test": "src/drawn-check.differential.test.ts"
+  },
+  {
+    "id": "line-meets-the-whole-circle",
+    "drift": "a line that crosses an arc's circle beside the arc crosses the arc",
+    "file": "src/drawn-check.ts",
+    "find": "  isOnArc(curves, arc, u, v) && isOffEnds(curves, arc, u, v) && isOffEnds(curves, other, u, v);",
+    "replace": "  isOffEnds(curves, arc, u, v) && isOffEnds(curves, other, u, v);",
+    "test": "src/drawn-check.differential.test.ts"
+  },
+  {
+    "id": "major-arc-read-as-minor",
+    "drift": "an arc over half a turn holds the points of the arc left out",
+    "file": "src/drawn-check.ts",
+    "find": ": high - low <= Math.PI ? spans.minor : spans.major;",
+    "replace": ": spans.minor;",
+    "test": "src/drawn-check.differential.test.ts"
+  },
+  {
+    "id": "hole-only-in-the-outline",
+    "drift": "a hole inside another hole passes",
+    "file": "src/drawn-check.ts",
+    "find": "if (other !== loop && other !== largest && isInLoop(drawn, other, u, v)) {",
+    "replace": "if (false as boolean) {",
+    "test": "src/drawn-check.differential.test.ts"
+  },
+  {
+    "id": "hole-in-the-first-loop",
+    "drift": "the first loop is the outline, whatever its size",
+    "file": "src/drawn-check.ts",
+    "find": "if (size > area) {",
+    "replace": "if (area < 0) {",
+    "test": "src/drawn-check.differential.test.ts"
+  },
+  {
+    "id": "ray-counts-both-ways",
+    "drift": "the ray also counts the crossings behind its point",
+    "file": "src/drawn-check.ts",
+    "find": "if (s0 > s1 ? place > 0 : place < 0) {",
+    "replace": "if (place !== 0) {",
+    "test": "src/drawn-check.differential.test.ts"
+  },
+  {
+    "id": "overlap-forgets-the-turn",
+    "drift": "the box that two faces share ignores half of the turn between their frames",
+    "file": "src/drawn-check.ts",
+    "find": "u * dot(x, frame.x) + v * dot(y, frame.x);",
+    "replace": "u * dot(x, frame.x);",
+    "test": "src/drawn-check.differential.test.ts"
+  },
+  {
+    "id": "overlap-asks-one-face",
+    "drift": "a sample inside one of the faces is enough",
+    "file": "src/drawn-check.ts",
+    "find": "if (holds(drawn, b, placeB.kind, otherU, otherV) && holds(drawn, a, placeA.kind, u, v)) {",
+    "replace": "if (holds(drawn, b, placeB.kind, otherU, otherV)) {",
+    "test": "src/drawn-check.differential.test.ts"
+  },
+  {
+    "id": "overlap-fills-the-holes",
+    "drift": "a face covers its holes",
+    "file": "src/drawn-check.ts",
+    "find": "isInside = isInLoop(drawn, loop, x, y) !== isInside;",
+    "replace": "isInside = isInLoop(drawn, loop, x, y) || isInside;",
+    "test": "src/drawn-check.differential.test.ts"
+  }
+]

@@ -114,6 +114,17 @@ if (plan.lane === 'program') {
 
 Any other lane needs the kernel, and `applyOutputs` refuses it: a parameter demoted by a failed check plans `anchors` with the outputs that failed. A step it cannot draw (a value or box that is not finite, a radius or weight that is not positive) throws a `RangeError` and leaves the table as it was.
 
+A guard that a rule forgot would draw a picture that is wrong without a word. A host that shows drags therefore passes the check of the drawn step, which tests the faces a step wrote and refuses it the same way:
+
+```typescript
+import { createDrawnCheck } from '@taucad/brep-table-core';
+
+const check = createDrawnCheck(traced.table); // once a table, before the first step
+applyOutputs(traced.table, traced.outputs, plan, check);
+```
+
+It finds a trim outside its face's parameter box, two trims of a face that cross, a hole outside its outline or in another hole, and two faces of a part that lie over each other on one plane, cylinder, cone, sphere or torus. It knows outlines, not kernels: it does not see a sound shape that is not the one the kernel would build, solids that pass through each other without a shared surface, or two surfaces that become one during the drag. A step that writes too many faces and curves to test in about 1 ms is refused too. A producer calls `unsoundSlots` once on the base table and takes the parameters it names off the program. The rules are proved in `specs/lean/DrawnTable.lean`, but for a hole whose loop or outline has an arc: there the test is right about its one point, and nothing is proved of the rest of the hole.
+
 A host that writes words itself recomputes the derived boxes of the faces it wrote:
 
 ```typescript
@@ -156,6 +167,7 @@ A parameter has rates when its level is `exact` or `pose`, or its reason is `at-
 | `writeParametricArtifact`, `readParametricArtifact`, `artifactIssueCodes`  | The `TPA0` parametric artifact (`TracedArtifact` and kin)  |
 | `writeParametricArtifactSteps`                                             | The same writer in small steps                             |
 | `applyOutputs`                                                             | One drag step: words, transforms, boxes and what to upload |
+| `createDrawnCheck`, `unsoundSlots`                                         | Whether the faces a drag step wrote still have sound trims |
 | `compareOutputs`                                                           | A program's faces against those of a kernel's table, a set |
 | `recomputeDerived`                                                         | Face and loop boxes after a host wrote a face              |
 | `buildHierarchy`, `buildFaceHierarchy`, `buildInstanceHierarchy`           | Skip-linked bounding-volume hierarchies from derived boxes |

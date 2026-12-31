@@ -55,17 +55,9 @@ extension AgentTool {
         let named = profile.tools?.compactMap(AgentTool.init(rawValue:)) ?? allCases.filter { $0 != .writeFeatures }
         let tools = named.filter { $0 != .lookAtModel || profile.pictures != false }
         guard profile.narrow == true else { return tools }
-        // `write_features` makes a project by itself.
-        guard let document else { return tools.filter { $0 != .setParameters && $0 != .writeModel } }
-        let isWritten = document.project.hasOutline || document.isEmpty
-        let hasValues = !document.isEmpty && !document.parameters.isEmpty && featuresOf(source: document.source) == nil
-        return tools.filter { tool in
-            switch tool {
-            case .setParameters: hasValues
-            case .writeFeatures, .writeModel: isWritten
-            default: true
-            }
-        }
+        let isWritable = document.map { $0.project.hasOutline || $0.isEmpty } ?? false
+        let hasValues = document.map { !$0.isEmpty && !$0.parameters.isEmpty && featuresOf(source: $0.source) == nil } ?? false
+        return tools.filter { fitsSmallModel(tool: $0.kind, hasProject: document != nil, isWritable: isWritable, hasValues: hasValues) }
     }
 
     /// The input of `set_parameters` with only the names there are, so that a small model cannot make one up.

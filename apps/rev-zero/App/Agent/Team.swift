@@ -597,7 +597,7 @@ final class Team {
         let parent = Int(old.parent)
         let asking = outcome == .asked ? member.asking : nil
         if old.id != 0, outcome == .done, let last = member.lastWords.said(isLast: true, of: member.log, in: self) { member.said = last.words }
-        var words = [member.said, asking?.text ?? ""].filter { !$0.isEmpty }.joined(separator: "\n\n")
+        let words = [member.said, asking?.text ?? ""].filter { !$0.isEmpty }.joined(separator: "\n\n")
         let isHeard = old.id != 0 && Self.unread(tree.agents[parent]) > Self.unread(before.agents[parent])
         if isHeard, let starter = self.member(tree.agents[parent].id) {
             let kind = outcome == .asked ? Passed.Kind.question : .report
@@ -626,7 +626,7 @@ final class Team {
                 work = nil
             }
             // One that ends without an answer to what it asked has no more use for it.
-            if ![.stopped, .failed].contains(outcome) { dropQuestions(of: member) }
+            if questionsLapse(outcome: outcome) { dropQuestions(of: member) }
             if var question {
                 if case .agent(let id) = question.question?.state.holder { question.question?.agent = name(of: id) }
                 member.chat.append(question)
@@ -641,23 +641,16 @@ final class Team {
             if !member.tasks.isEmpty, member.tasksPlace == nil { member.tasksPlace = member.chat.last?.id }
         }
         if isHeard, let starter = self.member(tree.agents[parent].id) {
-            if outcome == .flawed { words += "\n\nThe app's check: \(member.finding?.words ?? member.plain)" }
-            if outcome == .done, !member.eased.isEmpty { words += "\n\nThe app's check: \(member.eased)" }
-            if let question {
-                let isForPerson = question.question?.isWithPerson != false
-                words = [member.said, isForPerson ? question.questionInWords : ""].filter { !$0.isEmpty }.joined(separator: "\n\n")
-                words += isForPerson
-                    ? "\n\nThe person has the question before them, so do not repeat it, and do not answer it from what you think. When they have told you the answer, pass it on with answer_question."
-                    : "\n\n" + Self.request(question, of: member, because: "You may know the answer.")
+            let asked = question.map { question in
+                let isWithPerson = question.question?.isWithPerson != false
+                return EndingQuestion(
+                    words: isWithPerson ? question.questionInWords : Self.request(question, of: member, because: "You may know the answer."), isWithPerson: isWithPerson
+                )
             }
-            let end = outcome == .stopped && member.halt != nil ? "was stopped by the person before it finished. Leave its work until they ask for it" : outcome.words
-            if member.variant?.view != nil { words += "\n\n(From the app: This is in its own variant and not in your model. choose_variant takes it.)" }
-            starter.arrived.append(["type": "text", "text": .string("""
-            <report from="\(old.id)" title="\(member.title)">
-            This is from an agent, not from the person. It \(end).
-            \(words)
-            </report>
-            """)])
+            starter.arrived.append(["type": "text", "text": .string(agentReport(ended: EndedAgent(
+                number: old.id, title: member.title, said: member.said, outcome: outcome, isHalted: member.halt != nil,
+                fault: member.finding?.words ?? member.plain, eased: member.eased, question: asked, hasVariant: member.variant?.view != nil
+            )))])
         }
         // What nobody read before it ended is of no use to its next turn.
         member.arrived = []
@@ -671,12 +664,12 @@ final class Team {
 
     /// For the person, when an agent did not simply finish.
     private static func problem(_ outcome: Outcome, _ member: TeamMember) -> String? {
-        switch outcome {
-        case .done: member.eased.isEmpty ? nil : member.eased
-        case .asked, .stopped: nil
-        case .flawed: member.plain.isEmpty ? "One thing is still not right." : member.plain
+        switch endingTold(outcome: outcome, hasEased: !member.eased.isEmpty) {
+        case .nothing: nil
+        case .eased: member.eased
+        case .flaw: member.plain.isEmpty ? "One thing is still not right." : member.plain
         case .gaveUp: "The assistant could not get this right. Try describing it another way."
-        case .failed: "\(member.title.isEmpty ? "The assistant" : member.title) got no answer from its model. Try again."
+        case .noAnswer: "\(member.title.isEmpty ? "The assistant" : member.title) got no answer from its model. Try again."
         case .declined: "The assistant declined this request."
         }
     }
@@ -696,12 +689,13 @@ final class Team {
                 if agentsGoOn(isWritten: isWritten, hasNewer: isDirty) { giveWhatIsOwed() }
             }
             pumping = nil
-            if tree.phase != .running, !isAttended { onRest?() }
-            guard tree.phase != .running || !isAtWork(0) || isFree else { return }
+            let rests = runRests(phase: tree.phase, isAttended: isAttended, isMainAtWork: isAtWork(0), isMainFree: isFree, isAway: isAway)
+            if rests.isOver { onRest?() }
+            guard rests.letsGo else { return }
             let watching = watchers
             watchers = []
             for watcher in watching { watcher.resume() }
-            if tree.phase == .paused, !isAway, !isAttended || !isAtWork(0) { onHold?(cause) }
+            if rests.tellsWhy { onHold?(cause) }
         }
     }
 
@@ -915,8 +909,9 @@ final class Team {
         let hasAnswered = member.messages.contains { $0["role"]?.string == "assistant" && $0["content"]?.array?.contains { $0["type"]?.string != "text" } == true }
         if modelFailed(fault: fault) {
             app.models.rest(member.pick.model)
-            if app.models.choice(app.content.pack, in: app.about(project)) != member.pick.model, !hasAnswered { member.pick = pick(for: member) }
         }
+        let isChosen = app.models.choice(app.content.pack, in: app.about(project)) == member.pick.model
+        if getsAnotherModel(hasFailed: modelFailed(fault: fault), isChosen: isChosen, hasAnswered: hasAnswered) { member.pick = pick(for: member) }
         switch faultMeets(fault: fault, isAway: app.away.isAway, hasAnswered: hasAnswered) {
         case .one(let failure):
             member.failure = error
@@ -1247,7 +1242,9 @@ final class Team {
                 return ToolResult(text: lines.isEmpty ? "There are none." : lines.joined(separator: "\n"))
             }
             guard let named, named !== member else { return .failure(Denial.noSuchAgent.words) }
-            guard member.id == 0 || reach(of: member).contains(where: { $0 === named }) || path(to: named).contains(where: { $0 === member }) else {
+            guard mayReadSession(
+                isItself: named === member, isMain: member.id == 0, mayWrite: reach(of: member).contains { $0 === named }, isBelow: path(to: named).contains { $0 === member }
+            ) else {
                 return .failure(Denial.notAllowed.words)
             }
             return ToolResult(text: transcript(of: named, last: input["last"]?.number.flatMap { Int(exactly: $0) }))
@@ -1315,7 +1312,7 @@ final class Team {
                 return .failure("You cannot pass that question there. Answer it, or leave out to, which gives it to the person.")
             }
             if let decider {
-                guard decider !== named, decider.role == .thread || decider.id == 0 else { return .failure(Denial.notAllowed.words) }
+                guard agentMayPassTo(isAsking: decider === named, isThread: decider.role == .thread, isMain: decider.id == 0) else { return .failure(Denial.notAllowed.words) }
                 guard decider.halt != .fresh else { return .failure(Self.halted(decider)) }
                 if decider.id == 0 { isReportAside = true }
                 let words = Self.request(entry, of: named, because: "“\(member.title)” thinks that you know the answer.")

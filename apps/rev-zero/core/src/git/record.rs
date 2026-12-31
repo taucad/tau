@@ -12,7 +12,7 @@ use tau_git_engine::object::{Commit, Mode, entries, is_unsafe_name};
 use tau_git_engine::tree::{Side, edit};
 use tau_git_engine::{Kind, MemoryObjects, ObjectId, Objects};
 
-use crate::protocol::{FileOwner, file_owner};
+use crate::protocol::{FileOwner, file_owner, is_name_to_show};
 
 use super::HistoryError;
 use super::merge::Files;
@@ -39,6 +39,15 @@ pub struct VersionAuthor {
     pub mail: String,
     /// Minutes ahead of UTC.
     pub zone: i16,
+}
+
+/// The author of what the account `id` makes. Without one it is the app: versions are made before anybody signs in.
+#[uniffi::export]
+pub fn version_author(id: Option<String>, name: Option<String>, address: Option<String>, zone: i16) -> VersionAuthor {
+    let app = || "Rev0".to_string();
+    let Some(id) = id else { return VersionAuthor { name: app(), mail: "rev0@localhost".into(), zone } };
+    let shown = name.filter(|name| is_name_to_show(name.trim().as_bytes(), address.unwrap_or_default().trim().as_bytes()));
+    VersionAuthor { name: shown.unwrap_or_else(app), mail: format!("{id}@users.noreply.tau.new"), zone }
 }
 
 /// A file that is not as it was.

@@ -1,8 +1,9 @@
-//! Every hash there is, and every text of up to one byte more than a hash or a pin has. A lock file has three lines, and what needs
-//! what is shared out among them in any way.
+//! Every hash there is, and every text of up to one byte more than a hash or a pin has. A lock file has three lines, and each states
+//! at most two files. Where it is written and read, two of its lines need two others each, and where a build asks it, three needs are
+//! shared out among the lines in any way. A name and a pin are a byte there: whether a text is a name or a pin is asked apart from
+//! the form of the file.
 
 use crate::any_below;
-use crate::part_pin::{any_hash, any_text};
 use crate::part_plan::{any_names, some};
 use crate::protocol::{
     PartAdded, PartEntry, PartFile, PartHash, PartLine, PartLock, PartName, PartNeed, PartPin, PartText, PartUnfit,

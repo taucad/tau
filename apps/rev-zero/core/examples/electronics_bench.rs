@@ -664,7 +664,7 @@ fn worked() -> String {
         let mut places = bare.places.clone();
         ["SIG", "VCC", "GND"].into_iter().for_each(|pin| places[bare.at(&format!("Servo {pin}")) as usize] = Some([80.0, -20.0, 0.0]));
         let holes = holes_for_wire(&bare.model.circuit, &sets, &places, bare.at(one), bare.at(other));
-        let said = holes.map_or("no room".to_owned(), |holes| holes.map(|pin| pin_name(&bare.model, ROOT, pin)).join(" to "));
+        let said = holes.map_or_else(|_| "no room".to_owned(), |holes| holes.map(|pin| pin_name(&bare.model, ROOT, pin)).join(" to "));
         say(&mut out, format!("  {one} to {other}: {said}"));
     }
     out

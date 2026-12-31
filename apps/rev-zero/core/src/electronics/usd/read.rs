@@ -12,7 +12,7 @@ use openusd::usd::{Object as _, Prim, PrimPredicate, Stage};
 use openusd::vt::Value;
 use openusd_schemas::geom::{self, XformCache};
 
-use super::rules::{self, NoGround, Opens};
+use super::rules::{self, Opens};
 use super::{From, Newer, Reading, Refused, Scripted, Seats, Turns, Why, Written};
 use crate::electronics::circuit::{
     Actuator, By, Channel, ChannelKind, Circuit, Functions, Join, Kind, Net, Number, Part, Pin, Pull, Regulator, Role, Source, Way,
@@ -515,7 +515,7 @@ impl<'a> Reader<'a> {
 
         let programs = self.programs(&behaviours, &channels, &parts, &boards)?;
         if let Some(target) = ground {
-            self.out.ground = Some(self.ground(path, &target, &net_paths)?);
+            self.out.ground = Some(self.ground(path, &target, &net_paths, &boards)?);
         }
         self.pulses(&programs)?;
 
@@ -858,19 +858,14 @@ impl<'a> Reader<'a> {
         Ok(programs)
     }
 
-    fn ground(&self, circuit: &Path, target: &Path, net_paths: &[String]) -> Read<u32> {
+    fn ground(&self, circuit: &Path, target: &Path, net_paths: &[String], boards: &[Board]) -> Read<u32> {
         let Some(net) = net_paths.iter().position(|path| path == target.as_str()) else {
             return Err(Refused::new(circuit, Why::NotThere { name: names::GROUND, target: target.to_string(), what: "net" }));
         };
-        let metals = rules::united(self.out.pins.len() as u32, &self.out.joins, std::iter::empty());
         let is_minus = |pin: u32| self.out.parts.iter().any(|part| part.source.is_some_and(|source| source.minus == pin));
-        rules::ground_of(&self.out.nets[net].pins, &metals, is_minus).map_err(|why| {
-            let name = |pin: u32| self.pin_paths[pin as usize].clone();
-            Refused::new(target, match why {
-                NoGround::NoMinus => Why::NoMinus,
-                NoGround::TwoMetals([one, other]) => Why::TwoGrounds(name(one), name(other)),
-            })
-        })
+        let metal = rules::united(self.out.pins.len() as u32, &self.out.joins, std::iter::empty());
+        let is_of_board = |pin: u32| boards.iter().filter_map(|board| self.out.parts[board.part as usize].back).any(|back| metal[back as usize] == metal[pin as usize]);
+        rules::ground_of(&self.out.nets[net].pins, is_minus, is_of_board).ok_or_else(|| Refused::new(target, Why::NoMinus))
     }
 
     /// Whether every program fits its board, and no wave can say something to an actuator that it does not know.

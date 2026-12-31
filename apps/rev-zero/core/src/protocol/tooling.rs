@@ -15,6 +15,7 @@ pub fn tool_does(tool: ToolKind) -> TurnDoes {
         | ToolKind::CheckModel
         | ToolKind::RunChecks
         | ToolKind::LookUpLibrary
+        | ToolKind::LookUpPart
         | ToolKind::ListAgents
         | ToolKind::ReadAgent
         | ToolKind::ReadMemory => TurnDoes::Looks,
@@ -28,6 +29,7 @@ pub fn tool_does(tool: ToolKind) -> TurnDoes {
         | ToolKind::WriteAssembly
         | ToolKind::EditModel
         | ToolKind::SetParameters
+        | ToolKind::ConnectPins
         | ToolKind::PlaceBeside
         | ToolKind::ChangeThing
         | ToolKind::History
@@ -38,6 +40,7 @@ pub fn tool_does(tool: ToolKind) -> TurnDoes {
         | ToolKind::SetInstructions
         | ToolKind::WriteReport
         | ToolKind::ShareReport
+        | ToolKind::Bench
         | ToolKind::StartAgent
         | ToolKind::MessageAgent
         | ToolKind::StopAgent

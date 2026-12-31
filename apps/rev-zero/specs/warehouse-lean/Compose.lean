@@ -8,9 +8,11 @@ value or give it values over time. This file states the rule that forbids all of
 a project may say, and proves what the rule buys.
 
 The model is USD's own. A prim has fields: a property, the selection of a variant set, whether it is active, its
-composition arcs, whether a layer defines it, where it was moved from, and its other metadata. For one field of one prim
+one reference, its other composition arcs, its applied schemas, whether a layer defines it, where it was moved from, and its other metadata. For one field of one prim
 there is a list of opinions, strongest first, and the strongest wins. The proofs do not use which of the project and the
-part is stronger, so they hold for every order of references, payloads, variants and overrides.
+part is stronger, so they hold for every order of references, payloads, variants and overrides. USD joins
+the references and the applied schemas of all opinions instead of taking the strongest; the rule allows a project one
+reference and one schema, each in one form, so what is joined is the part's own and that.
 -/
 namespace Warehouse
 
@@ -19,26 +21,29 @@ inductive Field where
   | property (name : String)
   | selection (set : String)
   | active
-  | arcs
+  | reference
+  | otherArcs
+  | schemas
   | defines
   | moved
   | metadata (name : String)
 deriving DecidableEq, Repr
 
-/-- What an opinion says: a value, a block of every weaker value, or values over time. -/
+/-- What an opinion says: a value; a reference to a datasheet under `parts/`, with no path of a prim in it; a formula
+that works a value out from the project's other values; a block of every weaker value; or values over time. -/
 inductive Said where
   | value (v : Value)
+  | datasheet
+  | formula
   | block
   | samples
 deriving DecidableEq, Repr
 
-def Said.plain : Said → Bool
-  | .value _ => true
-  | _ => false
-
 /-- One opinion. `inside` says that it was written by the package of the instance or by a package that one needs.
-`direct` says that it is written in a layer of the project for this very path, and did not arrive through a reference,
-a payload, an inherit, a specialise or a move from somewhere else. `prim` is the path beneath the instance (`[]` is the
+`direct` says that it is written at the place where the project introduces the instance: in the layer that writes the
+reference to the datasheet, at the path of that reference followed by the path beneath the instance. An opinion that
+reaches the instance from another file, or through an inherit, a specialise or a move, is not direct. The caller works
+it out from the stacks that USD gives. `prim` is the path beneath the instance (`[]` is the
 instance itself). -/
 structure Opinion where
   inside : Bool
@@ -61,7 +66,9 @@ structure Seal where
   /-- Properties of the instance itself: the parameters its part declares, the supply, where it stands, whether it is
   seen, how it is made, how a trial holds it. -/
   rootOpen : List String
-  /-- Metadata of the instance itself: its shown name, its note, whether it is instanceable, the rigid-body schema. -/
+  /-- The parameters the part declares. A formula may stand at one of these and nowhere else. -/
+  params : List String
+  /-- Metadata of the instance itself: its shown name and its note. -/
   rootMeta : List String
   /-- Properties of a prim beneath the instance: a colour and a note, which change nothing that is made or bought. -/
   beneathOpen : List String
@@ -70,17 +77,33 @@ def Seal.opens (s : Seal) : List String → Field → Bool
   | [], .property p => s.rootOpen.contains p
   | [], .selection _ => true
   | [], .active => true
-  | [], .arcs => true
+  | [], .reference => true
+  | [], .schemas => true
+  | [], .otherArcs => false
   | [], .defines => true
   | [], .metadata m => s.rootMeta.contains m
   | [], .moved => false
   | _ :: _, .property p => s.beneathOpen.contains p
   | _ :: _, _ => false
 
+/-- What may be said in a field that the list opens. A reference is to a datasheet. The only schema a project applies
+is the rigid body, for a trial. A formula stands at a declared parameter of the instance. Everything else is a value. -/
+def Seal.says (s : Seal) : List String → Field → Said → Bool
+  | _, .reference, .datasheet => true
+  | _, .reference, _ => false
+  | _, .schemas, .value (.text "PhysicsRigidBodyAPI") => true
+  | _, .schemas, _ => false
+  | [], .property p, .formula => s.params.contains p
+  | _, _, .value _ => true
+  | _, _, _ => false
+
+def Opinion.refersFromOutside (o : Opinion) : Bool := !o.inside && o.field == .reference
+
 /-- **The sealed rule, as the program checks it**: every opinion that is not the part's own is written directly by the
-project, is about a field the list opens, and is a plain value. -/
+project, is about a field the list opens, and says what that field may hold; and the project writes one reference. -/
 def sealed (s : Seal) (ops : List Opinion) : Bool :=
-  ops.all fun o => o.inside || (o.direct && s.opens o.prim o.field && o.said.plain)
+  (ops.all fun o => o.inside || (o.direct && s.opens o.prim o.field && s.says o.prim o.field o.said))
+    && decide ((ops.filter Opinion.refersFromOutside).length ≤ 1)
 
 theorem find_filter_agree (ops : List Opinion) (hit keep : Opinion → Bool)
     (h : ∀ o ∈ ops, hit o = true → keep o = true) : (ops.filter keep).find? hit = ops.find? hit := by
@@ -106,17 +129,24 @@ theorem sealed_means_alone (s : Seal) (ops : List Opinion) (h : sealed s ops = t
   rw [find_filter_agree]
   intro o ho hit
   have hp : o.prim = prim ∧ o.field = field := by simpa using hit
-  have := List.all_eq_true.mp h o ho
+  have := List.all_eq_true.mp (Bool.and_eq_true_iff.mp h).1 o ho
   rw [hp.1, hp.2, hg] at this
   simpa using this
 
-/-- **Whatever a sealed stage holds from outside the part is a plain value written directly by the project.** Nothing
-arrives through another part, nothing is blocked and nothing varies with time. -/
+/-- **Whatever a sealed stage holds from outside the part is written directly by the project, in a field of the list,
+and says what that field may hold.** Nothing arrives through another file, nothing is blocked, nothing varies with
+time, no schema is applied but the rigid body, and nothing but a datasheet is referred to. -/
 theorem sealed_outside_is_plain (s : Seal) (ops : List Opinion) (h : sealed s ops = true) (o : Opinion) (ho : o ∈ ops)
-    (hout : o.inside = false) : o.direct = true ∧ s.opens o.prim o.field = true ∧ o.said.plain = true := by
-  have := List.all_eq_true.mp h o ho
+    (hout : o.inside = false) :
+    o.direct = true ∧ s.opens o.prim o.field = true ∧ s.says o.prim o.field o.said = true := by
+  have := List.all_eq_true.mp (Bool.and_eq_true_iff.mp h).1 o ho
   rw [hout] at this
   simpa [Bool.and_assoc] using this
+
+/-- **A sealed stage has at most one reference that is not the part's own.** -/
+theorem sealed_refers_once (s : Seal) (ops : List Opinion) (h : sealed s ops = true) :
+    (ops.filter Opinion.refersFromOutside).length ≤ 1 := by
+  simpa using (Bool.and_eq_true_iff.mp h).2
 
 /-- The selections that hold on the instance itself. -/
 def rootSelections (ops : List Opinion) (set : String) : Option Said := composed ops [] (.selection set)
@@ -143,7 +173,8 @@ theorem same_part_same_supply_same_instance (s : Seal) (part : (String → Optio
 def boltSeal : Seal where
   rootOpen := ["tau:part:params:length", "tau:part:params:dk", "tau:supply:each", "xformOp:translate", "visibility",
     "tau:part:made", "physics:kinematicEnabled"]
-  rootMeta := ["displayName", "doc", "instanceable", "apiSchemas"]
+  params := ["tau:part:params:length", "tau:part:params:dk"]
+  rootMeta := ["displayName", "doc"]
   beneathOpen := ["primvars:displayColor", "primvars:displayOpacity", "tau:note:text"]
 
 def mine (prim : List String) (field : Field) (v : Value) : Opinion :=
@@ -170,7 +201,26 @@ theorem smuggled_prim_is_refused :
     sealed boltSeal [theirs ["Extra"] .defines (.value (.flag true))] = false := by decide
 /-- A second reference on a prim inside the part. -/
 theorem child_reference_is_refused :
-    sealed boltSeal [theirs ["Radio"] .arcs (.value (.text "elsewhere"))] = false := by decide
+    sealed boltSeal [theirs ["Radio"] .reference .datasheet] = false := by decide
+/-- Two references on the instance. -/
+theorem two_references_are_refused :
+    sealed boltSeal [theirs [] .reference .datasheet, theirs [] .reference .datasheet] = false := by decide
+/-- A reference on the instance to something that is no datasheet, or to a prim of one. -/
+theorem reference_to_anything_is_refused :
+    sealed boltSeal [theirs [] .reference (.value (.text "elsewhere.usda"))] = false := by decide
+/-- A payload, an inherit or a specialise on the instance. -/
+theorem other_arcs_are_refused :
+    sealed boltSeal [theirs [] .reference .datasheet, theirs [] .otherArcs (.value (.text "extra.usda"))] = false := by
+  decide
+/-- A schema other than the rigid body. -/
+theorem other_schema_is_refused :
+    sealed boltSeal [theirs [] .schemas (.value (.text "PhysicsMassAPI"))] = false := by decide
+/-- A formula at a parameter of the instance is allowed; at a place that is no declared parameter it is not. -/
+theorem formula_at_a_parameter_is_allowed :
+    sealed boltSeal [theirs [] (.property "tau:part:params:length") .formula] = true := by decide
+theorem formula_elsewhere_is_refused :
+    sealed boltSeal [theirs [] (.property "tau:supply:each") .formula] = false
+      ∧ sealed boltSeal [theirs ["Body"] (.property "primvars:displayColor") .formula] = false := by decide
 /-- A prim of the part moved, at the instance or beneath it. -/
 theorem move_is_refused :
     sealed boltSeal [theirs [] .moved (.value (.text "/Other"))] = false
@@ -192,7 +242,8 @@ theorem laundered_is_refused :
 accepts a fixed one only when it restates the part's value (`Warehouse.faultsOf_free`). -/
 def allowed : List Opinion := [
   theirs [] .defines (.value (.flag true)),
-  theirs [] .arcs (.value (.text "parts/rev0/iso-4762/part.usda")),
+  theirs [] .reference .datasheet,
+  theirs [] .schemas (.value (.text "PhysicsRigidBodyAPI")),
   theirs [] (.selection "thread") (.value (.text "M4")),
   theirs [] (.property "tau:part:params:length") (.value (.number 16000)),
   theirs [] (.property "tau:supply:each") (.value (.number 120)),
@@ -208,11 +259,11 @@ theorem allowed_takes_the_supply :
 theorem allowed_keeps_the_part :
     composed allowed [] (.property "tau:part:params:dk") = some (.value (.number 5500)) := by decide
 
-/-! ## A value written twice in a face
+/-! ## A value written twice in a datasheet
 
 USD holds an opinion written on a prim stronger than the same opinion written in a variant of that prim, and has an
-order among the variant sets of a prim. A face that writes a property in two of these places has variants that do
-nothing, or whose effect hangs on that order. The check of a face refuses it: no property is written on the prim and
+order among the variant sets of a prim. A datasheet that writes a property in two of these places has variants that do
+nothing, or whose effect hangs on that order. The check of a datasheet refuses it: no property is written on the prim and
 in a variant, nor by two sets that hold together. `places` is the prim's own opinions and those of each chosen variant,
 in any order. -/
 
@@ -239,7 +290,7 @@ theorem lookup_append_some (a b : List (String × Value)) (k : String) (v : Valu
     (a ++ b).lookup k = some v := by
   rw [List.lookup_append, h]; rfl
 
-/-- **In a face that writes no property twice, what any one place says is what the prim has**, whatever the order of
+/-- **In a datasheet that writes no property twice, what any one place says is what the prim has**, whatever the order of
 the places. -/
 theorem place_holds (places : List (List (String × Value))) (h : writtenOnce places = true)
     (place : List (String × Value)) (hin : place ∈ places) (property : String) (v : Value)
@@ -282,6 +333,13 @@ theorem nested_sets_write_once :
 #print axioms Warehouse.find_filter_agree
 #print axioms Warehouse.sealed_means_alone
 #print axioms Warehouse.sealed_outside_is_plain
+#print axioms Warehouse.sealed_refers_once
+#print axioms Warehouse.two_references_are_refused
+#print axioms Warehouse.reference_to_anything_is_refused
+#print axioms Warehouse.other_arcs_are_refused
+#print axioms Warehouse.other_schema_is_refused
+#print axioms Warehouse.formula_at_a_parameter_is_allowed
+#print axioms Warehouse.formula_elsewhere_is_refused
 #print axioms Warehouse.same_part_same_supply_same_instance
 #print axioms Warehouse.reach_in_is_refused
 #print axioms Warehouse.reach_deep_is_refused

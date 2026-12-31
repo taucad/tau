@@ -3,7 +3,7 @@ import Datasheet
 # One use of a part, in JSON and in USD
 
 In JSON a use of a part gives its parameters in one object, `set`. In USD some of them are attributes and some are
-selections of variant sets, because a parameter that changes what other parameters may be is a variant set. The face of
+selections of variant sets, because a parameter that changes what other parameters may be is a variant set. The datasheet of
 the part says which. This file proves that going from JSON to USD and back loses nothing and adds nothing
 (`json_usd_json`), the same from USD to JSON and back (`usd_json_usd`), that a `set` without refusals is written whole
 (`nothing_dropped`), and that a label and its variant name find each other (`label_name_label`, `name_label_name`).
@@ -24,7 +24,7 @@ def ofVariant : Kind → String → Option Value
   | .choice, s => some (.text s)
   | _, _ => none
 
-/-- Which parameters are variant sets, and of what kind: the face says. -/
+/-- Which parameters are variant sets, and of what kind: the datasheet says. -/
 abbrev Sets := String → Option Kind
 
 /-- From JSON to USD: the selections of variants … -/
@@ -203,7 +203,7 @@ theorem number_for_a_variant_set_is_refused :
 /-! ## Labels and variant names
 
 USD allows letters, digits, `_` and `-` in the name of a variant, so `M2.5` is written `M2_5`. JSON, the designation and
-every refusal use the label. The face gives the table of a set: label and name. Its check asks that no two labels and
+every refusal use the label. The datasheet gives the table of a set: label and name. Its check asks that no two labels and
 no two names of a set are the same. -/
 
 def turned (table : List (String × String)) : List (String × String) := table.map fun p => (p.2, p.1)

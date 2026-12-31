@@ -1,11 +1,11 @@
 import Warehouse
 /-!
-# A part's face: variants, dependent rules, and what a prim ends up with
+# A part's datasheet: variants, dependent rules, and what a prim ends up with
 
 A rule such as "this length exists for this thread" is written with USD's own variant sets: the variant of the thread
 sets the shortest and the longest length. So what a part declares depends on which variant each of its sets has. A prim
 chooses variants and supplies values. This file proves that the check of a prim accepts exactly a good choice with a
-supply that fits what the part declares under that choice (`checkPrim_accepts_iff`), that the check of a whole face
+supply that fits what the part declares under that choice (`checkPrim_accepts_iff`), that the check of a whole datasheet
 looks at every combination of variants there is (`selections_complete`, `admit_iff`), and that equal parts at equal
 parameters have equal resolved values however the values were written (`resolved_reordered`, `resolved_restated`).
 -/
@@ -18,8 +18,8 @@ structure VariantSet where
   variants : List String
 deriving Repr
 
-/-- A part's face. `decls` is what the part declares once every set has a variant, one for each set in their order. -/
-structure Face where
+/-- A part's datasheet. `decls` is what the part declares once every set has a variant, one for each set in their order. -/
+structure Datasheet where
   sets : List VariantSet
   decls : List String → List Decl
 
@@ -53,9 +53,9 @@ def chosen (sets : List VariantSet) (picks : List (String × String)) : List Str
 
 /-- The check of one prim: its choices of variants first, and then its values against what the part declares under those
 choices. -/
-def checkPrim (face : Face) (picks : List (String × String)) (supply : List (String × Value)) : List Fault :=
-  match pickFaults face.sets picks with
-  | [] => check (face.decls (chosen face.sets picks)) supply
+def checkPrim (datasheet : Datasheet) (picks : List (String × String)) (supply : List (String × Value)) : List Fault :=
+  match pickFaults datasheet.sets picks with
+  | [] => check (datasheet.decls (chosen datasheet.sets picks)) supply
   | wrong => wrong
 
 /-- Every combination of variants. -/
@@ -67,13 +67,13 @@ def distinctNames : List Decl → Bool
   | [] => true
   | d :: rest => rest.all (fun e => d.name != e.name) && distinctNames rest
 
-/-- What the check of a face asks of the declarations under one combination. -/
+/-- What the check of a datasheet asks of the declarations under one combination. -/
 def soundDecls (decls : List Decl) : Bool := distinctNames decls && decls.all fun d => (faultsOf d d.own).isEmpty
 
-/-- The check of a whole face, before it may be in a library: under every combination of variants, no two parameters
+/-- The check of a whole datasheet, before it may be in a library: under every combination of variants, no two parameters
 share a name and every parameter's own value fits it; and every set's own variant is one it has. -/
-def admit (face : Face) : Bool :=
-  face.sets.all (fun s => decide (s.own ∈ s.variants)) && (selections face.sets).all fun cs => soundDecls (face.decls cs)
+def admit (datasheet : Datasheet) : Bool :=
+  datasheet.sets.all (fun s => decide (s.own ∈ s.variants)) && (selections datasheet.sets).all fun cs => soundDecls (datasheet.decls cs)
 
 /-- The value of every parameter: what the prim supplies, or else the part's own. -/
 def resolved (decls : List Decl) (supply : List (String × Value)) : List (String × Value) :=
@@ -163,12 +163,12 @@ theorem pickFaults_names {sets : List VariantSet} (hd : DistinctSets sets) (pick
 /-- **A prim is accepted exactly when its variants are variants of the part and its values fit what the part declares
 under those variants.** This is the dependent rule: the declarations that a value has to fit are those of the chosen
 variants. -/
-theorem checkPrim_accepts_iff (face : Face) (hs : DistinctSets face.sets) (hd : ∀ cs, Distinct (face.decls cs))
+theorem checkPrim_accepts_iff (datasheet : Datasheet) (hs : DistinctSets datasheet.sets) (hd : ∀ cs, Distinct (datasheet.decls cs))
     (picks : List (String × String)) (supply : List (String × Value)) :
-    checkPrim face picks supply = [] ↔
-      PicksGood face.sets picks ∧ Admitted (face.decls (chosen face.sets picks)) supply := by
+    checkPrim datasheet picks supply = [] ↔
+      PicksGood datasheet.sets picks ∧ Admitted (datasheet.decls (chosen datasheet.sets picks)) supply := by
   unfold checkPrim
-  cases hp : pickFaults face.sets picks with
+  cases hp : pickFaults datasheet.sets picks with
   | nil =>
     simp only
     rw [check_accepts_iff (hd _)]
@@ -181,7 +181,7 @@ theorem checkPrim_accepts_iff (face : Face) (hs : DistinctSets face.sets) (hd : 
       have := (pickFaults_nil_iff hs picks).mpr h
       rw [hp] at this; cases this
 
-/-- The check of a face misses no combination of variants and invents none. -/
+/-- The check of a datasheet misses no combination of variants and invents none. -/
 theorem selections_complete (sets : List VariantSet) (cs : List String) : cs ∈ selections sets ↔ Chooses sets cs := by
   induction sets generalizing cs with
   | nil =>
@@ -219,13 +219,13 @@ theorem soundDecls_iff (decls : List Decl) : soundDecls decls = true ↔ Distinc
   · rintro ⟨h1, h2⟩
     exact ⟨h1, fun d hm => by simpa using (faultsOf_nil_iff d d.own).mpr (h2 d hm)⟩
 
-/-- **A face is let into a library exactly when it is sound under every combination of variants**: every set's own
+/-- **A datasheet is let into a library exactly when it is sound under every combination of variants**: every set's own
 variant is one it has, and whichever variants are chosen, no two parameters share a name and every parameter's own value
 fits it. -/
-theorem admit_iff (face : Face) :
-    admit face = true ↔
-      (∀ s ∈ face.sets, s.own ∈ s.variants) ∧
-        ∀ cs, Chooses face.sets cs → Distinct (face.decls cs) ∧ ∀ d ∈ face.decls cs, Fits d d.own := by
+theorem admit_iff (datasheet : Datasheet) :
+    admit datasheet = true ↔
+      (∀ s ∈ datasheet.sets, s.own ∈ s.variants) ∧
+        ∀ cs, Chooses datasheet.sets cs → Distinct (datasheet.decls cs) ∧ ∀ d ∈ datasheet.decls cs, Fits d d.own := by
   unfold admit
   rw [Bool.and_eq_true, List.all_eq_true, List.all_eq_true]
   constructor
@@ -251,7 +251,7 @@ theorem lookup_mem {α : Type} {l : List (String × α)} {k : String} {v : α} (
       rw [this] at h
       exact List.mem_cons_of_mem _ (ih h)
 
-/-- What a good choice of variants comes to is one of the combinations that the check of the face looked at. -/
+/-- What a good choice of variants comes to is one of the combinations that the check of the datasheet looked at. -/
 theorem chosen_chooses {sets : List VariantSet} (hd : DistinctSets sets) (hown : ∀ s ∈ sets, s.own ∈ s.variants)
     {picks : List (String × String)} (hp : PicksGood sets picks) : Chooses sets (chosen sets picks) := by
   suffices h : ∀ part : List VariantSet, (∀ s ∈ part, s ∈ sets) → Chooses part (part.map fun s => (picks.lookup s.name).getD s.own) from
@@ -277,17 +277,17 @@ theorem chosen_chooses {sets : List VariantSet} (hd : DistinctSets sets) (hown :
 
 /-- **Every parameter of an accepted prim of an admitted part has a value that fits it**, whether the prim supplied it
 or left it to the part. Nothing reaches a model that was not checked. -/
-theorem accepted_values_fit (face : Face) (ha : admit face = true) (hs : DistinctSets face.sets)
-    (picks : List (String × String)) (supply : List (String × Value)) (hok : checkPrim face picks supply = []) :
-    ∀ d ∈ face.decls (chosen face.sets picks), Fits d ((supply.lookup d.name).getD d.own) := by
-  obtain ⟨hown, hall⟩ := (admit_iff face).mp ha
-  have hpicks : PicksGood face.sets picks := by
+theorem accepted_values_fit (datasheet : Datasheet) (ha : admit datasheet = true) (hs : DistinctSets datasheet.sets)
+    (picks : List (String × String)) (supply : List (String × Value)) (hok : checkPrim datasheet picks supply = []) :
+    ∀ d ∈ datasheet.decls (chosen datasheet.sets picks), Fits d ((supply.lookup d.name).getD d.own) := by
+  obtain ⟨hown, hall⟩ := (admit_iff datasheet).mp ha
+  have hpicks : PicksGood datasheet.sets picks := by
     unfold checkPrim at hok
-    cases hp : pickFaults face.sets picks with
+    cases hp : pickFaults datasheet.sets picks with
     | nil => exact (pickFaults_nil_iff hs picks).mp hp
     | cons f fs => rw [hp] at hok; cases hok
   have ⟨hdist, hfit⟩ := hall _ (chosen_chooses hs hown hpicks)
-  have hadm : Admitted (face.decls (chosen face.sets picks)) supply := by
+  have hadm : Admitted (datasheet.decls (chosen datasheet.sets picks)) supply := by
     unfold checkPrim at hok
     rw [(pickFaults_nil_iff hs picks).mpr hpicks] at hok
     exact (check_accepts_iff hdist supply).mp hok
@@ -380,7 +380,7 @@ the head goes with the thread. -/
 
 def series : List Value := [5000, 6000, 8000, 10000, 12000, 16000, 20000, 25000, 30000, 35000, 40000].map Value.number
 
-def bolt : Face where
+def bolt : Datasheet where
   sets := [{ name := "thread", own := "M3", variants := ["M3", "M4"] }]
   decls
     | ["M3"] => [
@@ -408,6 +408,50 @@ theorem bolt_head_is_fixed : checkPrim bolt [] [("dk", .number 9000)] = [.notFre
 theorem bolt_two_faults : checkPrim bolt [] [("lenght", .number 12000), ("dk", .number 9000)] = [.unknown "lenght", .notFree "dk"] := by
   decide
 
+/-! ## A choice is made by selecting a variant, never by writing its label
+
+Each variant writes the label of its set as the value of the set's parameter. A project's own opinion is stronger than
+a variant's, so a project could select one variant and state the label of another, and the list of parts would name a
+part that was not built. A parameter that is a variant set is therefore fixed: the only value an instance may write
+for it is the label of the variant it selected. -/
+
+def labelFaults (sets : List VariantSet) (picks : List (String × String)) (supply : List (String × Value)) : List Fault :=
+  supply.flatMap fun (n, v) =>
+    match setNamed sets n with
+    | none => []
+    | some s => if v = .text ((picks.lookup n).getD s.own) then [] else [.notFree n]
+
+/-- **The check of labels accepts exactly the supplies that restate the selected variant.** -/
+theorem labelFaults_nil_iff (sets : List VariantSet) (picks : List (String × String)) (supply : List (String × Value)) :
+    labelFaults sets picks supply = [] ↔
+      ∀ n v s, (n, v) ∈ supply → setNamed sets n = some s → v = .text ((picks.lookup n).getD s.own) := by
+  unfold labelFaults
+  rw [List.flatMap_eq_nil_iff]
+  constructor
+  · intro h n v s hm hs
+    have := h (n, v) hm
+    simp only [hs] at this
+    by_cases hv : v = .text ((picks.lookup n).getD s.own)
+    · exact hv
+    · simp [hv] at this
+  · rintro h ⟨n, v⟩ hm
+    cases hs : setNamed sets n with
+    | none => simp [hs]
+    | some s => simp [hs, h n v s hm hs]
+
+/-- A label written against the selection: `thread = M3` selected and "M4" stated. -/
+theorem label_against_selection : labelFaults bolt.sets [("thread", "M3")] [("thread", .text "M4")] = [.notFree "thread"] := by
+  decide
+/-- A label written with no selection: the part's own variant holds, and the label of another is refused. -/
+theorem label_without_selection : labelFaults bolt.sets [] [("thread", .text "M4")] = [.notFree "thread"] := by decide
+/-- The label of the selected variant, written out, is accepted, as every restated fixed value is. -/
+theorem label_restated : labelFaults bolt.sets [("thread", "M4")] [("thread", .text "M4"), ("length", .number 16000)] = [] := by
+  decide
+
+#print axioms Warehouse.labelFaults_nil_iff
+#print axioms Warehouse.label_against_selection
+#print axioms Warehouse.label_without_selection
+#print axioms Warehouse.label_restated
 #print axioms Warehouse.setNamed_none
 #print axioms Warehouse.setNamed_some
 #print axioms Warehouse.setNamed_of_mem

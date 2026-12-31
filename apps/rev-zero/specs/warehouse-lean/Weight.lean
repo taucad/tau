@@ -1,10 +1,10 @@
 /-!
 # What a part weighs
 
-A bought part states what it weighs (`physics:mass`), because its maker says so and because its shape is an envelope
-whose volume means nothing. A part may hold other parts that state a mass too: the radio chip on a board. The rule: the
-mass stated outermost wins, counts once, and needs no material; where none is stated, a prim weighs what its own shape
-weighs by its material, and what is inside it. A shape without a material and without a stated mass above it makes the
+A bought part gives what it weighs (`physics:mass`), because its maker says so and because its shape is an envelope
+whose volume means nothing. A part may hold other parts that give a mass too: the radio chip on a board. The rule: the
+mass given outermost wins, counts once, and needs no material; where none is given, a prim weighs what its own shape
+weighs by its material, and what is inside it. A shape without a material and without a given mass above it makes the
 weight unknown, and an unknown is never counted as nothing.
 
 Weights are whole microgrammes, as in the app.
@@ -12,7 +12,7 @@ Weights are whole microgrammes, as in the app.
 namespace Warehouse
 
 mutual
-  /-- A prim as the scales see it: the mass it states, if any; what its own shape weighs by its material (`some 0` when
+  /-- A prim as the scales see it: the mass it gives, if any; what its own shape weighs by its material (`some 0` when
   it has no shape, `none` when it has a shape and no material); and what is inside it. -/
   inductive Body where
     | prim (stated : Option Nat) (own : Option Nat) (inside : Bodies)
@@ -27,24 +27,33 @@ def plus : Option Nat → Option Nat → Option Nat
 
 mutual
   def weigh : Body → Option Nat
-    | .prim (some mass) _ _ => some mass
+    | .prim (some (mass + 1)) _ _ => some (mass + 1)
+    | .prim (some 0) own inside => plus own (weighAll inside)
     | .prim none own inside => plus own (weighAll inside)
   def weighAll : Bodies → Option Nat
     | .none => some 0
     | .more first rest => plus (weigh first) (weighAll rest)
 end
 
-/-- **A stated mass wins and needs no material**: whatever the shape and whatever is inside, known or not. -/
-theorem stated_wins (mass : Nat) (own : Option Nat) (inside : Bodies) : weigh (.prim (some mass) own inside) = some mass := by
+/-- **A mass that is given wins and needs no material**: whatever the shape and whatever is inside, known or not.
+Given means written and greater than nought. -/
+theorem given_wins (mass : Nat) (own : Option Nat) (inside : Bodies) :
+    weigh (.prim (some (mass + 1)) own inside) = some (mass + 1) := by
   simp [weigh]
 
-/-- **It counts once**: what is inside a prim that states its mass adds nothing, also when it states a mass itself. -/
-theorem stated_counts_once (mass : Nat) (own : Option Nat) (inside more : Bodies) :
-    weigh (.prim (some mass) own inside) = weigh (.prim (some mass) own more) := by
+/-- **It counts once**: what is inside a prim that gives its mass adds nothing, also when it gives a mass itself. -/
+theorem given_counts_once (mass : Nat) (own : Option Nat) (inside more : Bodies) :
+    weigh (.prim (some (mass + 1)) own inside) = weigh (.prim (some (mass + 1)) own more) := by
   simp [weigh]
 
-/-- Where nothing is stated, a prim weighs its own shape and what is inside it. -/
-theorem unstated_adds (own : Option Nat) (inside : Bodies) : weigh (.prim none own inside) = plus own (weighAll inside) := by
+/-- Where none is given, a prim weighs its own shape and what is inside it. -/
+theorem without_one_adds (own : Option Nat) (inside : Bodies) : weigh (.prim none own inside) = plus own (weighAll inside) := by
+  simp [weigh]
+
+/-- **Nought is not a mass.** A mass schema that is applied with nothing written reads as nought in one USD library
+and as nothing in the other; both mean that no mass was given. -/
+theorem nought_is_not_given (own : Option Nat) (inside : Bodies) :
+    weigh (.prim (some 0) own inside) = weigh (.prim none own inside) := by
   simp [weigh]
 
 /-- **An unknown is never counted as nothing**: a known total means every part of it was known. -/
@@ -68,17 +77,18 @@ def boardBody : Body := .prim (some 3400000) none (.more chipBody .none)
 /-- A printed bracket of 12 g by its material, holding two boards. -/
 def assembly : Body := .prim none (some 12000000) (.more boardBody (.more boardBody .none))
 
-theorem board_weighs_what_it_states : weigh boardBody = some 3400000 := by decide
+theorem board_weighs_what_it_gives : weigh boardBody = some 3400000 := by decide
 theorem assembly_weighs : weigh assembly = some 18800000 := by decide
 /-- A shape without a material beside them makes the whole unknown. -/
 theorem unknown_stays_unknown :
     weigh (.prim none (some 0) (.more boardBody (.more (.prim none none .none) .none))) = none := by decide
 
-#print axioms Warehouse.stated_wins
-#print axioms Warehouse.stated_counts_once
-#print axioms Warehouse.unstated_adds
+#print axioms Warehouse.given_wins
+#print axioms Warehouse.given_counts_once
+#print axioms Warehouse.without_one_adds
+#print axioms Warehouse.nought_is_not_given
 #print axioms Warehouse.known_total_known_parts
-#print axioms Warehouse.board_weighs_what_it_states
+#print axioms Warehouse.board_weighs_what_it_gives
 #print axioms Warehouse.assembly_weighs
 #print axioms Warehouse.unknown_stays_unknown
 

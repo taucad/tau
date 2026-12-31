@@ -269,6 +269,50 @@ theorem names_refused :
     goodName "".toList = false ∧ goodName "..".toList = false ∧ goodName "a/b".toList = false
       ∧ goodName "Iso-4762".toList = false ∧ goodName "-rf".toList = false ∧ goodName "m2.5".toList = false := by decide
 
+/-! ## The listing stored in the lock file
+
+The lock file stores each package's listing beside its pin, so that a changed file can be named. What a build takes is
+then held against the stored listing, and the stored listing against the pin. Without the second, a hand that changes a
+file and writes its new hash into the stored listing would pass. -/
+
+section Stored
+variable {Content Listing : Type} [DecidableEq Listing] (hashL : Listing → Nat) (listingOf : Content → Listing)
+
+structure StoredLine (Listing : Type) where
+  name : String
+  pin : Nat
+  listing : Listing
+
+def resolveStored (lock : List (StoredLine Listing)) (store : String → Option Content) (name : String) : Option Content :=
+  match lock.find? (fun e => e.name == name), store name with
+  | some e, some c => if listingOf c = e.listing ∧ hashL e.listing = e.pin then some c else none
+  | _, _ => none
+
+/-- **What a build takes has the listing whose hash is the pin of its line.** -/
+theorem resolveStored_sound (lock : List (StoredLine Listing)) (store : String → Option Content) (name : String)
+    (c : Content) (h : resolveStored hashL listingOf lock store name = some c) :
+    store name = some c ∧ ∃ e ∈ lock, e.name = name ∧ hashL (listingOf c) = e.pin := by
+  unfold resolveStored at h
+  cases hl : lock.find? (fun e => e.name == name) with
+  | none => simp [hl] at h
+  | some e =>
+    cases hs : store name with
+    | none => simp [hl, hs] at h
+    | some c' =>
+      simp only [hl, hs] at h
+      by_cases hp : listingOf c' = e.listing ∧ hashL e.listing = e.pin
+      · simp only [hp, and_self, ite_true, Option.some.injEq] at h
+        subst h
+        exact ⟨rfl, e, List.mem_of_find?_eq_some hl, by simpa using List.find?_some hl, by rw [hp.1]; exact hp.2⟩
+      · simp [hp] at h
+
+/-- A file changed by hand, with its new hash written into the stored listing and the pin left alone, is not taken. -/
+theorem stored_listing_without_its_pin_is_refused :
+    resolveStored (Content := Nat) (Listing := Nat) (fun l => l) (fun c => c) [{ name := "bolt", pin := 1, listing := 2 }]
+      (fun _ => some 2) "bolt" = none := by decide
+
+end Stored
+
 #print axioms Warehouse.eq_of_perm_sorted
 #print axioms Warehouse.listing_reordered
 #print axioms Warehouse.listing_tells_files
@@ -278,6 +322,8 @@ theorem names_refused :
 #print axioms Warehouse.resolve_other
 #print axioms Warehouse.closed_iff
 #print axioms Warehouse.closed_whole_reaches_inside
+#print axioms Warehouse.resolveStored_sound
+#print axioms Warehouse.stored_listing_without_its_pin_is_refused
 #print axioms Warehouse.split_unique
 #print axioms Warehouse.text_tells_lines
 #print axioms Warehouse.good_name_chars

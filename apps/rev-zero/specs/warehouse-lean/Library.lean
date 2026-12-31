@@ -1,7 +1,7 @@
 /-!
 # A part written in more than one language
 
-A part's face is its contract. Beside the face a part has one or more models of it, each a file in one language, in the
+A part's datasheet is its contract. Beside the datasheet a part has one or more models of it, each a file in one language, in the
 part's order of preference. A device builds with the first one it can read. This file proves that the choice is exactly
 that (`choose_ok_iff`), that a part nobody here can read is refused with the list of what it is written in
 (`choose_refused_iff`), that a part which gains a model in a new language builds from the same file as before wherever

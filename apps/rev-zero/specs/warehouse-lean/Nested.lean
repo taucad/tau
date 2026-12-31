@@ -5,9 +5,9 @@ import Datasheet
 Where a value hangs on two choices (the length of an insert on its thread and on short, standard or long), or where a
 choice exists only for some of another (not every fan size comes in every depth), the second set lies inside the
 variants of the first, one deep. Then a combination that nobody makes is not a combination: it cannot be chosen, and
-the admission of the face does not ask anything of it.
+the admission of the datasheet does not ask anything of it.
 
-This file reduces such a face to the flat faces of `Datasheet`: once the outer sets are chosen, the sets in force are the
+This file reduces such a datasheet to the flat datasheets of `Datasheet`: once the outer sets are chosen, the sets in force are the
 outer sets and the inner sets that those variants bring. It proves that a prim is accepted exactly when its choices are
 variants of the sets in force and its values fit what the part declares under them (`checkNested_accepts_iff`), that
 the admission looks at exactly the combinations that exist (`selectionsNested_complete`, `admitNested_iff`), and that
@@ -15,7 +15,7 @@ nothing unchecked reaches a model (`accepted_values_fit_nested`).
 -/
 namespace Warehouse
 
-/-- A face with sets inside sets, one deep. `inner` gives the sets that the chosen variants of the outer sets bring;
+/-- A datasheet with sets inside sets, one deep. `inner` gives the sets that the chosen variants of the outer sets bring;
 `decls` is what the part declares for the outer choices followed by the inner ones. -/
 structure Nested where
   outer : List VariantSet
@@ -26,11 +26,11 @@ structure Nested where
 def Nested.outerChosen (n : Nested) (picks : List (String × String)) : List String := chosen n.outer picks
 
 /-- The sets in force for a prim: the outer sets, and the inner sets that its outer choices bring. -/
-def Nested.inForce (n : Nested) (picks : List (String × String)) : Face where
+def Nested.inForce (n : Nested) (picks : List (String × String)) : Datasheet where
   sets := n.outer ++ n.inner (n.outerChosen picks)
   decls := n.decls
 
-/-- The check of one prim of a face with sets inside sets. -/
+/-- The check of one prim of a datasheet with sets inside sets. -/
 def checkNested (n : Nested) (picks : List (String × String)) (supply : List (String × Value)) : List Fault :=
   checkPrim (n.inForce picks) picks supply
 
@@ -133,7 +133,7 @@ theorem chooses_part {sets : List VariantSet} (hd : DistinctSets sets) {picks : 
       cases h1
       simpa using hc
 
-/-- **Every parameter of an accepted prim of an admitted face has a value that fits it**, also where sets lie inside
+/-- **Every parameter of an accepted prim of an admitted datasheet has a value that fits it**, also where sets lie inside
 sets. -/
 theorem accepted_values_fit_nested (n : Nested) (ha : admitNested n = true) (picks : List (String × String))
     (supply : List (String × Value)) (hok : checkNested n picks supply = []) :

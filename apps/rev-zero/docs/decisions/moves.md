@@ -31,3 +31,19 @@ The area of a triangle is counted as seen along the surface's own directions. On
 ## D538: A count is told from a size by what happens at the next whole number, and that can miss
 
 A script may count with a value, such as the holes of a plate, and still build at 5.01. A rate would be true and useless. A whole number is taken for a count when the model changes right beside it on one side only and then keeps its faces almost until the next whole number and no further. A script that also uses its count as a size, or makes something that overlaps in between, is not caught. Then the short range is the only sign.
+
+## D539: The analyses read these speeds as they are, and a round needs fine cubes
+
+`surface_moves` in `core/src/replicad.rs` gives the speeds of a Replicad model to `work_rate` (D403), with each reason in words. So one answer tells what every slider of the model does to how far the part gives way. `cargo run --release --features replicad --example sizes`, in `core`, holds that against the same part built and solved at two other sizes: a plate with a rib of 4.4 mm and a round of 4 mm where they meet.
+
+| For each mm       | Cubes   | One answer | Two solves | Off   |
+| ----------------- | ------- | ---------- | ---------- | ----- |
+| The rib           | 0.5 mm  | -0.0816 mJ | -0.0831 mJ | -1.8% |
+| The round, 4 mm   | 0.5 mm  | -0.0066 mJ | -0.0067 mJ | -2.0% |
+| A round of 1.5 mm | 0.75 mm | -0.0033 mJ | -0.0054 mJ | -39%  |
+| The same          | 0.5 mm  | -0.0045 mJ | -0.0054 mJ | -16%  |
+| The same          | 0.4 mm  | -0.0051 mJ | -0.0054 mJ | -6%   |
+
+A round of few cubes hides the stress that gathers in it, so its rate comes out too small. The speeds are right there as well: they agree with the volume.
+
+A face that is loaded may not grow with the size either, even where it does not move along its own direction. The same 100 N on an end that got wider gave 4% instead of 2%, and nothing refuses that yet.

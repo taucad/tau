@@ -79,8 +79,7 @@ struct PlannedRequest {
         whole = app.screen(profile.screen.flatMap(ModelDetail.init(rawValue:)) ?? .source, of: document, on: now)
         values = app.screen(.values, of: document, on: now)
         earlier = profile.history == false ? [] : ask.earlier
-        // The newest step and what came of it. The screen shows what the ones before did.
-        steps = profile.keeps == "step" ? ask.steps.suffix(2) : ask.steps
+        steps = ask.steps.suffix(Int(keptSteps(onlyNewest: profile.keeps == "step", messages: UInt32(clamping: ask.steps.count))))
     }
 
     func plan(for capacity: Capacity) async -> Cut {
@@ -102,7 +101,8 @@ struct PlannedRequest {
     }
 
     func body(_ cut: Cut) -> JSONValue {
-        let text = [cut == .whole ? added : "", cut == .valuesOnly ? values : whole, words].filter { !$0.isEmpty }.joined(separator: "\n\n")
+        let parts = cutParts(cut: cut)
+        let text = [parts.hasHistory ? added : "", parts.hasWhole ? whole : values, words].filter { !$0.isEmpty }.joined(separator: "\n\n")
         let request: JSONValue = ["role": "user", "content": [["type": "text", "text": .string(text)]]]
         return [
             "model": .string(model),
@@ -111,7 +111,7 @@ struct PlannedRequest {
             "schema_in_prompt": .bool(showsSchema),
             "system": .array(system),
             "tools": .array(tools),
-            "messages": .array((cut == .whole ? earlier : []) + [request] + steps),
+            "messages": .array((parts.hasHistory ? earlier : []) + [request] + steps),
         ]
     }
 }

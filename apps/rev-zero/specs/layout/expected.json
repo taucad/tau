@@ -1,0 +1,16 @@
+{
+  "configs": {
+    "Layout.target.cfg": {
+      "tier": "pr",
+      "expect": "pass"
+    },
+    "Layout.before-never-draws.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "AlwaysDraws"
+      },
+      "kind": "witness",
+      "ref": "README.md, What the app did before"
+    }
+  }
+}

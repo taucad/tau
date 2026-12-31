@@ -40,7 +40,7 @@ pub struct Model {
 
 /// No claim is about more than about a kilometre from the origin.
 const REACH: i64 = 1 << 52;
-const SPACE: Bounds = Bounds { lo: -REACH, hi: REACH };
+pub const SPACE: Bounds = Bounds { lo: -REACH, hi: REACH };
 
 fn across(axis: u32) -> [u32; 2] {
     [u32::from(axis == 0), if axis == 2 { 1 } else { 2 }]
@@ -48,7 +48,7 @@ fn across(axis: u32) -> [u32; 2] {
 
 impl Region {
     /// A formula that is below zero inside the region.
-    fn form(&self, form: &mut Form) -> Id {
+    pub fn form(&self, form: &mut Form) -> Id {
         fn layer(form: &mut Form, axis: u32, [from, to]: [Id; 2]) -> Id {
             let at = form.put(Step::Axis(axis));
             let (below, above) = (form.less(from, at), form.less(at, to));

@@ -1,6 +1,8 @@
 //! What may be said of a region from the triangles of a model, step by step as `specs/geometry/Reach.lean` and `Wall.lean`
 //! prove it. Everything is in whole ticks, and every sum fits in 128 bits: `Geo.det_fits`, `Geo.beyond_fits`, `Geo.ring_fits`.
 //!
+//! What it says of the exact shape is proved in `Walled.lean`.
+//!
 //! Proved in `specs/geometry/Reach.lean`, and compared by the example `triangles`.
 
 use std::collections::HashMap;
@@ -99,7 +101,7 @@ impl Mesh {
 }
 
 /// Each axis is straight, from `lo` to `hi`, or round about `lo`. No round axis is a box, two a rod, three a ball.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Hash)]
 pub struct Zone {
     pub round: [bool; 3],
     pub lo: P,
@@ -146,6 +148,17 @@ impl Zone {
                 let beyond = dot(n, *corner) - reach;
                 beyond >= 0 && wide <= beyond * beyond
             })
+    }
+
+    /// With a border that wide, or nothing when the sums might no longer fit.
+    pub fn grown(&self, e: i64) -> Option<Self> {
+        let mut zone = *self;
+        for axis in (0..3).filter(|axis| !self.round[*axis]) {
+            (zone.lo[axis], zone.hi[axis]) = (self.lo[axis].checked_sub(e)?, self.hi[axis].checked_add(e)?);
+        }
+        zone.r = self.r.checked_add(e)?;
+        let is_near = zone.lo.iter().chain(&zone.hi).all(|x| (-FAR..=FAR).contains(x));
+        (is_near && (0..=FAR / 2).contains(&zone.r)).then_some(zone)
     }
 
     /// The triangle lies in the hole of a tube.
@@ -198,6 +211,24 @@ pub fn shows(mesh: &Mesh, zone: &Zone, hole: Option<i64>, is_full: bool, evidenc
             let corners = mesh.corners_of(*face);
             zone.is_parted(*plane, corners) || hole.is_some_and(|hole| zone.is_in_hole(hole, corners))
         });
+    is_clear && sees(mesh, zone, hole, is_full, evidence)
+}
+
+/// The same of the exact shape that the mesh was made for. `far` holds for each triangle how far the exact skin may be from it.
+pub fn shows_exactly(mesh: &Mesh, zone: &Zone, hole: Option<i64>, is_full: bool, evidence: &Evidence, far: &[i64]) -> bool {
+    let is_clear = zone.r >= 0
+        && evidence.planes.len().min(far.len()) >= mesh.faces.len()
+        && mesh.faces.iter().zip(&evidence.planes).zip(far).all(|((face, plane), e)| {
+            let corners = mesh.corners_of(*face);
+            *e >= 1
+                && (zone.grown(*e).is_some_and(|zone| zone.is_parted(*plane, corners))
+                    || hole.is_some_and(|hole| *e <= hole && zone.is_in_hole(hole - e, corners)))
+        });
+    is_clear && sees(mesh, zone, hole, is_full, evidence)
+}
+
+/// What the points of the evidence see from where they are.
+fn sees(mesh: &Mesh, zone: &Zone, hole: Option<i64>, is_full: bool, evidence: &Evidence) -> bool {
     let sees_all = match hole {
         None => !evidence.rays.is_empty(),
         Some(hole) => {
@@ -205,7 +236,6 @@ pub fn shows(mesh: &Mesh, zone: &Zone, hole: Option<i64>, is_full: bool, evidenc
             hole >= 0 && zone.round.iter().filter(|round| **round).count() == 2 && is_ring(hole, &ring, evidence.half)
         }
     };
-    is_clear
-        && sees_all
+    sees_all
         && evidence.rays.iter().all(|(at, along)| zone.holds(*at) && mesh.winds(*along, *at).is_some_and(|winds| (winds > 0) == is_full))
 }

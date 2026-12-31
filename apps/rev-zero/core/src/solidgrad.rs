@@ -11,11 +11,12 @@ use rev_zero_replicad::{Error, Program, Scripts};
 use rev_zero_solidgrad::{Session, Shape as Solid};
 use serde_json::Value;
 
+use crate::claims::exactly::Skin;
 use crate::engine::{EngineError, ExportFormat};
 use crate::facts::{Made, Measures};
 use crate::inspect::{CONTACT, Depth, LoosePart, MAXIMUM_TRIANGLES, Measured, Place, Surface};
 use crate::kernel::{
-    Identity, Input, Kernel, KeyHasher, Part, Plan, Recipe, Region, Shape, ShapeKey, Stop, no_flat_pattern,
+    ExactShape, Identity, Input, Kernel, KeyHasher, Part, Plan, Recipe, Region, Shape, ShapeKey, Stop, no_flat_pattern,
 };
 use crate::matrix::Matrix;
 use crate::parts::DisplayMode;
@@ -256,6 +257,10 @@ impl Kernel for SolidGrad {
                 return Err(EngineError::Internal { reason: "It is written from the plan".to_owned() });
             }
         })
+    }
+
+    fn exact(&self, _input: &Input<'_>, _look: &mut dyn FnMut(&Skin) -> bool, _stop: &Stop) -> Result<ExactShape, EngineError> {
+        Ok(ExactShape::Unknown("SolidGrad does not say how far its triangles are from it"))
     }
 
     fn measure(&self, input: &Input<'_>, depth: Depth<'_>, stop: &Stop) -> Result<Measured, EngineError> {

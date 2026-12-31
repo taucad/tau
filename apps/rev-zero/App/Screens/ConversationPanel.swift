@@ -42,8 +42,7 @@ struct ConversationPanel: View {
         parts += agent.waiting.map { TalkPart(id: .init(message: $0.id, place: .words), content: .waiting($0), isPersons: true) }
         // The card over the bar says the last problem, with what can be done about it.
         if agent.trouble != nil, let last = chat.last, last.role == .problem, last.text == agent.problem { parts.removeAll { $0.id == .init(message: last.id, place: .words) } }
-        let shown = parts.shown(isLed: isLed).joined
-        return isLed ? shown.withArcs : shown
+        return parts.rows(isLed: isLed)
     }
 
     /// Sessions share the work. Then only signs of them stand between the messages (`line_form`), and what the assistant did

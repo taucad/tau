@@ -42,12 +42,11 @@ extension Team {
     /// What came in for each answer before it, since the last time something was said. What came in after the last answer is
     /// under `TalkPart.live`.
     func heard(in chat: [ChatEntry]) -> [ChatEntry.ID: [Passed]] {
-        var (rows, open) = ([ChatEntry.ID: [Passed]](), [Passed]())
-        // The card of a question names its session itself, and is no answer that rests on others.
-        for entry in chat where entry.asks == nil {
-            if entry.role == .person { open += entry.work?.passed ?? [] } else if !open.isEmpty { (rows[entry.id], open) = (open, []) }
+        var rows: [ChatEntry.ID: [Passed]] = [:]
+        for (entry, answer) in zip(chat, heardPlaces(turns: chat.map(\.turn))) where entry.turn == .asks {
+            guard let passed = entry.work?.passed else { continue }
+            rows[answer.map { chat[Int($0)].id } ?? TalkPart.live, default: []] += passed
         }
-        rows[TalkPart.live] = open
         return rows
     }
 
@@ -64,22 +63,26 @@ extension Team {
     /// the request each was started for.
     func unnamed(in chat: [ChatEntry], and log: WorkLog?, of id: UInt32) -> [ChatEntry.ID: [Passed]] {
         let named = Set((chat.compactMap(\.work) + [log].compactMap(\.self)).flatMap { $0.passed ?? [] }.map { number($0.other) })
-        var (rows, waiting) = ([ChatEntry.ID: [Passed]](), sessions(of: id).filter { !named.contains($0.id) })
+        let waiting = sessions(of: id).filter { !named.contains($0.id) }
         guard !waiting.isEmpty else { return [:] }
-        var request: ChatEntry.ID?
-        for (place, entry) in chat.enumerated() {
-            if entry.role == .person { request = entry.id }
-            let isLast = place == chat.count - 1
-            guard isLast || chat[place + 1].role == .person else { continue }
-            let its = waiting.filter { $0.request == request || $0.request == nil || isLast }
-            if !its.isEmpty { rows[entry.id] = its.map { Passed(kind: .task, isSent: true, other: $0.id, title: $0.title, at: nil) } }
-            waiting.removeAll { member in its.contains { $0 === member } }
+        let started = waiting.map { member -> StartedFor in
+            guard let request = member.request else { return .unknown }
+            return chat.lastIndex { $0.id == request }.map { .message(place: UInt32($0)) } ?? .gone
+        }
+        var rows: [ChatEntry.ID: [Passed]] = [:]
+        for (member, place) in zip(waiting, unnamedPlaces(turns: chat.map(\.turn), sessions: started)) {
+            guard let place else { continue }
+            rows[chat[Int(place)].id, default: []].append(Passed(kind: .task, isSent: true, other: member.id, title: member.title, at: nil))
         }
         return rows
     }
 
     /// The number it has now.
     private func number(_ id: UInt32) -> UInt32 { session(numbered: id)?.id ?? id }
+}
+
+private nonisolated extension ChatEntry {
+    var turn: TalkTurn { asks != nil ? .card : role == .person ? .asks : .answers }
 }
 
 private nonisolated extension Passed.Kind {

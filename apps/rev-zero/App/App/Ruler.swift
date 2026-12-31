@@ -26,6 +26,21 @@ extension View {
     }
 }
 
+extension View {
+    /// Lets CI count how often the ways up and down come and go while a list is scrolled.
+    func ruled(wayUp: Bool, wayDown: Bool) -> some View {
+        #if DEBUG
+        return onChange(of: wayUp) { Ruler.turns.up += 1 }
+            .onChange(of: wayDown, initial: true) {
+                if $0 != $1 { Ruler.turns.down += 1 }
+                Ruler.isWayDownOffered = $1
+            }
+        #else
+        return self
+        #endif
+    }
+}
+
 #if DEBUG
 /// Holds what was drawn against the core's rules (D230): the proofs are about the numbers, and this is about the screen.
 enum Ruler {
@@ -43,6 +58,7 @@ enum Ruler {
 
     static func keep(_ frame: CGRect, of part: TalkPart, in column: UUID) {
         moves += 1
+        Loops.note("part \(part.id)", "\(frame)")
         columns[column, default: [:]][part.id] = frame
     }
 
@@ -50,6 +66,27 @@ enum Ruler {
         moves += 1
         if isSeen { gone[column]?.remove(part.id) } else { gone[column, default: []].insert(part.id) }
     }
+
+    /// How often each way came or went, and where the list stood at every step.
+    static var turns = (up: 0, down: 0)
+    static var isWayDownOffered = false
+    /// The check scrolls from code, where the system knows of no finger. This stands for it.
+    static var isHeld = false
+    static var steps: [String] = []
+
+    /// `step`, kept with its time in milliseconds, is the place and height of the list, how far below its end is, how far the
+    /// person moved it since they turned round, whether the ways up and down are offered, its room and what the bars cover
+    /// of it, and where each part that is drawn begins on the screen.
+    static func moved(_ step: @autoclosure () -> String, in column: UUID) {
+        let step = "\(Int(CACurrentMediaTime() * 1000) % 1_000_000),\(step())"
+        if keepsSteps { steps.append(step) }
+        ways[column] = (ways[column] ?? []).suffix(39) + [step]
+    }
+    private static let keepsSteps = ["scrolling", "threads-left-chat", "talk-long"].contains(Demo.view)
+    /// The last steps of each conversation.
+    private static var ways: [UUID: [String]] = [:]
+    /// How far the end of each is below what is seen, and whether it is one that stays there.
+    static var rests: [UUID: (below: CGFloat, isFollowed: Bool)] = [:]
 
     /// Waits until nothing has moved for a second, because the rules are about where a part comes to stand and not about its
     /// way there. On a busy Mac that way is long. What still moves after 15 seconds is measured as it is.
@@ -87,8 +124,68 @@ enum Ruler {
                 }
             }
         }
+        for (id, rest) in rests where !covered.contains(id) && rest.isFollowed && rest.below > 2 {
+            faults.append("a conversation stands \(rest.below) above its end, where nobody took it")
+        }
+        if !faults.isEmpty { for (id, way) in ways { print("scroll steps: \(covered.contains(id) ? "covered" : "seen"): \(way.joined(separator: " "))") } } // lint: allow read by CI
         for fault in faults { print("layout off: \(fault)") } // lint: allow read by CI
         print("layout: \(count) parts, \(faults.count) off") // lint: allow read by CI
     }
 }
 #endif
+
+/// Sees when the app lays its screen out for ever: what it learns from one layout changes something that needs the next, and it
+/// never gets to draw. Whatever could take part in that says so here. In a debug build the first of them that comes round far
+/// too often between two turns of the app is told, with all that went on around it, and CI fails the view. In the app that
+/// people get it does nothing.
+enum Loops {
+    #if DEBUG
+    /// More often than anything is told in one layout, however much is on the screen.
+    private static let most = 300
+    /// So many rounds are written down.
+    private static let told = 240
+
+    private static var counts: [String: Int] = [:]
+    private static var left = 0
+    private static var turns: CFRunLoopObserver?
+
+    static func note(_ name: String, _ value: @autoclosure () -> String) {
+        guard count(name) else { return }
+        print("loop: \(name): \(value())") // lint: allow read by CI
+        end()
+    }
+
+    /// For a view's `body`: `why` is its `_printChanges`.
+    static func body(_ name: String, _ why: () -> Void) {
+        guard count("body of \(name)") else { return }
+        why()
+        end()
+    }
+
+    /// Whether what goes round is being written down.
+    private static func count(_ name: String) -> Bool {
+        if turns == nil {
+            turns = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.allActivities.rawValue, true, 0) { _, _ in
+                MainActor.assumeIsolated { if !counts.isEmpty { counts = [:] } }
+            }
+            CFRunLoopAddObserver(CFRunLoopGetMain(), turns, .commonModes)
+        }
+        counts[name, default: 0] += 1
+        if left == 0, counts[name] == most {
+            print("loop: \(name) for the \(most)th time before the app could draw") // lint: allow read by CI
+            left = told
+        }
+        return left > 0
+    }
+
+    private static func end() {
+        left -= 1
+        guard left == 0 else { return }
+        print("loop: so often: \(counts.sorted { $0.value > $1.value }.prefix(12).map { "\($0.key) \($0.value)" }.joined(separator: ", "))") // lint: allow read by CI
+        print("demo failed: the layout never ends") // lint: allow read by CI
+        counts = [:]
+    }
+    #else
+    @inline(__always) static func note(_ name: String, _ value: @autoclosure () -> String) {}
+    #endif
+}

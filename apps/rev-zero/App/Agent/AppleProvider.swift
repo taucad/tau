@@ -7,8 +7,6 @@ final class AppleProvider: AssistantProvider {
     nonisolated static let id = "device-apple"
     private static let log = Logger(subsystem: "com.taucad.revzero", category: "apple")
 
-    func answers(_ id: String) -> Bool { id == Self.id }
-
     var models: [AssistantModel] { [AssistantModel(id: Self.id, name: "Apple's model", provider: .init(name: "Apple"))] }
 
     func trouble(with id: String) -> String? {

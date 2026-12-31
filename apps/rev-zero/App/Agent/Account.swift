@@ -286,8 +286,7 @@ final class Account {
             request.httpBody = try JSONEncoder().encode(body)
         }
         if let method { request.httpMethod = method }
-        // One retry, for an access token that ended early.
-        for attempt in 0..<2 {
+        for attempt: UInt32 in 0..<2 {
             let token = try await accessToken()
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
             let (data, response) = try await URLSession.shared.data(for: request)
@@ -298,7 +297,7 @@ final class Account {
             if let refusal = (try? JSONDecoder().decode(JSONValue.self, from: data))?["code"]?.string, refusal.hasPrefix("GITHUB_") {
                 throw AccountError.failed(refusal)
             }
-            guard status == 401, attempt == 0 else { throw AccountError.unreachable }
+            guard renewsSignIn(status: UInt32(clamping: status), attempt: attempt) else { throw AccountError.unreachable }
             reject(token)
         }
         throw AccountError.unreachable

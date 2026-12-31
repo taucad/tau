@@ -225,11 +225,6 @@ theorem go_dist (s : Nat → K) (l) : ∀ v w : V K, dist (goAll s l v) (goAll s
   | cons t r ih => intro v w; simp only [goAll, sizeAll, ih, step_dist]; grind
 
 /-! ## The kinds -/
-/-- A motion of space that multiplies every distance by `k`; undone by `U`. With `k = 1`, a rigid motion. -/
-structure Motion (k : K) (T U : V K → V K) : Prop where
-  undo : ∀ v, U (T v) = v
-  redo : ∀ v, T (U v) = v
-  dist : ∀ v w, Geo.dist (T v) (T w) = k * k * Geo.dist v w
 /-- Two settings that differ in `i` at most. -/
 def OnlyIn (i : Nat) (s u : Nat → K) : Prop := ∀ j, j ≠ i → s j = u j
 

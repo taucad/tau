@@ -101,15 +101,14 @@ const world = 'core/src/world/mod.rs';
 const drive = 'core/src/world/drive.rs';
 const words = 'core/src/study/words.rs';
 const circuit = 'core/src/electric/circuit.rs';
-const files: Readonly<Record<string, string>> = {
-  ...Object.fromEntries(
-    ['Kind', 'Form', 'SoftForm', 'Motion', 'Route', 'GuideKind', 'PullOn', 'Hold'].map((name) => [name, world]),
+const files: ReadonlyMap<string, string> = new Map([
+  ...['Kind', 'Form', 'SoftForm', 'Motion', 'Route', 'GuideKind', 'PullOn', 'Hold'].map(
+    (name) => [name, world] as const,
   ),
-  ...Object.fromEntries(['StudyKind', 'StudyHold', 'StudyCause'].map((name) => [name, words])),
-  Wave: circuit,
-  Is: circuit,
-  Physics: 'core/analysis/src/problem.rs',
-};
+  ...['StudyKind', 'StudyHold', 'StudyCause'].map((name) => [name, words] as const),
+  ...['Wave', 'Is'].map((name) => [name, circuit] as const),
+  ['Physics', 'core/analysis/src/problem.rs'] as const,
+]);
 const structs = ['Drive', 'Tendon', 'Pull', 'Muscle', 'Breaks'];
 const compare = (name: string, ours: readonly string[], theirs: readonly string[]): void => {
   const isSame = ours.length === theirs.length && ours.every((word) => theirs.includes(word));
@@ -118,7 +117,7 @@ const compare = (name: string, ours: readonly string[], theirs: readonly string[
   }
 };
 const program = new Map<string, Named[]>();
-for (const [name, file] of Object.entries(files)) {
+for (const [name, file] of files) {
   program.set(name, rust(file, name));
   compare(name, leanCases(name), program.get(name)?.map((item) => item.name) ?? []);
 }

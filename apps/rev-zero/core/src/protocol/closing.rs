@@ -56,6 +56,13 @@ pub fn untold_wake() -> Untold {
     Untold { owes: false, news: true, asked: false }
 }
 
+/// The person let work go on that stood still. That asks nothing new: `is_at_work` is whether this session itself was in the
+/// middle of a turn, which then still owes what it owed. One that only waits for others, or rests, owes nothing for it.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn untold_resumed(state: Untold, is_at_work: bool) -> Untold {
+    if is_at_work { state } else { Untold { owes: false, news: false, asked: false } }
+}
+
 /// A report or a message of another session went in during the turn.
 #[cfg_attr(not(kani), uniffi::export)]
 pub fn untold_news(state: Untold) -> Untold {

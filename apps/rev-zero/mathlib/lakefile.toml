@@ -33,16 +33,7 @@ roots = [
 [[lean_lib]]
 name = "Physics"
 srcDir = "../specs/physics"
-roots = [
-  "Phys",
-  "Core",
-  "Balance",
-  "Laws",
-  "Combine",
-  "Shapes",
-  "Signals",
-  "Events",
-]
+roots = ["Phys", "Core", "Balance", "Laws", "Combine", "Shapes", "Signals", "Events"]
 
 [[lean_lib]]
 name = "Reals"

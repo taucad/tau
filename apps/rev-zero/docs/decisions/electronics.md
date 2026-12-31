@@ -46,7 +46,68 @@ The evaluator in `table.rs` is laid out here and **not yet proved**: ELC-W8 prov
 
 ## What touches what (ELC-W1)
 
-Nothing is decided here yet.
+The rules are in `core/src/protocol/wiring.rs`, and the files `joined`, `islands`, `keys`, `placing` and `plugged` in `core/src/electronics` put names and places to them. `core/examples/electronics_bench.rs` builds the worked example and holds what the core says of it against a kept text.
+
+### D900: What touches is worked out pin by pin, and "as meant" names each break once
+
+A seat, a join inside a part and a wire each make one set of two. Without the wires the sets are metals. "Wired as meant" compares the sets that are built with those that nets and the insides of parts ask for, on the pins of real parts. A set that is broken into three pieces gives two sentences, not one for every pair. A pin that no net names is meant to touch nothing, so a bridge between two unused pins is found. Nets that share a pin are one net: that is how a net goes on inside another circuit.
+
+The verdict means something only where a circuit says both. `says_both` asks that first.
+
+### D901: An island is worked out over every state, and a regulator with a floating return is a law inside its island
+
+Metals that are not held and that edges join, in any state, are one island. Each is handed out after those that it reads.
+
+A regulator's input reads the islands at its output. Its return, when nothing holds it, lies in one island with its output, and that is no reading. Where the input and the output are in one island there is a circle, which is refused with the regulators on it.
+
+A module that states its draw states all that it takes at its supply, and that covers what its pins give (`laws` in `circuit.rs` counts it so). So a signal pin of the Pico does not make the supply read the signal. If it did, a longer signal wire would rename the supply's island for nothing.
+
+**Known and open:** a board whose ground comes by a wire has no held return. A capacitor between its supply and its ground then joins input and output, and the circuit is refused although nothing is wrong with it. The ground would have to be the regulator's return and not the source's minus. That touches the bound of `survives` too, so it is not changed here.
+
+### D902: A name has what an answer can depend on, and says so field by field
+
+`keys.rs` takes every type apart without a "rest", so a new field does not compile until somebody decides. Lines are put into one order by what they say, and sets are numbered as they come, so neither the order of a file nor the places in its lists are in a name. A pin is its number when it has one, whatever the others have. Two pins with one number are called by their names too.
+
+An island's name has three things that the charter's list leaves out:
+
+- what a channel lets its pin do, since a pin that may be let go has one state more;
+- for a load that reaches into another island, whether anything holds that one: always, in some states or never. A servo whose brown wire is out takes nothing through the red one either, so the answer of the red one's island changes;
+- the holds from its edge down to the ground.
+
+A net's name has its nominal volts, and every name has whether a number is assumed, because a result says how many are. A name that has too much is slow and never wrong.
+
+### D903: A pin is in the hole that it stands over, and a wire goes where nothing lies
+
+A pin is in a hole when it stands within 0.6 mm of its middle on each axis, and from 0.5 mm below its top to 4 mm above. A part is put by one pin and the others follow. A wire takes a free hole of the strip, the nearest to where its other end goes. A hole between the pins of a part that is plugged in is under that part and is not taken. A pin that is in no board, such as a servo's, takes the wire itself.
+
+### D904: The list for the bench has one line for a part and one for a wire
+
+A part with many pins is said by its first and its last, which fix where it sits and which way round. Every seat is counted.
+
+### What is proved
+
+With Kani, over the source that ships. Each bound is of how much there is at once:
+
+| What                                                                                                                                            | Bound                                                  |
+| ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| A join joins two sets and no other, from any sets, so any number of joins is right                                                              | 6 pins                                                 |
+| Numbers name the same sets, without a gap                                                                                                       | 6 pins                                                 |
+| `sets` and `wanted` are the least that agree with every join, wire and net                                                                      | 3 pins                                                 |
+| Nothing is named exactly when no set is broken, what is named is a break, and each broken-off piece is named once (both ways round, "as meant") | 5 pins                                                 |
+| Held metals, islands and what is reached are what the laws ask for and no more                                                                  | 4 metals and 2 laws, 3 and 2 for what is reached       |
+| What a module's stated draw covers, its pins and what else is inside it, is not read a second time, and all else is                             | any one law, a regulator alone or in a module          |
+| Every metal with a law has one island                                                                                                           | 4 metals, 2 laws                                       |
+| What is held with every switch open and every channel unarmed is held in every state                                                            | 3 metals, 2 laws                                       |
+| An island comes after those that it reads, or the circle that is named is one                                                                   | 3 islands, 3 readings                                  |
+| A name is handed the name of every island that it reads                                                                                         | 3 islands                                              |
+| Lines and sets come out the same from any order and any numbering, and nothing is lost                                                          | 3 lines, 4 ends                                        |
+| No two pins of a part are called the same                                                                                                       | 3 pins                                                 |
+| A part that is put by a pin has that pin in the hole, rounding and all                                                                          | any two places within 10 m, each axis                  |
+| Seats, holes and lines of the list, as D903 and D904 say                                                                                        | one pin and two holes; two holes; any two lines so far |
+
+With Lean, for any size (`specs/electronics/Islands.lean`): each island is solved alone, the answers fit together, and an answer stands while its island's laws and the volts at its edge do.
+
+Not proved: that `keys.rs` writes every field that an answer reads. The compiler holds that none is forgotten, not that one that is left out was rightly left out. Nor that two contents have two names, which rests on SHA-256. `meant`, `islands` and `sets` as wholes, for large circuits, rest on their proved pieces and on the kept example.
 
 ## Circuits in USD (ELC-W2)
 

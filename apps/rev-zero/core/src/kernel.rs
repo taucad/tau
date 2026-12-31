@@ -32,7 +32,8 @@ use crate::parts::DisplayMode;
 use crate::reads::{Files, Planner, Recorder};
 use crate::second::SecondOpinion;
 use crate::source::{Parameter, ParameterOverride};
-use crate::values::ModelFacts;
+use crate::values::{ModelFacts, RuleNow};
+use crate::warehouse::datasheet::Used;
 
 /// Names one shape for good: the same on every launch and every device.
 ///
@@ -185,6 +186,12 @@ pub(crate) trait Kernel: Send + Sync {
         Ok(ModelFacts::default())
     }
 
+    /// The rules in the text, for the values in force and before anything is built. One that goes by what the finished model
+    /// measures is not among them.
+    fn rules(&self, input: &Input<'_>) -> Result<Vec<RuleNow>, EngineError> {
+        Ok(self.facts(input)?.rules)
+    }
+
     /// Run the program and say what the model is made of. Must stop by itself: a generated
     /// program can loop forever.
     fn plan(&self, input: &Input<'_>, stop: &Stop) -> Result<Plan, EngineError>;
@@ -290,6 +297,8 @@ pub(crate) struct Plan {
     /// Parts that could not be planned and are missing from the model.
     pub errors: Vec<String>,
     pub echoes: Vec<String>,
+    /// Every use of a part from the warehouse, also of those that are not built (D731). `used_at` finds the one of a part.
+    pub used: Vec<Arc<Used>>,
 }
 
 /// One placed part. A kernel keeps the place out of the recipe wherever it can: all copies of a shape then have one key, and

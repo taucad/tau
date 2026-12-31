@@ -2,7 +2,7 @@
 
 Parts that a person buys or makes, such as a screw of a standard, a bearing or a board. Each is described once, with what it can be set to, and placed as often as somebody likes. A wrong value is refused by name.
 
-The rules are in `core/src/protocol/part_*.rs` with their proofs, the statements for any size in [`specs/warehouse-lean`](../../specs/warehouse-lean/README.md), and two devices with one project in [`specs/warehouse`](../../specs/warehouse/README.md). **Nothing of it is in the app yet.** The rules, the search and the check of a library are written, and so are the first five parts in `content/parts`. No screen and no tool of the assistant reads them. What is written below is what the rest is built to.
+The rules are in `core/src/protocol/part_*.rs` with their proofs, the statements for any size in [`specs/warehouse-lean`](../../specs/warehouse-lean/README.md), and two devices with one project in [`specs/warehouse`](../../specs/warehouse/README.md). **A project that references a part by hand is checked and built.** The rules, the search and the check of a library are written, and so are the first five parts in `content/parts`. No screen and no tool of the assistant adds a part yet. What is written below is what the rest is built to.
 
 D701 to D760 are for this subject. The first of them follow the parts of the design: what a project holds (D701 to D709), what a part takes (D710 to D719), and what is done with parts (from D720).
 
@@ -79,6 +79,9 @@ Every fault is named with the size it is about, and the rest of the model still 
 - “Lid screw: with thread M3 the length under the head goes from 5 to 30 mm. It is 35.” Where only some numbers exist, the nearest on both sides are named. The warehouse never rounds.
 - **A size may follow the project's by a formula** (D476). What counts is the number that comes out. A formula that gives none is a fault like any other.
 - While a choice is wrong, only the choices are named, because what the sizes are held against is not known yet.
+- **What a part is held against is read from its package alone,** on a stage that has no other file of the project (`warehouse/datasheet.rs`). So a project that writes wider ends beside its value changes nothing. The uses are found and checked in `usd/used.rs`.
+- **The names in a formula are those around the part, never the part's own.** A project with a shaft `d` means that shaft, and nobody sees that the pin has a `d` too.
+- An export refuses a model with such a fault. A file for others would have lost a part without a word.
 
 A person's own model keeps the freedom of D474.
 
@@ -89,6 +92,8 @@ A model declares its sizes the app's way (D473), so that it is read and edited l
 ## D716: A project may say only a few things about a part it added
 
 OpenUSD lets any file overrule anything in another. So there is a list of what is allowed, and everything else is refused: where the part stands, what it is set to, whether it is shown, its colour, notes, how a trial holds it, how it is made and where to buy it. Inside the part only colour and notes are allowed. Each has to stand where the project brings the part in, and not in some other file.
+
+A formula may drive a size of the part and where it stands, and nothing else. Of what a datasheet says about a size, a project may write no word: not the ends, not the unit, not the numbers there are. A file that moves prims to other places cannot use parts, because a part could be emptied that way.
 
 A list of what is forbidden was tried first and did not close every way in. That this one does is proved in `Compose.lean`; `part_seal.rs` has what may be said inside a part. It holds for a project, for a person's own part and for a board in the library alike.
 

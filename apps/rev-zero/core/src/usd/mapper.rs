@@ -24,7 +24,10 @@ use openusd::ar::{Asset, ResolvedPath, Resolver};
 use openusd::vt::Value;
 
 use crate::reads::{Files, Kernels, Recorder, folder, resolve};
+use crate::protocol::units::ModelUnit;
+use crate::protocol::{PartValue, part_for_model};
 use crate::source::{Parameter, ParameterControl, ParameterOverride, literal};
+use crate::warehouse::datasheet::{self, Used};
 
 pub(super) const SOURCE: &str = "tau:part:source";
 pub(super) const PARAMETERS: &str = "tau:part:params:";
@@ -194,6 +197,33 @@ pub(super) fn overrides(
     }
     overrides.sort_by(|a, b| a.name.cmp(&b.name));
     (overrides, problems)
+}
+
+/// What a model of a part from the warehouse is given: the checked value of every parameter that it takes. `own` are values that
+/// the part writes for this model alone. A parameter of the part that the model does not take is nothing to tell.
+///
+/// A model counts in millimetres and degrees, whatever unit the datasheet has (D473).
+pub(super) fn given(declared: &[Parameter], used: &Used, own: &[(String, Value)]) -> (Vec<ParameterOverride>, Vec<String>) {
+    let held = |one: &Parameter| {
+        let held = used.resolved.iter().find(|held| held.name == one.name)?;
+        let unit = held.unit.as_deref().and_then(datasheet::unit);
+        let first = |unit: ModelUnit| ModelUnit::ALL.into_iter().find(|other| other.quantity() == unit.quantity() && other.size() == (1, 1));
+        let value = match part_for_model(unit, one.unit.or_else(|| unit.and_then(first)), &held.value) {
+            Some(PartValue::Number(ticks)) => Value::Double(datasheet::number(ticks)),
+            Some(PartValue::Flag(flag)) => Value::Bool(flag),
+            Some(PartValue::Text(text)) => Value::String(text),
+            // What no parameter takes, which is told like any other.
+            Some(PartValue::Nothing) | None => Value::ValueBlock,
+        };
+        Some((one.name.clone(), value))
+    };
+    let of_part = declared.iter().filter(|one| own.iter().all(|(name, _)| *name != one.name)).filter_map(held);
+    overrides(declared, of_part.chain(own.iter().cloned()))
+}
+
+/// Whether a layer is one that stands for a model.
+pub(super) fn is_mapped(layer: &str) -> bool {
+    layer.ends_with(MAPPED)
 }
 
 fn fits(parameter: &Parameter, value: &ParamValue) -> bool {

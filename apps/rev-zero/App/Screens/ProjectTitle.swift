@@ -12,7 +12,6 @@ struct ProjectTitle: View {
     var visit: RoomVisit?
     /// Nothing can be shared while an export runs.
     var isBusy = false
-    let rename: () -> Void
     let showSettings: () -> Void
     let export: (ExportFormat) -> Void
     /// Shares the model together with how its checks stand.
@@ -115,7 +114,6 @@ struct ProjectTitle: View {
 
     private var projectItems: some View {
         Section(document.about.name) {
-            Button("Rename", systemImage: "pencil", action: rename)
             Button("History and ideas", systemImage: Panel.history.symbol) { app.panel = .history }
             Button("Project settings", systemImage: "gearshape", action: showSettings)
             Menu("Share", systemImage: "square.and.arrow.up") {

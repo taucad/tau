@@ -7,9 +7,7 @@ struct MacProject: View {
     let document: ModelDocument
     @Environment(AppModel.self) private var app
     @State private var viewpoint = Viewpoint()
-    @State private var isRenaming = false
     @State private var isResetting = false
-    @State private var name = ""
 
     var body: some View {
         ZStack {
@@ -67,11 +65,6 @@ struct MacProject: View {
         }
         .showsChecks(of: document)
         .followsChecks(of: document)
-        .alert("Rename project", isPresented: $isRenaming) {
-            TextField("Name", text: $name)
-            Button("Cancel", role: .cancel) {}
-            Button("Rename") { app.rename(document, to: name) }
-        }
         .confirmationDialog("Reset all parameters?", isPresented: $isResetting) {
             Button("Reset all", role: .destructive, action: document.resetParameters)
         } message: {
@@ -149,7 +142,6 @@ struct MacProject: View {
     private func answer(_ act: Act) -> Bool {
         switch act {
         case .fit: viewpoint.fit()
-        case .rename: (name, isRenaming) = (document.about.name, true)
         case .resetParameters: isResetting = true
         case .share: export(.threeMf)
         default: return false

@@ -157,7 +157,11 @@ impl Stuff {
     pub fn lasts(&self, stress: f64) -> Lasts {
         let half = stress.max(0.0) / 2.0;
         let left = self.breaks.or(self.yields).map_or(1.0, |most| 1.0 - half / most);
-        let swing = if left > 0.0 { half / left } else { f64::INFINITY };
+        self.lasts_swinging(if left > 0.0 { half / left } else { f64::INFINITY })
+    }
+
+    /// How often it can swing from this stress to the same one the other way, and back.
+    pub fn lasts_swinging(&self, swing: f64) -> Lasts {
         let stresses: Vec<f64> = self.trials.iter().map(|t| t[0]).collect();
         match strength_lasts(swing, &stresses) {
             StrengthLasts::Unknown => Lasts::Unknown,

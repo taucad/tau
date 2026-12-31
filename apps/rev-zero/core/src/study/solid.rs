@@ -9,12 +9,17 @@ use std::f64::consts::PI;
 use super::{Study, StudyBody, StudyCause, StudyFault, StudyHold, StudyModel, StudyPlace, StudySurfaceCut};
 use crate::analysis::{Body, Mesh, Touch};
 use crate::materials::{Family, Material, material};
-use crate::strength::{Loaded, Made, Pull, Stuff};
+use crate::strength::{Loaded, Made, Pull, Rider, Stuff};
 
 /// What a part is taken to be made of when nobody has said.
 const USUAL: &str = "pla";
 /// What slides has to face along an axis of the model, as near as this.
 const STRAIGHT: f64 = 0.9999;
+
+/// Whether something holds the part, and is not only fixed to it.
+pub(crate) fn study_is_held(study: &Study) -> bool {
+    study.held.iter().any(|held| matches!(held.how, StudyHold::Fixed | StudyHold::Slides))
+}
 
 /// What the part is made of, and a sentence for whatever nobody has said.
 pub(crate) fn study_stuff(study: &Study, body: &StudyBody, assumed: &mut Vec<String>) -> Result<(Stuff, &'static Material), StudyFault> {
@@ -54,13 +59,26 @@ pub(crate) fn study_loaded(study: &Study, model: &StudyModel, stuff: &Stuff, sid
     };
     // What acts on all of the inside takes no place on the surface.
     let is_inside = |at: usize| at.checked_sub(held.len()).is_some_and(|load| matches!(loads[load].what, StudyCause::Gravity | StudyCause::Spin));
-    let is_twisted = |at: usize| at.checked_sub(held.len()).is_some_and(|load| loads[load].what == StudyCause::Twist);
+    // What pulls more at one end of its place than at the other. What is fixed to a part does that while it swings.
+    let is_uneven = |at: usize| match at.checked_sub(held.len()) {
+        None => held[at].how == StudyHold::Weighs,
+        Some(load) => loads[load].what == StudyCause::Twist,
+    };
     let mut cut = model.surface(&places, &called, side)?;
-    smaller(&mut cut, 2.0 * side, |taken| taken.iter().any(|at| is_twisted(*at)));
+    smaller(&mut cut, 2.0 * side, |taken| taken.iter().any(|at| is_uneven(*at)));
     let mesh = cut.surface;
     let bits: Vec<([f64; 3], [f64; 3], f64)> = mesh.triangles.iter().map(|t| bit(t.map(|c| mesh.points[c as usize]))).collect();
     let mut holds = vec![[false; 3]; mesh.triangles.len()];
+    let mut riders = vec![];
     for (at, held) in held.iter().enumerate() {
+        if held.how == StudyHold::Weighs {
+            let on: Vec<u32> = (0..bits.len()).filter(|t| cut.taken[*t].contains(&at)).map(|t| t as u32).collect();
+            if on.is_empty() {
+                return Err(StudyFault::one(format!("{}: nothing of the surface is left for it.", called(at))));
+            }
+            riders.push(Rider { on, kilograms: held.amount.first().copied().unwrap_or(0.0) / 1e3 });
+            continue;
+        }
         for (t, _) in cut.taken.iter().enumerate().filter(|(_, taken)| taken.contains(&at)) {
             let facing = bits[t].1;
             match held.how {
@@ -99,7 +117,7 @@ pub(crate) fn study_loaded(study: &Study, model: &StudyModel, stuff: &Stuff, sid
             _ => return Err(StudyFault::one(format!("{}: strength does not know this load.", called(at)))),
         });
     }
-    Ok(Loaded { mesh, stuff: stuff.clone(), held: holds, loads: pulls, heated: None })
+    Ok(Loaded { mesh, stuff: stuff.clone(), held: holds, loads: pulls, heated: None, swing: None, riders })
 }
 
 /// How many times each load is in a mix.

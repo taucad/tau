@@ -104,6 +104,8 @@ nonisolated struct Example: Identifiable, Hashable, Sendable {
             Example("soap-film", "Soap film", "bubbles.and.sparkles", "How far a breath blows it out, by an equation of its own", is: "a square frame with a soap film", entry: "soap-film.usda"),
             Example("printed-hook", "Printed hook", "square.stack.3d.up", "The same hook printed lying and standing", is: "two hooks printed in plastic", entry: "printed-hook.usda"),
             Example("tuning-fork", "Tuning fork", "tuningfork", "Which tone it gives when it is struck", is: "a tuning fork of aluminium", entry: "tuning-fork.usda"),
+            Example("engine-camera", "Engine camera", "video", "How hard a running engine shakes it", is: "a camera on a post that watches an engine", entry: "engine-camera.usda"),
+            Example("dropped-remote", "Dropped remote", "av.remote", "What a fall from a table does to its board", is: "a TV remote with its circuit board", entry: "dropped-remote.usda"),
             Example("side-table", "Side table", "table.furniture", "At what weight its thin column gives way", is: "a side table on one thin column", entry: "side-table.usda"),
             Example("pan-flute", "Pan flute", "music.note", "The chord that its four pipes give", is: "a small pan flute", entry: "pan-flute.usda"),
             Example("nest-box", "Nest box", "bird", "How hard a storm pushes on it", is: "a birdhouse", entry: "main.scad"),

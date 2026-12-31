@@ -192,6 +192,10 @@ final class Slideshow: UIPageViewController, UIPageViewControllerDataSource, UIP
     }
 
     #if DEBUG
+    /// For the demos: whether the picture is there and as large as it gets, so that it can be drawn on, and whether something was.
+    var isThere: Bool { !isBeingPresented && (page?.canvas.bounds.width ?? 0) > 0 }
+    var isMarked: Bool { !marks.isEmpty }
+
     /// For the demos: a red ring, as somebody would draw it.
     func drawRing() {
         guard let canvas = page?.canvas else { return }

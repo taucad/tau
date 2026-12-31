@@ -35,6 +35,18 @@ Three tones are told, each with its shape. A picture of a swinging part shows it
 
 Each tone answers like one mass on one spring, for which the movement is known exactly (`core/analysis/src/response.rs`). So a knock of any form costs no solve once the tones are there. `carried` says which share of the mass goes with the tones that were found; when it is far below 1, more of them are needed. A part that hits another, or bends for good, is MuJoCo's work: its force over time can be put in as a knock.
 
+What the tones that were not looked for would add is not dropped: the part also hangs back as one piece would, and that is added as if it followed at once (Lean, `as_a_load`). The hardest moment is then looked at closely as a study of strength, with a pull at each place for its mass.
+
+| Asked                                                    | Taken when nobody says                                                                                         |
+| -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| How fast it stops swinging (`fades`)                     | What the table says of the material, and at least 1%, because what holds it takes some too. The answer says so |
+| How far off that can be                                  | What half as much would do to the answer is added to how far off it is                                         |
+| Something heavy on the part, such as a camera (`weighs`) | It moves along and does not stiffen the part                                                                   |
+| The speed of a motor, when it is not known (`sweep`)     | The worst speed there is                                                                                       |
+| How long a fall takes to stop                            | Always asked for: 1 ms is stone, 3 ms wood, 10 ms carpet. It lands flat and does not jump up again             |
+
+One load shakes at a time, since what two of them do together depends on which one is ahead. A study with several is refused, and told to put each in a mix of its own.
+
 ## What is proved, and what is compared
 
 | What                                                                                                                                                                                                                                                                                               | How                                                                                               |
@@ -43,6 +55,8 @@ Each tone answers like one mass on one spring, for which the movement is known e
 | A tone is never under the lowest one; drawing a part back and taking that off again is exact; moving as a whole has no mass in common with a tone; a part that stands at one load stands at every smaller one; the share that is carried is at most 1; the formula for shaking solves its equation | Lean, `specs/modes/Modes.lean`, for exact fractions. It was compared with the Rust source by hand |
 | No sound gets through a wall at a corner of cubes; what a grid is said to be off by is what its last step changed, or half of it when the steps shrink fast                                                                                                                                        | Kani, `core/proofs/src/analysis_proofs.rs`                                                        |
 | A study stops at a grid only when two grids agree; a finer one is begun only when it fits; a tone that lasts longer is never heard less                                                                                                                                                            | Kani, `core/proofs/src/study_places.rs`                                                           |
+| A knock is followed until nothing of it is left to come; a speed so high that the tones say nothing of it is refused; a swing always fades                                                                                                                                                         | Kani, `core/proofs/src/study_places.rs`                                                           |
+| Whole studies of a camera on a post and of a tongue in a case that falls, against formulas for one mass on one spring                                                                                                                                                                              | `core/examples/shake_studies.rs`, which CI runs                                                   |
 | Whole studies of a strip, a leg, a mug, a bottle and a pipe in three parts                                                                                                                                                                                                                         | `core/examples/ring_studies.rs`, which CI runs                                                    |
 | Tones, buckling, shaking, knocks and hollows                                                                                                                                                                                                                                                       | `core/analysis/examples/rings.rs`, which CI runs. Each row has a formula and a band               |
 
@@ -54,4 +68,5 @@ The search itself is not proved, and neither is that the lowest tone was found.
 - Tones and buckling are for one part of one material. Several parts that ring together are not worked out.
 - Walls are hard for the air in a hollow, and air that rubs in a gap below about 1 mm is not slowed down.
 - A hollow that lies askew and is open at its side can be missed when the part is on fewer than four sides of it along x, y and z.
+- What holds a shaken part moves as one piece. A thin wall that shakes along is not counted, nor is a second part that hits the first.
 - When a load gives way is for a perfect part. Nothing here says when the material yields first.

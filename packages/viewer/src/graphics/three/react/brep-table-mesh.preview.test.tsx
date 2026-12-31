@@ -16,7 +16,11 @@ import type { BrepTableArtifact } from '@taucad/runtime';
 import type * as presenterModule from '#graphics/three/materials/brep-table-presenter.node.js';
 import type { BrepTableMoved } from '#graphics/three/materials/brep-table-preview.js';
 import { createBrepTablePreviewSource } from '#graphics/three/materials/brep-table-preview-source.js';
-import type { BrepTablePresented, BrepTablePreviewPlan } from '#graphics/three/materials/brep-table-preview-source.js';
+import type {
+  BrepTablePresented,
+  BrepTablePreviewPlan,
+  BrepTablePreviewStep,
+} from '#graphics/three/materials/brep-table-preview-source.js';
 import { BrepTableMesh } from '#graphics/three/react/brep-table-mesh.jsx';
 
 const graphics = vi.hoisted(() => ({ send: vi.fn<(event: unknown) => void>() }));
@@ -158,6 +162,16 @@ const planAt = (presented: BrepTablePresented | undefined, width: number): BrepT
   return plan;
 };
 
+/** An estimate drawn on a table that need have no program: the traced cube's own words and values stand in for it. */
+const estimateAt = (presented: BrepTablePresented, traced: BrepTablePresented) => {
+  const outputs = [...(traced.artifact as TracedArtifact).outputs];
+  return (width: number): BrepTablePreviewStep => ({
+    content: presented.content,
+    outputs,
+    plan: planAt(traced, width),
+  });
+};
+
 const drawnWords = (): Uint32Array => new Uint32Array(presenters.last!.pack().words);
 const keysTold = (): unknown[] => graphics.send.mock.calls.map(([event]) => (event as { key: string }).key);
 
@@ -295,6 +309,53 @@ describe('BrepTableMesh with a parameter preview', () => {
     expect(drawnWords()).toEqual(committed);
     await stage.show(traced, 'traced');
     expect(drawnWords()).not.toEqual(committed);
+    await stage.close();
+  });
+
+  it('should draw an estimate on a table with no program as the program would, with no React render', async () => {
+    const stage = await createStage();
+    const traced = tracedCube();
+    await stage.show(traced, 'traced');
+    const programmed = [12, 13].map((width) => {
+      stage.preview.show({ content: traced.content, plan: planAt(stage.presented[0], width) });
+      return drawnWords();
+    });
+    const plain = plainCube();
+    await stage.show(plain, 'plain');
+    const committed = drawnWords();
+    const stepAt = estimateAt(stage.presented[1]!, stage.presented[0]!);
+    const { renders, frames } = stage.counts;
+    follow.mockClear();
+
+    for (const [index, width] of [12, 13].entries()) {
+      expect(stage.preview.show(stepAt(width))).toBe('drawn');
+      expect(drawnWords()).toEqual(programmed[index]);
+    }
+    expect(follow).toHaveBeenCalledTimes(2);
+    expect(stage.counts).toEqual({ renders, frames: frames + 2 });
+
+    stage.preview.clear();
+    expect(drawnWords()).toEqual(committed);
+    expect(follow.mock.lastCall![0].isCommitted).toBe(true);
+    await stage.close();
+  });
+
+  it('should bring back every committed word when an estimate and the program take turns', async () => {
+    const stage = await createStage();
+    const traced = tracedCube();
+    await stage.show(traced, 'traced');
+    const committed = drawnWords();
+    const [presented] = stage.presented;
+    const stepAt = estimateAt(presented!, presented!);
+
+    stage.preview.show({ content: traced.content, plan: planAt(presented, 12) });
+    const programmed = drawnWords();
+    expect(stage.preview.show(stepAt(13))).toBe('drawn');
+    expect(stage.preview.show({ content: traced.content, plan: planAt(presented, 12) })).toBe('drawn');
+    expect(drawnWords()).toEqual(programmed);
+    expect(stage.preview.show(stepAt(13))).toBe('drawn');
+    stage.preview.clear();
+    expect(drawnWords()).toEqual(committed);
     await stage.close();
   });
 });

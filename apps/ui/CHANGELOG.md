@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.21.0 (2026-12-31)
+
+### Features
+
+- feat(brep-lift-core): Lift outlines, simple solids and booleans of turned, shelled and filleted solids (#4064) (f820ec83d)
+- feat(ui): turn on links to versions kept in Tau (#4435) (c94bcc527)
+- feat(host): Move to newer Claude and Codex ACP adapters (#4407) (7150c1d2c)
+- feat(brep-lift-core): rates for more sliders of Replicad models (#4365) (e757d0375)
+- feat(params): read units from Python, show them in the pane and find lengths that say none (#4366) (1ed9372a5)
+- feat(params): say what the numbers of a model are, in every language (#4359) (91114c953)
+- feat(brep-table-core): rates of volume, mass and balance by parameter (#4356) (b05ba8f4d)
+- feat(ui): copy a link to one version of a project kept in Tau (#4342) (6a09c139d)
+- feat(api): artifacts, files of one version that a link can show (#4310) (86b2299a6)
+
+### Fixes
+
+- fix(ui): Let a parameter drag wait only once for a table that is too slow (#4471) (c53234beb)
+- fix(ui): a shared report says its title once and keeps its tables and settings readable (#4367) (fefd2409d)
+- fix(tau-examples): Make every slider of our examples do what it says (#4355) (40f70b2d1)
+
+### Other changes
+
+- test(viewer): Run the table view's section tests in a third browser shard (#4474) (128ac2d52)
+- test(host): Quarantine 1 flaky test (#4458) (2087c4312)
+- test(root): Expire 2 quarantined tests in 2 projects (#4455) (21c8b4f14)
+- test(ui): Quarantine 1 flaky test (#4416) (0cc66bf82)
+- test(host): Quarantine 1 flaky test (#4371) (b6b865a91)
+- test(host): Expire 1 quarantined test (#4370) (049b13c4a)
+- docs(root): make formal verification the rule for new logic (#4332) (d71129839)
+
 ## 0.20.0 (2026-12-29)
 
 ### Features

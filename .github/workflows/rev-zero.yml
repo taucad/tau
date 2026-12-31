@@ -448,7 +448,7 @@ jobs:
           specs=true
           if git diff --quiet HEAD^1 HEAD -- \
             apps/rev-zero/specs 'apps/rev-zero/*.tla' 'apps/rev-zero/*.lean' apps/rev-zero/scripts/specs.sh \
-            tools/formal; then specs=false; fi
+            apps/rev-zero/core/link/src tools/formal; then specs=false; fi
           printf '%s\n' "app=$app" "specs=$specs" "change=$change" | tee -a "$GITHUB_OUTPUT"
       - id: seen
         if: github.event_name == 'merge_group' && steps.touched.outputs.app == 'true'

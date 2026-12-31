@@ -1,0 +1,39 @@
+#usda 1.0
+(
+    defaultPrim = "Study"
+)
+
+def "Study"
+{
+    uniform string tau:study:name = "The supply carries the servo"
+    uniform token tau:study:kind = "circuit"
+    uniform token tau:study:what = "steady"
+    rel tau:study:of = </Bench>
+    uniform token tau:study:states = "all"
+    uniform int tau:study:states:most = 4096
+
+    # Nothing is said here of what may differ. Every range that a law of the island reads in a steady solve is tried:
+    # the port's volts, what the Pico and the servo take, and the drop of the Pico's diode. That is 16 corners.
+
+    def "Limit_port"
+    {
+        uniform token tau:study:what = "current"
+        rel tau:study:on = </Bench/Host/Pins/VBUS>
+        double tau:study:below = 0.5
+    }
+
+    def "Limit_servo"
+    {
+        # A voltage on two pins is the first counted from the second: here, what the servo has across it.
+        uniform token tau:study:what = "voltage"
+        rel tau:study:on = [</Bench/Servo/Pins/VCC>, </Bench/Servo/Pins/GND>]
+        double tau:study:above = 4.8
+    }
+
+    def "Limit_pico"
+    {
+        uniform token tau:study:what = "voltage"
+        rel tau:study:on = </Bench/Pico/Pins/VSYS>
+        double tau:study:above = 1.8
+    }
+}

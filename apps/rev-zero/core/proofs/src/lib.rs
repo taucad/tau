@@ -26,6 +26,17 @@ mod flow {
     pub mod rules;
     pub mod water;
 }
+#[path = "../../link/src"]
+mod bench {
+    pub mod app;
+    pub mod board;
+    pub mod frame;
+    pub mod hmac;
+    pub mod session;
+    pub mod table;
+    pub mod take;
+    pub mod uf2;
+}
 #[path = "../../src/cubes.rs"]
 mod cubes;
 #[path = "../../src/heat/rules.rs"]
@@ -34,6 +45,10 @@ mod heat_rules;
 mod study_rules;
 #[path = "../../src/electric/rules.rs"]
 mod electric;
+#[path = "../../src/electronics/program/reach.rs"]
+mod electronics_reach;
+#[path = "../../src/electronics/usd/rules.rs"]
+mod electronics_rules;
 #[path = "../../src/field_passes.rs"]
 mod field_passes;
 #[path = "../../src/flow_places.rs"]
@@ -93,6 +108,8 @@ mod bar;
 mod attempt;
 mod beat;
 mod behind;
+#[cfg(feature = "circuits")]
+mod bench_link;
 mod books;
 mod briefs;
 mod builds;
@@ -101,6 +118,8 @@ mod check_look;
 mod check_row;
 mod checks_file;
 mod choice;
+#[cfg(feature = "circuits")]
+mod circuit;
 mod claims;
 mod closing;
 mod columns;
@@ -117,6 +136,8 @@ mod drive_proofs;
 mod laws_proofs;
 mod dictate;
 mod electric_proofs;
+#[cfg(feature = "circuits")]
+mod electronics_usd;
 mod faces;
 mod failing;
 mod facts;
@@ -249,6 +270,10 @@ mod verify_page;
 mod visit;
 mod weight;
 mod wire;
+#[cfg(feature = "circuits")]
+mod wiring;
+#[cfg(feature = "circuits")]
+mod wiring_rules;
 mod bubbles;
 mod signatures;
 mod excerpt;

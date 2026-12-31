@@ -1,0 +1,86 @@
+Version 1: 11 schemas with 104 names, the same in the app, in the schema and in the list
+
+/Bench: 10 parts, 890 pins, 764 joins, 3 nets, 126 metals
+Ground: /Bench/Host/Pins/GND
+Numbers: 301, of which 266 are assumed and 22 do not say where they are from
+  22 from nothing
+  1 from A Schottky diode at 1 A; the datasheet names the part and this number is typed from memory, assumed
+  1 from A new spring clip; no maker's number, assumed
+  1 from No maker's sheet with a stall current was found; to be measured on the owner's desk, assumed
+  1 from No number is printed; to be measured with the owner's meter, assumed
+  1 from Not read from the regulator's own datasheet, assumed
+  19 from Printed sheets of the SG90, which differ between copies, assumed
+  235 from RP2040 datasheet, table of pin specifications; typed from memory and not read again, assumed
+  13 from Raspberry Pi Pico W datasheet, read 2026-12-31
+  2 from The datasheet says that the board pulls this pin high; the ohms are typed from memory, assumed
+  2 from The same, assumed
+  1 from USB 2.0's range at a device, typed from memory, assumed
+  1 from USB 2.0, a device that has been given 500 mA; typed from memory. An iPad's port may give more or less, assumed
+  1 from With the radio sending. An order of size, not a number of the datasheet, assumed
+Turned: /Bench/Servo/Shaft, from 0 to 180 degrees by at most 0.176 N m
+Cord: /Bench/WireSignal from [0.00, -48.26, 0.00] to [82.54, -50.00, 0.00]
+Cord: /Bench/WirePower from [27.94, 0.00, 0.00] to [80.00, -50.00, 0.00]
+Cord: /Bench/WireGround from [27.94, -5.08, 0.00] to [77.46, -50.00, 0.00]
+Told: /Bench/Pico/Pins/P3V3_EN and 1 more: tau:elec:pin:pull has no effect here
+Board: /Bench/Pico is a rp2040-pico-w, kind 1
+Program: /Bench/Pico/Program is 112 bytes, sum f89835bc0c3652245444eb3524d42ae4
+  value 0: [], goes from 0 to 180000000
+  value 1: [Number(500), Value(0), Number(180000000), Divide, Number(1900), Multiply, Add], goes from 500 to 2400
+  pin 15: Wave { period: 20000, high: 1450 } at the start, Level(false) while nothing may move
+With 0.0005 and 0.0024 stated as the least and most of the pulse it is 112 bytes, sum b591d34c86afb1958e78fa05578236f9
+bench.checks.usda: written with 467769 letters and read again, the same
+bench.fast.usda: written with 467772 letters and read again, the same
+
+breadboard-830: 0 circuits, 0 things told
+jumper: 0 circuits, 0 things told
+pico-w: 0 circuits, 0 things told
+sg90: 0 circuits, 0 things told
+usb-host: 0 circuits, 0 things told
+
+a misspelt name: /Bench/Servo: “tau:elec:actuator:pulse:most” is no name that a circuit has
+a misspelt name in the circuit: /Bench/C1: “tau:elec:part:tolerence” is no name that a circuit has
+a misspelt schema: /Bench/Servo: “TauElecActorAPI” is no schema that a circuit has
+no version: /Bench: tau:elec:schema has to say in which version of the names the circuit is written, from 1 to 1
+a word that is none: /Bench/Servo: tau:elec:part:kind cannot be “serwo”. It takes resistor, capacitor, inductor, diode, led, switch, button, potentiometer, transistor, source, battery, regulator, fuse, crystal, connector, wire, breadboard, module, chip, servo, motor or sensor
+a text for a number: /Bench/C1: tau:elec:part:capacitance has to be a number
+a pin that is not there: /Bench/WireSignal/Pins/A: tau:elec:pin:seat names “/Bench/Board/Pins/a99”, which is no pin of this circuit
+a ground without a source: /Bench/Nets/GND: no source has its minus on this net, so it cannot be the ground
+two grounds: /Bench/Nets/GND: “/Bench/Other/Pins/GND” and “/Bench/Host/Pins/GND” are the minus of two sources and do not touch, so this net is no one ground
+a ground that is no net: /Bench: tau:elec:circuit:ground names “/Bench/Nets/NOTHING”, which is no net of this circuit
+a channel on a pin without gpio: /Bench/Pico/Program/ServoOut: “/Bench/Pico/Pins/RUN” has no tau:elec:pin:gpio, so the board's chip does not know it
+a channel on the servo: /Bench/Pico/Program/ServoOut: “/Bench/Servo/Pins/SIG” is no pin of the board that runs this program
+a channel of no value: /Bench/Pico/Program/ServoOut: tau:elec:channel:width names “/Bench/Pico/Program.tau:elec:value:pulses”, which is no value of this circuit
+a wave with no period: /Bench/Pico/Program/ServoOut: a wave needs tau:elec:channel:period, above 0
+nothing said of the unarmed pin: /Bench/Pico/Program/ServoOut: it needs tau:elec:channel:unarmed
+a pulse that is too long: /Bench/Pico/Program: its pulse can be from 0.5 to 2.505 ms, and “/Bench/Servo” takes 0.5 to 2.4 ms. Give its value a least and a most
+a pulse that is too short: /Bench/Pico/Program: its pulse can be from 0.395 to 2.4 ms, and “/Bench/Servo” takes 0.5 to 2.4 ms. Give its value a least and a most
+a formula with another word: /Bench/Pico/Program: “pulse” follows a formula with “sin”, which a board does not know. It takes numbers, names of other values, + - * /, min(a, b) and max(a, b)
+a formula with a name that is none: /Bench/Pico/Program: “pulse” follows a formula with “angel”, which a board does not know. It takes numbers, names of other values, + - * /, min(a, b) and max(a, b)
+a formula with a sign of another kind: /Bench/Pico/Program: “pulse” follows a formula with “?”, which a board does not know. It takes numbers, names of other values, + - * /, min(a, b) and max(a, b)
+two formulas in one: /Bench/Pico/Program: “pulse” follows “0.001; x = 2”, which is no formula
+a number that is nought on the board: /Bench/Pico/Program: 0.0000001 in “pulse” is nought on the board, which counts in millionths
+a formula that is too long: /Bench/Pico/Program: the formula of “pulse” has 21 steps, and a board takes 16
+a value that follows itself: /Bench/Pico/Program: these follow each other in a circle: pulse
+a value that never moves: /Bench/Pico/Program: “angle”: it may change so little in a second that it would never move
+a board that nobody knows: /Bench/Pico: no firmware is made for a board of the kind “rp2040-pico-x”
+a part that says its high too high: /Bench/Pico/Pins/GP0: tau:elec:pin:out:high:min with tau:elec:pin:out:resistance times tau:elec:pin:current:max is more than its tau:elec:pin:domain gives
+a part that says its low too low: /Bench/Pico/Pins/GP0: tau:elec:pin:out:low:max is less than tau:elec:pin:out:resistance times tau:elec:pin:current:max
+a pin that is high and low at once: /Bench/Servo/Pins/SIG: tau:elec:pin:low:max and tau:elec:pin:high:min have to be two numbers, the first below the second
+an efficiency above 1: /Bench/Pico/Inside/Reg: tau:elec:regulator:efficiency:min is above 0 and at most 1
+an efficiency of 0: /Bench/Pico/Inside/Reg: tau:elec:regulator:efficiency:min is above 0 and at most 1
+a share that a linear regulator has no use for: /Bench/Pico/Inside/Reg: tau:elec:regulator:efficiency:min has no effect here
+a dropout below 0: /Bench/Pico/Inside/Reg: tau:elec:regulator:dropout cannot be below 0
+a least input of 0: /Bench/Pico/Inside/Reg: tau:elec:regulator:input:min has to be above 0
+a servo that makes power: /Bench/Servo: its horn would give more than it takes: tau:elec:actuator:current:stall times tau:elec:rating:voltage:min is below tau:elec:actuator:torque:stall times tau:elec:actuator:speed:max
+a servo whose drive says another torque: /Bench/Servo: tau:elec:actuator:torque:stall is 0.176 N m, and the drive of “/Bench/Servo/Shaft” gives at most 0.19999999999999998 N m. They have to be the same
+a source above its own most: /Bench/Host: tau:elec:source:voltage has to be a number between its least and its most
+a wire of iron: /Bench/WireSignal: a wire of “iron” cannot be worked out yet, only one of copper
+a wire of no length: /Bench/WireSignal: tau:elec:wire:area and tau:elec:wire:length are both above 0
+a resistor without ohms: /Bench/R1: a part of its kind needs tau:elec:part:resistance
+a resistor below 0: /Bench/R1: tau:elec:part:resistance has to be above 0
+a resistor with three pins: /Bench/R1: a part of its kind has 2 pins
+a newer version: 0 circuits to test; /Bench was made with a newer Rev0. It can be looked at, but not tested
+a pin that only a script knows: “R1.1” of /Bench/C1, kept for Net(2)
+
+20000 made-up programs with 2950380 numbers: none went where the reader says it cannot. 27341 values go less far than their own ends
+One whole is 1000000 in a table

@@ -82,6 +82,7 @@ mod printing;
 mod protocol;
 mod rays;
 mod reads;
+mod recounting;
 #[cfg(feature = "replicad")]
 mod exact;
 #[cfg(feature = "replicad")]

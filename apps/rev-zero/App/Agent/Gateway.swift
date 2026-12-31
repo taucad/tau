@@ -60,6 +60,25 @@ nonisolated enum GatewayError: LocalizedError {
     }
 }
 
+nonisolated extension Error {
+    /// Which of the faults it is that the core tells apart. What follows from it is the core's to say (`failing.rs`).
+    var answerFault: AnswerFault {
+        switch self {
+        case is CancellationError: .cancelled
+        case let error as URLError where error.code == .cancelled: .lineCut
+        case let error as URLError: .line(isOffline: error.code == .notConnectedToInternet)
+        case AccountError.signedOut: .signedOut
+        case AccountError.unreachable: .unreachable
+        case is AccountError: .account
+        case is PermissionError: .notAllowed
+        case GatewayError.credit: .noCredit
+        case GatewayError.status(let code, _): .status(code: UInt16(clamping: code))
+        case GatewayError.unfinished: .unfinished
+        default: .other
+        }
+    }
+}
+
 /// Nothing was sent, because the person has not allowed the company yet, or because nobody knows which one it is. The core
 /// decides it (`request_goes`) and has the words.
 nonisolated enum PermissionError: LocalizedError {

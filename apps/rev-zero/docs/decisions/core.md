@@ -176,6 +176,16 @@ One fault is gone. A session with one part that failed and another that was stil
 
 The sides an agent can ask a picture from are in the core too: `side_of` in `protocol/aim.rs` has where each looks from and what it cuts open, and `sights.rs` has its name and its words. Proved: each is a place that there is, and one that cuts the model open sees its cut. The app keeps the names and does the geometry of drawing.
 
+## D439: The core says what a failed request means, and what a model reads of a conversation
+
+The app only names the fault it met (`AnswerFault`). `protocol/failing.rs` says the rest: whether another model may do better, whether one on the device could answer, whether the connection broke, and for an agent among several whether the request is sent again or everybody waits. Before, the conversation and the team each read the errors in their own way.
+
+Proved for every fault and every status: a request that was refused as wrong is not sent again as it is, a fault of one model stops no other agent, everybody waits only for a reason that holds, and work that was stopped is nobody's fault.
+
+`protocol/recounting.rs` says which earlier entries go with a request: the newest 20, beginning with the person and ending with an answer. Proved for five entries: nothing said to a model on the device goes to Tau, no more is told than allowed, and an answered request is not left out while there is room. It also has the pace at which an answer comes on the screen, proved for every length.
+
+That the app names a fault rightly is not proved. The one place that does is `answerFault` in `Gateway.swift`.
+
 ## D590: The core sets formulas
 
 The owner sent a picture of an answer with `\times` and `\text{N}` in it and asked for formulas to be shown properly wherever they can occur.

@@ -4,12 +4,13 @@ import Curves
 /-!
 # The everyday words, written in the core
 
-This file and the three after it are the only ones that name things. This one holds today's vocabulary word for
-word, as the program has it, and writes each word as parts of the core: measures with a shape
-of law. Every function here matches every case, so a new word without a translation does not compile. `Meaning.lean`
-and `Words.lean` state what each word means on its own and prove that its parts mean that. `Witness.lean` works
-small models out in full. `tie.ts` checks that the words here are the words of the program, that a number still counts
-what it counted when it was given its place, and that each word has its theorem.
+This file and the four after it are the only ones that name things: `Meaning.lean`, `Words.lean`, `Witness.lean` and
+`Electronics.lean`, which has the words of a circuit. This one holds today's vocabulary word for word, as the program
+has it, and writes each word as parts of the core: measures with a shape of law. Every function here matches every case,
+so a new word without a translation does not compile. `Meaning.lean` and `Words.lean` state what each word means on its
+own and prove that its parts mean that. `Witness.lean` works small models out in full. `tie.ts` checks that the words
+here are the words of the program, that a number still counts what it counted when it was given its place, and that each
+word has its theorem.
 -/
 namespace Phys
 open Lean Grind

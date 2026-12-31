@@ -18,6 +18,7 @@
 
 mod addresses;
 mod adjust;
+mod arranging;
 mod asking;
 mod books;
 mod bubbles;
@@ -38,6 +39,7 @@ mod facts;
 #[cfg(feature = "replicad")]
 mod excerpt;
 mod faces;
+mod families;
 mod features;
 mod field;
 mod fine;
@@ -73,6 +75,7 @@ mod modules;
 mod names;
 mod openrscad;
 mod outline;
+mod packs;
 mod parts;
 mod preview_picture;
 mod printing;
@@ -110,6 +113,7 @@ mod source;
 mod spoken;
 mod standing;
 mod store;
+mod talk_rows;
 pub mod strength;
 mod study;
 mod talked;

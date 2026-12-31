@@ -719,6 +719,7 @@ enum DemoTeam {
             if let lid = team.members.first(where: { $0.title == "Lid" }) { team.rename(lid, to: Demo.longName) }
             open(Demo.longName)
             try await Task.sleep(for: .seconds(2))
+            await DemoBar.waitForBothSides()
             DemoBar.report()
         case "threads-working": open("Clasp")
         case "threads-looks":

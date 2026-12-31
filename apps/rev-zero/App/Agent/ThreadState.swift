@@ -41,10 +41,12 @@ extension Team {
         sessionStands(isThread: member.role == .thread, seat: seat(of: member), hasOther: isWithOther(member))
     }
 
-    /// Under which heading it stands, with everything it started.
-    func group(of member: TeamMember) -> SessionMark {
-        sessionGroup(own: mark(of: member), inside: mostUnresolved(marks: sessions(of: member.id).map(group)))
+    /// Under which heading each session stands, with everything it started, by its number.
+    var headings: [UInt32: SessionMark] {
+        Dictionary(zip(members.map(\.id), sessionHeadings(family: family, marks: members.map(mark))), uniquingKeysWith: { first, _ in first })
     }
+
+    private var family: [Kin] { members.map { Kin(number: $0.id, starter: $0.starter) } }
 
     /// Whether it said something that the person has not seen.
     func hasNews(_ member: TeamMember) -> Bool {
@@ -64,14 +66,13 @@ extension Team {
 
     /// From the project's own conversation down to this one.
     func path(to member: TeamMember) -> [TeamMember] {
-        var path = [member]
-        while let first = path.first, first.starter != 0, let above = self.member(first.starter), !path.contains(where: { $0 === above }) { path.insert(above, at: 0) }
-        return path
+        let path = sessionPath(family: family, to: member.id).map { members[Int($0)] }
+        return path.isEmpty ? [member] : path
     }
 
     /// Whether it, or one it started, is at work or waits for the person.
     func isLive(_ member: TeamMember) -> Bool {
-        [.working, .waitingOnYou].contains(state(of: member)) || sessions(of: member.id).contains(where: isLive)
+        ([member] + sessionsInside(family: family, of: member.id).map { members[Int($0)] }).contains { [.working, .waitingOnYou].contains(state(of: $0)) }
     }
 
     /// A session by any number it ever had.

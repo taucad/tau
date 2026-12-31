@@ -25,8 +25,8 @@ extension Team {
 
     /// One that was started for the same work before, going by its title.
     func namesake(of title: String, _ role: AgentRole, startedBy member: TeamMember) -> TeamMember? {
-        let title = title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return sessions(of: member.id).last { $0.role == role && $0.title.lowercased() == title }
+        let alike = sessions(of: member.id).filter { $0.role == role }
+        return RevZeroCore.namesake(title: title, titles: alike.map(\.title)).map { alike[Int($0)] }
     }
 
     /// The others, for the start of a turn. `nil` when there are none, or when the agent writes to nobody.
@@ -60,18 +60,19 @@ extension Team {
     /// A question is read with what became of it, also where it stands for one of another session.
     func words(of entry: ChatEntry) -> String {
         guard let link = entry.asks else { return entry.questionInWords }
-        return "(From the app: “\(question(at: link)?.session.title ?? link.title)” asked: \(question(at: link)?.entry.questionInWords ?? entry.text))"
+        let found = question(at: link)
+        return askedElsewhere(title: found?.session.title ?? link.title, question: found?.entry.questionInWords ?? entry.text)
     }
 
-    private func speaker(of entry: ChatEntry) -> String {
+    private func speaker(of entry: ChatEntry) -> ToldBy {
         switch entry.role {
-        case .assistant: "It"
-        case .problem: "The app"
+        case .assistant: .itself
+        case .problem: .app
         case .person:
             switch entry.author.flatMap({ UInt32($0) }) {
-            case nil: "The person"
-            case 0: "The main conversation"
-            case let id?: "“\(title(of: id))”"
+            case nil: .person
+            case 0: .main
+            case let id?: .session(title: title(of: id))
             }
         }
     }

@@ -1,4 +1,4 @@
-//! A trial: the model with gravity on, until it is stopped or kept.
+//! A trial: the model with physics on, until it is stopped or kept.
 //!
 //! A trial belongs to one drawing. It says where each part of that drawing is, by its place in the list of parts, so it
 //! means nothing for any other. The scene's history knows nothing of a trial until it is kept, and then it is one change.
@@ -37,7 +37,7 @@ pub struct TrialState {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(not(kani), derive(uniffi::Enum))]
 pub enum TrialEvent {
-    /// "Turn on gravity".
+    /// "Turn on physics".
     Try,
     /// "Start over": from the start.
     Again,
@@ -146,7 +146,7 @@ pub enum TrialHint {
     None,
     /// The model is being read.
     Reading,
-    /// Gravity is on, and a finger can pull.
+    /// Physics is on, and a finger can pull.
     Pull,
     /// The same, and nothing falls by itself.
     NothingFalls,

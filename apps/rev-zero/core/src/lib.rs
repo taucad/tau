@@ -25,6 +25,7 @@ mod bubbles;
 mod briefs;
 mod bulk;
 mod circuit;
+mod claims;
 mod codec;
 mod command;
 mod consent;
@@ -32,6 +33,9 @@ mod cubes;
 /// Charge, current, magnets and circuits (D396).
 pub mod electric;
 mod engine;
+// Wishes are only read from scripts.
+#[cfg_attr(not(feature = "replicad"), allow(dead_code))]
+mod facts;
 #[cfg(feature = "replicad")]
 mod excerpt;
 mod faces;
@@ -45,6 +49,7 @@ mod flow_places;
 mod common;
 mod contact;
 mod flow_work;
+mod formula;
 mod formula_drawing;
 mod formula_words;
 mod formulas;
@@ -76,7 +81,13 @@ mod protocol;
 mod rays;
 mod reads;
 #[cfg(feature = "replicad")]
+mod exact;
+#[cfg(feature = "replicad")]
 mod replicad;
+#[cfg(feature = "replicad")]
+mod scripted;
+#[cfg(feature = "replicad")]
+mod solidgrad;
 mod refusal;
 mod repository;
 mod reuse;
@@ -87,6 +98,7 @@ mod scene_host;
 mod reply;
 mod reports;
 mod scene_log;
+mod second;
 pub mod scene_view;
 mod sealing;
 mod shared;
@@ -107,7 +119,13 @@ mod telling;
 mod traffic;
 #[cfg(feature = "physics")]
 mod trial_host;
+#[cfg(not(feature = "replicad"))]
+#[allow(dead_code)]
+mod terms;
+#[cfg(feature = "replicad")]
+use rev_zero_replicad::terms;
 mod usd;
+mod values;
 mod verify;
 mod version;
 mod weigh;
@@ -124,6 +142,7 @@ pub use rev_zero_analysis as analysis;
 pub use adjust::*;
 pub use asking::*;
 pub use briefs::*;
+pub use claims::{CheckedClaim, Claim, ClaimAnswer, ClaimKind, ClaimRegion, ClaimsAsked, ClaimsOutcome, ClaimsTold, claims_asked, claims_told};
 pub use command::*;
 pub use engine::*;
 pub use features::*;
@@ -134,6 +153,7 @@ pub use flow_work::*;
 pub use git::*;
 pub use inspect::*;
 pub use kernel::ShapeKey;
+pub use second::{SecondOpinion, TwiceMade};
 pub use landings::*;
 pub use libraries::library_reference;
 pub use listing::ListedPart;
@@ -156,6 +176,7 @@ pub use sealing::*;
 pub use shared::*;
 pub use sights::*;
 pub use signing::*;
+pub use protocol::units::ModelUnit;
 pub use source::{Parameter, ParameterChoice, ParameterControl, ParameterOverride};
 pub use spoken::*;
 pub use study::*;
@@ -167,6 +188,7 @@ pub use token_use::*;
 pub use traffic::*;
 #[cfg(feature = "physics")]
 pub use trial_host::*;
+pub use values::*;
 pub use verify::*;
 pub use version::*;
 pub use weigh::*;

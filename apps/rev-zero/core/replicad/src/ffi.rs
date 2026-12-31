@@ -53,6 +53,31 @@ impl StopCall {
     }
 }
 
+/// Answers one step of a script that another kernel than OpenCascade builds. Both are JSON.
+pub type Solids = Box<dyn Fn(&str) -> String + Send + Sync>;
+
+#[repr(C)]
+struct SolidsCall {
+    ask: Option<extern "C" fn(*const c_void, Text, *mut c_void, extern "C" fn(*mut c_void, Text))>,
+    who: *const c_void,
+}
+
+impl SolidsCall {
+    const NONE: Self = Self { ask: None, who: std::ptr::null() };
+
+    /// The answer borrows `solids`, so it must not outlive the engine that is opened with it.
+    fn new(solids: &Solids) -> Self {
+        extern "C" fn ask(who: *const c_void, asked: Text, to: *mut c_void, give: extern "C" fn(*mut c_void, Text)) {
+            // SAFETY: `who` is the reference below, which outlives the engine, and `asked` outlives the call.
+            let (solids, asked) = unsafe { (&*who.cast::<Solids>(), asked.read()) };
+            // A panic must not go through C++.
+            let answer = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| solids(&asked)));
+            give(to, Text::of(&answer.unwrap_or_else(|_| r#"{"no":"The step failed"}"#.to_owned())));
+        }
+        Self { ask: Some(ask), who: std::ptr::from_ref(solids).cast() }
+    }
+}
+
 #[repr(C)]
 struct RawPiece {
     shape: *const RawShape,
@@ -89,7 +114,7 @@ struct RawCorners([u8; 0]);
 struct RawFile([u8; 0]);
 
 unsafe extern "C" {
-    fn rz_open(library: Text) -> *mut RawEngine;
+    fn rz_open(library: Text, solids: SolidsCall) -> *mut RawEngine;
     fn rz_close(engine: *mut RawEngine);
     fn rz_kept(engine: *mut RawEngine) -> usize;
     fn rz_trim(engine: *mut RawEngine, bytes: usize);
@@ -100,7 +125,7 @@ unsafe extern "C" {
         entry: Text,
         values: Text,
         font: Text,
-        flat: bool,
+        want: u32,
         stop: StopCall,
     ) -> *mut RawPlan;
     fn rz_plan_error(plan: *const RawPlan, message: *mut Text, trace: *mut Text) -> u32;
@@ -270,7 +295,16 @@ impl From<RawSurface> for ExactSurface {
     }
 }
 
-pub(crate) struct Engine(Option<Owned<RawEngine>>);
+/// What a run is for, as `RzWant` in kernel.h.
+#[derive(Clone, Copy)]
+pub(crate) enum Want {
+    Parts = 0,
+    Flat = 1,
+    Sides = 2,
+}
+
+/// The second is what the first points to. It goes last.
+pub(crate) struct Engine(Option<Owned<RawEngine>>, #[allow(dead_code)] Option<Box<Solids>>);
 
 fn outcome(code: u32, message: Text) -> Result<(), Error> {
     match code {
@@ -283,9 +317,11 @@ fn outcome(code: u32, message: Text) -> Result<(), Error> {
 }
 
 impl Engine {
-    pub fn new(library: &str) -> Self {
-        // SAFETY: the text is copied before the call returns.
-        Self(Owned::new(unsafe { rz_open(Text::of(library)) }, rz_close).ok())
+    pub fn new(library: &str, solids: Option<Solids>) -> Self {
+        let solids = solids.map(Box::new);
+        let call = solids.as_deref().map_or(SolidsCall::NONE, SolidsCall::new);
+        // SAFETY: the text is copied before the call returns, and `solids` is kept beside the engine, where it never moves.
+        Self(Owned::new(unsafe { rz_open(Text::of(library), call) }, rz_close).ok(), solids)
     }
 
     fn raw(&self) -> Result<*mut RawEngine, Error> {
@@ -297,7 +333,7 @@ impl Engine {
         program: &Program,
         values: &str,
         font: &str,
-        flat: bool,
+        want: Want,
         stop: Asked<'_>,
     ) -> Result<Model, Error> {
         let modules = program.modules.iter();
@@ -312,7 +348,7 @@ impl Engine {
                 Text::of(&program.entry),
                 Text::of(values),
                 Text::of(font),
-                flat,
+                want as u32,
                 StopCall::new(&stop),
             );
             let plan = Owned::new(made, rz_plan_free)?;

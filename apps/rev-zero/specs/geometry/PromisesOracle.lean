@@ -1,0 +1,183 @@
+import Promises
+import Wall
+import Gap
+import FacesAsked
+/-!
+Answers the questions of a trace with the proved definitions, one line for each. `core/examples/promises.rs` writes the traces
+and compares its own answers with these.
+
+- `F <step> <arguments>`   the next formula: `ax i`, `c n d`, or a step of `F` with the numbers of earlier formulas
+- `R <formula> <lo> <hi> ...`   its bounds over a box: as it stands, and with equal parts cancelled for a bound from above and from below
+- `P <kind> <field> <six bounds> <region> <sliders> <first tree> <second tree>`   whether the promise passes
+- `B <kind> <field> <six bounds> <region> <sliders> <point>`   whether it is broken there
+
+- `M <corners> <faces>`   the next questions are about these triangles
+- `C`   whether they are closed
+- `V <least> <most>`   six times their volume, and whether it lies between the two
+- `N <ray> <point>`   what the ray counts, `none` when it is not fair
+- `I <zone> <point>`   whether the zone holds the point, and has it
+- `S free|full <zone> <hole> <planes> <points and rays> <half>`   whether that shows the zone to be free, or full
+- `W <zone>`   whether all of it is within the zone
+- `O <corners> <faces>`   the other part, for questions about the gap between the two
+- `G <gap> <pairs> <walk> <walk>`   whether that shows the gap: what parts the triangles, and a walk over the skin of each
+- `T <gap> <spot> <spot>`   whether two places show it to be too small
+- `X <gap> <point> <ray>`   whether the point shows them to be in the same place
+
+- `K`, `J`, `E`, `U`   about exact faces and edges, and the space near a triangle: see `FacesAsked.lean`
+
+A zone is which axes are round, as in `110`, its two corners and its radius. `-` for no hole. `half` is the place of the ring's far
+point. A region is `box` and six formulas, `rod axis` and five, `tube axis` and six, or `ball` and four, joined with commas.
+Pairs are `a` with a direction, an end and a width, or `f` or `s` (the first or the second list is cut) with a place and two
+of the same. A walk is steps `s` with a triangle, a point and a ray, or `g` with a triangle. A spot is a triangle and three
+shares. Sliders and points are numbers joined with commas, `-` for none. A tree is `.`, or an axis and two trees.
+-/
+open Geo
+
+def ints (s : String) : List Int := if s == "-" then [] else (s.splitOn ",").map fun w => w.toInt?.getD 0
+partial def boxOf : List Int → List I
+  | lo :: hi :: r => ⟨lo, hi⟩ :: boxOf r
+  | _ => []
+def show? : Option I → String
+  | none => "none"
+  | some i => s!"{i.lo} {i.hi}"
+partial def tree : List Char → Tree × List Char
+  | '.' :: r => (.leaf, r)
+  | c :: r => let (a, r) := tree r; let (b, r) := tree r; (.cut (c.toNat - '0'.toNat) a b, r)
+  | [] => (.leaf, [])
+def kind (s : String) : Kind := if s == "free" then .free else if s == "solid" then .solid else .within
+
+def step (g : Array F) (w : List String) : F :=
+  let n (i : Nat) : Nat := (w.getD i "0").toNat?.getD 0
+  let a := g.getD (n 1) default; let b := g.getD (n 2) default; let c := g.getD (n 3) default
+  match w.headD "" with
+  | "ax" => .ax (n 1) | "c" => .c ((w.getD 1 "0").toInt?.getD 0) (n 2)
+  | "add" => .add a b | "sub" => .sub a b | "mul" => .mul a b | "div" => .div a b | "min" => .min a b | "max" => .max a b
+  | "sqrt" => .sqrt a | "sin" => .sin a | "angle" => .angle a b | "exp" => .exp a | "ln" => .ln a | "floor" => .floor a
+  | "le" => .le a b | "pick" => .pick a b c
+  | "abs" => a.abs | "up" => a.up | "round" => a.round | "rest" => a.rest b | "under" => a.under b | "same" => a.same b
+  | "differ" => a.differ b | "both" => a.both b | "oneof" => a.oneOf b | "sign" => a.sign | "either" => F.either a b c
+  | "cos" => a.cos | "tan" => a.tan | "asin" => a.asin | "acos" => a.acos | "atan" => a.atan | "log" => a.log
+  | "power" => a.power (n 2) | "anypower" => a.anyPower b | "less" => a.less b | "more" => a.more b
+  | _ => default
+
+def region (g : Array F) (s : String) : Region :=
+  let w := s.splitOn ","
+  let f (i : Nat) : F := g.getD (w.getD i "0").toNat! default
+  let d := (w.getD 1 "0").toNat!
+  match w.headD "" with
+  | "box" => .box (f 1) (f 2) (f 3) (f 4) (f 5) (f 6)
+  | "rod" => .rod d (f 2) (f 3) (f 4) (f 5) (f 6)
+  | "tube" => .tube d (f 2) (f 3) (f 4) (f 5) (f 6) (f 7)
+  | _ => .ball (f 1) (f 2) (f 3) (f 4)
+
+def pointsOf : List Int → List P
+  | x :: y :: z :: r => ⟨x, y, z⟩ :: pointsOf r
+  | _ => []
+def facesOf : List Int → List (Nat × Nat × Nat)
+  | a :: b :: c :: r => (a.toNat, b.toNat, c.toNat) :: facesOf r
+  | _ => []
+def raysOf : List P → List (P × P)
+  | a :: b :: r => (a, b) :: raysOf r
+  | _ => []
+def yes (b : Bool) : String := if b then "yes" else "no"
+def zone (s : String) : Zone :=
+  match s.splitOn "," with
+  | r :: w =>
+    let n := (w.map fun w => w.toInt?.getD 0).toArray
+    let b := r.toList.map (· == '1')
+    ⟨(b.getD 0 false, b.getD 1 false, b.getD 2 false), ⟨n.getD 0 0, n.getD 1 0, n.getD 2 0⟩, ⟨n.getD 3 0, n.getD 4 0, n.getD 5 0⟩, n.getD 6 0⟩
+  | [] => default
+/-- The axis of a rod. -/
+def axisOf (z : Zone) : Axis := if !z.round.1 then .x else if !z.round.2.1 then .y else .z
+partial def pairsOf (w : List String) : Pairs × List String :=
+  let n (s : String) : Int := s.toInt?.getD 0
+  match w with
+  | "a" :: x :: y :: z :: k :: m :: r => (.apart ⟨n x, n y, n z⟩ (n k) (n m), r)
+  | c :: i :: r => let (a, r) := pairsOf r; let (b, r) := pairsOf r; (if c == "f" then .first (n i).toNat a b else .second (n i).toNat a b, r)
+  | _ => (.apart ⟨0, 0, 0⟩ 0 0, [])
+partial def walkOf (w : List String) : List Walk :=
+  let n (s : String) : Int := s.toInt?.getD 0
+  match w with
+  | "s" :: f :: a :: b :: c :: x :: y :: z :: r => .start (n f).toNat ⟨n a, n b, n c⟩ ⟨n x, n y, n z⟩ :: walkOf r
+  | "g" :: f :: r => .go (n f).toNat :: walkOf r
+  | _ => []
+def spotOf (s : String) : Spot := match ints s with | [f, s, t, u] => ⟨f.toNat, s, t, u⟩ | _ => ⟨0, 0, 0, 0⟩
+def meshOf (line : String) : Mesh :=
+  let w := line.splitOn " "
+  ⟨(pointsOf (ints (w.getD 1 "-"))).toArray, facesOf (ints (w.getD 2 "-"))⟩
+/-- `none` when the line is no question about triangles. -/
+def about (m o : Mesh) (line : String) : Option String :=
+  match line.splitOn " " with
+  | ["G", d, c, over, under] =>
+    some (yes (gapAt m o (d.toInt?.getD 0) (pairsOf (c.splitOn ",")).1 (walkOf (over.splitOn ",")) (walkOf (under.splitOn ","))))
+  | ["T", d, p, q] => some (yes (tightAt m o (d.toInt?.getD 0) (spotOf p) (spotOf q)))
+  | ["X", d, w, e] =>
+    match pointsOf (ints w), pointsOf (ints e) with
+    | w :: _, e :: _ => some (yes (sharedAt m o (d.toInt?.getD 0) w e))
+    | _, _ => some "no"
+  | ["C"] => some (yes m.closed)
+  | ["V", l, h] => some (toString (m.volume6 ⟨0, 0, 0⟩) ++ " " ++ yes (m.weighs (l.toInt?.getD 0) (h.toInt?.getD 0)))
+  | ["N", d, p] =>
+    match pointsOf (ints d), pointsOf (ints p) with
+    | d :: _, p :: _ => some (if m.fairAt d p then toString (m.windsAt d p) else "none")
+    | _, _ => some "none"
+  | ["I", z, p] =>
+    match pointsOf (ints p) with
+    | p :: _ => some (yes ((zone z).holds p) ++ " " ++ yes ((zone z).has p))
+    | _ => some "no no"
+  | ["W", z] => some (yes (m.withinAt (zone z)))
+  | ["S", k, z, h, planes, rays, half] =>
+    let z := zone z
+    let planes := pointsOf (ints planes)
+    let rays := raysOf (pointsOf (ints rays))
+    let full := k == "full"
+    some <| yes <| match h.toInt?, rays with
+      | none, r => m.closed && !r.isEmpty && r.all fun (w, d) => if full then m.fullAt z planes w d else m.freeAt z planes w d
+      | some h, g :: r =>
+        -- The far point ends the first half turn and begins the second.
+        let n := half.toNat?.getD 0
+        match r.drop (n - 1) with
+        | k :: back => n != 0 && m.wallAt z (axisOf z) h planes g (r.take n) k back full
+        | [] => false
+      | _, _ => false
+  | _ => none
+
+def answer (g : Array F) (line : String) : Array F × Option String :=
+  match line.splitOn " " with
+  | "F" :: w => (g.push (step g w), none)
+  | "R" :: f :: box =>
+    let e := g.getD f.toNat! default
+    let b := (boxOf (box.map fun w => w.toInt?.getD 0)).toArray
+    (g, some s!"{show? (e.range b)} | {show? ((e.norm true).range b)} | {show? ((e.norm false).range b)}")
+  | q :: k :: field :: bounds :: r :: sliders :: rest =>
+    let b := ((bounds.splitOn ",").map fun w => g.getD w.toNat! default).toArray
+    let e (i : Nat) : F := b.getD i default
+    let m : Model := ⟨g.getD field.toNat! default, e 0, e 1, e 2, e 3, e 4, e 5⟩
+    let s := (boxOf (ints sliders)).toArray
+    let yes := match q, rest with
+      | "P", [t, u] => (kind k).check m (region g r) s (tree t.toList).1 (tree u.toList).1
+      | "B", [p] => (kind k).broken m (region g r) s (ints p).toArray
+      | _, _ => false
+    (g, some (if yes then "yes" else "no"))
+  | _ => (g, none)
+
+def main (args : List String) : IO Unit := do
+  let text ← IO.FS.readFile (args.headD "")
+  let mut g : Array F := #[]
+  let mut m : Mesh := default
+  let mut o : Mesh := default
+  for line in text.splitOn "\n" do
+    if line == "" then
+      g := #[]
+    else if line.startsWith "M " then
+      m := meshOf line
+    else if line.startsWith "O " then
+      o := meshOf line
+    else if let some a := aboutFace line then
+      IO.println a
+    else if let some a := about m o line then
+      IO.println a
+    else
+      let (h, a) := answer g line
+      g := h
+      if let some a := a then IO.println a

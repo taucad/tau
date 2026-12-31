@@ -2,17 +2,17 @@
 import { drawCircle, drawRoundedRectangle } from 'replicad';
 
 export const defaultParams = {
-  // Width of the rectangular end
+  // Width of the rectangular end (mm)
   width: 110, // [70:1:160]
-  // Depth of the rectangular end
+  // Depth of the rectangular end (mm)
   depth: 60, // [40:1:100]
-  // Diameter of the round end
+  // Diameter of the round end (mm)
   pipe: 50, // [30:1:80]
-  // Distance between the ends
+  // Distance between the ends (mm)
   height: 80, // [40:1:140]
-  // How far the round end sits to the side
+  // How far the round end sits to the side (mm)
   offset: 20, // [0:1:50]
-  // Wall thickness
+  // Wall thickness (mm)
   wall: 2.4, // [1.2:0.2:5]
 };
 

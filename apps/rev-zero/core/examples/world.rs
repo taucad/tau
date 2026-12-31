@@ -52,10 +52,10 @@ fn main() -> Result<(), Error> {
     for warning in &warnings {
         println!("  ! {warning}");
     }
-    let written = mjcf(&world);
+    let written = mjcf(&world).map_err(|refusal| refusal.to_string())?;
     std::fs::create_dir_all(out)?;
     std::fs::write(Path::new(out).join("model.xml"), written.text)?;
-    std::fs::write(Path::new(out).join("shared.xml"), mjcf_file(&world))?;
+    std::fs::write(Path::new(out).join("shared.xml"), mjcf_file(&world)?)?;
     std::fs::write(Path::new(out).join("shared.usdz"), usdz)?;
     for (name, bytes) in written.files {
         std::fs::write(Path::new(out).join(name), bytes)?;

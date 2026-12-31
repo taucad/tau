@@ -35,10 +35,10 @@
       "owner": "rifont",
       "issue": 383,
       "tracker": "taucad/tau-brain",
-      "class": "unreproduced",
-      "created": "2026-12-17",
-      "expires": "2026-12-31",
-      "evidence": "3 flake events (retry 3) in its last 88 executions; runs 49389039521, 49716345610, 49964579857"
+      "class": "timing-budget",
+      "created": "2026-12-31",
+      "expires": "2027-01-14",
+      "evidence": "6 flake events (retry 4, same-hash 2) in its last 230 executions; runs 50249187213, 50317344072, 50403157838, 51058464266, 51596593869, 52234204859"
     },
     {
       "test": "src/revisions.sync-telemetry.test.ts > the disk host sync attempt reporter follows the Node host consent (runtime observability PR-7) > should send no sync attempt while the host consent is unknown (the account preference is loading), and send once it is granted",

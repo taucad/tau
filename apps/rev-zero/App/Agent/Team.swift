@@ -1035,7 +1035,7 @@ final class Team {
             var picture: UUID?
             if let image = result.image, log(of: member)?.hasSeen(in: call.id) != true { picture = await app.store.keep(picture: image, of: project) }
             let end = result.end(of: tool)
-            note(for: member) { $0.finish(call: call.id, as: end.words, end.how, picture: picture, sight: result.sight) }
+            note(for: member) { $0.finish(call: call.id, as: end.words, end.how, picture: picture, sight: result.sight, detail: result.told?.words) }
             return keep(result, of: call, for: member)
         }
         member.running[call.id] = task

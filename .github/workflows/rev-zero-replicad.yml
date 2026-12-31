@@ -8,7 +8,14 @@ on:
     branches: [rev-zero]
     paths:
       - apps/rev-zero/core/replicad/**
+      - apps/rev-zero/core/solidgrad/**
       - apps/rev-zero/core/src/replicad.rs
+      - apps/rev-zero/core/src/solidgrad.rs
+      - apps/rev-zero/core/src/exact.rs
+      - apps/rev-zero/core/src/protocol/maker.rs
+      - apps/rev-zero/core/src/protocol/agree.rs
+      - apps/rev-zero/core/src/second.rs
+      - apps/rev-zero/core/examples/kernels.rs
       - apps/rev-zero/core/src/study/script.rs
       - apps/rev-zero/core/examples/scripts.rs
       - apps/rev-zero/core/examples/exact.rs
@@ -76,8 +83,9 @@ jobs:
           retention-days: 90
           compression-level: 0
           overwrite: true
+      # Only the examples that run below: each one is a program of its own, and takes minutes.
       - name: Build the kernel
-        run: cargo +1.98 build --locked --release --manifest-path core/Cargo.toml --target ${{ matrix.triple }} -p rev-zero-core -p rev-zero-replicad --features rev-zero-core/replicad --lib --example run --example exact --example moves --example scripts
+        run: cargo +1.98 build --locked --release --manifest-path core/Cargo.toml --target ${{ matrix.triple }} -p rev-zero-core -p rev-zero-replicad --features rev-zero-core/replicad --lib --example run --example exact --example moves --example scripts --example kernels
       - name: Run models in the simulator
         if: matrix.target == 'simulator'
         run: |
@@ -100,6 +108,13 @@ jobs:
           xcrun simctl spawn "$device" "$PWD/core/target/${{ matrix.triple }}/release/examples/exact" "${models[@]}"
           scripts="$PWD/core/target/${{ matrix.triple }}/release/examples/scripts"
           xcrun simctl spawn "$device" "$scripts" "$PWD/core/examples/study-scripts"
+          # Models built by both kernels: do they say the same volumes?
+          kernels="$PWD/core/target/${{ matrix.triple }}/release/examples/kernels"
+          both=()
+          for name in bearing-block grab-handle control-box v8-engine copper-lamp dive-light duct; do
+            both+=("$PWD/content/examples/$name/main.ts")
+          done
+          SIMCTL_CHILD_JSC_useJIT=0 xcrun simctl spawn "$device" "$kernels" "${both[@]}"
           # How fast every surface moves with every slider, held against builds of their own.
           moves="$PWD/core/target/${{ matrix.triple }}/release/examples/moves"
           sliders=()

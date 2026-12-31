@@ -14,6 +14,7 @@ Each package writes its own section and no other.
 | ELC-W4  | The rules of wiring                                               | D915 to D919 |
 | ELC-W6  | The words of a circuit in Lean                                    | D930 to D934 |
 | ELC-W8  | The link between the app and a board                              | D940 to D949 |
+| ELC-W9  | The firmware of the Pico W                                        | D950 to D954 |
 
 ## The ground (ELC-W17)
 
@@ -167,3 +168,41 @@ The Bluetooth service is `e5f40ef9-e275-4092-aa82-cda5b0311409`. The app writes 
 - Pieces of a program are proved with room for 60 bytes in place of 1,492.
 - That the firmware calls `Board::step` every 20 ms, and puts on the pins what `Board::pin` says. That is ELC-W9's.
 - That a tick of 100 ms is long enough. ELC-W9 measures the way there and back, and the tick is set by it.
+
+## The firmware of the Pico W (ELC-W9)
+
+It is [`firmware/pico-w`](../../firmware/pico-w/README.md): Rust on Embassy, with the board's side of the link from `core/link`. It decides nothing about moving. It has run on an emulated RP2040 against the app's side of the same crate, over an emulated radio, and **not on a real board**.
+
+### D950: One loop owns the board and its pins, above the radio's work
+
+`Board` lives in one task in an interrupt that the radio's work cannot hold up. The Bluetooth side sends it what happened, in order, and gets packets back. The loop calls `Board::step` every 20 ms, asks for the step before it looks at a frame, and puts `Board::pin` on the pins after each step, frame and lost link. Steps that were missed are not made up for, since a value would then go faster than it may.
+
+It feeds the watchdog after each step. When the loop hangs the chip starts anew within 200 ms, with every pin an input. The same happens when the radio's chip has not answered for 10 seconds, so a board does not stay out of reach until somebody pulls the plug.
+
+### D951: A wave that is stopped ends its pulse
+
+A pin that is to be low after a wave gets a wave of nought, which the chip takes up where the present one ends. So the servo never gets a piece of a pulse, which it would read as an angle and jump to. The pin is quiet at most one wave later than the board: 20 ms for a servo, 65.5 ms for the longest that a program can ask for. A pin that is to be high or open changes at once.
+
+### D952: A board takes a number only when it could be found
+
+The number is written once the radio is up and nobody is connected. A radio that does not start then uses up no number and wears out no flash, however often the chip starts anew. After three failed writes the board stays silent until it is plugged in again.
+
+A board without a whole key is not found at all. `Board::wants_number` is false for it too, so the firmware asks for the key as well.
+
+### D953: Whoever does not link makes room
+
+A board has one link at a time, so a forgotten connection would keep its owner out. After 10 seconds without the holder of the key it ends the link, and also when the other side stops listening. Once somebody listens it asks for a connection every 15 ms, because an answer has to come before the next tick.
+
+It is found by its service, under the name of the board and nobody's. Its address is the radio's with the link's version at the top, because an iPad remembers what an address offers.
+
+### D954: The image is the same bytes in every folder, whole sectors long, and kept nowhere
+
+CI builds it in two folders, compares, and says its size and sum. It does not keep the image, which holds the radio's Bluetooth firmware (ELC-Q8). The files of the radio are fetched by commit and sum.
+
+The key's page stands apart from the image, and the chip's boot ROM writes a file with a gap wrongly unless every sector before the last is whole (RP2040-E14). So the image is filled to a whole sector when it is cut out. `uf2::Flash` does not ask for that yet, and its proof does not hold it.
+
+### Not proved
+
+- That the loop does what D950 says. It was read, and run in the emulator: the README has the list.
+- Everything about a real board: the radio, its Bluetooth firmware 0065 under Embassy's driver, what an iPad grants, the copy of the file, the time from a write to its answer, what the servo takes.
+- That the pins follow `Board::pin` in every case. `src/pins.rs` was read against the datasheet, and seen in the emulator for waves and low, not for high and open.

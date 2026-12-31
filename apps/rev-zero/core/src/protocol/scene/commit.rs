@@ -106,9 +106,13 @@ pub fn read_since<K: PartialEq, V>(past: &impl Past<K, V>, at: Version, start: V
 
 /// Works out what taking an alternative in writes. `touched` are the registers touched in it since it started, `reads`
 /// what its events were worked out from, `theirs` its winners and `ours` those of the view it goes into.
-pub fn adoption<K: Clone + PartialEq, V: PartialEq>(
+///
+/// `met` has registers whose value follows from both sides together, each once: the copies of parts and their lock file
+/// (docs/decisions/warehouse.md, D733). They get that value, whatever either side has.
+pub fn adoption<K: Clone + PartialEq, V: Clone + PartialEq>(
     past: &impl Past<K, V>,
     touched: &List<K>,
+    met: &List<Entry<K, V>>,
     reads: List<K>,
     start: Version,
     theirs: &Winners<K>,
@@ -117,6 +121,9 @@ pub fn adoption<K: Clone + PartialEq, V: PartialEq>(
     let mut plan = Plan { writes: List::new(), reads };
     let mut depends = List::new();
     for register in touched.iter() {
+        if is_met(met, register) {
+            continue;
+        }
         let winner = winning(theirs, register);
         let value = value_of(past, winner, register);
         if value == read(past, start, register) {
@@ -129,18 +136,30 @@ pub fn adoption<K: Clone + PartialEq, V: PartialEq>(
             plan.writes.push((register.clone(), value));
         }
     }
+    for (register, value) in met.iter() {
+        if *value != value_of(past, winning(ours, register), register) {
+            depends.push(register.clone());
+            plan.writes.push((register.clone(), value.clone()));
+        }
+    }
     for register in plan.reads.iter() {
         include(&mut depends, register.clone());
     }
     Adoption { plan, depends }
 }
 
+fn is_met<K: PartialEq, V>(met: &List<Entry<K, V>>, register: &K) -> bool {
+    met.iter().any(|(settled, _)| settled == register)
+}
+
 /// Of what an alternative depends on, the registers for which the view it goes into now has neither the value the
 /// alternative started from nor the alternative's own. Care refuses a taking in while there is one. For the list of the
-/// items they are the registers in which it differs from the one that the alternative started from.
+/// items they are the registers in which it differs from the one that the alternative started from. What `met` settles is in
+/// no conflict: whoever worked it out has asked the person already.
 pub fn conflicts<K: Thing, V: PartialEq>(
     past: &impl Past<K, V>,
     depends: &List<K>,
+    met: &List<Entry<K, V>>,
     start: Version,
     theirs: &Winners<K>,
     ours: &Winners<K>,
@@ -148,7 +167,7 @@ pub fn conflicts<K: Thing, V: PartialEq>(
     let mut conflicts = List::new();
     let list = K::list();
     for register in depends.iter() {
-        if *register == list {
+        if *register == list || is_met(met, register) {
             continue;
         }
         let now = value_of(past, winning(ours, register), register);

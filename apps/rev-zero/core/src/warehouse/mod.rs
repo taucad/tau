@@ -13,4 +13,4 @@ pub mod pin;
 mod remote;
 pub mod seal;
 pub mod search;
-mod store;
+pub mod store;

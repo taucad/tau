@@ -138,9 +138,10 @@ pub fn read_since<A: PartialEq, B>(_past: &impl Past<A, B>, _at: Version, _start
 }
 
 /// A taking in depends on the first register, whatever it writes.
-pub fn adoption<A: Clone + PartialEq, B: PartialEq>(
+pub fn adoption<A: Clone + PartialEq, B: Clone + PartialEq>(
     past: &impl Past<A, B>,
     _touched: &List<A>,
+    _met: &List<Entry<A, B>>,
     _reads: List<A>,
     _start: Version,
     _theirs: &Winners<A>,
@@ -152,6 +153,7 @@ pub fn adoption<A: Clone + PartialEq, B: PartialEq>(
 pub fn conflicts<A: Thing, B: PartialEq>(
     past: &impl Past<A, B>,
     _depends: &List<A>,
+    _met: &List<Entry<A, B>>,
     _start: Version,
     _theirs: &Winners<A>,
     _ours: &Winners<A>,

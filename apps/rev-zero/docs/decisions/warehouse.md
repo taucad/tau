@@ -2,7 +2,7 @@
 
 Parts that a person buys or makes, such as a screw of a standard, a bearing or a board. Each is described once, with what it can be set to, and placed as often as somebody likes. A wrong value is refused by name.
 
-The rules are in `core/src/protocol/part_*.rs` with their proofs, the statements for any size in [`specs/warehouse-lean`](../../specs/warehouse-lean/README.md), and two devices with one project in [`specs/warehouse`](../../specs/warehouse/README.md). **A project that references a part by hand is checked and built.** The rules, the search and the check of a library are written, and so are the first five parts in `content/parts`. No screen and no tool of the assistant adds a part yet. What is written below is what the rest is built to.
+The rules are in `core/src/protocol/part_*.rs` with their proofs, the statements for any size in [`specs/warehouse-lean`](../../specs/warehouse-lean/README.md), and two devices with one project in [`specs/warehouse`](../../specs/warehouse/README.md). **Nobody can add a part in the app yet.** The core takes, updates, drops and puts back parts, brings two lines of work together (`core/src/warehouse/store.rs`, `core/examples/warehouse_store.rs`), and checks and builds a project that references one. No screen and no tool of the assistant asks for any of it. What is written below is what the rest is built to.
 
 D701 to D760 are for this subject. The first of them follow the parts of the design: what a project holds (D701 to D709), what a part takes (D710 to D719), and what is done with parts (from D720).
 
@@ -161,13 +161,15 @@ Placing one from the catalogue makes a thing of the scene, and an assembly holds
 
 ## D732: Adding, updating or dropping a part is one change of the scene
 
-So are putting back and making it one's own. The change has the copies, the lock file and what was placed, and it is whole or absent and undone like any other. There is no half of one to clean up when the app stops. Undo does not read the library, because the scene's history keeps the files. A part that something needs or that is placed cannot be dropped.
+So are putting back and making it one's own. The change has the copies, the lock file and what was placed, and it is whole or absent and undone like any other. There is no half of one to clean up when the app stops. That the scene's log writes a change whole is an assumption here: no proof covers it, and a project's copies are checked when it opens. Undo does not read the library, because the scene's history keeps the files. A part that something needs or that is placed cannot be dropped.
 
 ## D733: Two lines of work meet by groups of parts, and know what is placed
 
 This is for two devices and for an idea that is taken in. Text is not merged under `parts/`. Packages that can need each other are one group. If one side changed a group, it is taken from there. If both did, the person is asked once and takes one side's whole. Taking single packages can leave a board with a chip that it does not fit (`mistake-naive-meet`).
 
-What the joined scene uses is kept, even if the side that was taken had dropped it (`mistake-blind-meet`). The person's own parts are files like any others and are joined as those are. For one package the rule is in `part_meet.rs`.
+What the joined scene uses is kept, even if the side that was taken had dropped it (`mistake-blind-meet`). The person's own parts are files like any others and are joined as those are. What stands beside the model is only on its own device, so a device knows what it has placed there and not what another has.
+
+An idea with an open question is not taken in before the answer. Two devices go on with the cloud's side until then. Undo takes back either like any other change, and the parts are then as they were on this device. For one package the rule is in `part_meet.rs`.
 
 ## D734: The table of screws gets its numbers from the datasheets
 

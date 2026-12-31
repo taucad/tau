@@ -19,6 +19,7 @@ esac
 
 kernels="${KERNELS-replicad}"
 scripts/licences.sh "$kernels"
+scripts/warehouse-index.sh
 
 place() { case "$1" in *-sim) echo simulator ;; *-darwin) echo mac ;; *) echo device ;; esac; }
 

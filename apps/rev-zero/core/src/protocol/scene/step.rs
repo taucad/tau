@@ -46,8 +46,9 @@ pub enum Ask<K, V> {
     /// Starts an alternative from a version of a view, or from its newest one.
     Fork { view: View, at: Option<Version> },
     Close { view: View },
-    /// Takes an alternative in. Only the person can take it in regardless of conflicts.
-    Adopt { source: View, regardless: bool },
+    /// Takes an alternative in. Only the person can take it in regardless of conflicts. `met` has the registers whose value was
+    /// worked out from both sides ([`adoption`]).
+    Adopt { source: View, regardless: bool, met: List<Entry<K, V>> },
     /// Puts a view on the person's screen.
     Show { view: View },
     /// The person's hand comes down on registers of the view that the screen showed them, which is the one in front.
@@ -413,7 +414,7 @@ where
         Answer::Ended { view }
     }
 
-    fn adopt(&mut self, who: Who, fresh: Fresh, source: View, regardless: bool) -> Answer<K> {
+    fn adopt(&mut self, who: Who, fresh: Fresh, source: View, regardless: bool, met: &List<Entry<K, V>>) -> Answer<K> {
         let person = who.actor == Actor::PERSON;
         let formed = self.shown(source).is_some() && source != View::MAIN;
         let target = target_of(&self.state.views, source);
@@ -429,12 +430,12 @@ where
         let start = theirs.start;
         let touched = touched_since(self, theirs.newest, start).unwrap_or_else(List::new);
         let reads = read_since(self, theirs.newest, start);
-        let taken = adoption(self, &touched, reads, start, &theirs.winners, &ours.winners);
+        let taken = adoption(self, &touched, met, reads, start, &theirs.winners, &ours.winners);
         if let Some((view, registers)) = self.hand_on(target, &taken.depends) {
             return Answer::Refused(Refusal::Held { view, registers });
         }
         if !(person && regardless) {
-            let conflicts = conflicts(self, &taken.depends, start, &theirs.winners, &ours.winners);
+            let conflicts = conflicts(self, &taken.depends, met, start, &theirs.winners, &ours.winners);
             if !conflicts.is_empty() {
                 return Answer::Refused(Refusal::Conflict(conflicts));
             }
@@ -527,7 +528,7 @@ where
         Ask::Restore { view, to, .. } => working.restore(who, fresh, view, to, &touched, moved, known),
         Ask::Fork { view, at } => working.fork(who, fresh, view, at),
         Ask::Close { view } => working.close(who, fresh, view),
-        Ask::Adopt { source, regardless } => working.adopt(who, fresh, source, regardless),
+        Ask::Adopt { source, regardless, met } => working.adopt(who, fresh, source, regardless, &met),
         Ask::Show { view } => {
             if who.actor == Actor::PERSON && working.shown(view).is_some() {
                 working.record_draft(fresh.draft);

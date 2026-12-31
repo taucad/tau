@@ -6,6 +6,7 @@
 mod bring;
 mod disk;
 mod merge;
+mod parts;
 mod question;
 mod record;
 mod repository;

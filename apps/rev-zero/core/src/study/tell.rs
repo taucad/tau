@@ -201,6 +201,8 @@ fn unseen(kind: StudyKind) -> &'static str {
         StudyKind::Buckling => "a part that is bent or dented before it is loaded, which gives way earlier.",
         StudyKind::Tones => "how loud a tone is and how long it lasts.",
         StudyKind::Sound => "how loud a tone is, and that the walls ring too.",
+        StudyKind::Shaking => "what holds the part and gives way itself, screws that come loose, and more than one thing that shakes it at a time.",
+        StudyKind::Knock => "a landing on an edge or a corner, a second knock when it jumps up again, and what the ground does to the outside.",
         StudyKind::Heat => "whether the material stands this warmth, how air moves by itself round the part, and the sun.",
         StudyKind::Flow => "a surface that gives way to the stream, and noise.",
         StudyKind::Seepage => "a filter that clogs, and grains that are washed away.",

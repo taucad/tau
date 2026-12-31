@@ -43,6 +43,7 @@ fn known() -> Result<Vec<Known>, Error> {
     };
     let arm = part("Arm", "steel-s235", "cube([100, 20, 5]);")?;
     let block = part("Block", "aluminium-6061-t6", "cube([40, 8, 16]);")?;
+    let tongue = part("Tongue", "steel-s235", "cube([60, 10, 2]);")?;
     let disc = |name, low: f64| part(name, "magnet-n42", &format!("translate([0, 0, {low}]) cylinder(d = 10, h = 5, $fn = 64);"));
     let ball = |name, material, hollow: &str, d: f64| part(name, material, &format!("difference() {{ sphere(d = {d}, $fn = 48); {hollow} }}"));
     let balls = [ball("Core", "brass-c360", "", 10.0)?, ball("Nylon", "nylon-12", "sphere(d = 10, $fn = 48);", 20.0)?, ball("Shell", "brass-c360", "sphere(d = 20, $fn = 48);", 24.0)?];
@@ -73,6 +74,14 @@ fn known() -> Result<Vec<Known>, Error> {
         ("a strip", part("Strip", "aluminium-6061-t6", "cube([100, 12, 4]);")?, r#"{"kind":"tones","name":"Rings","expecting":"326 Hz","held":[{"how":"fixed","on":{"side":"left"}}],
             "expect":{"lowest_tone":{"above":250}}}"#,
             "IT KEEPS EVERY LIMIT: Lowest tone is 3"),
+        // A tongue that rings at 464 Hz hardly moves at 50 Hz: 1.566·a/ω² is 0.9 µm.
+        ("a tongue on a motor", tongue.clone(), r#"{"kind":"shaking","name":"Shaken","expecting":"0.0009 mm","held":[{"how":"fixed","on":{"side":"left"}}],
+            "loads":{"motor":{"what":"shake","amount":[0,0,5,50]}},"expect":{"bend":{"below":0.01}}}"#,
+            "IT KEEPS EVERY LIMIT: Bending is 0.0008"),
+        // One mass under half a sine that takes 4.43 m/s away in 3 ms (`examples/shake_studies`).
+        ("the same in a fall", tongue, r#"{"kind":"knock","name":"Dropped","expecting":"0.66 mm","held":[{"how":"fixed","on":{"side":"left"}}],
+            "loads":{"floor":{"what":"fall","amount":[0,0,-1000,3]}},"expect":{"bend":{"below":0.3}}}"#,
+            "IT DOES NOT KEEP A LIMIT: Bending is 0.6"),
         // Half a wave fits in 200 mm: 858 Hz.
         ("a pipe", part("Pipe", "pla", "$fn = 48; difference() { translate([0, 0, -3]) cylinder(d = 24, h = 206); cylinder(d = 20, h = 200); }")?,
             r#"{"kind":"sound","name":"Air","expecting":"858 Hz","expect":{"lowest_tone":{"below":700}}}"#, "IT DOES NOT KEEP A LIMIT: Lowest tone is 8"),

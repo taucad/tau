@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use rev_zero_analysis::{
     Cpu, Lumps, Plan, Ready, Refusal, Runner, Stop,
-    flow::{Stream, Streamed},
+    flow::{Duct, Ducted, Record, Stream, Streamed},
 };
 
 use crate::field_work::{FieldLists, FieldProblem, bytes, lists, numbers};
@@ -154,16 +154,39 @@ impl Ready for Seated {
 
 /// Works a stream out, with help if there is any. One that was given up, or that does not add up, is done again here.
 pub fn streamed(stream: &Stream, help: Option<&Arc<dyn FieldHelp>>, stop: &Stop) -> Result<Streamed, Refusal> {
-    let given = help.and_then(|help| helped(stream, help.as_ref(), stop));
+    or_here(help.and_then(|help| stream_helped(stream, help.as_ref(), stop)), stop, || stream.run(stop))
+}
+
+/// The same for a flow through a part.
+pub fn ducted(duct: &Duct, help: Option<&Arc<dyn FieldHelp>>, stop: &Stop) -> Result<Ducted, Refusal> {
+    or_here(help.and_then(|help| duct_helped(duct, help.as_ref(), stop)), stop, || duct.run(stop))
+}
+
+fn or_here<T>(given: Option<T>, stop: &Stop, here: impl FnOnce() -> Result<T, Refusal>) -> Result<T, Refusal> {
     if stop.is_set() {
         return Err(Refusal::Stopped);
     }
-    given.map_or_else(|| stream.run(stop), Ok)
+    given.map_or_else(here, Ok)
 }
 
-fn helped(stream: &Stream, help: &dyn FieldHelp, stop: &Stop) -> Option<Streamed> {
+fn seat(help: &dyn FieldHelp, record: &Record) -> Option<Arc<dyn FlowSeat>> {
+    help.flow(flow_lists(record).ok()?)
+}
+
+fn duct_helped(duct: &Duct, help: &dyn FieldHelp, stop: &Stop) -> Option<Ducted> {
+    let mut run = duct.begin().ok()?;
+    let seat = seat(help, &run.record())?;
+    while let Some(batch) = run.next() {
+        seat.run(batch.steps, batch.exact, Arc::new(FieldStop(stop.clone())))?;
+        run.take(batch.steps, || Some(numbers(&seat.now()?))).ok()?;
+    }
+    let found = run.finish().ok()?;
+    adds_up(&found.unaccounted).then_some(found)
+}
+
+fn stream_helped(stream: &Stream, help: &dyn FieldHelp, stop: &Stop) -> Option<Streamed> {
     let mut run = stream.begin().ok()?;
-    let seat = help.flow(flow_lists(&run.record()).ok()?)?;
+    let seat = seat(help, &run.record())?;
     while let Some(batch) = run.next() {
         let felt = seat.run(batch.steps, batch.exact, Arc::new(FieldStop(stop.clone())))?;
         run.take(batch.steps, &numbers(&felt)).ok()?;

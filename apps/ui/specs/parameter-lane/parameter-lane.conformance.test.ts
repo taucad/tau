@@ -55,12 +55,12 @@ type SpecState = Readonly<{
   act: readonly [string, ...unknown[]];
   rec: ModelValues;
   rend: Readonly<{ k: string; s: ModelSample }>;
-  run: Readonly<{ on: boolean; val: ModelValues; tr: boolean }>;
+  run: Readonly<{ on: boolean; value: ModelValues; tr: boolean }>;
   evals: readonly unknown[];
   ev: number;
   sup: number;
   st: string;
-  preview: Readonly<{ k: string; c: Content; val: ModelValues; released: boolean; free: boolean }>;
+  preview: Readonly<{ k: string; c: Content; value: ModelValues; released: boolean; free: boolean }>;
   shown: Readonly<Record<string, Readonly<{ b: number; c: Content }>>>;
   prog: Readonly<{ b: number; c: Content }>;
   ans: Readonly<{ b: number }>;
@@ -70,7 +70,7 @@ type SpecState = Readonly<{
   checks: readonly number[];
   unchecked: readonly number[];
   anchors: Readonly<{
-    builds: ReadonlyArray<Readonly<{ b: number; c: Content; val: ModelValues }>>;
+    builds: ReadonlyArray<Readonly<{ b: number; c: Content; value: ModelValues }>>;
     samples: ReadonlyArray<Readonly<{ b: number; s: ModelSample }>>;
     wants: boolean;
     wanted: ModelSample;
@@ -559,7 +559,7 @@ const view = (harness: Harness): SpecView => {
     render: render?.kind === 'scrub' ? modelOf(parameters, { ...render.record, ...render.parameters }) : render?.kind,
     st: isLoading ? 'loading' : snapshot.value,
     requests: held.requests + watched,
-    request: isLoading ? { val: modelOf(parameters, last.values), tr: last.isTransient } : 'none',
+    request: isLoading ? { value: modelOf(parameters, last.values), tr: last.isTransient } : 'none',
     ev: buildOf(evaluation?.id),
     isCurrent: evaluation?.id !== context.supersededEvaluationId,
     preview:
@@ -568,7 +568,7 @@ const view = (harness: Harness): SpecView => {
         : {
             k: preview.outputs === undefined ? 'program' : 'estimate',
             c: contentOf(preview.content),
-            val: drawn(),
+            value: drawn(),
             released: preview.isReleased === true,
             free: preview.isKernelFree,
           },
@@ -587,11 +587,11 @@ const view = (harness: Harness): SpecView => {
       builds: lane.anchors.builds.map(({ build, content, values }) => ({
         b: buildIn(build),
         c: contentOf(content),
-        val: modelOf(parameters, values),
+        value: modelOf(parameters, values),
       })),
       samples: lane.anchors.samples.map(({ build, sample }) => ({
         b: buildIn(build),
-        val: modelOf(parameters, { ...sample.record, ...sample.parameters }),
+        value: modelOf(parameters, { ...sample.record, ...sample.parameters }),
       })),
       wanted: wanted === undefined ? 'none' : modelOf(parameters, { ...wanted.record, ...wanted.parameters }),
       refused: lane.anchors.isRefused,
@@ -612,13 +612,13 @@ const project = (spec: SpecView): SpecView => {
     render: state.rend.k === 'scrub' ? valuesOf(state.rend.s) : state.rend.k === 'none' ? undefined : state.rend.k,
     st: state.st,
     requests: state.evals.length - 1 + (run.on ? 1 : 0),
-    request: run.on ? { val: run.val, tr: run.tr } : 'none',
+    request: run.on ? { value: run.value, tr: run.tr } : 'none',
     ev: state.ev,
     isCurrent: state.ev !== state.sup,
     preview:
       preview.k === 'none'
         ? 'none'
-        : { k: preview.k, c: preview.c, val: preview.val, released: preview.released, free: preview.free },
+        : { k: preview.k, c: preview.c, value: preview.value, released: preview.released, free: preview.free },
     drawn: drawnIn,
     refusesCapture: preview.released && preview.k !== 'estimate' ? [] : drawnIn,
     shown: Object.fromEntries(Object.entries(shown).map(([pane, { c }]) => [pane, c])),
@@ -631,7 +631,7 @@ const project = (spec: SpecView): SpecView => {
     unchecked: state.unchecked,
     anchors: {
       builds: anchors.builds,
-      samples: anchors.samples.map(({ b, s }) => ({ b, val: valuesOf(s) })),
+      samples: anchors.samples.map(({ b, s }) => ({ b, value: valuesOf(s) })),
       wanted: anchors.wants ? valuesOf(anchors.wanted) : 'none',
       refused: anchors.refused,
     },

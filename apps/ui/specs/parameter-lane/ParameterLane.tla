@@ -86,8 +86,8 @@ NoContent == [b |-> 0, t |-> FALSE]
 NoProgram == [b |-> 0, c |-> NoContent]
 \* A pane that has left its table shows no content, and `b` stays the last build it had.
 HasTable(sh, p) == sh[p].c # NoContent
-NoPreview == [k |-> "none", c |-> NoContent, val |-> BaseRecord, released |-> FALSE, free |-> FALSE, asked |-> 0]
-NoRun == [on |-> FALSE, val |-> BaseRecord, tr |-> FALSE, rec |-> BaseRecord]
+NoPreview == [k |-> "none", c |-> NoContent, value |-> BaseRecord, released |-> FALSE, free |-> FALSE, asked |-> 0]
+NoRun == [on |-> FALSE, value |-> BaseRecord, tr |-> FALSE, rec |-> BaseRecord]
 NoRender == [k |-> "none", s |-> NoSample]
 \* `wants` says whether there is a wanted sample.
 NoAnchors == [builds |-> <<>>, samples |-> <<>>, wants |-> FALSE, wanted |-> NoSample, refused |-> FALSE]
@@ -108,7 +108,7 @@ Asked == Len(evals) + (IF run.on THEN 1 ELSE 0)
 (* The program lane: `planTableStep`, `awaitedByStep` *)
 
 \* What the program in hand makes of some values, whatever is on screen.
-Drawable(val) == \A q \in Params : val[q] # evals[prog.b].val[q] => q = "exact" /\ val[q] \in Guard
+Drawable(value) == \A q \in Params : value[q] # evals[prog.b].value[q] => q = "exact" /\ value[q] \in Guard
 
 ProgramShown == prog.b # 0 /\ checks = {} /\ \A p \in Panes : shown[p].c = prog.c
 
@@ -142,27 +142,27 @@ KernelDrag ==
 ---------------------------------------------------------------------------
 (* The estimates: `planEstimate`, `estimatePatch`, `withAnchor`, `isBetweenAnswers` *)
 
-Structure(val) == IF "first" \in Params THEN val["first"] \in Breaks ELSE FALSE
+Structure(value) == IF "first" \in Params THEN value["first"] \in Breaks ELSE FALSE
 Min(a, b) == IF a < b THEN a ELSE b
 Max(a, b) == IF a < b THEN b ELSE a
 
 \* `planEstimate`, whose rules are proved in Estimate.lean and Anchors.lean.
-Estimable(an, sh, val) ==
+Estimable(an, sh, value) ==
   LET bs == an.builds
       n == bs[1]
-      changed == {q \in Params : \E i \in 2..Len(bs) : bs[i].val[q] # n.val[q]}
-      other(i) == Structure(bs[i].val) # Structure(n.val)
+      changed == {q \in Params : \E i \in 2..Len(bs) : bs[i].value[q] # n.value[q]}
+      other(i) == Structure(bs[i].value) # Structure(n.value)
   IN /\ known
      /\ ~an.refused \/ Fault = "refusal-forgotten"
      /\ \A p \in Panes : sh[p].c = n.c
      /\ changed = {"first"}
-     /\ \A q \in Params \ {"first"} : val[q] = n.val[q]
+     /\ \A q \in Params \ {"first"} : value[q] = n.value[q]
      \* Two answers at two values, with none of another structure since.
-     /\ \E i \in 2..Len(bs) : bs[i].val # n.val /\ \A j \in 2..i : ~other(j)
+     /\ \E i \in 2..Len(bs) : bs[i].value # n.value /\ \A j \in 2..i : ~other(j)
      /\ ~\E i \in 2..Len(bs) :
           /\ other(i)
-          /\ Min(n.val["first"], val["first"]) <= bs[i].val["first"]
-          /\ bs[i].val["first"] <= Max(n.val["first"], val["first"])
+          /\ Min(n.value["first"], value["first"]) <= bs[i].value["first"]
+          /\ bs[i].value["first"] <= Max(n.value["first"], value["first"])
 
 IsAnchorContent(an, c) == \E i \in 1..Len(an.builds) : an.builds[i].c = c
 
@@ -179,7 +179,7 @@ EstimatePatch(pv, an, sh, s, isScrub) ==
     IF pv.k = "program" \/ (pv.k = "estimate" /\ Between(an, sh) /\ Fault # "between-ignored")
     THEN [preview |-> pv, anchors |-> next]
     ELSE IF Estimable(an, sh, Full(s))
-    THEN [preview |-> [k |-> "estimate", c |-> an.builds[1].c, val |-> Full(s), released |-> ~isScrub,
+    THEN [preview |-> [k |-> "estimate", c |-> an.builds[1].c, value |-> Full(s), released |-> ~isScrub,
                        free |-> TRUE, asked |-> Asked],
           anchors |-> next]
     ELSE [preview |-> IF pv.k = "estimate" THEN NoPreview ELSE pv, anchors |-> next]
@@ -198,11 +198,11 @@ WithAnchor(an, b, c) ==
                  IF i \in at THEN [an.builds[i] EXCEPT !.c = c] ELSE an.builds[i]]]
      ELSE IF evals[b].tr
      THEN IF noted = {} THEN an
-          ELSE [an EXCEPT !.builds = Cut(<<[b |-> b, c |-> c, val |->
+          ELSE [an EXCEPT !.builds = Cut(<<[b |-> b, c |-> c, value |->
                  IF Fault = "wanted-is-answer" /\ rend.k = "scrub" THEN Full(rend.s) ELSE Full(sample)]>> \o an.builds,
                  Kept)]
      ELSE IF b # Current \/ ~FromRecord(b) THEN NoAnchors
-     ELSE LET newest == [b |-> b, c |-> c, val |-> rec] IN
+     ELSE LET newest == [b |-> b, c |-> c, value |-> rec] IN
        IF Fault = "commit-keeps-answers" THEN [an EXCEPT !.builds = Cut(<<newest>> \o an.builds, Kept)]
        ELSE [NoAnchors EXCEPT !.builds = <<newest>>]
 
@@ -227,7 +227,7 @@ Init ==
   /\ rec = BaseRecord
   /\ rend = NoRender
   /\ run = NoRun
-  /\ evals = <<[val |-> BaseRecord, tr |-> FALSE, rec |-> BaseRecord, ok |-> TRUE, c |-> 1]>>
+  /\ evals = <<[value |-> BaseRecord, tr |-> FALSE, rec |-> BaseRecord, ok |-> TRUE, c |-> 1]>>
   /\ ev = 1
   /\ sup = 0
   /\ st = "idle"
@@ -241,7 +241,7 @@ Init ==
   /\ checks = {}
   /\ unchecked = {}
   /\ anchors = IF Flag \/ Fault = "flag-ignored"
-               THEN [NoAnchors EXCEPT !.builds = <<[b |-> 1, c |-> [b |-> 1, t |-> Warm], val |-> BaseRecord]>>]
+               THEN [NoAnchors EXCEPT !.builds = <<[b |-> 1, c |-> [b |-> 1, t |-> Warm], value |-> BaseRecord]>>]
                ELSE NoAnchors
   /\ drag = [on |-> FALSE, par |-> "none", at |-> Base, pend |-> FALSE, sent |-> FALSE, from |-> 0]
   /\ used = [drags |-> 0, moves |-> 0, fails |-> 0, refusals |-> 0, bare |-> 0, unchecked |-> 0, leaves |-> 0]
@@ -291,13 +291,13 @@ Scrub ==
      IF st = "error"
      THEN UNCHANGED <<rend, run, sup, st, preview, step, vain, anchors>>
      ELSE IF DrawnByProgram(s)
-     THEN /\ preview' = [k |-> "program", c |-> prog.c, val |-> Full(s), released |-> FALSE, free |-> FALSE,
+     THEN /\ preview' = [k |-> "program", c |-> prog.c, value |-> Full(s), released |-> FALSE, free |-> FALSE,
                          asked |-> Asked]
           /\ step' = "program"
           /\ UNCHANGED <<rend, run, sup, st, vain, anchors>>
      ELSE /\ Len(evals) < MaxBuilds
           /\ rend' = [k |-> "scrub", s |-> s]
-          /\ run' = [on |-> TRUE, val |-> Full(s), tr |-> TRUE, rec |-> rec]
+          /\ run' = [on |-> TRUE, value |-> Full(s), tr |-> TRUE, rec |-> rec]
           /\ st' = "loading"
           \* `planTableStep` refuses the value, `isKernelDrag` holds the lane, or nothing planned it.
           /\ IF (KernelDrag /\ step = "kernel") \/ (~KernelDrag /\ ProgramShown)
@@ -336,7 +336,7 @@ Commit ==
   /\ Len(evals) < MaxBuilds
   /\ LET next == [rec EXCEPT ![drag.par] = drag.at] IN
      /\ rec' = next
-     /\ run' = [on |-> TRUE, val |-> next, tr |-> FALSE, rec |-> next]
+     /\ run' = [on |-> TRUE, value |-> next, tr |-> FALSE, rec |-> next]
   /\ rend' = [k |-> "commit", s |-> NoSample]
   /\ st' = "loading"
   /\ IF st = "error" THEN UNCHANGED <<sup, preview>>
@@ -352,7 +352,7 @@ Commit ==
 \* `cancelledPreview`: the committed values, drawn by the program that had taken the drag over.
 CancelledPreview ==
   IF preview.k = "program" /\ rend.k = "scrub" /\ ProgramShown /\ Drawable(rend.s.rec)
-  THEN [k |-> "program", c |-> prog.c, val |-> rend.s.rec, released |-> TRUE, free |-> TRUE, asked |-> Asked]
+  THEN [k |-> "program", c |-> prog.c, value |-> rend.s.rec, released |-> TRUE, free |-> TRUE, asked |-> Asked]
   ELSE NoPreview
 
 \* `restoreParameters`
@@ -360,7 +360,7 @@ Restored ==
   IF rend.k = "scrub"
   THEN /\ Len(evals) < MaxBuilds
        /\ rend' = NoRender
-       /\ run' = [on |-> TRUE, val |-> rec, tr |-> FALSE, rec |-> rec]
+       /\ run' = [on |-> TRUE, value |-> rec, tr |-> FALSE, rec |-> rec]
        /\ sup' = ev
        /\ st' = "loading"
        /\ IF Fault = "cancel-keeps-wanted" /\ preview.k # "estimate"
@@ -396,8 +396,8 @@ ReleaseUnchanged ==
 ---------------------------------------------------------------------------
 (* The kernel, the program and the panes *)
 
-Bytes(val) ==
-  LET same == {i \in 1..Len(evals) : evals[i].ok /\ evals[i].val = val}
+Bytes(value) ==
+  LET same == {i \in 1..Len(evals) : evals[i].ok /\ evals[i].value = value}
   IN IF SameBytes /\ same # {} THEN evals[CHOOSE i \in same : \A j \in same : i <= j].c ELSE Len(evals) + 1
 
 \* `documentEvaluated`, and the state after it.
@@ -405,7 +405,7 @@ Answered(ok) ==
   LET b == Len(evals) + 1
       noted == IF run.tr /\ rend.k = "scrub" THEN WithSample(anchors, b, rend.s) ELSE anchors
   IN /\ run.on
-     /\ evals' = Append(evals, [val |-> run.val, tr |-> run.tr, rec |-> run.rec, ok |-> ok, c |-> Bytes(run.val)])
+     /\ evals' = Append(evals, [value |-> run.value, tr |-> run.tr, rec |-> run.rec, ok |-> ok, c |-> Bytes(run.value)])
      /\ ev' = b
      /\ sup' = 0
      /\ run' = NoRun
@@ -446,7 +446,7 @@ PaneShows(p, b, t) ==
          isOwn == b = Current /\ FromRecord(b)
          values == IF evals[b].tr /\ rend.k = "scrub" /\ rend.s.par \in Params
                    THEN [rec EXCEPT ![rend.s.par] = rend.s.v] ELSE rec
-         adopts == isOwn /\ t /\ b \notin unchecked /\ values = evals[b].val
+         adopts == isOwn /\ t /\ b \notin unchecked /\ values = evals[b].value
      IN /\ shown' = sh
         /\ IF an.wants
            THEN LET next == EstimatePatch(kept, an, sh, an.wanted, rend.k = "scrub") IN
@@ -455,7 +455,7 @@ PaneShows(p, b, t) ==
                 \* A commit can bring the very bytes the drag ended on.
                 /\ preview' = IF kept.k = "estimate" /\ ~evals[b].tr /\ kept.c = c /\ Fault # "same-bytes-kept"
                               THEN NoPreview ELSE kept
-        /\ checks' = IF isOwn /\ prog.b # 0 /\ prog.b # b /\ ~evals[b].tr /\ evals[prog.b].val # values
+        /\ checks' = IF isOwn /\ prog.b # 0 /\ prog.b # b /\ ~evals[b].tr /\ evals[prog.b].value # values
                      THEN checks \cup {b} ELSE checks
         /\ prog' = IF adopts THEN [b |-> b, c |-> c] ELSE prog
         /\ known' = (known \/ adopts)
@@ -489,9 +489,9 @@ Refuse ==
      THEN step' = "kernel" /\ preview' = NoPreview /\ UNCHANGED <<rend, run, st, anchors>>
      ELSE /\ Len(evals) < MaxBuilds
           /\ drag.on \* a refusal comes within the send that made the step
-          /\ rend' = [k |-> "scrub", s |-> [par |-> drag.par, v |-> preview.val[drag.par],
+          /\ rend' = [k |-> "scrub", s |-> [par |-> drag.par, v |-> preview.value[drag.par],
                                                  rec |-> IF Fault = "refused-loses-record" THEN BaseRecord ELSE rec]]
-          /\ run' = [on |-> TRUE, val |-> preview.val, tr |-> TRUE, rec |-> rec]
+          /\ run' = [on |-> TRUE, value |-> preview.value, tr |-> TRUE, rec |-> rec]
           /\ st' = "loading"
           /\ step' = "kernel"
           /\ UNCHANGED <<preview, anchors>>
@@ -550,13 +550,13 @@ Samples == [par : Params \cup {"none"}, v : Values, rec : Records]
 TypeOK ==
   /\ rec \in Records
   /\ rend \in [k : {"none", "scrub", "commit"}, s : Samples]
-  /\ run \in [on : BOOLEAN, val : Records, tr : BOOLEAN, rec : Records]
+  /\ run \in [on : BOOLEAN, value : Records, tr : BOOLEAN, rec : Records]
   /\ Len(evals) \in 1..MaxBuilds
   /\ ev = Len(evals)
   /\ sup \in {0, ev}
   /\ st \in {"idle", "loading", "error"}
   /\ st = "loading" <=> run.on
-  /\ preview \in [k : {"none", "program", "estimate"}, c : Contents, val : Records, released : BOOLEAN,
+  /\ preview \in [k : {"none", "program", "estimate"}, c : Contents, value : Records, released : BOOLEAN,
                   free : BOOLEAN, asked : 0..MaxBuilds]
   /\ shown \in [Panes -> [b : 0..MaxBuilds, c : Contents]]
   /\ step \in {"none", "program", "kernel"}
@@ -569,7 +569,7 @@ Draws(p) == DrawnBy(preview, shown, p)
 AnchorsAreAnswers ==
   \A i \in 1..Len(anchors.builds) :
     LET a == anchors.builds[i] IN
-    a.b \in 1..Len(evals) /\ evals[a.b].ok /\ a.val = evals[a.b].val /\ a.c.b \in 1..Len(evals)
+    a.b \in 1..Len(evals) /\ evals[a.b].ok /\ a.value = evals[a.b].value /\ a.c.b \in 1..Len(evals)
 
 \* An estimate is drawn over an answer of the drag, with or without its program. Where a late committed table has ended the
 \* answers, it is left only in a pane that is behind another.
@@ -591,7 +591,7 @@ CommittedTableEndsEstimate ==
 FailureEndsEstimate == st = "error" => ~IsEstimate
 
 \* After a cancel an estimate is of the committed values.
-CancelledEstimateIsRecord == IsEstimate /\ rend.k = "none" => preview.val = rec
+CancelledEstimateIsRecord == IsEstimate /\ rend.k = "none" => preview.value = rec
 
 \* A pane that could not draw one gets no other in this drag.
 RefusalEndsEstimates == anchors.refused => ~IsEstimate

@@ -1,4 +1,5 @@
 import Signals
+import Fits
 import Curves
 /-!
 # The everyday words, written in the core
@@ -545,14 +546,6 @@ inductive StudyHold
 inductive StudyCause
   | Push | Pressure | Twist | Gravity | Spin | Warmth | Amperes | Stream | Magnet | Source
 
-/-- What is asked of a model. -/
-inductive Asked
-  | steady
-  | overTime
-  | ways
-  | best
-deriving DecidableEq
-
 /-- What a kind of study asks, and of how many values at a point. A study and a trial are one model with different
 questions. `lasts` says whether the study states for how long: heat without it asks where the model settles. -/
 def StudyKind.asks (lasts : Bool) : StudyKind → Asked × Nat
@@ -570,6 +563,12 @@ def StudyKind.asks (lasts : Bool) : StudyKind → Asked × Nat
   | .Printing => (.overTime, 3)
   | .Balance => (.steady, 3)
   | .Equation => (.steady, 1)
+
+/-- What the coordinates of a kind of study count. The grid of a flow stays where it is and the matter moves through it, so
+a flow that is settled still goes on. A circuit is the other one that adds up (`Is.parts`). -/
+def StudyKind.counts : StudyKind → Counts
+  | .Flow => .passed
+  | _ => .now
 
 /-- How a word of a study meets the core: a shape of law on each of some ways, a shape that is there only
 until a print is so high, or a part of the question. -/

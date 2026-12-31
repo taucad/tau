@@ -12,7 +12,9 @@
     "Units",
     "Signals",
     "Events",
-    "Solver"
+    "Solver",
+    "Question",
+    "Fits"
   ],
   "everyday": ["Everyday", "Meaning", "Words", "Witness"],
   "meanings": {
@@ -123,8 +125,7 @@
     "Place": "Where a number of a material goes.",
     "Course": "A course over time as three curves.",
     "Meets": "Whether a word of a study becomes a law, one that is there only for a time, or belongs to the question.",
-    "Mix": "One way in which a cell answers: shares of its ways, a stiffness and a damping.",
-    "Asked": "The questions of the core."
+    "Mix": "One way in which a cell answers: shares of its ways, a stiffness and a damping."
   },
   "counts": {
     "Drive": {

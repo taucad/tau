@@ -51,3 +51,13 @@ A warning would not do. A model that moves otherwise than its file says looks ri
 ## D646: The most of a pull is taken before its gain
 
 `mjc:forceRange` limits what the slider asks for or what a muscle makes, and the gear multiplies it afterwards. That is what MuJoCo does and so what a file with these names means. Our comment and our proofs had it the other way round (`pull_means`, `muscle_means`).
+
+## D647: Settled is decided for each coordinate
+
+"Where does it settle" once asked that nothing speeds up. That is not enough: a thing that falls through syrup at a steady speed would be settled. Asking that nothing moves is too much, because a steady current and a steady flow go on. So each coordinate says what it counts (`Counts`): how something is now, or what has passed. The first may not change in a settled moment and the second may. No element may take up energy that it keeps or give any back. Then what comes in is all lost (`settled_pays`).
+
+A question holds everything that is not the model: where it starts, for how long, which numbers are free and between what, and what is to be told (`Question.lean`).
+
+## D648: One number for several components asks that they count the same
+
+A mass, a most and a bound stand for all components of their law, and the size of an effort is a sum of squares. With a push and a twist in one law, what is within the most would depend on whether the file is in metres or in millimetres (`mixed_means_nothing`). So such a part is refused where it is read (`Part.Fits`), and a tie has one part for its force and one for its torque.

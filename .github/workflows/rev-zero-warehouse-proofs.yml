@@ -1,0 +1,51 @@
+name: Rev0 Warehouse Proofs
+
+# Proves the rules of the parts warehouse (apps/rev-zero/core/src/protocol/part_*.rs). They read few files, so they run
+# only when one of those changed: the same files always give the same verdict. The app's other proofs fill the time of
+# their job already.
+
+on:
+  pull_request:
+    branches: [rev-zero]
+    paths: &paths
+      - apps/rev-zero/core/src/protocol/part_*.rs
+      - apps/rev-zero/core/proofs/src/part_*.rs
+      - apps/rev-zero/core/proofs/src/lib.rs
+      - apps/rev-zero/core/proofs/Cargo.*
+      - apps/rev-zero/scripts/warehouse.sh
+      - .github/workflows/rev-zero-warehouse-proofs.yml
+  push:
+    branches: [rev-zero]
+    paths: *paths
+
+concurrency:
+  group: rev-zero-warehouse-proofs-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: apps/rev-zero
+
+jobs:
+  proofs:
+    name: Parts warehouse
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.kani
+            ~/.cargo/bin/cargo-kani
+            ~/.cargo/bin/kani
+          key: kani-${{ runner.os }}-0.69.0
+      - name: Install Kani
+        run: command -v cargo-kani || { cargo install --locked kani-verifier --version 0.69.0 && cargo kani setup; }
+      - name: Prove the rules of the parts warehouse
+        run: scripts/warehouse.sh

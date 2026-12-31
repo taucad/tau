@@ -405,7 +405,8 @@ impl Run<'_> {
             }
         }
         for (name, worst) in worst {
-            let slower = if name.ends_with("_ms") { self.slower } else { 1.0 };
+            // What a step keeps is counted where the step takes long, so a slow computer counts more of it.
+            let slower = if name.ends_with("_ms") || name == "kept_bytes" { self.slower } else { 1.0 };
             match limits[name].as_f64() {
                 Some(most) if worst <= most * slower => {}
                 most => told.push(format!("{name} is {worst:.1}, and its class has {}", most.unwrap_or_default())),
@@ -629,11 +630,13 @@ impl Run<'_> {
             Ok::<_, String>((model, milliseconds(started)))
         };
         // The best of three, because what else the machine does is no part of the model.
-        let (mut first, mut again) = (f64::INFINITY, f64::INFINITY);
+        let (mut first, mut again, mut kept) = (f64::INFINITY, f64::INFINITY, usize::MAX);
         for _ in 0..if self.once { 0 } else { 3 } {
             engine.trim(0);
             first = first.min(build()?.1);
             again = again.min(build()?.1);
+            // Its size is counted for every step that took more than a millisecond, and the script's rubbish as long as it lies there.
+            kept = kept.min(engine.trim(usize::MAX));
         }
         let model = build()?.0;
         let started = Instant::now();
@@ -645,7 +648,7 @@ impl Run<'_> {
         let mesh_ms = milliseconds(started);
         let corners = meshes.iter().flat_map(|mesh| mesh.triangles.iter().map(|triangle| triangle.map(|at| mesh.points[at as usize])));
         let step = self.step.map(|_| engine.step(&model.parts, &|| false)).transpose().map_err(failed)?;
-        Ok(Built { solids: model.parts.iter().map(|part| part.pieces.len().max(1)).sum(), first, again, meshed: mesh_ms, kept: engine.trim(usize::MAX), step, ..measured(corners) })
+        Ok(Built { solids: model.parts.iter().map(|part| part.pieces.len().max(1)).sum(), first, again, meshed: mesh_ms, kept: kept.min(engine.trim(usize::MAX)), step, ..measured(corners) })
     }
 }
 

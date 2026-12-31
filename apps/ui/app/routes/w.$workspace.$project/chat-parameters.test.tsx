@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, render, renderHook, screen, fireEvent, within } from '@testing-library/react';
 import type { ActorRefFrom } from 'xstate';
 import { createFieldRender } from '@taucad/field-core';
+import { runtimeEvaluationIdSchema } from '@taucad/runtime/types';
 import type { FileParameterEntry } from '@taucad/types';
 import type { ParameterCommit } from '@taucad/viewer/parameters/rjsf-context';
 import type { cadMachine } from '#machines/cad.machine.js';
@@ -1604,8 +1605,8 @@ describe('ChatParameters', () => {
               program: program === undefined ? undefined : { ...program, build: '["document","build"]' },
             },
             evaluation: { id: 'build', success: true, transient: true },
-            parameterRender: { kind: 'scrub' },
-            shownTables: { pane: 'earlier' },
+            parameterRender: { kind: 'scrub', parameters: {} },
+            shownTables: { pane: runtimeEvaluationIdSchema.parse('earlier') },
           });
         });
       };

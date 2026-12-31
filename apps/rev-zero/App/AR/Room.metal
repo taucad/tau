@@ -211,6 +211,12 @@ static void shade(realitykit::surface_parameters params, texture2d<half> table, 
     if (custom.y > 0) {
         color *= picture(params.textures().base_color(), geometry.model_position(), own_normal(params), float4(table.read(uint2(6, uint(custom.x)))));
     }
+    // What answers a finger and what is in a hand, as strong as in the viewer (`marked` in Shaders.metal).
+    float mark = custom.w;
+    color = mix(color, float3(0, 0.325, 0.208), min(mark, 1.0) * 0.55 + max(mark - 1, 0.0) * 0.3);
+    // The room can be dark, and what is in a hand has a bright rim too, for eyes that do not tell the colour.
+    float rim = 1 - abs(dot(normalize(geometry.normal()), geometry.view_direction()));
+    surface.set_emissive_color(half3(float3(0, 0.06, 0.04) * mark + saturate(mark - 1) * 0.6 * rim * rim));
     surface.set_base_color(half3(color));
     surface.set_roughness(half(params.material_constants().roughness_scale()));
     surface.set_metallic(half(params.material_constants().metallic_scale()));

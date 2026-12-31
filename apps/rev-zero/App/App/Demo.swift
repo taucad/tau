@@ -472,6 +472,7 @@ enum Demo {
                 await app.document?.settled()
                 _ = await app.go(to: view == "arm-parameters" ? .parameters : .model)
                 if view == "arm-hand" { try await workByHand(in: app) }
+                if view == "arm-passed" { try await passOver(in: app) }
                 if view == "box-shared" { try await showShared(in: app) }
                 if view == "arm-broken" { try await breakOff(in: app) }
                 return print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
@@ -561,6 +562,7 @@ enum Demo {
                 guard try await enterRoom(in: app) else { return }
                 return print("demo ready: room-house in the room: \(app.isInRoom)") // lint: allow read by CI
             }
+            if view == "room-worked" { return try await workInRoom(in: app) }
             if view.hasPrefix("room-tried") { return try await DemoTrial.inRoom(view, in: app) }
             if view == "room-beside" { return try await placeBeside(in: app) }
             if ["room-gliding", "room-glided"].contains(view), let example = Example.with(id: "bearing-block") {
@@ -1391,6 +1393,25 @@ enum Demo {
         try await Task.sleep(for: .seconds(1))
     }
 
+    /// A finger goes over the forearm without resting there. That turns the view, and says how to move the part instead.
+    private static func passOver(in app: AppModel) async throws {
+        try await Task.sleep(for: .seconds(1))
+        TrialDesk.forgetHands()
+        guard let document = app.document, let canvas = DemoTrial.canvas(), let start = canvas.hand.places().first else {
+            return print("hand: found nothing that moves") // lint: allow read by CI
+        }
+        let before = canvas.camera
+        canvas.landed(at: start)
+        for step in 1...12 {
+            canvas.hand.moved(to: CGPoint(x: start.x + CGFloat(step) * 4, y: start.y), at: CACurrentMediaTime())
+            try await Task.sleep(for: .milliseconds(8))
+        }
+        canvas.hand.lifted(at: CACurrentMediaTime())
+        canvas.hand.left()
+        try await Task.sleep(for: .seconds(1))
+        print("hand: a finger that passes turns the view: \(canvas.camera != before), changes nothing: \(document.project.overrides.isEmpty), and is told to hold: \(document.trial.teaches)") // lint: allow read by CI
+    }
+
     /// Take hold of the forearm and pull it, as a finger would, then undo and redo. The hand stays on it for the photograph.
     private static func workByHand(in app: AppModel) async throws {
         // The view appears first and finds its size.
@@ -1402,16 +1423,14 @@ enum Demo {
         guard let document = app.document, let window = scene?.keyWindow, let canvas = canvas(in: window) else {
             return print("hand: no view") // lint: allow read by CI
         }
-        let size = canvas.bounds.size
-        let points = stride(from: 0.2, to: 0.8, by: 0.01).flatMap { y in stride(from: 0.1, to: 0.9, by: 0.02).map { (x: $0, y: y) } }
-        let forearm = points.map { CGPoint(x: size.width * $0.x, y: size.height * $0.y) }.filter {
-            canvas.takeHold(at: $0) && canvas.control == "Elbow.position"
-        }
+        let forearm = canvas.hand.places().filter { canvas.hand.control(at: $0) == "Elbow.position" }
         func position() -> String { document.project.overrides["Elbow.position"] ?? "as written" }
         func pull(from start: CGPoint) async throws {
-            guard canvas.takeHold(at: start) else { return }
+            canvas.landed(at: start)
+            // It rests there until it has the part.
+            for _ in 0..<40 where canvas.hand.control == nil { try await Task.sleep(for: .milliseconds(25)) }
             for step in 1...12 {
-                canvas.drag(to: CGPoint(x: start.x - CGFloat(step) * 4, y: start.y - CGFloat(step) * 7))
+                canvas.hand.moved(to: CGPoint(x: start.x - CGFloat(step) * 4, y: start.y - CGFloat(step) * 7), at: CACurrentMediaTime())
                 try await Task.sleep(for: .milliseconds(16))
             }
         }
@@ -1419,15 +1438,47 @@ enum Demo {
         let far = forearm.sorted { $0.x < $1.x }.suffix(forearm.count / 3).sorted { $0.y < $1.y }
         guard let start = far.isEmpty ? nil : far[far.count / 2] else { return print("hand: found no forearm") } // lint: allow read by CI
         try await pull(from: start)
-        canvas.letGo()
+        canvas.hand.lifted(at: CACurrentMediaTime())
+        canvas.hand.left()
         let pulled = position()
         await document.undo()
         let undone = position()
         await document.redo()
         print("hand: pulled to \(pulled), one undo is \(undone), redo is \(position())") // lint: allow read by CI
         await document.settled()
-        try await pull(from: CGPoint(x: start.x - 48, y: start.y - 84))
+        // By the forearm again. The gripper's fingers have a way too short to be drawn from here.
+        let raised = canvas.hand.places().filter { canvas.hand.control(at: $0) == "Elbow.position" }
+        guard !raised.isEmpty else { return print("hand: found no forearm") } // lint: allow read by CI
+        try await pull(from: raised[raised.count / 2])
         await document.settled()
+        print("hand: how far it goes is drawn, with its stops: \(canvas.hand.marks().map { $0.strokes.count >= 4 && $0.ring != nil } == true)") // lint: allow read by CI
+    }
+
+    /// The same in the room, by the same rule. The hand stays on it for the photograph, and the arm stands where it stood.
+    private static func workInRoom(in app: AppModel) async throws {
+        guard let example = Example.with(id: "robot-arm") else { return }
+        try await app.open(example)
+        await app.document?.settled()
+        guard try await enterRoom(in: app), let document = app.document, let room = RoomVisit.newest?.room else { return }
+        let hand = room.hand, foot = room.foot
+        // On a slow simulator the model can still be on its way down, and until it stands no part can be taken.
+        var forearm: [CGPoint] = []
+        for _ in 0..<40 where forearm.isEmpty {
+            forearm = hand.places().filter { hand.control(at: $0) == "Elbow.position" }
+            if forearm.isEmpty { try await Task.sleep(for: .milliseconds(500)) }
+        }
+        guard !forearm.isEmpty else { return print("demo failed: found no forearm in the room") } // lint: allow read by CI
+        let start = forearm[forearm.count / 2]
+        hand.landed(at: start)
+        for _ in 0..<40 where hand.control == nil { try await Task.sleep(for: .milliseconds(25)) }
+        for step in 1...12 {
+            hand.moved(to: CGPoint(x: start.x - CGFloat(step) * 3, y: start.y - CGFloat(step) * 5), at: CACurrentMediaTime())
+            try await Task.sleep(for: .milliseconds(16))
+        }
+        await document.settled()
+        try await Task.sleep(for: .seconds(1))
+        print("room-worked: the elbow moved: \(document.project.overrides["Elbow.position"] != nil), it is held: \(hand.touch.stage == .held), and the arm stands where it stood: \(room.foot == foot)") // lint: allow read by CI
+        print("demo ready: room-worked") // lint: allow read by CI
     }
 
     /// What the assistant does when it is asked in the room to put a candlestick next to the dollhouse.

@@ -375,6 +375,11 @@ said() {
       grep '^room-tried: ' "$log" || true
       grep -Eq '^room-tried: [1-9][0-9]* parts are bent$' "$log" && grep -Fxq 'room-tried: after Stop none is' "$log"
       ;;
+    # A finger works a joint in the room as it does in the viewer.
+    room-worked)
+      grep '^room-worked: ' "$log" || true
+      grep -Fxq 'room-worked: the elbow moved: true, it is held: true, and the arm stands where it stood: true' "$log"
+      ;;
     # A phone falls onto its stand on the table, and a finger lifts it off.
     room-tried*)
       grep '^room-tried: ' "$log" || true
@@ -487,6 +492,15 @@ said() {
         && grep -Fxq 'trial: kept as one step: true, one undo: true' "$log" \
         && grep -Eq '^trial: 16 trials, memory flat: true' "$log"
       ;;
+    trial-touched)
+      grep '^trial: ' "$log" || true
+      grep -Fxq 'trial: it answers as the finger lands: true, and nothing is held yet: true' "$log" && grep -Fxq 'trial: after a rest it is held: true' "$log"
+      ;;
+    # Whoever looks at a model changes nothing.
+    arm-passed)
+      grep '^hand: ' "$log" || true
+      grep -Fxq 'hand: a finger that passes turns the view: true, changes nothing: true, and is told to hold: true' "$log"
+      ;;
     trial-still) grep -Fxq 'trial: it says that nothing falls: true' "$log" ;;
     trial-tendon-pulled) grep -Fxq 'trial: a finger pulls a tendon' "$log" ;;
     trial-tendons) grep -Eq '^trial: [1-9][0-9]* parts are bent' "$log" ;;
@@ -502,6 +516,8 @@ said() {
         && grep -Eq '^asked: pulled: IT GOES at [0-9.]+ N on “Phone, 6\.1 inch”, up\.' "$log" \
         && grep -q '^asked: a wrong name: failed, .*Nothing that moves by itself is called' "$log" \
         && grep -q '^asked: tendons: IT DOES NOT STAY when it is let go: ' "$log" \
+        && grep -q '^asked: shown: “Brachialis” was pulled for 2 s and let go, and the person saw it\. It was pulled with ' "$log" \
+        && grep -Fxq 'asked: after the pull nothing is held: true, and physics is on: true' "$log" \
         && grep -Eq '^asked: +SOFT PARTS bend' "$log"
       ;;
     # The value under a finger is the one of the result, another model has none of its colours, and nothing is left behind.
@@ -538,7 +554,10 @@ said() {
       ;;
     trial-menu) grep '^hold: ' "$log" || true; grep -Fxq 'hold: title, menu shown: true' "$log" ;;
     trial) grep -Fxq 'trial: turned on from a menu' "$log" ;;
-    trial-pulled) grep -Fxq 'trial: a finger holds a part' "$log" ;;
+    trial-pulled)
+      grep '^trial: how far' "$log" || true
+      grep -Fxq 'trial: a finger holds a part' "$log" && grep -Fxq 'trial: how far its joint goes is known: true, and drawn: true' "$log"
+      ;;
     # Half a file takes neither the parameters nor their values away.
     arm-broken)
       grep '^broken: ' "$log" || true
@@ -682,10 +701,11 @@ if wants work; then
   grep -Eq '^shared: 1 bodies of 0\.[1-9][0-9]* kg, 1 colliders' "$out/assembly-shared-light.log" || failed=1
   # A hand moves the forearm in one step that undo takes back.
   grep -Eq '^hand: pulled to (-?[0-9.]+), one undo is as written, redo is \1$' "$out/arm-hand-light.log" || failed=1
+  grep -Fxq 'hand: how far it goes is drawn, with its stops: true' "$out/arm-hand-light.log" || failed=1
   # The shared file, checked by the tool that comes with macOS. For the eye: a runner without it is no failure.
   cp "$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents/shared.usdz" "$out/" || failed=1
   usdchecker --arkit "$out/shared.usdz" 2>&1 | tee "$out/shared-check.txt" || true
-  views light trial-still trial-tendons trial-tendon-pulled trial-soft
+  views light trial-still trial-tendons trial-tendon-pulled trial-soft trial-touched arm-passed
 fi
 if wants dark; then
   views dark welcome projects preview sidebar examples examples-held model composer photos models effort kernels quick command away paused offer reply talk parameters parts assembly-parts alone conversation settings settings-usage project-setup threads-usage permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
@@ -941,7 +961,7 @@ if wants room; then
   stands 'pinched with the size locked' "$((east + 10)) $((up - 20)) $south" 100
   stands 'hardly pinched' "$((east + 10)) $((up - 20)) $south" 100
   stands pinched "$((east + 10)) $((up - 20)) $south" 200
-  views light room room-bright room-entering room-left room-parameters room-parts room-house room-beside room-tried room-tried-pulled room-tried-tendons room-gliding room-glided
+  views light room room-bright room-entering room-left room-parameters room-parts room-house room-beside room-tried room-tried-pulled room-tried-tendons room-worked room-gliding room-glided
   # Stopped first: a simulator that shuts down takes the graphics away while RealityKit draws, then kills the app for
   # not answering and writes that down as a crash.
   xcrun simctl terminate "$device" "$bundle" || true

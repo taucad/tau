@@ -4,7 +4,7 @@
 //! The app carries out a plan as one change of the scene, whole or absent, so none is ever half done. A plan leaves a closed lock
 //! file: whatever a line needs has a line too, at the pin that is needed.
 
-use super::{PartFiles, PartLine, PartMarks, PartLock, PartNeed};
+use super::{PartFiles, PartLine, PartLock, PartMarks, PartNeed};
 
 /// How many files one change may copy. A link to a version on GitHub opens no more.
 pub const PART_FILES_MOST: usize = 200;
@@ -44,9 +44,15 @@ pub struct PartPlan<'a, N = String, P = super::PartPin, F = Vec<super::PartFile>
 #[derive(Debug, PartialEq, Eq)]
 pub enum PartStep<'a, N, P, F> {
     /// It gets exactly the files of this line. What else a package may have, and is there, goes.
-    Write { line: &'a PartLine<N, P, F>, from: PartSource },
+    Write {
+        line: &'a PartLine<N, P, F>,
+        from: PartSource,
+    },
     /// `to` gets what is in `name`.
-    Copy { name: &'a N, to: &'a N },
+    Copy {
+        name: &'a N,
+        to: &'a N,
+    },
     Remove(&'a N),
 }
 
@@ -81,12 +87,18 @@ pub enum PartRefused<'a, N> {
     /// The library says it is the state that the project has, and it is not.
     Differs(&'a N),
     /// `name` needs this, and it would not be held at the pin needed.
-    Open { name: &'a N, need: &'a N },
+    Open {
+        name: &'a N,
+        need: &'a N,
+    },
     /// It would need itself, straight or through others.
     Circle(&'a N),
     /// With this one there would be more files than one change may copy.
     TooMany(&'a N),
-    Needed { name: &'a N, by: &'a N },
+    Needed {
+        name: &'a N,
+        by: &'a N,
+    },
     /// Something in the scene is made of it.
     Used(&'a N),
     /// Nobody has its files any more. It can be updated, or made one's own.
@@ -156,11 +168,7 @@ fn take<'a, N: PartialEq, P: Copy + PartialEq, F: PartFiles>(
 }
 
 /// Which of the lines offered are taken, for what is asked: those the project does not have like that, and what they need.
-fn taken<N: PartialEq, P: Copy + PartialEq, F>(
-    held: PartLock<N, P, F>,
-    offered: PartLock<N, P, F>,
-    asked: &[N],
-) -> PartMarks {
+fn taken<N: PartialEq, P: Copy + PartialEq, F>(held: PartLock<N, P, F>, offered: PartLock<N, P, F>, asked: &[N]) -> PartMarks {
     let lines = offered.lines;
     let (mut lacks, mut taken, mut at) = (PartMarks::new(), PartMarks::new(), 0);
     while at < lines.len() {
@@ -389,7 +397,9 @@ pub fn part_circle<'a, N: PartialEq, P, F>(
         round += 1;
     }
     let is_open = |name: &N| is_marked(held, &open_held, name) || is_marked(new, &open_new, name);
-    let start = |lock: PartLock<'a, N, P, F>, open: &PartMarks| part_first(lock.lines.len(), |at| open[at]).map(|at| &lock.lines[at].name);
+    let start = |lock: PartLock<'a, N, P, F>, open: &PartMarks| {
+        part_first(lock.lines.len(), |at| open[at]).map(|at| &lock.lines[at].name)
+    };
     let mut name = start(held, &open_held).or(start(new, &open_new))?;
     while round > 0 {
         let next = |lock: PartLock<'a, N, P, F>, open: &PartMarks| {

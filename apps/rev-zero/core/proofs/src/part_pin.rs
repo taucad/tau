@@ -33,7 +33,8 @@ fn every_plain_name_fits() {
     let mut bytes: [u8; ROOM] = kani::any();
     let length = 1 + any_below(PART_NAME_MOST);
     for at in 0..length {
-        let letters: &[u8] = if at == 0 { b"abcdefghijklmnopqrstuvwxyz0123456789" } else { b"abcdefghijklmnopqrstuvwxyz0123456789_-" };
+        let letters: &[u8] =
+            if at == 0 { b"abcdefghijklmnopqrstuvwxyz0123456789" } else { b"abcdefghijklmnopqrstuvwxyz0123456789_-" };
         bytes[at] = letters[any_below(letters.len())];
     }
     assert!(part_name_ok(&bytes[..length]));
@@ -177,8 +178,8 @@ fn a_need_stands_among_the_files() {
     // `a_file_has_a_stem_and_one_ending` says that no file begins with `@`.
     kani::assume(first != b'@');
     let (file, need) = if first < b'@' { (0, 1) } else { (1, 0) };
-    assert!(listed[file].0[0] == first && listed[file].1 .0[31] == hash.0[31]);
-    assert!(listed[need].0[0] == b'@' && listed[need].1 .0[31] == pin.0[31]);
+    assert!(listed[file].0[0] == first && listed[file].1.0[31] == hash.0[31]);
+    assert!(listed[need].0[0] == b'@' && listed[need].1.0[31] == pin.0[31]);
 }
 
 /// Whatever a source is called, its library gets a name that fits, of which the end is from the source's address.

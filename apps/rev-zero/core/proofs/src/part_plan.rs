@@ -9,8 +9,8 @@
 
 use crate::any_below;
 use crate::protocol::{
-    PART_FILES_MOST, PartAdded, PartAsk, PartFiles, PartLine, PartLock, PartMarks, PartNeed, PartPlan, PartRefused, PartSource, PartStep, part_circle,
-    part_plan,
+    PART_FILES_MOST, PartAdded, PartAsk, PartFiles, PartLine, PartLock, PartMarks, PartNeed, PartPlan, PartRefused, PartSource,
+    PartStep, part_circle, part_plan,
 };
 
 /// How many files a package has, and nothing about them.
@@ -188,7 +188,11 @@ fn a_circle_is_found() {
     let lines = [&held.lines[0], &held.lines[1], &new.lines[0], &new.lines[1]];
     let marks: [bool; 4] = kani::any();
     for at in 0..4 {
-        if at < 2 { kept.push(marks[at]) } else { taken.push(marks[at]) }
+        if at < 2 {
+            kept.push(marks[at])
+        } else {
+            taken.push(marks[at])
+        }
         for other in 0..at {
             kani::assume(!marks[at] || !marks[other] || lines[at].name != lines[other].name);
         }

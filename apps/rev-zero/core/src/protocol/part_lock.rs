@@ -152,12 +152,16 @@ impl PartText<PartHash> for String {
     }
 }
 
-type Listed<N, P, H> = PartLine<N, P, Vec<PartFile<N, H>>>;
+/// A line with its files.
+pub type PartListed<N = String, P = PartPin, M = String, H = PartHash> = PartLine<N, P, Vec<PartFile<M, H>>>;
+
+/// The lines and the needs of a lock file.
+pub type PartRead<N = String, P = PartPin, H = PartHash> = (Vec<PartListed<N, P, N, H>>, Vec<PartNeed<N, P>>);
 
 /// What the file says, or the name at which it cannot be read.
 pub fn part_lock_parse<N: PartName, T: PartText<P> + PartText<H>, P: Copy, H>(
     entries: &[PartEntry<N, T>],
-) -> Result<(Vec<Listed<N, P, H>>, Vec<PartNeed<N, P>>), N> {
+) -> Result<PartRead<N, P, H>, N> {
     let count = entries.iter().map(|entry| entry.needs.len()).sum();
     let (mut lines, mut needs) = (Vec::with_capacity(entries.len()), Vec::with_capacity(count));
     for (at, entry) in entries.iter().enumerate() {
@@ -202,7 +206,7 @@ pub fn part_lock_print<N: PartName, T: PartText<P> + PartText<H>, P: Copy, H: Co
 fn entry_read<N: PartName, T: PartText<P> + PartText<H>, P: Copy, H>(
     entry: &PartEntry<N, T>,
     all: &mut Vec<PartNeed<N, P>>,
-) -> Option<Listed<N, P, H>> {
+) -> Option<PartListed<N, P, N, H>> {
     if !entry.name.is_place() {
         return None;
     }
@@ -258,8 +262,8 @@ pub fn part_resolve<'a, N, P, M, H>(
     lock: PartLock<'a, N, P, Vec<PartFile<M, H>>>,
     name: &N,
     found: &[PartFile<M, H>],
-    pin_of: impl Fn(&PartLine<N, P, Vec<PartFile<M, H>>>) -> Option<P>,
-) -> Result<&'a PartLine<N, P, Vec<PartFile<M, H>>>, PartUnfit<N, M>>
+    pin_of: impl Fn(&PartListed<N, P, M, H>) -> Option<P>,
+) -> Result<&'a PartListed<N, P, M, H>, PartUnfit<N, M>>
 where
     N: Clone + PartialEq,
     P: Copy + PartialEq,

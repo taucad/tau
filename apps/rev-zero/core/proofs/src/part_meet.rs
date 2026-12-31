@@ -8,8 +8,8 @@
 use crate::any_below;
 use crate::part_plan::{Any, Files, Line, any_of, some};
 use crate::protocol::{
-    PartAdded, PartHash, PartLine, PartLock, PartMeeting, PartMet, PartNeed, PartPin, PartPlaces, PartSide, part_grouped, part_meet,
-    part_met,
+    PartAdded, PartHash, PartLine, PartLock, PartMeeting, PartMet, PartNeed, PartPin, PartPlaces, PartSide, part_grouped,
+    part_meet, part_met,
 };
 
 /// A package at any pin, or none.

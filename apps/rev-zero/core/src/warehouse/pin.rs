@@ -10,8 +10,8 @@ use sha2::{Digest, Sha256};
 
 use super::index::Index;
 use crate::protocol::{
-    PartAdded, PartFile, PartHash, PartLine, PartNeed, PartPin, PartUnfit, part_file_ok, part_library_name, part_listing,
-    part_resolve,
+    PartAdded, PartFile, PartHash, PartLine, PartLock, PartNeed, PartPin, PartUnfit, part_file_ok, part_library_name,
+    part_listing, part_resolve,
 };
 
 /// What is in a package's folder.
@@ -27,9 +27,9 @@ pub fn hash_of(bytes: &[u8]) -> PartHash {
     PartHash(Sha256::digest(bytes).into())
 }
 
-/// The pin of a package with these files and needs. Nothing if a need has no pin.
-pub fn pin_of(files: &[PartFile], needs: &[PartNeed]) -> Option<PartPin> {
-    part_listing(files, needs).map(|listing| PartPin(hash_of(&listing)))
+/// The pin of a package with these files, which needs these packages at these pins.
+pub fn pin_of(files: &[PartFile], needs: &[(String, PartPin)]) -> PartPin {
+    PartPin(hash_of(&part_listing(files, needs)))
 }
 
 /// Reads and hashes every file of a package. A link is not followed.
@@ -50,22 +50,25 @@ pub fn read_folder(folder: &Path) -> io::Result<Folder> {
 }
 
 /// What a build may take under `name`, whose folder has these files.
-pub fn resolve<'a>(lines: &'a [PartLine], name: &str, found: &[PartFile]) -> Result<&'a PartLine, PartUnfit> {
-    part_resolve(lines, &name.to_owned(), found, |line| pin_of(&line.added.as_ref()?.files, &line.needs))
+pub fn resolve<'a>(lock: PartLock<'a>, name: &str, found: &[PartFile]) -> Result<&'a PartLine, PartUnfit> {
+    part_resolve(lock, &name.to_owned(), found, |line| {
+        let needs = lock.needs.iter().filter(|need| need.by == line.name);
+        let needs: Option<Vec<_>> = needs.map(|need| Some((need.name.clone(), need.pin?))).collect();
+        Some(pin_of(&line.added.as_ref()?.files, &needs?))
+    })
 }
 
-/// What a library offers to a plan.
-pub fn offered(index: &Index) -> Vec<PartLine> {
-    let line = |(id, part): (&String, &super::index::Indexed)| PartLine {
-        name: format!("{}/{id}", index.library),
-        added: Some(PartAdded {
-            pin: part.pin,
-            number: index.number,
-            files: part.files.iter().map(|(name, hash)| PartFile { name: name.clone(), hash: *hash }).collect(),
-        }),
-        needs: part.needs.iter().map(|(name, pin)| PartNeed { name: name.clone(), pin: Some(*pin) }).collect(),
-    };
-    index.parts.iter().map(line).collect()
+/// What a library offers to a plan: its packages, and what they need.
+pub fn offered(index: &Index) -> (Vec<PartLine>, Vec<PartNeed>) {
+    let (mut lines, mut needs) = (Vec::with_capacity(index.parts.len()), Vec::new());
+    for (id, part) in &index.parts {
+        let name = format!("{}/{id}", index.library);
+        let need = |(need, pin): (&String, &PartPin)| PartNeed { by: name.clone(), name: need.clone(), pin: Some(*pin) };
+        needs.extend(part.needs.iter().map(need));
+        let files = part.files.iter().map(|(name, hash)| PartFile { name: name.clone(), hash: *hash }).collect();
+        lines.push(PartLine { name, added: Some(PartAdded { pin: part.pin, number: index.number, files }) });
+    }
+    (lines, needs)
 }
 
 /// What the library at this address is called in `parts/`. `from` is the address without a version, and `known` what the lock file

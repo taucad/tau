@@ -5,8 +5,8 @@ use crate::any_below;
 use crate::part_pin::{any_hash, any_text};
 use crate::part_plan::{any_names, some};
 use crate::protocol::{
-    PartAdded, PartEntry, PartFile, PartHash, PartLine, PartLock, PartName, PartNeed, PartPin, PartText, PartUnfit, part_hash_read,
-    part_hash_text, part_lock_parse, part_lock_print, part_pin_read, part_pin_text, part_resolve,
+    PartAdded, PartEntry, PartFile, PartHash, PartLine, PartLock, PartName, PartNeed, PartPin, PartText, PartUnfit,
+    part_hash_read, part_hash_text, part_lock_parse, part_lock_print, part_pin_read, part_pin_text, part_resolve,
 };
 
 /// What is written is read as what it was.
@@ -79,9 +79,8 @@ fn a_build_takes_only_what_was_pinned() {
         assert!(line.name == name);
         hashed
     });
-    let met = |need: &PartNeed<u8, u8>| {
-        some(&lines, |line| line.name == need.name && (need.pin.is_none() || line.pin() == need.pin))
-    };
+    let met =
+        |need: &PartNeed<u8, u8>| some(&lines, |line| line.name == need.name && (need.pin.is_none() || line.pin() == need.pin));
     let is = |like: &dyn Fn(&Line) -> bool| some(&lines, |line| line.name == name && like(line));
     let (file, hash): (u8, u8) = (kani::any(), kani::any());
     let has = |files: &[Listed]| some(files, |one| one.name == file && one.hash == hash);
@@ -275,7 +274,13 @@ fn a_lock_file_is_read_whole_or_refused() {
             assert!(lines.len() == 3 && needs.len() == 6);
         }
         Err(name) => {
-            let first = if !fits(0) { 0 } else if !fits(1) { 1 } else { 2 };
+            let first = if !fits(0) {
+                0
+            } else if !fits(1) {
+                1
+            } else {
+                2
+            };
             assert!(!fits(first) && entries[first].name == *name);
         }
     }

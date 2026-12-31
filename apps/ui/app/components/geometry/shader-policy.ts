@@ -323,7 +323,7 @@ export const shaderEvidence = {
       'packages/viewer/src/graphics/three/react/brep-table-interaction.browser.test.tsx::should hover, select and hide the component the mesh view does, and compile nothing for it, %s (A3)',
       'packages/viewer/src/graphics/three/react/brep-table-interaction.browser.test.tsx::should show $name as the mesh view does (A18)',
       // W42: a section's caps against the mesh view's and the CPU reference's picks past it, and no compile as it moves.
-      'packages/viewer/src/graphics/three/react/brep-table-interaction.browser.test.tsx::should cut, cap and pick as the section moves, and compile nothing for it (A3, A6)',
+      'packages/viewer/src/graphics/three/react/brep-table-section.browser.test.tsx::should cut, cap and pick as the section moves, and compile nothing for it (A3, A6)',
       'packages/viewer/src/graphics/three/materials/brep-table-blend.test.ts::should add no mesh to a table without one, and take the meshes away when the last fades back',
       'packages/viewer/src/graphics/three/materials/brep-table-blend.test.ts::should draw both sides of a material that lets light through, and the farther layer of a torus before the nearer',
       // W45a: the trim index against the full walk it replaces: in every pixel of every committed table, and on the CPU at
@@ -358,7 +358,7 @@ export const shaderEvidence = {
       'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should draw the reference face in every interior pixel, at the reference depth, $name',
     ],
     'depth-clipping': [
-      'packages/viewer/src/graphics/three/react/brep-table-interaction.browser.test.tsx::should cut, cap and pick as the section moves, and compile nothing for it (A3, A6)',
+      'packages/viewer/src/graphics/three/react/brep-table-section.browser.test.tsx::should cut, cap and pick as the section moves, and compile nothing for it (A3, A6)',
       'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should draw the reference face in every interior pixel, at the reference depth, $name',
       // The ray starts at the near plane, as a mesh is clipped there.
       'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should draw nothing in front of the near plane, as a mesh is clipped there, $name',

@@ -1,20 +1,7 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-31T22:51:07.212Z",
+  "updatedAt": "2026-12-31T23:08:46.937Z",
   "ingested": [
-    {
-      "run": 50175301721,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3814",
-      "sha": "39a42547fd7d30da0df6eb2ea6fc33de2a72648e",
-      "at": "2026-12-17T23:01:34Z",
-      "conclusion": "success",
-      "artifacts": 21,
-      "counted": 18284,
-      "replayed": 0,
-      "rejected": 0
-    },
     {
       "run": 50178956315,
       "attempt": 1,
@@ -25,19 +12,6 @@
       "conclusion": "failure",
       "artifacts": 31,
       "counted": 9349,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 50178956380,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "39a42547fd7d30da0df6eb2ea6fc33de2a72648e",
-      "at": "2026-12-17T23:07:20Z",
-      "conclusion": "success",
-      "artifacts": 1,
-      "counted": 1,
       "replayed": 0,
       "rejected": 0
     },
@@ -16274,6 +16248,19 @@
       "conclusion": "success",
       "artifacts": 2,
       "counted": 1895,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 53051437528,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-4501",
+      "sha": "afd7f1c7dd93f01390b00e9752a1194789385ab7",
+      "at": "2026-12-31T23:08:28Z",
+      "conclusion": "success",
+      "artifacts": 0,
+      "counted": 0,
       "replayed": 0,
       "rejected": 0
     }
@@ -152344,7 +152331,6 @@
     }
   },
   "shadowTimedRuns": [
-    52182568652,
     52184413386,
     52185181421,
     52187783218,
@@ -152743,7 +152729,8 @@
     53036608696,
     53037942222,
     53045232413,
-    53047148117
+    53047148117,
+    53051437528
   ],
   "quarantineTracks": {
     "apps/cli-e2e/quarantine.json [\"src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns\",null,null,null] #346 2026-12-25": {

@@ -243,7 +243,7 @@ enum AgentTool: String, CaseIterable {
         case .askModel: return Self.askInput
         case .runChecks: return Self.runChecksInput
         case .show:
-            let views = JSONValue.array(Destination.allCases.map { .string($0.rawValue) })
+            let views = JSONValue.array(destinations().map { .string(destinationWord(to: $0)) })
             return object([
                 "view": ["type": "string", "enum": views],
                 "part": ["type": "string", "description": "With the view of the model: a part from the list of parts, to show it alone and as large as fits. Leave out for the whole model."],
@@ -468,12 +468,14 @@ extension AppModel {
             await pin(project, isPinned)
             return ToolResult(text: "“\(project.name)” is \(isPinned ? "pinned" : "not pinned").")
         case .show:
-            guard let destination = input["view"]?.string.flatMap(Destination.init(rawValue:)) else { return .failure("Unknown view.") }
+            guard let destination = input["view"]?.string.flatMap(Destination.init(word:)) else { return .failure("Unknown view.") }
             // The screen is the person's own while they are elsewhere.
             guard session === agent else { return .failure("The person is in another part of the app, so nothing was shown. Go on without it.") }
-            guard destination != .room || RoomCamera.isSupported else { return .failure("This \(ThisDevice.name) cannot show a model in the room. An iPhone or an iPad can.") }
-            guard await go(to: destination) else {
-                return .failure(destination == .compare && document != nil ? "There is nothing to compare: no idea is open beside the main model." : "Open or create a project first.")
+            switch await move(to: destination) {
+            case .noRoom: return .failure("This \(ThisDevice.name) cannot show a model in the room. An iPhone or an iPad can.")
+            case .nothingToCompare: return .failure("There is nothing to compare: no idea is open beside the main model.")
+            case .noProject: return .failure("Open or create a project first.")
+            case nil: break
             }
             if destination == .model, let document {
                 await document.settled()

@@ -19,6 +19,13 @@ pub fn listed_after_save(change: ListedChange, saved: u64, now: u64) -> ListedCh
     if change.at == saved { ListedChange { at: now, is_written: true } } else { change }
 }
 
+/// Whether the list has a project of the cloud that is not on this device. `is_here` is whether the disk has it, and
+/// `is_gone` whether it was deleted here while the cloud may not know that yet.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn waits_in_cloud(is_open: bool, is_here: bool, is_gone: bool) -> bool {
+    is_open && !is_here && !is_gone
+}
+
 /// Whether a reading of the disk that began at `began` has the project as it is now. Otherwise the list keeps its own.
 #[cfg_attr(not(kani), uniffi::export)]
 pub fn reading_is_newest(change: Option<ListedChange>, began: u64) -> bool {

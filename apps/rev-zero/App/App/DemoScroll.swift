@@ -84,6 +84,8 @@ enum DemoScroll {
             // Out of the hand it comes to rest.
             list.contentOffset.y += 1
             let (height, eye) = (list.contentSize.height, Eye(of: list))
+            // A busy Mac lays them out late.
+            if turns > 30 { for _ in 0..<200 where list.contentSize.height <= height { await pause(50) } }
             await pause(1_500)
             eye.close()
             let more = list.contentSize.height - height

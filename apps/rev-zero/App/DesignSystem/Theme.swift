@@ -43,25 +43,27 @@ enum Theme {
 
     /// Every measure of a conversation and of the card to write in. The core has them, with proofs of what holds between them.
     nonisolated static let talk = spacing()
+    /// The same for a page and a window.
+    nonisolated static let page = measures()
     /// Screen margin.
-    static let pad: CGFloat = 16
+    static let pad = CGFloat(page.margin)
     /// Between neighbouring things.
-    static let gap: CGFloat = 12
+    static let gap = CGFloat(page.gap)
     /// Corners, by what they are the corners of (`Corner` in the core). One inside another is the outer less the distance.
     static let screenRadius = CGFloat(corner(of: .screen))
     static let cardRadius = CGFloat(corner(of: .card))
     static let rowRadius = CGFloat(corner(of: .row))
     static let pictureRadius = CGFloat(corner(of: .picture))
     /// The assistant's bar on a wide screen, where the whole width would be a long way to look.
-    static let barWidth: CGFloat = 640
+    static let barWidth = CGFloat(page.barWidth)
     /// The project list beside a model. `columns` in the core counts on it.
-    static let sideWidth: CGFloat = 320
+    static let sideWidth = CGFloat(page.list)
     /// The parameters or the parts beside a model. `columns` counts on it too.
-    static let panelWidth: CGFloat = 360
+    static let panelWidth = CGFloat(page.panel)
     /// The model in a row of the project list.
-    static let picture: CGFloat = 48
+    static let picture = CGFloat(page.rowPicture)
     /// The narrowest tile on a page of projects.
-    static let tile: CGFloat = 156
+    static let tile = CGFloat(page.tileWidth)
     /// Every round button, and the smallest thing a finger is asked to hit.
     static let target = CGFloat(talk.target)
     /// The card to write in at rest, and every button beside it.
@@ -69,7 +71,7 @@ enum Theme {
     /// From the edge of that card to the target of a button in it.
     static let rowInset = CGFloat(talk.rowInset)
     /// What is seen of a small button inside a card. Its target is still the full size.
-    static let chip: CGFloat = 36
+    static let chip = CGFloat(page.chipHeight)
 
     static let quick = Animation.snappy(duration: 0.28)
     /// For a whole screen. It keeps the speed a finger gave it and comes to rest without a bounce.

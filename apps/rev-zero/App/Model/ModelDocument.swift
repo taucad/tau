@@ -294,7 +294,7 @@ final class ModelDocument: Identifiable, ModelInWords {
         if takesOther {
             let (other, all) = try await store.other(question, of: id)
             let texts = Self.texts(of: all, in: other), theirs = await Self.others(of: all, in: other)
-            try await store.put(question.files.filter { modelPath(path: $0.path) != $0.path && $0.path != ProjectParts.manifest && !$0.path.hasPrefix(".") }, in: id)
+            try await store.put(question.files.filter { modelPath(path: $0.path) != $0.path && isModelFile(path: $0.path) }, in: id)
             if other.name != project.name { project.name = other.name }
             await changeMain { _ in Snapshot(files: texts, start: other.start, overrides: other.overrides) } others: { mine in
                 Self.differing(theirs, from: mine, in: all)
@@ -763,7 +763,7 @@ final class ModelDocument: Identifiable, ModelInWords {
     /// The model that another project starts with. Its files are copied into this one, so neither changes with the other.
     func add(_ other: Project) async -> String? {
         do {
-            let files = try await store.files(of: other).filter { !$0.path.hasPrefix(".") && $0.path != ProjectParts.manifest }
+            let files = try await store.files(of: other).filter { isModelFile(path: $0.path) }
             let values: [SceneTrait] = other.overrides.sorted { $0.key < $1.key }.map { .value(value: SceneValue(name: $0.key, literal: $0.value)) }
             let words = other.name.lowercased().map { $0.isASCII && ($0.isLetter || $0.isNumber) ? $0 : "-" }
             let slug = String(words).split(separator: "-").joined(separator: "-").prefix(40)

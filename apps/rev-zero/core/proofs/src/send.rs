@@ -89,12 +89,12 @@ fn no_branch_ever_goes_back() {
         let change = ground.version | ground.also.unwrap_or(0) | kani::any::<Version>();
         assert!(stands[at] & !change == 0);
         stands[at] = change;
-        WorkGround { version: change, also: None }
+        after_sending(ground, change, true)
     } else {
         // Nothing was changed, and the branch moves on to what is in the other one.
         assert!(stands[at] & !ground.version == 0);
         stands[at] = ground.version;
-        ground
+        after_sending(ground, ground.version, false)
     };
     assert!(is_sound(next, stands));
 }

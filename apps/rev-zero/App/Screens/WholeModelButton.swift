@@ -1,3 +1,4 @@
+import RevZeroCore
 import SwiftUI
 
 /// The way back from parts shown alone. There is one, in one of two places: with its words over the bar while the model

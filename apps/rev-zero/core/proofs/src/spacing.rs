@@ -185,6 +185,18 @@ fn the_first_words_are_reached() {
     assert!(draws_earlier(first, 0, room, false) || first == 0 || room == 0);
 }
 
+/// Nobody stops putting the list right before the earlier parts are there, unless they never come. And the wait ends.
+#[kani::proof]
+fn earlier_parts_are_waited_for() {
+    let (has_grown, calm, turns): (bool, u32, u32) = kani::any();
+    let is_over = growth_is_over(has_grown, calm, turns);
+    assert!(!is_over || has_grown || turns >= GROWTH_MOST);
+    assert!(is_over || turns < GROWTH_MOST);
+    // One more height, and the calm begins again.
+    assert!(!growth_is_over(true, 0, 0));
+    assert!(growth_is_over(true, GROWTH_CALM, turns));
+}
+
 /// A list in a hand is left alone, and one that stands at its end has nowhere to go, so bringing it there comes to rest.
 #[kani::proof]
 fn the_way_to_the_end_comes_to_rest() {

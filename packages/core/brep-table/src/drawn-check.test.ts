@@ -175,6 +175,22 @@ describe('createDrawnCheck', () => {
     }
   });
 
+  it('sorts the trims and the holes of a face anew at each step', () => {
+    const box: Box = [0, 100, 0, 10];
+    const row = (second: number, third: number, radius: number): FaceSpec =>
+      plane(box, [
+        rectangle(box),
+        ...Array.from({ length: 30 }, (_, index) =>
+          index === 2 ? circle(third, 5, radius) : circle(index === 1 ? second : 3 * index + 2, 5, 1),
+        ),
+      ]);
+    const base = [row(5, 8, 1)];
+    // The second goes to the far end, and with it all that an old order would look at next.
+    expect(findingOf(base, [row(95, 8, 1)])).toBeUndefined();
+    expect(findingOf(base, [row(95, 3, 1)])?.test).toBe('crossing');
+    expect(findingOf(base, [row(95, 2, 0.5)])?.test).toBe('hole');
+  });
+
   it('takes the loop flagged as the outer one for the outline, though a hole has grown around it', () => {
     const wide: Box = [-20, 30, -20, 30];
     const base = [plane(square, [rectangle(square), circle(5, 5, 1)])];

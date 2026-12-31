@@ -198,5 +198,21 @@
     "find": "const baseLimit = 500_000;",
     "replace": "const baseLimit = Infinity;",
     "test": "src/drawn-check.test.ts"
+  },
+  {
+    "id": "crossing-keeps-the-order-of-the-base",
+    "drift": "trims are compared in the order they had at the base",
+    "file": "src/drawn-check.ts",
+    "find": "  if (isSorted) {\n    list.sort",
+    "replace": "  if (isSorted && step === baseStep) {\n    list.sort",
+    "test": "src/drawn-check.test.ts"
+  },
+  {
+    "id": "hole-keeps-the-order-of-the-base",
+    "drift": "holes are compared in the order they had at the base",
+    "file": "src/drawn-check.ts",
+    "find": "  holes.sort((a, b) => starts[a]! - starts[b]!);",
+    "replace": "  if (step === baseStep) holes.sort((a, b) => starts[a]! - starts[b]!);",
+    "test": "src/drawn-check.test.ts"
   }
 ]

@@ -359,6 +359,8 @@ type PartCheck = Readonly<{
   work: Float64Array<ArrayBuffer>;
   /** Pairs of the base, by {@link pairOf}: curves that cross, and a hole with the loop it is out of place in. */
   known: Readonly<{ crossing: Set<number>; hole: Set<number> }>;
+  /** By face: its lines and arcs, and its loops at each turn, in the order of the last step, so that the next sorts little. */
+  order: Readonly<{ curves: Map<number, number[]>; loops: Map<number, number[]> }>;
   /** The work done on the base so far, of all parts. */
   spent: { units: number };
 }>;
@@ -505,8 +507,12 @@ const isOutside = ({ part, words }: Drawn, face: number): boolean => {
 /** From this many curves on, a face's curves are sorted by their boxes before they are compared. */
 const sortedFrom = 24;
 
-const hasCrossing = ({ part, words, step }: Drawn, face: number): boolean => {
-  const { curves } = part;
+/** A face's lines and arcs, by the first word of their records. */
+const curvesOfFace = ({ part: { curves, order }, words }: Drawn, face: number): number[] => {
+  const known = order.curves.get(face);
+  if (known) {
+    return known;
+  }
   const [firstLoop, endLoop] = loopsOf(words, face);
   const list: number[] = [];
   for (let loop = firstLoop; loop < endLoop; loop++) {
@@ -517,6 +523,14 @@ const hasCrossing = ({ part, words, step }: Drawn, face: number): boolean => {
       }
     }
   }
+  order.curves.set(face, list);
+  return list;
+};
+
+const hasCrossing = (drawn: Drawn, face: number): boolean => {
+  const { part, step } = drawn;
+  const { curves } = part;
+  const list = curvesOfFace(drawn, face);
   const isSorted = list.length > sortedFrom;
   if (isSorted) {
     list.sort((a, b) => curves[a + at.box]! - curves[b + at.box]!);
@@ -670,22 +684,22 @@ const hasHoleInHole = (drawn: Drawn, face: number, outline: number): boolean => 
   const { loops, known } = part;
   const [first, end] = loopsOf(words, face);
   const turns = turnsOf(words.faces[face * recordWords.face + 4]!);
-  // Each hole at each turn: its loop and its turn in one number, and where its box begins.
-  const holes: number[] = [];
+  // Each loop at each turn: the two in one number, and where its box begins.
   const starts = new Float64Array((end - first) * turns.length);
   for (let hole = 0; hole < starts.length; hole++) {
-    const loop = first + Math.floor(hole / turns.length);
-    if (loop !== outline) {
-      holes.push(hole);
-      starts[hole] = loops[loop * loopStride]! + turns[hole % turns.length]![0];
-    }
+    starts[hole] = loops[(first + Math.floor(hole / turns.length)) * loopStride]! + turns[hole % turns.length]![0];
   }
+  const holes = part.order.loops.get(face) ?? [...starts.keys()];
+  part.order.loops.set(face, holes);
   holes.sort((a, b) => starts[a]! - starts[b]!);
   let work = 0;
   let isFound = false;
   for (let i = 0; i < holes.length && !isTooMuch(step, work); i++) {
     const hole = holes[i]!;
     const loop = first + Math.floor(hole / turns.length);
+    if (loop === outline) {
+      continue;
+    }
     const one = loop * loopStride;
     const [byU, byV] = turns[hole % turns.length]!;
     const high = loops[one + 1]! + byU;
@@ -699,7 +713,7 @@ const hasHoleInHole = (drawn: Drawn, face: number, outline: number): boolean => 
       const other = first + Math.floor(next / turns.length);
       const two = other * loopStride;
       const by = turns[next % turns.length]!;
-      if (other === loop || loops[two + 2]! + by[1] > v1 || v0 > loops[two + 3]! + by[1]) {
+      if (other === loop || other === outline || loops[two + 2]! + by[1] > v1 || v0 > loops[two + 3]! + by[1]) {
         continue;
       }
       work += 2 * countOf(words, loop) * countOf(words, other);
@@ -1038,6 +1052,7 @@ export function createDrawnCheck(table: FaceTable): DrawnCheck {
       read: new Uint32Array(words.faces.length / recordWords.face),
       pairs: pairs ?? [],
       known: { crossing: new Set(), hole: new Set() },
+      order: { curves: new Map(), loops: new Map() },
       spent,
     };
   });

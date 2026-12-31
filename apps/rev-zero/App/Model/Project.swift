@@ -37,6 +37,9 @@ nonisolated struct Project: Codable, Identifiable, Hashable, Sendable {
     var effort: String?
     /// What its models are designed for. Missing means as in the settings.
     var design: DesignGoal?
+    /// How the person wants single parts made, by the names of the parts and in the core's words. Missing means as the model and
+    /// the design say.
+    var made: [String: String]?
     /// Where it came from on GitHub, and where its changes go.
     var source: GitHubSource?
     /// Whether its scene has more than its files say: something beside the model, or a place or finish of its own. Missing means no.

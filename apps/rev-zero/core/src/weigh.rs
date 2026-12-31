@@ -3,7 +3,7 @@
 //! It is worked out when somebody asks and never as part of a build, because the pieces of a part have to be united first.
 //! Where two of them overlap, there is material once.
 //!
-//! How a project's parts are made decides how much of it that is: a print is mostly air, and a milled part leaves most of
+//! How a part is made decides how much of it that is: a print is mostly air, and a milled part leaves most of
 //! its block on the floor.
 
 use std::collections::HashMap;
@@ -11,7 +11,6 @@ use std::collections::hash_map::Entry;
 
 use openrscad_geom::{Kernel as _, Mesh};
 
-use crate::circuit;
 use crate::engine::EngineError;
 use crate::inspect::{self, CONTACT, MAXIMUM_TRIANGLES, Surface};
 use crate::kernel::{Part, Plan, ShapeKey, Stop};
@@ -20,10 +19,12 @@ use crate::matrix::Matrix;
 use crate::memo::{Memo, Steps};
 use crate::parts::DisplayMode;
 use crate::protocol::{
-    Design, MaterialNeeded, PartWeight, Sides, WeightSum, material_needed, micrograms, usual_filling, weighed,
+    Design, MaterialNeeded, PartWay, PartWeight, Sides, WeightSum, design_of_way, material_needed, micrograms, usual_filling, way_of_design,
+    weighed,
 };
 use crate::store::Store;
 use crate::usd::Placed;
+use crate::ways::Ways;
 
 /// One part, by the name its [`Instance`](crate::Instance)s have.
 #[derive(uniffi::Record, Clone, Debug, PartialEq)]
@@ -38,6 +39,10 @@ pub struct WeighedPart {
     pub weight: PartWeight,
     /// What has to be there to make it: with its supports, or the block it is cut from.
     pub taken: PartWeight,
+    /// How it is made: as somebody said, or as the project is designed. `None` when nobody can say.
+    pub way: Option<PartWay>,
+    /// Whether the person or the model said so, and it is not how the project is designed.
+    pub is_own_way: bool,
     /// Whether it is printed in layers, so that its weight rests on [`usual_filling`].
     pub is_printed: bool,
     /// Why nobody can say what it weighs.
@@ -62,7 +67,7 @@ pub struct Weighing {
     pub taken: WeightSum,
 }
 
-pub(crate) fn weigh(plan: &Plan, store: Option<&Store>, design: Design, stop: &Stop) -> Result<Weighing, EngineError> {
+pub(crate) fn weigh(plan: &Plan, store: Option<&Store>, ways: &Ways, stop: &Stop) -> Result<Weighing, EngineError> {
     if let Some(problem) = plan.errors.first() {
         return Err(EngineError::Geometry { reason: problem.clone() });
     }
@@ -91,13 +96,16 @@ pub(crate) fn weigh(plan: &Plan, store: Option<&Store>, design: Design, stop: &S
         let made_of = first.filter(|made_of| group.iter().all(|part| part.made_of.as_ref() == Some(made_of)));
         let name = group.first().and_then(|part| part.name.as_deref()).map(str::to_owned);
         let is_open = group.iter().all(|part| part.made_of.is_none());
-        let usual = if is_open { usual(design, name.as_deref()) } else { None };
+        let way = way(&group, ways);
+        let design = design_of_way(way);
+        let is_own_way = way.is_some() && way != way_of_design(ways.design) && !is_rule(&group, ways);
+        let usual = materials::usual(design).filter(|_| is_open).map(MadeOf::from);
         let is_guessed = usual.is_some();
         // Without a material there is nothing to work out, and uniting pieces can take seconds.
         let Some(made_of) = made_of.or(usual.as_ref()) else {
             let (weight, taken) = (PartWeight::Unknown, PartWeight::Unknown);
             let gap = Some(WeightGap::NoMaterial);
-            parts.push(WeighedPart { name, material: None, is_guessed, weight, taken, is_printed: false, gap });
+            parts.push(WeighedPart { name, material: None, is_guessed, weight, taken, way, is_own_way, is_printed: false, gap });
             continue;
         };
         let alone = match group.as_slice() {
@@ -130,11 +138,8 @@ pub(crate) fn weigh(plan: &Plan, store: Option<&Store>, design: Design, stop: &S
         if solid.is_ok_and(|solid| solid.volume == 0.0) {
             continue;
         }
-        let row = made_of.id.and_then(materials::material);
-        // What the project alone knows is taken to be what the project is made of.
-        let is_made = row.map_or(design != Design::Realistic, |row| materials::is_made_by(design, row));
-        let is_made = is_made && !name.as_deref().is_some_and(inspect::is_standard);
-        let cut = if is_made && design == Design::SheetMetal { sheets(&group, stop)? } else { Vec::new() };
+        let is_made = design != Design::Realistic;
+        let cut = if design == Design::SheetMetal { sheets(&group, stop)? } else { Vec::new() };
         let needed = solid.ok().filter(|_| is_made).and_then(|solid| needed(design, &solid, &cut));
         let is_printed = design == Design::Printing && needed.is_some();
         let full = solid.ok().and_then(|solid| micrograms(solid.volume, made_of.density));
@@ -156,6 +161,8 @@ pub(crate) fn weigh(plan: &Plan, store: Option<&Store>, design: Design, stop: &S
             is_guessed,
             weight,
             taken,
+            way,
+            is_own_way,
             is_printed,
             gap: solid.err(),
         });
@@ -165,11 +172,16 @@ pub(crate) fn weigh(plan: &Plan, store: Option<&Store>, design: Design, stop: &S
     Ok(Weighing { parts, whole, taken })
 }
 
-/// What a part is taken to be made of when nobody said. A screw is not printed because its project is, and the body of an
-/// electronic component is many things.
-fn usual(design: Design, name: Option<&str>) -> Option<MadeOf> {
-    let is_bought = name.is_some_and(|name| inspect::is_standard(name) || name.starts_with(circuit::ROOT));
-    materials::usual(design).filter(|_| !is_bought).map(MadeOf::from)
+/// How all the pieces of a part are made. One that has several ways, as a whole model in another can, has none.
+fn way(group: &[&Part], ways: &Ways) -> Option<PartWay> {
+    let mut each = group.iter().map(|part| ways.of(part.name.as_deref(), part.made, part.made_of.as_ref().and_then(|made_of| made_of.id)));
+    let first = each.next()?;
+    first.filter(|_| each.all(|way| way == first))
+}
+
+/// Whether nobody said how a part is made, neither the person nor the model.
+fn is_rule(group: &[&Part], ways: &Ways) -> bool {
+    group.iter().all(|part| part.made.is_none() && !ways.picked.contains_key(part.name.as_deref().unwrap_or_default()))
 }
 
 /// What a part measures, in millimetres.

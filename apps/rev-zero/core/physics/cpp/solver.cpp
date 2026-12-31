@@ -55,10 +55,17 @@ template <class F> bool guarded(F&& call) {
 constexpr int kState = mjSTATE_INTEGRATION;
 }
 
+// What a hand on something soft has built up beyond its spring, and the point that it has.
+struct Grip {
+  double grown[3] = {0, 0, 0};
+  int32_t soft = -1, point = 0;
+};
+
 struct Solver {
   mjModel* model = nullptr;
   mjData* data = nullptr;
   double hand = 0;
+  Grip grip;
   // When something last moved.
   double moved = 0;
   bool broken = false;
@@ -96,9 +103,15 @@ int held(const mjModel* m, const mjData* d, const SolverHand& hand, double at[3]
   return best;
 }
 
-void pushed(const mjModel* m, mjData* d, const SolverHand* hand, double* force) {
+// Faster than this, in metres per second, something soft is no longer bent but free.
+constexpr double kFree = 0.3;
+
+void pushed(const mjModel* m, mjData* d, const SolverHand* hand, Grip* grip, double* force) {
   mju_zero(d->qfrc_applied, m->nv);
   *force = 0;
+  if (!hand || hand->soft < 0 || hand->soft != grip->soft || hand->point != grip->point) {
+    *grip = {{0, 0, 0}, hand ? hand->soft : -1, hand ? hand->point : 0};
+  }
   if (!hand) return;
   double at[3];
   const int body = held(m, d, *hand, at);
@@ -113,6 +126,19 @@ void pushed(const mjModel* m, mjData* d, const SolverHand* hand, double* force) 
   mju_sub3(arm, at, d->xpos + 3 * body);
   mju_cross(turned, speed, arm);
   for (int i = 0; i < 3; i++) way[i] = stiff * (hand->to[i] - at[i]) - damped * (speed[3 + i] + turned[i]);
+  if (hand->soft >= 0) {
+    // One node is so light that its spring is weak. What is left to go adds up instead, until the soft part follows. A node
+    // that hangs on nothing begins to swing at `edge`, and this stays well under it.
+    const double edge = damped * light * stiff;
+    for (int i = 0; i < 3; i++) grip->grown[i] += 0.3 * edge * (hand->to[i] - at[i]) * dt;
+    // What comes free, or has got there, would be thrown by what has added up.
+    double gone[3] = {speed[3], speed[4], speed[5]}, left[3];
+    mju_sub3(left, hand->to, at);
+    if (mju_dot3(gone, grip->grown) > kFree * mju_norm3(grip->grown) || mju_dot3(left, grip->grown) < 0) mju_scl3(grip->grown, grip->grown, 0.7);
+    const double much = mju_norm3(grip->grown);
+    if (much > hand->most) mju_scl3(grip->grown, grip->grown, hand->most / much);
+    mju_addTo3(way, grip->grown);
+  }
   const double strength = mju_norm3(way);
   if (strength > hand->most) mju_scl3(way, way, hand->most / strength);
   *force = std::min(strength, hand->most);
@@ -352,7 +378,7 @@ SolverHealth solver_step(Solver* s, int32_t steps, const SolverHand* hand, const
     for (int32_t j = 0; s->counted && j < count; j++) std::fill_n(s->led.begin() + s->model->body_dofadr[led[j]], 6, char(1));
     const double* now = places + all;
     for (int32_t i = 0; i < steps; i++, now += all) {
-      pushed(s->model, s->data, hand, &s->hand);
+      pushed(s->model, s->data, hand, &s->grip, &s->hand);
       for (int32_t j = 0, at = 0; j < count; j++, at += 7) lead(s->model, s->data, led[j], now + at - all, now + at, now + at + all);
       if (s->counted) mju_copy(s->before.data(), s->data->qvel, s->model->nv);
       if (s->aside) mju_copy(s->shape.data(), s->data->plastic, s->model->nplastic);
@@ -443,6 +469,7 @@ void solver_save(const Solver* s, double* state) {
 
 bool solver_restore(Solver* s, const double* state) {
   s->hand = 0;
+  s->grip = {};
   s->moved = state[mj_stateSize(s->model, kState)];
   const bool fine = guarded([&] {
     mj_resetData(s->model, s->data);

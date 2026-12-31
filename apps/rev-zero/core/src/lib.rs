@@ -128,6 +128,7 @@ mod usd;
 mod values;
 mod verify;
 mod version;
+mod ways;
 mod weigh;
 mod wire;
 pub mod world;
@@ -191,6 +192,7 @@ pub use trial_host::*;
 pub use values::*;
 pub use verify::*;
 pub use version::*;
+pub use ways::*;
 pub use weigh::*;
 pub use wire::*;
 

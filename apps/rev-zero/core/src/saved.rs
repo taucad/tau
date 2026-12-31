@@ -13,6 +13,7 @@ use crate::kernel::{Identity, KeyHasher, Region, Shape, ShapeKey};
 use crate::listing::ListedPart;
 use crate::mesh::PartMesh;
 use crate::parts::DisplayMode;
+use crate::protocol::PartWay;
 use crate::reads::{Files, ReadSet};
 use crate::source::ParameterOverride;
 
@@ -25,7 +26,7 @@ pub(crate) fn build_key(
     files: &dyn Files,
     overrides: &[ParameterOverride],
 ) -> ShapeKey {
-    let mut hasher = KeyHasher::new(Identity { id: "saved build", version: "3" });
+    let mut hasher = KeyHasher::new(Identity { id: "saved build", version: "4" });
     for kernel in kernels {
         (kernel.id, kernel.version).hash(&mut hasher);
     }
@@ -43,6 +44,14 @@ pub(crate) struct Saved {
     /// Every distinct shape of the build.
     pub shapes: Vec<ShapeKey>,
     pub build: Build,
+}
+
+pub(crate) fn made_out(w: &mut Writer, made: Option<PartWay>) {
+    w.option(&made, |w, way| w.bytes(way.word().as_bytes()));
+}
+
+pub(crate) fn made_in(r: &mut Reader<'_>) -> Option<Option<PartWay>> {
+    r.option(|r| PartWay::named(&r.text()?))
 }
 
 pub(crate) fn mode_out(w: &mut Writer, mode: DisplayMode) {
@@ -150,6 +159,7 @@ impl Saved {
             finish_out(w, &instance.finish);
             mode_out(w, instance.mode);
             w.option(&instance.material, |w, id| w.bytes(id.as_bytes()));
+            made_out(w, instance.made);
             w.option(&instance.source_start, |w, value| w.u32(*value));
             w.option(&instance.source_end, |w, value| w.u32(*value));
         });
@@ -183,6 +193,7 @@ impl Saved {
                 finish: finish_in(r)?,
                 mode: mode_in(r)?,
                 material: r.option(Reader::text)?,
+                made: made_in(r)?,
                 // Only the project's own model is saved so.
                 beside: None,
                 source_start: r.option(Reader::u32)?,

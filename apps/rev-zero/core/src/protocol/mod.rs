@@ -124,6 +124,7 @@ pub mod units;
 mod usage;
 mod verify;
 mod visit;
+mod way;
 mod weight;
 mod wire;
 
@@ -228,5 +229,6 @@ pub use turns::*;
 pub use usage::*;
 pub use verify::*;
 pub use visit::*;
+pub use way::*;
 pub use weight::*;
 pub use wire::*;

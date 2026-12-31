@@ -1,14 +1,14 @@
 //! Builds a folder the way the app builds a project, and says what was reused.
 //!
-//! `cargo run --release --example project -- <folder> [entry] [--watch] [--inspect] [--full] [--weigh] [--trials] [--for <design>] [<name>=<value>...] [--export <file>]`
+//! `cargo run --release --example project -- <folder> [entry] [--watch] [--inspect] [--full] [--weigh] [--trials] [--for <design>] [--make <part>=<way>]... [<name>=<value>...] [--export <file>]`
 
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::Duration;
 
 use rev_zero_core::{
-    Design, Engine, ExportFormat, ParameterOverride, ProjectFile, control_trials, trial_finding, weight_claim,
-    worked_words,
+    Design, Engine, ExportFormat, ParameterOverride, ProjectFile, Ways, control_trials, part_way_named, trial_finding,
+    weight_claim, worked_words,
 };
 
 type Error = Box<dyn std::error::Error>;
@@ -36,6 +36,13 @@ fn main() -> Result<(), Error> {
         "cnc-machining" => Design::Machining,
         _ => Design::Realistic,
     });
+    let mut picked = std::collections::HashMap::new();
+    while let Some(at) = arguments.iter().position(|a| a == "--make") {
+        let said = arguments.drain(at..(at + 2).min(arguments.len())).nth(1).unwrap_or_default();
+        let (part, way) = said.split_once('=').ok_or("say --make <part>=<way>")?;
+        picked.insert(part.to_owned(), part_way_named(way).ok_or("there is no such way")?);
+    }
+    let ways = Ways { design: design.unwrap_or(Design::Realistic), picked };
     let export = export.map(|file| file.ok_or("name a file to export to")).transpose()?;
     let set: Vec<ParameterOverride> = arguments
         .extract_if(.., |a| !a.starts_with("--") && a.contains('='))
@@ -43,7 +50,7 @@ fn main() -> Result<(), Error> {
         .collect();
     let watch = arguments.iter().any(|a| a == "--watch");
     let inspect = arguments.iter().any(|a| a == "--inspect");
-    let full = arguments.iter().any(|a| a == "--full") || design.is_some();
+    let full = arguments.iter().any(|a| a == "--full") || design.is_some() || !ways.picked.is_empty();
     let trials = arguments.iter().any(|a| a == "--trials");
     let mut plain = arguments.iter().filter(|a| !a.starts_with("--"));
     let folder = plain.next().ok_or("name a folder")?;
@@ -87,9 +94,9 @@ fn main() -> Result<(), Error> {
             }
             if inspect {
                 let started = std::time::Instant::now();
-                let found = engine.inspect(text.clone(), set.clone(), None, design, full)?;
+                let found = engine.inspect(text.clone(), set.clone(), None, Some(ways.clone()), full)?;
                 let first = started.elapsed();
-                engine.inspect(text.clone(), set.clone(), None, design, full)?;
+                engine.inspect(text.clone(), set.clone(), None, Some(ways.clone()), full)?;
                 println!("checked in {first:.1?}, and again in {:.1?}", started.elapsed() - first);
                 println!("{}", found.summary);
                 found.findings.iter().for_each(|f| println!("  {:?}: {}", f.weight, f.text));
@@ -97,18 +104,19 @@ fn main() -> Result<(), Error> {
             }
             if arguments.iter().any(|a| a == "--weigh") {
                 let started = std::time::Instant::now();
-                let found = engine.weigh(text.clone(), set.clone(), design.unwrap_or(Design::Realistic))?;
+                let found = engine.weigh(text.clone(), set.clone(), ways.clone())?;
                 for part in &found.parts {
                     let name = part.name.as_deref().unwrap_or("the model");
                     let material = part.material.as_deref().unwrap_or("no material");
-                    println!("  {name}: {material}, {:?}, takes {:?} {}", part.weight, part.taken, part.gap.map(|gap| format!("{gap:?}")).unwrap_or_default());
+                    let own = if part.is_own_way { ", of its own" } else { "" };
+                    println!("  {name}: {material}, {:?}{own}, {:?}, takes {:?} {}", part.way, part.weight, part.taken, part.gap.map(|gap| format!("{gap:?}")).unwrap_or_default());
                 }
                 println!("weight: {:?}, {:?}, in {:?}", found.whole, weight_claim(found.whole), started.elapsed());
                 println!("takes: {:?}", found.taken);
             }
             if trials {
                 let controls = engine.controls(text.clone(), Vec::new()).unwrap_or_default();
-                let before = engine.inspect(text.clone(), set.clone(), None, design, full)?;
+                let before = engine.inspect(text.clone(), set.clone(), None, Some(ways.clone()), full)?;
                 for trial in control_trials(controls.clone(), set.clone()) {
                     let mut values: Vec<_> = set.iter().filter(|value| value.name != trial.name).cloned().collect();
                     values.push(trial.clone());

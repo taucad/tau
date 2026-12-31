@@ -16,6 +16,8 @@ const FIRM: &str = "solref=\"0.004 1\" solimp=\"0.9999 0.9999 0.0001\"";
 const FIRM_SOLID: &str = "solref=\"-100000 -600\" solimp=\"0.9999 0.99999 0.0001\"";
 /// How far from its shape a body touches a sheet that folds, in metres.
 const SKIN: f64 = 5e-5;
+/// The sine of half an angle that is none.
+const STRAIGHT: f64 = 1e-9;
 
 impl Writer<'_> {
     /// How the solver steps. What is soft needs one that looks ahead at how hard it pushes back.
@@ -109,7 +111,12 @@ impl Writer<'_> {
     fn soft(&mut self, index: usize, soft: &Soft, depth: usize) {
         let holder = soft.held.first();
         let carrier = holder.map_or(Pose::HERE, |held| self.world.bodies[held.body].place);
-        let Pose { at, turn } = carrier.inverse().after(&soft.place);
+        let own = carrier.inverse().after(&soft.place);
+        // MuJoCo lays a coarse grid along the axes of the body that it is in, and not along those of the points, which would
+        // then be others than the ones held. So one that is turned gets a body of its own that is turned.
+        let is_turned = matches!(soft.form, SoftForm::Solid { cells: Some(_), .. }) && own.turn[1..].iter().any(|part| part.abs() > STRAIGHT);
+        let Pose { at, turn } = if is_turned { Pose::HERE } else { own };
+        let depth = depth + usize::from(is_turned);
         let material = &soft.material;
         let (young, poisson) = (material.young.unwrap_or(0.0), soft.poisson());
         let strain = material.yields.map(|most| most / young);
@@ -128,6 +135,9 @@ impl Writer<'_> {
         let elements = if elements.is_empty() { &line } else { elements };
         let name = escaped(&soft.name);
         let points = list(soft.points.as_flattened());
+        if is_turned {
+            self.line(depth - 1, &format!("<body name=\"{name}.frame\" pos=\"{}\" quat=\"{}\">", list(&own.at), list(&own.turn)));
+        }
         self.line(
             depth,
             &format!(
@@ -176,6 +186,9 @@ impl Writer<'_> {
         };
         self.line(depth, &format!("<elasticity young=\"{young}\" poisson=\"{poisson}\" {more}/>"));
         self.line(depth - 1, "</flexcomp>");
+        if is_turned {
+            self.line(depth - 2, "</body>");
+        }
     }
 
     /// A soft part goes along with the first body that holds it. Every other one is tied to its points.

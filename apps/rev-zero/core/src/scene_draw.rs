@@ -167,6 +167,7 @@ pub(crate) fn compose(
                     finish,
                     mode,
                     material: part.material.map(str::to_owned),
+                    made: part.made,
                     beside: (!is_first).then(|| crate::scene_host::item_text(drawing.item)),
                     // A place in the text is one in the first item's file, which is the one that is open.
                     source_start: part.span.filter(|_| is_first).map(|span| span.0),

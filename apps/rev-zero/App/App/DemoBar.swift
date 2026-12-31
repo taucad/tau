@@ -27,6 +27,14 @@ enum DemoBar {
         }
     }
 
+    /// For a page that has buttons at both sides. On a slow Mac those of a page that has just opened can take longer than the
+    /// page. One that never comes is told of by `report`, and that check fails.
+    static func waitForBothSides() async {
+        for _ in 0 ..< 60 where !bars.contains(where: { bar in
+            bar.buttons.contains { $0.midX < bar.title.midX } && bar.buttons.contains { $0.midX > bar.title.midX }
+        }) { try? await Task.sleep(for: .milliseconds(250)) }
+    }
+
     /// Says what stands where, for a title that is longer than its room.
     static func report() {
         for bar in bars {

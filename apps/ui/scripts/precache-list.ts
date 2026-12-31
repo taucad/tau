@@ -371,6 +371,7 @@ export type CatalogueExclusion =
   | 'metadata'
   | 'worker-script'
   | 'share-card'
+  | 'well-known'
   | 'pack'
   | 'precompressed';
 
@@ -610,6 +611,10 @@ export const catalogueExclusion = (url: string, packs?: PackSet): CatalogueExclu
   /* `write-share-cards.mts`: link previews, which only a chat app's server reads. */
   if (url.startsWith('/share-cards/')) {
     return 'share-card';
+  }
+  /* Read by an operating system or another server, never by a page: iOS reads which links Rev0 opens. */
+  if (url.startsWith('/.well-known/')) {
+    return 'well-known';
   }
   if (isPackUrl(url, packs)) {
     return 'pack';

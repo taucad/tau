@@ -123,7 +123,27 @@ const check = createDrawnCheck(traced.table); // once a table, before the first 
 applyOutputs(traced.table, traced.outputs, plan, check);
 ```
 
-It finds a trim outside its face's parameter box, two trims of a face that cross, a hole outside its outline or in another hole, two loops of a closed face that cross a whole turn apart, and two faces of a part that lie over each other on one plane, cylinder, cone, sphere or torus. It knows outlines, not kernels: it does not see a sound shape that is not the one the kernel would build, solids that pass through each other without a shared surface, or two surfaces that become one during the drag. A step that writes too many faces and curves to test in about 1 ms is refused too. A producer calls `unsoundSlots` once on the base table and takes the parameters it names off the program. A crossing or a misplaced hole that the base has too is held against no step; any other in the same face is. The rules are proved in `specs/lean/DrawnTable.lean`. One thing is assumed there, by the name `ArcsKeepSide`: that an arc of a hole which shares no point with a loop lies on one side of it. For a line of a hole it is proved, whatever lines and arcs the loop has.
+It finds a trim outside its face's parameter box, two trims of a face that cross, a hole outside its outline or in another hole, two loops of a closed face that cross a whole turn apart, and two faces of a part that lie over each other on one plane, cylinder, cone, sphere or torus. It knows outlines, not kernels: it does not see a sound shape that is not the one the kernel would build, solids that pass through each other without a shared surface, or two surfaces that become one during the drag. A step that writes too many faces and curves to test in about 1 ms is refused too. A producer calls `unsoundSlots` once on the base table and takes the parameters it names off the program. A crossing or a misplaced hole that the base has too is held against no step; any other in the same face is. The rules are proved in `specs/lean/drawn/DrawnTable.lean`. One thing is assumed there, by the name `ArcsKeepSide`: that an arc of a hole which shares no point with a loop lies on one side of it. For a line of a hole it is proved, whatever lines and arcs the loop has.
+
+Where a parameter has no program, `combineAnchors` estimates the words between the kernel tables a drag was already
+given, newest first, and `applyOutputs` writes them into a copy of the newest one. It answers `undefined` where nothing can be
+combined: another structure, another order of the faces, a picture that falls apart. Mark what it draws as approximate,
+and never commit or export it:
+
+```typescript
+import { applyOutputs, combineAnchors, readFaceTable } from '@taucad/brep-table-core';
+
+const words = combineAnchors([
+  { value: 40, table: newest },
+  { value: 30, table: before },
+]);
+const outputs = words?.valuesAt(43);
+// Into a copy: the answers stay as they are, to be combined again.
+const drawn = readFaceTable(Uint8Array.from(newest.bytes));
+if (words !== undefined && outputs !== undefined && drawn.ok) {
+  applyOutputs(drawn.value, words.outputs, { lane: 'program', slots: new Float64Array(0), outputs, moved: [] });
+}
+```
 
 A host that writes words itself recomputes the derived boxes of the faces it wrote:
 
@@ -168,6 +188,7 @@ A parameter has rates when its level is `exact` or `pose`, or its reason is `at-
 | `writeParametricArtifactSteps`                                             | The same writer in small steps                             |
 | `applyOutputs`                                                             | One drag step: words, transforms, boxes and what to upload |
 | `createDrawnCheck`, `unsoundSlots`                                         | Whether the faces a drag step wrote still have sound trims |
+| `combineAnchors`                                                           | An estimate between a drag's kernel answers, or none       |
 | `compareOutputs`                                                           | A program's faces against those of a kernel's table, a set |
 | `recomputeDerived`                                                         | Face and loop boxes after a host wrote a face              |
 | `buildHierarchy`, `buildFaceHierarchy`, `buildInstanceHierarchy`           | Skip-linked bounding-volume hierarchies from derived boxes |

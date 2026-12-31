@@ -15,7 +15,7 @@
  * The tests know outlines, not kernels: a sound shape that is not the kernel's passes, and so do solids that pass
  * through each other without a shared surface. Bézier and intersection curves are skipped, for no program writes them.
  *
- * The rules are proved in `specs/lean/DrawnTable.lean`, but for what `hole` says of an arc of a hole beyond its point, an
+ * The rules are proved in `specs/lean/drawn/DrawnTable.lean`, but for what `hole` says of an arc of a hole beyond its point, an
  * assumption named there. `src/drawn-check.differential.test.ts` ties them to this file.
  */
 

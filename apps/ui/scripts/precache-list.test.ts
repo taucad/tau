@@ -435,6 +435,7 @@ describe('the catalogue and the boot tier (offline PWA blueprint revision 6, OW1
 
   it('should leave out the link preview cards', () => {
     expect(catalogueExclusion('/share-cards/replicad/turbofan.jpg')).toBe('share-card');
+    expect(catalogueExclusion('/.well-known/apple-app-site-association')).toBe('well-known');
   });
 
   it("should make a kernel's wasm, its twins and the C# bundle packs, and tool wasm S4", () => {

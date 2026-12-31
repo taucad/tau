@@ -45,7 +45,7 @@ TAU_STORAGE_SLOW_BODY_MINIMUM_BYTES = '8192'
 TAU_STORAGE_SLOW_BODY_WINDOW_SECONDS = '30'
 # Fly's TXT record of every Machine in this app, answered to tau-api on /v1/members.
 TAU_STORAGE_MEMBERS_DNS = 'vms.tau-git-staging.internal'
-# Staging only. Elsewhere a fetch reads the manifest first. `held_answer_is_whole` in `GitProofs.lean` is about this.
+# Without this a fetch reads the manifest first. `held_answer_is_whole` in `GitProofs.lean` is about this.
 TAU_GIT_FETCH_FROM_MEMORY = 'true'
 
 [http_service]

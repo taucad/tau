@@ -1,0 +1,290 @@
+{
+  "configs": {
+    "ParameterLane.target-estimate.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "Two drags of a first-order parameter over two values in one pane, one move after the first of each, a failed build, a refusal; every safety property."
+    },
+    "ParameterLane.target-long.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "One drag of a first-order parameter with three moves after the first and one failed build or refusal each; only the last two answers are kept, so the cut of the list is reached; every safety property."
+    },
+    "ParameterLane.target-panes.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "Two panes that get the answers of one drag each in its own time, and one that may lose its table; every safety property."
+    },
+    "ParameterLane.target-structures.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "The largest value has a table of another structure, and builds never share bytes; every safety property."
+    },
+    "ParameterLane.target-program.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "A drag of an exact parameter that starts before its program, with a value past the guard, a build without a program, a failed build and a refusal; every safety property."
+    },
+    "ParameterLane.target-program-drags.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "Two drags of an exact parameter over two values in turn, the second over the table of the first, whose comparison is owed and may be impossible; every safety property."
+    },
+    "ParameterLane.target-mixed.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "A drag of each kind of parameter in turn over two values; every safety property."
+    },
+    "ParameterLane.target-flag-off.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "The flag off, at the bounds of target-mixed: no state of an estimate is reachable, and every safety property of the program holds."
+    },
+    "ParameterLane.kernel-after-waits.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "Where the program can draw every value and comes for every build, a drag with five moves after the first is the kernel's only after three waits in vain."
+    },
+    "ParameterLane.liveness-program.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "LiveSpec: a drag of an exact parameter that moves on for as long as neither has it ends on the program or on the kernel, also where a build has no program; no bound on moves."
+    },
+    "ParameterLane.liveness-no-answer.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "LiveSpec: the second request is never answered, and a drag that moves on ends on the kernel after three waits; no bound on moves."
+    },
+    "ParameterLane.liveness-panes.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "LiveSpec: liveness-program with two panes; nightly, as it takes about a minute."
+    },
+    "ParameterLane.liveness-estimate.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "LiveSpec: an estimate ends once the drag is over, in two panes, with a failed build; one move after the first."
+    },
+    "ParameterLane.cancel-keeps-wanted.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "CancelledEstimateIsRecord"
+      },
+      "kind": "witness",
+      "ref": "Without the rule a cancel follows (#4046 before this model): a cancel while no estimate was drawn kept the dragged value, and a late table of a sample brought an estimate of it."
+    },
+    "ParameterLane.failure-keeps-wanted.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "FailureEndsEstimate"
+      },
+      "kind": "witness",
+      "ref": "Without the rule a failed build follows (#4046 before this model): the last sample stayed wanted after the build failed, and a late table brought an estimate of it."
+    },
+    "ParameterLane.refused-loses-record.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "AnchorsAreAnswers"
+      },
+      "kind": "witness",
+      "ref": "Without the rule a refused step follows (#4046 before this model): the kernel run that stands in for it carried no record, so its answer counted as one at the source's defaults."
+    },
+    "ParameterLane.commit-keeps-wanted.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "CommitForgetsEarlierDrag"
+      },
+      "kind": "witness",
+      "ref": "Without the rule a commit follows (#4046 before this model): a commit with no sample after a cancelled drag kept the record of that drag wanted, and a late table brought an estimate of it."
+    },
+    "ParameterLane.same-bytes-kept.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "CommittedTableEndsEstimate"
+      },
+      "kind": "witness",
+      "ref": "A committed table with the bytes the drag ended on does not end the estimate over them."
+    },
+    "ParameterLane.commit-keeps-answers.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "CommittedTableEndsEstimate"
+      },
+      "kind": "witness",
+      "ref": "withAnchor joins the committed table to the drag's answers instead of beginning anew."
+    },
+    "ParameterLane.wanted-is-answer.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "AnchorsAreAnswers"
+      },
+      "kind": "witness",
+      "ref": "withAnchor takes an answer for one at the drag's last value instead of at the sample it was asked for."
+    },
+    "ParameterLane.table-keeps-preview.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NewerAnswerEndsEstimate"
+      },
+      "kind": "witness",
+      "ref": "tablesPatch leaves the preview when the last pane that drew it has another table."
+    },
+    "ParameterLane.refusal-forgotten.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "RefusalEndsEstimates"
+      },
+      "kind": "witness",
+      "ref": "A pane's refusal does not hold for the rest of the drag."
+    },
+    "ParameterLane.capture-released.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoEstimateCaptured"
+      },
+      "kind": "witness",
+      "ref": "isUncommittedPreview asks only whether the value was committed."
+    },
+    "ParameterLane.between-ignored.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "PaneBesideKeepsEstimate"
+      },
+      "kind": "witness",
+      "ref": "estimatePatch does not ask isBetweenAnswers: the first pane with the next answer takes the picture from the other."
+    },
+    "ParameterLane.flag-ignored.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "FlagOffHasNoEstimate"
+      },
+      "kind": "witness",
+      "ref": "withAnchor does not ask for the flag."
+    },
+    "ParameterLane.any-program.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "ProgramNotOverrun"
+      },
+      "kind": "witness",
+      "ref": "isKernelDrag does not ask whose program it is: a drag goes over to the program of the build before, and the table of its last sample comes over it."
+    },
+    "ParameterLane.endless-waits.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "WaitsAreBounded"
+      },
+      "kind": "witness",
+      "ref": "A drag waits for a program without end."
+    },
+    "ParameterLane.endless-waits-liveness.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "DragSettles"
+      },
+      "kind": "witness",
+      "ref": "LiveSpec: with waits without end, a drag whose program never comes is not settled after six builds."
+    },
+    "ParameterLane.today-earlier-drag.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "ProgramNotOverrunByEarlierDrag"
+      },
+      "kind": "defect",
+      "fixedBy": "A change of the program lane of its own: a pane reports no table of a drag that is over",
+      "ref": "Found by this model, in the program lane as it is on main: a table of the drag before, still on its way when the next drag is drawn by the program, comes over the program's step until the committed table is on screen."
+    },
+    "ParameterLane.reach-estimate.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "EstimateUnreached"
+      },
+      "kind": "witness",
+      "ref": "The state is reachable, so the properties about it are not vacuous."
+    },
+    "ParameterLane.reach-released-estimate.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "ReleasedEstimateUnreached"
+      },
+      "kind": "witness",
+      "ref": "The state is reachable, so the properties about it are not vacuous."
+    },
+    "ParameterLane.reach-cancelled-estimate.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "CancelledEstimateUnreached"
+      },
+      "kind": "witness",
+      "ref": "The state is reachable, so the properties about it are not vacuous."
+    },
+    "ParameterLane.reach-takeover.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "TakeoverUnreached"
+      },
+      "kind": "witness",
+      "ref": "The state is reachable, so the properties about it are not vacuous."
+    },
+    "ParameterLane.reach-vain-kernel.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "VainKernelUnreached"
+      },
+      "kind": "witness",
+      "ref": "The state is reachable, so the properties about it are not vacuous."
+    },
+    "ParameterLane.reach-between.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "BetweenUnreached"
+      },
+      "kind": "witness",
+      "ref": "The state is reachable, so the properties about it are not vacuous."
+    },
+    "ParameterLane.export.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "The labelled export of a drag of a first-order parameter (graphs.ParameterLane): two panes, one drag, one move after the first, one refusal, one failed build, the code's own condition for the second request."
+    },
+    "ParameterLaneProgramGraph.export.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "The labelled export of a drag of an exact parameter (graphs.ParameterLaneProgramGraph): one pane, a drag that starts before its program, a value past the guard, the code's own condition for the second request."
+    },
+    "ParameterLaneWaitsGraph.export.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "The labelled export of a drag of an exact parameter whose program never comes (graphs.ParameterLaneWaitsGraph): one pane, four moves after the first, so the third wait in vain is reached."
+    },
+    "ParameterLane.wide-estimate.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "Nightly: target-estimate over three values."
+    },
+    "ParameterLane.wide-program.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "Nightly: target-program with three moves after the first and six builds."
+    },
+    "ParameterLane.wide-mixed.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "Nightly: target-mixed with two panes."
+    }
+  },
+  "graphs": {
+    "ParameterLane": {
+      "config": "ParameterLane.export.cfg",
+      "phase": "preview.k"
+    },
+    "ParameterLaneProgramGraph": {
+      "config": "ParameterLaneProgramGraph.export.cfg",
+      "phase": "preview.k"
+    },
+    "ParameterLaneWaitsGraph": {
+      "config": "ParameterLaneWaitsGraph.export.cfg",
+      "phase": "vain"
+    }
+  }
+}

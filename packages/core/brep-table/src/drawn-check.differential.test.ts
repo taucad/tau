@@ -1,8 +1,8 @@
 // @vitest-environment node
 /**
- * Differential test of the check of a drawn step against the Lean model `specs/lean/DrawnTable.lean`.
+ * Differential test of the check of a drawn step against the Lean model `specs/lean/drawn/DrawnTable.lean`.
  *
- * The corpus is regenerated from its seed and byte-compared with the committed `specs/lean/corpus/<corpus>.trace`;
+ * The corpus is regenerated from its seed and byte-compared with the committed `specs/lean/drawn/corpus/<corpus>.trace`;
  * `createDrawnCheck` then reads each case as a table of 32-bit words, and what it finds must equal the Lean goldens
  * `<corpus>.expected`. `brep-table-core:formal:lean` regenerates the goldens with the oracle and fails on stale ones, so
  * this test needs no Lean. `FORMAL_UPDATE=1` rewrites the traces; the oracle's header is the line-format reference.
@@ -24,7 +24,7 @@ import { partWordsOf } from '#table.js';
 import type { FaceTable } from '#table.js';
 import { readFaceTable } from '#validate.js';
 
-const corpusDirectory = fileURLToPath(new URL('../specs/lean/corpus/', import.meta.url));
+const corpusDirectory = fileURLToPath(new URL('../specs/lean/drawn/corpus/', import.meta.url));
 const updating = process.env['FORMAL_UPDATE'] === '1';
 
 // ponytail: mulberry32; a new generator rewrites the corpus.

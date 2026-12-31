@@ -131,6 +131,8 @@ What a project has in `parts/own/` can be added to another project of the same p
 
 The assistant turns “the little screws for a Pi” into “M2.5 socket head screw” before it asks, so the search only has to count words. A word in a part's name counts three, in the label of a choice two, elsewhere one, and the beginning of a word half of that (`part_search.rs`). The bar is the right part among five for 95 of 100 questions that whoever wrote the search has not seen. That is measured and not proved.
 
+Many parts answer “M3 screw 12” with every word. Among equals the one that has a whole name in the question comes first, and then the usual one of its kind, which its datasheet says with `tau:part:usual`: the socket head cap screw, the hexagon nut, the plain washer. A kind has one such part at most, and only where people mean one when they say no more.
+
 ## D723: Categories are a fixed list of two levels
 
 A part with another category is not let in. A list that grows by typing errors cannot be browsed.

@@ -115,9 +115,12 @@ pub fn part_name_asked<Word: PartialEq>(name: &[Word], asked: &[Word]) -> usize 
     if name.len() > 1 && name.iter().all(|word| asked.contains(word)) { name.len() } else { 0 }
 }
 
-/// The score with that length behind it: the words decide, and only among equals the name.
-pub fn part_ranked(score: u32, name: usize) -> u32 {
-    score.saturating_mul(NAME_RANKS).saturating_add(if score == 0 { 0 } else { name.min(NAME_RANKS as usize - 1) as u32 })
+/// The score with that length behind it, and behind that whether the part is the usual one of its kind: the words decide, among
+/// equals the name, and only among equals in both the usual one. So `M3 washer` gives a plain washer and not the one whose id comes
+/// first.
+pub fn part_ranked(score: u32, name: usize, usual: bool) -> u32 {
+    let behind = 2 * name.min(NAME_RANKS as usize - 1) as u32 + u32::from(usual);
+    score.saturating_mul(2 * NAME_RANKS).saturating_add(if score == 0 { 0 } else { behind })
 }
 
 /// No name that anybody asks for has more words.

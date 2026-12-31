@@ -15,6 +15,7 @@ def Xform "Part" (
     custom string tau:part:summary = "Straight teeth of 20 degrees. Its axis is Z, it is centred on its width, and a tooth points along +X."
     custom token tau:part:category = "transmission/gears"
     custom string[] tau:part:words = ["gear", "cog", "pinion", "straight cut gear", "toothed wheel"]
+    custom bool tau:part:usual = true
     custom string[] tau:part:standard = ["ISO 53", "ISO 54"]
     custom string tau:part:designation = "Spur gear m{m} x {teeth} x {width}, bore {bore}"
     custom token tau:part:made = "bought"

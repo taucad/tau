@@ -20,6 +20,7 @@ def Xform "Part" (
     custom string tau:part:summary = "Regular hexagon nut, style 1. It lies on Z = 0, centred on Z."
     custom token tau:part:category = "fasteners/nuts"
     custom string[] tau:part:words = ["hex nut", "full nut", "nut", "DIN 934"]
+    custom bool tau:part:usual = true
     custom string[] tau:part:standard = ["ISO 4032", "DIN 934"]
     custom string tau:part:designation = "ISO 4032 - {thread} - {material}"
     custom token tau:part:made = "bought"

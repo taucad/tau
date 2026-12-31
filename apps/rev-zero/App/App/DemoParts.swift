@@ -55,7 +55,7 @@ extension Demo {
         await document.change(screw, [.value(value: SceneValue(name: "length", literal: "13"))])
         try await looked(at: document)
         for trouble in document.partsState.troubles { print("parts: \(trouble.name): \(trouble.words.joined(separator: " ")) \(trouble.remedies)") } // lint: allow read by CI
-        print("parts: drawn: \(document.scene?.build.parts.count ?? 0)") // lint: allow read by CI
+        print("parts: drawn: \(document.scene?.build.instances.count ?? 0)") // lint: allow read by CI
         await document.showAll()
         _ = await app.go(to: .parts)
     }

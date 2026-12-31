@@ -20,6 +20,7 @@ def Xform "Part" (
     custom string tau:part:summary = "Flat washer of the normal series. It lies on Z = 0, centred on Z."
     custom token tau:part:category = "fasteners/washers"
     custom string[] tau:part:words = ["flat washer", "plain washer", "form A washer", "DIN 125"]
+    custom bool tau:part:usual = true
     custom string[] tau:part:standard = ["ISO 7089", "DIN 125"]
     custom string tau:part:designation = "ISO 7089 - {thread} - {material}"
     custom token tau:part:made = "bought"

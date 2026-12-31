@@ -20,6 +20,7 @@ def Xform "Part" (
     custom string tau:part:summary = "Single row. Its axis is Z and it is centred on its width."
     custom token tau:part:category = "bearings/ball"
     custom string[] tau:part:words = ["ball bearing", "radial bearing", "skate bearing", "608", "6000 series"]
+    custom bool tau:part:usual = true
     custom string[] tau:part:standard = ["ISO 15"]
     custom string tau:part:designation = "{size}{suffix}"
     custom token tau:part:made = "bought"

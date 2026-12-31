@@ -3,6 +3,7 @@
 //!
 //! `cargo run --example warehouse_index -- <content/parts> <library.json>`
 
+use std::collections::BTreeMap;
 use std::error::Error;
 use std::path::Path;
 
@@ -29,6 +30,12 @@ fn main() -> Result<(), Box<dyn Error>> {
     let (index, wrong) = index_of(APP_LIBRARY, number, shelf);
     if !wrong.is_empty() {
         return Err(wrong.join("\n").into());
+    }
+    let mut usual = BTreeMap::new();
+    for (id, part) in index.parts.iter().filter(|(_, part)| part.usual) {
+        if let Some(other) = usual.insert(&part.category, id) {
+            return Err(format!("{other} and {id} both say that they are the usual one of {}", part.category).into());
+        }
     }
     let text = index.text();
     if Index::read(&text)? != index {

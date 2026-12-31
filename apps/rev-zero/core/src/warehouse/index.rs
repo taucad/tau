@@ -74,6 +74,8 @@ pub struct Indexed {
     pub made: String,
     /// Other names that people use.
     pub words: Vec<String>,
+    /// Whether this is the one that people mean when they say only what kind of thing it is.
+    pub usual: bool,
     pub standard: Vec<String>,
     pub maker: Option<String>,
     /// How it is written on an order, with a parameter's name in braces where its label or value goes.
@@ -176,6 +178,7 @@ impl Indexed {
             category: own.category.clone(),
             made: own.made.clone(),
             words: own.words.clone(),
+            usual: own.usual,
             standard: own.standard.clone(),
             maker: own.maker.clone(),
             designation: own.designation.clone(),
@@ -202,6 +205,7 @@ impl Indexed {
             category: string(part, "category")?,
             made: string(part, "made")?,
             words: list(part, "words", text)?,
+            usual: maybe(part, "usual", Value::as_bool)?.unwrap_or(false),
             standard: list(part, "standard", text)?,
             maker: maybe(part, "maker", text)?,
             designation: maybe(part, "designation", text)?,
@@ -223,6 +227,7 @@ impl Indexed {
             "category": self.category,
             "made": self.made,
             "words": self.words,
+            "usual": self.usual.then_some(true),
             "standard": self.standard,
             "maker": self.maker,
             "designation": self.designation,

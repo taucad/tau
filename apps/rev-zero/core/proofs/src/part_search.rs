@@ -97,16 +97,18 @@ fn a_word_counts_by_its_best_place() {
     assert!(score == 0 || (0..3).any(|at| counts(at) == score));
 }
 
-/// The words decide, and the name only among equals: a better score is never overtaken by a longer name, a longer one wins among
-/// equals, and what scores nothing stays at nothing. For every score that a question of a million words can reach.
+/// The words decide, the name only among equals, and whether a part is the usual one only among equals in both: a better score is
+/// never overtaken, and what scores nothing stays at nothing. For every score that a question of a million words can reach.
 #[kani::proof]
 fn a_name_decides_only_among_equals() {
     let (score, other): (u32, u32) = (kani::any(), kani::any());
     let (name, longer): (usize, usize) = (kani::any(), kani::any());
+    let (usual, others): (bool, bool) = (kani::any(), kani::any());
     kani::assume(score <= 6_000_000 && other <= 6_000_000);
-    assert!(score <= other || part_ranked(score, name) > part_ranked(other, longer));
-    assert!(score == 0 || name >= longer || longer > 15 || part_ranked(score, name) < part_ranked(score, longer));
-    assert!((part_ranked(score, name) == 0) == (score == 0));
+    assert!(score <= other || part_ranked(score, name, usual) > part_ranked(other, longer, others));
+    assert!(score == 0 || name >= longer || longer > 15 || part_ranked(score, name, usual) < part_ranked(score, longer, others));
+    assert!(score == 0 || part_ranked(score, name, true) > part_ranked(score, name, false));
+    assert!((part_ranked(score, name, usual) == 0) == (score == 0));
 }
 
 /// A name counts with all its words or not at all, for names of up to four words against up to five.

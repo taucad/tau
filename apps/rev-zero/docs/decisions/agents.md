@@ -210,11 +210,13 @@ In Solo the assistant starts nobody, and for that it also had no tool to write t
 
 In a team nobody could undo, because the newest change may be somebody else's. Now `undo` there takes back the newest change of the agent that asks, also one from an earlier turn, because “take that back” begins a new one, and only while nobody has changed the same file or value since (the scene decides that, and it can no longer change between the check and the step). It puts back what that change wrote and leaves the rest, as a change of its own that the person can undo. When nobody else is at work and the agent has no change of its own left, the newest change of all is meant, as when a person asks for it.
 
-## D249: The way back from a thread leads to the conversation, not to the page of all threads
+## D249: The way back from a thread leads to where the person opened it
 
-D239 put the page of all threads beneath every thread, also when a name in the conversation was tapped. The person then had to go back twice, through a page they had not opened. The owner asked for the conversation, the thread, and straight back.
+D239 put the page of all threads beneath every thread, also when a name in the conversation was tapped. The person then had to go back twice, through a page they had not opened. The owner asked for the conversation, the thread, and straight back. The first answer went too far: a thread took the place of the page also when it was chosen there, and a worker always lay on top of the thread that started it, even for somebody who had never been there.
 
-On a phone the page is still there to choose from, but a thread that is opened on it takes its place (`AppModel.sessionScreens`), so back leads to the project from there too. The system's stack would show it without any motion, so `SessionScreen` slides it in. A worker still lies on top of the thread that started it, because that thread is what its work belongs to. Beside the model on a wide screen nothing is stacked: "All threads" there says where it leads, and the cross closes the thread. CI walks both ways and reads where back leads (`threads-hop`).
+The owner then gave the rule: back returns along the way that was taken. What the person opens lies on top of what they look at, and nothing else is put there or taken away. So back from a thread is the conversation for whoever tapped its name there, and the page of all threads for whoever chose it there. "All threads" in a thread's menu opens the page on top of the thread. Going to the project's own conversation goes all the way back. Beside the model on a wide screen the arrow follows the same rule. When there is nothing beneath, there is no arrow, and the cross closes the thread.
+
+The rule is `trail_step` in the core, and only `AppModel.follow` changes the trail. Proved with Kani: from any place, opening something and going back is exactly where the person was, with all that lay beneath. The step sees only how long the trail is, and is proved for every length a number can hold, so repeated steps back pass every place, the last first. The same thread can lie there twice, when somebody came by it twice. CI walks three ways in the real app and reads where back leads (`threads-hop`).
 
 ## D266: A thread can make its own variant, and the assistant or the person chooses one
 

@@ -22,7 +22,7 @@ use openusd::vt::{Dictionary, Value};
 use openusd_schemas::geom::XformCache;
 
 use super::mapper::{self, PARAMETERS, SOURCE};
-use super::{Checked, Space, failed, joints, look, open_checked, shown, source_of, stuff, tendons, used};
+use super::{Checked, Space, failed, joints, jumpers, look, open_checked, shown, source_of, stuff, tendons, used};
 use crate::engine::{EngineError, ExportFormat};
 use crate::contact::{self, Contacts, Together};
 use crate::inspect::{self, Claimed, Depth, MAXIMUM_TRIANGLES, Measured, Place, Point, Surface};
@@ -113,7 +113,7 @@ struct Body {
     high: Point,
 }
 
-/// A tendon, a rope or a spring as it is drawn. USD has only its path, which other programs show nothing of.
+/// A tendon, a rope, a spring or a jumper as it is drawn. USD has only its path, which other programs show nothing of.
 struct Cord {
     tendon: Path,
     /// What the shape goes into, beside the tendon.
@@ -124,19 +124,24 @@ struct Cord {
     color: Option<[f32; 4]>,
 }
 
-/// Every tendon of the stage that is shown. What is wrong with the others is said where the model is.
+/// Every tendon and every jumper of the stage that is shown. What is wrong with the others is said where the model is.
 fn cords(stage: &Stage, files: &Recorder, spaces: &Spaces, stop: &Stop) -> Result<Vec<Cord>, EngineError> {
     let mut places = XformCache::default();
     let mut found = Vec::new();
+    // A circuit that cannot be read has no jumpers to show, and the model says why.
+    let to_ours = spaces.all.inverse().unwrap_or(Matrix::IDENTITY);
+    let mut jumpers: HashMap<Path, tendons::Cord> =
+        jumpers::shapes(stage, &to_ours)?.unwrap_or_default().into_iter().map(|(prim, cord)| (prim.path().clone(), cord)).collect();
     let all = PrimPredicate::DEFAULT.with_instance_proxies(true);
     for prim in stage.prim("/").map_err(failed)?.filtered_descendants(all).map_err(failed)? {
         let prim = prim.map_err(failed)?;
-        if !tendons::is_one(&prim)? || !shown(&prim)? {
+        let jumper = jumpers.remove(prim.path());
+        if jumper.is_none() && (!tendons::is_one(&prim)? || !shown(&prim)?) {
             continue;
         }
         stop.check()?;
         // Seen from its item, so that a coil or a cord keeps its shape to the corner wherever the item is put.
-        let from_ours = match spaces.item(prim.path()) {
+        let from_ours = match spaces.item(prim.path()).filter(|_| jumper.is_none()) {
             Some(item) => {
                 let top = stage.prim(item.prim.clone()).map_err(failed)?;
                 super::matrix(places.local_to_world_transform(&top).map_err(failed)?).then_inside(&item.from_ours)
@@ -145,7 +150,13 @@ fn cords(stage: &Stage, files: &Recorder, spaces: &Spaces, stop: &Stop) -> Resul
         };
         let Some(to_ours) = from_ours.inverse() else { continue };
         let millimetres = spaces.from_ours(prim.path()).determinant().abs().cbrt().recip();
-        let Ok(shape) = tendons::recipe(stage, &prim, &to_ours, millimetres, &mut places)? else { continue };
+        let shape = match jumper {
+            Some(jumper) => jumper,
+            None => {
+                let Ok(shape) = tendons::recipe(stage, &prim, &to_ours, millimetres, &mut places)? else { continue };
+                shape
+            }
+        };
         let mut owner = prim.path().parent();
         // Nothing can be put into an instance, so what is in one gets its shape beside the instance, unless an earlier
         // export gave it one. Anywhere else the new shape takes the place of the old one.

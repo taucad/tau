@@ -239,7 +239,7 @@ pub(super) fn rule_name(rule: &str, part: &Whole<'_>, pairs: &[Pair<'_, '_>]) ->
 }
 
 /// `Top/Cap` as “Cap (Top)”, in the words that a part has everywhere in the app.
-fn called(end: &str) -> String {
+pub(super) fn called(end: &str) -> String {
     let mut names: Vec<String> = end.split('/').map(name_words).collect();
     let name = names.pop().unwrap_or_default();
     if names.is_empty() { name } else { format!("{name} ({})", names.join(", ")) }
@@ -286,7 +286,7 @@ pub(super) const WOOD: &str = "wood";
 const LONGEST_ID: usize = 200;
 
 /// `closed/Machine/Bolt`.
-fn id(rule: &str, part: Option<&str>) -> String {
+pub(super) fn id(rule: &str, part: Option<&str>) -> String {
     let id = part.map_or_else(|| rule.to_owned(), |part| format!("{rule}/{}", part.trim_start_matches('/')));
     if id.len() <= LONGEST_ID {
         return id;
@@ -307,8 +307,9 @@ fn goes_by(own: Option<&str>, name: &str) -> bool {
 
 /// Every test that the model needs now. Copies of a part have the same ones. `is_assembly` says that the parts are things of
 /// their own beside each other, as in USD. In a script that joins them into one thing they are in each other on purpose.
+/// `circuits` are those of the drawing ([`crate::Build::circuits`]).
 #[uniffi::export]
-pub fn needed_tests(pieces: &[TestPiece], is_assembly: bool, ways: &Ways, studies: &[AskedStudy]) -> Vec<NeededTest> {
+pub fn needed_tests(pieces: &[TestPiece], is_assembly: bool, ways: &Ways, studies: &[AskedStudy], circuits: &[String]) -> Vec<NeededTest> {
     let wholes = wholes(pieces);
     let near = if is_assembly { neighbours(&wholes) } else { vec![vec![]; wholes.len()] };
     let mut tests = Vec::new();
@@ -348,6 +349,8 @@ pub fn needed_tests(pieces: &[TestPiece], is_assembly: bool, ways: &Ways, studie
             rule(CLEAR, part.name, &title, named(CLEAR));
         }
     }
+    let names: Vec<&str> = wholes.iter().filter_map(|part| part.name).collect();
+    tests.extend(circuits.iter().flat_map(|text| super::circuit::needed(text, &names)));
     for asked in studies {
         let study = &asked.study;
         let test = asked_test(asked);
@@ -387,7 +390,7 @@ fn limit(limit: &crate::study::StudyLimit) -> NeededLimit {
         StudyBound::Above => LimitSide::Above,
         StudyBound::Below => LimitSide::Below,
     };
-    NeededLimit { what: study_title(&limit.what, None), side, value: limit.value }
+    NeededLimit { what: study_title(&limit.what, limit.place()), side, value: limit.value }
 }
 
 /// The parts whose pieces a test of the app itself looks at, so that nobody hands over more meshes than that.

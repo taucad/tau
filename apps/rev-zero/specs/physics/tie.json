@@ -63,6 +63,9 @@
     "touching": {
       "theorems": ["touching_means"]
     },
+    "Stood": {
+      "theorems": ["stood_means"]
+    },
     "Is": {
       "theorems": ["circuit_means", "diode_between"]
     },

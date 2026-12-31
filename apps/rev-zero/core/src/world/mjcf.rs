@@ -21,7 +21,7 @@ pub use takes::TAKES;
 use words::words;
 
 use super::{
-    MILLIMETRE, Body, BodyPoint, Course, Form, Hold, Joint, Kind, Motion, Pair, Pull, PullOn, Route, Shape, Guide, GuideKind, Surface, Tendon,
+    MILLIMETRE, Body, BodyPoint, Course, Form, Hold, Joint, Kind, Motion, Pair, Pull, PullOn, Route, Shape, Guide, GuideKind, Servo, Surface, Tendon,
     World,
 };
 
@@ -340,8 +340,9 @@ impl Writer<'_> {
         let mut ties = self.ties();
         ties.extend(self.held_twice());
         self.section("equality", &ties);
-        // The pulls come first, so that a pull has the same number here as in the world.
+        // The pulls come first, so that a pull has the same number here as in the world, and the servos after them.
         let mut motors: Vec<String> = world.pulls.iter().map(|pull| self.pull(pull)).collect();
+        motors.extend(world.servos.iter().map(|servo| self.servo(servo)));
         motors.extend(self.motors());
         self.section("actuator", &motors);
         self.line(0, "</mujoco>");
@@ -715,6 +716,14 @@ impl Writer<'_> {
             );
         }
         line + "/>"
+    }
+
+    /// A drive whose target is what it is told.
+    fn servo(&self, servo: &Servo) -> String {
+        let Servo { name, joint, stiffness, damping, most } = servo;
+        let (name, joint) = (escaped(name), escaped(&self.world.joints[*joint].name));
+        let (push, range) = (list(&[0.0, -stiffness, -damping]), list(&[-most, *most]));
+        format!("<general name=\"{name}\" joint=\"{joint}\" gainprm=\"{stiffness}\" biastype=\"affine\" biasprm=\"{push}\" forcerange=\"{range}\"/>")
     }
 
     /// The drives that a joint's own spring cannot be.

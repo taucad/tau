@@ -8,6 +8,7 @@ use std::time::Instant;
 use openrscad_geom::{Kernel as _, Mesh};
 
 use super::list::{Around, CLEAR, CLOSED, CUT, ONE_PIECE, PRINTS, RESIN, Place, WOOD, Whole, grow, named, neighbours, pairs, points, rule_name, rule_of, wholes};
+use super::circuit::{self, is_of_circuit};
 use super::{NeededTest, TestAsks, TestNumber, TestPiece, TestRecord, TestResult};
 use crate::contact::are_apart;
 use crate::engine::EngineError;
@@ -18,7 +19,7 @@ use crate::matrix::Matrix;
 use crate::memo::Memo;
 use crate::mesh::PartMesh;
 use crate::printing::troubles;
-use crate::protocol::{LimitSide, StudyMet, TestAgainst, TestBox, in_steps, does_clash, in_one_piece, judged, may_clash};
+use crate::protocol::{LimitSide, StudyMet, TestAgainst, TestBox, in_steps, does_clash, in_one_piece, judged, may_clash, study_heard};
 use crate::study::{StudyOutcome, study_title};
 use crate::wood::sold;
 
@@ -39,11 +40,18 @@ struct Found(StudyMet, String);
 #[uniffi::export]
 impl TestRecord {
     /// Runs a test that the app asks by itself and keeps the result. `drawn` has the pieces of at least the parts that
-    /// [`super::tested_parts`] names, and `when` is in seconds since 1970. It can take a second, so never on the main thread.
-    pub fn run_rule(&self, test: &NeededTest, drawn: &[DrawnPiece], when: u64) -> Result<TestResult, EngineError> {
+    /// [`super::tested_parts`] names, `circuits` those of the drawing, and `when` is in seconds since 1970. It can take a second, so
+    /// never on the main thread.
+    pub fn run_rule(&self, test: &NeededTest, drawn: &[DrawnPiece], circuits: &[String], when: u64) -> Result<TestResult, EngineError> {
         let start = Instant::now();
         let fault = |reason: &str| EngineError::Internal { reason: reason.to_owned() };
         let read = test.now.clone().ok_or_else(|| fault("the app has no way to test this"))?;
+        if is_of_circuit(&test.id) {
+            let found = circuit::run(&test.id, &read, circuits).map_err(fault)?;
+            let result = TestResult { numbers: found.numbers, assumed: found.assumed, ..result(found.met, found.words, when, start) };
+            self.keep(&test.id, read, result.clone())?;
+            return Ok(result);
+        }
         let pieces: Vec<TestPiece> = drawn.iter().map(|one| one.piece.clone()).collect();
         let parts = wholes(&pieces);
         let at = parts.iter().position(|part| part.name == test.part.as_deref()).ok_or_else(|| fault("the part to test is gone"))?;
@@ -350,5 +358,6 @@ pub(super) fn judge(test: &NeededTest, result: &mut TestResult) {
             against.push(one);
         }
     }
-    result.met = judged(&against);
+    let own = (test.asks == TestAsks::Rule).then_some(result.met);
+    result.met = study_heard(judged(&against), own);
 }

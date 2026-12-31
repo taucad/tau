@@ -1,0 +1,87 @@
+/Bench: 10 parts, 890 pins, 269 numbers
+
+From a sheet:
+  3 from 24 AWG as the sheet of DigiKey DKS-20MM-20 has it, which is 0.205 mm2 by the definition of the gauge
+  2 from BusBoard BB830 data sheet, revision 7, https://www.busboard.com/documents/datasheets/BPS-DAT-(BB830)-Datasheet.pdf
+  3 from DigiKey Standard DKS-20MM-20, https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/5617/Jumper%20Wires%20-%20DIGIKEY%20STANDARD.pdf
+  4 from Luxorparts SG90 data sheet, https://www.kjell.com/globalassets/mediaassets/701916_87897_datasheet_en.pdf
+  3 from Nichicon UVR1C471MPD, series VR, https://www.nichicon.co.jp/english/series_items/catalog_pdf/e-uvr.pdf
+  184 from RP2040 data sheet, tables of absolute maximum ratings and of digital IO in chapter 5.5.3, at 3.3 V, https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf
+  1 from Rapid 37-1330, Tower Pro SG90, https://static.rapidonline.com/pdf/37-1330t.pdf
+  13 from Raspberry Pi Pico W data sheet, chapters 2.1 and 2.3, https://datasheets.raspberrypi.com/picow/pico-w-datasheet.pdf
+  6 from Sheet SG90 9 g Micro Servo, https://www.brain.rcast.u-tokyo.ac.jp/aad/wp-content/uploads/2024/12/SG90_a.pdf
+  5 from USB 2.0 specification, table 7-7, https://www.usb.org/document-library/usb-20-specification
+  1 from What this circuit is meant to do, not a number of a part
+  2 from onsemi MBR120VLSFT1/D, the most at 1 A and 25 degrees C; the Pico W's schematic names the diode
+
+Assumed:
+  tau:elec:actuator:current:idle of /Bench/Servo: No sheet prints it. An order of size, to be measured
+  tau:elec:actuator:current:stall of /Bench/Servo: No sheet prints a stall current. One says less than 0.6 A, and lists by hobbyists have 0.65 A. To be measured
+  tau:elec:actuator:period:max of /Bench/Servo: The sheets have 20 ms. How much longer it may be is not printed
+  tau:elec:actuator:period:min of /Bench/Servo: The sheets have 20 ms. How much shorter it may be is not printed
+  tau:elec:part:contactResistance of /Bench/Board: No maker prints it. The order of size of a clean spring contact, until one is measured
+  tau:elec:part:current:idle of /Bench/Pico: An order of size with the radio on. The sheet prints no number, and it is to be measured
+  tau:elec:part:current:max of /Bench/Pico: An order of size with the radio on. The sheet prints no number, and it is to be measured
+  tau:elec:part:seriesResistance of /Bench/C1: The sheet has at most 0.56 ohms at 120 Hz, by its loss angle, and nothing at the speed of a servo that starts
+  tau:elec:pin:high:min of /Bench/Servo/Pins/SIG: Not printed. Such servos are driven from 3.3 V in practice
+  tau:elec:pin:leak of /Bench/Servo/Pins/SIG: Not printed. More than an input usually leaks
+  tau:elec:pin:low:max of /Bench/Servo/Pins/SIG: Not printed. As logic of 5 V usually reads
+  tau:elec:pin:out:resistance of /Bench/Pico/Pins/GP0 and 25 more: Not printed. With it a pad that gives 12 mA stays within both levels that are printed
+  tau:elec:pin:voltage:max of /Bench/Servo/Pins/SIG: Not printed. As much as its supply bears
+  tau:elec:pin:voltage:min of /Bench/Servo/Pins/SIG and 1 more: Not printed. As a chip usually bears below its ground
+  tau:elec:regulator:efficiency:min of /Bench/Pico/Inside/Reg: The regulator's sheet prints up to 96 percent and no least. Taken well below that
+  tau:elec:source:resistance of /Bench/Host: An order of size for a cable of a metre with its plugs. To be measured
+
+Wired as meant: yes
+  one-driver: Passed
+  fed: Passed
+  driven: Passed
+  left-alone: Passed
+  right-way: Passed
+  levels-known: Passed
+  seated: Passed
+  unarmed-held: Passed
+  logic-supply: Passed, of safety
+  one-ground: Passed, of safety
+  survives: Passed, of safety
+  low-voltage: Passed, of safety
+Board may move: yes
+Program: 112 bytes, sum b591d34c86afb1958e78fa05578236f9
+The servo takes pulses of 0.0005 to 0.0024 s
+The program sends 500 to 2400 millionths of a second at most
+
+Opened, with 10 parts in the list: /Bench/Board/Body, /Bench/C1/Body, /Bench/Host/Plug, /Bench/Pico/Body, /Bench/Pointer/Needle, /Bench/Servo/Body/Case, /Bench/Servo/Horn/Arm, /Bench/WireGround, /Bench/WirePower, /Bench/WireSignal
+/Bench/WireSignal goes from [0.00, -48.26, 8.50] to [82.54, -50.00, 1.30]
+/Bench/WirePower goes from [27.94, 0.00, 8.50] to [80.00, -50.00, 1.30]
+/Bench/WireGround goes from [27.94, -5.08, 8.50] to [77.46, -50.00, 1.30]
+
+What the app says is plugged where:
+  Host: VBUS in Pico USB_VBUS, GND in Pico USB_GND
+  C1: pin 1 (P) in Board i1, pin 2 (N) in Board i3
+  Pico: pin 1 (GP0) in Board c1 to pin 40 (VBUS) in Board h1, 40 pins
+  WireSignal: Board a20 to Servo orange
+  WirePower: Board j1 to Servo red
+  WireGround: Board j3 to Servo brown
+269 numbers, 42 assumed, 0 without a source
+
+the red wire in the Pico's 3.3 V: the rules of safety do not pass, and the board may not move
+  Pico VBUS and Servo red should be joined and are not.
+  Pico P3V3 and Servo red are joined and should not be.
+  logic-supply Failed: Servo red gets its power from Pico P3V3, which is for chips. It needs the 5 V pin or a supply of its own.
+
+the brown wire in no hole of the ground: the rules of safety do not pass, and the board may not move
+  Pico GND3 and Servo brown should be joined and are not.
+  one-ground Failed: Servo brown and Pico GND3 are not joined.
+  survives NotKnown: Rev0 cannot say what Servo red gets.
+  survives NotKnown: Rev0 cannot say what Servo orange gets.
+
+the orange wire one hole further: the rules of safety do not pass, and the board may not move
+  Pico GP15 and Servo orange should be joined and are not.
+  Pico GP14 and Servo orange are joined and should not be.
+  driven Failed: Nothing drives Servo orange.
+  survives NotKnown: Rev0 cannot say what Pico GP14 gets.
+  survives NotKnown: Rev0 cannot say what Servo orange gets.
+
+the orange wire in the 5 V: the rules of safety pass, and the board may not move
+  Pico GP15 and Servo orange should be joined and are not.
+  Pico VBUS and Servo orange are joined and should not be.

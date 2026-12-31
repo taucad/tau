@@ -19,3 +19,6 @@
 /Packages/DeviceModels/Package.resolved
 /Mac/Info.plist
 /content/parts/library.json
+
+# The image for a board, which may not be passed on yet (ELC-Q8). See content/firmware/README.md.
+content/firmware/*.bin

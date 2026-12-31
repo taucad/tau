@@ -19,7 +19,7 @@ struct ResetAll<Face: View>: View {
     }
 }
 
-/// Parameters, parts, the conversation or the history.
+/// Parameters, parts, the conversation, the history or the bench.
 struct PanelContent: View {
     let panel: Panel
     let document: ModelDocument
@@ -33,6 +33,7 @@ struct PanelContent: View {
             case .parts: PartsPanel(document: document).disabled(document.isFixed)
             case .conversation: ConversationPanel(document: document)
             case .history: HistoryPanel(document: document)
+            case .bench: BenchPanel(desk: document.bench)
             }
         }
         .scrollDismissesKeyboard(.interactively)

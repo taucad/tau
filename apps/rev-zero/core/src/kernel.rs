@@ -299,7 +299,7 @@ pub(crate) struct Plan {
     pub echoes: Vec<String>,
     /// Every use of a part from the warehouse, also of those that are not built (D731). `used_at` finds the one of a part.
     pub used: Vec<Arc<Used>>,
-    /// The circuits of its boards, as Circuit JSON: which components there are and what is wired to what.
+    /// Its circuits, each as a text: a board as Circuit JSON, and what an assembly wires together as USD (`electronics/open.rs`).
     pub circuits: Vec<String>,
 }
 

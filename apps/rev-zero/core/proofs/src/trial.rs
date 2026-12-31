@@ -13,7 +13,7 @@ fn any_trial() -> TrialState {
 
 fn any_event() -> TrialEvent {
     let run = kani::any();
-    match kani::any::<u8>() % 12 {
+    match kani::any::<u8>() % 13 {
         0 => TrialEvent::Try,
         1 => TrialEvent::Again,
         2 => TrialEvent::Stop,
@@ -24,8 +24,22 @@ fn any_event() -> TrialEvent {
         7 => TrialEvent::Still { run },
         8 => TrialEvent::Took,
         9 => TrialEvent::LetGo,
+        12 => TrialEvent::Slid,
         10 => TrialEvent::Kept { run },
         _ => TrialEvent::NotKept { run },
+    }
+}
+
+/// A program that is told something else has something to do again. A trial that is not ready, or is being kept, stays as it is.
+#[kani::proof]
+fn a_slider_wakes_it() {
+    let before = any_good_trial();
+    let TrialStep { trial, effect } = trial_step(before, TrialEvent::Slid);
+    if before.stage == TrialStage::Resting {
+        assert!(trial.stage == TrialStage::Running && effect == TrialEffect::Work { run: before.run });
+        assert!(TrialState { stage: before.stage, ..trial } == before);
+    } else {
+        assert!(trial == before && effect == TrialEffect::None);
     }
 }
 

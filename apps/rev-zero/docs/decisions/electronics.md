@@ -11,10 +11,15 @@ Each package writes its own section and no other.
 | ELC-W17 | The types, the laws of each part, the table of a program          | D988 to D989 |
 | ELC-W1  | What touches what, wired as meant, islands, what is plugged where | D900 to D904 |
 | ELC-W2  | Circuits in USD, and a program as its table                       | D905 to D909 |
+| ELC-W3  | The parts that come with the app, and the worked example          | D910 to D914 |
 | ELC-W4  | The rules of wiring                                               | D915 to D919 |
+| ELC-W5  | Circuits worked out at rest                                       | D920 to D927 |
 | ELC-W6  | The words of a circuit in Lean                                    | D930 to D934 |
+| ELC-W7  | A trial in which a program moves a servo                          | D935 to D939 |
 | ELC-W8  | The link between the app and a board                              | D940 to D949 |
 | ELC-W9  | The firmware of the Pico W                                        | D950 to D954 |
+| ELC-W10 | The bench in the app: when a board may move, and its panel        | D955 to D965 |
+| ELC-W18 | The tests of a circuit in the checklist                           | D990 to D994 |
 
 ## The ground (ELC-W17)
 
@@ -29,7 +34,7 @@ Proved with Kani (`core/proofs/src/circuit.rs`):
 - `each_law` never stops short, for every kind of part with any of its numbers missing, and for a pin of every role. Each law lies between pins that there are, and its sort is what its form says. A pin's law lies between that pin and another, and a leak is two laws that use current up: from the part's supply to the pin, and from the pin to the part's return. The part and one pin are proved apart, with numbers fixed but for a source's ohms.
 - No pin is driven and read at once.
 - No two rules have the same id.
-- `may_move` is true only when the person allowed it and confirmed the bench, the board and its program are the right ones, and all four rules of safety have passed. "Not known" is no pass.
+- `may_move` is true only when the person allowed it and confirmed the bench, the board and its program are the right ones, all four rules of safety have passed, and it is wired as meant where nets say what is meant (D965). "Not known" is no pass.
 
 Assumed: every pin that a part names is in the list. The reader holds that (ELC-W2).
 
@@ -152,6 +157,53 @@ Proved: sums, differences, least and most for all numbers; the two steps of the 
 
 Not proved: the same for every product and every quotient, which Kani does not finish, and that the steps of a table are the formula as it was read. For the first the argument is that each only rises or only falls in either number while the other stands still. The example ran 20,000 made-up programs, with 2.9 million numbers, and none left its reach.
 
+## The parts that come with the app (ELC-W3)
+
+`content/electronics` has a breadboard with 830 holes, a Pico WH, an SG90 servo, a jumper and a USB port. `content/examples/servo-on-a-pico` is made of them. `core/examples/electronics_library.rs` opens it as the app does and holds the result against `electronics_library.txt`, which lists where every number is from.
+
+### D910: Every project has the parts in its folder `electronics`
+
+The core holds the files and hands them out where a project has none of that name, as it does for the materials. An assembly refers to `./electronics/sg90.usda`, and a file of the project's own at that path takes its place. An installed app so has its own version of a part: a file that is sent to somebody with another version reads that one's numbers.
+
+`scripts/electronics.py` writes the breadboard and the Pico, which are the same lines many times over. The other files are written by hand.
+
+### D911: A number is from a sheet, or it is assumed and says why
+
+"Assumed" wins over a source: a reason for a guess is no sheet. The check fails for a number with neither. The example has 269 numbers, of which 42 are assumed, 26 of them the resistance of the Pico's pads. The ones that matter most are the servo's current when it stalls (0.65 A), the cable's 0.25 ohms, what the Pico takes, and 0.02 ohms for a contact. No maker prints them, and a measurement has to settle them.
+
+Three numbers of the design had no source and are other ones here. A jumper has 0.205 mm² of copper (24 AWG), not 0.13. The Pico's diode loses 0.34 V, not 0.35. The breadboard bears 36 V and 2 A by its maker. The voltages that the charter worked out move a little with them.
+
+### D912: A jumper is drawn by the core, from seat to seat
+
+A jumper's file has no shape. The core draws it as it draws a tendon, straight out of each seat and bent over in between, so it follows when a hole is changed. It is a cord to look at: it weighs nothing, pushes nothing and is left out of physics. Its ohms come from its stated length and not from the drawn one.
+
+A pin of the board opens upwards, along the Z of its prim, and a seated part finds its holes only on a board that lies flat.
+
+### D913: The app asks one function what to say of a circuit
+
+`Engine.circuits` gives what is plugged where, what is not as meant, how each of the twelve rules stands, and how many numbers are assumed. It reads the stage anew each time. `core/src/electronics/open.rs` puts names to the answers and decides nothing. No screen calls it yet.
+
+A value of a board's program looks like a value that an assembly shares and is none: only the board works it out, so the reader of shared values passes it over.
+
+### D914: The program states the pulse that the servo's sheet has
+
+The sheet has 0.5 ms at the one end and 2.4 ms at the other. The library's servo states them, and the example's program states them as the least and most of its pulse. So its table is the one that `core/link` is proved with, 112 bytes with the sum `b591d34c86afb1958e78fa05578236f9`. The charter's own file states no ends and keeps the sum in D909.
+
+**Sheets differ.** Another seller of the same servo prints 1 to 2 ms. A servo of that kind would be pushed against its stop. The first motion of a real one should begin in the middle and go outwards slowly.
+
+### What is proved, and what is not
+
+Proved with Kani (`core/proofs/src/library.rs`): a guess never counts as a known number; a jumper stands 12 to 60 mm out of its seats, whatever it is asked for; every place on it lies between its four points, and it begins and ends in its seats.
+
+Held by the example, and proved for nothing else: the example opens with its ten parts and no warning, the wires end in their seats, it is wired as meant, all twelve rules pass and the board may move. With the red wire in the 3.3 V, the brown one out of the ground, or the orange one in the next hole or in the 5 V, it may not.
+
+Not proved:
+
+- **That a number is what its sheet says.** The check sees that there is a source. A person has to read it.
+- That the shapes have their real sizes everywhere. Outlines are from the sheets, and details are drawn by eye.
+- That wiring which is not as meant stops the board is no rule of safety, since all four pass with the orange wire in the 5 V. The bench asks it apart (D965).
+- Anything on a real bench, or on a screen: the Swift line that lists the example has not been compiled here, and its picture is still missing.
+
 ## The rules of wiring (ELC-W4)
 
 ### D915: How many volts a metal can have is worked out once, without a solve
@@ -200,6 +252,101 @@ A circuit of which only the meaning is written has nothing that could touch. The
 
 `pin-current` needs the amperes of a solve and always answers "not known" here. It is no rule of safety.
 
+## Circuits worked out at rest (ELC-W5)
+
+Volts, amperes and watts while nothing changes, in every state that a circuit declares: `core/src/electronics/study.rs`, asked by `core/examples/circuits.rs`. The checklist asks it (ELC-W18, D990).
+
+### D920: A law at rest is ohms, a difference of volts, or a current
+
+`Stood` in `core/src/electronics/parts.rs` has these three words, and `Stood.parts` in `specs/physics/Electronics.lean` the same parts of the physical core. `stood_means` says what each means, and `specs/physics/tie.ts` compares the words. Ohms are two parts, so that nothing is divided and nought ohms are like any other: a closed switch is that. A source with ohms inside has one point more.
+
+A part that uses current up takes it only while its supply is above its return. `draw_means` said "whatever the volts" and now says this too. Two words are left as they were: a pin's leak in `Reader`, and a regulator's own draw in `Regulator`.
+
+A board that runs no program drives nothing. The pins that its channels name are then open.
+
+### D921: Only `hand` gives a model to the solver, and only an answer that fits comes back
+
+`steady.rs` gets parts of the physical core through `laws::hand`, whole or not at all, and knows nothing of circuits. It takes one unknown after the other out of the equations, over fractions. Its result is put back into every equation, and what does not hold to the last place is no answer. So the way to it needs no proof.
+
+The example reads every part that is handed over back into ohms, volts and amperes and compares it with a fresh list of `laws`, so nothing is added, left out or turned round.
+
+A regulator's input takes a sum that is no number of the computer. It is given as the two numbers next to it, so what stands on it is a range of one in the last place.
+
+### D922: Every range at both ends, and nothing between
+
+An island is solved with each range at its least and its most, in every state of its switches and driven pins: up to 8 metals, 12 ranges and 4096 states. `corners_are_all` proves that every volt, every ampere and every sum of them lies between, for an island of any size. The proof is shorter than the one the charter had in mind: move one number, and the new answer is a mix of the two at its ends.
+
+Beyond a limit the result is "not clear" and names it. With too many states only the usual one is tried. Trying every pair of choices, as the charter wants there, is not built.
+
+A question that reads two islands, as the volts across a servo do, matches their states by the ranges that both have. Together they are an island too, so the same theorem holds.
+
+### D923: What a part takes and how a diode conducts are ranges, and it is checked that they may be
+
+A diode that conducts is a drop between nought and its stated volts. What a part takes lies between its least and its most. Both are only so if the diode is not driven against its arrow or beyond its point, and if no part would pull its supply below its return. So each island is solved a second time with every part taking anything from nought up. When the checks hold there, `draws_in_full` says that each part takes what is stated. When one does not, the result is "not clear" and names the part.
+
+A corner may still be no state that occurs: a leak that pulls a pin below ground, a drop without a current. Such corners count for a pass, which must hold for more than can occur, and never for a failure. Without this the leak of a pin that is driven low put it 0.4 mV under the bound of D915.
+
+That an island with several diodes has an answer with every drop in its range is argued and not proved: the drops that the curves give for a choice of drops go on without a jump, so one choice gives itself. For one diode `one_diode` proves that no other answer is elsewhere.
+
+### D924: A power is judged between what is met and what nothing is beyond
+
+A product can be greater between two corners than at each. A power fails when a state breaks its limit, and passes when the limit is above all that could be. In between it is "not clear".
+
+**The charter's own rule does not give the charter's result.** It takes the range of the volts times the range of the amperes. For 5 V behind 10 ohms into 5 to 20 ohms that is 1.11 W, so a limit of 0.7 W would be "not clear", and the charter asks for a pass. So a part with one law also has a second bound: no more goes in than the square of the open volts over four times the ohms behind them (`two_numbers`, `power_most`). That is 0.625 W, which is the truth here. 0.6 W is "not clear", 0.7 W passes and 0.5 W fails.
+
+### D925: What stands on a regulator waits for what the regulator needs
+
+A regulator needs its input, for a linear one its dropout, and to give no more than it can. A result stands on it when it reads a metal that the regulator holds or an island that feeds it, or stands on such a result. While a need is not surely met each of these is "not clear" and names the regulator. Its own needs are said plainly: "failed" where the input sags.
+
+What a switching regulator takes is worked out from its least efficiency at its least input, so it is never too small.
+
+A regulator whose return comes by a wire is worked out only while nothing outside its own board hangs on its output. Else it is "not clear" and says why. D901's open point stays open.
+
+### D926: What nothing holds fails by name
+
+An island that nothing holds in a state is not solved there, and what parts take from it is nought. A limit on it fails and says which pin is loose. A pin that drives has its states only while its board runs.
+
+### D927: The count of states and of assumed numbers is part of every result
+
+`beside` gives both, and `said` writes both. "In all" is said only where each state was tried and answered, and the ranges stand for what lies between. The assumed numbers are those of every law that the result stands on, of the regulators it needs and of the limit itself, each once.
+
+### What the worked example says
+
+The servo asks more than the USB port carries, and gets less than it is made for:
+
+| Limit                          | What comes out                                   | Verdict                       |
+| ------------------------------ | ------------------------------------------------ | ----------------------------- |
+| The port gives at most 0.5 A   | 0.06 to 1.00 A                                   | Fails, in 8 of the 16 corners |
+| The servo gets at least 4.8 V  | 4.128 to 5.235 V                                 | Fails, in 8 of the 16 corners |
+| `VSYS` works with 1.8 to 5.5 V | 3.810 to 5.235 V                                 | Passes                        |
+| `GP15` at the servo's input    | high 3.29 to 3.3 V against 2.4, low at most 4 mV | Passes                        |
+
+Both failures rest on assumed numbers, seven in all. The table moved a little from the charter's, which had 4.116 V and 3.800 V: the library's wire is thicker, 0.0168 ohms and not 0.0265, and its diode drops 0.34 V and not 0.35. Seen from the servo the supply is 4.9125 V behind 0.284 ohms, where the charter has 4.912 V and 0.303.
+
+The servo's pin leaks up to 0.1 mA, and by the charter's own rule that is a range too. So there are 32 states for the port and 64 for the servo. The table of 16 is the one without the leak.
+
+### What is proved, and what is not
+
+Proved in Lean, for any size: the theorems of `specs/electronics/Corners.lean`, `stood_means` and `draw_means`.
+
+Proved with Kani on small whole numbers (`core/proofs/src/circuit_study.rs`):
+
+- Each corner of up to 12 ranges is listed once, and each state of three things of up to three ways.
+- An answer that is handed out makes every equation hold, whatever the solver found. Shown for three equations of two terms.
+- The equation of a part is its law in the physical core, for each of the four shapes, and the efforts cancel.
+- A product of ranges holds every product, and no limit passes on what could be beyond it.
+- Nothing passes that nothing holds, that was not tried whole, or that stands on a regulator without its needs. "In every state" is said of nothing else, and the count of assumed numbers is never changed.
+
+Compared by the example, in the build: the divider, the bridge and the diode with a resistor to the last place, the worked example with its formula in every state, and each volt with `bounds`.
+
+Not proved:
+
+- That `study.rs` asks for all that a result stands on. It was read. The example has a case for most reasons of "not clear", and none for a circle of regulators, laws that contradict each other, a return that comes by a wire and a number that is missing.
+- That `dashu-ratio` adds and multiplies rightly.
+- That a state has an answer, but by finding it.
+
+Not worked out: transistors, more than 8 metals or 12 ranges (ELC-W19), a diode that blocks, a knob at any place but the one in the file, and whatever changes over time.
+
 ## The words of a circuit (ELC-W6)
 
 Each word is parts of the physical core, and a theorem says what they mean without naming them: the volts between points, and what everything else takes out of a point (`Takes`). All of it is in `specs/physics/Electronics.lean`, for any ordered field and any model around the word.
@@ -218,7 +365,7 @@ Each word is parts of the physical core, and a theorem says what they mean witho
 
 `bench_holds` is a source, a wire and a stalled servo with numbers, solved, so the theorems are about something.
 
-Not proved: what happens between moments. A theorem says that a servo at its greatest speed is not pushed further, not that it never gets there, which needs the real numbers. That the numbers of a part are true is not proved either, and that the program writes these parts waits for ELC-W5.
+Not proved: what happens between moments. A theorem says that a servo at its greatest speed is not pushed further, not that it never gets there, which needs the real numbers. That the numbers of a part are true is not proved either. What the program writes at rest is the simpler set of parts of D920.
 
 ### D930: A servo's current stops at that of its drive's greatest torque
 
@@ -241,6 +388,71 @@ When high, the resistance lies between the pin and the pin of its domain, and wh
 ### D934: A value goes at the rate that brings it to where the board has it
 
 A value that may not jump is a coordinate. Its rate is what would bring it to what is wanted in one tick, held within what is stated, so one tick on it is exactly where `tick` of `core/link` puts it, but for the rounding to millionths. One that may jump is the signal itself, and no coordinate.
+
+## A program moves a servo (ELC-W7)
+
+In a trial each board runs its program by the same table and the same ticks as the real one, and its servos turn their joints: `core/src/electronics/driven.rs` says with what, `core/src/trial_host/boards.rs` puts it into the trial, and `core/examples/electronics_trial.rs` tries the worked example in every way that is written here. The slider of the bench moves the trial and a linked board alike.
+
+### D935: A servo gets the part of its torque that its supply carries
+
+The supply is worked out once, when the trial is built, as `servo_keeps_its_volts` (`specs/physics/Electronics.lean`) wants it: the volts between the servo's two pins while it takes nothing, and the ohms behind them. The current that leaves the servo its least volts, less its idle current, is the part of its torque that it may give. That is the greatest torque of its drive, and nothing changes it while the trial runs. The drive in the file has no supply, so the trial never uses its greatest torque, only how stiff and how damped it is.
+
+Each range is at the value that is stated, and the loads that have none are at the end that is worst for the servo. The words say so: "Tried with Host at 5 V and Pico taking its most". For the example that is 4.91 V behind 0.284 ohms, so 0.106 of 0.176 N m.
+
+### D936: A servo that does not pull says why, and the first reason is the wire
+
+It pulls only when its joint can turn, something holds both ends of its supply, nothing about that supply is in doubt, one pin of a program sends it a wave that it follows, and the tests of its high and of its low have both passed. "Not known" is no pass. Without these its drive is not there and its line of torque is, so a hand feels the gears and nothing else.
+
+A wire that is out breaks more than one of them. The supply is asked for first, then the return, then the signal, so the reason names the wire. A circuit that cannot be read at all is not tried: nobody would know which joints its servos turn, and those would pull without a supply.
+
+### D937: The target is told between two stretches of the solver
+
+The drive's target is the wave's width, and that changes only with a tick, every 20 ms. So the solver goes on to the next tick, the program has it, and the solver goes on. Nothing is called at each of its steps. A trial without a program goes on as before, in whole frames.
+
+A trial moves nothing real, so in it every board may move. A slider is found by the name of its value: two copies of a circuit in one scene both follow it.
+
+### D938: "The supply held Servo back" is said once it has
+
+It is said when the drive has pushed with all that the supply carries and the servo has more, and it stays until the trial ends. The push is looked at when a frame or a tick ends, so one that comes and goes between two looks is not seen.
+
+### D939: The solver keeps its step of half a millisecond
+
+The drive is stiff: all its torque at two degrees, on a horn of a gram. So the step was tried before any band was set, with the pointer sent from 0 to 120 degrees at once. From 10 microseconds to 2 ms of step it swings past the end at none, and stands at the same place in the end. On the way, half a millisecond is 0.06 degrees from the finest, and 2 ms are 0.24. Most of that is a step that a frame leaves for the next.
+
+The bands follow from the numbers of the files:
+
+| What is tried                              | What it has to be                           | Where the pointer stands        |
+| ------------------------------------------ | ------------------------------------------- | ------------------------------- |
+| Sent to 180 by the program, at 1.5 s       | 175 to 181                                  | 180.0                           |
+| Orange, red or brown out                   | 0, and the wire's pin named                 | 0.0, and it is                  |
+| The port at 4.4 V                          | 0, and "The supply held it back"            | 0.0, and it says so             |
+| The program jumps to 180, 0.2 s after that | 67.5 to 77.5: 0.2 s at 362 degrees a second | 71.2, so "there in 0.2 s" fails |
+| The same with 5 V of the servo's own       | 115 to 125: 0.2 s at 600 degrees a second   | 117.8                           |
+
+The charter has 68 for the fourth. It reckoned with 0.303 ohms, and the library's parts have 0.284. The program has its tick 3 ms after the slider moves, which is most of what the last two are short.
+
+### Proved
+
+With Kani (`core/proofs/src/driven.rs`), the function that gives the number (ELC-I18), over small whole numbers that stand for the app's fractions:
+
+- The part is above nought and at most the whole, and leaves the servo its least volts. No greater part does.
+- There is none where the open volts are below the least, or carry no more than the idle current.
+- A servo pulls exactly when all of D936 holds and there is such a part, and the reason that is named is true.
+- A program is followed only when each wave that it can send is one that the servo follows. A width goes to a place between the two ends, and a longer one never to a nearer place.
+- "Held back" is said exactly when the push is all that is carried and that is less than the servo has.
+- A stretch takes as much from the frame as from the wait for the tick and ends one of the two, so no tick is left out.
+- A slider that moves wakes a trial that rests, and does nothing to one that is not running (`core/proofs/src/trial.rs`).
+
+Nine mistakes were put in, such as the idle current left out, a failed low that passes, two pins that send, a period not asked for, and Kani found each.
+
+### Not proved
+
+- The solver itself, and that `boards.rs` and `driven.rs` hand over what the rules answer. They were read, and the example is what holds them.
+- The step to the solver's numbers. The torque is rounded down from its fraction, and the current that goes with it is not worked out again.
+- A port has a greatest current, and this does not cut the torque at it. The example's servo at its number and the Pico at its most take more than the port's 0.5 A. The study at rest says that they do (ELC-W5).
+- One state is tried, not all. With the port at its weakest the example's servo does not pull at all, which the study at rest says too.
+- The capacitor beside the servo is left out: it would carry the first moment of a start.
+- What Swift does: that the slider and the sentence reach the trial and the person. It was not built here.
 
 ## The link (ELC-W8)
 
@@ -339,3 +551,185 @@ The key's page stands apart from the image, and the chip's boot ROM writes a fil
 - That the loop does what D950 says. It was read, and run in the emulator: the README has the list.
 - Everything about a real board: the radio, its Bluetooth firmware 0065 under Embassy's driver, what an iPad grants, the copy of the file, the time from a write to its answer, what the servo takes.
 - That the pins follow `Board::pin` in every case. `src/pins.rs` was read against the datasheet, and seen in the emulator for waves and low, not for high and open.
+
+## The bench in the app (ELC-W10)
+
+The rule is `core/src/protocol/bench.rs`, proved in `core/proofs/src/bench.rs` together with the app's side of the link. `core/src/electronics/bench.rs` gives it what the open circuit and the board say, and does what it answers. The app in `App/Bench/` carries bytes, keeps keys and draws. It has not been compiled on a Mac, and **nothing here has run with a real board**.
+
+### D955: The person's word is for one link, and goes with what it needs
+
+"Let it move" is the person's word for this link (ELC-I14). It counts only while `circuit::may_move` holds: the four rules of safety pass, it is wired as meant (D965), the board is of the right kind, it holds this program, and the bench was confirmed. That is asked again on whatever the board says, on every edit and before every beat. When one of them no longer holds, the word is taken back before the next beat goes. A new link begins without it.
+
+"Not known" counts as no. The panel says so in words of its own, since it is not the same as a rule that is broken.
+
+### D956: A tap works the rules out anew
+
+When the switch is tapped, the core works out the four rules, whether it is wired as meant, and the list of what is plugged where from the circuit as it was last read, and drops what it knew before. No result that was kept can arm a board.
+
+### D957: The board has to have named the program itself
+
+`survives` speaks of a controller that runs and holds its program. So a board may move only when it said over the link that it holds a program with this very sum. That the app has sent it is not enough. The link's own rule asks the same a second time.
+
+### D958: The confirmed list is the one that is joined now
+
+"The bench is like this" keeps the list as `Joined` has it at that moment. When an edit plugs anything elsewhere, it has to be confirmed again. When an edit leaves everything plugged as it was, the confirmation stays and only the word goes. It is not written down: the next time the project is open, the person looks at the bench again.
+
+### D959: An edit ends the word, the slider does not
+
+Every change of the project ends the word at once, before the circuit is read again, also one that has nothing to do with the circuit. To tell the two apart would be one more thing that can be wrong. The slider is no change of the project. It asks the board for a place, and the board goes there no faster than its program states.
+
+### D960: "Stop" is always in reach, and what covers it stops the board
+
+"Stop" is as wide as the panel, and stands above the bar when another panel is open. It stays until the board says that it stands still. Above the bar it is the second exception in `DESIGN.md`.
+
+What covers the whole project, such as the settings or the sheet that installs, stops the board. So does the app when it leaves the screen, and on a Mac when another app comes to the front. There is no Bluetooth in the background. When the word to stop does not arrive, the board stops by itself at the fourth tick of 100 ms without a beat (D940).
+
+### D961: The key is kept before the file is anywhere
+
+The app takes 32 random bytes from the system for each board, puts them in the Keychain of this device, and only then writes the file. A file that nobody copied keeps its key for the next try. The keys of the last 16 boards are kept. The file is deleted when the sheet closes.
+
+### D962: What the system says of the copy is not believed
+
+The drive goes away as soon as the last block is on it, which can look like a copy that failed. So the sheet says "installed" for one reason only: a board spoke with the key of this very file. After 30 seconds without that it says that the board did not start, and what to do.
+
+### D963: The firmware is in no build that leaves this repository
+
+The image holds the firmware of the radio's chip, and whether that may be passed on in an app is open (ELC-Q8). It is not in git, not in a build of CI, and `project.yml` leaves it out of every Release build. For a Debug build of one's own, `scripts/firmware.sh` makes it. `firmware/pico-w/image.sha256` is its sum: CI compares what it built with it, and the app compares before it writes a file. Without the image the sheet says that this build has no file for a board, and all else works.
+
+### D964: The bench reads the circuit that the app has open
+
+`Engine.bench` takes the circuit from the same stage as the drawing, with the parts that come with the app and with every value that the person changed. So a changed value counts: the rules are held against it, and the board gets the program that it makes.
+
+A value that could not be set, or a file that is not there, leaves another circuit than the one the person has. Then none is read, the panel says why, and nothing can be armed.
+
+### D965: What is not wired as meant does not move
+
+Put the servo's orange wire in the 5 V, and all four rules of safety pass: 5 V harm nothing there. But the servo then hears no program, and the file says that this is not the circuit. So where a circuit has nets, a board may move only when what is built is what they say. The person's look at the list is no longer all that stands between such a wire and "Let it move".
+
+Nets without a word on what is plugged where are "not known", which is no pass. A pin that no net names is meant to touch nothing, so a circuit that names some of its nets has to name all that it uses.
+
+Where there are no nets at all, this asks nothing, and the four rules and the confirmed list decide. As it is, that arms no board either: volts are counted from a net, and without one the rules of safety are "not known".
+
+### Proved
+
+With Kani, from any desk, any state of the link and any event, so for every run of them:
+
+- The app asks a board to move only when `may_move` holds, and the word begins with nothing but a tap that finds it so.
+- A tap gives the same answer whatever was kept from before. A rule that is not known never passes.
+- With no sum from the board, or another one, nothing moves.
+- Where nets say what is meant, nothing moves unless what is built is the same, also when all four rules pass. Without nets the rest decides.
+- An edit ends the word. The slider does not. "Stop" ends it whatever else is true.
+- Only the list that is shown can be confirmed.
+- The switch is offered exactly when a tap would count, and "Stop" stands wherever the word does or the board is still armed.
+- "Installed" comes only from a board that spoke with the key of a file that was handed out. The wait for it ends.
+- A new key goes first, and the others keep their order.
+
+One mistake was put in for each condition and one for "Stop", and Kani found each: an edit that leaves the word, a tap that uses the kept result, a board without a sum, a list that is not the one shown, wires that are not as meant, a "Stop" that does nothing.
+
+### Not proved
+
+- That `electronics/bench.rs` does what the rule answers. It was read, and `core/examples/electronics_link.rs` plays it against the board's side of the link.
+- What Swift does by itself: that every way of covering the project is in `isProjectCovered`, that the beats come often enough, that the system tells the app in time that it leaves the screen.
+- Everything about the system and a board: whether the picker shows the drive `RPI-RP2` and writes to it, how large a packet the radio grants, whether a write is answered in time for the next tick.
+
+## The tests of a circuit (ELC-W18)
+
+A circuit's tests are rows of the same list as those of a printed part (D546 to D574 in [verification.md](verification.md)): kept in the project's record under the name of what they read, stored in USD, and shown over the model. `core/src/verify/circuit.rs` makes and runs them, and `core/examples/circuit_tests.rs` prints the worked example's list and holds it against `circuit_tests.txt` in the build.
+
+### D990: A circuit asks for its own tests
+
+Nobody writes these down. They follow from the parts:
+
+| Test                                  | One for each                                                           |
+| ------------------------------------- | ---------------------------------------------------------------------- |
+| Host gives at most 0.5 A              | Source with a limit, and what a regulator can give or spare            |
+| Servo gets 4.8 to 6 V                 | Actuator and regulator that says which volts it works with             |
+| orange of Servo can read GP15 of Pico | Channel of the program and the input that it is meant for              |
+| It is wired as meant                  | Circuit with nets (D902)                                               |
+| It keeps the rules of wiring          | Circuit. The 12 rules are one row, which names each that does not pass |
+| Its circuit can be tested             | File that cannot be read as a circuit, and it fails with the reason    |
+
+A row follows from what is meant, not from what touches. So a wire that is taken out does not take its test out of the list, but makes it fail.
+
+The tests that the app makes for safety (`protocol/bench.rs`) read nothing of this. A board is armed by the four rules worked out anew at the tap (D955).
+
+### D991: A test's name is what its answer is worked out from, without its limit
+
+| Test              | Read                                                                                                          |
+| ----------------- | ------------------------------------------------------------------------------------------------------------- |
+| Wired as meant    | The nets of what is built, the nets that are meant, and the names of parts and pins                           |
+| Rules of wiring   | All that a rule could read: every part with its numbers, the nets, the channels                               |
+| Volts and amperes | The laws of the islands that the answer stands on, those of the regulators that hold or feed them, the states |
+
+A limit is held against the kept numbers whenever the list is made, as a study's is, so a new limit runs nothing. Where the parts lie on the table is in no name, and neither is which hole of a strip a wire is in.
+
+What an answer reads is found before anything is solved. A run that then reads more than its name says gives no answer and keeps none.
+
+What runs in the worked example after an edit, out of 7:
+
+| Edit                                                      | Runs                        |
+| --------------------------------------------------------- | --------------------------- |
+| A wire to another hole of its strip, the servo moved      | 0                           |
+| Another limit for the port or for the servo               | 0                           |
+| A larger capacitor, a resistor in empty rows              | 1, the rules                |
+| The port gives fewer volts                                | 6, all but "wired as meant" |
+| The orange, the red or the brown wire out, or a wrong pin | 7                           |
+| Any of them taken back                                    | 0                           |
+
+The charter expected some results at rest to stand when one of the three wires goes. They do not: the servo's pin leaks and the servo draws, so each wire joins what the others stand on. It also expected the capacitor to run the solves. Nothing at rest reads a farad.
+
+### D992: The study of a circuit is one kind, and "states" says that it is at rest
+
+There was a kind `circuit` already: a board of a script, fed at two pins by the study and followed over time. The same word stays for a circuit that an assembly wires. `"states": "all"` says "at rest, with its own sources, in every state that its file declares". Without it a study means what it always did, and its saved form is the same.
+
+At rest a study has no sources of its own, no time and no step: those of the circuit count. A limit then says where with `on`, a part or a pin: `current` of a source or a regulator, `voltage` of a part or a pin.
+
+Two kinds would have meant two words for one thing, and one kind that guesses from the file would have changed what a saved study means when a wire is added.
+
+The example's study asks whether the supply carries the servo. It is meant to fail, and it does.
+
+### D993: What nobody knows is never "passed", and what is assumed is counted
+
+A failed test says why in words: the range, how many states, and on how many assumed numbers. "Not clear" stands in the list as "nobody can say", also when a number beside it keeps its limit. What nothing holds fails by name (D926). A study at rest about something that nothing holds is "not clear", and says what is loose.
+
+The verdict is from the numbers as they came out, not from the rounded ones that are told.
+
+### D994: The circuit travels with the drawing as its own USD
+
+What an assembly draws (`Plan`, `Build`) carries the text of its circuits, as it already did for the boards of a script. The list, a study and the check over the model read that text and not the project's files, so what is tested is what is drawn. A circuit that cannot be read travels as its reason.
+
+The text ends with a sum over itself. Writing it no longer reads it back, which took longer than all the rest. Instead whoever opens it checks the sum. The last four that were opened are kept. A build of the worked example takes about 80 ms, about 20 of them for this; the 20 are worked out from the parts, not measured against the build before.
+
+### What the list says
+
+7 tests: 4 pass and 3 fail.
+
+| Test                                        | Verdict                         |
+| ------------------------------------------- | ------------------------------- |
+| The regulator of the Pico gets 1.8 to 5.5 V | Passes, 3.81 to 5.24 V          |
+| `orange` of the servo can read `GP15`       | Passes                          |
+| It is wired as meant                        | Passes                          |
+| It keeps the rules of wiring                | Passes, 12 of 12                |
+| Host gives at most 0.5 A                    | Fails, 0.06 to 1.00 A           |
+| Servo gets 4.8 to 6 V                       | Fails, 4.13 to 5.23 V           |
+| The supply carries the servo                | Fails, for the same two reasons |
+
+The results at rest stand on 7 to 9 assumed numbers. The charter has 8 rows with 5 passed. The eighth, "The pointer goes where it is told", needs the trial that a circuit drives (ELC-W7) and comes with it.
+
+### What is proved, and what is not
+
+Proved with Kani (`core/proofs/src/circuit_tests.rs`):
+
+- The rules as one row pass only when each passes, and fail when one fails.
+- A limit held against the kept numbers says the same as the run did, and rounding claims nothing.
+- The list shows what the study found: "not clear" and "not known" are never "passed".
+- A run by itself never passes a test. Only its numbers do.
+
+Compared by the example, in the build: how many tests run after each edit and which, none after it is taken back, and after every edit each kept result against that of a new record. The list in USD, read again, is the same.
+
+Not proved:
+
+- That a name holds all that an answer reads. A run that reads another island is refused as it runs, and the example compares, but nobody has shown it for every circuit. One case is outside the proof: a regulator that something pushes back into keeps no numbers, so nobody can say how its limit stands.
+- The Swift in `App/Verify/ProjectTests.swift`, two arguments, was not compiled.
+
+Not worked out: `states` with any word but "all", a limit between two pins, and watts in a study. A new form of a question's text is a new name, so every study in a project runs once more after this version.

@@ -1,0 +1,63 @@
+#usda 1.0
+(
+    defaultPrim = "Host"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# A USB port with its cable, as a device sees them that may take 500 mA. The least volts are those of the weakest port that USB 2.0
+# allows. A port may give more amperes than it has to.
+def Xform "Host" (
+    kind = "component"
+    prepend apiSchemas = ["TauElecPartAPI", "TauElecSourceAPI"]
+    customData = {
+        dictionary tau = {
+            string source = "USB 2.0 specification, table 7-7, https://www.usb.org/document-library/usb-20-specification"
+        }
+    }
+)
+{
+    uniform token tau:elec:part:kind = "source"
+    uniform string tau:elec:part:model = "USB port, 5 V"
+    custom string tau:part:made = "bought"
+    rel tau:elec:source:plus = </Host/Pins/VBUS>
+    rel tau:elec:source:minus = </Host/Pins/GND>
+    double tau:elec:source:voltage = 5
+    double tau:elec:source:voltage:min = 4.4
+    double tau:elec:source:voltage:max = 5.25
+    double tau:elec:source:current:max = 0.5
+    # Ohms inside the port and its cable, by which the volts sag under load.
+    double tau:elec:source:resistance = 0.25 (
+        customData = {
+            dictionary tau = {
+                bool assumed = 1
+                string source = "An order of size for a cable of a metre with its plugs. To be measured"
+            }
+        }
+    )
+
+    def Xform "Plug" (
+        prepend apiSchemas = ["PhysicsCollisionAPI"]
+        prepend payload = @./usb-host.scad@
+    )
+    {
+    }
+
+    def Scope "Pins"
+    {
+        def Xform "VBUS" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+        )
+        {
+            uniform token tau:elec:pin:role = "power_out"
+            double tau:elec:pin:current:max = 0.5
+        }
+
+        def Xform "GND" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+        )
+        {
+            uniform token tau:elec:pin:role = "ground"
+        }
+    }
+}

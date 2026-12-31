@@ -250,7 +250,7 @@ pub(crate) fn world(
     entry: &str,
     overrides: &[ParameterOverride],
     stop: &Stop,
-) -> Result<(World, Vec<String>), EngineError> {
+) -> Result<(World, Vec<world::Told>), EngineError> {
     let files = Recorder::new(files);
     let plan = planner.plan_within(entry, overrides, &files, stop)?;
     if let Some(problem) = plan.errors.first() {

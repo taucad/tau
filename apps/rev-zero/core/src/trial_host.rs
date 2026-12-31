@@ -494,7 +494,7 @@ impl<'a> Reader<'a> {
         }
         // Without this a stand is as if filled, and throws out what stands in it.
         let solids = Arc::clone(&SOLIDS.lock().unwrap_or_else(PoisonError::into_inner));
-        reader.problems.extend(crate::world::fit(&mut reader.world, &solids));
+        reader.problems.extend(crate::world::fit(&mut reader.world, &solids).iter().map(ToString::to_string));
         Ok(reader)
     }
 
@@ -522,7 +522,7 @@ impl<'a> Reader<'a> {
     fn thing(&mut self, read: &Read<'_>, found: &[(Option<usize>, Matrix)], recorder: &Recorder) -> Result<(), EngineError> {
         let Read { thing, stands, .. } = *read;
         let (one, problems) = usd::world(&self.planner, &self.files, &thing.model, &thing.values, &Stop::default())?;
-        self.problems.extend(problems);
+        self.problems.extend(problems.iter().map(ToString::to_string));
         let place = Pose::of(&read.shift).0;
         let first = self.world.bodies.len();
         let mut owner = HashMap::new();

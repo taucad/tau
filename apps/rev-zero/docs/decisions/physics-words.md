@@ -139,3 +139,7 @@ A muscle was nine numbers of MuJoCo that went past the parts. Now it is what `mu
 - A muscle has to say how short and how long what it pulls on gets, and how hard it can pull. MuJoCo would try to find both out, by a rule that nobody who reads the file can see. Without them it is left out, and that is told.
 - A muscle that also has a greatest force of its pull (`mjc:forceRange`) is refused: MuJoCo holds its rest within that as well.
 - A stored curve now goes up to the fifth power, and there is one that divides, because a muscle falls asleep more slowly the less awake it is.
+
+## D662: What a file says and a world does not follow has one type
+
+The reader used to write a sentence wherever it left something out. Now each of them is a `Told`: what it is about, how many more it is true of, and one `Unread`, which says why. All sentences are in `core/src/world/told.rs`, so a new reason has to be named there, and whoever wants to act on one no longer has to read English. The sentences themselves are as they were.

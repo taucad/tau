@@ -62,7 +62,7 @@ impl Example {
             values.iter().map(|(name, value)| ParameterOverride { name: (*name).to_owned(), literal: value.to_string() }).collect();
         let (mut world, problems) = world::world(files, self.entry, &values)?;
         if !problems.is_empty() {
-            return Err(problems.join("\n").into());
+            return Err(problems.iter().map(ToString::to_string).collect::<Vec<_>>().join("\n").into());
         }
         change(&mut world);
         Run::of(world)

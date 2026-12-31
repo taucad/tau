@@ -22,6 +22,13 @@ struct Talk<Now: View>: View {
     /// The first part that is drawn. Those before it follow as the person comes near them.
     @State private var first: TalkPart.ID?
     @State private var isGrowing = false
+    /// TEMPORARY: what is drawn follows `first` so many milliseconds late, as when a busy device misses its pictures.
+    @State private var drawnFirst: TalkPart.ID?
+    private static var late: Int { ProcessInfo.processInfo.environment["LATE"].flatMap(Int.init) ?? 0 }
+    private func drawnPlace() -> Int {
+        guard Self.late > 0, let place = parts.firstIndex(where: { $0.id == drawnFirst }) else { return begins(keeps: true) }
+        return place
+    }
     @Environment(AppModel.self) private var app
 
     var body: some View {
@@ -37,6 +44,12 @@ struct Talk<Now: View>: View {
             .scrollPosition($position)
             .defaultScrollAnchor(.bottom, for: .alignment)
             .onChange(of: parts.count, initial: true) { first = parts.isEmpty ? nil : parts[begins(keeps: isBehind)].id }
+            .onChange(of: first, initial: true) { _, now in
+                Task {
+                    try? await Task.sleep(for: .milliseconds(Self.late))
+                    drawnFirst = now
+                }
+            }
             .onScrollGeometryChange(for: Stand.self) { Stand($0) } action: { turn(from: $0, to: $1, in: list) }
             .onScrollPhaseChange {
                 ends.isMoving = $1 != .idle
@@ -72,7 +85,7 @@ struct Talk<Now: View>: View {
     private var lines: some View {
         // Not lazy: such a stack guesses how high its parts are and puts its place right by hundreds of points.
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(parts.enumerated().dropFirst(begins(keeps: true))), id: \.element.id) { place, part in
+            ForEach(Array(parts.enumerated().dropFirst(drawnPlace())), id: \.element.id) { place, part in
                 view(of: part)
                     .ruled(part, in: column)
                     .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(TalkEnd.end)).minY } action: { ends.starts[part.id] = $0 }

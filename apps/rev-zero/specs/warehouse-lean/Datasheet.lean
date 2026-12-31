@@ -413,25 +413,33 @@ theorem bolt_two_faults : checkPrim bolt [] [("lenght", .number 12000), ("dk", .
 Each variant writes the label of its set as the value of the set's parameter. A project's own opinion is stronger than
 a variant's, so a project could select one variant and state the label of another, and the list of parts would name a
 part that was not built. A parameter that is a variant set is therefore fixed: the only value an instance may write
-for it is the label of the variant it selected. -/
+for it is the label of the variant it selected. A switch restates its label as a flag: the label of a set whose values
+are Booleans is the word `true` or `false`. -/
+
+/-- The label that a value states: a text is its own label, and a flag is the word for it. A number states none. -/
+def labelOf : Value → Option String
+  | .text s => some s
+  | .flag true => some "true"
+  | .flag false => some "false"
+  | .number _ => none
 
 def labelFaults (sets : List VariantSet) (picks : List (String × String)) (supply : List (String × Value)) : List Fault :=
   supply.flatMap fun (n, v) =>
     match setNamed sets n with
     | none => []
-    | some s => if v = .text ((picks.lookup n).getD s.own) then [] else [.notFree n]
+    | some s => if labelOf v = some ((picks.lookup n).getD s.own) then [] else [.notFree n]
 
 /-- **The check of labels accepts exactly the supplies that restate the selected variant.** -/
 theorem labelFaults_nil_iff (sets : List VariantSet) (picks : List (String × String)) (supply : List (String × Value)) :
     labelFaults sets picks supply = [] ↔
-      ∀ n v s, (n, v) ∈ supply → setNamed sets n = some s → v = .text ((picks.lookup n).getD s.own) := by
+      ∀ n v s, (n, v) ∈ supply → setNamed sets n = some s → labelOf v = some ((picks.lookup n).getD s.own) := by
   unfold labelFaults
   rw [List.flatMap_eq_nil_iff]
   constructor
   · intro h n v s hm hs
     have := h (n, v) hm
     simp only [hs] at this
-    by_cases hv : v = .text ((picks.lookup n).getD s.own)
+    by_cases hv : labelOf v = some ((picks.lookup n).getD s.own)
     · exact hv
     · simp [hv] at this
   · rintro h ⟨n, v⟩ hm
@@ -447,7 +455,14 @@ theorem label_without_selection : labelFaults bolt.sets [] [("thread", .text "M4
 /-- The label of the selected variant, written out, is accepted, as every restated fixed value is. -/
 theorem label_restated : labelFaults bolt.sets [("thread", "M4")] [("thread", .text "M4"), ("length", .number 16000)] = [] := by
   decide
+/-- A switch restated: with the variant `true` of `wireless` in force, the flag `true` is accepted and `false` is not. -/
+theorem switch_restated :
+    labelFaults [⟨"wireless", "false", ["false", "true"]⟩] [("wireless", "true")] [("wireless", .flag true)] = []
+      ∧ labelFaults [⟨"wireless", "false", ["false", "true"]⟩] [("wireless", "true")] [("wireless", .flag false)]
+          = [.notFree "wireless"]
+      ∧ labelFaults [⟨"wireless", "false", ["false", "true"]⟩] [] [("wireless", .flag false)] = [] := by decide
 
+#print axioms Warehouse.switch_restated
 #print axioms Warehouse.labelFaults_nil_iff
 #print axioms Warehouse.label_against_selection
 #print axioms Warehouse.label_without_selection

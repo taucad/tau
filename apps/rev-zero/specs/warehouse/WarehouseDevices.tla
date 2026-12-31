@@ -279,7 +279,11 @@ NeverOther == \A d \in Devices, n \in Names : Build(d, n) \in {None, Refused, lo
 (* A project's folder holds, for every package, what the lock file pins or a spoiled copy: nothing else. *)
 NothingStray == \A d \in Devices, n \in Names : held[d][n] \in {lock[d][n], Spoiled}
 
-(* Every instance is of a package the project holds. *)
+(* Every instance is of a package the project holds.
+   A bound of this model: it has one need. With one need this holds through every meet. With two parts in use that need
+   different versions of a third package it cannot hold: no lock file is closed and keeps both. The meet then asks, names
+   the instances that each answer leaves without their part, and those are `missing` after it (the app's WH-K14 and
+   WH-I11; review-3/experiments/meet/k14.py counts the inputs). *)
 UsedIsHeld == \A d \in Devices : \A n \in uses[d] : lock[d][n] # None
 
 (* An add or an update that is taken changes no package that the project held and that was not asked for. *)

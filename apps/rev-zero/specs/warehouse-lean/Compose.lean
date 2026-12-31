@@ -30,20 +30,23 @@ inductive Field where
 deriving DecidableEq, Repr
 
 /-- What an opinion says: a value; a reference to a datasheet under `parts/`, with no path of a prim in it; a formula
-that works a value out from the project's other values; a block of every weaker value; or values over time. -/
+that works a value out from the project's other values; what only a datasheet says of a parameter (ends, choices, unit,
+role, words), written beside a value; a block of every weaker value; or values over time. -/
 inductive Said where
   | value (v : Value)
   | datasheet
   | formula
+  | declares
   | block
   | samples
 deriving DecidableEq, Repr
 
 /-- One opinion. `inside` says that it was written by the package of the instance or by a package that one needs.
-`direct` says that it is written at the place where the project introduces the instance: in the layer that writes the
-reference to the datasheet, at the path of that reference followed by the path beneath the instance. An opinion that
-reaches the instance from another file, or through an inherit, a specialise or a move, is not direct. The caller works
-it out from the stacks that USD gives. `prim` is the path beneath the instance (`[]` is the
+`direct` says that it is stronger than every opinion of the package and is written where the project's own files place
+the instance: at the introducing site, or at a site of the instance's stack stronger than it, which is a file of the
+project saying more about an instance that another of its files introduces. For the prim at `r` beneath the instance it
+is in the same layer, at that site's path followed by `r`. An opinion that reaches the instance through an inherit, a
+specialise or a move is not direct. The caller works it out from the stacks that USD gives. `prim` is the path beneath the instance (`[]` is the
 instance itself). -/
 structure Opinion where
   inside : Bool
@@ -66,8 +69,10 @@ structure Seal where
   /-- Properties of the instance itself: the parameters its part declares, the supply, where it stands, whether it is
   seen, how it is made, how a trial holds it. -/
   rootOpen : List String
-  /-- The parameters the part declares. A formula may stand at one of these and nowhere else. -/
+  /-- The parameters the part declares. A formula may stand at one of these, or at the transform, and nowhere else. -/
   params : List String
+  /-- The properties of the instance's transform: where it stands may follow the project's other values. -/
+  places : List String
   /-- Metadata of the instance itself: its shown name and its note. -/
   rootMeta : List String
   /-- Properties of a prim beneath the instance: a colour and a note, which change nothing that is made or bought. -/
@@ -87,13 +92,14 @@ def Seal.opens (s : Seal) : List String → Field → Bool
   | _ :: _, _ => false
 
 /-- What may be said in a field that the list opens. A reference is to a datasheet. The only schema a project applies
-is the rigid body, for a trial. A formula stands at a declared parameter of the instance. Everything else is a value. -/
+is the rigid body, for a trial. A formula stands at a declared parameter of the instance or at its transform. What only a datasheet says of a parameter
+is said nowhere from outside. Everything else is a value. -/
 def Seal.says (s : Seal) : List String → Field → Said → Bool
   | _, .reference, .datasheet => true
   | _, .reference, _ => false
   | _, .schemas, .value (.text "PhysicsRigidBodyAPI") => true
   | _, .schemas, _ => false
-  | [], .property p, .formula => s.params.contains p
+  | [], .property p, .formula => s.params.contains p || s.places.contains p
   | _, _, .value _ => true
   | _, _, _ => false
 
@@ -174,6 +180,7 @@ def boltSeal : Seal where
   rootOpen := ["tau:part:params:length", "tau:part:params:dk", "tau:supply:each", "xformOp:translate", "visibility",
     "tau:part:made", "physics:kinematicEnabled"]
   params := ["tau:part:params:length", "tau:part:params:dk"]
+  places := ["xformOp:translate"]
   rootMeta := ["displayName", "doc"]
   beneathOpen := ["primvars:displayColor", "primvars:displayOpacity", "tau:note:text"]
 
@@ -221,6 +228,14 @@ theorem formula_at_a_parameter_is_allowed :
 theorem formula_elsewhere_is_refused :
     sealed boltSeal [theirs [] (.property "tau:supply:each") .formula] = false
       ∧ sealed boltSeal [theirs ["Body"] (.property "primvars:displayColor") .formula] = false := by decide
+/-- Where an instance stands may follow the project's other values, as the app places things today. -/
+theorem formula_at_the_transform_is_allowed :
+    sealed boltSeal [theirs [] (.property "xformOp:translate") .formula] = true := by decide
+/-- What only a datasheet says of a parameter, written from outside beside a value: other ends, other choices, another
+unit, another role, other words. -/
+theorem declaration_from_outside_is_refused :
+    sealed boltSeal [theirs [] (.property "tau:part:params:length") .declares] = false
+      ∧ sealed boltSeal [theirs [] (.property "tau:part:params:dk") .declares] = false := by decide
 /-- A prim of the part moved, at the instance or beneath it. -/
 theorem move_is_refused :
     sealed boltSeal [theirs [] .moved (.value (.text "/Other"))] = false
@@ -340,6 +355,8 @@ theorem nested_sets_write_once :
 #print axioms Warehouse.other_schema_is_refused
 #print axioms Warehouse.formula_at_a_parameter_is_allowed
 #print axioms Warehouse.formula_elsewhere_is_refused
+#print axioms Warehouse.formula_at_the_transform_is_allowed
+#print axioms Warehouse.declaration_from_outside_is_refused
 #print axioms Warehouse.same_part_same_supply_same_instance
 #print axioms Warehouse.reach_in_is_refused
 #print axioms Warehouse.reach_deep_is_refused

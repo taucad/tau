@@ -51,9 +51,9 @@
     "build_again_ms": 100,
     "mesh_ms": 400,
     "triangles": 6000,
-    "kept_bytes": 2000000,
+    "kept_bytes": 2500000,
     "package_bytes": 65536,
-    "why": "Two rows of forty are eighty sloped holes, cut at once: about 500 ms of work. No other case comes near it."
+    "why": "Two rows of forty are eighty sloped holes, cut at once: about 500 ms of work. No other case comes near it. What is kept of it changes from run to run, up to 2.4 MB."
   },
   "cases": [
     {

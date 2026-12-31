@@ -1,0 +1,515 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "Fait International, precision shafts, LIN1003",
+      "kind": "maker's table",
+      "address": "https://archimedes.pl/wp-content/uploads/2020/04/walki_precyzyjne.pdf",
+      "read": "2026-12-31",
+      "note": "Series W: 3, 4, 5, 6, 8, 10, 12, 16, 20 and 25 mm, each h6 and of Cf53 or Ck55; bars of 1100 mm for 3 mm, 2100 for 4 mm and more above. Our longest is 2000"
+    },
+    {
+      "name": "Schaeffler, solid shafts and hollow shafts",
+      "kind": "maker's table",
+      "address": "https://schaeffler-aws.s3.eu-central-1.amazonaws.com/frontend/html/WF1/307611531_en-GB.html",
+      "read": "2026-12-31",
+      "note": "h6, Cf53; the chamfer: 0.5 x 45 degrees up to 8 mm, 1 (+1) above 8 up to 10, 1.5 (+1) above 10 up to 30. The chamfer has this source alone"
+    },
+    {
+      "name": "What a standard says",
+      "kind": "note",
+      "note": "No standard gives the diameters of shafts: ISO 286-2 is the tolerance alone, so the part names no standard"
+    }
+  ],
+  "limits": {
+    "class": "plain",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 100,
+    "triangles": 4000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "diameter": "3",
+        "length": 10
+      },
+      "designation": "Shaft 3 h6 x 10",
+      "size": [
+        3,
+        3,
+        10
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 67.2196,
+        "to": 69.2774,
+        "why": "Bar pi x 1.5^2 x 10 = 70.69; less two chamfers of 0.5 = 2.09; together 68.59 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Diameter 3, chamfer 0.5"
+    },
+    {
+      "set": {
+        "diameter": "3",
+        "length": 1100
+      },
+      "designation": "Shaft 3 h6 x 1100",
+      "size": [
+        3,
+        3,
+        1100
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 7617.8805,
+        "to": 7851.0809,
+        "why": "Bar pi x 1.5^2 x 1100 = 7775.44; less two chamfers of 0.5 = 2.09; together 7773.35 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Diameter 3, chamfer 0.5"
+    },
+    {
+      "set": {
+        "diameter": "4",
+        "length": 10
+      },
+      "designation": "Shaft 4 h6 x 10",
+      "size": [
+        4,
+        4,
+        10
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 120.3282,
+        "to": 124.0118,
+        "why": "Bar pi x 2^2 x 10 = 125.66; less two chamfers of 0.5 = 2.88; together 122.78 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Diameter 4, chamfer 0.5"
+    },
+    {
+      "set": {
+        "diameter": "4",
+        "length": 2000
+      },
+      "designation": "Shaft 4 h6 x 2000",
+      "size": [
+        4,
+        4,
+        2000
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 24627.2642,
+        "to": 25381.16,
+        "why": "Bar pi x 2^2 x 2000 = 25132.74; less two chamfers of 0.5 = 2.88; together 25129.86 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Diameter 4, chamfer 0.5"
+    },
+    {
+      "set": {
+        "diameter": "5",
+        "length": 10
+      },
+      "designation": "Shaft 5 h6 x 10",
+      "size": [
+        5,
+        5,
+        10
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 188.8307,
+        "to": 194.6112,
+        "why": "Bar pi x 2.5^2 x 10 = 196.35; less two chamfers of 0.5 = 3.67; together 192.68 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Diameter 5, chamfer 0.5"
+    },
+    {
+      "set": {
+        "diameter": "5",
+        "length": 2000
+      },
+      "designation": "Shaft 5 h6 x 2000",
+      "size": [
+        5,
+        5,
+        2000
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 38480.9181,
+        "to": 39658.9054,
+        "why": "Bar pi x 2.5^2 x 2000 = 39269.91; less two chamfers of 0.5 = 3.67; together 39266.24 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Diameter 5, chamfer 0.5"
+    },
+    {
+      "set": {
+        "diameter": "6",
+        "length": 10
+      },
+      "designation": "Shaft 6 h6 x 10",
+      "size": [
+        6,
+        6,
+        10
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 272.7269,
+        "to": 281.0757,
+        "why": "Bar pi x 3^2 x 10 = 282.74; less two chamfers of 0.5 = 4.45; together 278.29 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Diameter 6, chamfer 0.5"
+    },
+    {
+      "set": {
+        "diameter": "6",
+        "length": 2000
+      },
+      "designation": "Shaft 6 h6 x 2000",
+      "size": [
+        6,
+        6,
+        2000
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 55413.3328,
+        "to": 57109.6593,
+        "why": "Bar pi x 3^2 x 2000 = 56548.67; less two chamfers of 0.5 = 4.45; together 56544.22 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Diameter 6, chamfer 0.5"
+    },
+    {
+      "set": {
+        "diameter": "8",
+        "length": 10
+      },
+      "designation": "Shaft 8 h6 x 10",
+      "size": [
+        8,
+        8,
+        10
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 486.7008,
+        "to": 501.5998,
+        "why": "Bar pi x 4^2 x 10 = 502.65; less two chamfers of 0.5 = 6.02; together 496.63 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Diameter 8, chamfer 0.5"
+    },
+    {
+      "set": {
+        "diameter": "8",
+        "length": 2000
+      },
+      "designation": "Shaft 8 h6 x 2000",
+      "size": [
+        8,
+        8,
+        2000
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 98514.4447,
+        "to": 101530.193,
+        "why": "Bar pi x 4^2 x 2000 = 100530.96; less two chamfers of 0.5 = 6.02; together 100524.94 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Diameter 8, chamfer 0.5"
+    },
+    {
+      "set": {
+        "diameter": "10",
+        "length": 10
+      },
+      "designation": "Shaft 10 h6 x 10",
+      "size": [
+        10,
+        10,
+        10
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 740.9551,
+        "to": 763.6374,
+        "why": "Bar pi x 5^2 x 10 = 785.40; less two chamfers of 1 = 29.32; together 756.08 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Diameter 10, chamfer 1"
+    },
+    {
+      "set": {
+        "diameter": "10",
+        "length": 2000
+      },
+      "designation": "Shaft 10 h6 x 2000",
+      "size": [
+        10,
+        10,
+        2000
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 153909.3049,
+        "to": 158620.8143,
+        "why": "Bar pi x 5^2 x 2000 = 157079.63; less two chamfers of 1 = 29.32; together 157050.31 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Diameter 10, chamfer 1"
+    },
+    {
+      "set": {
+        "diameter": "12",
+        "length": 10
+      },
+      "designation": "Shaft 12 h6 x 10",
+      "size": [
+        12,
+        12,
+        10
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 1032.1546,
+        "to": 1063.7511,
+        "why": "Bar pi x 6^2 x 10 = 1130.97; less two chamfers of 1.5 = 77.75; together 1053.22 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Diameter 12, chamfer 1.5"
+    },
+    {
+      "set": {
+        "diameter": "12",
+        "length": 2000
+      },
+      "designation": "Shaft 12 h6 x 2000",
+      "size": [
+        12,
+        12,
+        2000
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 221594.5783,
+        "to": 228378.0858,
+        "why": "Bar pi x 6^2 x 2000 = 226194.67; less two chamfers of 1.5 = 77.75; together 226116.92 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Diameter 12, chamfer 1.5"
+    },
+    {
+      "set": {
+        "diameter": "16",
+        "length": 10
+      },
+      "designation": "Shaft 16 h6 x 10",
+      "size": [
+        16,
+        16,
+        10
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 1866.4987,
+        "to": 1923.6365,
+        "why": "Bar pi x 8^2 x 10 = 2010.62; less two chamfers of 1.5 = 106.03; together 1904.59 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Diameter 16, chamfer 1.5"
+    },
+    {
+      "set": {
+        "diameter": "16",
+        "length": 2000
+      },
+      "designation": "Shaft 16 h6 x 2000",
+      "size": [
+        16,
+        16,
+        2000
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 393977.4743,
+        "to": 406038.0092,
+        "why": "Bar pi x 8^2 x 2000 = 402123.86; less two chamfers of 1.5 = 106.03; together 402017.83 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Diameter 16, chamfer 1.5"
+    },
+    {
+      "set": {
+        "diameter": "20",
+        "length": 10
+      },
+      "designation": "Shaft 20 h6 x 10",
+      "size": [
+        20,
+        20,
+        10
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 2947.1438,
+        "to": 3037.3625,
+        "why": "Bar pi x 10^2 x 10 = 3141.59; less two chamfers of 1.5 = 134.30; together 3007.29 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Diameter 20, chamfer 1.5"
+    },
+    {
+      "set": {
+        "diameter": "20",
+        "length": 2000
+      },
+      "designation": "Shaft 20 h6 x 2000",
+      "size": [
+        20,
+        20,
+        2000
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 615620.5431,
+        "to": 634466.0699,
+        "why": "Bar pi x 10^2 x 2000 = 628318.53; less two chamfers of 1.5 = 134.30; together 628184.23 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Diameter 20, chamfer 1.5"
+    },
+    {
+      "set": {
+        "diameter": "25",
+        "length": 10
+      },
+      "designation": "Shaft 25 h6 x 10",
+      "size": [
+        25,
+        25,
+        10
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 4644.3107,
+        "to": 4786.4834,
+        "why": "Bar pi x 12.5^2 x 10 = 4908.74; less two chamfers of 1.5 = 169.65; together 4739.09 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Diameter 25, chamfer 1.5"
+    },
+    {
+      "set": {
+        "diameter": "25",
+        "length": 2000
+      },
+      "designation": "Shaft 25 h6 x 2000",
+      "size": [
+        25,
+        25,
+        2000
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 961946.4971,
+        "to": 991393.8388,
+        "why": "Bar pi x 12.5^2 x 2000 = 981747.70; less two chamfers of 1.5 = 169.65; together 981578.06 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Diameter 25, chamfer 1.5"
+    },
+    {
+      "set": {
+        "diameter": "7"
+      },
+      "refused": [
+        "notAmong diameter"
+      ],
+      "from": "The datasheet: there is no shaft of 7"
+    },
+    {
+      "set": {
+        "diameter": "3",
+        "length": 1200
+      },
+      "refused": [
+        "above length"
+      ],
+      "from": "The datasheet: a bar of 3 mm is at most 1100 long"
+    },
+    {
+      "set": {
+        "diameter": "8",
+        "length": 5
+      },
+      "refused": [
+        "below length"
+      ],
+      "from": "The datasheet: the length begins at 10"
+    },
+    {
+      "set": {
+        "diameter": "8",
+        "c": 1
+      },
+      "refused": [
+        "notFree c"
+      ],
+      "from": "The datasheet: the chamfer is fixed by the diameter"
+    }
+  ]
+}

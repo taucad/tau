@@ -371,7 +371,7 @@ impl Kernel for Usd {
         let Checked { stage, problems, mut used } = open_checked(input.path, input.files, &input.planner.kernels, input.overrides)?;
         used::rules(&stage, &mut used, input)?;
         let mut plan = Plan { warnings: problems, ..Plan::default() };
-        plan.errors.extend(used.iter().flat_map(|one| one.faults.iter().map(|fault| format!("{}: {}", one.name, fault.told))));
+        plan.errors.extend(used.iter().flat_map(|one| one.told()));
         // A part with a fault is not there, with all that is in it. The others are (D714).
         let is_missing = |prim: &Prim| used.iter().any(|one| !one.faults.is_empty() && is_at(&one.name, prim.path().as_str()));
         let (grips, problems) = joints::pose(&stage)?;

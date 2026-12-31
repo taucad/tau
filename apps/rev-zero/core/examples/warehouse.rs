@@ -174,6 +174,9 @@ fn refusals(shelf: &Shelf, lists: &Lists, part: &str, sheet: &Sheet) -> Vec<Stri
     if let Some(own) = sheet.own() {
         told.extend(disagreements(shelf, part, own));
     }
+    // The parts inside it are held to what a project may say of a part.
+    let here = shelf.clone();
+    told.extend(datasheet::children_refused(&format!("{LIBRARY}/{part}/{DATASHEET}"), move |place| here.file(place)).unwrap_or_else(|error| vec![error]));
     let mut seen = BTreeSet::new();
     told.retain(|fault| seen.insert(fault.clone()));
     told
@@ -702,7 +705,7 @@ fn hardware(sheets: &BTreeMap<String, Sheet>) -> Vec<String> {
 /// One way to spoil a part, and words of the reason that it has to be refused for.
 type Spoil = (&'static str, &'static str, &'static str, &'static [(&'static str, &'static str)], &'static str);
 
-const SPOILS: [Spoil; 10] = [
+const SPOILS: [Spoil; 11] = [
     ("the label of another variant", "iso-7089", DATASHEET, &[("tau:part:params:thread = \"M3\"", "tau:part:params:thread = \"M3.5\"")], "whose name is M3_5"),
     ("a value written twice", "iso-7089", DATASHEET, &[("tau:part:params:d1 (", "tau:part:params:d1 = 3.2 (")], "its value written twice"),
     ("a unit the app does not have", "iso-7089", DATASHEET, &[("string unit = \"mm\"", "string unit = \"furlong\"")], "which the app does not have"),
@@ -711,6 +714,7 @@ const SPOILS: [Spoil; 10] = [
     ("a model with another unit", "iso-7089", "model.ts", &[("{ mm }", "{ cm, mm }"), ("h: mm(0.5)", "h: cm(0.5)")], "declares h as 0.5 cm"),
     ("a model with a value of its own", "iso-7089", "model.ts", &[("h: mm(0.5),", "h: mm(0.5),\n  bevel: mm(0.1),")], "declares bevel, which the datasheet does not"),
     ("a model with a value that is worked out", "iso-7089", "model.ts", &[("h: mm(0.5)", "h: mm(Math.min(0.5, 1))")], "gives h no plain value"),
+    ("a part inside it that is changed", "raspberry-pi-pico", DATASHEET, &[("def Xform \"Radio\" (\n", "def Xform \"Radio\" (\n                    kind = \"group\"\n")], "sealed kind"),
     ("a mass of nought and no material", "cyw43439", DATASHEET, &[("float physics:mass = ", "float physics:mass = 0 # ")], "above nought"),
     ("no mass and no material", "cyw43439", DATASHEET, &[("float physics:mass = ", "# ")], "the part has no weight"),
 ];

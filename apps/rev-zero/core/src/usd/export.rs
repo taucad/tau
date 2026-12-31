@@ -21,7 +21,7 @@ use openusd::vt::{Dictionary, Value};
 use openusd_schemas::geom::XformCache;
 
 use super::mapper::{self, PARAMETERS, SOURCE};
-use super::{Space, failed, joints, look, open_set, shown, stuff, tendons};
+use super::{Checked, Space, failed, joints, look, open_checked, shown, stuff, tendons};
 use crate::engine::{EngineError, ExportFormat};
 use crate::contact::{self, Contacts, Together};
 use crate::inspect::{self, Claimed, Depth, MAXIMUM_TRIANGLES, Measured, Place, Point, Surface};
@@ -187,7 +187,11 @@ pub(crate) fn package(
     };
     let files = Recorder::new(&files);
     let is_assembly = mapper::is_layer(entry) && entry != WRAPPER;
-    let (stage, _) = open_set(entry, &files, &planner.kernels, if is_assembly { overrides } else { &[] })?;
+    let Checked { stage, used, .. } = open_checked(entry, &files, &planner.kernels, if is_assembly { overrides } else { &[] })?;
+    // A file for others has no part in it that does not exist (D714).
+    if let Some((part, fault)) = used.iter().find_map(|part| Some((part, part.faults.first()?))) {
+        return Err(EngineError::Geometry { reason: format!("{}: {}", part.name, fault.told) });
+    }
     if is_assembly {
         joints::complete(&stage)?;
         joints::pose(&stage)?;

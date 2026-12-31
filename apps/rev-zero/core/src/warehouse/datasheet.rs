@@ -212,6 +212,13 @@ pub struct Used {
     pub card: Card,
 }
 
+impl Used {
+    /// Its faults, each with the prim that has it.
+    pub fn told(&self) -> impl Iterator<Item = String> {
+        self.faults.iter().map(|fault| format!("{}: {}", self.name, fault.told))
+    }
+}
+
 /// The use that a prim belongs to: the innermost, where one part is inside another.
 pub fn used_at<'a>(used: &'a [Arc<Used>], prim: &str) -> Option<&'a Arc<Used>> {
     used.iter().filter(|one| is_at(&one.name, prim)).max_by_key(|one| one.name.len())

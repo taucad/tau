@@ -141,6 +141,8 @@ impl Look<'_> {
             _ => false,
         };
         let what = [rest.trim_start_matches('/'), what].into_iter().filter(|text| !text.is_empty()).collect::<Vec<_>>().join(" ");
+        // The prim itself, as a file has it that says nothing else.
+        let what = if what.is_empty() { "prim".to_owned() } else { what };
         self.seen.push(Seen {
             opinion: PartOpinion { inside: false, direct, beneath: !rest.is_empty(), declared, field, said },
             breach: Breach { what, file: file_of(&site.layer) },

@@ -118,16 +118,28 @@ fn allowed(one: &PartOpinion<&'static [u8]>) -> bool {
     }
 }
 
-/// A part is sealed exactly when every opinion from outside is direct, about a field of the list and says what that may hold,
-/// and at most one is a reference.
+/// An opinion from outside is allowed exactly when it is direct, about a field of the list, and says what that may hold.
+#[kani::proof]
+#[kani::unwind(28)]
+fn an_opinion_is_held_to_the_list() {
+    let one = any_opinion();
+    assert!(part_opinion_ok(&one) == allowed(&one));
+}
+
+/// A part is sealed exactly when every opinion is allowed and at most one from outside is a reference. The names were looked at
+/// above, so here they are one letter long, and `declared` alone opens a property.
 #[kani::proof]
 #[kani::unwind(28)]
 fn sealed_is_the_list_and_one_reference() {
-    let all = [any_opinion(), any_opinion(), any_opinion(), any_opinion()];
+    let any = || {
+        let field = [Reference, Active, OtherArcs, Property([b'a'])][any_below(4)];
+        PartOpinion { inside: kani::any(), direct: kani::any(), beneath: kani::any(), declared: kani::any(), field, said: any_said() }
+    };
+    let all = [any(), any(), any(), any()];
     let all = &all[..any_below(5)];
     let (mut expected, mut references) = (true, 0);
     for one in all {
-        expected &= allowed(one);
+        expected &= part_opinion_ok(one);
         references += u8::from(!one.inside && one.field == Reference);
     }
     assert!(part_sealed(all) == (expected && references < 2));
@@ -166,8 +178,9 @@ fn every_way_in_that_was_tried() {
         theirs(false, Property(PLACE), Samples),
         PartOpinion { direct: false, ..length(Value) },
     ];
-    let at = any_below(refused.len());
-    assert!(!part_opinion_ok(&refused[at]) && !part_sealed(&refused[at..=at]));
+    for one in refused {
+        assert!(!part_opinion_ok(&one) && !part_sealed(&[one]));
+    }
     assert!(!part_sealed(&[theirs(false, Reference, Datasheet), theirs(false, Reference, Datasheet)]));
     let mine = PartOpinion { inside: true, direct: false, ..theirs(true, Property(NUMBER), Value) };
     let good = [

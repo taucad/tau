@@ -151,3 +151,5 @@ Two faults are gone. A heading in a quote is bold, as one in a list was. A `•`
 `renews_sign_in` says when a refused request is sent again with a new token: once, and only for an ended sign-in. The app had this rule in four places.
 
 `protocol/arranging.rs` says which projects a list shows and in what order. Proved for every project: none is missing from both "Single models" and "Assemblies", none is both among the pinned and the recent ones, and pinned ones come first. How names are sorted in a language stays the system's to say.
+
+The sides an agent can ask a picture from are in the core too: `side_of` in `protocol/aim.rs` has where each looks from and what it cuts open, and `sights.rs` has its name and its words. Proved: each is a place that there is, and one that cuts the model open sees its cut. The app keeps the names and does the geometry of drawing.

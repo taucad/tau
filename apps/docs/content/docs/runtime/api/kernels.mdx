@@ -48,19 +48,19 @@ No first-party kernel uses `'*'`.
 
 ## Kernels that build with other kernels
 
-A kernel's `models` service reads, describes and renders any other file of the project with the kernel that owns it. `usdKernel` is built on it. Each render is kept in the compute store by itself, so a part that did not change is read back, also in a new process.
+A kernel's `models` service describes and renders another project file with the kernel that owns it, as `usdKernel` does. Each render is stored by itself, so an unchanged part is read back.
 
 ```typescript
 import type { KernelServices } from '@taucad/runtime/types';
 
 export const renderArm = async ({ models }: Pick<KernelServices, 'models'>) => {
   const arm = await models?.render({ entryPath: 'arm.scad', parameters: { length: 80 } });
-  // A GLB in metres with Y up, and a hash that is equal for equal files, parameters and kernel.
+  // A GLB in metres with Y up.
   return arm?.success ? arm.data.bytes : undefined;
 };
 ```
 
-A model may use models that use others; one that comes round to itself is refused.
+A model that uses itself is refused.
 
 ## Toolkit composition
 

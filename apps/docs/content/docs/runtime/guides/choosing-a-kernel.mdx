@@ -31,7 +31,7 @@ There is no catch-all Tau kernel. Every first-party import extension has an expl
 
 ## Combine kernels in one assembly
 
-`usd()` opens a `.usda` file whose payloads name model files. Each part goes to its own kernel, so one assembly can hold a `.scad` bracket, a Replicad housing and an imported STEP motor:
+`usd()` opens a `.usda` file whose payloads name model files, and each part goes to its own kernel:
 
 ```text
 def Xform "Lamp"
@@ -45,19 +45,7 @@ def Xform "Lamp"
 }
 ```
 
-List the kernels of the parts beside it, and `usd()` before `assimp()`, which also reads `.usda`:
-
-```typescript
-import { defineRuntime } from '@taucad/runtime/worker';
-import { esbuild } from '@taucad/esbuild';
-import { openrscad } from '@taucad/openrscad';
-import { replicad } from '@taucad/replicad';
-import { usd } from '@taucad/usd';
-
-export const assemblyRuntime = defineRuntime({
-  plugins: [esbuild(), replicad(), openrscad(), usd()],
-});
-```
+List the parts' kernels beside `usd()`, and `usd()` before `assimp()`, which also reads `.usda`.
 
 ## Compose toolkits
 

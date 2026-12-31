@@ -9,6 +9,7 @@
 pub mod check;
 pub mod corner;
 pub mod curve;
+pub mod hand;
 pub mod model;
 pub mod part;
 pub mod quantity;

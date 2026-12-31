@@ -328,8 +328,7 @@ final class TrialDesk {
                 if let way = frame.way, Int(way.part) == looked { self.way = way }
                 if touch.stage == .held, touch.physics {
                     if let grip, grip.force != frame.force { self.grip?.force = frame.force }
-                    let isAtEnd = touchAtMost(force: touchForce(force: Float(frame.force ?? 0)), most: touchForce(force: Float(frame.most ?? 0)), was: touch.isAtEnd)
-                    if isAtEnd != touch.isAtEnd { touched(.followed(isAtEnd: isAtEnd, hasMoved: true)) }
+                    if frame.isAtEnd != touch.isAtEnd { touched(.followed(isAtEnd: frame.isAtEnd, hasMoved: true)) }
                 }
                 if hasMoved != frame.hasMoved { hasMoved = frame.hasMoved }
                 if frame.isStill { send(.still(run: state.run)) }

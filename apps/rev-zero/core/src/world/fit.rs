@@ -10,7 +10,7 @@ use std::sync::Arc;
 use openrscad_geom::{Kernel as _, Mesh};
 
 use super::pose::{Vector, bounds, length, less};
-use super::{Form, MILLIMETRE, Surface, World};
+use super::{Form, MILLIMETRE, Surface, Told, Unread, World};
 use crate::protocol::softs::{is_close, is_full, stands_off};
 use crate::solids::{Hull, Shape as Outline, Solids, Unfit};
 
@@ -20,7 +20,7 @@ const PIECES: usize = 64;
 /// Cuts the parts of a world that are hollow. A single body touches nothing but the floor, which only meets its hull, so it
 /// stays whole: put all that is tried together into one world first. `solids` keeps the pieces for the next time, and
 /// stopping it ends this too, with what is left as hulls. Tells what does not fit closely.
-pub fn fit(world: &mut World, solids: &Solids) -> Vec<String> {
+pub fn fit(world: &mut World, solids: &Solids) -> Vec<Told> {
     let mut problems = Vec::new();
     if world.bodies.len() + world.softs.len() < 2 {
         return problems;
@@ -44,14 +44,14 @@ pub fn fit(world: &mut World, solids: &Solids) -> Vec<String> {
         match solids.hulls(key(surface), &outline, within, PIECES) {
             Ok(hulls) => {
                 if !is_close(hulls.within, within) {
-                    problems.push(format!("{}: it is touched up to {:.1} mm away from where it is", shape.name, hulls.within));
+                    problems.push(Told::new(&shape.name, Unread::TouchedOff(hulls.within)));
                 }
                 if hulls.pieces.len() > 1 {
                     shape.pieces = hulls.pieces.iter().map(|hull| Arc::new(metres(hull))).collect();
                 }
             }
-            Err(Unfit::Stopped) => problems.push(format!("{}: it is touched as if it were filled, for want of time", shape.name)),
-            Err(problem) => problems.push(format!("{}: it is touched as if it were filled, because {problem}", shape.name)),
+            Err(Unfit::Stopped) => problems.push(Told::new(&shape.name, Unread::FilledInTime)),
+            Err(problem) => problems.push(Told::new(&shape.name, Unread::Filled(problem))),
         }
         known.insert(Arc::as_ptr(surface), shape.pieces.clone());
     }

@@ -9,6 +9,7 @@ use std::error::Error;
 use std::fmt::{Display, Write as _};
 use std::path::Path;
 
+use rev_zero_core::laws::hand::can_move;
 use rev_zero_core::physics::{Frame, Grip, Hand, Health, Simulation, Strain};
 use rev_zero_core::world::{self, Hold, Kind, Motion, Pose, SoftForm, World};
 use rev_zero_core::{ParameterOverride, ProjectFile};
@@ -62,7 +63,7 @@ impl Example {
             values.iter().map(|(name, value)| ParameterOverride { name: (*name).to_owned(), literal: value.to_string() }).collect();
         let (mut world, problems) = world::world(files, self.entry, &values)?;
         if !problems.is_empty() {
-            return Err(problems.join("\n").into());
+            return Err(problems.iter().map(ToString::to_string).collect::<Vec<_>>().join("\n").into());
         }
         change(&mut world);
         Run::of(world)
@@ -406,6 +407,40 @@ impl Run {
         let at = self.at(body);
         let start = self.moved(body).inverse().apply(at);
         self.hold(body, start, std::array::from_fn(|i| at[i] + force[i]), 1.0);
+    }
+
+    /// Pulls a body, or a point of what bends, far to one side for a while with a finger that may pull with `most` newtons,
+    /// and holds the hardest that it pulled against that.
+    pub fn tug(&mut self, name: &str, way: Vector, most: f64, report: &mut Report) -> Outcome {
+        let (grip, from) = if let Ok(soft) = self.soft(name) {
+            (Grip::Soft { soft, point: 0 }, self.points(soft)[0])
+        } else {
+            let body = self.body(name)?;
+            (Grip::Body { body: self.bodies[body], at: self.world.bodies[body].mass.center }, self.at(body))
+        };
+        let to = std::array::from_fn(|i| from[i] + way[i]);
+        self.simulation.hold(Some(Hand { grip, to, stiffness: 2000.0, most }));
+        let mut hardest: f64 = 0.0;
+        self.each(1.0, |run| {
+            hardest = hardest.max(run.frame.hand);
+            false
+        })?;
+        self.let_go();
+        report.within(&format!("the hardest that a finger of {most} N pulls {name}, N"), hardest, most, 0.01);
+        Ok(())
+    }
+
+    /// Holds that a finger can move these bodies and none of those.
+    pub fn moves(&self, some: &[&str], none: &[&str], report: &mut Report) -> Outcome {
+        // The first frame is the ground.
+        let can = can_move(&world::parts(&self.world).0);
+        for (names, expected) in [(some, true), (none, false)] {
+            for name in names {
+                let text = format!("a finger {} {name}", if expected { "moves" } else { "does not move" });
+                report.holds(&text, can[self.body(name)? + 1] == expected);
+            }
+        }
+        Ok(())
     }
 
     pub fn let_go(&mut self) {

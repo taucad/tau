@@ -34,7 +34,7 @@ use crate::reads::{Digest, Files, Planner, Recorder};
 use crate::solids::Solids;
 use crate::source::ParameterOverride;
 use crate::store::{Kind, Store};
-use crate::world::{PIECES_BUDGET, Pose, World, fit, floor, join, mjcf_file, names};
+use crate::world::{PIECES_BUDGET, Pose, Told, Unread, World, fit, floor, join, mjcf_file, names};
 
 /// The assembly written around a model that is not one.
 const WRAPPER: &str = "#export.usda";
@@ -229,7 +229,7 @@ pub(crate) fn simulated(planner: &Planner, files: &Arc<dyn Files>, items: &[Stoo
                 EngineError::Geometry { reason } => wrong(reason),
                 error => error,
             })?;
-            problems.extend(said.into_iter().map(|said| if items.len() > 1 { format!("“{}”: {said}", item.name) } else { said }));
+            problems.extend(said.into_iter().map(|said| if items.len() > 1 { format!("“{}”: {said}", item.name) } else { said.to_string() }));
             known.push((item, one.clone()));
             one
         };
@@ -243,9 +243,9 @@ pub(crate) fn simulated(planner: &Planner, files: &Arc<dyn Files>, items: &[Stoo
         world.floor = floor(&world);
     }
     stop.check()?;
-    problems.extend(fit(&mut world, &Solids::new(PIECES_BUDGET)));
+    problems.extend(fit(&mut world, &Solids::new(PIECES_BUDGET)).iter().map(Told::to_string));
     let set = world.bodies.iter().filter(|body| matches!(body.kind, crate::world::Kind::Moved(_)));
-    problems.extend(set.map(|body| format!("{}: a file for MuJoCo cannot say how keyframes move it, so it stands still", body.name)));
+    problems.extend(set.map(|body| Told { of: body.name.clone(), more: 0, what: Unread::NoKeyframes }.to_string()));
     let file = mjcf_file(&world).map_err(|refusal| EngineError::Geometry { reason: format!("This cannot be shared for MuJoCo. {refusal}") })?;
     // Two dashes in a row would end a comment.
     let said = problems.iter().map(|problem| format!("<!-- {} -->\n", problem.replace('-', "\u{2010}")));

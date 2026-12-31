@@ -10,7 +10,8 @@ import type { SlotResolver } from '#expression.js';
 import { arithmetic } from '#tape.js';
 import type { Arithmetic, Term, Tape, Vec, Vec2 } from '#tape.js';
 import { axisNamed, numbersOf, planeNormal, quoted } from '#rules/interpret.js';
-import type { FinderUse, LiftMark } from '#rules/interpret.js';
+import type { Blended, FinderUse, LiftMark, Rim } from '#rules/interpret.js';
+import { trimOf, wallRoom } from '#room.js';
 import { axisOf, meridianIn, revolvesAbout } from '#surfaces.js';
 import type { Axis, MeridianCircle, MeridianLine, RuleSurface } from '#surfaces.js';
 import type { LiftInput } from '#types.js';
@@ -100,6 +101,8 @@ export type FinderContext = Readonly<{
   input: LiftInput;
   resolve: SlotResolver;
   finders: readonly FinderUse[];
+  /** The fillets of solids of revolution. */
+  blended: ReadonlyArray<readonly Blended[]>;
   /** Whether a candidate surface of an operand exists (it needs no shell or fillet, or is matched in the table). */
   exists: (surface: RuleSurface) => boolean;
   /** The walls with an offset side in the table, by the operation that made it. */
@@ -113,7 +116,7 @@ export type FinderContext = Readonly<{
  */
 // oxlint-disable-next-line max-lines-per-function -- clause semantics in one place.
 export function* guardFinders(context: FinderContext): Generator<undefined, FinderGuards> {
-  const { tape, input, resolve, finders, exists, offset } = context;
+  const { tape, input, resolve, finders, blended, exists, offset } = context;
   const math = arithmetic(tape);
   const { term, sub, mul, abs, max, vdot, vunit, vadd, vmul, sqrt, add, div, neg, sub2, dot2, cross2, along2 } = math;
   const { scalar, vector, planeOf } = clauseReader(math, resolve);
@@ -374,6 +377,75 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
         pointers: [...pointers],
         reason: 'no-guard',
         detail: `${label}: ${error.message}`,
+      });
+    }
+  }
+  /** Whether a fillet rounds a rim: it is an edge there, and every clause holds for it at the base. */
+  const isRounded = ({ clauses }: Blended, { turn, ...circle }: Rim): boolean =>
+    circle.radius.v > 1e-9 &&
+    Math.abs(turn()[0].v) > 1e-9 &&
+    clauses.every(({ rule, args }) =>
+      atoms(rule, args, { kind: 'circle', label: '', ...circle }).every(
+        ({ kind, value }) => (kind === 'eq' ? Math.abs(value.v) : value.v) <= finderClauseTolerance,
+      ),
+    );
+  /**
+   * Room for the last of some fillets of a solid of revolution. A face about the axis runs between two rims: the ends of
+   * one side of an outline, or, round an opened face, a rim of the solid and one of its hollow. The blends of both must
+   * leave some of it.
+   */
+  const guardBlends = function* (fillets: readonly Blended[]): Generator<undefined, void> {
+    const { operation, walls } = fillets.at(-1)!;
+    const trims = new Map<string, Term>();
+    for (const fillet of fillets) {
+      for (const [name, rim] of fillet.rims) {
+        yield;
+        if (!trims.has(name) && isRounded(fillet, rim)) {
+          trims.set(name, trimOf(math, fillet.radius, rim.turn()));
+        }
+      }
+    }
+    type End = Readonly<{ q: Vec2; rim: string }>;
+    const lines: Array<Readonly<{ from: Vec2; way: readonly [number, number]; ends: End[] }>> = [];
+    for (const { ends, rims: names } of walls) {
+      const [a, b] = ends;
+      const length = Math.hypot(b[0].v - a[0].v, b[1].v - a[1].v);
+      const isOn = ({ from, way }: (typeof lines)[number]): boolean =>
+        ends.every((q) => Math.abs((q[0].v - from[0].v) * way[1] - (q[1].v - from[1].v) * way[0]) < 1e-6);
+      let line = lines.find((known) => isOn(known));
+      if (!line) {
+        line = { from: a, way: [(b[0].v - a[0].v) / length, (b[1].v - a[1].v) / length], ends: [] };
+        lines.push(line);
+      }
+      line.ends.push({ q: a, rim: names[0] }, { q: b, rim: names[1] });
+    }
+    for (const { from, way, ends } of lines) {
+      const along = ({ q }: End): number => (q[0].v - from[0].v) * way[0] + (q[1].v - from[1].v) * way[1];
+      const sorted = ends.toSorted((a, b) => along(a) - along(b));
+      // A side of the solid and the mouth of its hollow on one line leave a face where one of the two is alone.
+      for (let index = 0; index < sorted.length; index += 2) {
+        const [a, b] = [sorted[index]!, sorted[index + 1]!];
+        const taken = [a, b].flatMap(({ rim }) => trims.get(rim) ?? []);
+        if (taken.length > 0) {
+          const length = math.hypot(...sub2(b.q, a.q));
+          guards.push({ name: `${operation}: room for a fillet`, value: wallRoom(math, length, taken) });
+        }
+      }
+    }
+  };
+  for (const fillets of blended) {
+    const { operation, radius, operand } = fillets.at(-1)!;
+    try {
+      yield* guardBlends(fillets);
+    } catch (error) {
+      if (!(error instanceof Uncertified)) {
+        throw error;
+      }
+      marks.push({
+        values: [radius, ...numbersOf(operand)],
+        pointers: [],
+        reason: 'no-guard',
+        detail: `${operation}: ${error.message}`,
       });
     }
   }

@@ -6,6 +6,7 @@
  */
 import { createLowering, isLiftExpression, pointersOf, Unliftable } from '#expression.js';
 import type { SlotResolver } from '#expression.js';
+import { betweenRoom, rimRoom, shellTolerance } from '#room.js';
 import type { BaseRecord } from '#base.js';
 import { add3, arithmetic, cross3, dot3, isNear, said, scale3, sub3, valuesOf } from '#tape.js';
 import type { Term, Vec, Vec2, Vec3, Tape } from '#tape.js';
@@ -156,6 +157,8 @@ export type Corner = Readonly<{
   isRound: boolean;
   /** The sine and the cosine of the turn the outline makes there; asked for by the rules that rest on them. */
   turn: () => Vec2;
+  /** The extrusion or the revolution it is of. */
+  maker?: symbol | undefined;
 }>;
 
 /**
@@ -163,6 +166,22 @@ export type Corner = Readonly<{
  * no implicit form, so where another surface crosses it is not known and nothing beside its poles is written.
  */
 export type Net = Readonly<{ label: string; poles: ReadonlyArray<Readonly<{ at: Vec; weight: number }>> }>;
+
+/** A circle that a corner of an outline runs on as the outline turns about an axis, and the turn it makes there. */
+export type Rim = Readonly<{ centre: Vec; axis: Vec; radius: Term; turn: () => Vec2 }>;
+
+/** A straight side of such an outline, between two of its rims, by its ends across the axis and along it. */
+export type RimWall = Readonly<{ ends: readonly [Vec2, Vec2]; rims: readonly [string, string] }>;
+
+/** One fillet of a solid of revolution, on the outlines as they were: their rims, each by a name it keeps. */
+export type Blended = Readonly<{
+  operation: string;
+  radius: Term;
+  clauses: readonly FinderClause[];
+  operand: RuleSolid;
+  rims: ReadonlyMap<string, Rim>;
+  walls: readonly RimWall[];
+}>;
 
 /** A solid as the rules know it: the surfaces its faces can lie on. */
 export type RuleSolid = Readonly<{
@@ -173,6 +192,8 @@ export type RuleSolid = Readonly<{
   corners: readonly Corner[];
   /** Its outlines and those of its hollows, each looked at alone. */
   profiles: readonly Leaf[];
+  /** The fillets of a solid of revolution, first to last. */
+  blended?: readonly Blended[];
   /** The extrusions it is made of; undefined when a rule made it that the separation guards do not describe. */
   region?: Region | undefined;
   /** Why it has no region. */
@@ -252,6 +273,8 @@ export type Interpretation = Readonly<{
   solids: readonly RuleSolid[];
   finders: readonly FinderUse[];
   booleans: readonly BooleanUse[];
+  /** The fillets of every solid of revolution that has one, first to last. */
+  blended: ReadonlyArray<readonly Blended[]>;
   /** Whether an operation had no rule: no slot that reaches the build is `exact` then. */
   opaque: boolean;
   guards: ReadonlyArray<Readonly<{ name: string; value: Term }>>;
@@ -325,9 +348,6 @@ const quarterTurns: ReadonlyMap<number, readonly [number, number]> = new Map([
  */
 const smoothTurn = { round: 0.1, plane: 0.002, offset: 0.01 };
 
-/** The tolerance of Replicad's shell, in mm: no wall is thinner, and ends of edges nearer than this are one vertex. */
-const shellTolerance = 1e-3;
-
 /** Whether a rule is a clause of a finder. */
 const isClause = (rule?: LiftRuleName): boolean => /^(?:faces|edges)/u.test(rule ?? '');
 
@@ -363,6 +383,7 @@ export function* interpret(
   const reached: Term[] = [];
   const finders: FinderUse[] = [];
   const booleans: BooleanUse[] = [];
+  const blended: Array<readonly Blended[]> = [];
   const drawings: Drawing[] = [];
   const sketches: Sketch[] = [];
   const solids: RuleSolid[] = [];
@@ -452,12 +473,10 @@ export function* interpret(
     const across = cross2(u, v);
     const [u2, v2] = [dot2(u, u), dot2(v, v)];
     const twice = mul(across, 2);
-    const rest = math.hypot(...sub2(v, u));
-    // The library's circle is off by its rounding, which grows with the square of the numbers over that distance. Off by
-    // 1e-6 mm it leaves the outline open: at 1e-10 of those squares (384 arcs, 4 to 4,000 mm).
+    const [first, rest] = [math.hypot(...u), math.hypot(...sub2(v, u))];
     guard(
-      'arc: the point between keeps off its end',
-      sub(rest, add(mul(add(dot2(current, current), dot2(end, end)), 1e-9), 1e-6)),
+      'arc: the point between keeps off its ends',
+      betweenRoom(math, math.min(first, rest), add(dot2(current, current), dot2(end, end))),
     );
     arcTo(
       end,
@@ -466,7 +485,7 @@ export function* interpret(
         add(current[1], div(sub(mul(u[0], v2), mul(v[0], u2)), twice)),
       ],
       // Zero where the three points come to one line, and none where two of them come to one place.
-      div(across, mul(math.hypot(...u), rest)),
+      div(across, mul(first, rest)),
     );
   };
   const lineBy = (d: P2): void => {
@@ -535,19 +554,18 @@ export function* interpret(
     const [u, w] = [directionAt(before, 'b'), directionAt(after, 'a')];
     return [cross2(u, w), dot2(u, w)];
   };
-  const cornersOf = ({ drawing, plane }: Sketch, isTurned: boolean): Corner[] =>
-    drawing.outlines.flatMap((outline) => {
-      const drawn = drawnOf(outline);
-      return drawn.map((segment, index) => {
-        const before = drawn.at(index - 1)!;
-        return {
-          p: lift2(plane, segment.a),
-          d: plane.n,
-          isRound: isTurned || segment.kind === 'arc' || before.kind === 'arc',
-          turn: () => turnBetween(before, segment),
-        };
-      });
+  const cornersOf = (outline: Outline, plane: SketchPlane, isTurned: boolean): Corner[] => {
+    const drawn = drawnOf(outline);
+    return drawn.map((segment, index) => {
+      const before = drawn.at(index - 1)!;
+      return {
+        p: lift2(plane, segment.a),
+        d: plane.n,
+        isRound: isTurned || segment.kind === 'arc' || before.kind === 'arc',
+        turn: () => turnBetween(before, segment),
+      };
     });
+  };
 
   /** The outlines of a drawing, each as a leaf that is looked at alone. */
   const profilesOf = ({ outlines, splines }: Drawing, leafOf: (outline: Outline) => Leaf): Leaf[] =>
@@ -556,6 +574,15 @@ export function* interpret(
       return { ...leaf, depth: term(0), loose: true, ...(isTurned ? { isTurned } : { span: [term(0), depth] }) };
     });
   const noOutline = { corners: [], profiles: [] };
+
+  /** A solid whose surfaces and corners say that they come from one extrusion or revolution. */
+  const madeAsOne = (solid: RuleSolid): RuleSolid => {
+    const maker = Symbol('maker');
+    for (const item of [...solid.surfaces, ...solid.aux, ...solid.corners]) {
+      (item as { maker?: symbol }).maker = maker;
+    }
+    return solid;
+  };
 
   // ---- solids
   /** A region, or why there is none. */
@@ -673,7 +700,7 @@ export function* interpret(
     return {
       surfaces,
       aux,
-      corners: cornersOf(sketch, false),
+      corners: outlines.flatMap((outline) => cornersOf(outline, plane, false)),
       profiles: profilesOf(sketch.drawing, leafOf),
       ...netsOf(nets, [depth]),
       region,
@@ -802,7 +829,7 @@ export function* interpret(
     return {
       surfaces,
       aux: [],
-      corners: cornersOf(sketch, true),
+      corners: drawing.outlines.flatMap((outline) => cornersOf(outline, plane, true)),
       profiles: profilesOf(drawing, leafOf),
       ...netsOf(nets, []),
       ...described(why ?? leafOf(drawing.outlines[0]!)),
@@ -941,12 +968,16 @@ export function* interpret(
         const heights = plane ? points.map((q) => dot3(valuesOf(q), plane.normal)) : [];
         return heights.every((height) => plane && Math.abs(height - (plane.offset ?? heights[0]!)) < 1e-6);
       });
-    for (const { p, d, turn, isRound } of operand.corners) {
+    // The hollow of a shell before this one has corners too, some of them on faces of its own.
+    const inner = operand.profiles.flatMap(({ room, outline, plane, isTurned }) =>
+      room ? cornersOf(outline, plane, isTurned === true) : [],
+    );
+    for (const { p, d, turn, isRound } of [...operand.corners, ...inner]) {
       const [sine, bend] = turn();
       if (isIn(p, vadd(p, d))) {
         // The rim stays where it was if squaring a wall with the opened face would move it by less than the tolerance.
         const shift = mul(abs(bend), held(thickness));
-        guard('shell: a corner keeps its rim', math.max(sub(shift, shellTolerance), sub(2e-4, mul(shift, 1e6))));
+        guard('shell: a corner keeps its rim', rimRoom(math, shift));
       }
       const base = Math.abs(sine.v);
       const least = isRound ? smoothTurn.round : smoothTurn.plane;
@@ -1247,6 +1278,28 @@ export function* interpret(
       // No guard says what an offset or a blend of these does.
       joined: flat.length > 0 ? 'fillet' : operand.joined,
     };
+  };
+
+  /** The rims and the straight sides of the outlines of a solid that turn about an axis. */
+  const rimsOf = ({ profiles }: RuleSolid): Pick<Blended, 'rims' | 'walls'> => {
+    const rims = new Map<string, Rim>();
+    const walls: RimWall[] = [];
+    for (const [at, { outline, plane, isTurned }] of profiles.entries()) {
+      const drawn = isTurned ? drawnOf(outline) : [];
+      for (const [index, { kind, a, b }] of drawn.entries()) {
+        rims.set(`${String(at)}.${String(index)}`, {
+          centre: vadd(plane.origin, vmul(plane.y, a[1])),
+          axis: plane.y,
+          radius: a[0],
+          turn: () => turnBetween(drawn.at(index - 1)!, drawn[index]!),
+        });
+        if (kind === 'line') {
+          const next = (index + 1) % drawn.length;
+          walls.push({ ends: [a, b], rims: [`${String(at)}.${String(index)}`, `${String(at)}.${String(next)}`] });
+        }
+      }
+    }
+    return { rims, walls };
   };
 
   /** The surfaces of two solids as those of one. */
@@ -1626,7 +1679,7 @@ export function* interpret(
           break;
         }
         case 'solid.extrude': {
-          solids.push(extrude(take(sketches), scalar(args[0])));
+          solids.push(madeAsOne(extrude(take(sketches), scalar(args[0]))));
           break;
         }
         case 'solid.revolve': {
@@ -1634,7 +1687,7 @@ export function* interpret(
           // An angle that a parameter moves is a whole turn at the base alone.
           const angle = isLiftExpression(axis) ? lower(axis) : undefined;
           const isWhole = angle?.v === 360 && !tape.live(angle);
-          solids.push(revolve(take(sketches), others.length === 0 && (isWhole ? 'Z' : axis)));
+          solids.push(madeAsOne(revolve(take(sketches), others.length === 0 && (isWhole ? 'Z' : axis))));
           break;
         }
         case 'solid.shell':
@@ -1674,11 +1727,17 @@ export function* interpret(
           }
           const made =
             rule === 'solid.shell' ? shell(operand, amount, clauses) : yield* fillet(operand, amount, clauses);
+          const fillets = [...(operand.blended ?? [])];
+          if (rule === 'solid.fillet' && operand.profiles.some(({ isTurned }) => isTurned)) {
+            fillets.push({ operation: operation.op, radius: amount, clauses, operand, ...rimsOf(operand) });
+            blended.push(fillets);
+          }
           if (made.surfaces.length === operand.surfaces.length) {
             mark(offer, 'no-guard', 'a fillet that made no face');
           }
           solids.push({
             ...made,
+            blended: fillets,
             surfaces: made.surfaces.map((surface, at) =>
               at < operand.surfaces.length ? surface : { ...surface, offer },
             ),
@@ -1777,5 +1836,5 @@ export function* interpret(
   }
   // A boolean looks at the outlines of its operands; those of every other solid are looked at here.
   booleans.push(...solids.map((solid) => ({ operation: 'outline', operands: [solid], profiles: solid.profiles })));
-  return { solids, finders, booleans, opaque: opaque !== undefined, guards, marks, identities, reached };
+  return { solids, finders, booleans, blended, opaque: opaque !== undefined, guards, marks, identities, reached };
 }

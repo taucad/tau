@@ -16,12 +16,15 @@ import type { ScalarGuard, ScalarGuardSource, ScalarReason, ScalarSlot } from '@
 import { evaluateRecord as evaluateRecordPoint, implicitOf, readBase } from '#base.js';
 import type { BaseCurve, BaseFace, BasePart, BaseRecord } from '#base.js';
 import { faceKind } from '@taucad/brep-table-core';
+import { creditShells } from '#credit.js';
+import type { ShelledFace } from '#credit.js';
 import { createLowering, pointersOf, Unliftable } from '#expression.js';
 import type { SlotResolver } from '#expression.js';
 import { arithmetic, createTape, hiddenOf, isNear, valuesOf } from '#tape.js';
 import type { Term, Vec, Vec3 } from '#tape.js';
 import { solveVertices } from '#vertices.js';
 import type { LiftMark, Net } from '#rules/interpret.js';
+import { boxRoom } from '#room.js';
 import { equations, newtonIterations } from '#solve.js';
 import { createRecorder, leastSweep, mayOverlap, plainRecord, reachesPast, recordWords } from '#surfaces.js';
 import type { FramedRecord, RuleSurface, ScalarRecord } from '#surfaces.js';
@@ -109,13 +112,6 @@ const matchChunk = 32;
 const leastEdge = 0.01;
 /** The least trim, as a share of its face's box: the table's writer drops one under 1e-4 (V5). */
 const leastTrim = 1.1e-4;
-/**
- * The least span of a face's box, as a share of how far it is from the origin of its frame. A 32-bit number is off by
- * up to 6e-8 of itself, and the table is refused where the ends of two trims, or a trim and its box, differ by more
- * than 1e-4 of that span and 1e-6 (V5, V15).
- */
-const leastSpan = 1.2e-3;
-
 /** Brings 1e-7, the most an identity may be off, to the margin of a topology guard. */
 const identityScale = scalarGuardMargins.topology / 1e-7;
 
@@ -244,6 +240,8 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
     ...solid.surfaces.filter((surface) => !surface.offer && surface.shape.kind === 'plane'),
   ]);
 
+  const surfacesOf = interpretation.solids.map(({ surfaces }) => new Set(surfaces));
+
   /** Where the profiles turn: vertices on them need no choice between roots. */
   const corners = interpretation.solids.flatMap((solid) => solid.corners);
 
@@ -358,8 +356,8 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
     instructionsBuilt: 0,
   };
   const matched = new Set<RuleSurface>();
-  /** The walls with an offset side among the faces, of each shell its own: one may keep a side that another loses. */
-  const offset = new Map<RuleSurface['offer'], Set<RuleSurface | undefined>>();
+  /** The faces that shells made a side of. */
+  const shelled: Array<ShelledFace<RuleSurface['offer'], RuleSurface | undefined>> = [];
   /** The shells and fillets that made a face. */
   const working = new Set<RuleSurface['offer']>();
   /** The shells with two faces on one surface: the kernel makes them where a wall has no room or two walls cross. */
@@ -442,6 +440,8 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
     // ---- 2 and 3. base-point match and frame convention
     const records: Array<ScalarRecord | undefined> = [];
     const plain: Array<BaseRecord | undefined> = [];
+    /** The rule surfaces on each matched face, by face. */
+    const on = new Map<number, readonly RuleSurface[]>();
     const mapped = input.parameterMaps?.[part.index];
     for (const face of part.faces) {
       yield;
@@ -514,6 +514,10 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
         continue;
       }
       statistics.facesMatched += 1;
+      on.set(
+        face.index,
+        hits.map(({ surface }) => surface),
+      );
       if (own.has(best.surface) && !best.surface.isPieced) {
         doubled.add(best.surface.offer);
       }
@@ -536,10 +540,13 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
         if (isMade) {
           working.add(surface.offer);
         }
-        // A side that either of two shells of one solid may have made says of neither that it did.
-        if (isShown && surface.of && !isShelledTwice(shells)) {
-          offset.set(surface.offer, (offset.get(surface.offer) ?? new Set()).add(surface.of));
-        }
+      }
+      if (shells.size > 0) {
+        shelled.push({
+          // A side that either of two shells of one solid may have made says of neither that it did.
+          says: isShown && !isShelledTwice(shells),
+          sides: hits.flatMap(({ surface }) => (surface.of ? [{ shell: surface.offer, wall: surface.of }] : [])),
+        });
       }
       const label = nameOf(face);
       const { record } = recordOf(best.surface, { guard, label });
@@ -567,14 +574,14 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
 
     // ---- 4. topology
     const auxPlanes: PlainPlane[] = [];
-    const auxScalar: Array<{ n: Vec; p: Vec }> = [];
+    const auxScalar: Array<{ n: Vec; p: Vec; maker: symbol | undefined }> = [];
     for (const surface of auxSurfaces) {
       if (surface.shape.kind !== 'plane') {
         continue;
       }
       const n = math.vunit(surface.shape.n);
       auxPlanes.push({ point: valuesOf(surface.shape.p), normal: valuesOf(n) });
-      auxScalar.push({ n, p: surface.shape.p });
+      auxScalar.push({ n, p: surface.shape.p, maker: surface.maker });
     }
     const topology = yield* readTopology(part, plain, auxPlanes);
     if (topology.open !== undefined) {
@@ -588,6 +595,18 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
     }
 
     // ---- 5. vertex solves
+    // A face may lie on a surface of another part too: this part is a solid with a surface on each of its faces.
+    const whole = surfacesOf.filter((surfaces) =>
+      [...on.values()].every((hits) => hits.some((hit) => surfaces.has(hit))),
+    );
+    const makers = part.faces.map(
+      ({ index }) =>
+        new Set(
+          (on.get(index) ?? []).flatMap((surface) =>
+            whole.length === 0 || whole.some((surfaces) => surfaces.has(surface)) ? [surface.maker] : [],
+          ),
+        ),
+    );
     const vertices = yield* solveVertices({
       eq,
       part: part.index,
@@ -597,6 +616,7 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
       auxPlanes,
       auxScalar,
       corners,
+      makers,
       identical,
       guard,
       coincidence: (value, detail) => coincidences.push({ value, detail, isLocal: true }),
@@ -821,11 +841,7 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
           // An angle may be off by 1e-6 whatever the box, which is more than its rounding.
           if (!(at === 0 ? periodicU : periodicV) && record.kind !== 'sphere') {
             const farthest = max(sub(0, words[2 * at]!), words[2 * at + 1]!);
-            guard(
-              `${nameOf(face)}: box not too small for where it is`,
-              sub(max(size, term(0.01)), mul(farthest, leastSpan)),
-              'topology',
-            );
+            guard(`${nameOf(face)}: box not too small for where it is`, boxRoom(math, size, farthest), 'topology');
           }
         }
         // The table closes a loop within 1e-4 of the face's box, and its 32-bit angles leave the ends of an arc off by up
@@ -897,8 +913,9 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
     input,
     resolve,
     finders: separation.finders,
+    blended: interpretation.blended,
     exists: (surface) => !surface.offer || matched.has(surface),
-    offset,
+    offset: creditShells(shelled),
   });
   for (const item of finderGuards.guards) {
     guard(item.name, item.value, 'topology');

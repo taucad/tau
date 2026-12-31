@@ -35,6 +35,10 @@ numbers; it never predicts topology.
 - **Every vertex at its own crossing.** Two arcs cross twice, and so do a line and an arc. A vertex on a corner of a
   profile is computed from that corner, so it is right however far a drag goes. Any other root is refused when it is
   not the crossing the base has.
+- **A vertex follows its own shape.** Where its faces leave a vertex free, only the extrusion or revolution that made
+  one of them may place it: a point of its outline, or the diameter of its circle. Whatever else goes through it at
+  the base does so by chance, so each parameter that moves such a plane is `equality`. Other solids and parts never count.
+  `specs/lean/VertexOwner.lean` proves it, and `specs/lean/Room.lean` the guards that keep room for blends and hollows.
 - **An outline does not cross itself.** Every outline drawn by hand is looked at, also under a shell and in a solid of
   revolution. One that crosses or touches itself at the base has no `exact` parameters, and one side coming to another
   in a drag sends the drag to the kernel. Sides are kept apart by one direction each pair, chosen at the base, so an
@@ -57,14 +61,16 @@ numbers; it never predicts topology.
   under zero. A face far from the origin of its frame has few steps of a 32-bit number across it: under 0.0015 of that
   distance the table's reader may refuse it. The guards stop before all three.
 - **A base that is not closed drives no drag.** Where two fillets of one wall have no room the kernel hands over a solid
-  with edges on one face alone. A new build may mend it, so no parameter of such a part is `exact`.
+  with edges on one face alone. A new build may mend it, so no parameter of such a part is `exact`. On a turned solid
+  the solid may be closed and still another one, so the blends at both ends of each wall and ring must leave some of it.
 - **A shell or a fillet that may do something else is not drawn.** The kernel leaves out what it takes for a smooth
   join: a corner that turns by less than 0.1 radians where a face beside it is no plane, or by less than 0.002 between
   planes, and a corner of a shell whose sine times the wall is under 0.01 mm. The guards stop before each, and before a
   corner turns the other way. A corner on the opened face is square by construction, or off square by more than the
   0.001 mm within which the kernel joins two ends, and no wall is thinner than that. A shell that did nothing at the
   base, whose finder opened no face or which made no offset for one of its walls, has no `exact` parameter among all
-  those of the solid it hollows. Of two shells each answers for its own offsets.
+  those of the solid it hollows. Of two shells each answers for its own offsets, and
+  the rims of the first one's hollow are guarded in the second as those of the solid are.
 - **The hollow of a shell does not cross itself.** It is an outline too, with every wall but an opened one moved in by the
   thickness, and its sides stay apart as those of any outline do. Its arcs keep a sweep, and a side beside a corner of
   less than about 11 degrees keeps a length: the kernel joins the corners of a shorter one. An arc of the hollow that

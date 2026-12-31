@@ -2,7 +2,7 @@
  * Topology read from the kernel's table at the base (charter step 4): vertices are clusters of trim end points within
  * 1e-5 mm; an edge's other face holds the twin curve (same vertex pair, same midpoint); seams are curves whose twin is
  * on the same face; tangent edges are those where the two faces' normals are parallel at a vertex. Then each vertex
- * gets its solve method: linear, line against quadric, Gauss-Newton or none.
+ * gets the solve method its faces allow: linear, line against quadric, Gauss-Newton or none.
  */
 import { evaluateRecord, gradientOf, implicitOf, localOf } from '#base.js';
 import type { BaseCurve, BasePart, BaseRecord } from '#base.js';
@@ -30,7 +30,7 @@ export type Vertex = {
   readonly faces: readonly number[];
   readonly seamFaces: readonly number[];
   readonly tangentPairs: ReadonlyArray<readonly [number, number]>;
-  /** Indices into the auxiliary planes that pass through it. */
+  /** Indices of the auxiliary planes that pass through it, where its faces leave it more than one place. */
   aux: number[];
   method: VertexMethod;
 };
@@ -241,6 +241,19 @@ function conditioning(list: readonly PlainEquation[], x: Vec3): number {
   return det / (trace * trace * trace || 1);
 }
 
+/**
+ * How a point is solved from its equations.
+ * @param list - The equations.
+ * @param point - The point.
+ * @returns The method; `none` where they leave it a line or a surface.
+ */
+export function methodOf(list: readonly PlainEquation[], point: Vec3): VertexMethod {
+  if (bestLinearTriple(list)) {
+    return 'linear';
+  }
+  return lineQuadricOf(list) ? 'line-quadric' : conditioning(list, point) > 1e-9 ? 'newton' : 'none';
+}
+
 /** Trim end points and midpoints within this distance (mm) are one. */
 const joinTolerance = 1e-5;
 /** The grid's cell: several tolerances wide, so most points look into one cell. */
@@ -283,7 +296,7 @@ export function createJoin(points: Vec3[]): (p: Vec3) => number {
  * @param part - The base part.
  * @param records - The record of every face matched to a rule (the kernel's record at the base), `undefined` for
  * unmatched faces.
- * @param aux - Auxiliary planes (construction and profile planes) a vertex may add when its faces do not fix it.
+ * @param aux - Auxiliary planes: of construction and of profiles.
  * @returns The topology.
  */
 // oxlint-disable-next-line max-lines-per-function -- the topology pass in one place.
@@ -389,34 +402,11 @@ export function* readTopology(
     if (!faces.every((face) => records[face] !== undefined)) {
       continue;
     }
-    let list = plainEquations(vertex, records, aux);
-    const choose = (): VertexMethod => {
-      if (bestLinearTriple(list)) {
-        return 'linear';
-      }
-      const lq = lineQuadricOf(list);
-      if (lq) {
-        return 'line-quadric';
-      }
-      return conditioning(list, vertex.point) > 1e-9 ? 'newton' : 'none';
-    };
-    vertex.method = choose();
+    vertex.method = methodOf(plainEquations(vertex, records, aux), point);
     if (vertex.method !== 'linear') {
-      // Add the auxiliary planes through the vertex (a split of a face along a construction or profile plane).
-      const through = aux
-        .map((plane, index) => ({ plane, index }))
-        .filter(({ plane }) => Math.abs(dot3(sub3(vertex.point, plane.point), plane.normal)) < 1e-7)
-        .map(({ index }) => index);
-      if (through.length > 0) {
-        vertex.aux = through;
-        list = plainEquations(vertex, records, aux);
-        const method = choose();
-        if (method === 'linear' || vertex.method === 'none') {
-          vertex.method = method;
-        } else {
-          vertex.aux = [];
-        }
-      }
+      vertex.aux = aux.flatMap((plane, index) =>
+        Math.abs(dot3(sub3(point, plane.point), plane.normal)) < 1e-7 ? [index] : [],
+      );
     }
   }
   return { curves, vertices, open };

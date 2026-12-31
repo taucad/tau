@@ -241,6 +241,10 @@ const moved: Record<string, string> = {
   'fillet-box.ts': `drawRectangle(60, 40).sketchOnPlane().extrude(20)
     .cut(drawRectangle(8, 90).sketchOnPlane().extrude(30).translate([p.y, 0, p.x + 10]))
     .fillet(1, (e) => e.inBox([-90, -90, 15], [90, 90, 30]))`,
+  // The same with a pocket, whose edges end nowhere.
+  'fillet-box-pocket.ts': `drawRectangle(60, 40).sketchOnPlane().extrude(20)
+    .cut(drawCircle(8).sketchOnPlane().extrude(30).translate([p.y, 0, p.x + 10]))
+    .fillet(1, (e) => e.inBox([-90, -90, 15], [90, 90, 30]))`,
   // The kernel does not find an edge that is in the box by less than a thousandth.
   'box-depth.ts': `drawRectangle(60, 40).sketchOnPlane().extrude(20)
     .fillet(1, (e) => e.inBox([-90, -90, p.x + 15], [90, 90, 30]))`,
@@ -347,6 +351,33 @@ const moved: Record<string, string> = {
   // An arc whose point between comes to its end.
   'arc-end.ts': `draw([60, 0]).hLineTo(180 + p.x).threePointsArcTo([140 - p.x, 160], [200, 100 - p.x]).hLineTo(60).close()
     .sketchOnPlane('YZ').revolve()`,
+  'arc-end-turned.ts': `draw([0, 0]).hLineTo(16).threePointsArcTo([13 + p.x, 17], [20, 10 + p.x]).hLineTo(0).close()
+    .sketchOnPlane('XZ').revolve()`,
+  'arc-start.ts': `draw([0, 0]).hLine(20).threePointsArcTo([20, 16], [22 - p.x, 2 - p.x]).hLineTo(0).close()
+    .sketchOnPlane().extrude(5)`,
+  // Blends of 4.6 mm on the two rims of an end that is 9 mm wide, and of 3.7 mm where the hollow has walls of its own:
+  // the kernel hands over a solid that is closed, and another one than where there is room.
+  'full-end.ts': `draw([4, 0]).hLineTo(13).vLineTo(9).hLineTo(4).close().sketchOnPlane('XZ').revolve()
+    .fillet(p.x + 4.6, (e) => e.parallelTo('XY'))`,
+  'full-end-hollow.ts': `draw([4, 0]).hLineTo(13).lineTo([14, 9]).hLineTo(4).close().sketchOnPlane('XZ').revolve()
+    .shell(1.4, (f) => f.inPlane('XY', 20)).fillet(p.x + 3.7, (e) => e.parallelTo('XY'))`,
+  // The same with room at the base, on an end and on a wall, on one that leans, and with a second fillet.
+  'roomy-end.ts': `draw([4, 0]).hLineTo(p.x + 13).vLineTo(12).hLineTo(4).close().sketchOnPlane('XZ').revolve()
+    .fillet(3, (e) => e.parallelTo('XY'))`,
+  'roomy-wall.ts': `draw([0, 0]).hLineTo(17).lineTo([16, p.x + 9]).hLineTo(0).close().sketchOnPlane('XZ').revolve().fillet(3)`,
+  'roomy-twice.ts': `draw([0, 0]).hLineTo(17).vLineTo(p.x + 9).hLineTo(0).close().sketchOnPlane('XZ').revolve()
+    .fillet(3, (e) => e.inPlane('XY')).translate([0, 0, 1]).fillet(2, (e) => e.inPlane('XY', p.x + 10))`,
+  // A wall that leans by 0.1 in 2.6, in a shell that opens no face, and then a shell on the end of its hollow.
+  'lean-hollow.ts': `draw([0, -0.15]).hLineTo(1.15).lineTo([1.05, 2.4]).hLineTo(0).close().sketchOnPlane('YZ').revolve()
+    .shell(0.25, (f) => f.inPlane('XY')).shell(p.x + 0.1, (f) => f.inPlane('XY', 2.15))`,
+  // Two walls in one plane, whose border is where the outline has a point: at the height of a hole at `x` = 0 alone, or
+  // of the middle of another part.
+  'border.ts': `draw([0, 0]).hLine(20).vLine(10).vLine(10).hLine(-20).close().cut(drawCircle(3).translate(10, p.x + 10))
+    .sketchOnPlane().extrude(5)`,
+  'border-parts.ts': `[draw([0, 0]).hLine(20).vLine(10).vLine(10).hLine(-20).close().sketchOnPlane().extrude(5),
+    makeBaseBox(10, p.x * 2 + 20, 4).translate([60, 0, 0])]`,
+  'border-moves.ts': `draw([0, 0]).hLine(20).vLine(p.x + 10).vLine(10 - p.x).hLine(-20).close()
+    .cut(drawCircle(3).translate(10, 10)).sketchOnPlane().extrude(5)`,
   'nothing-left.ts': `drawRectangle(4, 4).sketchOnPlane().extrude(5)
     .cut(drawRectangle(8, 8).sketchOnPlane().extrude(9).translate([p.x, 0, -2]))`,
   // Polygons, arcs through a point, and arcs that go on from the line before.
@@ -629,7 +660,8 @@ describe('boolean guards', () => {
     ['finder-max.ts', 'a finder loses the face it found', -9.4],
     ['level-parts.ts', 'the surface of two parts becomes two', -9.4],
     ['across-circle.ts', 'a finder may find a circle through a plane across it', -2],
-    ['fillet-box.ts', 'an edge comes into the box of a finder', 5.01],
+    ['fillet-box.ts', 'only the wall of a slot says where an edge it cuts ends below a blend', 1],
+    ['fillet-box-pocket.ts', 'an edge comes into the box of a finder', 5.01],
     ['box-depth.ts', 'an edge is in a box, but nearly on its side', 4.9995],
     ['box-depth-across.ts', 'a wall is in a box, but nearly on its side', 4.9995],
     ['box-depth-revolved.ts', 'a circle is in a box, but nearly on its side', 4.9995],
@@ -703,6 +735,14 @@ describe('boolean guards', () => {
     ['open-base.ts', 'the base is not closed', 5],
     ['open-step.ts', 'the base is not closed below a step', 5],
     ['arc-end.ts', 'the point between comes to the end of its arc', -59.999986],
+    ['arc-end-turned.ts', 'the point between comes to the end of an arc that turns', 6.99999999],
+    ['arc-start.ts', 'the point between comes to the start of its arc', 1.9999999],
+    ['full-end.ts', 'two blends have no room on an end at the base', -3],
+    ['full-end-hollow.ts', 'two blends have no room on an end over a hollow at the base', -2.1],
+    ['roomy-end.ts', 'two blends come together on an end', -3.1],
+    ['roomy-wall.ts', 'two blends come together on a wall', -3.1],
+    ['roomy-twice.ts', 'two fillets come together on a wall', -4.1],
+    ['lean-hollow.ts', 'the rim of a hollow leans too little for the next shell', -0.0841],
     ['lying.ts', 'a lying hole reaches a side', 6],
     ['lying-blind.ts', 'a blind hole breaks through', 5],
     ['sagitta.ts', 'an arc through a point comes to bend the other way', 5],
@@ -712,7 +752,6 @@ describe('boolean guards', () => {
     ['common-ends.ts', 'an end of one solid comes into the other', -1],
     ['ball-in-box.ts', 'no guard says how a ball meets a wall', 0.5],
     ['three-points.ts', 'an arc through a point grows past a quarter point', 4],
-    ['dome.ts', 'the lift has no rule for the ends of a ball', 1],
     ['ball.ts', 'the lift has no rule for the ends of a ball', 1],
     ['poles.ts', 'nothing says where the edges of a free-form side go', 1],
     ['turning-tool.ts', 'no guard says what a tool that turns meets', 1],
@@ -738,6 +777,21 @@ describe('boolean guards', () => {
     ['hole-by-blend.ts', -15.9],
     ['post-by-blend.ts', -15.9],
     ['arc-end.ts', -59],
+    ['arc-end-turned.ts', 6.9],
+    ['arc-start.ts', 1.99],
+    ['roomy-end.ts', -2.98],
+    ['roomy-end.ts', 9],
+    ['roomy-wall.ts', -2.9],
+    ['roomy-twice.ts', -3.9],
+    ['roomy-twice.ts', 9],
+    ['border.ts', 3],
+    ['border.ts', -2],
+    ['border-parts.ts', 3],
+    ['border-parts.ts', -2],
+    ['border-moves.ts', 5],
+    ['border-moves.ts', -5],
+    ['dome.ts', 1],
+    ['dome.ts', -4],
     ['upright.ts', 1.95],
     ['upright.ts', 2.05],
     ['closed-neck.ts', 0.6994],
@@ -773,7 +827,7 @@ describe('boolean guards', () => {
     ['slot-revolved.ts', 9],
     ['finder-max.ts', -8.8],
     ['level-parts.ts', -8.8],
-    ['fillet-box.ts', 4.99],
+    ['fillet-box-pocket.ts', 4.99],
     ['fillet-side.ts', 9],
     ['box-depth.ts', 4.998],
     ['box-depth-across.ts', 4.998],
@@ -870,6 +924,19 @@ describe('boolean guards', () => {
     const [depth, edge] = short.slots;
     expect(depth).toMatchObject({ level: 'exact' });
     expect(edge).toMatchObject({ ...base, detail: expect.stringContaining('edge keeps its direction') as string });
+  });
+
+  it('should hold the rims of a hollow that a shell before the last one made', async () => {
+    const { causes } = planPreview(await artifactOf('lean-hollow.ts'), { '/x': -0.0841 }) as { causes?: unknown };
+    expect(causes).toEqual(
+      expect.arrayContaining([expect.objectContaining({ name: 'shell: a corner keeps its rim' })]),
+    );
+  });
+
+  it('should say that two fillets have no room at the base', async () => {
+    const { slots } = await artifactOf('full-end.ts');
+    const detail = expect.stringContaining('room for a fillet') as string;
+    expect(slots.find(({ name }) => name === 'x')).toMatchObject({ level: 'first-order', detail });
   });
 
   it('should say that a test of the geometry is behind a parameter when the lift has no rule for it', async () => {

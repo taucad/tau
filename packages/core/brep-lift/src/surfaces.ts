@@ -48,6 +48,8 @@ export type RuleSurface = Readonly<{
   of?: RuleSurface;
   /** The surface before it was moved: the one an earlier operation knows. */
   source?: RuleSurface;
+  /** The extrusion or the revolution it comes from; a blend comes from none. */
+  maker?: symbol | undefined;
   /** Of a blend between planes: other walls may cut its edge, so several faces of one part lie on it. */
   isPieced?: true;
 }>;

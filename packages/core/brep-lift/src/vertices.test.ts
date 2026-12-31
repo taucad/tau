@@ -84,6 +84,7 @@ function compile(fixture: ReturnType<typeof loadModel>) {
         auxPlanes: [],
         auxScalar: [],
         corners: [],
+        makers: [],
         identical: () => false,
         guard: (name, value, source) => {
           if (tape.live(value)) {

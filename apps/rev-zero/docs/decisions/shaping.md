@@ -94,6 +94,21 @@ The formula knows no edges, so it is best for a part that is much longer than hi
 
 **Fits** (`core/analysis/src/fits.rs`). The worst case takes every size at its worst at once, and `Fits.lean` proves that no part within its limits is outside it. How often parts fit takes sizes to be off by chance, each on its own and evenly to both sides. That agrees with a million pins and holes made by chance to 0.4%. A workshop whose tool wears does not work like that, so this one is an estimate and the worst case is not.
 
+## D404: A study finds the least material that still holds
+
+`lighter` is asked for a weight and finds the stiffest shape (D400). A person asks the other way round: how little is enough. A study of `lightest` (`core/src/study/lightest.rs`) gets limits on `safety` or `bend` and tries one share of the material after the other. Without a limit it asks for three times the load, and says so.
+
+- **What is judged is the shape, not the cloud.** What came out as more than half stays, the rest goes, and that is solved again. A piece that hangs on nothing is no part of it, and a shape that lost its hold is too little.
+- **Then its least useful cubes go**, as many as the limits allow. A shape gains or loses a whole strut from one share to the next, and this lies between.
+- **It ends within a twentieth of the limit**, or when what is too little and what is enough are next to each other. The answer is always one that was solved and kept the limits (`a_lighter_shape_is_looked_for_between_the_two`).
+- **What is pushed stays**, and a load on the inside, such as weight, is refused: it would go away with the part.
+- **Its stress is not said to be sure.** The shape has steps as large as its cubes. So `safety` is told without how far off it is and without a verdict, and the study says to draw the part and to check that with a study of strength.
+- **It takes 10 to 20 seconds** on four cores, so its cubes are few (7,000) and the charge rises faster than in D400.
+
+`light-hook` is a block of 8 g of which about 1 g carries 5 kg three times over. The first block was four times as heavy, and what it needed was thinner than a cube, so the search ended 30% above its limit. A study that ends far from its limit needs a smaller block or finer cubes. Two loads that act one at a time are two mixes.
+
+Rejected for now: handing over the bars of D402 as a model from the study. The study is the question, and the model is a change that a person has to ask for.
+
 ## What is proved, and what is compared
 
 | What                                                                                                                                                                                | How                                                                                                                                                                                         |

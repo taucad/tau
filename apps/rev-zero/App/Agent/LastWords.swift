@@ -33,10 +33,9 @@ nonisolated struct LastWords: Sendable {
 
     mutating func hear(_ reply: Reply) {
         let new = reply.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let does = reply.calls.map(\.does)
-        let strongest: TurnDoes = does.contains(.acts) ? .acts : does.contains(.looks) ? .looks : .rests
-        if tells(hasWords: !new.isEmpty, does: strongest) { words = new }
-        untold = untoldAnswer(state: untold, hasWords: !new.isEmpty, does: strongest)
+        let does = answerDoes(calls: reply.calls.map(\.kind))
+        if tells(hasWords: !new.isEmpty, does: does) { words = new }
+        untold = untoldAnswer(state: untold, hasWords: !new.isEmpty, does: does)
     }
 
     /// The turn is about to end. `isLast` when no other session is at work that would bring more.
@@ -55,27 +54,8 @@ nonisolated struct LastWords: Sendable {
 }
 
 private extension ToolCall {
-    /// A tool that is not known did nothing, but the model may think that it did.
-    nonisolated var does: TurnDoes { TeamTool(calledAs: name)?.does ?? AgentTool(rawValue: name)?.does ?? .looks }
-}
-
-private extension AgentTool {
-    nonisolated var does: TurnDoes {
-        switch self {
-        case .readModel, .measureModel, .checkClaims, .lookAtModel, .tryModel, .askModel, .runChecks, .lookUpLibrary: .looks
-        case .createProject, .openProject, .renameProject, .pinProject, .writeModel, .writeExactModel, .writeFeatures, .writeAssembly, .editModel, .setParameters, .placeBeside, .changeThing, .history, .undo, .show, .setAppearance, .setChoices, .setInstructions, .writeReport, .shareReport: .acts
-        }
-    }
-}
-
-private extension TeamTool {
-    nonisolated var does: TurnDoes {
-        switch self {
-        case .wait, .setTasks, .askPerson: .rests
-        case .listAgents, .readAgent, .readMemory: .looks
-        case .startAgent, .messageAgent, .stopAgent, .resolveThread, .renameAgent, .chooseVariant, .answerQuestion, .passQuestion, .writeMemory: .acts
-        }
-    }
+    /// The tool as the core knows it.
+    nonisolated var kind: ToolKind? { TeamTool(calledAs: name)?.kind ?? AgentTool(rawValue: name)?.kind }
 }
 
 extension WorkLog {

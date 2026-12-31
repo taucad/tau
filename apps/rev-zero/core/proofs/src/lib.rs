@@ -228,6 +228,8 @@ mod table;
 mod talk;
 mod tap;
 mod tendons;
+mod teamwork;
+mod tooling;
 mod touch;
 mod trial;
 mod turns;

@@ -1,8 +1,22 @@
 use crate::protocol::{
-    STRENGTH_ALL, STRENGTH_LEAST, StrengthLasts, StrengthSeen, StrengthState, StudyMet, strength_again,
-    strength_crushed, strength_first, strength_lasts, strength_met, strength_off, strength_range, strength_state,
+    STRENGTH_ALL, STRENGTH_LEAST, StrengthLasts, StrengthSeen, StrengthState, StudyMet, cubes_across,
+    strength_again, strength_crushed, strength_first, strength_lasts, strength_met, strength_off, strength_range, strength_state,
     strength_verdict, strength_warm,
 };
+
+/// The cubes never get smaller than there is room for, and less than twice as large.
+#[kani::proof]
+fn a_thin_part_is_whole_cubes_thick() {
+    let most: u32 = kani::any();
+    match cubes_across(most) {
+        None => assert!(most == 0),
+        Some(cubes) => {
+            assert!(0 < cubes && cubes <= most && most - cubes <= 1);
+            assert!(cubes == 1 || cubes % 2 == 0);
+            assert!(u64::from(cubes) * 2 > u64::from(most));
+        }
+    }
+}
 
 /// A number that is as near as was said lies in the range.
 #[kani::proof]

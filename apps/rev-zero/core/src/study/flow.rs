@@ -1,5 +1,5 @@
 //! Air or water round a part, or through it. A stream with no opening to leave by comes at the part from far away; one that
-//! has an opening goes through.
+//! has an opening goes through. What fills a part and spins at the start slows down in it.
 //!
 //! Nothing here decides: which way a stream goes, what may be asked of it and what a picture shows is in
 //! `protocol/flowing.rs`, whether a limit is kept in `protocol/limits.rs`, and the grid and the range of an answer in the
@@ -9,12 +9,12 @@ use std::sync::Arc;
 
 use super::on_grid::bounds;
 use super::{
-    Study, StudyCheck, StudyFault, StudyField, StudyFinding, StudyInside, StudyKeep, StudyLimit, StudyBound, StudyModel, StudyOff, StudyOutcome,
+    Study, StudyCause, StudyCheck, StudyFault, StudyField, StudyFinding, StudyInside, StudyKeep, StudyLimit, StudyBound, StudyModel, StudyOff, StudyOutcome,
     StudyPart, StudyPartField, StudyPlace, StudyRange, StudySolve, StudySolved, StudySolver, StudySpot, StudyStuff, StudyTurn, StudyUnit, study_against,
     study_plan, study_refused, study_spot,
 };
 use crate::analysis::flow::plan::{self, Kind};
-use crate::analysis::flow::{Duct, Ducted, Fluid, Opening, Pushed, Stream, Streamed, sharp};
+use crate::analysis::flow::{Duct, Ducted, Fluid, Opening, Pushed, Stream, Streamed, Whirl, sharp};
 use crate::analysis::{Grid, Mesh, Refusal, Stop};
 use crate::materials::{self, fluid};
 use crate::{FieldHelp, ducted, streamed};
@@ -26,6 +26,8 @@ const USUAL: &str = "air-20";
 const CUBE: u64 = 160;
 /// Cubes across the part in a picture, at most.
 const SHOWN: u32 = 24;
+/// Cubes along what whirls, at most. With 32 of them 2% of its energy is not accounted for, and with 48 less than 1%.
+const ACROSS: u32 = 40;
 /// The drawing is cut into pieces this much shorter than the model is long.
 const PIECES: f64 = 64.0;
 /// How much of the box a picture shows, in widths of the part: before it, behind it and to each side.
@@ -80,17 +82,23 @@ impl StudyFlow {
 
     /// Answers a study that [`super::study_problems`] finds nothing wrong with.
     pub fn answer(&mut self, study: &Study, model: &StudyModel, help: Option<&Arc<dyn FieldHelp>>, stop: &Stop) -> Result<StudyOutcome, StudyFault> {
-        if study.seconds.is_some() {
-            return Err(StudyFault::one("A study of flow is about a stream that goes on evenly, so it takes no “seconds”."));
-        }
         if study.loads.is_empty() {
             return Err(StudyFault::one("Nothing flows. Add a load “stream” with its speed in m/s, such as [10, 0, 0] for wind towards the right."));
         }
-        let way = FlowWay::of(study.held.len());
+        let way = way(study)?;
+        if study.seconds.is_some() != way.is_over_time() {
+            return Err(StudyFault::one(if way.is_over_time() {
+                "What whirls slows down, so say with “seconds” how long to follow it."
+            } else {
+                "A stream goes on evenly, so it takes no “seconds”."
+            }));
+        }
         let is_through = way == FlowWay::Through;
         if let Some(load) = study.loads.iter().find(|load| !way.takes(load.on != StudyPlace::All)) {
             let name = &load.name;
-            return Err(StudyFault::one(if is_through {
+            return Err(StudyFault::one(if way == FlowWay::Within {
+                format!("load “{name}”: what is shut in turns as a whole, so leave “on” out.")
+            } else if is_through {
                 format!("load “{name}”: say with “on” where it goes into the part. For a stream round the part leave “held” out.")
             } else {
                 format!("load “{name}”: a stream round the part comes from far away, so leave “on” out. For one through the part say with “open” where it leaves.")
@@ -100,7 +108,11 @@ impl StudyFlow {
         let has = |what: &str| way.measures().iter().any(|measure| measure.word() == what);
         if let Some(limit) = study.expect.iter().find(|limit| !own(&limit.what) && !has(&limit.what)) {
             let words = way.measures().iter().map(|measure| measure.word()).collect::<Vec<_>>().join(", ");
-            let way = if is_through { "through" } else { "round" };
+            let way = match way {
+                FlowWay::Round => "round",
+                FlowWay::Through => "through",
+                FlowWay::Within => "inside",
+            };
             return Err(StudyFault::one(format!("expect: a flow {way} a part has no “{}”. It has: {words}.", limit.what)));
         }
         let id = study.material.as_deref().unwrap_or(USUAL);
@@ -163,6 +175,13 @@ impl StudyFlow {
         }
         Ok(outcome)
     }
+}
+
+/// Which way it goes, by what the study says.
+fn way(study: &Study) -> Result<FlowWay, StudyFault> {
+    let spins = study.loads.iter().filter(|load| load.what == StudyCause::Spin).count();
+    FlowWay::of(study.held.len(), study.loads.len() - spins, spins)
+        .ok_or_else(|| StudyFault::one("What spins at the start is shut in, so it takes no “stream” and no “open”."))
 }
 
 fn lower(name: &str) -> String {
@@ -361,6 +380,61 @@ impl Solver<'_> {
         Ok(Flowed { findings, fields, check, assumed })
     }
 
+    /// What fills the part and whirls in it.
+    fn within(&self, ready: &Ready, times: &[f64]) -> Result<Flowed, StudyFault> {
+        let mut turns = [0.0; 3];
+        for (load, times) in self.study.loads.iter().zip(times) {
+            turns = std::array::from_fn(|a| turns[a] + times * load.amount[a] * std::f64::consts::TAU / 60.0);
+        }
+        if turns == [0.0; 3] {
+            return Err(StudyFault::one("The turns cancel each other, so nothing whirls."));
+        }
+        let seconds = self.study.seconds.unwrap_or(1.0);
+        let whirl = Whirl { part: &ready.part, fluid: self.fluid, turns, seconds, across: ACROSS.min(self.cubes.isqrt().isqrt() as u32), moments: 1 };
+        let found = whirl.run(self.stop).map_err(|refusal| match refusal {
+            Refusal::TooFast => StudyFault::one("It whirls too fast for how thin it is, so it breaks up into whirls smaller than a cube. Try a slower spin or a thicker fluid."),
+            other => study_refused(&other),
+        })?;
+        let (Some(first), Some(last)) = (found.moments.first(), found.moments.last()) else { return Err(StudyFault::one("Nothing whirls.")) };
+        let unpaid = found.unpaid().unwrap_or(1.0).abs();
+        let left = last.energy / first.energy;
+        let is_solid = |cube: usize| found.solid[cube] >= 0.5;
+        let turn = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+        let many = found.grid.cells.map(|n| n as usize);
+        let shown = Shown { grid: &found.grid, turn, solid: &is_solid, from: [0; 3], many, thinned: plan::thinned(ACROSS, SHOWN) as usize };
+        let (at, most) = shown.fastest(&last.speeds);
+        let fast = |cube: usize| long(last.speeds[cube]);
+        // The cube just inside of the surface.
+        let beside = |points: &[[f64; 3]]| {
+            let middle: [f64; 3] = std::array::from_fn(|a| found.grid.origin[a] + 0.5 * f64::from(found.grid.cells[a]) * found.grid.side);
+            let cube = |p: &[f64; 3]| -> [usize; 3] {
+                std::array::from_fn(|a| {
+                    let inward = 0.5 * found.grid.side * (middle[a] - p[a]).signum();
+                    ((p[a] + inward - found.grid.origin[a]) / found.grid.side).clamp(0.0, f64::from(found.grid.cells[a] - 1)) as usize
+                })
+            };
+            points.iter().map(|p| cube(p)).map(|[i, j, k]| Some(fast(i + many[0] * (j + many[1] * k)))).collect()
+        };
+        let findings = vec![
+            ranged("left", StudyUnit::Times, [(left - unpaid).max(0.0), left, (left + unpaid).min(1.0)], true),
+            unknown("fastest", StudyUnit::MetrePerSecond, most, Some(shown.spot(at))),
+        ];
+        let fields = vec![self.field(ready, ("fastest", StudyUnit::MetrePerSecond), &beside, shown.inside(&fast))];
+        let share = |energy: f64| 100.0 * energy / first.energy;
+        let assumed = vec![
+            "It turns as one piece at the start, and is counted from when its outermost eighth has slowed. The walls stand still.".into(),
+            format!(
+                "Of the energy it had, {:.1}% is left, its thickness turned {:.1}% into heat, and carrying itself along took up {:.2}%, which should be nothing. {:.1}% is not accounted for.",
+                share(last.energy),
+                share(last.lost),
+                share(last.passed),
+                100.0 * unpaid
+            ),
+        ];
+        let check = StudyCheck { imbalance: unpaid, residual: (last.passed / first.energy).abs(), off: None, steps: found.steps as u32 };
+        Ok(Flowed { findings, fields, check, assumed })
+    }
+
     fn through(&self, ready: &Ready, times: &[f64]) -> Result<Flowed, StudyFault> {
         let study = self.study;
         let places: Vec<&StudyPlace> = study.held.iter().map(|held| &held.on).chain(study.loads.iter().map(|load| &load.on)).collect();
@@ -448,7 +522,8 @@ impl StudySolver for Solver<'_> {
 
     fn solve(&self, ready: &Ready, what: &StudySolve, _: Option<&Arc<Flowed>>, _: f64) -> Result<StudySolved<Arc<Flowed>>, StudyFault> {
         let StudySolve::Whole { times } = what else { return Err(StudyFault::one("Streams cannot be added up.")) };
-        let flowed = match FlowWay::of(self.study.held.len()) {
+        let flowed = match way(self.study)? {
+            FlowWay::Within => self.within(ready, times)?,
             FlowWay::Round => self.round(ready, times)?,
             FlowWay::Through => self.through(ready, times)?,
         };

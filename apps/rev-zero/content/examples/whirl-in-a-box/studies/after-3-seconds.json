@@ -1,0 +1,19 @@
+{
+  "study": 1,
+  "name": "How much of it still whirls after 3 seconds",
+  "of": "Oil",
+  "kind": "flow",
+  "material": "oil-vg46-40",
+  "loads": {
+    "stir": {
+      "what": "spin",
+      "amount": [0, 0, 19.1]
+    }
+  },
+  "seconds": 3,
+  "expect": {
+    "left": {
+      "below": 0.25
+    }
+  }
+}

@@ -1,264 +1,97 @@
 {
- "about": "The categories of Rev0's parts warehouse: `kind/variety`. `now` has parts among the first hundred; `later` is named so that the list is fixed. No variety's name is used twice, so a variety is found by its bare name. A person's own part takes a category of this list like any other; how it is made is `tau:part:made`, not a category.",
- "categories": {
-  "fasteners": {
-   "now": [
-    "screws",
-    "nuts",
-    "washers",
-    "inserts",
-    "pins",
-    "retaining",
-    "keys",
-    "rods"
-   ],
-   "later": [
-    "rivets",
-    "anchors"
-   ]
-  },
-  "spacers": {
-   "now": [
-    "spacers",
-    "standoffs",
-    "supports"
-   ],
-   "later": [
-    "shims"
-   ]
-  },
-  "bearings": {
-   "now": [
-    "ball",
-    "linear",
-    "plain"
-   ],
-   "later": [
-    "needle",
-    "thrust",
-    "housed",
-    "rod-ends"
-   ]
-  },
-  "motion": {
-   "now": [
-    "shafts",
-    "rails",
-    "leadscrews",
-    "blocks"
-   ],
-   "later": [
-    "linear-actuators",
-    "ball-screws"
-   ]
-  },
-  "transmission": {
-   "now": [
-    "gears",
-    "belts",
-    "couplings",
-    "collars",
-    "hubs"
-   ],
-   "later": [
-    "chains",
-    "worms",
-    "clutches",
-    "sprockets"
-   ]
-  },
-  "actuators": {
-   "now": [
-    "steppers",
-    "servos",
-    "motors",
-    "mounts"
-   ],
-   "later": [
-    "brushless",
-    "solenoids",
-    "pumps"
-   ]
-  },
-  "structure": {
-   "now": [
-    "profiles",
-    "stock",
-    "brackets"
-   ],
-   "later": [
-    "panels",
-    "sheets"
-   ]
-  },
-  "hardware": {
-   "now": [
-    "hinges",
-    "handles",
-    "knobs",
-    "feet",
-    "magnets",
-    "casters"
-   ],
-   "later": [
-    "latches",
-    "slides",
-    "hooks",
-    "gas-springs"
-   ]
-  },
-  "springs": {
-   "now": [
-    "compression"
-   ],
-   "later": [
-    "extension",
-    "torsion",
-    "disc"
-   ]
-  },
-  "seals": {
-   "now": [
-    "rings"
-   ],
-   "later": [
-    "shaft-seals",
-    "gaskets",
-    "grommets"
-   ]
-  },
-  "electronics": {
-   "now": [
-    "boards",
-    "modules",
-    "packages",
-    "connectors",
-    "switches",
-    "controls",
-    "displays",
-    "indicators"
-   ],
-   "later": [
-    "sensors",
-    "cameras",
-    "sound",
-    "antennas"
-   ]
-  },
-  "power": {
-   "now": [
-    "cells",
-    "holders"
-   ],
-   "later": [
-    "supplies",
-    "chargers",
-    "packs"
-   ]
-  },
-  "thermal": {
-   "now": [
-    "fans",
-    "sinks"
-   ],
-   "later": [
-    "heaters",
-    "blowers"
-   ]
-  },
-  "enclosure": {
-   "now": [
-    "glands"
-   ],
-   "later": [
-    "boxes",
-    "vents",
-    "rail",
-    "panel"
-   ]
-  },
-  "storage": {
-   "now": [
-    "gridfinity"
-   ],
-   "later": [
-    "organisers"
-   ]
-  },
-  "fluid": {
-   "now": [],
-   "later": [
-    "barbs",
-    "fittings",
-    "tubing",
-    "valves",
-    "cylinders"
-   ]
-  },
-  "optics": {
-   "now": [],
-   "later": [
-    "lenses",
-    "mirrors",
-    "posts"
-   ]
-  },
-  "wiring": {
-   "now": [],
-   "later": [
-    "ties",
-    "clips",
-    "ferrules",
-    "wire",
-    "cable",
-    "rope"
-   ]
-  },
-  "machines": {
-   "now": [],
-   "later": [
-    "hot-ends",
-    "nozzles",
-    "collets",
-    "beds"
-   ]
-  },
-  "robotics": {
-   "now": [],
-   "later": [
-    "horns",
-    "grippers",
-    "ranging"
-   ]
-  },
-  "tools": {
-   "now": [],
-   "later": [
-    "drivers",
-    "spanners",
-    "bits"
-   ]
-  },
-  "things": {
-   "now": [],
-   "later": [
-    "phones",
-    "cards",
-    "coins",
-    "bottles",
-    "cups",
-    "pencils"
-   ]
-  },
-  "consumables": {
-   "now": [],
-   "later": [
-    "adhesives",
-    "tapes",
-    "solder",
-    "filament",
-    "resin"
-   ]
+  "about": "The categories of Rev0's parts warehouse: `kind/variety`. `now` has parts among the first hundred; `later` is named so that the list is fixed. No variety's name is used twice, so a variety is found by its bare name. A person's own part takes a category of this list like any other; how it is made is `tau:part:made`, not a category.",
+  "categories": {
+    "fasteners": {
+      "now": ["screws", "nuts", "washers", "inserts", "pins", "retaining", "keys", "rods"],
+      "later": ["rivets", "anchors"]
+    },
+    "spacers": {
+      "now": ["spacers", "standoffs", "supports"],
+      "later": ["shims"]
+    },
+    "bearings": {
+      "now": ["ball", "linear", "plain"],
+      "later": ["needle", "thrust", "housed", "rod-ends"]
+    },
+    "motion": {
+      "now": ["shafts", "rails", "leadscrews", "blocks"],
+      "later": ["linear-actuators", "ball-screws"]
+    },
+    "transmission": {
+      "now": ["gears", "belts", "couplings", "collars", "hubs"],
+      "later": ["chains", "worms", "clutches", "sprockets"]
+    },
+    "actuators": {
+      "now": ["steppers", "servos", "motors", "mounts"],
+      "later": ["brushless", "solenoids", "pumps"]
+    },
+    "structure": {
+      "now": ["profiles", "stock", "brackets"],
+      "later": ["panels", "sheets"]
+    },
+    "hardware": {
+      "now": ["hinges", "handles", "knobs", "feet", "magnets", "casters"],
+      "later": ["latches", "slides", "hooks", "gas-springs"]
+    },
+    "springs": {
+      "now": ["compression"],
+      "later": ["extension", "torsion", "disc"]
+    },
+    "seals": {
+      "now": ["rings"],
+      "later": ["shaft-seals", "gaskets", "grommets"]
+    },
+    "electronics": {
+      "now": ["boards", "modules", "packages", "connectors", "switches", "controls", "displays", "indicators"],
+      "later": ["sensors", "cameras", "sound", "antennas"]
+    },
+    "power": {
+      "now": ["cells", "holders"],
+      "later": ["supplies", "chargers", "packs"]
+    },
+    "thermal": {
+      "now": ["fans", "sinks"],
+      "later": ["heaters", "blowers"]
+    },
+    "enclosure": {
+      "now": ["glands"],
+      "later": ["boxes", "vents", "rail", "panel"]
+    },
+    "storage": {
+      "now": ["gridfinity"],
+      "later": ["organisers"]
+    },
+    "fluid": {
+      "now": [],
+      "later": ["barbs", "fittings", "tubing", "valves", "cylinders"]
+    },
+    "optics": {
+      "now": [],
+      "later": ["lenses", "mirrors", "posts"]
+    },
+    "wiring": {
+      "now": [],
+      "later": ["ties", "clips", "ferrules", "wire", "cable", "rope"]
+    },
+    "machines": {
+      "now": [],
+      "later": ["hot-ends", "nozzles", "collets", "beds"]
+    },
+    "robotics": {
+      "now": [],
+      "later": ["horns", "grippers", "ranging"]
+    },
+    "tools": {
+      "now": [],
+      "later": ["drivers", "spanners", "bits"]
+    },
+    "things": {
+      "now": [],
+      "later": ["phones", "cards", "coins", "bottles", "cups", "pencils"]
+    },
+    "consumables": {
+      "now": [],
+      "later": ["adhesives", "tapes", "solder", "filament", "resin"]
+    }
   }
- }
 }

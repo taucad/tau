@@ -44,11 +44,7 @@
         "closure": "open"
       },
       "designation": "623",
-      "size": [
-        10,
-        10,
-        4
-      ],
+      "size": [10, 10, 4],
       "solids": 3,
       "volume": {
         "from": 235.3405,
@@ -66,11 +62,7 @@
         "closure": "ZZ"
       },
       "designation": "624-ZZ",
-      "size": [
-        13,
-        13,
-        5
-      ],
+      "size": [13, 13, 5],
       "solids": 3,
       "volume": {
         "from": 565.2605,
@@ -88,11 +80,7 @@
         "closure": "2RS"
       },
       "designation": "625-2RS",
-      "size": [
-        16,
-        16,
-        5
-      ],
+      "size": [16, 16, 5],
       "solids": 3,
       "volume": {
         "from": 853.4325,
@@ -110,11 +98,7 @@
         "closure": "open"
       },
       "designation": "608",
-      "size": [
-        22,
-        22,
-        7
-      ],
+      "size": [22, 22, 7],
       "solids": 3,
       "volume": {
         "from": 1900.8269,
@@ -132,11 +116,7 @@
         "closure": "ZZ"
       },
       "designation": "6000-ZZ",
-      "size": [
-        26,
-        26,
-        8
-      ],
+      "size": [26, 26, 8],
       "solids": 3,
       "volume": {
         "from": 3404.8631,
@@ -154,11 +134,7 @@
         "closure": "2RS"
       },
       "designation": "6001-2RS",
-      "size": [
-        28,
-        28,
-        8
-      ],
+      "size": [28, 28, 8],
       "solids": 3,
       "volume": {
         "from": 3783.1813,
@@ -176,11 +152,7 @@
         "closure": "open"
       },
       "designation": "6200",
-      "size": [
-        30,
-        30,
-        9
-      ],
+      "size": [30, 30, 9],
       "solids": 3,
       "volume": {
         "from": 4655.0863,
@@ -198,11 +170,7 @@
         "closure": "ZZ"
       },
       "designation": "6202-ZZ",
-      "size": [
-        35,
-        35,
-        11
-      ],
+      "size": [35, 35, 11],
       "solids": 3,
       "volume": {
         "from": 8127.9285,
@@ -218,9 +186,7 @@
       "set": {
         "size": "609"
       },
-      "refused": [
-        "notAmong size"
-      ],
+      "refused": ["notAmong size"],
       "from": "The datasheet: there is no 609 here"
     },
     {
@@ -228,9 +194,7 @@
         "size": "608",
         "d": 9
       },
-      "refused": [
-        "notFree d"
-      ],
+      "refused": ["notFree d"],
       "from": "The datasheet: the bore is fixed by the size"
     }
   ]

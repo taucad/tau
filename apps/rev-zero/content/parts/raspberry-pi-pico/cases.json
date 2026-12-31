@@ -61,11 +61,7 @@
         "headers": false
       },
       "designation": "SC0915",
-      "size": [
-        52.3,
-        21,
-        3.9
-      ],
+      "size": [52.3, 21, 3.9],
       "solids": 3,
       "volume": {
         "from": 1215.4264,
@@ -84,11 +80,7 @@
         "headers": true
       },
       "designation": "SC0917",
-      "size": [
-        52.3,
-        21,
-        3.9
-      ],
+      "size": [52.3, 21, 3.9],
       "solids": 3,
       "volume": {
         "from": 1215.4264,
@@ -107,11 +99,7 @@
         "headers": false
       },
       "designation": "SC0918",
-      "size": [
-        52.3,
-        21,
-        3.9
-      ],
+      "size": [52.3, 21, 3.9],
       "solids": 3,
       "volume": {
         "from": 1215.4264,
@@ -136,11 +124,7 @@
         "headers": true
       },
       "designation": "SC0919",
-      "size": [
-        52.3,
-        21,
-        3.9
-      ],
+      "size": [52.3, 21, 3.9],
       "solids": 3,
       "volume": {
         "from": 1215.4264,
@@ -166,9 +150,7 @@
       "typed": {
         "wireless": true
       },
-      "refused": [
-        "notFree wireless"
-      ],
+      "refused": ["notFree wireless"],
       "from": "The datasheet: a switch is chosen, not typed; the selection is false and the flag written is true"
     }
   ]

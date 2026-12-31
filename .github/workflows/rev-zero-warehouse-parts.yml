@@ -51,6 +51,7 @@ jobs:
           # The number of the library is held against the one before this change.
           fetch-depth: 2
           sparse-checkout: |
+            .github/actions
             apps/rev-zero
             libs/git-engine
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -70,8 +71,9 @@ jobs:
         run: |
           rustup toolchain install 1.98 --profile minimal
           rustup default 1.98
-          sudo apt-get update -q
-          sudo apt-get install -qy --no-install-recommends libjavascriptcoregtk-4.1-dev ninja-build
+      - uses: ./.github/actions/apt-install
+        with:
+          packages: --no-install-recommends libjavascriptcoregtk-4.1-dev ninja-build
       - name: Prepare OpenCascade and Replicad
         run: scripts/build-replicad.sh linux
       - name: Pack OpenCascade

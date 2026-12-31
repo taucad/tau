@@ -11,7 +11,11 @@ export const defaultParams = {
 
 // Three rings and no loop: the balls and their cage are one ring between the races, which a shield or a seal covers.
 export default function main({ d, D, B, closure } = defaultParams) {
-  const ring = (outer, inner, height) => drawCircle(outer / 2).cut(drawCircle(inner / 2)).sketchOnPlane('XY', -height / 2).extrude(height);
+  const ring = (outer, inner, height) =>
+    drawCircle(outer / 2)
+      .cut(drawCircle(inner / 2))
+      .sketchOnPlane('XY', -height / 2)
+      .extrude(height);
   const gap = (D - d) / 2;
   const between = closure === 'open' ? B * 0.6 : B * 0.9;
   return [

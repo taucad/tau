@@ -30,11 +30,7 @@
     {
       "set": {},
       "designation": null,
-      "size": [
-        4.87,
-        2.87,
-        0.55
-      ],
+      "size": [4.87, 2.87, 0.55],
       "solids": 1,
       "volume": {
         "from": 7.5335,
@@ -50,9 +46,7 @@
       "set": {
         "size": 3
       },
-      "refused": [
-        "unknown size"
-      ],
+      "refused": ["unknown size"],
       "from": "The datasheet: it has no parameter"
     }
   ]

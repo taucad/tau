@@ -19,7 +19,7 @@
     {
       "name": "What this means",
       "kind": "note",
-      "note": "No standard gives spacers, and makers differ. Bore and outside have the first source alone, and the spacers are that maker's. Lengths beyond 40, which only steel has, are left out"
+      "note": "No standard gives spacers, and makers differ. Bore and outside have the first source alone, and the spacers are that maker's. Sixteen common lengths are taken; the maker has more between them, and steel ones beyond 40"
     }
   ],
   "limits": {
@@ -1143,7 +1143,7 @@
       "refused": [
         "notAmong length"
       ],
-      "from": "The datasheet lists the lengths that all four materials have, and 7 is not in steel and stainless alike"
+      "from": "The datasheet lists sixteen common lengths, and 7 is not among them"
     },
     {
       "set": {

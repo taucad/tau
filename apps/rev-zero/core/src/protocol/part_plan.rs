@@ -37,7 +37,7 @@ pub struct PartPlan<'a, N = String, P = super::PartPin, F = Vec<super::PartFile>
     /// Of each new line, whether it is taken.
     pub taken: PartMarks,
     /// The one folder to change. Nothing if the library's files of every line that is taken are to be written.
-    step: Option<PartStep<'a, N, P, F>>,
+    pub step: Option<PartStep<'a, N, P, F>>,
 }
 
 /// One folder of `parts/`.
@@ -112,12 +112,12 @@ pub fn part_plan<'a, N: PartialEq, P: Copy + PartialEq, F: PartFiles>(
 
 /// Whether one of so many places is like this. The rules of a lock file go through its places by number, because an iterator costs
 /// the prover more than what it is asked for.
-pub(super) fn part_some(count: usize, like: impl Fn(usize) -> bool) -> bool {
+pub fn part_some(count: usize, like: impl Fn(usize) -> bool) -> bool {
     part_first(count, like).is_some()
 }
 
 /// The first of so many places that is like this.
-pub(super) fn part_first(count: usize, like: impl Fn(usize) -> bool) -> Option<usize> {
+pub fn part_first(count: usize, like: impl Fn(usize) -> bool) -> Option<usize> {
     let (mut found, mut at) = (None, 0);
     while at < count {
         if found.is_none() && like(at) {

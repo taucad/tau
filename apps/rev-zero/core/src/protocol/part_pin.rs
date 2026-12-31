@@ -78,7 +78,7 @@ pub fn part_listing(files: &[PartFile], needs: &[(String, PartPin)]) -> Vec<u8> 
 }
 
 /// In order. A package has at most 64 files, and a project few packages, so the simplest sort does.
-pub(super) fn part_sorted<T>(mut list: Vec<T>, before: impl Fn(&T, &T) -> bool) -> Vec<T> {
+pub fn part_sorted<T>(mut list: Vec<T>, before: impl Fn(&T, &T) -> bool) -> Vec<T> {
     for end in 1..list.len() {
         let mut at = end;
         while at > 0 && before(&list[at], &list[at - 1]) {

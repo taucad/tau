@@ -33,7 +33,7 @@ There is no catch-all Tau kernel. Every first-party import extension has an expl
 
 `usd()` opens a `.usda` file whose payloads name model files. Each part goes to its own kernel, so one assembly can hold a `.scad` bracket, a Replicad housing and an imported STEP motor:
 
-```usda
+```text
 def Xform "Lamp"
 {
     def Xform "Arm" ( prepend payload = @./arm.scad@ )

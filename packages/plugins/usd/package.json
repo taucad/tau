@@ -62,12 +62,14 @@
     "@taucad/params": "workspace:*"
   },
   "peerDependencies": {
-    "@taucad/runtime": "^0.1.0-beta.0"
+    "@taucad/runtime": "^0.1.0-beta.0",
+    "zod": "^4.1.0"
   },
   "devDependencies": {
     "@gltf-transform/core": "catalog:",
     "@taucad/runtime": "workspace:*",
-    "@taucad/runtime-testing": "workspace:*"
+    "@taucad/runtime-testing": "workspace:*",
+    "zod": "catalog:"
   },
   "taucad": {
     "hostTarget": "browser"

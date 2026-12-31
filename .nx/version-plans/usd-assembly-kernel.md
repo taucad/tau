@@ -1,7 +1,7 @@
 ---
 usd: minor
 runtime: minor
-runtime-testing: patch
+runtime-testing: minor
 openrscad: minor
 replicad: minor
 tscircuit: minor

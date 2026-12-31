@@ -230,7 +230,7 @@ Which projects of the cloud the list shows beside those on the device is in `pro
 
 The plan was a second, smaller set for the mouse. The owner then found the Mac's words too small and asked for the usual sizes, so there is one set. `protocol/measures.rs` has what a page and a window need, beside `spacing.rs`, `style.rs` and `columns.rs`, and `Theme` has no such numbers of its own.
 
-A window of a Mac keeps room for the model, which is proved for every size it can have. In the narrowest ones the list of projects waits while a panel is open, as on an iPad.
+In every size a window of a Mac can have, the list of projects, the model and a panel fit beside each other. That is proved, and the smallest window is photographed.
 
 ## D590: The core sets formulas
 

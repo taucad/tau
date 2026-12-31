@@ -21,8 +21,10 @@ pub const CHIP_HEIGHT: u32 = 36;
 /// The least a window of a Mac can be: a little less than half of the smallest screen a Mac has, so that two stand side by
 /// side.
 pub const WINDOW_LEAST: [u32; 2] = [720, 480];
-/// How narrow the list and the panel can be drawn there.
+/// How narrow the list, the model and the panel can be drawn there. The model has no buttons under it on a Mac, but only
+/// the bar to ask in.
 pub const LIST_LEAST: u32 = 200;
+pub const MODEL_LEAST: u32 = 240;
 pub const PANEL_LEAST: u32 = 280;
 /// A sheet over a window, which a Mac makes as small as its words without this.
 pub const SHEET_LEAST: [u32; 2] = [520, 560];
@@ -31,16 +33,9 @@ const _: () = assert!(WITHIN < GAP && GAP < MARGIN);
 const _: () = assert!(CHIP_HEIGHT < TARGET && TARGET <= ROW_PICTURE);
 // Two tiles stand side by side on a phone 360 wide.
 const _: () = assert!(2 * TILE_WIDTH + GAP + 2 * MARGIN <= 360);
-const _: () = assert!(LIST_LEAST <= LIST && PANEL_LEAST <= PANEL);
-// A sheet never covers the whole width of the window it belongs to, and the list always fits beside a model.
-const _: () = assert!(SHEET_LEAST[0] < WINDOW_LEAST[0] && LIST_LEAST + MODEL <= WINDOW_LEAST[0]);
-
-/// Whether the list of projects has room in a window that draws its columns as narrow as they go. When it has not, an open
-/// panel comes first, and the list is back once that closes.
-#[cfg_attr(not(kani), uniffi::export)]
-pub fn list_has_room(width: u32, has_panel: bool) -> bool {
-    width >= LIST_LEAST + MODEL + if has_panel { PANEL_LEAST } else { 0 }
-}
+const _: () = assert!(LIST_LEAST <= LIST && MODEL_LEAST <= MODEL && PANEL_LEAST <= PANEL);
+// A sheet never covers the whole width of the window it belongs to.
+const _: () = assert!(SHEET_LEAST[0] < WINDOW_LEAST[0]);
 
 /// The numbers above, for the app to draw with.
 #[derive(Clone, Copy, Debug, PartialEq)]

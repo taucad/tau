@@ -130,8 +130,9 @@ jobs:
           # An iPhone runs an app's scripts without compiling them.
           SIMCTL_CHILD_JSC_useJIT=0 xcrun simctl spawn "$device" "$run" "${models[@]}"
           # What this crate mends in the library, and that nothing takes a model away.
-          cargo +1.98 build --locked --release --manifest-path core/Cargo.toml --target ${{ matrix.triple }} -p rev-zero-core -p rev-zero-replicad --features rev-zero-core/replicad --example mends --example tried
-          for example in mends tried; do
+          cargo +1.98 build --locked --release --manifest-path core/Cargo.toml --target ${{ matrix.triple }} -p rev-zero-core -p rev-zero-replicad --features rev-zero-core/replicad --example mends --example tried --example stalled
+          # The last plants calls that never end, and holds what everybody else sees of it.
+          for example in mends tried stalled; do
             xcrun simctl spawn "$device" "$PWD/core/target/${{ matrix.triple }}/release/examples/$example"
           done
           xcrun simctl shutdown "$device"

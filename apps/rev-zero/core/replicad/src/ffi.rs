@@ -1,8 +1,11 @@
 //! The C interface of `cpp/kernel.h`, made safe. This is the only unsafe code in the core.
 
 use std::ffi::c_void;
+use std::mem::ManuallyDrop;
 use std::ptr::NonNull;
 use std::slice;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use crate::{Asked, Error, Model, Part, Piece, Program};
 
@@ -88,8 +91,8 @@ struct RawPiece {
 impl RawPiece {
     /// # Safety
     /// The plan it is from is still there.
-    unsafe fn share(self) -> Result<Piece, Error> {
-        let shape = Shape(Owned::new(unsafe { rz_shape_share(self.shape) }, rz_shape_free)?);
+    unsafe fn share(self, of: &Raw) -> Result<Piece, Error> {
+        let shape = unsafe { Shape::share(self.shape, self.name, &of.left) }?;
         Ok(Piece { shape, name: self.name, placed: self.placed })
     }
 }
@@ -118,6 +121,8 @@ unsafe extern "C" {
     fn rz_close(engine: *mut RawEngine);
     fn rz_kept(engine: *mut RawEngine) -> usize;
     fn rz_trim(engine: *mut RawEngine, bytes: usize);
+    fn rz_leave(engine: *mut RawEngine);
+    fn rz_stall(engine: *mut RawEngine);
     fn rz_run(
         engine: *mut RawEngine,
         modules: *const Module,
@@ -215,17 +220,69 @@ impl<T> Drop for Owned<T> {
     }
 }
 
-// SAFETY: every call that touches shared state takes the one lock of kernel.cpp.
+// SAFETY: every call that touches shared state has its turn in kernel.cpp, and what is freed waits for the end of one.
 unsafe impl<T> Send for Owned<T> {}
 unsafe impl<T> Sync for Owned<T> {}
 
-/// A solid or a surface. It stays usable after the engine is gone.
-pub struct Shape(Owned<RawShape>);
+/// Something that C++ made and that a call which never ends may be using. It is not freed when its engine was left behind.
+struct Lent<T> {
+    raw: ManuallyDrop<Owned<T>>,
+    left: Arc<AtomicBool>,
+}
+
+impl<T> Lent<T> {
+    fn new(raw: Owned<T>, left: &Arc<AtomicBool>) -> Self {
+        Self { raw: ManuallyDrop::new(raw), left: Arc::clone(left) }
+    }
+
+    fn get(&self) -> Result<*const T, Error> {
+        if self.left.load(Ordering::Acquire) { Err(renewed()) } else { Ok(self.raw.0.as_ptr().cast_const()) }
+    }
+}
+
+impl<T> Drop for Lent<T> {
+    fn drop(&mut self) {
+        if !self.left.load(Ordering::Acquire) {
+            // SAFETY: it is dropped once, here.
+            unsafe { ManuallyDrop::drop(&mut self.raw) }
+        }
+    }
+}
+
+fn renewed() -> Error {
+    Error::Unfinished("OpenCascade was started again meanwhile. Try once more".to_owned())
+}
+
+/// A solid or a surface. It stays usable after the engine is gone, unless that was left behind ([`Engine::leave`]).
+pub struct Shape {
+    lent: Lent<RawShape>,
+    name: [u8; 16],
+}
+
+impl Shape {
+    /// # Safety
+    /// `shape` is there, and of an engine with this `left`.
+    unsafe fn share(shape: *const RawShape, name: [u8; 16], left: &Arc<AtomicBool>) -> Result<Self, Error> {
+        let owned = Owned::new(unsafe { rz_shape_share(shape) }, rz_shape_free)?;
+        Ok(Self { lent: Lent::new(owned, left), name })
+    }
+
+    /// The same shape for somebody else.
+    pub fn shared(&self) -> Result<Self, Error> {
+        // SAFETY: the shape is there as long as `self`.
+        unsafe { Self::share(self.lent.get()?, self.name, &self.lent.left) }
+    }
+
+    /// The same on every launch for the same steps.
+    pub fn name(&self) -> [u8; 16] {
+        self.name
+    }
+}
 
 /// The corners of a shape's triangles, found on its exact surfaces.
-pub(crate) struct Corners(Owned<RawCorners>);
+pub(crate) struct Corners(Lent<RawCorners>);
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Mesh {
     pub points: Vec<[f64; 3]>,
     pub triangles: Vec<[u32; 3]>,
@@ -304,8 +361,19 @@ pub(crate) enum Want {
     Sides = 2,
 }
 
-/// The second is what the first points to. It goes last.
-pub(crate) struct Engine(Option<Owned<RawEngine>>, #[allow(dead_code)] Option<Box<Solids>>);
+/// What runs. `solids` is what `engine` points to, and goes last.
+struct Raw {
+    engine: Owned<RawEngine>,
+    left: Arc<AtomicBool>,
+    #[allow(dead_code)]
+    solids: Option<Arc<Solids>>,
+}
+
+pub(crate) struct Engine {
+    raw: Mutex<Option<Arc<Raw>>>,
+    library: &'static str,
+    solids: Option<Arc<Solids>>,
+}
 
 fn outcome(code: u32, message: Text) -> Result<(), Error> {
     match code {
@@ -318,15 +386,41 @@ fn outcome(code: u32, message: Text) -> Result<(), Error> {
 }
 
 impl Engine {
-    pub fn new(library: &str, solids: Option<Solids>) -> Self {
-        let solids = solids.map(Box::new);
-        let call = solids.as_deref().map_or(SolidsCall::NONE, SolidsCall::new);
-        // SAFETY: the text is copied before the call returns, and `solids` is kept beside the engine, where it never moves.
-        Self(Owned::new(unsafe { rz_open(Text::of(library), call) }, rz_close).ok(), solids)
+    pub fn new(library: &'static str, solids: Option<Solids>) -> Self {
+        let solids = solids.map(Arc::new);
+        Self { raw: Mutex::new(Self::open(library, solids.as_ref())), library, solids }
     }
 
-    fn raw(&self) -> Result<*mut RawEngine, Error> {
-        self.0.as_ref().map(|engine| engine.0.as_ptr()).ok_or(Error::OutOfMemory)
+    fn open(library: &str, solids: Option<&Arc<Solids>>) -> Option<Arc<Raw>> {
+        let call = solids.map_or(SolidsCall::NONE, |solids| SolidsCall::new(solids));
+        // SAFETY: the text is copied before the call returns, and `solids` is kept beside the engine, where it never moves.
+        let engine = Owned::new(unsafe { rz_open(Text::of(library), call) }, rz_close).ok()?;
+        Some(Arc::new(Raw { engine, left: Arc::default(), solids: solids.cloned() }))
+    }
+
+    fn raw(&self) -> Result<Arc<Raw>, Error> {
+        self.raw.lock().unwrap_or_else(PoisonError::into_inner).clone().ok_or(Error::OutOfMemory)
+    }
+
+    /// Never returns.
+    pub fn stall(&self) -> Result<(), Error> {
+        let own = self.raw()?;
+        // SAFETY: the engine is there, and this thread keeps it.
+        unsafe { rz_stall(own.engine.0.as_ptr()) };
+        Ok(())
+    }
+
+    /// The call that runs does not end. Its thread and all that it can use stay as they are for good, and the next call gets
+    /// an engine that knows nothing yet.
+    pub fn leave(&self) {
+        let fresh = Self::open(self.library, self.solids.as_ref());
+        let old = std::mem::replace(&mut *self.raw.lock().unwrap_or_else(PoisonError::into_inner), fresh);
+        if let Some(old) = old {
+            old.left.store(true, Ordering::Release);
+            // SAFETY: the engine is there, and is never freed from here on.
+            unsafe { rz_leave(old.engine.0.as_ptr()) };
+            std::mem::forget(old);
+        }
     }
 
     pub fn run(
@@ -340,10 +434,11 @@ impl Engine {
         let modules = program.modules.iter();
         let modules: Vec<Module> =
             modules.map(|(path, script)| Module { path: Text::of(path), code: Text::of(&script.code) }).collect();
+        let own = self.raw()?;
         // SAFETY: everything passed in outlives the call, and what comes back is read while `plan` holds it.
         unsafe {
             let made = rz_run(
-                self.raw()?,
+                own.engine.0.as_ptr(),
                 modules.as_ptr(),
                 modules.len(),
                 Text::of(&program.entry),
@@ -352,8 +447,8 @@ impl Engine {
                 want as u32,
                 StopCall::new(&stop),
             );
-            let plan = Owned::new(made, rz_plan_free)?;
-            let raw = plan.0.as_ptr();
+            let plan = Lent::new(Owned::new(made, rz_plan_free)?, &own.left);
+            let raw = plan.raw.0.as_ptr();
             let (mut message, mut trace) = (Text::EMPTY, Text::EMPTY);
             let code = rz_plan_error(raw, &raw mut message, &raw mut trace);
             outcome(code, message).map_err(|error| program.place(error, &trace.read()))?;
@@ -370,9 +465,9 @@ impl Engine {
                     &raw mut finished,
                     &raw mut title,
                 );
-                let shape = Shape(Owned::new(rz_shape_share(shape), rz_shape_free)?);
-                let whole = rz_plan_whole(raw, index).share()?;
-                let pieces = (0..rz_plan_pieces(raw, index)).map(|piece| rz_plan_piece(raw, index, piece).share());
+                let shape = Shape::share(shape, name, &own.left)?;
+                let whole = rz_plan_whole(raw, index).share(&own)?;
+                let pieces = (0..rz_plan_pieces(raw, index)).map(|piece| rz_plan_piece(raw, index, piece).share(&own));
                 let pieces = pieces.collect::<Result<_, Error>>()?;
                 let mut material = Text::EMPTY;
                 let density = rz_plan_made_of(raw, index, &raw mut material);
@@ -388,10 +483,11 @@ impl Engine {
     }
 
     pub fn size(&self, shapes: &[&Shape]) -> Result<f64, Error> {
-        let shapes: Vec<*const RawShape> = shapes.iter().map(|shape| shape.0.0.as_ptr().cast_const()).collect();
+        let shapes: Vec<*const RawShape> = shapes.iter().map(|shape| shape.lent.get()).collect::<Result<_, _>>()?;
         let mut size = 0.0;
+        let own = self.raw()?;
         // SAFETY: as in `run`.
-        let code = unsafe { rz_size(self.raw()?, shapes.as_ptr(), shapes.len(), &raw mut size) };
+        let code = unsafe { rz_size(own.engine.0.as_ptr(), shapes.as_ptr(), shapes.len(), &raw mut size) };
         match code {
             FINE => Ok(size),
             OUT_OF_MEMORY => Err(Error::OutOfMemory),
@@ -403,11 +499,12 @@ impl Engine {
         if shapes.is_empty() {
             return Ok(Mesh::default());
         }
-        let shapes: Vec<*const RawShape> = shapes.iter().map(|shape| shape.0.0.as_ptr().cast_const()).collect();
+        let shapes: Vec<*const RawShape> = shapes.iter().map(|shape| shape.lent.get()).collect::<Result<_, _>>()?;
+        let own = self.raw()?;
         // SAFETY: as in `run`. The counts are of triples.
         unsafe {
             let made =
-                rz_mesh(self.raw()?, shapes.as_ptr(), shapes.len(), tolerance, angle, with_edges, StopCall::new(&stop));
+                rz_mesh(own.engine.0.as_ptr(), shapes.as_ptr(), shapes.len(), tolerance, angle, with_edges, StopCall::new(&stop));
             let mesh = Owned::new(made, rz_mesh_free)?;
             let raw = mesh.0.as_ptr();
             let mut message = Text::EMPTY;
@@ -445,23 +542,24 @@ impl Engine {
         if faces.len() != triangles.len() || triangles.iter().flatten().any(|corner| *corner >= count) {
             return Err(Error::Failed("The triangles do not belong together".to_owned()));
         }
+        let own = self.raw()?;
         // SAFETY: as in `run`. Every corner names a point, and there is a face for each triangle.
         unsafe {
             let made = rz_corners(
-                self.raw()?,
-                shape.0.0.as_ptr(),
+                own.engine.0.as_ptr(),
+                shape.lent.get()?,
                 points.as_ptr().cast(),
                 triangles.as_ptr().cast(),
                 faces.as_ptr(),
                 triangles.len(),
                 StopCall::new(&stop),
             );
-            let corners = Owned::new(made, rz_corners_free)?;
+            let corners = Lent::new(Owned::new(made, rz_corners_free)?, &own.left);
             let mut message = Text::EMPTY;
-            outcome(rz_corners_error(corners.0.as_ptr(), &raw mut message), message)?;
+            outcome(rz_corners_error(corners.raw.0.as_ptr(), &raw mut message), message)?;
             let areas = match triangles.len() {
                 0 => Vec::new(),
-                count => slice::from_raw_parts(rz_corners_areas(corners.0.as_ptr()), count).to_vec(),
+                count => slice::from_raw_parts(rz_corners_areas(corners.raw.0.as_ptr()), count).to_vec(),
             };
             Ok((Corners(corners), areas))
         }
@@ -469,9 +567,10 @@ impl Engine {
 
     /// How far another build lies outside of each corner of each triangle. `None` when it has no face near one of them.
     pub fn gaps(&self, from: &Corners, to: &Shape, stop: Asked<'_>) -> Result<Option<Vec<[f64; 3]>>, Error> {
+        let own = self.raw()?;
         // SAFETY: as in `run`. The count is of numbers, three for each triangle.
         unsafe {
-            let made = rz_gaps(self.raw()?, from.0.0.as_ptr(), to.0.0.as_ptr(), StopCall::new(&stop));
+            let made = rz_gaps(own.engine.0.as_ptr(), from.0.get()?, to.lent.get()?, StopCall::new(&stop));
             let gaps = Owned::new(made, rz_gaps_free)?;
             let raw = gaps.0.as_ptr();
             let mut message = Text::EMPTY;
@@ -485,8 +584,9 @@ impl Engine {
     /// The same number for shapes whose faces, edges and corners hang together in the same way.
     pub fn structure(&self, shape: &Shape) -> Result<u64, Error> {
         let mut number = 0;
+        let own = self.raw()?;
         // SAFETY: as in `run`.
-        match unsafe { rz_structure(self.raw()?, shape.0.0.as_ptr(), &raw mut number) } {
+        match unsafe { rz_structure(own.engine.0.as_ptr(), shape.lent.get()?, &raw mut number) } {
             FINE => Ok(number),
             OUT_OF_MEMORY => Err(Error::OutOfMemory),
             _ => Err(Error::Failed("The faces could not be read".to_owned())),
@@ -495,8 +595,9 @@ impl Engine {
 
     pub fn volume(&self, shape: &Shape, accuracy: f64) -> Result<(f64, [f64; 3]), Error> {
         let mut found = [0.0; 4];
+        let own = self.raw()?;
         // SAFETY: as in `run`. Four numbers are written.
-        match unsafe { rz_volume(self.raw()?, shape.0.0.as_ptr(), accuracy, found.as_mut_ptr()) } {
+        match unsafe { rz_volume(own.engine.0.as_ptr(), shape.lent.get()?, accuracy, found.as_mut_ptr()) } {
             FINE => Ok((found[0], [found[1], found[2], found[3]])),
             OUT_OF_MEMORY => Err(Error::OutOfMemory),
             _ => Err(Error::Failed("The volume could not be measured".to_owned())),
@@ -504,11 +605,12 @@ impl Engine {
     }
 
     pub fn step(&self, parts: &[Part], stop: Asked<'_>) -> Result<String, Error> {
-        let shapes: Vec<*const RawShape> = parts.iter().map(|part| part.shape.0.0.as_ptr().cast_const()).collect();
+        let shapes: Vec<*const RawShape> = parts.iter().map(|part| part.shape.lent.get()).collect::<Result<_, _>>()?;
         let titles: Vec<Text> = parts.iter().map(|part| Text::of(&part.title)).collect();
+        let own = self.raw()?;
         // SAFETY: as in `run`. Both lists have one entry for each part.
         unsafe {
-            let made = rz_step(self.raw()?, shapes.as_ptr(), titles.as_ptr(), parts.len(), StopCall::new(&stop));
+            let made = rz_step(own.engine.0.as_ptr(), shapes.as_ptr(), titles.as_ptr(), parts.len(), StopCall::new(&stop));
             let file = Owned::new(made, rz_file_free)?;
             let raw = file.0.as_ptr();
             let mut message = Text::EMPTY;
@@ -519,9 +621,9 @@ impl Engine {
 
     pub fn trim(&self, bytes: usize) -> usize {
         // SAFETY: the engine is alive as long as `self`.
-        self.raw().map_or(0, |raw| unsafe {
-            rz_trim(raw, bytes);
-            rz_kept(raw)
+        self.raw().map_or(0, |own| unsafe {
+            rz_trim(own.engine.0.as_ptr(), bytes);
+            rz_kept(own.engine.0.as_ptr())
         })
     }
 }

@@ -7,6 +7,7 @@
 
 use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use sha2::{Digest as _, Sha256};
@@ -15,7 +16,7 @@ use crate::engine::{EngineError, on_deep_stack, panicked};
 use crate::contact::Contacts;
 use crate::common::{Common, Shared};
 use crate::protocol::{found_share, made_share};
-use crate::kernel::{Input, Kernel, Plan, Stop};
+use crate::kernel::{Input, Kernel, LEFT, Plan, Stop};
 use crate::protocol::{FileOwner, StartKind, file_owner, names_model_file, part_may_write, start_kind};
 use crate::reuse;
 use crate::source::ParameterOverride;
@@ -253,6 +254,8 @@ struct Kept {
     overrides: Vec<ParameterOverride>,
     planned: Planned,
     last_used: u64,
+    /// [`LEFT`] when it was planned.
+    left: u32,
 }
 
 #[derive(Default)]
@@ -350,11 +353,12 @@ impl Planner {
         files: &Arc<dyn Files>,
         stop: &Stop,
     ) -> (Result<Arc<Plan>, EngineError>, Arc<ReadSet>) {
+        let left = LEFT.load(Ordering::Acquire);
         {
             let mut memo = lock(&self.memo);
             let build = memo.build;
             let current = |kept: &&mut Kept| {
-                kept.path == path && kept.overrides == overrides && kept.planned.reads.is_current(&**files)
+                kept.left == left && kept.path == path && kept.overrides == overrides && kept.planned.reads.is_current(&**files)
             };
             if let Some(kept) = memo.kept.iter_mut().find(current) {
                 kept.last_used = build;
@@ -388,6 +392,7 @@ impl Planner {
                 overrides: overrides.to_vec(),
                 planned: Planned { plan: Arc::clone(plan), reads: Arc::clone(&reads) },
                 last_used,
+                left,
             });
         }
         (plan, reads)

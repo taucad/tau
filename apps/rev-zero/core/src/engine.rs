@@ -4,6 +4,7 @@
 //! from what that build left behind. Otherwise the engine asks a kernel for a plan, then makes the
 //! shapes that are neither in memory nor on disk.
 
+use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -38,7 +39,7 @@ use crate::values::ModelFacts;
 /// Placed parts before a model is refused, so a runaway loop cannot fill the draw list.
 pub(crate) const MAXIMUM_PARTS: usize = 20_000;
 /// The evaluator recurses; a secondary iOS thread's default 512 KiB stack is far too small.
-const STACK_BYTES: usize = 64 << 20;
+pub(crate) const STACK_BYTES: usize = 64 << 20;
 /// Builds a mesh stays resident after its last use, so scrubbing back is instant.
 const MESH_LIFETIME: u64 = 8;
 /// The file a project starts in.
@@ -55,6 +56,9 @@ pub enum EngineError {
     /// [`Engine::stop`] was called.
     #[error("The build was stopped")]
     Cancelled,
+    /// Nobody can say yet, and it says nothing about the model.
+    #[error("{reason}")]
+    Unfinished { reason: String },
     #[error("The model engine stopped unexpectedly: {reason}")]
     Internal { reason: String },
 }
@@ -502,9 +506,39 @@ pub(crate) fn planner() -> Planner {
     ])
 }
 
+/// The folder of finished geometry, where what took too long is written down too.
+pub(crate) fn kept_in(folder: PathBuf) -> Option<Store> {
+    let store = Store::new(folder.clone()).ok()?;
+    #[cfg(feature = "replicad")]
+    crate::laned::remember_in(&folder);
+    Some(store)
+}
+
+thread_local! {
+    static FOR_PERSON: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Whether the work of this thread is for what the person sees. Then OpenCascade takes it before all other.
+pub(crate) fn is_for_person() -> bool {
+    FOR_PERSON.get()
+}
+
+/// Do some work for what the person sees.
+pub fn for_person<T>(work: impl FnOnce() -> T) -> T {
+    let before = FOR_PERSON.replace(true);
+    let done = work();
+    FOR_PERSON.set(before);
+    done
+}
+
 /// Run engine work on its own deep stack and turn a panic into an error, so a
 /// kernel bug costs one failed build instead of the app.
 pub(crate) fn on_deep_stack<T: Send>(work: impl FnOnce() -> Result<T, EngineError> + Send) -> Result<T, EngineError> {
+    let is_for_person = is_for_person();
+    let work = move || {
+        FOR_PERSON.set(is_for_person);
+        work()
+    };
     std::thread::scope(|scope| {
         std::thread::Builder::new()
             .name("rev-zero-engine".to_owned())
@@ -559,7 +593,7 @@ impl Engine {
             planner: planner(),
             stop: Stop::default(),
             cache_bytes: usize::try_from(cache_bytes).unwrap_or(usize::MAX),
-            store: folder.and_then(|folder| Store::new(PathBuf::from(folder)).ok()),
+            store: folder.and_then(|folder| kept_in(PathBuf::from(folder))),
         }
     }
 

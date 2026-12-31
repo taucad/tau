@@ -1,15 +1,20 @@
 // OpenCascade can follow a null pointer when it is handed a shape it did not expect. On a phone that
 // closes the app, so a fault inside one of its calls becomes an error of the model instead.
 #pragma once
+#include <atomic>
+#include <chrono>
 #include <csetjmp>
 #include <csignal>
 #include <pthread.h>
 #include <stdexcept>
+#include <thread>
 
 namespace js {
 struct Fault : std::runtime_error { Fault() : std::runtime_error("The shape could not be made. A smaller rounding or bevel, or a simpler step, may work") {} };
 
 inline thread_local sigjmp_buf* landing = nullptr;
+// Whether the engine of this thread was left behind while a call ran.
+inline thread_local std::atomic<bool>* leftBehind = nullptr;
 inline struct sigaction earlier[2];
 
 inline void onFault(int number, siginfo_t* info, void* context) {
@@ -35,7 +40,9 @@ inline void listen() {
 template <class F> void guarded(F&& call) {
   static bool once = (listen(), true); (void)once;
   sigjmp_buf here; sigjmp_buf* outer = landing;
-  struct Back { sigjmp_buf* to; ~Back() { landing = to; } } back{outer};
+  // The shapes that went into a call that never seemed to end are in use elsewhere by now. So if it does end, its thread
+  // stays here for good and touches none of them.
+  struct Back { sigjmp_buf* to; ~Back() { landing = to; while (leftBehind && *leftBehind) std::this_thread::sleep_for(std::chrono::hours(1)); } } back{outer};
   if (sigsetjmp(here, 0)) throw Fault();
   landing = &here;
   call();

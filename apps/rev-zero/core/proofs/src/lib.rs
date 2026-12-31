@@ -175,6 +175,8 @@ mod keep;
 mod kernel;
 mod knowing;
 mod landings;
+#[cfg(feature = "agents")]
+mod lane;
 mod fine;
 mod halves_proofs;
 mod legend;

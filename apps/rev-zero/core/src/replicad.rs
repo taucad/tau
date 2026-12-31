@@ -19,6 +19,7 @@ use crate::contact::{Closeness, Faces, Looked};
 use crate::faces;
 use crate::facts::{Made, Measures};
 use crate::inspect::{self, CONTACT, Depth, LoosePart, MAXIMUM_TRIANGLES, Measured, Place, Surface, wound};
+use crate::laned::Laned;
 use crate::kernel::{
     ExactShape, Identity, Input, Kernel, KeyHasher, Part, Plan, Recipe, Region, Shape, ShapeKey, Stop, no_exact_surfaces,
     no_flat_pattern,
@@ -48,7 +49,7 @@ pub(crate) struct Fineness {
 
 /// The steps that scripts made are kept once for the whole app. A step is named by all that it was made from, so the
 /// scene on screen and the check beside it use the same ones, whatever project they are of.
-static ENGINE: Common<Arc<replicad::Engine>> = Common::new();
+static ENGINE: Common<Laned> = Common::new();
 
 /// For the checks, which measure sizes and contacts and have a budget of triangles.
 pub(crate) const CHECKED: Fineness = Fineness { stray: 0.1, turn: 0.3 };
@@ -83,7 +84,7 @@ pub fn surface_moves(moves: replicad::Moves) -> analysis::Moves {
 }
 
 pub(crate) struct Replicad {
-    engine: Shared<Arc<replicad::Engine>>,
+    engine: Shared<Laned>,
 }
 
 impl Default for Replicad {
@@ -92,13 +93,21 @@ impl Default for Replicad {
     }
 }
 
+/// For checks: a call that never ends, asked like any other. Returns what whoever asks is told.
+pub fn stalled_call(name: &str) -> String {
+    match Replicad::default().engine.stall(name, &Stop::default()) {
+        Ok(()) => "It ended".to_owned(),
+        Err(error) => failed(error).to_string(),
+    }
+}
+
 fn mesh(
-    engine: &replicad::Engine,
+    engine: &Laned,
     shapes: &[&replicad::Shape],
     fineness: Fineness,
     stop: &Stop,
 ) -> Result<Mesh, EngineError> {
-    let mesh = engine.mesh(shapes, fineness.stray, fineness.turn, &|| stop.check().is_err()).map_err(failed)?;
+    let mesh = engine.mesh(shapes, fineness.stray, fineness.turn, false, stop).map_err(failed)?;
     Ok(Mesh { verts: mesh.points, tris: mesh.triangles })
 }
 
@@ -261,8 +270,8 @@ impl Replicad {
     /// patterns are those of the one that is kept.
     fn built(&self, input: &Input<'_>, stop: &Stop) -> Result<(Built, Vec<String>), EngineError> {
         let build = |program: &Program, values: &str| {
-            let model = self.engine.run(program, values, &|| stop.check().is_err())?;
-            let sheets = || Sheets { engine: Arc::clone(&self.engine), program: program.clone(), values: values.to_owned(), sides: OnceLock::new() };
+            let model = self.engine.run(program, values, stop)?;
+            let sheets = || Sheets { engine: self.engine.clone(), program: program.clone(), values: values.to_owned(), sides: OnceLock::new() };
             Ok((model, program.may_be_flat().then(|| Arc::new(sheets()))))
         };
         scripted::run(input, stop, &Maker { build: &build, measure: &|(model, _): &Built| self.made(model, stop) })
@@ -270,7 +279,7 @@ impl Replicad {
 
     /// Measured on the triangles that are drawn, as the weight of a part is, so that both say the same.
     fn made(&self, model: &replicad::Model, stop: &Stop) -> Result<Made, EngineError> {
-        let fineness = self.fineness(model)?;
+        let fineness = self.fineness(model, stop)?;
         let mut parts = Vec::new();
         for part in &model.parts {
             let mesh = mesh(&self.engine, &[&part.shape], fineness, stop)?;
@@ -282,20 +291,20 @@ impl Replicad {
 
     /// The volume of each part, by its exact solids, with the sizes that the model's wishes led to when it was built last.
     pub fn volumes(&self, input: &Input<'_>, stop: &Stop) -> Result<Vec<Volume>, EngineError> {
-        let model = scripted::settled(input, |program, values| self.engine.run(program, values, &|| stop.check().is_err()))?;
+        let model = scripted::settled(input, |program, values| self.engine.run(program, values, stop))?;
         let measure = |part: &replicad::Part| {
             stop.check()?;
             // With 1e-3 it is still 0.03% off on a lamp shade, and with 1e-7 it says the same as with this one.
-            let (volume, _) = self.engine.volume(&part.shape, 1e-5).map_err(failed)?;
+            let volume = self.engine.volume(&part.shape, 1e-5, stop).map_err(failed)?;
             Ok(Volume { title: title(part, "Part"), volume })
         };
         model.parts.iter().map(measure).collect()
     }
 
     /// For all the parts together, as Tau has it.
-    fn fineness(&self, model: &replicad::Model) -> Result<Fineness, EngineError> {
+    fn fineness(&self, model: &replicad::Model, stop: &Stop) -> Result<Fineness, EngineError> {
         let shapes: Vec<_> = model.parts.iter().map(|part| &part.shape).collect();
-        self.engine.size(&shapes).map(high).map_err(failed)
+        self.engine.size(&shapes, stop).map(high).map_err(failed)
     }
 }
 
@@ -330,7 +339,7 @@ impl Kernel for Replicad {
         warnings.extend(said);
         warnings.extend(unknown_materials(model.parts.iter().map(Said::from)));
         warnings.extend(unknown_ways(model.parts.iter().map(Said::from)));
-        let fineness = self.fineness(&model)?;
+        let fineness = self.fineness(&model, stop)?;
         let title = model.parts.first().map(|part| part.title.clone()).unwrap_or_default();
         let names = names(model.parts.iter().map(|part| self::title(part, "Part")).collect());
         let mut parts = Vec::new();
@@ -349,7 +358,7 @@ impl Kernel for Replicad {
                         shape: Arc::new(piece.shape),
                         name: piece.name,
                         fineness,
-                        engine: Arc::clone(&self.engine),
+                        engine: self.engine.clone(),
                         sheet: sheet.take(),
                     }),
                     color,
@@ -370,7 +379,7 @@ impl Kernel for Replicad {
         let failed = |error| scripted::placed(error, input, &read);
         let program = Program::question(input.path, about, &read).map_err(failed)?;
         let (values, mut lines) = scripted::values_of(input, about)?;
-        let (answer, printed) = self.engine.ask(&program, &values, &|| stop.check().is_err()).map_err(failed)?;
+        let (answer, printed) = self.engine.ask(&program, &values, stop).map_err(failed)?;
         lines.extend(printed);
         // It is text in JSON, because only plain letters come through whole.
         lines.extend(serde_json::from_str::<String>(&answer).ok());
@@ -379,7 +388,7 @@ impl Kernel for Replicad {
 
     fn export(&self, input: &Input<'_>, format: ExportFormat, stop: &Stop) -> Result<Vec<u8>, EngineError> {
         if format == ExportFormat::Dxf {
-            let flat = |program: &Program, values: &str| self.engine.flat(program, values, &|| stop.check().is_err());
+            let flat = |program: &Program, values: &str| self.engine.flat(program, values, stop);
             if scripted::has_measure(input)? {
                 // What its wishes lead to is only known once it was built.
                 self.run(input, stop)?;
@@ -388,11 +397,11 @@ impl Kernel for Replicad {
         }
         let (model, _) = self.run(input, stop)?;
         if format == ExportFormat::Step && !model.parts.is_empty() {
-            let file = self.engine.step(&model.parts, &|| stop.check().is_err()).map_err(failed)?;
+            let file = self.engine.step(&model.parts, stop).map_err(failed)?;
             return Ok(file.into_bytes());
         }
         let shapes: Vec<_> = model.parts.iter().map(|part| &part.shape).collect();
-        let high = self.fineness(&model)?;
+        let high = self.fineness(&model, stop)?;
         let fineness = Fineness { stray: high.stray.min(EXPORTED), ..high };
         let mesh = mesh(&self.engine, &shapes, fineness, stop)?.welded(CONTACT);
         if mesh.is_empty() {
@@ -454,7 +463,7 @@ impl Kernel for Replicad {
         // Each eight times as near as the last.
         for finer in [1.0, 8.0, 64.0] {
             let (stray, turn) = (CHECKED.stray / finer, CHECKED.turn / f64::sqrt(finer));
-            let mesh = self.engine.mesh_with_edges(&shapes, stray, turn, &|| stop.check().is_err()).map_err(failed)?;
+            let mesh = self.engine.mesh(&shapes, stray, turn, true, stop).map_err(failed)?;
             let far = skin_stray(&mesh);
             if far.contains(&FaceStray::FreeForm) {
                 return Ok(ExactShape::Unknown("some of its faces are free-form"));
@@ -486,7 +495,7 @@ type Built = (replicad::Model, Option<Arc<Sheets>>);
 
 /// The flat patterns of one plan's parts. They are measured when the first is asked for.
 struct Sheets {
-    engine: Arc<replicad::Engine>,
+    engine: Laned,
     program: Program,
     values: String,
     sides: OnceLock<Vec<Option<[f64; 3]>>>,
@@ -495,7 +504,7 @@ struct Sheets {
 impl Sheets {
     fn sides(&self, part: usize, stop: &Stop) -> Result<Option<[f64; 3]>, EngineError> {
         if self.sides.get().is_none() {
-            let sides = self.engine.sides(&self.program, &self.values, &|| stop.check().is_err()).map_err(failed)?;
+            let sides = self.engine.sides(&self.program, &self.values, stop).map_err(failed)?;
             // A pattern that was stopped halfway looks like one that is not there.
             stop.check()?;
             let _ = self.sides.set(sides);
@@ -510,7 +519,7 @@ struct Solid {
     shape: Arc<replicad::Shape>,
     name: [u8; 16],
     fineness: Fineness,
-    engine: Arc<replicad::Engine>,
+    engine: Laned,
     /// Where to ask for its flat pattern, and as which part.
     sheet: Option<(Arc<Sheets>, usize)>,
 }
@@ -533,7 +542,7 @@ impl Recipe for Solid {
     fn looked(&self) -> Option<Arc<dyn Looked>> {
         let mut hasher = KeyHasher::new(IDENTITY);
         hasher.write(&self.name);
-        Some(Arc::new(Exact { key: hasher.key(), shape: Arc::clone(&self.shape), engine: Arc::clone(&self.engine) }))
+        Some(Arc::new(Exact { key: hasher.key(), shape: Arc::clone(&self.shape), engine: self.engine.clone() }))
     }
 }
 
@@ -541,7 +550,7 @@ impl Recipe for Solid {
 struct Exact {
     key: ShapeKey,
     shape: Arc<replicad::Shape>,
-    engine: Arc<replicad::Engine>,
+    engine: Laned,
 }
 
 impl Looked for Exact {
@@ -554,8 +563,7 @@ impl Looked for Exact {
             Closeness::Near => CHECKED,
             Closeness::Sure => SURELY,
         };
-        let asked = || stop.check().is_err();
-        let made = self.engine.mesh(&[&self.shape], fineness.stray, fineness.turn, &asked).map_err(failed)?;
+        let made = self.engine.mesh(&[&self.shape], fineness.stray, fineness.turn, false, stop).map_err(failed)?;
         // A nanometre is for rounding.
         let stray = (fineness.stray * 1e6) as u64 + 1;
         let is_flat = |face: &u32| matches!(made.surfaces.get(*face as usize), Some(replicad::ExactSurface::Plane { .. }));

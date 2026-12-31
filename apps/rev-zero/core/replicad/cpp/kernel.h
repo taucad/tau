@@ -18,6 +18,11 @@ void rz_close(RzEngine*);
 // Bytes kept between runs, roughly. `rz_trim` lets go of what is worth least until `bytes` are left.
 size_t rz_kept(RzEngine*);
 void rz_trim(RzEngine*, size_t bytes);
+// A call in this engine does not end. Others can go on without it, and neither the engine nor a shape or plan of it may be
+// used or freed after this.
+void rz_leave(RzEngine*);
+// For the check of the above: a call that has every thread of OpenCascade, never ends and never asks.
+void rz_stall(RzEngine*);
 
 // `font` is a TrueType file in base64, or empty for a model without text. What a run is for: the parts of
 // the model, or no parts and a text about its sheet metal instead. That is the flat patterns as a DXF file, or for each

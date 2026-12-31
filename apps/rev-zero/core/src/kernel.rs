@@ -12,6 +12,7 @@ use std::collections::HashMap;
 use std::fmt;
 use std::hash::Hasher;
 use std::sync::Arc;
+use std::sync::atomic::AtomicU32;
 use std::time::{Duration, Instant};
 
 use manifold_rust::cancel::CancelToken;
@@ -116,6 +117,9 @@ pub(crate) struct Identity {
     /// Anything that changes geometry and is not a dependency of the core.
     pub version: &'static str,
 }
+
+/// How often a kernel was begun again because a call in it did not end. The shapes in the plans from before are of no more use.
+pub(crate) static LEFT: AtomicU32 = AtomicU32::new(0);
 
 /// Says that nobody wants the answer any more. A kernel looks between steps and returns
 /// [`EngineError::Cancelled`].

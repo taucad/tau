@@ -1,0 +1,3234 @@
+[
+  {
+    "type": "source_project_metadata",
+    "source_project_metadata_id": "source_project_metadata_0",
+    "software_used_string": "@tscircuit/core@0.0.2561"
+  },
+  {
+    "type": "source_group",
+    "source_group_id": "source_group_0",
+    "is_subcircuit": true,
+    "was_automatically_named": true,
+    "subcircuit_id": "subcircuit_source_group_0"
+  },
+  {
+    "type": "source_port",
+    "source_port_id": "source_port_0",
+    "name": "pin1",
+    "pin_number": 1,
+    "port_hints": ["pin1", "1"],
+    "source_component_id": "source_component_0",
+    "subcircuit_id": "subcircuit_source_group_0",
+    "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net0"
+  },
+  {
+    "type": "source_port",
+    "source_port_id": "source_port_1",
+    "name": "pin2",
+    "pin_number": 2,
+    "port_hints": ["pin2", "2"],
+    "source_component_id": "source_component_0",
+    "subcircuit_id": "subcircuit_source_group_0",
+    "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net3"
+  },
+  {
+    "type": "source_component",
+    "source_component_id": "source_component_0",
+    "ftype": "simple_pin_header",
+    "name": "J1",
+    "pin_count": 2,
+    "gender": "male",
+    "are_pins_interchangeable": true,
+    "source_group_id": "source_group_0"
+  },
+  {
+    "type": "source_port",
+    "source_port_id": "source_port_2",
+    "name": "pin1",
+    "pin_number": 1,
+    "port_hints": ["pin1", "anode", "pos", "left", "1"],
+    "source_component_id": "source_component_1",
+    "subcircuit_id": "subcircuit_source_group_0",
+    "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net0"
+  },
+  {
+    "type": "source_port",
+    "source_port_id": "source_port_3",
+    "name": "pin2",
+    "pin_number": 2,
+    "port_hints": ["pin2", "cathode", "neg", "right", "2"],
+    "source_component_id": "source_component_1",
+    "subcircuit_id": "subcircuit_source_group_0",
+    "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net1"
+  },
+  {
+    "type": "source_component",
+    "source_component_id": "source_component_1",
+    "ftype": "simple_resistor",
+    "name": "R1",
+    "resistance": 220,
+    "display_resistance": "220Ω",
+    "are_pins_interchangeable": true,
+    "source_group_id": "source_group_0"
+  },
+  {
+    "type": "source_port",
+    "source_port_id": "source_port_4",
+    "name": "pin1",
+    "pin_number": 1,
+    "port_hints": ["pin1", "pos", "anode", "1"],
+    "source_component_id": "source_component_2",
+    "subcircuit_id": "subcircuit_source_group_0",
+    "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net1"
+  },
+  {
+    "type": "source_port",
+    "source_port_id": "source_port_5",
+    "name": "pin2",
+    "pin_number": 2,
+    "port_hints": ["pin2", "neg", "cathode", "2"],
+    "source_component_id": "source_component_2",
+    "subcircuit_id": "subcircuit_source_group_0",
+    "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net3"
+  },
+  {
+    "type": "source_component",
+    "source_component_id": "source_component_2",
+    "ftype": "simple_capacitor",
+    "name": "C1",
+    "capacitance": 0.0047,
+    "display_capacitance": "4700uF",
+    "are_pins_interchangeable": true,
+    "source_group_id": "source_group_0"
+  },
+  {
+    "type": "source_port",
+    "source_port_id": "source_port_6",
+    "name": "pin1",
+    "pin_number": 1,
+    "port_hints": ["pin1", "anode", "pos", "left", "1"],
+    "source_component_id": "source_component_3",
+    "subcircuit_id": "subcircuit_source_group_0",
+    "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net1"
+  },
+  {
+    "type": "source_port",
+    "source_port_id": "source_port_7",
+    "name": "pin2",
+    "pin_number": 2,
+    "port_hints": ["pin2", "cathode", "neg", "right", "2"],
+    "source_component_id": "source_component_3",
+    "subcircuit_id": "subcircuit_source_group_0",
+    "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net2"
+  },
+  {
+    "type": "source_component",
+    "source_component_id": "source_component_3",
+    "ftype": "simple_resistor",
+    "name": "R2",
+    "resistance": 100,
+    "display_resistance": "100Ω",
+    "are_pins_interchangeable": true,
+    "source_group_id": "source_group_0"
+  },
+  {
+    "type": "source_port",
+    "source_port_id": "source_port_8",
+    "name": "pin1",
+    "pin_number": 1,
+    "port_hints": ["pin1", "anode", "pos", "left", "1"],
+    "source_component_id": "source_component_4",
+    "subcircuit_id": "subcircuit_source_group_0",
+    "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net2"
+  },
+  {
+    "type": "source_port",
+    "source_port_id": "source_port_9",
+    "name": "pin2",
+    "pin_number": 2,
+    "port_hints": ["pin2", "cathode", "neg", "right", "2"],
+    "source_component_id": "source_component_4",
+    "subcircuit_id": "subcircuit_source_group_0",
+    "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net3"
+  },
+  {
+    "type": "source_component",
+    "source_component_id": "source_component_4",
+    "ftype": "simple_led",
+    "name": "LED1",
+    "are_pins_interchangeable": false,
+    "source_group_id": "source_group_0"
+  },
+  {
+    "type": "source_board",
+    "source_board_id": "source_board_0",
+    "source_group_id": "source_group_0"
+  },
+  {
+    "type": "source_trace",
+    "source_trace_id": "source_trace_0",
+    "connected_source_port_ids": ["source_port_0", "source_port_2"],
+    "connected_source_net_ids": [],
+    "subcircuit_id": "subcircuit_source_group_0",
+    "name": "SUPPLY",
+    "display_name": ".J1 > .pin1 to .R1 > .pin1",
+    "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net0"
+  },
+  {
+    "type": "source_trace",
+    "source_trace_id": "source_trace_1",
+    "connected_source_port_ids": ["source_port_3", "source_port_4"],
+    "connected_source_net_ids": [],
+    "subcircuit_id": "subcircuit_source_group_0",
+    "name": "FULL",
+    "display_name": ".R1 > .pin2 to .C1 > .pin1",
+    "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net1"
+  },
+  {
+    "type": "source_trace",
+    "source_trace_id": "source_trace_2",
+    "connected_source_port_ids": ["source_port_4", "source_port_6"],
+    "connected_source_net_ids": [],
+    "subcircuit_id": "subcircuit_source_group_0",
+    "name": "FULL2",
+    "display_name": ".C1 > .pin1 to .R2 > .pin1",
+    "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net1"
+  },
+  {
+    "type": "source_trace",
+    "source_trace_id": "source_trace_3",
+    "connected_source_port_ids": ["source_port_7", "source_port_8"],
+    "connected_source_net_ids": [],
+    "subcircuit_id": "subcircuit_source_group_0",
+    "name": "LAMP",
+    "display_name": ".R2 > .pin2 to .LED1 > .pin1",
+    "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net2"
+  },
+  {
+    "type": "source_trace",
+    "source_trace_id": "source_trace_4",
+    "connected_source_port_ids": ["source_port_9", "source_port_5"],
+    "connected_source_net_ids": [],
+    "subcircuit_id": "subcircuit_source_group_0",
+    "name": "BACK",
+    "display_name": ".LED1 > .pin2 to .C1 > .pin2",
+    "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net3"
+  },
+  {
+    "type": "source_trace",
+    "source_trace_id": "source_trace_5",
+    "connected_source_port_ids": ["source_port_5", "source_port_1"],
+    "connected_source_net_ids": [],
+    "subcircuit_id": "subcircuit_source_group_0",
+    "name": "BACK2",
+    "display_name": ".C1 > .pin2 to .J1 > .pin2",
+    "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net3"
+  },
+  {
+    "type": "schematic_component",
+    "schematic_component_id": "schematic_component_0",
+    "center": {
+      "x": 0,
+      "y": 0
+    },
+    "rotation": 0,
+    "size": {
+      "width": 0.4,
+      "height": 0.6000000000000001
+    },
+    "port_arrangement": {
+      "right_side": {
+        "direction": "top-to-bottom",
+        "pins": [1, 2]
+      }
+    },
+    "pin_spacing": 0.2,
+    "port_labels": {},
+    "source_component_id": "source_component_0",
+    "schematic_group_id": "schematic_group_0"
+  },
+  {
+    "type": "schematic_text",
+    "schematic_text_id": "schematic_text_0",
+    "text": "",
+    "schematic_component_id": "schematic_component_0",
+    "anchor": "left",
+    "rotation": 0,
+    "position": {
+      "x": -0.2,
+      "y": -0.43000000000000005
+    },
+    "color": "#006464",
+    "font_size": 0.18
+  },
+  {
+    "type": "schematic_text",
+    "schematic_text_id": "schematic_text_1",
+    "text": "J1",
+    "schematic_component_id": "schematic_component_0",
+    "anchor": "left",
+    "rotation": 0,
+    "position": {
+      "x": -0.2,
+      "y": 0.43000000000000005
+    },
+    "color": "#006464",
+    "font_size": 0.18
+  },
+  {
+    "type": "schematic_component",
+    "schematic_component_id": "schematic_component_1",
+    "center": {
+      "x": 1.1500000000000001,
+      "y": 1.2599999999999998
+    },
+    "size": {
+      "width": 0.6,
+      "height": 0.65
+    },
+    "source_component_id": "source_component_1",
+    "is_box_with_pins": true,
+    "symbol_name": "boxresistor_right",
+    "symbol_display_value": "220Ω",
+    "schematic_group_id": "schematic_group_0"
+  },
+  {
+    "type": "schematic_component",
+    "schematic_component_id": "schematic_component_2",
+    "center": {
+      "x": 1.6099999999999999,
+      "y": -0.10000000000000009
+    },
+    "size": {
+      "width": 0.6,
+      "height": 0.65
+    },
+    "source_component_id": "source_component_2",
+    "is_box_with_pins": true,
+    "symbol_name": "capacitor_left",
+    "symbol_display_value": "4700uF",
+    "schematic_group_id": "schematic_group_0"
+  },
+  {
+    "type": "schematic_component",
+    "schematic_component_id": "schematic_component_3",
+    "center": {
+      "x": 2.92,
+      "y": -0.10000000000000009
+    },
+    "size": {
+      "width": 0.6,
+      "height": 0.65
+    },
+    "source_component_id": "source_component_3",
+    "is_box_with_pins": true,
+    "symbol_name": "boxresistor_right",
+    "symbol_display_value": "100Ω",
+    "schematic_group_id": "schematic_group_0"
+  },
+  {
+    "type": "schematic_component",
+    "schematic_component_id": "schematic_component_4",
+    "center": {
+      "x": 3.16,
+      "y": -1.4975
+    },
+    "size": {
+      "width": 1.13,
+      "height": 0.65
+    },
+    "source_component_id": "source_component_4",
+    "is_box_with_pins": true,
+    "symbol_name": "led_left",
+    "schematic_group_id": "schematic_group_0"
+  },
+  {
+    "type": "schematic_group",
+    "schematic_group_id": "schematic_group_0",
+    "is_subcircuit": true,
+    "subcircuit_id": "subcircuit_source_group_0",
+    "name": "unnamed_board1",
+    "center": {
+      "x": 0,
+      "y": 0
+    },
+    "width": 0,
+    "height": 0,
+    "schematic_component_ids": [],
+    "source_group_id": "source_group_0",
+    "show_as_schematic_box": false
+  },
+  {
+    "type": "schematic_port",
+    "schematic_port_id": "schematic_port_0",
+    "schematic_component_id": "schematic_component_0",
+    "center": {
+      "x": 0.6000000000000001,
+      "y": 0.1
+    },
+    "source_port_id": "source_port_0",
+    "facing_direction": "right",
+    "distance_from_component_edge": 0.4,
+    "side_of_component": "right",
+    "pin_number": 1,
+    "true_ccw_index": 0,
+    "is_connected": true
+  },
+  {
+    "type": "schematic_port",
+    "schematic_port_id": "schematic_port_1",
+    "schematic_component_id": "schematic_component_0",
+    "center": {
+      "x": 0.6000000000000001,
+      "y": -0.1
+    },
+    "source_port_id": "source_port_1",
+    "facing_direction": "right",
+    "distance_from_component_edge": 0.4,
+    "side_of_component": "right",
+    "pin_number": 2,
+    "true_ccw_index": 1,
+    "is_connected": true
+  },
+  {
+    "type": "schematic_port",
+    "schematic_port_id": "schematic_port_2",
+    "schematic_component_id": "schematic_component_1",
+    "center": {
+      "x": 0.8500000000000001,
+      "y": 1.2599999999999998
+    },
+    "source_port_id": "source_port_2",
+    "facing_direction": "left",
+    "distance_from_component_edge": 0.4,
+    "pin_number": 1,
+    "display_pin_label": "anode",
+    "is_connected": true
+  },
+  {
+    "type": "schematic_port",
+    "schematic_port_id": "schematic_port_3",
+    "schematic_component_id": "schematic_component_1",
+    "center": {
+      "x": 1.4500000000000002,
+      "y": 1.2599999999999998
+    },
+    "source_port_id": "source_port_3",
+    "facing_direction": "right",
+    "distance_from_component_edge": 0.4,
+    "pin_number": 2,
+    "display_pin_label": "cathode",
+    "is_connected": true
+  },
+  {
+    "type": "schematic_port",
+    "schematic_port_id": "schematic_port_4",
+    "schematic_component_id": "schematic_component_2",
+    "center": {
+      "x": 1.91,
+      "y": -0.10000000000000013
+    },
+    "source_port_id": "source_port_4",
+    "facing_direction": "right",
+    "distance_from_component_edge": 0.4,
+    "side_of_component": "right",
+    "pin_number": 1,
+    "display_pin_label": "pos",
+    "is_connected": true
+  },
+  {
+    "type": "schematic_port",
+    "schematic_port_id": "schematic_port_5",
+    "schematic_component_id": "schematic_component_2",
+    "center": {
+      "x": 1.3099999999999998,
+      "y": -0.10000000000000005
+    },
+    "source_port_id": "source_port_5",
+    "facing_direction": "left",
+    "distance_from_component_edge": 0.4,
+    "side_of_component": "left",
+    "pin_number": 2,
+    "display_pin_label": "neg",
+    "is_connected": true
+  },
+  {
+    "type": "schematic_port",
+    "schematic_port_id": "schematic_port_6",
+    "schematic_component_id": "schematic_component_3",
+    "center": {
+      "x": 2.62,
+      "y": -0.10000000000000009
+    },
+    "source_port_id": "source_port_6",
+    "facing_direction": "left",
+    "distance_from_component_edge": 0.4,
+    "pin_number": 1,
+    "display_pin_label": "anode",
+    "is_connected": true
+  },
+  {
+    "type": "schematic_port",
+    "schematic_port_id": "schematic_port_7",
+    "schematic_component_id": "schematic_component_3",
+    "center": {
+      "x": 3.2199999999999998,
+      "y": -0.10000000000000009
+    },
+    "source_port_id": "source_port_7",
+    "facing_direction": "right",
+    "distance_from_component_edge": 0.4,
+    "pin_number": 2,
+    "display_pin_label": "cathode",
+    "is_connected": true
+  },
+  {
+    "type": "schematic_port",
+    "schematic_port_id": "schematic_port_8",
+    "schematic_component_id": "schematic_component_4",
+    "center": {
+      "x": 3.7,
+      "y": -1.4975
+    },
+    "source_port_id": "source_port_8",
+    "facing_direction": "right",
+    "distance_from_component_edge": 0.4,
+    "side_of_component": "right",
+    "pin_number": 1,
+    "display_pin_label": "anode",
+    "is_connected": true
+  },
+  {
+    "type": "schematic_port",
+    "schematic_port_id": "schematic_port_9",
+    "schematic_component_id": "schematic_component_4",
+    "center": {
+      "x": 2.62,
+      "y": -1.4975
+    },
+    "source_port_id": "source_port_9",
+    "facing_direction": "left",
+    "distance_from_component_edge": 0.4,
+    "side_of_component": "left",
+    "pin_number": 2,
+    "display_pin_label": "cathode",
+    "is_connected": false
+  },
+  {
+    "type": "schematic_trace",
+    "schematic_trace_id": "schematic_trace_0",
+    "source_trace_id": "schematic_port_0-schematic_port_2",
+    "edges": [
+      {
+        "from": {
+          "x": 0.6000000000000001,
+          "y": 0.1
+        },
+        "to": {
+          "x": 0.7250000000000001,
+          "y": 0.1
+        }
+      },
+      {
+        "from": {
+          "x": 0.7250000000000001,
+          "y": 0.1
+        },
+        "to": {
+          "x": 0.7250000000000001,
+          "y": 1.2599999999999998
+        }
+      },
+      {
+        "from": {
+          "x": 0.7250000000000001,
+          "y": 1.2599999999999998
+        },
+        "to": {
+          "x": 0.8500000000000001,
+          "y": 1.2599999999999998
+        }
+      }
+    ],
+    "junctions": [],
+    "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net0"
+  },
+  {
+    "type": "schematic_trace",
+    "schematic_trace_id": "schematic_trace_1",
+    "source_trace_id": "schematic_port_4-schematic_port_3",
+    "edges": [
+      {
+        "from": {
+          "x": 1.91,
+          "y": -0.10000000000000013
+        },
+        "to": {
+          "x": 1.9699999999999998,
+          "y": -0.10000000000000013
+        }
+      },
+      {
+        "from": {
+          "x": 1.9699999999999998,
+          "y": -0.10000000000000013
+        },
+        "to": {
+          "x": 2.17,
+          "y": -0.10000000000000013
+        }
+      },
+      {
+        "from": {
+          "x": 2.17,
+          "y": -0.10000000000000013
+        },
+        "to": {
+          "x": 2.17,
+          "y": 1.2599999999999998
+        }
+      },
+      {
+        "from": {
+          "x": 2.17,
+          "y": 1.2599999999999998
+        },
+        "to": {
+          "x": 1.4500000000000002,
+          "y": 1.2599999999999998
+        }
+      }
+    ],
+    "junctions": [
+      {
+        "x": 2.17,
+        "y": -0.10000000000000013
+      }
+    ],
+    "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net1"
+  },
+  {
+    "type": "schematic_trace",
+    "schematic_trace_id": "schematic_trace_2",
+    "source_trace_id": "schematic_port_6-schematic_port_4",
+    "edges": [
+      {
+        "from": {
+          "x": 2.62,
+          "y": -0.10000000000000009
+        },
+        "to": {
+          "x": 2.17,
+          "y": -0.10000000000000013
+        }
+      },
+      {
+        "from": {
+          "x": 2.17,
+          "y": -0.10000000000000013
+        },
+        "to": {
+          "x": 1.91,
+          "y": -0.10000000000000013
+        }
+      }
+    ],
+    "junctions": [
+      {
+        "x": 2.17,
+        "y": -0.10000000000000013
+      }
+    ],
+    "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net1"
+  },
+  {
+    "type": "schematic_trace",
+    "schematic_trace_id": "schematic_trace_3",
+    "source_trace_id": "schematic_port_7-schematic_port_8",
+    "edges": [
+      {
+        "from": {
+          "x": 3.2199999999999998,
+          "y": -0.10000000000000009
+        },
+        "to": {
+          "x": 3.9250000000000003,
+          "y": -0.10000000000000009
+        }
+      },
+      {
+        "from": {
+          "x": 3.9250000000000003,
+          "y": -0.10000000000000009
+        },
+        "to": {
+          "x": 3.9250000000000003,
+          "y": -1.4975
+        }
+      },
+      {
+        "from": {
+          "x": 3.9250000000000003,
+          "y": -1.4975
+        },
+        "to": {
+          "x": 3.725,
+          "y": -1.4975
+        }
+      },
+      {
+        "from": {
+          "x": 3.725,
+          "y": -1.4975
+        },
+        "to": {
+          "x": 3.7,
+          "y": -1.4975
+        }
+      }
+    ],
+    "junctions": [],
+    "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net2"
+  },
+  {
+    "type": "schematic_trace",
+    "schematic_trace_id": "schematic_trace_4",
+    "source_trace_id": "schematic_port_5-schematic_port_1",
+    "edges": [
+      {
+        "from": {
+          "x": 1.3099999999999998,
+          "y": -0.10000000000000005
+        },
+        "to": {
+          "x": 1.25,
+          "y": -0.10000000000000005
+        }
+      },
+      {
+        "from": {
+          "x": 1.25,
+          "y": -0.10000000000000005
+        },
+        "to": {
+          "x": 0.6000000000000001,
+          "y": -0.1
+        }
+      }
+    ],
+    "junctions": [],
+    "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net3"
+  },
+  {
+    "type": "schematic_net_label",
+    "schematic_net_label_id": "schematic_net_label_0",
+    "text": "BACK2",
+    "source_net_id": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net3",
+    "anchor_position": {
+      "x": 2.62,
+      "y": -1.4975
+    },
+    "center": {
+      "x": 2.2600000000000002,
+      "y": -1.4975
+    },
+    "anchor_side": "right",
+    "source_trace_id": "source_trace_4"
+  },
+  {
+    "type": "schematic_net_label",
+    "schematic_net_label_id": "schematic_net_label_1",
+    "text": "BACK2",
+    "source_net_id": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net3",
+    "anchor_position": {
+      "x": 1.05,
+      "y": -0.10000000000000005
+    },
+    "center": {
+      "x": 1.05,
+      "y": -0.19000000000000006
+    },
+    "anchor_side": "top"
+  },
+  {
+    "type": "schematic_net_label",
+    "schematic_net_label_id": "schematic_net_label_2",
+    "text": "FULL",
+    "source_net_id": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net1",
+    "anchor_position": {
+      "x": 2.17,
+      "y": -0.10000000000000013
+    },
+    "center": {
+      "x": 2.17,
+      "y": -0.1900000000000001
+    },
+    "anchor_side": "top"
+  },
+  {
+    "type": "schematic_text",
+    "schematic_text_id": "schematic_text_2",
+    "text": "SUPPLY",
+    "source_trace_id": "source_trace_0",
+    "anchor": "bottom_center",
+    "position": {
+      "x": 0.7250000000000001,
+      "y": 0.6799999999999999
+    },
+    "rotation": -90,
+    "font_size": 0.12,
+    "color": "rgb(132, 0, 0)"
+  },
+  {
+    "type": "schematic_text",
+    "schematic_text_id": "schematic_text_3",
+    "text": "LAMP",
+    "source_trace_id": "source_trace_3",
+    "anchor": "bottom_center",
+    "position": {
+      "x": 3.9250000000000003,
+      "y": -0.7987500000000001
+    },
+    "rotation": -90,
+    "font_size": 0.12,
+    "color": "rgb(132, 0, 0)"
+  },
+  {
+    "type": "pcb_component",
+    "pcb_component_id": "pcb_component_0",
+    "center": {
+      "x": -14,
+      "y": 0
+    },
+    "footprint_origin": {
+      "x": -14,
+      "y": 0
+    },
+    "width": 1.5,
+    "height": 4.04,
+    "layer": "top",
+    "rotation": 90,
+    "insertion_direction": "from_above",
+    "source_component_id": "source_component_0",
+    "subcircuit_id": "subcircuit_source_group_0",
+    "do_not_place": false,
+    "obstructs_within_bounds": true,
+    "is_allowed_to_be_off_board": false,
+    "position_mode": "relative_to_group_anchor",
+    "positioned_relative_to_pcb_board_id": "pcb_board_0",
+    "display_offset_x": "-14mm",
+    "display_offset_y": "0mm",
+    "pin1_location": "topside_left"
+  },
+  {
+    "type": "pcb_component",
+    "pcb_component_id": "pcb_component_1",
+    "center": {
+      "x": -7,
+      "y": 5
+    },
+    "footprint_origin": {
+      "x": -7,
+      "y": 5
+    },
+    "width": 4.050000000000001,
+    "height": 1.75,
+    "layer": "top",
+    "rotation": 0,
+    "source_component_id": "source_component_1",
+    "subcircuit_id": "subcircuit_source_group_0",
+    "do_not_place": false,
+    "obstructs_within_bounds": true,
+    "is_allowed_to_be_off_board": false,
+    "position_mode": "relative_to_group_anchor",
+    "positioned_relative_to_pcb_board_id": "pcb_board_0",
+    "display_offset_x": "-7mm",
+    "display_offset_y": "5mm",
+    "pin1_location": "topside_left"
+  },
+  {
+    "type": "pcb_component",
+    "pcb_component_id": "pcb_component_2",
+    "center": {
+      "x": 2,
+      "y": -2
+    },
+    "footprint_origin": {
+      "x": 2,
+      "y": -2
+    },
+    "width": 6.6,
+    "height": 1.5999999999999999,
+    "layer": "top",
+    "rotation": 0,
+    "source_component_id": "source_component_2",
+    "subcircuit_id": "subcircuit_source_group_0",
+    "do_not_place": false,
+    "obstructs_within_bounds": true,
+    "is_allowed_to_be_off_board": false,
+    "position_mode": "relative_to_group_anchor",
+    "positioned_relative_to_pcb_board_id": "pcb_board_0",
+    "display_offset_x": "2mm",
+    "display_offset_y": "-2mm",
+    "pin1_location": "topside_left"
+  },
+  {
+    "type": "pcb_component",
+    "pcb_component_id": "pcb_component_3",
+    "center": {
+      "x": 8,
+      "y": 5
+    },
+    "footprint_origin": {
+      "x": 8,
+      "y": 5
+    },
+    "width": 4.050000000000001,
+    "height": 1.75,
+    "layer": "top",
+    "rotation": 0,
+    "source_component_id": "source_component_3",
+    "subcircuit_id": "subcircuit_source_group_0",
+    "do_not_place": false,
+    "obstructs_within_bounds": true,
+    "is_allowed_to_be_off_board": false,
+    "position_mode": "relative_to_group_anchor",
+    "positioned_relative_to_pcb_board_id": "pcb_board_0",
+    "display_offset_x": "8mm",
+    "display_offset_y": "5mm",
+    "pin1_location": "topside_left"
+  },
+  {
+    "type": "pcb_component",
+    "pcb_component_id": "pcb_component_4",
+    "center": {
+      "x": 14,
+      "y": 0
+    },
+    "footprint_origin": {
+      "x": 14,
+      "y": 0
+    },
+    "width": 1.75,
+    "height": 4.05,
+    "layer": "top",
+    "rotation": 270,
+    "source_component_id": "source_component_4",
+    "subcircuit_id": "subcircuit_source_group_0",
+    "do_not_place": false,
+    "obstructs_within_bounds": true,
+    "is_allowed_to_be_off_board": false,
+    "position_mode": "relative_to_group_anchor",
+    "positioned_relative_to_pcb_board_id": "pcb_board_0",
+    "display_offset_x": "14mm",
+    "display_offset_y": "0mm",
+    "pin1_location": "topside_left"
+  },
+  {
+    "type": "pcb_board",
+    "pcb_board_id": "pcb_board_0",
+    "source_board_id": "source_board_0",
+    "subcircuit_id": "subcircuit_source_group_0",
+    "center": {
+      "x": 0,
+      "y": 0
+    },
+    "thickness": 1.6,
+    "num_layers": 2,
+    "width": 36,
+    "height": 20,
+    "material": "fr4",
+    "min_trace_width": 0.1,
+    "min_via_hole_diameter": 0.2,
+    "min_via_pad_diameter": 0.3,
+    "min_via_hole_edge_to_via_hole_edge_clearance": 0.1,
+    "min_trace_to_hole_edge_clearance": 0.2,
+    "min_trace_to_pad_edge_clearance": 0.1,
+    "min_pad_edge_to_pad_edge_clearance": 0.1,
+    "min_plated_hole_drill_edge_to_drill_edge_clearance": 0.15,
+    "min_board_edge_clearance": 0.2
+  },
+  {
+    "type": "pcb_plated_hole",
+    "pcb_plated_hole_id": "pcb_plated_hole_0",
+    "pcb_component_id": "pcb_component_0",
+    "pcb_port_id": "pcb_port_0",
+    "hole_diameter": 1,
+    "rect_pad_width": 1.5,
+    "rect_pad_height": 1.5,
+    "shape": "circular_hole_with_rect_pad",
+    "port_hints": ["unnamed_platedhole1", "1"],
+    "x": -14,
+    "y": -1.27,
+    "layers": ["top", "bottom"],
+    "is_covered_with_solder_mask": false,
+    "subcircuit_id": "subcircuit_source_group_0",
+    "hole_offset_x": 0,
+    "hole_offset_y": 0,
+    "rect_border_radius": 0,
+    "rect_ccw_rotation": 90
+  },
+  {
+    "type": "pcb_plated_hole",
+    "pcb_plated_hole_id": "pcb_plated_hole_1",
+    "pcb_component_id": "pcb_component_0",
+    "pcb_port_id": "pcb_port_1",
+    "outer_diameter": 1.5,
+    "hole_diameter": 1,
+    "shape": "circle",
+    "port_hints": ["unnamed_platedhole2", "2"],
+    "x": -14,
+    "y": 1.27,
+    "layers": ["top", "bottom"],
+    "is_covered_with_solder_mask": false,
+    "subcircuit_id": "subcircuit_source_group_0"
+  },
+  {
+    "type": "pcb_silkscreen_text",
+    "pcb_silkscreen_text_id": "pcb_silkscreen_text_0",
+    "anchor_alignment": "center",
+    "anchor_position": {
+      "x": -16.54,
+      "y": 1.5553014349171386e-16
+    },
+    "font": "tscircuit2024",
+    "font_size": 0.7,
+    "layer": "top",
+    "text": "J1",
+    "ccw_rotation": 90,
+    "pcb_component_id": "pcb_component_0",
+    "subcircuit_id": "subcircuit_source_group_0"
+  },
+  {
+    "type": "pcb_courtyard_rect",
+    "pcb_courtyard_rect_id": "pcb_courtyard_rect_0",
+    "pcb_component_id": "pcb_component_0",
+    "layer": "top",
+    "center": {
+      "x": -14,
+      "y": 0
+    },
+    "width": 6.08,
+    "height": 3.54,
+    "ccw_rotation": 90,
+    "subcircuit_id": "subcircuit_source_group_0"
+  },
+  {
+    "type": "pcb_smtpad",
+    "pcb_smtpad_id": "pcb_smtpad_0",
+    "pcb_component_id": "pcb_component_1",
+    "pcb_port_id": "pcb_port_2",
+    "layer": "top",
+    "shape": "rect",
+    "width": 1.125,
+    "height": 1.75,
+    "port_hints": ["1", "left"],
+    "is_covered_with_solder_mask": false,
+    "x": -8.4625,
+    "y": 5,
+    "subcircuit_id": "subcircuit_source_group_0"
+  },
+  {
+    "type": "pcb_solder_paste",
+    "pcb_solder_paste_id": "pcb_solder_paste_0",
+    "layer": "top",
+    "shape": "rect",
+    "width": 0.7875,
+    "height": 1.2249999999999999,
+    "x": -8.4625,
+    "y": 5,
+    "pcb_component_id": "pcb_component_1",
+    "pcb_smtpad_id": "pcb_smtpad_0",
+    "subcircuit_id": "subcircuit_source_group_0"
+  },
+  {
+    "type": "pcb_smtpad",
+    "pcb_smtpad_id": "pcb_smtpad_1",
+    "pcb_component_id": "pcb_component_1",
+    "pcb_port_id": "pcb_port_3",
+    "layer": "top",
+    "shape": "rect",
+    "width": 1.125,
+    "height": 1.75,
+    "port_hints": ["2", "right"],
+    "is_covered_with_solder_mask": false,
+    "x": -5.5375,
+    "y": 5,
+    "subcircuit_id": "subcircuit_source_group_0"
+  },
+  {
+    "type": "pcb_solder_paste",
+    "pcb_solder_paste_id": "pcb_solder_paste_1",
+    "layer": "top",
+    "shape": "rect",
+    "width": 0.7875,
+    "height": 1.2249999999999999,
+    "x": -5.5375,
+    "y": 5,
+    "pcb_component_id": "pcb_component_1",
+    "pcb_smtpad_id": "pcb_smtpad_1",
+    "subcircuit_id": "subcircuit_source_group_0"
+  },
+  {
+    "type": "pcb_silkscreen_path",
+    "pcb_silkscreen_path_id": "pcb_silkscreen_path_0",
+    "pcb_component_id": "pcb_component_1",
+    "layer": "top",
+    "route": [
+      {
+        "x": -7.727064,
+        "y": 5.91
+      },
+      {
+        "x": -6.272936,
+        "y": 5.91
+      }
+    ],
+    "stroke_width": 0.12,
+    "subcircuit_id": "subcircuit_source_group_0"
+  },
+  {
+    "type": "pcb_silkscreen_path",
+    "pcb_silkscreen_path_id": "pcb_silkscreen_path_1",
+    "pcb_component_id": "pcb_component_1",
+    "layer": "top",
+    "route": [
+      {
+        "x": -7.727064,
+        "y": 4.09
+      },
+      {
+        "x": -6.272936,
+        "y": 4.09
+      }
+    ],
+    "stroke_width": 0.12,
+    "subcircuit_id": "subcircuit_source_group_0"
+  },
+  {
+    "type": "pcb_silkscreen_text",
+    "pcb_silkscreen_text_id": "pcb_silkscreen_text_1",
+    "anchor_alignment": "center",
+    "anchor_position": {
+      "x": -7,
+      "y": 6.775
+    },
+    "font": "tscircuit2024",
+    "font_size": 0.4,
+    "layer": "top",
+    "text": "R1",
+    "ccw_rotation": 0,
+    "pcb_component_id": "pcb_component_1",
+    "subcircuit_id": "subcircuit_source_group_0"
+  },
+  {
+    "type": "pcb_courtyard_rect",
+    "pcb_courtyard_rect_id": "pcb_courtyard_rect_1",
+    "pcb_component_id": "pcb_component_1",
+    "layer": "top",
+    "center": {
+      "x": -7,
+      "y": 5
+    },
+    "width": 4.56,
+    "height": 2.26,
+    "subcircuit_id": "subcircuit_source_group_0"
+  },
+  {
+    "type": "pcb_plated_hole",
+    "pcb_plated_hole_id": "pcb_plated_hole_2",
+    "pcb_component_id": "pcb_component_2",
+    "pcb_port_id": "pcb_port_4",
+    "outer_diameter": 1.6,
+    "hole_diameter": 0.8,
+    "shape": "circle",
+    "port_hints": ["unnamed_platedhole3", "1"],
+    "x": -0.5,
+    "y": -2,
+    "layers": ["top", "bottom"],
+    "is_covered_with_solder_mask": false,
+    "subcircuit_id": "subcircuit_source_group_0"
+  },
+  {
+    "type": "pcb_plated_hole",
+    "pcb_plated_hole_id": "pcb_plated_hole_3",
+    "pcb_component_id": "pcb_component_2",
+    "pcb_port_id": "pcb_port_5",
+    "outer_diameter": 1.6,
+    "hole_diameter": 0.8,
+    "shape": "circle",
+    "port_hints": ["unnamed_platedhole4", "2"],
+    "x": 4.5,
+    "y": -2,
+    "layers": ["top", "bottom"],
+    "is_covered_with_solder_mask": false,
+    "subcircuit_id": "subcircuit_source_group_0"
+  },
+  {
+    "type": "pcb_silkscreen_path",
+    "pcb_silkscreen_path_id": "pcb_silkscreen_path_2",
+    "pcb_component_id": "pcb_component_2",
+    "layer": "top",
+    "route": [
+      {
+        "x": 7.1,
+        "y": -2
+      },
+      {
+        "x": 7.099029100240171,
+        "y": -1.9004900261083686
+      },
+      {
+        "x": 7.096116770625916,
+        "y": -1.8010179401421302
+      },
+      {
+        "x": 7.091264120012187,
+        "y": -1.7016216156010393
+      },
+      {
+        "x": 7.084472996021458,
+        "y": -1.6023388971390664
+      },
+      {
+        "x": 7.075745984340261,
+        "y": -1.5032075861552352
+      },
+      {
+        "x": 7.065086407734692,
+        "y": -1.4042654264009282
+      },
+      {
+        "x": 7.052498324785287,
+        "y": -1.3055500896091425
+      },
+      {
+        "x": 7.037986528341735,
+        "y": -1.2070991611511652
+      },
+      {
+        "x": 7.021556543698031,
+        "y": -1.1089501257261318
+      },
+      {
+        "x": 7.003214626488742,
+        "y": -1.0111403530889136
+      },
+      {
+        "x": 6.982967760307204,
+        "y": -0.9137070838217698
+      },
+      {
+        "x": 6.960823654046561,
+        "y": -0.8166874151551837
+      },
+      {
+        "x": 6.936790738964636,
+        "y": -0.7201182868432754
+      },
+      {
+        "x": 6.910878165473776,
+        "y": -0.6240364670991763
+      },
+      {
+        "x": 6.883095799656873,
+        "y": -0.5284785385957154
+      },
+      {
+        "x": 6.853454219510907,
+        "y": -0.4334808845367486
+      },
+      {
+        "x": 6.821964710919426,
+        "y": -0.33907967480443757
+      },
+      {
+        "x": 6.788639263355499,
+        "y": -0.24531085218774473
+      },
+      {
+        "x": 6.753490565316788,
+        "y": -0.15221011869739942
+      },
+      {
+        "x": 6.716531999494463,
+        "y": -0.05981292197253296
+      },
+      {
+        "x": 6.67777763767781,
+        "y": 0.03184555821583146
+      },
+      {
+        "x": 6.637242235396469,
+        "y": 0.12273042335930118
+      },
+      {
+        "x": 6.594941226302337,
+        "y": 0.2128070694995463
+      },
+      {
+        "x": 6.550890716293286,
+        "y": 0.3020412004035853
+      },
+      {
+        "x": 6.505107477380918,
+        "y": 0.39039884062190433
+      },
+      {
+        "x": 6.457608941304708,
+        "y": 0.4778463484244364
+      },
+      {
+        "x": 6.408413192894961,
+        "y": 0.5643504286094863
+      },
+      {
+        "x": 6.357538963187092,
+        "y": 0.6498781451807112
+      },
+      {
+        "x": 6.305005622289888,
+        "y": 0.7343969338873348
+      },
+      {
+        "x": 6.25083317201043,
+        "y": 0.8178746146228257
+      },
+      {
+        "x": 6.1950422382385115,
+        "y": 0.9002794036773114
+      },
+      {
+        "x": 6.137654063093424,
+        "y": 0.9815799258390636
+      },
+      {
+        "x": 6.078690496836136,
+        "y": 1.0617452263404594
+      },
+      {
+        "x": 6.018173989549908,
+        "y": 1.1407447826438508
+      },
+      {
+        "x": 5.956127582592541,
+        "y": 1.2185485160628686
+      },
+      {
+        "x": 5.89257489982349,
+        "y": 1.2951268032147323
+      },
+      {
+        "x": 5.827540138609202,
+        "y": 1.3704504872992045
+      },
+      {
+        "x": 5.7610480606100865,
+        "y": 1.4444908891998982
+      },
+      {
+        "x": 5.693123982352636,
+        "y": 1.517219818403707
+      },
+      {
+        "x": 5.623793765590289,
+        "y": 1.5886095837341996
+      },
+      {
+        "x": 5.553083807456696,
+        "y": 1.6586330038949013
+      },
+      {
+        "x": 5.481021030415135,
+        "y": 1.727263417818432
+      },
+      {
+        "x": 5.407632872007933,
+        "y": 1.7944746948175792
+      },
+      {
+        "x": 5.332947274409742,
+        "y": 1.8602412445344227
+      },
+      {
+        "x": 5.256992673788709,
+        "y": 1.9245380266837357
+      },
+      {
+        "x": 5.179797989479541,
+        "y": 1.9873405605869516
+      },
+      {
+        "x": 5.101392612972611,
+        "y": 2.0486249344930574
+      },
+      {
+        "x": 5.021806396723301,
+        "y": 2.1083678146828744
+      },
+      {
+        "x": 4.941069642785822,
+        "y": 2.166546454353254
+      },
+      {
+        "x": 4.859213091275865,
+        "y": 2.2231387022778106
+      },
+      {
+        "x": 4.776267908666449,
+        "y": 2.27812301124089
+      },
+      {
+        "x": 4.692265675921446,
+        "y": 2.331478446241565
+      },
+      {
+        "x": 4.607238376471287,
+        "y": 2.3831846924645284
+      },
+      {
+        "x": 4.5212183840354285,
+        "y": 2.433222063014865
+      },
+      {
+        "x": 4.434238450296222,
+        "y": 2.481571506413731
+      },
+      {
+        "x": 4.346331692428876,
+        "y": 2.5282146138521133
+      },
+      {
+        "x": 4.257531580492251,
+        "y": 2.5731336261998905
+      },
+      {
+        "x": 4.16787192468531,
+        "y": 2.6163114407675314
+      },
+      {
+        "x": 4.077386862474048,
+        "y": 2.6577316178178645
+      },
+      {
+        "x": 3.986110845593826,
+        "y": 2.6973783868254184
+      },
+      {
+        "x": 3.8940786269320444,
+        "y": 2.7352366524809737
+      },
+      {
+        "x": 3.801325247296149,
+        "y": 2.7712920004390282
+      },
+      {
+        "x": 3.7078860220720298,
+        "y": 2.805530702805984
+      },
+      {
+        "x": 3.6137965277778523,
+        "y": 2.8379397233669774
+      },
+      {
+        "x": 3.519092588518486,
+        "y": 2.8685067225493484
+      },
+      {
+        "x": 3.4238102623456497,
+        "y": 2.8972200621208772
+      },
+      {
+        "x": 3.3279858275289875,
+        "y": 2.9240688096209775
+      },
+      {
+        "x": 3.231655768743305,
+        "y": 2.9490427425231776
+      },
+      {
+        "x": 3.1348567631772033,
+        "y": 2.9721323521273
+      },
+      {
+        "x": 3.037625666568432,
+        "y": 2.9933288471798463
+      },
+      {
+        "x": 2.9399994991712446,
+        "y": 3.012624157221226
+      },
+      {
+        "x": 2.8420154316611206,
+        "y": 3.0300109356585434
+      },
+      {
+        "x": 2.7437107709822244,
+        "y": 3.045482562562775
+      },
+      {
+        "x": 2.645122946142963,
+        "y": 3.0590331471892753
+      },
+      {
+        "x": 2.546289493965085,
+        "y": 3.0706575302206485
+      },
+      {
+        "x": 2.4472480447917233,
+        "y": 3.0803512857311333
+      },
+      {
+        "x": 2.348036308159822,
+        "y": 3.0881107228717495
+      },
+      {
+        "x": 2.2486920584424293,
+        "y": 3.0939328872755736
+      },
+      {
+        "x": 2.149253120466287,
+        "y": 3.097815562182598
+      },
+      {
+        "x": 2.0497573551102164,
+        "y": 3.0997572692837485
+      },
+      {
+        "x": 1.950242644889784,
+        "y": 3.0997572692837485
+      },
+      {
+        "x": 1.8507468795337136,
+        "y": 3.097815562182598
+      },
+      {
+        "x": 1.7513079415575703,
+        "y": 3.0939328872755736
+      },
+      {
+        "x": 1.6519636918401785,
+        "y": 3.0881107228717495
+      },
+      {
+        "x": 1.5527519552082774,
+        "y": 3.0803512857311333
+      },
+      {
+        "x": 1.4537105060349156,
+        "y": 3.0706575302206485
+      },
+      {
+        "x": 1.354877053857038,
+        "y": 3.0590331471892753
+      },
+      {
+        "x": 1.2562892290177763,
+        "y": 3.045482562562775
+      },
+      {
+        "x": 1.1579845683388803,
+        "y": 3.0300109356585434
+      },
+      {
+        "x": 1.0600005008287563,
+        "y": 3.012624157221226
+      },
+      {
+        "x": 0.9623743334315684,
+        "y": 2.9933288471798463
+      },
+      {
+        "x": 0.8651432368227969,
+        "y": 2.9721323521273
+      },
+      {
+        "x": 0.7683442312566957,
+        "y": 2.9490427425231776
+      },
+      {
+        "x": 0.6720141724710131,
+        "y": 2.9240688096209775
+      },
+      {
+        "x": 0.576189737654351,
+        "y": 2.8972200621208772
+      },
+      {
+        "x": 0.4809074114815146,
+        "y": 2.8685067225493492
+      },
+      {
+        "x": 0.3862034722221481,
+        "y": 2.8379397233669774
+      },
+      {
+        "x": 0.29211397792797067,
+        "y": 2.805530702805984
+      },
+      {
+        "x": 0.1986747527038515,
+        "y": 2.7712920004390282
+      },
+      {
+        "x": 0.10592137306795624,
+        "y": 2.7352366524809737
+      },
+      {
+        "x": 0.013889154406172999,
+        "y": 2.6973783868254184
+      },
+      {
+        "x": -0.07738686247404791,
+        "y": 2.6577316178178654
+      },
+      {
+        "x": -0.16787192468530865,
+        "y": 2.6163114407675323
+      },
+      {
+        "x": -0.25753158049225133,
+        "y": 2.5731336261998896
+      },
+      {
+        "x": -0.3463316924288753,
+        "y": 2.5282146138521133
+      },
+      {
+        "x": -0.43423845029622177,
+        "y": 2.481571506413731
+      },
+      {
+        "x": -0.521218384035429,
+        "y": 2.433222063014865
+      },
+      {
+        "x": -0.6072383764712868,
+        "y": 2.3831846924645292
+      },
+      {
+        "x": -0.692265675921445,
+        "y": 2.331478446241565
+      },
+      {
+        "x": -0.776267908666449,
+        "y": 2.278123011240889
+      },
+      {
+        "x": -0.8592130912758646,
+        "y": 2.2231387022778106
+      },
+      {
+        "x": -0.9410696427858221,
+        "y": 2.166546454353254
+      },
+      {
+        "x": -1.0218063967232998,
+        "y": 2.1083678146828753
+      },
+      {
+        "x": -1.101392612972611,
+        "y": 2.0486249344930574
+      },
+      {
+        "x": -1.1797979894795407,
+        "y": 1.987340560586952
+      },
+      {
+        "x": -1.2569926737887087,
+        "y": 1.9245380266837362
+      },
+      {
+        "x": -1.3329472744097424,
+        "y": 1.8602412445344227
+      },
+      {
+        "x": -1.4076328720079325,
+        "y": 1.79447469481758
+      },
+      {
+        "x": -1.4810210304151346,
+        "y": 1.7272634178184334
+      },
+      {
+        "x": -1.5530838074566957,
+        "y": 1.6586330038949009
+      },
+      {
+        "x": -1.6237937655902894,
+        "y": 1.5886095837341996
+      },
+      {
+        "x": -1.6931239823526352,
+        "y": 1.5172198184037073
+      },
+      {
+        "x": -1.7610480606100856,
+        "y": 1.4444908891998995
+      },
+      {
+        "x": -1.8275401386092023,
+        "y": 1.3704504872992045
+      },
+      {
+        "x": -1.8925748998234901,
+        "y": 1.2951268032147327
+      },
+      {
+        "x": -1.95612758259254,
+        "y": 1.21854851606287
+      },
+      {
+        "x": -2.018173989549908,
+        "y": 1.1407447826438508
+      },
+      {
+        "x": -2.0786904968361357,
+        "y": 1.0617452263404599
+      },
+      {
+        "x": -2.1376540630934233,
+        "y": 0.9815799258390641
+      },
+      {
+        "x": -2.1950422382385115,
+        "y": 0.9002794036773105
+      },
+      {
+        "x": -2.25083317201043,
+        "y": 0.8178746146228266
+      },
+      {
+        "x": -2.3050056222898867,
+        "y": 0.7343969338873362
+      },
+      {
+        "x": -2.3575389631870918,
+        "y": 0.6498781451807103
+      },
+      {
+        "x": -2.408413192894961,
+        "y": 0.5643504286094863
+      },
+      {
+        "x": -2.4576089413047084,
+        "y": 0.47784634842443685
+      },
+      {
+        "x": -2.5051074773809168,
+        "y": 0.3903988406219052
+      },
+      {
+        "x": -2.550890716293286,
+        "y": 0.30204120040358573
+      },
+      {
+        "x": -2.5949412263023364,
+        "y": 0.21280706949954675
+      },
+      {
+        "x": -2.637242235396468,
+        "y": 0.12273042335930207
+      },
+      {
+        "x": -2.67777763767781,
+        "y": 0.031845558215831016
+      },
+      {
+        "x": -2.716531999494463,
+        "y": -0.05981292197253252
+      },
+      {
+        "x": -2.7534905653167874,
+        "y": -0.1522101186973983
+      },
+      {
+        "x": -2.788639263355499,
+        "y": -0.2453108521877454
+      },
+      {
+        "x": -2.821964710919426,
+        "y": -0.3390796748044371
+      },
+      {
+        "x": -2.8534542195109065,
+        "y": -0.4334808845367477
+      },
+      {
+        "x": -2.8830957996568722,
+        "y": -0.5284785385957138
+      },
+      {
+        "x": -2.9108781654737763,
+        "y": -0.6240364670991763
+      },
+      {
+        "x": -2.9367907389646364,
+        "y": -0.7201182868432747
+      },
+      {
+        "x": -2.9608236540465604,
+        "y": -0.8166874151551824
+      },
+      {
+        "x": -2.9829677603072042,
+        "y": -0.91370708382177
+      },
+      {
+        "x": -3.0032146264887416,
+        "y": -1.011140353088913
+      },
+      {
+        "x": -3.021556543698031,
+        "y": -1.1089501257261307
+      }
+    ],
+    "stroke_width": 0.1,
+    "subcircuit_id": "subcircuit_source_group_0"
+  },
+  {
+    "type": "pcb_silkscreen_path",
+    "pcb_silkscreen_path_id": "pcb_silkscreen_path_3",
+    "pcb_component_id": "pcb_component_2",
+    "layer": "top",
+    "route": [
+      {
+        "x": -3.021556543698031,
+        "y": -2.891049874273868
+      },
+      {
+        "x": -3.0032146264887416,
+        "y": -2.9888596469110857
+      },
+      {
+        "x": -2.9829677603072042,
+        "y": -3.0862929161782287
+      },
+      {
+        "x": -2.9608236540465613,
+        "y": -3.1833125848448165
+      },
+      {
+        "x": -2.9367907389646364,
+        "y": -3.2798817131567244
+      },
+      {
+        "x": -2.9108781654737763,
+        "y": -3.3759635329008226
+      },
+      {
+        "x": -2.883095799656873,
+        "y": -3.4715214614042846
+      },
+      {
+        "x": -2.8534542195109074,
+        "y": -3.566519115463251
+      },
+      {
+        "x": -2.821964710919426,
+        "y": -3.6609203251955615
+      },
+      {
+        "x": -2.788639263355499,
+        "y": -3.7546891478122557
+      },
+      {
+        "x": -2.7534905653167883,
+        "y": -3.8477898813026004
+      },
+      {
+        "x": -2.716531999494463,
+        "y": -3.940187078027466
+      },
+      {
+        "x": -2.677777637677811,
+        "y": -4.03184555821583
+      },
+      {
+        "x": -2.637242235396469,
+        "y": -4.122730423359301
+      },
+      {
+        "x": -2.5949412263023373,
+        "y": -4.212807069499545
+      },
+      {
+        "x": -2.550890716293286,
+        "y": -4.302041200403584
+      },
+      {
+        "x": -2.5051074773809177,
+        "y": -4.390398840621904
+      },
+      {
+        "x": -2.4576089413047093,
+        "y": -4.4778463484244355
+      },
+      {
+        "x": -2.4084131928949617,
+        "y": -4.564350428609485
+      },
+      {
+        "x": -2.3575389631870927,
+        "y": -4.649878145180709
+      },
+      {
+        "x": -2.3050056222898876,
+        "y": -4.734396933887335
+      },
+      {
+        "x": -2.250833172010431,
+        "y": -4.817874614622825
+      },
+      {
+        "x": -2.1950422382385124,
+        "y": -4.90027940367731
+      },
+      {
+        "x": -2.137654063093424,
+        "y": -4.981579925839064
+      },
+      {
+        "x": -2.0786904968361366,
+        "y": -5.0617452263404585
+      },
+      {
+        "x": -2.0181739895499096,
+        "y": -5.14074478264385
+      },
+      {
+        "x": -1.9561275825925408,
+        "y": -5.218548516062869
+      },
+      {
+        "x": -1.8925748998234906,
+        "y": -5.295126803214732
+      },
+      {
+        "x": -1.8275401386092032,
+        "y": -5.370450487299204
+      },
+      {
+        "x": -1.761048060610086,
+        "y": -5.444490889199898
+      },
+      {
+        "x": -1.6931239823526365,
+        "y": -5.5172198184037065
+      },
+      {
+        "x": -1.6237937655902908,
+        "y": -5.588609583734199
+      },
+      {
+        "x": -1.5530838074566948,
+        "y": -5.658633003894901
+      },
+      {
+        "x": -1.4810210304151359,
+        "y": -5.727263417818432
+      },
+      {
+        "x": -1.407632872007933,
+        "y": -5.794474694817579
+      },
+      {
+        "x": -1.3329472744097415,
+        "y": -5.860241244534423
+      },
+      {
+        "x": -1.256992673788711,
+        "y": -5.924538026683734
+      },
+      {
+        "x": -1.1797979894795416,
+        "y": -5.987340560586951
+      },
+      {
+        "x": -1.1013926129726106,
+        "y": -6.048624934493058
+      },
+      {
+        "x": -1.0218063967233024,
+        "y": -6.108367814682873
+      },
+      {
+        "x": -0.9410696427858225,
+        "y": -6.166546454353254
+      },
+      {
+        "x": -0.8592130912758638,
+        "y": -6.2231387022778115
+      },
+      {
+        "x": -0.7762679086664503,
+        "y": -6.278123011240889
+      },
+      {
+        "x": -0.6922656759214463,
+        "y": -6.331478446241564
+      },
+      {
+        "x": -0.6072383764712854,
+        "y": -6.383184692464529
+      },
+      {
+        "x": -0.5212183840354303,
+        "y": -6.433222063014865
+      },
+      {
+        "x": -0.43423845029622266,
+        "y": -6.481571506413731
+      },
+      {
+        "x": -0.34633169242887885,
+        "y": -6.528214613852112
+      },
+      {
+        "x": -0.25753158049225267,
+        "y": -6.573133626199889
+      },
+      {
+        "x": -0.16787192468530998,
+        "y": -6.616311440767531
+      },
+      {
+        "x": -0.07738686247404702,
+        "y": -6.657731617817865
+      },
+      {
+        "x": 0.013889154406171889,
+        "y": -6.6973783868254175
+      },
+      {
+        "x": 0.10592137306795624,
+        "y": -6.735236652480974
+      },
+      {
+        "x": 0.19867475270384816,
+        "y": -6.771292000439027
+      },
+      {
+        "x": 0.29211397792796956,
+        "y": -6.805530702805983
+      },
+      {
+        "x": 0.3862034722221477,
+        "y": -6.837939723366977
+      },
+      {
+        "x": 0.4809074114815153,
+        "y": -6.868506722549349
+      },
+      {
+        "x": 0.5761897376543494,
+        "y": -6.897220062120877
+      },
+      {
+        "x": 0.6720141724710129,
+        "y": -6.9240688096209775
+      },
+      {
+        "x": 0.7683442312566933,
+        "y": -6.949042742523177
+      },
+      {
+        "x": 0.8651432368227956,
+        "y": -6.9721323521273
+      },
+      {
+        "x": 0.9623743334315684,
+        "y": -6.993328847179846
+      },
+      {
+        "x": 1.0600005008287536,
+        "y": -7.012624157221225
+      },
+      {
+        "x": 1.157984568338879,
+        "y": -7.0300109356585425
+      },
+      {
+        "x": 1.256289229017773,
+        "y": -7.045482562562774
+      },
+      {
+        "x": 1.3548770538570356,
+        "y": -7.059033147189275
+      },
+      {
+        "x": 1.4537105060349145,
+        "y": -7.0706575302206485
+      },
+      {
+        "x": 1.5527519552082785,
+        "y": -7.080351285731133
+      },
+      {
+        "x": 1.651963691840176,
+        "y": -7.0881107228717495
+      },
+      {
+        "x": 1.7513079415575703,
+        "y": -7.093932887275574
+      },
+      {
+        "x": 1.85074687953371,
+        "y": -7.097815562182597
+      },
+      {
+        "x": 1.9502426448897816,
+        "y": -7.0997572692837485
+      },
+      {
+        "x": 2.0497573551102164,
+        "y": -7.0997572692837485
+      },
+      {
+        "x": 2.149253120466288,
+        "y": -7.097815562182598
+      },
+      {
+        "x": 2.248692058442428,
+        "y": -7.093932887275574
+      },
+      {
+        "x": 2.348036308159822,
+        "y": -7.0881107228717495
+      },
+      {
+        "x": 2.4472480447917198,
+        "y": -7.080351285731133
+      },
+      {
+        "x": 2.5462894939650838,
+        "y": -7.0706575302206485
+      },
+      {
+        "x": 2.6451229461429624,
+        "y": -7.059033147189275
+      },
+      {
+        "x": 2.7437107709822253,
+        "y": -7.045482562562775
+      },
+      {
+        "x": 2.8420154316611193,
+        "y": -7.030010935658543
+      },
+      {
+        "x": 2.939999499171244,
+        "y": -7.012624157221226
+      },
+      {
+        "x": 3.03762566656843,
+        "y": -6.993328847179847
+      },
+      {
+        "x": 3.1348567631772024,
+        "y": -6.9721323521273
+      },
+      {
+        "x": 3.2316557687433045,
+        "y": -6.9490427425231776
+      },
+      {
+        "x": 3.327985827528985,
+        "y": -6.9240688096209775
+      },
+      {
+        "x": 3.423810262345649,
+        "y": -6.897220062120877
+      },
+      {
+        "x": 3.5190925885184825,
+        "y": -6.868506722549349
+      },
+      {
+        "x": 3.6137965277778505,
+        "y": -6.837939723366977
+      },
+      {
+        "x": 3.707886022072029,
+        "y": -6.805530702805984
+      },
+      {
+        "x": 3.80132524729615,
+        "y": -6.771292000439027
+      },
+      {
+        "x": 3.894078626932042,
+        "y": -6.735236652480975
+      },
+      {
+        "x": 3.986110845593826,
+        "y": -6.697378386825418
+      },
+      {
+        "x": 4.077386862474045,
+        "y": -6.657731617817866
+      },
+      {
+        "x": 4.167871924685308,
+        "y": -6.616311440767533
+      },
+      {
+        "x": 4.257531580492251,
+        "y": -6.5731336261998905
+      },
+      {
+        "x": 4.346331692428877,
+        "y": -6.528214613852112
+      },
+      {
+        "x": 4.434238450296221,
+        "y": -6.481571506413732
+      },
+      {
+        "x": 4.5212183840354285,
+        "y": -6.433222063014865
+      },
+      {
+        "x": 4.607238376471285,
+        "y": -6.38318469246453
+      },
+      {
+        "x": 4.692265675921444,
+        "y": -6.331478446241565
+      },
+      {
+        "x": 4.776267908666449,
+        "y": -6.27812301124089
+      },
+      {
+        "x": 4.8592130912758655,
+        "y": -6.22313870227781
+      },
+      {
+        "x": 4.941069642785822,
+        "y": -6.166546454353255
+      },
+      {
+        "x": 5.0218063967232975,
+        "y": -6.108367814682877
+      },
+      {
+        "x": 5.101392612972608,
+        "y": -6.048624934493059
+      },
+      {
+        "x": 5.17979798947954,
+        "y": -5.9873405605869525
+      },
+      {
+        "x": 5.2569926737887105,
+        "y": -5.924538026683736
+      },
+      {
+        "x": 5.332947274409744,
+        "y": -5.860241244534421
+      },
+      {
+        "x": 5.407632872007932,
+        "y": -5.7944746948175805
+      },
+      {
+        "x": 5.481021030415133,
+        "y": -5.727263417818435
+      },
+      {
+        "x": 5.553083807456694,
+        "y": -5.658633003894903
+      },
+      {
+        "x": 5.623793765590289,
+        "y": -5.5886095837342005
+      },
+      {
+        "x": 5.6931239823526365,
+        "y": -5.5172198184037065
+      },
+      {
+        "x": 5.761048060610085,
+        "y": -5.4444908891998995
+      },
+      {
+        "x": 5.827540138609201,
+        "y": -5.370450487299205
+      },
+      {
+        "x": 5.892574899823488,
+        "y": -5.295126803214735
+      },
+      {
+        "x": 5.95612758259254,
+        "y": -5.218548516062871
+      },
+      {
+        "x": 6.018173989549908,
+        "y": -5.140744782643852
+      },
+      {
+        "x": 6.078690496836137,
+        "y": -5.0617452263404585
+      },
+      {
+        "x": 6.137654063093423,
+        "y": -4.981579925839064
+      },
+      {
+        "x": 6.1950422382385115,
+        "y": -4.900279403677311
+      },
+      {
+        "x": 6.250833172010429,
+        "y": -4.817874614622829
+      },
+      {
+        "x": 6.305005622289887,
+        "y": -4.734396933887336
+      },
+      {
+        "x": 6.357538963187092,
+        "y": -4.649878145180711
+      },
+      {
+        "x": 6.408413192894962,
+        "y": -4.564350428609485
+      },
+      {
+        "x": 6.4576089413047075,
+        "y": -4.477846348424437
+      },
+      {
+        "x": 6.505107477380915,
+        "y": -4.390398840621907
+      },
+      {
+        "x": 6.550890716293284,
+        "y": -4.302041200403588
+      },
+      {
+        "x": 6.594941226302336,
+        "y": -4.212807069499547
+      },
+      {
+        "x": 6.637242235396469,
+        "y": -4.1227304233593
+      },
+      {
+        "x": 6.677777637677811,
+        "y": -4.03184555821583
+      },
+      {
+        "x": 6.716531999494463,
+        "y": -3.940187078027468
+      },
+      {
+        "x": 6.7534905653167865,
+        "y": -3.8477898813026044
+      },
+      {
+        "x": 6.788639263355498,
+        "y": -3.7546891478122575
+      },
+      {
+        "x": 6.821964710919426,
+        "y": -3.6609203251955633
+      },
+      {
+        "x": 6.853454219510907,
+        "y": -3.5665191154632505
+      },
+      {
+        "x": 6.883095799656872,
+        "y": -3.471521461404287
+      },
+      {
+        "x": 6.910878165473775,
+        "y": -3.3759635329008244
+      },
+      {
+        "x": 6.936790738964636,
+        "y": -3.279881713156728
+      },
+      {
+        "x": 6.9608236540465604,
+        "y": -3.1833125848448183
+      },
+      {
+        "x": 6.982967760307204,
+        "y": -3.0862929161782304
+      },
+      {
+        "x": 7.003214626488742,
+        "y": -2.9888596469110853
+      },
+      {
+        "x": 7.021556543698031,
+        "y": -2.89104987427387
+      },
+      {
+        "x": 7.037986528341735,
+        "y": -2.792900838848835
+      },
+      {
+        "x": 7.052498324785286,
+        "y": -2.6944499103908606
+      },
+      {
+        "x": 7.065086407734692,
+        "y": -2.5957345735990733
+      },
+      {
+        "x": 7.075745984340261,
+        "y": -2.496792413844765
+      },
+      {
+        "x": 7.084472996021458,
+        "y": -2.397661102860932
+      },
+      {
+        "x": 7.091264120012187,
+        "y": -2.298378384398962
+      },
+      {
+        "x": 7.096116770625916,
+        "y": -2.198982059857874
+      },
+      {
+        "x": 7.099029100240171,
+        "y": -2.0995099738916343
+      },
+      {
+        "x": 7.1,
+        "y": -2.0000000000000013
+      }
+    ],
+    "stroke_width": 0.1,
+    "subcircuit_id": "subcircuit_source_group_0"
+  },
+  {
+    "type": "pcb_silkscreen_path",
+    "pcb_silkscreen_path_id": "pcb_silkscreen_path_4",
+    "pcb_component_id": "pcb_component_2",
+    "layer": "top",
+    "route": [
+      {
+        "x": 2,
+        "y": 3.0999999999999996
+      },
+      {
+        "x": 2,
+        "y": -7.1
+      }
+    ],
+    "stroke_width": 0.1,
+    "subcircuit_id": "subcircuit_source_group_0"
+  },
+  {
+    "type": "pcb_silkscreen_text",
+    "pcb_silkscreen_text_id": "pcb_silkscreen_text_2",
+    "anchor_alignment": "center",
+    "anchor_position": {
+      "x": 2,
+      "y": 3.6999999999999993
+    },
+    "font": "tscircuit2024",
+    "font_size": 0.7,
+    "layer": "top",
+    "text": "C1",
+    "ccw_rotation": 0,
+    "pcb_component_id": "pcb_component_2",
+    "subcircuit_id": "subcircuit_source_group_0"
+  },
+  {
+    "type": "pcb_courtyard_circle",
+    "pcb_courtyard_circle_id": "pcb_courtyard_circle_0",
+    "pcb_component_id": "pcb_component_2",
+    "layer": "top",
+    "center": {
+      "x": 2,
+      "y": -2
+    },
+    "radius": 5.25,
+    "subcircuit_id": "subcircuit_source_group_0"
+  },
+  {
+    "type": "pcb_smtpad",
+    "pcb_smtpad_id": "pcb_smtpad_2",
+    "pcb_component_id": "pcb_component_3",
+    "pcb_port_id": "pcb_port_6",
+    "layer": "top",
+    "shape": "rect",
+    "width": 1.125,
+    "height": 1.75,
+    "port_hints": ["1", "left"],
+    "is_covered_with_solder_mask": false,
+    "x": 6.5375,
+    "y": 5,
+    "subcircuit_id": "subcircuit_source_group_0"
+  },
+  {
+    "type": "pcb_solder_paste",
+    "pcb_solder_paste_id": "pcb_solder_paste_2",
+    "layer": "top",
+    "shape": "rect",
+    "width": 0.7875,
+    "height": 1.2249999999999999,
+    "x": 6.5375,
+    "y": 5,
+    "pcb_component_id": "pcb_component_3",
+    "pcb_smtpad_id": "pcb_smtpad_2",
+    "subcircuit_id": "subcircuit_source_group_0"
+  },
+  {
+    "type": "pcb_smtpad",
+    "pcb_smtpad_id": "pcb_smtpad_3",
+    "pcb_component_id": "pcb_component_3",
+    "pcb_port_id": "pcb_port_7",
+    "layer": "top",
+    "shape": "rect",
+    "width": 1.125,
+    "height": 1.75,
+    "port_hints": ["2", "right"],
+    "is_covered_with_solder_mask": false,
+    "x": 9.4625,
+    "y": 5,
+    "subcircuit_id": "subcircuit_source_group_0"
+  },
+  {
+    "type": "pcb_solder_paste",
+    "pcb_solder_paste_id": "pcb_solder_paste_3",
+    "layer": "top",
+    "shape": "rect",
+    "width": 0.7875,
+    "height": 1.2249999999999999,
+    "x": 9.4625,
+    "y": 5,
+    "pcb_component_id": "pcb_component_3",
+    "pcb_smtpad_id": "pcb_smtpad_3",
+    "subcircuit_id": "subcircuit_source_group_0"
+  },
+  {
+    "type": "pcb_silkscreen_path",
+    "pcb_silkscreen_path_id": "pcb_silkscreen_path_5",
+    "pcb_component_id": "pcb_component_3",
+    "layer": "top",
+    "route": [
+      {
+        "x": 7.272936,
+        "y": 5.91
+      },
+      {
+        "x": 8.727064,
+        "y": 5.91
+      }
+    ],
+    "stroke_width": 0.12,
+    "subcircuit_id": "subcircuit_source_group_0"
+  },
+  {
+    "type": "pcb_silkscreen_path",
+    "pcb_silkscreen_path_id": "pcb_silkscreen_path_6",
+    "pcb_component_id": "pcb_component_3",
+    "layer": "top",
+    "route": [
+      {
+        "x": 7.272936,
+        "y": 4.09
+      },
+      {
+        "x": 8.727064,
+        "y": 4.09
+      }
+    ],
+    "stroke_width": 0.12,
+    "subcircuit_id": "subcircuit_source_group_0"
+  },
+  {
+    "type": "pcb_silkscreen_text",
+    "pcb_silkscreen_text_id": "pcb_silkscreen_text_3",
+    "anchor_alignment": "center",
+    "anchor_position": {
+      "x": 8,
+      "y": 6.775
+    },
+    "font": "tscircuit2024",
+    "font_size": 0.4,
+    "layer": "top",
+    "text": "R2",
+    "ccw_rotation": 0,
+    "pcb_component_id": "pcb_component_3",
+    "subcircuit_id": "subcircuit_source_group_0"
+  },
+  {
+    "type": "pcb_courtyard_rect",
+    "pcb_courtyard_rect_id": "pcb_courtyard_rect_2",
+    "pcb_component_id": "pcb_component_3",
+    "layer": "top",
+    "center": {
+      "x": 8,
+      "y": 5
+    },
+    "width": 4.56,
+    "height": 2.26,
+    "subcircuit_id": "subcircuit_source_group_0"
+  },
+  {
+    "type": "pcb_smtpad",
+    "pcb_smtpad_id": "pcb_smtpad_4",
+    "pcb_component_id": "pcb_component_4",
+    "pcb_port_id": "pcb_port_8",
+    "layer": "top",
+    "shape": "rect",
+    "width": 1.75,
+    "height": 1.125,
+    "port_hints": ["1", "left"],
+    "is_covered_with_solder_mask": false,
+    "x": 14,
+    "y": 1.4625,
+    "subcircuit_id": "subcircuit_source_group_0"
+  },
+  {
+    "type": "pcb_solder_paste",
+    "pcb_solder_paste_id": "pcb_solder_paste_4",
+    "layer": "top",
+    "shape": "rect",
+    "width": 1.2249999999999999,
+    "height": 0.7875,
+    "x": 14,
+    "y": 1.4625,
+    "pcb_component_id": "pcb_component_4",
+    "pcb_smtpad_id": "pcb_smtpad_4",
+    "subcircuit_id": "subcircuit_source_group_0"
+  },
+  {
+    "type": "pcb_smtpad",
+    "pcb_smtpad_id": "pcb_smtpad_5",
+    "pcb_component_id": "pcb_component_4",
+    "pcb_port_id": "pcb_port_9",
+    "layer": "top",
+    "shape": "rect",
+    "width": 1.75,
+    "height": 1.125,
+    "port_hints": ["2", "right"],
+    "is_covered_with_solder_mask": false,
+    "x": 14,
+    "y": -1.4625,
+    "subcircuit_id": "subcircuit_source_group_0"
+  },
+  {
+    "type": "pcb_solder_paste",
+    "pcb_solder_paste_id": "pcb_solder_paste_5",
+    "layer": "top",
+    "shape": "rect",
+    "width": 1.2249999999999999,
+    "height": 0.7875,
+    "x": 14,
+    "y": -1.4625,
+    "pcb_component_id": "pcb_component_4",
+    "pcb_smtpad_id": "pcb_smtpad_5",
+    "subcircuit_id": "subcircuit_source_group_0"
+  },
+  {
+    "type": "pcb_silkscreen_path",
+    "pcb_silkscreen_path_id": "pcb_silkscreen_path_7",
+    "pcb_component_id": "pcb_component_4",
+    "layer": "top",
+    "route": [
+      {
+        "x": 15.275,
+        "y": -1.4625
+      },
+      {
+        "x": 15.275,
+        "y": 2.225
+      },
+      {
+        "x": 12.725,
+        "y": 2.225
+      },
+      {
+        "x": 12.725,
+        "y": -1.4625
+      }
+    ],
+    "stroke_width": 0.1,
+    "subcircuit_id": "subcircuit_source_group_0"
+  },
+  {
+    "type": "pcb_silkscreen_text",
+    "pcb_silkscreen_text_id": "pcb_silkscreen_text_4",
+    "anchor_alignment": "center",
+    "anchor_position": {
+      "x": 15.775,
+      "y": 1.086874034243276e-16
+    },
+    "font": "tscircuit2024",
+    "font_size": 0.4,
+    "layer": "top",
+    "text": "LED1",
+    "ccw_rotation": 270,
+    "pcb_component_id": "pcb_component_4",
+    "subcircuit_id": "subcircuit_source_group_0"
+  },
+  {
+    "type": "pcb_courtyard_rect",
+    "pcb_courtyard_rect_id": "pcb_courtyard_rect_3",
+    "pcb_component_id": "pcb_component_4",
+    "layer": "top",
+    "center": {
+      "x": 14,
+      "y": 0
+    },
+    "width": 4.56,
+    "height": 2.26,
+    "ccw_rotation": 270,
+    "subcircuit_id": "subcircuit_source_group_0"
+  },
+  {
+    "type": "pcb_fabrication_note_path",
+    "pcb_fabrication_note_path_id": "pcb_fabrication_note_path_0",
+    "pcb_component_id": "pcb_component_4",
+    "layer": "top",
+    "route": [
+      {
+        "x": 14,
+        "y": 0.405
+      },
+      {
+        "x": 14,
+        "y": 0.2592
+      }
+    ],
+    "stroke_width": 0.061250000000000006,
+    "subcircuit_id": "subcircuit_source_group_0"
+  },
+  {
+    "type": "pcb_fabrication_note_path",
+    "pcb_fabrication_note_path_id": "pcb_fabrication_note_path_1",
+    "pcb_component_id": "pcb_component_4",
+    "layer": "top",
+    "route": [
+      {
+        "x": 14.49,
+        "y": 0.25920000000000004
+      },
+      {
+        "x": 14,
+        "y": -0.2592
+      },
+      {
+        "x": 13.51,
+        "y": 0.25919999999999993
+      },
+      {
+        "x": 14.49,
+        "y": 0.25920000000000004
+      }
+    ],
+    "stroke_width": 0.061250000000000006,
+    "subcircuit_id": "subcircuit_source_group_0"
+  },
+  {
+    "type": "pcb_fabrication_note_path",
+    "pcb_fabrication_note_path_id": "pcb_fabrication_note_path_2",
+    "pcb_component_id": "pcb_component_4",
+    "layer": "top",
+    "route": [
+      {
+        "x": 14.49,
+        "y": -0.25919999999999993
+      },
+      {
+        "x": 13.51,
+        "y": -0.25920000000000004
+      }
+    ],
+    "stroke_width": 0.061250000000000006,
+    "subcircuit_id": "subcircuit_source_group_0"
+  },
+  {
+    "type": "pcb_fabrication_note_path",
+    "pcb_fabrication_note_path_id": "pcb_fabrication_note_path_3",
+    "pcb_component_id": "pcb_component_4",
+    "layer": "top",
+    "route": [
+      {
+        "x": 14,
+        "y": -0.2592
+      },
+      {
+        "x": 14,
+        "y": -0.405
+      }
+    ],
+    "stroke_width": 0.061250000000000006,
+    "subcircuit_id": "subcircuit_source_group_0"
+  },
+  {
+    "type": "pcb_fabrication_note_text",
+    "pcb_fabrication_note_text_id": "pcb_fabrication_note_text_0",
+    "anchor_alignment": "center",
+    "anchor_position": {
+      "x": 14,
+      "y": 1.5187499999999998
+    },
+    "font": "tscircuit2024",
+    "font_size": 0.4375,
+    "layer": "top",
+    "ccw_rotation": 270,
+    "text": "+",
+    "pcb_component_id": "pcb_component_4",
+    "subcircuit_id": "subcircuit_source_group_0"
+  },
+  {
+    "type": "pcb_fabrication_note_text",
+    "pcb_fabrication_note_text_id": "pcb_fabrication_note_text_1",
+    "anchor_alignment": "center",
+    "anchor_position": {
+      "x": 14,
+      "y": -1.5187499999999998
+    },
+    "font": "tscircuit2024",
+    "font_size": 0.4375,
+    "layer": "top",
+    "ccw_rotation": 270,
+    "text": "-",
+    "pcb_component_id": "pcb_component_4",
+    "subcircuit_id": "subcircuit_source_group_0"
+  },
+  {
+    "type": "pcb_port",
+    "pcb_port_id": "pcb_port_0",
+    "pcb_component_id": "pcb_component_0",
+    "layers": ["top", "bottom"],
+    "subcircuit_id": "subcircuit_source_group_0",
+    "x": -14,
+    "y": -1.27,
+    "source_port_id": "source_port_0"
+  },
+  {
+    "type": "pcb_port",
+    "pcb_port_id": "pcb_port_1",
+    "pcb_component_id": "pcb_component_0",
+    "layers": ["top", "bottom"],
+    "subcircuit_id": "subcircuit_source_group_0",
+    "x": -14,
+    "y": 1.27,
+    "source_port_id": "source_port_1"
+  },
+  {
+    "type": "pcb_port",
+    "pcb_port_id": "pcb_port_2",
+    "pcb_component_id": "pcb_component_1",
+    "layers": ["top"],
+    "subcircuit_id": "subcircuit_source_group_0",
+    "x": -8.4625,
+    "y": 5,
+    "source_port_id": "source_port_2"
+  },
+  {
+    "type": "pcb_port",
+    "pcb_port_id": "pcb_port_3",
+    "pcb_component_id": "pcb_component_1",
+    "layers": ["top"],
+    "subcircuit_id": "subcircuit_source_group_0",
+    "x": -5.5375,
+    "y": 5,
+    "source_port_id": "source_port_3"
+  },
+  {
+    "type": "pcb_port",
+    "pcb_port_id": "pcb_port_4",
+    "pcb_component_id": "pcb_component_2",
+    "layers": ["top", "bottom"],
+    "subcircuit_id": "subcircuit_source_group_0",
+    "x": -0.5,
+    "y": -2,
+    "source_port_id": "source_port_4"
+  },
+  {
+    "type": "pcb_port",
+    "pcb_port_id": "pcb_port_5",
+    "pcb_component_id": "pcb_component_2",
+    "layers": ["top", "bottom"],
+    "subcircuit_id": "subcircuit_source_group_0",
+    "x": 4.5,
+    "y": -2,
+    "source_port_id": "source_port_5"
+  },
+  {
+    "type": "pcb_port",
+    "pcb_port_id": "pcb_port_6",
+    "pcb_component_id": "pcb_component_3",
+    "layers": ["top"],
+    "subcircuit_id": "subcircuit_source_group_0",
+    "x": 6.5375,
+    "y": 5,
+    "source_port_id": "source_port_6"
+  },
+  {
+    "type": "pcb_port",
+    "pcb_port_id": "pcb_port_7",
+    "pcb_component_id": "pcb_component_3",
+    "layers": ["top"],
+    "subcircuit_id": "subcircuit_source_group_0",
+    "x": 9.4625,
+    "y": 5,
+    "source_port_id": "source_port_7"
+  },
+  {
+    "type": "pcb_port",
+    "pcb_port_id": "pcb_port_8",
+    "pcb_component_id": "pcb_component_4",
+    "layers": ["top"],
+    "subcircuit_id": "subcircuit_source_group_0",
+    "x": 14,
+    "y": 1.4625,
+    "source_port_id": "source_port_8"
+  },
+  {
+    "type": "pcb_port",
+    "pcb_port_id": "pcb_port_9",
+    "pcb_component_id": "pcb_component_4",
+    "layers": ["top"],
+    "subcircuit_id": "subcircuit_source_group_0",
+    "x": 14,
+    "y": -1.4625,
+    "source_port_id": "source_port_9"
+  },
+  {
+    "type": "cad_component",
+    "cad_component_id": "cad_component_0",
+    "position": {
+      "x": -14,
+      "y": 0,
+      "z": 0.8
+    },
+    "rotation": {
+      "x": 0,
+      "y": 0,
+      "z": 90
+    },
+    "pcb_component_id": "pcb_component_0",
+    "source_component_id": "source_component_0",
+    "model_origin_alignment": "center_of_component_on_board_surface",
+    "anchor_alignment": "center_of_component_on_board_surface",
+    "model_origin_position": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+    },
+    "footprinter_string": "pinrow2_p2.54_nopinlabels"
+  },
+  {
+    "type": "cad_component",
+    "cad_component_id": "cad_component_1",
+    "position": {
+      "x": -7,
+      "y": 5,
+      "z": 0.8
+    },
+    "rotation": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+    },
+    "pcb_component_id": "pcb_component_1",
+    "source_component_id": "source_component_1",
+    "model_origin_alignment": "center_of_component_on_board_surface",
+    "anchor_alignment": "center_of_component_on_board_surface",
+    "model_origin_position": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+    },
+    "footprinter_string": "res1206"
+  },
+  {
+    "type": "cad_component",
+    "cad_component_id": "cad_component_2",
+    "position": {
+      "x": 2,
+      "y": -2,
+      "z": 0.8
+    },
+    "rotation": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+    },
+    "pcb_component_id": "pcb_component_2",
+    "source_component_id": "source_component_2",
+    "model_origin_alignment": "center_of_component_on_board_surface",
+    "anchor_alignment": "center_of_component_on_board_surface",
+    "model_origin_position": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+    },
+    "footprinter_string": "radial_p5mm_nonpolarized"
+  },
+  {
+    "type": "cad_component",
+    "cad_component_id": "cad_component_3",
+    "position": {
+      "x": 8,
+      "y": 5,
+      "z": 0.8
+    },
+    "rotation": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+    },
+    "pcb_component_id": "pcb_component_3",
+    "source_component_id": "source_component_3",
+    "model_origin_alignment": "center_of_component_on_board_surface",
+    "anchor_alignment": "center_of_component_on_board_surface",
+    "model_origin_position": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+    },
+    "footprinter_string": "res1206"
+  },
+  {
+    "type": "cad_component",
+    "cad_component_id": "cad_component_4",
+    "position": {
+      "x": 14,
+      "y": 0,
+      "z": 0.8
+    },
+    "rotation": {
+      "x": 0,
+      "y": 0,
+      "z": 270
+    },
+    "pcb_component_id": "pcb_component_4",
+    "source_component_id": "source_component_4",
+    "model_origin_alignment": "center_of_component_on_board_surface",
+    "anchor_alignment": "center_of_component_on_board_surface",
+    "model_origin_position": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+    },
+    "footprinter_string": "diode1206"
+  },
+  {
+    "type": "pcb_trace",
+    "pcb_trace_id": "source_trace_4__source_trace_5_mst0_0",
+    "connection_name": "source_trace_4",
+    "connectsTo": ["pcb_port_5", "pcb_port_9"],
+    "route": [
+      {
+        "route_type": "wire",
+        "x": 14,
+        "y": -1.4625,
+        "width": 0.15,
+        "layer": "top",
+        "start_pcb_port_id": "pcb_port_9"
+      },
+      {
+        "route_type": "wire",
+        "x": 13.462,
+        "y": -2,
+        "width": 0.15,
+        "layer": "top"
+      },
+      {
+        "route_type": "wire",
+        "x": 4.5,
+        "y": -2,
+        "width": 0.15,
+        "layer": "top",
+        "end_pcb_port_id": "pcb_port_5"
+      }
+    ],
+    "subcircuit_id": "subcircuit_source_group_0",
+    "source_trace_id": "source_trace_4"
+  },
+  {
+    "type": "pcb_trace",
+    "pcb_trace_id": "source_trace_4__source_trace_5_mst1_0",
+    "connection_name": "source_trace_4",
+    "connectsTo": ["pcb_port_1", "pcb_port_5"],
+    "route": [
+      {
+        "route_type": "wire",
+        "x": 4.5,
+        "y": -2,
+        "width": 0.15,
+        "layer": "bottom",
+        "start_pcb_port_id": "pcb_port_5"
+      },
+      {
+        "route_type": "wire",
+        "x": 3.524999,
+        "y": -2.975001,
+        "width": 0.15,
+        "layer": "bottom"
+      },
+      {
+        "route_type": "wire",
+        "x": -1.5740819099990961,
+        "y": -2.975001,
+        "width": 0.15,
+        "layer": "bottom"
+      },
+      {
+        "route_type": "wire",
+        "x": -5.819082909999096,
+        "y": 1.27,
+        "width": 0.15,
+        "layer": "bottom"
+      },
+      {
+        "route_type": "wire",
+        "x": -14,
+        "y": 1.27,
+        "width": 0.15,
+        "layer": "bottom",
+        "end_pcb_port_id": "pcb_port_1"
+      }
+    ],
+    "subcircuit_id": "subcircuit_source_group_0",
+    "source_trace_id": "source_trace_5"
+  },
+  {
+    "type": "pcb_trace",
+    "pcb_trace_id": "source_trace_3_0",
+    "connection_name": "source_trace_3",
+    "connectsTo": ["pcb_port_7", "pcb_port_8"],
+    "route": [
+      {
+        "route_type": "wire",
+        "x": 9.4625,
+        "y": 5,
+        "width": 0.15,
+        "layer": "top",
+        "start_pcb_port_id": "pcb_port_7"
+      },
+      {
+        "route_type": "wire",
+        "x": 10.463000000000001,
+        "y": 5,
+        "width": 0.15,
+        "layer": "top"
+      },
+      {
+        "route_type": "wire",
+        "x": 14,
+        "y": 1.4625,
+        "width": 0.15,
+        "layer": "top",
+        "end_pcb_port_id": "pcb_port_8"
+      }
+    ],
+    "subcircuit_id": "subcircuit_source_group_0",
+    "source_trace_id": "source_trace_3"
+  },
+  {
+    "type": "pcb_trace",
+    "pcb_trace_id": "source_trace_1__source_trace_2_mst0_0",
+    "connection_name": "source_trace_1",
+    "connectsTo": ["pcb_port_3", "pcb_port_4"],
+    "route": [
+      {
+        "route_type": "wire",
+        "x": -5.5375,
+        "y": 5,
+        "width": 0.15,
+        "layer": "top",
+        "start_pcb_port_id": "pcb_port_3"
+      },
+      {
+        "route_type": "wire",
+        "x": -0.5,
+        "y": -0.03699999999999992,
+        "width": 0.15,
+        "layer": "top"
+      },
+      {
+        "route_type": "wire",
+        "x": -0.5,
+        "y": -2,
+        "width": 0.15,
+        "layer": "top",
+        "end_pcb_port_id": "pcb_port_4"
+      }
+    ],
+    "subcircuit_id": "subcircuit_source_group_0",
+    "source_trace_id": "source_trace_1"
+  },
+  {
+    "type": "pcb_trace",
+    "pcb_trace_id": "source_trace_1__source_trace_2_mst1_0",
+    "connection_name": "source_trace_1",
+    "connectsTo": ["pcb_port_4", "pcb_port_6"],
+    "route": [
+      {
+        "route_type": "wire",
+        "x": -0.5,
+        "y": -2,
+        "width": 0.15,
+        "layer": "top",
+        "start_pcb_port_id": "pcb_port_4"
+      },
+      {
+        "route_type": "wire",
+        "x": -0.46199999999999974,
+        "y": -2,
+        "width": 0.15,
+        "layer": "top"
+      },
+      {
+        "route_type": "wire",
+        "x": 6.5375,
+        "y": 5,
+        "width": 0.15,
+        "layer": "top",
+        "end_pcb_port_id": "pcb_port_6"
+      }
+    ],
+    "subcircuit_id": "subcircuit_source_group_0",
+    "source_trace_id": "source_trace_2"
+  },
+  {
+    "type": "pcb_trace",
+    "pcb_trace_id": "source_trace_0_0",
+    "connection_name": "source_trace_0",
+    "connectsTo": ["pcb_port_0", "pcb_port_2"],
+    "route": [
+      {
+        "route_type": "wire",
+        "x": -14,
+        "y": -1.27,
+        "width": 0.15,
+        "layer": "top",
+        "start_pcb_port_id": "pcb_port_0"
+      },
+      {
+        "route_type": "wire",
+        "x": -14,
+        "y": -0.5380000000000003,
+        "width": 0.15,
+        "layer": "top"
+      },
+      {
+        "route_type": "wire",
+        "x": -8.4625,
+        "y": 5,
+        "width": 0.15,
+        "layer": "top",
+        "end_pcb_port_id": "pcb_port_2"
+      }
+    ],
+    "subcircuit_id": "subcircuit_source_group_0",
+    "source_trace_id": "source_trace_0"
+  }
+]

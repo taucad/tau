@@ -1,0 +1,40 @@
+{
+  "alphabet": [
+    "Allow",
+    "Connected",
+    "Forget",
+    "Gone",
+    "Heard",
+    "Linked",
+    "Number",
+    "Open",
+    "Program",
+    "Send",
+    "TakeBack",
+    "Tick"
+  ],
+  "actions": {
+    "app.rs": {
+      "Linked": ["Connect"],
+      "Gone": ["Drop"],
+      "Open": ["Edit", "TakeBack"],
+      "Allow": ["Allow"],
+      "TakeBack": ["TakeBack"],
+      "Heard": ["Hear", "AskToMove", "Heart", "StopAgain", "TakeBack"],
+      "Send": []
+    },
+    "board.rs": {
+      "Number": ["PowerLoss"],
+      "Connected": ["Connect"],
+      "Linked": ["Connect"],
+      "Gone": ["Quiet"],
+      "Heard": ["TakeArm", "TakeBeat", "TakeStop"],
+      "Forget": ["TakeProgram"],
+      "Program": ["TakeProgram"],
+      "Tick": ["Tick"]
+    }
+  },
+  "specs": {
+    "DeviceLink.tla": "4364aa609e59eee21e956cbe8d7773fd45948f74428d6e7eaa3e7b0873eb511d"
+  }
+}

@@ -214,6 +214,8 @@ The store, the versions and the assistant each had their own list of the files t
 
 What a model is written in is asked of the core too (`start_kind`), and not told from its name in the app.
 
+The proof that a branch on GitHub never goes back wrote out for itself what the app does after it has sent something. That is a rule of the core now (`after_sending`), and the proof reads it.
+
 ## D590: The core sets formulas
 
 The owner sent a picture of an answer with `\times` and `\text{N}` in it and asked for formulas to be shown properly wherever they can occur.

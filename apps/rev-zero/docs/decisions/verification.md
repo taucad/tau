@@ -76,7 +76,7 @@ What two parts share counts when it is thicker than 0.05 mm on average: a shaft 
 
 How two parts lie to each other is named in hundredths of a millimetre. A part far from the origin is off by some hundred-thousandths. With borders on the halves of a step, 0.125 mm would fall now into one step and now into the next. Now and then the noise crosses a border all the same, and then a quick test runs once more than it had to. No result is wrong for it.
 
-## D560: Whether a part can be made is asked of its own way
+## D555: Whether a part can be made is asked of its own way
 
 A printed case has bought screws and may have a lid that is cut from a block. So the question follows the way each part is made (D613), and not the project's design. What is bought, and what nobody can say the way of, is asked nothing, and so is a part whose pieces are made in several ways. Each way has a question with an id of its own, and the id is in the name of what the test read. So an answer for one way never counts for another, and a pick that is undone brings its answer back.
 

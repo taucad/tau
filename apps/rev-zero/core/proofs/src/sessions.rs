@@ -40,11 +40,11 @@ fn more_to_do_never_looks_like_less() {
 #[kani::proof]
 fn a_question_inside_is_found() {
     let own: SessionMark = kani::any();
-    let inside: Option<SessionMark> = kani::any();
+    let inside: SessionMark = kani::any();
     let group = session_group(own, inside);
     assert!(group >= own);
-    assert!(inside != Some(SessionMark::Waiting) || group == SessionMark::Waiting);
-    assert!(group == own || Some(group) == inside);
+    assert!(inside != SessionMark::Waiting || group == SessionMark::Waiting);
+    assert!(group == own || group == inside);
 }
 
 /// Each start has its name, and no message has a line of its own.
@@ -128,15 +128,6 @@ fn how_it_stands_is_what_is_said_of_it() {
     if let SessionSeat::Left { outcome: Outcome::Failed, is_resolved: false } = seat {
         assert!(stands == SessionStands::Failed);
     }
-}
-
-/// Of several, none is more unresolved than the one that is found.
-#[kani::proof]
-#[kani::unwind(4)]
-fn nothing_unresolved_is_passed_over() {
-    let marks: [SessionMark; 3] = kani::any();
-    let most = most_unresolved(&marks).unwrap();
-    assert!(marks.contains(&most) && marks.iter().all(|&mark| mark <= most));
 }
 
 /// Over an answer stands each session once, every one that something came in from does, and none that it started. For up to

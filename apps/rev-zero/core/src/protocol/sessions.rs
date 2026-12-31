@@ -121,21 +121,14 @@ pub fn session_mark(stands: SessionStands, is_moving: bool, open: u32, doing: u3
     own.max(tasks)
 }
 
-/// Where the page of all sessions has one, by its own mark and the most unresolved mark `inside` it, among the sessions it
-/// started. One that rests while a part of its work goes on, or waits for the person, stands where that part would. What
-/// went wrong inside is for the session that started it to deal with.
-#[cfg_attr(not(kani), uniffi::export)]
-pub fn session_group(own: SessionMark, inside: Option<SessionMark>) -> SessionMark {
+/// Where the page of all sessions has one, by its own mark and that of one `inside` it (`heading` goes through them all).
+/// One that rests while a part of its work goes on, or waits for the person, stands where that part would. What went wrong
+/// inside is for the session that started it to deal with.
+pub fn session_group(own: SessionMark, inside: SessionMark) -> SessionMark {
     match inside {
-        Some(inside @ (SessionMark::Waiting | SessionMark::Working)) => own.max(inside),
+        SessionMark::Waiting | SessionMark::Working => own.max(inside),
         _ => own,
     }
-}
-
-/// The one of several that needs the person most.
-#[cfg_attr(not(kani), uniffi::export)]
-pub fn most_unresolved(marks: &[SessionMark]) -> Option<SessionMark> {
-    marks.iter().copied().max()
 }
 
 /// How long a thread rests before it is resolved without anybody saying so.

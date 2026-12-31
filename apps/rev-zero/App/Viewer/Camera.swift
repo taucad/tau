@@ -9,67 +9,30 @@ nonisolated enum ViewDirection: String, CaseIterable, Codable, Sendable {
     case insideFromRight = "inside_from_right"
     case insideFromTop = "inside_from_top"
 
+    /// Asked for once, because a camera is made for every picture that is drawn.
+    private static let sides = Dictionary(uniqueKeysWithValues: allCases.map { ($0, sideNamed(name: $0.rawValue)) })
+
+    /// Where the camera is and what it cuts open, as the core has it.
+    var side: AimSide { Self.sides[self] ?? sideNamed(name: rawValue) }
+
+    /// In whole hundredths of a degree, as the core counts them.
+    var aim: Aim { side.aim }
+
     /// Turn around the vertical axis, then tilt up, in radians.
-    var angles: (yaw: Float, pitch: Float) {
-        switch self {
-        case .corner: (-.pi / 5, .pi / 7)
-        case .front, .insideFromFront: (0, 0)
-        case .back: (.pi, 0)
-        case .left: (-.pi / 2, 0)
-        case .right, .insideFromRight: (.pi / 2, 0)
-        case .top, .insideFromTop: (0, .pi / 2 - 0.001)
-        case .bottom: (0, -.pi / 2 + 0.001)
-        }
-    }
-
-    /// The same in whole hundredths of a degree, as the core counts them.
-    var aim: Aim {
-        let angles = angles
-        func hundredths(_ angle: Float) -> Int32 { Int32((angle * 18_000 / .pi).rounded()) }
-        // Straight down and up, which the angles miss by a hair, so that the camera knows which way is up.
-        let pitch: Int32 = switch self {
-        case .top, .insideFromTop: 9_000
-        case .bottom: -9_000
-        default: hundredths(angles.pitch)
-        }
-        return aimTurned(aim: Aim(yaw: hundredths(angles.yaw), pitch: pitch), right: 0, up: 0)
-    }
-
-    /// The same for the core, which works out where a camera goes.
-    var side: AimSide {
-        let axis: AimAxis? = switch self {
-        case .insideFromFront: .y
-        case .insideFromRight: .x
-        case .insideFromTop: .z
-        case .corner, .front, .back, .left, .right, .top, .bottom: nil
-        }
-        return AimSide(aim: aim, cut: axis)
-    }
+    var angles: (yaw: Float, pitch: Float) { aim.angles }
 
     /// Towards the viewer, for the views that cut the model open.
     var cut: SIMD3<Float>? {
-        switch self {
-        case .insideFromFront: [0, -1, 0]
-        case .insideFromRight: [1, 0, 0]
-        case .insideFromTop: [0, 0, 1]
-        case .corner, .front, .back, .left, .right, .top, .bottom: nil
-        }
+        side.cut.flatMap { axis in aimSide(aim: aim, axis: axis).map { $0 ? axis.unit : -axis.unit } }
     }
+}
 
-    /// Which way the axes run in the picture, after the subject of a sentence.
-    var caption: String {
-        switch self {
-        case .corner: "from above its front left corner: +X runs right, +Y away, +Z up"
-        case .front: "from the front: +X runs right, +Z up"
-        case .back: "from the back: -X runs right, +Z up"
-        case .left: "from the left: -Y runs right, +Z up"
-        case .right: "from the right: +Y runs right, +Z up"
-        case .top: "from above: +X runs right, +Y up"
-        case .bottom: "from below: +X runs right, -Y up"
-        case .insideFromFront: "cut open at its middle along Y, seen from the front: +X runs right, +Z up. Cut material is orange"
-        case .insideFromRight: "cut open at its middle along X, seen from the right: +Y runs right, +Z up. Cut material is orange"
-        case .insideFromTop: "cut open at its middle along Z, seen from above: +X runs right, +Y up. Cut material is orange"
-        }
+nonisolated extension Aim {
+    /// In radians, at most half a turn to either side. Straight up and down are missed by a hair, so that the camera knows
+    /// which way is up.
+    var angles: (yaw: Float, pitch: Float) {
+        let turned = Float(yaw > 18_000 ? yaw - 36_000 : yaw)
+        return (turned / 18_000 * .pi, min(max(Float(pitch) / 18_000 * .pi, -.pi / 2 + 0.001), .pi / 2 - 0.001))
     }
 }
 
@@ -123,10 +86,7 @@ nonisolated extension Vantage {
     static func radius(_ low: SIMD3<Float>, _ high: SIMD3<Float>) -> Float { max(length(high - low) / 2, 0.5) }
 
     /// Where the camera is and which way the axes run in the picture, after the subject of a sentence.
-    var caption: String {
-        let side = ViewDirection.allCases.first { $0.cut == nil && $0.aim == aim }?.caption ?? aimWords(aim: aim)
-        return side + (sight.cut.map(aimCutWords) ?? "")
-    }
+    var caption: String { aimWords(aim: aim) + (sight.cut.map(aimCutWords) ?? "") }
 }
 
 nonisolated extension AimPoint {
@@ -230,16 +190,11 @@ nonisolated struct Camera: Equatable, Sendable {
         return camera
     }
 
-    func facing(_ direction: ViewDirection) -> Camera {
-        var camera = self
-        (camera.yaw, camera.pitch) = direction.angles
-        return camera
-    }
+    func facing(_ direction: ViewDirection) -> Camera { facing(direction.aim) }
 
     func facing(_ aim: Aim) -> Camera {
         var camera = self
-        camera.yaw = Float(aim.yaw) / 18_000 * .pi
-        camera.pitch = min(max(Float(aim.pitch) / 18_000 * .pi, -.pi / 2 + 0.001), .pi / 2 - 0.001)
+        (camera.yaw, camera.pitch) = aim.angles
         return camera
     }
 

@@ -131,6 +131,9 @@ Any model of the app is triangles in the end. These files say what may be claime
 | `parts_apart`                                                      | Two closed parts keep their distance when their skins do, and the skin of neither is in the other          |
 | `gap_sound`                                                        | Two parts that pass keep that gap everywhere, so neither is in the other                                   |
 | `gap_refused`, `shared_refused`                                    | A gap that is refused is too small: here are two points that are closer, or one that is in both            |
+| `fills_sound`, `wall_fills_sound`                                  | What passes with each triangle's own number to spare is full, or free, in the exact solid too              |
+| `all_within`                                                       | The exact solid reaches no further out of a region than its largest number, when all corners are within it |
+| `higher_is_false`                                                  | With less to spare it would be false: here is another solid by the same mesh that has nothing there        |
 | `weighs_sound`, `weighs_refused`                                   | A volume that passes is in the range, and one that is refused is not, from wherever it is added up         |
 | `det_fits`, `beyond_fits`, `ring_fits`, `apart_fits`, `tight_fits` | The numbers of the check fit in 128 bits                                                                   |
 
@@ -138,13 +141,78 @@ Any model of the app is triangles in the end. These files say what may be claime
 
 `Meet.lean` shows that a point in both of two parts leads to a place where the skin of the one is in the other: the first skin that a ray from there meets. So it is enough to keep the skins apart and to look from one point of each connected piece, which `Gap.lean` does.
 
-`Cases.lean`, `SettingCases.lean`, `ShapeCases.lean`, `FaceCases.lean` and the ends of `Edges.lean` and `Around.lean` hold a true case for each check that is accepted, beside a false one that is refused. Most of the false ones are proved false; the others are refused outright, such as a length added to an angle or a mesh with a hole in it.
+## Whether the triangles are the formula
+
+| Definition                       | Says                                                                                               |
+| -------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `Sloped`, `F.slope`              | The bounds of a formula over a box, and between which two planes it rises there                    |
+| `Model.form`                     | What one cell says of the formula: one sign, a sheet between two planes, or nothing                |
+| `Cells`, `Leaf`                  | How space is cut, and how much larger the room round a cell is that no unlisted triangle may enter |
+| `Mesh.state`                     | What is known of a room: no triangle, all of them between two planes, or crossed                   |
+| `told`                           | What a ray counts in each open part, looked at or handed on through a place that two parts share   |
+| `Mesh.matches`, `Mesh.matchesIn` | The whole check, everywhere or in one box                                                          |
+
+| Theorem                   | In plain words                                                                                          |
+| ------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `F.slope_holds`           | The planes enclose the formula at every point of the box, for every step that a `.field` file has       |
+| `form_holds`              | What a cell says of the formula is so at every point of it                                              |
+| `told_sound`              | What was handed on is what every fair ray from that part counts                                         |
+| `leaf_sound`              | In a cell that passes, a point is the same in both, or material and air of both are within the distance |
+| `match_sound`             | A mesh that passes represents its formula, everywhere                                                   |
+| `match_in`                | The same for the points of one box                                                                      |
+| `match_refused`           | What is refused does not represent it, not even in a box that has the place                             |
+| `mix_fits`, `across_fits` | The numbers of the check fit in 128 bits                                                                |
+
+`core/examples/follows.rs` cuts space round small made-up models, spoils some of what it finds, and compares the shipped checker with these definitions.
+
+`Cases.lean`, `SettingCases.lean`, `ShapeCases.lean`, `FaceCases.lean` and the ends of `Edges.lean`, `Around.lean` and `Walled.lean` hold a true case for each check that is accepted, beside a false one that is refused. Most of the false ones are proved false; the others are refused outright, such as a length added to an angle or a mesh with a hole in it.
+
+## What a claim reads
+
+`Reads.lean` says what a claim about a region depends on, so that its answer can be kept when something else is changed. Read `Mesh.reads` and `Mesh.outside`, which are what a name is made of.
+
+| Theorem                    | In plain words                                                                                                     |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `reads_sound`              | Two meshes that read the same for a box, a rod or a ball hold the same points of it, whatever they are elsewhere   |
+| `reads_wall`               | The same for the wall round a hole, whatever is in the hole                                                        |
+| `change_seen`              | When a point of the region is material before and not after, or the other way round, what is read differs          |
+| `free_stays`, `full_stays` | What was proved free or full of the one is so of the other                                                         |
+| `outside_same`             | Two meshes with the same triangles outside a region are both within it, or neither is                              |
+| `inside_is_not_enough`     | The same triangles reach the region and the point is inside both, and yet they differ: so the count has to be read |
+
+That two different things that are read never get one name is not proved. A name has 128 bits, and it is assumed.
+
+## Claims about motion and making
+
+What moves, and how it is made, for the same closed meshes. The files behind `core/src/claims/ways.rs` and `making.rs`. The decisions: [motion and making](../../docs/decisions/motion-and-making.md).
+
+| Definition            | Says                                                                                                               |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `pose`                | Turned about one place and put down at another. `pose_motion`: it bends nothing and can be undone                  |
+| `turnBy`, `UpTo`      | A turn about an axis by the pair of a half angle, and the angles from rest to the last one                         |
+| `Leg.at`              | Where a part is at each time of one stretch of its way                                                             |
+| `Thin m c w p q`      | A line shorter than `w` through material from `p` to `q`, that meets both sides nearly square, as near as `c` says |
+| `Print.Under`, `Down` | A place on an underside, and a direction down that is steep enough to print                                        |
+
+| Theorem                                   | In plain words                                                                                       |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `beyond_at`, `pairs_on`                   | A plane that holds at three control values holds at every time between them                          |
+| `way_sound`                               | Skins that never touch and solids that are apart at first are apart at every time of the way         |
+| `hinge_sound`, `slide_sound`              | A hinge or a slide that passes keeps its gap at every angle, or after every distance                 |
+| `hinge_other`                             | It is as good to turn the other part back                                                            |
+| `gone_sound`                              | Once out, always out, however far it goes on                                                         |
+| `hinge_refused`, `slide_refused`          | A motion that is refused collides on its way: here is the pose, and a point of each part             |
+| `thick_sound`, `thin_refused`             | A model that passes has no thin wall anywhere, and one that is refused has one here                  |
+| `prints_sound`, `hangs_refused`           | From every underside a way leads down that is steep enough, or here is a place with nothing under it |
+| `swept_fits`, `bump_fits`, `made_fits`, … | The numbers fit in 128 bits, and `wide_sound` where they are taken in halves                         |
 
 ## What is assumed or not proved
 
-- **A proof about a formula is about the formula.** Nothing here says yet that a mesh stands for its formula. `Represents` says what that means, and a check of real meshes has to show it.
-- **The check that ships is Rust, and it is compared, not proved.** It follows `Kind.check` and, for triangles, `Mesh.freeAt`, `fullAt`, `wallAt`, `withinAt` and `gapAt`, and both answer the same made-up questions alike. Kani proves that its numbers are wide enough.
-- **A claim about triangles is about the triangles**, taken to 2⁻¹⁸ mm. Whether they are the shape that was meant is the business of `Represents`.
+- **A proof about a formula is about the formula.** For the mesh that is shown and printed, a claim that it represents the formula has to pass as well.
+- **The check that ships is Rust, and it is compared, not proved.** It follows `Kind.check` and, for triangles, `Mesh.freeAt`, `fullAt`, `wallAt`, `fillsAt`, `wallFillsAt`, `withinAt`, `gapAt`, `hingeAt`, `slideAt`, `goneAt`, `thickAt`, `printsAt`, `reads`, `ring`, `outside`, `matches` and `matchesIn`, and both answer the same made-up questions alike. Kani proves that its numbers are wide enough.
+- **A claim about triangles is about the triangles**, taken to 2⁻¹⁸ mm. `Walled.lean` carries it over to a solid made of exact faces. Whether they are the shape that a formula meant is a claim of its own, and only a `.field` model can make it.
+- **A slanted axis is turned upright first**, with ordinary numbers that are rounded to ticks. That a mesh turned in this way is the model is trusted.
+- **What rests on something may not be told as resting.** A part starts its way out 0.01 mm off its seat, an underside that touches the top of something else hangs, and an edge sharper than 60° is a thin wall.
 - **`check` for `E` has no counterpart in the app.** The app checks claims with `Kind.check`.
 - **The checks of faces, edges and the space near a triangle are Rust in the app too.** `near.rs`, `edge.rs` and `around.rs` in `core/src/faces/` answer 27,000 questions, and `PromisesOracle.lean` answers the same with what is proved (`corpus/faces.expected`). `core/examples/faces.rs` compares them.
 - **A face is a plane, a cylinder and so on without an end**, so `Near` says that the triangles are near the surface, and not that they cover the face. `side_near` says that their sides stay by its edges. That both together leave no part of the face out is by our own reasoning. It is what `Stands` asks for: the exact skin is the skin of the mesh, with no point of a triangle moved further than its number.
@@ -152,7 +220,7 @@ Any model of the app is triangles in the end. These files say what may be claime
 - **A check of units does not see a wrong meaning**: a radius for a diameter passes. An author's formula is only as good as `agrees` says.
 - **What a turn measures in degrees** is not known here, only that its cosine and sine belong together, or that four whole numbers give it.
 - **That a slope does not vanish** is what `formula_structure` and `formula_rate` ask for, and no check finds it yet.
-- **That sines, powers of e and the rest are as `Curves` says** has to be shown with Mathlib too.
+- **That sines, angles, powers of e and the rest are as `Curves` says** is shown with Mathlib in `mathlib/RealCurves.lean`, so every claim here is about real points and real sliders.
 - **That the real numbers are such numbers** is shown with Mathlib, in [a project of its own](../../mathlib). `mathlib/check.sh` checks it.
 - **Whoever reads a model and writes it down as a formula is trusted.** No reader is here.
 - Lengths are whole ticks of 0.0001 mm. `E` knows sums, the least, the greatest and roots of two squares, so no sines, no products and no divisions. `F` has them, and its bounds are whole parts of 2⁻³².

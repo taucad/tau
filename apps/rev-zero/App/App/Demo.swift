@@ -103,6 +103,43 @@ enum Demo {
             ["name": "The pin turns freely in its hole", "material": "apart", "parts": ["block", "pin"], "gap": "play - 0.02"],
             bar("The axle goes through", "axle"),
         ]]
+        try await show(claims: input, in: app)
+    }
+
+    /// Claims about a pebble that is written as a formula: how far its triangles are off that, and how much they hold.
+    private static func claimsOfShape(in app: AppModel) async throws {
+        try await app.create(named: "Pebble")
+        guard let document = app.document else { return }
+        document.write(["main.field": pebble], start: "main.field")
+        await document.settled()
+        try await show(claims: ["claims": [
+            ["name": "What is printed is the shape that was meant", "material": "true_shape", "off": "0.2"],
+            ["name": "It is exact to a two-hundredth of a millimetre", "material": "true_shape", "off": "0.005"],
+            ["name": "It takes 9 to 10 cm³ of plastic", "material": "volume", "least": "9000", "most": "10000"],
+        ]], in: app)
+    }
+
+    /// Claims about a door on its pin: how it opens, how it is put together and how it prints.
+    private static func claimsOfMotion(in app: AppModel) async throws {
+        try await app.create(named: "Small door")
+        guard let document = app.document else { return }
+        document.write(door)
+        await document.settled()
+        func opens(_ name: String, _ end: String) -> JSONValue {
+            ["name": .string(name), "motion": "turns", "parts": ["frame", "door"], "from": ["-34", "-9", "0"], "to": ["-34", "-9", "1"], "start": "0", "end": .string(end), "gap": "0.3"]
+        }
+        try await show(claims: ["claims": [
+            opens("The door opens by a right angle", "-90"),
+            opens("It opens all the way round to the back", "-270"),
+            ["name": "The door lifts off its pin", "motion": "comes_out", "part": "door", "toward": ["0", "0", "1"], "gap": "0.1"],
+            ["name": "No wall of the door is thinner than 2 mm", "made": "walls", "part": "door", "least": "2"],
+            ["name": "The door prints as it stands", "made": "printed", "part": "door"],
+        ]], in: app)
+    }
+
+    /// Has the claims checked as when the assistant asks, and opens the drawer of its work.
+    private static func show(claims input: JSONValue, in app: AppModel) async throws {
+        guard let document = app.document else { return }
         var work = TurnWork(base: document.revision)
         let call = ToolCall(id: "demo", name: AgentTool.checkClaims.rawValue, input: input)
         var log = WorkLog(start: .now.addingTimeInterval(-14))
@@ -118,6 +155,36 @@ enum Demo {
         app.drawer = .work(log.closed ?? log)
         try await Task.sleep(for: .seconds(2))
     }
+
+    private static let pebble = """
+    bounds = [[-21, -13, -13], [21, 13, 13]];
+    function large(p) = norm(p - [8, 0, 0]) - 11;
+    function small(p) = norm(p + [8, 0, 0]) - 9;
+    function field(p) = (large(p) + small(p) - sqrt((large(p) - small(p)) * (large(p) - small(p)) + 16)) / 2;
+    """
+
+    private static let door = """
+    play = 0.4; // [0.2:0.1:1]
+    /* [Hidden] */
+    $fn = 64;
+    module frame() {
+      difference() {
+        translate([-46, -5, 0]) cube([92, 10, 74]);
+        translate([-40, -6, 4]) cube([80, 12, 66]);
+      }
+      translate([-34, -9, 2]) cylinder(d = 5, h = 70);
+      for (z = [0, 70]) translate([-37, -12, z]) cube([6, 8, 4]);
+    }
+    module door() difference() {
+      union() {
+        translate([-34, -11, 5]) cube([72, 4, 64]);
+        translate([-34, -9, 5]) cylinder(d = 10, h = 64);
+      }
+      translate([-34, -9, 4]) cylinder(d = 5 + 2 * play, h = 66);
+    }
+    frame();
+    door();
+    """
 
     private static let block = """
     bore = 20; // [16:0.5:24]
@@ -599,6 +666,8 @@ enum Demo {
                 app.showReply()
                 try await Task.sleep(for: .seconds(1))
                 DemoWords.report(view)
+            case "scrolling": try await DemoScroll.run(in: app)
+            case "talk-long": await DemoScroll.time(in: app)
             case "formatting-half":
                 // In the middle of a row.
                 half = (String(DemoWords.answer(for: view).prefix { $0 != "D" }) + "Diff_lo", {})
@@ -636,6 +705,8 @@ enum Demo {
             case "follow": try await followUp(in: app)
             case "steps-refused": try await refuse(in: app)
             case "claims": try await claims(in: app)
+            case "claims-shape": try await claimsOfShape(in: app)
+            case "claims-motion": try await claimsOfMotion(in: app)
             case "quick": try await change(in: app)
             case "away": try await goAway(in: app)
             case "paused": try await pause(in: app)
@@ -1948,7 +2019,7 @@ enum Demo {
         print("talk: kept \(kept)") // lint: allow read by CI
     }
 
-    private static func play(_ words: String, in app: AppModel) async throws {
+    static func play(_ words: String, in app: AppModel) async throws {
         app.agent.send(words)
         while app.agent.isWorking { try await Task.sleep(for: .milliseconds(50)) }
         print("check: \(script.count) replies left, problem: \(app.agent.problem ?? "none")") // lint: allow read by CI

@@ -64,6 +64,28 @@ pub fn context_size(need: ContextNeed, cut: Cut) -> u64 {
     always + u64::from(history) + u64::from(screen)
 }
 
+/// What a request holds at a level, beside what it always has.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Record))]
+pub struct CutParts {
+    /// Earlier requests, and what the person gave the project.
+    pub has_history: bool,
+    /// The open model, whole and not as its values only.
+    pub has_whole: bool,
+}
+
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn cut_parts(cut: Cut) -> CutParts {
+    CutParts { has_history: cut == Cut::Whole, has_whole: matches!(cut, Cut::Whole | Cut::NoHistory) }
+}
+
+/// How many of the newest messages of a request go to the model. One step is two: the call and what came of it. The screen
+/// shows what the ones before did.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn kept_steps(only_newest: bool, messages: u32) -> u32 {
+    if only_newest { messages.min(2) } else { messages }
+}
+
 /// A guess on the safe side, for a runtime that cannot count.
 #[cfg_attr(not(kani), uniffi::export)]
 pub fn estimated_tokens(bytes: u32) -> u32 {

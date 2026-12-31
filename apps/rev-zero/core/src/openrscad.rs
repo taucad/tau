@@ -10,12 +10,13 @@ use openrscad_geom::{
 use openrscad_ir::Node;
 use openrscad_syntax::Program;
 
+use crate::claims::exactly::Skin;
 use crate::contact::{self, Together};
 use crate::engine::{EngineError, ExportFormat, Finish};
 use crate::facts;
 use crate::formula;
 use crate::inspect::{CONTACT, Depth, LoosePart, MAXIMUM_TRIANGLES, Measured, Place, Surface, wound};
-use crate::kernel::{Identity, Input, Kernel, KeyHasher, Part, Plan, Recipe, Region, Shape, ShapeKey, Stop, no_exact_surfaces, no_flat_pattern};
+use crate::kernel::{ExactShape, Identity, Input, Kernel, KeyHasher, Part, Plan, Recipe, Region, Shape, ShapeKey, Stop, no_exact_surfaces, no_flat_pattern};
 use crate::libraries;
 use crate::materials::MadeOf;
 use crate::memo::{Memo, Steps};
@@ -225,6 +226,10 @@ impl Kernel for OpenRscad {
                 return Err(EngineError::Internal { reason: "It is written from the plan".to_owned() });
             }
         })
+    }
+
+    fn exact(&self, _input: &Input<'_>, _look: &mut dyn FnMut(&Skin) -> bool, _stop: &Stop) -> Result<ExactShape, EngineError> {
+        Ok(ExactShape::None)
     }
 
     fn measure(&self, input: &Input<'_>, depth: Depth<'_>, stop: &Stop) -> Result<Measured, EngineError> {

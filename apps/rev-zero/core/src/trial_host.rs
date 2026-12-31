@@ -41,6 +41,8 @@ const STIFFNESS: f64 = 800.0;
 /// What a finger pulls with at most, in newtons, and how many times its weight for something heavy.
 const STRENGTH: f64 = 20.0;
 const LIFTS: f64 = 3.0;
+/// The same for something soft, which is light and would be torn along by more.
+const PINCH: f64 = 5.0;
 /// How far a finger goes until it pulls a tendon with all that it can take, as a share of the tendon's length.
 const REACH: f64 = 0.3;
 /// How often in a frame the ties that can break are looked at. A blow is over in less than a frame.
@@ -679,7 +681,7 @@ impl TrialRun {
                 .ok_or_else(|| wrong(format!("“{}” is lost to the solver", soft.name)))?;
             skins.iter().for_each(|skin| loose[skin.part] = true);
             let start = bends::start(soft);
-            let most = STRENGTH.max(LIFTS * soft.mass * pull);
+            let most = PINCH.max(LIFTS * soft.mass * pull);
             Ok(Pliant { skins, points, index, rested: start.clone(), start, most })
         });
         let softs = softs.collect::<Result<Vec<_>, EngineError>>()?;

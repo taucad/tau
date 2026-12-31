@@ -119,7 +119,7 @@ theorem crosses_round (d a b c : V K) : crosses d b c a = crosses d a b c := by
     · rw [ite_eq_right (by grind), ite_eq_right h, ite_eq_left (by grind), ite_eq_left k]
     · rw [ite_eq_right (by grind), ite_eq_right h, ite_eq_right (by grind), ite_eq_right k]
 /-- **From beside a triangle, what a ray counts is what its three sides add up to**: `e` is a ray that points away from it. -/
-theorem beside (n d e r a b c : V K) (ha : V.dot n a < 0) (hb : V.dot n b < 0) (hc : V.dot n c < 0) (he : 0 ≤ V.dot n e) (hr : detV r d e ≠ 0)
+theorem one_side (n d e r a b c : V K) (ha : V.dot n a < 0) (hb : V.dot n b < 0) (hc : V.dot n c < 0) (he : 0 ≤ V.dot n e) (hr : detV r d e ≠ 0)
     (s1 : Side d e a b) (s2 : Side d e b c) (s3 : Side d e c a) :
     crosses d a b c = -(sweep d e a b + sweep d e b c + sweep d e c a) := by
   rcases s1 with ⟨p1, q1⟩ | ⟨k, hk, h⟩
@@ -153,8 +153,8 @@ theorem strip_is (n d e r a b a' b' : V K) (ha : V.dot n a < 0) (hb : V.dot n b 
     (he : 0 ≤ V.dot n e) (hr : detV r d e ≠ 0) (s : Sides d e [a, b, a', b']) :
     strip d a b a' b' = -(sweep d e a b + sweep d e b b' - sweep d e a' b' - sweep d e a a') := by
   unfold strip
-  rw [beside n d e r a b b' ha hb hb' he hr (s _ (by simp) _ (by simp)) (s _ (by simp) _ (by simp)) (s _ (by simp) _ (by simp)),
-    beside n d e r a b' a' ha hb' ha' he hr (s _ (by simp) _ (by simp)) (s _ (by simp) _ (by simp)) (s _ (by simp) _ (by simp)),
+  rw [one_side n d e r a b b' ha hb hb' he hr (s _ (by simp) _ (by simp)) (s _ (by simp) _ (by simp)) (s _ (by simp) _ (by simp)),
+    one_side n d e r a b' a' ha hb' ha' he hr (s _ (by simp) _ (by simp)) (s _ (by simp) _ (by simp)) (s _ (by simp) _ (by simp)),
     sweep_flip d e a b', sweep_flip d e a' b', sweep_flip d e a a']; omega
 theorem strip_flip (n d e r a b a' b' : V K) (ha : V.dot n a < 0) (hb : V.dot n b < 0) (ha' : V.dot n a' < 0) (hb' : V.dot n b' < 0)
     (he : 0 ≤ V.dot n e) (hr : detV r d e ≠ 0) (s : Sides d e [a, b, a', b']) : strip d b a b' a' = - strip d a b a' b' := by
@@ -171,8 +171,8 @@ theorem moved_face (n d e r a b c a' b' c' : V K) (h : ∀ x ∈ [a, b, c, a', b
   rw [strip_is n d e r a b a' b' (h _ (by simp)) (h _ (by simp)) (h _ (by simp)) (h _ (by simp)) he hr (sub _ _ _ _ (by simp) (by simp) (by simp) (by simp)),
     strip_is n d e r b c b' c' (h _ (by simp)) (h _ (by simp)) (h _ (by simp)) (h _ (by simp)) he hr (sub _ _ _ _ (by simp) (by simp) (by simp) (by simp)),
     strip_is n d e r c a c' a' (h _ (by simp)) (h _ (by simp)) (h _ (by simp)) (h _ (by simp)) he hr (sub _ _ _ _ (by simp) (by simp) (by simp) (by simp)),
-    beside n d e r a b c (h _ (by simp)) (h _ (by simp)) (h _ (by simp)) he hr (s _ (by simp) _ (by simp)) (s _ (by simp) _ (by simp)) (s _ (by simp) _ (by simp)),
-    beside n d e r a' b' c' (h _ (by simp)) (h _ (by simp)) (h _ (by simp)) he hr (s _ (by simp) _ (by simp)) (s _ (by simp) _ (by simp)) (s _ (by simp) _ (by simp))]
+    one_side n d e r a b c (h _ (by simp)) (h _ (by simp)) (h _ (by simp)) he hr (s _ (by simp) _ (by simp)) (s _ (by simp) _ (by simp)) (s _ (by simp) _ (by simp)),
+    one_side n d e r a' b' c' (h _ (by simp)) (h _ (by simp)) (h _ (by simp)) he hr (s _ (by simp) _ (by simp)) (s _ (by simp) _ (by simp)) (s _ (by simp) _ (by simp))]
   omega
 
 /-! ## A ray that passes everything -/
@@ -387,7 +387,7 @@ theorem moved_same (faces : List (Tri K)) (cut : List (Tri K × List (Tri K))) (
     have fi : ∀ x ∈ [f.1.1, f.1.2.1, f.1.2.2], x.less p ∈ l := by
       intro x hx; refine List.mem_append.2 (.inl ?_); simp only [List.mem_cons, List.not_mem_nil, or_false] at hx ⊢; rcases hx with rfl | rfl | rfl <;> simp
     have one : ∀ a ∈ l, ∀ b ∈ l, ∀ c ∈ l, crosses d a b c = -(sweep d v a b + sweep d v b c + sweep d v c a) := fun a ha b hb c hc =>
-      beside m d v r a b c (lh a ha) (lh b hb) (lh c hc) hv hr (sides a ha b hb) (sides b hb c hc) (sides c hc a ha)
+      one_side m d v r a b c (lh a ha) (lh b hb) (lh c hc) hv hr (sides a ha b hb) (sides b hb c hc) (sides c hc a ha)
     constructor
     · rw [one _ (fi _ (by simp)) _ (fi _ (by simp)) _ (fi _ (by simp))]
       rw [sumOf_same (h := fun t => - round (less (sweep d v)) t) f.2 fun t ht =>
@@ -585,12 +585,11 @@ def goneOf (cut : List (Tri K × List (Tri K))) (go : V K → V K) (p : V K) : L
 So for each point that no triangle comes near, there is such a cut by which rays tell whether the point is of the solid. -/
 def Stands (S : V K → Prop) (m : Mesh) (e : Tri K → K) : Prop := ∀ p, (∀ f ∈ m.tris, Clear (e f) p f) → ∃ cut go, Cut m.tris cut ∧ Moves e cut go ∧
   ∀ d, d ≠ ⟨0, 0, 0⟩ → Passes d (goneOf cut go p) → (S p ↔ 0 < countOf ((cut.flatMap Prod.snd).map (Tri.by go)) d p)
-/-- **In a region that no triangle enters, mesh and solid agree** on every point that lies `e` within it. -/
-theorem stands_same (S : V K → Prop) (m : Mesh) (far : Tri K → K) (e : K) (he : 0 < e) (all : ∀ f ∈ m.tris, far f * far f ≤ e * e) (st : Stands S m far) (h : m.closed = true) (R : V K → Prop) (o : Open R)
+/-- **In a region that no triangle enters, mesh and solid agree** on every point within it that each triangle keeps its distance from. -/
+theorem stands_same (S : V K → Prop) (m : Mesh) (far : Tri K → K) (st : Stands S m far) (h : m.closed = true) (R : V K → Prop) (o : Open R)
     (planes : ∀ f ∈ m.tris (K := K), ∃ n : V K, ∀ q, R q → ∀ x ∈ [f.1, f.2.1, f.2.2], V.dot n q < V.dot n x)
-    (w g : V K) (hw : R w) (fw : m.fair g w) (p : V K) (hp : ∀ q, far2 p q ≤ e*e → R q) : S p ↔ 0 < m.winds g w := by
-  have clear : ∀ f ∈ m.tris, Clear (far f) p f := fun f hf => by
-    obtain ⟨n, hn⟩ := planes f hf; exact ⟨n, fun q hq => hn q (hp q (by have := all f hf; grind))⟩
+    (w g : V K) (hw : R w) (fw : m.fair g w) (e : K) (he : 0 < e) (p : V K) (hp : ∀ q, far2 p q ≤ e*e → R q)
+    (clear : ∀ f ∈ m.tris, Clear (far f) p f) : S p ↔ 0 < m.winds g w := by
   obtain ⟨cut, go, hc, hm, tell⟩ := st p clear
   obtain ⟨d, dz, pass, same⟩ := region_same m h R o planes w g hw fw e he p hp (goneOf cut go p ++ placesOf cut go p)
   have less : ∀ k : List (V K), (∀ a ∈ k, a ∈ goneOf cut go p ++ placesOf cut go p) → Passes d k := by
@@ -842,7 +841,7 @@ end Geo
 #print axioms Geo.sweep_between
 #print axioms Geo.end_on
 #print axioms Geo.crosses_round
-#print axioms Geo.beside
+#print axioms Geo.one_side
 #print axioms Geo.strip_is
 #print axioms Geo.strip_flip
 #print axioms Geo.moved_face

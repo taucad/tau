@@ -5,14 +5,16 @@
 
 use std::collections::{HashMap, HashSet};
 
+use super::reads::{self, Reads, Tri};
 use super::search::Found;
+use super::space::{V, along, cross, inner, less, nearest, plain, ray, unit, whole};
 use super::triangles::{Evidence, FAR, Mesh, P, TICKS, Zone, shows};
 use super::{ClaimKind, ClaimRegion};
 use crate::kernel::Stop;
 
 /// Points of a model are welded and written to about a millionth of a millimetre. A region gives way by this many ticks, so that
 /// what touches may touch.
-const GIVE: i64 = 4;
+pub(super) const GIVE: i64 = 4;
 /// Triangles in the way that are looked at for the worst place.
 const MOST_IN_THE_WAY: usize = 4_000;
 /// Places that are tried for a counterexample.
@@ -20,79 +22,15 @@ const MOST_PLACES: usize = 32;
 /// Points on the ring in a wall. A wall that needs more is thinner than anyone makes.
 const MOST_ON_RING: usize = 720;
 
-pub(super) type V = [f64; 3];
-
-pub(super) fn less(a: V, b: V) -> V {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-
-pub(super) fn along(a: V, d: V, by: f64) -> V {
-    [a[0] + d[0] * by, a[1] + d[1] * by, a[2] + d[2] * by]
-}
-
-pub(super) fn inner(a: V, b: V) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-
-pub(super) fn cross(a: V, b: V) -> V {
-    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
-}
-
-pub(super) fn unit(a: V) -> Option<V> {
-    let long = inner(a, a).sqrt();
-    (long > 0.0 && long.is_finite()).then(|| a.map(|x| x / long))
-}
-
-pub(super) fn plain(p: P) -> V {
-    p.map(|x| x as f64)
-}
-
-pub(super) fn whole(v: V) -> P {
-    v.map(|x| x.round() as i64)
-}
-
-/// The nearest point of a triangle.
-pub(super) fn nearest(p: V, [a, b, c]: [V; 3]) -> V {
-    let (ab, ac, ap) = (less(b, a), less(c, a), less(p, a));
-    let (d1, d2) = (inner(ab, ap), inner(ac, ap));
-    if d1 <= 0.0 && d2 <= 0.0 {
-        return a;
-    }
-    let bp = less(p, b);
-    let (d3, d4) = (inner(ab, bp), inner(ac, bp));
-    if d3 >= 0.0 && d4 <= d3 {
-        return b;
-    }
-    let vc = d1 * d4 - d3 * d2;
-    if vc <= 0.0 && d1 >= 0.0 && d3 <= 0.0 {
-        return along(a, ab, d1 / (d1 - d3).max(f64::MIN_POSITIVE));
-    }
-    let cp = less(p, c);
-    let (d5, d6) = (inner(ab, cp), inner(ac, cp));
-    if d6 >= 0.0 && d5 <= d6 {
-        return c;
-    }
-    let vb = d5 * d2 - d1 * d6;
-    if vb <= 0.0 && d2 >= 0.0 && d6 <= 0.0 {
-        return along(a, ac, d2 / (d2 - d6).max(f64::MIN_POSITIVE));
-    }
-    let va = d3 * d6 - d5 * d4;
-    if va <= 0.0 && d4 >= d3 && d5 >= d6 {
-        return along(b, less(c, b), (d4 - d3) / ((d4 - d3) + (d5 - d6)).max(f64::MIN_POSITIVE));
-    }
-    let all = va + vb + vc;
-    if all <= 0.0 { a } else { along(along(a, ab, vb / all), ac, vc / all) }
-}
-
 /// A region in ticks, and the hole in it.
 #[derive(Clone, Copy)]
-struct Room {
-    zone: Zone,
-    hole: Option<i64>,
+pub(super) struct Room {
+    pub zone: Zone,
+    pub hole: Option<i64>,
 }
 
 impl Room {
-    fn new(region: &ClaimRegion, n: &[f64], grows: i64) -> Result<Self, String> {
+    pub fn new(region: &ClaimRegion, n: &[f64], grows: i64) -> Result<Self, String> {
         let far = "It is too far from the middle to be checked".to_owned();
         if n.iter().any(|x| !x.is_finite() || (x * TICKS).abs() >= FAR as f64) {
             return Err(far);
@@ -119,7 +57,7 @@ impl Room {
                 let middle = [n[0], n[1], n[2]];
                 Self { zone: Zone { round: [true; 3], lo: middle, hi: middle, r: n[3] + grows }, hole: None }
             }
-            ClaimRegion::Parts { .. } | ClaimRegion::Volume { .. } => return nothing(),
+            _ => return nothing(),
         };
         let Zone { round, lo, hi, r } = room.zone;
         let is_empty = (0..3).any(|axis| !round[axis] && hi[axis] - lo[axis] < 2) || (round.contains(&true) && r < 2);
@@ -267,6 +205,29 @@ impl Room {
         p
     }
 
+    /// All that a claim about it reads of the mesh. `None` when no point in it has a ray that can be counted, when its wall is
+    /// too thin, or when nobody wants to know any more.
+    fn reads(&self, mesh: &Mesh, stop: &Stop) -> Option<Reads> {
+        let points = match self.hole {
+            None => self.samples(),
+            Some(hole) => {
+                let (points, half) = self.ring(hole)?;
+                if !reads::goes_round(&self.zone, hole, &points, half) {
+                    return None;
+                }
+                points[..1].to_vec()
+            }
+        };
+        let (at, (way, _)) = points.into_iter().find_map(|p| Some((p, ray(mesh, p)?)))?;
+        let mut looked = 0;
+        let plane = |corners| {
+            looked += 1;
+            // What is left in for want of time only makes the name another one, and the caller asks again whether to go on.
+            if looked % 4096 == 0 && stop.check().is_err() { [0; 3] } else { self.plane(corners).unwrap_or([0; 3]) }
+        };
+        reads::reads(mesh, &self.zone, self.hole, at, way, plane)
+    }
+
     /// Points well inside.
     fn samples(&self) -> Vec<P> {
         let Zone { round, lo, hi, r } = self.zone;
@@ -315,23 +276,6 @@ impl Room {
     }
 }
 
-/// Directions that are not along anything a model is likely to have.
-pub(super) const WAYS: [P; 8] = [
-    [1009, 2003, 3989],
-    [-2999, 1201, 1753],
-    [1613, -3121, 907],
-    [-811, -1487, 3307],
-    [3413, 617, -1999],
-    [-1777, 2791, -503],
-    [401, -3001, -2203],
-    [-3697, -709, -1301],
-];
-
-/// A ray from the point that can be counted, and what it counts.
-pub(super) fn ray(mesh: &Mesh, p: P) -> Option<(P, i64)> {
-    WAYS.iter().find_map(|way| mesh.winds(*way, p).map(|winds| (*way, winds)))
-}
-
 /// Check a claim about a closed mesh. `numbers` is what the region's numbers come to.
 pub(crate) fn decide(mesh: &Mesh, kind: ClaimKind, region: &ClaimRegion, numbers: &[f64], stop: &Stop, pieces: &mut usize) -> Result<Found, String> {
     *pieces += mesh.faces.len();
@@ -342,10 +286,7 @@ pub(crate) fn decide(mesh: &Mesh, kind: ClaimKind, region: &ClaimRegion, numbers
         if let Some((depth, at)) = worst.min_by(|a, b| a.0.total_cmp(&b.0)) {
             return Ok(Found::Broken { at: plain(at).map(|x| x / TICKS).to_vec(), by: -depth / TICKS });
         }
-        let ClaimRegion::Tube { from, to, hole, .. } = region else { return Ok(Found::Kept) };
-        // None outside a tube is none outside the rod and none in the hole.
-        let core = ClaimRegion::Rod { from: from.clone(), to: to.clone(), diameter: hole.clone() };
-        let numbers: Vec<f64> = numbers[..6].iter().chain(&numbers[7..]).copied().collect();
+        let Some((core, numbers)) = core_of(region, numbers) else { return Ok(Found::Kept) };
         return decide(mesh, ClaimKind::Free, &core, &numbers, stop, pieces);
     }
     let room = Room::new(region, numbers, -GIVE)?;
@@ -428,16 +369,77 @@ pub(crate) fn decide(mesh: &Mesh, kind: ClaimKind, region: &ClaimRegion, numbers
     Ok(Found::Open)
 }
 
-/// Check that a closed mesh has a volume between the two, in cubic millimetres.
-pub(crate) fn weigh(mesh: &Mesh, [least, most]: [f64; 2]) -> Result<Found, String> {
+/// Planes and rays that show a region to be full, or free, with each triangle's own number to spare. None when one is in the way.
+pub(super) fn evidence(mesh: &Mesh, room: &Room, is_full: bool, far: &[i64]) -> Option<Evidence> {
+    let plane = |(face, e): (&[u32; 3], &i64)| Room { zone: room.zone.grown(*e)?, hole: room.hole.map(|hole| hole - e) }.plane(mesh.corners_of(*face)).ok();
+    let planes = mesh.faces.iter().zip(far).map(plane).collect::<Option<Vec<_>>>()?;
+    let (points, half) = match room.hole {
+        None => (room.samples(), 0),
+        Some(hole) => room.ring(hole)?,
+    };
+    let mut rays = points.into_iter().filter_map(|p| ray(mesh, p).filter(|(_, winds)| (*winds > 0) == is_full).map(|(way, _)| (p, way)));
+    let rays = if room.hole.is_none() { rays.next().into_iter().collect() } else { rays.collect() };
+    Some(Evidence { planes, rays, half })
+}
+
+/// Everything that the answer to a claim depends on. If it is the same for two models, so is what is true of the claim.
+#[derive(Hash)]
+pub(crate) enum Read {
+    Region { is_full: bool, reads: Reads },
+    Within { zone: Zone, outside: Vec<Tri>, core: Option<Reads> },
+    /// Six times it, and the limits.
+    Volume { least: i128, most: i128, is: i128 },
+    /// Two parts as they stand.
+    Gap { gap: u64, parts: [Vec<Tri>; 2] },
+    /// What a model does or how it is made: the parts it is about, by all their corners.
+    Deed { which: std::mem::Discriminant<ClaimRegion>, numbers: Vec<u64>, sides: Vec<(String, Vec<[[u64; 3]; 3]>)> },
+    /// A region that nothing smaller was found for.
+    Whole { kind: ClaimKind, numbers: Vec<u64>, faces: Vec<Tri> },
+}
+
+/// What [`decide`] reads for the claim. It fails for the reasons that `decide` gives without a look at the mesh.
+pub(crate) fn read_by(mesh: &Mesh, kind: ClaimKind, region: &ClaimRegion, numbers: &[f64], stop: &Stop) -> Result<Read, String> {
+    let whole = || Read::Whole { kind, numbers: numbers.iter().map(|x| x.to_bits()).collect(), faces: reads::all(mesh) };
+    if kind != ClaimKind::Within {
+        let reads = Room::new(region, numbers, -GIVE)?.reads(mesh, stop);
+        return Ok(reads.map_or_else(whole, |reads| Read::Region { is_full: kind == ClaimKind::Solid, reads }));
+    }
+    let Room { zone, .. } = Room::new(region, numbers, GIVE)?;
+    let core = match core_of(region, numbers) {
+        None => None,
+        Some((core, numbers)) => match Room::new(&core, &numbers, -GIVE)?.reads(mesh, stop) {
+            Some(reads) => Some(reads),
+            None => return Ok(whole()),
+        },
+    };
+    Ok(Read::Within { zone, outside: reads::outside(mesh, &zone), core })
+}
+
+/// None outside a tube is none outside the rod and none in the hole. This is the hole.
+fn core_of(region: &ClaimRegion, numbers: &[f64]) -> Option<(ClaimRegion, Vec<f64>)> {
+    let ClaimRegion::Tube { from, to, hole, .. } = region else { return None };
+    let core = ClaimRegion::Rod { from: from.clone(), to: to.clone(), diameter: hole.clone() };
+    Some((core, numbers[..6].iter().chain(&numbers[7..]).copied().collect()))
+}
+
+/// Two volumes in cubic millimetres as [`Mesh::weighs`] takes them.
+pub(crate) fn limits([least, most]: [f64; 2]) -> Result<[i128; 2], String> {
     if !(0.0..=1e12).contains(&least) || !(least..=1e12).contains(&most) {
         return Err("The least and the most have to be volumes, the least first".to_owned());
     }
-    let six = 6.0 * TICKS.powi(3);
-    if mesh.weighs((least * six).floor() as i128, (most * six).ceil() as i128) {
+    Ok([(least * SIX).floor() as i128, (most * SIX).ceil() as i128])
+}
+
+/// Sixths of a cubic tick in a cubic millimetre.
+const SIX: f64 = 6.0 * TICKS * TICKS * TICKS;
+
+/// Check that a closed mesh has a volume between the two, in cubic millimetres.
+pub(crate) fn weigh(mesh: &Mesh, [least, most]: [f64; 2]) -> Result<Found, String> {
+    let [low, high] = limits([least, most])?;
+    if mesh.weighs(low, high) {
         return Ok(Found::Kept);
     }
-    let volume = mesh.volume6() as f64 / six;
+    let volume = mesh.volume6() as f64 / SIX;
     Ok(Found::Broken { at: Vec::new(), by: if volume < least { volume - least } else { volume - most } })
 }
 

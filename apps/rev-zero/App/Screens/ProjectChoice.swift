@@ -1,4 +1,5 @@
-import Foundation
+import RevZeroCore
+import SwiftUI
 
 /// How projects are sorted, in the list and on the page.
 enum ProjectOrder: String, CaseIterable, Identifiable {
@@ -12,12 +13,11 @@ enum ProjectOrder: String, CaseIterable, Identifiable {
         }
     }
 
-    /// The store lists them by their last change.
-    func sorted(_ projects: [Project]) -> [Project] {
+    fileprivate var core: ShownOrder {
         switch self {
-        case .changed: projects
-        case .made: projects.sorted { $0.createdAt > $1.createdAt }
-        case .name: projects.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        case .changed: .changed
+        case .made: .made
+        case .name: .name
         }
     }
 }
@@ -46,12 +46,12 @@ enum ProjectKind: String, CaseIterable, Identifiable {
         }
     }
 
-    func holds(_ project: Project) -> Bool {
+    fileprivate var core: ShownKind {
         switch self {
-        case .all: true
-        case .pinned: project.isPinned
-        case .single: !project.isAssembly
-        case .assembly: project.isAssembly
+        case .all: .all
+        case .pinned: .pinned
+        case .single: .single
+        case .assembly: .assembly
         }
     }
 
@@ -59,7 +59,29 @@ enum ProjectKind: String, CaseIterable, Identifiable {
     var filterSymbol: String { self == .all ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill" }
 }
 
+/// The orders, as the lines of a menu.
+struct OrderChoices: View {
+    var body: some View { ForEach(ProjectOrder.allCases) { Text($0.title).tag($0) } }
+}
+
+/// The store lists them by their last change.
 extension [Project] {
+    /// Those that are shown there. The core says which, and in what order.
+    func shown(_ kind: ProjectKind, by order: ProjectOrder, in place: ShownIn) -> [Project] {
+        var names = [Int](repeating: 0, count: count)
+        if order == .name {
+            let byName = indices.sorted { self[$0].name.localizedStandardCompare(self[$1].name) == .orderedAscending }
+            for (name, at) in byName.enumerated() { names[at] = name }
+        }
+        let projects = zip(self, names).map { project, name in
+            ShownProject(
+                isPinned: project.isPinned, isAssembly: project.isAssembly,
+                made: Int64((project.createdAt.timeIntervalSince1970 * 1_000).rounded()), name: UInt32(name)
+            )
+        }
+        return arrangeProjects(projects: projects, kind: kind.core, order: order.core, place: place).map { self[Int($0)] }
+    }
+
     /// Those whose name has these words in it.
     func named(_ words: String) -> [Project] { filter { $0.name.localizedStandardContains(words) } }
 }

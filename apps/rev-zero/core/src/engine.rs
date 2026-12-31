@@ -752,6 +752,28 @@ impl Engine {
         })
     }
 
+    /// For each claim a name, 16 bytes, for all that [`Engine::check_claims`] would read of the model for it. An answer that was
+    /// found under a name is true of every model that gives the claim this name, so it need not be checked again. A claim
+    /// about a region reads only what reaches the region. The name is for the answer, and not for what is said of the exact shape
+    /// beside it, which reads the whole model.
+    pub fn name_claims(
+        &self,
+        source: String,
+        overrides: Vec<ParameterOverride>,
+        claims: Vec<Claim>,
+        everywhere: bool,
+    ) -> Result<Vec<Vec<u8>>, EngineError> {
+        let project = self.snapshot(&source);
+        on_deep_stack(|| {
+            self.stop.check()?;
+            let files = Recorder::new(&(Arc::new(project.files) as Arc<dyn Files>));
+            let input =
+                Input { path: &project.entry, files: &files, overrides: &overrides, planner: &self.planner };
+            let names = claims::names_of_model(&input, &claims, everywhere, &self.stop)?;
+            Ok(names.into_iter().map(|name| name.0.to_vec()).collect())
+        })
+    }
+
     /// What each part weighs, and all of them. Like [`Engine::inspect`], never part of a build. It fails when
     /// some of the model could not be made, since a part that is wrong on screen has no weight worth telling. The `ways`
     /// say how its parts are made, and with that how much of their material goes in.
@@ -793,7 +815,10 @@ impl Engine {
             let files: Arc<dyn Files> = Arc::new(project.files);
             match format {
                 ExportFormat::Usdz => return usd::package(&self.planner, &files, &project.entry, &overrides, &self.stop),
-                ExportFormat::Mjcf => return usd::simulated(&self.planner, &files, &project.entry, &overrides, &self.stop),
+                ExportFormat::Mjcf => {
+                    let only = usd::Stood { name: &project.entry, file: &project.entry, values: &overrides, moved: Matrix::IDENTITY };
+                    return usd::simulated(&self.planner, &files, &[only], &self.stop);
+                }
                 _ => {}
             }
             let files = Recorder::new(&files);

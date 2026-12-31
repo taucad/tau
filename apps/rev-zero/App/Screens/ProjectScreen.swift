@@ -174,7 +174,10 @@ struct ProjectScreen: View {
                     .accessibilityAction(.escape) { app.panel = nil }
             }
         }
-        .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: {
+            Loops.note("page", "\($0)")
+            size = $0
+        }
         // A sheet brings its own bar; a second one would only show through it.
         .safeAreaBar(edge: .bottom) { if !isCovered || app.wayBack.isPanelLeaving { bar.environment(\.colorScheme, scheme) } } // NATIVE: blurs the messages that scroll beneath
     }

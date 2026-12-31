@@ -182,7 +182,10 @@ struct AgentBar: View {
         .padding(.horizontal, isOpen ? 8 : Theme.pad)
         .bottomRow()
         .frame(maxWidth: Theme.barWidth)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { rowWidth = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: {
+            Loops.note("row", "\($0)")
+            rowWidth = $0
+        }
         .animation(Theme.quick, value: form)
         .animation(Theme.quick, value: pictures)
         .animation(Theme.quick, value: arriving)

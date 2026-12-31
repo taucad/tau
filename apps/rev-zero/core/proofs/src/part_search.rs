@@ -116,15 +116,26 @@ fn given_or_after(best: &Best, limit: usize, part: (u8, u32)) -> bool {
         || (0..limit).all(|at| best[at].is_some_and(|one| before(one, part)))
 }
 
-/// One more part, for a library of any size: whatever the answers were, with any scores, they are in order again, each was an
+/// A part. The search only compares ids and scores, and ten answers from before with two more parts have at most twelve of each,
+/// so sixteen ids, and nought with fifteen scores, stand for all there are.
+fn any_part() -> (u8, u32) {
+    (kani::any::<u8>() & 15, u32::from(kani::any::<u8>() & 15))
+}
+
+/// Any answers there can be so far.
+fn any_best(limit: usize) -> Best {
+    let best = [(); PART_FIND_MOST].map(|()| if kani::any() { Some(any_part()) } else { None });
+    kani::assume(in_order(&best, limit));
+    best
+}
+
+/// One more part, for a library of any size: whatever the answers were, they are in order again, each was an
 /// answer before or is the new part, and what is not given, the new part or one from before, comes after all that are.
 #[kani::proof]
 #[kani::unwind(12)]
 fn one_more_part_keeps_the_best() {
     let limit = crate::any_below(PART_FIND_MOST + 1);
-    let old: Best = kani::any();
-    kani::assume(in_order(&old, limit));
-    let part: (u8, u32) = kani::any();
+    let (old, part) = (any_best(limit), any_part());
     // No id is there twice.
     kani::assume((0..PART_FIND_MOST).all(|at| old[at].is_none_or(|one| one.0 != part.0)));
     let new = part_find_step(old, limit, part);
@@ -137,22 +148,32 @@ fn one_more_part_keeps_the_best() {
     assert!(old[at].is_none_or(|was| new[at].is_some_and(|now| now == was || before(now, was))));
 }
 
-const PARTS: usize = 6;
-
-/// Six parts of any order, no id twice. The search only compares scores, and six parts have at most six, so 1 to 6 stand for all
-/// there are. One that scores nothing stands for one that is not there.
-fn any_library() -> [(u8, u32); PARTS] {
-    let library = [(); PARTS].map(|()| (crate::any_below(PARTS) as u8, crate::any_below(PARTS + 1) as u32));
-    kani::assume((0..PARTS).all(|one| (0..one).all(|other| library[one].0 != library[other].0)));
-    library
+/// `Lookup.find_reordered`, for a library of any size: two parts that come one after the other can change places, whatever the
+/// answers were before them. So no order of the library matters.
+#[kani::proof]
+#[kani::unwind(12)]
+fn the_order_of_the_library_does_not_matter() {
+    let limit = crate::any_below(PART_FIND_MOST + 1);
+    let (old, one, other) = (any_best(limit), any_part(), any_part());
+    kani::assume(one.0 != other.0);
+    kani::assume((0..PART_FIND_MOST).all(|at| old[at].is_none_or(|was| was.0 != one.0 && was.0 != other.0)));
+    let both = |first, second| part_find_step(part_find_step(old, limit, first), limit, second);
+    let at = crate::any_below(PART_FIND_MOST);
+    assert!(both(one, other)[at] == both(other, one)[at]);
 }
 
-/// `Lookup.find_sound`, `find_limit`, `find_best` and `find_all_when_few`, for six parts and any limit, five where none is said
-/// and never above ten.
+const PARTS: usize = 6;
+
+/// `Lookup.find_sound`, `find_limit`, `find_best` and `find_all_when_few`, for six parts with any scores and any limit, five where
+/// none is said and never above ten. The parts come in the order of their ids, and by the proof above every other order gives the
+/// same. Again seven scores and nought stand for all there are, and a part that scores nothing for one that is not there.
 #[kani::proof]
 #[kani::unwind(12)]
 fn the_best_are_given_in_order() {
-    let library = any_library();
+    let mut library = [(0, 0); PARTS];
+    for at in 0..PARTS {
+        library[at] = (at as u8, u32::from(kani::any::<u8>() & 7));
+    }
     let asked: Option<usize> = kani::any();
     let limit = asked.unwrap_or(5).min(10);
     let found = part_find(library, asked);
@@ -160,19 +181,6 @@ fn the_best_are_given_in_order() {
     let at = crate::any_below(PART_FIND_MOST);
     assert!(found[at].is_none_or(|one| (0..PARTS).any(|part| library[part] == one)));
     assert!(given_or_after(&found, limit, library[crate::any_below(PARTS)]));
-}
-
-/// `Lookup.find_reordered`: two neighbours that change places change nothing, and so no order does.
-#[kani::proof]
-#[kani::unwind(12)]
-fn the_order_of_the_library_does_not_matter() {
-    let library = any_library();
-    let asked = kani::any();
-    let mut other = library;
-    let at = crate::any_below(PARTS - 1);
-    other.swap(at, at + 1);
-    let place = crate::any_below(PART_FIND_MOST);
-    assert!(part_find(library, asked)[place] == part_find(other, asked)[place]);
 }
 
 /// A category is of a kind when the kind is all of it up to the slash, for texts of up to 6 bytes.

@@ -1,0 +1,79 @@
+#usda 1.0
+(
+    defaultPrim = "Scale"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# The parts that the example in the assistant's guide speaks of: `try_model` in `content/pack.json`.
+
+def Xform "Scale"
+{
+    def Scope "Looks"
+    {
+        def Material "Oak" (
+            prepend references = @./surfaces/materials.usda@</Materials/Oak>
+        )
+        {
+        }
+        def Material "Steel" (
+            prepend references = @./surfaces/materials.usda@</Materials/Steel>
+        )
+        {
+        }
+        def Material "Silicone" (
+            prepend references = @./surfaces/materials.usda@</Materials/Silicone>
+        )
+        {
+            float physics:youngsModulus = 2000
+        }
+    }
+    def Xform "Base" (
+        prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+        prepend payload = @./base.scad@
+    )
+    {
+        rel material:binding = </Scale/Looks/Oak>
+        double3 xformOp:translate = (0, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+    def Xform "Lever" (
+        prepend apiSchemas = ["MaterialBindingAPI", "PhysicsRigidBodyAPI"]
+        prepend payload = @./lever.scad@
+    )
+    {
+        rel material:binding = </Scale/Looks/Oak>
+        double3 xformOp:translate = (0, 0, 110)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+        def Xform "Eye" (prepend apiSchemas = ["MjcSiteAPI"])
+        {
+            double3 xformOp:translate = (65, 0, -4)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+    }
+    def Xform "Weight" (
+        prepend apiSchemas = ["MaterialBindingAPI", "PhysicsRigidBodyAPI"]
+        prepend payload = @./weight.scad@
+    )
+    {
+        rel material:binding = </Scale/Looks/Steel>
+        double3 xformOp:translate = (65, 0, 48)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+        def Xform "Ring" (prepend apiSchemas = ["MjcSiteAPI"])
+        {
+            double3 xformOp:translate = (0, 0, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+    }
+    def Xform "Pad" (
+        prepend apiSchemas = ["MaterialBindingAPI", "PhysicsDeformableBodyAPI"]
+        prepend payload = @./pad.scad@
+    )
+    {
+        rel material:binding = </Scale/Looks/Silicone>
+        double3 xformOp:translate = (-40, 0, 8.2)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+        token tau:soft:form = "solid"
+    }
+    # What the assistant is shown goes here.
+}

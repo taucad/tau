@@ -96,20 +96,22 @@ Lengths and angles that a formula needs come from the file or from the shapes. G
 
 CalculiX is another solver, with finer pieces and elements of a higher order. What it was given is beside the [charter](https://github.com/taucad/tau-brain/tree/main/research/artifacts/rev0-physics-and-materials-charter/bend-clip-crush).
 
-| #   | Example          | What is measured                                             | Formula or source                                                                                     | Band |
-| --- | ---------------- | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- | ---- |
-| D1  | `sagging-shelf`  | How far the front edge sags                                  | P a² (3 L − a) / 6 E I + w L⁴ / 8 E I, times 0.968 for a board held at its whole width, by CalculiX   | 5%   |
-| D2  | `phone-case`     | The force that slides the phone into its case, and out of it | 2 · 14.9 N · µ: what pushes one clip out by its reach, by CalculiX                                    | 25%  |
-|     |                  | Whether it stays on upside down, and shaken at 5 g           | It does                                                                                               |      |
-| D3  | `pressed-sponge` | How far 1 kg squeezes it                                     | F h / (E A), times 0.856 for faces that stick, by CalculiX                                            | 5%   |
-| D4  | `table-cloth`    | How far the middle of a side hangs down                      | A strip that bends under its own weight: B θ″ = −w (L − s) cos θ                                      | 5%   |
-|     |                  | Points of the cloth in the table top                         | 0                                                                                                     | 0    |
-| D5  | `cable-clip`     | The smallest radius of the cable, at the clip                | The same equation, with the cable's own B and w                                                       | 10%  |
-|     |                  | How far its end hangs down                                   | The same                                                                                              | 5%   |
-| D6  | `thumb-in-clay`  | The depth of the dent that stays                             | 3.3 mm, by CalculiX                                                                                   | 15%  |
-| D7  | `crushed-can`    | Whether it stays crushed                                     | It keeps less than 65% of its height                                                                  |      |
-|     |                  | The area of its metal                                        | As before                                                                                             | 1.5% |
-| D8  | `bent-metal`     | The angle a strip and a wire keep after they were folded     | The bend they were given, less what springs back: the moment of the section while it yields, over E I | 10%  |
+| #   | Example          | What is measured                                                               | Formula or source                                                                                     | Band |
+| --- | ---------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- | ---- |
+| D1  | `sagging-shelf`  | How far the front edge sags                                                    | P a² (3 L − a) / 6 E I + w L⁴ / 8 E I, times 0.968 for a board held at its whole width, by CalculiX   | 5%   |
+| D2  | `phone-case`     | The force that slides the phone into its case, and out of it                   | 2 · 14.9 N · µ: what pushes one clip out by its reach, by CalculiX                                    | 25%  |
+|     |                  | Whether it stays on upside down, and shaken at 5 g                             | It does                                                                                               |      |
+| D3  | `pressed-sponge` | How far 1 kg squeezes it                                                       | F h / (E A), times 0.856 for faces that stick, by CalculiX                                            | 5%   |
+| D4  | `table-cloth`    | How far the middle of a side hangs down                                        | A strip that bends under its own weight: B θ″ = −w (L − s) cos θ                                      | 5%   |
+|     |                  | Points of the cloth in the table top                                           | 0                                                                                                     | 0    |
+| D5  | `cable-clip`     | The smallest radius of the cable, at the clip                                  | The same equation, with the cable's own B and w                                                       | 10%  |
+|     |                  | How far its end hangs down                                                     | The same                                                                                              | 5%   |
+| D6  | `thumb-in-clay`  | The depth of the dent that stays                                               | 3.3 mm, by CalculiX                                                                                   | 15%  |
+| D7  | `crushed-can`    | Whether it stays crushed                                                       | It keeps less than 65% of its height                                                                  |      |
+|     |                  | The area of its metal                                                          | As before                                                                                             | 1.5% |
+| D8  | `bent-metal`     | The angle a strip and a wire keep after they were folded                       | The bend they were given, less what springs back: the moment of the section while it yields, over E I | 10%  |
+| D9  | `two-ways`       | How far the front edge of a shelf of acrylic sags                              | As in D1                                                                                              | 5%   |
+|     |                  | How far it bends in MuJoCo, and in a study of the same file on a grid of cubes | The other one                                                                                         | 5%   |
 
 How the less obvious ones are measured, and what was found:
 
@@ -119,20 +121,27 @@ How the less obvious ones are measured, and what was found:
 - **D6** is right for a deep dent. A light push of 15 N leaves about a third too little, because the pieces of the clay are then wider than the dent.
 - **D7** takes about 3 minutes, more than all the others. Only its shape is checked: the force of the press has not settled, and must not be shown.
 - **D8** works out the bend that was given from the shape under load, at each joint of the strip and the wire.
+- **D9** is of acrylic, because a study counts the grain of wood and MuJoCo does not: the oak shelf of D1 bends by a tenth more in a study.
 
 ## Springs, cables and pulleys
 
-| #   | Example                | What is measured                                                                          | Formula or source                                                   | Band |
-| --- | ---------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------- | ---- |
-| T1  | `kitchen-scale`        | Way of the pan under 1 kg, and what the needle shows                                      | Weight over stiffness                                               | 2%   |
-| T1b | `clothes-peg`          | How far it opens for a torque                                                             | Torque over stiffness, less the 20° by which its spring is wound up | 2%   |
-| T2  | `overstretched-spring` | What stays after it was pulled by 30, 60 and 100 mm                                       | How far it was pulled, less the 40 mm that it can take              | 5%   |
-| T3  | `block-and-tackle`     | The pull that lifts the load, and the way of the hand over that of the load               | A quarter of the load, and 4                                        | 5%   |
-| T4  | `rope-on-a-bollard`    | The pull at which one turn of rope slips, over the hold                                   | e^(µθ), at a friction of 0.3                                        | 5%   |
-| T5  | `catapult`             | The greatest speed of the ball                                                            | Energy that the cord loses, less what lifts the arm and the ball    | 10%  |
-| T5b | `stiff-cable`          | The pull at which a cable that rubs in its sleeve raises 1 kg, and at which it comes down | The weight and 2 N more, and 2 N less                               | 5%   |
+| #   | Example                | What is measured                                                                          | Formula or source                                                               | Band |
+| --- | ---------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- | ---- |
+| T1  | `kitchen-scale`        | Way of the pan under 1 kg, and what the needle shows                                      | Weight over stiffness                                                           | 2%   |
+| T1b | `clothes-peg`          | How far it opens for a torque                                                             | Torque over stiffness, less the 20° by which its spring is wound up             | 2%   |
+| T2  | `overstretched-spring` | What stays after it was pulled by 30, 60 and 100 mm                                       | How far it was pulled, less the 40 mm that it can take                          | 5%   |
+| T3  | `block-and-tackle`     | The pull that lifts the load, and the way of the hand over that of the load               | A quarter of the load, and 4                                                    | 5%   |
+| T4  | `rope-on-a-bollard`    | The pull at which one turn of rope slips, over the hold                                   | e^(µθ), at a friction of 0.3                                                    | 5%   |
+| T5  | `catapult`             | The greatest speed of the ball                                                            | Energy that the cord loses, less what lifts the arm and the ball                | 10%  |
+| T5b | `stiff-cable`          | The pull at which a cable that rubs in its sleeve raises 1 kg, and at which it comes down | The weight and 2 N more, and 2 N less                                           | 5%   |
+| T9  | `hanging-basket`       | The greatest pull of the cord when the basket has fallen until it is tight                | m g (1 + √(1 + 2 k h / (m g))): h how far it falls, k the stiffness of the cord | 10%  |
+|     |                        | The load of the study of the hook                                                         | That greatest pull                                                              | 5%   |
+|     |                        | How many times over the hook takes it                                                     | A round bar that is bent, without the corner where it meets its plate           | 15%  |
+| T10 | `diving-board`         | How far the study says that the board bends under the block                               | F L³ / (3 E I)                                                                  | 5%   |
+|     |                        | The stiffness of the spring that it swings on                                             | The load over that bend, times L²                                               | 5%   |
+|     |                        | How often it swings in a second                                                           | √(k / (M + 33/140 m)) / 2π: M the block, m the free part of the board           | 5%   |
 
-**T2** may be off by half a millimetre where nothing should stay. **T4** counts the rope as slipping once the hand has given way by 2 mm. Before that it creeps by about one, as in C4.
+**T2** may be off by half a millimetre where nothing should stay. **T4** counts the rope as slipping once the hand has given way by 2 mm. Before that it creeps by about one, as in C4. **T9** and **T10** are a trial and a study of the same file that use each other's number: the greatest pull of the cord is the load of the hook's study, and the bend of the board is the stiffness of its spring. The number is written in the file, and the check says when the two no longer agree.
 
 ## Tendons and muscles
 

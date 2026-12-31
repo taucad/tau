@@ -423,12 +423,10 @@ final class AgentSession {
     func askInstead() {
         guard canAskInstead, !isWorking, var request = obeyed?.request ?? quick?.request else { return }
         let document = self.document
-        var back: Command?
         let version = obeyed?.step?.version ?? quick?.version
-        if let step = obeyed?.step, let document, document.id == step.project, editIsCurrent(base: step.revision, current: document.revision) {
-            back = step.command == .undo ? .redo : .undo
-        } else if obeyed == nil {
-            back = .undo
+        // A quick change is always undone at its own version.
+        let back = obeyed == nil ? Command.undo : obeyed?.step.flatMap { step in
+            wayBack(command: step.command, isCurrent: document?.id == step.project && editIsCurrent(base: step.revision, current: document?.revision ?? 0))
         }
         quick = nil
         dismiss()
@@ -535,11 +533,10 @@ final class AgentSession {
 
     /// What is in the way, and what can be done about it. The core says which buttons that makes (`remedy`).
     var trouble: Trouble? {
-        guard !isWorking, !isPaused, problem != nil || canResume else { return nil }
-        let (cause, isCleared): (TroubleCause, Bool) = needsSignIn ? (.signedOut, app.account.isSignedIn)
-            : needsCredit ? (.noCredit, app.credit.topUp == .enough)
-            : problem == nil || wasLeftOpen ? (.paused, false)
-            : canResume ? (.noAnswer, false) : (.told, false)
+        guard !isWorking, !isPaused, let cause = troubleCause(
+            needsSignIn: needsSignIn, needsCredit: needsCredit, hasProblem: problem != nil, wasLeftOpen: wasLeftOpen, waits: canResume
+        ) else { return nil }
+        let isCleared = cause == .signedOut && app.account.isSignedIn || cause == .noCredit && app.credit.topUp == .enough
         return Trouble(cause: cause, waits: canResume, isShared: team?.isPaused == true, isCleared: isCleared, isComing: needsCredit && app.credit.topUp == .coming, hasOther: alternative != nil)
     }
 
@@ -604,11 +601,12 @@ final class AgentSession {
     /// The last thing in the conversation is that a request failed, and the app was closed since. It can still go on.
     private func recallFailure(in document: ModelDocument) {
         let chat = document.project.chat
-        guard problem == nil, let last = chat.last, last.role == .problem, !last.text.isEmpty, last.text != Self.declined,
+        guard let last = chat.last, last.role == .problem, !last.text.isEmpty,
               let asked = chat.last(where: { $0.role == .person }) else { return }
         let pictures = (asked.shown ?? []).compactMap { team?.sentPicture($0) }.map { Attachment(data: $0, preview: $0) }
-        // Without its pictures it would be another request.
-        guard pictures.count == asked.pictures ?? 0 else { return }
+        guard isRecalled(
+            hasProblem: problem != nil, wasDeclined: last.text == Self.declined, pictures: UInt32(asked.pictures ?? 0), kept: UInt32(pictures.count)
+        ) else { return }
         problem = last.text
         needsCredit = last.text == message(for: GatewayError.credit(needs: nil))
         if needsCredit { app.credit.recallRefusal() }
@@ -620,9 +618,9 @@ final class AgentSession {
     /// The person asked for something that no other try would change.
     private static let declined = "The assistant declined this request."
 
-    /// The person can let the agents of the project go on. Buying credit and giving permission have a button of their own.
+    /// The person can let the agents of the project go on.
     private func hold() {
-        canGoOn = !needsCredit && !needsPermission
+        canGoOn = mayGoOn(needsCredit: needsCredit, needsPermission: needsPermission)
         unanswered = Request(words: "", pictures: [], isSaid: true, isForAssistant: true, team: .held)
     }
 
@@ -756,7 +754,7 @@ final class AgentSession {
                             }
                         }
                         break
-                    } catch let error where isAuto && !hasAnswer && modelFailed(fault: error.answerFault) {
+                    } catch let error where takesOver(fault: error.answerFault, isAuto: isAuto, hasAnswer: hasAnswer) {
                         // Nothing was said or changed yet, so the next model can take over. A model that failed is not
                         // picked again, so this ends.
                         let failed = pick.model
@@ -770,7 +768,7 @@ final class AgentSession {
                 // It asks when it is opened again.
             } catch let paused as TeamPaused {
                 if !paused.isHeld { tell(paused.cause) }
-                canGoOn = !needsCredit && !needsPermission
+                canGoOn = mayGoOn(needsCredit: needsCredit, needsPermission: needsPermission)
                 isHeld = true
             } catch where wasHeld {
                 canGoOn = true
@@ -787,13 +785,12 @@ final class AgentSession {
                     let other = app.models.substitute(for: demand, pack, in: own).model
                     if other != pick.model { alternative = other }
                 }
-                // Pictures would be lost on a model here, because none of them sees any.
-                if isAuto, !hasAnswer, request.pictures.isEmpty, isOutOfReach(fault: error.answerFault) { standIn = app.models.standIn(pack) }
+                if isOfferedHere(fault: error.answerFault, isAuto: isAuto, hasAnswer: hasAnswer, hasPictures: !request.pictures.isEmpty) { standIn = app.models.standIn(pack) }
             }
             await endPlacing()
             // The conversation keeps all of it, also after a stop.
             finishWriting()
-            let ending: RequestEnd = isLeaving ? .left : isPaused || wasHeld ? .failed : isAnswered ? .answered : Task.isCancelled && !wasCutShort ? .stopped : .failed
+            let ending = requestEnded(isLeaving: isLeaving, isHeld: isPaused || wasHeld, isAnswered: isAnswered, isCancelled: Task.isCancelled, wasCutShort: wasCutShort)
             if isAnswered || isHeld || isLeaving {
                 // Agents that stand still keep it, and read it when they go on.
                 handedAreRead(after: false)
@@ -803,7 +800,7 @@ final class AgentSession {
             }
             sayUnsaid()
             unsaid = []
-            if problem != nil && problem != Self.declined || needsPermission || canGoOn {
+            if isKept(hasProblem: problem != nil, wasDeclined: problem == Self.declined, needsPermission: needsPermission, canGoOn: canGoOn) {
                 unanswered = request
                 unanswered?.isSaid = request.isSaid || self.document != nil
                 unanswered?.take(in: heard)

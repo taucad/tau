@@ -12,7 +12,7 @@ use std::path::Path;
 use rev_zero_core::laws::hand::can_move;
 use rev_zero_core::physics::{Frame, Grip, Hand, Health, Simulation, Strain};
 use rev_zero_core::world::{self, Hold, Kind, Motion, Pose, SoftForm, World};
-use rev_zero_core::{ParameterOverride, ProjectFile};
+use rev_zero_core::{Engine, ParameterOverride, PartMesh, ProjectFile, Study, StudyDesk, StudyOutcome, StudyPlacedPart, study_from_json};
 
 use crate::verdict::{Event, Tally, is_inside, is_paid};
 
@@ -67,6 +67,33 @@ impl Example {
         }
         change(&mut world);
         Run::of(world)
+    }
+}
+
+impl Example {
+    /// A study of its folder, and what comes out of it, as the app answers it.
+    pub fn study(&self, name: &str) -> Result<(Study, StudyOutcome), Box<dyn Error>> {
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../content/examples").join(self.folder);
+        let mut files = BTreeMap::new();
+        read(&folder, &folder, &mut files)?;
+        let text = |path: &str| Ok::<_, Box<dyn Error>>(String::from_utf8(files.get(path).ok_or_else(|| format!("there is no {path}"))?.clone())?);
+        let (study, source) = (study_from_json(text(&format!("studies/{name}.json"))?)?, text(self.entry)?);
+        let engine = Engine::new(256 << 20, None);
+        engine.set_entry(self.entry.into());
+        engine.set_files(files.into_iter().map(|(path, bytes)| ProjectFile { path, bytes: Some(bytes) }).collect());
+        let build = engine.build(source, vec![], vec![])?;
+        // A mesh is handed out once, and parts that are alike share it.
+        let mut meshes: BTreeMap<_, PartMesh> = BTreeMap::new();
+        let mut parts = vec![];
+        for instance in build.instances {
+            if let Some(mesh) = engine.take_mesh(instance.mesh_key) {
+                meshes.insert(instance.mesh_key, mesh);
+            }
+            let mesh = meshes.get(&instance.mesh_key).ok_or("a part has no mesh")?.clone();
+            parts.push(StudyPlacedPart { mesh, transform: instance.transform, name: instance.name, material: instance.material });
+        }
+        let outcome = StudyDesk::new(600_000_000).answer(study.clone(), parts)?;
+        Ok((study, outcome))
     }
 }
 

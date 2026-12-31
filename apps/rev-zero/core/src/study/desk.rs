@@ -6,11 +6,12 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use super::{
-    Study, StudyBody, StudyElectric, StudyFault, StudyFlow, StudyHeat, StudyKind, StudyModel, StudyOutcome, StudyRing, StudyStrength,
+    Study, StudyBody, StudyElectric, StudyFault, StudyFlow, StudyHeat, StudyKind, StudyModel, StudyOutcome, StudyRing, StudyShake, StudyStrength,
     equation::equation, kind_row, model::is_called, seepage::seepage, stand::{Stand, name_of, seen}, study_problems,
 };
 use crate::analysis::{Cpu, Runner, Stop};
 use crate::{FieldHelp, Helped, PartMesh};
+use super::lightest::lightest;
 // In a line of its own, so that lanes that add a kind do not clash.
 use super::{balance::balance, printing::printing};
 
@@ -32,6 +33,7 @@ pub struct StudyDesk {
     strength: Mutex<StudyStrength>,
     electric: Mutex<StudyElectric>,
     ring: Mutex<StudyRing>,
+    shake: Mutex<StudyShake>,
     flow: Mutex<StudyFlow>,
     stop: Mutex<Stop>,
     bytes: u64,
@@ -59,6 +61,7 @@ impl StudyDesk {
             strength: Mutex::new(StudyStrength::new(bytes)),
             electric: Mutex::new(StudyElectric::new(bytes)),
             ring: Mutex::new(StudyRing::new(bytes)),
+            shake: Mutex::new(StudyShake::new(bytes)),
             flow: Mutex::new(StudyFlow::new(bytes / 2)),
             stop: Mutex::default(),
             bytes,
@@ -120,6 +123,9 @@ impl StudyDesk {
         if let Ok(mut ring) = self.ring.try_lock() {
             ring.clear();
         }
+        if let Ok(mut shake) = self.shake.try_lock() {
+            shake.clear();
+        }
         if let Ok(mut flow) = self.flow.try_lock() {
             flow.clear();
         }
@@ -156,9 +162,10 @@ impl StudyDesk {
             StudyKind::Flow => open(&self.flow).answer(&study, &model, self.help.as_ref(), &stop),
             StudyKind::Equation => equation(&mut open(&self.heat), &study, &model, runner, &stop),
             StudyKind::Tones | StudyKind::Sound | StudyKind::Buckling => open(&self.ring).answer(&study, &model, runner, &stop),
+            StudyKind::Shaking | StudyKind::Knock => open(&self.shake).answer(&study, &model, runner, &stop),
             StudyKind::Balance => balance(&study, &model),
+            StudyKind::Lightest => lightest(self.bytes, &study, &model, runner, &stop),
             StudyKind::Printing => printing(self.bytes, &study, &model, runner, &stop),
-            _ => Err(StudyFault::one(format!("The app cannot work out a study of {} yet.", row.word))),
         };
         outcome.map(|mut outcome| {
             stand.back(&mut outcome);

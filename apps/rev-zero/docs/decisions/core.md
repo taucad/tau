@@ -188,6 +188,26 @@ Proved for every fault and every status: a request that was refused as wrong is 
 
 That the app names a fault rightly is not proved. The one place that does is `answerFault` in `Gateway.swift`.
 
+## D441: What a tool counts as is in one list with what it needs
+
+`tool_does` in `protocol/tooling.rs` says for every tool whether it acts, only looks, or rests, which decides when the person still has to be told something. The app had this in two lists of its own. Proved: it agrees with `tool_needs`, so a tool that may change something never counts as looking, and one call that acts is not hidden by those beside it.
+
+The same file says which tools a small model on the device is given, and how a request ended. Proved: such a model never writes over a model that it cannot read as a whole, and only what the person broke off counts as stopped by them.
+
+## D442: What the app does beside the tree of agents is the core's to say as well
+
+The tree of agents says who works. `protocol/teamwork.rs` has what the app decided from that by itself: whether the person is shown a turn of the coordinator that they did not ask for, whose model is asked for the missing words, what an open question ends, which thread may leave its seat to another agent, and when a model that did not answer is asked again. Proved: a report of real work is always shown to the person and nothing they have seen is shown again, what arrives is never passed over for a question, and no agent at work or waiting for an answer loses its seat.
+
+## D443: When an agent counts as having seen the model is proved step by step
+
+An edit that was prepared from an older model is refused. Which model an agent has seen was counted in the app, in four places. `protocol/knowing.rs` counts it now. Proved for work of any length: whatever the others change, an agent that counts as having seen the newest model has been shown all of it, and one that works alone goes on from its own change without reading the model again.
+
+The same file says how much still holds of the size that an agent promised, whether sliders are tried before a turn ends, and what the person reads of a check that the app made by itself. Nothing that is wrong is left out there. Not proved: that a report shows the agent what it says it shows.
+
+## D444: What is left of a request that came to rest is proved
+
+`protocol/resting.rs` says whether a request without an answer is kept to go on with, whether another model may take it, how a misread command is taken back, and what the bar calls the trouble. Proved: a request that failed or stands still is never lost, and always shows a button that lets it go on. What the model would not do is not offered again. No other model steps in once something was said or changed, or against the person's choice. Taking back a misread command undoes that command alone.
+
 ## D590: The core sets formulas
 
 The owner sent a picture of an answer with `\times` and `\text{N}` in it and asked for formulas to be shown properly wherever they can occur.

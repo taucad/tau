@@ -14,7 +14,7 @@ use crate::matrix::Matrix;
 use crate::mesh::PartMesh;
 use crate::names::name_words;
 use crate::protocol::{LimitSide, PartWay, TestBox, TestCost, in_steps, may_clash, way_together};
-use crate::study::{Namer, Study, StudyBound, question_name, study_title};
+use crate::study::{Namer, Study, StudyBound, StudyKind, question_name, study_title};
 use crate::ways::Ways;
 
 /// A mesh by its content, and the box around it in its own space. Worked out once for each mesh.
@@ -343,8 +343,9 @@ pub fn needed_tests(pieces: &[TestPiece], is_assembly: bool, ways: &Ways, studie
             Some(of) => wholes.iter().filter_map(|part| part.name).filter(|name| goes_by(Some(name), of)).collect(),
         };
         if found.is_empty() {
-            // Of the whole, or of a part that is gone. It stays in the list then and cannot run.
-            let now = test.now.clone().filter(|_| study.of.is_none());
+            // Of the whole, or of a part that is gone. It stays in the list then and cannot run. A component of a circuit is no
+            // part, and without it on a board there is no name of what is read.
+            let now = test.now.clone().filter(|_| study.of.is_none() || study.kind == StudyKind::Circuit);
             tests.push(NeededTest { now, ..test });
         } else {
             tests.extend(found.into_iter().map(|name| NeededTest { part: Some(name.to_owned()), ..test.clone() }));

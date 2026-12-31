@@ -13,7 +13,7 @@ use crate::analysis::{Cpu, Runner, Stop};
 use crate::{FieldHelp, Helped, PartMesh};
 use super::lightest::lightest;
 // In a line of its own, so that lanes that add a kind do not clash.
-use super::{balance::balance, circuit::circuit, printing::printing};
+use super::{balance::balance, circuit::{circuit, is_on_board}, printing::printing};
 
 /// A placed part of the drawing.
 #[derive(uniffi::Record, Clone, Debug, PartialEq)]
@@ -106,13 +106,17 @@ impl StudyDesk {
     ///
     /// `None` for what cannot be answered: a study with problems, one of a kind that has no solver yet, or of a part that is gone.
     pub fn reads(&self, study: Study, parts: Vec<StudyPlacedPart>) -> Option<Vec<u8>> {
-        let is_there = |of: &str| parts.iter().any(|part| is_called(part.name.as_deref(), of));
+        // In a circuit it is a component, which is looked for on the board below.
+        let is_there = |of: &str| study.kind == StudyKind::Circuit || parts.iter().any(|part| is_called(part.name.as_deref(), of));
         if parts.is_empty() || !kind_row(study.kind).is_ready || !study_problems(&study).is_empty() || !study.of.as_deref().is_none_or(is_there) {
             return None;
         }
         let (mut study, mut parts) = (study, parts);
         Stand::off(&mut study, &mut parts);
         let circuits = circuits_of(&study, &mut parts);
+        if study.kind == StudyKind::Circuit && !is_on_board(&study, &circuits) {
+            return None;
+        }
         Some(name_of(&study, &seen(&study, bodies(parts)), &circuits).to_vec())
     }
 

@@ -62,7 +62,7 @@ pub fn study_tool_schema() -> String {
     fields.remove("grid");
     fields.remove("pictures");
     let text = |about: &str| json!({ "type": "string", "description": about });
-    fields.insert("part".into(), text("The part it is about, by its name. Leave out for the whole model."));
+    fields.insert("part".into(), text("The part it is about, by its name, or in a circuit the component, such as LED1. Leave out for the whole model."));
     fields.insert("expecting".into(), text("What comes of it if the model is right, with numbers, from a sum by hand where there is one."));
     fields.insert(
         "keep".into(),
@@ -89,7 +89,8 @@ pub fn study_tool_schema() -> String {
         });
     }
     schema["required"] = json!(["name", "kind", "expecting"]);
-    schema.to_string()
+    // The words of a study call it “of”.
+    schema.to_string().replace("“of”", "“part”")
 }
 
 /// What the tool was given, as a study.
@@ -208,6 +209,7 @@ fn unseen(kind: StudyKind) -> &'static str {
         StudyKind::Seepage => "a filter that clogs, and grains that are washed away.",
         StudyKind::Charge => "sparks from edges finer than the grid, damp and dirt.",
         StudyKind::Current => "contacts between parts, and how hot it gets, which is for a study of heat with the loss as warmth.",
+        StudyKind::Circuit => "what a chip does by itself, heat that changes what a component does, and what wires and copper add on their own.",
         StudyKind::Magnetism => "anything that moves, and steel nearby that is not in the model.",
         StudyKind::Lightest => "whether it can be made, and loads that were not named.",
         StudyKind::Printing => "how well it sticks to the bed, and supports.",

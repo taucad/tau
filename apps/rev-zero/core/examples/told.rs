@@ -14,9 +14,13 @@ type Error = Box<dyn std::error::Error>;
 
 const SHELF: &str = "width = 60;\ndepth = 40;\nthick = 4;\nmodule plate() cube([width, depth, thick]);\ncolor(\"#888888\") plate();\n";
 
+/// A board: 5 V, 1 kΩ and a red lamp in a row, whose foot goes to ground through a chip.
+const BOARD: &str = include_str!("../../content/examples/led-board/main.circuit.json");
+
 fn drawn(source: String) -> Result<Vec<StudyPlacedPart>, Error> {
     let engine = Engine::new(256 << 20, None);
-    engine.set_entry("main.scad".into());
+    // A board is a list, and no model begins as one.
+    engine.set_entry(if source.trim_start().starts_with('[') { "main.circuit.json" } else { "main.scad" }.into());
     let build = engine.build(source, vec![], vec![])?;
     let mut meshes: BTreeMap<_, PartMesh> = BTreeMap::new();
     let mut parts = vec![];
@@ -25,7 +29,7 @@ fn drawn(source: String) -> Result<Vec<StudyPlacedPart>, Error> {
             meshes.insert(instance.mesh_key, mesh);
         }
         let mesh = meshes.get(&instance.mesh_key).ok_or("a part has no mesh")?.clone();
-        parts.push(StudyPlacedPart { mesh, transform: instance.transform.clone(), name: instance.name.clone(), material: instance.material.clone() });
+        parts.push(StudyPlacedPart { mesh, transform: instance.transform.clone(), name: instance.name.clone(), material: instance.material.clone(), circuits: build.circuits.clone() });
     }
     Ok(parts)
 }
@@ -99,6 +103,13 @@ fn known() -> Result<Vec<Known>, Error> {
         ("a ball in a ball", balls.concat(), r#"{"kind":"charge","name":"Charge","expecting":"about 3.3 pF","held":[{"how":"voltage","on":"Core","amount":1000},{"how":"voltage","on":"Shell","amount":0}],
             "expect":{"capacity":{"below":10}}}"#,
             "IT KEEPS EVERY LIMIT: Capacity is 3.2"),
+        // The lamp keeps about 1.9 V, and 1 kΩ lets 3.1 mA through for the rest.
+        ("a lamp on a board", drawn(BOARD.into())?, r#"{"kind":"circuit","name":"Lamp on","expecting":"3.1 mA","part":"LED1",
+            "held":[{"how":"voltage","on":"R1.1","amount":5},{"how":"voltage","on":"U1.1","amount":0}],"expect":{"current":{"below":0.02}}}"#,
+            "IT KEEPS EVERY LIMIT: Current is 0.003"),
+        ("a lamp that is not on the board", drawn(BOARD.into())?, r#"{"kind":"circuit","name":"Which lamp","expecting":"3.1 mA","part":"LED7",
+            "held":[{"how":"voltage","on":"R1.1","amount":5},{"how":"voltage","on":"U1.1","amount":0}]}"#,
+            "REFUSED: “LED7” does nothing in the circuit, or is not in it. These do: "),
         // I²·ρ·L/A of copper: 250000 · 1.72e-8 · 0.12 / 1e-4 is 5.2 W.
         ("a bar", part("Bar", "copper-c110", "cube([120, 20, 5]);")?, r#"{"kind":"current","name":"Full load","expecting":"5.2 W","held":[{"how":"voltage","on":{"side":"right"},"amount":0}],
             "loads":{"feed":{"what":"current","on":{"side":"left"},"amount":500}},"expect":{"loss":{"below":3}}}"#,
@@ -215,7 +226,7 @@ fn main() -> Result<ExitCode, Error> {
     }
     // What the assistant is offered is what can be answered.
     let schema = study_tool_schema();
-    is_fine &= ["\"part\"", "\"towards\"", "\"expecting\"", "\"keep\""].iter().all(|word| schema.contains(word)) && !schema.contains("\"of\"");
+    is_fine &= ["\"part\"", "\"towards\"", "\"expecting\"", "\"keep\""].iter().all(|word| schema.contains(word)) && !schema.contains("\"of\"") && !schema.contains("“of”");
     println!("schema: {} characters, kinds: {}", schema.chars().count(), study_kinds_ready().join(", "));
     Ok(if is_fine { ExitCode::SUCCESS } else { ExitCode::FAILURE })
 }

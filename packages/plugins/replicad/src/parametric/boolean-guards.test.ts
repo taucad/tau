@@ -318,6 +318,8 @@ const moved: Record<string, string> = {
   // The second shell gives up its hollow, while the first still has all its walls.
   'double-shell.ts': `draw([0, 0]).hLineTo(p.x + 100).vLineTo(50).tangentArcTo([150, 200]).hLineTo(0).close()
     .sketchOnPlane('XZ').revolve().shell(4, (f) => f.parallelTo('XY')).shell(8, (f) => f.inPlane('XY'))`,
+  // A slab beside the solid that is cut with it: from 0.001 mm the kernel turns it over and returns nothing.
+  'thin-tool.ts': `makeBaseBox(210, 200, 50).cut(makeBaseBox(240, p.x + 1, 160).translate([0, 0, 80]))`,
   // A hole that ends on the floor of a box: both have an end there, and the floor reaches past the hole.
   'floor-hole.ts': `drawRectangle(40, 30).sketchOnPlane().extrude(12).shell(2, (f) => f.inPlane('XY', 12))
     .fuse(drawCircle(4).translate(p.x, 0).sketchOnPlane('XY', 1).extrude(6))
@@ -687,6 +689,7 @@ describe('boolean guards', () => {
     ['short-lean.ts', 'a short line leans too little for the kernel to tell', 0.00996],
     ['cone-point.ts', 'a cone gets a radius under zero where its table says it', -12.2],
     ['seam-tab.ts', 'a side comes to the seam of a cup', 0.0495],
+    ['thin-tool.ts', 'a tool beside the solid gets too thin for the kernel', -0.999],
     ['double-shell.ts', 'a second shell makes no hollow', 20],
     ['double-hollow.ts', 'two hollows of one shell come together', 0.9997],
     ['double-hollow-moved.ts', 'two hollows of one moved shell come together', 0.9997],
@@ -723,6 +726,7 @@ describe('boolean guards', () => {
     ['cone-point.ts', -11.9],
     ['seam-tab.ts', 0.045],
     ['floor-hole.ts', 9],
+    ['thin-tool.ts', -0.997],
     ['double-hollow.ts', 0.995],
     ['double-hollow-moved.ts', 0.995],
     ['far-pipe.ts', -0.5],

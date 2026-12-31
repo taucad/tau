@@ -1554,6 +1554,9 @@ export function* interpret(
           if (tape.live(r) && r.v <= 0) {
             throw new NoRule('a radius of 0 at the base has no rule');
           }
+          // The kernel turns the face of a box over that is under 4.2e-6 as long one way as the other, and the boolean it
+          // is a tool of loses the solid.
+          guard('rectangle: not too narrow for its width', sub(hh, mul(hw, 1e-5)));
           const cx = sub(hw, r);
           const cy = sub(hh, r);
           const corner = (sx: number, sy: number): Segment => {

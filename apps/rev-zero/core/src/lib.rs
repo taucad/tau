@@ -38,6 +38,7 @@ mod facts;
 #[cfg(feature = "replicad")]
 mod excerpt;
 mod faces;
+mod families;
 mod features;
 mod field;
 mod fine;

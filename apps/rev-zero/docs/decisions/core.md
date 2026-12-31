@@ -159,6 +159,12 @@ Which answer rests on what came in before it (`heard_by`), and which message tel
 `protocol/pack.rs` says which content pack counts and which takes the place of another. The version in use only rises, a look for a newer one follows within the hour, also after the clock was set back, and a pause holds only on staging and ends by itself. Of several profiles for a model, the one with the longest beginning of its name counts (`longest_fit`, proved for four, each more repeats the step). Until now a clock that was set back stopped the app from looking for a newer pack.
 
 `cut_parts` in `protocol/context.rs` says what a request to a model on the device holds at each level. It is proved to be what was counted when the level was chosen.
+
+## D437: How sessions stand below each other is decided in the core
+
+`protocol/lineage.rs` says which session stands inside which and under which heading it is found. It is proved for four sessions, however they stand to each other, each more repeats the step. Records that go round in a circle end too; the app would have called itself without end.
+
+One fault is gone. A session with one part that failed and another that was still at work stood under "Done", because only its most unresolved part was looked at. Now every part counts that goes on or waits for the person, however deep it is.
 ## D590: The core sets formulas
 
 The owner sent a picture of an answer with `\times` and `\text{N}` in it and asked for formulas to be shown properly wherever they can occur.

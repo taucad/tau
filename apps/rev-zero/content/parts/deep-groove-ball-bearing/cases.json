@@ -1,0 +1,237 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "ISO 15 (the standard followed; not bought, not copied)",
+      "kind": "standard"
+    },
+    {
+      "name": "igus, table of the dimensions of ball bearings",
+      "kind": "public table",
+      "address": "https://www.igus.co.uk/ball-bearings/wiki/ball-bearing-dimension-table",
+      "read": "2026-12-31",
+      "note": "d, D and B"
+    },
+    {
+      "name": "RS, how to measure a ball bearing",
+      "kind": "public table",
+      "address": "https://uk.rs-online.com/web/content/discovery/ideas-and-advice/how-to-measure-a-ball-bearing",
+      "read": "2026-12-31",
+      "note": "The same: all equal"
+    },
+    {
+      "name": "Bearing King, deep groove ball bearings",
+      "kind": "public table",
+      "address": "https://www.bearing-king.co.uk/article/deep-groove-ball-bearings",
+      "read": "2026-12-31",
+      "note": "ZZ is a shield on both sides and 2RS a seal on both sides"
+    }
+  ],
+  "limits": {
+    "class": "plain",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 100,
+    "triangles": 4000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "size": "623",
+        "closure": "open"
+      },
+      "designation": "623",
+      "size": [
+        10,
+        10,
+        4
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 235.3405,
+        "to": 242.5448,
+        "why": "The gap between bore and outside is 3.5, and each race takes 0.3 of it: outer ring pi/4 x (10^2 - 7.9^2) x 4 = 118.09; inner ring pi/4 x (5.1^2 - 3^2) x 4 = 53.44; between them pi/4 x (7.9^2 - 5.1^2) x 2.4 = 68.61; together 240.14 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 3, D 10, B 4. How thick the races are is the model's own, as its omits say"
+    },
+    {
+      "set": {
+        "size": "624",
+        "closure": "ZZ"
+      },
+      "designation": "624-ZZ",
+      "size": [
+        13,
+        13,
+        5
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 565.2605,
+        "to": 582.5644,
+        "why": "The gap between bore and outside is 4.5, and each race takes 0.3 of it: outer ring pi/4 x (13^2 - 10.3^2) x 5 = 247.05; inner ring pi/4 x (6.7^2 - 4^2) x 5 = 113.45; between them pi/4 x (10.3^2 - 6.7^2) x 4.5 = 216.30; together 576.80 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 4, D 13, B 5. How thick the races are is the model's own, as its omits say"
+    },
+    {
+      "set": {
+        "size": "625",
+        "closure": "2RS"
+      },
+      "designation": "625-2RS",
+      "size": [
+        16,
+        16,
+        5
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 853.4325,
+        "to": 879.558,
+        "why": "The gap between bore and outside is 5.5, and each race takes 0.3 of it: outer ring pi/4 x (16^2 - 12.7^2) x 5 = 371.93; inner ring pi/4 x (8.3^2 - 5^2) x 5 = 172.36; between them pi/4 x (12.7^2 - 8.3^2) x 4.5 = 326.57; together 870.85 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 5, D 16, B 5. How thick the races are is the model's own, as its omits say"
+    },
+    {
+      "set": {
+        "size": "608",
+        "closure": "open"
+      },
+      "designation": "608",
+      "size": [
+        22,
+        22,
+        7
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 1900.8269,
+        "to": 1959.0155,
+        "why": "The gap between bore and outside is 7, and each race takes 0.3 of it: outer ring pi/4 x (22^2 - 17.8^2) x 7 = 919.01; inner ring pi/4 x (12.2^2 - 8^2) x 7 = 466.43; between them pi/4 x (17.8^2 - 12.2^2) x 4.2 = 554.18; together 1939.62 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 8, D 22, B 7. How thick the races are is the model's own, as its omits say"
+    },
+    {
+      "set": {
+        "size": "6000",
+        "closure": "ZZ"
+      },
+      "designation": "6000-ZZ",
+      "size": [
+        26,
+        26,
+        8
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 3404.8631,
+        "to": 3509.0936,
+        "why": "The gap between bore and outside is 8, and each race takes 0.3 of it: outer ring pi/4 x (26^2 - 21.2^2) x 8 = 1423.52; inner ring pi/4 x (14.8^2 - 10^2) x 8 = 747.95; between them pi/4 x (21.2^2 - 14.8^2) x 7.2 = 1302.88; together 3474.35 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 10, D 26, B 8. How thick the races are is the model's own, as its omits say"
+    },
+    {
+      "set": {
+        "size": "6001",
+        "closure": "2RS"
+      },
+      "designation": "6001-2RS",
+      "size": [
+        28,
+        28,
+        8
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 3783.1813,
+        "to": 3898.9929,
+        "why": "The gap between bore and outside is 8, and each race takes 0.3 of it: outer ring pi/4 x (28^2 - 23.2^2) x 8 = 1544.16; inner ring pi/4 x (16.8^2 - 12^2) x 8 = 868.59; between them pi/4 x (23.2^2 - 16.8^2) x 7.2 = 1447.65; together 3860.39 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 12, D 28, B 8. How thick the races are is the model's own, as its omits say"
+    },
+    {
+      "set": {
+        "size": "6200",
+        "closure": "open"
+      },
+      "designation": "6200",
+      "size": [
+        30,
+        30,
+        9
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 4655.0863,
+        "to": 4797.589,
+        "why": "The gap between bore and outside is 10, and each race takes 0.3 of it: outer ring pi/4 x (30^2 - 24^2) x 9 = 2290.22; inner ring pi/4 x (16^2 - 10^2) x 9 = 1102.70; between them pi/4 x (24^2 - 16^2) x 5.4 = 1357.17; together 4750.09 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 10, D 30, B 9. How thick the races are is the model's own, as its omits say"
+    },
+    {
+      "set": {
+        "size": "6202",
+        "closure": "ZZ"
+      },
+      "designation": "6202-ZZ",
+      "size": [
+        35,
+        35,
+        11
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 8127.9285,
+        "to": 8376.7427,
+        "why": "The gap between bore and outside is 10, and each race takes 0.3 of it: outer ring pi/4 x (35^2 - 29^2) x 11 = 3317.52; inner ring pi/4 x (21^2 - 15^2) x 11 = 1866.11; between them pi/4 x (29^2 - 21^2) x 9.9 = 3110.18; together 8293.80 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 15, D 35, B 11. How thick the races are is the model's own, as its omits say"
+    },
+    {
+      "set": {
+        "size": "609"
+      },
+      "refused": [
+        "notAmong size"
+      ],
+      "from": "The datasheet: there is no 609 here"
+    },
+    {
+      "set": {
+        "size": "608",
+        "d": 9
+      },
+      "refused": [
+        "notFree d"
+      ],
+      "from": "The datasheet: the bore is fixed by the size"
+    }
+  ]
+}

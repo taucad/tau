@@ -39,7 +39,9 @@
 use std::collections::BTreeMap;
 
 use serde_json::{Map, Value, json};
+use sha2::{Digest as _, Sha256};
 
+use super::datasheet::{Sheet, number, text as said};
 use crate::protocol::{part_hash_read, part_hash_text, part_name_ok, part_pin_read, part_pin_text};
 pub use crate::protocol::{PartHash, PartPin};
 
@@ -132,6 +134,56 @@ impl Index {
 }
 
 impl Indexed {
+    /// What the index says of a part with this datasheet, these files and these needs.
+    pub fn of(sheet: &Sheet, files: BTreeMap<String, PartHash>, needs: BTreeMap<String, PartPin>) -> Option<Self> {
+        let all = sheet.all();
+        // A name can hang on a choice. The list shows the one of the part as it is.
+        let own = sheet.own()?;
+        let sets = sheet.sets();
+        let mut parameters: Vec<IndexedParameter> = Vec::new();
+        for (parameter, about) in all.iter().flat_map(|says| says.declared.iter().zip(&says.about)) {
+            let set = sets.iter().find(|(set, _)| set.name == parameter.name);
+            if set.is_none() && !parameter.free {
+                continue;
+            }
+            let (least, most) = (parameter.least.map(number), parameter.most.map(number));
+            if let Some(known) = parameters.iter_mut().find(|known| known.name == parameter.name) {
+                // The ends can hang on a choice too. These are the widest.
+                known.least = known.least.zip(least).map(|(a, b)| a.min(b));
+                known.most = known.most.zip(most).map(|(a, b)| a.max(b));
+                continue;
+            }
+            parameters.push(IndexedParameter {
+                name: parameter.name.clone(),
+                doc: about.doc.clone(),
+                kind: about.kind.clone(),
+                set: set.is_some(),
+                inside: set.and_then(|(_, inside)| inside.clone()),
+                labels: set.map(|(set, _)| set.labels.iter().map(said).collect()).unwrap_or_default(),
+                unit: about.unit.as_ref().map(|(word, _)| word.clone()),
+                least,
+                most,
+                step: parameter.step.map(number),
+                choices: parameter.among.iter().flatten().copied().map(number).collect(),
+            });
+        }
+        Some(Self {
+            pin: pin(&files, &needs),
+            files,
+            needs,
+            name: own.name.clone(),
+            summary: own.summary.clone(),
+            category: own.category.clone(),
+            made: own.made.clone(),
+            words: own.words.clone(),
+            standard: own.standard.clone(),
+            maker: own.maker.clone(),
+            designation: own.designation.clone(),
+            parameters,
+            mates: own.mates.iter().map(|mate| IndexedMate { name: mate.name.clone(), kind: mate.kind.clone() }).collect(),
+        })
+    }
+
     fn read(part: &Value) -> Option<Self> {
         let files = part["files"].as_object()?.iter().map(|(name, hash)| {
             Some((name.clone(), part_hash_read(hash.as_str()?.as_bytes())?))
@@ -178,6 +230,24 @@ impl Indexed {
             "mates": mates.collect::<Vec<_>>(),
         }))
     }
+}
+
+/// The hash of a file of a package.
+pub fn hash(bytes: &[u8]) -> PartHash {
+    PartHash(Sha256::digest(bytes).into())
+}
+
+/// The pin of a package: the hash of a line for each file and each need, in the order of the names (D703).
+pub fn pin(files: &BTreeMap<String, PartHash>, needs: &BTreeMap<String, PartPin>) -> PartPin {
+    let files = files.iter().map(|(name, hash)| (name.clone(), *hash));
+    let needs = needs.iter().map(|(name, pin)| (format!("@{name}"), pin.0));
+    let lines: BTreeMap<String, PartHash> = files.chain(needs).collect();
+    let mut listing = Vec::new();
+    for (name, hash) in lines {
+        listing.extend(part_hash_text(hash));
+        listing.extend(format!("  {name}\n").bytes());
+    }
+    PartPin(hash(&listing))
 }
 
 impl IndexedParameter {

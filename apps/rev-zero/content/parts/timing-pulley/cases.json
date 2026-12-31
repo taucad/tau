@@ -1,0 +1,368 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "Pfeifer Industries, 2 mm GT pulleys, pitch and outside diameters",
+      "kind": "maker's table",
+      "address": "https://www.pfeiferindustries.com/documents/(2mm%20PowerGrip%20GT)%20Timing%20Belt%20Pulley%20PD%20and%20OD.pdf",
+      "read": "2026-12-31",
+      "note": "GT2: the outside diameter is teeth x 2 / pi - 0.508"
+    },
+    {
+      "name": "Pfeifer Industries, 3 mm GT pulleys, pitch and outside diameters",
+      "kind": "maker's table",
+      "address": "https://www.pfeiferindustries.com/documents/(3mm%20PowerGrip%20GT)%20Timing%20Belt%20Pulley%20PD%20and%20OD.pdf",
+      "read": "2026-12-31",
+      "note": "GT3: the same with 0.762, and a tooth of 1.14. This profile has this source alone"
+    },
+    {
+      "name": "Pfeifer Industries, 5 mm HTD pulleys, pitch and outside diameters",
+      "kind": "maker's table",
+      "address": "https://www.pfeiferindustries.com/documents/(5mm%20HTD)%20Timing%20Belt%20Pulley%20PD%20and%20OD.pdf",
+      "read": "2026-12-31",
+      "note": "HTD5M: the same with 1.143; the table for 3 mm has 0.762"
+    },
+    {
+      "name": "BEP, HTD3M stock pulleys",
+      "kind": "maker's table",
+      "address": "https://bepltd.com/cdn/shop/files/HTD3M-PB.pdf",
+      "read": "2026-12-31",
+      "note": "Outside diameters again: equal. Flanges of 15 at 12 teeth, 23 at 20, 32 at 30 and 42 at 40; the rule here gives 15.2, 22.8, 32.4 and 41.9. Lengths of 17.5, 20.6 and 26; the rule gives 17.3, 20.3 and 26.3"
+    },
+    {
+      "name": "BEP, HTD5M stock pulleys",
+      "kind": "maker's table",
+      "address": "https://bepltd.com/cdn/shop/files/HTD5M-PB.pdf",
+      "read": "2026-12-31",
+      "note": "Outside diameters again: equal. Flanges of 23, 36, 51 and 70 at 12, 20, 30 and 40 teeth; the rule gives 23.0, 35.7, 51.6 and 67.5. Lengths of 20 to 22.5 and 26 to 28; the rule gives 21 and 27"
+    },
+    {
+      "name": "RS, HTD pulleys for belts of 15",
+      "kind": "seller's table",
+      "address": "https://docs.rs-online.com/d659/A700000016215039.pdf",
+      "read": "2026-12-31",
+      "note": "The same flanges and lengths as BEP"
+    },
+    {
+      "name": "Adafruit, GT2 pulley of 20 teeth",
+      "kind": "seller's page",
+      "address": "https://www.adafruit.com/product/1251",
+      "read": "2026-12-31",
+      "note": "16 long, flanges of 16, teeth of 12.2, two set screws, belt of 6"
+    },
+    {
+      "name": "BulkMan3D, GT2 pulley of 20 teeth",
+      "kind": "seller's page",
+      "address": "https://bulkman3d.com/product/gt0002-20/",
+      "read": "2026-12-31",
+      "note": "Flanges of 16, 16 long for a belt of 6: equal. It has 16 for belts of 9 and 10 too, with a shorter hub, where Botland has 19.5 for 10; the rule here gives 19 and 20"
+    },
+    {
+      "name": "PIX, HTD belts",
+      "kind": "maker's table",
+      "address": "https://www.pixtranseu.com/products/industrial-belts/range/timing/htd-timing-belts.php",
+      "read": "2026-12-31",
+      "note": "Tooth of 1.17 for HTD3M and 2.06 for HTD5M, which the grooves take as their depth"
+    },
+    {
+      "name": "Sanmin, GT2 timing belts",
+      "kind": "maker's page",
+      "address": "https://www.sanmingears.com/product/gt2-timing-belts/",
+      "read": "2026-12-31",
+      "note": "Tooth of 0.75 for GT2, which the groove takes as its depth"
+    }
+  ],
+  "limits": {
+    "class": "toothed",
+    "first_build_ms": 500,
+    "build_again_ms": 150,
+    "mesh_ms": 300,
+    "triangles": 17000,
+    "kept_bytes": 8000000,
+    "package_bytes": 65536,
+    "why": "Eighty teeth with a hub and two flanges; 16,328 were measured. A pulley of 40 teeth or fewer is well inside the class."
+  },
+  "cases": [
+    {
+      "set": {
+        "profile": "GT2",
+        "teeth": 20,
+        "width": 6,
+        "bore": 5
+      },
+      "designation": "GT2 pulley 20T, belt 6, bore 5",
+      "size": [
+        16.024,
+        16.024,
+        16
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 2092.9339,
+        "to": 2157.0033,
+        "why": "Teeth: a circle of 12.224 less 20 grooves 0.75 deep = 102.93 mm2, x 7; core 10.324 x 2; hub 16.024 x 7; less the bore of 5 and two holes M3 from it outward = 1899.73; two flanges 16.024 over 10.324, 1 thick = 235.91; together 2135.65 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.032048790894703263
+      },
+      "from": "An outside diameter of 12.22, flanges of 16 and 16 long: the 20 teeth pulley that Adafruit and Olimex sell. Outside diameter 20 x 2 / pi - 0.508 = 12.224, flanges 3.8 more, face 6 + 1"
+    },
+    {
+      "set": {
+        "profile": "GT2",
+        "teeth": 12,
+        "width": 6,
+        "bore": 3
+      },
+      "designation": "GT2 pulley 12T, belt 6, bore 3",
+      "size": [
+        10.931,
+        10.931,
+        16
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 869.9128,
+        "to": 896.5428,
+        "why": "Teeth: a circle of 7.131 less 12 grooves 0.75 deep = 31.36 mm2, x 7; core 5.231 x 2; hub 10.931 x 7; less the bore of 3 and two holes M3 from it outward = 742.95; two flanges 10.931 over 5.231, 1 thick = 144.71; together 887.67 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.021862874536821952
+      },
+      "from": "Outside diameter 12 x 2 / pi - 0.508 = 7.131, flanges 3.8 more, face 6 + 1"
+    },
+    {
+      "set": {
+        "profile": "GT2",
+        "teeth": 80,
+        "width": 10,
+        "bore": 8
+      },
+      "designation": "GT2 pulley 80T, belt 10, bore 8",
+      "size": [
+        54.222,
+        54.222,
+        20
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 31931.78,
+        "to": 32909.2835,
+        "why": "Teeth: a circle of 50.422 less 80 grooves 0.75 deep = 1939.54 mm2, x 11; core 48.522 x 2; hub 37.816 x 7; less the bore of 8 and two holes M3 from it outward = 31663.53; two flanges 54.222 over 48.522, 1 thick = 919.91; together 32583.45 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.10844316357881302
+      },
+      "from": "Outside diameter 80 x 2 / pi - 0.508 = 50.422, flanges 3.8 more, face 10 + 1"
+    },
+    {
+      "set": {
+        "profile": "GT2",
+        "teeth": 36,
+        "width": 9,
+        "bore": 6.35
+      },
+      "designation": "GT2 pulley 36T, belt 9, bore 6.35",
+      "size": [
+        26.21,
+        26.21,
+        19
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 5519.3227,
+        "to": 5688.2816,
+        "why": "Teeth: a circle of 22.410 less 36 grooves 0.75 deep = 368.31 mm2, x 10; core 20.510 x 2; hub 16.808 x 7; less the bore of 6.35 and two holes M3 from it outward = 5213.65; two flanges 26.210 over 20.510, 1 thick = 418.31; together 5631.96 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.05242062361046586
+      },
+      "from": "Outside diameter 36 x 2 / pi - 0.508 = 22.410, flanges 3.8 more, face 9 + 1"
+    },
+    {
+      "set": {
+        "profile": "GT3",
+        "teeth": 12,
+        "width": 6,
+        "bore": 4
+      },
+      "designation": "GT3 pulley 12T, belt 6, bore 4",
+      "size": [
+        15.197,
+        15.197,
+        17.3
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 1927.3132,
+        "to": 1986.3126,
+        "why": "Teeth: a circle of 10.697 less 12 grooves 1.14 deep = 70.25 mm2, x 7.8; core 8.017 x 2; hub 15.197 x 7.5; less the bore of 4 and two holes M3 from it outward = 1704.83; two flanges 15.197 over 8.017, 1 thick = 261.82; together 1966.65 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.03039431180523293
+      },
+      "from": "Outside diameter 12 x 3 / pi - 0.762 = 10.697, flanges 4.5 more, face 6 + 1.8"
+    },
+    {
+      "set": {
+        "profile": "GT3",
+        "teeth": 80,
+        "width": 15,
+        "bore": 12
+      },
+      "designation": "GT3 pulley 80T, belt 15, bore 12",
+      "size": [
+        80.132,
+        80.132,
+        26.3
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 97026.5149,
+        "to": 99996.7143,
+        "why": "Teeth: a circle of 75.632 less 80 grooves 1.14 deep = 4361.92 mm2, x 16.8; core 72.952 x 2; hub 56.724 x 7.5; less the bore of 12 and two holes M3 from it outward = 97280.11; two flanges 80.132 over 72.952, 1 thick = 1726.54; together 99006.65 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.16026474536821955
+      },
+      "from": "Outside diameter 80 x 3 / pi - 0.762 = 75.632, flanges 4.5 more, face 15 + 1.8"
+    },
+    {
+      "set": {
+        "profile": "HTD3M",
+        "teeth": 12,
+        "width": 6,
+        "bore": 5
+      },
+      "designation": "HTD3M pulley 12T, belt 6, bore 5",
+      "size": [
+        15.197,
+        15.197,
+        17.3
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 1810.1739,
+        "to": 1865.5874,
+        "why": "Teeth: a circle of 10.697 less 12 grooves 1.17 deep = 69.64 mm2, x 7.8; core 7.957 x 2; hub 15.197 x 7.5; less the bore of 5 and two holes M3 from it outward = 1583.79; two flanges 15.197 over 7.957, 1 thick = 263.32; together 1847.12 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.03039431180523293
+      },
+      "from": "Outside diameter 12 x 3 / pi - 0.762 = 10.697, flanges 4.5 more, face 6 + 1.8"
+    },
+    {
+      "set": {
+        "profile": "HTD3M",
+        "teeth": 80,
+        "width": 15,
+        "bore": 10
+      },
+      "designation": "HTD3M pulley 80T, belt 15, bore 10",
+      "size": [
+        80.132,
+        80.132,
+        26.3
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 97835.6438,
+        "to": 100830.6125,
+        "why": "Teeth: a circle of 75.632 less 80 grooves 1.17 deep = 4357.81 mm2, x 16.8; core 72.892 x 2; hub 56.724 x 7.5; less the bore of 10 and two holes M3 from it outward = 98092.01; two flanges 80.132 over 72.892, 1 thick = 1740.28; together 99832.29 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.16026474536821955
+      },
+      "from": "Outside diameter 80 x 3 / pi - 0.762 = 75.632, flanges 4.5 more, face 15 + 1.8"
+    },
+    {
+      "set": {
+        "profile": "HTD5M",
+        "teeth": 12,
+        "width": 9,
+        "bore": 6
+      },
+      "designation": "HTD5M pulley 12T, belt 9, bore 6",
+      "size": [
+        22.956,
+        22.956,
+        21
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 3661.7018,
+        "to": 3773.7947,
+        "why": "Teeth: a circle of 17.956 less 12 grooves 2.06 deep = 193.22 mm2, x 11.5; core 13.436 x 3.0; hub 13.467 x 6.5; less the bore of 6 and two holes M3 from it outward = 2920.14; two flanges 22.956 over 13.436, 1.5 thick = 816.29; together 3736.43 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.045911186342054884
+      },
+      "from": "Outside diameter 12 x 5 / pi - 1.143 = 17.956, flanges 5 more, face 9 + 2.5"
+    },
+    {
+      "set": {
+        "profile": "HTD5M",
+        "teeth": 80,
+        "width": 15,
+        "bore": 12
+      },
+      "designation": "HTD5M pulley 80T, belt 15, bore 12",
+      "size": [
+        131.181,
+        131.181,
+        27
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 288542.4361,
+        "to": 297375.3678,
+        "why": "Teeth: a circle of 126.181 less 80 grooves 2.06 deep = 12105.10 mm2, x 17.5; core 121.661 x 3.0; hub 94.636 x 6.5; less the bore of 12 and two holes M3 from it outward = 288759.57; two flanges 131.181 over 121.661, 1.5 thick = 5671.49; together 294431.06 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.26236190894703254
+      },
+      "from": "Outside diameter 80 x 5 / pi - 1.143 = 126.181, flanges 5 more, face 15 + 2.5"
+    },
+    {
+      "set": {
+        "profile": "GT2",
+        "teeth": 11
+      },
+      "refused": [
+        "below teeth"
+      ],
+      "from": "The datasheet: the least is 12"
+    },
+    {
+      "set": {
+        "profile": "HTD5M",
+        "teeth": 81
+      },
+      "refused": [
+        "above teeth"
+      ],
+      "from": "The datasheet: the greatest is 80"
+    },
+    {
+      "set": {
+        "profile": "GT2",
+        "width": 15
+      },
+      "refused": [
+        "notAmong width"
+      ],
+      "from": "The datasheet: a GT2 belt is 6, 9 or 10 wide"
+    },
+    {
+      "set": {
+        "profile": "HTD5M",
+        "bore": 7
+      },
+      "refused": [
+        "notAmong bore"
+      ],
+      "from": "The datasheet: no bore of 7"
+    }
+  ]
+}

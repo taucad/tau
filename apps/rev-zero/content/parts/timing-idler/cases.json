@@ -1,0 +1,300 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "Handson Technology, GT2 pulleys and idlers, drawing",
+      "kind": "seller's drawing",
+      "address": "https://www.handsontec.com/dataspecs/linear%20motion/GT2-pulley.pdf",
+      "read": "2026-12-31",
+      "note": "20 teeth, bore 5: flanges 18, 8.5 over all, 6.5 between the flanges"
+    },
+    {
+      "name": "Xem Studio, GT2 idlers, toothed and smooth",
+      "kind": "table of what shops sell",
+      "address": "https://www.xemstudio.com/objects/gt2-idler-pulleys-toothed-smooth/",
+      "read": "2026-12-31",
+      "note": "20 teeth: 18 and 8.5, equal. 16 teeth, bore 3: flanges 13, 8.5 over all. The smooth ones have the same sizes"
+    },
+    {
+      "name": "HTA3D, POWGE GT2 idler of 20 teeth for a belt of 10",
+      "kind": "seller's page",
+      "address": "https://www.hta3d.com/en/powge-gt2-20t-toothed-idler-pulley-with-bearing-for-10-mm-belt,-5-mm-bore",
+      "read": "2026-12-31",
+      "note": "Bore 5: flanges 18, 13 over all, teeth 11 long and 12.15 across. The one source for this size"
+    },
+    {
+      "name": "Winsinn, GT2 idlers of 16 and 20 teeth",
+      "kind": "seller's page",
+      "address": "https://winsinn.com/gt2-idler-pulley-20-teeth-16-teeth/",
+      "read": "2026-12-31",
+      "note": "That 16 teeth with a bore of 3, and 20 teeth with bores of 3, 4 and 5, are sold, toothed and smooth"
+    },
+    {
+      "name": "Pfeifer Industries, 2 mm GT pulleys, pitch and outside diameters",
+      "kind": "maker's table",
+      "address": "https://www.pfeiferindustries.com/documents/(2mm%20PowerGrip%20GT)%20Timing%20Belt%20Pulley%20PD%20and%20OD.pdf",
+      "read": "2026-12-31",
+      "note": "Outside diameter: teeth x 2 / pi - 0.508, so 12.22 for 20 teeth and 9.68 for 16"
+    },
+    {
+      "name": "Sanmin, GT2 timing belts",
+      "kind": "maker's page",
+      "address": "https://www.sanmingears.com/product/gt2-timing-belts/",
+      "read": "2026-12-31",
+      "note": "Tooth of 0.75, which the groove takes as its depth"
+    }
+  ],
+  "limits": {
+    "class": "toothed",
+    "first_build_ms": 500,
+    "build_again_ms": 150,
+    "mesh_ms": 300,
+    "triangles": 16000,
+    "kept_bytes": 8000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "size": "16-3-6",
+        "toothed": true
+      },
+      "designation": "GT2 idler 16-3-6, toothed",
+      "size": [
+        13,
+        13,
+        8.5
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 519.5547,
+        "to": 535.4594,
+        "why": "Teeth: a circle of 9.678 less 16 grooves 0.75 deep = 62.05 mm2, x 6.5; two flanges of 13, 1 thick; less the seat of 7 right through = 341.66; two bearings 7 over 3, 3 wide = 188.50; together 530.16 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "16 teeth, bore 3, belt 6: flanges 13, 8.5 over all, 6.5 between the flanges (from the 20 teeth idler of the same length)"
+    },
+    {
+      "set": {
+        "size": "16-3-6",
+        "toothed": false
+      },
+      "designation": "GT2 idler 16-3-6, smooth",
+      "size": [
+        13,
+        13,
+        8.5
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 592.895,
+        "to": 611.0448,
+        "why": "Rim: a circle of 9.678 = 73.56 mm2, x 6.5; two flanges of 13, 1 thick; less the seat of 7 right through = 416.50; two bearings 7 over 3, 3 wide = 188.50; together 604.99 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "16 teeth, bore 3, belt 6: flanges 13, 8.5 over all, 6.5 between the flanges (from the 20 teeth idler of the same length). The smooth one is as wide as the toothed one"
+    },
+    {
+      "set": {
+        "size": "20-3-6",
+        "toothed": true
+      },
+      "designation": "GT2 idler 20-3-6, toothed",
+      "size": [
+        18,
+        18,
+        8.5
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 956.9764,
+        "to": 986.2716,
+        "why": "Teeth: a circle of 12.224 less 20 grooves 0.75 deep = 102.93 mm2, x 6.5; two flanges of 18, 1 thick; less the seat of 9 right through = 637.21; two bearings 9 over 3, 3 wide = 339.29; together 976.51 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "20 teeth, bore 3, belt 6: flanges 18, 8.5 over all, 6.5 between the flanges"
+    },
+    {
+      "set": {
+        "size": "20-3-6",
+        "toothed": false
+      },
+      "designation": "GT2 idler 20-3-6, smooth",
+      "size": [
+        18,
+        18,
+        8.5
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 1048.9592,
+        "to": 1081.0702,
+        "why": "Rim: a circle of 12.224 = 117.37 mm2, x 6.5; two flanges of 18, 1 thick; less the seat of 9 right through = 731.07; two bearings 9 over 3, 3 wide = 339.29; together 1070.37 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "20 teeth, bore 3, belt 6: flanges 18, 8.5 over all, 6.5 between the flanges. The smooth one is as wide as the toothed one"
+    },
+    {
+      "set": {
+        "size": "20-4-6",
+        "toothed": true
+      },
+      "designation": "GT2 idler 20-4-6, toothed",
+      "size": [
+        18,
+        18,
+        8.5
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 924.6494,
+        "to": 952.955,
+        "why": "Teeth: a circle of 12.224 less 20 grooves 0.75 deep = 102.93 mm2, x 6.5; two flanges of 18, 1 thick; less the seat of 9 right through = 637.21; two bearings 9 over 4, 3 wide = 306.31; together 943.52 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "20 teeth, bore 4, belt 6: flanges 18, 8.5 over all, 6.5 between the flanges"
+    },
+    {
+      "set": {
+        "size": "20-4-6",
+        "toothed": false
+      },
+      "designation": "GT2 idler 20-4-6, smooth",
+      "size": [
+        18,
+        18,
+        8.5
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 1016.6322,
+        "to": 1047.7536,
+        "why": "Rim: a circle of 12.224 = 117.37 mm2, x 6.5; two flanges of 18, 1 thick; less the seat of 9 right through = 731.07; two bearings 9 over 4, 3 wide = 306.31; together 1037.38 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "20 teeth, bore 4, belt 6: flanges 18, 8.5 over all, 6.5 between the flanges. The smooth one is as wide as the toothed one"
+    },
+    {
+      "set": {
+        "size": "20-5-6",
+        "toothed": true
+      },
+      "designation": "GT2 idler 20-5-6, toothed",
+      "size": [
+        18,
+        18,
+        8.5
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 883.0861,
+        "to": 910.1194,
+        "why": "Teeth: a circle of 12.224 less 20 grooves 0.75 deep = 102.93 mm2, x 6.5; two flanges of 18, 1 thick; less the seat of 9 right through = 637.21; two bearings 9 over 5, 3 wide = 263.89; together 901.11 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "20 teeth, bore 5, belt 6: flanges 18, 8.5 over all, 6.5 between the flanges"
+    },
+    {
+      "set": {
+        "size": "20-5-6",
+        "toothed": false
+      },
+      "designation": "GT2 idler 20-5-6, smooth",
+      "size": [
+        18,
+        18,
+        8.5
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 975.0689,
+        "to": 1004.918,
+        "why": "Rim: a circle of 12.224 = 117.37 mm2, x 6.5; two flanges of 18, 1 thick; less the seat of 9 right through = 731.07; two bearings 9 over 5, 3 wide = 263.89; together 994.97 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "20 teeth, bore 5, belt 6: flanges 18, 8.5 over all, 6.5 between the flanges. The smooth one is as wide as the toothed one"
+    },
+    {
+      "set": {
+        "size": "20-5-10",
+        "toothed": true
+      },
+      "designation": "GT2 idler 20-5-10, toothed",
+      "size": [
+        18,
+        18,
+        13
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 1056.4405,
+        "to": 1088.7805,
+        "why": "Teeth: a circle of 12.224 less 20 grooves 0.75 deep = 102.93 mm2, x 11; two flanges of 18, 1 thick; less the seat of 9 right through = 814.11; two bearings 9 over 5, 3 wide = 263.89; together 1078.00 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "20 teeth, bore 5, belt 10: flanges 18, 13 over all, 11 between the flanges"
+    },
+    {
+      "set": {
+        "size": "20-5-10",
+        "toothed": false
+      },
+      "designation": "GT2 idler 20-5-10, smooth",
+      "size": [
+        18,
+        18,
+        13
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 1212.1037,
+        "to": 1249.2089,
+        "why": "Rim: a circle of 12.224 = 117.37 mm2, x 11; two flanges of 18, 1 thick; less the seat of 9 right through = 972.95; two bearings 9 over 5, 3 wide = 263.89; together 1236.84 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "20 teeth, bore 5, belt 10: flanges 18, 13 over all, 11 between the flanges. The smooth one is as wide as the toothed one"
+    },
+    {
+      "set": {
+        "size": "20-5-9",
+        "toothed": true
+      },
+      "refused": [
+        "notAmong size"
+      ],
+      "from": "No source was found for an idler for a belt of 9"
+    },
+    {
+      "set": {
+        "size": "20-5-6",
+        "toothed": true,
+        "bore": 6
+      },
+      "refused": [
+        "notFree bore"
+      ],
+      "from": "The datasheet: the bore is fixed by the size"
+    }
+  ]
+}

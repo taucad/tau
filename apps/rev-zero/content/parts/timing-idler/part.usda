@@ -1,0 +1,184 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["MaterialBindingAPI"]
+    variants = {
+        string size = "20-5-6"
+        string toothed = "true"
+    }
+    prepend variantSets = ["size", "toothed"]
+)
+{
+    custom string tau:part:name = "Timing idler, GT2"
+    custom string tau:part:summary = "Its axis is Z and it is centred on its width. It turns on two small ball bearings."
+    custom token tau:part:category = "transmission/belts"
+    custom string[] tau:part:words = ["GT2 idler", "2GT idler", "idler pulley", "belt idler", "tensioner pulley"]
+    custom string tau:part:designation = "GT2 idler {size}, {kind}"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["balls", "shields of the bearings", "the exact curve of the teeth"]
+    custom string[] tau:part:dimensions = ["Handson Technology, GT2 idler of 20 teeth, drawing, and Xem Studio, table of idlers on sale: flanges, length, length between the flanges", "Pfeifer Industries, 2 mm GT pulleys: outside diameter of the teeth", "The bearings, 7 and 9 across and 3 wide, and the groove of the teeth: the model's own"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+    rel material:binding = </Part/Aluminium>
+
+    custom string tau:part:params:size (
+        doc = "Teeth, bore and width of the belt"
+    )
+    custom bool tau:part:params:toothed (
+        doc = "With teeth, for the toothed side of the belt, or smooth, for its back"
+    )
+    custom int tau:part:params:teeth (
+        doc = "Teeth; a smooth idler is as wide as one with these teeth"
+        customData = {
+            dictionary tau = {
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:bore (
+        doc = "Bore"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:width (
+        doc = "Width of the belt"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:flange (
+        doc = "Flanges"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:high (
+        doc = "Length over all"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:face (
+        doc = "Length between the flanges"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:seat (
+        doc = "Outside diameter of the two bearings"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom string tau:part:params:kind (
+        doc = "What the designation calls it"
+        customData = {
+            dictionary tau = {
+                string role = "fixed"
+            }
+        }
+    )
+
+    variantSet "size" = {
+        "16-3-6" {
+            custom string tau:part:params:size = "16-3-6"
+            custom int tau:part:params:teeth = 16
+            custom double tau:part:params:bore = 3
+            custom double tau:part:params:width = 6
+            custom double tau:part:params:flange = 13
+            custom double tau:part:params:high = 8.5
+            custom double tau:part:params:face = 6.5
+            custom double tau:part:params:seat = 7
+        }
+        "20-3-6" {
+            custom string tau:part:params:size = "20-3-6"
+            custom int tau:part:params:teeth = 20
+            custom double tau:part:params:bore = 3
+            custom double tau:part:params:width = 6
+            custom double tau:part:params:flange = 18
+            custom double tau:part:params:high = 8.5
+            custom double tau:part:params:face = 6.5
+            custom double tau:part:params:seat = 9
+        }
+        "20-4-6" {
+            custom string tau:part:params:size = "20-4-6"
+            custom int tau:part:params:teeth = 20
+            custom double tau:part:params:bore = 4
+            custom double tau:part:params:width = 6
+            custom double tau:part:params:flange = 18
+            custom double tau:part:params:high = 8.5
+            custom double tau:part:params:face = 6.5
+            custom double tau:part:params:seat = 9
+        }
+        "20-5-6" {
+            custom string tau:part:params:size = "20-5-6"
+            custom int tau:part:params:teeth = 20
+            custom double tau:part:params:bore = 5
+            custom double tau:part:params:width = 6
+            custom double tau:part:params:flange = 18
+            custom double tau:part:params:high = 8.5
+            custom double tau:part:params:face = 6.5
+            custom double tau:part:params:seat = 9
+        }
+        "20-5-10" {
+            custom string tau:part:params:size = "20-5-10"
+            custom int tau:part:params:teeth = 20
+            custom double tau:part:params:bore = 5
+            custom double tau:part:params:width = 10
+            custom double tau:part:params:flange = 18
+            custom double tau:part:params:high = 13
+            custom double tau:part:params:face = 11
+            custom double tau:part:params:seat = 9
+        }
+    }
+
+    variantSet "toothed" = {
+        "true" {
+            custom bool tau:part:params:toothed = true
+            custom string tau:part:params:kind = "toothed"
+        }
+        "false" {
+            custom bool tau:part:params:toothed = false
+            custom string tau:part:params:kind = "smooth"
+        }
+    }
+
+    def Material "Aluminium"
+    {
+        custom string tau:material:id = "aluminium-6061-t6"
+    }
+
+    def Xform "Bore"
+    {
+        custom token tau:mate:kind = "bore"
+        custom string tau:mate:size = "{bore}"
+    }
+}

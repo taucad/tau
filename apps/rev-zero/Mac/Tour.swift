@@ -98,7 +98,7 @@ enum Tour {
         // The narrowest window, where the list waits while a panel is open, and comes back in its place when it is asked for.
         if let window = NSApp.windows.first(where: \.isVisible) {
             let usual = window.frame
-            window.setFrame(NSRect(origin: usual.origin, size: CGSize(width: Theme.page.windowWidth, height: usual.height)), display: true)
+            window.setFrame(NSRect(origin: usual.origin, size: CGSize(width: 720, height: usual.height)), display: true)
             await rest(2)
             await show("narrow-panel")
             app.perform(.list)

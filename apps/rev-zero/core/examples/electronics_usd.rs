@@ -208,8 +208,11 @@ assumed). If it does not, the nearest prim above it that says so counts, up to t
     let plug = serde_json::json!({ "Plugins": [{
         "Info": { "Types": types }, "LibraryPath": "", "Name": "tauElec", "ResourcePath": ".", "Root": ".", "Type": "resource"
     }] });
-    (format!("{}\n", usda.trim_end()), format!("{plug:#}\n"))
+    (format!("{}\n", usda.trim_end()), format!("{plug:#}\n").replace(ONE_BASE[0], ONE_BASE[1]))
 }
+
+/// A list of one name stands on one line, as the house formats every file.
+const ONE_BASE: [&str; 2] = ["[\n              \"UsdAPISchemaBase\"\n            ]", "[\"UsdAPISchemaBase\"]"];
 
 fn check_schema(out: &mut String) -> Done<()> {
     let (usda, plug) = schema();

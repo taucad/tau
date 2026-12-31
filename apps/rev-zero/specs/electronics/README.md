@@ -14,13 +14,13 @@ scripts/specs.sh quick
 
 For one state of a circuit of any size, with laws of any kind: a resistor, a diode, a transistor.
 
-| Theorem | In plain words |
-| --- | --- |
-| `whole_is_islands` | An answer of the whole is an answer of each island, and one that answers each island is one of the whole |
-| `solved_alone` | Answers of the islands that were worked out apart from each other fit together into an answer of the whole |
-| `volts_are_its_own` | In that whole, an island has the volts of its own answer |
+| Theorem                 | In plain words                                                                                                                              |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `whole_is_islands`      | An answer of the whole is an answer of each island, and one that answers each island is one of the whole                                    |
+| `solved_alone`          | Answers of the islands that were worked out apart from each other fit together into an answer of the whole                                  |
+| `volts_are_its_own`     | In that whole, an island has the volts of its own answer                                                                                    |
 | `same_name_same_answer` | Two versions of a circuit with the same laws in an island and the same volts at its edge have the same answers there, whatever else differs |
-| `bench_holds` | There is such a circuit with two islands that share a load |
+| `bench_holds`           | There is such a circuit with two islands that share a load                                                                                  |
 
 ## Where it touches the code
 

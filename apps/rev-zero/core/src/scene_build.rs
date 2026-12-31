@@ -29,11 +29,12 @@ use crate::kernel::{Identity, Input, KeyHasher, Plan, Shape as BuiltShape, Shape
 use crate::matrix::Matrix;
 use crate::parts::DisplayMode;
 use crate::protocol::scene::*;
-use crate::protocol::{Design, storage_budget};
+use crate::protocol::{PartWay, storage_budget};
+use crate::ways::Ways;
 use crate::reads::{Digest, Files, Planner, Recorder, surface};
 use crate::scene_draw::picture_path;
 use crate::saved::{
-    color_in, finish_in, finish_out, handle_in, handle_out, mode_in, mode_out, picture_in, picture_out,
+    color_in, finish_in, finish_out, handle_in, handle_out, made_in, made_out, mode_in, mode_out, picture_in, picture_out,
 };
 use crate::source::{Parameter, ParameterOverride};
 use crate::values::ModelFacts;
@@ -103,6 +104,8 @@ pub struct ModelPart {
     pub mode: DisplayMode,
     /// What it is made of, as an id of the materials table.
     pub material: Option<&'static str>,
+    /// How the model says it is made.
+    pub made: Option<PartWay>,
     /// Where it is in an assembly.
     pub name: Option<Arc<str>>,
     /// The bytes of the statement that made it, in the model's own file.
@@ -152,6 +155,7 @@ impl Model {
             finish: part.finish,
             mode: part.mode,
             material: part.made_of.as_ref().and_then(|made_of| made_of.id),
+            made: part.made,
             name: part.name.clone(),
             span: part.span,
         });
@@ -174,6 +178,7 @@ impl Model {
             finish_out(w, &part.finish);
             mode_out(w, part.mode);
             w.option(&part.material, |w, id| w.bytes(id.as_bytes()));
+            made_out(w, part.made);
             w.option(&part.name, |w, name| w.bytes(name.as_bytes()));
             w.option(&part.span, |w, (start, end)| {
                 w.u32(*start);
@@ -190,7 +195,7 @@ impl Model {
 
     fn decode(r: &mut Reader<'_>) -> Option<Model> {
         Some(Model {
-            parts: r.list(125, |r| {
+            parts: r.list(126, |r| {
                 Some(ModelPart {
                     shape: ShapeKey(r.array()?),
                     place: matrix_in(r)?,
@@ -198,6 +203,7 @@ impl Model {
                     finish: finish_in(r)?,
                     mode: mode_in(r)?,
                     material: r.option(Reader::text)?.and_then(|id| crate::materials::known_id(&id)),
+                    made: made_in(r)?,
                     name: r.option(Reader::text)?.map(Arc::from),
                     span: r.option(|r| Some((r.u32()?, r.u32()?)))?,
                 })
@@ -852,10 +858,10 @@ impl SceneEngine {
         reading: &Arc<dyn Reading>,
         item: Item,
         expected: Option<&Expectation>,
-        design: Option<Design>,
+        ways: Option<&Ways>,
         joined: bool,
     ) -> Result<Inspection, EngineError> {
-        let depth = if joined { Depth::Full(design) } else { Depth::Quick };
+        let depth = if joined { Depth::Full(ways) } else { Depth::Quick };
         let looked = look(self, &Version { engine: self, reading }, &Key::Item(item));
         let Some(Body::Item(look)) = looked.as_ref().and_then(|looked| looked.value.body.as_deref()) else {
             return Err(EngineError::Internal { reason: TOO_DEEP.to_owned() });
@@ -899,7 +905,7 @@ impl SceneEngine {
     }
 
     /// What each part of an item's model weighs, and all of them ([`crate::Engine::weigh`]).
-    pub fn weigh(&self, reading: &Arc<dyn Reading>, item: Item, design: Design) -> Result<Weighing, EngineError> {
+    pub fn weigh(&self, reading: &Arc<dyn Reading>, item: Item, ways: &Ways) -> Result<Weighing, EngineError> {
         let looked = look(self, &Version { engine: self, reading }, &Key::Item(item));
         let Some(Body::Item(look)) = looked.as_ref().and_then(|looked| looked.value.body.as_deref()) else {
             return Err(EngineError::Internal { reason: TOO_DEEP.to_owned() });
@@ -909,7 +915,7 @@ impl SceneEngine {
         }
         let weighed = self.reads_files(reading, |files| {
             let plan = self.planner.plan_within(&look.file, &look.values, files, &self.stop)?;
-            weigh::weigh(&plan, self.store.as_ref(), design, &self.stop)
+            weigh::weigh(&plan, self.store.as_ref(), ways, &self.stop)
         });
         self.planner.end_build();
         weighed
@@ -978,7 +984,7 @@ impl SceneEngine {
 
     /// Names the facts about a key: one project's, made by this build of the app.
     fn key_of(&self, key: &Key) -> ShapeKey {
-        let mut hasher = KeyHasher::new(Identity { id: "scene fact", version: "2" });
+        let mut hasher = KeyHasher::new(Identity { id: "scene fact", version: "3" });
         for kernel in self.planner.kernels.iter() {
             let identity = kernel.identity();
             (identity.id, identity.version).hash(&mut hasher);

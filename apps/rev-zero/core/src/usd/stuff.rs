@@ -6,6 +6,10 @@ use openusd_schemas::SchemaError;
 use openusd_schemas::shade::MaterialBindingAPI;
 
 use crate::materials::{self, MadeOf};
+use crate::protocol::PartWay;
+
+/// Says how a part, or all that is below a prim, is made: one of the words of [`PartWay`].
+const MADE: &str = "tau:part:made";
 
 /// What turns a density of the table, in kg/m³, into the stage's own units of mass and length. `cubic_millimetres` is how
 /// many of them one cube of its unit of length has.
@@ -32,6 +36,19 @@ pub(super) fn of(prim: &Prim, unit: f64) -> Result<Option<MadeOf>, SchemaError> 
         }
     }
     Ok(None)
+}
+
+/// How a part is made: what the nearest prim says that says it. The word comes back when nobody knows it.
+pub(super) fn made(prim: &Prim) -> Result<Result<Option<PartWay>, String>, SchemaError> {
+    for holder in prim.ancestors() {
+        let word = match holder.attribute(MADE).get::<Value>()? {
+            Some(Value::String(word)) => word,
+            Some(Value::Token(word)) => word.as_str().to_owned(),
+            _ => continue,
+        };
+        return Ok(PartWay::named(&word).map(Some).ok_or(word));
+    }
+    Ok(Ok(None))
 }
 
 fn read(material: &Prim, unit: f64) -> Result<Option<MadeOf>, SchemaError> {

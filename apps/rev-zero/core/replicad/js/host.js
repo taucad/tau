@@ -172,7 +172,7 @@ const part = (entry) => {
   }
   const color = shape === entry ? undefined : paint(entry);
   // Replicad gives a density in g/cm³.
-  const { material, density } = shape === entry ? {} : entry;
+  const { material, density, made, flat: sheet } = shape === entry ? {} : entry;
   return {
     shape: shape.wrapped,
     color,
@@ -181,6 +181,8 @@ const part = (entry) => {
     name,
     material: [material, material?.id].find((name) => typeof name === 'string') ?? '',
     density: Number.isFinite(density) ? density * 1000 : 0,
+    // What has a flat pattern is sheet metal without saying so.
+    made: typeof made === 'string' ? made : sheet ? 'sheet-metal' : '',
   };
 };
 Object.assign(globalThis, {

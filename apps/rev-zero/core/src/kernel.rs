@@ -24,6 +24,7 @@ use crate::engine::{EngineError, ExportFormat, Finish, Handle, Picture};
 use crate::contact::Looked;
 use crate::inspect::{Depth, Measured};
 use crate::materials::MadeOf;
+use crate::protocol::PartWay;
 use crate::matrix::Matrix;
 use crate::mesh::{CREASE_COSINE, PartMesh};
 use crate::parts::DisplayMode;
@@ -191,7 +192,7 @@ pub(crate) trait Kernel: Send + Sync {
     fn export(&self, input: &Input<'_>, format: ExportFormat, stop: &Stop) -> Result<Vec<u8>, EngineError>;
 
     /// The model as [`Kernel::export`] would write it, with the parts it came from.
-    fn measure(&self, input: &Input<'_>, depth: Depth, stop: &Stop) -> Result<Measured, EngineError>;
+    fn measure(&self, input: &Input<'_>, depth: Depth<'_>, stop: &Stop) -> Result<Measured, EngineError>;
 
     /// Runs the text at `input.path` as a question about the model at `about`, and gives what it answers, a line for each
     /// thing. No shape comes of it, and nothing is kept.
@@ -262,6 +263,8 @@ pub(crate) struct Part {
     pub mode: DisplayMode,
     /// `None` when nobody said.
     pub made_of: Option<MadeOf>,
+    /// How the model says it is made. `None` when it does not.
+    pub made: Option<PartWay>,
     /// Byte range, in the entry file, of the outermost statement that made the part.
     pub span: Option<(u32, u32)>,
 }

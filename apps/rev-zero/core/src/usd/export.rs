@@ -1030,7 +1030,7 @@ pub(crate) fn fused(plan: &Plan, format: ExportFormat, stop: &Stop) -> Result<Ve
 }
 
 /// An assembly for the check of a finished model. Parts that touch stay separate bodies, as they are in the hand.
-pub(crate) fn measured(plan: &Plan, contacts: &Contacts, depth: Depth, stop: &Stop) -> Result<Measured, EngineError> {
+pub(crate) fn measured(plan: &Plan, contacts: &Contacts, depth: Depth<'_>, stop: &Stop) -> Result<Measured, EngineError> {
     let place = |name: Option<&str>| Place { name: name.map_or("Model", within).to_owned(), line: 0, span: None };
     if depth != Depth::Claims {
         return contact::measured(plan, contacts, Together::Assembled, depth, place, stop);

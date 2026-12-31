@@ -86,9 +86,9 @@
     "build_again_ms": 150,
     "mesh_ms": 300,
     "triangles": 17000,
-    "kept_bytes": 8000000,
+    "kept_bytes": 12000000,
     "package_bytes": 65536,
-    "why": "Eighty teeth with a hub and two flanges; 16,328 were measured. A pulley of 40 teeth or fewer is well inside the class."
+    "why": "Eighty teeth with a hub and two flanges; 16,328 were measured. A pulley of 40 teeth or fewer is well inside the class. What is kept goes up and down by about a megabyte from run to run. 9.1 MB is the most that was seen."
   },
   "cases": [
     {

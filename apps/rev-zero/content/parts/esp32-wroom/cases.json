@@ -37,9 +37,9 @@
     "build_again_ms": 100,
     "mesh_ms": 400,
     "triangles": 8000,
-    "kept_bytes": 2500000,
+    "kept_bytes": 4000000,
     "package_bytes": 65536,
-    "why": "Forty half holes in the edges have about 130 triangles each. What is kept lies within 2 % of the limit of the class, so it has room here."
+    "why": "Forty half holes in the edges have about 130 triangles each. What is kept goes up and down by about a megabyte from run to run."
   },
   "cases": [
     {

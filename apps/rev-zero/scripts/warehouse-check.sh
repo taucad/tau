@@ -4,6 +4,7 @@
 #
 #   scripts/warehouse-check.sh                              every part, and the number of the library
 #   scripts/warehouse-check.sh iso-4762                     one part
+#   scripts/warehouse-check.sh --slower 3                   every part, on a computer that may take three times as long
 #   scripts/warehouse-check.sh iso-4762 --step /tmp/step    the same, and the STEP of each case
 #   scripts/warehouse-check.sh --record                     every part, and writes the number after a change
 #   scripts/warehouse-check.sh --spoil                      that parts which are spoiled are refused

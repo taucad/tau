@@ -112,15 +112,24 @@ impl Project {
 fn main() -> Result<(), Failure> {
     let root = std::env::args().nth(1).ok_or("name an empty folder")?;
     let parts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../content/parts");
+    // The library as it is, with a block in OpenSCAD in the place of each model, because a device that reads none builds none.
+    let copies = Path::new(&root).join("library");
     let mut shelf = Files::new();
     for entry in std::fs::read_dir(&parts)?.flatten().filter(|entry| entry.path().is_dir()) {
+        let part = entry.file_name().to_string_lossy().into_owned();
+        std::fs::create_dir_all(copies.join(&part))?;
         for file in read_folder(&entry.path())?.files {
-            shelf.insert(format!("rev0/{}/{}", entry.file_name().to_string_lossy(), file.name), std::fs::read(entry.path().join(&file.name))?);
+            let (name, bytes) = match file.name.as_str() {
+                "model.ts" => ("model.scad", b"cube([4, 4, 2]);\n".to_vec()),
+                name => (name, std::fs::read_to_string(entry.path().join(name))?.replace("@./model.ts@", "@./model.scad@").into_bytes()),
+            };
+            std::fs::write(copies.join(&part).join(name), &bytes)?;
+            shelf.insert(format!("rev0/{part}/{name}"), bytes);
         }
     }
     let (index, wrong) = index_of("rev0", 1, shelf);
     check(wrong.is_empty(), &wrong.join(", "))?;
-    let folder = parts.to_string_lossy().into_owned();
+    let folder = copies.to_string_lossy().into_owned();
     let began = Instant::now();
     let page = PartsPage::open(index.text(), std::fs::read_to_string(parts.join("categories.json"))?, folder.clone())?;
     println!("Opened in {} ms", began.elapsed().as_millis());
@@ -178,8 +187,8 @@ fn main() -> Result<(), Failure> {
     let (_, mut washer) = project.placed("Washer", WASHER, &[("thread", "\"M3\"")]);
     let older = Path::new(&root).join("older");
     std::fs::create_dir_all(&older)?;
-    for file in read_folder(&parts.join("iso-7089"))?.files {
-        let text = std::fs::read_to_string(parts.join("iso-7089").join(&file.name))?;
+    for file in read_folder(&copies.join("iso-7089"))?.files {
+        let text = std::fs::read_to_string(copies.join("iso-7089").join(&file.name))?;
         std::fs::write(older.join(&file.name), text.replacen("Flat washer", "Washer", 1))?;
     }
     let listed = read_folder(&older)?.files;
@@ -202,9 +211,9 @@ fn main() -> Result<(), Failure> {
     check(project.host.part_offers().len() == 1, "the washer stays as it was when the screw comes")?;
     let troubles = project.host.part_troubles(0);
     for trouble in &troubles {
-        println!("{}: {} {:?}", trouble.name, trouble.words.join(" "), trouble.remedies);
+        println!("{}: {:?} {:?} of {:?}, and it is {bad:?}", trouble.name, trouble.words, trouble.remedies, trouble.things);
     }
-    check(troubles.len() == 1 && troubles[0].things == [bad] && troubles[0].words.iter().all(|words| is_plain(words)), "the screw says what is wrong with it")?;
+    check(troubles.len() == 1 && troubles[0].things == [bad.clone()] && troubles[0].words.iter().all(|words| is_plain(words)), "the screw says what is wrong with it")?;
     check(troubles[0].remedies == [PartRemedy::Set, PartRemedy::TakeAway], "and what can be done")?;
 
     project.take(&[WASHER], nothing())?;
@@ -215,13 +224,13 @@ fn main() -> Result<(), Failure> {
 
     // Somebody writes in the copy of the screw outside the app.
     let mut spoilt = nothing();
-    spoilt.files.push(ProjectFile { path: format!("parts/{SCREW}/model.ts"), bytes: Some(b"// Nothing\n".to_vec()) });
+    spoilt.files.push(ProjectFile { path: format!("parts/{SCREW}/model.scad"), bytes: Some(b"// Nothing\n".to_vec()) });
     let answer = project.host.change(project.view.clone(), spoilt)?;
     println!("A copy that is written by hand: {answer:?}");
     project.run();
     project.host.draw(0);
     for trouble in project.host.part_troubles(0) {
-        println!("{}: {} {:?}", trouble.name, trouble.words.join(" "), trouble.remedies);
+        println!("{}: {:?} {:?} of {:?}, and it is {bad:?}", trouble.name, trouble.words, trouble.remedies, trouble.things);
         check(trouble.words.iter().all(|words| is_plain(words)), "it is said in plain words")?;
     }
 

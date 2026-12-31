@@ -53,6 +53,11 @@ fn library(root: &str) -> Result<Files, Failure> {
     Ok(files)
 }
 
+fn lock_pin(library: &Files, part: &str) -> Option<String> {
+    let lock: Value = serde_json::from_slice(library.get(store::LOCK)?).ok()?;
+    Some(lock["parts"][part]["pin"].as_str()?.to_owned())
+}
+
 struct Project {
     engine: Engine,
     text: String,
@@ -150,7 +155,7 @@ fn one_bolt_in_many_ways(library: &Files, checks: &mut Checks) -> Result<(), Fai
     checks.same("three ways to write a bolt are one line, and a printed one is another", found, vec![(3, Some(PartWay::Bought)), (1, Some(PartWay::Printing))]);
     checks.same("one that is wrong is told, and is on no line", needed.left_out, vec!["/World/Wrong".to_owned()]);
     let package = needed.parts.first().and_then(|line| line.package.clone());
-    checks.same("the line has the pin of the lock file", package.and_then(|package| package.pin), Some(format!("sha256:{:064x}", 0)));
+    checks.same("the line has the pin of the lock file", package.and_then(|package| package.pin), lock_pin(library, "rev0/iso-4762"));
     Ok(())
 }
 

@@ -368,6 +368,8 @@ struct Run<'a> {
     step: Option<&'a Path>,
     /// Builds each case one time only, and so says nothing of how long it takes.
     once: bool,
+    /// How much longer this computer may take than the limits say.
+    slower: f64,
 }
 
 impl Run<'_> {
@@ -403,8 +405,9 @@ impl Run<'_> {
             }
         }
         for (name, worst) in worst {
+            let slower = if name.ends_with("_ms") { self.slower } else { 1.0 };
             match limits[name].as_f64() {
-                Some(most) if worst <= most => {}
+                Some(most) if worst <= most * slower => {}
                 most => told.push(format!("{name} is {worst:.1}, and its class has {}", most.unwrap_or_default())),
             }
         }
@@ -946,13 +949,18 @@ struct Asked {
     record: bool,
     spoil: bool,
     hardware: bool,
+    slower: f64,
 }
 
 fn asked() -> Result<Asked, String> {
     let mut words = std::env::args().skip(1);
     let root = words.next().ok_or("Name the folder of the parts.")?.into();
-    let mut asked = Asked { root, parts: Vec::new(), step: None, index: None, since: None, training: None, record: false, spoil: false, hardware: false };
+    let mut asked = Asked { root, parts: Vec::new(), step: None, index: None, since: None, training: None, record: false, spoil: false, hardware: false, slower: 1.0 };
     while let Some(word) = words.next() {
+        if word == "--slower" {
+            asked.slower = words.next().and_then(|times| times.parse().ok()).ok_or("--slower needs a number.")?;
+            continue;
+        }
         let mut path = || words.next().map(PathBuf::from).ok_or_else(|| format!("{word} needs a path."));
         match word.as_str() {
             "--step" => asked.step = Some(path()?),
@@ -1008,7 +1016,7 @@ fn run(asked: &Asked) -> Result<bool, String> {
             let started = Instant::now();
             let folder = folder.join(part);
             let refused = refusals(&shelf, &lists, part, sheet);
-            let run = Run { shelf: &shelf, part, sheet, exact: &exact, step: Some(&folder), once: true };
+            let run = Run { shelf: &shelf, part, sheet, exact: &exact, step: Some(&folder), once: true, slower: 1.0 };
             match if refused.is_empty() { training(&run, &folder) } else { Err(refused) } {
                 Ok((built, refused)) => println!("{part}: {built} cases built and {refused} refused in {:.1} s", started.elapsed().as_secs_f64()),
                 Err(told) => told.iter().for_each(|told| fault(part, told)),
@@ -1022,7 +1030,7 @@ fn run(asked: &Asked) -> Result<bool, String> {
         let told = if refused.is_empty() {
             // An engine of its own, because one keeps some of every part that it has built, and that is no part of this one.
             let exact = replicad::Engine::default();
-            Run { shelf: &shelf, part, sheet, exact: &exact, step: asked.step.as_deref(), once: false }.cases(&mut line)
+            Run { shelf: &shelf, part, sheet, exact: &exact, step: asked.step.as_deref(), once: false, slower: asked.slower }.cases(&mut line)
         } else {
             refused
         };

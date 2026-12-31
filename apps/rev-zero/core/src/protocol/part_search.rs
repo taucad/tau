@@ -108,6 +108,21 @@ pub fn part_word_score<'a>(asked: &[u8], known: impl IntoIterator<Item = (&'a [u
     if itself > 0 { itself } else { begun }
 }
 
+/// How many words a name has that was asked for whole, and nought for any other. A cap screw is asked for by `M4 cap screw`, and a
+/// hex cap screw is not, though both have every word of it. A name of one word is none: every question for a rod has it. The longest
+/// of a part's names counts.
+pub fn part_name_asked<Word: PartialEq>(name: &[Word], asked: &[Word]) -> usize {
+    if name.len() > 1 && name.iter().all(|word| asked.contains(word)) { name.len() } else { 0 }
+}
+
+/// The score with that length behind it: the words decide, and only among equals the name.
+pub fn part_ranked(score: u32, name: usize) -> u32 {
+    score.saturating_mul(NAME_RANKS).saturating_add(if score == 0 { 0 } else { name.min(NAME_RANKS as usize - 1) as u32 })
+}
+
+/// No name that anybody asks for has more words.
+const NAME_RANKS: u32 = 16;
+
 /// The best of the parts, each an id and its score: the higher score first, and the lower id first among equals. There are as
 /// many as were asked for, five when nobody said, and never more than ten. A part that scores nothing is not among them. The
 /// order they come in does not matter, and the places after the last are empty.

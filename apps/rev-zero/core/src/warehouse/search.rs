@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use super::index::{Index, Indexed};
 use crate::protocol::{
-    PartWordPlace, part_asked_words, part_find, part_of_category, part_of_standard, part_word_score, part_words,
+    PartWordPlace, part_asked_words, part_find, part_of_category, part_of_standard, part_name_asked, part_ranked, part_word_score, part_words,
 };
 
 /// What is asked for.
@@ -25,7 +25,7 @@ pub struct Asked<'a> {
 pub struct Found {
     pub library: String,
     pub part: String,
-    /// In half points.
+    /// To compare with others and for nothing else (`part_ranked`).
     pub score: u32,
 }
 
@@ -40,6 +40,8 @@ struct Entry {
     part: String,
     category: String,
     standards: Vec<Vec<Vec<u8>>>,
+    /// What it is called, each by its words.
+    names: Vec<Vec<Vec<u8>>>,
     /// Each word once, at the place where it counts most.
     words: Vec<(Vec<u8>, PartWordPlace)>,
 }
@@ -77,11 +79,10 @@ impl Search {
 
 impl Entry {
     fn new(id: &str, part: &Indexed) -> Self {
+        let names: Vec<&str> = [id, &part.name].into_iter().chain(part.words.iter().chain(&part.standard).map(String::as_str)).collect();
         let mut words = Vec::new();
         let mut add = |place, text: &str| words.extend(part_words(text.as_bytes()).into_iter().map(|word| (word, place)));
-        for text in [id, &part.name].into_iter().chain(part.words.iter().chain(&part.standard).map(String::as_str)) {
-            add(PartWordPlace::Name, text);
-        }
+        names.iter().for_each(|name| add(PartWordPlace::Name, name));
         for parameter in &part.parameters {
             parameter.labels.iter().for_each(|label| add(PartWordPlace::Label, label));
             parameter.choices.iter().for_each(|number| add(PartWordPlace::Label, &number.to_string()));
@@ -97,12 +98,13 @@ impl Entry {
             part: id.to_owned(),
             category: part.category.clone(),
             standards: part.standard.iter().map(|standard| part_words(standard.as_bytes())).collect(),
+            names: names.iter().map(|name| part_words(name.as_bytes())).collect(),
             words,
         }
     }
 
     fn score(&self, asked: &[Vec<u8>]) -> u32 {
         let known = || self.words.iter().map(|(word, place)| (word.as_slice(), *place));
-        asked.iter().map(|word| part_word_score(word, known())).sum()
+        part_ranked(asked.iter().map(|word| part_word_score(word, known())).sum(), self.names.iter().map(|name| part_name_asked(name, asked)).max().unwrap_or(0))
     }
 }

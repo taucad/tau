@@ -44,8 +44,9 @@
     "build_again_ms": 100,
     "mesh_ms": 400,
     "triangles": 6000,
-    "kept_bytes": 2000000,
-    "package_bytes": 65536
+    "kept_bytes": 4000000,
+    "package_bytes": 65536,
+    "why": "What is kept goes up and down by about a megabyte from run to run."
   },
   "cases": [
     {

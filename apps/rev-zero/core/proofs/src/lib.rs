@@ -157,6 +157,7 @@ mod opens;
 mod pack;
 mod pages;
 mod partners;
+mod pasting;
 mod physics;
 mod question;
 mod model_memory;

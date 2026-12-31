@@ -113,7 +113,8 @@ struct PartRows: View {
 
     /// How it is made, which the person can change here. A row has it while it is selected, so that the list stays short.
     private func making(_ row: Row) -> some View {
-        let picked = document.about.picked[row.id]
+        let all = document.about.picked
+        let picked = row.names.allSatisfy { all[$0] == all[row.id] } ? all[row.id] : nil
         return WayMenu(way: row.way, usual: row.usual, picked: Binding(get: { picked }, set: { make(row, by: $0) }))
     }
 
@@ -173,7 +174,14 @@ struct PartRows: View {
             guard let first = part.names.first else { return nil }
             let title = part.names.count > 1 ? nameWords(name: part.title) : partPlace(name: first).title ?? document.about.name
             let drawn = pieces[first] ?? []
-            func way(_ ways: Ways) -> PartWay? { partWay(ways: ways, name: first, made: drawn.first?.made, material: drawn.first?.material) }
+            // Copies that are not all made alike have no one way to name.
+            func way(_ ways: Ways) -> PartWay? {
+                let found = Set(part.names.map { name in
+                    let piece = pieces[name]?.first
+                    return partWay(ways: ways, name: name, made: piece?.made, material: piece?.material)
+                })
+                return found.count == 1 ? found.first ?? nil : nil
+            }
             return Row(
                 id: first, title: title, place: partPlaces(names: part.names), names: part.names,
                 weight: document.weighing?.line(of: part.names, in: weights), pieces: drawn, way: way(ways), usual: way(unpicked)

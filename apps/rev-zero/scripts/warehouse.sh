@@ -4,14 +4,21 @@
 # runs them only when a file they read has changed (.github/workflows/rev-zero-warehouse.yml).
 #
 #   scripts/warehouse.sh            every proof
-#   scripts/warehouse.sh pin        the proofs of one file, proofs/src/part_pin.rs
+#   scripts/warehouse.sh pin lock   the proofs of some files, proofs/src/part_pin.rs and part_lock.rs
+#
+# The build runs the files in groups side by side. One that stands in no group fails here.
 #
 # Needs Kani 0.69.
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/../core/proofs"
 files=(src/part_*.rs)
-[[ -z "${1:-}" ]] || files=("src/part_$1.rs")
+groups="$(sed -n 's/^ *files: \[\(.*\)\]$/\1/p' ../../../../.github/workflows/rev-zero-warehouse.yml | tr -d ',')"
+for file in "${files[@]}"; do
+  name="${file#src/part_}"
+  [[ " $groups " == *" ${name%.rs} "* ]] || { echo "core/proofs/$file is in no group of rev-zero-warehouse.yml." >&2; exit 2; }
+done
+if [[ $# != 0 ]]; then files=("${@/#/src/part_}"); files=("${files[@]/%/.rs}"); fi
 harnesses=()
 for file in "${files[@]}"; do
   [[ -f "$file" ]] || { echo "There is no core/proofs/$file." >&2; exit 2; }

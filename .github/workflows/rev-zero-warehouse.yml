@@ -13,6 +13,7 @@ on:
       - apps/rev-zero/core/src/protocol/units.rs
       - apps/rev-zero/core/src/protocol/way.rs
       - apps/rev-zero/core/proofs/src/part_*.rs
+      - apps/rev-zero/core/proofs/src/warehouse_list.rs
       - apps/rev-zero/core/proofs/src/lib.rs
       - apps/rev-zero/core/proofs/Cargo.*
       - apps/rev-zero/scripts/warehouse.sh
@@ -34,9 +35,13 @@ defaults:
 
 jobs:
   proofs:
-    name: Parts warehouse
+    name: Parts warehouse (${{ matrix.files }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        files: [datasheet, plan pin, meet lock, search bom guard json model seal]
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -51,4 +56,4 @@ jobs:
       - name: Install Kani
         run: command -v cargo-kani || { cargo install --locked kani-verifier --version 0.69.0 && cargo kani setup; }
       - name: Prove the rules of the parts warehouse
-        run: scripts/warehouse.sh
+        run: scripts/warehouse.sh ${{ matrix.files }}

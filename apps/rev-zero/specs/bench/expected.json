@@ -1,0 +1,96 @@
+{
+  "configs": {
+    "DeviceLink.target.cfg": {
+      "tier": "pr",
+      "expect": "pass"
+    },
+    "DeviceLink.target-long.cfg": {
+      "tier": "nightly",
+      "expect": "pass"
+    },
+    "DeviceLink.target-lease.cfg": {
+      "tier": "pr",
+      "expect": "pass"
+    },
+    "DeviceLink.mistake-no-echo.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "StopsSoon"
+      },
+      "kind": "witness",
+      "ref": "README.md, What must fail"
+    },
+    "DeviceLink.mistake-no-once.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "ArmsAreTaps"
+      },
+      "kind": "witness",
+      "ref": "README.md, What must fail"
+    },
+    "DeviceLink.mistake-wrapping.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "ArmsAreTaps"
+      },
+      "kind": "witness",
+      "ref": "README.md, What must fail"
+    },
+    "DeviceLink.mistake-no-name.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "ArmedForItsProgram"
+      },
+      "kind": "witness",
+      "ref": "README.md, What must fail"
+    },
+    "DeviceLink.mistake-write-armed.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "ArmedForItsProgram"
+      },
+      "kind": "witness",
+      "ref": "README.md, What must fail"
+    },
+    "DeviceLink.mistake-not-told.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "StopsInOneLease"
+      },
+      "kind": "witness",
+      "ref": "README.md, What must fail"
+    },
+    "DeviceLink.trace-stops-by-itself.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoStopByItself"
+      },
+      "kind": "witness",
+      "ref": "README.md, What the code replays"
+    },
+    "DeviceLink.trace-second-arm.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoSecondArm"
+      },
+      "kind": "witness",
+      "ref": "README.md, What the code replays"
+    },
+    "DeviceLink.trace-new-link.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoArmOnANewLink"
+      },
+      "kind": "witness",
+      "ref": "README.md, What the code replays"
+    },
+    "DeviceLink.trace-another-program.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoArmForAnotherProgram"
+      },
+      "kind": "witness",
+      "ref": "README.md, What the code replays"
+    }
+  }
+}

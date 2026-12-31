@@ -44,7 +44,7 @@ use crate::values::ModelFacts;
 use crate::source::{Parameter, ParameterOverride};
 use crate::world::{self, TrialPart, World};
 
-pub(crate) use export::{Placed, fused, measured, package, simulated};
+pub(crate) use export::{Placed, Stood, fused, measured, package, simulated};
 pub(crate) use look::COVERS as PICTURE_COVERS;
 pub(crate) use scene::{Exported, ItemPrims, Material, Pictured, live, package as package_scene, prims};
 use mapper::{Mapper, PARAMETERS, SOURCE};

@@ -9,7 +9,7 @@ use openusd::sdf::{Data, Path};
 use openusd::usdc::CrateWriter;
 use openusd::vt::Value;
 
-use super::export::{self, ItemPrim, Spaces};
+use super::export::{self, ItemPrim, Spaces, Stood};
 use super::{Space, controls, failed, joints, look, mapper, open, open_set};
 use crate::engine::{EngineError, ExportFormat};
 use crate::kernel::{Input, Plan, Stop};
@@ -88,6 +88,7 @@ pub(crate) fn package(
 ) -> Result<Vec<u8>, EngineError> {
     let mut whole = Plan::default();
     let mut solid: Vec<(&Exported, BTreeSet<Arc<str>>)> = Vec::new();
+    let mut stood = Vec::new();
     for item in items {
         let planned = planner.plan(&item.file, &item.values, files, stop).map_err(of_item(&item.name))?;
         let plan = &planned.plan;
@@ -106,39 +107,37 @@ pub(crate) fn package(
             (Some(place), None) => place,
             (None, _) => Matrix::IDENTITY,
         };
+        stood.push(Stood { name: &item.name, file: &item.file, values: &item.values, moved });
         for part in drawn {
             let mut part = part.clone();
             part.transform = moved.then_inside(&part.transform);
             whole.parts.push(part);
         }
     }
+    // A finish does not matter to how a thing moves.
+    if format == ExportFormat::Mjcf && !stood.is_empty() {
+        return export::simulated(planner, files, &stood, stop);
+    }
     if let [only] = items
-        // Where a sheet stands does not matter to its flat pattern, nor a finish to how a thing moves.
-        && (format == ExportFormat::Dxf
-            || (only.place.is_none() && (only.material.is_none() || format == ExportFormat::Mjcf)))
+        // Where a sheet stands does not matter to its flat pattern.
+        && (format == ExportFormat::Dxf || (only.place.is_none() && only.material.is_none()))
     {
-        match format {
-            ExportFormat::Usdz => return export::package(planner, files, &only.file, &only.values, stop),
-            ExportFormat::Mjcf => return export::simulated(planner, files, &only.file, &only.values, stop),
-            _ => {}
+        if format == ExportFormat::Usdz {
+            return export::package(planner, files, &only.file, &only.values, stop);
         }
         let files = Recorder::new(files);
         let input = Input { path: &only.file, files: &files, overrides: &only.values, planner };
         return planner.kernel(&only.file)?.export(&input, format, stop);
     }
-    let alone = match format {
-        ExportFormat::Step => Some("Only a single exact model that has not been moved can be shared as STEP"),
-        ExportFormat::Mjcf => Some("Only a single model that has not been moved can be shared for MuJoCo"),
-        _ => None,
-    };
-    if let Some(reason) = alone {
-        return Err(EngineError::Geometry { reason: reason.to_owned() });
+    if format == ExportFormat::Step {
+        let reason = "Only a single exact model that has not been moved can be shared as STEP".to_owned();
+        return Err(EngineError::Geometry { reason });
+    }
+    if solid.is_empty() && matches!(format, ExportFormat::Usdz | ExportFormat::Mjcf) {
+        return Err(EngineError::Geometry { reason: "There is no solid to export".to_owned() });
     }
     if format != ExportFormat::Usdz {
         return export::fused(&whole, format, stop);
-    }
-    if solid.is_empty() {
-        return Err(EngineError::Geometry { reason: "There is no solid to export".to_owned() });
     }
     composed(planner, files, &solid, stop)
 }

@@ -10,22 +10,47 @@ enum Tour {
         NSApp.activate(ignoringOtherApps: true)
         if let screen = NSScreen.main { NSApp.windows.first?.setFrame(screen.visibleFrame, display: true) }
         await rest(4)
-        let tried = UserDefaults.standard.string(forKey: "try") ?? "as-is"
+        let tried = UserDefaults.standard.string(forKey: "try") ?? "waits"
         guard let example = Example.with(id: "gearbox") ?? Example.all.first else { return }
         try? await app.open(example)
         await rest(6)
-        app.showsProjects = !tried.contains("no-list")
-        if !tried.contains("no-panel") { app.perform(.parts) }
+        app.perform(.parts)
         await rest(2)
+        func split(in view: NSView?) -> [String] {
+            guard let view else { return [] }
+            if let found = view as? NSSplitView { return [found.arrangedSubviews.map { "\($0.frame.minX)+\($0.frame.width)" }.joined(separator: " ")] + view.subviews.flatMap { split(in: $0) } }
+            return view.subviews.flatMap { split(in: $0) }
+        }
         if let window = NSApp.windows.first(where: \.isVisible) {
             let usual = window.frame
-            for width in stride(from: 1_020.0, through: 720, by: -20) {
+            func go(_ width: Double) async {
                 say("trying \(width)")
-                window.setFrame(NSRect(origin: usual.origin, size: CGSize(width: width, height: usual.height)), display: true)
+                window.setFrame(NSRect(origin: usual.origin, size: CGSize(width: width, height: usual.height)), display: true, animate: tried == "moving")
                 await rest(1)
-                say("stood \(width): the window is \(window.frame.width), its least \(window.minSize.width) \(window.contentMinSize.width), inside \(window.contentView?.fittingSize.width ?? 0)")
+                say("stood \(width): \(window.frame.width), list \(app.isListShown), \(split(in: window.contentView).joined(separator: " | "))")
             }
-            await show(tried)
+            for width in stride(from: 1_280.0, through: 720, by: -20) { await go(width) }
+            await show("\(tried)-panel")
+            app.perform(.list)
+            await rest(2)
+            say("stood asked: list \(app.isListShown), \(split(in: window.contentView).joined(separator: " | "))")
+            await show("\(tried)-list")
+            app.perform(.parts)
+            await rest(2)
+            say("stood panel again: list \(app.isListShown), \(split(in: window.contentView).joined(separator: " | "))")
+            for width in [900.0, 1_280, 720, 1_280, 1_050] {
+                await go(width)
+                app.perform(.parts)
+                await rest(1)
+                app.perform(.parts)
+                await rest(1)
+                say("stood opened at \(width): \(split(in: window.contentView).joined(separator: " | "))")
+            }
+            await go(1_080)
+            await show("\(tried)-both")
+            app.perform(.projects)
+            await rest(2)
+            await go(720)
         }
         say("tour-end")
         if !tried.isEmpty { return }

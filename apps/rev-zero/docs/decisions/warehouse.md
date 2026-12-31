@@ -196,6 +196,8 @@ They read what they called the thing, what the part is called and what the value
 `find_part` searches, tells all about one part under the choices made, and lists what there is to buy and to make. `place_beside` takes a part and what it is set to. A file that names a part is written like any other. More tools would each need words in every request.
 
 - **A value that does not fit places nothing.** The answer has every reason by its name, with the values that there are, and the project is as it was. It is held against the datasheet before anything is built, in the way that the build does it.
+- **In an assembly the rest stands.** A file with a part that cannot be built lands when something of the model is left, as with any other shape that is wrong, and the report names the part and the reason. When nothing is left it does not land, and the reason is the same.
+- **A copy names the part, not another copy.** A prim that references the first screw has no choice of its own that could be read, so it is `sealed`. The guide says to reference the part again.
 - **The copy in the project counts.** Once the project holds a part, its own datasheet is what is told and what is checked, also when the library has a newer one, because that is what is built (`part_door.rs`). Placing a second one updates nothing (D706).
 - **`usda` in the answer is the text that places the part** in an assembly with these choices. The assistant copies it and has no name of a variant to guess. If something does not fit there is `refused` in its place.
 

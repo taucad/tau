@@ -1,0 +1,26 @@
+{
+  "study": 1,
+  "name": "5 V that swing 50 times a second",
+  "of": "R1",
+  "kind": "circuit",
+  "seconds": 0.2,
+  "held": [
+    {
+      "how": "voltage",
+      "on": "J1.2",
+      "amount": 0
+    }
+  ],
+  "loads": {
+    "transformer": {
+      "what": "alternates",
+      "on": "J1.1",
+      "amount": [5, 50]
+    }
+  },
+  "expect": {
+    "loss": {
+      "below": 0.125
+    }
+  }
+}

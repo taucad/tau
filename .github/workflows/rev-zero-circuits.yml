@@ -1,0 +1,80 @@
+name: Rev0 Circuits
+
+# Proves the rules of circuits, of what is wired and of the link to a board, and compares them with circuits whose answers
+# are known. These proofs take about ten minutes and read few files, so they run only when one of those changed: the same
+# files always give the same verdict.
+
+on:
+  pull_request:
+    branches: [rev-zero]
+    paths: &paths
+      - apps/rev-zero/core/link/**
+      - apps/rev-zero/core/src/electronics/**
+      - apps/rev-zero/core/src/protocol/circuit.rs
+      - apps/rev-zero/core/src/protocol/wiring*.rs
+      - apps/rev-zero/core/proofs/src/bench_link.rs
+      - apps/rev-zero/core/proofs/src/circuit.rs
+      - apps/rev-zero/core/proofs/src/electronics_usd.rs
+      - apps/rev-zero/core/proofs/src/wiring*.rs
+      - apps/rev-zero/core/proofs/src/lib.rs
+      - apps/rev-zero/core/proofs/Cargo.*
+      - apps/rev-zero/core/Cargo.lock
+      - apps/rev-zero/core/examples/electronics_*
+      - apps/rev-zero/core/examples/wiring_rules.*
+      - apps/rev-zero/content/schema/tauElec/**
+      - apps/rev-zero/scripts/circuits.sh
+      - .github/workflows/rev-zero-circuits.yml
+  push:
+    branches: [rev-zero]
+    paths: *paths
+
+concurrency:
+  group: rev-zero-circuits-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: apps/rev-zero
+
+jobs:
+  circuits:
+    name: Circuits
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.kani
+            ~/.cargo/bin/cargo-kani
+            ~/.cargo/bin/kani
+          key: kani-${{ runner.os }}-0.69.0
+      - name: Install Kani
+        run: command -v cargo-kani || { cargo install --locked kani-verifier --version 0.69.0 && cargo kani setup; }
+      - name: Prove the rules of circuits
+        run: scripts/circuits.sh
+
+  known:
+    name: Known circuits
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Built to run once, so quickly rather than well.
+    env:
+      CARGO_PROFILE_RELEASE_LTO: 'off'
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      # A circuit read from its file, what is joined in it, and every rule of wiring broken once.
+      - name: Compare circuits with known answers
+        working-directory: apps/rev-zero/core
+        run: |
+          cargo build --locked --release --example electronics_usd --example electronics_bench --example wiring_rules
+          for example in electronics_usd electronics_bench wiring_rules; do target/release/examples/$example; done

@@ -31,6 +31,7 @@ mod check_look;
 mod check_row;
 mod checks_file;
 mod choice;
+pub(crate) mod circuit;
 mod closing;
 mod columns;
 mod command;
@@ -158,6 +159,8 @@ mod visit;
 mod way;
 mod weight;
 mod wire;
+pub mod wiring;
+pub mod wiring_rules;
 
 pub use action::*;
 pub use adjust::*;

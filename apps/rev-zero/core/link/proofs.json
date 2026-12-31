@@ -1,0 +1,4 @@
+{
+  "kani": "../proofs",
+  "open": "src/hmac.rs: the proofs put in a function that may answer anything for HMAC and SHA-256. That the crate's HMAC is the standard's was compared with Python's by hand, over an offer, its answer, a tick and a session's key. A whole table there and back is proved for the worked example, and for every step, value and channel apart."
+}

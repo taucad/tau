@@ -1,0 +1,85 @@
+#usda 1.0
+(
+    defaultPrim = "HandCrankLamp"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# A generator is a motor that is turned from outside. This one gives 0.5 V for each radian a second, and holds back with 0.5 N m
+# for each ampere. Its lamp has 10 ohms, so what is felt at the wheel is 0.5 x 0.5 / 10 = 0.025 N m for each radian a second.
+# Once round in a second gives 3.14 V, and studies/once-a-second.json says what the lamp makes of them.
+
+def Xform "HandCrankLamp" (
+    kind = "assembly"
+)
+{
+    def Scope "Looks"
+    {
+        def Material "Walnut" (
+            prepend references = @./surfaces/materials.usda@</Materials/Walnut>
+        )
+        {
+        }
+
+        def Material "Aluminium" (
+            prepend references = @./surfaces/materials.usda@</Materials/Aluminium>
+        )
+        {
+        }
+
+        def Material "FR4" (
+            prepend references = @./surfaces/materials.usda@</Materials/FR4>
+        )
+        {
+        }
+    }
+
+    def Xform "Stand" (
+        prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+        prepend payload = @./stand.scad@
+    )
+    {
+        rel material:binding = </HandCrankLamp/Looks/Walnut>
+    }
+
+    def Xform "Board" (
+        prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+        prepend payload = @./board.circuit.json@
+    )
+    {
+        rel material:binding:physics = </HandCrankLamp/Looks/FR4>
+        double3 xformOp:translate = (43, 0, 17.8)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Wheel" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "MaterialBindingAPI"]
+        prepend payload = @./wheel.scad@
+    )
+    {
+        rel material:binding = </HandCrankLamp/Looks/Aluminium>
+        double3 xformOp:translate = (-45, -12, 67)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def PhysicsRevoluteJoint "Generator" (
+        prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+    )
+    {
+        rel physics:body0 = </HandCrankLamp/Stand>
+        rel physics:body1 = </HandCrankLamp/Wheel>
+        uniform token physics:axis = "Y"
+        point3f physics:localPos0 = (-45, -12, 67)
+        point3f physics:localPos1 = (0, 0, 0)
+        float drive:angular:physics:damping = 436.332
+        float drive:angular:physics:targetVelocity = 0
+    }
+
+    # What a hand gives at the wheel, in newton metres.
+    def MjcActuator "Turn_the_wheel"
+    {
+        rel mjc:target = </HandCrankLamp/Generator>
+        uniform double mjc:ctrlRange:min = -0.5
+        uniform double mjc:ctrlRange:max = 0.5
+    }
+}

@@ -1,0 +1,444 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["MaterialBindingAPI"]
+    variants = {
+        string size = "BK12"
+    }
+    prepend variantSets = ["size"]
+)
+{
+    custom string tau:part:name = "End support for a screw"
+    custom string tau:part:summary = "The screw runs along X through the origin. BK, BF and KP stand on a face below it; a KFL is screwed to a wall at -X."
+    custom token tau:part:category = "motion/blocks"
+    custom string[] tau:part:words = ["BK10", "BK12", "BF10", "BF12", "KP08", "KFL08", "pillow block", "bearing block", "flange bearing", "ball screw support"]
+    custom string tau:part:designation = "{size}"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["balls", "cover screws", "set screws", "retaining ring", "ball-shaped outside of the insert bearing in KP and KFL", "seals"]
+    custom string[] tau:part:dimensions = ["Anaheim Automation, TBI support units BK and BF: every size of the housings", "Aluflex, bearing units BK and BF: the same", "Changzhou Boren, KP08 and KFL08: every size", "HC-Maschinentechnik, KP08, and Siqma, KFL08: the same but for the mounting holes", "Where the bearing sits in its housing, the screws of the cover, the chamfers, and the round boss of KFL08: the model's own"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+
+    custom string tau:part:params:size (
+        doc = "Designation"
+    )
+    custom string tau:part:params:form (
+        doc = "BK holds the screw fast, BF lets its other end slide; KP stands on feet and KFL has a flange"
+        customData = {
+            dictionary tau = {
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:d (
+        doc = "Bore"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:W (
+        doc = "Width"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:H (
+        doc = "Height over all"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:L (
+        doc = "Length of the housing along the screw"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:h (
+        doc = "Height of the screw above the lowest point"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:foot (
+        doc = "Height of the shoulders or the feet, or thickness of the flange"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:P (
+        doc = "Distance of the mounting holes across"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:hole (
+        doc = "Mounting hole: along the screw in BK, BF and KFL, down through the feet in KP"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:D (
+        doc = "Seat of the bearing in the housing"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:B (
+        doc = "Width of the bearing"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:E (
+        doc = "Distance of the two rows of mounting holes, in BK and BF"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:Z (
+        doc = "Depth of the counterbore of the holes down through BK and BF"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:nut (
+        doc = "Hexagon of the collar of a BK"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+
+    variantSet "size" = {
+        "BK10" {
+            custom string tau:part:params:size = "BK10"
+            custom string tau:part:params:form = "BK"
+            custom double tau:part:params:d = 10
+            custom double tau:part:params:W = 60
+            custom double tau:part:params:H = 39
+            custom double tau:part:params:L = 25
+            custom double tau:part:params:h = 22
+            custom double tau:part:params:foot = 32.5
+            custom double tau:part:params:P = 46
+            custom double tau:part:params:hole = 5.5
+            custom double tau:part:params:D = 26
+            custom double tau:part:params:B = 20
+            custom double tau:part:params:E = 15
+            custom double tau:part:params:Z = 5
+            custom double tau:part:params:nut = 16
+            rel material:binding = </Part/Steel>
+
+            def Xform "Hole_1"
+            {
+                custom token tau:mate:kind = "hole"
+                custom string tau:mate:size = "6.6"
+                double3 xformOp:translate = (-6.5, -23, -22)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            def Xform "Hole_2"
+            {
+                custom token tau:mate:kind = "hole"
+                custom string tau:mate:size = "6.6"
+                double3 xformOp:translate = (6.5, -23, -22)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            def Xform "Hole_3"
+            {
+                custom token tau:mate:kind = "hole"
+                custom string tau:mate:size = "6.6"
+                double3 xformOp:translate = (-6.5, 23, -22)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            def Xform "Hole_4"
+            {
+                custom token tau:mate:kind = "hole"
+                custom string tau:mate:size = "6.6"
+                double3 xformOp:translate = (6.5, 23, -22)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+        "BK12" {
+            custom string tau:part:params:size = "BK12"
+            custom string tau:part:params:form = "BK"
+            custom double tau:part:params:d = 12
+            custom double tau:part:params:W = 60
+            custom double tau:part:params:H = 43
+            custom double tau:part:params:L = 25
+            custom double tau:part:params:h = 25
+            custom double tau:part:params:foot = 32.5
+            custom double tau:part:params:P = 46
+            custom double tau:part:params:hole = 5.5
+            custom double tau:part:params:D = 28
+            custom double tau:part:params:B = 20
+            custom double tau:part:params:E = 18
+            custom double tau:part:params:Z = 1.5
+            custom double tau:part:params:nut = 19
+            rel material:binding = </Part/Steel>
+
+            def Xform "Hole_1"
+            {
+                custom token tau:mate:kind = "hole"
+                custom string tau:mate:size = "6.6"
+                double3 xformOp:translate = (-6.5, -23, -25)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            def Xform "Hole_2"
+            {
+                custom token tau:mate:kind = "hole"
+                custom string tau:mate:size = "6.6"
+                double3 xformOp:translate = (6.5, -23, -25)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            def Xform "Hole_3"
+            {
+                custom token tau:mate:kind = "hole"
+                custom string tau:mate:size = "6.6"
+                double3 xformOp:translate = (-6.5, 23, -25)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            def Xform "Hole_4"
+            {
+                custom token tau:mate:kind = "hole"
+                custom string tau:mate:size = "6.6"
+                double3 xformOp:translate = (6.5, 23, -25)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+        "BF10" {
+            custom string tau:part:params:size = "BF10"
+            custom string tau:part:params:form = "BF"
+            custom double tau:part:params:d = 8
+            custom double tau:part:params:W = 60
+            custom double tau:part:params:H = 39
+            custom double tau:part:params:L = 20
+            custom double tau:part:params:h = 22
+            custom double tau:part:params:foot = 32.5
+            custom double tau:part:params:P = 46
+            custom double tau:part:params:hole = 5.5
+            custom double tau:part:params:D = 22
+            custom double tau:part:params:B = 7
+            custom double tau:part:params:E = 15
+            custom double tau:part:params:Z = 5
+            custom double tau:part:params:nut = 0
+            rel material:binding = </Part/Steel>
+
+            def Xform "Bearing" (
+                references = @../deep-groove-ball-bearing/part.usda@
+                variants = {
+                    string size = "608"
+                    string closure = "ZZ"
+                }
+            )
+            {
+                double3 xformOp:translate = (5, 0, 0)
+                float xformOp:rotateY = 90
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateY"]
+            }
+
+            def Xform "Hole_1"
+            {
+                custom token tau:mate:kind = "hole"
+                custom string tau:mate:size = "6.6"
+                double3 xformOp:translate = (0, -23, -22)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            def Xform "Hole_2"
+            {
+                custom token tau:mate:kind = "hole"
+                custom string tau:mate:size = "6.6"
+                double3 xformOp:translate = (0, 23, -22)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+        "BF12" {
+            custom string tau:part:params:size = "BF12"
+            custom string tau:part:params:form = "BF"
+            custom double tau:part:params:d = 10
+            custom double tau:part:params:W = 60
+            custom double tau:part:params:H = 43
+            custom double tau:part:params:L = 20
+            custom double tau:part:params:h = 25
+            custom double tau:part:params:foot = 32.5
+            custom double tau:part:params:P = 46
+            custom double tau:part:params:hole = 5.5
+            custom double tau:part:params:D = 26
+            custom double tau:part:params:B = 8
+            custom double tau:part:params:E = 18
+            custom double tau:part:params:Z = 1.5
+            custom double tau:part:params:nut = 0
+            rel material:binding = </Part/Steel>
+
+            def Xform "Bearing" (
+                references = @../deep-groove-ball-bearing/part.usda@
+                variants = {
+                    string size = "6000"
+                    string closure = "ZZ"
+                }
+            )
+            {
+                double3 xformOp:translate = (4.5, 0, 0)
+                float xformOp:rotateY = 90
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateY"]
+            }
+
+            def Xform "Hole_1"
+            {
+                custom token tau:mate:kind = "hole"
+                custom string tau:mate:size = "6.6"
+                double3 xformOp:translate = (0, -23, -25)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            def Xform "Hole_2"
+            {
+                custom token tau:mate:kind = "hole"
+                custom string tau:mate:size = "6.6"
+                double3 xformOp:translate = (0, 23, -25)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+        "KP08" {
+            custom string tau:part:params:size = "KP08"
+            custom string tau:part:params:form = "KP"
+            custom double tau:part:params:d = 8
+            custom double tau:part:params:W = 55
+            custom double tau:part:params:H = 29
+            custom double tau:part:params:L = 13
+            custom double tau:part:params:h = 15
+            custom double tau:part:params:foot = 5
+            custom double tau:part:params:P = 42
+            custom double tau:part:params:hole = 4.8
+            custom double tau:part:params:D = 22
+            custom double tau:part:params:B = 7
+            custom double tau:part:params:E = 0
+            custom double tau:part:params:Z = 0
+            custom double tau:part:params:nut = 0
+            rel material:binding = </Part/Zinc>
+
+            def Xform "Hole_1"
+            {
+                custom token tau:mate:kind = "hole"
+                custom string tau:mate:size = "{hole}"
+                double3 xformOp:translate = (0, -21, -15)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            def Xform "Hole_2"
+            {
+                custom token tau:mate:kind = "hole"
+                custom string tau:mate:size = "{hole}"
+                double3 xformOp:translate = (0, 21, -15)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+        "KFL08" {
+            custom string tau:part:params:size = "KFL08"
+            custom string tau:part:params:form = "KFL"
+            custom double tau:part:params:d = 8
+            custom double tau:part:params:W = 48
+            custom double tau:part:params:H = 27
+            custom double tau:part:params:L = 8.5
+            custom double tau:part:params:h = 13.5
+            custom double tau:part:params:foot = 4.5
+            custom double tau:part:params:P = 37
+            custom double tau:part:params:hole = 4.8
+            custom double tau:part:params:D = 22
+            custom double tau:part:params:B = 7
+            custom double tau:part:params:E = 0
+            custom double tau:part:params:Z = 0
+            custom double tau:part:params:nut = 0
+            rel material:binding = </Part/Zinc>
+
+            def Xform "Hole_1"
+            {
+                custom token tau:mate:kind = "hole"
+                custom string tau:mate:size = "{hole}"
+                double3 xformOp:translate = (-4, -18.5, 0)
+                float xformOp:rotateY = 90
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateY"]
+            }
+
+            def Xform "Hole_2"
+            {
+                custom token tau:mate:kind = "hole"
+                custom string tau:mate:size = "{hole}"
+                double3 xformOp:translate = (-4, 18.5, 0)
+                float xformOp:rotateY = 90
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateY"]
+            }
+        }
+    }
+
+    def Material "Steel"
+    {
+        custom string tau:material:id = "steel-s235"
+    }
+
+    def Material "Zinc"
+    {
+        custom string tau:material:id = "zinc-zamak-3"
+    }
+
+    def Xform "Bore"
+    {
+        custom token tau:mate:kind = "bore"
+        custom string tau:mate:size = "{d}"
+        float xformOp:rotateY = 90
+        uniform token[] xformOpOrder = ["xformOp:rotateY"]
+    }
+}

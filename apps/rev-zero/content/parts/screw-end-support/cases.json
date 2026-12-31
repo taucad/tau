@@ -1,0 +1,243 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project. For a part made of parts, size, solids and volume are of its own model alone: the parts beneath are held by their own cases, and each case lists under children the prims that exist under its set.",
+  "sources": [
+    {
+      "name": "Anaheim Automation, TBI support units BK",
+      "kind": "maker's table",
+      "address": "https://anaheimautomation.com/media/anaheim/files/manuals/linearcomponents/L011175_-_TBI_Support_Unit_BK_Series.pdf",
+      "read": "2026-12-31",
+      "note": "BK10 and BK12: d1, d2, L, L1, L2, L3, C1, C2, B, H, b, h, B1, H1, E, P, X, Y, Z"
+    },
+    {
+      "name": "Anaheim Automation, TBI support units BF",
+      "kind": "maker's table",
+      "address": "https://anaheimautomation.com/media/anaheim/files/manuals/linearcomponents/L011178_-_TBI_Support_Unit_BF_Series.pdf",
+      "read": "2026-12-31",
+      "note": "BF10 and BF12: d1, L, B, H, b, h, B1, H1, E, P, d2, X, Y, Z"
+    },
+    {
+      "name": "Aluflex, bearing units BK",
+      "kind": "seller's table",
+      "address": "https://www.aluflex.com/productcategory/bearing-unit-bk/",
+      "read": "2026-12-31",
+      "note": "All equal, but for a hole of 3.6 in BK10 that is a slip for 6.6. The hexagon of the collar, 16 and 19, is given here alone"
+    },
+    {
+      "name": "Aluflex, bearing units BF",
+      "kind": "seller's table",
+      "address": "https://www.aluflex.com/productcategory/bearing-unit-bf/",
+      "read": "2026-12-31",
+      "note": "All equal, with the bearings: 608 in BF10 and 6000 in BF12, both with shields"
+    },
+    {
+      "name": "Changzhou Boren, KP08",
+      "kind": "maker's table",
+      "address": "https://www.czbrbearing.com/products_detail/97.html",
+      "read": "2026-12-31",
+      "note": "KP08: 15 up, 55 wide, 29 high, 13 thick, feet 5, holes 42 apart and 4.8 wide, inner ring 11.5 with 3.5 to one side"
+    },
+    {
+      "name": "HC-Maschinentechnik, KP08",
+      "kind": "seller's page",
+      "address": "https://hc-maschinentechnik.de/Pillow-block-bearing-8-mm-KP08",
+      "read": "2026-12-31",
+      "note": "KP08 again: equal, but for holes of 4.5"
+    },
+    {
+      "name": "Changzhou Boren, KFL08",
+      "kind": "maker's table",
+      "address": "https://www.czbrbearing.com/products_detail/96.html",
+      "read": "2026-12-31",
+      "note": "KFL08: 48 by 27, holes 37 apart and 4.8 wide, flange 4.5, 8.5 to the end of the housing, 12 over all, inner ring 11.5 with 3.5 to one side"
+    },
+    {
+      "name": "Siqma, KFL08",
+      "kind": "seller's page",
+      "address": "https://store.siqma.com/kfl08-block-bearing.html",
+      "read": "2026-12-31",
+      "note": "KFL08 again: equal"
+    }
+  ],
+  "limits": {
+    "class": "many",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 400,
+    "triangles": 11000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536,
+    "why": "A BK has four pieces and sixteen holes, eight of them crossing or stepped, each circle in 60 pieces; 9,904 were measured. BF, KP and KFL are well inside the class."
+  },
+  "cases": [
+    {
+      "set": {
+        "size": "BK10"
+      },
+      "designation": "BK10",
+      "size": [
+        34,
+        60,
+        39
+      ],
+      "solids": 4,
+      "volume": {
+        "from": 48540.8767,
+        "to": 50026.8219,
+        "why": "Block 60 x 32.5 + 34 x 6.5 less two corners of 2 = 2167 mm2, x 25 = 54175.00; less four holes of 5.5 along it and 4 of 6.6 down it with their counterbores, what they share counted once = 6838.30, and the seat of the bearings 12189.38; cover 34 x 34 x 5 less its corners, its hole and four counterbores = 3884.10; bearings as one ring 26 x 20 with a neck 18 x 5 = 9927.43; collar, a hexagon of 16 by 4 = 572.65; together 49531.51 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Housing 60 x 39 x 25, the screw 22 up, cover 5, and the collar ends 29 before the seat of the bearings, which stands 5 behind the back: 25 + 5 + 4 = 34 along the screw. The hexagon of the collar has one source",
+      "children": []
+    },
+    {
+      "set": {
+        "size": "BK12"
+      },
+      "designation": "BK12",
+      "size": [
+        34,
+        60,
+        43
+      ],
+      "solids": 4,
+      "volume": {
+        "from": 51680.636,
+        "to": 53262.6963,
+        "why": "Block 60 x 32.5 + 34 x 10.5 less two corners of 2 = 2303 mm2, x 25 = 57575.00; less four holes of 5.5 along it and 4 of 6.6 down it with their counterbores, what they share counted once = 6034.74, and the seat of the bearings 14215.71; cover 34 x 34 x 5 less its corners, its hole and four counterbores = 3554.24; bearings as one ring 28 x 20 with a neck 20 x 5 = 11058.41; collar, a hexagon of 19 by 4 = 798.15; together 52735.34 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Housing 60 x 43 x 25, the screw 25 up, cover 5, and the collar ends 29 before the seat of the bearings, which stands 5 behind the back: 25 + 5 + 4 = 34 along the screw. The hexagon of the collar has one source",
+      "children": []
+    },
+    {
+      "set": {
+        "size": "BF10"
+      },
+      "designation": "BF10",
+      "size": [
+        20,
+        60,
+        39
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 32389.5673,
+        "to": 33381.0847,
+        "why": "Block 60 x 32.5 + 34 x 6.5 less two corners of 2 = 2167 mm2, x 20 = 43340.00; less four holes of 5.5 along it and 2 of 6.6 down it with their counterbores, what they share counted once = 4131.90, and the seat of the bearing 22 x 8.5 with the hole 18 behind it = 6157.52; together 33050.58 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Housing 60 x 39 x 20, the screw 22 up. The bearing, 608 with shields, is a part of its own",
+      "children": [
+        {
+          "prim": "Bearing",
+          "part": "rev0/deep-groove-ball-bearing",
+          "set": {
+            "size": "608",
+            "closure": "ZZ"
+          }
+        }
+      ]
+    },
+    {
+      "set": {
+        "size": "BF12"
+      },
+      "designation": "BF12",
+      "size": [
+        20,
+        60,
+        43
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 32628.7651,
+        "to": 33627.6049,
+        "why": "Block 60 x 32.5 + 34 x 10.5 less two corners of 2 = 2303 mm2, x 20 = 46060.00; less four holes of 5.5 along it and 2 of 6.6 down it with their counterbores, what they share counted once = 3730.12, and the seat of the bearing 26 x 9.5 with the hole 22 behind it = 9035.22; together 33294.66 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Housing 60 x 43 x 20, the screw 25 up. The bearing, 6000 with shields, is a part of its own",
+      "children": [
+        {
+          "prim": "Bearing",
+          "part": "rev0/deep-groove-ball-bearing",
+          "set": {
+            "size": "6000",
+            "closure": "ZZ"
+          }
+        }
+      ]
+    },
+    {
+      "set": {
+        "size": "KP08"
+      },
+      "designation": "KP08",
+      "size": [
+        14.5,
+        55,
+        29
+      ],
+      "solids": 2,
+      "volume": {
+        "from": 8527.5609,
+        "to": 8788.6087,
+        "why": "Housing: feet 55 x 5, middle 28 x 10, half round of 14, less the seat of 22, with the rounds = 484.03 mm2, x 13, less two holes of 4.8 through 5 = 6111.45; insert bearing 22 x 7 with a ring 12 x 4.5 beside it and a bore of 8 = 2590.15; together 8701.59 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "55 wide, 29 high, the screw 15 up, housing 13. The inner ring is 11.5 long and stands 3.5 to one side: 6.5 + 8 = 14.5. The makers disagree about the holes, from 4.5 to 6.6; 4.8 is followed",
+      "children": []
+    },
+    {
+      "set": {
+        "size": "KFL08"
+      },
+      "designation": "KFL08",
+      "size": [
+        12,
+        48,
+        27
+      ],
+      "solids": 2,
+      "volume": {
+        "from": 5107.4652,
+        "to": 5263.8161,
+        "why": "Flange: rounds of 13.5 and 5.5 at 18.5 with their tangents = 864.85 mm2, x 4.5; boss 26 x 4; less the seat of 22 x 8.5 and two holes of 4.8 = 2621.55; insert bearing 22 x 7 with a ring 12 x 4.5 beside it and a bore of 8 = 2590.15; together 5211.70 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Flange 48 x 27, 4.5 thick, holes 37 apart; the bearing's middle is 4 from the wall and its ring ends 8 further: 12 over all",
+      "children": []
+    },
+    {
+      "set": {
+        "size": "BK15"
+      },
+      "refused": [
+        "notAmong size"
+      ],
+      "from": "The datasheet: BK15 is not in this part"
+    },
+    {
+      "set": {
+        "size": "KP08",
+        "d": 10
+      },
+      "refused": [
+        "notFree d"
+      ],
+      "from": "The datasheet: the bore is fixed by the size"
+    }
+  ]
+}

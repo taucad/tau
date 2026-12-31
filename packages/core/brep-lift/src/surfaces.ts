@@ -18,6 +18,12 @@ export type RuleShape =
   | Readonly<{ kind: 'sphere'; c: Vec; r: Term }>
   | Readonly<{ kind: 'torus'; c: Vec; a: Vec; major: Term; minor: Term }>;
 
+/**
+ * The least sweep of an arc, in radians. The kernel fails up to 0.0014, and loses the hollow of a shell with an arc
+ * under 0.001 in it, whatever the radius (measured on chords of 1.5 to 100 mm and walls of 0.1 to 6).
+ */
+export const leastSweep = 2e-3;
+
 /** A surface a rule family proposes. */
 export type RuleSurface = Readonly<{
   family: LiftFamilyName;
@@ -38,6 +44,12 @@ export type RuleSurface = Readonly<{
   way?: readonly [Term, Term];
   /** Of a fillet: above zero while the corner it rounds turns as at the base, and enough for the kernel to round it. */
   turn?: Term;
+  /** Of an offset side: the wall it is made from. */
+  of?: RuleSurface;
+  /** The surface before it was moved: the one an earlier operation knows. */
+  source?: RuleSurface;
+  /** The extrusion or the revolution it comes from; a blend comes from none. */
+  maker?: symbol | undefined;
   /** Of a blend between planes: other walls may cut its edge, so several faces of one part lie on it. */
   isPieced?: true;
 }>;
@@ -261,6 +273,7 @@ export function offsetSurface(math: Arithmetic, surface: RuleSurface, d: Term, l
     ...surface,
     family: 'shell',
     label,
+    of: surface,
     bounds: undefined,
     shape: moved,
     anchors: step ? anchors.map((point) => vadd(point, step)) : anchors,
@@ -454,4 +467,26 @@ export function mayOverlap(
     const [a, b] = [f, g].map((points) => points.map((point) => dot3(point, axis))) as [number[], number[]];
     return Math.min(Math.max(...a), Math.max(...b)) - Math.max(Math.min(...a), Math.min(...b)) > 1e-7;
   });
+}
+
+/**
+ * Whether a flat face reaches past others on its plane at the base, by the boxes around them.
+ * @param f - Points the face touches every side of the box of.
+ * @param others - For each of the others, points it is in the hull of; undefined when nothing is known of it.
+ * @param frame - Two unit vectors along the plane, across one another.
+ * @returns `true` only when the others alone cannot make the face.
+ */
+export function reachesPast(
+  f: readonly Vec3[],
+  others: ReadonlyArray<readonly Vec3[] | undefined>,
+  frame: readonly [Vec3, Vec3],
+): boolean {
+  const known = others.filter((points) => points !== undefined);
+  return (
+    known.length === others.length &&
+    frame.some((axis) => {
+      const [own, all] = [f, known.flat()].map((points) => points.map((q) => dot3(q, axis)));
+      return Math.max(...own!) > Math.max(...all!) + 1e-3 || Math.min(...own!) < Math.min(...all!) - 1e-3;
+    })
+  );
 }

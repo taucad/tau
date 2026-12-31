@@ -1,0 +1,246 @@
+/-!
+Room — the guards that keep apart what the kernel makes (`packages/core/brep-lift/src/room.ts`, and the two that
+`rules/booleans.ts` writes with `apart` and `keepOrder`), and what the shells of a build say of their walls
+(`src/credit.ts`).
+
+Each value mirrors a function of the code; a guard passes while its value is above its margin, which is above zero.
+Proved: a blend touches both walls of its corner at the length `trim` (`blend_touches`), and while `wall` is above zero
+the blends at its two ends stay apart and on it (`wall_room`); two hollows, or a blend and what comes near it, stay
+apart by the room asked for (`hollows_apart`, `blend_apart`); a rim is moved by more than the shell's tolerance or by
+nothing the kernel can see (`rim_sure`); the middle of an arc keeps ten times the distance at which the library's circle
+opens the outline (`between_kept`); the ends of a face's trims, rounded to 32 bits, differ by less than the table allows
+(`box_held`); and what is said of a wall depends on the faces of its own shell alone (`credit_own`). What was wrong
+before is a `decide` theorem of each kind.
+
+The namespace is that of the package's first module, which the runner's audit asks for.
+
+Assumptions. The limits are measured on the kernel and not proved: 0.001 mm for a shell, 1e-10 of the squares for an
+arc through a point, 1e-4 of a box for the table's writer. OpenCascade is not modelled: that it draws what has room is
+what the tests against the kernel say. Numbers here are exact, those of the code are doubles, and lengths come as
+numbers, for their square roots are not modelled. The blend of a wall that is an arc is not modelled: no rule draws it.
+The TypeScript is checked against this model through the goldens `LiftOracle.lean` writes
+(`src/room.differential.test.ts`).
+-/
+namespace VertexOwner
+
+/-! ## Blends on one wall (fault 6) -/
+
+/-- How far from a corner that turns by the sine `s` and the cosine `c` a blend of radius `r` starts. -/
+def trim (r s c : Rat) : Rat := r * (if 0 ≤ s then s else -s) / (1 + c)
+/-- What the blends leave of a wall. -/
+def wall (length : Rat) (trims : List Rat) : Rat := length - trims.sum
+
+/-- One wall comes along `(1, 0)` to the corner at the origin and the next leaves along `(c, s)`. The circle about
+`(-t, r)` of radius `r` touches the first at `t` before the corner; it touches the second at `t` after it: its centre
+is `r` from that line, and `t` along it. -/
+theorem blend_touches {r s c : Rat} (unit : s * s + c * c = 1) (left : 0 ≤ s) (turns : 0 < 1 + c) :
+    c * r - s * (-trim r s c) = r ∧ c * (-trim r s c) + s * r = trim r s c := by
+  have t : trim r s c * (1 + c) = r * s := by unfold trim; rw [ite_eq_left left]; grind
+  have ne : 1 + c ≠ 0 := by grind
+  have cancel : ∀ x y : Rat, (1 + c) * x = (1 + c) * y → x = y := by
+    intro x y h
+    have : (1 + c)⁻¹ * ((1 + c) * x) = (1 + c)⁻¹ * ((1 + c) * y) := by rw [h]
+    grind
+  constructor
+  · apply cancel; grind
+  · grind
+
+theorem trim_nonneg {r s c : Rat} (radius : 0 ≤ r) (turns : 0 < 1 + c) : 0 ≤ trim r s c := by
+  unfold trim
+  rw [Rat.div_def]
+  exact Rat.mul_nonneg (Rat.mul_nonneg radius (by split <;> grind)) (Rat.le_of_lt (Rat.inv_pos.mpr turns))
+
+/-- Of a wall from 0 to `length`, one blend takes up to `a` and the other from `length - b` on. -/
+theorem wall_room {length a b : Rat} (ha : 0 ≤ a) (hb : 0 ≤ b) (guard : 0 < wall length [a, b]) :
+    a < length - b ∧ a < length ∧ 0 < length - b := by
+  simp only [wall, List.sum_cons, List.sum_nil] at guard
+  grind
+
+theorem wall_room_one {length a : Rat} (guard : 0 < wall length [a]) : a < length := by
+  simp only [wall, List.sum_cons, List.sum_nil] at guard
+  grind
+
+/-- A ring 9 mm wide with a blend of 4.6 mm at each rim: no room, though each blend alone has some. -/
+theorem fault_six : wall 9 [trim (46/10) 1 0, trim (46/10) 1 0] < 0 ∧ 0 < wall 9 [trim (46/10) 1 0] := by decide +kernel
+
+/-! ## Two hollows, and a blend beside what is cut (faults 2 and 5) -/
+
+def least : List Rat → Rat
+  | [] => 0
+  | [a] => a
+  | a :: l => if a ≤ least l then a else least l
+def most : List Rat → Rat
+  | [] => 0
+  | [a] => a
+  | a :: l => if most l ≤ a then a else most l
+
+theorem least_le {l : List Rat} {a : Rat} (h : a ∈ l) : least l ≤ a := by
+  induction l with
+  | nil => simp at h
+  | cons b l ih =>
+    match l, h, ih with
+    | [], h, _ => simp at h; subst h; simp [least]
+    | c :: l, h, ih =>
+      unfold least
+      rcases List.mem_cons.mp h with rfl | h
+      · split <;> grind
+      · have := ih h; split <;> grind
+
+theorem le_most {l : List Rat} {a : Rat} (h : a ∈ l) : a ≤ most l := by
+  induction l with
+  | nil => simp at h
+  | cons b l ih =>
+    match l, h, ih with
+    | [], h, _ => simp at h; subst h; simp [most]
+    | c :: l, h, ih =>
+      unfold most
+      rcases List.mem_cons.mp h with rfl | h
+      · split <;> grind
+      · have := ih h; split <;> grind
+
+/-- How far the points of one side start past those of the other along a direction, less the room asked for. -/
+def gap (under over : List Rat) (room : Rat) : Rat := least over - (most under + room)
+
+/-- A point between two of a list. -/
+def Between (l : List Rat) (x : Rat) : Prop := ∃ a ∈ l, ∃ b ∈ l, a ≤ x ∧ x ≤ b
+
+theorem hollows_apart {under over : List Rat} {room x y : Rat} (guard : 0 < gap under over room) (hx : Between under x)
+    (hy : Between over y) : room < y - x := by
+  obtain ⟨_, _, b, mb, _, hb⟩ := hx
+  obtain ⟨a, ma, _, _, ha, _⟩ := hy
+  have := le_most mb
+  have := least_le ma
+  unfold gap at guard
+  grind
+
+/-- The points of an edge, each with the radius of its blend to both sides. -/
+def swell (edge : List Rat) (radius : Rat) : List Rat := edge.flatMap fun e => [e - radius, e + radius]
+
+/-- What is up to a radius from an edge keeps the room from what is beside it. -/
+theorem blend_apart {edge over : List Rat} {radius room x y : Rat} (guard : 0 < gap (swell edge radius) over room)
+    (hx : ∃ e, Between edge e ∧ e - radius ≤ x ∧ x ≤ e + radius) (hy : Between over y) : room < y - x := by
+  obtain ⟨e, ⟨a, ma, b, mb, ha, hb⟩, h0, h1⟩ := hx
+  refine hollows_apart guard ⟨a - radius, ?_, b + radius, ?_, by grind, by grind⟩ hy
+  · exact List.mem_flatMap.mpr ⟨a, ma, by simp⟩
+  · exact List.mem_flatMap.mpr ⟨b, mb, by simp⟩
+
+/-- A cut 3 mm from an edge clears the edge and not its blend of 4 mm. -/
+theorem fault_five : 0 < gap [0] [3, 8] 0 ∧ gap (swell [0] 4) [3, 8] 0 < 0 := by decide +kernel
+
+/-! ## A rim that leans (fault 8) -/
+
+def larger (a b : Rat) : Rat := if b ≤ a then a else b
+def rim (shift : Rat) : Rat := larger (shift - 1/1000) (2/10000 - shift * 1000000)
+
+theorem larger_pos {a b : Rat} (h : 0 < larger a b) : 0 < a ∨ 0 < b := by
+  unfold larger at h; split at h
+  · exact Or.inl h
+  · exact Or.inr h
+
+/-- Squaring the wall moves the rim by more than the tolerance of a shell, or by under 1e-9 mm. -/
+theorem rim_sure {shift : Rat} (guard : 0 < rim shift) : 1/1000 < shift ∨ shift < 1/1000000000 := by
+  rcases larger_pos guard with h | h
+  · left; grind
+  · right; grind
+
+/-- The rims of every outline, those of the hollows of earlier shells too: a guard on each holds each. -/
+theorem rims_sure {shifts : List Rat} (guards : ∀ s ∈ shifts, 0 < rim s) :
+    ∀ s ∈ shifts, 1/1000 < s ∨ s < 1/1000000000 := fun s h => rim_sure (guards s h)
+
+theorem fault_eight : rim (6/10000) < 0 := by decide +kernel
+
+/-! ## A point between the ends of an arc (fault 7) -/
+
+def between (distance squares : Rat) : Rat := distance - (squares / 1000000000 + 1/1000000)
+
+/-- The library's circle opens the outline at 1e-10 of the squares, measured. -/
+theorem between_kept {distance squares : Rat} (h : 0 ≤ squares) (guard : 0 < between distance squares) :
+    1/1000000 < distance ∧ squares / 10000000000 * 10 < distance := by
+  unfold between at guard
+  constructor <;> grind
+
+theorem fault_seven : between (4/1000000) 87200 < 0 := by decide +kernel
+
+/-! ## A face that 32 bits can hold (fault 4) -/
+
+def box (size farthest : Rat) : Rat := larger size (1/100) - farthest * (12/10000)
+/-- How far a number of the table may be off: half a step of 24 bits. -/
+def rounding (farthest : Rat) : Rat := farthest / 16777216
+
+/-- Two ends, each off by its rounding, differ by less than the table's 1e-4 of the box and 1e-6 mm. -/
+theorem box_held {size farthest : Rat} (hs : 0 ≤ size) (guard : 0 < box size farthest) :
+    2 * rounding farthest < size / 10000 + 1/1000000 := by
+  unfold box larger rounding at *
+  split at guard <;> grind
+
+/-- A face 0.1 mm wide at 466 mm: half a step at each end is over 1e-4 of it. -/
+theorem fault_four : box (1/10) 466 < 0 ∧ 1/10 / 10000 < 2 * rounding 466 := by decide +kernel
+
+/-! ## What a shell says of its walls (faults 1 and 8) -/
+
+/-- A face that is there: whether it says who made it, and the shell and the wall of each side it may be. -/
+structure Side where
+  shell : Nat
+  wall : Nat
+  deriving DecidableEq
+structure Face where
+  says : Bool
+  sides : List Side
+
+/-- The walls a shell has a side of. -/
+def credit (shell : Nat) (faces : List Face) : List Nat :=
+  faces.flatMap fun f => if f.says then (f.sides.filter (·.shell = shell)).map (·.wall) else []
+
+/-- The faces with every side of the other shells left out. -/
+def alone (shell : Nat) (faces : List Face) : List Face :=
+  faces.map fun f => { f with sides := f.sides.filter (·.shell = shell) }
+
+theorem credit_own (shell : Nat) (faces : List Face) : credit shell faces = credit shell (alone shell faces) := by
+  induction faces with
+  | nil => rfl
+  | cons f l ih =>
+    simp only [credit, alone, List.map_cons, List.flatMap_cons] at *
+    rw [ih]
+    simp [List.filter_filter]
+
+/-- A wall with a credit has a face of that very shell. -/
+theorem credit_true {shell wall : Nat} {faces : List Face} (h : wall ∈ credit shell faces) :
+    ∃ f ∈ faces, f.says = true ∧ (⟨shell, wall⟩ : Side) ∈ f.sides := by
+  obtain ⟨f, mf, h⟩ := List.mem_flatMap.mp h
+  split at h
+  · rename_i says
+    obtain ⟨side, ms, rfl⟩ := List.mem_map.mp h
+    obtain ⟨m, own⟩ := List.mem_filter.mp ms
+    refine ⟨f, mf, says, ?_⟩
+    have : side.shell = shell := by simpa using own
+    rw [← this]; exact m
+  · simp at h
+
+/-- One set for all shells: the first shell's side of wall 7 hid that the second made none. -/
+theorem fault_one :
+    let faces := [⟨true, [⟨1, 7⟩]⟩, ⟨true, [⟨2, 8⟩]⟩]
+    7 ∈ credit 1 faces ++ credit 2 faces ∧ 7 ∉ credit 2 faces := by decide +kernel
+
+end VertexOwner
+
+#print axioms VertexOwner.blend_touches
+#print axioms VertexOwner.trim_nonneg
+#print axioms VertexOwner.wall_room
+#print axioms VertexOwner.wall_room_one
+#print axioms VertexOwner.fault_six
+#print axioms VertexOwner.least_le
+#print axioms VertexOwner.le_most
+#print axioms VertexOwner.hollows_apart
+#print axioms VertexOwner.blend_apart
+#print axioms VertexOwner.fault_five
+#print axioms VertexOwner.larger_pos
+#print axioms VertexOwner.rim_sure
+#print axioms VertexOwner.rims_sure
+#print axioms VertexOwner.fault_eight
+#print axioms VertexOwner.between_kept
+#print axioms VertexOwner.fault_seven
+#print axioms VertexOwner.box_held
+#print axioms VertexOwner.fault_four
+#print axioms VertexOwner.credit_own
+#print axioms VertexOwner.credit_true
+#print axioms VertexOwner.fault_one

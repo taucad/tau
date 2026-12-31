@@ -14,8 +14,10 @@ import { describe, expect, it } from 'vitest';
 import { checkAllParametersMoved, compareLiftedWords, demoteSlots, liftWordTolerance } from '#check.js';
 import { liftInputOf, loadModel, loadTrace, slotValuesOf } from '#fixtures.test-support.js';
 import type { ModelFixture, TraceInput } from '#fixtures.test-support.js';
-import { lift, liftBaseTolerance, liftWith } from '#lift.js';
-import type { LiftedArtifact } from '#types.js';
+import { lift, liftBaseTolerance } from '#lift.js';
+import { liftInterpreter } from '#rules/index.js';
+import { arithmetic } from '#tape.js';
+import type { LiftedArtifact, LiftInterpreter } from '#types.js';
 
 const models = ['hollow-box', 'ibeam', 'drinking-glass'] as const;
 
@@ -92,7 +94,7 @@ describe('lift on stored traces and native tables', () => {
       for (const guard of get(model).result.artifact.guards) {
         const least = scalarGuardMargins[guard.source];
         expect(guard.margin, guard.name).toBeGreaterThanOrEqual(least);
-        const angle = /periodic branch|arc sweep|parameter-box extremes/.test(guard.name ?? '');
+        const angle = /branch held|arc sweep|extremes held|too short for the table/.test(guard.name ?? '');
         if (angle) {
           angles += 1;
         } else {
@@ -103,7 +105,7 @@ describe('lift on stored traces and native tables', () => {
     expect(angles).toBeGreaterThan(0);
     // The rim fillet's torus (minor radius 0.4 mm): its angle guards hold 1e-4 mm of arc, 2.5e-4 rad.
     const rim = get('drinking-glass').result.artifact.guards.filter(
-      (guard) => guard.name?.includes('periodic branch') && guard.margin > 1e-4,
+      (guard) => guard.name?.includes('branch held') && guard.margin > 1e-4,
     );
     expect(rim.length).toBeGreaterThan(0);
     expect(Math.max(...rim.map((guard) => guard.margin))).toBeCloseTo(1e-4 / 0.4, 12);
@@ -178,13 +180,42 @@ describe('A10: the guard fails before the kernel changes topology', () => {
   });
 });
 
+/**
+ * X2's wrong torus: a fillet beside a cone whose line is offset level by the radius instead of along its normal, which is
+ * wrong for any line that is not upright.
+ */
+const horizontalFillets: LiftInterpreter = {
+  ...liftInterpreter,
+  *interpret(tape, ...others) {
+    const { add, mul, sqrt, sub } = arithmetic(tape);
+    const right = yield* liftInterpreter.interpret(tape, ...others);
+    return {
+      ...right,
+      solids: right.solids.map((solid) => ({
+        ...solid,
+        surfaces: solid.surfaces.map((surface) => {
+          const { shape, label } = surface;
+          const [, first, second, a, b] = /^fillet (.+) \/ (.+) \((-?1), (-?1)\)$/u.exec(label) ?? [];
+          const beside = solid.surfaces.find(
+            (wall) => wall.shape.kind === 'cone' && [first, second].includes(wall.label),
+          );
+          if (shape.kind !== 'torus' || beside?.shape.kind !== 'cone') {
+            return surface;
+          }
+          const { slope } = beside.shape;
+          const by = mul(sub(1, sqrt(add(mul(slope, slope), 1))), Number(beside.label === first ? a : b));
+          return { ...surface, shape: { ...shape, major: add(shape.major, mul(shape.minor, by)) } };
+        }),
+      })),
+    };
+  },
+};
+
 describe("X2's controls", () => {
   it('rejects the wrong torus at the base point and keeps the other words exact', () => {
     const { fixture } = get('drinking-glass');
     const { trace } = get('drinking-glass');
-    const wrong = liftWith(liftInputOf(fixture, trace), {
-      'fillet-revolved': { meridianOffset: 'horizontal' },
-    });
+    const wrong = lift({ ...liftInputOf(fixture, trace), interpreter: horizontalFillets });
     expect(wrong.statistics.facesMatched).toBeLessThan(wrong.statistics.faces);
     expect(wrong.artifact.notLifted['no-rule']).toBeGreaterThan(0);
     expect(wrong.artifact.checked.base.maxWordError).toBeLessThan(liftBaseTolerance);

@@ -247,6 +247,36 @@ export default (p: typeof defaultParams) =>
   }
 });
 
+it.each([
+  {
+    name: 'a rounded edge over a point in the middle of a side',
+    parameters: '{ a: 12, h: 10, r: 2 }',
+    model: `draw([0, 0]).hLine(30).vLine(p.a).vLine(30 - p.a).hLine(-30).close().sketchOnPlane().extrude(p.h)
+      .fillet(p.r, (e) => e.inPlane('XY', p.h))`,
+    kinds: { '/a': 'smooth', '/h': 'smooth', '/r': 'smooth' },
+  },
+  {
+    name: 'a turned profile that comes back to the axis',
+    parameters: '{ w: 12, h: 20 }',
+    model: `draw([0, 0]).hLine(p.w).vLine(p.h).hLine(-p.w).close().sketchOnPlane('XZ').revolve()`,
+    kinds: { '/w': 'none', '/h': 'smooth' },
+  },
+])('should follow $name', async ({ parameters, model, kinds }) => {
+  const { rows } = await compare({
+    [entry]: `import { draw } from 'replicad';
+export const defaultParams = ${parameters};
+export default (p: typeof defaultParams) => ${model};
+`,
+  });
+  expect(Object.fromEntries(rows.map(({ pointer, kind }) => [pointer, kind]))).toEqual(kinds);
+  for (const { pointer, kind, volume, centre } of rows) {
+    if (kind !== 'none') {
+      expect(volume, `${pointer}: volume`).toBeLessThan(1e-4);
+      expect(centre, `${pointer}: balance`).toBeLessThan(1e-4);
+    }
+  }
+});
+
 /** A 10 by 20 plate as high as an expression of `p` says. */
 const plate = (parameters: string, height: string): Files => ({
   [entry]: `import { drawRectangle } from 'replicad';

@@ -854,11 +854,12 @@ fn run(asked: &Asked) -> Result<bool, String> {
             fault(part, &error);
         }
     }
-    let exact = replicad::Engine::default();
     for (part, sheet) in sheets.iter().filter(|(part, _)| asked.parts.is_empty() || asked.parts.contains(part)) {
         let refused = refusals(&shelf, &lists, part, sheet);
         let mut line = format!("{part}: {} combinations, {}", sheet.all().len(), if refused.is_empty() { "admitted; " } else { "REFUSED" });
         let told = if refused.is_empty() {
+            // An engine of its own, because one keeps some of every part that it has built, and that is no part of this one.
+            let exact = replicad::Engine::default();
             Run { shelf: &shelf, part, sheet, exact: &exact, step: asked.step.as_deref() }.cases(&mut line)
         } else {
             refused

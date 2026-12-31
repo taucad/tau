@@ -39,6 +39,8 @@ export type Vertex = {
 export type Topology = Readonly<{
   curves: ReadonlyArray<ReadonlyArray<readonly CurveRef[]>>;
   vertices: readonly Vertex[];
+  /** The first face with an edge that no face shares, which no solid has; undefined where a face has no surface. */
+  open: number | undefined;
 }>;
 
 /** A plain plane: a point and a unit normal. */
@@ -342,6 +344,10 @@ export function* readTopology(
       ref.neighbour = twin?.ref.face ?? -1;
     }
   }
+  // An edge of no length, at a pole or an apex, is on one face alone.
+  const open = flat.every(({ mid }) => mid)
+    ? flat.find(({ ref, mid }) => ref.neighbour < 0 && !isNear(points[ref.v0]!, mid!, joinTolerance))?.ref.face
+    : undefined;
   yield;
   const byVertex = points.map((): CurveRef[] => []);
   for (const { ref } of flat) {
@@ -412,5 +418,5 @@ export function* readTopology(
       }
     }
   }
-  return { curves, vertices };
+  return { curves, vertices, open };
 }

@@ -49,23 +49,28 @@ numbers; it never predicts topology.
   is no ring any more: there the kernel makes another kind of surface of it. A fillet's torus may pass that point,
   unless a shell offsets it.
 - **An arc keeps a sweep.** The kernel fails, or loses the hollow of a shell, where an edge of an arc sweeps less than
-  about 0.0014 radians. The guards stop at 0.002, and where a radius is over 150 times the narrower side of its face:
+  about 0.0014 radians, and leaves the outline open where the point that gives an arc comes to its end. The guards stop
+  at 0.002 radians and well before that point, and where a radius is over 150 times the narrower side of its face:
   the 32-bit angles of the table would leave the loop open there.
 - **A drag draws nothing the table cannot hold.** The table's writer leaves out a trim under a ten-thousandth of its
   face's box both ways (0.08 mm on a face of 800), and a cone may have its point of reference past its tip, with a radius
-  under zero. The guards stop before both.
+  under zero. A face far from the origin of its frame has few steps of a 32-bit number across it: under 0.0015 of that
+  distance the table's reader may refuse it. The guards stop before all three.
+- **A base that is not closed drives no drag.** Where two fillets of one wall have no room the kernel hands over a solid
+  with edges on one face alone. A new build may mend it, so no parameter of such a part is `exact`.
 - **A shell or a fillet that may do something else is not drawn.** The kernel leaves out what it takes for a smooth
   join: a corner that turns by less than 0.1 radians where a face beside it is no plane, or by less than 0.002 between
   planes, and a corner of a shell whose sine times the wall is under 0.01 mm. The guards stop before each, and before a
   corner turns the other way. A corner on the opened face is square by construction, or off square by more than the
   0.001 mm within which the kernel joins two ends, and no wall is thinner than that. A shell that did nothing at the
   base, whose finder opened no face or which made no offset for one of its walls, has no `exact` parameter among all
-  those of the solid it hollows.
+  those of the solid it hollows. Of two shells each answers for its own offsets.
 - **The hollow of a shell does not cross itself.** It is an outline too, with every wall but an opened one moved in by the
   thickness, and its sides stay apart as those of any outline do. Its arcs keep a sweep, and a side beside a corner of
   less than about 11 degrees keeps a length: the kernel joins the corners of a shorter one. An arc of the hollow that
   ends on the opened face is lengthened to it by no more than a tenth of the rest of its circle, or the kernel loses it. It
-  also crosses that face at more than 0.1 radians: below, the kernel's own corner is off.
+  also crosses that face at more than 0.1 radians: below, the kernel's own corner is off. Two hollows that a second shell
+  makes in one wall, from its two sides, stay apart as well.
 - **Booleans keep their topology or say they cannot.** A fuse or a cut is guarded pair by pair: every face of each
   extrusion or solid of revolution in one operand against every face of each in the other, faces an earlier boolean hid
   included. Two faces may lie on one surface by an identity of the program, cross at a right angle, keep their order as
@@ -80,7 +85,7 @@ numbers; it never predicts topology.
   solid with a whole ring has no `exact` parameters in a boolean.
 - **A shell or a fillet may take part in a boolean** where the shell opens one end of an extrusion and nothing else, and
   the fillet is on the edges in the plane of an end. What comes near one stays 0.003 mm farther off, for the kernel's
-  vertices are less exact there, and out of the space of the blends.
+  vertices are less exact there, and out of the space of the blends, those of a hole too.
 - **Guards grow with the faces.** A separation that other guards imply has none of its own (a row of holes is kept apart
   by neighbours), and past a fixed count of face pairs both operands are `program-too-large`.
 - **A finder on extrusions finds the same edges.** Each clause of a finder of edges is decided for every wall and every

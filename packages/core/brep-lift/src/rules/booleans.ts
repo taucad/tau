@@ -124,6 +124,53 @@ type Body = Readonly<{
   turns: boolean;
 }>;
 
+/** Whether two sides of outlines that are looked at alone have a point in common at the base. */
+const meets = (f: Wall, g: Wall): boolean => {
+  const [first, second] = [f, g].map(({ ends, p, r, turn, isWhole }) => {
+    const [a, b, c] = [...ends, p].map((q) => valuesOf(q)) as [Vec3, Vec3, Vec3];
+    return { a, d: sub3(b, a), b, c, r: turn ? r!.v : 0, turn: turn ?? 0, isWhole };
+  }) as [Side, Side];
+  type Side = Readonly<{ a: Vec3; b: Vec3; d: Vec3; c: Vec3; r: number; turn: number; isWhole?: boolean }>;
+  const cross = (u: Vec3, v: Vec3): number => u[0] * v[1] - u[1] * v[0];
+  const isOn = ({ a, b, d, c, r, turn, isWhole }: Side, q: Vec3): boolean => {
+    if (isWhole) {
+      return Math.abs(length3(sub3(q, c)) - r) < near;
+    }
+    if (Math.min(length3(sub3(q, a)), length3(sub3(q, b))) < near) {
+      return true;
+    }
+    if (!turn) {
+      const along = dot3(sub3(q, a), d) / dot3(d, d);
+      return along > 0 && along < 1 && Math.abs(cross(sub3(q, a), d)) < near * length3(d);
+    }
+    const angleTo = (to: Vec3): number => {
+      const [u, v] = [sub3(a, c), sub3(to, c)];
+      return (Math.atan2(cross(u, v) * turn, dot3(u, v)) + 2 * Math.PI) % (2 * Math.PI);
+    };
+    return Math.abs(length3(sub3(q, c)) - r) < near && angleTo(q) < angleTo(b);
+  };
+  const places: Vec3[] = [first.a, first.b, second.a, second.b];
+  /** Where a line, by a point and its way, crosses a circle. */
+  const through = (a: Vec3, d: Vec3, { c, r }: Side): void => {
+    const foot = add3(a, scale3(d, dot3(sub3(c, a), d) / dot3(d, d)));
+    const half = Math.sqrt(Math.max(0, r ** 2 - length3(sub3(foot, c)) ** 2)) / length3(d);
+    places.push(add3(foot, scale3(d, half)), add3(foot, scale3(d, -half)));
+  };
+  const between = sub3(second.c, first.c);
+  if (!first.turn && !second.turn) {
+    places.push(add3(first.a, scale3(first.d, cross(sub3(second.a, first.a), second.d) / cross(first.d, second.d))));
+  } else if (!first.turn) {
+    through(first.a, first.d, second);
+  } else if (!second.turn) {
+    through(second.a, second.d, first);
+  } else if (length3(between) > near) {
+    // Both circles go through the line on which a point is as far into one as into the other.
+    const by = (length3(between) ** 2 + first.r ** 2 - second.r ** 2) / (2 * length3(between) ** 2);
+    through(add3(first.c, scale3(between, by)), [-between[1], between[0], 0], first);
+  }
+  return places.some((q) => isOn(first, q) && isOn(second, q));
+};
+
 /** What `guardBooleans` reads. */
 export type BooleanContext = Readonly<{
   tape: Tape;
@@ -471,7 +518,16 @@ export function* guardBooleans({
         }),
       ),
     );
-    return { leaf, sides: walls, caps, faces: [...walls, ...caps, ...blends], hull, directions, turns };
+    return {
+      leaf,
+      sides: walls,
+      caps,
+      faces: [...walls, ...caps, ...blends],
+      // The blends of a hole, and those at the foot of a boss, are outside its walls.
+      hull: [...hull, ...blends.flatMap((blend) => blend.hull)],
+      directions,
+      turns,
+    };
   };
 
   const ring = 'a ring about an axis, which the kernel may lose after a boolean';
@@ -1027,6 +1083,35 @@ export function* guardBooleans({
     return body;
   };
 
+  /**
+   * Keep two hollows of one shell apart: the outer and the inner side of a wall that is hollowed once more. Two of their
+   * sides that meet at the base bound faces of the table there, whose own guards hold them; the kernel fails where any
+   * other two come nearer than its tolerance.
+   */
+  const guardHollows = function* (first: Body, second: Body): Generator<undefined, void> {
+    const name = 'shell: two hollows stay apart';
+    const room = first.leaf.room!;
+    for (const f of first.sides) {
+      yield;
+      for (const g of second.sides) {
+        count();
+        demand(meets(f, g) || apart(f, g, name, undefined, room), 'two hollows of a shell that nearly touch');
+      }
+    }
+    for (const a of first.leaf.span ?? []) {
+      for (const b of second.leaf.span ?? []) {
+        const gap = sub(a, b);
+        if (!vanishes(gap, name)) {
+          demand(
+            Math.abs(gap.v) > leastGap + room.v,
+            () => `two hollows of a shell whose ends are ${said(Math.abs(gap.v))} mm apart`,
+          );
+          keepOrder(name, a, b, room);
+        }
+      }
+    }
+  };
+
   /** Whether a number made of constant directions is zero: one that is nearly so is left to the kernel. */
   const isZero = (value: number): boolean => {
     demand(
@@ -1438,14 +1523,21 @@ export function* guardBooleans({
     return true;
   };
 
-  for (const [index, { operation, cut, common, operands, profiles }] of booleans.entries()) {
+  for (const [index, { operation, cut, common, operands, profiles, hollows }] of booleans.entries()) {
     const name = `${operation} ${String(index)}`;
     ease = undefined;
     try {
       const [left, right] = operands.map((solid) => solid.region);
       if (profiles) {
         for (const profile of profiles) {
-          yield* keep(profile);
+          if (!profile.outline.simple) {
+            yield* keep(profile);
+          }
+        }
+        for (const [i, first] of (hollows ?? []).entries()) {
+          for (const second of hollows!.slice(i + 1)) {
+            yield* guardHollows(yield* keep(first), yield* keep(second));
+          }
         }
         continue;
       }

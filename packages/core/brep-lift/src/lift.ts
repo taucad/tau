@@ -109,6 +109,12 @@ const matchChunk = 32;
 const leastEdge = 0.01;
 /** The least trim, as a share of its face's box: the table's writer drops one under 1e-4 (V5). */
 const leastTrim = 1.1e-4;
+/**
+ * The least span of a face's box, as a share of how far it is from the origin of its frame. A 32-bit number is off by
+ * up to 6e-8 of itself, and the table is refused where the ends of a trim, or the trim and its box, differ by more than
+ * 1e-4 of that span (V5, V15).
+ */
+const leastSpan = 1.5e-3;
 
 /** Brings 1e-7, the most an identity may be off, to the margin of a topology guard. */
 const identityScale = scalarGuardMargins.topology / 1e-7;
@@ -352,8 +358,8 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
     instructionsBuilt: 0,
   };
   const matched = new Set<RuleSurface>();
-  /** The walls with an offset side among the faces. */
-  const offset = new Set<RuleSurface | undefined>();
+  /** The walls with an offset side among the faces, of each shell its own: one may keep a side that another loses. */
+  const offset = new Map<RuleSurface['offer'], Set<RuleSurface | undefined>>();
   /** The shells and fillets that made a face. */
   const working = new Set<RuleSurface['offer']>();
   /** The shells with two faces on one surface: the kernel makes them where a wall has no room or two walls cross. */
@@ -493,12 +499,18 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
         doubled.add(best.surface.offer);
       }
       own.add(best.surface);
-      matched.add(best.surface);
       const isMade = hits.every(({ surface }) => surface.offer);
+      const shells = new Set(hits.flatMap(({ surface }) => (surface.of ? [surface.offer] : [])));
       for (const { surface } of hits) {
-        offset.add(surface.of);
+        for (let own: RuleSurface | undefined = surface; own; own = own.source) {
+          matched.add(own);
+        }
         if (isMade) {
           working.add(surface.offer);
+        }
+        // A side that two shells may have made says of neither that it did.
+        if (isMade && surface.of && shells.size === 1) {
+          offset.set(surface.offer, (offset.get(surface.offer) ?? new Set()).add(surface.of));
         }
       }
       const label = nameOf(face);
@@ -537,6 +549,15 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
       auxScalar.push({ n, p: surface.shape.p });
     }
     const topology = yield* readTopology(part, plain, auxPlanes);
+    if (topology.open !== undefined) {
+      // The kernel hands over such a solid where two fillets of one wall have no room. A new build may mend it.
+      marks.push({
+        values: records.flatMap((record) => (record ? recordWords(record) : [])),
+        pointers: [],
+        reason: 'no-guard',
+        detail: `part ${String(part.index)} face ${String(topology.open)}: an edge that no other face has`,
+      });
+    }
 
     // ---- 5. vertex solves
     const vertices = yield* solveVertices({
@@ -767,6 +788,18 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
         };
         const words = [extreme(0, min), extreme(0, max), extreme(1, min), extreme(1, max)];
         put('faces', face.index * 16 + 7, words, (k) => (k < 2 ? periodicU : periodicV));
+        const sizes = [sub(words[1]!, words[0]!), sub(words[3]!, words[2]!)] as const;
+        for (const [at, size] of sizes.entries()) {
+          // An angle may be off by 1e-6 whatever the box, which is more than its rounding.
+          if (!(at === 0 ? periodicU : periodicV) && record.kind !== 'sphere') {
+            const farthest = max(sub(0, words[2 * at]!), words[2 * at + 1]!);
+            guard(
+              `${nameOf(face)}: box not too small for where it is`,
+              sub(size, mul(farthest, leastSpan)),
+              'topology',
+            );
+          }
+        }
         // The table closes a loop within 1e-4 of the face's box, and its 32-bit angles leave the ends of an arc off by up
         // to 6e-7 of the radius, which grows without end as an arc gets flat.
         const room = min(sub(words[1]!, words[0]!), sub(words[3]!, words[2]!));
@@ -778,7 +811,6 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
           return out;
         };
         // The table's writer drops a trim that is under 1e-4 of the face's box both ways (V5): 0.01 mm on a face of 100.
-        const sizes = [sub(words[1]!, words[0]!), sub(words[3]!, words[2]!)] as const;
         const shortest = `${nameOf(face)}: trims not too short for the table`;
         if (record.kind === 'plane') {
           const length = least(lengths);

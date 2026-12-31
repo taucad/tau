@@ -315,6 +315,29 @@ const moved: Record<string, string> = {
   // The kernel leaves the wall of a cup in two where a side comes 0.001 mm near its seam.
   'seam-tab.ts': `drawCircle(4).sketchOnPlane().extrude(7).shell(0.3, (f) => f.inPlane('XY', 7))
     .fuse(makeBaseBox(8, 2, 1).translate([4, 0.95 + p.x, 6.7]))`,
+  // The second shell gives up its hollow, while the first still has all its walls.
+  'double-shell.ts': `draw([0, 0]).hLineTo(p.x + 100).vLineTo(50).tangentArcTo([150, 200]).hLineTo(0).close()
+    .sketchOnPlane('XZ').revolve().shell(4, (f) => f.parallelTo('XY')).shell(8, (f) => f.inPlane('XY'))`,
+  // Two hollows of one shell, on the two sides of a wall of the shell before.
+  'double-hollow.ts': `draw([0, 0]).hLineTo(30).vLineTo(40).hLineTo(0).close().sketchOnPlane('XZ').revolve()
+    .shell(4, (f) => f.parallelTo('XY')).shell(p.x + 1, (f) => f.inPlane('XY'))`,
+  'double-hollow-moved.ts': `makeCylinder(30, 40).shell(4, (f) => f.parallelTo('XY')).translate([5, 0, 0])
+    .shell(p.x + 1, (f) => f.inPlane('XY')).translate([0, 0, 5])`,
+  // A bore whose face is a few steps of the table wide, 466 mm from the origin.
+  'far-pipe.ts': `makeBaseBox(1000, 1000, 20).fuse(drawCircle(20).cut(drawCircle(p.x + 1)).translate(466.234, 450)
+    .sketchOnPlane('XY', 20).extrude(100))`,
+  // The blend of a hole is outside its wall.
+  'hole-by-blend.ts': `drawCircle(80).sketchOnPlane().extrude(20).cut(makeCylinder(20, 50, [0, 0, -5]))
+    .fillet(4, (e) => e.inPlane('XY')).cut(makeCylinder(5, 50, [p.x + 45, 0, -5]))`,
+  'post-by-blend.ts': `drawCircle(80).sketchOnPlane().extrude(20).cut(makeCylinder(20, 50, [0, 0, -5]))
+    .fillet(4, (e) => e.inPlane('XY', 20)).fuse(makeCylinder(5, 50, [p.x + 45, 0, 5]))`,
+  // Two fillets of 3 mm on a wall of 5 mm: the kernel hands over a solid that is not closed.
+  'open-base.ts': `draw([0, 0]).hLineTo(17).vLineTo(p.x + 5).hLineTo(0).close().sketchOnPlane('XZ').revolve().fillet(3)`,
+  'open-step.ts': `draw([0, 0]).hLineTo(17).vLineTo(p.x + 5).hLineTo(10).vLineTo(25).hLineTo(0).close()
+    .sketchOnPlane('XZ').revolve().fillet(3, (e) => e.parallelTo('XY'))`,
+  // An arc whose point between comes to its end.
+  'arc-end.ts': `draw([60, 0]).hLineTo(180 + p.x).threePointsArcTo([140 - p.x, 160], [200, 100 - p.x]).hLineTo(60).close()
+    .sketchOnPlane('YZ').revolve()`,
   'nothing-left.ts': `drawRectangle(4, 4).sketchOnPlane().extrude(5)
     .cut(drawRectangle(8, 8).sketchOnPlane().extrude(9).translate([p.x, 0, -2]))`,
   // Polygons, arcs through a point, and arcs that go on from the line before.
@@ -660,6 +683,15 @@ describe('boolean guards', () => {
     ['short-lean.ts', 'a short line leans too little for the kernel to tell', 0.00996],
     ['cone-point.ts', 'a cone gets a radius under zero where its table says it', -12.2],
     ['seam-tab.ts', 'a side comes to the seam of a cup', 0.0495],
+    ['double-shell.ts', 'a second shell makes no hollow', 20],
+    ['double-hollow.ts', 'two hollows of one shell come together', 0.9997],
+    ['double-hollow-moved.ts', 'two hollows of one moved shell come together', 0.9997],
+    ['far-pipe.ts', 'a bore gets too small for the numbers of the table', -0.95],
+    ['hole-by-blend.ts', 'a hole comes into the blend of another', -16.5],
+    ['post-by-blend.ts', 'a post comes into the blend of a hole', -16.5],
+    ['open-base.ts', 'the base is not closed', 5],
+    ['open-step.ts', 'the base is not closed below a step', 5],
+    ['arc-end.ts', 'the point between comes to the end of its arc', -59.999986],
     ['lying.ts', 'a lying hole reaches a side', 6],
     ['lying-blind.ts', 'a blind hole breaks through', 5],
     ['sagitta.ts', 'an arc through a point comes to bend the other way', 5],
@@ -686,6 +718,12 @@ describe('boolean guards', () => {
     ['short-lean.ts', 0.0098],
     ['cone-point.ts', -11.9],
     ['seam-tab.ts', 0.045],
+    ['double-hollow.ts', 0.995],
+    ['double-hollow-moved.ts', 0.995],
+    ['far-pipe.ts', -0.5],
+    ['hole-by-blend.ts', -15.9],
+    ['post-by-blend.ts', -15.9],
+    ['arc-end.ts', -59],
     ['upright.ts', 1.95],
     ['upright.ts', 2.05],
     ['closed-neck.ts', 0.6994],

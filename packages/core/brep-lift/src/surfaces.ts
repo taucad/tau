@@ -46,6 +46,8 @@ export type RuleSurface = Readonly<{
   turn?: Term;
   /** Of an offset side: the wall it is made from. */
   of?: RuleSurface;
+  /** The surface before it was moved: the one an earlier operation knows. */
+  source?: RuleSurface;
   /** Of a blend between planes: other walls may cut its edge, so several faces of one part lie on it. */
   isPieced?: true;
 }>;

@@ -1108,6 +1108,52 @@ describe('guardBooleans', () => {
     expect(plate.failed({ t: 1.51 })).toEqual(['profile: sides stay apart']);
   });
 
+  describe('of a solid that is shelled again', () => {
+    const both = op('faces.parallelTo', 'XY');
+    const bottom = op('faces.inPlane', 'XY', 0);
+    const [round, drawn] = [
+      op('drawing.circle', 30),
+      [
+        [30, 0],
+        [30, 30],
+        [-30, 30],
+        [-30, -30],
+        [30, -30],
+      ].map((point, at) => op(at ? 'pen.lineTo' : 'draw', point)),
+    ];
+    const bodies: ReadonlyArray<readonly [string, readonly TracedOperation[]]> = [
+      ['a round tube', solid(round, 40)],
+      ['a drawn tube', solid([...drawn, op('pen.close')], 40)],
+    ];
+
+    it.each(bodies)('should keep the two hollows in the wall of %s apart', (_, body) => {
+      // The wall of 4 is hollowed from both of its sides.
+      const model = guard({ t: 1 }, (p) => [...body, op('solid.shell', 4), both, op('solid.shell', p['t']!), bottom]);
+      expect(model.failed({ t: 1.999 })).toEqual([]);
+      expect(model.failed({ t: 1.9997 })).toContain('shell: two hollows stay apart');
+    });
+
+    it('should keep hollows of three shells apart', () => {
+      // Walls of 4 and of 1 beside each hollow: 2 of the first are left, which the third takes from both sides.
+      const model = guard({ t: 0.4 }, (p) => [
+        ...solid(round, 40),
+        ...[op('solid.shell', 4), both, op('solid.shell', 1), bottom, op('solid.shell', p['t']!), bottom],
+      ]);
+      expect(model.failed({ t: 0.499 })).toEqual([]);
+      expect(model.failed({ t: 0.4999 })).toContain('shell: two hollows stay apart');
+    });
+
+    it('should hollow the wall a shell grew outwards', () => {
+      // The solid is the void of the first shell: its wall is outside it.
+      const model = guard({ t: 1 }, (p) => [
+        ...solid(round, 40),
+        ...[op('solid.shell', -4), both, op('solid.shell', p['t']!), bottom],
+      ]);
+      expect(model.failed({ t: 1.999 })).toEqual([]);
+      expect(model.failed({ t: 1.9997 })).toContain('shell: two hollows stay apart');
+    });
+  });
+
   it('should keep a side of a hollow long enough beside a slight corner', () => {
     // The corner at (`a`, 0) turns by 5 degrees; the side after it is cut to `a` + 0.0655 - 18.5 by the wall at 20.
     const model = guard({ a: 14 }, (p) => [

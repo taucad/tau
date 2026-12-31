@@ -102,8 +102,8 @@ export type FinderContext = Readonly<{
   finders: readonly FinderUse[];
   /** Whether a candidate surface of an operand exists (it needs no shell or fillet, or is matched in the table). */
   exists: (surface: RuleSurface) => boolean;
-  /** The walls with an offset side in the table. */
-  offset: ReadonlySet<RuleSurface | undefined>;
+  /** The walls with an offset side in the table, by the operation that made it. */
+  offset: ReadonlyMap<RuleSurface['offer'], ReadonlySet<RuleSurface | undefined>>;
 }>;
 
 /**
@@ -352,7 +352,7 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
           }
         }
         isFound ||= isChosen;
-        if (element.kind === 'face' && !isChosen && !offset.has(element.surface)) {
+        if (element.kind === 'face' && !isChosen && !offset.get(use.offer)?.has(element.surface)) {
           // The kernel lost a side of the hollow, or all of it: nothing says from which shape on it is there.
           throw new Uncertified(`a shell that made no side of ${element.surface.label}`);
         }

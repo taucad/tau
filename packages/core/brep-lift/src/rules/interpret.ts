@@ -136,6 +136,12 @@ export type Leaf = Readonly<{
   rounds?: ReadonlyArray<Readonly<{ at: Vec; radius: Term }>>;
   /** Of the hollow of a shell, whose sides need not meet: how far apart the kernel tells two of them. */
   room?: Term;
+  /** Of an outline that is looked at alone: where along the depth its extrusion starts and ends. */
+  span?: readonly [Term, Term];
+  /** Of such an outline: whether the solid is outside it. */
+  isVoid?: boolean;
+  /** Of such a hollow: guards that a second shell rests on, and nothing before it. */
+  needs?: ReadonlyArray<Readonly<{ name: string; value: Term }>>;
 }>;
 
 /** The set of points of a solid: an extrusion, or two sets fused or cut, or what is `common` to both. */
@@ -165,7 +171,7 @@ export type RuleSolid = Readonly<{
   aux: readonly RuleSurface[];
   /** The corners of its profiles: a vertex on one is that corner, and no other crossing of the same surfaces. */
   corners: readonly Corner[];
-  /** Its profiles that were drawn by hand. */
+  /** Its outlines and those of its hollows, each looked at alone. */
   profiles: readonly Leaf[];
   /** The extrusions it is made of; undefined when a rule made it that the separation guards do not describe. */
   region?: Region | undefined;
@@ -201,6 +207,8 @@ export type BooleanUse = Readonly<{
   common?: boolean;
   operands: readonly RuleSolid[];
   profiles?: readonly Leaf[];
+  /** The hollows that one shell makes: two of them are both sides of a wall. */
+  hollows?: readonly Leaf[];
 }>;
 
 /** One clause of a finder. */
@@ -219,6 +227,8 @@ export type FinderUse = Readonly<{
   consumes: readonly Term[];
   /** The radius of a fillet on extrusions, which needs room between their faces. */
   radius?: Term | undefined;
+  /** The mark of the operation on the surfaces it made. */
+  offer: RuleSurface['offer'];
   /** Why no guard holds what a finder on extrusions chooses. */
   refused?: string;
 }>;
@@ -436,6 +446,13 @@ export function* interpret(
     const across = cross2(u, v);
     const [u2, v2] = [dot2(u, u), dot2(v, v)];
     const twice = mul(across, 2);
+    const rest = math.hypot(...sub2(v, u));
+    // The library's circle is off by its rounding, which grows with the square of the numbers over that distance. Off by
+    // 1e-6 mm it leaves the outline open: at 1e-10 of those squares (384 arcs, 4 to 4,000 mm).
+    guard(
+      'arc: the point between keeps off its end',
+      sub(rest, add(mul(add(dot2(current, current), dot2(end, end)), 1e-9), 1e-6)),
+    );
     arcTo(
       end,
       [
@@ -443,7 +460,7 @@ export function* interpret(
         add(current[1], div(sub(mul(u[0], v2), mul(v[0], u2)), twice)),
       ],
       // Zero where the three points come to one line, and none where two of them come to one place.
-      div(across, mul(math.hypot(...u), math.hypot(...sub2(v, u)))),
+      div(across, mul(math.hypot(...u), rest)),
     );
   };
   const lineBy = (d: P2): void => {
@@ -526,11 +543,12 @@ export function* interpret(
       });
     });
 
-  /** The outlines of a drawing that nothing else keeps from touching themselves, each as a leaf. */
+  /** The outlines of a drawing, each as a leaf that is looked at alone. */
   const profilesOf = ({ outlines, splines }: Drawing, leafOf: (outline: Outline) => Leaf): Leaf[] =>
-    outlines
-      .filter(({ simple }) => !simple && !splines)
-      .map((outline) => ({ ...leafOf(outline), depth: term(0), loose: true }));
+    (splines ? [] : outlines).map((outline) => {
+      const { depth, isTurned, ...leaf } = leafOf(outline);
+      return { ...leaf, depth: term(0), loose: true, ...(isTurned ? { isTurned } : { span: [term(0), depth] }) };
+    });
   const noOutline = { corners: [], profiles: [] };
 
   // ---- solids
@@ -790,8 +808,15 @@ export function* interpret(
     const [u, w] = [sub2(a, c), sub2(b, c)];
     return sub(Math.PI, math.atan2(mul(cross2(w, u), turn), neg(dot2(u, w))));
   };
-  /** The outline of the hollow of a shell: every side but an opened one moved into the wall, its ends to its corners. */
-  const hollowOf = (leaf: Leaf, thickness: Term, isOpened: (...points: Vec[]) => boolean): Leaf => {
+  /**
+   * The outline of the hollow of a shell: every side but an opened one moved into the wall, its ends to its corners. Its
+   * `needs` say while that is what the kernel makes.
+   */
+  const hollowOf = (leaf: Leaf, thickness: Term, isOpened: (...points: Vec[]) => boolean) => {
+    const needs: Array<{ name: string; value: Term }> = [];
+    const guard = (name: string, value: Term): void => {
+      needs.push({ name, value });
+    };
     const drawn = drawnOf(leaf.outline);
     let area = 0;
     for (const segment of drawn) {
@@ -803,8 +828,9 @@ export function* interpret(
             segment.turn * segment.r.v ** 2 * (2 * Math.PI - restOf(segment).v || 2 * Math.PI)
           : cross2(a, b).v;
     }
-    // To the left of a side is inside where the outline runs anticlockwise. The hollow of a hollow lies outside it.
-    const inward = mul(thickness, Math.sign(area) * (leaf.room ? -1 : 1));
+    // To the left of a side is inside where the outline runs anticlockwise. The hollow beside a void lies outside it.
+    const into = leaf.isVoid ? -1 : 1;
+    const inward = mul(thickness, Math.sign(area) * into);
     const by = drawn.map(({ kind, a, b }) =>
       kind === 'line' &&
       (isOpened(lift2(leaf.plane, a), lift2(leaf.plane, b), vadd(lift2(leaf.plane, a), leaf.plane.n)) ||
@@ -877,7 +903,22 @@ export function* interpret(
         );
       }
     }
-    return { ...leaf, outline: { segments, simple: false }, room: term(shellTolerance), source: undefined };
+    const { plane, span } = leaf;
+    const ends = span?.map((end, at) => {
+      const p = vadd(plane.origin, vmul(plane.n, end));
+      const way = Math.sign(sub(span[1 - at]!, end).v) * into;
+      return isOpened(p, vadd(p, plane.x), vadd(p, plane.y)) ? end : add(end, mul(thickness, way));
+    }) as [Term, Term] | undefined;
+    return {
+      ...leaf,
+      // The guards of a circle or a rectangle, and those of the table, keep what one shell makes of it.
+      outline: { segments, simple: leaf.outline.simple },
+      room: term(shellTolerance),
+      source: undefined,
+      span: ends,
+      isVoid: thickness.v > 0 !== (leaf.isVoid === true),
+      needs,
+    } satisfies Leaf;
   };
 
   const shell = (operand: RuleSolid, thickness: Term, clauses: readonly FinderClause[]): RuleSolid => {
@@ -926,15 +967,33 @@ export function* interpret(
     }
     // A clause with no plane may leave a wall closed.
     const isKnown = planes.length > 0 && planes.every(Boolean);
+    const isSecond = operand.profiles.some(({ room }) => room);
+    /** An outline with every guard it rests on said. */
+    const settled = ({ needs, ...leaf }: Leaf): Leaf => {
+      for (const { name, value } of needs ?? []) {
+        guard(name, value);
+      }
+      return needs ? { ...leaf, outline: { ...leaf.outline, simple: false } } : leaf;
+    };
+    const settle = (leaf: Leaf): Leaf => (isSecond || !leaf.outline.simple ? settled(leaf) : leaf);
     const hollows = operand.profiles.map((leaf) =>
-      hollowOf(leaf, thickness, (...points) => isKnown && isIn(...points)),
+      settle(hollowOf(leaf, thickness, (...points) => isKnown && isIn(...points))),
     );
-    return {
+    // A shell that grows outwards leaves a void where the solid was.
+    const isTurnedOut = thickness.v < 0;
+    const made: RuleSolid = {
       ...operand,
       surfaces,
       ...described(shelled(operand, thickness, isKnown && isIn)),
-      profiles: [...operand.profiles, ...hollows],
+      profiles: [
+        ...operand.profiles.map((leaf) => ({ ...settle(leaf), isVoid: isTurnedOut !== (leaf.isVoid === true) })),
+        ...hollows,
+      ],
     };
+    if (hollows.length > 1) {
+      booleans.push({ operation: 'shell', operands: [made], profiles: [], hollows });
+    }
+    return made;
   };
 
   /** A point of each end of an extrusion. */
@@ -972,9 +1031,15 @@ export function* interpret(
     guard('shell: hollow keeps its depth', held(depth));
     const isFirst = closed === ends[0];
     const at = vadd(closed, vmul(plane.n, isFirst ? wall : neg(wall)));
-    const { outline } = hollowOf(region, thickness, () => false);
+    const {
+      outline: { segments },
+      needs,
+    } = hollowOf(region, thickness, () => false);
+    for (const { name, value } of needs) {
+      guard(name, value);
+    }
     const hollow: Leaf = {
-      outline,
+      outline: { segments, simple: false },
       plane: { ...plane, origin: isFirst ? at : ends[0]! },
       depth,
       // The solid's own blends keep room `F` around their edge, each way. Those of the hollow lie between `t` and `F` from
@@ -1217,6 +1282,7 @@ export function* interpret(
     const move = (surface: RuleSurface): RuleSurface => ({
       ...surface,
       family,
+      source: surface,
       shape: shapeOf(surface.shape),
       anchors: surface.anchors.map((q) => at(q)),
       xdirs: surface.xdirs.map((d) => turned(d)),
@@ -1577,6 +1643,7 @@ export function* interpret(
             index += 1;
           }
           const radius = rule === 'solid.fillet' && isPrism(operand) ? amount : undefined;
+          const offer = [amount, ...numbersOf(operand)];
           if (elements ?? radius) {
             finders.push({
               operation: operation.op,
@@ -1585,9 +1652,9 @@ export function* interpret(
               operand,
               consumes: [amount],
               radius,
+              offer,
             });
           }
-          const offer = [amount, ...numbersOf(operand)];
           if (operand.joined !== undefined && !radius) {
             // The rules offset and blend what one feature made; over a boolean their guards are not complete.
             mark(offer, 'no-guard', `boolean:${operand.joined}`);

@@ -105,8 +105,7 @@ struct TurnWork {
     /// The same for a report. One without the texts says nothing of a text that somebody has changed, so its view of the
     /// model stays as old as it is.
     mutating func read(_ now: ModelPage.Reading, whole isWhole: Bool) {
-        guard isWhole || texts == now.files else { return }
-        base = now.revision
+        base = seenAfterReport(seen: base, now: now.revision, isWhole: isWhole, knowsTexts: texts == now.files)
         guard isWhole else { return }
         texts = now.files
         // Without room for the text of a model it goes by the names, values, places and finishes.
@@ -136,10 +135,8 @@ struct TurnWork {
         guard case .landed(_, let next, let touched) = answer else { return }
         changes += 1
         let landing = page.revision(of: next)
-        if touched.isEmpty {
-            if version == shown { version = next }
-            if let landing, base == page.revision(of: shown) { base = landing }
-        }
+        if touched.isEmpty, version == shown { version = next }
+        base = seenAfterLanding(seen: base, shown: page.revision(of: shown), landed: landing, hasOthers: !touched.isEmpty)
         for file in change.files where texts != nil { texts?[file.path] = file.bytes.flatMap { String(data: $0, encoding: .utf8) } }
         guard seen != nil else { return }
         // What somebody has changed again since then it has not seen.
@@ -147,11 +144,14 @@ struct TurnWork {
         if let inverse { own = own.suffix(Self.mostKept - 1) + [ModelDocument.OwnChange(on: page, at: next, undoneBy: inverse)] }
     }
 
-    /// A size only holds for the values it was given for. The number of bodies outlives a slider, but not a change by
-    /// another agent.
+    /// What still holds of what it said.
     func expected(at revision: UInt64) -> Expectation? {
-        guard var expectation, seen == nil || expectedAt == revision else { return nil }
-        if expectedAt != revision { expectation.size = [] }
+        guard var expectation else { return nil }
+        switch expectationHolds(saidAt: expectedAt, now: revision, isAlone: seen == nil) {
+        case .no: return nil
+        case .bodies: expectation.size = []
+        case .all: break
+        }
         return expectation
     }
 
@@ -258,8 +258,6 @@ extension Inspection {
 extension AppModel {
     /// Longest the assistant spends moving sliders before it answers.
     private static let trialTime = Duration.seconds(4)
-    /// A model slower than this to build is not tried at other sizes.
-    static let slowBuild = 1_200.0
 
     /// Measure a model as it is recorded now, and try its sliders if the text is new.
     func checkShape(_ work: inout TurnWork, of document: ModelDocument?) async -> ModelCheck {
@@ -290,7 +288,7 @@ extension AppModel {
             // No report of a change had these.
             findings += measured.making.map { Finding(weight: .doubtful, text: $0, plain: "Some of it is hard to make.") }
         }
-        if measured.verdict != .broken, isNew, (now.build?.milliseconds ?? 0) < Self.slowBuild {
+        if triesSliders(verdict: measured.verdict, isNew: isNew, build: now.build?.milliseconds ?? 0) {
             work.tried = now.files
             findings += await trials(of: now, on: page, against: measured)
         }
@@ -308,8 +306,7 @@ extension AppModel {
         var found: [Finding] = []
         let names = Set(now.parameters.map(\.name))
         for trial in controlTrials(controls: now.parameters, overrides: now.project.overrideList.filter { names.contains($0.name) }) {
-            // Three are enough to act on; the rest usually share the cause.
-            guard clock.now < end, found.count < 3, !Task.isCancelled else { break }
+            guard clock.now < end, triesAnother(findings: UInt32(found.count)), !Task.isCancelled else { break }
             do {
                 let after = try await page.measure(now, with: [trial])
                 if let finding = trialFinding(controls: now.parameters, trial: trial, before: measured, after: after) { found.append(finding) }

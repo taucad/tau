@@ -132,6 +132,7 @@ mod heat;
 mod install;
 mod keep;
 mod kernel;
+mod knowing;
 mod landings;
 mod fine;
 mod halves_proofs;

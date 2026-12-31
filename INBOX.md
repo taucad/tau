@@ -1,13 +1,11 @@
 # Flake inbox
 
-Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-31T00:16:57.793Z. Do not edit: the next run rewrites it.
+Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-31T00:22:41.926Z. Do not edit: the next run rewrites it.
 
-## Quarantined (18 of 20)
+## Quarantined (16 of 20)
 
 | Test | File | Owner issue | Class | Owner | Expires |
 | --- | --- | --- | --- | --- | --- |
-| `src/revision-effects.test.ts > opening before large objects arrive > fills a placeholder an ignored attributes file would untrack, as the capture and the look read it` | `packages/revisions/quarantine.json` | [taucad/tau-brain#385](https://github.com/taucad/tau-brain/issues/385) | unreproduced | rifont | 2026-12-31 (0 d) |
-| `src/runtime-child-render.integration.test.ts > daemon runtime child per agent root (from source) > renders an export and a project STEP on send on its image runtime, beside the root runtime child (R9)` | `packages/host/quarantine.json` | [taucad/tau-brain#383](https://github.com/taucad/tau-brain/issues/383) | unreproduced | rifont | 2026-12-31 (0 d) |
 | `src/project-open-first-paint.spec.ts > opens a project without a page-wide editor splash, a blank workspace, or CDN editor assets` | `apps/ui-e2e/quarantine.json` | [taucad/tau-brain#349](https://github.com/taucad/tau-brain/issues/349) | timing-budget | rifont | 2027-01-05 (5 d) |
 | `src/apply-tree.test.ts > a cold open written from its listing (STO-25) > should keep a same-size edit someone made to a landed file when the store cannot be read to roll back (I5)` | `packages/revisions/quarantine.json` | [taucad/tau-brain#394](https://github.com/taucad/tau-brain/issues/394) | timing-budget | rifont | 2027-01-06 (6 d) |
 | `src/apply-tree.test.ts > a deferred tree write (STO-25) > should replace a deferred file the checkout holds at another size, or at the same size with other bytes` | `packages/revisions/quarantine.json` | [taucad/tau-brain#391](https://github.com/taucad/tau-brain/issues/391) | timing-budget | rifont | 2027-01-06 (6 d) |
@@ -32,7 +30,6 @@ Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `qua
 | `desktop-terminal › src/terminal-concern.conformance.test.ts > terminal concern conformance > T04: Ctrl-Z stops the foreground job and fg resumes it (job control)` | in the never-quarantine set (formal model): it keeps gating (testing policy § 16.4) | none yet |
 | `revisions › src/object-store/object-store.integrity.test.ts > a pack whose index is whole but whose bytes are not (W2 PR review) > heals a pack refused for a bad index when the same pack arrives agai…` | in the never-quarantine set (data integrity): it keeps gating (testing policy § 16.4) | none yet |
 | `desktop-services-host › src/services-host.terminal.conformance.test.ts > desktop terminal conformance > T04: Ctrl-Z stops the foreground job and fg resumes it (job control)` | in the never-quarantine set (formal model): it keeps gating (testing policy § 16.4) | none yet |
-| `ui › app/components/select-alignment.browser.test.tsx > should align the shipping Who can open the link select at 320 px in dark` | the workspace holds 20 entries, the most it may: the quarantine debt is full | none yet |
 | `revisions › src/revision-effects.memos.test.ts > a head the store could not answer for (X2 O2, fix round 1) > should ask again for a head whose listing failed` | the workspace holds 20 entries, the most it may: the quarantine debt is full | none yet |
 | `viewer › src/graphics/svg/svg-viewer.test.tsx > SvgViewer electrical document (I4) > renders the picture and leaves the document absent for a 20 MiB block, with one warning` | the workspace holds 20 entries, the most it may: the quarantine debt is full | none yet |
 

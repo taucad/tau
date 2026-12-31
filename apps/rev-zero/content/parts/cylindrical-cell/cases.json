@@ -1,0 +1,352 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "IEC 60086-2 (not bought, not copied)",
+      "kind": "standard"
+    },
+    {
+      "name": "Panasonic, industrial alkaline cells",
+      "kind": "maker's table",
+      "address": "https://www.farnell.com/datasheets/2686426.pdf",
+      "read": "2026-12-31",
+      "note": "Largest sizes, poles and weights of AAA, AA, C and D"
+    },
+    {
+      "name": "Varta, AAA",
+      "kind": "maker's table",
+      "address": "https://www.farnell.com/datasheets/3170396.pdf",
+      "read": "2026-12-31",
+      "note": "AAA 10.5 x 44.5: equal. 11.4 g beside Panasonic's 11 g"
+    },
+    {
+      "name": "Energizer, E91 (AA)",
+      "kind": "maker's table",
+      "address": "https://www.farnell.com/datasheets/1571853.pdf",
+      "read": "2026-12-31",
+      "note": "AA 14.5 x 50.5, pole 5.5 x 1.0, minus 7.0, 23 g: equal"
+    },
+    {
+      "name": "Energizer, E93 (C)",
+      "kind": "maker's table",
+      "address": "https://data.energizer.com/pdfs/E93_Max_NA.pdf",
+      "read": "2026-12-31",
+      "note": "C 26.2 x 50.0, pole 7.5 x 1.5, minus 13.0: equal. 66 g is used; Panasonic writes 70 g"
+    },
+    {
+      "name": "Energizer, E95 (D)",
+      "kind": "maker's table",
+      "read": "2026-12-31",
+      "note": "139 g, seen in a search result only, for the maker's page was gone; Panasonic writes 141 g. The sizes of the D cell are Panasonic's, and the height of its pole, 1.5, has that source alone"
+    },
+    {
+      "name": "Panasonic, UR14500AC",
+      "kind": "maker's table",
+      "address": "https://energy.panasonic.com/eu/business/products/lithium-ion/models/UR14500AC",
+      "read": "2026-12-31",
+      "note": "14500 flat: 14.3 x 49.5, 19.6 g; a shop has 14 x 50 and 19.6 g"
+    },
+    {
+      "name": "XTAR 14500 800 mAh, at two shops",
+      "kind": "distributor",
+      "address": "https://batteryjunction.com/xtar-14500-800",
+      "read": "2026-12-31",
+      "note": "14500 with a button: 14.3 x 50.5, 19 g; equal at https://nkon.nl/en/rechargeable/li-ion/14500-16340/xtar-14500-800mah-protected-1a.html"
+    },
+    {
+      "name": "Samsung, INR18650-35E",
+      "kind": "maker's table",
+      "address": "https://cdn.shopify.com/s/files/1/0613/3327/4870/files/35eDatasheet.pdf",
+      "read": "2026-12-31",
+      "note": "18650 flat: at most 18.55 x 65.25 and 50 g"
+    },
+    {
+      "name": "Fenix, ARB-L18-3500, at shops",
+      "kind": "distributor",
+      "read": "2026-12-31",
+      "note": "18650 with a button: 18.6 x 69; 50.2 g on one listing, written here as 50 g"
+    },
+    {
+      "name": "Samsung, INR21700-50E",
+      "kind": "maker's table",
+      "address": "https://shop.aceongroup.com/cdn/shop/files/RLII-CSI-1618_Samsung_50E_DATASHEET.pdf",
+      "read": "2026-12-31",
+      "note": "21700 flat: at most 21.25 x 70.8 and 69 g. Another copy at https://static.rapidonline.com/pdf/10-5180_v1.pdf writes 20.25 across, which cannot hold for a cell of this name"
+    },
+    {
+      "name": "Fenix, ARB-L21-5000",
+      "kind": "maker's table",
+      "address": "https://www.fenixlighting.com/products/fenix-arb-l21-5000-rechargeable-battery",
+      "read": "2026-12-31",
+      "note": "21700 with a button: 21.5 x 76, 72.5 g; 76 again at https://www.batteryjunction.com/products/fenix-arb-l21-5000-v2"
+    },
+    {
+      "name": "Ansmann, 21700 protected cell",
+      "kind": "maker's drawing",
+      "address": "https://docs.rs-online.com/0e57/A700000015726491.pdf",
+      "read": "2026-12-31",
+      "note": "A button of 6 x 1.0; used for all three lithium-ion sizes, for the other makers do not give theirs"
+    }
+  ],
+  "limits": {
+    "class": "many",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 400,
+    "triangles": 6000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "size": "AAA",
+        "button": true
+      },
+      "designation": "Cell AAA",
+      "size": [
+        10.5,
+        10.5,
+        44.5
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 3678.5867,
+        "to": 3791.1965,
+        "why": "can pi/4 x 10.5^2 x 42.50 and two edges of 0.5, less the well pi/4 x 7.560^2 x 0.5 = 3736.24; plus pole pi/4 x 3.8^2 x 1.1 and its edge of 0.2 = 14.51; minus plate pi/4 x 4.3^2 x 0.2 = 2.90; together 3753.66 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "10.5 across and 44.5 long over the pole"
+    },
+    {
+      "set": {
+        "size": "AA",
+        "button": true
+      },
+      "designation": "Cell AA",
+      "size": [
+        14.5,
+        14.5,
+        50.5
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 7967.3767,
+        "to": 8211.276,
+        "why": "can pi/4 x 14.5^2 x 48.30 and two edges of 0.5, less the well pi/4 x 10.440^2 x 0.5 = 8086.98; plus pole pi/4 x 5.5^2 x 1.3 and its edge of 0.2 = 35.30; minus plate pi/4 x 7.0^2 x 0.2 = 7.70; together 8129.98 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "14.5 across and 50.5 long over the pole"
+    },
+    {
+      "set": {
+        "size": "C",
+        "button": true
+      },
+      "designation": "Cell C",
+      "size": [
+        26.2,
+        26.2,
+        50.0
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 25474.414,
+        "to": 26254.243,
+        "why": "can pi/4 x 26.2^2 x 47.30 and two edges of 0.5, less the well pi/4 x 18.864^2 x 0.5 = 25879.86; plus pole pi/4 x 7.5^2 x 1.8 and its edge of 0.2 = 87.89; minus plate pi/4 x 13.0^2 x 0.2 = 26.55; together 25994.30 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "26.2 across and 50.0 long over the pole"
+    },
+    {
+      "set": {
+        "size": "D",
+        "button": true
+      },
+      "designation": "Cell D",
+      "size": [
+        34.2,
+        34.2,
+        61.5
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 53764.3886,
+        "to": 55410.2372,
+        "why": "can pi/4 x 34.2^2 x 58.80 and two edges of 0.5, less the well pi/4 x 24.624^2 x 0.5 = 54669.55; plus pole pi/4 x 9.5^2 x 1.8 and its edge of 0.2 = 141.18; minus plate pi/4 x 18.0^2 x 0.2 = 50.89; together 54861.62 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "34.2 across and 61.5 long over the pole"
+    },
+    {
+      "set": {
+        "size": "14500",
+        "button": false
+      },
+      "designation": "Cell 14500, flat top",
+      "size": [
+        14.3,
+        14.3,
+        49.5
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 7740.0949,
+        "to": 7977.0365,
+        "why": "can pi/4 x 14.3^2 x 48.30 and two edges of 0.5, less the well pi/4 x 10.296^2 x 0.5 = 7865.28; plus pole pi/4 x 6^2 x 0.3 and its edge of 0.2 = 13.77; minus plate pi/4 x 11^2 x 0.2 = 19.01; together 7898.06 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "14.3 across and 49.5 long over the pole"
+    },
+    {
+      "set": {
+        "size": "14500",
+        "button": true
+      },
+      "designation": "Cell 14500, button top",
+      "size": [
+        14.3,
+        14.3,
+        50.5
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 7767.8037,
+        "to": 8005.5936,
+        "why": "can pi/4 x 14.3^2 x 48.30 and two edges of 0.5, less the well pi/4 x 10.296^2 x 0.5 = 7865.28; plus pole pi/4 x 6^2 x 1.3 and its edge of 0.2 = 42.04; minus plate pi/4 x 11^2 x 0.2 = 19.01; together 7926.33 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "14.3 across and 50.5 long over the pole"
+    },
+    {
+      "set": {
+        "size": "18650",
+        "button": false
+      },
+      "designation": "Cell 18650, flat top",
+      "size": [
+        18.55,
+        18.55,
+        65.25
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 17200.2902,
+        "to": 17726.8297,
+        "why": "can pi/4 x 18.55^2 x 64.05 and two edges of 0.5, less the well pi/4 x 13.356^2 x 0.5 = 17495.89; plus pole pi/4 x 8^2 x 0.3 and its edge of 0.2 = 24.64; minus plate pi/4 x 14^2 x 0.2 = 30.79; together 17551.32 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "18.55 across and 65.25 long over the pole"
+    },
+    {
+      "set": {
+        "size": "18650",
+        "button": true
+      },
+      "designation": "Cell 18650, button top",
+      "size": [
+        18.6,
+        18.6,
+        69
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 18042.215,
+        "to": 18594.5277,
+        "why": "can pi/4 x 18.6^2 x 66.80 and two edges of 0.5, less the well pi/4 x 13.392^2 x 0.5 = 18337.59; plus pole pi/4 x 6^2 x 1.3 and its edge of 0.2 = 42.04; minus plate pi/4 x 14^2 x 0.2 = 30.79; together 18410.42 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "18.6 across and 69 long over the pole"
+    },
+    {
+      "set": {
+        "size": "21700",
+        "button": false
+      },
+      "designation": "Cell 21700, flat top",
+      "size": [
+        21.25,
+        21.25,
+        70.8
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 24506.8909,
+        "to": 25257.1019,
+        "why": "can pi/4 x 21.25^2 x 69.60 and two edges of 0.5, less the well pi/4 x 15.300^2 x 0.5 = 24930.38; plus pole pi/4 x 9^2 x 0.3 and its edge of 0.2 = 31.25; minus plate pi/4 x 17^2 x 0.2 = 45.40; together 25007.03 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "21.25 across and 70.8 long over the pole"
+    },
+    {
+      "set": {
+        "size": "21700",
+        "button": true
+      },
+      "designation": "Cell 21700, button top",
+      "size": [
+        21.5,
+        21.5,
+        76
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 26590.217,
+        "to": 27404.2033,
+        "why": "can pi/4 x 21.5^2 x 73.80 and two edges of 0.5, less the well pi/4 x 15.480^2 x 0.5 = 27045.44; plus pole pi/4 x 6^2 x 1.3 and its edge of 0.2 = 42.04; minus plate pi/4 x 17^2 x 0.2 = 45.40; together 27132.87 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "21.5 across and 76 long over the pole"
+    },
+    {
+      "set": {
+        "size": "AA",
+        "button": false
+      },
+      "refused": [
+        "notAmong button"
+      ],
+      "from": "The datasheet: an AA cell always has its raised pole"
+    },
+    {
+      "set": {
+        "size": "CR123A"
+      },
+      "refused": [
+        "notAmong size"
+      ],
+      "from": "The datasheet: no such size"
+    },
+    {
+      "set": {
+        "size": "18650",
+        "length": 70
+      },
+      "refused": [
+        "notFree length"
+      ],
+      "from": "The datasheet: the length is fixed by the cell"
+    }
+  ]
+}

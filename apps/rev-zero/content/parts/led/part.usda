@@ -1,0 +1,181 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["PhysicsMassAPI"]
+    variants = {
+        string size = "5_mm"
+        string colour = "red"
+    }
+    prepend variantSets = ["size", "colour"]
+)
+{
+    custom string tau:part:name = "LED, round"
+    custom string tau:part:summary = "Light-emitting diode with two legs. The flange lies on Z = 0 with the dome up and the legs down; the cathode, the shorter leg at the flat of the flange, is at -X."
+    custom token tau:part:category = "electronics/indicators"
+    custom string[] tau:part:words = ["light-emitting diode", "5mm LED", "3mm LED", "indicator lamp", "through-hole LED"]
+    custom string tau:part:designation = "LED {size}, {colour}"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["the chip and its cup inside", "the stops on the legs", "the resin's edge at the legs"]
+    custom string[] tau:part:dimensions = ["Kingbright WP710A10ID (3 mm), WP7113ID (5 mm), WP793ID (8 mm) and WP813ID (10 mm)", "The flat of the 8 and 10 mm flanges is generic: it touches the dome, as on the smaller ones", "Other makers' 3 mm lamps are taller, up to 5.3 mm: check the one you buy", "The weight is worked out: epoxy at 1.2 g/cm3 and steel legs at 7.9 g/cm3"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+
+    custom string tau:part:params:size (
+        doc = "Diameter by which it is sold"
+    )
+    custom string tau:part:params:colour (
+        doc = "Colour of the lens"
+    )
+    custom double tau:part:params:dome (
+        doc = "Diameter of the dome"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:flange (
+        doc = "Diameter of the flange"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:rim (
+        doc = "Thickness of the flange"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:height (
+        doc = "Height above the legs' side of the flange"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:flat (
+        doc = "From the middle to the flat"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:pitch = 2.54 (
+        doc = "Between the legs"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:leg = 0.5 (
+        doc = "Side of a square leg"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:cathode = 27 (
+        doc = "Length of the cathode leg, at least"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:anode = 28.5 (
+        doc = "Length of the anode leg"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+
+    variantSet "size" = {
+        "3_mm" {
+            custom string tau:part:params:size = "3 mm"
+            custom double tau:part:params:dome = 2.9
+            custom double tau:part:params:flange = 3.2
+            custom double tau:part:params:rim = 1
+            custom double tau:part:params:height = 4.6
+            custom double tau:part:params:flat = 1.45
+            float physics:mass = 0.00014
+        }
+        "5_mm" {
+            custom string tau:part:params:size = "5 mm"
+            custom double tau:part:params:dome = 5
+            custom double tau:part:params:flange = 5.9
+            custom double tau:part:params:rim = 1
+            custom double tau:part:params:height = 8.6
+            custom double tau:part:params:flat = 2.5
+            float physics:mass = 0.0003
+        }
+        "8_mm" {
+            custom string tau:part:params:size = "8 mm"
+            custom double tau:part:params:dome = 8
+            custom double tau:part:params:flange = 9
+            custom double tau:part:params:rim = 2
+            custom double tau:part:params:height = 11
+            custom double tau:part:params:flat = 4
+            float physics:mass = 0.00072
+        }
+        "10_mm" {
+            custom string tau:part:params:size = "10 mm"
+            custom double tau:part:params:dome = 10
+            custom double tau:part:params:flange = 11
+            custom double tau:part:params:rim = 2
+            custom double tau:part:params:height = 13.5
+            custom double tau:part:params:flat = 5
+            float physics:mass = 0.00126
+        }
+    }
+
+    variantSet "colour" = {
+        "red" {
+            custom string tau:part:params:colour = "red"
+        }
+        "green" {
+            custom string tau:part:params:colour = "green"
+        }
+        "blue" {
+            custom string tau:part:params:colour = "blue"
+        }
+        "yellow" {
+            custom string tau:part:params:colour = "yellow"
+        }
+        "white" {
+            custom string tau:part:params:colour = "white"
+        }
+    }
+
+    def Xform "Flange"
+    {
+        custom token tau:mate:kind = "seat"
+    }
+}

@@ -1,0 +1,191 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "Kingbright, WP710A10ID",
+      "kind": "maker's drawing",
+      "address": "https://www.kingbrightusa.com/images/catalog/SPEC/WP710A10ID.pdf",
+      "read": "2026-12-31",
+      "note": "3 mm: dome 2.9, flange 3.2 x 1, height 4.6, flat 1.45, legs 0.5 square, 2.54 apart and at least 27 long. One maker alone"
+    },
+    {
+      "name": "Kingbright, WP7113ID",
+      "kind": "maker's drawing",
+      "address": "https://www.kingbrightusa.com/images/catalog/SPEC/WP7113ID.pdf",
+      "read": "2026-12-31",
+      "note": "5 mm: dome 5, flange 5.9 x 1, height 8.6, flat 2.5"
+    },
+    {
+      "name": "Datasheets.com, WP7113SYT",
+      "kind": "distributor",
+      "address": "https://www.datasheets.com/kingbright/wp7113syt",
+      "read": "2026-12-31",
+      "note": "5 mm: 5.9 across and 8.6 high: equal"
+    },
+    {
+      "name": "Kingbright, WP793ID",
+      "kind": "maker's drawing",
+      "address": "https://www.kingbrightusa.com/images/catalog/SPEC/WP793ID.pdf",
+      "read": "2026-12-31",
+      "note": "8 mm: flange 9 x 2, height 11. One maker alone"
+    },
+    {
+      "name": "Kingbright, WP813ID",
+      "kind": "maker's drawing",
+      "address": "https://www.kingbrightusa.com/images/catalog/SPEC/WP813ID.pdf",
+      "read": "2026-12-31",
+      "note": "10 mm: flange 11 x 2, height 13.5. One maker alone"
+    }
+  ],
+  "limits": {
+    "class": "many",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 400,
+    "triangles": 6000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "size": "3 mm",
+        "colour": "green"
+      },
+      "designation": "LED 3 mm, green",
+      "size": [
+        3.12,
+        3.2,
+        33.1
+      ],
+      "solids": 4,
+      "volume": {
+        "from": 41.5197,
+        "to": 42.7908,
+        "why": "dome pi/4 x 2.9^2 x 2.15 and half a ball pi/12 x 2.9^3 = 20.59; flange pi/4 x 3.2^2 less the segment beyond 1.45 (0.137), x 1 = 7.91; legs 0.5 x 0.5 x (27 + 28.5) = 13.88; together 42.37 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The flange of 3.2 less what the flat takes: 1.45 + 1.6 along X, or 1.27 + 0.25 to the outside of the cathode where that is more; 4.6 high and the longer leg 28.5"
+    },
+    {
+      "set": {
+        "size": "5 mm",
+        "colour": "red"
+      },
+      "designation": "LED 5 mm, red",
+      "size": [
+        5.45,
+        5.9,
+        37.1
+      ],
+      "solids": 4,
+      "volume": {
+        "from": 169.6605,
+        "to": 174.8542,
+        "why": "dome pi/4 x 5^2 x 5.10 and half a ball pi/12 x 5^3 = 132.86; flange pi/4 x 5.9^2 less the segment beyond 2.5 (0.955), x 1 = 26.38; legs 0.5 x 0.5 x (27 + 28.5) = 13.88; together 173.12 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The flange of 5.9 less what the flat takes: 2.5 + 2.95 along X, or 1.27 + 0.25 to the outside of the cathode where that is more; 8.6 high and the longer leg 28.5"
+    },
+    {
+      "set": {
+        "size": "8 mm",
+        "colour": "blue"
+      },
+      "designation": "LED 8 mm, blue",
+      "size": [
+        8.5,
+        9,
+        39.5
+      ],
+      "solids": 4,
+      "volume": {
+        "from": 513.2234,
+        "to": 528.9344,
+        "why": "dome pi/4 x 8^2 x 5.00 and half a ball pi/12 x 8^3 = 385.37; flange pi/4 x 9^2 less the segment beyond 4.0 (1.390), x 2 = 124.45; legs 0.5 x 0.5 x (27 + 28.5) = 13.88; together 523.70 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The flange of 9 less what the flat takes: 4.0 + 4.5 along X, or 1.27 + 0.25 to the outside of the cathode where that is more; 11 high and the longer leg 28.5"
+    },
+    {
+      "set": {
+        "size": "10 mm",
+        "colour": "yellow"
+      },
+      "designation": "LED 10 mm, yellow",
+      "size": [
+        10.5,
+        11,
+        42.0
+      ],
+      "solids": 4,
+      "volume": {
+        "from": 953.7023,
+        "to": 982.8973,
+        "why": "dome pi/4 x 10^2 x 6.50 and half a ball pi/12 x 10^3 = 772.31; flange pi/4 x 11^2 less the segment beyond 5.0 (1.542), x 2 = 186.98; legs 0.5 x 0.5 x (27 + 28.5) = 13.88; together 973.17 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The flange of 11 less what the flat takes: 5.0 + 5.5 along X, or 1.27 + 0.25 to the outside of the cathode where that is more; 13.5 high and the longer leg 28.5"
+    },
+    {
+      "set": {
+        "size": "5 mm",
+        "colour": "white"
+      },
+      "designation": "LED 5 mm, white",
+      "size": [
+        5.45,
+        5.9,
+        37.1
+      ],
+      "solids": 4,
+      "volume": {
+        "from": 169.6605,
+        "to": 174.8542,
+        "why": "dome pi/4 x 5^2 x 5.10 and half a ball pi/12 x 5^3 = 132.86; flange pi/4 x 5.9^2 less the segment beyond 2.5 (0.955), x 1 = 26.38; legs 0.5 x 0.5 x (27 + 28.5) = 13.88; together 173.12 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The flange of 5.9 less what the flat takes: 2.5 + 2.95 along X, or 1.27 + 0.25 to the outside of the cathode where that is more; 8.6 high and the longer leg 28.5"
+    },
+    {
+      "set": {
+        "size": "4 mm"
+      },
+      "refused": [
+        "notAmong size"
+      ],
+      "from": "The datasheet: no such size"
+    },
+    {
+      "set": {
+        "size": "5 mm",
+        "colour": "purple"
+      },
+      "refused": [
+        "notAmong colour"
+      ],
+      "from": "The datasheet: no such colour"
+    },
+    {
+      "set": {
+        "size": "5 mm",
+        "dome": 4.8
+      },
+      "refused": [
+        "notFree dome"
+      ],
+      "from": "The datasheet: the dome is fixed by the size"
+    }
+  ]
+}

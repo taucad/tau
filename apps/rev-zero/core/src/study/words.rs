@@ -385,7 +385,7 @@ pub(crate) const MEASURES: &[Measure] = &[
     measure("sparks_at", StudyUnit::Times, "at how many times these volts a spark goes through"),
     measure("resistance", StudyUnit::Ohm, "its resistance"),
     measure("loss", StudyUnit::Watt, "the heat that the current makes; in a circuit at the end, or on average when it is switched"),
-    measure("current", StudyUnit::Ampere, "the most current at any moment: through the component of the circuit that “of” names, or into the whole board"),
+    measure("current", StudyUnit::Ampere, "the most current at any moment: through the component of the circuit that “of” names, or into the whole board; at rest what a source gives"),
     measure("voltage", StudyUnit::Volt, "the most volts at any moment over the component of the circuit that “of” names"),
     measure("settles_after", StudyUnit::Second, "how long until the voltages of a circuit stay within 2% of where they end"),
     measure("drop", StudyUnit::Volt, "the volts that the current costs on its way"),
@@ -512,7 +512,7 @@ pub(crate) const KINDS: &[KindRow] = &[
         &[StudyHold::Voltage],
         &[StudyCause::Amperes, StudyCause::Pulses, StudyCause::Alternates],
         &["current", "voltage", "loss", "settles_after"],
-        "what a circuit board does from the moment that it is fed; “of” is a component such as LED1, “on” a pin such as R1.1 or a net such as GND; without “seconds” until it comes to rest. What a chip does is not known, so say what its pins do",
+        "what a circuit board does from the moment that it is fed; “of” is a component such as LED1, “on” a pin such as R1.1 or a net such as GND; without “seconds” until it comes to rest. What a chip does is not known, so say what its pins do. With “states” it is instead what an assembly wires together, at rest",
     )),
     ready(kind(
         StudyKind::Magnetism,

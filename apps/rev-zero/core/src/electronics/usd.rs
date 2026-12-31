@@ -137,6 +137,16 @@ impl Written {
         write::write(self)
     }
 
+    /// The same text without reading it again. Whoever takes it has to.
+    pub(super) fn to_usd_unread(&self) -> Result<String, Refused> {
+        write::unread(self)
+    }
+
+    /// The circuit that [`Self::to_usd`] wrote.
+    pub fn from_usd(text: &str, seats: &Seats<'_>) -> Result<Self, Refused> {
+        write::again(text, seats)
+    }
+
     /// Each wire, from the seat of its one pin to that of the other.
     pub fn cords(&self) -> Vec<Cord> {
         write::cords(self)

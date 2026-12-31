@@ -421,7 +421,7 @@ fn main() -> Result<ExitCode, Error> {
     let name = |study: &Study, parts: &[StudyPlacedPart]| desk.reads(study.clone(), parts.to_vec());
     let own = name(&asked, &here);
     let with = |change: &dyn Fn(&mut Study)| { let mut other = asked.clone(); change(&mut other); other };
-    let limit = StudyLimit { what: "hottest".into(), bound: StudyBound::Below, value: 70.0 };
+    let limit = StudyLimit { what: "hottest".into(), bound: StudyBound::Below, value: 70.0, on: None };
     let same = [
         name(&asked, &there),
         name(&asked, &[here[0].clone(), here[1].clone(), lid.clone()]),

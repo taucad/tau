@@ -7,7 +7,7 @@
 
 use super::keep::Namer;
 use super::model::is_called;
-use super::{Study, StudyBody, StudyKind, StudyName, StudyOutcome, StudyPlace, StudyPlacedPart};
+use super::{Study, StudyBody, StudyKind, StudyLimit, StudyName, StudyOutcome, StudyPlace, StudyPlacedPart};
 use crate::protocol::in_steps;
 
 /// Where in the model the first part that the study looks at has its own origin, in millimetres.
@@ -56,9 +56,12 @@ impl Stand {
     }
 }
 
-/// What is asked, whatever the answer has to keep and however it is shown.
+/// What is asked, whatever the answer has to keep and however it is shown. In a circuit at rest the limits also say where is
+/// looked, so that stays.
 fn question(study: &Study) -> Study {
-    Study { name: String::new(), expect: vec![], pictures: vec![], ..study.clone() }
+    let place = |limit: &StudyLimit| StudyLimit { value: 0.0, ..limit.clone() };
+    let expect = if study.states.is_some() { study.expect.iter().map(place).collect() } else { vec![] };
+    Study { name: String::new(), expect, pictures: vec![], ..study.clone() }
 }
 
 /// Stands for a question without the model that it is asked about.

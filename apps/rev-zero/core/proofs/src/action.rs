@@ -3,7 +3,7 @@ use crate::protocol::*;
 /// Facts that can be true together. `has_model` and the rest are about the project that is open.
 fn any_facts() -> ActFacts {
     let facts: ActFacts = kani::any();
-    kani::assume(facts.has_project || !(facts.has_model || facts.can_undo || facts.can_redo || facts.has_parameters || facts.is_apart || facts.is_in_room || facts.is_fixed || facts.is_falling || facts.has_studies || facts.is_checking));
+    kani::assume(facts.has_project || !(facts.has_model || facts.can_undo || facts.can_redo || facts.has_parameters || facts.has_circuit || facts.is_apart || facts.is_in_room || facts.is_fixed || facts.is_falling || facts.has_studies || facts.is_checking));
     kani::assume(facts.has_model || !(facts.is_apart || facts.is_falling || facts.is_checking));
     kani::assume(facts.device.sees_room || !facts.is_in_room);
     facts
@@ -11,7 +11,7 @@ fn any_facts() -> ActFacts {
 
 /// The list that menus are drawn from has every entry, and each once.
 #[kani::proof]
-#[kani::unwind(34)]
+#[kani::unwind(36)]
 fn every_entry_is_in_the_menus_once() {
     let act: Act = kani::any();
     assert!(ACTS.iter().filter(|other| **other == act).count() == 1);
@@ -50,6 +50,7 @@ fn what_is_offered_can_be_done() {
         Act::Undo => assert!(facts.has_project && facts.can_undo),
         Act::Redo => assert!(facts.has_project && facts.can_redo),
         Act::Parameters => assert!(facts.has_parameters),
+        Act::Bench => assert!(facts.has_project && facts.has_circuit),
         Act::ResetParameters => assert!(facts.has_parameters && facts.has_changed_parameters),
         Act::Share => assert!(facts.has_model && !facts.is_building && !facts.is_sharing),
         Act::Room => assert!(facts.device.sees_room && (facts.has_model || facts.is_in_room)),
@@ -87,6 +88,7 @@ fn a_reason_is_true() {
             WhyOff::NothingToRedo => !facts.can_redo,
             WhyOff::NoParameters => !facts.has_parameters,
             WhyOff::NothingChanged => !facts.has_changed_parameters,
+            WhyOff::NoCircuit => !facts.has_circuit,
             WhyOff::AllShown => !facts.is_apart,
             WhyOff::InRoom => facts.is_in_room,
             WhyOff::Apart => facts.is_apart,

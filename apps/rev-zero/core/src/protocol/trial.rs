@@ -56,6 +56,8 @@ pub enum TrialEvent {
     /// A finger took hold of something, or of a pull.
     Took,
     LetGo,
+    /// The slider of a program's value was moved.
+    Slid,
     /// The scene has taken it over.
     Kept { run: u32 },
     /// The scene did not take it, because it is no longer what the trial began with.
@@ -130,6 +132,8 @@ pub fn trial_step(trial: TrialState, event: TrialEvent) -> TrialStep {
             trial: TrialState { stage: Running, is_held: true, ..trial },
             effect: if trial.stage == Resting { TrialEffect::Work { run: trial.run } } else { TrialEffect::None },
         },
+        // What has come to rest has something to do again.
+        TrialEvent::Slid if trial.stage == Resting => to(Running, TrialEffect::Work { run: trial.run }),
         TrialEvent::LetGo => TrialStep { trial: TrialState { is_held: false, ..trial }, effect: TrialEffect::None },
         TrialEvent::Kept { run } if run == trial.run && trial.stage == Keeping => end(trial),
         TrialEvent::NotKept { run } if run == trial.run && trial.stage == Keeping => {

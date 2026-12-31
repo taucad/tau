@@ -61,7 +61,7 @@ impl Bench {
                 parts.push(name);
             }
         }
-        self.record.checklist(parts, needed_tests(&pieces, self.entry.ends_with(".usda") || self.is_strict, &self.ways, &[]))
+        self.record.checklist(parts, needed_tests(&pieces, self.entry.ends_with(".usda") || self.is_strict, &self.ways, &[], &[]))
     }
 
     /// Runs what is due, and says which.
@@ -74,7 +74,7 @@ impl Bench {
             }
             let looks = tested_parts(&one.test, &pieces);
             let handed: Vec<DrawnPiece> = drawn.iter().filter(|one| looks.contains(&one.piece.part)).cloned().collect();
-            self.record.run_rule(&one.test, &handed, 1)?;
+            self.record.run_rule(&one.test, &handed, &[], 1)?;
             run.push(one.test.id.clone());
         }
         Ok(run)
@@ -187,10 +187,10 @@ fn main() -> Result<(), Error> {
             let mut other = drawn.clone();
             let own = other.iter_mut().find(|piece| parts_of(piece) == one.test.part).ok_or("a test of no part")?;
             own.mesh.vertices[0] ^= 1;
-            assert!(bench.record.run_rule(&one.test, &other, 1).is_err(), "{} took a mesh that is not named", one.test.id);
+            assert!(bench.record.run_rule(&one.test, &other, &[], 1).is_err(), "{} took a mesh that is not named", one.test.id);
             let own = other.iter_mut().find(|piece| parts_of(piece) == one.test.part).ok_or("a test of no part")?;
             own.piece.mesh = mesh_name(own.mesh.clone());
-            assert!(bench.record.run_rule(&one.test, &other, 1).is_err(), "{} kept a result of another part", one.test.id);
+            assert!(bench.record.run_rule(&one.test, &other, &[], 1).is_err(), "{} kept a result of another part", one.test.id);
         }
 
         // The first part alone moves up a hair: its shape was tested, so only what is about its neighbours can run.
@@ -207,7 +207,7 @@ fn main() -> Result<(), Error> {
     let mut study = study_from_json(include_str!("study-files/heat-sink.json").to_owned())?;
     let what = study.expect.first().ok_or("the study has no limit")?.what.clone();
     study.expect.retain(|limit| limit.bound == StudyBound::Below);
-    let asked = |study: &rev_zero_core::Study| needed_tests(&[], false, &all_by(Design::Realistic), &[AskedStudy { file: "studies/heat-sink.json".into(), study: study.clone(), reads: Some(vec![7; 16]) }]);
+    let asked = |study: &rev_zero_core::Study| needed_tests(&[], false, &all_by(Design::Realistic), &[AskedStudy { file: "studies/heat-sink.json".into(), study: study.clone(), reads: Some(vec![7; 16]) }], &[]);
     study.of = None;
     let found = StudyFinding { name: what, mix: None, value: 60.0, unit: StudyUnit::Celsius, off: StudyOff { solver: Some(0.01), grid: Some(0.04) }, range: None, sure: Some(StudyRange { lowest: 57.0, highest: 63.0 }), at: None, limit: None };
     let check = StudyCheck { imbalance: 0.0, residual: 0.0, off: None, steps: 1 };
@@ -253,7 +253,7 @@ fn answered(kept: &Path) -> Result<(), Error> {
         for (value, state) in [(50.0, TestState::Passed), (1e-9, TestState::Failed)] {
             study.expect[0].value = value;
             assert_eq!(desk.reads(study.clone(), parts.clone()), Some(read.clone()), "a limit is in the name");
-            let list = record.checklist(vec![], needed_tests(&[], false, &all_by(Design::Realistic), &[AskedStudy { file: file.clone(), study: study.clone(), reads: Some(read.clone()) }]));
+            let list = record.checklist(vec![], needed_tests(&[], false, &all_by(Design::Realistic), &[AskedStudy { file: file.clone(), study: study.clone(), reads: Some(read.clone()) }], &[]));
             let one = &list.parts[0].tests[0];
             assert!(one.state == state, "{what} below {value}: {:?}", one.state);
             // What is shared of it: the same verdict, and all that the engine took for granted.

@@ -133,6 +133,12 @@ actor EngineHost {
     /// What the model says of itself, for the values in force. Like `controls`, it only reads text.
     nonisolated func facts(source: String, overrides: [ParameterOverride]) -> ModelFacts { engine.facts(source: source, overrides: overrides) }
 
+    /// The model's circuit beside a board on the desk. It reads the parts that the model is made of, so not on the main thread,
+    /// and it does not wait for a build.
+    @concurrent nonisolated func bench(source: String, overrides: [ParameterOverride]) async throws -> BenchReading? {
+        try engine.bench(source: source, overrides: overrides)
+    }
+
     /// Measure the model. Meshes stay in the engine, so nothing on screen changes. With its parts joined, no matter is
     /// counted twice where they run into each other, and `ways` adds what would go wrong when each is made in its way.
     func inspect(source: String, overrides: [ParameterOverride], expected: Expectation?, for ways: Ways? = nil, joined: Bool) throws -> Inspection {

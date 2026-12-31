@@ -400,7 +400,7 @@ impl Asked<'_> {
                 finding.off.solver = moved;
                 finding.sure = study_sure(finding.value, finding.off.whole());
                 if let Some(limit) = &mut finding.limit {
-                    let asked = super::StudyLimit { what: "bend".into(), bound: limit.bound, value: limit.value };
+                    let asked = super::StudyLimit { what: "bend".into(), bound: limit.bound, value: limit.value, on: None };
                     *limit = study_against(finding.value, finding.off.whole(), &asked);
                 }
             }

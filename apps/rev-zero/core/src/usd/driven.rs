@@ -31,6 +31,7 @@ use openusd_schemas::geom;
 use super::controls::{called, top, words};
 use super::failed;
 use super::mapper::{self, PARAMETERS};
+use crate::electronics::open;
 use crate::engine::EngineError;
 use crate::facts;
 use crate::formula;
@@ -125,6 +126,10 @@ fn all(stage: &Stage) -> Result<(Vec<Driven>, Vec<String>), EngineError> {
         for attribute in prim.authored_attributes().map_err(failed)? {
             let Some(formula) = formula(&attribute) else { continue };
             let own = attribute.name().to_string();
+            // The board works that one out, tick by tick.
+            if open::is_program_value(&own) {
+                continue;
+            }
             let name = format!("{called}.{}", own.strip_prefix(PARAMETERS).unwrap_or(&own));
             match formula::read(&formula, &|name| meant(stage, &top, prim.path(), &own, name)) {
                 Some(terms) => {

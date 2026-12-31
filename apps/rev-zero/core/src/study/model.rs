@@ -11,12 +11,12 @@ use openrscad_geom::Kernel as _;
 use super::keep::Namer;
 use super::on_grid::{bounds, empty_places, places_on, study_surface};
 use super::rules::{self, BLENDS};
-use super::{Study, StudyAgainst, StudyBound, StudyFault, StudyLimit, StudyName, StudyNamed, StudyPlace, StudyShape, StudySurfaceCut};
+use super::{Study, StudyAgainst, StudyBound, StudyFault, StudyLimit, StudyName, StudyNamed, StudyPlace, StudyRange, StudyShape, StudySurfaceCut};
 use crate::analysis::{Fill, Grid, Mesh, Physics, Refusal, fill, join, within};
 use crate::kernel::Stop;
 use crate::materials::{Fluid, Material, fluid, material};
 use crate::memo::Memo;
-use crate::protocol::{LimitSide, met};
+use crate::protocol::{LimitSide, met, reach};
 use crate::{PartMesh, fine_mesh};
 
 /// A placed part of the model.
@@ -41,6 +41,16 @@ impl StudyBody {
         Self { name, shape: StudyShape::new(&mesh, &transform), key, material: made_of.and_then(material), fluid: made_of.and_then(fluid), mesh, transform }
     }
 
+    /// In the place of a part that a study does not see.
+    pub(super) fn nothing() -> Self {
+        let mesh = PartMesh { vertices: vec![], indices: vec![], edges: vec![], triangle_count: 0 };
+        Self { name: None, shape: StudyShape::default(), key: [0; 16], material: None, fluid: None, mesh, transform: vec![] }
+    }
+
+    pub(super) fn is_nothing(&self) -> bool {
+        self.key == [0; 16]
+    }
+
     /// The points that a field has values for, with no side of a triangle longer than `longest` millimetres.
     pub fn drawn(&self, longest: f64) -> StudyShape {
         StudyShape::new(&fine_mesh(&self.mesh, longest), &self.transform)
@@ -48,12 +58,16 @@ impl StudyBody {
 
     /// `/HeatSink/Chip` goes by `Chip` and by `HeatSink` too.
     fn is_called(&self, name: &str) -> bool {
-        self.name.as_deref().is_some_and(|own| own == name || own.split('/').any(|piece| piece == name))
+        is_called(self.name.as_deref(), name)
     }
 
     pub fn called(&self) -> &str {
         self.name.as_deref().map_or("the part", |name| name.rsplit('/').next().unwrap_or(name))
     }
+}
+
+pub(super) fn is_called(own: Option<&str>, name: &str) -> bool {
+    own.is_some_and(|own| own == name || own.split('/').any(|piece| piece == name))
 }
 
 /// The parts that a study looks at, and those round them.
@@ -270,6 +284,12 @@ pub(super) fn add(all: &mut Mesh, other: &Mesh) {
     let first = all.points.len() as u32;
     all.points.extend(&other.points);
     all.triangles.extend(other.triangles.iter().map(|t| t.map(|c| c + first)));
+}
+
+/// Between which two numbers the truth is, when `value` is off by the share `off` at most.
+pub fn study_sure(value: f64, off: Option<f64>) -> Option<StudyRange> {
+    let (lowest, highest) = reach(value, value.abs() * off.filter(|off| *off >= 0.0)?);
+    Some(StudyRange { lowest, highest })
 }
 
 /// A limit, and whether a number keeps it that can be off by this share of itself. Without a share nobody can say.

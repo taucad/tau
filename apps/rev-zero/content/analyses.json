@@ -72,13 +72,13 @@
             {
               "study": "A heavy coat",
               "finding": "safety",
-              "value": 9.27,
+              "value": 9.237,
               "unit": "×"
             },
             {
               "study": "A heavy coat",
               "finding": "stress",
-              "value": 29.77,
+              "value": 29.88,
               "unit": "MPa"
             },
             {
@@ -323,7 +323,7 @@
             {
               "study": "The chip at 8 W",
               "finding": "coldest",
-              "value": 47.24,
+              "value": 47.23,
               "unit": "°C"
             },
             {
@@ -434,7 +434,7 @@
             {
               "study": "Behind a hot stove",
               "finding": "coldest",
-              "value": 22.68,
+              "value": 22.64,
               "unit": "°C"
             },
             {
@@ -648,7 +648,7 @@
             {
               "study": "Watering the cactus",
               "finding": "pressure_loss",
-              "value": 475.7,
+              "value": 469.4,
               "unit": "Pa"
             }
           ]
@@ -678,13 +678,13 @@
             {
               "study": "The key at 5 V, untouched",
               "finding": "field",
-              "value": 5.79,
+              "value": 5.966,
               "unit": "V/mm"
             },
             {
               "study": "The key at 5 V, untouched",
               "finding": "sparks_at",
-              "value": 518.2,
+              "value": 502.8,
               "unit": "×"
             }
           ]

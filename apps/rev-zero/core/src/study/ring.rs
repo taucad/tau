@@ -11,7 +11,7 @@ use super::solid::{study_loaded, study_stuff};
 use super::{
     Study, StudyAnswer, StudyCheck, StudyFault, StudyField, StudyFinding, StudyInside, StudyKeep, StudyKind, StudyModel, StudyOff,
     StudyOutcome, StudyPart, StudyPartField, StudyPlace, StudyShape, StudySolve, StudySolved, StudySolver, StudyStuff, StudyUnit,
-    rules::{self, Heard}, study_against, study_bytes, study_inside, study_on_points, study_plan, study_refused, study_spot,
+    rules::{self, Heard}, study_against, study_sure, study_bytes, study_inside, study_on_points, study_plan, study_refused, study_spot,
 };
 use crate::analysis::rules::still_off;
 use crate::analysis::{Fill, Grid, Mesh, Physics, Problem, Refusal, Runner, Stop, buckles, hollows, rings, solve, under};
@@ -395,6 +395,7 @@ impl Asked<'_> {
                     unit: if is_tone { StudyUnit::Hertz } else { StudyUnit::Times },
                     off,
                     range: None,
+                    sure: study_sure(way.value, off.whole()),
                     at: Some(study_spot(way.at)),
                     limit,
                 };

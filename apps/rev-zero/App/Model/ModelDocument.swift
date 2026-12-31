@@ -62,7 +62,11 @@ final class ModelDocument: Identifiable, ModelInWords {
     private(set) var items: [SceneItem]
     private(set) var outline: [OutlineNode] = []
     private(set) var scene: ModelScene? {
-        didSet { if scene?.id != oldValue?.id { check.drew() } }
+        didSet { if scene?.id != oldValue?.id { check.drew(); checks.drew() } }
+    }
+    /// The questions that the project has about its model, each with the name of its content.
+    private var studies: [String: String] = [:] {
+        didSet { check.find(studies, from: stage) }
     }
     /// What its parts weigh, as it last was at rest. `nil` until somebody asks.
     private(set) var weighing: Weighing?
@@ -87,6 +91,8 @@ final class ModelDocument: Identifiable, ModelInWords {
     let trial = TrialDesk()
     /// What an analysis found, and its colours on the model.
     let check = CheckDesk()
+    /// Every check of its parts, and how each stands.
+    let checks = ChecksDesk()
     /// The names of those parts. Empty while the whole model is shown.
     private(set) var isolated: Set<String> = []
     /// Why the newest text did not build. The last good geometry stays on screen.
@@ -218,6 +224,8 @@ final class ModelDocument: Identifiable, ModelInWords {
         }
         trial.document = self
         check.document = self
+        checks.document = self
+        settle(\.studies, at: page.others.filter { ProjectStudy.isStudy($0.key) })
     }
 
     /// Anything else in the folder is for the engine to read, and stays as it is.
@@ -1041,6 +1049,7 @@ final class ModelDocument: Identifiable, ModelInWords {
             if step.files != files || step.start != project.start || step.overrides != project.overrides { apply(step, isChange: !isElsewhere) }
         }
         settle(\.items, at: page.items)
+        settle(\.studies, at: page.others.filter { ProjectStudy.isStudy($0.key) })
         settle(\.canUndo, at: page.canUndo)
         settle(\.canRedo, at: page.canRedo)
     }
@@ -1326,6 +1335,7 @@ final class ModelDocument: Identifiable, ModelInWords {
         resting?.cancel()
         trial.stop()
         check.close()
+        checks.leave()
         isLeaving = true
         keeper.stop()
         engine.stop()

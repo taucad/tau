@@ -5,9 +5,10 @@ import simd
 
 /// Checks for CI to photograph: `--demo analysis`, `analysis-bending`, `analysis-cut`, `analysis-heat`, `analysis-flow`,
 /// `analysis-results`, `analysis-slideshow`, `analysis-report`, `analysis-offered`, `analysis-again`,
-/// `analysis-live` and `analysis-steps`.
+/// `analysis-live`, `analysis-steps` and `analysis-real`.
 enum DemoCheck {
     static func run(_ view: String, in app: AppModel) async throws {
+        if view == "analysis-real" { return try await answers(in: app) }
         let example: CheckedExample = view == "analysis-heat" ? .sink : view == "analysis-flow" ? .post : .bracket
         CheckDesk.makeSource = { example }
         try await app.create(named: example.name)
@@ -95,6 +96,29 @@ enum DemoCheck {
         }
         try await Task.sleep(for: .seconds(2))
         print("demo ready: \(view)") // lint: allow read by CI
+    }
+
+    /// The core's own engine on an example, with the question that comes with it.
+    private static func answers(in app: AppModel) async throws {
+        guard let example = Example.with(id: "heat-sink") else { throw AppError.noExample }
+        try await app.open(example)
+        await app.document?.settled()
+        _ = await app.go(to: .model)
+        try await Task.sleep(for: .seconds(1))
+        guard let desk = app.document?.check else { throw AppError.noExample }
+        try await DemoTrial.until { desk.isOffered }
+        print("study: offered: \(desk.studies.map(\.name)), \(CheckRow.title(for: desk))") // lint: allow read by CI
+        for round in 1...2 {
+            let began = ContinuousClock.now
+            desk.ask()
+            try await DemoTrial.until { desk.paint != nil && desk.stage == .shown || desk.problem != nil || desk.stage == .off }
+            if let problem = desk.problem { print("study: problem: \(problem)") } // lint: allow read by CI
+            for finding in desk.outcome?.findings ?? [] { print("study: \(round): \(finding.name) \(finding.amount), \(finding.verdict.map { "\($0)" } ?? "no limit")") } // lint: allow read by CI
+            print("study: \(round): \(began.duration(to: .now))") // lint: allow read by CI
+            if round == 1 { desk.close() }
+        }
+        guard desk.isShown else { throw AppError.noExample }
+        print("demo ready: analysis-real") // lint: allow read by CI
     }
 
     private static func shows(_ desk: CheckDesk) async throws {

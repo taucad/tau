@@ -17,6 +17,7 @@ mod parts;
 mod pose;
 mod read;
 mod refusal;
+mod told;
 
 use std::sync::Arc;
 
@@ -31,6 +32,7 @@ pub use parts::{Names, parts};
 pub use pose::Pose;
 pub(crate) use read::{floor, loose, read};
 pub use refusal::{NotTaken, Refusal};
+pub use told::{Told, Unread};
 pub use crate::laws::Surface;
 
 use crate::engine::{EngineError, ProjectFile, on_deep_stack, planner};
@@ -402,7 +404,7 @@ pub fn world(
     files: Vec<ProjectFile>,
     entry: &str,
     overrides: &[ParameterOverride],
-) -> Result<(World, Vec<String>), EngineError> {
+) -> Result<(World, Vec<Told>), EngineError> {
     let mut project = ProjectFiles::default();
     for file in files {
         if let Some(bytes) = &file.bytes {

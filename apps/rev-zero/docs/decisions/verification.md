@@ -50,7 +50,7 @@ USD allows letters, digits and lines in a name. A usual way out is to turn every
 
 ## D563: USD and JSON say the same, and the checks lie over an exported model
 
-Both forms are read back as soon as they are written and compared, as for studies (D366). The JSON is also what the `study.json` of a report holds, with one test in it.
+Both forms are read back as soon as they are written and compared, as for studies (D366). The `study.json` beside a shared report holds this JSON with one test in it (D680).
 
 For an export the layer has the model as its layer below (`checks_over_model`), so whoever opens `checks.usda` sees the model with its checks, and `model.usdz` stays the file that a phone shows. USD takes the unit and the way up from the uppermost layer only, so both are copied from the model. A part that the model does not have is refused and not made up. The files of studies and claims go beside the layer. `scripts/checks.py` opens all of it with OpenUSD's own reader and rules.
 
@@ -129,3 +129,17 @@ A study without a limit has an answer and nothing to pass. The page is the one p
 ## D567: Sharing a check makes a report
 
 There is one way to share, which is a report of the project (`artifacts.md`). "Share" writes one from the result, with its pictures where its colours are kept, and opens it. From there it goes out as a PDF or as a link. A second tap on the same result opens the same report.
+
+## D680: The record of a study lies beside its report
+
+A report of a study has a file `study.json`, wherever it is made: from the page of checks or from the results on the model. Who opens a link sees the report's folder and nothing else of the project (D461), so the file is whole in itself. It has the study with its loads, limits and material, the result as D563 writes it, the version of the project that has the model, and a sentence that all of it is an estimate. Both parts are the JSON that the app writes elsewhere, and `core/src/verify/shared.rs` reads the file back before it lets it go.
+
+The report ends with the version and names the file. When the version cannot be told, because the project could not be saved or the model is an idea that nobody chose, both leave it out.
+
+## D681: The record has a verdict only on the limits it shows
+
+The verdict is worked out from the study in the file, not copied from the list, so an edited limit cannot leave an old one behind. A study without a limit is `answered`, a word that no list of tests has: there was nothing to pass. Kani proves that a record says `passed` only when there was a limit and it was kept, and that it says what the list says of the same result. No word of ours says that a part is safe (D349). Like every file, a record is what somebody wrote and never evidence.
+
+## D682: What was assumed is kept with the numbers
+
+A kept result had its numbers and not what was taken for granted, so a report that was made after the app had been closed did not say it. Now both stay together, in the app and in the USD and JSON of the checks. Of results that were kept before this, only what the person set aside is read. The tests run once more.

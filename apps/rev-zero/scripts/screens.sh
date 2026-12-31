@@ -579,12 +579,16 @@ said() {
     # Shared twice, and there is one report of it.
     checks-shared)
       grep '^checks: ' "$log" || true
-      grep -Fxq 'checks: reports: 300 N on the front of the shelf, 3 pictures, open: true' "$log"
+      # The study's own record lies beside it, with its version (D680).
+      grep -Fxq 'checks: beside it: ["study.json"], failed, version true, assumed 3, loads true' "$log" \
+        && grep -Fxq 'checks: reports: 300 N on the front of the shelf, 3 pictures, open: true' "$log"
       ;;
     # The result as a report: every picture is in it, one limit is kept and one broken, and a second tap writes no second one.
     analysis-report)
       grep -E '^(analysis|report): ' "$log" || true
-      grep -Fxq 'analysis: the report “300 N on the front of the shelf” has 3 pictures, and there is one of it: true' "$log" \
+      # The study's own record lies beside it, with its version (D680).
+      grep -Fxq 'analysis: beside it: ["study.json"], failed, version true, assumed 3, loads true' "$log" \
+        && grep -Fxq 'analysis: the report “300 N on the front of the shelf” has 3 pictures, and there is one of it: true' "$log" \
         && grep -Fxq 'report: the PDF has its words true, and none of their signs true' "$log"
       ;;
     # The core's own engine, on the question that the example brings. The answer is about 49.5 °C, and has to stay under 105.
@@ -605,6 +609,7 @@ said() {
         && grep -Eq '^checked: arm: IT DOES NOT KEEP A LIMIT: Safety is 0\.[0-9]+ ×, and has to be above 1 ×\.$' "$log" \
         && grep -Eq '^checked: thicker: IT KEEPS EVERY LIMIT: Bending is 0\.[0-9]+ mm, and has to be below 5 mm\.$' "$log" \
         && grep -Fxq "checked: the project's checks: Holds 300 N: passed, runs again: false" "$log" \
+        && grep -Eq '^checked: beside it: .*"study\.json".*, passed, version true, assumed [1-9][0-9]*, loads true$' "$log" \
         && grep -Fq 'checked: wrong: failed, It could not be checked. The model has no part called “Lid”' "$log"
       ;;
     analysis-slideshow) grep -Fxq 'analysis: shown 3 of 3' "$log" ;;

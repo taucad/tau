@@ -113,6 +113,7 @@ nonisolated struct OpenChecks: ChecksSource {
     func stop(_ id: String) async { await room.stop(id) }
     func setAside(_ id: String, _ isAside: Bool) async throws { try await room.setAside(id, isAside) }
     func outcome(of id: String, on scene: ModelScene) async throws -> CheckOutcome { try await room.outcome(of: id, on: scene) }
+    func answer(to test: ListedTest, on scene: ModelScene) async -> StudyAnswer? { await room.answer(to: test, on: scene) }
 }
 
 /// The tests of one project, one after another on a thread of their own: a comparison of two parts can take a second.
@@ -141,7 +142,7 @@ actor TestRoom {
     /// What a study reads of a scene. To name it, all of the meshes are read.
     private var read: [Reading: AskedStudy] = [:]
     /// The last answers with their colours, which are too large to keep all of them.
-    private var seen: [(id: String, read: Data, outcome: StudyOutcome)] = []
+    private var seen: [(id: String, read: Data, outcome: StudyOutcome, result: TestResult)] = []
     private static let mostSeen = 3
 
     private struct Reading: Hashable {
@@ -268,16 +269,27 @@ actor TestRoom {
     }
 
     private func keep(_ outcome: StudyOutcome, of id: String, read: Data, took: Double, in record: TestRecord) throws {
-        try record.keep(id: id, read: read, result: studyResult(outcome: outcome, when: UInt64(Date.now.timeIntervalSince1970), tookMilliseconds: UInt32(took)))
+        let result = studyResult(outcome: outcome, when: UInt64(Date.now.timeIntervalSince1970), tookMilliseconds: UInt32(took))
+        try record.keep(id: id, read: read, result: result)
         seen.removeAll { $0.id == id }
-        seen = [(id, read, outcome)] + seen.prefix(Self.mostSeen - 1)
+        seen = [(id, read, outcome, result)] + seen.prefix(Self.mostSeen - 1)
     }
 
-    func outcome(of id: String, on scene: ModelScene) throws -> CheckOutcome {
-        guard let one = seen.first(where: { $0.id == id }), let study = read.first(where: { $0.key.scene == scene.id && $0.value.file == id })?.value, study.reads == one.read else {
-            throw AppError.noColors
-        }
-        return CheckOutcome(one.outcome, name: study.study.name, of: scene, looked: StudyPlacedPart.places(in: scene))
+    /// A study as the project asks it now. Its limits can change while everything else that it reads stays.
+    private func asks(_ id: String, on scene: ModelScene) async -> AskedStudy? {
+        guard let asked = await listeners.values.first?.asked(), let file = asked.studies.first(where: { $0.path == id }) else { return nil }
+        return study(file, scene)
+    }
+
+    func outcome(of id: String, on scene: ModelScene) async throws -> CheckOutcome {
+        guard let asked = await asks(id, on: scene), let one = seen.first(where: { $0.id == id }), asked.reads == one.read else { throw AppError.noColors }
+        return CheckOutcome(one.outcome, name: asked.study.name, of: scene, looked: StudyPlacedPart.places(in: scene), answer: StudyAnswer(asked: asked, result: one.result))
+    }
+
+    /// Only for a result of the model as it is: the record names what was read.
+    func answer(to test: ListedTest, on scene: ModelScene) async -> StudyAnswer? {
+        guard case .study(let file) = test.test.asks, let result = test.result, let asked = await asks(file, on: scene), asked.reads == test.read else { return nil }
+        return StudyAnswer(asked: asked, result: result)
     }
 
     /// Those that cost next to nothing, by themselves.

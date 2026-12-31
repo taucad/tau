@@ -12,6 +12,8 @@ nonisolated struct TrialFrame: Sendable {
     var force: Double?
     /// The hardest that it can pull what it holds.
     var most: Double?
+    /// What it holds can go no further.
+    var isAtEnd = false
     /// How far the part that is looked at can go now.
     var way: TrialWay?
     /// Nothing moves any more.

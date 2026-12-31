@@ -1114,6 +1114,14 @@ final class ModelDocument: Identifiable, ModelInWords {
     /// The questions that the project has about its model, by path.
     func studyTexts() async -> [String: String] { await stage.studies(in: studies) }
 
+    /// The version of the project that has this scene. `nil` when the model has moved on, is an idea that was not chosen, or could
+    /// not be saved.
+    func version(of scene: ModelScene) async -> String? {
+        await saveNow()
+        let version = await keeper.version()
+        return self.scene?.id == scene.id && isMain && !isBuilding ? version : nil
+    }
+
     /// Any version there is, as it is recorded, to draw it by itself.
     func still(of version: String) async -> SceneStill? {
         await caughtUp()

@@ -104,6 +104,16 @@ enum DemoReports {
         if Demo.view == "artifacts-other", let line = all.first(where: { $0.report == nil }) { app.show(line) }
     }
 
+    /// The files that go with a report, and what the record of a study says: how it came out, and whether it names its version,
+    /// its assumptions and the study. The core reads it back when it writes it.
+    static func record(of report: WrittenReport, study: String = "studies/shelf.json") throws -> String {
+        let names = report.files.map(\.lastPathComponent)
+        guard let file = report.files.first(where: { $0.lastPathComponent == StudyAnswer.file }) else { return "\(names)" }
+        let record = try JSONDecoder().decode(JSONValue.self, from: Data(contentsOf: file))
+        let test = record["result"]?["tests"]?[study]
+        return "\(names), \(test?["state"]?.string ?? "nothing"), version \((record["version"]?.string ?? "").count == 40), assumed \(test?["assumed"]?.array?.count ?? 0), loads \(record["study"]?["loads"] != nil)"
+    }
+
     static func keepPages(of report: WrittenReport, with words: String) throws {
         guard let pdf = PDFDocument(data: try Data(contentsOf: report.pdf)) else { return say("no PDF") }
         for number in 0..<pdf.pageCount {

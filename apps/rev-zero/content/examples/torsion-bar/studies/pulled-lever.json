@@ -1,0 +1,24 @@
+{
+  "study": 1,
+  "name": "100 N at the end of the lever",
+  "of": "Bar",
+  "kind": "strength",
+  "held": [
+    {
+      "how": "fixed",
+      "on": "Block"
+    }
+  ],
+  "loads": {
+    "lever": {
+      "what": "twist",
+      "on": "Lever",
+      "amount": [10000, 0, 0]
+    }
+  },
+  "expect": {
+    "safety": {
+      "above": 2
+    }
+  }
+}

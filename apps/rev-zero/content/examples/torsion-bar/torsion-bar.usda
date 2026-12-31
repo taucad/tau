@@ -1,0 +1,52 @@
+#usda 1.0
+(
+    defaultPrim = "TorsionBar"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# A round bar of steel that a lever twists: a spring without a coil, as under many cars. studies/ asks how far 10 N·m turn it.
+
+def Xform "TorsionBar" (
+    kind = "assembly"
+)
+{
+    def Scope "Looks"
+    {
+        def Material "Steel" (
+            prepend references = @./surfaces/materials.usda@</Materials/Steel>
+        )
+        {
+        }
+
+        def Material "Iron" (
+            prepend references = @./surfaces/materials.usda@</Materials/CastIron>
+        )
+        {
+        }
+    }
+
+    def Xform "Bar" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./bar.scad@
+    )
+    {
+        rel material:binding = </TorsionBar/Looks/Steel>
+    }
+
+    def Xform "Block" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./block.scad@
+    )
+    {
+        rel material:binding = </TorsionBar/Looks/Iron>
+    }
+
+    def Xform "Lever" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./lever.scad@
+    )
+    {
+        rel material:binding = </TorsionBar/Looks/Iron>
+    }
+}

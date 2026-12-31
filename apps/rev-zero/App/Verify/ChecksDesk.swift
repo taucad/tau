@@ -163,14 +163,18 @@ final class ChecksDesk {
                 return desk.path.append(.report(name))
             }
             let draft: ReportDraft
+            let version = await document.version(of: scene)
             if hasField, let renderer = app.renderer {
                 let outcome = try await source.outcome(of: id, on: scene)
                 var pictures: [CheckPicture] = []
                 defer { if let file = pictures.first?.file { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) } }
                 try await CheckPictures.make(of: outcome, on: scene, renderer: renderer) { pictures.append($0) }
-                draft = try outcome.report(with: pictures)
+                draft = try outcome.report(with: pictures, version: version)
             } else {
-                draft = test.report
+                let answer = await source.answer(to: test, on: scene)
+                // The study was edited a moment ago, and this is a result of what it was.
+                if answer == nil, case .study = test.test.asks { throw AppError.comparing }
+                draft = try test.report(answer, version: version)
             }
             // It says that it is of this version.
             guard !Task.isCancelled, document.scene?.id == scene.id else { return }
@@ -234,6 +238,8 @@ nonisolated protocol ChecksSource: Sendable {
     func stop(_ id: String) async
     /// Only a person's tap calls it.
     func setAside(_ id: String, _ isAside: Bool) async throws
+    /// The study behind a kept result, for its record. `nil` when none was asked.
+    func answer(to test: ListedTest, on scene: ModelScene) async -> StudyAnswer?
     /// The colours of a kept result, for the scene that it was worked out on.
     func outcome(of id: String, on scene: ModelScene) async throws -> CheckOutcome
 }

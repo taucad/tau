@@ -103,6 +103,43 @@ enum Demo {
             ["name": "The pin turns freely in its hole", "material": "apart", "parts": ["block", "pin"], "gap": "play - 0.02"],
             bar("The axle goes through", "axle"),
         ]]
+        try await show(claims: input, in: app)
+    }
+
+    /// Claims about a pebble that is written as a formula: how far its triangles are off that, and how much they hold.
+    private static func claimsOfShape(in app: AppModel) async throws {
+        try await app.create(named: "Pebble")
+        guard let document = app.document else { return }
+        document.write(["main.field": pebble], start: "main.field")
+        await document.settled()
+        try await show(claims: ["claims": [
+            ["name": "What is printed is the shape that was meant", "material": "true_shape", "off": "0.2"],
+            ["name": "It is exact to a two-hundredth of a millimetre", "material": "true_shape", "off": "0.005"],
+            ["name": "It takes 9 to 10 cm³ of plastic", "material": "volume", "least": "9000", "most": "10000"],
+        ]], in: app)
+    }
+
+    /// Claims about a door on its pin: how it opens, how it is put together and how it prints.
+    private static func claimsOfMotion(in app: AppModel) async throws {
+        try await app.create(named: "Small door")
+        guard let document = app.document else { return }
+        document.write(door)
+        await document.settled()
+        func opens(_ name: String, _ end: String) -> JSONValue {
+            ["name": .string(name), "motion": "turns", "parts": ["frame", "door"], "from": ["-34", "-9", "0"], "to": ["-34", "-9", "1"], "start": "0", "end": .string(end), "gap": "0.3"]
+        }
+        try await show(claims: ["claims": [
+            opens("The door opens by a right angle", "-90"),
+            opens("It opens all the way round to the back", "-270"),
+            ["name": "The door lifts off its pin", "motion": "comes_out", "part": "door", "toward": ["0", "0", "1"], "gap": "0.1"],
+            ["name": "No wall of the door is thinner than 2 mm", "made": "walls", "part": "door", "least": "2"],
+            ["name": "The door prints as it stands", "made": "printed", "part": "door"],
+        ]], in: app)
+    }
+
+    /// Has the claims checked as when the assistant asks, and opens the drawer of its work.
+    private static func show(claims input: JSONValue, in app: AppModel) async throws {
+        guard let document = app.document else { return }
         var work = TurnWork(base: document.revision)
         let call = ToolCall(id: "demo", name: AgentTool.checkClaims.rawValue, input: input)
         var log = WorkLog(start: .now.addingTimeInterval(-14))
@@ -118,6 +155,36 @@ enum Demo {
         app.drawer = .work(log.closed ?? log)
         try await Task.sleep(for: .seconds(2))
     }
+
+    private static let pebble = """
+    bounds = [[-21, -13, -13], [21, 13, 13]];
+    function large(p) = norm(p - [8, 0, 0]) - 11;
+    function small(p) = norm(p + [8, 0, 0]) - 9;
+    function field(p) = (large(p) + small(p) - sqrt((large(p) - small(p)) * (large(p) - small(p)) + 16)) / 2;
+    """
+
+    private static let door = """
+    play = 0.4; // [0.2:0.1:1]
+    /* [Hidden] */
+    $fn = 64;
+    module frame() {
+      difference() {
+        translate([-46, -5, 0]) cube([92, 10, 74]);
+        translate([-40, -6, 4]) cube([80, 12, 66]);
+      }
+      translate([-34, -9, 2]) cylinder(d = 5, h = 70);
+      for (z = [0, 70]) translate([-37, -12, z]) cube([6, 8, 4]);
+    }
+    module door() difference() {
+      union() {
+        translate([-34, -11, 5]) cube([72, 4, 64]);
+        translate([-34, -9, 5]) cylinder(d = 10, h = 64);
+      }
+      translate([-34, -9, 4]) cylinder(d = 5 + 2 * play, h = 66);
+    }
+    frame();
+    door();
+    """
 
     private static let block = """
     bore = 20; // [16:0.5:24]
@@ -324,9 +391,14 @@ enum Demo {
                 if view == "assembly-copies" { app.document?.select(app.document?.scene?.build.instances.first { $0.name?.hasSuffix("Bottom/Bolts/Bolt_2") == true }) }
                 // The same, to be cut from blocks, which takes more than what is left of them.
                 if view == "assembly-made" { app.design = .machining }
-                _ = await app.go(to: ["assembly-parts", "assembly-copies", "assembly-made"].contains(view) ? .parts : view == "assembly-parameters" ? .parameters : .model)
-                if view == "assembly-parts" || view == "assembly-made" {
-                    await app.document?.weigh(for: app.design.rule)
+                // One part made in another way than the rest, picked by the person, with the choice under it.
+                if view == "assembly-way", let document = app.document, let core = document.names(titled: "Core") {
+                    app.make(core, by: .sheetMetal, in: document.id)
+                    document.toggleAlone(Set(core))
+                }
+                _ = await app.go(to: ["assembly-parts", "assembly-copies", "assembly-made", "assembly-way"].contains(view) ? .parts : view == "assembly-parameters" ? .parameters : .model)
+                if ["assembly-parts", "assembly-made", "assembly-way"].contains(view) {
+                    await app.document?.weigh(for: app.ways(in: app.document?.about))
                     print("weight: \(app.document?.weighing?.report ?? "none")") // lint: allow read by CI
                 }
                 if view == "assembly-shared" { try await showShared(in: app) }
@@ -355,7 +427,7 @@ enum Demo {
                 // To be printed: what names no material is taken to be of the usual one, and says so.
                 if view == "quadcopter-made" {
                     app.design = .printing
-                    await app.document?.weigh(for: app.design.rule)
+                    await app.document?.weigh(for: app.ways(in: app.document?.about))
                     print("weight: \(app.document?.weighing?.report ?? "none")") // lint: allow read by CI
                 }
                 if view == "chess-copies" { app.document?.select(app.document?.scene?.build.instances.first { $0.name?.hasSuffix("/pawn_3") == true }) }
@@ -400,6 +472,7 @@ enum Demo {
                 await app.document?.settled()
                 _ = await app.go(to: view == "arm-parameters" ? .parameters : .model)
                 if view == "arm-hand" { try await workByHand(in: app) }
+                if view == "arm-passed" { try await passOver(in: app) }
                 if view == "box-shared" { try await showShared(in: app) }
                 if view == "arm-broken" { try await breakOff(in: app) }
                 return print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
@@ -414,6 +487,8 @@ enum Demo {
                 return print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
             }
             if view.hasPrefix("trial") { return try await DemoTrial.run(view, in: app) }
+            if view == "passing" { return try await DemoPassing.run(in: app) }
+            if view.hasPrefix("checks") { return try await DemoChecks.run(view, in: app) }
             if view.hasPrefix("analysis") { return try await DemoCheck.run(view, in: app) }
             if view.hasPrefix("device-models") { return try await showDeviceModels(in: app) }
             if view == "check" { return try await check(in: app) }
@@ -489,6 +564,7 @@ enum Demo {
                 guard try await enterRoom(in: app) else { return }
                 return print("demo ready: room-house in the room: \(app.isInRoom)") // lint: allow read by CI
             }
+            if view == "room-worked" { return try await workInRoom(in: app) }
             if view.hasPrefix("room-tried") { return try await DemoTrial.inRoom(view, in: app) }
             if view == "room-beside" { return try await placeBeside(in: app) }
             if ["room-gliding", "room-glided"].contains(view), let example = Example.with(id: "bearing-block") {
@@ -592,6 +668,8 @@ enum Demo {
                 app.showReply()
                 try await Task.sleep(for: .seconds(1))
                 DemoWords.report(view)
+            case "scrolling": try await DemoScroll.run(in: app)
+            case "talk-long": await DemoScroll.time(in: app)
             case "formatting-half":
                 // In the middle of a row.
                 half = (String(DemoWords.answer(for: view).prefix { $0 != "D" }) + "Diff_lo", {})
@@ -629,6 +707,8 @@ enum Demo {
             case "follow": try await followUp(in: app)
             case "steps-refused": try await refuse(in: app)
             case "claims": try await claims(in: app)
+            case "claims-shape": try await claimsOfShape(in: app)
+            case "claims-motion": try await claimsOfMotion(in: app)
             case "quick": try await change(in: app)
             case "away": try await goAway(in: app)
             case "paused": try await pause(in: app)
@@ -636,8 +716,7 @@ enum Demo {
             case "title-long", "title-long-conversation":
                 if let document = app.document { app.rename(document, to: longName) }
                 if view == "title-long-conversation" { app.panel = .conversation }
-                try await Task.sleep(for: .seconds(2))
-                DemoBar.report()
+                try await DemoBar.reportAtRest(withRight: view == "title-long")
             case "command": try await command(in: app)
             case "settings", "settings-usage", "settings-assistant", "settings-models", "settings-account", "settings-privacy", "settings-about", "settings-notifications", "settings-flags", "settings-signatures", "settings-github", "settings-github-new", "settings-github-models":
                 await app.close()
@@ -1315,6 +1394,25 @@ enum Demo {
         try await Task.sleep(for: .seconds(1))
     }
 
+    /// A finger goes over the forearm without resting there. That turns the view, and says how to move the part instead.
+    private static func passOver(in app: AppModel) async throws {
+        try await Task.sleep(for: .seconds(1))
+        TrialDesk.forgetHands()
+        guard let document = app.document, let canvas = DemoTrial.canvas(), let start = canvas.hand.places().first else {
+            return print("hand: found nothing that moves") // lint: allow read by CI
+        }
+        let before = canvas.camera
+        canvas.landed(at: start)
+        for step in 1...12 {
+            canvas.hand.moved(to: CGPoint(x: start.x + CGFloat(step) * 4, y: start.y), at: CACurrentMediaTime())
+            try await Task.sleep(for: .milliseconds(8))
+        }
+        canvas.hand.lifted(at: CACurrentMediaTime())
+        canvas.hand.left()
+        try await Task.sleep(for: .seconds(1))
+        print("hand: a finger that passes turns the view: \(canvas.camera != before), changes nothing: \(document.project.overrides.isEmpty), and is told to hold: \(document.trial.teaches)") // lint: allow read by CI
+    }
+
     /// Take hold of the forearm and pull it, as a finger would, then undo and redo. The hand stays on it for the photograph.
     private static func workByHand(in app: AppModel) async throws {
         // The view appears first and finds its size.
@@ -1326,16 +1424,14 @@ enum Demo {
         guard let document = app.document, let window = scene?.keyWindow, let canvas = canvas(in: window) else {
             return print("hand: no view") // lint: allow read by CI
         }
-        let size = canvas.bounds.size
-        let points = stride(from: 0.2, to: 0.8, by: 0.01).flatMap { y in stride(from: 0.1, to: 0.9, by: 0.02).map { (x: $0, y: y) } }
-        let forearm = points.map { CGPoint(x: size.width * $0.x, y: size.height * $0.y) }.filter {
-            canvas.takeHold(at: $0) && canvas.control == "Elbow.position"
-        }
+        let forearm = canvas.hand.places().filter { canvas.hand.control(at: $0) == "Elbow.position" }
         func position() -> String { document.project.overrides["Elbow.position"] ?? "as written" }
         func pull(from start: CGPoint) async throws {
-            guard canvas.takeHold(at: start) else { return }
+            canvas.landed(at: start)
+            // It rests there until it has the part.
+            for _ in 0..<40 where canvas.hand.control == nil { try await Task.sleep(for: .milliseconds(25)) }
             for step in 1...12 {
-                canvas.drag(to: CGPoint(x: start.x - CGFloat(step) * 4, y: start.y - CGFloat(step) * 7))
+                canvas.hand.moved(to: CGPoint(x: start.x - CGFloat(step) * 4, y: start.y - CGFloat(step) * 7), at: CACurrentMediaTime())
                 try await Task.sleep(for: .milliseconds(16))
             }
         }
@@ -1343,15 +1439,47 @@ enum Demo {
         let far = forearm.sorted { $0.x < $1.x }.suffix(forearm.count / 3).sorted { $0.y < $1.y }
         guard let start = far.isEmpty ? nil : far[far.count / 2] else { return print("hand: found no forearm") } // lint: allow read by CI
         try await pull(from: start)
-        canvas.letGo()
+        canvas.hand.lifted(at: CACurrentMediaTime())
+        canvas.hand.left()
         let pulled = position()
         await document.undo()
         let undone = position()
         await document.redo()
         print("hand: pulled to \(pulled), one undo is \(undone), redo is \(position())") // lint: allow read by CI
         await document.settled()
-        try await pull(from: CGPoint(x: start.x - 48, y: start.y - 84))
+        // By the forearm again. The gripper's fingers have a way too short to be drawn from here.
+        let raised = canvas.hand.places().filter { canvas.hand.control(at: $0) == "Elbow.position" }
+        guard !raised.isEmpty else { return print("hand: found no forearm") } // lint: allow read by CI
+        try await pull(from: raised[raised.count / 2])
         await document.settled()
+        print("hand: how far it goes is drawn, with its stops: \(canvas.hand.marks().map { $0.strokes.count >= 4 && $0.ring != nil } == true)") // lint: allow read by CI
+    }
+
+    /// The same in the room, by the same rule. The hand stays on it for the photograph, and the arm stands where it stood.
+    private static func workInRoom(in app: AppModel) async throws {
+        guard let example = Example.with(id: "robot-arm") else { return }
+        try await app.open(example)
+        await app.document?.settled()
+        guard try await enterRoom(in: app), let document = app.document, let room = RoomVisit.newest?.room else { return }
+        let hand = room.hand, foot = room.foot
+        // On a slow simulator the model can still be on its way down, and until it stands no part can be taken.
+        var forearm: [CGPoint] = []
+        for _ in 0..<40 where forearm.isEmpty {
+            forearm = hand.places().filter { hand.control(at: $0) == "Elbow.position" }
+            if forearm.isEmpty { try await Task.sleep(for: .milliseconds(500)) }
+        }
+        guard !forearm.isEmpty else { return print("demo failed: found no forearm in the room") } // lint: allow read by CI
+        let start = forearm[forearm.count / 2]
+        hand.landed(at: start)
+        for _ in 0..<40 where hand.control == nil { try await Task.sleep(for: .milliseconds(25)) }
+        for step in 1...12 {
+            hand.moved(to: CGPoint(x: start.x - CGFloat(step) * 3, y: start.y - CGFloat(step) * 5), at: CACurrentMediaTime())
+            try await Task.sleep(for: .milliseconds(16))
+        }
+        await document.settled()
+        try await Task.sleep(for: .seconds(1))
+        print("room-worked: the elbow moved: \(document.project.overrides["Elbow.position"] != nil), it is held: \(hand.touch.stage == .held), and the arm stands where it stood: \(room.foot == foot)") // lint: allow read by CI
+        print("demo ready: room-worked") // lint: allow read by CI
     }
 
     /// What the assistant does when it is asked in the room to put a candlestick next to the dollhouse.
@@ -1942,7 +2070,7 @@ enum Demo {
         print("talk: kept \(kept)") // lint: allow read by CI
     }
 
-    private static func play(_ words: String, in app: AppModel) async throws {
+    static func play(_ words: String, in app: AppModel) async throws {
         app.agent.send(words)
         while app.agent.isWorking { try await Task.sleep(for: .milliseconds(50)) }
         print("check: \(script.count) replies left, problem: \(app.agent.problem ?? "none")") // lint: allow read by CI

@@ -22,7 +22,7 @@ struct MacSidebar: View {
                 }
                 let pinned = app.projects.filter(\.isPinned)
                 if !pinned.isEmpty { Section { ForEach(pinned, content: row) } header: { heading("Pinned") } }
-                Section { ForEach(order.sorted(app.projects.filter { !$0.isPinned && kind.holds($0) }), content: row) } header: { heading("Recents") }
+                Section { ForEach(app.projects.shown(kind, by: order, in: .recents), content: row) } header: { heading("Recents") }
             } else {
                 ForEach(app.projects.named(wanted), content: row)
             }

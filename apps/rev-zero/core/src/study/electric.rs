@@ -12,7 +12,7 @@ use super::keep::Namer;
 use super::on_grid::bounds;
 use super::{
     Study, StudyBody, StudyCheck, StudyFault, StudyField, StudyFinding, StudyInside, StudyModel, StudyName, StudyOff, StudyOutcome, StudyPart,
-    StudyPartField, StudyPlace, StudyShape, StudyStuff, StudyUnit, study_against, study_bytes, study_flux_law, study_plan, study_refused, study_spot,
+    StudyPartField, StudyPlace, StudyShape, StudyStuff, StudyUnit, study_against, study_sure, study_bytes, study_flux_law, study_plan, study_refused, study_spot,
 };
 use crate::analysis::{Grid, Mesh, Physics, Problem, Refusal, Runner, Stop, Values, inside};
 use crate::electric::{
@@ -230,7 +230,7 @@ fn answer<K: Kind>(
             let mix = mix.map(|mix| mix.name.clone());
             for (number, row) in found.rows.iter().enumerate().filter(|(_, row)| !row.value.is_nan()) {
                 let off = StudyOff { solver: row.solver, grid: moved(at, number) };
-                let one = |limit| StudyFinding { name: row.name.into(), mix: mix.clone(), value: row.value, unit: row.unit, off, range: None, at: row.at.map(study_spot), limit };
+                let one = |limit| StudyFinding { name: row.name.into(), mix: mix.clone(), value: row.value, unit: row.unit, off, range: None, sure: study_sure(row.value, off.whole()), at: row.at.map(study_spot), limit };
                 let limits: Vec<_> = study.expect.iter().filter(|limit| limit.what == row.name).collect();
                 match limits[..] {
                     [] => findings.push(one(None)),

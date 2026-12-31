@@ -9,14 +9,6 @@ struct RoomLayer: View {
     @Environment(AppModel.self) private var app
     /// Points covered by the bar or a panel's sheet.
     var bottomInset: CGFloat = 0
-    /// From the finger to the model's foot on the picture, while it is dragged.
-    @State private var grip: CGSize?
-    /// The finger holds a part of a trial.
-    @State private var isPulling = false
-    // The system can end a gesture without saying so. These fall back by themselves.
-    @GestureState private var isDragging = false
-    @GestureState private var isTurning = false
-    @GestureState private var isPinching = false
     private var room: Room { visit.room }
 
     var body: some View {
@@ -28,13 +20,15 @@ struct RoomLayer: View {
             }
         }
         .ignoresSafeArea()
-        .onChange(of: document.id, initial: true) { room.trial.desk = document.trial }
+        .onChange(of: document.id, initial: true) {
+            (room.trial.desk, room.hand.desk) = (document.trial, document.trial)
+            document.trial.roomHand = room.hand
+        }
         .onChange(of: document.scene?.id, initial: true) { show() }
         .onChange(of: document.selection) { show() }
         .onChange(of: document.parts) { show() }
         .onChange(of: document.isolated) { show() }
         .sensoryFeedback(.impact, trigger: room.phase) { $1 == .standing && $0 != .held }
-        .sensoryFeedback(.impact(weight: .light), trigger: isPulling) { $1 }
         .sensoryFeedback(.selection, trigger: room.percent == 100) { $1 && !room.holdsSize }
     }
 
@@ -49,23 +43,13 @@ struct RoomLayer: View {
         ZStack {
             RoomPicture(camera: camera)
             // Touches are read above the camera picture, in the same coordinates.
-            Color.clear.contentShape(.rect)
-                .gesture(DragGesture(minimumDistance: 8).updating($isDragging) { _, isOn, _ in isOn = true }.onChanged { drag($0, camera) })
-                .simultaneousGesture(RotateGesture().updating($isTurning) { _, isOn, _ in isOn = true }.onChanged { room.turn(by: Float($0.rotation.radians)) })
-                .simultaneousGesture(MagnifyGesture().updating($isPinching) { _, isOn, _ in isOn = true }.onChanged { room.zoom(by: Float($0.magnification)) })
-                .simultaneousGesture(SpatialTapGesture().onEnded {
-                    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-                    tap($0.location, camera)
-                })
-                .onChange(of: isDragging) { if !isDragging { letGo(camera) } }
-                .onChange(of: isTurning) { if !isTurning { room.endTurn() } }
-                .onChange(of: isPinching) { if !isPinching { room.endZoom() } }
+            RoomTouch(room: room)
                 .accessibilityElement()
                 .accessibilityLabel("Model in your room")
                 .accessibilityHint(gestureHint)
                 .accessibilityAction { if !room.isPlaced { room.setDown(with: camera) } }
             // Over a camera's picture all controls are dark.
-            TrialForce(desk: document.trial).environment(\.colorScheme, .dark).allowsHitTesting(false)
+            HandWords(desk: document.trial).environment(\.colorScheme, .dark).allowsHitTesting(false)
         }
         .ignoresSafeArea()
     }
@@ -74,34 +58,59 @@ struct RoomLayer: View {
         guard room.isPlaced else { return "Tap to set it down here" }
         return room.holdsSize ? "Drag to move, twist to turn, tap a part to select it" : "Drag to move, twist to turn, pinch to resize, tap a part to select it"
     }
+}
 
-    /// Pull at a part of a trial, or slide the model's foot over the surface, without a jump to the finger.
-    private func drag(_ value: DragGesture.Value, _ camera: RoomCamera) {
-        // With two fingers down it is not a drag, even while the size is held.
-        guard !isTurning, !isPinching else { return letGo(camera) }
-        if grip == nil, !isPulling { isPulling = room.take(at: value.startLocation, with: camera) }
-        if isPulling { return room.trial.pull(to: value.location) }
-        if grip == nil {
-            room.grasp(with: camera)
-            guard room.phase == .held, let foot = camera.place(of: room.foot) else { return }
-            grip = CGSize(width: foot.x - value.location.x, height: foot.y - value.location.y)
+/// The fingers on the model in the room: one works its parts or slides it, two turn it and change its size.
+// CUSTOM: one rule in the core tells a tap, a hold, a pull and a slide apart (FingerRecognizer), so SwiftUI's own gestures cannot.
+private struct RoomTouch: UIViewRepresentable {
+    let room: Room
+
+    func makeCoordinator() -> Fingers { Fingers(room) }
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        let (room, fingers) = (room, context.coordinator)
+        let finger = FingerRecognizer(room.hand) { [weak view] point, radius, _ in
+            view?.window?.endEditing(true)
+            room.above = view?.window?.safeAreaInsets.top ?? 0
+            room.hand.landed(at: point, radius: radius)
         }
-        guard let grip else { return }
-        room.slide(to: CGPoint(x: value.location.x + grip.width, y: value.location.y + grip.height), with: camera)
+        let turn = UIRotationGestureRecognizer(target: fingers, action: #selector(Fingers.turn(_:)))
+        let pinch = UIPinchGestureRecognizer(target: fingers, action: #selector(Fingers.pinch(_:)))
+        for recognizer in [finger, turn, pinch] {
+            recognizer.delegate = fingers
+            view.addGestureRecognizer(recognizer)
+        }
+        view.addGestureRecognizer(UIHoverGestureRecognizer(target: room.hand, action: #selector(ModelHand.hover(_:))))
+        return view
     }
 
-    private func letGo(_ camera: RoomCamera) {
-        grip = nil
-        isPulling = false
-        room.trial.letGo()
-        room.letGo(with: camera)
-    }
+    func updateUIView(_ view: UIView, context: Context) {}
 
-    private func tap(_ place: CGPoint, _ camera: RoomCamera) {
-        guard room.isPlaced else { return room.setDown(with: camera) }
-        guard let ray = camera.ray(at: place) else { return }
-        let part = room.part(origin: ray.origin, direction: ray.direction)
-        if part != nil { UISelectionFeedbackGenerator().selectionChanged() }
-        document.select(part)
+    static func dismantleUIView(_ view: UIView, coordinator: Fingers) { coordinator.room.hand.left(isLost: true) }
+
+    final class Fingers: NSObject, UIGestureRecognizerDelegate {
+        let room: Room
+
+        init(_ room: Room) { self.room = room }
+
+        @objc func turn(_ recognizer: UIRotationGestureRecognizer) {
+            switch recognizer.state {
+            case .began, .changed: room.turn(by: Float(recognizer.rotation))
+            default: room.endTurn()
+            }
+        }
+
+        @objc func pinch(_ recognizer: UIPinchGestureRecognizer) {
+            switch recognizer.state {
+            case .began, .changed: room.zoom(by: Float(recognizer.scale))
+            default: room.endZoom()
+            }
+        }
+
+        /// Two fingers turn the model, but not while one of them has a part.
+        func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool { recognizer is FingerRecognizer || room.hand.touch.stage != .held }
+
+        func gestureRecognizer(_ one: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { one.view === other.view }
     }
 }

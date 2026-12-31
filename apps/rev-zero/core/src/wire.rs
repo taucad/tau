@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use serde_json::{Value, json};
 
-use crate::protocol::{LimitName, Supplier, Wire, is_asked_to_mark, limit_name, wire_for};
+use crate::protocol::{Answerer, LimitName, Supplier, Wire, answerer, is_asked_to_mark, limit_name, wire_for};
 use crate::sealing::{arguments, items, kind, said, taken, text};
 
 /// The beta that `block_binding` needs.
@@ -17,6 +17,12 @@ const THINKING_CONTROLS: &str = "thinking-binding-controls-2026-08-01";
 #[uniffi::export]
 pub fn wire_of(model: String) -> Option<Wire> {
     supplier(&model).map(wire_for)
+}
+
+/// Who answers for a model.
+#[uniffi::export]
+pub fn answerer_of(model: String) -> Answerer {
+    answerer(model.as_bytes())
 }
 
 /// A model's id begins with its supplier.

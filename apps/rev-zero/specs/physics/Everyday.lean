@@ -127,16 +127,27 @@ def Form.region : Form K → Enc K
 
 /-! ## Bodies, joints and what drives them -/
 
-inductive Kind
+/-- Something that changes as its file says: how fast it goes, what that has added up to, and how fast that changes. For the
+way of a body the sum is where it is. For a voltage it is what the voltage has added up to. -/
+structure Course (K : Type) where
+  sum : K → K
+  value : K → K
+  slope : K → K
+
+inductive Kind (K : Type)
   | Free
   | Fixed
+  | Moved (course : Nat → Course K)
 
 /-- A body that is free has six coordinates and no part. One that is fixed has each of its six ways set to what it is at
-the start, `place`. -/
-def Kind.parts (id world body : Nat) (place : Nat → K) : Kind → List (P K)
+the start, `place`. One that its file moves has each set to what it is at the time. -/
+def Kind.parts (id world body : Nat) (place : Nat → K) : Kind K → List (P K)
   | .Free => []
   | .Fixed => [0, 1, 2, 3, 4, 5].map (fun w =>
       one (id + w) (.prim (.apart world body w)) (sets1 (.steady (place w)) (.steady 0) (.steady 0)))
+  | .Moved course => [0, 1, 2, 3, 4, 5].map (fun w =>
+      one (id + w) (.prim (.apart world body w))
+        (sets1 (.clock (course w).sum) (.clock (course w).value) (.clock (course w).slope)))
 
 /-- What a rigid body carries: six points, two on each of its own axes, each with a sixth of its mass. How far out the
 points on each axis are is what its three moments of inertia fix. -/
@@ -166,6 +177,12 @@ def Motion.parts (id a b : Nat) : Motion K → List (P K)
   | .Ball cone =>
       locks id a b [0, 1, 2] [] ++ leaning (id + 6) (.prim (.lean a b)) cone
   | .Hold => locks id a b [0, 1, 2] [3, 4, 5]
+
+/-- Joints one after the other between the frame `a` and a body: each with the frame that it moves, which the next one goes on
+from. Nothing is in the frames between, so they need no part. -/
+def chain (id a : Nat) : List (Motion K × Nat) → List (P K)
+  | [] => []
+  | (m, b) :: more => m.parts id a b ++ chain (id + 8) b more
 
 structure Drive (K : Type) where
   stiffness : K
@@ -310,10 +327,16 @@ inductive PullOn
   | Tendon (i : Nat)
   | Joint (i : Nat)
 
+/-- What a muscle does, as the core has it: the share of its gain at each length and at each speed, what it holds back
+with at rest, how long it takes to wake and to sleep when it is so far awake, and how it goes from the one to the other:
+`blends` is one where it is told far more than it does and nought where it is told far less. -/
 structure Muscle (K : Type) where
-  timing : K × K × K
-  curve : List K
-  lengths : Option (K × K)
+  byLength : K → K
+  bySpeed : K → K
+  rest : Pieces K
+  wakes : K → K
+  sleeps : K → K
+  blends : K → K
 
 structure Pull (K : Type) where
   on : PullOn
@@ -328,38 +351,25 @@ noncomputable def heldBetween (range : Option (K × K)) (x : K) : K :=
   | none => x
   | some (lo, hi) => if x < lo then lo else if hi < x then hi else x
 
-/-- The curves of a muscle and its two timings, as the core has them: how its pull depends on its length and on its
-speed, the energy it keeps at rest and the slope of that energy, how long it takes to wake and to sleep when it is so
-far awake, and how it goes from the one to the other: `blends` is one where it is told far more than it does and nought
-where it is told far less. The program's nine numbers and its third timing are one way to write such curves. -/
-structure Curves (K : Type) where
-  byLength : K → K
-  bySpeed : K → K
-  restHeld : K → K
-  restStill : K → K
-  wakes : K → K
-  sleeps : K → K
-  blends : K → K
-
 /-- What steers a pull: the live signal held in its range. -/
 noncomputable def Pull.asked (live : Nat) (p : Pull K) : Signal K Prim := .curve (heldBetween p.range) (.live live)
 
 /-- A pull on the measure `m`, steered by the live signal `live`. A plain pull gives its gain times what the signal
 asks for, which its most holds before the gain does anything. A muscle has a coordinate `awake`, which resists by a time and is given what is asked beyond it, so that it
 follows the signal in that time; an effort that it brings in from outside by its length, its speed and how awake it is;
-and an effort at rest that it does not bring in but keeps. -/
-noncomputable def Pull.parts (id live awake : Nat) (m : M K) (curves : Muscle K → Curves K) (p : Pull K) : List (P K) :=
+and an effort at rest that it does not bring in but keeps. The curves count the way in which it is drawn out, so a muscle
+that pulls the other way round is this on that measure times minus one. -/
+noncomputable def Pull.parts (id live awake : Nat) (m : M K) (p : Pull K) : List (P K) :=
   match p.muscle with
   | none => [one id m (gives1 (.times (.steady p.gain) (.curve (heldBetween p.most) (p.asked live))))]
-  | some muscle =>
-      let c := curves muscle
+  | some c =>
       let a : Signal K Prim := .value (.prim (.own awake))
       let more : Signal K Prim := .plus (p.asked live) (.times (.steady (-1)) a)
       let takes : Signal K Prim := .plus (.curve c.sleeps a)
         (.times (.curve c.blends more) (.plus (.curve c.wakes a) (.times (.steady (-1)) (.curve c.sleeps a))))
       [one id m (gives1 (.times (.steady p.gain) (.curve (heldBetween p.most)
          (.times (.times (.curve c.byLength (.value m)) (.curve c.bySpeed (.rate m))) a)))),
-       one (id + 1) m (oneShape ⟨c.restHeld, c.restStill, fun x _ => c.restStill x⟩),
+       one (id + 1) m (oneShape (c.rest.one (fun _ => 0))),
        one (id + 2) (.prim (.own awake)) (.responds takes (fun _ => 0) (fun _ _ => 0) (fun _ r j => r j)),
        one (id + 3) (.prim (.own awake)) (gives1 more)]
 
@@ -492,12 +502,6 @@ inductive Is (K : Type)
   | Diode (leak softness : K)
   | Switch (closes closed : K)
 
-/-- A wave as the core has it: its value over time, what it has added up to, and how fast it changes. -/
-structure Course (K : Type) where
-  sum : K → K
-  value : K → K
-  slope : K → K
-
 def across (a b : Nat) : M K := less (.prim (.own a)) (.prim (.own b))
 
 open Classical in
@@ -537,14 +541,24 @@ def Physics.ways : Physics → Nat
   | .Flux => 1
 
 inductive StudyKind
-  | Strength | Buckling | Tones | Sound | Heat | Flow | Seepage | Charge | Current | Magnetism | Lightest | Printing
+  | Strength | Buckling | Tones | Sound | Shaking | Knock | Heat | Flow | Seepage | Charge | Current | Magnetism | Lightest | Printing
   | Balance | Equation
 
 inductive StudyHold
-  | Fixed | Slides | Temperature | Film | Voltage | Open | Value | Radiates | Floats | Sticks | Starts
+  | Fixed | Slides | Temperature | Film | Voltage | Open | Value | Radiates | Floats | Sticks | Starts | Weighs | Fades
 
 inductive StudyCause
-  | Push | Pressure | Twist | Gravity | Spin | Warmth | Amperes | Stream | Magnet | Source
+  | Push | Pressure | Twist | Gravity | Spin | Warmth | Amperes | Stream | Magnet | Source | Shake | Knock | Fall | Sweep
+
+/-- How what holds a part goes along one way: to and fro for ever, once with half a sine from rest, or from the speed that it has to
+rest with half a sine. `long` is how many seconds the half sine takes. -/
+inductive Ground (K : Type)
+  | ToAndFro (peak hertz : K)
+  | Knocked (peak long : K)
+  | Stopped (speed long : K)
+
+/-- A motion from outside: the sum of the course is the place, its value the speed and its slope how that speeds up. -/
+def follows (c : Course K) : Shape K Prim := sets1 (.clock c.sum) (.clock c.value) (.clock c.slope)
 
 /-- What a kind of study asks, and of how many values at a point. A study and a trial are one model with different
 questions. `lasts` says whether the study states for how long: heat without it asks where the model settles. -/
@@ -553,6 +567,8 @@ def StudyKind.asks (lasts : Bool) : StudyKind → Asked × Nat
   | .Buckling => (.ways, 3)
   | .Tones => (.ways, 3)
   | .Sound => (.ways, 1)
+  | .Shaking => (.overTime, 3)
+  | .Knock => (.overTime, 3)
   | .Heat => (if lasts then .overTime else .steady, 1)
   | .Flow => (.steady, 3)
   | .Seepage => (.steady, 1)
@@ -571,17 +587,19 @@ def StudyKind.counts : StudyKind → Counts
   | _ => .now
 
 /-- How a word of a study meets the core: a shape of law on each of some ways, a shape that is there only
-until a print is so high, or a part of the question. -/
+until a print is so high, one shape for each number of which the worst counts, or a part of the question. -/
 inductive Meets (K : Type)
   | shape (sh : Shape K Prim) (ways : Nat)
   | until (height : K) (sh : Shape K Prim) (ways : Nat)
+  | worst (sh : K → Shape K Prim) (ways : Nat)
   | begins
 
 /-- What holds a place. `value` is the number given, and `toward` is the value of the surroundings. For a place that
 radiates, `fourth` is the curve of the fourth power and `kept` is the energy whose slope at `x` is
 `fourth x - fourth toward`; the reader of the file gives both, and continues the fourth power below nothing so that it
 keeps rising. For a cell that floats, `value` is the weight of the water in its place, `toward` how high the water stands,
-`high` how high the cell is and `per` one over `value / high`. -/
+`high` how high the cell is and `per` one over `value / high`. For something heavy, `value` is its mass in kilograms. What fades is
+the coordinate of one tone: `value` is the share, and `high` the damping at which that tone would just not swing (`fades_swings`). -/
 noncomputable def StudyHold.meets (value toward high per : K) (fourth kept : K → K) : StudyHold → Meets K
   | .Fixed => .shape (sets1 (.steady 0) (.steady 0) (.steady 0)) 3
   | .Slides => .shape (sets1 (.steady 0) (.steady 0) (.steady 0)) 1
@@ -595,10 +613,15 @@ noncomputable def StudyHold.meets (value toward high per : K) (fourth kept : K �
   | .Floats => .shape (oneShape (One.afloat value high per toward)) 1
   | .Sticks => .until value (sets1 (.steady 0) (.steady 0) (.steady 0)) 3
   | .Starts => .begins
+  | .Weighs => .shape (.carries value) 3
+  | .Fades => .shape (oneShape (One.linear 0 0 (value * high))) 1
 
 /-- What acts on a place. `amount` is the number given, and `far` measures how far a point is from the axis of a
-spin. A magnet acts on the slopes of the level, by so much as it is magnetised along each way. A stream sets how fast the matter at a place moves: the coordinate there is how far it has moved. -/
-def StudyCause.meets (amount : K) (far : M K) : StudyCause → Meets K
+spin. A magnet acts on the slopes of the level, by so much as it is magnetised along each way. A stream sets how fast the matter at a place moves: the coordinate there is how far it has moved.
+What shakes a part moves what holds it, along each of the three ways. `ground` gives the course of that, and `times` is how many times a
+second it goes to and fro, or how many seconds a knock takes. The `amount` is how much it speeds up at the peak, and for a fall the
+speed at which it lands (`fall_speed`), both along the way. -/
+def StudyCause.meets (amount times : K) (far : M K) (ground : Ground K → Course K) : StudyCause → Meets K
   | .Push => .shape (gives1 (.steady amount)) 3
   | .Pressure => .shape (gives1 (.steady amount)) 1
   | .Twist => .shape (gives1 (.steady amount)) 1
@@ -609,6 +632,10 @@ def StudyCause.meets (amount : K) (far : M K) : StudyCause → Meets K
   | .Stream => .shape (sets1 (.clock (fun t => amount * t)) (.steady amount) (.steady 0)) 1
   | .Magnet => .shape (gives1 (.steady amount)) 3
   | .Source => .shape (gives1 (.steady amount)) 1
+  | .Shake => .shape (follows (ground (.ToAndFro amount times))) 3
+  | .Knock => .shape (follows (ground (.Knocked amount times))) 3
+  | .Fall => .shape (follows (ground (.Stopped amount times))) 3
+  | .Sweep => .worst (fun hertz => follows (ground (.ToAndFro amount hertz))) 3
 
 /-- The three lists of a problem on a grid: a value that is held, a load, and a film that pulls toward a value. -/
 def gridHeld (id field node way : Nat) (value : K) : P K :=

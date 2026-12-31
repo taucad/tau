@@ -251,7 +251,7 @@ struct SessionTalk: View {
             // The list of tasks moves down here with the first change in this turn.
             parts.add(team.traffic(session.log?.passed, of: session.id), answer: "", isWorking: true, tasks: session.tasksPlace == nil ? session.tasks : [], isMoving: team.isMoving(session))
         }
-        return parts.joined
+        return parts.rows(isLed: false)
     }
 
     /// Who said that it is done with.
@@ -372,7 +372,10 @@ struct SessionsColumn: View {
         }
         // As high as the room it is given, whatever is in it.
         .frame(minHeight: 0, maxHeight: .infinity)
-        .onGeometryChange(for: Bool.self) { $0.size.height >= Theme.talk.titled } action: { isTitled = $0 }
+        .onGeometryChange(for: Bool.self) { $0.size.height >= Theme.talk.titled } action: {
+            Loops.note("titled", "\($0)")
+            isTitled = $0
+        }
     }
 }
 

@@ -11,6 +11,8 @@ struct ToolResult {
     /// What was measured for it, which its agent recalls in later turns.
     var measured: Measured?
     var failed = false
+    /// Tests of the model have run, so how it stands may be another than before.
+    var ranTests = false
     /// What came of it, for the person, when that is more than the tool was asked for.
     var told: (title: String, words: String)?
 
@@ -53,6 +55,7 @@ enum AgentTool: String, CaseIterable {
     case lookAtModel = "look_at_model"
     case tryModel = "try_model"
     case askModel = "ask_model"
+    case runChecks = "run_checks"
     case history
     case undo
     case show
@@ -84,6 +87,7 @@ enum AgentTool: String, CaseIterable {
         case .lookAtModel: "Looking at the model"
         case .tryModel: "Trying the model"
         case .askModel: "Working something out from the model"
+        case .runChecks: "Running the checks"
         case .history: "Going through the history"
         case .undo: "Taking back a change"
         case .show: "Moving to another view"
@@ -111,13 +115,14 @@ enum AgentTool: String, CaseIterable {
         case .setParameters: "Set values of the open model's existing parameters, exactly as if the person had moved the sliders. Prefer it whenever a parameter already covers the request."
         case .readModel: "Read the open model's current text, parameter values and build result, or one file: of an assembly, or of those that come with every project, such as workshop/hardware.ts, to see how to use them."
         case .measureModel: "Measure the open model as it is now: its size, how many separate objects it is, whether it stands, what it and each part weigh where they say what they are made of, how much material they take to make, and every fault the app finds. Name a part for the size and place of that part too. It is exact where a picture is not, and changes nothing."
-        case .checkClaims: "Prove what you are about to say about the open model, or find where it is false: that a bolt, a shaft or a phone fits, that nothing stands in the way of a movement, that a wall round a hole is solid, that a hinge, a lid or a wheel has its play and is not joined to what holds it, that everything stays within a printer's size. Use it before you tell the person that something fits or holds; a picture or a measurement cannot show it. Each claim is about the material in one simple region, or about the gap between two parts as they stand. The answer is proved, not true with a place where it is false, or not decided, which is no pass. It changes nothing. A round hole made of flat pieces is a little narrower than its size, so claim a part with the play it needs, such as 19.8 for a shaft in a bore of 20."
+        case .checkClaims: "Prove what you are about to say about the open model, or find where it is false: that a bolt, a shaft or a phone fits, that nothing stands in the way of a movement, that a wall round a hole is solid, that a hinge, a lid or a wheel has its play and is not joined to what holds it, that everything stays within a printer's size, that a door or a drawer never collides on its whole way, that parts can be put together, that a tool gets to where it has to cut, that no wall is too thin, that it prints without support. Use it before you tell the person that something fits or holds; a picture or a measurement cannot show it. Each claim is about the material in one simple region, about the gap between two parts as they stand, about a motion, or about how it is made. The answer is proved, not true with a place where it is false, or not decided, which is no pass. It changes nothing. A round hole made of flat pieces is a little narrower than its size, so claim a part with the play it needs, such as 19.8 for a shaft in a bore of 20."
         case .lookAtModel: "See the open model from another side, close up on one part, or cut open. Use it for what the picture you already have cannot show: a hidden side, a small feature, a wall or hollow inside. Every picture has a number. To go on from one, give its number in `like` and only what is to change: turn, come closer, or move the cut."
         case .tryModel: Self.trySummary
         case .askModel: Self.askSummary
+        case .runChecks: Self.runChecksSummary
         case .history: "The steps of the open model and its ideas. An idea is a copy under a name of its own, in which you change what you like while the model it was started from stays as it is. Start one for each when the person wants several versions to compare or wants to try something, and otherwise change the model itself. What you do next lands in the idea you are in, which is also what the person sees, so say in your answer which one that is. Use an idea or put one away only when the person chose. `list` says what there is and changes nothing. To take back the last change, list the steps and go back to the one before it."
         case .undo: "Take back the last change to the model that you made yourself. It is refused when somebody has changed the same since."
-        case .show: "Take the person to a view: the model, its parameters, its parts, the conversation, the room (augmented reality), the list of their projects, the app's settings, the settings of the open project, its reports, or compare: the main model and every open idea side by side, where the person can keep one."
+        case .show: "Take the person to a view: the model, its parameters, its parts, the conversation, the room (augmented reality), the list of their projects, the app's settings, the settings of the open project, its reports, or compare: the main model and every open idea side by side, where the person can keep one. With `pull` it also turns physics on in the view of the model and pulls a part there for them, as they would with a finger, and says what moved: “pull the index flexor with 5 newtons”. Use try_model instead when only you need the numbers."
         case .setAppearance: "Make the app light, dark, or follow the phone."
         case .setChoices: "Change how the app works, only when the person asks for it: the kernel new models are made with, what models are designed for (in the open project, or in every new one when none is open), the model that answers from their next request on and how hard it thinks (in the open project, or in every project when none is open), and whether the viewer draws lines on the model's edges and a grid under it."
         case .setInstructions: "Write down what the person wants you to keep in mind from now on, only when they ask you to remember something or to always do it. It replaces the instructions for that place, which you have been given if there are any, so repeat what should stay. An empty text clears them."
@@ -215,11 +220,13 @@ enum AgentTool: String, CaseIterable {
             ], required: ["expecting"])
         case .tryModel: return Self.tryInput
         case .askModel: return Self.askInput
+        case .runChecks: return Self.runChecksInput
         case .show:
             let views = JSONValue.array(Destination.allCases.map { .string($0.rawValue) })
             return object([
                 "view": ["type": "string", "enum": views],
                 "part": ["type": "string", "description": "With the view of the model: a part from the list of parts, to show it alone and as large as fits. Leave out for the whole model."],
+                "pull": Self.pullInput,
             ], required: ["view"])
         case .setAppearance:
             let choices = JSONValue.array(Appearance.allCases.map { .string($0.rawValue) })
@@ -229,6 +236,8 @@ enum AgentTool: String, CaseIterable {
                 "kernel": ["type": "string", "enum": .array(Kernel.allCases.map { .string($0.rawValue) })],
                 "exact_kernel": ["type": "string", "enum": .array(Maker.all.map { .string($0.word) }), "description": "Which kernel builds new models of exact shapes from now on. For one model only, name the kernel in its first line instead."],
                 "design": ["type": "string", "enum": .array(DesignGoal.allCases.map { .string($0.rawValue) }), "description": "What models are designed for: like the real product, for a 3D printer that lays plastic, for one that hardens resin, cut and bent from sheet metal, or cut from a block by a CNC machine."],
+                "part": ["type": "string", "description": "With made: a part from the list of parts."],
+                "made": ["type": "string", "enum": .array(PartWay.all.map { .string(partWayWord(way: $0)) } + ["as-stated"]), "description": "How the person wants that part made, when that is not how the project is designed. It holds over what the model says. as-stated takes it back. For your own design, write it in the model instead."],
                 "model": ["type": "string", "description": "The model's name, such as GPT-6.2 Sol, or Auto, which picks a model for each request."],
                 "effort": ["type": "string", "enum": .array(Effort.allCases.map { .string($0.rawValue) })],
                 "lines": ["type": "boolean", "description": "Lines on the edges of the model."],
@@ -278,22 +287,32 @@ enum AgentTool: String, CaseIterable {
         case .checkClaims:
             let point: JSONValue = ["type": "array", "items": ["type": "string"], "description": "X, Y and Z, each a number in millimetres or an expression with names from the model, such as bore / 2 + 4."]
             let size: JSONValue = ["type": "string", "description": "A number in millimetres or an expression with names from the model."]
+            let motion: JSONValue = ["type": "string", "enum": ["turns", "slides", "comes_out", "goes_together", "tool_reaches"], "description": "In place of material, for something that moves. turns: the second of parts turns about the line from one point to another, by the right hand, from start to end, and keeps gap from the first on the whole way; with the line exactly in the axis of its pin. slides: the second of parts goes straight along by, and keeps gap from the first. comes_out: part leaves straight along toward and keeps gap from everything else, so it also goes in that way. goes_together: every part has a straight way in past those before it, with gap; the answer gives the order. tool_reaches: a round tool of diameter, which stands length out of its holder, gets to the point at from the side that toward points to, and touches nothing."]
+            let made: JSONValue = ["type": "string", "enum": ["walls", "printed"], "description": "In place of material, for how it is made. walls: no wall or edge is thinner than least; an edge sharper than 60 degrees counts as thin. printed: with up on top nothing leans out by more than angle, so it needs no support; a bridge counts as leaning out. Give part to ask it of one part alone."]
+            let angle: JSONValue = ["type": "string", "description": "Degrees, a number or an expression with names from the model."]
+            let direction: JSONValue = ["type": "array", "items": ["type": "string"], "description": "X, Y and Z of a direction, such as 0, 0, 1 for up."]
             let claim: JSONValue = [
                 "type": "object",
                 "properties": [
                     "name": ["type": "string", "description": "What it means to the person, in one short plain sentence without names from the model: “The M5 bolt goes through”."],
-                    "material": ["type": "string", "enum": ["none", "full", "all_within", "apart", "volume"], "description": "none: there is no material in the region, so something of that shape fits. full: the region is material all through. all_within: the whole model is within the region. Touching is allowed. apart: two parts keep a gap everywhere, so they do not touch or run into each other; give parts and gap, and no shape. volume: the material of the whole model comes to between least and most; give those two, and no shape."],
+                    "material": ["type": "string", "enum": ["none", "full", "all_within", "apart", "volume", "true_shape"], "description": "none: there is no material in the region, so something of that shape fits. full: the region is material all through. all_within: the whole model is within the region. Touching is allowed. apart: two parts keep a gap everywhere, so they do not touch or run into each other; give parts and gap, and no shape. volume: the material of the whole model comes to between least and most; give those two, and no shape. true_shape: the triangles that are shown, exported and printed are nowhere farther than off from the exact shape, so no wall, hole or gap is lost or made up; for models in .field files as their sliders are now. Give off and no shape; for a model with very fine detail also give from and to, for one box of it."],
+                    "motion": motion, "made": made,
                     "shape": ["type": "string", "enum": ["box", "bar", "ring", "ball"], "description": "bar is round, from one point to another that differs along one axis only. ring is a bar with a hole along it: the wall round a hole."],
                     "from": point, "to": point,
                     "center": ["type": "array", "items": ["type": "string"], "description": "For a ball, in place of from and to."],
                     "diameter": size,
                     "hole": ["type": "string", "description": "For a ring: how wide its hole is."],
-                    "parts": ["type": "array", "items": ["type": "string"], "description": "For apart: the names of the two parts, as measure_model gives them. What is joined to a part goes with it."],
-                    "gap": ["type": "string", "description": "For apart: the least distance between them in millimetres, a number or an expression with names from the model."],
-                    "least": ["type": "string", "description": "For volume: the least it may be in cubic millimetres."],
+                    "parts": ["type": "array", "items": ["type": "string"], "description": "For apart, turns and slides: the names of the two parts, the one that moves last, as measure_model gives them. What is joined to a part goes with it."],
+                    "part": ["type": "string", "description": "For comes_out, walls and printed: the name of one part."],
+                    "start": angle, "end": angle, "angle": angle,
+                    "by": point, "at": point, "toward": direction, "up": direction,
+                    "length": size, "holder": size,
+                    "gap": ["type": "string", "description": "For apart and for motion: the least distance between them in millimetres, a number or an expression with names from the model."],
+                    "least": ["type": "string", "description": "For volume: the least it may be in cubic millimetres. For walls: the thinnest a wall may be in millimetres."],
                     "most": ["type": "string", "description": "For volume: the most it may be in cubic millimetres."],
+                    "off": ["type": "string", "description": "For true_shape: the farthest it may be off in millimetres, such as 0.2 for a printed part."],
                 ],
-                "required": ["name", "material"], "additionalProperties": false,
+                "required": ["name"], "additionalProperties": false,
             ]
             return [
                 "type": "object",
@@ -438,6 +457,7 @@ extension AppModel {
             if destination == .model, let document {
                 await document.settled()
                 let part = input["part"]?.string ?? ""
+                if let pull = input["pull"], pull != .null { return await pullPart(pull, of: document, work: work) }
                 guard document.showAlone(partTitled: part) else {
                     return .failure("There is no part “\(part)” to show alone. There are: \(document.listedTitles.joined(separator: ", ")).")
                 }
@@ -464,6 +484,15 @@ extension AppModel {
             if let choice = input["design"]?.string.flatMap(DesignGoal.init(rawValue:)) {
                 if let id = session.document?.id { choose(choice, for: id) } else { usualDesign = choice }
             }
+            var rules = ""
+            if let word = input["made"]?.string {
+                guard let document = session.document, let names = document.names(titled: input["part"]?.string ?? "") ?? document.onlyPart else {
+                    return .failure("Name one of the parts: \(session.document?.listedTitles.joined(separator: ", ") ?? "no project is open").")
+                }
+                let way = partWayNamed(word: word)
+                make(names, by: way, in: document.id)
+                if let goal = way?.goal, goal != design(in: document), let said = content.pack.designs?[goal.rawValue]?.rules { rules = "\nFor that part alone these rules count now:\n\(said)" }
+            }
             let model = models.inUse(content.pack, in: session.document?.about)
             if let effort = input["effort"]?.string.flatMap(Effort.init(rawValue:)) {
                 guard models.levels(of: model).contains(effort) else {
@@ -476,7 +505,7 @@ extension AppModel {
             if let github = input["github"]?.bool { turn(.github, on: github) }
             if let grid = input["grid"]?.bool { showsGrid = grid }
             let answers = models.choice(content.pack, in: session.document?.about) == nil ? "the model Auto picks for it" : models.name(of: model)
-            return ToolResult(text: "New models: \(kernel.title). New models of exact shapes are built by \(exactMaker.title). \(design(in: session.document).brief) The next request goes to \(answers) with \(models.effort(in: content.pack, for: model, of: session.document?.project).rawValue) effort. Lines are \(showsLines ? "on" : "off") and the grid is \(showsGrid ? "on" : "off").")
+            return ToolResult(text: "New models: \(kernel.title). New models of exact shapes are built by \(exactMaker.title). \(designBrief(in: session)) The next request goes to \(answers) with \(models.effort(in: content.pack, for: model, of: session.document?.project).rawValue) effort. Lines are \(showsLines ? "on" : "off") and the grid is \(showsGrid ? "on" : "off").\(rules)")
         case .setInstructions:
             guard let text = input["text"]?.string, text.count <= Self.longestInstructions else {
                 return .failure("Give the text, in at most \(Self.longestInstructions) characters.")
@@ -502,6 +531,7 @@ extension AppModel {
         work.recalls(now)
         // It was made after the assistant was told that there is none. An empty model has nothing to overlook.
         if began == 0, now.isEmpty { work.saw(now) }
+        await noteTests(&work, of: now, on: page)
         if !former.isEmpty, former != work.view {
             return await refused("the idea that you worked in was used or put away. From here on you work in “\(now.idea ?? "Main")”", on: page, work: &work)
         }
@@ -531,7 +561,7 @@ extension AppModel {
             case .failure(let refusal): return .failure(refusal.words)
             }
             var result = await report(on: page, work: &work, withSource: false)
-            if let weighing = await page.weigh(now, for: design(in: document).rule) { result.text += "\n\(weighing.report)" }
+            if let weighing = await page.weigh(now, for: ways(in: now.project)) { result.text += "\n\(weighing.report)" }
             if input["second_kernel"]?.bool == true { result.text += "\n\(await twiceMade(now, on: page))" }
             if let part {
                 let size = zip(part.min, part.max).map { writtenNumber(number: $1 - $0) }.joined(separator: " × ")
@@ -554,6 +584,7 @@ extension AppModel {
         case .undo: return await takeBack(in: document, on: page, work: &work)
         case .tryModel: return await tryModel(input, on: page, work: work)
         case .askModel: return await askModel(input, on: page, now)
+        case .runChecks: return await runChecks(input, of: now, on: page, work: work)
         case .writeReport: return await writeReport(input, in: document, on: page, now, work: work)
         case .shareReport: return await shareReport(input, in: document)
         default: break
@@ -1089,9 +1120,9 @@ extension AppModel {
         var result = ToolResult(text: now.summary(isWhole ? .source : .values), failed: now.failure != nil)
         guard !result.failed, !now.isEmpty else { return result }
         do {
-            let design = now.project.design ?? usualDesign
-            let joined = needsJoinedCheck(design: design.rule, parts: now.partCount, isLast: false)
-            let found = try await page.measure(now, expected: work.expected(at: now.revision), for: design, joined: joined).report
+            let ways = ways(in: now.project)
+            let joined = needsJoinedCheck(isJudged: now.isJudged(for: ways), parts: now.partCount, isLast: false)
+            let found = try await page.measure(now, expected: work.expected(at: now.revision), for: ways, joined: joined).report
             result.text += "\n" + found
             result.measured = Measured(text: found, before: now.stamp, after: now.stamp)
             if (now.build?.milliseconds ?? 0) >= Self.slowBuild {
@@ -1100,6 +1131,7 @@ extension AppModel {
         } catch {
             result.text += "\nIt could not be measured. \(message(for: error))"
         }
+        if let told = await testsStanding(of: now, on: page, work) { result.text += "\n" + told }
         return result
     }
 

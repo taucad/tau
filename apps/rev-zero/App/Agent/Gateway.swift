@@ -94,7 +94,10 @@ nonisolated enum Gateway {
     @concurrent static func reply(
         to body: JSONValue, token: String, for work: RequestOrigin, onText: @MainActor @Sendable (String) -> Void
     ) async throws -> Reply {
-        let sealed = sealRequest(composed: String(decoding: try JSONEncoder().encode(body), as: UTF8.self))
+        // The core has no way out for what is said to a model on this device.
+        guard let sealed = sealRequest(composed: String(decoding: try JSONEncoder().encode(body), as: UTF8.self)) else {
+            throw DeviceModelError.cannotAnswer("This model answers only on the device it is on.")
+        }
         var request = URLRequest(url: Configuration.api.appending(path: sealed.path))
         request.httpMethod = "POST"
         request.timeoutInterval = 300

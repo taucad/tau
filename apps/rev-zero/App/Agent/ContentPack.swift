@@ -1,14 +1,12 @@
 import Foundation
 import Observation
+import RevZeroCore
 import os
 
 /// What can change without a new build: how the assistant is instructed, which model it uses and the starters.
 ///
 /// It is data only. Apple allows no downloaded code, and the app never runs any.
 nonisolated struct ContentPack: Codable, Hashable, Sendable {
-    /// The shape of this file. An app ignores a pack whose schema it does not know.
-    static let schema = 1
-
     struct Starter: Codable, Hashable, Identifiable, Sendable {
         var title: String
         var symbol: String
@@ -84,6 +82,7 @@ nonisolated struct ContentPack: Codable, Hashable, Sendable {
         var rules: String
     }
 
+    /// The shape of this file. An app ignores a pack whose schema it does not know.
     var schema: Int
     /// Higher wins. Raise it with every change.
     var version: Int
@@ -121,12 +120,14 @@ nonisolated struct ContentPack: Codable, Hashable, Sendable {
     var currentModel: String { TauService.current == .staging ? stagingModel ?? model : model }
 
     func profile(for model: String) -> Profile? {
-        profiles?.filter { model.hasPrefix($0.for) }.max { $0.for.count < $1.for.count }
+        guard let profiles else { return nil }
+        return beginningFor(model: model, beginnings: profiles.map(\.for)).map { profiles[Int($0)] }
     }
 
     func pause(of model: String) -> Pause? {
-        guard TauService.current == .staging else { return nil }
-        return stagingPauses?.first { model.hasPrefix($0.models) && $0.until > .now }
+        stagingPauses?.first {
+            model.hasPrefix($0.models) && pauseHolds(isStaging: TauService.current == .staging, until: Int64($0.until.timeIntervalSince1970), now: Int64(Date.now.timeIntervalSince1970))
+        }
     }
 }
 
@@ -141,19 +142,20 @@ final class ContentLibrary {
     init() {
         let bundled = Bundle.main.url(forResource: "pack", withExtension: "json").flatMap { try? Self.read(Data(contentsOf: $0)) }
         let downloaded = try? Self.read(Data(contentsOf: saved))
-        pack = [bundled, downloaded].compactMap(\.self).max { $0.version < $1.version }
+        let isNewer = downloaded.map { packReplaces(version: Int64($0.version), inUse: Int64(bundled?.version ?? 0)) } == true
+        pack = (isNewer ? downloaded : bundled ?? downloaded)
             // Only a damaged install gets here; the assistant then says it has no instructions.
             ?? ContentPack(schema: 1, version: 0, model: "", effort: "medium", maximumTokens: 16_000, instructions: [], starters: [])
     }
 
     /// Look for a newer pack, at most once an hour. A failure keeps the current one.
     func refresh() async {
-        if let checkedAt, checkedAt.timeIntervalSinceNow > -3_600 { return }
+        guard packIsDue(since: checkedAt.map { Int64(Date.now.timeIntervalSince($0)) }) else { return }
         checkedAt = .now
         do {
             let (data, response) = try await URLSession.shared.data(from: Configuration.contentPack)
-            guard (response as? HTTPURLResponse)?.statusCode == 200, data.count < 256 << 10 else { return }
-            guard let fresh = try Self.read(data), fresh.version > pack.version else { return }
+            guard (response as? HTTPURLResponse)?.statusCode == 200 else { return }
+            guard let fresh = try Self.read(data), packReplaces(version: Int64(fresh.version), inUse: Int64(pack.version)) else { return }
             try FileManager.default.createDirectory(at: .applicationSupportDirectory, withIntermediateDirectories: true)
             try data.write(to: saved, options: .atomic)
             pack = fresh
@@ -167,6 +169,6 @@ final class ContentLibrary {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         let pack = try decoder.decode(ContentPack.self, from: data)
-        return pack.schema == ContentPack.schema && !pack.model.isEmpty && !pack.instructions.isEmpty ? pack : nil
+        return packCounts(bytes: UInt64(data.count), schema: Int64(pack.schema), hasModel: !pack.model.isEmpty, hasInstructions: !pack.instructions.isEmpty) ? pack : nil
     }
 }

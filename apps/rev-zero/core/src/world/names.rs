@@ -3,6 +3,24 @@
 //!
 //! `physics:` is OpenUSD's own standard, `mjc:` is MuJoCo's schema, and `tau:` is what neither of them has.
 
+/// The names of one way of a joint of no kind.
+macro_rules! way {
+    ($way:literal) => {
+        Way {
+            name: $way,
+            limits: [concat!("limit:", $way, ":physics:low"), concat!("limit:", $way, ":physics:high")],
+            drive: Drive {
+                stiffness: concat!("drive:", $way, ":physics:stiffness"),
+                damping: concat!("drive:", $way, ":physics:damping"),
+                target: concat!("drive:", $way, ":physics:targetPosition"),
+                speed: concat!("drive:", $way, ":physics:targetVelocity"),
+                most: concat!("drive:", $way, ":physics:maxForce"),
+                kind: concat!("drive:", $way, ":physics:type"),
+            },
+        }
+    };
+}
+
 pub const SCENE: &str = "PhysicsScene";
 pub const GRAVITY_DIRECTION: &str = "physics:gravityDirection";
 pub const GRAVITY_MAGNITUDE: &str = "physics:gravityMagnitude";
@@ -12,6 +30,10 @@ pub const TIME_STEP: &str = "mjc:option:timestep";
 pub const RIGID_BODY: &str = "PhysicsRigidBodyAPI";
 pub const BODY_ENABLED: &str = "physics:rigidBodyEnabled";
 pub const KINEMATIC: &str = "physics:kinematicEnabled";
+/// A body that keyframes move begins again after the last of them.
+pub const REPEATS: &str = "tau:body:repeats";
+/// What the names of the numbers begin with that place a prim.
+pub const PLACES: &str = "xformOp:";
 
 pub const MASS: &str = "physics:mass";
 /// How exactly the shape of a mesh is touched.
@@ -37,6 +59,11 @@ pub const BALL: &str = "PhysicsSphericalJoint";
 pub const HOLDS: &str = "PhysicsFixedJoint";
 pub const DISTANCE: &str = "PhysicsDistanceJoint";
 pub const OTHER_JOINT: &str = "PhysicsJoint";
+/// The six ways of a joint of no kind, each with its limits and its drive. Without limits a way is free, and with the lower one
+/// above the upper one it is held.
+pub const WAYS: [Way; 6] = [way!("transX"), way!("transY"), way!("transZ"), way!("rotX"), way!("rotY"), way!("rotZ")];
+/// Limits on how far the two sides are from each other, whichever way.
+pub const FAR_LIMITS: [&str; 2] = ["limit:distance:physics:low", "limit:distance:physics:high"];
 pub const JOINT_ENABLED: &str = "physics:jointEnabled";
 pub const SIDES: [Side; 2] = [
     Side { body: "physics:body0", at: "physics:localPos0", turn: "physics:localRot0" },
@@ -199,6 +226,12 @@ pub struct Side {
     pub body: &'static str,
     pub at: &'static str,
     pub turn: &'static str,
+}
+
+pub struct Way {
+    pub name: &'static str,
+    pub limits: [&'static str; 2],
+    pub drive: Drive,
 }
 
 pub struct Drive {

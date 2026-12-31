@@ -144,6 +144,38 @@ The words around a message that is passed on, or that comes while an agent works
 
 Two faults are gone. A heading in a quote is bold, as one in a list was. A `•` in code stays what it is.
 
+## D435: What stands in a conversation, and in which order, is decided in the core
+
+`protocol/rows.rs` lists the parts of a message from the top, those of the answer that is being given, and what hangs on an arc under a message. `talk_rows.rs` does that for a whole conversation. The app only fills each place with its content. So a conversation reads the same on every platform.
+
+It is proved for every input: everything a message has is shown exactly once, words are missing only where the card of a question shows them, the names of sessions stand at the words, sessions that were just started do not move when the answer comes, and what came in never hangs as if it had been sent. The rules before gave the same parts in all 896 cases, and the same rows for 200,000 made-up conversations.
+
+Who said something and which session goes on with work of the same title (`last_alike`, proved) are in the core too, with the words for it.
+
+Which answer rests on what came in before it (`heard_by`), and which message tells of a session from before that was written down (`told_at`), are there as well and proved for four messages, each more repeats the step.
+
+## D436: Which instructions the assistant works with, and what a small model gets, are decided in the core
+
+`protocol/pack.rs` says which content pack counts and which takes the place of another. The version in use only rises, a look for a newer one follows within the hour, also after the clock was set back, and a pause holds only on staging and ends by itself. Of several profiles for a model, the one with the longest beginning of its name counts (`longest_fit`, proved for four, each more repeats the step). Until now a clock that was set back stopped the app from looking for a newer pack.
+
+`cut_parts` in `protocol/context.rs` says what a request to a model on the device holds at each level. It is proved to be what was counted when the level was chosen.
+
+## D437: How sessions stand below each other is decided in the core
+
+`protocol/lineage.rs` says which session stands inside which and under which heading it is found. It is proved for four sessions, however they stand to each other, each more repeats the step. Records that go round in a circle end too; the app would have called itself without end.
+
+One fault is gone. A session with one part that failed and another that was still at work stood under "Done", because only its most unresolved part was looked at. Now every part counts that goes on or waits for the person, however deep it is.
+
+## D438: The core says who answers for a model, and has no way out for one on the device
+
+`answerer` in `protocol/answering.rs` reads it from the model's id, and the app asks only that. Proved for ids of up to 14 letters, two more than Apple's has: Tau is asked for a model exactly when its id does not begin with `device-`. Before, three places of the app each knew a piece of this, and what kept a conversation on the device was the order they were asked in. `seal_request` now gives no request for such a model, so a mistake in the app ends in an error on the screen and sends nothing.
+
+`renews_sign_in` says when a refused request is sent again with a new token: once, and only for an ended sign-in. The app had this rule in four places.
+
+`protocol/arranging.rs` says which projects a list shows and in what order. Proved for every project: none is missing from both "Single models" and "Assemblies", none is both among the pinned and the recent ones, and pinned ones come first. How names are sorted in a language stays the system's to say.
+
+The sides an agent can ask a picture from are in the core too: `side_of` in `protocol/aim.rs` has where each looks from and what it cuts open, and `sights.rs` has its name and its words. Proved: each is a place that there is, and one that cuts the model open sees its cut. The app keeps the names and does the geometry of drawing.
+
 ## D590: The core sets formulas
 
 The owner sent a picture of an answer with `\times` and `\text{N}` in it and asked for formulas to be shown properly wherever they can occur.

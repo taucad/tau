@@ -198,9 +198,9 @@ jobs:
         working-directory: apps/rev-zero/core
         run: cargo run --release --example faces
       # Tones, buckling, shaking and knocks, in the same way.
-      - name: Compare tones and buckling with known answers
+      - name: Compare tones, buckling, shaking and knocks with known answers
         working-directory: apps/rev-zero/core
-        run: cargo run --locked --release -p rev-zero-analysis --example rings && cargo run --release --example ring_studies
+        run: cargo run --locked --release -p rev-zero-analysis --example rings && cargo run --release --example ring_studies && cargo run --release --example shake_studies
       # The same for charge, current, magnets and circuits.
       - name: Compare electricity with known answers
         working-directory: apps/rev-zero/core
@@ -243,10 +243,18 @@ jobs:
       - name: Test nothing twice
         working-directory: apps/rev-zero/core
         run: cargo run --release --example checklist
+      # Real parts: a model that was moved runs nothing again, and one part that was moved only what its neighbours read.
+      - name: Test the parts of the examples
+        working-directory: apps/rev-zero/core
+        run: cargo run --release --example tested -- ../content/examples
       # The checks of a model as USD and as JSON: neither may lose anything, and a file that says "passed" may pass nothing.
       - name: Write checks into USD and back
         working-directory: apps/rev-zero/core
         run: cargo run --release --example checks -- ../content/examples/kitchen-scale kitchen-scale.usda
+      # A played assistant ends its turns with tests that fail, are due or never answer.
+      - name: End every turn, and never quietly with a test open
+        working-directory: apps/rev-zero/core
+        run: cargo run --release --example passing
       # Air and water: pipes, posts, a box in the wind, warm air, a breaking dam and propellers, against formulas and published measurements. Then whole studies of flow.
       - name: Compare flows with known answers
         working-directory: apps/rev-zero/core
@@ -292,13 +300,15 @@ jobs:
       - run: rustup toolchain install 1.98 --profile minimal
       - name: Build the questions
         working-directory: apps/rev-zero/core
-        run: cargo build --locked --release --example promises --example triangles --example claims --example claims_solid
+        run: cargo build --locked --release --example promises --example triangles --example follows --example doings --example claims --example claims_solid --example claims_doing --example claims_stand
       # Lean answered these questions with what it proved, so the checker that ships has to answer them the same.
       - name: Compare the check of claims with Lean
         working-directory: apps/rev-zero/core
         run: |
           cargo run --locked --release --example promises
           cargo run --locked --release --example triangles
+          cargo run --locked --release --example follows
+          cargo run --locked --release --example doings
       # A true and a false claim with every step a formula can have. No false one may pass.
       - name: Refuse false claims
         working-directory: apps/rev-zero/core
@@ -307,6 +317,14 @@ jobs:
       - name: Refuse false claims about triangles
         working-directory: apps/rev-zero/core
         run: cargo run --locked --release --example claims_solid
+      # A hinge, a slide, a way in, a tool, walls and printing: each true claim has a neighbour that is false.
+      - name: Refuse false claims about motion and making
+        working-directory: apps/rev-zero/core
+        run: cargo run --locked --release --example claims_doing
+      # Counts the claims that a change makes due, and compares every answer that was kept with a fresh one.
+      - name: Keep the claims that a change does not touch
+        working-directory: apps/rev-zero/core
+        run: cargo run --locked --release --example claims_stand
 
   # For the eye, and quick to fail: what needs a Mac but no build.
   looks:
@@ -362,7 +380,8 @@ jobs:
         run: |
           xcrun --sdk iphoneos swiftc -typecheck -swift-version 6 -default-isolation MainActor \
             -enable-upcoming-feature InferIsolatedConformances -enable-upcoming-feature NonisolatedNonsendingByDefault \
-            -target arm64-apple-ios26.0 App/AR/RoomCamera.swift App/Viewer/PictureClock.swift
+            -target arm64-apple-ios26.0 App/AR/RoomCamera.swift App/Viewer/PictureClock.swift \
+            App/Viewer/HandUniforms.swift
 
   # Whether the change can alter the app or a specification, and whether its pull request already built and photographed
   # exactly these files: the queue then does not build them again. The trunk does neither, because the queue checked the

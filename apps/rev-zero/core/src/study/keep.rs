@@ -150,22 +150,27 @@ const MOST_ROUNDS: u32 = 3;
 const IDENTITY: Identity = Identity { id: "study", version: "1" };
 
 /// A hash that every device agrees on, over numbers and texts with their lengths.
-pub(super) struct Namer(KeyHasher);
+pub(crate) struct Namer(KeyHasher);
 
 impl Namer {
-    pub(super) fn new(what: &str) -> Self {
+    pub(crate) fn new(what: &str) -> Self {
         Self(KeyHasher::new(IDENTITY)).text(what)
     }
 
-    pub(super) fn text(mut self, text: &str) -> Self {
-        self.0.write_usize(text.len());
-        self.0.write(text.as_bytes());
+    pub(crate) fn bytes(mut self, bytes: &[u8]) -> Self {
+        self.0.write_usize(bytes.len());
+        self.0.write(bytes);
         self
     }
 
-    pub(super) fn bytes(mut self, bytes: &[u8]) -> Self {
-        self.0.write_usize(bytes.len());
-        self.0.write(bytes);
+    pub(crate) fn whole(mut self, value: i64) -> Self {
+        self.0.write_u64(value as u64);
+        self
+    }
+
+    pub(crate) fn text(mut self, text: &str) -> Self {
+        self.0.write_usize(text.len());
+        self.0.write(text.as_bytes());
         self
     }
 
@@ -181,7 +186,7 @@ impl Namer {
         self
     }
 
-    pub(super) fn count(mut self, count: usize) -> Self {
+    pub(crate) fn count(mut self, count: usize) -> Self {
         self.0.write_usize(count);
         self
     }
@@ -198,7 +203,7 @@ impl Namer {
         u64::from_le_bytes([a, b, c, d, e, f, g, h])
     }
 
-    pub(super) fn done(self) -> StudyName {
+    pub(crate) fn done(self) -> StudyName {
         self.0.key().0
     }
 }
@@ -220,7 +225,8 @@ fn split(held: &StudyHeld) -> (&[f64], &[f64]) {
     match held.how {
         // The heat that a film takes away for each degree is in the matrix. Its temperature is not.
         // What a surface radiates is in every round of its solve.
-        StudyHold::Radiates => (&held.amount, &[]),
+        // What is fixed to a part changes the tones, and how fast they fade does not.
+        StudyHold::Radiates | StudyHold::Weighs => (&held.amount, &[]),
         StudyHold::Film => held.amount.split_at_checked(1).map_or((&[], &[]), |(degrees, rest)| (rest, degrees)),
         _ => (&[], &held.amount),
     }

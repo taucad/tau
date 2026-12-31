@@ -62,7 +62,11 @@ final class ModelDocument: Identifiable, ModelInWords {
     private(set) var items: [SceneItem]
     private(set) var outline: [OutlineNode] = []
     private(set) var scene: ModelScene? {
-        didSet { if scene?.id != oldValue?.id { check.drew() } }
+        didSet { if scene?.id != oldValue?.id { check.drew(); checks.drew() } }
+    }
+    /// The questions that the project has about its model, each with the name of its content.
+    private var studies: [String: String] = [:] {
+        didSet { check.find(studies, from: stage) }
     }
     /// What its parts weigh, as it last was at rest. `nil` until somebody asks.
     private(set) var weighing: Weighing?
@@ -87,6 +91,8 @@ final class ModelDocument: Identifiable, ModelInWords {
     let trial = TrialDesk()
     /// What an analysis found, and its colours on the model.
     let check = CheckDesk()
+    /// Every check of its parts, and how each stands.
+    let checks = ChecksDesk()
     /// The names of those parts. Empty while the whole model is shown.
     private(set) var isolated: Set<String> = []
     /// Why the newest text did not build. The last good geometry stays on screen.
@@ -218,6 +224,8 @@ final class ModelDocument: Identifiable, ModelInWords {
         }
         trial.document = self
         check.document = self
+        checks.document = self
+        settle(\.studies, at: page.others.filter { ProjectStudy.isStudy($0.key) })
     }
 
     /// Anything else in the folder is for the engine to read, and stays as it is.
@@ -361,18 +369,25 @@ final class ModelDocument: Identifiable, ModelInWords {
     /// What the rows of the parts list are called.
     var listedTitles: [String] { (scene?.build.parts ?? []).map { nameWords(name: $0.title) } }
 
+    /// The name of a model that is one part and has none, for what is kept by names.
+    var onlyPart: [String]? { scene?.build.parts.isEmpty == true ? [""] : nil }
+
+    /// The names of a part in that list, as a person or the assistant calls it.
+    func names(titled title: String) -> [String]? {
+        // It may say the number too, as in "Bolt × 8".
+        let name = title.split(separator: " × ").first.map(String.init) ?? title
+        guard let place = listedTitles.firstIndex(where: { $0.localizedCaseInsensitiveCompare(name) == .orderedSame }) else { return nil }
+        return scene?.build.parts[place].names
+    }
+
     /// The same as a tap in the list, for the assistant. No name is the whole model. False when there is no such part.
     func showAlone(partTitled title: String) -> Bool {
         if title.isEmpty {
             showWhole()
             return true
         }
-        // It may say the number too, as in "Bolt × 8".
-        let name = title.split(separator: " × ").first.map(String.init) ?? title
-        guard let place = listedTitles.firstIndex(where: { $0.localizedCaseInsensitiveCompare(name) == .orderedSame }),
-              let part = scene?.build.parts[place]
-        else { return false }
-        if isolated != Set(part.names) || parts != isolated { toggleAlone(Set(part.names)) }
+        guard let names = names(titled: title).map(Set.init) else { return false }
+        if isolated != names || parts != isolated { toggleAlone(names) }
         return true
     }
 
@@ -892,11 +907,11 @@ final class ModelDocument: Identifiable, ModelInWords {
 
     /// Weigh the model as it is once nothing moves. An answer that nobody waits for any more is thrown away, since the model
     /// may have changed since.
-    func weigh(for design: Design) async {
+    func weigh(for ways: Ways) async {
         await atRest()
         guard !Task.isCancelled else { return }
         let asked = revision
-        let found = isEmpty || failure != nil ? nil : try? await engine.weigh(source: source, overrides: overrideList, design: design)
+        let found = isEmpty || failure != nil ? nil : try? await engine.weigh(source: source, overrides: overrideList, ways: ways)
         if !Task.isCancelled, revision == asked { weighing = found }
     }
 
@@ -1034,6 +1049,7 @@ final class ModelDocument: Identifiable, ModelInWords {
             if step.files != files || step.start != project.start || step.overrides != project.overrides { apply(step, isChange: !isElsewhere) }
         }
         settle(\.items, at: page.items)
+        settle(\.studies, at: page.others.filter { ProjectStudy.isStudy($0.key) })
         settle(\.canUndo, at: page.canUndo)
         settle(\.canRedo, at: page.canRedo)
     }
@@ -1319,6 +1335,7 @@ final class ModelDocument: Identifiable, ModelInWords {
         resting?.cancel()
         trial.stop()
         check.close()
+        checks.leave()
         isLeaving = true
         keeper.stop()
         engine.stop()

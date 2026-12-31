@@ -92,6 +92,7 @@ take() {
     sleep 0.5
   done
   ready=$((SECONDS - began))
+  grep '^long: ' "$log" || true
   sleep 2
   xcrun simctl io "$device" screenshot "$out/$prefix$view-$look.png" > /dev/null || return 2
   echo "$prefix$view ($look): ready after $ready s, photographed after $((SECONDS - began)) s"
@@ -280,7 +281,12 @@ said() {
         && grep -Fxq 'paused: resumed: The cup has a handle now.' "$log"
       ;;
     # The app was closed while threads were at work. The bar and the end of the conversation offer to go on.
-    threads-left | threads-left-chat | threads-left-open) grep -Fxq 'left: waits to go on: true' "$log" ;;
+    # The conversation opens at that end.
+    threads-left-chat)
+      grep '^scroll: ' "$log" || true
+      grep -Fxq 'left: waits to go on: true' "$log" && grep -q '^scroll: opened: .*, steady: true$' "$log"
+      ;;
+    threads-left | threads-left-open) grep -Fxq 'left: waits to go on: true' "$log" ;;
     # Every session stands still while the project is paused, and goes on from there.
     no-credit-chat | no-credit-typing) grep -Fxq 'credit: opened again, waits to go on: true, needs credit: true' "$log" ;;
     # Credit that comes in is seen, also from the web, and only then is resuming the main button.
@@ -369,6 +375,11 @@ said() {
       grep '^room-tried: ' "$log" || true
       grep -Eq '^room-tried: [1-9][0-9]* parts are bent$' "$log" && grep -Fxq 'room-tried: after Stop none is' "$log"
       ;;
+    # A finger works a joint in the room as it does in the viewer.
+    room-worked)
+      grep '^room-worked: ' "$log" || true
+      grep -Fxq 'room-worked: the elbow moved: true, it is held: true, and the arm stands where it stood: true' "$log"
+      ;;
     # A phone falls onto its stand on the table, and a finger lifts it off.
     room-tried*)
       grep '^room-tried: ' "$log" || true
@@ -396,6 +407,23 @@ said() {
         grep -q "$line" "$log" || { echo "claims: not said: $line"; return 1; }
       done
       ;;
+    # How far the triangles of a formula are off it.
+    claims-shape)
+      grep '^claims: ' "$log" || true
+      local line
+      for line in '^claims: PROVED: What is printed is the shape' '^claims: NOT TRUE: It is exact to a two-hundredth' '^claims: PROVED: It takes'; do
+        grep -q "$line" "$log" || { echo "claims: not said: $line"; return 1; }
+      done
+      ;;
+    # How a door opens, comes off and prints.
+    claims-motion)
+      grep '^claims: ' "$log" || true
+      local line
+      for line in '^claims: PROVED: The door opens by' '^claims: NOT TRUE: It opens all the way round' '^claims: NOT TRUE: The door lifts off' \
+        '^claims: PROVED: No wall of the door' '^claims: PROVED: The door prints'; do
+        grep -q "$line" "$log" || { echo "claims: not said: $line"; return 1; }
+      done
+      ;;
     pictures*)
       grep '^pictures: ' "$log" || true
       grep -Fxq 'pictures: rows of [3, 1], kept 4' "$log" || return 1
@@ -412,6 +440,11 @@ said() {
     threads-held | threads-held-main) grep '^hold: ' "$log" || true; grep -Eq '^hold: (Clasp|Box), menu shown: true$' "$log" ;;
     # A thread is in every place where it can stand.
     threads-*) grep -Fxq 'threads: asks_person: Lid; working: Clasp; idle: Base; closed: Feet; Memory: Wall and floor' "$log" ;;
+    # On one way through a long conversation, and at its end, each button comes and goes once at most. New words never
+    # pull anyone down, and at its end it stays there, also when the phone goes dark or light.
+    scrolling) grep '^scroll: ' "$log" || true; [[ "$(grep -c '^scroll: .*, steady: true$' "$log")" == 7 ]] ;;
+    # Of a long conversation the last parts are drawn. The earlier ones come above what is in sight and do not move it.
+    talk-long) grep '^scroll: ' "$log" || true; [[ "$(grep -c '^scroll: earlier words: .*, steady: true$' "$log")" == 3 ]] ;;
     # What was read in an answer: its bubbles, and in each the blocks with their depth and mark.
     formatting | formatting-lists | formatting-wide | formatting-formulas | formatting-formulas-more)
       grep '^said' "$log" || true
@@ -459,6 +492,15 @@ said() {
         && grep -Fxq 'trial: kept as one step: true, one undo: true' "$log" \
         && grep -Eq '^trial: 16 trials, memory flat: true' "$log"
       ;;
+    trial-touched)
+      grep '^trial: ' "$log" || true
+      grep -Fxq 'trial: it answers as the finger lands: true, and nothing is held yet: true' "$log" && grep -Fxq 'trial: after a rest it is held: true' "$log"
+      ;;
+    # Whoever looks at a model changes nothing.
+    arm-passed)
+      grep '^hand: ' "$log" || true
+      grep -Fxq 'hand: a finger that passes turns the view: true, changes nothing: true, and is told to hold: true' "$log"
+      ;;
     trial-still) grep -Fxq 'trial: it says that nothing falls: true' "$log" ;;
     trial-tendon-pulled) grep -Fxq 'trial: a finger pulls a tendon' "$log" ;;
     trial-tendons) grep -Eq '^trial: [1-9][0-9]* parts are bent' "$log" ;;
@@ -474,7 +516,22 @@ said() {
         && grep -Eq '^asked: pulled: IT GOES at [0-9.]+ N on “Phone, 6\.1 inch”, up\.' "$log" \
         && grep -q '^asked: a wrong name: failed, .*Nothing that moves by itself is called' "$log" \
         && grep -q '^asked: tendons: IT DOES NOT STAY when it is let go: ' "$log" \
+        && grep -q '^asked: shown: “Brachialis” was pulled for 2 s and let go, and the person saw it\. It was pulled with ' "$log" \
+        && grep -Fxq 'asked: after the pull nothing is held: true, and physics is on: true' "$log" \
         && grep -Eq '^asked: +SOFT PARTS bend' "$log"
+      ;;
+    # The assistant is sent back until what it changed passes, three times at most, and a turn that ends open says what is open.
+    passing)
+      grep '^passing: ' "$log" || true
+      for line in 'corrected: ends well, left 0, ran made 2, made 5, holds 5, made 8, holds 8' \
+        'stubborn: This does not pass: “Thick enough to make”. This has not been checked since the last change: “Holds a full row of books”., left 0, ran ' \
+        'hopeless: This has not been checked since the last change: “Holds a full row of books”., left 1, ran made 1, made 4, made 6' \
+        'only asked: ends well, left 0, ran ' \
+        'eased: This was removed from the checks: “Holds a full row of books”., left 0, ran made 10' \
+        'silent: This has not been checked since the last change: “Thick enough to make”, “Holds a full row of books”., left 0, ran ' \
+        'with a worker: ends well, ran made 9, holds 9'; do
+        grep -Fxq "passing: $line" "$log" || { echo "passing: not said: $line"; return 1; }
+      done
       ;;
     # The value under a finger is the one of the result, another model has none of its colours, and nothing is left behind.
     analysis)
@@ -489,11 +546,51 @@ said() {
       (("$(grep -c '^analysis: picture: ' "$log")" == 3)) \
         && grep -Fxq 'analysis: picture: Stress with 300 N on the front of the shelf. The most is 11.5 MPa. Bending is drawn 200 times larger.' "$log"
       ;;
+    # The page of checks. The core counts them, runs only what is due, and gives an undo its results back.
+    checks)
+      grep '^checks: ' "$log" || true
+      grep -Eq '^checks: 5 of 10 checks pass\. 1 fails, ' "$log"
+      ;;
+    checks-parts)
+      grep '^checks: ' "$log" || true
+      for line in 'Housing: Passes' 'Bolt: Fails' 'Core: Not complete' 'Cap: Passes so far'; do
+        grep -Fxq "checks: $line" "$log" || { echo "checks: not said: $line"; return 1; }
+      done
+      ;;
+    # Nothing made up: the app's own tests of each part, run by themselves.
+    checks-real)
+      grep '^checks: ' "$log" || true
+      grep -Eq '^checks: 18 of 20 checks pass' "$log" && grep -Fxq 'checks: with the model: Heat exchanger with checks.zip' "$log" || return 1
+      # The file that goes to somebody else: the model, and over it the layer with its checks.
+      cp "$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents/checked.zip" "$out/" || return 1
+      unzip -l "$out/checked.zip" | tee "$out/checked.txt"
+      grep -q 'model.usdz' "$out/checked.txt" && grep -q 'checks.usda' "$out/checked.txt"
+      ;;
+    checks-held) grep -Fxq 'hold: Weighs at most 1 kg, menu shown: true' "$log" ;;
+    checks-ran)
+      grep '^checks: ' "$log" || true
+      grep -Eq '^checks: ran 2, ' "$log" && grep -Eq '^checks: after a change of the bolts: bolts-hold, bolts-reach, drop, weight, ' "$log" \
+        && grep -Eq '^checks: after an undo: .*, ran 2$' "$log"
+      ;;
+    checks-shown)
+      grep '^checks: ' "$log" || true
+      grep -Fxq 'checks: on the model: 300 N on the front of the shelf, the page is closed' "$log"
+      ;;
+    # Shared twice, and there is one report of it.
+    checks-shared)
+      grep '^checks: ' "$log" || true
+      grep -Fxq 'checks: reports: 300 N on the front of the shelf, 3 pictures, open: true' "$log"
+      ;;
     # The result as a report: every picture is in it, one limit is kept and one broken, and a second tap writes no second one.
     analysis-report)
       grep -E '^(analysis|report): ' "$log" || true
       grep -Fxq 'analysis: the report “300 N on the front of the shelf” has 3 pictures, and there is one of it: true' "$log" \
         && grep -Fxq 'report: the PDF has its words true, and none of their signs true' "$log"
+      ;;
+    # The core's own engine, on the question that the example brings. The answer is about 49.5 °C, and has to stay under 105.
+    analysis-real)
+      grep '^study: ' "$log" || true
+      grep -Eq '^study: offered: \[".*"\], Check heat$' "$log" && grep -Eq '^study: 2: Hottest (49|50)(\.[0-9]+)? °C, yes$' "$log"
       ;;
     analysis-slideshow) grep -Fxq 'analysis: shown 3 of 3' "$log" ;;
     # Each picture is in the step as soon as it was taken, and is not kept a second time.
@@ -510,7 +607,10 @@ said() {
       ;;
     trial-menu) grep '^hold: ' "$log" || true; grep -Fxq 'hold: title, menu shown: true' "$log" ;;
     trial) grep -Fxq 'trial: turned on from a menu' "$log" ;;
-    trial-pulled) grep -Fxq 'trial: a finger holds a part' "$log" ;;
+    trial-pulled)
+      grep '^trial: how far' "$log" || true
+      grep -Fxq 'trial: a finger holds a part' "$log" && grep -Fxq 'trial: how far its joint goes is known: true, and drawn: true' "$log"
+      ;;
     # Half a file takes neither the parameters nor their values away.
     arm-broken)
       grep '^broken: ' "$log" || true
@@ -621,14 +721,16 @@ if wants phone; then
   views light title-menu title-long title-long-conversation threads-long
 fi
 if wants work; then
-  views light assembly assembly-parameters assembly-parts assembly-copies assembly-shared alone alone-parts alone-copy alone-script engine-parts chess-parts chess-copies chess-steps quadcopter-parts arm arm-moved arm-parameters arm-broken arm-hand trial trial-pulled trial-stopped trial-asked analysis analysis-offered analysis-bending analysis-cut analysis-heat analysis-flow analysis-results analysis-slideshow analysis-report analysis-live analysis-steps analysis-again box box-shared vase-shared link link-refused link-private repository
-  views light assembly-made quadcopter-made
+  views light assembly assembly-parameters assembly-parts assembly-copies assembly-shared alone alone-parts alone-copy alone-script engine-parts chess-parts chess-copies chess-steps quadcopter-parts arm arm-moved arm-parameters arm-broken arm-hand trial trial-pulled trial-stopped trial-asked passing analysis analysis-offered analysis-bending analysis-cut analysis-heat analysis-flow analysis-results analysis-slideshow analysis-report analysis-live analysis-steps analysis-again box box-shared vase-shared link link-refused link-private repository analysis-real
+  views light assembly-made assembly-way quadcopter-made
   # Copies of a part are one row with their number, from an assembly and from a script.
   grep -Fq 'Parts: Cap × 2, Bolt × 8, Housing, Core.' "$out/assembly-parts-light.log" || failed=1
   # Every part of it says what it is made of, so its weight has no reservation (D338).
   grep -Eq '^weight: Weight: [0-9]+ g\. Every part is counted' "$out/assembly-parts-light.log" || failed=1
   # Cut from blocks it takes more material than it weighs (D358).
   grep -Eq '^weight: Weight: [0-9]+ g\. Making it takes about [0-9.]+ kg of material\.' "$out/assembly-made-light.log" || failed=1
+  # A part that the person has made in another way says so, and no other does (D613).
+  [[ "$(grep -Ec '^- .*, sheet metal, ' "$out/assembly-way-light.log")" == 1 ]] || failed=1
   # A part that names no material is of the usual one for prints, and its line says that nobody said so (D357).
   grep -Eq '^- .*: PLA, assumed, about [0-9.]+ g$' "$out/quadcopter-made-light.log" || failed=1
   grep -Fq 'demo ready: engine-parts Piston × 8 selected' "$out/engine-parts-light.log" || failed=1
@@ -648,14 +750,16 @@ if wants work; then
   grep -Fq 'Parts: Board, Rook × 2, Pawn × 8, Knight × 2, Bishop × 2, Queen 1, King 1, Rook × 2, Pawn × 8,' "$out/chess-parts-light.log" || failed=1
   grep -Fq 'demo ready: chess-copies Pawn 3 selected' "$out/chess-copies-light.log" || failed=1
   grep -Fq 'M3 shcs × 16' "$out/quadcopter-parts-light.log" || failed=1
+  views light passing
   # RealityKit has to find the body, its weight and the box it rests on.
   grep -Eq '^shared: 1 bodies of 0\.[1-9][0-9]* kg, 1 colliders' "$out/assembly-shared-light.log" || failed=1
   # A hand moves the forearm in one step that undo takes back.
   grep -Eq '^hand: pulled to (-?[0-9.]+), one undo is as written, redo is \1$' "$out/arm-hand-light.log" || failed=1
+  grep -Fxq 'hand: how far it goes is drawn, with its stops: true' "$out/arm-hand-light.log" || failed=1
   # The shared file, checked by the tool that comes with macOS. For the eye: a runner without it is no failure.
   cp "$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents/shared.usdz" "$out/" || failed=1
   usdchecker --arkit "$out/shared.usdz" 2>&1 | tee "$out/shared-check.txt" || true
-  views light trial-still trial-tendons trial-tendon-pulled trial-soft
+  views light trial-still trial-tendons trial-tendon-pulled trial-soft trial-touched arm-passed
 fi
 if wants dark; then
   views dark welcome projects preview sidebar examples examples-held model composer photos models effort kernels quick command away paused offer reply talk parameters parts assembly-parts alone conversation settings settings-usage project-setup threads-usage permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
@@ -677,15 +781,16 @@ if wants phone; then
   shape= prefix=
 fi
 if wants dark; then views dark pictures pictures-shown pictures-alone pictures-drawing threads-looks; fi
-if wants text; then prefix=large-text- views light pictures pictures-shown pictures-drawing threads-looks; fi
 # What the assistant says about a model, proved or refused.
-if wants phone; then views light claims; fi
-if wants dark; then views dark claims; fi
-if wants text; then prefix=large-text- views light claims; fi
+if wants phone; then views light claims claims-shape claims-motion; fi
+if wants dark; then views dark claims claims-shape claims-motion; fi
 # A project picked up from the list, and its picture where the viewer takes over.
 if wants phone; then views light preview-list preview-landed tapped list-tapped turning leaving; fi
 if wants dark; then views dark analysis analysis-cut analysis-heat analysis-results analysis-live; fi
 if wants dark; then views dark preview-list preview-landed list-tapped turning; fi
+# Every check of a model, and the signs in its list of parts.
+if wants phone; then views light checks checks-real checks-part checks-test checks-held checks-parts checks-ran checks-shown checks-shared checks-none; fi
+if wants dark; then views dark checks checks-test checks-held checks-parts; fi
 # The steps of a model and its ideas.
 if wants phone; then views light history history-look history-picture history-ideas ideas-at-work compare compare-two compare-kept variants-at-work variants-made variants-chosen things things-open things-turning real-things real-things-page; fi
 if wants dark; then views dark history-look compare variants-at-work things things-open real-things-page; fi
@@ -717,7 +822,7 @@ if wants phone; then views light threads-held threads-held-main; fi
 if wants dark; then views dark threads-held threads-held-main; fi
 # Tables, lists and all else that an answer can have in it, also in a session and before all of it is there.
 if wants phone; then
-  views light formatting formatting-lists formatting-wide formatting-half formatting-formulas formatting-formulas-more reply-formula threads-table
+  views light formatting formatting-lists formatting-wide formatting-half formatting-formulas formatting-formulas-more reply-formula threads-table scrolling talk-long
   shape=sideways prefix=sideways-
   views light formatting-wide
   shape= prefix=
@@ -734,6 +839,8 @@ if wants text; then
   xcrun simctl ui "$device" content_size accessibility-extra-large
   prefix=large-text-
   views light styles
+  views light pictures pictures-shown pictures-drawing threads-looks
+  views light claims
   views light threads-held threads-held-main
   views light title-long title-long-conversation threads-long
   views light formatting formatting-lists formatting-wide formatting-formulas
@@ -757,6 +864,7 @@ if wants text; then
   prefix=large-text- views light composer-projects
   prefix=large-text- views light trial trial-menu
   prefix=large-text- views light analysis analysis-cut analysis-results analysis-live
+  prefix=large-text- views light checks checks-test checks-parts
   xcrun simctl ui "$device" content_size large
   # Button Shapes, where the system draws a shape of its own behind a button that has no style.
   xcrun simctl spawn "$device" defaults write com.apple.Accessibility ButtonShapesEnabled -bool true
@@ -911,7 +1019,7 @@ if wants room; then
   stands 'pinched with the size locked' "$((east + 10)) $((up - 20)) $south" 100
   stands 'hardly pinched' "$((east + 10)) $((up - 20)) $south" 100
   stands pinched "$((east + 10)) $((up - 20)) $south" 200
-  views light room room-bright room-entering room-left room-parameters room-parts room-house room-beside room-tried room-tried-pulled room-tried-tendons room-gliding room-glided
+  views light room room-bright room-entering room-left room-parameters room-parts room-house room-beside room-tried room-tried-pulled room-tried-tendons room-worked room-gliding room-glided
   # Stopped first: a simulator that shuts down takes the graphics away while RealityKit draws, then kills the app for
   # not answering and writes that down as a crash.
   xcrun simctl terminate "$device" "$bundle" || true
@@ -935,6 +1043,7 @@ if wants ipad; then
   views light projects-working list-tapped formatting formatting-wide
   views light things things-open real-things real-things-page history-ideas compare
   views light analysis analysis-cut analysis-results analysis-live
+  views light checks checks-part checks-test checks-parts
   views dark projects sidebar
   views light threads-held threads-held-main
 

@@ -67,6 +67,8 @@ mod halves;
 mod skin;
 #[path = "../../src/world/drive.rs"]
 mod drive;
+#[path = "../../src/laws/mod.rs"]
+mod laws;
 #[path = "../../examples/physics/verdict.rs"]
 mod verdict;
 #[path = "../../src/reuse.rs"]
@@ -79,6 +81,8 @@ mod adjust;
 #[cfg(feature = "agents")]
 mod agents;
 mod aim;
+mod answering;
+mod arranging;
 mod arrive;
 mod analysis_proofs;
 mod flow_proofs;
@@ -108,7 +112,9 @@ mod context;
 mod credit;
 mod cubes_proofs;
 mod design;
+mod way;
 mod drive_proofs;
+mod laws_proofs;
 mod dictate;
 mod electric_proofs;
 mod faces;
@@ -131,6 +137,7 @@ mod halves_proofs;
 mod legend;
 mod lift;
 mod limits;
+mod lineage;
 mod link;
 mod linkage;
 mod literals;
@@ -147,6 +154,7 @@ mod merging;
 mod notice;
 mod offer;
 mod opens;
+mod pack;
 mod pages;
 mod partners;
 mod physics;
@@ -165,6 +173,7 @@ mod replay;
 mod reuse_proofs;
 mod room;
 mod roster;
+mod rows;
 mod said;
 mod saving;
 #[cfg(feature = "scene")]
@@ -201,6 +210,7 @@ mod verdict_proofs;
 mod typed;
 mod units;
 mod verify;
+mod verify_page;
 mod visit;
 mod weight;
 mod wire;

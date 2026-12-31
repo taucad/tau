@@ -69,6 +69,8 @@ struct ProjectScreen: View {
         }
         // One sheet for every panel, so its buttons change what is in it and it stays up.
         .sheet(isPresented: Binding(get: { isCovered }, set: { if !$0, isCovered { app.panel = nil } })) { PanelSheet(document: document).environment(app).environment(\.isInPanelSheet, true).preferredColorScheme(isRoomOpen ? .dark : app.appearance.scheme) }
+        .showsChecks(of: document, here: !isCovered)
+        .followsChecks(of: document)
         .sheet(item: $exported) { ShareSheet(file: $0.url) }
         .toolbarColorScheme(scheme, for: .navigationBar)
         .onChange(of: wayBack) { old, new in
@@ -152,7 +154,7 @@ struct ProjectScreen: View {
                     isAway: visit?.needsViewer == false, isPictured: app.peek?.project == document.id,
                     viewpoint: viewpoint, onSight: { [document] in document.isInSight = true }, bottomInset: covered
                 )
-                .overlay { TrialForce(desk: document.trial).allowsHitTesting(false) }
+                .overlay { HandWords(desk: document.trial).allowsHitTesting(false) }
                 .overlay { CheckMark(desk: document.check).allowsHitTesting(false) }
                 .ignoresSafeArea()
                 .opacity(viewerOpacity)
@@ -172,7 +174,10 @@ struct ProjectScreen: View {
                     .accessibilityAction(.escape) { app.panel = nil }
             }
         }
-        .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: {
+            Loops.note("page", "\($0)")
+            size = $0
+        }
         // A sheet brings its own bar; a second one would only show through it.
         .safeAreaBar(edge: .bottom) { if !isCovered || app.wayBack.isPanelLeaving { bar.environment(\.colorScheme, scheme) } } // NATIVE: blurs the messages that scroll beneath
     }
@@ -201,15 +206,12 @@ struct ProjectScreen: View {
         document.check.isOn && document.keeper.question == nil && !isTalking && !app.isInRoom && (document.isolated.isEmpty || document.check.isShown)
     }
 
-    /// In the menu under the name.
-    private var offersCheck: Bool {
-        CheckDesk.makeSource != nil && !document.check.isOn && !document.trial.isOn && document.hasModel && document.keeper.question == nil
-            && !isTalking && !app.isInRoom && document.isolated.isEmpty
-    }
-
-    private var check: (() -> Void)? {
-        guard offersCheck else { return nil }
-        return { document.check.ask() }
+    /// For the menu under the name. `app.check` asks the rule once more. All of its facts are not read here, because some of them
+    /// change with every step of a slider, and this whole screen would be laid out again each time.
+    private var check: ((ProjectStudy.ID?) -> Void)? {
+        guard document.check.isOffered, !document.check.isOn, !document.trial.isOn, document.hasModel, document.isolated.isEmpty,
+              document.keeper.question == nil, !document.isFixed, !app.isInRoom else { return nil }
+        return { app.check($0) }
     }
 
     private var canTry: Bool {
@@ -268,6 +270,7 @@ struct ProjectScreen: View {
                 app.projectInSettings = document.about
             },
             export: export,
+            exportChecked: exportChecked,
             turnOnGravity: turnOnGravity,
             check: check
         )
@@ -328,12 +331,18 @@ struct ProjectScreen: View {
     }
 
     private func export(_ format: ExportFormat) {
+        export { try await ExportedFile.write(data: document.export(format), name: document.about.name, format: format) }
+    }
+
+    /// The model with its checks.
+    private func exportChecked() { export { try await ExportedFile.checked(document) } }
+
+    private func export(_ write: @escaping () async throws -> ExportedFile) {
         isExporting = true
         Task {
             defer { isExporting = false }
             do {
-                let data = try await document.export(format)
-                exported = try await ExportedFile.write(data: data, name: document.about.name, format: format)
+                exported = try await write()
             } catch {
                 app.problem = message(for: error)
             }
@@ -407,6 +416,7 @@ struct PanelSheet: View {
                 stays: { if app.wayBack.isPanelLeaving { app.wayBack.isPanelLeaving = false } }
             )
         }
+        .showsChecks(of: document)
         .onChange(of: app.panel, initial: true) { last = panel }
         // Pulled up it hides the model, and with it the part that was tapped.
         .onChange(of: document.isolated) { if !document.isolated.isEmpty { height = .medium } }

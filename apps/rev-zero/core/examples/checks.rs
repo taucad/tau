@@ -95,7 +95,7 @@ fn made_up(chance: &mut Chance) -> Checklist {
         let at = chance.below(rows.len());
         // The whole also has the tests of parts that are gone.
         let part = rows[at].part.clone().or_else(|| (chance.below(3) == 0).then(|| "/Gone".to_owned()));
-        let test = NeededTest { id, title: line(chance), part, asks, now: Some(vec![1]), cost: TestCost::Quick };
+        let test = NeededTest { id, title: line(chance), part, asks, limits: vec![], asked: None, now: Some(vec![1]), cost: TestCost::Quick };
         let read = has.then(|| (0..=chance.below(16)).map(|_| chance.0 as u8).collect());
         let one = ListedTest { test, state, result: has.then_some(result), read, is_due: false, is_due_when_asked: false };
         // Copies of a part share its test.
@@ -108,7 +108,7 @@ fn made_up(chance: &mut Chance) -> Checklist {
         }
         rows[at].tests.push(one);
     }
-    Checklist { parts: rows, count: TestCount::default(), standing: PartStanding::Open }
+    Checklist { parts: rows, questions: vec![], count: TestCount::default(), standing: PartStanding::Open }
 }
 
 fn row(part: Option<String>) -> TestedPart {
@@ -207,12 +207,12 @@ fn assembly(folder: &Path, entry: &str, out: &Path) -> Result<(), Error> {
     engine.set_entry(entry.to_owned());
     engine.set_files(all);
     let source = std::fs::read_to_string(folder.join(entry))?;
-    let parts: Vec<String> = engine.weigh(source.clone(), Vec::new(), Design::Realistic)?.parts.into_iter().filter_map(|part| part.name).collect();
+    let parts: Vec<String> = engine.weigh(source.clone(), Vec::new(), Ways { design: Design::Realistic, picked: std::collections::HashMap::new() })?.parts.into_iter().filter_map(|part| part.name).collect();
     let model = engine.export(source, Vec::new(), ExportFormat::Usdz)?;
 
     let kept = std::env::temp_dir().join(format!("rev0-checks-{}", std::process::id()));
     let record = TestRecord::new(kept.join("one").to_string_lossy().into_owned())?;
-    let need = |id: &str, title: &str, part: &String, asks| NeededTest { id: id.into(), title: title.into(), part: Some(part.clone()), asks, now: Some(vec![0x5f, 0x1c]), cost: TestCost::Quick };
+    let need = |id: &str, title: &str, part: &String, asks| NeededTest { id: id.into(), title: title.into(), part: Some(part.clone()), asks, limits: vec![], asked: None, now: Some(vec![0x5f, 0x1c]), cost: TestCost::Quick };
     let mut tests: Vec<NeededTest> = parts.iter().map(|part| need(&format!("closed {part}"), "Is closed", part, TestAsks::Rule)).collect();
     // Two parts are copies of each other, and share the test.
     if let [first, second, ..] = tests.as_mut_slice() {

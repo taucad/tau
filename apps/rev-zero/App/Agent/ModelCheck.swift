@@ -24,6 +24,8 @@ struct TurnWork {
     var author: SceneAuthor?
     /// Counts its own changes.
     var changes = 0
+    /// How the tests of the model stood before the first of them.
+    var tests: Checklist?
     /// Whether its agent was stopped or paused, where the work goes on in a task of its own.
     var isPutDown: @MainActor () -> Bool = { false }
     /// Shows the person a picture as soon as a tool has taken it, in the step that goes on. A tool that does so shows the one
@@ -203,6 +205,11 @@ struct ModelCheck {
     var text = ""
     /// For the person, should it stay as it is.
     var plain = ""
+    /// The tests that do not pass, for the assistant and for the person. Both are empty when none is open.
+    var tests = ""
+    var open = ""
+    /// The tests that ask less than when the turn began. The person reads it however the turn ends.
+    var eased = ""
 
     static let sound = ModelCheck(verdict: .sound)
 
@@ -212,17 +219,25 @@ struct ModelCheck {
     /// The same for one that leads, which has others correct it.
     func message(isLeading: Bool) -> JSONValue {
         let correct = isLeading ? "Have what is wrong corrected: write to the one that made that part, or start somebody for it, and wait for the report." : "Correct what is wrong."
+        let shape = text.isEmpty ? "" : "The model has these findings:\n\(text)\n\n\(correct) If a finding is exactly what the person asked for, leave it. "
+        let passing = tests.isEmpty ? "" : "\(tests)\(isLeading ? " \(correct)" : "")\n\n"
         let note = """
         <automatic_check>
-        This is from the app, not from the person. The model has these findings:
-        \(text)
-
-        \(correct) If a finding is exactly what the person asked for, leave it. Then write your reply to the \
+        This is from the app, not from the person. \(passing)\(shape)Then write your reply to the \
         person again in full, without mentioning this check: they have not kept the last one. If you cannot correct \
         something, tell them plainly what is still wrong.
         </automatic_check>
         """
         return ["role": "user", "content": [["type": "text", "text": .string(note)]]]
+    }
+
+    /// All that was found, for another agent.
+    var words: String { [text, tests].filter { !$0.isEmpty }.joined(separator: "\n") }
+
+    /// What the person is told when a turn ends with it.
+    nonisolated var problem: String {
+        let shape = plain.isEmpty && !(open.isEmpty && eased.isEmpty) ? "" : "One thing is still not right. \(plain)"
+        return [shape, open, eased].filter { !$0.isEmpty }.joined(separator: " ")
     }
 }
 
@@ -247,7 +262,7 @@ extension AppModel {
     static let slowBuild = 1_200.0
 
     /// Measure a model as it is recorded now, and try its sliders if the text is new.
-    func check(_ work: inout TurnWork, of document: ModelDocument?) async -> ModelCheck {
+    func checkShape(_ work: inout TurnWork, of document: ModelDocument?) async -> ModelCheck {
         guard let document, let page = await page(for: &work, of: document) else { return .sound }
         let now = await page.built()
         if work.drafts > 0, let draft = work.draft, draft.over(now) != nil {
@@ -262,15 +277,16 @@ extension AppModel {
         }
         let measured: Inspection
         // What takes long is done once, for the text that the work ends with.
-        let (design, isNew) = (now.project.design ?? usualDesign, work.tried != now.files)
-        let joined = isNew && needsJoinedCheck(design: design.rule, parts: now.partCount, isLast: true)
+        let (ways, isNew) = (ways(in: now.project), work.tried != now.files)
+        let isJudged = now.isJudged(for: ways)
+        let joined = isNew && needsJoinedCheck(isJudged: isJudged, parts: now.partCount, isLast: true)
         do {
-            measured = try await page.measure(now, expected: work.expected(at: now.revision), for: design, joined: joined)
+            measured = try await page.measure(now, expected: work.expected(at: now.revision), for: ways, joined: joined)
         } catch {
             return ModelCheck(verdict: .broken, text: "It could not be measured. \(message(for: error))", plain: "The shape could not be checked.")
         }
         var findings = measured.findings.filter { $0.weight != .sound }
-        if joined, !needsJoinedCheck(design: design.rule, parts: now.partCount, isLast: false) {
+        if joined, !needsJoinedCheck(isJudged: isJudged, parts: now.partCount, isLast: false) {
             // No report of a change had these.
             findings += measured.making.map { Finding(weight: .doubtful, text: $0, plain: "Some of it is hard to make.") }
         }
@@ -306,4 +322,114 @@ extension AppModel {
         }
         return found
     }
+}
+
+// MARK: - The tests of a model
+
+/// Where the tests of a model come from, and what runs them.
+///
+/// Which tests a model needs, whether a result stands and what is due is the core's (`core/src/verify`). This is all that the
+/// assistant's turn knows of it, so that the turn is the same whoever fills the list and in whatever order tests run.
+@MainActor
+protocol TestBench: AnyObject {
+    /// How the tests of a version stand. It only compares names, so it costs next to nothing. `nil` when
+    /// nothing can be said, as of a model that is empty. One whose last test was removed still has a list, with its parts.
+    func checklist(of now: ModelPage.Reading, on page: ModelPage) async -> Checklist?
+    /// Run these once each, also those that take long, and keep every whole result. Returns when all are done, or soon after
+    /// its task is cancelled. A test that was cut short leaves nothing.
+    func run(_ tests: [NeededTest], of now: ModelPage.Reading, on page: ModelPage) async
+    /// The project was deleted.
+    func forget(_ project: UUID)
+}
+
+extension TestBench {
+    func forget(_ project: UUID) {}
+}
+
+/// The assistant works until the tests of what it changed pass, or says what is open (D556, D568 to D570).
+///
+/// The rules are the core's: `protocol/verify.rs` says what counts and what is waited for, `turns.rs` how often the assistant
+/// is sent back, and `verify/tell.rs` has the words.
+extension AppModel {
+    /// Look at the model before a request may end: at its shape, and at the tests of the parts that were changed. `isShared`
+    /// when others changed it for this agent. Then every part counts, because it answers for the whole.
+    func check(_ work: inout TurnWork, of document: ModelDocument?, isShared: Bool = false) async -> ModelCheck {
+        let shape = await checkShape(&work, of: document)
+        // What does not build has no tests to run.
+        guard shape.verdict != .broken, tests != nil, let document, let page = await page(for: &work, of: document) else { return shape }
+        let now = await page.built()
+        guard var list = await tests?.checklist(of: now, on: page) else { return shape }
+        let (before, hasChanged, canRun) = (work.tests, isShared || work.changes > 0, !work.isBrief)
+        func about(hasWaited: Bool) -> TurnAbout { TurnAbout(hasChanged: hasChanged, hasWaited: hasWaited, canRun: canRun, isLeading: isShared) }
+        var turn = turnOfTests(before: before, now: list, about: about(hasWaited: false))
+        if turn.verdict == nil {
+            await run(turn.waitFor, of: now, on: page, for: work, atMost: .seconds(testsWait(isEnd: true)))
+            list = await tests?.checklist(of: now, on: page) ?? list
+            turn = turnOfTests(before: before, now: list, about: about(hasWaited: true))
+        }
+        // It has waited, so there is a verdict; that is proved.
+        guard let verdict = turn.verdict else { return shape }
+        var both = shape
+        both.verdict = worseVerdict(shape: shape.verdict, tests: verdict)
+        (both.tests, both.open, both.eased) = (turn.toAssistant, turn.toPerson, turn.eased)
+        return both
+    }
+
+    /// What the tests are before an agent changes anything, so that it answers only for what it changes.
+    func noteTests(_ work: inout TurnWork, of now: ModelPage.Reading, on page: ModelPage) async {
+        guard work.tests == nil, work.changes == 0 else { return }
+        work.tests = await tests?.checklist(of: now, on: page)
+    }
+
+    /// How the tests stand after a change, with the quick ones run. `nil` when there is nothing to say.
+    func testsStanding(of now: ModelPage.Reading, on page: ModelPage, _ work: TurnWork) async -> String? {
+        guard work.changes > 0, var list = await tests?.checklist(of: now, on: page) else { return nil }
+        let due = turnOfTests(before: work.tests, now: list, about: TurnAbout(hasChanged: true, hasWaited: false, canRun: false, isLeading: false)).waitFor
+        if !due.isEmpty {
+            await run(due, of: now, on: page, for: work, atMost: .seconds(testsWait(isEnd: false)))
+            list = await tests?.checklist(of: now, on: page) ?? list
+        }
+        let words = testsAfterChange(before: work.tests, now: list)
+        return words.isEmpty ? nil : words
+    }
+
+    /// `run_checks`: what is due, once.
+    func runChecks(_ input: JSONValue, of now: ModelPage.Reading, on page: ModelPage, work: TurnWork) async -> ToolResult {
+        guard !now.isEmpty else { return .failure("There is nothing to check yet. Make the model first.") }
+        let built = await page.built()
+        if let failure = built.failure { return .failure("The model does not build, so nothing can be checked. \(failure)") }
+        guard let list = await tests?.checklist(of: built, on: page) else { return .failure("This model has no checks.") }
+        let named = input["checks"]?.array?.compactMap(\.string) ?? []
+        let chosen = testsToRun(before: work.changes > 0 ? work.tests : nil, now: list, named: named)
+        await run(chosen.run, of: built, on: page, for: work, atMost: nil)
+        guard !work.isStopped else { return .failure("The person stopped this before it was done.") }
+        let after = await tests?.checklist(of: built, on: page) ?? list
+        let words = [chosen.left, testsTold(now: after, ran: chosen.run)].filter { !$0.isEmpty }.joined(separator: "\n")
+        return ToolResult(text: words, ranTests: !chosen.run.isEmpty)
+    }
+
+    /// An agent that is put down is not always a task that is cancelled, so both end a run, and so does the time.
+    private func run(_ due: [NeededTest], of now: ModelPage.Reading, on page: ModelPage, for work: TurnWork, atMost limit: Duration?) async {
+        guard let tests, !due.isEmpty else { return }
+        let running = Task { await tests.run(due, of: now, on: page) }
+        let watching = Task { [isPutDown = work.isPutDown] in
+            let end = limit.map { ContinuousClock.now + $0 }
+            while !Task.isCancelled {
+                if isPutDown() || end.map({ $0 <= .now }) == true { return running.cancel() }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+        }
+        defer { watching.cancel() }
+        await withTaskCancellationHandler { await running.value } onCancel: { running.cancel() }
+    }
+}
+
+extension AgentTool {
+    static let runChecksSummary = "Run the checks of the open model that are due, also those that take long, such as whether a shelf holds its load. Quick ones run by themselves after each change, so correct the model with those first. Use this once the shape is settled and no quick check fails. A check that has an answer for the model as it is does not run again. It changes nothing in the model. The result says what came of each, and how all of them stand."
+
+    static let runChecksInput: JSONValue = [
+        "type": "object",
+        "properties": ["checks": ["type": "array", "items": ["type": "string"], "description": "The names of some of them. Leave out for everything that is due in what you changed."]],
+        "required": [], "additionalProperties": false,
+    ]
 }

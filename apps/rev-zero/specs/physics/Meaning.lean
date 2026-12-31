@@ -114,6 +114,21 @@ theorem fixed_means (id world body n : Nat) (place : Nat → K) (μ : Moment K P
   · simp only [one, sets1, Shape.now, Signal.now, Law.admits] at ok
     exact ok 0 (by omega)
 
+/-- **A body that its file moves is where the file says, whatever pushes on it.** At each moment every one of its six ways
+has the place, the speed and the change of speed of its course. No effort is named, so none changes that. -/
+theorem moved_means (id world body n : Nat) (place : Nat → K) (course : Nat → Course K) (μ : Moment K Prim) (o : Outside K) :
+    ∀ w, w < 6 → ∃ p ∈ ((Kind.Moved course).parts id world body place : List (P K)),
+      p.measure 0 = .prim (.apart world body w) ∧
+      ∀ h r a e : Nat → K, (p.shape.now n μ o).admits 1 h r a e ↔
+        h 0 = (course w).sum o.time ∧ r 0 = (course w).value o.time ∧ a 0 = (course w).slope o.time := by
+  intro w hw
+  refine ⟨one (id + w) (.prim (.apart world body w))
+    (sets1 (.clock (course w).sum) (.clock (course w).value) (.clock (course w).slope)), ?_, rfl, fun h r a e => ?_⟩
+  · simp only [Kind.parts, List.mem_map]
+    exact ⟨w, by simp only [List.mem_cons, List.not_mem_nil, or_false]; omega, rfl⟩
+  · simp only [one, sets1, Shape.now, Signal.now, Law.admits]
+    exact ⟨fun ok => ok 0 (by omega), fun ok i hi => by rw [show i = 0 by omega]; exact ok⟩
+
 /-- **A rigid body carries as six points do.** Take a body of mass `m` that moves at `(vx, vy, vz)` and turns at
 `(wx, wy, wz)` about its own axes. Six points, two on each axis at the distances `dx`, `dy` and `dz` from its
 centre, each with a sixth of the mass, have together twice the energy of motion that the body has with the
@@ -129,6 +144,24 @@ theorem six_points_carry (m vx vy vz wx wy wz dx dy dz : K) :
     = m * (vx * vx + vy * vy + vz * vz) + m * (dy * dy + dz * dz) / 3 * (wx * wx)
       + m * (dx * dx + dz * dz) / 3 * (wy * wy) + m * (dx * dx + dy * dy) / 3 * (wz * wz) := by
   grind
+
+/-- **Points that move as one count only by how much there is, about where, and how far out.** So two sets of points with the
+same mass, the same first and the same second moments carry the same, however they move. The program tells by this whether two
+bodies are the same. -/
+theorem points_carry (n : Nat) (m x y z : Nat → K) (vx vy vz wx wy wz : K) :
+    sum n (fun p => m p * ((vx + (wy * z p - wz * y p)) * (vx + (wy * z p - wz * y p))
+      + (vy + (wz * x p - wx * z p)) * (vy + (wz * x p - wx * z p))
+      + (vz + (wx * y p - wy * x p)) * (vz + (wx * y p - wy * x p))))
+    = (vx * vx + vy * vy + vz * vz) * sum n m
+      + 2 * ((vy * wz - vz * wy) * sum n (fun p => m p * x p) + (vz * wx - vx * wz) * sum n (fun p => m p * y p)
+        + (vx * wy - vy * wx) * sum n (fun p => m p * z p))
+      + (wy * wy + wz * wz) * sum n (fun p => m p * (x p * x p)) + (wx * wx + wz * wz) * sum n (fun p => m p * (y p * y p))
+      + (wx * wx + wy * wy) * sum n (fun p => m p * (z p * z p))
+      - 2 * (wx * wy * sum n (fun p => m p * (x p * y p)) + wx * wz * sum n (fun p => m p * (x p * z p))
+        + wy * wz * sum n (fun p => m p * (y p * z p))) := by
+  induction n with
+  | zero => simp only [sum]; grind
+  | succ n ih => simp only [sum, ih]; grind
 
 /-- The parts of what a body carries are six, each of three measures with a sixth of the mass. -/
 theorem carried_means (id frame : Nat) (points : Nat → Nat) (mass : K) :
@@ -228,6 +261,38 @@ theorem limits_mean (id a b : Nat) (lo hi : K) :
     (one (id + 6) (.prim (.apart a b 0)) (.bounds (some lo) (some hi)) : P K) ∈ (Motion.Slide (some (lo, hi))).parts id a b ∧
     (one (id + 6) (.prim (.lean a b)) (.bounds none (some hi)) : P K) ∈ (Motion.Ball (some hi)).parts id a b := by
   simp only [Motion.parts, within, leaning, List.mem_append, List.mem_cons, List.not_mem_nil, or_false, or_true, and_self]
+
+/-- How many of its six ways a joint leaves free. -/
+def Motion.free (m : Motion K) : Nat := ([0, 1, 2, 3, 4, 5].filter m.frees).length
+
+/-- The joints of a chain: the number of the first part of each, the frame it goes on from, and the frame it moves. -/
+def links (id a : Nat) : List (Motion K × Nat) → List (Nat × Nat × Motion K × Nat)
+  | [] => []
+  | (m, b) :: more => (id, a, m, b) :: links (id + 8) b more
+
+/-- **Joints one after the other each lock what they do not leave free, and nothing else holds the body.** Every part of the
+chain is a part of one of them. So a chain that turns or slides at each step leaves one way for each of them. -/
+theorem chain_means (steps : List (Motion K × Nat)) : ∀ id a : Nat,
+    (∀ p : P K, p ∈ chain id a steps ↔ ∃ l ∈ links id a steps, p ∈ l.2.2.1.parts l.1 l.2.1 l.2.2.2) ∧
+    (∀ l ∈ links id a steps, ∀ w, w < 6 → (Locks (l.2.2.1.parts l.1 l.2.1 l.2.2.2) l.1 l.2.1 l.2.2.2 w ↔ l.2.2.1.frees w = false)) ∧
+    ((∀ s ∈ steps, ∃ limits, s.1 = .Turn limits ∨ s.1 = .Slide limits) → (steps.map (fun s => s.1.free)).sum = steps.length) := by
+  induction steps with
+  | nil => intro id a; simp [chain, links]
+  | cons s more ih =>
+    intro id a
+    obtain ⟨m, b⟩ := s
+    obtain ⟨parts, locks, count⟩ := ih (id + 8) b
+    refine ⟨fun p => ?_, fun l hl w hw => ?_, fun all => ?_⟩
+    · simp only [chain, links, List.mem_append, List.mem_cons, exists_eq_or_imp, parts p]
+    · simp only [links, List.mem_cons] at hl
+      rcases hl with rfl | hl
+      · exact joint_means m id a b w hw
+      · exact locks l hl w hw
+    · have rest := count (fun s hs => all s (List.mem_cons_of_mem _ hs))
+      have one : m.free = 1 := by
+        obtain ⟨limits, h | h⟩ := all (m, b) (List.mem_cons_self ..) <;>
+          (simp only at h; subst h; simp [Motion.free, Motion.frees])
+      simp only [List.map_cons, List.sum_cons, List.length_cons, rest, one]; omega
 
 /-- Which ways a tie between two frames leaves free, said directly. A tie on a distance or on two coordinates leaves
 all six. -/
@@ -444,12 +509,15 @@ theorem drive_sound (d : Drive K) (hk : 0 ≤ d.stiffness) (hc : 0 ≤ d.damping
 #print axioms Phys.lockWays_are
 #print axioms Phys.locks_mean
 #print axioms Phys.fixed_means
+#print axioms Phys.moved_means
 #print axioms Phys.six_points_carry
+#print axioms Phys.points_carry
 #print axioms Phys.carried_means
 #print axioms Phys.form_means
 #print axioms Phys.six
 #print axioms Phys.joint_means
 #print axioms Phys.limits_mean
+#print axioms Phys.chain_means
 #print axioms Phys.tie_means
 #print axioms Phys.rate_own
 #print axioms Phys.follow_means

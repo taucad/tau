@@ -135,9 +135,9 @@ theorem guide_means (id run1 run2 passed path region : Nat) (law1 law2 : One K) 
 /-! ## Pulls, muscles and hands -/
 
 /-- **A plain pull gives its gain times what is asked, held in its range and in its most.** -/
-theorem pull_means (p : Pull K) (id live awake n : Nat) (m : M K) (curves : Muscle K → Curves K) (μ : Moment K Prim)
+theorem pull_means (p : Pull K) (id live awake n : Nat) (m : M K) (μ : Moment K Prim)
     (o : Outside K) (plainly : p.muscle = none) (h r a e : Nat → K) :
-    ∀ part ∈ p.parts id live awake m curves, ((part.shape.now n μ o).admits 1 h r a e ↔
+    ∀ part ∈ p.parts id live awake m, ((part.shape.now n μ o).admits 1 h r a e ↔
       e 0 = -(p.gain * heldBetween p.most (heldBetween p.range (o.live live)))) := by
   intro part mem
   simp only [Pull.parts, plainly, List.mem_cons, List.not_mem_nil, or_false] at mem
@@ -146,34 +146,33 @@ theorem pull_means (p : Pull K) (id live awake n : Nat) (m : M K) (curves : Musc
 
 /-- How long a muscle takes to follow what it is told: as long as it takes to wake, as long as it takes to sleep, or
 between the two. -/
-def Curves.takes (c : Curves K) (awake asked : K) : K :=
+def Muscle.takes (c : Muscle K) (awake asked : K) : K :=
   c.sleeps awake + c.blends (asked - awake) * (c.wakes awake - c.sleeps awake)
 
 /-- **A muscle is four laws.** It gives, from outside, its gain times what it makes: a curve of its length times a
 curve of its speed times how awake it is, held in its most. It responds with the slope of the energy it keeps at rest. How awake
 it is resists by the time that it takes, and is given what is asked beyond it. -/
-theorem muscle_means (p : Pull K) (mu : Muscle K) (id live awake n : Nat) (m : M K) (curves : Muscle K → Curves K)
-    (μ : Moment K Prim) (o : Outside K) (is : p.muscle = some mu) (h r a : Nat → K) (e : Nat → Nat → K) :
-    let c := curves mu
+theorem muscle_means (p : Pull K) (c : Muscle K) (id live awake n : Nat) (m : M K)
+    (μ : Moment K Prim) (o : Outside K) (is : p.muscle = some c) (h r a : Nat → K) (e : Nat → Nat → K) :
     let now := (μ.see (.own awake)).val
     let asked := heldBetween p.range (o.live live)
-    (∀ part ∈ p.parts id live awake m curves, (part.shape.now n μ o).admits 1 h r a (e part.id)) ↔
+    (∀ part ∈ p.parts id live awake m, (part.shape.now n μ o).admits 1 h r a (e part.id)) ↔
       e id 0 = -(p.gain * heldBetween p.most (c.byLength (m.val μ.see) * c.bySpeed (m.rate n μ.see μ.v) * now)) ∧
-      e (id + 1) 0 = c.restStill (h 0) ∧ e (id + 2) 0 = c.takes now asked * r 0 ∧ e (id + 3) 0 = -(asked - now) := by
+      e (id + 1) 0 = c.rest.at_ (h 0) ∧ e (id + 2) 0 = c.takes now asked * r 0 ∧ e (id + 3) 0 = -(asked - now) := by
+  have still : ∀ x : K, x + 0 = x := fun x => by grind
   have minus : ∀ x y : K, x + -1 * y = x - y := fun x y => by grind
   simp only [Pull.parts, is, List.forall_mem_cons, List.not_mem_nil, false_imp_iff, implies_true, and_true, one,
     oneShape_admits]
-  simp only [gives1, Shape.now, Signal.now, Pull.asked, Law.scaled, Law.admits, all_one, Measure.val, Curves.takes, minus]
+  simp only [gives1, Shape.now, Signal.now, Pull.asked, Law.scaled, Law.admits, all_one, Measure.val, Muscle.takes, Pieces.one, minus, still]
 
 /-- **How awake a muscle is follows what it is told,** in the time that it takes: that time times how fast it changes is
 what is asked beyond it. -/
 theorem muscle_follows {takes asked now rate : K} (balance : takes * rate + -(asked - now) = 0) :
     takes * rate = asked - now := by grind
 
-/-- **What a muscle keeps at rest is well formed when its energy is bowed upward.** -/
-theorem muscle_rest_sound (c : Curves K) (bowed : ∀ x y, c.restHeld x + c.restStill x * (y - x) ≤ c.restHeld y) :
-    (One.mk c.restHeld c.restStill (fun x _ => c.restStill x)).Sound :=
-  ⟨bowed, fun h r => by grind⟩
+/-- **What a muscle holds back with at rest is well formed when its curve rises,** which a program checks. -/
+theorem muscle_rest_sound (c : Muscle K) (up : c.rest.Rises) : (c.rest.one (fun _ => 0)).Sound :=
+  stored_sound up (fun r => by grind)
 
 /-- **A hand never pulls with more than its most,** all directions together. What it holds may be a point of a rigid
 part, of a soft one or of a path. Within its most it pulls by its stiffness times how far the point is from the finger
@@ -491,6 +490,8 @@ def StudyHold.says (value toward high : K) (fourth : K → K) : StudyHold → (h
       (toward - high / 2 ≤ h → h ≤ toward + high / 2 → e = -(value * ((toward + high / 2 - h) / high)))
   | .Sticks, h, r, a, _ => h = 0 ∧ r = 0 ∧ a = 0
   | .Starts, _, _, _, _ => True
+  | .Weighs, _, _, a, e => e = value * a
+  | .Fades, _, r, _, e => e = value * high * r
 
 /-- **What floats is lifted by the weight of the water in its place:** all of it below the water, none above, and the
 share that is below in between. -/
@@ -545,6 +546,7 @@ theorem hold_means (hold : StudyHold) (value toward high per : K) (fourth kept :
     | .shape sh _ => ((sh.now n μ o).admits 1 h r a e ↔ hold.says value toward high fourth (h 0) (r 0) (a 0) (e 0))
     | .until height sh _ => hold = .Sticks ∧ height = value ∧
         ((sh.now n μ o).admits 1 h r a e ↔ hold.says value toward high fourth (h 0) (r 0) (a 0) (e 0))
+    | .worst _ _ => False
     | .begins => hold = .Starts := by
   cases hold with
   | Film =>
@@ -557,6 +559,10 @@ theorem hold_means (hold : StudyHold) (value toward high per : K) (fourth kept :
     rw [afloat_answer hh hv]
   | Sticks => simp only [StudyHold.meets, StudyHold.says, sets1, Shape.now, Signal.now, Law.admits, all_one, true_and]
   | Starts => simp only [StudyHold.meets]
+  | Weighs => simp only [StudyHold.meets, StudyHold.says, Shape.now, Law.admits, all_one]
+  | Fades =>
+    simp only [StudyHold.meets, StudyHold.says, oneShape_admits, One.linear]
+    constructor <;> intro x <;> rw [x] <;> grind
   | Open =>
     simp only [StudyHold.meets, StudyHold.says, gives1, Shape.now, Signal.now, Law.admits, all_one]
     constructor <;> intro x <;> grind
@@ -578,21 +584,56 @@ theorem radiates_sound {value toward : K} {fourth kept : K → K} (hv : 0 ≤ va
   simp only
   grind
 
-/-- What each cause says, directly. `t` is the time and `far` how far the place is from the axis of a spin. -/
-def StudyCause.says (amount far t : K) : StudyCause → (h r a e : K) → Prop
+/-- **A tone fades as its share says.** Let `m` be the mass of a tone, `k` its stiffness and `critical` the damping whose square is
+`4 * k * m`. With a smaller share of it no speed of dying away is an answer, so the tone swings. With all of it one is, and
+the tone comes back without a swing. -/
+theorem fades_swings {m k critical share : K} (hm : 0 < m) (hk : 0 < k) (is : critical * critical = 4 * k * m) :
+    (0 ≤ share → share < 1 → ∀ z, m * (z * z) + share * critical * z + k ≠ 0) ∧
+      m * (-(critical / (2 * m)) * -(critical / (2 * m))) + 1 * critical * -(critical / (2 * m)) + k = 0 := by
+  have km := OrderedRing.mul_pos hk hm
+  constructor
+  · intro low less z no
+    have whole := square_nonneg (2 * m * z + share * critical)
+    have same : (2 * m * z + share * critical) * (2 * m * z + share * critical) = (share * share - 1) * (4 * (k * m)) := by
+      have : 4 * m * (m * (z * z) + share * critical * z + k) = 0 := by rw [no]; grind
+      grind
+    have small := OrderedRing.mul_pos (show 0 < 1 - share by grind) (show 0 < 1 + share by grind)
+    have := OrderedRing.mul_pos small (show 0 < 4 * (k * m) by grind)
+    grind
+  · have half : 2 * m * (critical / (2 * m)) = critical := by grind
+    generalize critical / (2 * m) = z at half
+    have : 4 * m * (m * (z * z) - critical * z + k) = 0 := by grind
+    grind
+
+/-- **How fast something lands** that falls from rest for the time `t` through `height`, where `g` is how much it speeds up. -/
+theorem fall_speed {g t height speed : K} (far : height = g * (t * t) / 2) (fast : speed = g * t) :
+    speed * speed = 2 * g * height := by grind
+
+/-- What each cause says, directly. `t` is the time, `far` how far the place is from the axis of a spin, and `ground` how what
+holds a part goes, which `shaken_course`, `knock_course` and `stopped_course` in `mathlib/RealLaws.lean` prove for the sines. -/
+def StudyCause.says (amount times far t : K) (ground : Ground K → Course K) : StudyCause → (h r a e : K) → Prop
   | .Spin, _, _, _, e => e = -(amount * far)
   | .Stream, h, r, a, _ => h = amount * t ∧ r = amount ∧ a = 0
-  | _, _, _, _, e => e = -amount
+  | .Shake, h, r, a, _ | .Sweep, h, r, a, _ =>
+      let c := ground (.ToAndFro amount times); h = c.sum t ∧ r = c.value t ∧ a = c.slope t
+  | .Knock, h, r, a, _ => let c := ground (.Knocked amount times); h = c.sum t ∧ r = c.value t ∧ a = c.slope t
+  | .Fall, h, r, a, _ => let c := ground (.Stopped amount times); h = c.sum t ∧ r = c.value t ∧ a = c.slope t
+  | .Push, _, _, _, e | .Pressure, _, _, _, e | .Twist, _, _, _, e | .Gravity, _, _, _, e | .Warmth, _, _, _, e
+  | .Amperes, _, _, _, e | .Magnet, _, _, _, e | .Source, _, _, _, e => e = -amount
 
-/-- **Each cause is what it says:** an effort from outside, or for a stream a motion from outside. -/
-theorem cause_means (cause : StudyCause) (amount : K) (far : M K) (n : Nat) (μ : Moment K Prim) (o : Outside K)
+/-- **Each cause is what it says:** an effort from outside, or for a stream and for what shakes a part a motion from
+outside. A sweep is the shake at every number of times a second. -/
+theorem cause_means (cause : StudyCause) (amount times : K) (far : M K) (ground : Ground K → Course K) (n : Nat) (μ : Moment K Prim) (o : Outside K)
     (h r a e : Nat → K) :
-    match cause.meets amount far with
+    match cause.meets amount times far ground with
     | .until _ _ _ => False
-    | .shape sh _ => ((sh.now n μ o).admits 1 h r a e ↔ cause.says amount (far.val μ.see) o.time (h 0) (r 0) (a 0) (e 0))
+    | .shape sh _ =>
+        ((sh.now n μ o).admits 1 h r a e ↔ cause.says amount times (far.val μ.see) o.time ground (h 0) (r 0) (a 0) (e 0))
+    | .worst sh _ => cause = .Sweep ∧ ∀ hertz,
+        (((sh hertz).now n μ o).admits 1 h r a e ↔ cause.says amount hertz (far.val μ.see) o.time ground (h 0) (r 0) (a 0) (e 0))
     | .begins => False := by
   cases cause <;>
-    simp only [StudyCause.meets, StudyCause.says, sets1, gives1, Shape.now, Signal.now, Law.admits, all_one]
+    simp [StudyCause.meets, StudyCause.says, follows, sets1, gives1, Shape.now, Signal.now, Law.admits]
 
 /-- **The three lists of a problem on a grid are a value that is set, an effort that is given and a linear law.** -/
 theorem grid_means (id field node way n : Nat) (value pull toward : K) (μ : Moment K Prim) (o : Outside K)
@@ -683,6 +724,8 @@ theorem holdsUntil_means (time : K) (bed others : List (P K)) (n : Nat) (o : Out
 #print axioms Phys.afloat_answer
 #print axioms Phys.hold_means
 #print axioms Phys.radiates_sound
+#print axioms Phys.fades_swings
+#print axioms Phys.fall_speed
 #print axioms Phys.cause_means
 #print axioms Phys.grid_means
 #print axioms Phys.flow_means

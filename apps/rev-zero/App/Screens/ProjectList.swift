@@ -1,3 +1,4 @@
+import RevZeroCore
 import SwiftUI
 
 /// Every project by name and turning model: the pinned ones, then the rest. It also holds
@@ -196,7 +197,7 @@ struct ProjectList: View {
             Text("Recents").accessibilityAddTraits(.isHeader)
             Spacer()
             MenuButton {
-                Picker("Sort by", selection: $order) { ForEach(ProjectOrder.allCases) { Text($0.title).tag($0) } }
+                Picker("Sort by", selection: $order) { OrderChoices() }
                 Picker("Show", selection: $kind) { ForEach(ProjectKind.inList) { Text($0.title).tag($0) } }
             } label: {
                 Image(systemName: kind.filterSymbol)
@@ -241,7 +242,7 @@ struct ProjectList: View {
         Text(text).styled(.words, .back).surface(.rows).padding(.horizontal, 8).plainRow()
     }
 
-    private var recent: [Project] { order.sorted(app.projects.filter { !$0.isPinned && kind.holds($0) }) }
+    private var recent: [Project] { app.projects.shown(kind, by: order, in: .recents) }
 
     // MARK: - A project
 

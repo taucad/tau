@@ -22,13 +22,13 @@ struct SessionsList: View {
     private static let worthSearching = 8
 
     var body: some View {
-        let sessions = team.sessions(of: 0)
+        let (sessions, headings) = (team.sessions(of: 0), team.headings)
         List { // NATIVE
             Group {
                 if wanted.isEmpty {
                     main
                     ForEach(markHeadings(), id: \.self) { heading in
-                        let its = sessions.filter { team.group(of: $0) == heading }.sorted { $0.changedAt > $1.changedAt }
+                        let its = sessions.filter { headings[$0.id] == heading }.sorted { $0.changedAt > $1.changedAt }
                         if !its.isEmpty { group(heading, its) }
                     }
                     if sessions.isEmpty { nothing }
@@ -46,7 +46,7 @@ struct SessionsList: View {
         .scrollContentBackground(.hidden)
         .environment(\.defaultMinListRowHeight, Theme.target)
         .surface(.rows)
-        .animation(Theme.quick, value: sessions.map(team.group))
+        .animation(Theme.quick, value: sessions.map { headings[$0.id] })
         .safeAreaBar(edge: .bottom) { // NATIVE: blurs the rows that scroll beneath
             Group {
                 if isSearching {

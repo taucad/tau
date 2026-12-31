@@ -115,6 +115,8 @@ final class AppModel {
     var shelf = ArtifactShelf()
     /// Where reports are shown to others. A demo has its own.
     @ObservationIgnored lazy var artifactPlace: any ArtifactPlace = TauCloud(account: account)
+    /// The tests of the models. Without it a turn ends as soon as the shape is sound.
+    @ObservationIgnored var tests: (any TestBench)?
     /// What a long hold has picked up.
     private(set) var peek: Peek?
     @ObservationIgnored let places = ProjectPlaces()
@@ -257,7 +259,7 @@ final class AppModel {
     func followSettings(_ project: UUID) { change(project) { ($0.model, $0.effort) = (nil, nil) } }
 
     /// At once in a project that is open, on the screen or behind it, because the next request may follow.
-    private func change(_ id: UUID, _ change: @escaping (inout Project) -> Void) {
+    func change(_ id: UUID, _ change: @escaping (inout Project) -> Void) {
         guard let document = session(of: id)?.document else {
             Task { await note(id, change) }
             return
@@ -320,6 +322,7 @@ final class AppModel {
     func start() async {
         language.app = self
         await measurements.start()
+        ProjectTests.open(in: self)
         await reload()
         await store.dropTiles()
         credit.onEnough = { [weak self] in self?.agent.creditArrived() }
@@ -357,6 +360,7 @@ final class AppModel {
         Formulas.releaseMemory()
         touched = nil
         ready.release()
+        document?.check.release()
         Task { await releaseEngines() }
     }
 
@@ -1258,6 +1262,7 @@ final class AppModel {
         projects[index].team = project.team
         projects[index].variants = project.variants
         projects[index].design = project.design
+        projects[index].made = project.made
         projects[index].model = project.model
         projects[index].effort = project.effort
         projects[index].cloudAccount = project.cloudAccount
@@ -1296,6 +1301,7 @@ final class AppModel {
         if elsewhere[project.id] == nil {
             do {
                 try await store.delete(project.id)
+                tests?.forget(project.id)
                 // A reading that began before that would bring it back.
                 projects.removeAll { $0.id == project.id }
                 noteWritten(project.id, since: noteAhead(project.id))
@@ -1542,8 +1548,12 @@ final class AppModel {
     func designBrief(in session: AgentSession) -> String {
         let design = design(in: session.document)
         let open = session.document.flatMap { $0.isEmpty ? nil : $0.project.kernel }
-        guard !designSuits(design: design.rule, made: (open ?? kernel) == .openscad ? .solids : .either) else { return design.brief }
-        return "\(design.brief) OpenSCAD has no bends that can be laid flat and no STEP file for a workshop. Keep to one even thickness, and tell the person once that Replicad is what a part to be bent has to be made with."
+        var lines = [design.brief]
+        if !designSuits(design: design.rule, made: (open ?? kernel) == .openscad ? .solids : .either) {
+            lines.append("OpenSCAD has no bends that can be laid flat and no STEP file for a workshop. Keep to one even thickness, and tell the person once that Replicad is what a part to be bent has to be made with.")
+        }
+        if let picked = pickedBrief(in: session.document) { lines.append(picked) }
+        return lines.joined(separator: " ")
     }
 
     /// What the person is looking at, for the assistant. One that leads others gets the model's sizes, parts and parameters,
@@ -1624,6 +1634,9 @@ final class AppModel {
             lines.append("On top is the list of every kind of check that Rev0 can make, each with what it worked out for a question whose answer is known: \(KnownAnswers.ready.map(\.name).joined(separator: "; ")). A tap on one opens the example that shows it.")
         }
         if showsThings, document != nil { lines.append("The page of real things is open on top: phones, coins, tools and more at their real size, of which a tap puts one beside the model. You can do the same with place_beside.") }
+        if let checks = document?.checks, checks.opened != nil {
+            lines.append("The page of the model's checks is open on top: \(checks.said.words). It has each check with its number, its limit and when it ran. Only they can set a check aside.")
+        }
         if showsCredit { lines.append("The page where they buy credit is open on top. Only they can buy; you cannot do it for them.") }
         return "<screen>\n\(lines.joined(separator: "\n"))\n</screen>"
     }
@@ -1636,12 +1649,14 @@ nonisolated enum News {
 }
 
 nonisolated enum AppError: LocalizedError {
-    case noGraphics, noExample, atWork, left
+    case noGraphics, noExample, atWork, left, noColors, comparing
     var errorDescription: String? {
         switch self {
         case .noGraphics: "This device cannot draw 3D models."
         case .atWork: "The assistant is at work in that project."
         case .left: "This project was closed."
+        case .noColors: "This result has only numbers, and nothing to show on the model."
+        case .comparing: "The checks are still being compared with the model. Try again in a moment."
         case .noExample: "That example is not in this version of the app."
         }
     }

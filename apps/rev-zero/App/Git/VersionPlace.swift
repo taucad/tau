@@ -166,15 +166,14 @@ nonisolated struct TauCloud: Sendable {
         if body != nil { request.setValue(type, forHTTPHeaderField: "Content-Type") }
         request.setValue(accepts, forHTTPHeaderField: "Accept")
         for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
-        // One retry, for an access token that ended early.
-        for attempt in 0..<2 {
+        for attempt: UInt32 in 0..<2 {
             let token = try await account.accessToken()
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
             let (data, response) = try await URLSession.shared.data(for: request)
             let answer = response as? HTTPURLResponse
             let status = answer?.statusCode ?? 0
             if (200..<300).contains(status) { return data }
-            if status == 401, attempt == 0 {
+            if renewsSignIn(status: UInt32(clamping: status), attempt: attempt) {
                 await account.reject(token)
                 continue
             }

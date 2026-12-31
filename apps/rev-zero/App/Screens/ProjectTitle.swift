@@ -15,10 +15,12 @@ struct ProjectTitle: View {
     let rename: () -> Void
     let showSettings: () -> Void
     let export: (ExportFormat) -> Void
+    /// Shares the model together with how its checks stand.
+    var exportChecked: () -> Void = {}
     /// Nothing while the model on the screen cannot be tried.
     var turnOnGravity: (() -> Void)?
-    /// Works out how the model does. None while there is nothing to check.
-    var check: (() -> Void)?
+    /// Works out how the model does: the study with this name, or the only one. None while there is nothing to check.
+    var check: ((ProjectStudy.ID?) -> Void)?
     @Environment(AppModel.self) private var app
 
     var body: some View {
@@ -28,7 +30,17 @@ struct ProjectTitle: View {
             if let visit { roomItems(visit.room) } else { viewerItems }
             Section {
                 Button(Act.gravity.title, systemImage: "atom") { turnOnGravity?() }.disabled(turnOnGravity == nil)
-                if let check { Button(CheckRow.title(for: document.check), systemImage: CheckRow.symbol, action: check) }
+                if visit == nil, document.checks.isOffered, document.hasModel {
+                    ChecksButton(checks: document.checks)
+                } else if let check {
+                    if document.check.studies.count > 1 {
+                        Menu(CheckRow.title(for: document.check), systemImage: CheckRow.symbol) { // NATIVE
+                            ForEach(document.check.studies) { study in Button(study.name) { check(study.id) } }
+                        }
+                    } else {
+                        Button(CheckRow.title(for: document.check), systemImage: CheckRow.symbol) { check(nil) }
+                    }
+                }
             }
             projectItems
         } label: {
@@ -113,9 +125,36 @@ struct ProjectTitle: View {
                 if document.hasFlatPattern { Button("For a sheet metal workshop (DXF)") { export(.dxf) } }
                 Button("For Apple’s viewers and AR (USDZ)") { export(.usdz) }
                 Button("For drawing and animation (OBJ)") { export(.obj) }
+                ExportCheckedButton(checks: document.checks, export: exportChecked)
                 Button("For robot simulators (MuJoCo)") { export(.mjcf) }
             }
             .disabled(!document.hasModel || document.isBuilding || isBusy)
         }
+    }
+}
+
+// The list of checks changes with every step of a slider. So these two read it by themselves: the title or the screen would be
+// laid out again each time.
+
+/// The page of all checks, with how they stand under its name.
+private struct ChecksButton: View {
+    let checks: ChecksDesk
+
+    var body: some View {
+        Button { checks.open() } label: {
+            Text("Checks")
+            Text(checks.said.words)
+            Image(systemName: CheckRow.symbol)
+        }
+    }
+}
+
+/// Nothing while the list is of another model or empty.
+private struct ExportCheckedButton: View {
+    let checks: ChecksDesk
+    let export: () -> Void
+
+    var body: some View {
+        if checks.isCurrent, checks.answer?.list.parts.contains(where: { !$0.tests.isEmpty }) == true { Button("Model with its checks (USD)", action: export) }
     }
 }

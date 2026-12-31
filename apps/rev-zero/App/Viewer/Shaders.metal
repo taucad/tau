@@ -14,7 +14,11 @@ struct Frame {
     float gridStep;    // millimetres between fine lines
     float4 grid;       // centre xy, height z, radius w
     float4 cut;        // plane normal xyz and offset w; what lies beyond is not drawn
+    float4 glow;       // x: how bright a part is that answers a finger
 };
+
+// How strongly a part is marked: 1 is selected, 2 is in a hand, and one that answers a finger comes on top of what it is.
+static float marked(float look, constant Frame &frame) { return look < 0 ? -look - 1 + frame.glow.x * 0.6 : look; }
 
 // Clipping in the vertex stage keeps the GPU's hidden surface removal, which a discard would turn off.
 static float kept(float3 world, constant Frame &frame) { return frame.cut.w - dot(world, frame.cut.xyz); }
@@ -22,7 +26,7 @@ static float kept(float3 world, constant Frame &frame) { return frame.cut.w - do
 struct Instance {
     float4x4 transform;
     float4 color;
-    float4 look;       // x: selected, y: metalness, z: roughness, w: has a picture
+    float4 look;       // x: how it is marked (`marked`), y: metalness, z: roughness, w: has a picture
     float4 laid;       // across for s and t, up for s and t, in pictures for each unit of the part
 };
 
@@ -193,7 +197,10 @@ static float4 shaded(Surface in, constant Frame &frame, texture2d<float> image) 
         float3 mirrored = mix(base, float3(1), edge) * (room(reflect(-view, normal), roughness) + 0.25 * light + shine);
         color = mix(color, mirrored, metal);
     }
-    color = mix(color, linear(frame.accent.rgb) * (0.55 + 0.55 * light), in.look.x * 0.55);
+    float mark = marked(in.look.x, frame);
+    color = mix(color, linear(frame.accent.rgb) * (0.55 + 0.55 * light), min(mark, 1.0) * 0.55 + max(mark - 1, 0.0) * 0.30);
+    // What is in a hand has a bright rim too, for eyes that do not tell the colour.
+    color += saturate(mark - 1) * 0.7 * pow(1 - saturate(dot(normal, view)), 2.5);
     return float4(color * in.color.a, in.color.a);
 }
 
@@ -367,7 +374,7 @@ vertex LineOut edge_vertex(uint vertexID [[vertex_id]], uint instanceID [[instan
     out.kept[0] = kept(corner < 2 ? start.xyz : end.xyz, frame);
     out.position = (a.w <= 0 || b.w <= 0) ? float4(0, 0, -1, 1) : here;
     out.across = side * (frame.edgeWidth + 1);
-    out.color = instance.look.x > 0.5 ? frame.accent : float4(frame.ink.rgb, frame.ink.a * instance.color.a);
+    out.color = marked(instance.look.x, frame) > 0.8 ? frame.accent : float4(frame.ink.rgb, frame.ink.a * instance.color.a);
     out.color.a *= move.opacity;
     return out;
 }

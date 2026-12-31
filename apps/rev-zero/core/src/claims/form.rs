@@ -532,7 +532,7 @@ impl Form {
 
 /// The steps that a few formulas need, in order.
 pub struct Tape {
-    steps: Vec<Step>,
+    pub(super) steps: Vec<Step>,
     /// Where each asked-for formula is.
     pub roots: Vec<usize>,
 }
@@ -677,7 +677,7 @@ impl Tape {
 }
 
 /// A number that a computer holds, in parts of one. Scaling by a power of two is exact.
-fn number(value: f64) -> Maybe {
+pub(super) fn number(value: f64) -> Maybe {
     let parts = value * ONE as f64;
     (parts.abs() <= bounds::MOST as f64)
         .then(|| bounds::fit((parts.floor() as i64).into(), (parts.ceil() as i64).into()))

@@ -39,7 +39,7 @@ final class Room {
     @ObservationIgnored private let stand = Entity()
     /// Millimetres and Z up, as the model is.
     @ObservationIgnored private let model = Entity()
-    @ObservationIgnored private var scene: ModelScene?
+    @ObservationIgnored private(set) var scene: ModelScene?
     @ObservationIgnored private var shown: [Shown] = []
     /// Draws the parts that rest, but for those that need a draw of their own.
     @ObservationIgnored private var groups: RoomGroups?
@@ -51,6 +51,14 @@ final class Room {
     @ObservationIgnored private var sinceScene: TimeInterval = 10
     @ObservationIgnored private var meshes: [UInt64: MeshResource] = [:]
     @ObservationIgnored let trial = RoomTrial()
+    /// A finger on the model.
+    @ObservationIgnored let hand = ModelHand()
+    /// From that finger to the model's foot on the picture, while it slides the model along.
+    @ObservationIgnored private var slip: CGSize?
+    @ObservationIgnored private var isMarked = false
+    /// Points that the system covers at the top of the picture.
+    @ObservationIgnored var above: CGFloat = 0
+    @ObservationIgnored private weak var camera: RoomCamera?
     /// Nothing without it but plain light and no shadow.
     @ObservationIgnored private let light = RoomLight()
     @ObservationIgnored private var sinceGlance: TimeInterval = 0
@@ -77,6 +85,8 @@ final class Room {
         var bend: ObjectIdentifier?
         /// `nil` for a part that is drawn together with others.
         var entity: ModelEntity?
+        /// How strongly it is marked, as in the viewer: from 0 for not at all to 2 for what is in a hand.
+        var level: Float = 0
     }
 
     #if DEBUG
@@ -92,6 +102,7 @@ final class Room {
         #if DEBUG
         defer { Self.newest = self }
         #endif
+        hand.holder = self
         model.transform = Transform(scale: .init(repeating: 0.001), rotation: simd_quatf(angle: -.pi / 2, axis: [1, 0, 0]))
         stand.addChild(model)
         if let light {
@@ -133,6 +144,7 @@ final class Room {
             }
         }
         if last != nil || wasTried { settle() }
+        hand.relocate(to: scene)
         self.scene = scene
         sinceScene = 0
         fill()
@@ -184,6 +196,7 @@ final class Room {
                 fill()
             }
             trial.bend()
+            hand.showNews()
             for (part, index) in zip(shown, Self.places(in: scene)) where now.places.indices.contains(index) && trial.moves(index, of: scene?.id) {
                 part.entity?.transform = Transform(matrix: now.places[index])
             }
@@ -245,8 +258,9 @@ final class Room {
         if problem != nil { problem = nil }
         let looksAnew = light?.prepare(for: instances.count, keeping: scene?.pictures ?? [:]) ?? false
         if looksAnew { groups?.look(with: scene?.pictures ?? [:]) }
+        let marked = hand.held.union(hand.answering)
         let candidates = zip(places, instances).map { place, instance in
-            gliding?.motion.moves(place) == true || trial.moves(place, of: scene?.id) ? nil : alike(instance, isSelected: instance.isSelected(by: selection, parts: parts))
+            gliding?.motion.moves(place) == true || trial.moves(place, of: scene?.id) || marked.contains(place) ? nil : alike(instance, isSelected: instance.isSelected(by: selection, parts: parts))
         }
         let isTogether = groups?.keep(candidates)
         var isChanged = shown.count != instances.count
@@ -294,8 +308,8 @@ final class Room {
         if isChanged || looksAnew {
             light?.light(shown.compactMap { part in scene?.meshes[part.instance.meshKey].map { (part.instance, $0) } }, low: low, high: high)
         }
-        // While parts are on their way another group would not last.
-        if gliding == nil, !trial.isOn, let scene {
+        // While parts are on their way or marked another group would not last.
+        if gliding == nil, !trial.isOn, marked.isEmpty, let scene {
             groups?.gather(candidates, from: scene.meshes, low: low, high: high, pictures: scene.pictures) { [weak self] in self?.fill() }
         }
         // While it glides, the next picture says how large it is and where it rests.
@@ -368,23 +382,23 @@ final class Room {
     /// The middle of the model as it is now, from `stand`. It is not over the origin once something was put beside it.
     private var centre: SIMD3<Float> { model.position + model.orientation.act(base) * 0.001 + [0, size.y / 2, 0] }
 
-    /// The part a ray through the room meets first, by its exact shape.
-    func part(origin: SIMD3<Float>, direction: SIMD3<Float>) -> Instance? {
-        hit(origin: origin, direction: direction)?.instance
-    }
+    // MARK: - What a finger is on
 
-    private func hit(origin: SIMD3<Float>, direction: SIMD3<Float>) -> (instance: Instance, index: Int, distance: Float)? {
-        scene?.nearest(origin: model.convert(position: origin, from: nil), direction: model.convert(direction: direction, from: nil), tried: trial.frame)
-    }
-
-    // MARK: - A finger on a trial
-
-    /// A finger takes hold of a part that a trial moves. Anywhere else it takes the whole model along.
-    func take(at place: CGPoint, with camera: RoomCamera) -> Bool {
-        guard trial.isOn, isPlaced, let scene, let sight = camera.sight, let ray = camera.ray(at: place), let hit = hit(origin: ray.origin, direction: ray.direction) else { return false }
-        let at = model.convert(position: ray.origin, from: nil) + model.convert(direction: ray.direction, from: nil) * hit.distance
-        let depth = simd_dot(model.convert(position: at, to: nil) - ray.origin, sight.forward)
-        return trial.take((hit.index, at), in: scene.id, under: place, depth: depth)
+    /// Marks what answers a finger, and what is in a hand.
+    private func mark() {
+        let bright = hand.brighten()
+        let (held, answering) = (hand.held, hand.answering)
+        guard !held.isEmpty || !answering.isEmpty || isMarked else { return }
+        isMarked = !held.isEmpty || !answering.isEmpty
+        // In steps, because each is a new material.
+        let glow = (bright * 12).rounded() / 12 * 0.6
+        for (index, place) in Self.places(in: scene).enumerated() where index < shown.count {
+            let level: Float = held.contains(place) ? 2 : answering.contains(place) ? glow : 0
+            guard shown[index].level != level, let entity = shown[index].entity, var material = entity.model?.materials.first as? CustomMaterial else { continue }
+            material.custom.value.w = level
+            entity.model?.materials = [material]
+            shown[index].level = level
+        }
     }
 
     /// One that is `bent` also keeps for each point where it belongs, and is never taken for out of sight within `reach`.
@@ -456,17 +470,22 @@ final class Room {
     /// How it moves, for the pictures between two of the camera's.
     var moment: RoomMoment {
         RoomMoment(
-            isMoving: gliding != nil || trial.isMoving || passage != nil || isShaping || placement.phase == .held || isPlaced && stand.position != goal,
+            isMoving: hand.isBusy || gliding != nil || trial.isMoving || passage != nil || isShaping || placement.phase == .held || isPlaced && stand.position != goal,
             isCarried: !isPlaced || passage != nil,
-            middle: foot + stand.orientation(relativeTo: nil).act([0, size.y / 2 * scale, 0])
+            middle: foot + stand.orientation(relativeTo: nil).act([0, size.y / 2 * scale, 0]),
+            hand: hand.marks()
         )
     }
 
     /// Before every picture.
     func update(with camera: RoomCamera, after time: TimeInterval) {
         sinceScene += time
+        self.camera = camera
         follow(after: time)
-        trial.pull(with: camera) { [model] in model.convert(position: $0, from: nil) }
+        // The finger may rest on the glass while the phone moves. A joint waits for the finger, or a hand that trembles
+        // with the phone would change the model.
+        if hand.touch.physics { hand.follow() }
+        defer { mark() }
         glideOn(after: time)
         // Until ARKit knows where the phone is again, the model would be drawn in a wrong place.
         let isKnown = !isPlaced || camera.sense != .lost
@@ -791,4 +810,66 @@ final class Room {
         self.scale = scale
         stand.scale = .init(repeating: scale)
     }
+}
+
+// MARK: - A finger
+
+extension Room: HandHolder {
+    var tried: TrialFrame? { trial.frame }
+    var isWorked: Bool { isPlaced }
+    var selected: Int? { scene?.selected(by: chosen.selection, parts: chosen.parts) }
+    var top: CGFloat { above + Theme.target + 10 }
+
+    /// As the phone sees it. While it hangs in front of the camera or is on its way, no part can be taken.
+    var outlook: Outlook? {
+        guard isPlaced, passage == nil, let camera, let sight = camera.sight, camera.size.width > 0, camera.size.height > 0 else { return nil }
+        let size = camera.size, (right, up, ahead, eye) = (sight.right, sight.up, sight.forward, sight.origin)
+        let across = sight.rise * Float(size.width / size.height), far = -dot(ahead, eye)
+        let picture = simd_float4x4(rows: [
+            SIMD4(right, -dot(right, eye)) / across, SIMD4(up, -dot(up, eye)) / sight.rise, SIMD4(0, 0, 0, 0.01), SIMD4(ahead, far),
+        ])
+        let depth = max(dot(foot - eye, ahead), 0.05)
+        return Outlook(
+            seen: picture * model.transformMatrix(relativeTo: nil), size: size, eye: model.convert(position: eye, from: nil),
+            forward: simd_normalize(model.convert(direction: ahead, from: nil)),
+            scale: Double(scale) * 0.001 * size.height / Double(2 * depth * sight.rise)
+        ) { [model] in simd_normalize(model.convert(direction: camera.ray(at: $0)?.direction ?? ahead, from: nil)) }
+    }
+
+    func drawnPlace(of part: Int) -> simd_float4x4? {
+        if let places = trial.places { return places.indices.contains(part) ? places[part] : nil }
+        guard let index = Self.places(in: scene).firstIndex(of: part), index < shown.count else { return nil }
+        return shown[index].entity?.transform.matrix ?? simd_float4x4(columnMajor: shown[index].instance.transform)
+    }
+
+    /// The finger slides the model's foot over the surface, without a jump to where the finger is.
+    func turnBegan(at point: CGPoint) {
+        guard let camera, !isShaping else { return }
+        grasp(with: camera)
+        guard phase == .held, let foot = camera.place(of: foot) else { return }
+        slip = CGSize(width: foot.x - point.x, height: foot.y - point.y)
+    }
+
+    func turned(to point: CGPoint, at time: TimeInterval) {
+        guard let slip, let camera else { return }
+        slide(to: CGPoint(x: point.x + slip.width, y: point.y + slip.height), with: camera)
+    }
+
+    func turnEnded(at time: TimeInterval?) {
+        slip = nil
+        if let camera { letGo(with: camera) }
+    }
+
+    func tapped(at point: CGPoint) {
+        guard let camera else { return }
+        guard isPlaced else { return setDown(with: camera) }
+        guard let outlook, let scene else { return }
+        let part = scene.nearest(origin: outlook.eye, direction: outlook.way(point), tried: tried)?.instance
+        if part != nil { UISelectionFeedbackGenerator().selectionChanged() }
+        hand.desk?.document?.select(part)
+    }
+
+    func remarked() { fill() }
+    /// The room is drawn all the time.
+    func redraw() {}
 }

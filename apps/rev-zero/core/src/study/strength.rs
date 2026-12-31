@@ -11,7 +11,7 @@ use super::solid::{study_loaded, study_stuff, study_times, study_volume};
 use super::{
     Study, StudyAnswer, StudyBound, StudyCause, StudyCheck, StudyFault, StudyField, StudyFinding, StudyHeat, StudyHold, StudyKeep, StudyKind, StudyLimit,
     StudyModel, StudyOff, StudyOutcome, StudyPart, StudyPartField, StudyPlace, StudySolve, StudySolved, StudySolver, StudyStuff,
-    StudyUnit, StudyWarmth, study_against, study_bytes, study_inside, study_on_points, study_plan, study_refused, study_spot,
+    StudyUnit, StudyWarmth, study_against, study_sure, study_bytes, study_inside, study_on_points, study_plan, study_refused, study_spot,
 };
 use crate::analysis::{Answer, Grid, Part, Physics, Refusal, Runner, Stop, Values, Warm, check, drawn, grows, inside, near, solve};
 use crate::materials::{Family, Material};
@@ -33,7 +33,7 @@ pub struct StudyStrength {
 }
 
 /// How a part moves under one load.
-struct Bent {
+pub(super) struct Bent {
     fine: Answer,
     /// With cubes twice as wide. `None` where the part is too thin for them.
     rough: Option<Answer>,
@@ -52,27 +52,27 @@ impl Bent {
 }
 
 /// Nothing of a load is in here, because this is kept from one study to the next.
-struct Ready {
+pub(super) struct Ready {
     grid: Grid,
 }
 
-struct OnGrid<'a> {
-    study: &'a Study,
-    model: &'a StudyModel<'a>,
-    stuff: &'a Stuff,
+pub(super) struct OnGrid<'a> {
+    pub study: &'a Study,
+    pub model: &'a StudyModel<'a>,
+    pub stuff: &'a Stuff,
     /// The study's loads as they are written, on the material as it is.
-    part: &'a Loaded,
+    pub part: &'a Loaded,
     /// For each mix, or one for all of them.
-    heated: Vec<Heated>,
+    pub heated: Vec<Heated>,
     /// What the material is divided by.
-    size: f64,
+    pub size: f64,
     /// Metres.
-    side: f64,
-    runner: &'a dyn Runner,
-    stop: &'a Stop,
+    pub side: f64,
+    pub runner: &'a dyn Runner,
+    pub stop: &'a Stop,
 }
 
-enum Failed {
+pub(super) enum Failed {
     Fault(StudyFault),
     Refused(Refusal),
 }
@@ -326,7 +326,7 @@ fn part(study: &Study, model: &StudyModel, stuff: &Stuff) -> StudyPart {
 }
 
 impl OnGrid<'_> {
-    fn work(&self, good: f64) -> Work<'_> {
+    pub fn work(&self, good: f64) -> Work<'_> {
         Work { runner: self.runner, stop: self.stop, good, settled: (LOOKS * self.study.accuracy).max(0.005) }
     }
 
@@ -462,8 +462,8 @@ impl OnGrid<'_> {
         Ok(outcome)
     }
 
-    /// What the numbers do not say by themselves.
-    fn found(&self, hardest: &Hardest, say: &mut dyn FnMut(&str)) {
+    /// What it does when it does not take the load.
+    pub fn gives_way(&self, hardest: &Hardest, say: &mut dyn FnMut(&str)) {
         if hardest.state == Some(StrengthState::Over) {
             say(match hardest.way {
                 GivesWay::Bends => "It stays bent under this load. How far it bends then is more than the number here.",
@@ -471,6 +471,11 @@ impl OnGrid<'_> {
                 GivesWay::Parts => "It splits between its layers or along its grain under this load.",
             });
         }
+    }
+
+    /// What the numbers do not say by themselves.
+    fn found(&self, hardest: &Hardest, say: &mut dyn FnMut(&str)) {
+        self.gives_way(hardest, say);
         // The trials were made along the layers.
         if hardest.state == Some(StrengthState::Under) && hardest.way != GivesWay::Parts && self.heated.is_empty() {
             let often = |many: f64| {
@@ -490,7 +495,7 @@ impl OnGrid<'_> {
     }
 
     /// How the number of the hardest place was read, and what it leaves open.
-    fn said(&self, hardest: &Hardest, say: &mut dyn FnMut(&str)) {
+    pub fn said(&self, hardest: &Hardest, say: &mut dyn FnMut(&str)) {
         if hardest.spot.is_corner {
             say(if hardest.off.is_some() {
                 "The hardest place is a sharp inner corner. The stress was read a little beside it, as is usual for welds."
@@ -509,7 +514,7 @@ impl OnGrid<'_> {
         }
     }
 
-    fn findings(&self, strength: &Strength, mix: Option<&String>, sums: Option<f64>, findings: &mut Vec<StudyFinding>) {
+    pub fn findings(&self, strength: &Strength, mix: Option<&String>, sums: Option<f64>, findings: &mut Vec<StudyFinding>) {
         if let Some(hardest) = &strength.hardest {
             let off = StudyOff { solver: sums, grid: hardest.off };
             let at = Some(hardest.spot.at);
@@ -534,16 +539,16 @@ impl OnGrid<'_> {
     #[allow(clippy::too_many_arguments)]
     fn finding(&self, findings: &mut Vec<StudyFinding>, name: &str, mix: Option<&String>, value: f64, unit: StudyUnit, off: StudyOff, at: Option<[f64; 3]>) {
         let limits: Vec<&StudyLimit> = self.study.expect.iter().filter(|limit| limit.what == name).collect();
-        let one = |limit| StudyFinding { name: name.into(), mix: mix.cloned(), value, unit, off, range: None, at: at.map(study_spot), limit };
+        // A print has no proved bound for the sums, and what they leave is far below what the grid does.
+        let whole = off.grid.map(|grid| grid + off.solver.unwrap_or(SUMS));
+        let one = |limit| StudyFinding { name: name.into(), mix: mix.cloned(), value, unit, off, range: None, sure: study_sure(value, whole), at: at.map(study_spot), limit };
         if limits.is_empty() {
             findings.push(one(None));
         }
-        // A print has no proved bound for the sums, and what they leave is far below what the grid does.
-        let whole = off.grid.map(|grid| grid + off.solver.unwrap_or(SUMS));
         findings.extend(limits.into_iter().map(|limit| one(Some(study_against(value, whole, limit)))));
     }
 
-    fn field(&self, strength: &Strength, mix: Option<String>, shapes: &[super::StudyShape]) -> Result<StudyField, Failed> {
+    pub fn field(&self, strength: &Strength, mix: Option<String>, shapes: &[super::StudyShape]) -> Result<StudyField, Failed> {
         let solved = &strength.solved;
         let (problem, answer) = (&solved.problem, &solved.answer);
         let (grid, fill, nodes) = (&problem.grid, &problem.fill, &answer.nodes);

@@ -4,8 +4,6 @@ import RevZeroCore
 
 /// One way of getting an answer: Tau's gateway, Apple's model or a downloaded one.
 protocol AssistantProvider {
-    /// Whether this provider answers for the model.
-    func answers(_ id: String) -> Bool
     /// Models it adds to Tau's list.
     var models: [AssistantModel] { get }
     /// Why the model cannot answer now, in words for the person. `nil` when it can.
@@ -50,8 +48,14 @@ final class Providers {
     /// Those that answer without leaving the device, Apple's first.
     var onDevice: [any AssistantProvider] { [apple, downloaded] }
 
-    /// A model on the device never reaches the hosted one: `downloaded` answers for every `device-` id but Apple's.
-    func provider(for id: String) -> any AssistantProvider { onDevice.first { $0.answers(id) } ?? hosted }
+    /// The core says who answers. A model on the device never reaches the hosted one.
+    func provider(for id: String) -> any AssistantProvider {
+        switch answererOf(model: id) {
+        case .apple: apple
+        case .downloaded: downloaded
+        case .tau: hosted
+        }
+    }
 }
 
 /// Tau's gateway, on the signed-in account.
@@ -60,19 +64,17 @@ final class HostedProvider: AssistantProvider {
 
     init(account: Account) { self.account = account }
 
-    func answers(_ id: String) -> Bool { !ModelCatalog.isOnDevice(id) }
     /// They are in the list Tau sends.
     var models: [AssistantModel] { [] }
     func trouble(with id: String) -> String? { nil }
     func capacity(of id: String) -> Capacity { .ample }
 
     func reply(to body: JSONValue, for work: RequestOrigin, onText: @escaping @MainActor @Sendable (String) -> Void) async throws -> Reply {
-        // One retry, for an access token that ended early.
-        for attempt in 0... {
+        for attempt: UInt32 in 0... {
             let token = try await account.accessToken()
             do {
                 return try await Gateway.reply(to: body, token: token, for: work, onText: onText)
-            } catch GatewayError.status(401, _) where attempt == 0 {
+            } catch GatewayError.status(let status, _) where renewsSignIn(status: UInt32(clamping: status), attempt: attempt) {
                 account.reject(token)
             }
         }

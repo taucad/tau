@@ -8,7 +8,7 @@
 //!
 //! `N` is a name: 16 bytes in the app, a small number in the proofs.
 
-use super::StudyMet;
+use super::{LimitSide, StudyMet, Verdict, within};
 
 /// How a test stands for the model as it is now. That one is running is no state: until it is done, this holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -213,4 +213,191 @@ pub fn turn_tests(changed: bool, count: TestCount, quick: u32, sent_back: u32) -
         _ if sent_back < MOST_SENT_BACK => TurnTests::SendBack,
         _ => TurnTests::EndOpen,
     }
+}
+
+/// Whether a part is the work of this turn: a test of it reads something else now than when the turn began, or was not asked
+/// then. `tests` holds what each test read then, `None` when there was no such test, and what it reads now. A part that nobody
+/// touched stands as it stood, and another thread may be at work on it.
+pub fn is_touched<N: PartialEq>(tests: &[(Option<N>, N)]) -> bool {
+    let mut place = 0;
+    while place < tests.len() {
+        if tests[place].0.as_ref() != Some(&tests[place].1) {
+            return true;
+        }
+        place += 1;
+    }
+    false
+}
+
+/// What [`turn_tests`] means for the check that ends a turn (`turns.rs`), which counts how often the assistant is sent back.
+/// `None` while quick tests are to be waited for. `waited` says that they were: they are waited for once, so that one that
+/// never answers counts as open and holds nobody up.
+pub fn tests_verdict(changed: bool, count: TestCount, quick: u32, waited: bool) -> Option<Verdict> {
+    match turn_tests(changed, count, if waited { 0 } else { quick }, 0) {
+        TurnTests::Wait => None,
+        TurnTests::End => Some(Verdict::Sound),
+        // Whether it is sent back once more is the turn's to say.
+        TurnTests::SendBack | TurnTests::EndOpen => Some(Verdict::Broken),
+    }
+}
+
+/// The shape and the tests are looked at in one check, and the worse of the two counts.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn worse_verdict(shape: Verdict, tests: Verdict) -> Verdict {
+    match (shape, tests) {
+        (Verdict::Broken, _) | (_, Verdict::Broken) => Verdict::Broken,
+        (Verdict::Unchecked, _) | (_, Verdict::Unchecked) => Verdict::Unchecked,
+        (Verdict::Doubtful, _) | (_, Verdict::Doubtful) => Verdict::Doubtful,
+        (Verdict::Sound, Verdict::Sound) => Verdict::Sound,
+    }
+}
+
+/// How a test that a part had when the turn began asks less of it now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+pub enum TestEased {
+    /// It is not there any more, though its part is.
+    Gone,
+    /// The app could test it, and cannot any more.
+    Untestable,
+    /// One of its limits is gone, or lets more pass.
+    Looser,
+    /// Its limits are as strict, but it asks something else, such as a smaller load. Nobody can say in general if that is less.
+    Other,
+}
+
+/// `part_stays` says whether a part that it was about is still there: the tests of a part that was taken out go with it.
+/// `could` says whether the app could test it when the turn began, and `can` whether it can now, `None` when it is gone.
+/// `is_looser` says that [`limit_eased`] holds for one of its limits, and `is_other` that the question itself was edited.
+pub fn test_eased(part_stays: bool, could: bool, can: Option<bool>, is_looser: bool, is_other: bool) -> Option<TestEased> {
+    match can {
+        None if part_stays => Some(TestEased::Gone),
+        None => None,
+        Some(false) if could => Some(TestEased::Untestable),
+        Some(_) if is_looser => Some(TestEased::Looser),
+        Some(_) if is_other => Some(TestEased::Other),
+        Some(_) => None,
+    }
+}
+
+/// Whether a limit lets something pass now that it did not let pass before. `now` is `None` when there is no such limit. One
+/// that is no number counts as eased, because nothing can be said of it.
+pub fn limit_eased(then: (LimitSide, f64), now: Option<(LimitSide, f64)>) -> bool {
+    let Some((side, value)) = now else { return true };
+    let is_as_strict = match side {
+        LimitSide::Above => value >= then.1,
+        LimitSide::Below => value <= then.1,
+    };
+    side != then.0 || !is_as_strict
+}
+
+/// What tests that ask less mean for the check that ends a turn. The person may have wanted it, and only the assistant can say,
+/// so it is told once and may stand by it. What was eased is said to the person either way.
+pub fn eased_verdict(changed: bool, eased: usize) -> Verdict {
+    if changed && eased > 0 { Verdict::Doubtful } else { Verdict::Sound }
+}
+
+/// Whether the model is looked at again before the turn ends, because tests have run. What the last check found may be put
+/// right by that, without a change of the model. When nothing was found or changed, there is nothing to look at again.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn tests_reopen(verdict: Verdict) -> bool {
+    verdict != Verdict::Sound
+}
+
+/// Longest that quick tests are waited for, in seconds. After a change the assistant goes on either way, and a test that was
+/// not done is told as such. At the end of a turn one that takes longer counts as open.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn tests_wait(is_end: bool) -> u32 {
+    if is_end { 20 } else { 3 }
+}
+
+
+/// How a test that the app asks by itself stands. When its answer is not clear, the app could not tell, and no change of the
+/// model is asked for by that. So it counts as beyond the app: it is never passed, and nobody is sent back for it.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn own_state(state: TestState) -> TestState {
+    if state == TestState::Unclear { TestState::Beyond } else { state }
+}
+
+/// A number of an answer beside the limit that it has to keep.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TestAgainst {
+    /// Between which two the true number is. `None` when nobody knows, and then nothing is claimed.
+    pub reach: Option<(f64, f64)>,
+    pub side: LimitSide,
+    pub limit: f64,
+}
+
+/// Whether an answer keeps all of its limits. `None` stands for a limit on something that the answer does not say. Limits are
+/// put beside kept numbers each time, so another limit needs no new run.
+pub fn judged(against: &[Option<TestAgainst>]) -> StudyMet {
+    let mut all = StudyMet::Yes;
+    let mut place = 0;
+    while place < against.len() {
+        let met = match against[place] {
+            // Ends in the wrong order, or that are no numbers, say nothing.
+            Some(TestAgainst { reach: Some((least, most)), side, limit }) if least <= most => within(least, most, side, limit),
+            _ => StudyMet::TooClose,
+        };
+        all = match (all, met) {
+            (StudyMet::No, _) | (_, StudyMet::No) => StudyMet::No,
+            (StudyMet::TooClose, _) | (_, StudyMet::TooClose) => StudyMet::TooClose,
+            _ => StudyMet::Yes,
+        };
+        place += 1;
+    }
+    all
+}
+
+/// Whether a part is in one piece. `pieces` counts its closed surfaces that enclose something, and `apart` the groups of them
+/// whose boxes meet. Those in one group may be joined or only near, which boxes cannot say.
+pub fn in_one_piece(pieces: usize, apart: usize) -> StudyMet {
+    match (pieces, apart) {
+        (0, _) => StudyMet::TooClose,
+        (_, 2..) => StudyMet::No,
+        (1, _) => StudyMet::Yes,
+        _ => StudyMet::TooClose,
+    }
+}
+
+/// How far two parts may be in each other and still count as touching, in hundredths of a millimetre. Round parts in round holes
+/// graze each other by the flatness of their facets.
+pub const GRAZE: i64 = 5;
+
+/// A box around something, in whole hundredths of a millimetre ([`in_steps`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TestBox {
+    pub low: [i64; 3],
+    pub high: [i64; 3],
+}
+
+/// Whether two parts in these boxes can take the same space. If not, there is nothing to compare.
+pub fn may_clash(one: &TestBox, other: &TestBox) -> bool {
+    let mut axis = 0;
+    while axis < 3 {
+        let low = if one.low[axis] > other.low[axis] { one.low[axis] } else { other.low[axis] };
+        let high = if one.high[axis] < other.high[axis] { one.high[axis] } else { other.high[axis] };
+        if high.saturating_sub(low) <= GRAZE {
+            return false;
+        }
+        axis += 1;
+    }
+    true
+}
+
+/// Whether two parts that share a space in this box are in each other, which two real parts cannot be. `thick` is how thick that
+/// space is on average, in steps too: twice its volume over its surface. A shaft in a hole of its own size shares a thin film.
+pub fn does_clash(shared: &TestBox, thick: i64) -> bool {
+    thick > GRAZE && may_clash(shared, shared)
+}
+
+/// Where the border between two steps lies. On halves of a step there are many sizes that people choose, such as 0.125, and the
+/// noise of a place would put those now into one step and now into the other.
+const BORDER: f64 = 0.316_227_766;
+
+/// A number as whole steps, so that the noise in the last digits of a place does not make another name. `per` is how many steps
+/// there are in one. What is no number, or too large to be a place, is a step of its own.
+pub fn in_steps(value: f64, per: f64) -> i64 {
+    let steps = value * per;
+    if steps >= -9e12 && steps <= 9e12 { (steps + BORDER).floor() as i64 } else { i64::MIN }
 }

@@ -44,7 +44,7 @@ struct MacProject: View {
                 .scrollContentBackground(.hidden)
                 .background(Theme.canvas)
                 .fadesAtHead()
-                .inspectorColumnWidth(min: 280, ideal: Theme.panelWidth, max: 560)
+                .inspectorColumnWidth(min: Theme.page.panelLeast, ideal: Theme.panelWidth, max: 560)
         }
         .navigationTitle(document.about.name)
         .navigationSubtitle(document.failure == nil ? document.idea ?? "" : "Not built")

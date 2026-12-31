@@ -226,6 +226,12 @@ The proof that a branch on GitHub never goes back wrote out for itself what the 
 
 Which projects of the cloud the list shows beside those on the device is in `protocol/listing.rs` with the rest of the list. Proved: one that was deleted here does not come back, and none is shown twice.
 
+## D448: One set of sizes for a finger and a mouse
+
+The plan was a second, smaller set for the mouse. The owner then found the Mac's words too small and asked for the usual sizes, so there is one set. `protocol/measures.rs` has what a page and a window need, beside `spacing.rs`, `style.rs` and `columns.rs`, and `Theme` has no such numbers of its own.
+
+A window of a Mac keeps room for the model, which is proved for every size it can have. In the narrowest ones the list of projects waits while a panel is open, as on an iPad.
+
 ## D590: The core sets formulas
 
 The owner sent a picture of an answer with `\times` and `\text{N}` in it and asked for formulas to be shown properly wherever they can occur.

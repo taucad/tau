@@ -110,8 +110,7 @@ enum Demo {
     private static func claimsOfShape(in app: AppModel) async throws {
         try await app.create(named: "Pebble")
         guard let document = app.document else { return }
-        let next = document.replaced(by: pebble, startingIn: "main.field")
-        document.write(next.files, start: next.start)
+        document.write(["main.field": pebble], start: "main.field")
         await document.settled()
         try await show(claims: ["claims": [
             ["name": "What is printed is the shape that was meant", "material": "true_shape", "off": "0.2"],

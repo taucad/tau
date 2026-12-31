@@ -188,6 +188,16 @@ Proved for every fault and every status: a request that was refused as wrong is 
 
 That the app names a fault rightly is not proved. The one place that does is `answerFault` in `Gateway.swift`.
 
+## D441: What a tool counts as is in one list with what it needs
+
+`tool_does` in `protocol/tooling.rs` says for every tool whether it acts, only looks, or rests, which decides when the person still has to be told something. The app had this in two lists of its own. Proved: it agrees with `tool_needs`, so a tool that may change something never counts as looking, and one call that acts is not hidden by those beside it.
+
+The same file says which tools a small model on the device is given, and how a request ended. Proved: such a model never writes over a model that it cannot read as a whole, and only what the person broke off counts as stopped by them.
+
+## D442: What the app does beside the tree of agents is the core's to say as well
+
+The tree of agents says who works. `protocol/teamwork.rs` has what the app decided from that by itself: whether the person is shown a turn of the coordinator that they did not ask for, whose model is asked for the missing words, what an open question ends, which thread may leave its seat to another agent, and when a model that did not answer is asked again. Proved: a report of real work is always shown to the person and nothing they have seen is shown again, what arrives is never passed over for a question, and no agent at work or waiting for an answer loses its seat.
+
 ## D590: The core sets formulas
 
 The owner sent a picture of an answer with `\times` and `\text{N}` in it and asked for formulas to be shown properly wherever they can occur.

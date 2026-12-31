@@ -238,6 +238,10 @@ A window grows when more is opened beside the model than it has room for, and ca
 
 These rules were still in Swift after the assistant's others had moved.
 
+## D450: Whose choice of a model holds is the core's to say
+
+`protocol/choice.rs` says whether the project's choice of a model, the one in the settings or Auto holds, whether an agent may have the model that another one named for it, and how hard a model is asked to think. Proved: a chosen model on the device gives way only to the project's own choice, no agent takes work off the device or to a company that was not allowed, what the person said for a project comes first, and a model is asked only for what it takes.
+
 ## D590: The core sets formulas
 
 The owner sent a picture of an answer with `\times` and `\text{N}` in it and asked for formulas to be shown properly wherever they can occur.

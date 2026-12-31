@@ -23,7 +23,8 @@ pub const PART_FIND_MOST: usize = 10;
 
 /// Words that name nothing, so that a question is not answered by them. The list is closed and is not to be fitted to questions:
 /// articles, prepositions, conjunctions, pronouns, the forms of be, do, have, can, will, shall, may and must, and the unit that
-/// every size has.
+/// every size has. They are compared with words as `part_words` gives them, so `this` and `does`, which lose their `s`, are asked
+/// for after all.
 const EMPTY_WORDS: &[&str] = &[
     "a", "an", "the", //
     "of", "for", "to", "in", "on", "at", "by", "with", "from", "into", "onto", "off", "out", "over", "under", "through",

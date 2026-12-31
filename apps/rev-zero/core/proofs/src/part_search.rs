@@ -1,6 +1,6 @@
 //! The search of the parts warehouse. `specs/warehouse-lean/Lookup.lean` proves the order of the answers for a library of any
-//! size; here it is proved of the code, for up to six parts with any scores. That the right part scores highest is measured, by
-//! `core/examples/warehouse_find.rs`.
+//! size. Here it is proved of the code: one more part keeps the best, whatever they were, and six parts are searched as a whole.
+//! That the right part scores highest is not a rule: `core/examples/warehouse_find.rs` measures it.
 
 use crate::protocol::{
     PART_FIND_MOST, PartWordPlace, part_find, part_find_step, part_next_word, part_of_category, part_word_counts, part_word_score, part_words,

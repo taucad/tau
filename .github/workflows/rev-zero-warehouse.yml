@@ -1,4 +1,4 @@
-name: Rev0 Warehouse Proofs
+name: Rev0 Warehouse
 
 # Proves the rules of the parts warehouse (apps/rev-zero/core/src/protocol/part_*.rs). They read few files, so they run
 # only when one of those changed: the same files always give the same verdict. The app's other proofs fill the time of
@@ -9,17 +9,18 @@ on:
     branches: [rev-zero]
     paths: &paths
       - apps/rev-zero/core/src/protocol/part_*.rs
+      - apps/rev-zero/core/src/protocol/way.rs
       - apps/rev-zero/core/proofs/src/part_*.rs
       - apps/rev-zero/core/proofs/src/lib.rs
       - apps/rev-zero/core/proofs/Cargo.*
       - apps/rev-zero/scripts/warehouse.sh
-      - .github/workflows/rev-zero-warehouse-proofs.yml
+      - .github/workflows/rev-zero-warehouse.yml
   push:
     branches: [rev-zero]
     paths: *paths
 
 concurrency:
-  group: rev-zero-warehouse-proofs-${{ github.ref }}
+  group: rev-zero-warehouse-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name != 'push' }}
 
 permissions:

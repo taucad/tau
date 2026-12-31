@@ -9,7 +9,7 @@
 ///
 /// Capitals make no difference, because on a phone's disk `Parts` and `parts` are one folder. The path is a plain one of
 /// letters without marks: `names_model_file` lets no other through.
-pub fn part_path_open(path: &[u8]) -> bool {
+pub fn part_may_write(path: &[u8]) -> bool {
     let mut steps = path.split(|byte| *byte == b'/');
     if !steps.next().is_some_and(|first| first.eq_ignore_ascii_case(b"parts")) {
         return true;

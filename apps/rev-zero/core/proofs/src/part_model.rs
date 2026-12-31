@@ -1,7 +1,7 @@
 //! Parts with up to six models. `specs/warehouse-lean/Library.lean` has it for any number.
 
 use crate::any_below;
-use crate::protocol::part_model_chosen;
+use crate::protocol::part_choose;
 
 /// The first model that the device reads is built, and a part is refused only when there is none.
 #[kani::proof]
@@ -9,7 +9,7 @@ use crate::protocol::part_model_chosen;
 fn the_first_model_that_is_read() {
     let all: [bool; 6] = kani::any();
     let reads = &all[..any_below(7)];
-    match part_model_chosen(reads) {
+    match part_choose(reads) {
         Some(at) => {
             assert!(reads[at]);
             let before = any_below(6);
@@ -28,8 +28,8 @@ fn the_first_model_that_is_read() {
 fn one_more_language_changes_no_part() {
     let all: [bool; 6] = kani::any();
     let before = any_below(6);
-    let chosen = part_model_chosen(&all[..before]);
+    let chosen = part_choose(&all[..before]);
     if chosen.is_some() {
-        assert!(part_model_chosen(&all[..before + 1]) == chosen);
+        assert!(part_choose(&all[..before + 1]) == chosen);
     }
 }

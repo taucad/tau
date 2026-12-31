@@ -150,8 +150,6 @@ mod offer;
 mod opens;
 mod pages;
 #[cfg(feature = "warehouse")]
-mod part_add;
-#[cfg(feature = "warehouse")]
 mod part_bom;
 #[cfg(feature = "warehouse")]
 mod part_datasheet;
@@ -167,6 +165,8 @@ mod part_meet;
 mod part_model;
 #[cfg(feature = "warehouse")]
 mod part_pin;
+#[cfg(feature = "warehouse")]
+mod part_plan;
 #[cfg(feature = "warehouse")]
 mod part_seal;
 #[cfg(feature = "warehouse")]

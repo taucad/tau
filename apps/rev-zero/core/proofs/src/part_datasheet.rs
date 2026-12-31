@@ -1,15 +1,12 @@
-use crate::protocol::part_variant_letter;
+use crate::protocol::{PartRole, part_value_open};
 
-/// OpenUSD takes every name that is made so, and a label that is such a name already stays as it is. For every character.
+/// What the part or a choice settles is never changed by a value. To write out what is so anyway is always allowed.
 #[kani::proof]
-fn a_variant_name_is_one_openusd_takes() {
-    let letter: char = kani::any();
-    let named = part_variant_letter(letter);
-    assert!(matches!(named, 'a'..='z' | 'A'..='Z' | '0'..='9' | '_' | '-'));
-    assert!(part_variant_letter(named) == named);
-    if matches!(letter, 'a'..='z' | 'A'..='Z' | '0'..='9' | '-') {
-        assert!(named == letter);
-    } else {
-        assert!(named == '_');
-    }
+fn a_value_never_overrules_a_choice() {
+    let role = [PartRole::Free, PartRole::Fixed, PartRole::Chosen][crate::any_below(3)];
+    let same = kani::any();
+    let open = part_value_open(role, same);
+    assert!(open || matches!(role, PartRole::Fixed | PartRole::Chosen));
+    assert!(!open || same || role == PartRole::Free);
+    assert!(part_value_open(role, true));
 }

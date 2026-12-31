@@ -3,6 +3,6 @@
 
 /// The place of the model to build, where `reads` says for each of a part's models, in the part's order, whether this device
 /// reads its language. `None` when it reads none of them.
-pub fn part_model_chosen(reads: &[bool]) -> Option<usize> {
+pub fn part_choose(reads: &[bool]) -> Option<usize> {
     reads.iter().position(|reads| *reads)
 }

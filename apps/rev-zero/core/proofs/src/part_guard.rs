@@ -1,7 +1,7 @@
 //! Paths of up to 14 bytes: `parts/own/` and four more.
 
 use crate::any_below;
-use crate::protocol::part_path_open;
+use crate::protocol::part_may_write;
 
 const ROOM: usize = 14;
 
@@ -15,11 +15,11 @@ fn copies_from_a_library_are_closed() {
     small.make_ascii_lowercase();
     let small = &small[..path.len()];
     let inside = small == b"parts" || small.starts_with(b"parts/");
-    if inside && part_path_open(path) {
+    if inside && part_may_write(path) {
         assert!(small.starts_with(b"parts/own/") && small.len() > 10);
     }
     if !inside {
-        assert!(part_path_open(path));
+        assert!(part_may_write(path));
     }
 }
 
@@ -33,5 +33,5 @@ fn own_parts_are_open() {
         path[10 + at] = kani::any();
     }
     kani::assume(path[10] != b'/');
-    assert!(part_path_open(&path[..10 + length]));
+    assert!(part_may_write(&path[..10 + length]));
 }

@@ -64,7 +64,7 @@
       "theorems": ["touching_means"]
     },
     "Is": {
-      "theorems": ["circuit_means"]
+      "theorems": ["circuit_means", "diode_between"]
     },
     "turning": {
       "theorems": ["motor_both_ways"]
@@ -116,6 +116,39 @@
     },
     "holdsUntil": {
       "theorems": ["holdsUntil_means"]
+    },
+    "join": {
+      "theorems": ["join_means", "join_takes_any"]
+    },
+    "strips": {
+      "theorems": ["strips_mean"]
+    },
+    "Wire": {
+      "theorems": ["wire_means"]
+    },
+    "Source": {
+      "theorems": ["source_means"]
+    },
+    "Draw": {
+      "theorems": ["draw_means"]
+    },
+    "Regulator": {
+      "theorems": ["regulator_means", "regulator_unfed"]
+    },
+    "Channel": {
+      "theorems": ["channel_means", "channel_says"]
+    },
+    "driven": {
+      "theorems": ["driven_means", "driven_sound"]
+    },
+    "Reader": {
+      "theorems": ["reader_means", "reader_exists"]
+    },
+    "Value": {
+      "theorems": ["value_means", "value_jumps"]
+    },
+    "Servo": {
+      "theorems": ["servo_means", "servo_is_a_drive", "servo_line", "servo_takes", "servo_pays", "servo_aims"]
     }
   },
   "helpers": {
@@ -124,7 +157,9 @@
     "Place": "Where a number of a material goes.",
     "Course": "A course over time as three curves.",
     "Meets": "Whether a word of a study becomes a law, one that is there only for a time, or belongs to the question.",
-    "Mix": "One way in which a cell answers: shares of its ways, a stiffness and a damping."
+    "Mix": "One way in which a cell answers: shares of its ways, a stiffness and a damping.",
+    "Way": "What a pin that a chip drives does at a moment. It belongs to driven and is no word of a file.",
+    "Servo.Fair": "What the reader holds of a servo's numbers before the word is used."
   },
   "counts": {
     "Drive": {

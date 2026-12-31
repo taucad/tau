@@ -34,6 +34,8 @@ const lean = new Map(
 );
 const withoutComments = (text: string): string => text.replaceAll(/\/-[\S\s]*?-\//g, ' ').replaceAll(/--.*$/gm, ' ');
 const everyday = withoutComments(lean.get('Everyday') ?? '');
+// The words of a circuit have a file of their own, and are held to a meaning like all others.
+const spoken = `${everyday}\n${withoutComments(lean.get('Electronics') ?? '')}`;
 
 // 1.
 const things =
@@ -169,9 +171,9 @@ for (const text of lean.values()) {
   }
 }
 const defined = new Set(
-  [...everyday.matchAll(/^(?:noncomputable )?(?:def|structure|inductive)\s+(\S+)/gm)].map((match) => match[1] ?? ''),
+  [...spoken.matchAll(/^(?:noncomputable )?(?:def|structure|inductive)\s+(\S+)/gm)].map((match) => match[1] ?? ''),
 );
-for (const match of everyday.matchAll(/^(?:structure|inductive)\s+(\S+)/gm)) {
+for (const match of spoken.matchAll(/^(?:structure|inductive)\s+(\S+)/gm)) {
   const type = match[1] ?? '';
   if (!(type in tables.meanings) && !(type in tables.helpers)) {
     problems.push(`${type}: has no meaning and no reason in tie.json`);
@@ -179,7 +181,7 @@ for (const match of everyday.matchAll(/^(?:structure|inductive)\s+(\S+)/gm)) {
 }
 for (const name of [...Object.keys(tables.meanings), ...Object.keys(tables.helpers)]) {
   if (!defined.has(name)) {
-    problems.push(`${name}: is in tie.json and not in Everyday.lean`);
+    problems.push(`${name}: is in tie.json and neither in Everyday.lean nor in Electronics.lean`);
   }
 }
 for (const [word, { theorems = [], choice = '' }] of Object.entries(tables.meanings)) {

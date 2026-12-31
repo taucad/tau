@@ -38,13 +38,16 @@ struct MacProject: View {
                 AgentBar()
             }
         }
+        // The window keeps the room for it (`window_least` in the core). What is in it has no say, or AppKit, which counts
+        // the list twice, comes to no end and closes the app.
+        .frame(minWidth: 0, maxWidth: .infinity)
         .inspector(isPresented: Binding(get: { hasInspector }, set: { if !$0, hasInspector { close() } })) { // NATIVE
             inspector
                 // A list has a white of its own.
                 .scrollContentBackground(.hidden)
                 .background(Theme.canvas)
                 .fadesAtHead()
-                .inspectorColumnWidth(min: 280, ideal: Theme.panelWidth, max: 560)
+                .inspectorColumnWidth(min: Theme.page.panelLeast, ideal: Theme.panelWidth, max: Theme.page.panelMost)
         }
         .navigationTitle(document.about.name)
         .navigationSubtitle(document.failure == nil ? document.idea ?? "" : "Not built")
@@ -198,7 +201,16 @@ struct ShareSheet: View {
 
     var body: some View {
         VStack(spacing: Theme.gap) {
-            Text(file.lastPathComponent).styled(.heading)
+            // The file itself, to be dragged to a folder or into another app.
+            VStack(spacing: Theme.gap) {
+                Image(nsImage: NSWorkspace.shared.icon(forFile: file.path(percentEncoded: false)))
+                    .resizable().frame(width: Theme.picture, height: Theme.picture)
+                    .accessibilityHidden(true)
+                Text(file.lastPathComponent).styled(.heading)
+            }
+            .contentShape(.rect)
+            .dragsOut(file)
+            .help("Drag it to a folder or into another app")
             HStack {
                 Button("Cancel", role: .cancel) { dismiss() }
                 ShareLink(item: file)

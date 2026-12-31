@@ -12,6 +12,8 @@ use tau_git_engine::object::{Commit, Mode, entries, is_unsafe_name};
 use tau_git_engine::tree::{Side, edit};
 use tau_git_engine::{Kind, MemoryObjects, ObjectId, Objects};
 
+use crate::protocol::{FileOwner, file_owner};
+
 use super::HistoryError;
 use super::merge::Files;
 use super::repository::Repository;
@@ -30,13 +32,6 @@ const TAU: Person<'static> = Person { name: "Tau", mail: "noreply@tau.new", time
 
 /// Goes before the version whose question this one answers.
 pub(super) const ANSWERS: &str = "Answers: ";
-
-/// Only for this device, or drawn again on any other. They are not looked at, whether an earlier version has them or not.
-const OWN: &[&str] = &[
-    ".rev0", ".agents", ".context", ".scene", "project.json", "thumbnail.png", "turntable.plist", "tile.plist",
-];
-/// What of Tau's own folder is part of a version (`path-registry.ts`).
-const SHARED: &[&str] = &["parameters", "machines"];
 
 #[derive(Clone, Debug, uniffi::Record)]
 pub struct VersionAuthor {
@@ -290,13 +285,7 @@ fn step_into(path: &mut Vec<u8>, name: &[u8]) {
     path.extend_from_slice(name);
 }
 
-/// Whether a path is only for this device.
+/// Whether a path is only for this device. It is not looked at, whether an earlier version has it or not.
 pub(super) fn is_own(path: &[u8]) -> bool {
-    let mut names = path.split(|byte| *byte == b'/');
-    let first = names.next().unwrap_or_default();
-    let is_in_shared = |name: &[u8]| SHARED.iter().any(|shared| shared.as_bytes() == name);
-    // `.git` and the Finder's notes are nobody's content in any folder.
-    path.split(|byte| *byte == b'/').any(|name| name == b".git" || name == b".DS_Store")
-        || OWN.iter().any(|own| own.as_bytes() == first)
-        || (first == b".tau" && names.next().is_some_and(|name| !is_in_shared(name)))
+    file_owner(path) == FileOwner::Device
 }

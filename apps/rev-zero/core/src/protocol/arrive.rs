@@ -6,6 +6,7 @@
 
 /// What a model can start in. Whatever Rev0 can make a project of is one of these, so it opens on every device.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
 pub enum StartKind {
     /// OpenSCAD.
     Solids,

@@ -101,6 +101,18 @@ pub(crate) fn ray_meets(from: Point, ray: Point, [a, b, c]: &Triangle) -> bool {
     (0.0..=1.0).contains(&x) && y >= 0.0 && x + y <= 1.0 && dot(v, q) / flat > 0.0
 }
 
+/// 1 where a ray leaves a body through a triangle, -1 where it comes in, 0 where it misses.
+pub(crate) fn way_through(from: Point, ray: Point, triangle: &Triangle) -> i64 {
+    let [a, b, c] = triangle;
+    if !ray_meets(from, ray, triangle) {
+        0
+    } else if dot(ray, cross(minus(*b, *a), minus(*c, *a))) > 0.0 {
+        1
+    } else {
+        -1
+    }
+}
+
 pub(crate) fn ray_meets_box(from: Point, ray: Point, middle: Point, half: Point) -> bool {
     let (mut first, mut last) = (0.0_f64, f64::INFINITY);
     for axis in 0..3 {

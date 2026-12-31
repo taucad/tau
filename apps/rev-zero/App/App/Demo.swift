@@ -487,6 +487,8 @@ enum Demo {
                 return print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
             }
             if view.hasPrefix("trial") { return try await DemoTrial.run(view, in: app) }
+            if view == "passing" { return try await DemoPassing.run(in: app) }
+            if view.hasPrefix("checks") { return try await DemoChecks.run(view, in: app) }
             if view.hasPrefix("analysis") { return try await DemoCheck.run(view, in: app) }
             if view.hasPrefix("device-models") { return try await showDeviceModels(in: app) }
             if view == "check" { return try await check(in: app) }
@@ -714,8 +716,7 @@ enum Demo {
             case "title-long", "title-long-conversation":
                 if let document = app.document { app.rename(document, to: longName) }
                 if view == "title-long-conversation" { app.panel = .conversation }
-                try await Task.sleep(for: .seconds(2))
-                DemoBar.report()
+                try await DemoBar.reportAtRest(withRight: view == "title-long")
             case "command": try await command(in: app)
             case "settings", "settings-usage", "settings-assistant", "settings-models", "settings-account", "settings-privacy", "settings-about", "settings-notifications", "settings-flags", "settings-signatures", "settings-github", "settings-github-new", "settings-github-models":
                 await app.close()

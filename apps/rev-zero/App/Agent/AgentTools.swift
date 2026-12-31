@@ -11,6 +11,8 @@ struct ToolResult {
     /// What was measured for it, which its agent recalls in later turns.
     var measured: Measured?
     var failed = false
+    /// Tests of the model have run, so how it stands may be another than before.
+    var ranTests = false
     /// What came of it, for the person, when that is more than the tool was asked for.
     var told: (title: String, words: String)?
 
@@ -53,6 +55,7 @@ enum AgentTool: String, CaseIterable {
     case lookAtModel = "look_at_model"
     case tryModel = "try_model"
     case askModel = "ask_model"
+    case runChecks = "run_checks"
     case history
     case undo
     case show
@@ -84,6 +87,7 @@ enum AgentTool: String, CaseIterable {
         case .lookAtModel: "Looking at the model"
         case .tryModel: "Trying the model"
         case .askModel: "Working something out from the model"
+        case .runChecks: "Running the checks"
         case .history: "Going through the history"
         case .undo: "Taking back a change"
         case .show: "Moving to another view"
@@ -115,6 +119,7 @@ enum AgentTool: String, CaseIterable {
         case .lookAtModel: "See the open model from another side, close up on one part, or cut open. Use it for what the picture you already have cannot show: a hidden side, a small feature, a wall or hollow inside. Every picture has a number. To go on from one, give its number in `like` and only what is to change: turn, come closer, or move the cut."
         case .tryModel: Self.trySummary
         case .askModel: Self.askSummary
+        case .runChecks: Self.runChecksSummary
         case .history: "The steps of the open model and its ideas. An idea is a copy under a name of its own, in which you change what you like while the model it was started from stays as it is. Start one for each when the person wants several versions to compare or wants to try something, and otherwise change the model itself. What you do next lands in the idea you are in, which is also what the person sees, so say in your answer which one that is. Use an idea or put one away only when the person chose. `list` says what there is and changes nothing. To take back the last change, list the steps and go back to the one before it."
         case .undo: "Take back the last change to the model that you made yourself. It is refused when somebody has changed the same since."
         case .show: "Take the person to a view: the model, its parameters, its parts, the conversation, the room (augmented reality), the list of their projects, the app's settings, the settings of the open project, its reports, or compare: the main model and every open idea side by side, where the person can keep one. With `pull` it also turns physics on in the view of the model and pulls a part there for them, as they would with a finger, and says what moved: “pull the index flexor with 5 newtons”. Use try_model instead when only you need the numbers."
@@ -215,6 +220,7 @@ enum AgentTool: String, CaseIterable {
             ], required: ["expecting"])
         case .tryModel: return Self.tryInput
         case .askModel: return Self.askInput
+        case .runChecks: return Self.runChecksInput
         case .show:
             let views = JSONValue.array(Destination.allCases.map { .string($0.rawValue) })
             return object([
@@ -525,6 +531,7 @@ extension AppModel {
         work.recalls(now)
         // It was made after the assistant was told that there is none. An empty model has nothing to overlook.
         if began == 0, now.isEmpty { work.saw(now) }
+        await noteTests(&work, of: now, on: page)
         if !former.isEmpty, former != work.view {
             return await refused("the idea that you worked in was used or put away. From here on you work in “\(now.idea ?? "Main")”", on: page, work: &work)
         }
@@ -577,6 +584,7 @@ extension AppModel {
         case .undo: return await takeBack(in: document, on: page, work: &work)
         case .tryModel: return await tryModel(input, on: page, work: work)
         case .askModel: return await askModel(input, on: page, now)
+        case .runChecks: return await runChecks(input, of: now, on: page, work: work)
         case .writeReport: return await writeReport(input, in: document, on: page, now, work: work)
         case .shareReport: return await shareReport(input, in: document)
         default: break
@@ -1123,6 +1131,7 @@ extension AppModel {
         } catch {
             result.text += "\nIt could not be measured. \(message(for: error))"
         }
+        if let told = await testsStanding(of: now, on: page, work) { result.text += "\n" + told }
         return result
     }
 

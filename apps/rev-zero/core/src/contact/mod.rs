@@ -12,7 +12,7 @@ mod near;
 mod plan;
 mod tree;
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::hash::{Hash as _, Hasher as _};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -171,6 +171,70 @@ impl Solid {
     fn bytes(&self) -> usize {
         self.0.iter().map(|lump| lump.skin.bytes() + lump.points.len() * size_of::<Point>()).sum::<usize>()
     }
+}
+
+/// Of two bodies whose surfaces are apart: one is inside the other, or neither is.
+fn is_one_inside(own: &Skin, other: &Skin, lie: &Matrix) -> bool {
+    other.point().is_some_and(|p| own.holds(lie.apply(p))) || own.point().zip(lie.inverse()).is_some_and(|(p, back)| other.holds(back.apply(p)))
+}
+
+/// Whether two closed solids in one space have nothing in common: no two of their triangles meet, and no body of one is inside
+/// the other. When there was no room to look, they may have. It looks only at what lies in the box of both, so it costs far less
+/// than what they share. Both meshes are welded.
+pub(crate) fn are_apart(one: &Mesh, other: &Mesh, stop: &Stop) -> bool {
+    let ((low, high), (others_low, others_high)) = (boxed(one.verts.iter().copied()), boxed(other.verts.iter().copied()));
+    // A hair wider, for what rounding did.
+    let low: Point = std::array::from_fn(|axis| low[axis].max(others_low[axis]) - CONTACT);
+    let high: Point = std::array::from_fn(|axis| high[axis].min(others_high[axis]) + CONTACT);
+    let near = |mesh: &Mesh| -> Vec<[u32; 3]> {
+        let is_near = |t: &[u32; 3]| {
+            let (from, to) = boxed(t.iter().map(|v| mesh.verts[*v as usize]));
+            (0..3).all(|axis| from[axis] <= high[axis] && to[axis] >= low[axis])
+        };
+        mesh.tris.iter().filter(|t| is_near(t)).copied().collect()
+    };
+    let (own, others) = (near(one), near(other));
+    let skin = |mesh: &Mesh, near: &[[u32; 3]]| Skin::new(near.iter().map(|t| (t.map(|v| mesh.verts[v as usize]), 1)).collect());
+    let met = walk(&skin(one, &own), &skin(other, &others), &Matrix::IDENTITY, Question::Meet, &AtomicU64::new(MOST_LOOKS), stop);
+    let is_within = |point: Point| (0..3).all(|axis| low[axis] <= point[axis] && point[axis] <= high[axis]);
+    let is_outside = |mesh: &Mesh, near: &[[u32; 3]], around: &Mesh| {
+        // A body that reaches out of the box is not inside the other. The others are here as a whole.
+        points_of_bodies(mesh, near, is_within).into_iter().all(|point| !is_wound_by(around, point))
+    };
+    matches!(met, Ok(Some(Nearness::Apart))) && is_outside(one, &own, other) && is_outside(other, &others, one)
+}
+
+/// A point of each group of joined triangles of which every corner is `within`.
+fn points_of_bodies(mesh: &Mesh, triangles: &[[u32; 3]], within: impl Fn(Point) -> bool) -> Vec<Point> {
+    let mut places: HashMap<u32, usize> = HashMap::new();
+    let mut corners = Vec::new();
+    for v in triangles.iter().flatten() {
+        places.entry(*v).or_insert_with(|| {
+            corners.push(*v);
+            corners.len() - 1
+        });
+    }
+    let mut groups = Groups::new(corners.len());
+    for [a, b, c] in triangles {
+        groups.join(places[a], places[b]);
+        groups.join(places[b], places[c]);
+    }
+    let mut found: BTreeMap<usize, (Point, bool)> = BTreeMap::new();
+    for (corner, group) in corners.iter().zip(groups.numbers()) {
+        let point = mesh.verts[*corner as usize];
+        found.entry(group).or_insert((point, true)).1 &= within(point);
+    }
+    found.into_values().filter(|(_, is_whole)| *is_whole).map(|(point, _)| point).collect()
+}
+
+/// Whether the surface goes round `point`. Bodies of one part may overlap, so ways out count against ways in. Three rays have
+/// a vote, as in [`Skin::holds`].
+fn is_wound_by(mesh: &Mesh, point: Point) -> bool {
+    let wound = |ray: &Point| {
+        let triangles = mesh.tris.iter().map(|t| t.map(|v| mesh.verts[v as usize]));
+        triangles.map(|t| near::way_through(point, *ray, &t)).sum::<i64>() > 0
+    };
+    tree::RAYS.iter().filter(|ray| wound(ray)).count() >= 2
 }
 
 /// Points at the same place become one, and what has no width goes.
@@ -630,11 +694,7 @@ impl Contacts {
         if found != Some(Nearness::Apart) {
             return Ok(found);
         }
-        // Their surfaces are apart, so one is inside the other or neither is.
-        let back = lie.inverse();
-        let inside = other.point().is_some_and(|p| own.holds(lie.apply(p)))
-            || own.point().zip(back).is_some_and(|(p, back)| other.holds(back.apply(p)));
-        Ok(Some(if inside { Nearness::Touching } else { Nearness::Apart }))
+        Ok(Some(if is_one_inside(own, other, lie) { Nearness::Touching } else { Nearness::Apart }))
     }
 
     /// What two bodies share where they stand, from memory or from `find`.

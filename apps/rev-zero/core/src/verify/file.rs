@@ -89,6 +89,15 @@ pub fn checks_report(list: &Checklist) -> ChecksFile {
     file(list, |test| Some(written(test, true)))
 }
 
+/// The checks of a script's model. The parts of a script are names and no prims of the file that it is exported as, so the checks
+/// say which part they are of and lead to nothing.
+#[uniffi::export]
+pub fn checks_by_name(mut file: ChecksFile) -> ChecksFile {
+    let names = file.parts.iter_mut().chain(file.tests.iter_mut().flat_map(|test| &mut test.of));
+    names.for_each(|name| *name = name.trim_start_matches('/').to_owned());
+    file
+}
+
 /// What the project itself asks, without what came out. This is what goes with its versions: a rule of the app is worked out
 /// anew for each of them.
 #[uniffi::export]

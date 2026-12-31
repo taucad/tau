@@ -6926,6 +6926,9 @@ importers:
       '@agentclientprotocol/codex-acp':
         specifier: 'catalog:'
         version: 2.13.0(patch_hash=322ade58bec40fbeb274d916ec38653d99fc743ac25b11837459c799396c7c8a)
+      '@gltf-transform/core':
+        specifier: 'catalog:'
+        version: 4.5.1
       '@taucad/cache-core':
         specifier: workspace:*
         version: link:../core/cache

@@ -90,25 +90,6 @@ export const partFailed = (error: unknown): undefined => {
 
 /** The files of one assembly: its layers, the pictures and models that they name, and what is not there. */
 export class ProjectFiles {
-  /** Rooted paths of the layers and pictures that were found. */
-  public readonly found = new Set<string>();
-  /** Rooted paths of the files that are named and not there. A built-in one is here too, because a file would replace it. */
-  public readonly absent = new Set<string>();
-  /** Rooted paths of the models that the layers name. */
-  public readonly models = new Set<string>();
-
-  readonly #entry: Layer;
-  readonly #kernels: KernelModels;
-  private readonly layers = new Map<string, Layer>();
-  private readonly pictures = new Map<string, () => Promise<Uint8Array<ArrayBuffer>>>();
-  private readonly described = new Map<string, DescribedModel>();
-  private readonly reasons = new Map<string, string>();
-
-  private constructor(entry: Layer, kernels: KernelModels) {
-    this.#entry = entry;
-    this.#kernels = kernels;
-  }
-
   /**
    * Read an assembly and every layer that it reaches.
    *
@@ -135,6 +116,25 @@ export class ProjectFiles {
       queue.push(...added.flatMap((one) => (one ? [one] : [])));
     }
     return files;
+  }
+
+  /** Rooted paths of the layers and pictures that were found. */
+  public readonly found = new Set<string>();
+  /** Rooted paths of the files that are named and not there. A built-in one is here too, because a file would replace it. */
+  public readonly absent = new Set<string>();
+  /** Rooted paths of the models that the layers name. */
+  public readonly models = new Set<string>();
+
+  private readonly layers = new Map<string, Layer>();
+  private readonly pictures = new Map<string, () => Promise<Uint8Array<ArrayBuffer>>>();
+  private readonly described = new Map<string, DescribedModel>();
+  private readonly reasons = new Map<string, string>();
+  readonly #entry: Layer;
+  readonly #kernels: KernelModels;
+
+  private constructor(entry: Layer, kernels: KernelModels) {
+    this.#entry = entry;
+    this.#kernels = kernels;
   }
 
   /** What the kernel of a model says of it, once the stage has used it. */

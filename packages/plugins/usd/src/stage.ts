@@ -64,13 +64,13 @@ const text = (value: UsdValue | undefined): string | undefined => (typeof value 
 export class Stage {
   /** What could not be composed, once each. */
   public readonly problems = new Set<string>();
-  readonly #root: Layer;
-  readonly #source: LayerSource;
   private readonly session: Layer;
   private readonly rootStack: LayerStack;
   private readonly stacks = new Map<string, LayerStack>();
   private indices = new Map<string, readonly IndexNode[] | undefined>();
   private worlds = new Map<string, Matrix>();
+  readonly #root: Layer;
+  readonly #source: LayerSource;
 
   public constructor(root: Layer, source: LayerSource) {
     this.#root = root;

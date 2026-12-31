@@ -308,7 +308,7 @@ const sourceRevisionForArtifact = (artifact: MaterializedRender, fallback?: Sour
 const neverAbortedSignal = new AbortController().signal;
 /** Mesh phases followed for an early projection release; the compute queue keeps at most 4 tasks. */
 const maxProjectionReleases = 16;
-/** Descriptions kept in memory: the parts of a large assembly, and the few files open beside it. */
+/** Descriptions kept in memory: the parts of a large assembly, and the file that uses them. */
 const maxParameterResults = 64;
 const carriedKernelIssueSchema = runtimeIssueSchema.extend({
   code: z.unknown().optional().transform(toKernelIssueCode),
@@ -892,6 +892,8 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
   private readonly compiledWasmModules = new Map<string, WebAssembly.Module>();
   /** The latest descriptions by their key, oldest first: an assembly describes its parts between its own describes. */
   private readonly parameterResultCache = new Map<string, Extract<GetParametersResult, { success: true }>>();
+  /** The key of the latest description of a file that is not a part: only one of those is kept. */
+  private ownParameterResultKey: string | undefined;
   /** The models being used now, each by the one before it; empty while the operation is on its own file. */
   private readonly modelStack: string[] = [];
   /** The last effective manifest this worker admitted, keyed by its revision and trusted execution context. */
@@ -3302,6 +3304,12 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
       }),
     };
     if (result.success) {
+      if (this.modelStack.length === 0) {
+        if (this.ownParameterResultKey !== undefined) {
+          this.parameterResultCache.delete(this.ownParameterResultKey);
+        }
+        this.ownParameterResultKey = parameterCacheKey;
+      }
       this.parameterResultCache.set(parameterCacheKey, { ...result, issues: [...result.issues] });
       if (this.parameterResultCache.size > maxParameterResults) {
         const [oldest] = this.parameterResultCache.keys();

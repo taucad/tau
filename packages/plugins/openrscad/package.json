@@ -19,6 +19,7 @@
   "files": [
     "dist",
     "agent",
+    "licenses",
     "LICENSE",
     "README.md",
     "CHANGELOG.md"

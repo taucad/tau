@@ -85,9 +85,9 @@ const tokenize = (text: string, start: number, file: string): Token[] => {
 };
 
 class UsdaReader {
+  private at = 0;
   readonly #tokens: readonly Token[];
   readonly #layer: Layer;
-  private at = 0;
 
   public constructor(tokens: readonly Token[], layer: Layer) {
     this.#tokens = tokens;

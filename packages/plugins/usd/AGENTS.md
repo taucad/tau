@@ -54,4 +54,7 @@ Keep this file limited to verified local entrypoints, invariants and checks. Put
 
 ## Project notes
 
-Record durable project-specific facts here after verifying them in current source. Keep task progress in its existing execution record. Route learning candidates through the learning-maintenance owner above, promoting broader rules to their narrowest canonical owner.
+- Parts are built through `KernelServices.models`; this package has no geometry engine. Keep it free of any other kernel's name: a new kernel works as a part without a change here.
+- `composition.ts` and `joint-rules.ts` hold decisions only and have Lean models in `specs/lean`; `pnpm nx run usd:formal:lean` checks them. Change the model with the rule, then `node tools/formal/src/cli.ts update packages/plugins/usd`.
+- A part's mesh is asked for with `immediate` storage. The assembly itself is never stored, because it takes no time to put together.
+- `agent/doctrine.md` holds an example that `usd.kernel.test.ts` builds. Keep it within the system-skill budget.

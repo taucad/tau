@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/naming-convention -- keys are the names of prims. */
 // @vitest-environment node
 
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';

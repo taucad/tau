@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/naming-convention -- glTF extension keys use standardized names. */
 import { cadEdgeOverlayMaterialDefaults } from '@taucad/runtime/types';
 
 import { createCreasedMesh } from '#utils/creased-mesh.js';

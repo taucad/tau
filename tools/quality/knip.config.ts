@@ -288,6 +288,7 @@ const config: KnipConfig = {
         '@taucad/smlib',
         '@taucad/smlibpy',
         '@taucad/tscircuit',
+        '@taucad/usd',
         '@taulabs/openrscad-engine',
         'fflate',
         // The `shell-supervisor` input of electron.vite.config.ts is the sandbox's supervisor entry, by path.
@@ -478,8 +479,9 @@ const config: KnipConfig = {
       ignoreDependencies: ['geist'],
     },
     'packages/plugins/openrscad': {
-      // The e2e global setup runs `vite build`/`vite preview` from `e2e/`, which loads this config.
-      entry: ['e2e/vite.config.ts'],
+      // The e2e global setup runs `vite build`/`vite preview` from `e2e/`, which loads this config. A maintainer runs
+      // `build-libraries.ts` to take in a new BOSL2.
+      entry: ['e2e/vite.config.ts', 'build-libraries.ts'],
     },
     'packages/plugins/picogk': {
       // Nx targets run every script from the workspace root.

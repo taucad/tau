@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/naming-convention -- USD names its axes in capitals. */
 /**
  * Parts that turn or slide against each other, with USD's own physics joints. `body0` carries `body1`, so a chain of
  * joints moves everything beyond the one that is changed. Where the parts are written is position 0. Another position is
@@ -28,11 +29,8 @@ import { ancestorsOf, parentPath } from '#usd-path.js';
 export const positionAttribute = 'tau:joint:position';
 
 const kinds: Readonly<Record<string, 'turns' | 'slides' | 'holds'>> = {
-  // eslint-disable-next-line @typescript-eslint/naming-convention -- a USD schema
   PhysicsRevoluteJoint: 'turns',
-  // eslint-disable-next-line @typescript-eslint/naming-convention -- a USD schema
   PhysicsPrismaticJoint: 'slides',
-  // eslint-disable-next-line @typescript-eslint/naming-convention -- a USD schema
   PhysicsFixedJoint: 'holds',
 };
 const axes: Readonly<Record<string, Vector>> = { X: [1, 0, 0], Y: [0, 1, 0], Z: [0, 0, 1] };

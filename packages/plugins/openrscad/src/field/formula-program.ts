@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/naming-convention -- an operator is its own name. */
 /**
  * Turns a formula into a list of steps and runs it over many points.
  *
@@ -221,8 +222,8 @@ class Compiler {
   public readonly steps: Step[] = [];
   public readonly globals = new Map<string, Held>();
   private readonly known = new Map<string, number>();
-  readonly #functions: ReadonlyMap<string, FormulaFunction>;
   private depth = 0;
+  readonly #functions: ReadonlyMap<string, FormulaFunction>;
 
   public constructor(functions: ReadonlyMap<string, FormulaFunction>) {
     this.#functions = functions;

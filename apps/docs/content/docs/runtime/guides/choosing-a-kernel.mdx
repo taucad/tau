@@ -25,8 +25,39 @@ Pick kernels by source language or import format, and install only the packages 
 | `@taucad/picogk`      | C# using PicoGK                           | Native C# voxel engineering, materials and mechanisms |
 | `@taucad/tscircuit`   | TSX using tscircuit                       | Electronics: 3D board, schematic, PCB, BOM            |
 | `@taucad/wgsl`        | WGSL and WESL                             | Signed distance fields drawn on the GPU               |
+| `@taucad/usd`         | USDA                                      | Assemblies of files from any other kernel             |
 
 There is no catch-all Tau kernel. Every first-party import extension has an explicit owner; `.py` files go to SMLibPy when they import `smlibpy` and to Build123d otherwise.
+
+## Combine kernels in one assembly
+
+`usd()` opens a `.usda` file whose payloads name model files. Each part goes to its own kernel, so one assembly can hold a `.scad` bracket, a Replicad housing and an imported STEP motor:
+
+```usda
+def Xform "Lamp"
+{
+    def Xform "Arm" ( prepend payload = @./arm.scad@ )
+    {
+        double tau:part:params:length = 80
+        double3 xformOp:translate = (0, 0, 20)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}
+```
+
+List the kernels of the parts beside it, and `usd()` before `assimp()`, which also reads `.usda`:
+
+```typescript
+import { defineRuntime } from '@taucad/runtime/worker';
+import { esbuild } from '@taucad/esbuild';
+import { openrscad } from '@taucad/openrscad';
+import { replicad } from '@taucad/replicad';
+import { usd } from '@taucad/usd';
+
+export const assemblyRuntime = defineRuntime({
+  plugins: [esbuild(), replicad(), openrscad(), usd()],
+});
+```
 
 ## Compose toolkits
 

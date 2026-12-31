@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/naming-convention -- glTF keys use standardized names. */
 /**
  * Puts the meshes of parts together into one GLB without reading a vertex: it copies the parts of each file that are
  * used and counts their places anew. A part that stands in several places has one mesh and a node for each place. Only a
@@ -96,7 +97,6 @@ class AssemblyWriter {
     samplers: [] as GLTF.ISampler[],
   };
 
-  readonly #input: AssemblyInput;
   private readonly chunks: Array<Uint8Array<ArrayBuffer>> = [];
   private byteLength = 0;
   private readonly used = new Set<string>();
@@ -104,6 +104,7 @@ class AssemblyWriter {
   private readonly shared = new Map<string, number>();
   private readonly names = new Map<string, number>();
   private readonly ids = new Map<string, number>();
+  readonly #input: AssemblyInput;
 
   public constructor(input: AssemblyInput) {
     this.#input = input;

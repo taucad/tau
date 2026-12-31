@@ -6,13 +6,34 @@
 [![license](https://img.shields.io/npm/l/@taucad/usd)](./LICENSE)
 [![provenance](https://img.shields.io/badge/provenance-npm-blue)](https://docs.npmjs.com/generating-provenance-statements)
 
-USD assembly kernel for @taucad/runtime: composes USDA stages whose parts are files of any other kernel
+USD assembly kernel for `@taucad/runtime`. A `.usda` file places parts, and a part can be a file of any other kernel of
+the host: OpenSCAD, Replicad, build123d, a STEP file, a circuit board.
+
+```usda
+#usda 1.0
+(
+    defaultPrim = "Lamp"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Lamp"
+{
+    def Xform "Base" ( prepend payload = @./base.scad@ ) {}
+    def Xform "Arm" ( prepend payload = @./arm.ts@ )
+    {
+        double tau:part:params:length = 80
+        double3 xformOp:translate = (0, 0, 20)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}
+```
 
 ## Why @taucad/usd?
 
-- **One call composes it** — `usd()` registers this package's capabilities with `defineRuntime`.
-- **Role factories** — `usdKernel()` support direct authoring, isolated tests, and whole-role ordering outside plugin expansion.
-- **No module-scope work** — backends load in `initialize()` and stay in capability context, one payload per worker.
+- **Any kernel's file is a part** — name it in a payload or reference as if it were USD. Its parameters are attributes, so a variant, a reference or a stronger layer can set them.
+- **Builds only what changed** — each part's mesh is kept in the compute store by itself. Opening an assembly again reads every mesh, editing one part builds that one, and moving a part builds none.
+- **Shows what it can** — a part that fails gives its message under its prim path and hides nothing else.
 
 ## Install
 
@@ -27,10 +48,15 @@ schema adds `zod` as a second required peer.
 
 ```typescript
 import { defineRuntime } from '@taucad/runtime/worker';
+import { esbuild } from '@taucad/esbuild';
+import { openrscad } from '@taucad/openrscad';
+import { replicad } from '@taucad/replicad';
 import { usd } from '@taucad/usd';
 
-const runtime = defineRuntime({ plugins: [usd()] });
+const runtime = defineRuntime({ plugins: [esbuild(), replicad(), openrscad(), usd()] });
 ```
+
+List the kernels of the parts beside it. Put `usd()` before `assimp()`, which also reads `.usda`.
 
 Hand the definition to a client — `createNodeClient`, `createRuntimeWorker`, or your own host. See
 [`@taucad/runtime`](https://www.npmjs.com/package/@taucad/runtime) for the client lifecycle.
@@ -44,6 +70,18 @@ Hand the definition to a client — `createNodeClient`, `createRuntimeWorker`, o
 | `usdKernel` | kernel factory  | direct `kernels` composition, with options                                    |
 
 One preset, `default`, selecting `kernels.default`.
+
+## What it reads
+
+| USD                                                          | Notes                                                                                          |
+| ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| Layers, sublayers, references, payloads, inherits, variants  | in USD's order of strength                                                                     |
+| Transforms, `metersPerUnit`, `upAxis`, visibility, `active`  | parts are millimetres with Z up                                                                |
+| `UsdPreviewSurface` materials and pictures                   | also a built-in `surfaces/materials.usda` with metals, plastics and woods                      |
+| Revolute, prismatic and fixed physics joints                 | posed by `tau:joint:position`; `tau:joint:follows` and `tau:joint:ratio` make one lead another |
+| `tau:part:params:<name>`, with `is` in its `tau` custom data | a value, or a formula over the values above it                                                 |
+
+`.usdc`, `.usdz`, instancing, time samples and USD's own shapes are not read; each gives a warning. It exports GLB.
 
 ## Environment
 

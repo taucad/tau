@@ -8,15 +8,18 @@
 //! Plans compose. One plan may hold recipes from several kernels, which is how an assembly
 //! mixes them. Every kernel answers in millimetres with Z up.
 
+use std::collections::HashMap;
 use std::fmt;
 use std::hash::Hasher;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use manifold_rust::cancel::CancelToken;
 use openrscad_geom::Mesh;
 use sha2::{Digest, Sha256};
 
 use crate::bulk::Bulk;
+use crate::claims::{CheckedClaim, Claim, ClaimAnswer, Slider};
 use crate::engine::{EngineError, ExportFormat, Finish, Handle, Picture};
 use crate::contact::Looked;
 use crate::inspect::{Depth, Measured};
@@ -25,7 +28,9 @@ use crate::matrix::Matrix;
 use crate::mesh::{CREASE_COSINE, PartMesh};
 use crate::parts::DisplayMode;
 use crate::reads::{Files, Planner, Recorder};
+use crate::second::SecondOpinion;
 use crate::source::{Parameter, ParameterOverride};
+use crate::values::ModelFacts;
 
 /// Names one shape for good: the same on every launch and every device.
 ///
@@ -112,20 +117,28 @@ pub(crate) struct Identity {
 /// Says that nobody wants the answer any more. A kernel looks between steps and returns
 /// [`EngineError::Cancelled`].
 #[derive(Clone, Debug, Default)]
-pub(crate) struct Stop(CancelToken);
+pub(crate) struct Stop {
+    token: CancelToken,
+    until: Option<Instant>,
+}
 
 impl Stop {
     pub fn now(&self) {
-        self.0.cancel();
+        self.token.cancel();
     }
 
     /// For a kernel whose booleans can stop part-way.
     pub fn token(&self) -> CancelToken {
-        self.0.clone()
+        self.token.clone()
+    }
+
+    /// The same, and nobody wants the answer after this long either.
+    pub fn within(&self, time: Duration) -> Self {
+        Self { token: self.token.clone(), until: Instant::now().checked_add(time) }
     }
 
     pub fn check(&self) -> Result<(), EngineError> {
-        if self.0.is_cancelled() { Err(EngineError::Cancelled) } else { Ok(()) }
+        if self.token.is_cancelled() || self.until.is_some_and(|until| Instant::now() >= until) { Err(EngineError::Cancelled) } else { Ok(()) }
     }
 }
 
@@ -165,6 +178,11 @@ pub(crate) trait Kernel: Send + Sync {
         Ok(self.parameters(&input.text()?))
     }
 
+    /// What the text says of itself besides its values, for those in force. Must not run the program.
+    fn facts(&self, _input: &Input<'_>) -> Result<ModelFacts, EngineError> {
+        Ok(ModelFacts::default())
+    }
+
     /// Run the program and say what the model is made of. Must stop by itself: a generated
     /// program can loop forever.
     fn plan(&self, input: &Input<'_>, stop: &Stop) -> Result<Plan, EngineError>;
@@ -179,6 +197,34 @@ pub(crate) trait Kernel: Send + Sync {
     /// thing. No shape comes of it, and nothing is kept.
     fn ask(&self, _input: &Input<'_>, _about: &str, _stop: &Stop) -> Result<Vec<String>, EngineError> {
         Err(EngineError::Geometry { reason: "A model in this language cannot be asked. Ask about one of its parts".to_owned() })
+    }
+
+    /// Prove or refuse claims about the model. One that is a formula is checked for every position of `sliders`, looking at no
+    /// more than `most` pieces of space for each claim.
+    fn check(
+        &self,
+        input: &Input<'_>,
+        claims: &[Claim],
+        sliders: &[Slider],
+        _most: usize,
+        stop: &Stop,
+    ) -> Result<Vec<CheckedClaim>, EngineError> {
+        // A model that is triangles is checked as it stands.
+        let measured = self.measure(input, Depth::Claims, stop)?;
+        let texts: Vec<String> = claims.iter().flat_map(|claim| claim.region.numbers()).collect();
+        let numbers: HashMap<&String, Option<f64>> = texts.iter().zip(crate::field::numbers(input, &self.controls(input)?, &texts)).collect();
+        let mut checked = crate::claims::check_solid(&measured, claims, |text| numbers.get(&text.to_owned()).copied().flatten(), stop);
+        // One position was looked at. A fault in it is a fault, but it says nothing good about the others.
+        for one in checked.iter_mut().filter(|one| !sliders.is_empty() && one.answer == ClaimAnswer::Kept) {
+            let reason = "It holds as the sliders stand, and the other positions cannot be looked at in a model of this kind";
+            one.answer = ClaimAnswer::Open { reason: reason.to_owned() };
+        }
+        Ok(checked)
+    }
+
+    /// The volumes of the parts, by this kernel and by another one that builds the same model.
+    fn second_opinion(&self, _input: &Input<'_>, _stop: &Stop) -> Result<SecondOpinion, EngineError> {
+        Err(EngineError::Geometry { reason: "Only a model of exact shapes in one script can be built by a second kernel".to_owned() })
     }
 
     // What a kernel keeps between builds to speed up the next one is its own affair, within
@@ -224,6 +270,13 @@ pub(crate) struct Part {
 pub(crate) trait Recipe: Send + Sync {
     fn key(&self) -> ShapeKey;
     fn build(&self, stop: &Stop) -> Result<Shape, EngineError>;
+
+    /// The two sides of the sheet it is cut from and how thick that is, in mm, before the part is placed. `None` when it
+    /// is no sheet metal or cannot be laid flat. Takes a run of the model the first time. Where a part has several
+    /// recipes, only the first knows.
+    fn sheet(&self, _stop: &Stop) -> Result<Option<[f64; 3]>, EngineError> {
+        Ok(None)
+    }
 
     /// The shape for a check, when the triangles of [`Recipe::build`] are not what it is measured by.
     fn looked(&self) -> Option<Arc<dyn Looked>> {

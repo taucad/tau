@@ -12,10 +12,12 @@ const allowed = ['propext', 'Quot.sound', 'Classical.choice'];
 const here = import.meta.dirname;
 const files = readdirSync(here).filter((name) => name.endsWith('.lean'));
 const sources = files.map((name) => readFileSync(path.join(here, name), 'utf8'));
-// What may be imported besides Lean's own: Mathlib, these files and those of the base.
+// What may be imported besides Lean's own: Mathlib, these files and those of the two bases.
 const modules = [
   ...files,
-  ...readdirSync(path.join(here, '../specs/geometry')).filter((name) => name.endsWith('.lean')),
+  ...['geometry', 'physics'].flatMap((base) =>
+    readdirSync(path.join(here, '../specs', base)).filter((name) => name.endsWith('.lean')),
+  ),
 ].map((name) => name.slice(0, -'.lean'.length));
 const mathlib = sources.flatMap((text) =>
   [...text.matchAll(/^import\s+(Mathlib\.\S+)/gm)].map((match) => match[1] ?? ''),
@@ -26,7 +28,7 @@ const output = readFileSync(process.argv[2] ?? '', 'utf8')
   .replaceAll(/^(?:info|warning|error): \S+?:\d+:\d+: (?=')/gm, '')
   .replaceAll(/,\n\s+/g, ', ');
 const audited = new Set(
-  [...output.matchAll(/^'(Geo\.\S+)' (?:depends on axioms|does not depend on any axioms)/gm)].map(
+  [...output.matchAll(/^'((?:Geo|Phys)\.\S+)' (?:depends on axioms|does not depend on any axioms)/gm)].map(
     (match) => match[1] ?? '',
   ),
 );
@@ -34,7 +36,14 @@ const wanted = sources.flatMap((text) => [...text.matchAll(/^#print axioms (\S+)
 
 const problems = [
   ...files.flatMap((name, index) => leanSourceProblems(name, sources[index] ?? '', [...modules, ...mathlib])),
-  ...unauditedTheorems(sources, 'Geo').map((name) => `${name} is not in any #print axioms`),
+  ...['Geo', 'Phys']
+    .flatMap((space) =>
+      unauditedTheorems(
+        sources.filter((text) => text.includes(`\nnamespace ${space}\n`)),
+        space,
+      ),
+    )
+    .map((name) => `${name} is not in any #print axioms`),
   ...leanOutputProblems(output, allowed),
   ...wanted.filter((name) => !audited.has(name)).map((name) => `Lean said nothing about ${name}`),
 ];

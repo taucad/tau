@@ -1,6 +1,6 @@
 import { drawCircle, drawRectangle, drawRoundedRectangle, drawText, makeSphere } from 'replicad';
 import type { Shape3D, Sketch } from 'replicad';
-import { plastic } from './workshop/materials';
+import { materials, plastic } from './workshop/materials';
 
 export const defaultParams = {
   // What is on it
@@ -77,5 +77,5 @@ export default function main(p = defaultParams) {
     .fuse(drawCircle(2.8).sketchOnPlane('XY', 0.6).extrude(roof) as Shape3D)
     .cut(cross.sketchOnPlane('XY', 0).extrude(4.6) as Shape3D) as Shape3D;
   const seen = p.below ? key.rotate(180, [0, 0, p.height / 2], [1, 0, 0]) : key;
-  return { shape: seen, name: 'Key', ...plastic('#cfd2d6') };
+  return { shape: seen, name: 'Key', ...plastic('#cfd2d6', materials.resin) };
 }

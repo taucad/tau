@@ -1,0 +1,49 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# Two servos that should give way at a greatest force, turn by themselves and stay bent when they are forced. No joint of
+# MuJoCo does all of that, so nothing is written, and the reason names both joints and every number that would be lost.
+
+def Xform "World"
+{
+    def Xform "Horn" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+    )
+    {
+        float physics:mass = 0.1
+    }
+
+    def PhysicsRevoluteJoint "Servo"
+    {
+        rel physics:body1 = </World/Horn>
+        uniform token physics:axis = "Z"
+        float drive:angular:physics:stiffness = 20000
+        float drive:angular:physics:damping = 200
+        float drive:angular:physics:maxForce = 2000000
+        float tau:drive:yield = 10
+    }
+
+    def Xform "Sled" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+    )
+    {
+        float physics:mass = 0.1
+        double3 xformOp:translate = (100, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def PhysicsPrismaticJoint "Slides"
+    {
+        rel physics:body1 = </World/Sled>
+        uniform token physics:axis = "X"
+        float drive:linear:physics:stiffness = 1000
+        float drive:linear:physics:damping = 20
+        float drive:linear:physics:maxForce = 3000
+        float drive:linear:physics:targetVelocity = 50
+        float tau:drive:yield = 4
+    }
+}

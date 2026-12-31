@@ -198,6 +198,21 @@ describe('guardBooleans', () => {
     );
   });
 
+  it('should turn no profile by an angle that a parameter moves off a whole turn', () => {
+    const turned = (angle: (p: Scalars) => LiftExpression) =>
+      guard({ r: 10 }, (p) => [
+        op('draw', [0, 0]),
+        op('pen.hLineTo', p['r']!),
+        op('pen.vLineTo', 5),
+        op('pen.hLineTo', 0),
+        op('pen.close'),
+        op('sketch.onPlane', 'XZ'),
+        op('solid.revolve', angle(p)),
+      ]).lowered;
+    expect(turned(() => 360)).toEqual([]);
+    expect(turned((p) => mul(p['r']!, 36))).not.toEqual([]);
+  });
+
   it('should ask the sides of one drawing once whether two of them are one, however many outlines it has', () => {
     const teeth = Array.from({ length: 50 }, (_, index) => index);
     const holes = Array.from({ length: 40 }, (_, index) => index);
@@ -1170,6 +1185,24 @@ describe('guardBooleans', () => {
       ]);
       expect(model.failed({ t: 0.499 })).toEqual([]);
       expect(model.failed({ t: 0.4999 })).toContain('shell: two hollows stay apart');
+    });
+
+    it('should ask of a mirrored solid what it asks of the solid', () => {
+      // Both shells open the top, which a mirror in an upright plane leaves where it is.
+      const top = op('faces.inPlane', 'XY', 40);
+      const [plain, mirrored] = [[], [op('solid.mirror', 'YZ', [0, 0, 0])]].map((moves) =>
+        guard({ t: 1 }, (p) => [
+          ...solid(round, 40),
+          ...moves,
+          op('solid.shell', 4),
+          top,
+          op('solid.shell', p['t']!),
+          top,
+        ]),
+      );
+      const asked = ({ guards }: Guarded) => guards.map(({ detail, value }) => [detail, value.v]);
+      expect(asked(plain!)).not.toEqual([]);
+      expect(asked(mirrored!)).toEqual(asked(plain!));
     });
 
     it('should hollow the wall a shell grew outwards', () => {

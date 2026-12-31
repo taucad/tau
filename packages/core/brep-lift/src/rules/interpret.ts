@@ -393,8 +393,14 @@ export function* interpret(
     }
     return value.slice(0, size).map((item) => scalar(item));
   };
-  const point2 = (value: unknown): P2 => point(value, 2) as unknown as P2;
-  const vector = (value: unknown): Vec => point(value, 3) as unknown as Vec;
+  const point2 = (value: unknown): P2 => {
+    const [x, y] = point(value, 2);
+    return [x!, y!];
+  };
+  const vector = (value: unknown): Vec => {
+    const [x, y, z] = point(value, 3);
+    return [x!, y!, z!];
+  };
   /** The image of a point in another. */
   const across2 = (q: P2, centre: P2): P2 => [sub(mul(centre[0], 2), q[0]), sub(mul(centre[1], 2), q[1])];
   const segmentGuards = (segments: readonly Segment[]): void => {
@@ -1298,6 +1304,7 @@ export function* interpret(
         ...leaf,
         plane: { origin: at(origin), x: turned(x), y: turned(y), n: vmul(turned(n), over) },
         depth: mul(leaf.depth, over),
+        span: leaf.span && [mul(leaf.span[0], over), mul(leaf.span[1], over)],
         rounds: leaf.rounds?.map((round) => ({ ...round, at: at(round.at) })),
         caps: leaf.caps && [surfaces.get(leaf.caps[0])!, surfaces.get(leaf.caps[1])!],
         source: leaf.source ?? leaf,
@@ -1624,7 +1631,9 @@ export function* interpret(
         }
         case 'solid.revolve': {
           const [axis = 'Z', ...others] = args;
-          const isWhole = isLiftExpression(axis) && lower(axis).v === 360;
+          // An angle that a parameter moves is a whole turn at the base alone.
+          const angle = isLiftExpression(axis) ? lower(axis) : undefined;
+          const isWhole = angle?.v === 360 && !tape.live(angle);
           solids.push(revolve(take(sketches), others.length === 0 && (isWhole ? 'Z' : axis)));
           break;
         }

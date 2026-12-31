@@ -18,6 +18,7 @@
 
 mod addresses;
 mod adjust;
+mod arranging;
 mod asking;
 mod books;
 mod bubbles;

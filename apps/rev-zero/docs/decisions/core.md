@@ -143,3 +143,11 @@ The words around a message that is passed on, or that comes while an agent works
 `protocol/bubbles.rs` is proved: only lines across at the edges of a bubble are left out (four blocks, each more repeats the step), a heading in a list or a quote begins no bubble, a numbered item keeps its number, and no sign for bold words or code waits for its partner, and an address ends before the mark that ends its sentence (four letters, each more repeats the step). `addresses.rs` finds addresses without a sign of their own, as GitHub does. Not proved: that the crate reads Markdown as it is meant.
 
 Two faults are gone. A heading in a quote is bold, as one in a list was. A `•` in code stays what it is.
+
+## D438: The core says who answers for a model, and has no way out for one on the device
+
+`answerer` in `protocol/answering.rs` reads it from the model's id, and the app asks only that. Proved for ids of up to 14 letters, two more than Apple's has: Tau is asked for a model exactly when its id does not begin with `device-`. Before, three places of the app each knew a piece of this, and what kept a conversation on the device was the order they were asked in. `seal_request` now gives no request for such a model, so a mistake in the app ends in an error on the screen and sends nothing.
+
+`renews_sign_in` says when a refused request is sent again with a new token: once, and only for an ended sign-in. The app had this rule in four places.
+
+`protocol/arranging.rs` says which projects a list shows and in what order. Proved for every project: none is missing from both "Single models" and "Assemblies", none is both among the pinned and the recent ones, and pinned ones come first. How names are sorted in a language stays the system's to say.

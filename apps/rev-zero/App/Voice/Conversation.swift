@@ -153,8 +153,7 @@ final class Conversation {
 
     /// Until either side hangs up.
     private func converse(_ epoch: UInt64) async throws {
-        // One retry, for an access token that ended early.
-        for attempt in 0... {
+        for attempt: UInt32 in 0... {
             let token = try await app.account.accessToken()
             try Task.checkCancellation()
             var request = URLRequest(url: Self.socket)
@@ -178,8 +177,9 @@ final class Conversation {
                 }
             } catch {
                 try Task.checkCancellation()
-                switch socket.closeCode.rawValue {
-                case 4401 where attempt == 0: app.account.reject(token)
+                let code = socket.closeCode.rawValue
+                switch code {
+                case _ where renewsSignIn(status: UInt32(clamping: code), attempt: attempt): app.account.reject(token)
                 case 4401: throw AccountError.signedOut
                 case 4403: throw TalkError.limit
                 default: throw error is TalkError ? error : TalkError.failed

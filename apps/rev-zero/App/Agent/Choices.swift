@@ -104,7 +104,7 @@ final class ModelCatalog {
     }
 
     /// Whether the model runs on this device. No other model has such an id.
-    nonisolated static func isOnDevice(_ id: String) -> Bool { id.hasPrefix("device-") }
+    nonisolated static func isOnDevice(_ id: String) -> Bool { answererOf(model: id) != .tau }
 
     /// Those that run on this device, also the ones that cannot answer now. `models` is Tau's list alone.
     var deviceModels: [AssistantModel] {

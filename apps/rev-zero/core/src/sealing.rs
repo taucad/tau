@@ -38,11 +38,15 @@ pub struct SealedRequest {
     pub made: Made,
 }
 
-/// The only way from what the app composed to what leaves the device.
+/// The only way from what the app composed to what leaves the device. `None` for a model on the device: what is said to it
+/// has no way out.
 #[uniffi::export]
-pub fn seal_request(composed: String) -> SealedRequest {
+pub fn seal_request(composed: String) -> Option<SealedRequest> {
     let mut body: Value = serde_json::from_str(&composed).unwrap_or(Value::Null);
     let model = text(&body["model"]).to_owned();
+    if answerer(model.as_bytes()) != Answerer::Tau {
+        return None;
+    }
     let wire = supplier(&model).map_or(Wire::Messages, wire_for);
     let mut sealing = Sealing::new(&model, [&body["system"], &body["tools"]]);
     if let Value::Array(messages) = taken(&mut body, "messages") {
@@ -56,7 +60,7 @@ pub fn seal_request(composed: String) -> SealedRequest {
     body["messages"] = sealing.messages(keeps_thoughts(supplier(&model)));
     let (path, headers, body) = form(wire, &model, body);
     // Sorted, so that what was sent before is sent the same way again and the supplier's cache holds.
-    SealedRequest { wire, path, headers, body: canonical(&body).to_string(), made }
+    Some(SealedRequest { wire, path, headers, body: canonical(&body).to_string(), made })
 }
 
 struct Entry {

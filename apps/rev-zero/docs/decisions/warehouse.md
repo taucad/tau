@@ -2,7 +2,7 @@
 
 Parts that a person buys or makes, such as a screw of a standard, a bearing or a board. Each is described once, with what it can be set to, and placed as often as somebody likes. A wrong value is refused by name.
 
-The rules are in `core/src/protocol/part_*.rs` with their proofs, the statements for any size in [`specs/warehouse-lean`](../../specs/warehouse-lean/README.md), and two devices with one project in [`specs/warehouse`](../../specs/warehouse/README.md). **Nobody can add a part in the app yet.** The core takes, updates, drops and puts back parts, brings two lines of work together (`core/src/warehouse/store.rs`, `core/examples/warehouse_store.rs`), and checks and builds a project that references one. No screen and no tool of the assistant asks for any of it. What is written below is what the rest is built to.
+The rules are in `core/src/protocol/part_*.rs` with their proofs, the statements for any size in [`specs/warehouse-lean`](../../specs/warehouse-lean/README.md), and two devices with one project in [`specs/warehouse`](../../specs/warehouse/README.md). The core takes, updates, drops and puts back parts, brings two lines of work together (`core/src/warehouse/store.rs`, `core/examples/warehouse_store.rs`), and checks and builds a project that references one. The assistant finds parts and places them (`core/src/warehouse/door.rs`, `core/examples/warehouse_door.rs`), once the app has given the project its library. What is written below is what the rest is built to.
 
 D701 to D760 are for this subject. The first of them follow the parts of the design: what a project holds (D701 to D709), what a part takes (D710 to D719), and what is done with parts (from D720).
 
@@ -190,3 +190,25 @@ A datasheet writes `tau:part:made` with one of the five words of D613. A project
 ## D738: A person never reads the name of a file or of a value
 
 They read what they called the thing, what the part is called and what the value is in words: “Lid screw: with thread M3 the length under the head goes from 5 to 30 mm.” The assistant gets the names.
+
+## D741: The assistant has one tool to find a part, and places it with the ones it had
+
+`find_part` searches, tells all about one part under the choices made, and lists what there is to buy and to make. `place_beside` takes a part and what it is set to. A file that names a part is written like any other. More tools would each need words in every request.
+
+- **A value that does not fit places nothing.** The answer has every reason by its name, with the values that there are, and the project is as it was. It is held against the datasheet before anything is built, in the way that the build does it.
+- **The copy in the project counts.** Once the project holds a part, its own datasheet is what is told and what is checked, also when the library has a newer one, because that is what is built (`part_door.rs`). Placing a second one updates nothing (D706).
+- **`usda` in the answer is the text that places the part** in an assembly with these choices. The assistant copies it and has no name of a variant to guess. If something does not fit there is `refused` in its place.
+
+## D742: Only what stands in an assembly can follow a formula
+
+A thing of the scene has nothing around it, so there is no size that its values could go with. `place_beside` with a formula is refused and says where to write it. `find_part` takes the formula and has it in the text for the assembly.
+
+## D743: A file that names a part brings it
+
+What the assistant writes and what it needs from the library land as one change. If the library does not have the part, nothing lands, and the text stays as the assistant's draft. That holds for its own parts too, which can be made of parts from the library.
+
+What was missing before is left alone. A project that lacks a part from an older app would otherwise refuse every other change (`part_is_brought` in `part_door.rs`). The fault is in each report to the assistant until somebody puts it right. When the assistant takes back its own change, the copy stays in the project, which does no harm. The person's Undo takes back all of it.
+
+## D744: The guide for parts is with the tool, and is tried
+
+What the assistant is told of parts is under `find_part` in the `guides` of `content/pack.json`. An app that does not have the tool leaves it out, so an older one is never told to place what it cannot. It says that it comes before the other guides, which still tell how to draw a screw. `core/examples/warehouse_door.rs` writes every text that the guide shows into a project and builds it.

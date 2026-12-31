@@ -162,6 +162,8 @@ mod part_bom;
 #[cfg(feature = "warehouse")]
 mod part_datasheet;
 #[cfg(feature = "warehouse")]
+mod part_door;
+#[cfg(feature = "warehouse")]
 mod part_guard;
 #[cfg(feature = "warehouse")]
 mod part_json;

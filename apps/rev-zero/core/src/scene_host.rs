@@ -11,7 +11,7 @@ mod camera;
 mod parts;
 
 pub use camera::{SceneBox, SceneLandmark, SceneSide, SceneSpot, TrialPart};
-pub use parts::{PartsAnswer, PartsFound, PartsPlanned};
+pub use parts::{PartsAnswer, PartsFound, PartsPlanned, PartsReady, PartsTold};
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
@@ -181,8 +181,8 @@ pub enum SceneAnswer {
     /// An agent's change was not tried on the newest version, so nobody knows whether the model still builds with it. Try it
     /// and ask again.
     Untested,
-    /// An agent's change would have left this item without the shape that it has. `why` is what the kernel says, or `None`
-    /// when nothing solid would be left of it.
+    /// An agent's change would have left this item without the shape that it has. `why` is what the kernel says, or what is
+    /// wrong with its parts, or `None` when all of it is right and nothing solid would be left.
     Worse {
         item: String,
         why: Option<String>,

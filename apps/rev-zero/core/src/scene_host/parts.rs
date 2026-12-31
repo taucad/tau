@@ -6,6 +6,10 @@
 
 use std::collections::BTreeMap;
 
+mod assistant;
+
+pub use assistant::{PartsReady, PartsTold};
+
 use super::*;
 use crate::protocol::{PartHash, PartSide, part_copies_land};
 use crate::warehouse::index::{Index, Indexed};

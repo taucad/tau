@@ -366,7 +366,7 @@ fn texts<'a>(tree: &'a dyn Tree, wants: impl Fn(&str) -> bool + 'a) -> impl Iter
 }
 
 /// The project's own parts, each with the packages that its files name.
-fn own_needs(tree: &dyn Tree) -> Vec<(String, BTreeSet<String>)> {
+pub(super) fn own_needs(tree: &dyn Tree) -> Vec<(String, BTreeSet<String>)> {
     let paths = tree.paths();
     let own = paths.iter().filter_map(|path| package_of(path)).filter(|(place, file)| is_own(place) && *file == DATASHEET);
     let mut own: BTreeMap<String, BTreeSet<String>> = own.map(|(place, _)| (place.to_owned(), BTreeSet::new())).collect();
@@ -438,6 +438,17 @@ impl Library {
         }
         let lines = self.lines.iter().filter(|line| reached.contains(&line.name)).cloned();
         (lines.collect(), self.needs.iter().filter(|need| reached.contains(&need.by)).cloned().collect())
+    }
+
+    pub fn offers(&self, part: &str) -> bool {
+        self.lines.iter().any(|line| line.name == part)
+    }
+
+    /// A file of one of its packages, as `<library>/<part>/<file>`. Only to be read: what a project takes is held against the index.
+    pub fn file(&self, place: &str) -> Option<Vec<u8>> {
+        let (part, file) = place.rsplit_once('/')?;
+        let (_, folder) = part.split_once('/').filter(|_| self.offers(part) && part_file_ok(file.as_bytes()))?;
+        std::fs::read(self.folder.join(folder).join(file)).ok()
     }
 
     fn read(&self, line: &PartLine) -> Option<Vec<(String, Vec<u8>)>> {

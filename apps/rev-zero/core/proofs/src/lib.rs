@@ -48,6 +48,7 @@ mod materials;
 mod measure;
 #[path = "../../solidgrad/src/rules.rs"]
 mod solidgrad_kept;
+mod routing;
 mod solidgrad_rules;
 #[path = "../../replicad/src/moves_rules.rs"]
 mod moves;

@@ -220,6 +220,12 @@ The proof that a branch on GitHub never goes back wrote out for itself what the 
 
 `protocol/belonging.rs` says whose a project is, which cloud it goes to, and what becomes of it when it is deleted. Proved: nothing made under one account is sent to another or deleted there, and whenever something cannot be undone for one of the projects, the question says so. It did not before: of two projects, one that stays in the cloud and one that is only on this device, the person read that everything stays there. What is told comes from the same rule as what is done.
 
+## D447: Where the app goes is the core's to say
+
+`protocol/routing.rs` says what is on the screen after the person or the assistant went to a view, and what the button of a panel does. Proved: whatever was open before, what was asked for is what is seen, only one sheet lies over the model at a time, and the assistant reads the true reason when there is no way there. A view that cannot be shown leaves the screen as it was. Before, it still closed the settings or an open session.
+
+Which projects of the cloud the list shows beside those on the device is in `protocol/listing.rs` with the rest of the list. Proved: one that was deleted here does not come back, and none is shown twice.
+
 ## D590: The core sets formulas
 
 The owner sent a picture of an answer with `\times` and `\text{N}` in it and asked for formulas to be shown properly wherever they can occur.

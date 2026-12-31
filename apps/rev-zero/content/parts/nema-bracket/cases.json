@@ -1,0 +1,117 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project. The part is the bracket of one maker, so the sizes that no motor fixes have one source: his drawings. The cut corners (3, 4 and 6) and the place and size of the gussets are measured in the drawings, which print no number for them. The limit of triangles is above that of the class, because the foot and the plate have up to fifteen slots.",
+  "sources": [
+    {
+      "name": "Pololu 2257, bracket for NEMA 14, drawing",
+      "kind": "maker's drawing",
+      "address": "https://www.pololu.com/file/0J854/2257-dimension-diagram.pdf",
+      "read": "2026-12-31",
+      "note": "All sizes of the first bracket"
+    },
+    {
+      "name": "Pololu 2266, bracket for NEMA 17, drawing",
+      "kind": "maker's drawing",
+      "address": "https://www.pololu.com/file/0J785/2266-dimension-diagram.pdf",
+      "read": "2026-12-31",
+      "note": "All sizes of the second"
+    },
+    {
+      "name": "Pololu 2258, bracket for NEMA 23, drawing",
+      "kind": "maker's drawing",
+      "address": "https://www.pololu.com/file/0J858/2258-dimension-diagram.pdf",
+      "read": "2026-12-31",
+      "note": "All sizes of the third"
+    },
+    {
+      "name": "SOYO, drawings of the motors",
+      "kind": "maker's datasheet",
+      "address": "https://www.pololu.com/file/0J685/SY42STH47-1206A.pdf",
+      "read": "2026-12-31",
+      "note": "The holes that a bracket has to meet: 26, 31 and 47.14 apart; pilots of 22, 22 and 38.1"
+    }
+  ],
+  "limits": {
+    "class": "plain",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 100,
+    "triangles": 5000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "frame": "NEMA 14"
+      },
+      "designation": "Stepper bracket NEMA 14",
+      "size": [
+        28.0,
+        35.0,
+        43.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 2777.5818,
+        "to": 2877.2899,
+        "why": "The bent profile 135.42 mm2 x 35, less 649.7 mm2 of holes, opening and cut corners in the plate and 295.8 mm2 in the foot, each x 2; together 2848.80 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The drawing named: foot, width and height"
+    },
+    {
+      "set": {
+        "frame": "NEMA 17"
+      },
+      "designation": "Stepper bracket NEMA 17",
+      "size": [
+        35.0,
+        41.3,
+        51.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 5588.5462,
+        "to": 5789.1607,
+        "why": "The bent profile 247.07 mm2 x 41.3, less 942.0 mm2 of holes, opening and cut corners in the plate and 548.7 mm2 in the foot, each x 3; together 5731.84 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The drawing named: foot, width and height"
+    },
+    {
+      "set": {
+        "frame": "NEMA 23"
+      },
+      "designation": "Stepper bracket NEMA 23",
+      "size": [
+        68.0,
+        65.0,
+        68.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 21335.2516,
+        "to": 22101.1325,
+        "why": "The bent profile 394.49 mm2 x 65, less 1271.1 mm2 of holes, opening and cut corners in the plate and 423.7 mm2 in the foot, each x 3; two gussets of 2.5 more; together 21882.31 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The drawing named: foot, width and height"
+    },
+    {
+      "set": {
+        "frame": "NEMA 11"
+      },
+      "refused": [
+        "notAmong frame"
+      ],
+      "from": "The datasheet: there is no bracket for NEMA 11"
+    }
+  ]
+}

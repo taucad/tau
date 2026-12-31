@@ -147,6 +147,9 @@ const moved: Record<string, string> = {
   // sides of that shell's hollow would.
   'two-shells.ts': `[makeBaseBox(20, 20, 30).shell(12 - p.x, (f) => f.inPlane('XY', 30)),
     makeBaseBox(46 - 2 * p.x, 46 - 2 * p.x, 19 + p.x).translate([0, 0, 11 - p.x]).shell(1, (f) => f.inPlane('XY', 30))]`,
+  // The same two with room for both hollows at the base.
+  'two-hollows.ts': `[makeBaseBox(20, 20, 30).shell(6 - p.x, (f) => f.inPlane('XY', 30)),
+    makeBaseBox(34 - 2 * p.x, 34 - 2 * p.x, 25 + p.x).translate([0, 0, 5 - p.x]).shell(1, (f) => f.inPlane('XY', 30))]`,
   'closed-ring.ts': `draw([8, 0]).hLine(5 - p.x).vLine(20).hLineTo(8).close().sketchOnPlane('XZ').revolve()
     .shell(1, (f) => f.inPlane('XY', 20))`,
   // The corner at the bottom turns by 5 degrees; the side of the hollow after it is 0.02 mm long at 4.5455.
@@ -812,6 +815,8 @@ describe('boolean guards', () => {
     ['closed-neck-below.ts', 0.69],
     ['low-channel.ts', 0.6],
     ['closed-ring.ts', 2.99],
+    ['two-hollows.ts', 3],
+    ['two-hollows.ts', -3],
     ['square-rim.ts', 4.96],
     ['short-side.ts', 4.535],
     ['flat-arc.ts', 2.96],

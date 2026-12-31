@@ -38,9 +38,9 @@ struct MacProject: View {
                 AgentBar()
             }
         }
-        // It says itself how narrow it can be. AppKit asks what is in it otherwise, and with a column on both sides it never
-        // came to an end: the app closed in a window narrower than 1000.
-        .frame(minWidth: Theme.page.modelLeast, maxWidth: .infinity)
+        // The window keeps the room for it (`window_least` in the core). What is in it has no say, or AppKit, which counts
+        // the list twice, comes to no end and closes the app.
+        .frame(minWidth: 0, maxWidth: .infinity)
         .inspector(isPresented: Binding(get: { hasInspector }, set: { if !$0, hasInspector { close() } })) { // NATIVE
             inspector
                 // A list has a white of its own.

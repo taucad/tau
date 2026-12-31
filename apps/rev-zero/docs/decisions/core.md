@@ -230,7 +230,7 @@ Which projects of the cloud the list shows beside those on the device is in `pro
 
 The plan was a second, smaller set for the mouse. The owner then found the Mac's words too small and asked for the usual sizes, so there is one set. `protocol/measures.rs` has what a page and a window need, beside `spacing.rs`, `style.rs` and `columns.rs`, and `Theme` has no such numbers of its own.
 
-A window grows when more is opened beside the model than it has room for, and cannot be made narrower than what is open needs. That is proved, and the smallest window is photographed. Before, the app closed by itself when a window with both columns was made narrower than 1000: AppKit asked the model how narrow it can be, and never came to an end. It says so itself now.
+A window grows when more is opened beside the model than it has room for, and cannot be made narrower than what is open needs. That is proved, and the smallest window is photographed. Before, the app closed by itself when a window with both columns was made narrow: AppKit counts the width of the list twice, and a model narrower than the list was a layout without an end.
 
 ## D590: The core sets formulas
 

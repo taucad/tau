@@ -12,7 +12,7 @@ struct MacHome: View {
         NavigationSplitView(columnVisibility: Binding(get: { app.showsProjects ? .all : .detailOnly }, set: { app.showsProjects = $0 != .detailOnly })) { // NATIVE
             MacSidebar()
                 .scrollEdgeEffectStyle(.soft, for: .all)
-                .navigationSplitViewColumnWidth(min: Theme.page.listLeast, ideal: 250, max: Theme.page.list)
+                .navigationSplitViewColumnWidth(min: Theme.page.listLeast, ideal: 250, max: Theme.page.listMost)
         } detail: {
             NavigationStack { screen.fadesAtHead().toolbarBackgroundVisibility(.hidden, for: .windowToolbar) } // NATIVE
                 .systemWordsInside(on: .page)

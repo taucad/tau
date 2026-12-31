@@ -7,7 +7,8 @@
 //!
 //! Three proofs name MiniSat, which answers them in less than half the time of Kani's usual solver.
 //!
-//! The tree of agents is left out of a plain `cargo kani`: its proofs take minutes, and `scripts/agents.sh` runs them.
+//! The tree of agents is left out of a plain `cargo kani`: its proofs take minutes, and `scripts/agents.sh` runs them, with those of
+//! its clock (`due`).
 //! So is the scene, which `scripts/scene.sh` runs, and the parts warehouse, which `scripts/warehouse.sh` runs.
 
 #![cfg(kani)]
@@ -99,6 +100,8 @@ mod action;
 mod adjust;
 #[cfg(feature = "agents")]
 mod agents;
+#[cfg(feature = "agents")]
+mod due;
 mod aim;
 mod answering;
 mod arranging;

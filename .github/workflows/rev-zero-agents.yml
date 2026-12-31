@@ -10,9 +10,12 @@ on:
     branches: [rev-zero]
     paths:
       - apps/rev-zero/core/src/protocol/agents.rs
+      - apps/rev-zero/core/src/protocol/due.rs
+      - apps/rev-zero/core/src/protocol/teamwork.rs
       - apps/rev-zero/core/src/protocol/turns.rs
       - apps/rev-zero/core/src/protocol/mod.rs
       - apps/rev-zero/core/proofs/src/agents.rs
+      - apps/rev-zero/core/proofs/src/due.rs
       - apps/rev-zero/core/proofs/src/lib.rs
       - apps/rev-zero/core/proofs/Cargo.*
       - apps/rev-zero/scripts/agents.sh
@@ -21,9 +24,12 @@ on:
     branches: [rev-zero]
     paths:
       - apps/rev-zero/core/src/protocol/agents.rs
+      - apps/rev-zero/core/src/protocol/due.rs
+      - apps/rev-zero/core/src/protocol/teamwork.rs
       - apps/rev-zero/core/src/protocol/turns.rs
       - apps/rev-zero/core/src/protocol/mod.rs
       - apps/rev-zero/core/proofs/src/agents.rs
+      - apps/rev-zero/core/proofs/src/due.rs
       - apps/rev-zero/core/proofs/src/lib.rs
       - apps/rev-zero/core/proofs/Cargo.*
       - apps/rev-zero/scripts/agents.sh

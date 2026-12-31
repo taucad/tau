@@ -54,7 +54,7 @@ impl Kernel for Fields {
 
     fn plan(&self, input: &Input<'_>, _stop: &Stop) -> Result<Plan, EngineError> {
         let (program, warnings) = program::compile(input)?;
-        let row = program.material;
+        let (row, made) = (program.material, program.made);
         let solid = Solid::new(program)?;
         let part = Part {
             name: None,
@@ -64,6 +64,7 @@ impl Kernel for Fields {
             finish: Finish::of(row),
             mode: DisplayMode::Solid,
             made_of: row.map(MadeOf::from),
+            made,
             span: None,
         };
         Ok(Plan { parts: vec![part], warnings, ..Plan::default() })
@@ -73,7 +74,7 @@ impl Kernel for Fields {
         crate::usd::fused(&self.plan(input, stop)?, format, stop)
     }
 
-    fn measure(&self, input: &Input<'_>, depth: Depth, stop: &Stop) -> Result<Measured, EngineError> {
+    fn measure(&self, input: &Input<'_>, depth: Depth<'_>, stop: &Stop) -> Result<Measured, EngineError> {
         crate::usd::measured(&*input.planner.plan_within(input.path, input.overrides, input.files, stop)?, &input.planner.contacts, depth, stop)
     }
 

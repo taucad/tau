@@ -102,3 +102,54 @@ What a part weighs depends on how it is made: a print is mostly air, and a mille
 | CNC machining  | Its volume                                       | The box around it, 3 mm larger on each side |
 
 These are estimates. A slicer counts brims, purges and its own supports, and a shop buys the next size of bar. Walls and infill are arguments, so that they can become settings. Proofs hold that a part never holds more than its shape or more than was bought for it, and that more wall or more infill never makes a print lighter.
+
+## D613: A part can be made in a way of its own
+
+A project has one design, and real things are not made in one way. A printed case has bought screws and may have a lid of bent sheet. Until now the lid was weighed as if it were mostly air, and it was told off for undersides that no printer ever sees. The owner asked for a way of making on each part.
+
+There are five: `3d-printing`, `resin-printing`, `sheet-metal`, `cnc-machining` and `bought`. The first four are the designs under the same names, so there is one set of rules and one set of numbers for both. Moulding, casting and turning are not among them, because nothing in the app knows yet what would go wrong with those.
+
+What counts for a part is the first of these that has an answer:
+
+1. What the person picked.
+2. What the model says.
+3. Its name. A screw, a nut or a bearing is bought.
+4. The project's design, if the part's material can be made that way. Nobody prints steel at home.
+
+Without any, nobody can say how it is made, and it is only what it is. That is how it was for all parts of a realistic project, and still is for those that say nothing.
+
+A model says it where it says the material:
+
+| Kernel                 | How                                                                                                         |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------- |
+| OpenSCAD               | `made = "cnc-machining";` for all of it, `ways = [["lid", "sheet-metal"]];` for single modules              |
+| Replicad and SolidGrad | `made: 'cnc-machining'` beside the shape. A part that comes with its flat pattern is sheet metal without it |
+| Fields                 | `made = "resin-printing";`                                                                                  |
+| Assemblies             | `string tau:part:made = "bought"` on the part, or on anything above it                                      |
+| Circuits               | Every part is bought                                                                                        |
+
+A word that is none of the five is named in the check, with the five, and the part counts as if nothing had been said.
+
+`way.rs` in the core is the whole rule. Its proofs hold that nothing goes over the person's pick, that a part whose material does not suit the design never takes its way, and that no part which has rules of its own is left out of a check.
+
+## D614: What a part weighs and what would go wrong with it follow from its own way
+
+D293 and D358 took the project's design for every part. They now take the part's own way. So the tray of the control box is weighed as sheet steel, and takes the box around its flat pattern, whatever the project is designed for. What is bought weighs what it is and takes nothing beside that.
+
+A check of a model names for each part what its own way cannot make: undersides for a print, sealed hollows for resin, sharp inside corners for a cutter. Parts that touch are judged together when they are all made in the same way, because they may well be printed in one go. As soon as two ways meet in one body, each part is judged alone, and what is bought is left out.
+
+The check of a whole model that joins its parts (`needs_joined_check`) now runs when any part has rules, and not only when the project has.
+
+A mirrored part used to be judged inside out, so that its undersides were taken for its tops. That was found here and is put right.
+
+The assistant gets the rules of the project's design as before, and after them those of any other way that a part has, with the word that they are for those parts alone.
+
+## D615: The person picks it on the part, and the pick stays with the project
+
+A part that is selected in the parts list shows how it is made, and a tap opens the five ways and "As designed", which names what that is. It is in sight only on the selected part, so that a list of forty parts stays a list. All copies in a row change together. The weight below follows at once.
+
+The line under a part names its way only where that is not the project's own: "Mild steel, sheet metal, 387 g". Saying "3D printed" on every line of a print would say nothing.
+
+The assistant can pick for the person when asked to, with `set_choices`. For what it designs itself it writes the way in the model, where a copy or an export takes it along. Its description of the screen names the picks, because they go before what the model says.
+
+Picks are kept by the names of the parts. A part that is renamed, or a copy that a slider adds later, has no pick and goes by the model and the design. A way that a newer app wrote is kept and passed over. Picking a way changes no shape; the assistant is told to shape the part for it when it next changes it.

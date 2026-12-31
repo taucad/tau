@@ -8,8 +8,8 @@ use std::path::Path;
 use std::time::Instant;
 
 use rev_zero_core::{
-    AskedStudy, Build, Checklist, Design, DrawnPiece, Engine, ExportFormat, LimitSide, PartMesh, PartStanding, ProjectFile, StudyBound, StudyCheck, StudyDesk, StudyFinding, StudyMet,
-    StudyOff, StudyOutcome, StudyPlacedPart, StudyRange, StudyUnit, TestPiece, TestRecord, TestState, checks_by_name, checks_from_usd, checks_over_model, checks_report, mesh_name, needed_tests, study_from_json, study_result, tested_parts,
+    AskedStudy, Build, Checklist, Design, DrawnPiece, Engine, ExportFormat, LimitSide, PartMesh, PartStanding, PartWay, ProjectFile, StudyBound, StudyCheck, StudyDesk, StudyFinding, StudyMet,
+    StudyOff, StudyOutcome, StudyPlacedPart, StudyRange, StudyUnit, TestPiece, TestRecord, TestState, Ways, checks_by_name, checks_from_usd, checks_over_model, checks_report, mesh_name, needed_tests, study_from_json, study_result, tested_parts,
 };
 
 type Error = Box<dyn std::error::Error>;
@@ -34,7 +34,7 @@ struct Bench {
     record: TestRecord,
     /// Its parts are joined, and all the same it is asked which are in each other: many pairs to try the names on.
     is_strict: bool,
-    design: Design,
+    ways: Ways,
 }
 
 impl Bench {
@@ -48,7 +48,7 @@ impl Bench {
         let own = instances.into_iter().filter(|one| one.beside.is_none());
         own.map(|one| {
             let mesh = self.meshes.get(&one.mesh_key).ok_or("a mesh is missing")?.clone();
-            Ok(DrawnPiece { piece: TestPiece { part: one.name, mesh: mesh_name(mesh.clone()), transform: one.transform }, mesh })
+            Ok(DrawnPiece { piece: TestPiece { part: one.name, mesh: mesh_name(mesh.clone()), transform: one.transform, material: one.material, made: one.made }, mesh })
         })
         .collect()
     }
@@ -61,7 +61,7 @@ impl Bench {
                 parts.push(name);
             }
         }
-        self.record.checklist(parts, needed_tests(&pieces, self.entry.ends_with(".usda") || self.is_strict, self.design, &[]))
+        self.record.checklist(parts, needed_tests(&pieces, self.entry.ends_with(".usda") || self.is_strict, &self.ways, &[]))
     }
 
     /// Runs what is due, and says which.
@@ -79,6 +79,11 @@ impl Bench {
         }
         Ok(run)
     }
+}
+
+/// The whole project is made in one way, as far as materials and names allow.
+fn all_by(design: Design) -> Ways {
+    Ways { design, picked: HashMap::new() }
 }
 
 fn main() -> Result<(), Error> {
@@ -99,7 +104,7 @@ fn main() -> Result<(), Error> {
             meshes: HashMap::new(),
             record: TestRecord::new(kept.join(name).to_string_lossy().into_owned())?,
             is_strict: name == "quadcopter",
-            design: Design::Printing,
+            ways: all_by(Design::Printing),
         };
         bench.engine.set_entry(bench.entry.clone());
         bench.engine.set_files(files.iter().map(|(path, bytes)| ProjectFile { path: path.clone(), bytes: Some(bytes.clone()) }).collect());
@@ -129,20 +134,41 @@ fn main() -> Result<(), Error> {
         titles.sort_unstable();
         assert!(titles.windows(2).all(|two| two[0] != two[1]), "two copies cannot be told apart");
 
-        // Designed for another way of making it, only the question about that way is new.
-        for (design, rule) in [(Design::Resin, "resin/"), (Design::Machining, "cut/")] {
-            bench.design = design;
+        // With another way picked for every part, whatever it is of, only the question about that way is new.
+        for (way, rule) in [(PartWay::Printing, "prints/"), (PartWay::Resin, "resin/"), (PartWay::Machining, "cut/")] {
+            bench.ways.picked = drawn.iter().map(|one| (one.piece.part.clone().unwrap_or_default(), way)).collect();
             let started = Instant::now();
             let run = bench.work(&drawn)?;
-            println!("  {design:?}: {} tests run in {:?}", run.len(), started.elapsed());
-            assert!(!run.is_empty() && run.iter().all(|id| id.starts_with(rule)), "{run:?}");
+            println!("  {way:?}: {} tests run in {:?}", run.len(), started.elapsed());
+            assert!((!run.is_empty() || way == PartWay::Printing) && run.iter().all(|id| id.starts_with(rule)), "{run:?}");
             let list = bench.list(&drawn);
             for one in list.parts.iter().flat_map(|part| &part.tests).filter(|one| one.test.id.starts_with(rule)).take(3) {
                 println!("    {:?} {}: {}", one.state, one.test.id, one.result.as_ref().map_or("", |result| &result.words));
             }
         }
-        bench.design = Design::Printing;
+        bench.ways = all_by(Design::Printing);
         assert!(bench.work(&drawn)?.is_empty(), "the first design runs something again");
+
+        // A part that the person has made in another way is asked about that one alone, and one that is bought about none. What
+        // was found for the design is there when the pick goes.
+        let made = |list: &Checklist, part: &str| -> Vec<String> {
+            let own = list.parts.iter().filter(|one| one.part.as_deref() == Some(part)).flat_map(|one| &one.tests);
+            own.map(|one| one.test.id.split('/').next().unwrap_or_default().to_owned()).filter(|rule| ["prints", "resin", "cut", "flat"].contains(&&**rule)).collect()
+        };
+        let one = bench.list(&drawn).parts.iter().filter_map(|part| part.part.clone()).find(|part| made(&bench.list(&drawn), part) == ["prints"]);
+        if let Some(one) = one {
+            for (way, asked) in [(PartWay::Machining, vec!["cut"]), (PartWay::SheetMetal, vec!["flat"]), (PartWay::Bought, vec![])] {
+                bench.ways.picked = HashMap::from([(one.clone(), way)]);
+                let list = bench.list(&drawn);
+                assert_eq!(made(&list, &one), asked, "{one} by {way:?}");
+                assert!(bench.work(&drawn)?.iter().all(|id| id.starts_with("cut/")), "a pick runs something else again");
+            }
+            println!("  {one}: asked about its own way");
+            bench.ways = all_by(Design::Printing);
+            assert!(bench.work(&drawn)?.is_empty(), "a pick that went runs something again");
+        } else {
+            println!("  nothing of it is printed");
+        }
 
         // Carried across the room, which no test reads.
         let mut away = drawn.clone();
@@ -181,7 +207,7 @@ fn main() -> Result<(), Error> {
     let mut study = study_from_json(include_str!("study-files/heat-sink.json").to_owned())?;
     let what = study.expect.first().ok_or("the study has no limit")?.what.clone();
     study.expect.retain(|limit| limit.bound == StudyBound::Below);
-    let asked = |study: &rev_zero_core::Study| needed_tests(&[], false, Design::Realistic, &[AskedStudy { file: "studies/heat-sink.json".into(), study: study.clone(), reads: Some(vec![7; 16]) }]);
+    let asked = |study: &rev_zero_core::Study| needed_tests(&[], false, &all_by(Design::Realistic), &[AskedStudy { file: "studies/heat-sink.json".into(), study: study.clone(), reads: Some(vec![7; 16]) }]);
     study.of = None;
     let found = StudyFinding { name: what, mix: None, value: 60.0, unit: StudyUnit::Celsius, off: StudyOff { solver: Some(0.01), grid: Some(0.04) }, range: None, sure: Some(StudyRange { lowest: 57.0, highest: 63.0 }), at: None, limit: None };
     let check = StudyCheck { imbalance: 0.0, residual: 0.0, off: None, steps: 1 };
@@ -227,7 +253,7 @@ fn answered(kept: &Path) -> Result<(), Error> {
         for (value, state) in [(50.0, TestState::Passed), (1e-9, TestState::Failed)] {
             study.expect[0].value = value;
             assert_eq!(desk.reads(study.clone(), parts.clone()), Some(read.clone()), "a limit is in the name");
-            let list = record.checklist(vec![], needed_tests(&[], false, Design::Realistic, &[AskedStudy { file: file.clone(), study: study.clone(), reads: Some(read.clone()) }]));
+            let list = record.checklist(vec![], needed_tests(&[], false, &all_by(Design::Realistic), &[AskedStudy { file: file.clone(), study: study.clone(), reads: Some(read.clone()) }]));
             let one = &list.parts[0].tests[0];
             assert!(one.state == state, "{what} below {value}: {:?}", one.state);
         }

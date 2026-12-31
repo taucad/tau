@@ -1586,7 +1586,9 @@ final class AgentSession {
         let design = pack.designs?[app.design(in: self.document).rawValue]
         // The rules are of no use to who cannot write a model.
         let writes = tools.contains { [.writeModel, .writeExactModel, .writeAssembly].contains($0) }
-        let goal = [design?.aim, writes ? design?.rules : nil].compactMap(\.self)
+        let others = writes ? app.otherWays(in: self.document).compactMap { pack.designs?[$0.rawValue]?.rules } : []
+        let besides = others.isEmpty ? [] : ["Some parts here are made in another way than the project is designed for. What follows is for those parts alone."] + others
+        let goal = [design?.aim, writes ? design?.rules : nil].compactMap(\.self) + besides
         func guides(_ tools: [AgentTool]) -> [String] { tools.compactMap { pack.guides?[$0.rawValue] } }
         let parts = [
             words + guides(tools.filter { !ofOneKernel.contains($0) }),

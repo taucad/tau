@@ -33,12 +33,12 @@ private struct Weighs: ViewModifier {
     /// What a weight depends on.
     private struct Asked: Equatable {
         let scene: UUID?
-        let design: Design
+        let ways: Ways
     }
 
     func body(content: Content) -> some View {
-        let design = app.design(in: document).rule
-        content.task(id: Asked(scene: document.scene?.id, design: design)) { await document.weigh(for: design) }
+        let ways = app.ways(in: document.about)
+        content.task(id: Asked(scene: document.scene?.id, ways: ways)) { await document.weigh(for: ways) }
     }
 }
 
@@ -66,8 +66,12 @@ nonisolated enum Weight {
 }
 
 nonisolated extension WeighedPart {
-    /// What it is made of, and whether that is only what is usual: "PLA, assumed".
-    var said: String? { material.map { isGuessed ? "\($0), assumed" : $0 } }
+    /// What it is made of, and whether that is only what is usual: "PLA, assumed". How it is made comes after, where that is
+    /// not how the project is designed: "Mild steel, sheet metal".
+    var said: String? {
+        let words = [material.map { isGuessed ? "\($0), assumed" : $0 }, isOwnWay ? way?.inWords : nil].compactMap(\.self)
+        return words.isEmpty ? nil : words.joined(separator: ", ")
+    }
 }
 
 nonisolated extension Weighing {

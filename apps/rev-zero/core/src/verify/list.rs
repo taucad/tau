@@ -10,12 +10,12 @@
 use std::collections::HashMap;
 
 use super::{NeededLimit, NeededTest, TestAsks};
-use crate::inspect::is_standard;
 use crate::matrix::Matrix;
 use crate::mesh::PartMesh;
 use crate::names::name_words;
-use crate::protocol::{Design, LimitSide, TestBox, TestCost, in_steps, may_clash};
+use crate::protocol::{LimitSide, PartWay, TestBox, TestCost, in_steps, may_clash, way_together};
 use crate::study::{Namer, Study, StudyBound, question_name, study_title};
+use crate::ways::Ways;
 
 /// A mesh by its content, and the box around it in its own space. Worked out once for each mesh.
 #[derive(uniffi::Record, Clone, Debug, PartialEq)]
@@ -31,8 +31,10 @@ pub struct TestPiece {
     /// The part it is of, as in [`crate::Instance`].
     pub part: Option<String>,
     pub mesh: NamedMesh,
-    /// As in [`crate::Instance`].
+    /// These are as in [`crate::Instance`].
     pub transform: Vec<f32>,
+    pub material: Option<String>,
+    pub made: Option<PartWay>,
 }
 
 /// A study of the project.
@@ -96,6 +98,14 @@ pub(super) struct Whole<'a> {
     /// Stands for its shape alone.
     pub shape: Vec<u8>,
     around: Around,
+}
+
+impl Whole<'_> {
+    /// How it is made, and `None` when nobody can say or its pieces are made in several ways.
+    fn way(&self, pieces: &[TestPiece], ways: &Ways) -> Option<PartWay> {
+        let own = self.pieces.iter().map(|(index, _)| &pieces[*index]);
+        way_together(own.map(|piece| ways.of(self.name, piece.made, piece.material.as_deref()))).ok().flatten()
+    }
 }
 
 /// The parts in the order the model has them. The pieces of one need not stand next to each other.
@@ -286,7 +296,7 @@ fn goes_by(own: Option<&str>, name: &str) -> bool {
 /// Every test that the model needs now. Copies of a part have the same ones. `is_assembly` says that the parts are things of
 /// their own beside each other, as in USD. In a script that joins them into one thing they are in each other on purpose.
 #[uniffi::export]
-pub fn needed_tests(pieces: &[TestPiece], is_assembly: bool, design: Design, studies: &[AskedStudy]) -> Vec<NeededTest> {
+pub fn needed_tests(pieces: &[TestPiece], is_assembly: bool, ways: &Ways, studies: &[AskedStudy]) -> Vec<NeededTest> {
     let wholes = wholes(pieces);
     let near = if is_assembly { neighbours(&wholes) } else { vec![vec![]; wholes.len()] };
     let mut tests = Vec::new();
@@ -310,14 +320,14 @@ pub fn needed_tests(pieces: &[TestPiece], is_assembly: bool, design: Design, stu
         let named = |rule: &str| rule_name(rule, part, &pairs);
         rule(CLOSED, leader, "Its surface is closed", named(CLOSED));
         rule(ONE_PIECE, leader, "It is in one piece", named(ONE_PIECE));
-        match design {
-            Design::Realistic => {}
-            Design::Printing => rule(PRINTS, leader, "It prints without supports", named(PRINTS)),
-            Design::Resin => rule(RESIN, leader, "It can be printed in resin", named(RESIN)),
-            // Screws and the like are bought, and nobody cuts them.
-            Design::SheetMetal | Design::Machining if part.name.is_some_and(is_standard) => {}
-            Design::Machining => rule(CUT, leader, "It can be cut from a block", named(CUT)),
-            Design::SheetMetal => rule(FLAT, leader, "It can be cut from one flat sheet", None),
+        // Each way asks another question, which has a name of its own (`rule_name`), so no answer for one way counts for another.
+        match part.way(pieces, ways) {
+            // Nobody here makes what is bought.
+            None | Some(PartWay::Bought) => {}
+            Some(PartWay::Printing) => rule(PRINTS, leader, "It prints without supports", named(PRINTS)),
+            Some(PartWay::Resin) => rule(RESIN, leader, "It can be printed in resin", named(RESIN)),
+            Some(PartWay::Machining) => rule(CUT, leader, "It can be cut from a block", named(CUT)),
+            Some(PartWay::SheetMetal) => rule(FLAT, leader, "It can be cut from one flat sheet", None),
         }
         if !pairs.is_empty() {
             // Copies stand in one group, so each says which one it is.

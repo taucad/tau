@@ -12,8 +12,11 @@
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 
-use crate::protocol::{Design, Verdict, design_is_judged};
+use crate::kernel::Part;
+use crate::matrix::Matrix;
+use crate::protocol::{Design, PartWay, Verdict, design_is_judged, design_of_way, way_together};
 use crate::{machining, printing};
+use crate::ways::Ways;
 use crate::source::{Parameter, ParameterControl, ParameterOverride};
 
 /// Above this, fusing would hold a phone up for too long.
@@ -108,8 +111,19 @@ pub(crate) struct MeasuredPart {
 pub(crate) struct LoosePart {
     pub place: Place,
     pub points: Vec<Point>,
-    /// Its triangles over `points`, when it is made as a part of its own and the whole joins what only touches.
-    pub tris: Option<Vec<[u32; 3]>>,
+    /// Its triangles over `points`.
+    pub tris: Vec<[u32; 3]>,
+    /// It is made as a part of its own, and the whole joins what only touches.
+    pub is_own: bool,
+    pub way: Option<PartWay>,
+}
+
+/// Triangles wound outwards after a move, which a mirror would leave facing in.
+pub(crate) fn wound(mut tris: Vec<[u32; 3]>, at: &Matrix) -> Vec<[u32; 3]> {
+    if at.determinant() < 0.0 {
+        tris.iter_mut().for_each(|t| t.swap(1, 2));
+    }
+    tris
 }
 
 /// Whose trouble it is: of a body of [`Whole`], or of one part.
@@ -144,23 +158,33 @@ pub(crate) struct Claimed {
 }
 
 /// How much is asked of a measurement.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Depth {
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(crate) enum Depth<'a> {
     /// Sizes, bodies and faults. It costs about as much as what changed since the last time.
     Quick,
-    /// Also how much material it is, and what would go wrong when it is made by the design. All parts are fused for that.
-    Full(Option<Design>),
+    /// Also how much material it is, and what would go wrong when each part is made in its way. All parts are fused for that.
+    Full(Option<&'a Ways>),
     /// The surface of the whole model, to check claims against.
     Claims,
 }
 
-impl Depth {
-    /// The way of making it that it is judged for.
-    pub fn judged(self) -> Option<Design> {
+impl<'a> Depth<'a> {
+    /// What says how each part is made, when somebody asks what would go wrong with it.
+    pub fn ways(self) -> Option<&'a Ways> {
         match self {
             Self::Quick | Self::Claims => None,
-            Self::Full(design) => design.filter(|design| design_is_judged(*design)),
+            Self::Full(ways) => ways,
         }
+    }
+
+    /// How a part is made. `None` too when nobody asks.
+    pub fn way(self, name: Option<&str>, made: Option<PartWay>, material: Option<&str>) -> Option<PartWay> {
+        self.ways().and_then(|ways| ways.of(name, made, material))
+    }
+
+    /// The same for a part of a plan.
+    pub fn way_of(self, part: &Part) -> Option<PartWay> {
+        self.way(part.name.as_deref(), part.made, part.made_of.as_ref().and_then(|made_of| made_of.id))
     }
 }
 
@@ -214,7 +238,7 @@ pub(crate) const STANDS: f64 = 0.05;
 
 impl Measured {
     /// Puts parts and the one surface that they make together. Every part is in the bodies that have a corner of it.
-    pub fn fused(mut self, parts: Vec<LoosePart>, mesh: &Surface, depth: Depth) -> Self {
+    pub fn fused(mut self, parts: Vec<LoosePart>, mesh: &Surface, depth: Depth<'_>) -> Self {
         let cell = |p: &Point| p.map(|c| (c * 1_000.0).round() as i64);
         let mut places: HashMap<[i64; 3], usize> = HashMap::new();
         let open = open_edges(mesh);
@@ -226,11 +250,8 @@ impl Measured {
                 all[*id].low.push([vertex[0], vertex[1]]);
             }
         }
-        let judged = depth.judged().filter(|_| open.is_none());
-        // Parts that touch are one body in the whole, but for these each is made by itself.
-        let is_apart = matches!(judged, Some(Design::Resin | Design::Machining)) && parts.iter().all(|part| part.tris.is_some());
-        let mut making = Vec::new();
-        for LoosePart { place, points, tris } in parts {
+        let mut own = Vec::with_capacity(parts.len());
+        for LoosePart { place, points, tris, is_own, way } in parts {
             let Some(first) = points.first() else { continue };
             let (mut min, mut max) = (*first, *first);
             for p in &points {
@@ -249,24 +270,10 @@ impl Measured {
                     (0..all.len()).filter(|i| holds(&all[*i])).min_by(|a, b| all[*a].volume.total_cmp(&all[*b].volume)),
                 );
             }
-            if let Some((design, tris)) = judged.zip(tris).filter(|_| is_apart && making.len() < MOST_TROUBLES) {
-                let mesh = Surface { verts: points, tris };
-                let (bodies, owner) = pieces(&mesh);
-                let is_bought = is_standard(&place.name);
-                let found = troubles(design, &mesh, &owner, &bodies, |_| is_bought);
-                making.extend(found.into_iter().map(|(_, text)| (Of::Part(self.parts.len()), text)));
-                making.truncate(MOST_TROUBLES);
-            }
+            own.push((Surface { verts: points, tris }, is_own, way));
             self.parts.push(MeasuredPart { place, min, max, bodies });
         }
-        if let Some(design) = judged.filter(|_| !is_apart) {
-            let is_bought = |id: usize| {
-                let mut own = self.parts.iter().filter(|part| part.bodies.contains(&id)).peekable();
-                own.peek().is_some() && own.all(|part| is_standard(&part.place.name))
-            };
-            let found = troubles(design, mesh, &owner, &all, is_bought);
-            making.extend(found.into_iter().map(|(body, text)| (Of::Body(body), text)));
-        }
+        let making = if open.is_none() { self.making(own, depth.way(None, None, None), mesh, (&all, &owner)) } else { Vec::new() };
         if depth == Depth::Claims {
             let parts = self.parts.iter().map(|part| (part.place.name.clone(), part.bodies.clone())).collect();
             let mesh = Surface { verts: mesh.verts.clone(), tris: mesh.tris.clone() };
@@ -274,6 +281,45 @@ impl Measured {
         }
         self.whole = Some(Whole { bodies: all, open, making, is_unjudged: false, unknown: 0, is_sum: false });
         self
+    }
+
+    /// What would go wrong when each part is made in its way. `own` has them alone, in the order of `parts`.
+    /// `usual` is for a body that has no corner of any part.
+    fn making(
+        &self,
+        own: Vec<(Surface, bool, Option<PartWay>)>,
+        usual: Option<PartWay>,
+        mesh: &Surface,
+        (bodies, owner): (&[Body], &[usize]),
+    ) -> Vec<(Of, String)> {
+        let mut ways: Vec<Vec<Option<PartWay>>> = vec![Vec::new(); bodies.len()];
+        for (part, (.., way)) in self.parts.iter().zip(&own) {
+            part.bodies.iter().for_each(|body| ways[*body].push(*way));
+        }
+        // Several ways in one body only touch there, and nobody makes them in one go.
+        let together: Vec<_> = ways.into_iter().map(|ways| if ways.is_empty() { Ok(usual) } else { way_together(ways) }).collect();
+        let mut making = Vec::new();
+        let mut is_alone = vec![false; bodies.len()];
+        for (index, (surface, is_own, way)) in own.into_iter().enumerate() {
+            let design = design_of_way(way);
+            let of = &self.parts[index].bodies;
+            // Parts that touch are one body in the whole. A printer may lay them so, but the others make each by itself.
+            let is_apart = is_own && matches!(design, Design::Resin | Design::Machining);
+            if is_apart {
+                of.iter().for_each(|body| is_alone[*body] = true);
+            }
+            if !design_is_judged(design) || !(is_apart || of.iter().any(|body| together[*body].is_err())) || making.len() >= MOST_TROUBLES {
+                continue;
+            }
+            let (bodies, owner) = pieces(&surface);
+            let found = troubles(&vec![design; bodies.len()], &surface, &owner, &bodies);
+            making.extend(found.into_iter().map(|(_, text)| (Of::Part(index), text)));
+        }
+        let whole = |(id, way): (usize, Result<Option<PartWay>, ()>)| design_of_way(way.ok().flatten().filter(|_| !is_alone[id]));
+        let designs: Vec<Design> = together.into_iter().enumerate().map(whole).collect();
+        making.extend(troubles(&designs, mesh, owner, bodies).into_iter().map(|(body, text)| (Of::Body(body), text)));
+        making.truncate(MOST_TROUBLES);
+        making
     }
 }
 
@@ -699,40 +745,42 @@ pub(crate) fn inspect(measured: Measured, expected: Option<&Expectation>) -> Ins
 pub(crate) const RESIN_STAYS: &str = "Liquid resin stays in there and breaks the print later. Give it two holes of 3 mm or wider, or make it solid.";
 pub(crate) const NO_CUTTER: &str = "No cutter gets in there. Make it in two parts, or fill it.";
 
-/// What would go wrong with each body when it is made by the design. `is_bought` passes over screws and the like.
-pub(crate) fn troubles(
-    design: Design,
-    mesh: &Surface,
-    owner: &[usize],
-    bodies: &[Body],
-    is_bought: impl Fn(usize) -> bool,
-) -> Vec<(usize, String)> {
-    match design {
-        Design::Printing => printing::troubles(mesh, owner, bodies),
-        Design::Resin => {
-            sealed(bodies, RESIN_STAYS)
+/// What would go wrong with each body when it is made as the design in its place of `designs` asks.
+pub(crate) fn troubles(designs: &[Design], mesh: &Surface, owner: &[usize], bodies: &[Body]) -> Vec<(usize, String)> {
+    let mut found = Vec::new();
+    for design in [Design::Printing, Design::Resin, Design::Machining] {
+        let is_so = |id: usize| designs[id] == design;
+        if !designs.contains(&design) {
+            continue;
         }
-        Design::Machining => {
-            let mut found = sealed(bodies, NO_CUTTER);
-            found.extend(machining::troubles(mesh, owner, bodies, is_bought));
-            found
+        match design {
+            Design::Printing => found.extend(printing::troubles(mesh, owner, bodies, is_so)),
+            Design::Resin => found.extend(sealed(bodies, RESIN_STAYS, is_so)),
+            Design::Machining => {
+                found.extend(sealed(bodies, NO_CUTTER, is_so));
+                found.extend(machining::troubles(mesh, owner, bodies, is_so));
+            }
+            Design::Realistic | Design::SheetMetal => {}
         }
-        Design::Realistic | Design::SheetMetal => Vec::new(),
     }
+    found
 }
 
-/// Hollows that nothing leads into. Each is a surface of its own, wound inwards, in the smallest body around it.
-pub(crate) fn sealed(bodies: &[Body], advice: &str) -> Vec<(usize, String)> {
-    let hollows = bodies.iter().filter(|body| body.volume < -1.0).take(5);
+/// Hollows that nothing leads into. Each is a surface of its own, wound inwards, in the smallest body around it, which
+/// `is_so` picks.
+pub(crate) fn sealed(bodies: &[Body], advice: &str, is_so: impl Fn(usize) -> bool) -> Vec<(usize, String)> {
     let around = |hollow: &Body| {
         let holds = |b: &Body| b.volume > 0.0 && (0..3).all(|a| b.min[a] <= hollow.min[a] && b.max[a] >= hollow.max[a]);
         (0..bodies.len()).filter(|id| holds(&bodies[*id])).min_by(|a, b| bodies[*a].volume.total_cmp(&bodies[*b].volume))
     };
-    hollows
-        .filter_map(|hollow| {
+    bodies
+        .iter()
+        .filter(|body| body.volume < -1.0)
+        .filter_map(|hollow| Some((around(hollow).filter(|id| is_so(*id))?, hollow)))
+        .take(5)
+        .map(|(id, hollow)| {
             let (low, high) = (triple(hollow.min), triple(hollow.max));
-            let text = format!("has a sealed hollow of {:.0} mm³ between ({low}) and ({high}). {advice}", -hollow.volume);
-            Some((around(hollow)?, text))
+            (id, format!("has a sealed hollow of {:.0} mm³ between ({low}) and ({high}). {advice}", -hollow.volume))
         })
         .collect()
 }

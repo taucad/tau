@@ -259,7 +259,7 @@ final class AppModel {
     func followSettings(_ project: UUID) { change(project) { ($0.model, $0.effort) = (nil, nil) } }
 
     /// At once in a project that is open, on the screen or behind it, because the next request may follow.
-    private func change(_ id: UUID, _ change: @escaping (inout Project) -> Void) {
+    func change(_ id: UUID, _ change: @escaping (inout Project) -> Void) {
         guard let document = session(of: id)?.document else {
             Task { await note(id, change) }
             return
@@ -1262,6 +1262,7 @@ final class AppModel {
         projects[index].team = project.team
         projects[index].variants = project.variants
         projects[index].design = project.design
+        projects[index].made = project.made
         projects[index].model = project.model
         projects[index].effort = project.effort
         projects[index].cloudAccount = project.cloudAccount
@@ -1547,8 +1548,12 @@ final class AppModel {
     func designBrief(in session: AgentSession) -> String {
         let design = design(in: session.document)
         let open = session.document.flatMap { $0.isEmpty ? nil : $0.project.kernel }
-        guard !designSuits(design: design.rule, made: (open ?? kernel) == .openscad ? .solids : .either) else { return design.brief }
-        return "\(design.brief) OpenSCAD has no bends that can be laid flat and no STEP file for a workshop. Keep to one even thickness, and tell the person once that Replicad is what a part to be bent has to be made with."
+        var lines = [design.brief]
+        if !designSuits(design: design.rule, made: (open ?? kernel) == .openscad ? .solids : .either) {
+            lines.append("OpenSCAD has no bends that can be laid flat and no STEP file for a workshop. Keep to one even thickness, and tell the person once that Replicad is what a part to be bent has to be made with.")
+        }
+        if let picked = pickedBrief(in: session.document) { lines.append(picked) }
+        return lines.joined(separator: " ")
     }
 
     /// What the person is looking at, for the assistant. One that leads others gets the model's sizes, parts and parameters,

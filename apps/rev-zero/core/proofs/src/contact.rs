@@ -62,10 +62,10 @@ fn looks_are_never_overspent() {
 /// Parts of a large model are joined at the end of the work at most, and never where nobody asks for it.
 #[kani::proof]
 fn a_large_model_is_never_joined_for_a_change() {
-    let (design, parts, is_last) = (crate::design::any_design(), kani::any(), kani::any());
-    let joined = needs_joined_check(design, parts, is_last);
-    assert!(!joined || design_is_judged(design));
+    let (is_judged, parts, is_last) = (kani::any(), kani::any(), kani::any());
+    let joined = needs_joined_check(is_judged, parts, is_last);
+    assert!(!joined || is_judged);
     assert!(!(joined && parts > JOINED_AT_ONCE) || is_last);
     // What is judged for how it is made is looked at whole before the work ends.
-    assert!(!design_is_judged(design) || needs_joined_check(design, parts, true));
+    assert!(!is_judged || needs_joined_check(is_judged, parts, true));
 }

@@ -14,7 +14,7 @@ use crate::kernel::{Plan, Recipe, ShapeKey, Stop};
 use crate::matrix::Matrix;
 use crate::memo::Memo;
 use crate::parts::DisplayMode;
-use crate::protocol::Design;
+use crate::protocol::{Design, PartWay, design_is_judged, design_of_way, way_together};
 use crate::usd::export::drawn;
 
 /// A shape whose drawn triangles are what it is.
@@ -53,14 +53,14 @@ pub(crate) fn measured(
     plan: &Plan,
     contacts: &Contacts,
     together: Together,
-    depth: Depth,
+    depth: Depth<'_>,
     name: impl Fn(Option<&str>) -> Place,
     stop: &Stop,
 ) -> Result<Measured, EngineError> {
     let is_assembly = together == Together::Assembled;
     let mut measured = Measured { errors: plan.errors.clone(), is_assembly, ..Measured::default() };
     let drawn: Vec<_> = plan.parts.iter().filter(|part| part.mode != DisplayMode::Background).collect();
-    let mut places = Vec::new();
+    let (mut places, mut ways) = (Vec::new(), Vec::new());
     let mut standing = Vec::with_capacity(drawn.len());
     // A model of several statements is still one part of the assembly.
     for pieces in drawn.chunk_by(|a, b| a.name == b.name) {
@@ -68,7 +68,9 @@ pub(crate) fn measured(
             let shape = part.recipe.looked().unwrap_or_else(|| Arc::new(Drawn(Arc::clone(&part.recipe))));
             standing.push(Standing { shape, at: part.transform, part: places.len() });
         }
-        places.push(name(pieces.first().and_then(|part| part.name.as_deref())));
+        let first = pieces.first();
+        places.push(name(first.and_then(|part| part.name.as_deref())));
+        ways.push(first.and_then(|part| depth.way_of(part)));
     }
     let stand = contacts.stand(&standing, stop)?;
     measured.errors.extend(stand.errors);
@@ -106,31 +108,29 @@ pub(crate) fn measured(
             whole[*group].low.extend(body.low().filter(|p| p[2] < ground).map(|p| [p[0], p[1]]));
         }
     }
-    for ((place, mut own), around) in places.into_iter().zip(owned).zip(boxes) {
+    let mut there = Vec::with_capacity(ways.len());
+    for (((place, mut own), around), way) in places.into_iter().zip(owned).zip(boxes).zip(ways) {
         let Some((min, max)) = around else {
             measured.empty.push(place);
             continue;
         };
         own.sort_unstable();
         own.dedup();
+        there.push(way);
         measured.parts.push(MeasuredPart { place, min, max, bodies: own });
     }
     // With one body in each piece nothing is counted twice.
     let mut is_sum = whole.len() < groups.len();
     let triangles = bodies.iter().map(|body| body.fact().triangles).sum::<usize>();
-    let judged = depth.judged().filter(|_| stand.open.is_none());
+    let designs = designs(&measured, &there, whole.len()).filter(|_| depth.ways().is_some() && stand.open.is_none());
     let (mut making, mut is_unjudged) = (Vec::new(), false);
-    if depth != Depth::Quick && (is_sum || judged.is_some()) {
+    if depth != Depth::Quick && (is_sum || designs.is_some()) {
         if triangles <= MAXIMUM_TRIANGLES {
-            let mut bought = vec![true; whole.len()];
-            for part in &measured.parts {
-                part.bodies.iter().for_each(|group| bought[*group] &= inspect::is_standard(&part.place.name));
-            }
-            let joined = join(&bodies, &groups, contacts, (&mut whole, &mut hollows), judged.map(|design| (design, &*bought)), stop)?;
+            let joined = join(&bodies, &groups, contacts, (&mut whole, &mut hollows), designs.as_deref(), stop)?;
             is_sum = !joined.is_all;
             making = joined.making;
         } else {
-            is_unjudged = judged.is_some();
+            is_unjudged = designs.is_some();
         }
     }
     whole.extend(hollows.into_iter().map(|(_, hollow)| hollow));
@@ -148,14 +148,14 @@ struct Joined {
     making: Vec<(Of, String)>,
 }
 
-/// Joins the bodies of each piece that has several, so that what they share counts once. With a design, and which pieces are
-/// bought, it also says what would go wrong with each piece when it is made that way.
+/// Joins the bodies of each piece that has several, so that what they share counts once. With the design of each piece it
+/// also says what would go wrong when they are made that way.
 fn join(
     bodies: &[Stood],
     groups: &[usize],
     contacts: &Contacts,
     (whole, hollows): (&mut [Body], &mut Vec<(usize, Body)>),
-    judged: Option<(Design, &[bool])>,
+    designs: Option<&[Design]>,
     stop: &Stop,
 ) -> Result<Joined, EngineError> {
     let memo = Memo::default();
@@ -167,7 +167,7 @@ fn join(
     let mut is_all = true;
     // All pieces side by side, and the piece of each corner.
     let (mut side_by_side, mut piece_of) = (Surface { verts: Vec::new(), tris: Vec::new() }, Vec::new());
-    for (group, members) in members.into_iter().enumerate().filter(|(_, members)| judged.is_some() || members.len() > 1) {
+    for (group, members) in members.into_iter().enumerate().filter(|(_, members)| designs.is_some() || members.len() > 1) {
         stop.check()?;
         let mut meshes = Vec::with_capacity(members.len());
         for body in members {
@@ -197,7 +197,7 @@ fn join(
                 }
             }
         }
-        if judged.is_some() {
+        if designs.is_some() {
             let start = side_by_side.verts.len() as u32;
             piece_of.resize(piece_of.len() + surface.verts.len(), group);
             side_by_side.verts.extend(surface.verts);
@@ -205,16 +205,28 @@ fn join(
         }
     }
     let mut making = Vec::new();
-    if let Some((design, bought)) = judged {
+    if let Some(designs) = designs {
         let (pieces, owner) = inspect::pieces(&side_by_side);
         let mut group_of = vec![0; pieces.len()];
         for (id, group) in owner.iter().zip(&piece_of).filter(|(id, _)| **id != usize::MAX) {
             group_of[*id] = *group;
         }
-        let found = inspect::troubles(design, &side_by_side, &owner, &pieces, |id| bought[group_of[id]]);
+        let designs: Vec<_> = group_of.iter().map(|group| designs[*group]).collect();
+        let found = inspect::troubles(&designs, &side_by_side, &owner, &pieces);
         making.extend(found.into_iter().map(|(id, text)| (Of::Body(group_of[id]), text)));
     }
     Ok(Joined { is_all, making })
+}
+
+/// What each piece is judged as, by the ways of its parts, or `None` when there is nothing to judge. One of parts that are
+/// made in several ways is not judged: only a model too detailed to be joined as a whole gets here with one.
+fn designs(measured: &Measured, ways: &[Option<PartWay>], pieces: usize) -> Option<Vec<Design>> {
+    let mut of: Vec<Vec<Option<PartWay>>> = vec![Vec::new(); pieces];
+    for (part, way) in measured.parts.iter().zip(ways) {
+        part.bodies.iter().for_each(|piece| of[*piece].push(*way));
+    }
+    let designs: Vec<_> = of.into_iter().map(|ways| design_of_way(way_together(ways).unwrap_or_default())).collect();
+    designs.iter().any(|design| design_is_judged(*design)).then_some(designs)
 }
 
 /// Finds the parts that are in the same place, which two real parts cannot be.

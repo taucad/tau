@@ -125,6 +125,7 @@ mod usage;
 mod verify;
 mod verify_page;
 mod visit;
+mod way;
 mod weight;
 mod wire;
 
@@ -230,5 +231,6 @@ pub use usage::*;
 pub use verify::*;
 pub use verify_page::*;
 pub use visit::*;
+pub use way::*;
 pub use weight::*;
 pub use wire::*;

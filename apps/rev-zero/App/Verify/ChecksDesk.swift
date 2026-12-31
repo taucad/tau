@@ -320,11 +320,18 @@ extension View {
 }
 
 /// It alone looks at the scene, which changes with every step of a slider, so that the screen around it is not laid out anew.
+/// How a part is made says what is asked of it, so another way makes another list of the same scene.
 private struct ChecksFollowed: ViewModifier {
+    private struct Seen: Equatable {
+        var scene: UUID?
+        var ways: Ways
+    }
+
     let document: ModelDocument
+    @Environment(AppModel.self) private var app
 
     func body(content: Content) -> some View {
-        content.task(id: document.scene?.id) { await document.checks.follow() }
+        content.task(id: Seen(scene: document.scene?.id, ways: app.ways(in: document.about))) { await document.checks.follow() }
     }
 }
 

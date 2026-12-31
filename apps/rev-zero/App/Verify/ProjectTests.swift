@@ -42,7 +42,7 @@ final class ProjectTests: TestBench {
     private func asked(files: [String: String], of project: Project) -> AskedTests {
         let studies = files.filter { $0.key.hasPrefix("studies/") && $0.key.hasSuffix(".json") }
         return AskedTests(
-            design: (project.design ?? app?.usualDesign ?? .realistic).rule, isAssembly: project.isAssembly,
+            ways: app?.ways(in: project) ?? Ways(design: (project.design ?? .realistic).rule, picked: project.picked), isAssembly: project.isAssembly,
             studies: studies.sorted { $0.key < $1.key }.map { AskedTests.File(path: $0.key, text: $0.value) }
         )
     }
@@ -76,10 +76,15 @@ nonisolated struct AskedTests: Sendable {
         var text: String
     }
 
-    var design: Design
+    var ways: Ways
     var isAssembly: Bool
     var studies: [File]
+}
 
+private nonisolated extension TestPiece {
+    init(_ one: Instance, mesh: NamedMesh) {
+        self.init(part: one.name, mesh: mesh, transform: one.transform, material: one.material, made: one.made)
+    }
 }
 
 /// The checks of the project on the screen, for its page.
@@ -166,7 +171,7 @@ actor TestRoom {
         let pieces = pieces(of: scene)
         var parts: [String] = []
         for case let name? in pieces.map(\.part) where parts.last != name && !parts.contains(name) { parts.append(name) }
-        return record.checklist(parts: parts, tests: neededTests(pieces: pieces, isAssembly: asked.isAssembly, design: asked.design, studies: asked.studies.compactMap { study($0, scene) }))
+        return record.checklist(parts: parts, tests: neededTests(pieces: pieces, isAssembly: asked.isAssembly, ways: asked.ways, studies: asked.studies.compactMap { study($0, scene) }))
     }
 
     /// The project's own parts, without what stands beside them.
@@ -176,7 +181,7 @@ actor TestRoom {
         own(scene).compactMap { one in
             guard let name = names[one.meshKey] ?? scene.meshes[one.meshKey].map({ meshName(mesh: $0.read()) }) else { return nil }
             names[one.meshKey] = name
-            return TestPiece(part: one.name, mesh: name, transform: one.transform)
+            return TestPiece(one, mesh: name)
         }
     }
 
@@ -221,7 +226,7 @@ actor TestRoom {
             let looked = Set(testedParts(test: test, pieces: pieces))
             let drawn = own(scene).compactMap { one -> DrawnPiece? in
                 guard looked.contains(one.name), let name = names[one.meshKey], let mesh = scene.meshes[one.meshKey] else { return nil }
-                return DrawnPiece(piece: TestPiece(part: one.name, mesh: name, transform: one.transform), mesh: mesh.read())
+                return DrawnPiece(piece: TestPiece(one, mesh: name), mesh: mesh.read())
             }
             do { _ = try record.runRule(test: test, drawn: drawn, when: UInt64(Date.now.timeIntervalSince1970)) } catch {
                 Logger(subsystem: "com.taucad.revzero", category: "tests").error("\(test.id, privacy: .private) did not run: \(error, privacy: .public)")

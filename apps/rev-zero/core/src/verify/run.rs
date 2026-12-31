@@ -212,7 +212,7 @@ fn prints(mesh: &Mesh) -> Found {
         let turn = Matrix::rotate(turn);
         let laid = Surface { verts: mesh.verts.iter().map(|p| turn.apply(*p)).collect(), tris: mesh.tris.clone() };
         let (bodies, owner) = bodies(&laid);
-        match troubles(&laid, &owner, &bodies).into_iter().next() {
+        match troubles(&laid, &owner, &bodies, |_| true).into_iter().next() {
             None => return Found(StudyMet::Yes, format!("It prints without supports when it lies {words}.")),
             Some((_, text)) => first = first.or(Some(text)),
         }
@@ -226,7 +226,7 @@ fn sheds_resin(mesh: &Mesh) -> Found {
     if open_edges(&laid).is_some() {
         return Found(StudyMet::TooClose, "Its surface does not close, so nobody can say how it prints.".to_owned());
     }
-    match sealed(&bodies(&laid).0, RESIN_STAYS).into_iter().next() {
+    match sealed(&bodies(&laid).0, RESIN_STAYS, |_| true).into_iter().next() {
         Some((_, text)) => Found(StudyMet::No, format!("It {text}")),
         None => Found(StudyMet::Yes, "No resin stays inside.".to_owned()),
     }
@@ -238,10 +238,10 @@ fn cuts(mesh: &Mesh) -> Found {
         return Found(StudyMet::TooClose, "Its surface does not close, so nobody can say how it is cut.".to_owned());
     }
     let (bodies, owner) = bodies(&block);
-    if let Some((_, text)) = sealed(&bodies, NO_CUTTER).into_iter().next() {
+    if let Some((_, text)) = sealed(&bodies, NO_CUTTER, |_| true).into_iter().next() {
         return Found(StudyMet::No, format!("It {text}"));
     }
-    match machining::troubles(&block, &owner, &bodies, |_| false).into_iter().next() {
+    match machining::troubles(&block, &owner, &bodies, |_| true).into_iter().next() {
         // On a lathe or with a cutter for slots it may be cut all the same, so this is no failure.
         Some((_, text)) => Found(StudyMet::TooClose, format!("It {text}")),
         None => Found(StudyMet::Yes, "A straight cutter comes to all of it. How far it has to reach is not looked at.".to_owned()),

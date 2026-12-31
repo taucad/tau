@@ -423,12 +423,10 @@ final class AgentSession {
     func askInstead() {
         guard canAskInstead, !isWorking, var request = obeyed?.request ?? quick?.request else { return }
         let document = self.document
-        var back: Command?
         let version = obeyed?.step?.version ?? quick?.version
-        if let step = obeyed?.step, let document, document.id == step.project, editIsCurrent(base: step.revision, current: document.revision) {
-            back = step.command == .undo ? .redo : .undo
-        } else if obeyed == nil {
-            back = .undo
+        // A quick change is always undone at its own version.
+        let back = obeyed == nil ? Command.undo : obeyed?.step.flatMap { step in
+            wayBack(command: step.command, isCurrent: document?.id == step.project && editIsCurrent(base: step.revision, current: document?.revision ?? 0))
         }
         quick = nil
         dismiss()
@@ -535,11 +533,10 @@ final class AgentSession {
 
     /// What is in the way, and what can be done about it. The core says which buttons that makes (`remedy`).
     var trouble: Trouble? {
-        guard !isWorking, !isPaused, problem != nil || canResume else { return nil }
-        let (cause, isCleared): (TroubleCause, Bool) = needsSignIn ? (.signedOut, app.account.isSignedIn)
-            : needsCredit ? (.noCredit, app.credit.topUp == .enough)
-            : problem == nil || wasLeftOpen ? (.paused, false)
-            : canResume ? (.noAnswer, false) : (.told, false)
+        guard !isWorking, !isPaused, let cause = troubleCause(
+            needsSignIn: needsSignIn, needsCredit: needsCredit, hasProblem: problem != nil, wasLeftOpen: wasLeftOpen, waits: canResume
+        ) else { return nil }
+        let isCleared = cause == .signedOut && app.account.isSignedIn || cause == .noCredit && app.credit.topUp == .enough
         return Trouble(cause: cause, waits: canResume, isShared: team?.isPaused == true, isCleared: isCleared, isComing: needsCredit && app.credit.topUp == .coming, hasOther: alternative != nil)
     }
 
@@ -604,11 +601,12 @@ final class AgentSession {
     /// The last thing in the conversation is that a request failed, and the app was closed since. It can still go on.
     private func recallFailure(in document: ModelDocument) {
         let chat = document.project.chat
-        guard problem == nil, let last = chat.last, last.role == .problem, !last.text.isEmpty, last.text != Self.declined,
+        guard let last = chat.last, last.role == .problem, !last.text.isEmpty,
               let asked = chat.last(where: { $0.role == .person }) else { return }
         let pictures = (asked.shown ?? []).compactMap { team?.sentPicture($0) }.map { Attachment(data: $0, preview: $0) }
-        // Without its pictures it would be another request.
-        guard pictures.count == asked.pictures ?? 0 else { return }
+        guard isRecalled(
+            hasProblem: problem != nil, wasDeclined: last.text == Self.declined, pictures: UInt32(asked.pictures ?? 0), kept: UInt32(pictures.count)
+        ) else { return }
         problem = last.text
         needsCredit = last.text == message(for: GatewayError.credit(needs: nil))
         if needsCredit { app.credit.recallRefusal() }
@@ -620,9 +618,9 @@ final class AgentSession {
     /// The person asked for something that no other try would change.
     private static let declined = "The assistant declined this request."
 
-    /// The person can let the agents of the project go on. Buying credit and giving permission have a button of their own.
+    /// The person can let the agents of the project go on.
     private func hold() {
-        canGoOn = !needsCredit && !needsPermission
+        canGoOn = mayGoOn(needsCredit: needsCredit, needsPermission: needsPermission)
         unanswered = Request(words: "", pictures: [], isSaid: true, isForAssistant: true, team: .held)
     }
 
@@ -756,7 +754,7 @@ final class AgentSession {
                             }
                         }
                         break
-                    } catch let error where isAuto && !hasAnswer && Self.isFailure(of: error) {
+                    } catch let error where takesOver(fault: error.answerFault, isAuto: isAuto, hasAnswer: hasAnswer) {
                         // Nothing was said or changed yet, so the next model can take over. A model that failed is not
                         // picked again, so this ends.
                         let failed = pick.model
@@ -770,7 +768,7 @@ final class AgentSession {
                 // It asks when it is opened again.
             } catch let paused as TeamPaused {
                 if !paused.isHeld { tell(paused.cause) }
-                canGoOn = !needsCredit && !needsPermission
+                canGoOn = mayGoOn(needsCredit: needsCredit, needsPermission: needsPermission)
                 isHeld = true
             } catch where wasHeld {
                 canGoOn = true
@@ -781,19 +779,18 @@ final class AgentSession {
             } catch let error as URLError where error.code == .cancelled {
             } catch {
                 tell(error)
-                if Self.isFailure(of: error) {
+                if modelFailed(fault: error.answerFault) {
                     problem = "\(app.models.name(of: pick.model)) did not answer. \(message(for: error))"
                     app.models.rest(pick.model)
                     let other = app.models.substitute(for: demand, pack, in: own).model
                     if other != pick.model { alternative = other }
                 }
-                // Pictures would be lost on a model here, because none of them sees any.
-                if isAuto, !hasAnswer, request.pictures.isEmpty, Self.isOutOfReach(error) { standIn = app.models.standIn(pack) }
+                if isOfferedHere(fault: error.answerFault, isAuto: isAuto, hasAnswer: hasAnswer, hasPictures: !request.pictures.isEmpty) { standIn = app.models.standIn(pack) }
             }
             await endPlacing()
             // The conversation keeps all of it, also after a stop.
             finishWriting()
-            let ending: RequestEnd = isLeaving ? .left : isPaused || wasHeld ? .failed : isAnswered ? .answered : Task.isCancelled && !wasCutShort ? .stopped : .failed
+            let ending = requestEnded(isLeaving: isLeaving, isHeld: isPaused || wasHeld, isAnswered: isAnswered, isCancelled: Task.isCancelled, wasCutShort: wasCutShort)
             if isAnswered || isHeld || isLeaving {
                 // Agents that stand still keep it, and read it when they go on.
                 handedAreRead(after: false)
@@ -803,7 +800,7 @@ final class AgentSession {
             }
             sayUnsaid()
             unsaid = []
-            if problem != nil && problem != Self.declined || needsPermission || canGoOn {
+            if isKept(hasProblem: problem != nil, wasDeclined: problem == Self.declined, needsPermission: needsPermission, canGoOn: canGoOn) {
                 unanswered = request
                 unanswered?.isSaid = request.isSaid || self.document != nil
                 unanswered?.take(in: heard)
@@ -891,7 +888,7 @@ final class AgentSession {
                     as: [["type": "text", "text": .string(words.joined(separator: "\n\n"))]], with: [], atMost: 1_000
                 ) { _ in }
                 return Self.name(in: reply.text)
-            } catch let error where Self.isFailure(of: error) {
+            } catch let error where modelFailed(fault: error.answerFault) {
                 app.models.rest(pick.model)
             } catch { return nil }
         }
@@ -979,19 +976,17 @@ final class AgentSession {
 
     /// Whether the project's agents get a request, and not the assistant alone. They do when they are at work already.
     private func isForTeam(_ topology: AgentTopology, _ request: Request) -> Bool {
-        guard let team, team.project == self.document?.id else { return false }
-        guard mayShare(request) else {
-            // Nothing may leave the device any more, so nobody goes on with what was begun elsewhere.
-            team.stop()
-            return false
-        }
-        // The assistant alone can write to the threads there are, whether they are at work or not.
-        return topology != .solo || !team.isIdle || team.hasThreads
+        let team = team.flatMap { $0.project == self.document?.id ? $0 : nil }
+        let taker = requestTaker(
+            mayShare: mayShare(request), hasTeam: team != nil, isSolo: topology == .solo, isIdle: team?.isIdle ?? true, hasThreads: team?.hasThreads ?? false
+        )
+        if taker == .assistantAlone { team?.stop() }
+        return taker == .team
     }
 
     /// Whether other agents may have a part of a request. None may where nothing leaves the device.
     private func mayShare(_ request: Request) -> Bool {
-        request.standIn == nil && !app.models.isPrivate(app.content.pack, in: own) && hasRoles
+        RevZeroCore.mayShare(standsIn: request.standIn != nil, isPrivate: app.models.isPrivate(app.content.pack, in: own), hasRoles: hasRoles)
     }
 
     /// Whether the assistant leads others in a request, and so leaves the change of the model to them, also before there is a project.
@@ -1085,18 +1080,6 @@ final class AgentSession {
     /// Returns when nothing is being worked on, and nothing waits.
     func finished() async { while isWorking, let task { await task.value } }
 
-    /// Whether the model or the way to it failed, so that another one may do better.
-    private static func isFailure(of error: any Error) -> Bool {
-        guard case GatewayError.status(let code, _) = error else { return false }
-        return code == 404 || code == 429 || code >= 500
-    }
-
-    /// Whether Tau could not answer at all: offline, signed out, without credit or permission, or down.
-    private static func isOutOfReach(_ error: any Error) -> Bool {
-        if case GatewayError.credit = error { return true }
-        return error is URLError || error is AccountError || error is PermissionError || isFailure(of: error)
-    }
-
     // MARK: - Writing the reply
 
     /// The network brings words in lumps. They go on the screen at an even pace, faster while more of them wait, so the
@@ -1113,7 +1096,7 @@ final class AgentSession {
 
     /// Returns false when there is nothing left to write.
     private func writeNext() -> Bool {
-        let count = min(arrived.count, max(4, arrived.count / 4))
+        let count = Int(lettersWritten(waiting: UInt32(clamping: arrived.count)))
         guard count > 0 else {
             writing = nil
             return false
@@ -1225,9 +1208,10 @@ final class AgentSession {
             lastWords.hear(answer)
             app.models.answered(pick.model)
             try Task.checkCancellation()
-            if answer.stopReason == "max_tokens" { throw GatewayError.stream("That was too much for one go. Ask for a smaller step.") }
-            if answer.stopReason == "refusal" { throw GatewayError.stream(Self.declined) }
-            var step = turnStep(state: state, wantsTools: answer.stopReason == "tool_use", stopped: Task.isCancelled)
+            let ending = answerEnding(reason: answer.stopReason)
+            if ending == .cutOff { throw GatewayError.stream("That was too much for one go. Ask for a smaller step.") }
+            if ending == .refused { throw GatewayError.stream(Self.declined) }
+            var step = turnStep(state: state, wantsTools: ending == .tools, stopped: Task.isCancelled)
             if step.decision == .check {
                 progress = "Checking the model"
                 let start = Date.now
@@ -1364,7 +1348,7 @@ final class AgentSession {
             let (wasAway, departures) = (away.isAway, away.departures)
             do {
                 return try await ask(pack, pick, messages, request, after: earlier, with: added, leading: team)
-            } catch let error where Self.isBrokenLine(error) {
+            } catch let error where isLineBroken(fault: error.answerFault) {
                 switch lineBroke(left: wasAway || away.departures != departures, isAway: away.isAway, pickUps: pickUps) {
                 case .tell: throw error
                 case .offer: throw AwayError.stopped
@@ -1393,15 +1377,6 @@ final class AgentSession {
         task?.cancel()
         // The app is suspended right after this, perhaps before the request has come to its end.
         await self.document?.saveNow()
-    }
-
-    /// Whether the connection ended before the reply did.
-    private static func isBrokenLine(_ error: any Error) -> Bool {
-        switch error {
-        case let error as URLError: error.code != .cancelled
-        case GatewayError.unfinished, AccountError.unreachable: true
-        default: false
-        }
     }
 
     /// `messages` has `request` after the `earlier` ones. `added` is what the person gave the project. `team` is whom the
@@ -1609,26 +1584,22 @@ final class AgentSession {
         return messages.dropLast() + [.object(last)]
     }
 
-    /// Earlier turns in words. Neighbouring entries of one role are joined, because the roles must alternate.
-    /// What was said to a model on this device stays out of what goes to Tau.
+    /// Earlier turns in words. The core says which of them a model reads, and that nothing said to one on this device goes to Tau.
     func history(toTau: Bool) -> [JSONValue] {
         // The newest entry is the request itself, which is sent with the screen.
         turns(of: self.document?.project.chat.dropLast() ?? [], toTau: toTau)
     }
 
     private func turns(of chat: some Sequence<ChatEntry>, toTau: Bool) -> [JSONValue] {
-        let entries = chat.filter { $0.role != .problem && !(toTau && $0.staysHere == true) }.suffix(20)
-        var turns: [(role: String, text: String)] = []
-        for entry in entries {
-            let role = entry.role == .person ? "user" : "assistant"
-            // A picture goes with its own request only.
-            let text = (team?.words(of: entry) ?? entry.questionInWords) + (entry.pictures.map { "\n(They added pictures here: \($0). They are not shown again.)" } ?? "")
-            if turns.last?.role == role { turns[turns.count - 1].text += "\n\n" + text } else { turns.append((role, text)) }
+        let entries = chat.map { entry in
+            HistoryEntry(
+                isPerson: entry.role == .person, isFault: entry.role == .problem, staysHere: entry.staysHere == true,
+                text: team?.words(of: entry) ?? entry.questionInWords, pictures: UInt32(clamping: entry.pictures ?? 0)
+            )
         }
-        if turns.first?.role == "assistant" { turns.removeFirst() }
-        // The request that follows is the person's, so an unanswered one before it is dropped.
-        if turns.last?.role == "user" { turns.removeLast() }
-        return turns.map { ["role": .string($0.role), "content": [["type": "text", "text": .string($0.text)]]] }
+        return toldHistory(entries: entries, toTau: toTau).map {
+            ["role": .string($0.isPerson ? "user" : "assistant"), "content": [["type": "text", "text": .string($0.text)]]]
+        }
     }
 }
 

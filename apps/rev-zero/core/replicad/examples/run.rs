@@ -1,5 +1,7 @@
 //! Runs model files, says what each gave, and checks that building it again from nothing gives the
 //! same shapes and triangles, and that every part is where its copy of a shape is put. `cargo run --release -p rev-zero-replicad --example run -- <main.ts>...`
+//!
+//! `--values <file>` before a model gives it those values, as JSON: `{ "length": 20 }`. Without it a model has its own.
 
 use std::hash::{Hash as _, Hasher as _};
 use std::path::Path;
@@ -11,8 +13,22 @@ use rev_zero_replicad::{Engine, Error, Mesh, Piece, Program, Shape};
 fn main() -> ExitCode {
     let engine = Engine::default();
     let mut good = true;
-    for path in std::env::args().skip(1) {
-        match model(&engine, &path) {
+    let mut values = "{}".to_owned();
+    let mut words = std::env::args().skip(1);
+    while let Some(path) = words.next() {
+        if path == "--values" {
+            let file = words.next().unwrap_or_default();
+            values = match std::fs::read_to_string(&file) {
+                Ok(text) => text,
+                Err(error) => {
+                    eprintln!("--values {file}: {error}");
+                    return ExitCode::from(2);
+                }
+            };
+            continue;
+        }
+        let given = std::mem::replace(&mut values, "{}".to_owned());
+        match model(&engine, &path, &given) {
             Ok((line, repeats)) => {
                 good &= repeats;
                 println!("{path}: {line}{}", if repeats { "" } else { "; BUILT AGAIN DIFFERENTLY" });
@@ -26,21 +42,21 @@ fn main() -> ExitCode {
     if good { ExitCode::SUCCESS } else { ExitCode::FAILURE }
 }
 
-fn model(engine: &Engine, path: &str) -> Result<(String, bool), Error> {
+fn model(engine: &Engine, path: &str, values: &str) -> Result<(String, bool), Error> {
     let (folder, entry) = path.rsplit_once('/').unwrap_or((".", path));
     let started = Instant::now();
     let program = Program::load(entry, &|name| std::fs::read_to_string(Path::new(folder).join(name)).ok())?;
     let prepared = milliseconds(started);
-    let first = build(engine, &program)?;
-    let again = build(engine, &program)?;
+    let first = build(engine, &program, values)?;
+    let again = build(engine, &program, values)?;
     let mut repeats = vec![again.built];
     for _ in 0..4 {
-        repeats.push(build(engine, &program)?.built);
+        repeats.push(build(engine, &program, values)?.built);
     }
     repeats.sort_by(f64::total_cmp);
     let kept = engine.trim(usize::MAX) >> 20;
     engine.trim(0);
-    let fresh = build(engine, &program)?;
+    let fresh = build(engine, &program, values)?;
 
     let triangles: usize = first.meshes.iter().map(|mesh| mesh.triangles.len()).sum();
     let volume: f64 = first.meshes.iter().map(volume).sum();
@@ -49,9 +65,9 @@ fn model(engine: &Engine, path: &str) -> Result<(String, bool), Error> {
         first.built, repeats[0], repeats[4], first.meshed, first.meshes.len(),
     );
     let line = format!("{line}, sum {:016x}", sum(&first.meshes));
-    let (shapes, strays) = copies(engine, &program)?;
+    let (shapes, strays) = copies(engine, &program, values)?;
     let line = format!("{line}, {shapes} different shapes{}", if strays == 0 { String::new() } else { format!("; {strays} PARTS ARE NOT WHERE THEY SHOULD BE") });
-    let sides = if program.may_be_flat() { engine.sides(&program, "{}", &|| false)? } else { Vec::new() };
+    let sides = if program.may_be_flat() { engine.sides(&program, values, &|| false)? } else { Vec::new() };
     let sides: Vec<_> = sides.into_iter().flatten().map(|[x, y, z]| format!("{x:.3} x {y:.3} x {z:.3}")).collect();
     let line = if sides.is_empty() { line } else { format!("{line}, cut from {} mm", sides.join(", ")) };
     Ok((line, first.same(&again) && first.same(&fresh) && strays == 0))
@@ -75,9 +91,9 @@ impl Built {
     }
 }
 
-fn build(engine: &Engine, program: &Program) -> Result<Built, Error> {
+fn build(engine: &Engine, program: &Program, values: &str) -> Result<Built, Error> {
     let started = Instant::now();
-    let model = engine.run(program, "{}", &|| false)?;
+    let model = engine.run(program, values, &|| false)?;
     let built = milliseconds(started);
     let started = Instant::now();
     // As fine as the app shows it.
@@ -90,8 +106,8 @@ fn build(engine: &Engine, program: &Program) -> Result<Built, Error> {
 }
 
 /// How many shapes the parts are copies of, and how many parts do not have the box and the volume of their copies.
-fn copies(engine: &Engine, program: &Program) -> Result<(usize, usize), Error> {
-    let model = engine.run(program, "{}", &|| false)?;
+fn copies(engine: &Engine, program: &Program, values: &str) -> Result<(usize, usize), Error> {
+    let model = engine.run(program, values, &|| false)?;
     let mesh = |shape: &Shape| engine.mesh(&[shape], 0.05, 0.2, &|| false);
     let put = |pieces: &[Piece]| -> Result<Mesh, Error> {
         let mut all = Mesh::default();

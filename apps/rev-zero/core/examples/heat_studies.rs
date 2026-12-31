@@ -66,7 +66,7 @@ fn heat_sink() -> PartMesh {
 
 fn placed(name: &str, material: &str, mesh: PartMesh) -> StudyPlacedPart {
     let transform = (0..16).map(|i| if i % 5 == 0 { 1.0 } else { 0.0 }).collect();
-    StudyPlacedPart { mesh, transform, name: Some(format!("/Model/{name}")), material: Some(material.into()) }
+    StudyPlacedPart { mesh, transform, name: Some(format!("/Model/{name}")), material: Some(material.into()), circuits: vec![] }
 }
 
 #[derive(Default)]
@@ -475,7 +475,7 @@ fn main() -> Result<ExitCode, Error> {
         (r#"{ "name": "a", "kind": "heat", "seconds": 5, "held": [{ "how": "radiates", "amount": [20, 0.9] }] }"#, "only without"),
         (r#"{ "name": "a", "of": "Lid", "kind": "heat", "held": [{ "how": "film", "amount": [20, 5] }] }"#, "no part called “Lid”"),
         (r#"{ "name": "a", "kind": "heat", "held": [{ "how": "film", "on": "Lid", "amount": [20, 5] }] }"#, "no part or face called “Lid”"),
-        (r#"{ "name": "a", "kind": "lightest" }"#, "cannot work out"),
+        (r#"{ "name": "a", "kind": "lightest" }"#, "Nothing holds"),
     ] {
         let said = match study_from_json(text.into()).and_then(|study| desk.answer(study, parts.clone())) {
             Ok(_) => "an answer".into(),

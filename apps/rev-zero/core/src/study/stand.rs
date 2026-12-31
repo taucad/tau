@@ -7,7 +7,7 @@
 
 use super::keep::Namer;
 use super::model::is_called;
-use super::{Study, StudyBody, StudyName, StudyOutcome, StudyPlace, StudyPlacedPart};
+use super::{Study, StudyBody, StudyKind, StudyName, StudyOutcome, StudyPlace, StudyPlacedPart};
 use crate::protocol::in_steps;
 
 /// Where in the model the first part that the study looks at has its own origin, in millimetres.
@@ -72,7 +72,8 @@ pub(super) fn seen(study: &Study, bodies: Vec<StudyBody>) -> Vec<StudyBody> {
     let named: Vec<&str> = named(study).collect();
     let is_seen = |body: &StudyBody| {
         let is_called = |name: &str| is_called(body.name.as_deref(), name);
-        study.of.as_deref().is_none_or(is_called) || named.iter().any(|name| is_called(name))
+        // A circuit is one thing, and every component of it is coloured.
+        study.kind == StudyKind::Circuit || study.of.as_deref().is_none_or(is_called) || named.iter().any(|name| is_called(name))
     };
     bodies.into_iter().map(|body| if is_seen(&body) { body } else { StudyBody::nothing() }).collect()
 }
@@ -91,10 +92,11 @@ fn named(study: &Study) -> impl Iterator<Item = &str> {
 /// the app is in every name, so it trusts the numbers of no other version.
 ///
 /// What the numbers are compared with, the study's title and its pictures are not in it.
-pub(super) fn name_of(study: &Study, seen: &[StudyBody]) -> StudyName {
+pub(super) fn name_of(study: &Study, seen: &[StudyBody], circuits: &[String]) -> StudyName {
     let named: Vec<&str> = named(study).collect();
     // The text of a value has all of its fields, so a new one is in the name without anybody thinking of it.
     let start = Namer::new("read").text(&format!("{:?}", question(study)));
+    let start = circuits.iter().fold(start, |namer, circuit| namer.text(circuit));
     // What is nothing is left out: a part more that nobody looks at is no other question.
     seen.iter().filter(|body| !body.is_nothing()).fold(start, |namer, body| {
         let is_looked = study.of.as_deref().is_none_or(|of| is_called(body.name.as_deref(), of));

@@ -70,6 +70,25 @@ pub(super) const MATERIALS: &[Material] = &[
         more_source: "The same data sheet: conductivity at 25 °C, expansion from 20 to 100 °C, resistivity at 20 °C, fatigue fully reversed in bending (R. R. Moore)",
         ..UNKNOWN
     },
+    Material {
+        id: "aluminium-6060-t66",
+        name: "Aluminium 6060",
+        family: Family::Metal,
+        density: 2700.0,
+        young: Some(69.5 * GPA),
+        yield_strength: Some(160.0 * MPA),
+        tensile_strength: Some(215.0 * MPA),
+        stretch_at_break: Some(0.08),
+        friction: 0.4,
+        bounce: 0.6,
+        damping: 0.002,
+        estimated: &[Friction, Bounce, Damping],
+        look: metal([0.8, 0.82, 0.84], 0.35),
+        source: "thyssenkrupp Materials Germany, data sheet EN AW-6060, 2020-03, T66, the least it allows a pressed bar up to 150 mm",
+        heat: Heat { conductivity: Some(210.0), specific_heat: Some(898.0), ..NO_HEAT },
+        more_source: "The same data sheet: conductivity is the middle of its range of 200 to 220",
+        ..UNKNOWN
+    },
     // The least that EN 10025-2 allows, as a real piece may be no stronger.
     Material {
         id: "steel-s235",
@@ -92,6 +111,27 @@ pub(super) const MATERIALS: &[Material] = &[
         more_source: "The same data sheet, the middle of its ranges: conductivity 40 to 45 and resistivity at room temperature, specific heat at 50 to 100 °C, expansion from 20 to 300 °C. Permeability: the peak at 0.6 T measured on S235JR for the OPERA magnet, figure 5 of arxiv.org/pdf/physics/0409137; it starts near 500, and other batches peak from 1150 to 2000. Saturation: worked out from the end of the S235JRG2 curve in figure 4 of arxiv.org/pdf/1405.0957, B less B over the permeability",
         ..UNKNOWN
     },
+    Material {
+        id: "steel-s355",
+        name: "Steel S355",
+        family: Family::Metal,
+        density: 7800.0,
+        young: Some(210.0 * GPA),
+        poisson: Some(0.3),
+        yield_strength: Some(355.0 * MPA),
+        tensile_strength: Some(470.0 * MPA),
+        stretch_at_break: Some(0.22),
+        friction: 0.42,
+        bounce: 0.6,
+        damping: 0.002,
+        estimated: &[Bounce, Damping],
+        look: metal([0.53, 0.53, 0.54], 0.35),
+        source: "Ovako, data sheet for S355JR after EN 10025-2, under 16 mm, 2025-01-31: steelnavigator.ovako.com/steel-grades/s355. Friction: engineeringtoolbox.com/friction-coefficients-d_778.html",
+        heat: Heat { conductivity: Some(42.5), specific_heat: Some(470.0), expansion: Some(12e-6), ..NO_HEAT },
+        electric: Electric { resistivity: Some(2.25e-7), ..NO_ELECTRIC },
+        more_source: "The same data sheet, the middle of its ranges: conductivity 40 to 45 and resistivity at room temperature, specific heat at 50 to 100 °C, expansion from 20 to 300 °C",
+        ..UNKNOWN
+    },
     // Friction is that of plain steel.
     Material {
         id: "stainless-304",
@@ -112,6 +152,26 @@ pub(super) const MATERIALS: &[Material] = &[
         heat: Heat { conductivity: Some(16.2), specific_heat: Some(500.0), expansion: Some(16.9e-6), ..NO_HEAT },
         electric: Electric { resistivity: Some(7.2e-7), permeability: Some(1.02), ..NO_ELECTRIC },
         more_source: "The same product data: conductivity at 100 °C, specific heat and expansion from 0 to 100 °C, resistivity at 20 °C. The permeability is the most it has when annealed. Its fatigue strength is left out, because no number of cycles is given",
+        ..UNKNOWN
+    },
+    Material {
+        id: "stainless-316",
+        name: "Stainless steel 316",
+        family: Family::Metal,
+        density: 8030.0,
+        young: Some(193.0 * GPA),
+        yield_strength: Some(290.0 * MPA),
+        tensile_strength: Some(627.0 * MPA),
+        stretch_at_break: Some(0.55),
+        friction: 0.42,
+        bounce: 0.6,
+        damping: 0.002,
+        estimated: &[Friction, Bounce, Damping],
+        look: metal([0.66, 0.65, 0.63], 0.25),
+        source: "Cleveland-Cliffs, product data for 316/316L, annealed sheet, typical, 2021-05",
+        heat: Heat { conductivity: Some(16.2), specific_heat: Some(500.0), expansion: Some(16.0e-6), ..NO_HEAT },
+        electric: Electric { resistivity: Some(7.4e-7), permeability: Some(1.02), ..NO_ELECTRIC },
+        more_source: "The same data sheet: conductivity at 100 °C, specific heat and expansion from 0 to 100 °C, resistivity at 20 °C, permeability at most, annealed",
         ..UNKNOWN
     },
     // Poisson's ratio of brass and copper follows from the two stiffnesses that the source gives. Friction is that
@@ -296,6 +356,58 @@ pub(super) const MATERIALS: &[Material] = &[
         ..UNKNOWN
     },
     Material {
+        id: "steel-4-8",
+        name: "Screw steel 4.8",
+        family: Family::Metal,
+        density: 7800.0,
+        young: Some(210.0 * GPA),
+        poisson: Some(0.3),
+        yield_strength: Some(340.0 * MPA),
+        tensile_strength: Some(420.0 * MPA),
+        stretch_at_break: Some(0.14),
+        friction: 0.42,
+        bounce: 0.6,
+        damping: 0.002,
+        estimated: &[Friction, Bounce, Damping],
+        look: metal([0.62, 0.62, 0.63], 0.35),
+        source: "ISO 898-1, class 4.8, the least it allows, as TR Fastenings lists it: trfastenings.com. Density and stiffness are those of the plain steel in the data sheet of Ovako for S235JR",
+        ..UNKNOWN
+    },
+    Material {
+        id: "steel-8-8",
+        name: "Screw steel 8.8",
+        family: Family::Metal,
+        density: 7850.0,
+        young: Some(212.0 * GPA),
+        yield_strength: Some(640.0 * MPA),
+        tensile_strength: Some(800.0 * MPA),
+        stretch_at_break: Some(0.12),
+        friction: 0.42,
+        bounce: 0.6,
+        damping: 0.002,
+        estimated: &[Friction, Bounce, Damping],
+        look: metal([0.6, 0.6, 0.61], 0.35),
+        source: "ISO 898-1, class 8.8, the least it allows, as TR Fastenings lists it: trfastenings.com. Density and stiffness are those of the quenched and tempered alloy steel in the data sheet of thyssenkrupp for 51CrV4",
+        ..UNKNOWN
+    },
+    Material {
+        id: "steel-10-9",
+        name: "Screw steel 10.9",
+        family: Family::Metal,
+        density: 7850.0,
+        young: Some(212.0 * GPA),
+        yield_strength: Some(940.0 * MPA),
+        tensile_strength: Some(1040.0 * MPA),
+        stretch_at_break: Some(0.09),
+        friction: 0.42,
+        bounce: 0.6,
+        damping: 0.002,
+        estimated: &[Friction, Bounce, Damping],
+        look: metal([0.45, 0.45, 0.46], 0.4),
+        source: "ISO 898-1, class 10.9, the least it allows, as TR Fastenings lists it: trfastenings.com. Density and stiffness are those of the quenched and tempered alloy steel in the data sheet of thyssenkrupp for 51CrV4",
+        ..UNKNOWN
+    },
+    Material {
         id: "steel-12-9",
         name: "Screw steel 12.9",
         family: Family::Metal,
@@ -352,6 +464,20 @@ pub(super) const MATERIALS: &[Material] = &[
         electric: Electric { resistivity: Some(1.44e-7), ..NO_ELECTRIC },
         fatigue: &[Fatigue { stress: 110.0 * MPA, cycles: 1e8 }],
         more_source: "The same page, converted from its units: conductivity, specific heat and resistivity at 20 °C, expansion from 20 to 100 °C.",
+        ..UNKNOWN
+    },
+    // Its pores hold oil, which is why it is lighter than bronze and slides better.
+    Material {
+        id: "bronze-sintered",
+        name: "Sintered bronze",
+        family: Family::Metal,
+        density: 6200.0,
+        friction: 0.1,
+        bounce: 0.4,
+        damping: 0.005,
+        estimated: &[Friction, Bounce, Damping],
+        look: metal([0.6, 0.42, 0.22], 0.6),
+        source: "GGB BP25, the least density of the bearing, like SINT-A50: ggbearings.com/en/products/metals-and-bimetals/ggb-bp25. No strength is given there",
         ..UNKNOWN
     },
     Material {
@@ -487,6 +613,42 @@ pub(super) const MATERIALS: &[Material] = &[
         heat: Heat { conductivity: Some(10.0), specific_heat: Some(450.0), expansion: Some(6.5e-6), ..NO_HEAT },
         electric: Electric { resistivity: Some(1.5e-6), permeability: Some(1.05), remanence: Some(1.3), ..NO_ELECTRIC },
         more_source: "The same brochure at 20 °C; expansion and resistivity along the magnet's own direction. Remanence of N42: indigoinstruments.com/N42-Magnet-Specs.php. Permeability: Supreme Magnets, catalogue of 2023",
+        ..UNKNOWN
+    },
+    Material {
+        id: "magnet-n35",
+        name: "Neodymium magnet N35",
+        family: Family::Metal,
+        density: 7500.0,
+        young: Some(160.0 * GPA),
+        poisson: Some(0.24),
+        tensile_strength: Some(78.5 * MPA),
+        friction: 0.4,
+        bounce: 0.5,
+        damping: 0.002,
+        estimated: &[Friction, Bounce, Damping],
+        look: metal([0.7, 0.7, 0.71], 0.25),
+        source: "Eclipse Magnetics, neodymium grades data, N35: eclipsemagnetics.com",
+        electric: Electric { remanence: Some(1.17), ..NO_ELECTRIC },
+        more_source: "The same data sheet, the least of its range of 1.17 to 1.22 T",
+        ..UNKNOWN
+    },
+    Material {
+        id: "magnet-n52",
+        name: "Neodymium magnet N52",
+        family: Family::Metal,
+        density: 7500.0,
+        young: Some(160.0 * GPA),
+        poisson: Some(0.24),
+        tensile_strength: Some(78.5 * MPA),
+        friction: 0.4,
+        bounce: 0.5,
+        damping: 0.002,
+        estimated: &[Friction, Bounce, Damping],
+        look: metal([0.7, 0.7, 0.71], 0.25),
+        source: "Eclipse Magnetics, neodymium grades data, N52: eclipsemagnetics.com",
+        electric: Electric { remanence: Some(1.44), ..NO_ELECTRIC },
+        more_source: "The same data sheet, the least of its range of 1.44 to 1.47 T",
         ..UNKNOWN
     },
     Material {
@@ -847,6 +1009,51 @@ pub(super) const MATERIALS: &[Material] = &[
         source: "Kuriyama, natural rubber sheet AB-138, 40 Shore A, typical. Friction, which is that at rest: engineeringtoolbox.com/friction-coefficients-d_778.html",
         ..UNKNOWN
     },
+    Material {
+        id: "rubber-nbr",
+        name: "Rubber NBR 70",
+        family: Family::Rubber,
+        density: 1260.0,
+        tensile_strength: Some(18.4 * MPA),
+        stretch_at_break: Some(3.41),
+        friction: 1.0,
+        bounce: 0.4,
+        damping: 0.1,
+        estimated: &[Friction, Bounce, Damping],
+        look: plain([0.03, 0.03, 0.03], 0.8),
+        source: "Freudenberg Sealing Technologies, data sheet of 70 NBR NB704604, typical: products.fst.com",
+        ..UNKNOWN
+    },
+    Material {
+        id: "rubber-fkm",
+        name: "Rubber FKM 75",
+        family: Family::Rubber,
+        density: 1850.0,
+        tensile_strength: Some(15.0 * MPA),
+        stretch_at_break: Some(1.73),
+        friction: 1.0,
+        bounce: 0.4,
+        damping: 0.1,
+        estimated: &[Friction, Bounce, Damping],
+        look: plain([0.04, 0.04, 0.04], 0.8),
+        source: "Freudenberg Sealing Technologies, data sheet of 75 FKM V75, typical, after ASTM D412: products.fst.com",
+        ..UNKNOWN
+    },
+    Material {
+        id: "rubber-epdm",
+        name: "Rubber EPDM 70",
+        family: Family::Rubber,
+        density: 1100.0,
+        tensile_strength: Some(18.7 * MPA),
+        stretch_at_break: Some(4.99),
+        friction: 1.0,
+        bounce: 0.4,
+        damping: 0.1,
+        estimated: &[Friction, Bounce, Damping],
+        look: plain([0.03, 0.03, 0.03], 0.8),
+        source: "Freudenberg Sealing Technologies, data sheet of 70 EPDM EP707103, typical: products.fst.com",
+        ..UNKNOWN
+    },
     // Wood at 12% moisture, which is its state indoors. Its density is the specific gravity there times 1.12, for the
     // water in it. The handbook gives no strength along the grain for these two.
     Material {
@@ -967,6 +1174,20 @@ pub(super) const MATERIALS: &[Material] = &[
         estimated: &[Friction, Bounce, Damping],
         look: plain([0.65, 0.48, 0.3], 0.6),
         source: "USDA Forest Products Laboratory, Wood Handbook, FPL-GTR-282, 2021, tables 5-2 and 5-3a, yellow birch",
+        ..UNKNOWN
+    },
+    // Its stiffness changes with the number of plies, so it is left open.
+    Material {
+        id: "plywood-birch",
+        name: "Birch plywood",
+        family: Family::Wood,
+        density: 680.0,
+        friction: 0.48,
+        bounce: 0.5,
+        damping: 0.01,
+        estimated: &[Friction, Bounce, Damping],
+        look: wood([0.62, 0.44, 0.25], 0.6, [1.3, 1.45, 1.7]),
+        source: "Metsä Wood, birch plywood, product data sheet, the average at 65 % humidity: metsagroup.com",
         ..UNKNOWN
     },
     Material {

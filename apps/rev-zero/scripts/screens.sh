@@ -579,12 +579,16 @@ said() {
     # Shared twice, and there is one report of it.
     checks-shared)
       grep '^checks: ' "$log" || true
-      grep -Fxq 'checks: reports: 300 N on the front of the shelf, 3 pictures, open: true' "$log"
+      # The study's own record lies beside it, with its version (D680).
+      grep -Fxq 'checks: beside it: ["study.json"], failed, version true, assumed 3, loads true' "$log" \
+        && grep -Fxq 'checks: reports: 300 N on the front of the shelf, 3 pictures, open: true' "$log"
       ;;
     # The result as a report: every picture is in it, one limit is kept and one broken, and a second tap writes no second one.
     analysis-report)
       grep -E '^(analysis|report): ' "$log" || true
-      grep -Fxq 'analysis: the report “300 N on the front of the shelf” has 3 pictures, and there is one of it: true' "$log" \
+      # The study's own record lies beside it, with its version (D680).
+      grep -Fxq 'analysis: beside it: ["study.json"], failed, version true, assumed 3, loads true' "$log" \
+        && grep -Fxq 'analysis: the report “300 N on the front of the shelf” has 3 pictures, and there is one of it: true' "$log" \
         && grep -Fxq 'report: the PDF has its words true, and none of their signs true' "$log"
       ;;
     # The core's own engine, on the question that the example brings. The answer is about 49.5 °C, and has to stay under 105.

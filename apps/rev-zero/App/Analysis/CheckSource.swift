@@ -16,6 +16,22 @@ nonisolated struct CheckOutcome: Sendable {
     var found: [String] = []
     /// What had to be taken for granted, a sentence each.
     var assumed: [String]
+    /// What its record is made of. `nil` when no study of the project was asked.
+    var answer: StudyAnswer?
+}
+
+/// A study and what came out of it.
+nonisolated struct StudyAnswer: Sendable {
+    /// With the name of what the result was worked out from.
+    var asked: AskedStudy
+    var result: TestResult
+
+    static let file = "study.json"
+
+    /// The whole record, to lie beside a report.
+    func record(version: String?) throws -> ReportDraft.File {
+        .init(name: Self.file, data: Data(try studyRecord(asked: asked, result: result, version: version).utf8))
+    }
 }
 
 /// One number.
@@ -112,11 +128,12 @@ nonisolated protocol CheckSource: Sendable {
 nonisolated extension CheckOutcome {
     /// `looked` are the parts of the scene that the study was given, in the order of its fields. The others stay plain.
     /// Takes a moment for a large model, so not on the main thread.
-    init(_ outcome: StudyOutcome, name: String, of scene: ModelScene, looked: [Int]) {
+    init(_ outcome: StudyOutcome, name: String, of scene: ModelScene, looked: [Int], answer: StudyAnswer?) {
         let instances = scene.build.instances
         self.name = name
         found = outcome.found
         assumed = outcome.assumed
+        self.answer = answer
         findings = outcome.findings.map(CheckFinding.init)
         fields = outcome.fields.map { CheckField($0, instances: instances, looked: looked) }
         for key in Set(looked.map { instances[$0].meshKey }) { meshes[key] = scene.meshes[key]?.finer(longest: outcome.longest) }
@@ -196,9 +213,13 @@ actor StudySource: CheckSource {
     func check(_ scene: ModelScene) async throws -> CheckOutcome {
         let study = try asked.study.get(), (looked, parts) = try StudyPlacedPart.looked(at: scene)
         try Task.checkCancellation()
+        let start = ContinuousClock.now
         let outcome = try await withTaskCancellationHandler { try desk.answer(study: study, parts: parts) } onCancel: { [desk] in desk.stop() }
         try Task.checkCancellation()
-        return CheckOutcome(outcome, name: study.name, of: scene, looked: looked)
+        let took = (ContinuousClock.now - start) / .milliseconds(1)
+        let result = studyResult(outcome: outcome, when: UInt64(Date.now.timeIntervalSince1970), tookMilliseconds: UInt32(took))
+        let answer = desk.reads(study: study, parts: parts).map { StudyAnswer(asked: AskedStudy(file: asked.path, study: study, reads: $0), result: result) }
+        return CheckOutcome(outcome, name: study.name, of: scene, looked: looked, answer: answer)
     }
 }
 
@@ -214,12 +235,13 @@ nonisolated extension StudyPlacedPart {
         let looked = places(in: scene)
         // Alike parts share one mesh.
         var meshes: [UInt64: PartMesh] = [:]
-        let parts = try looked.map { index in
+        var parts = try looked.map { index in
             let instance = scene.build.instances[index]
             guard let mesh = meshes[instance.meshKey] ?? scene.meshes[instance.meshKey]?.read() else { throw StudyFault.Problems(problems: ["A part of the model could not be read."]) }
             meshes[instance.meshKey] = mesh
-            return StudyPlacedPart(mesh: mesh, transform: instance.transform, name: instance.name, material: instance.material)
+            return StudyPlacedPart(mesh: mesh, transform: instance.transform, name: instance.name, material: instance.material, circuits: [])
         }
+        if !parts.isEmpty { parts[0].circuits = scene.build.circuits }
         return (looked, parts)
     }
 }

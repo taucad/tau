@@ -1,0 +1,28 @@
+{
+  "study": 1,
+  "name": "How far it sags",
+  "of": "Board",
+  "kind": "strength",
+  "held": [
+    {
+      "how": "fixed",
+      "on": "Wall"
+    }
+  ],
+  "loads": {
+    "weight": {
+      "what": "push",
+      "on": "Weight",
+      "amount": [0, 0, -57.2]
+    },
+    "own": {
+      "what": "gravity",
+      "amount": [0, 0, -9.81]
+    }
+  },
+  "expect": {
+    "bend": {
+      "below": 5
+    }
+  }
+}

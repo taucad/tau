@@ -83,6 +83,7 @@ mod printing;
 mod protocol;
 mod rays;
 mod reads;
+mod recounting;
 #[cfg(feature = "replicad")]
 mod exact;
 #[cfg(feature = "replicad")]
@@ -134,6 +135,7 @@ mod verify;
 mod version;
 mod ways;
 mod weigh;
+pub mod warehouse;
 mod wire;
 pub mod world;
 

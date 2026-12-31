@@ -27,7 +27,7 @@ use crate::source::Parameter;
 
 /// What the name of each part of a board begins with.
 pub(crate) const ROOT: &str = "/Circuit/";
-const IDENTITY: Identity = Identity { id: "circuit", version: "1" };
+const IDENTITY: Identity = Identity { id: "circuit", version: "2" };
 const COPPER: f64 = 0.035;
 const INK: f64 = 0.012;
 /// Copper on the wall of a plated hole.
@@ -498,10 +498,13 @@ impl Kernel for Circuit {
         };
         let thickness = first.0["thickness"].as_f64().filter(|t| *t > 0.0).unwrap_or(1.6);
         let mut warnings = Vec::new();
+        // Where things lie on the board says nothing of what it does.
+        let wiring: Vec<&Value> = items.iter().filter(|it| it.text("type").starts_with("source_")).map(|it| it.0).collect();
+        let circuits = serde_json::to_string(&wiring).into_iter().collect();
         let mut board = Board { items, top: thickness / 2.0, parts: Vec::new(), kept: &self.kept };
         board.bare(&boards, thickness);
         board.components(input, &mut warnings);
-        Ok(Plan { parts: board.parts, warnings, ..Plan::default() })
+        Ok(Plan { parts: board.parts, warnings, circuits, ..Plan::default() })
     }
 
     fn export(&self, input: &Input<'_>, format: ExportFormat, stop: &Stop) -> Result<Vec<u8>, EngineError> {

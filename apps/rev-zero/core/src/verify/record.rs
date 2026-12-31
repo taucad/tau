@@ -61,6 +61,12 @@ pub struct TestResult {
     /// Seconds since 1970.
     pub when: u64,
     pub took_milliseconds: u32,
+    /// What came out that no number says, a sentence each.
+    #[uniffi(default = [])]
+    pub found: Vec<String>,
+    /// What was taken for granted, a sentence each. It stays with the numbers, because they mean nothing without it.
+    #[uniffi(default = [])]
+    pub assumed: Vec<String>,
 }
 
 /// A number, and between which two the true one is as far as anybody can say.
@@ -122,8 +128,8 @@ pub struct TestRecord {
     turn: Mutex<()>,
 }
 
-/// Raise it when the layout of a file changes. Older files read as no results.
-const LAYOUT: u8 = 1;
+/// Raise it when the layout of a file changes. Of an older file only what the person set aside is read, and its tests run again.
+const LAYOUT: u8 = 2;
 const ID: Identity = Identity { id: "tested", version: "1" };
 /// Results by the name of what they read.
 const READ: Identity = Identity { id: "tested-read", version: "1" };
@@ -268,7 +274,7 @@ fn encode(id: &str, kept: &Kept) -> Vec<u8> {
     w.u8(u8::from(kept.is_set_aside));
     w.list(&kept.results, |w, (name, result)| {
         // Every field is named, so that a new one cannot be forgotten here.
-        let TestResult { met, words, numbers, when, took_milliseconds } = result;
+        let TestResult { met, words, numbers, when, took_milliseconds, found, assumed } = result;
         w.bytes(name);
         w.u8(match met {
             StudyMet::Yes => 0,
@@ -290,6 +296,9 @@ fn encode(id: &str, kept: &Kept) -> Vec<u8> {
         });
         w.u64(*when);
         w.u32(*took_milliseconds);
+        for sentences in [found, assumed] {
+            w.list(sentences, |w, sentence| w.bytes(sentence.as_bytes()));
+        }
     });
     w.0
 }
@@ -304,10 +313,14 @@ fn flag(r: &mut Reader<'_>) -> Option<bool> {
 
 fn decode(id: &str, bytes: &[u8]) -> Option<Kept> {
     let mut r = Reader(bytes);
-    if r.u8()? != LAYOUT || r.text()? != id {
+    let layout = r.u8()?;
+    if !(1..=LAYOUT).contains(&layout) || r.text()? != id {
         return None;
     }
     let is_set_aside = flag(&mut r)?;
+    if layout < LAYOUT {
+        return Some(Kept { is_set_aside, results: Vec::new() });
+    }
     let results = r.list(8, |r| {
         let name = r.bytes()?.to_vec();
         let met = match r.u8()? {
@@ -330,7 +343,9 @@ fn decode(id: &str, bytes: &[u8]) -> Option<Kept> {
                 })?,
             })
         })?;
-        Some((name, TestResult { met, words, numbers, when: r.u64()?, took_milliseconds: r.u32()? }))
+        let (when, took_milliseconds) = (r.u64()?, r.u32()?);
+        let (found, assumed) = (r.list(8, Reader::text)?, r.list(8, Reader::text)?);
+        Some((name, TestResult { met, words, numbers, when, took_milliseconds, found, assumed }))
     })?;
     r.0.is_empty().then_some(Kept { is_set_aside, results })
 }

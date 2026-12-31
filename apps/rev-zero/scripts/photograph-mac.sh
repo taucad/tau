@@ -41,4 +41,6 @@ for look in light dark; do
   sed -i '' '/^tour-drawn /d' "$log"
   kill "$running"
   wait "$running" 2> /dev/null || true
+  # What the tour tried and did not find as it should be.
+  ! grep '^tour-problem' "$log" || exit 1
 done

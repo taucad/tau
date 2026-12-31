@@ -1,0 +1,69 @@
+#usda 1.0
+(
+    defaultPrim = "SlidingBlock"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# A soft block in a smooth corner, with 1 kg of steel on it. It slides along the floor and both walls, so it shortens evenly
+# and bulges only where nothing is in its way. studies/ asks how far.
+
+def Xform "SlidingBlock" (
+    kind = "assembly"
+)
+{
+    def Scope "Looks"
+    {
+        def Material "Foam" (
+            prepend apiSchemas = ["PhysicsMaterialAPI"]
+        )
+        {
+            string tau:material:id = "polyurethane-foam"
+            token outputs:surface.connect = </SlidingBlock/Looks/Foam/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.93, 0.76, 0.24)
+                float inputs:roughness = 0.95
+                token outputs:surface
+            }
+        }
+
+        def Material "Steel" (
+            prepend references = @./surfaces/materials.usda@</Materials/Steel>
+        )
+        {
+        }
+
+        def Material "Glass" (
+            prepend references = @./surfaces/materials.usda@</Materials/Glass>
+        )
+        {
+        }
+    }
+
+    def Xform "Block" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./block.scad@
+    )
+    {
+        rel material:binding = </SlidingBlock/Looks/Foam>
+    }
+
+    def Xform "Corner" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./corner.scad@
+    )
+    {
+        rel material:binding = </SlidingBlock/Looks/Glass>
+    }
+
+    def Xform "Plate" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./plate.scad@
+    )
+    {
+        rel material:binding = </SlidingBlock/Looks/Steel>
+    }
+}

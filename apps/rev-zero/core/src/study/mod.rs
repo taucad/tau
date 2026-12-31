@@ -6,6 +6,7 @@
 //! [`keep`] finds what has to be solved for it and what is there already.
 
 mod balance;
+mod circuit;
 mod desk;
 mod electric;
 mod equation;
@@ -15,6 +16,7 @@ mod solid;
 mod strength;
 mod json;
 mod keep;
+mod lightest;
 mod law;
 pub(crate) mod layer;
 mod model;
@@ -25,6 +27,7 @@ mod printing;
 mod ring;
 mod rules;
 mod script;
+mod shake;
 mod seepage;
 mod stand;
 mod words;
@@ -46,6 +49,7 @@ pub use on_grid::*;
 pub use outcome::*;
 pub use ring::*;
 pub use script::*;
+pub use shake::*;
 pub(crate) use stand::question_name;
 pub use words::*;
 
@@ -56,6 +60,8 @@ pub const USUAL_ACCURACY: f64 = 0.05;
 /// Loads, ways to hold it, mixes and limits, of each. A phone solves for every load.
 const MOST: usize = 64;
 const LONGEST_NAME: usize = 200;
+/// How often something may be switched or swing while a circuit is followed.
+const MOST_TURNS: f64 = 2_000.0;
 
 /// A question about a model. Lengths are millimetres with Z up, as everywhere in Rev0.
 #[derive(uniffi::Record, Clone, Debug, PartialEq)]
@@ -244,6 +250,38 @@ pub fn study_problems(study: &Study) -> Vec<String> {
             check(study.held.len() == 1, &|| format!("“{}” can stand there once.", row.word));
             check(held.amount.iter().all(|high| *high > 0.0), &|| format!("{name}: “{}” takes more than 0 mm.", row.word));
         }
+    }
+    let has_fades = study.held.iter().filter(|held| held.how == StudyHold::Fades).count();
+    check(has_fades <= 1, &|| "“fades” can stand there once.".into());
+    for (index, held) in study.held.iter().enumerate() {
+        let name = format!("held {}", index + 1);
+        check(held.how != StudyHold::Weighs || held.amount.first().is_none_or(|grams| *grams > 0.0), &|| format!("{name}: “weighs” takes more than 0 g."));
+        check(held.how != StudyHold::Weighs || held.on != StudyPlace::All, &|| format!("{name}: “weighs” needs “on”, the place where it is fixed."));
+        check(held.how != StudyHold::Fades || held.on == StudyPlace::All, &|| format!("{name}: “fades” is for all of it, so leave out “on”."));
+        check(held.how != StudyHold::Fades || held.amount.first().is_none_or(|share| *share >= 0.001 && *share <= 0.5), &|| {
+            format!("{name}: “fades” takes a share from 0.001 to 0.5, such as 0.01 for metal.")
+        });
+    }
+    for load in study.loads.iter().filter(|load| matches!(load.what, StudyCause::Shake | StudyCause::Sweep | StudyCause::Knock | StudyCause::Fall)) {
+        let (name, word) = (format!("load “{}”", load.name), cause_row(load.what).word);
+        check(load.on == StudyPlace::All, &|| format!("{name}: “{word}” is for all that holds the part, so leave out “on”."));
+        if let [x, y, z, ref last @ ..] = load.amount[..] {
+            check([x, y, z].iter().any(|v| *v != 0.0), &|| format!("{name}: “{word}” needs a direction."));
+            check(last.iter().all(|last| *last > 0.0), &|| match load.what {
+                StudyCause::Shake => format!("{name}: it shakes more than 0 times a second. For every speed, write “sweep”."),
+                _ => format!("{name}: a knock takes more than 0 ms."),
+            });
+        }
+    }
+    for load in study.loads.iter().filter(|load| matches!(load.what, StudyCause::Pulses | StudyCause::Alternates)) {
+        let (name, word) = (format!("load “{}”", load.name), cause_row(load.what).word);
+        check(load.amount.first().is_none_or(|volts| *volts != 0.0), &|| format!("{name}: “{word}” needs a voltage."));
+        check(load.amount.get(1).is_none_or(|often| *often > 0.0), &|| format!("{name}: “{word}” takes more than 0 times a second."));
+        check(load.amount.get(2).is_none_or(|share| *share >= 0.01 && *share <= 0.99), &|| {
+            format!("{name}: it is on for a share of the time, from 0.01 to 0.99.")
+        });
+        let turns = study.seconds.zip(load.amount.get(1)).map_or(0.0, |(seconds, often)| seconds * often);
+        check(turns <= MOST_TURNS, &|| format!("{name}: {turns:.0} times are too many to follow. Take a shorter time in “seconds”, for at most {MOST_TURNS:.0}."));
     }
     if study.kind == StudyKind::Heat {
         let has = |how| study.held.iter().any(|held| held.how == how);

@@ -63,7 +63,7 @@ fn pipe(inner: f64, outer: f64, low: f64, high: f64) -> PartMesh {
 
 fn placed(name: &str, material: Option<&str>, mesh: PartMesh) -> StudyPlacedPart {
     let transform = (0..16).map(|i| if i % 5 == 0 { 1.0 } else { 0.0 }).collect();
-    StudyPlacedPart { mesh, transform, name: Some(format!("/Model/{name}")), material: material.map(Into::into) }
+    StudyPlacedPart { mesh, transform, name: Some(format!("/Model/{name}")), material: material.map(Into::into), circuits: vec![] }
 }
 
 struct Table {
@@ -432,6 +432,29 @@ fn board(table: &mut Table) -> Result<(), Error> {
     Ok(())
 }
 
+/// A thin board that is held on both sides at its end, as in a slot. It has to be as thick as it is, whatever its thickness.
+fn clamped(table: &mut Table) -> Result<(), Error> {
+    let json = r#"{ "name": "Clamped", "of": "Board", "kind": "strength", "held": [{ "how": "fixed", "on": "Vice" }],
+        "loads": { "weight": { "what": "push", "on": "Weight", "amount": [0, 0, -5] } } }"#;
+    let stiff = materials::material("acrylic").and_then(|board| board.young).ok_or("stiffness")?;
+    for thick in [3.0, 5.0, 8.0, 11.0] {
+        let is = |name: &str, x: [f64; 2], y: [f64; 2], z: [f64; 2]| placed(name, Some("acrylic"), block(x, y, z));
+        let parts = vec![
+            is("Board", [-40.0, 250.0], [0.0, 50.0], [0.0, thick]),
+            is("Vice", [-40.0, 0.0], [0.0, 50.0], [-10.0, 0.0]),
+            is("Vice", [-40.0, 0.0], [0.0, 50.0], [thick, thick + 10.0]),
+            is("Weight", [200.0, 250.0], [0.0, 50.0], [thick, thick + 20.0]),
+        ];
+        let answer = table.ask(&format!("a board of {thick} mm in a vice"), json, &parts)?;
+        // It is a little stiffer than that, as the vice keeps it from growing narrower. The push is spread over the last 50 mm. From where it is to the end the board stays straight.
+        let (long, inertia) = (0.25f64, 0.05 * (thick / 1e3f64).powi(3) / 12.0);
+        let under = |at: f64| at * at * (3.0 * long - at) / (6.0 * stiff * inertia);
+        let sinks = (0..1000).map(|i| under(0.2 + 0.05 * (f64::from(i) + 0.5) / 1000.0)).sum::<f64>() / 1000.0;
+        table.row("    it bends as a beam that is built in at its end", number(&answer, "bend", None)?.value, 5e3 * sinks, "mm", 0.07);
+    }
+    Ok(())
+}
+
 fn run() -> Result<bool, Error> {
     let mut table = Table { failed: false, desk: StudyDesk::new(400 << 20) };
     println!("  {:<66} {:>11} {:>11}", "what", "worked out", "known");
@@ -443,6 +466,7 @@ fn run() -> Result<bool, Error> {
     warm(&mut table)?;
     kept(&mut table)?;
     board(&mut table)?;
+    clamped(&mut table)?;
     refused(&mut table);
     Ok(!table.failed)
 }

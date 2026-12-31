@@ -9,9 +9,10 @@ use std::error::Error;
 use std::fmt::{Display, Write as _};
 use std::path::Path;
 
+use rev_zero_core::laws::hand::can_move;
 use rev_zero_core::physics::{Frame, Grip, Hand, Health, Simulation, Strain};
 use rev_zero_core::world::{self, Hold, Kind, Motion, Pose, SoftForm, World};
-use rev_zero_core::{ParameterOverride, ProjectFile};
+use rev_zero_core::{Engine, ParameterOverride, PartMesh, ProjectFile, Study, StudyDesk, StudyOutcome, StudyPlacedPart, study_from_json};
 
 use crate::verdict::{Event, Tally, is_inside, is_paid};
 
@@ -62,10 +63,37 @@ impl Example {
             values.iter().map(|(name, value)| ParameterOverride { name: (*name).to_owned(), literal: value.to_string() }).collect();
         let (mut world, problems) = world::world(files, self.entry, &values)?;
         if !problems.is_empty() {
-            return Err(problems.join("\n").into());
+            return Err(problems.iter().map(ToString::to_string).collect::<Vec<_>>().join("\n").into());
         }
         change(&mut world);
         Run::of(world)
+    }
+}
+
+impl Example {
+    /// A study of its folder, and what comes out of it, as the app answers it.
+    pub fn study(&self, name: &str) -> Result<(Study, StudyOutcome), Box<dyn Error>> {
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../content/examples").join(self.folder);
+        let mut files = BTreeMap::new();
+        read(&folder, &folder, &mut files)?;
+        let text = |path: &str| Ok::<_, Box<dyn Error>>(String::from_utf8(files.get(path).ok_or_else(|| format!("there is no {path}"))?.clone())?);
+        let (study, source) = (study_from_json(text(&format!("studies/{name}.json"))?)?, text(self.entry)?);
+        let engine = Engine::new(256 << 20, None);
+        engine.set_entry(self.entry.into());
+        engine.set_files(files.into_iter().map(|(path, bytes)| ProjectFile { path, bytes: Some(bytes) }).collect());
+        let build = engine.build(source, vec![], vec![])?;
+        // A mesh is handed out once, and parts that are alike share it.
+        let mut meshes: BTreeMap<_, PartMesh> = BTreeMap::new();
+        let mut parts = vec![];
+        for instance in build.instances {
+            if let Some(mesh) = engine.take_mesh(instance.mesh_key) {
+                meshes.insert(instance.mesh_key, mesh);
+            }
+            let mesh = meshes.get(&instance.mesh_key).ok_or("a part has no mesh")?.clone();
+            parts.push(StudyPlacedPart { mesh, transform: instance.transform, name: instance.name, material: instance.material, circuits: build.circuits.clone() });
+        }
+        let outcome = StudyDesk::new(600_000_000).answer(study.clone(), parts)?;
+        Ok((study, outcome))
     }
 }
 
@@ -406,6 +434,40 @@ impl Run {
         let at = self.at(body);
         let start = self.moved(body).inverse().apply(at);
         self.hold(body, start, std::array::from_fn(|i| at[i] + force[i]), 1.0);
+    }
+
+    /// Pulls a body, or a point of what bends, far to one side for a while with a finger that may pull with `most` newtons,
+    /// and holds the hardest that it pulled against that.
+    pub fn tug(&mut self, name: &str, way: Vector, most: f64, report: &mut Report) -> Outcome {
+        let (grip, from) = if let Ok(soft) = self.soft(name) {
+            (Grip::Soft { soft, point: 0 }, self.points(soft)[0])
+        } else {
+            let body = self.body(name)?;
+            (Grip::Body { body: self.bodies[body], at: self.world.bodies[body].mass.center }, self.at(body))
+        };
+        let to = std::array::from_fn(|i| from[i] + way[i]);
+        self.simulation.hold(Some(Hand { grip, to, stiffness: 2000.0, most }));
+        let mut hardest: f64 = 0.0;
+        self.each(1.0, |run| {
+            hardest = hardest.max(run.frame.hand);
+            false
+        })?;
+        self.let_go();
+        report.within(&format!("the hardest that a finger of {most} N pulls {name}, N"), hardest, most, 0.01);
+        Ok(())
+    }
+
+    /// Holds that a finger can move these bodies and none of those.
+    pub fn moves(&self, some: &[&str], none: &[&str], report: &mut Report) -> Outcome {
+        // The first frame is the ground.
+        let can = can_move(&world::parts(&self.world).0);
+        for (names, expected) in [(some, true), (none, false)] {
+            for name in names {
+                let text = format!("a finger {} {name}", if expected { "moves" } else { "does not move" });
+                report.holds(&text, can[self.body(name)? + 1] == expected);
+            }
+        }
+        Ok(())
     }
 
     pub fn let_go(&mut self) {

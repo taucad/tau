@@ -22,7 +22,7 @@ impl Reader<'_> {
             return Ok(if is_set { Kind::Fixed } else { Kind::Free });
         }
         if !is_set {
-            self.warn(prim.path(), format!("it falls and is pushed, so its keyframes do nothing; with {} they move it", names::KINEMATIC));
+            self.warn(prim.path(), Unread::KeyframesOfFree);
             return Ok(Kind::Free);
         }
         let repeats = self.file.flag(prim, names::REPEATS, false)?;
@@ -47,13 +47,13 @@ impl Reader<'_> {
         if let Some((_, first)) = all.first()
             && (length(first.at) > DRAWN || length([first.turn[1], first.turn[2], first.turn[3]]) > DRAWN)
         {
-            self.warn(prim.path(), "it is drawn elsewhere than its first keyframe puts it, and jumps there when it starts");
+            self.warn(prim.path(), Unread::JumpsToStart);
         }
         if repeats
             && let (Some((_, first)), Some((_, last))) = (all.first(), all.last())
             && length(less(first.at, last.at)) > DRAWN
         {
-            self.warn(prim.path(), "it repeats, and its last keyframe is not where its first one is, so it goes further each time");
+            self.warn(prim.path(), Unread::GoesFurther);
         }
         Ok(Course::through(&all, repeats).map_or(Kind::Fixed, |course| Kind::Moved(Arc::new(course))))
     }

@@ -7,7 +7,7 @@ use openusd::usd::Prim;
 use super::{Reader, Written, WrittenKind, names};
 use crate::engine::EngineError;
 use crate::world::pose::{Vector, cross, dot, less, times};
-use crate::world::{Drive, FAR, Joint, Motion};
+use crate::world::{Drive, FAR, Joint, Motion, Unread};
 
 /// A way that is not held.
 #[derive(Clone, Copy)]
@@ -36,14 +36,14 @@ impl Reader<'_> {
             let drive = self.drive(prim, &way.drive, unit, push)?;
             if range[0] >= range[1] {
                 if drive.is_some() {
-                    self.warn(prim.path(), format!("{} is held, so its drive does nothing", way.name));
+                    self.warn(prim.path(), Unread::HeldWay(way.name.to_string()));
                 }
                 continue;
             }
             free.push(Way { index, limits: (limits != [None, None]).then(|| range.map(|limit| if limit.abs() < FAR { limit * unit } else { limit })), drive });
         }
         if names::FAR_LIMITS.iter().any(|name| matches!(self.file.number(prim, name), Ok(Some(_)))) {
-            self.warn(prim.path(), "its limit on the distance is not read; use a joint of the kind PhysicsDistanceJoint");
+            self.warn(prim.path(), Unread::DistanceOfWays);
         }
         let is_bare = free.iter().all(|way| way.limits.is_none() && way.drive.is_none());
         Ok(match &free[..] {

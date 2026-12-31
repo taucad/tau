@@ -50,6 +50,8 @@ fn known() -> Vec<Known> {
     let (out, round) = (3.3 * most * (1.0 - 0.36), most * (3.3 - 1.9 * 0.36));
     let even = |a: f64, b: f64| (a * a + b * b - a * b).sqrt();
     let prong = 1.8751f64.powi(2) / (2.0 * PI) * (68.9e9_f64 / (12.0 * 2700.0)).sqrt() * 0.006 / (0.102f64 + 0.42 * 0.006).powi(2);
+    let steel_shears = 210e9 / 2.6;
+    let squeezed = 9.81 / (0.1 * 0.06) / 37e3;
     vec![
         // An arm of 30 by 5 with an even load, seen from its end.
         Known { mix: Some("books"), ..at("wall-bracket", "full-shelf", "the arm in its middle", "Bracket", [0.0, -60.0, 0.0], (shelf + weight) * 90f64.powi(2) / 2.0 / 125.0) },
@@ -74,6 +76,15 @@ fn known() -> Vec<Known> {
         row("pan-flute", "blown-across", "lowest_tone", 1046.5, 0.03),
         row("pan-flute", "blown-across", "second_tone", 1046.5 * 1.25, 0.03),
         row("pan-flute", "blown-across", "third_tone", 1046.5 * 1.5, 0.03),
+        // Coulomb, for a round bar that is twisted: its skin moves by the turn times its radius.
+        row("torsion-bar", "pulled-lever", "bend", 10.0 * 0.1 / (steel_shears * PI * 0.01f64.powi(4) / 32.0) * 5.0, 0.03),
+        row("torsion-bar", "pulled-lever", "safety", 235.0 / (3f64.sqrt() * 16.0 * 10.0 / (PI * 0.01f64.powi(3)) / 1e6), 0.05),
+        // Hooke, with nothing in the way of the bulge: the corner that is farthest from the walls moves three ways.
+        row("sliding-block", "under-1-kg", "bend", squeezed * (30f64.powi(2) + (0.3f64 * 100.0).powi(2) + (0.3f64 * 60.0).powi(2)).sqrt(), 0.02),
+        // Poisson's equation on a square: 0.07367 of the source times the side squared over the law.
+        // What is left is as hard as it may be, and no less than that: what it was asked for, or up to a twentieth more.
+        row("light-hook", "five-kilos", "safety", 3.08, 0.027),
+        row("soap-film", "a-breath", "highest", 0.073_67 * 0.2 * 0.1f64.powi(2) / 0.05 * 1000.0, 0.02),
     ]
 }
 
@@ -152,7 +163,7 @@ fn main() -> Result<ExitCode, Error> {
         read(example, example, &mut files)?;
         let studies: Vec<(String, Vec<u8>)> =
             files.iter().filter(|file| file.path.starts_with("studies/")).filter_map(|file| Some((file.path.clone(), file.bytes.clone()?))).collect();
-        let entry = [format!("{name}.usda"), "main.scad".into()].into_iter().find(|entry| files.iter().any(|file| file.path == *entry)).ok_or("no model")?;
+        let entry = [format!("{name}.usda"), "main.scad".into(), "main.circuit.json".into()].into_iter().find(|entry| files.iter().any(|file| file.path == *entry)).ok_or("no model")?;
         let source = files.iter().find(|file| file.path == entry).and_then(|file| file.bytes.clone()).ok_or("no model")?;
         let engine = Engine::new(256 << 20, None);
         engine.set_entry(entry);
@@ -168,7 +179,7 @@ fn main() -> Result<ExitCode, Error> {
             }
             let mesh = meshes.get(&instance.mesh_key).ok_or("a part has no mesh")?.clone();
             let (transform, name, material) = (instance.transform.clone(), instance.name.clone(), instance.material.clone());
-            parts.push(StudyPlacedPart { mesh, transform, name, material });
+            parts.push(StudyPlacedPart { mesh, transform, name, material, circuits: build.circuits.clone() });
         }
         let desk = StudyDesk::new(600_000_000);
         for (path, text) in studies {
@@ -205,7 +216,7 @@ fn main() -> Result<ExitCode, Error> {
             }
             // How warm the outside of each part is in the end.
             for field in &outcome.fields {
-                for (part, shown) in parts.iter().zip(&field.parts) {
+                for (part, shown) in parts.iter().zip(&field.parts).filter(|(_, shown)| !shown.on_surface.is_empty()) {
                     let last = shown.on_surface.len() / field.frames.max(1) as usize;
                     let values = shown.on_surface[shown.on_surface.len() - last..].chunks_exact(4).map(|v| f32::from_le_bytes([v[0], v[1], v[2], v[3]]));
                     let (low, high) = values.fold((f32::INFINITY, f32::NEG_INFINITY), |(low, high), v| (low.min(v), high.max(v)));

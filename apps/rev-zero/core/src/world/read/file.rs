@@ -133,7 +133,7 @@ impl File {
     }
 
     /// Every value about physics that the file states and that changes nothing, in one sentence for each name.
-    pub(super) fn unused(&self, prims: &[Prim]) -> Result<Vec<String>, EngineError> {
+    pub(super) fn unused(&self, prims: &[Prim]) -> Result<Vec<Told>, EngineError> {
         let (asked, left) = (self.asked.borrow(), self.left.borrow());
         let mut unused: BTreeMap<String, Vec<&Path>> = BTreeMap::new();
         let mut moving: BTreeMap<String, Vec<&Path>> = BTreeMap::new();
@@ -165,10 +165,9 @@ impl File {
             }
         }
         let mut told = Vec::new();
-        for (found, what) in [(unused, "has no effect here"), (moving, "changes over time, and that is not followed")] {
+        for (found, what) in [(unused, Unread::NoEffect as fn(String) -> Unread), (moving, Unread::Moving)] {
             for (name, paths) in found {
-                let more = if paths.len() > 1 { format!(" and {} more", paths.len() - 1) } else { String::new() };
-                told.push(format!("{}{more}: {name} {what}", paths[0]));
+                told.push(Told { of: paths[0].to_string(), more: paths.len() - 1, what: what(name) });
             }
         }
         Ok(told)

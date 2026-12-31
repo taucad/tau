@@ -152,7 +152,7 @@ final class CheckDesk {
     /// Writes the result down in the project: its numbers, its pictures and what was assumed. Once for each result, unless
     /// somebody has deleted the report since.
     func writeReport(in app: AppModel) async {
-        guard !isWriting, let document, let outcome else { return }
+        guard !isWriting, let document, let outcome, let scene = document.scene else { return }
         if let report {
             if await app.store.reports(of: document.id).contains(where: { $0.name == report }) { return }
             (self.report, openedReport) = (nil, nil)
@@ -166,7 +166,10 @@ final class CheckDesk {
                 // A report without a picture that belongs in it would look whole. What went wrong is said already.
                 guard state.run == run, picturing != nil else { return }
             }
-            let written = try await app.write(outcome.report(with: pictures), in: document).report
+            let version = await document.version(of: scene)
+            // The model may have changed while its version was recorded, and then the result is gone.
+            guard state.run == run else { return }
+            let written = try await app.write(outcome.report(with: pictures, version: version), in: document).report
             if state.run == run { report = written.name }
         } catch {
             if state.run == run { problem = message(for: error) }

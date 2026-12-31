@@ -205,7 +205,7 @@ impl Piece {
 }
 
 /// Half the cross product: as long as the triangle's area, and pointing outwards.
-pub(crate) fn facing([a, b, c]: [[f64; 3]; 3]) -> [f64; 3] {
+pub fn facing([a, b, c]: [[f64; 3]; 3]) -> [f64; 3] {
     let u: [f64; 3] = std::array::from_fn(|x| b[x] - a[x]);
     let v: [f64; 3] = std::array::from_fn(|x| c[x] - a[x]);
     std::array::from_fn(|x| 0.5 * (u[(x + 1) % 3] * v[(x + 2) % 3] - u[(x + 2) % 3] * v[(x + 1) % 3]))

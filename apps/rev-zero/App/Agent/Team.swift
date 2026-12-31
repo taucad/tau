@@ -570,19 +570,23 @@ final class Team {
         let (did, does) = (!Self.isQuiet(before.agents[0]), !Self.isQuiet(tree.agents[0]))
         if did, !does { endAside() }
         bringToPerson()
-        // A report of real work came while it read a copy: what it says next is for the person.
-        let isNews = origins != nil && !isReportAside && Self.unread(tree.agents[0]) > Self.unread(before.agents[0])
-        if !isAttended, event != .said(to: 0), does, !did || isNews {
-            if isReportAside { readAside([]) } else if let onWake {
-                (isAttended, origins, reading) = (true, nil, [])
-                member(0)?.lastWords = .woken
-                onWake()
-            }
+        let hasNews = Self.unread(tree.agents[0]) > Self.unread(before.agents[0])
+        switch coordinatorWakes(
+            isAttended: isAttended, wasAsked: event == .said(to: 0), wasQuiet: !did, isQuiet: !does, isAside: origins != nil, hasNews: hasNews,
+            isNewsAside: isReportAside
+        ) {
+        case .nothing: break
+        case .aside: readAside([])
+        case .toPerson:
+            guard let onWake else { break }
+            (isAttended, origins, reading) = (true, nil, [])
+            member(0)?.lastWords = .woken
+            onWake()
         }
         change()
     }
 
-    private static func isQuiet(_ agent: Agent) -> Bool { [.free, .resting, .waiting].contains(agent.phase) }
+    private static func isQuiet(_ agent: Agent) -> Bool { RevZeroCore.isQuiet(phase: agent.phase) }
 
     /// Words and reports that have arrived for an agent, and that it has not answered.
     private static func unread(_ agent: Agent) -> Int { Int(agent.inbox) + Int(agent.carries) }
@@ -767,7 +771,7 @@ final class Team {
             step(.checked(agent: seat, ticket: ticket, verdict: result.verdict))
         case .timer:
             let tries = tree.agents[Int(seat)].retries
-            do { try await Task.sleep(for: .seconds(tries > 1 ? 15 : 3)) } catch { return }
+            do { try await Task.sleep(for: .seconds(secondsUntilRetry(tries: tries))) } catch { return }
             step(.timerFired(agent: seat, ticket: ticket))
         }
     }
@@ -775,19 +779,16 @@ final class Team {
     // MARK: - Asking a model
 
     private func ask(_ member: TeamMember, _ seat: UInt8, _ ticket: UInt32) async {
-        if member.id == 0, member.asking != nil {
-            if member.arrived.isEmpty {
-                // With a question to the person its turn is over, so its model is not asked for more. A fault is still put right.
-                guard member.finding != nil else {
-                    member.messages.append(["role": "assistant", "content": [["type": "text", "text": "I have asked the person."]]])
-                    step(.reply(agent: seat, ticket: ticket, ending: .done))
-                    return
-                }
-            } else {
-                member.asking = nil
-                session.ask(nil)
-                member.arrived.append(["type": "text", "text": "(From the app: This came before the person saw your question. If you still need the answer, ask again.)"])
-            }
+        switch beforeAsking(hasQuestion: member.id == 0 && member.asking != nil, hasArrived: !member.arrived.isEmpty, hasFault: member.finding != nil) {
+        case .ask: break
+        case .end:
+            member.messages.append(["role": "assistant", "content": [["type": "text", "text": "I have asked the person."]]])
+            step(.reply(agent: seat, ticket: ticket, ending: .done))
+            return
+        case .withdraw:
+            member.asking = nil
+            session.ask(nil)
+            member.arrived.append(["type": "text", "text": "(From the app: This came before the person saw your question. If you still need the answer, ask again.)"])
         }
         say(member.finding == nil ? "Thinking" : "Correcting the model", for: member)
         // The person chose a model on this device since the work began, and was told that nothing leaves it.
@@ -874,12 +875,7 @@ final class Team {
     }
 
     private func take(_ reply: Reply, for member: TeamMember, _ seat: UInt8, _ ticket: UInt32) {
-        let ending: Ending = switch reply.stopReason {
-        case "tool_use": .tools
-        case "max_tokens": .cutOff
-        case "refusal": .refused
-        default: .done
-        }
+        let ending = answerEnding(reason: reply.stopReason)
         member.messages.append(reply.message)
         if !reply.text.isEmpty { member.said = reply.text }
         member.lastWords.hear(reply)
@@ -895,11 +891,12 @@ final class Team {
         step(.reply(agent: seat, ticket: ticket, ending: ending))
     }
 
-    /// Whether the model of an agent whose turn is about to end is asked for words first. Not when more has arrived, which it
-    /// reads anyway, and not for what the coordinator reads beside its work.
+    /// Whether the model of an agent whose turn is about to end is asked for words first.
     private func owesWords(_ member: TeamMember, isLast: Bool) -> Bool {
-        guard member.arrived.isEmpty, member.id != 0 || isAttended && origins == nil else { return false }
-        return member.lastWords.end(isLast: isLast) == .asks
+        isAskedForWords(
+            closing: member.lastWords.end(isLast: isLast), hasArrived: !member.arrived.isEmpty, isMain: member.id == 0, isAttended: isAttended,
+            isAside: origins != nil
+        )
     }
 
     /// Nobody beside the coordinator is at work, so nothing more will come in.
@@ -907,32 +904,26 @@ final class Team {
 
     /// Why no answer came, in the core's terms. What stands in everybody's way pauses all of them.
     private func fail(_ error: any Error, for member: TeamMember, _ seat: UInt8, _ ticket: UInt32) {
-        func failed(_ failure: Failure) {
+        let fault = error.answerFault
+        // Another model takes over only while this one has said nothing.
+        let hasAnswered = member.messages.contains { $0["role"]?.string == "assistant" && $0["content"]?.array?.contains { $0["type"]?.string != "text" } == true }
+        if modelFailed(fault: fault) {
+            app.models.rest(member.pick.model)
+            if app.models.choice(app.content.pack, in: app.about(project)) != member.pick.model, !hasAnswered { member.pick = pick(for: member) }
+        }
+        switch faultMeets(fault: fault, isAway: app.away.isAway, hasAnswered: hasAnswered) {
+        case .one(let failure):
             member.failure = error
             step(.failed(agent: seat, ticket: ticket, failure: failure))
-        }
-        switch error {
-        case is CancellationError: failed(.transient)
-        case AccountError.signedOut: pause(.signedOut, for: error)
-        case GatewayError.credit: pause(.noCredit, for: error)
-        case is PermissionError: pause(.modelPaused, for: error)
-        case GatewayError.status(let code, _):
-            guard code == 404 || code == 429 || code >= 500 else { return failed(.rejected) }
-            app.models.rest(member.pick.model)
-            // Another model takes over only while this one has said nothing.
-            let hasAnswered = member.messages.contains { $0["role"]?.string == "assistant" && $0["content"]?.array?.contains { $0["type"]?.string != "text" } == true }
-            if app.models.choice(app.content.pack, in: app.about(project)) != member.pick.model, !hasAnswered { member.pick = pick(for: member) }
-            failed(code == 404 && hasAnswered ? .rejected : .transient)
-        case let error as URLError where app.away.isAway || error.code == .notConnectedToInternet:
-            pause(app.away.isAway ? .suspended : .offline, for: error)
-            guard app.away.isAway else { return }
+        case .all(let why):
+            pause(why, for: error)
+            guard why == .suspended else { return }
             isAway = true
             Task {
                 try? await app.away.untilBack()
                 isAway = false
                 resume([.suspended])
             }
-        default: failed(.transient)
         }
     }
 
@@ -1593,8 +1584,11 @@ final class Team {
     /// The thread that rests longest and may make room.
     private var idlest: UInt32? {
         members.sorted { $0.changedAt < $1.changedAt }.first { member in
-            guard member.role == .thread, member.aside == nil, let agent = agent(member.id) else { return false }
-            return agent.phase == .resting && agent.outcome != .asked && !members.contains { $0.starter == member.id && isAtWork($0.id) }
+            guard member.aside == nil, let agent = agent(member.id) else { return false }
+            return mayMakeRoom(
+                isThread: member.role == .thread, phase: agent.phase, outcome: agent.outcome,
+                hasOthersAtWork: members.contains { $0.starter == member.id && isAtWork($0.id) }
+            )
         }?.id
     }
 

@@ -1,0 +1,148 @@
+{
+  "configs": {
+    "WarehouseDevices.design-apps.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "README.md"
+    },
+    "WarehouseDevices.design-meet-scene.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "README.md"
+    },
+    "WarehouseDevices.design-meet-spoil.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "README.md"
+    },
+    "WarehouseDevices.design-meet.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "README.md"
+    },
+    "WarehouseDevices.design-scene.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "README.md"
+    },
+    "WarehouseDevices.design-spoil.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "README.md"
+    },
+    "WarehouseDevices.design-undo.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "README.md"
+    },
+    "WarehouseDevices.mistake-blind-meet.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "UsedIsHeld"
+      },
+      "kind": "witness",
+      "ref": "README.md"
+    },
+    "WarehouseDevices.mistake-floating-moves.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "LibraryMovesNothing"
+      },
+      "kind": "witness",
+      "ref": "README.md"
+    },
+    "WarehouseDevices.mistake-floating-other.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NeverOther"
+      },
+      "kind": "witness",
+      "ref": "README.md"
+    },
+    "WarehouseDevices.mistake-naive-add.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "Closed"
+      },
+      "kind": "witness",
+      "ref": "README.md"
+    },
+    "WarehouseDevices.mistake-naive-meet.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "Closed"
+      },
+      "kind": "witness",
+      "ref": "README.md"
+    },
+    "WarehouseDevices.mistake-naive-older.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NeverBack"
+      },
+      "kind": "witness",
+      "ref": "README.md"
+    },
+    "WarehouseDevices.mistake-naive-update-back.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NeverBack"
+      },
+      "kind": "witness",
+      "ref": "README.md"
+    },
+    "WarehouseDevices.mistake-naive-update.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "OnlyAsked"
+      },
+      "kind": "witness",
+      "ref": "README.md"
+    },
+    "WarehouseDevices.mistake-own-freezes.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "README.md"
+    },
+    "WarehouseDevices.mistake-own-pinned.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "OwnStays"
+      },
+      "kind": "witness",
+      "ref": "README.md"
+    },
+    "WarehouseDevices.mistake-pinned.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "WholeBuilds"
+      },
+      "kind": "witness",
+      "ref": "README.md"
+    },
+    "WarehouseDevices.reached-own-met.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NothingHappens"
+      },
+      "kind": "witness",
+      "ref": "README.md"
+    },
+    "WarehouseDevices.reached-own-updated.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "OwnFreezesChip"
+      },
+      "kind": "witness",
+      "ref": "README.md"
+    },
+    "WarehouseDevices.reached-question.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoQuestionEver"
+      },
+      "kind": "witness",
+      "ref": "README.md"
+    }
+  }
+}

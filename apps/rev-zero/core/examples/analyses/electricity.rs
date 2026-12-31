@@ -4,7 +4,7 @@ use std::f64::consts::PI;
 
 use rev_zero_core::{electric::{EPSILON, MU}, materials::material};
 
-use crate::ask::{Error, ask, part};
+use crate::ask::{Error, ask, on_board, part};
 use crate::waiting::waits;
 use crate::{Analysis, Found, How};
 
@@ -36,7 +36,15 @@ pub const ELECTRICITY: &[Analysis] = &[
         band: 0.08,
         how: How::Measured(pulls),
     },
-    waits("E4", "Electricity and magnetism", "Circuits over time", "Formula for a capacitor that charges", 0.02, "Circuits"),
+    Analysis {
+        id: "E4",
+        group: "Electricity and magnetism",
+        name: "Circuits over time",
+        example: Some("led-board"),
+        source: "Formula for a capacitor that charges",
+        band: 0.02,
+        how: How::Measured(charges),
+    },
     waits("E5", "Electricity and magnetism", "Antennas and radio", "A published case, to be chosen", 0.1, "A second engine"),
 ];
 
@@ -86,4 +94,19 @@ fn pulls() -> Result<Found, Error> {
     let (radius, long, gap) = (0.005, 0.005, 0.003);
     let of = |z: f64| discs(z / radius);
     Ok(Found { got, known: PI * radius * radius * strong * strong / MU * (of(gap) - 2.0 * of(gap + long) + of(gap + 2.0 * long)), unit })
+}
+
+/// 1 µF behind 1 kΩ, a millisecond after 5 V came on.
+fn charges() -> Result<Found, Error> {
+    let wiring = r#"[{ "type": "source_component", "source_component_id": "r", "name": "R1", "ftype": "simple_resistor", "resistance": 1000 },
+        { "type": "source_component", "source_component_id": "c", "name": "C1", "ftype": "simple_capacitor", "capacitance": 1e-6 },
+        { "type": "source_port", "source_port_id": "r1", "source_component_id": "r", "name": "pin1", "pin_number": 1 },
+        { "type": "source_port", "source_port_id": "r2", "source_component_id": "r", "name": "pin2", "pin_number": 2 },
+        { "type": "source_port", "source_port_id": "c1", "source_component_id": "c", "name": "pin1", "pin_number": 1 },
+        { "type": "source_port", "source_port_id": "c2", "source_component_id": "c", "name": "pin2", "pin_number": 2 },
+        { "type": "source_trace", "connected_source_port_ids": ["r2", "c1"], "connected_source_net_ids": [] }]"#;
+    let study = r#"{ "name": "Fed", "kind": "circuit", "of": "C1", "seconds": 0.001,
+        "held": [{ "how": "voltage", "on": "R1.1", "amount": 5 }, { "how": "voltage", "on": "C1.2", "amount": 0 }] }"#;
+    let (got, unit) = on_board(wiring, study, "voltage")?;
+    Ok(Found { got, known: 5.0 * (1.0 - (-1f64).exp()), unit })
 }

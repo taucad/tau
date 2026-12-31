@@ -174,6 +174,7 @@ mod remedy;
 mod report;
 mod remember;
 mod replay;
+mod resting;
 mod reuse_proofs;
 mod room;
 mod roster;

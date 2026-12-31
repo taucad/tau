@@ -204,6 +204,10 @@ An edit that was prepared from an older model is refused. Which model an agent h
 
 The same file says how much still holds of the size that an agent promised, whether sliders are tried before a turn ends, and what the person reads of a check that the app made by itself. Nothing that is wrong is left out there. Not proved: that a report shows the agent what it says it shows.
 
+## D444: What is left of a request that came to rest is proved
+
+`protocol/resting.rs` says whether a request without an answer is kept to go on with, whether another model may take it, how a misread command is taken back, and what the bar calls the trouble. Proved: a request that failed or stands still is never lost, and always shows a button that lets it go on. What the model would not do is not offered again. No other model steps in once something was said or changed, or against the person's choice. Taking back a misread command undoes that command alone.
+
 ## D590: The core sets formulas
 
 The owner sent a picture of an answer with `\times` and `\text{N}` in it and asked for formulas to be shown properly wherever they can occur.

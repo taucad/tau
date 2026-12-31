@@ -6,6 +6,7 @@ import SwiftUI
 struct MacHome: View {
     @Environment(AppModel.self) private var app
     @State private var room = CGSize.zero
+    static let tried = UserDefaults.standard.string(forKey: "try") ?? ""
 
     var body: some View {
         @Bindable var app = app
@@ -14,12 +15,22 @@ struct MacHome: View {
                 .scrollEdgeEffectStyle(.soft, for: .all)
                 .navigationSplitViewColumnWidth(min: Theme.page.listLeast, ideal: 250, max: 360)
         } detail: {
-            NavigationStack { screen.fadesAtHead().toolbarBackgroundVisibility(.hidden, for: .windowToolbar) } // NATIVE
-                .systemWordsInside(on: .page)
+            if Self.tried.contains("stack-frame") {
+                NavigationStack { screen.fadesAtHead().toolbarBackgroundVisibility(.hidden, for: .windowToolbar) } // NATIVE
+                    .systemWordsInside(on: .page)
+                    .frame(minWidth: 240, maxWidth: .infinity)
+            } else if Self.tried.contains("column") {
+                NavigationStack { screen.fadesAtHead().toolbarBackgroundVisibility(.hidden, for: .windowToolbar) } // NATIVE
+                    .systemWordsInside(on: .page)
+                    .navigationSplitViewColumnWidth(min: 240, ideal: 600)
+            } else {
+                NavigationStack { screen.fadesAtHead().toolbarBackgroundVisibility(.hidden, for: .windowToolbar) } // NATIVE
+                    .systemWordsInside(on: .page)
+            }
         }
         // The field to search in belongs to the window, and stands over the rows of the sidebar.
         .systemWordsInside(on: .rows)
-        .textFits(room.width)
+        .textFits(Self.tried.contains("same-text") ? 1_280 : room.width)
         .environment(\.window, room)
         .environment(\.isPanelBeside, true)
         .overlay { if app.links.isReading { ReadingLink().transition(.opacity) } }

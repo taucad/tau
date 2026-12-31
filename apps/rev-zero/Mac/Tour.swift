@@ -10,7 +10,25 @@ enum Tour {
         NSApp.activate(ignoringOtherApps: true)
         if let screen = NSScreen.main { NSApp.windows.first?.setFrame(screen.visibleFrame, display: true) }
         await rest(4)
-        await show("start")
+        let tried = UserDefaults.standard.string(forKey: "try") ?? "as-is"
+        guard let example = Example.with(id: "gearbox") ?? Example.all.first else { return }
+        try? await app.open(example)
+        await rest(6)
+        app.showsProjects = !tried.contains("no-list")
+        if !tried.contains("no-panel") { app.perform(.parts) }
+        await rest(2)
+        if let window = NSApp.windows.first(where: \.isVisible) {
+            let usual = window.frame
+            for width in stride(from: 1_020.0, through: 720, by: -20) {
+                say("trying \(width)")
+                window.setFrame(NSRect(origin: usual.origin, size: CGSize(width: width, height: usual.height)), display: true)
+                await rest(1)
+                say("stood \(width): the window is \(window.frame.width), its least \(window.minSize.width) \(window.contentMinSize.width), inside \(window.contentView?.fittingSize.width ?? 0)")
+            }
+            await show(tried)
+        }
+        say("tour-end")
+        return
         app.perform(.examples)
         await rest(3)
         await show("examples")

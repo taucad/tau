@@ -38,6 +38,7 @@ struct MacProject: View {
                 AgentBar()
             }
         }
+        .frame(minWidth: MacHome.tried.contains("model-frame") ? 240 : nil, maxWidth: MacHome.tried.contains("model-frame") ? .infinity : nil)
         .inspector(isPresented: Binding(get: { hasInspector }, set: { if !$0, hasInspector { close() } })) { // NATIVE
             inspector
                 // A list has a white of its own.

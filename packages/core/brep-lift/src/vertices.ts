@@ -1,7 +1,7 @@
 /**
- * The vertex solves (charter step 5): each vertex of the base topology from the scalar records of its faces. A corner of
- * a profile: the line it sweeps, cut by a plane; of the crossings of two walls it is the one the outline turns at. Any
- * other vertex: the method the topology chose. Linear: a 3 by 3 solve of planes and contact constructions. Line against
+ * The vertex solves (charter step 5): each vertex of the base topology from the scalar records of its faces, and where
+ * those leave it free from a shape of its own (`placeVertex`). A corner of a profile: the line it sweeps, cut by a
+ * plane; of the crossings of two walls it is the one the outline turns at. Any other vertex: linear: a 3 by 3 solve of planes and contact constructions. Line against
  * quadric: the line of two planes cut by a cylinder, cone or sphere, the root fixed by its index at the base.
  * Gauss-Newton: unrolled from the base vertex, with guards on the residual and on which root it found.
  */
@@ -11,7 +11,8 @@ import type { Term, Vec, Vec3 } from '#tape.js';
 import type { Equation, equations } from '#solve.js';
 import type { Corner } from '#rules/interpret.js';
 import type { GuardSink, ScalarRecord } from '#surfaces.js';
-import { bestLinearTriple, distinctFaces, lineQuadricOf, plainEquations } from '#topology.js';
+import { placeVertex } from '#owner.js';
+import { bestLinearTriple, distinctFaces, lineQuadricOf, methodOf, plainEquations } from '#topology.js';
 import type { PlainPlane, Topology, Vertex } from '#topology.js';
 
 /** What `solveVertices` reads. */
@@ -24,9 +25,11 @@ export type VertexSolveInput = Readonly<{
   /** Their base values. */
   plain: ReadonlyArray<BaseRecord | undefined>;
   auxPlanes: readonly PlainPlane[];
-  auxScalar: ReadonlyArray<Readonly<{ n: Vec; p: Vec }>>;
-  /** The corners of the profiles the part is made of. */
-  corners: ReadonlyArray<Pick<Corner, 'p' | 'd'>>;
+  auxScalar: ReadonlyArray<Readonly<{ n: Vec; p: Vec; maker?: symbol | undefined }>>;
+  /** The corners of the profiles of the build. */
+  corners: ReadonlyArray<Pick<Corner, 'p' | 'd' | 'maker'>>;
+  /** The extrusions and revolutions that made each face. */
+  makers: ReadonlyArray<ReadonlySet<symbol | undefined>>;
   /** Whether a value that is zero at the base is zero for every slot value. */
   identical: (value: Term) => boolean;
   guard: GuardSink;
@@ -55,8 +58,9 @@ export type VertexCounts = {
 export function* solveVertices(
   input: VertexSolveInput,
 ): Generator<undefined, { solved: Array<Vec | undefined>; counts: VertexCounts }> {
-  const { eq, part, topology, records, plain, auxPlanes, auxScalar, corners, identical, guard, coincidence } = input;
-  const sweeps = corners.map(({ p, d }) => ({ p, d, at: valuesOf(p), along: valuesOf(d) }));
+  const { eq, part, topology, records, plain, auxPlanes, auxScalar, corners, makers, identical, guard, coincidence } =
+    input;
+  const sweeps = corners.map(({ p, d, maker }) => ({ p, d, maker, at: valuesOf(p), along: valuesOf(d) }));
   const counts: VertexCounts = {
     vertices: 0,
     linear: 0,
@@ -85,47 +89,85 @@ export function* solveVertices(
     return out;
   };
   /**
-   * The corner of a profile a vertex is, where the line it sweeps meets one of the vertex's planes. Every other
-   * equation must hold there for every slot value. Two circles cross twice, and so do a line and a circle: the corner
+   * The corners of profiles a vertex is at the base, where the line each sweeps meets one of the vertex's planes. Every
+   * other equation must hold there for every slot value. Two circles cross twice, and so do a line and a circle: the corner
    * says which crossing the outline turns at, however far a drag goes, and also past a drag that makes it turn the
-   * other way, which swaps the two.
+   * other way, which swaps the two. One of another solid is there by chance.
    */
-  const cornerAt = (
+  const cornersAt = (
     { point }: Vertex,
-    list: readonly Equation[],
-    plainList: ReturnType<typeof plainEquations>,
-  ): Readonly<{ x: Vec; plane: number }> | undefined => {
-    for (const { p, d, at, along } of sweeps) {
+    own: ReadonlySet<symbol | undefined>,
+    [list, plainList]: readonly [readonly Equation[], ReturnType<typeof plainEquations>],
+  ): Array<Readonly<{ x: Vec; plane: number; isOwn: boolean; holds: boolean }>> =>
+    sweeps.flatMap(({ p, d, maker, at, along }) => {
       if (length3(cross3(sub3(point, at), along)) > 1e-7) {
-        continue;
+        return [];
       }
       const plane = plainList.findIndex(({ linear }) => linear && Math.abs(dot3(linear.normal, along)) > 1e-6);
       if (plane === -1) {
-        continue;
+        return [];
       }
       const { f, linear } = list[plane]!;
       const x = eq.math.vsub(p, eq.math.vmul(d, eq.math.div(f(p), eq.math.vdot(linear!.n, d))));
-      if (
-        list.every((equation) => {
-          const value = equation.f(x);
-          return Math.abs(value.v) < 1e-6 && identical(value);
-        })
-      ) {
-        return { x, plane };
-      }
-    }
-    return undefined;
-  };
+      const holds = list.every((equation) => {
+        const value = equation.f(x);
+        return Math.abs(value.v) < 1e-6 && identical(value);
+      });
+      return [{ x, plane, isOwn: own.has(maker), holds }];
+    });
+  /** Whether a plane holds the axis of a round face of a vertex, for every slot value. */
+  const isDiameter = ({ faces }: Vertex, index: number): boolean =>
+    faces.some((face) => {
+      const { kind, origin, z } = records[face]!;
+      const { n, p } = auxScalar[index]!;
+      return (
+        kind !== 'plane' &&
+        [eq.plane(n, p).f(origin), eq.math.vdot(n, z)].every((value) => Math.abs(value.v) < 1e-6 && identical(value))
+      );
+    });
   for (const vertex of topology.vertices) {
     yield;
     counts.vertices += 1;
     const label = `part ${String(part)} vertex ${String(vertex.id)}`;
-    if (vertex.method === 'none') {
+    if (!vertex.faces.every((face) => records[face])) {
       counts.unsolved += 1;
       continue;
     }
-    const list = scalarEquations(vertex);
-    const plainList = plainEquations(vertex, plain, auxPlanes);
+    const through = vertex.aux;
+    vertex.aux = [];
+    let list = scalarEquations(vertex);
+    let plainList = plainEquations(vertex, plain, auxPlanes);
+    const own = new Set(vertex.faces.flatMap((face) => [...(makers[face] ?? [])]));
+    own.delete(undefined);
+    const points = vertex.method === 'linear' ? [] : cornersAt(vertex, own, [list, plainList]);
+    const isFree = vertex.method === 'none' && !points.some(({ isOwn, holds }) => isOwn && holds);
+    const placed = placeVertex({
+      faces: vertex.method === 'linear' ? 'one' : vertex.method === 'none' ? 'line' : 'several',
+      points,
+      planes: isFree
+        ? through.map((index) => ({ isOwn: own.has(auxScalar[index]!.maker), isDiameter: isDiameter(vertex, index) }))
+        : [],
+    });
+    if (placed.by === 'diameter' || placed.by === 'marked') {
+      vertex.aux = placed.planes.map((at) => through[at]!);
+      list = scalarEquations(vertex);
+      plainList = plainEquations(vertex, plain, auxPlanes);
+      vertex.method = methodOf(plainList, vertex.point);
+      if (placed.by === 'marked' && vertex.method !== 'none') {
+        const [x, y, z] = vertex.point;
+        for (const at of placed.marks) {
+          const { n, p } = auxScalar[through[at]!]!;
+          coincidence?.(
+            eq.plane(n, p).f([eq.math.term(x), eq.math.term(y), eq.math.term(z)]),
+            `${label}: only a plane that goes through it at the base places it`,
+          );
+        }
+      }
+    }
+    if (vertex.method === 'none' && placed.by !== 'point') {
+      counts.unsolved += 1;
+      continue;
+    }
     // The equations a three-equation solve leaves out, and the tangencies read at the base, must keep holding.
     const unused = (x: Vec, used: readonly number[]): void => {
       if (!coincidence) {
@@ -143,19 +185,24 @@ export function* solveVertices(
         );
       }
     };
+    if (placed.by === 'point') {
+      const { x, plane } = points[placed.at]!;
+      vertex.method = 'linear';
+      solved[vertex.id] = x;
+      unused(x, [plane]);
+      for (const other of placed.marks) {
+        for (const value of eq.math.vsub(points[other]!.x, x)) {
+          coincidence?.(value, `${label}: two points of its outlines are one`);
+        }
+      }
+      counts.linear += 1;
+      continue;
+    }
     if (vertex.method === 'linear') {
       const triple = bestLinearTriple(plainList)!;
       const point = eq.linear(list[triple[0]]!, list[triple[1]]!, list[triple[2]]!);
       solved[vertex.id] = point;
       unused(point, triple);
-      counts.linear += 1;
-      continue;
-    }
-    const corner = cornerAt(vertex, list, plainList);
-    if (corner) {
-      vertex.method = 'linear';
-      solved[vertex.id] = corner.x;
-      unused(corner.x, [corner.plane]);
       counts.linear += 1;
       continue;
     }

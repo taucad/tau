@@ -176,11 +176,11 @@ describe('createBrepTablePreview', () => {
       outputs: Float64Array.from(outputs),
       moved,
     });
-    const refusing = (table: FaceTable, outputs: readonly ArtifactOutput[]) => {
+    const refusing = (table: FaceTable, outputs: readonly ArtifactOutput[], options = {}) => {
       const pack = packBrepTable(table);
       const words = new Uint32Array(pack.words);
       const presenter = createBrepTablePresenter(pack);
-      const { draw } = createBrepTablePreview(presenter, outputs);
+      const { draw } = createBrepTablePreview(presenter, outputs, options);
       return { draw, isUnchanged: () => pack.words.every((word, index) => word === words[index]) };
     };
 
@@ -199,6 +199,14 @@ describe('createBrepTablePreview', () => {
       expect(isUnchanged()).toBe(true);
       expect(draw(planOf([committed, 5], [1]))).toBe('drawn');
       expect(isUnchanged()).toBe(false);
+    });
+
+    it('should bend a net for an estimate, which is off by more than the grid is', () => {
+      const pole = net.length + 24;
+      const table = bezierTable(net, 2);
+      const { draw } = refusing(table, [{ reg: 0, part: 0, section: 'surfaces', word: pole }], { isEstimate: true });
+
+      expect(draw(planOf([table.floats(0, 'surfaces')[pole]! + 1], [0]))).toBe('drawn');
     });
 
     it('should refuse to enlarge an instance that draws a net, and draw it turned or smaller', () => {

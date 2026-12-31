@@ -37,8 +37,8 @@ workflow `git-servers.yml` runs it on staging or production.
 A push starts from the manifest in memory. If another server has replaced it, the bucket refuses the write, and the
 push is decided again on the new one. A push that would be refused is always decided on what the bucket has.
 
-A fetch reads the manifest first. With `TAU_GIT_FETCH_FROM_MEMORY=true`, which only staging has, it is answered from
-memory if `mayAnswerHeld` allows it: everything it names is there, and the API has recorded nothing newer. Versions do
+A fetch reads the manifest first. With `TAU_GIT_FETCH_FROM_MEMORY=true`, as on staging and production, it is answered
+from memory if `mayAnswerHeld` allows it: everything it names is there, and the API has recorded nothing newer. Versions do
 not change, so the client gets all it asked for (`held_answer_is_whole`, [the rules](../../libs/git-engine/README.md)).
 The one exception is a conflict's line that another server has just removed: until the API has recorded that, whoever may
 read the project can still fetch it by its commit. Anything else, a refusal too, is decided on what the bucket has.

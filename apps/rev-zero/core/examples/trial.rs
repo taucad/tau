@@ -1,12 +1,13 @@
 //! Tries models as the app does: draws them, lets them go and says where everything ends.
 //!
 //! `cargo run --release --features physics --example trial -- <folder> <entry> [<name>=<value>...] [pull=<part>:<x>,<y>,<z>]
-//! [runs=<count>]`
+//! [at=<x>,<y>,<z>] [runs=<count>]`
 //!
 //! `twice=<x>,<y>,<z>` sets a second one down that far from the first, in millimetres.
 //! `press=<part>:<newtons>:<side>` pulls evenly for two seconds, as somebody asks for it in words, and prints the answer.
 //! `pull` moves a finger that far, in millimetres, over the first second and lets go after the second. It also says how far
 //! the joint can go that the part hangs on, and where that is by then.
+//! `at=<x>,<y>,<z>` is where it holds the part, in the part's own millimetres.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -43,10 +44,11 @@ fn main() -> Result<(), Error> {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let [folder, entry, set @ ..] = &arguments[..] else { return Err("name a folder and the file to start with".into()) };
     let (mut values, mut pull, mut runs) = (Vec::new(), None, 1);
-    let (mut twice, mut press) = (None, None);
+    let (mut twice, mut press, mut grip) = (None, None, vec![0f64; 3]);
     for (name, value) in set.iter().filter_map(|word| word.split_once('=')) {
         match name {
             "pull" => pull = value.split_once(':'),
+            "at" => grip = value.split(',').map(str::parse).collect::<Result<_, _>>()?,
             "press" => {
                 let [name, newtons, side] = value.split(':').collect::<Vec<_>>()[..] else { return Err("press=<part>:<newtons>:<side>".into()) };
                 let side = match side {
@@ -94,7 +96,7 @@ fn main() -> Result<(), Error> {
             meshes.insert(build.instances[skin.part as usize].mesh_key, skin.mesh);
         }
         let (mut worst, mut spent, mut frames, mut hardest) = (0f64, 0f64, 0u32, 0f64);
-        let mut changed = 0f32;
+        let (mut changed, mut pulled) = (0f32, 0f32);
         let part = pull.map(|(name, by)| -> Result<_, Error> {
             let part = build.instances.iter().position(|one| one.name.as_deref().is_some_and(|own| own.contains(name)));
             let by = by.split(',').map(str::parse).collect::<Result<Vec<f64>, _>>()?;
@@ -109,9 +111,10 @@ fn main() -> Result<(), Error> {
                     println!("  after {time:.2} s: {}", trial.look(Some(*part as u32)).map_or("no way of its own".into(), |way| said(way.handle)));
                 }
                 if time < 2.0 {
-                    let at = &build.instances[*part].transform[12..15];
-                    let to = at.iter().zip(by).map(|(at, by)| f64::from(*at) + by * time.min(1.0)).collect();
-                    trial.hold(*part as u32, vec![0.0; 3], to);
+                    let place = &build.instances[*part].transform;
+                    let at = (0..3).map(|row| (0..3).map(|i| f64::from(place[i * 4 + row]) * grip[i]).sum::<f64>() + f64::from(place[12 + row]));
+                    let to = at.zip(by).map(|(at, by)| at + by * time.min(1.0)).collect();
+                    trial.hold(*part as u32, grip.clone(), to);
                 } else {
                     trial.let_go();
                 }
@@ -136,6 +139,10 @@ fn main() -> Result<(), Error> {
                 if (mesh.vertices.len(), mesh.edges.len()) != (shape.vertices.len(), shape.edges.len()) {
                     return Err("a bent part has other vertices than the drawing".into());
                 }
+                if part.as_ref().is_some_and(|(part, _)| *part == shape.part as usize) {
+                    let apart = floats(&mesh.vertices).into_iter().zip(floats(&shape.vertices)).map(|(a, b)| (a - b).abs());
+                    pulled = apart.fold(pulled, f32::max);
+                }
                 if frames == 1 {
                     let apart = floats(&mesh.vertices).into_iter().zip(floats(&shape.vertices)).map(|(a, b)| (a - b).abs());
                     changed = apart.fold(changed, f32::max);
@@ -146,6 +153,9 @@ fn main() -> Result<(), Error> {
                 println!("  {time:.0} s: {:?}", floats(&moment.places).chunks_exact(16).map(|place| place[12..15].to_vec()).collect::<Vec<_>>());
             }
             if moment.is_still || frames == 1200 {
+                if pulled > 0.0 {
+                    println!("the pulled part was bent by {pulled:.1} mm at most");
+                }
                 println!("run {run}: read in {ready:.2?}, still: {} after {time:.2} s, {:.2} ms a frame, {worst:.2} at worst, finger {hardest:.1} N, {:.1} MB", moment.is_still, spent / f64::from(frames), memory());
                 break moment;
             }

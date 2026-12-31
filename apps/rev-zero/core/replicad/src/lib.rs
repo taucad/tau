@@ -57,6 +57,8 @@ pub struct Part {
     pub title: String,
     /// What it is made of, as the model names it. Empty when it does not.
     pub material: String,
+    /// How it is made, in a word. Empty when the model does not say.
+    pub made: String,
     /// kg/m³, if the model gives one.
     pub density: Option<f64>,
     /// The shape it is a copy of.

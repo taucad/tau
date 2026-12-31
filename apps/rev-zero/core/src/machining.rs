@@ -77,15 +77,15 @@ struct Edge {
     faces: [usize; 2],
 }
 
-/// A trouble, and the place in `bodies` of the one that has it. `is_bought` passes over screws and the like.
+/// A trouble, and the place in `bodies` of the one that has it. Only those that are `cut` are looked at.
 pub(crate) fn troubles(
     mesh: &Surface,
     owner: &[usize],
     bodies: &[Body],
-    is_bought: impl Fn(usize) -> bool,
+    cut: impl Fn(usize) -> bool,
 ) -> Vec<(usize, String)> {
     let body_of = |t: usize| owner[mesh.tris[t][0] as usize];
-    let judged: Vec<bool> = bodies.iter().enumerate().map(|(id, body)| body.volume > 0.0 && !is_bought(id)).collect();
+    let judged: Vec<bool> = bodies.iter().enumerate().map(|(id, body)| body.volume > 0.0 && cut(id)).collect();
     let normals: Vec<Option<(Point, f64)>> = mesh
         .tris
         .iter()

@@ -230,6 +230,8 @@ enum AgentTool: String, CaseIterable {
                 "kernel": ["type": "string", "enum": .array(Kernel.allCases.map { .string($0.rawValue) })],
                 "exact_kernel": ["type": "string", "enum": .array(Maker.all.map { .string($0.word) }), "description": "Which kernel builds new models of exact shapes from now on. For one model only, name the kernel in its first line instead."],
                 "design": ["type": "string", "enum": .array(DesignGoal.allCases.map { .string($0.rawValue) }), "description": "What models are designed for: like the real product, for a 3D printer that lays plastic, for one that hardens resin, cut and bent from sheet metal, or cut from a block by a CNC machine."],
+                "part": ["type": "string", "description": "With made: a part from the list of parts."],
+                "made": ["type": "string", "enum": .array(PartWay.all.map { .string(partWayWord(way: $0)) } + ["as-stated"]), "description": "How the person wants that part made, when that is not how the project is designed. It holds over what the model says. as-stated takes it back. For your own design, write it in the model instead."],
                 "model": ["type": "string", "description": "The model's name, such as GPT-6.2 Sol, or Auto, which picks a model for each request."],
                 "effort": ["type": "string", "enum": .array(Effort.allCases.map { .string($0.rawValue) })],
                 "lines": ["type": "boolean", "description": "Lines on the edges of the model."],
@@ -466,6 +468,15 @@ extension AppModel {
             if let choice = input["design"]?.string.flatMap(DesignGoal.init(rawValue:)) {
                 if let id = session.document?.id { choose(choice, for: id) } else { usualDesign = choice }
             }
+            var rules = ""
+            if let word = input["made"]?.string {
+                guard let document = session.document, let names = document.names(titled: input["part"]?.string ?? "") ?? document.onlyPart else {
+                    return .failure("Name one of the parts: \(session.document?.listedTitles.joined(separator: ", ") ?? "no project is open").")
+                }
+                let way = partWayNamed(word: word)
+                make(names, by: way, in: document.id)
+                if let goal = way?.goal, goal != design(in: document), let said = content.pack.designs?[goal.rawValue]?.rules { rules = "\nFor that part alone these rules count now:\n\(said)" }
+            }
             let model = models.inUse(content.pack, in: session.document?.about)
             if let effort = input["effort"]?.string.flatMap(Effort.init(rawValue:)) {
                 guard models.levels(of: model).contains(effort) else {
@@ -478,7 +489,7 @@ extension AppModel {
             if let github = input["github"]?.bool { turn(.github, on: github) }
             if let grid = input["grid"]?.bool { showsGrid = grid }
             let answers = models.choice(content.pack, in: session.document?.about) == nil ? "the model Auto picks for it" : models.name(of: model)
-            return ToolResult(text: "New models: \(kernel.title). New models of exact shapes are built by \(exactMaker.title). \(design(in: session.document).brief) The next request goes to \(answers) with \(models.effort(in: content.pack, for: model, of: session.document?.project).rawValue) effort. Lines are \(showsLines ? "on" : "off") and the grid is \(showsGrid ? "on" : "off").")
+            return ToolResult(text: "New models: \(kernel.title). New models of exact shapes are built by \(exactMaker.title). \(designBrief(in: session)) The next request goes to \(answers) with \(models.effort(in: content.pack, for: model, of: session.document?.project).rawValue) effort. Lines are \(showsLines ? "on" : "off") and the grid is \(showsGrid ? "on" : "off").\(rules)")
         case .setInstructions:
             guard let text = input["text"]?.string, text.count <= Self.longestInstructions else {
                 return .failure("Give the text, in at most \(Self.longestInstructions) characters.")
@@ -533,7 +544,7 @@ extension AppModel {
             case .failure(let refusal): return .failure(refusal.words)
             }
             var result = await report(on: page, work: &work, withSource: false)
-            if let weighing = await page.weigh(now, for: design(in: document).rule) { result.text += "\n\(weighing.report)" }
+            if let weighing = await page.weigh(now, for: ways(in: now.project)) { result.text += "\n\(weighing.report)" }
             if input["second_kernel"]?.bool == true { result.text += "\n\(await twiceMade(now, on: page))" }
             if let part {
                 let size = zip(part.min, part.max).map { writtenNumber(number: $1 - $0) }.joined(separator: " × ")
@@ -1091,9 +1102,9 @@ extension AppModel {
         var result = ToolResult(text: now.summary(isWhole ? .source : .values), failed: now.failure != nil)
         guard !result.failed, !now.isEmpty else { return result }
         do {
-            let design = now.project.design ?? usualDesign
-            let joined = needsJoinedCheck(design: design.rule, parts: now.partCount, isLast: false)
-            let found = try await page.measure(now, expected: work.expected(at: now.revision), for: design, joined: joined).report
+            let ways = ways(in: now.project)
+            let joined = needsJoinedCheck(isJudged: now.isJudged(for: ways), parts: now.partCount, isLast: false)
+            let found = try await page.measure(now, expected: work.expected(at: now.revision), for: ways, joined: joined).report
             result.text += "\n" + found
             result.measured = Measured(text: found, before: now.stamp, after: now.stamp)
             if (now.build?.milliseconds ?? 0) >= Self.slowBuild {

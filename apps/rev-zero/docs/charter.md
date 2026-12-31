@@ -148,6 +148,7 @@ What Kani cannot see, such as several devices with requests in flight, is specif
 
 - [`specs/sync`](../specs/sync/README.md): one project on several devices. No app code implements it yet.
 - [`specs/agents`](../specs/agents/README.md): what the one-step proofs of the tree of agents add up to over a whole run, in Lean.
+- [`specs/warehouse`](../specs/warehouse/README.md): a project that holds parts from a library, on two devices, and in [`specs/warehouse-lean`](../specs/warehouse-lean/README.md) what a part takes and what a project makes of it. Little of its code is written yet.
 
 ## The assistant's feedback loop
 

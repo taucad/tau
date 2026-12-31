@@ -1,0 +1,27 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["PhysicsMassAPI"]
+)
+{
+    custom string tau:part:name = "Wi-Fi and Bluetooth chip"
+    custom string tau:part:summary = "Infineon CYW43439, a bare chip of 4.87 by 2.87 mm with 63 balls under it. It stands on Z = 0."
+    custom token tau:part:category = "electronics/modules"
+    custom string[] tau:part:words = ["wireless chip", "wifi", "radio", "bluetooth"]
+    custom string tau:part:maker = "Infineon"
+    custom string tau:part:mpn = "CYW43439KUBG"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "envelope"
+    custom string[] tau:part:dimensions = ["CYW43439 data sheet 002-30348, figure 36: D, E and the most of A", "The weight is worked out: silicon 0.36 mm thick at 2.33 g/cm3, and 63 balls of solder"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+    float physics:mass = 0.000016
+}

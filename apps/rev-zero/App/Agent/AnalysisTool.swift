@@ -30,7 +30,8 @@ actor AnalysisAsker {
         let (places, parts) = try StudyPlacedPart.looked(at: scene)
         let told = try await withTaskCancellationHandler { try desk.tell(input: input, parts: parts) } onCancel: { [desk] in desk.stop() }
         try Task.checkCancellation()
-        return (told, told.outcome.map { CheckOutcome($0, name: told.name, of: scene, looked: places) }, began.duration(to: .now))
+        // It is for a picture, and no report is written from it.
+        return (told, told.outcome.map { CheckOutcome($0, name: told.name, of: scene, looked: places, answer: nil) }, began.duration(to: .now))
     }
 
     /// For a memory warning. What runs goes on.

@@ -2,6 +2,7 @@
 //! label can have a letter that no variant's name has. `specs/warehouse-lean/Json.lean` has it for any number.
 
 use crate::any_below;
+use crate::protocol::units::TICKS;
 use crate::protocol::{
     PART_SUPPLIES, PartFault, PartFaultKind, PartGiven, PartSet, PartStands, PartValue, PartWord, PartWritten, part_from_usd, part_number,
     part_prim_name_ok, part_stands, part_supply, part_ticks, part_to_usd, part_variant_letter, part_variant_name_ok, part_whole,
@@ -228,10 +229,13 @@ fn it_is_whole_or_refused() {
     }
 }
 
-/// Where a use stands is kept to the millionth, up to eight metres and 8 000 degrees each way.
+/// Where a use stands is kept to the millionth: every whole millimetre or degree up to 127 each way, and what is next to it by
+/// a millionth, a third, a tenth and a half. A division of any number is too much for the solver.
 #[kani::proof]
+#[kani::solver(kissat)]
 fn a_place_is_kept() {
-    let far = i64::from(kani::any::<i8>());
+    const NEAR: [i64; 6] = [0, 1, -1, 333_333, 100_000, 500_000];
+    let far = i64::from(kani::any::<i8>()) * TICKS + NEAR[any_below(6)];
     assert!(part_ticks(part_number(far)) == Some(far));
     let near = PartStands { moved: [far, 0, 0], turned: [0, 0, far] };
     assert!(part_stands(near.moved.map(part_number), near.turned.map(part_number)) == Some(near));

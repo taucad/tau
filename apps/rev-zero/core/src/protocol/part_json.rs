@@ -3,7 +3,6 @@
 //! In JSON a use gives everything in one object, `set`. In USD some of it chooses a variant and the rest are values, because what
 //! changes what else there may be is a choice (docs/decisions/warehouse.md, D711 and D719). The statements for any number of
 //! parameters are in `specs/warehouse-lean/Json.lean`. `core/src/warehouse/json.rs` has the text of both.
-#![allow(dead_code)] // Until the assistant places parts.
 
 use super::{PartFault, PartFaultKind, PartSet, PartValue, part_ticks, part_variant_name};
 use super::units::TICKS;

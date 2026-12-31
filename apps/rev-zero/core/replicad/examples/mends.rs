@@ -45,7 +45,7 @@ export default ({ seed, free }) => {
 };";
 
 /// A script, and what it has to fail with. Nothing where it has to work.
-const SCRIPTS: [(&str, &str, &str); 12] = [
+const SCRIPTS: [(&str, &str, &str); 13] = [
     (
         "a round shape that is used twice stays as it is",
         "import { drawCircle, drawRectangle, measureVolume } from 'replicad';
@@ -128,6 +128,16 @@ export default () => fuseAll([makeCylinder(1, 1)]);",
         "import { nothing } from './other';
 export default () => nothing();",
         "“other.ts” does not export “nothing”",
+    ),
+    (
+        "a hole that breaks the part around it says so",
+        "import { draw, makeCylinder } from 'replicad';
+export default () =>
+  draw([-160, 0]).lineTo([160, 0]).lineTo([160, 500]).cubicBezierCurveTo([45, 1120], [160, 740], [52, 930])
+    .lineTo([-45, 1120]).cubicBezierCurveTo([-160, 500], [-52, 930], [-160, 740]).close()
+    .sketchOnPlane('XY').extrude(300)
+    .cut(makeCylinder(7, 3.6, [157, 505, 100], [1, 0, 0]));",
+        "faces that no tool reaches were lost",
     ),
     ("a file without a default", "import other from './other';\nexport default () => other();", "“other.ts” has no default export"),
     (

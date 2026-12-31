@@ -8,8 +8,10 @@
 //! app's words for things into theirs.
 
 mod camera;
+mod parts;
 
 pub use camera::{SceneBox, SceneLandmark, SceneSide, SceneSpot, TrialPart};
+pub use parts::{PartsAnswer, PartsFound, PartsPlanned};
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
@@ -427,6 +429,8 @@ struct Owner {
     exports: u64,
     /// Shapes that were made since the last drawing.
     made: u32,
+    /// The parts that the project can take, and the words of all that it can find.
+    shelf: parts::Shelf,
 }
 
 /// The scene of one open project.
@@ -749,9 +753,10 @@ impl Owner {
         &mut self,
         who: Who,
         view: View,
-        writes: Vec<Entry<Register, Value>>,
-        contents: Vec<Vec<u8>>,
+        mut writes: Vec<Entry<Register, Value>>,
+        mut contents: Vec<Vec<u8>>,
     ) -> Result<SceneAnswer, SceneFault> {
+        self.add_own_lines(view, &mut writes, &mut contents);
         let base = self.newest(view);
         if writes.is_empty() {
             return Ok(SceneAnswer::Unchanged { view: view_text(view), version: version_text(base) });
@@ -977,8 +982,10 @@ impl SceneHost {
             exported: HashMap::new(),
             exports: 0,
             made: 0,
+            shelf: parts::Shelf::default(),
         };
-        owner.take_in(plain_files, left)?;
+        // A person or another program may have changed the project's own parts, and their lines follow from their files.
+        owner.take_in(parts::with_own_lines(plain_files), left)?;
         owner.turn_page();
         Ok(Self { engine, owner: Mutex::new(owner) })
     }
@@ -1234,7 +1241,7 @@ impl SceneHost {
     pub fn adopt(&self, by: Option<SceneAgent>, view: String, regardless: bool) -> Result<SceneAnswer, SceneFault> {
         let mut owner = self.owner();
         let (Some(who), Some(source)) = (owner.who(by), view_of(&view)) else { return Ok(SceneAnswer::Refused) };
-        owner.ask(who, Ask::Adopt { source, regardless })
+        owner.take(who, source, regardless, &[])
     }
 
     // Agents
@@ -1300,7 +1307,7 @@ impl SceneHost {
         if owner.log.event(base).is_none() {
             return Ok(SceneAnswer::Refused);
         }
-        let Some((writes, contents)) = writes(change) else { return Ok(SceneAnswer::Refused) };
+        let Some((mut writes, mut contents)) = writes(change) else { return Ok(SceneAnswer::Refused) };
         let Some(read) = read.iter().map(register).collect::<Option<Vec<Register>>>() else {
             return Ok(SceneAnswer::Refused);
         };
@@ -1309,9 +1316,18 @@ impl SceneHost {
         let read = read.into_iter().filter(|register| *register != Register::Items);
         // What it says about an item it says of one that is there.
         let of = writes.iter().filter_map(|(register, _)| shown_by(register));
-        let reads = owner.seen(Some(base), written.chain(of).chain(read));
+        let mut reads = owner.seen(Some(base), written.chain(of).chain(read));
         if is_agents && let Some(answer) = self.withheld(&owner, view, &writes, tested) {
             return Ok(answer);
+        }
+        if !owner.copies_land(is_agents, view, &writes, &contents) {
+            return Ok(SceneAnswer::Refused);
+        }
+        owner.add_own_lines(view, &mut writes, &mut contents);
+        for lock in owner.seen(Some(base), writes.iter().map(|(register, _)| register.clone())) {
+            if !reads.contains(&lock) {
+                reads.push(lock);
+            }
         }
         owner.ask_with(who, Ask::Propose { view, base: Some(base), reads, listed, writes }, contents, None)
     }

@@ -9,7 +9,7 @@
 #        scripts/kept.sh pack <what> <device|simulator|mac|linux>    writes kept.tar.zst, to upload under `name`
 #
 #   opencascade  the OpenCascade libraries (25 minutes)
-#   core         the compiled core as the app links it, for exactly these files (up to 11 minutes)
+#   core         the compiled core as the app links it and the index of the parts, for exactly these files (up to 11 minutes)
 #   crates       what the core is compiled from, for exactly these versions; its own files may differ
 #   packages     the app's outside Swift packages, and what Xcode compiled of them and of the app
 #   archive      the whole app for a phone, unsigned, for exactly these files
@@ -32,9 +32,9 @@ case "$what" in
     paths=(lib include)
     ;;
   core)
-    key="$({ echo "$compiler"; committed core ../../libs/git-engine scripts/build-core.sh scripts/build-replicad.sh scripts/build-physics.sh scripts/licences.sh | grep -vE 'core/proofs/|proofs\.json$'; } | short)"
+    key="$({ echo "$compiler"; committed core ../../libs/git-engine scripts/build-core.sh scripts/build-replicad.sh scripts/build-physics.sh scripts/licences.sh scripts/warehouse-index.sh content/parts | grep -vE 'core/proofs/|proofs\.json$'; } | short)"
     root=.
-    paths=(Packages/RevZeroCore/RevZeroCoreFFI.xcframework Packages/RevZeroCore/Sources/RevZeroCore App/Resources/Licences.json)
+    paths=(Packages/RevZeroCore/RevZeroCoreFFI.xcframework Packages/RevZeroCore/Sources/RevZeroCore App/Resources/Licences.json content/parts/library.json)
     ;;
   crates)
     key="$({ echo "$compiler"; cat scripts/build-core.sh core/Cargo.lock core/Cargo.toml ../../libs/git-engine/core/Cargo.toml ../../libs/git-engine/signing/Cargo.toml core/replicad/Cargo.toml core/analysis/Cargo.toml core/physics/Cargo.toml core/bindgen/Cargo.lock; } | short)"

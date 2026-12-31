@@ -12,4 +12,4 @@ pub mod pin;
 mod remote;
 mod seal;
 pub mod search;
-mod store;
+pub mod store;

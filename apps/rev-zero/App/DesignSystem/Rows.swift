@@ -73,7 +73,10 @@ private struct TitleInBar<Title: View>: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: {
+                Loops.note("title bar", "\($0)")
+                width = $0
+            }
             .toolbar {
                 ToolbarItem(placement: .principal) { // lint: allow this is the one place
                     title.environment(\.titleRoom, CGFloat(titleRoom(bar: UInt32(max(width, 0)), left: left, right: right)))

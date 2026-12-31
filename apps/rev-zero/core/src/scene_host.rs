@@ -9,6 +9,7 @@
 
 mod camera;
 mod parts;
+mod parts_from;
 
 pub use camera::{SceneBox, SceneLandmark, SceneSide, SceneSpot, TrialPart};
 pub use parts::{PartsAnswer, PartsFound, PartsPlanned};

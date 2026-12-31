@@ -55,6 +55,15 @@ pub enum PartsPlanned {
     Refused { refusal: PartsRefusal },
 }
 
+impl PartsPlanned {
+    pub(super) fn of(planned: Result<SceneChange, PartsRefusal>) -> Self {
+        match planned {
+            Ok(change) => Self::Change { change, read: vec![SceneThing::File { path: LOCK.to_owned() }] },
+            Err(refusal) => Self::Refused { refusal },
+        }
+    }
+}
+
 fn hash(address: Address) -> PartHash {
     let mut bytes = [0; 32];
     bytes[..16].copy_from_slice(&address.0.to_be_bytes());
@@ -216,11 +225,17 @@ impl Owner {
     }
 
     /// What changes for a wish, together with `with`, or why nothing does.
-    fn plan_parts(&self, version: &str, wish: &PartsWish, with: SceneChange) -> Option<Result<SceneChange, PartsRefusal>> {
+    pub(super) fn plan_parts(
+        &self,
+        version: &str,
+        wish: &PartsWish,
+        with: SceneChange,
+        library: Option<&Library>,
+    ) -> Option<Result<SceneChange, PartsRefusal>> {
         let page = self.laid_over(version, with.clone())?;
         let uses = uses(&self.title, &page);
         let history = |hash: PartHash| page.contents.read(address(hash));
-        let project = Project { tree: &page, uses: &uses, library: self.shelf.library.as_deref(), history: &history };
+        let project = Project { tree: &page, uses: &uses, library, history: &history };
         Some(store::change(&project, wish).map(|files| {
             let mut change = with;
             if let PartsWish::MakeYours { part, things, .. } = wish {
@@ -229,6 +244,34 @@ impl Owner {
             change.files.extend(files);
             change
         }))
+    }
+
+    /// Lands what is planned for the newest version of a view, for the person.
+    pub(super) fn change_parts(
+        &mut self,
+        view: &str,
+        plan: impl FnOnce(&Self, &str) -> Option<Result<SceneChange, PartsRefusal>>,
+    ) -> Result<PartsAnswer, SceneFault> {
+        let asked = |answer| Ok(PartsAnswer::Asked { answer });
+        let Some(view) = view_of(view) else { return asked(SceneAnswer::Refused) };
+        match find_view(&self.log.state().views, view) {
+            None => return asked(SceneAnswer::Refused),
+            Some(shown) if shown.end.is_some() => return asked(SceneAnswer::Closed),
+            Some(_) => {}
+        }
+        self.lift()?;
+        let change = match plan(self, &version_text(self.newest(view))) {
+            None => return asked(SceneAnswer::Refused),
+            Some(Err(refusal)) => return Ok(PartsAnswer::Refused { refusal }),
+            Some(Ok(change)) => change,
+        };
+        let Some((writes, contents)) = writes(change) else { return asked(SceneAnswer::Refused) };
+        let who = self.person();
+        asked(self.propose(who, view, writes, contents)?)
+    }
+
+    pub(super) fn app_library(&self) -> Option<&Index> {
+        self.shelf.library.as_ref().map(|library| &library.index)
     }
 
     /// Has these things show the project's own copy of a part.
@@ -317,32 +360,14 @@ impl SceneHost {
     /// Changes the parts of the project for the person, together with `with`, which can place what is added or take away what is
     /// dropped. All of it is one step of Undo.
     pub fn change_parts(&self, view: String, wish: PartsWish, with: SceneChange) -> Result<PartsAnswer, SceneFault> {
-        let mut owner = self.owner();
-        let asked = |answer| Ok(PartsAnswer::Asked { answer });
-        let Some(view) = view_of(&view) else { return asked(SceneAnswer::Refused) };
-        match find_view(&owner.log.state().views, view) {
-            None => return asked(SceneAnswer::Refused),
-            Some(shown) if shown.end.is_some() => return asked(SceneAnswer::Closed),
-            Some(_) => {}
-        }
-        owner.lift()?;
-        let change = match owner.plan_parts(&version_text(owner.newest(view)), &wish, with) {
-            None => return asked(SceneAnswer::Refused),
-            Some(Err(refusal)) => return Ok(PartsAnswer::Refused { refusal }),
-            Some(Ok(change)) => change,
-        };
-        let Some((writes, contents)) = writes(change) else { return asked(SceneAnswer::Refused) };
-        let who = owner.person();
-        asked(owner.propose(who, view, writes, contents)?)
+        self.owner().change_parts(&view, |owner, version| owner.plan_parts(version, &wish, with, owner.shelf.library.as_deref()))
     }
 
     /// What an agent has to propose for a wish, worked out from `version` with `with` laid over it. `None` when there is no such
     /// version, or when `with` could not be proposed.
     pub fn parts_change_at(&self, version: String, wish: PartsWish, with: SceneChange) -> Option<PartsPlanned> {
-        Some(match self.owner().plan_parts(&version, &wish, with)? {
-            Ok(change) => PartsPlanned::Change { change, read: vec![SceneThing::File { path: LOCK.to_owned() }] },
-            Err(refusal) => PartsPlanned::Refused { refusal },
-        })
+        let owner = self.owner();
+        owner.plan_parts(&version, &wish, with, owner.shelf.library.as_deref()).map(PartsPlanned::of)
     }
 
     /// Everything that is wrong with the parts of a version, or of what is on the screen. The app asks when the project opens. A

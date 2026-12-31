@@ -232,6 +232,10 @@ jobs:
       - name: Try the parts of the warehouse in a project
         working-directory: apps/rev-zero/core
         run: cargo run --release --example warehouse_store -- "$RUNNER_TEMP/warehouse-store"
+      # From another project, from a link to GitHub and from one to Tau, with a stock Git in place of both servers.
+      - name: Add parts of another project
+        working-directory: apps/rev-zero/core
+        run: cargo run --release --example warehouse_remote -- "$RUNNER_TEMP/warehouse-remote"
       # Counts the solves that each change to a study takes, and compares what was put together with what is solved afresh.
       - name: Spare the solves that nothing asks for
         working-directory: apps/rev-zero/core

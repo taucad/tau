@@ -75,24 +75,21 @@ export type LiftRuleName =
   | 'pen.close'
   | 'pen.closeWithMirror'
   | 'drawing.mirror'
-  /** Mirrored in the line along a direction through a point. The original stays beneath, as with `drawing.mirror`. */
+  /** Mirrored in the line along a direction through a point. */
   | 'drawing.mirrorInLine'
+  | 'drawing.translate'
   | 'drawing.fuse'
   | 'drawing.cut'
   | 'drawing.scale'
   | 'drawing.roundedRectangle'
   | 'drawing.rectangle'
   | 'drawing.circle'
-  /** A regular polygon by its circumradius and its count of sides, a corner on the y axis. */
-  | 'drawing.polygon'
   | 'sketch.onPlane'
   | 'solid.extrude'
   | 'solid.revolve'
   | 'solid.shell'
   | 'solid.fillet'
   | 'solid.sphere'
-  /** A box by two opposite corners. */
-  | 'solid.box'
   | 'solid.translate'
   /** Turned by degrees about the line through a point along a direction. */
   | 'solid.rotate'
@@ -104,7 +101,6 @@ export type LiftRuleName =
   /** Two solids side by side in one shape, with nothing done to either. */
   | 'solid.group'
   | 'faces.inPlane'
-  | 'faces.inDirection'
   | 'faces.parallelTo'
   | 'faces.inBox'
   | 'edges.inPlane'

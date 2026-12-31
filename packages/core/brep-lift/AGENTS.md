@@ -59,6 +59,9 @@ Record durable project-specific facts here after verifying them in current sourc
   build and extractor version, and keep each file small. `six-axis-arm` keeps three same-structure samples with only
   their `surfaces` and `curves` deltas (the vertex test's inputs); the loader keeps the base's words for a section a
   sample leaves out.
+- `specs/lean` holds the proofs of `src/owner.ts`, `src/room.ts` and `src/credit.ts`. After a change to one, change its
+  model, write the traces with `FORMAL_UPDATE=1 pnpm vitest run src/owner.differential.test.ts src/room.differential.test.ts`
+  here, then run `node tools/formal/src/cli.ts update packages/core/brep-lift` and `… mutants …` from the root.
 - `src/fixtures/check` holds small real-kernel builds for the host check (an asymmetric L-bracket and two posed parts):
   a `TPA0` artifact and fresh `TFT1` tables at other values, listed in `manifest.json`. `src/drag.test.ts` runs the same
   comparison over a larger set outside this repository with `TAU_LIFT_BUILDS=<dir>`, and prints step and check times

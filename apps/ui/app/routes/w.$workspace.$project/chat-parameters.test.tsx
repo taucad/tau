@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, render, renderHook, screen, fireEvent, within } from '@testing-library/react';
 import type { ActorRefFrom } from 'xstate';
 import { createFieldRender } from '@taucad/field-core';
+import { runtimeEvaluationIdSchema } from '@taucad/runtime/types';
 import type { FileParameterEntry } from '@taucad/types';
 import type { ParameterCommit } from '@taucad/viewer/parameters/rjsf-context';
 import type { cadMachine } from '#machines/cad.machine.js';
@@ -1561,16 +1562,16 @@ describe('ChatParameters', () => {
     }
   });
 
-  it('should wait 2 s for a table at most, and send nothing it held after the release', async () => {
+  it('should wait 2 s for a table once in a gesture, and send nothing it held after the release', async () => {
     const { requestFrame, runFrame } = holdFrames();
     try {
       mockScrubFinal = Promise.resolve(true);
       const drag = createDrag({ tableDelay: 60_000 });
       mockGeometryUnits.set('main.ts', drag.ref);
       render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
-      drag.dragUntil(4400, runFrame);
-      // Drawn at 96, and again at 2176: each time the pane owes a table from then on.
-      expect(drag.sentAt).toEqual([16, 2096, 4176]);
+      drag.dragUntil(2400, runFrame);
+      // Drawn at 96, and the pane owes a table from then on. That wait runs out, and the kernel then sets the pace.
+      expect(drag.sentAt).toEqual([16, 2096, 2176, 2256, 2336]);
       // The release is written by its own path at once, and nothing the drag still held follows it.
       drag.send.mockClear();
       await act(async () => {
@@ -1578,6 +1579,49 @@ describe('ChatParameters', () => {
       });
       runFrame(9000);
       expect(drag.send).not.toHaveBeenCalled();
+      // The next gesture waits again.
+      drag.sentAt.length = 0;
+      drag.dragUntil(4500, runFrame);
+      // 2 s from its first frame at 2416, for a table that is still owed.
+      expect(drag.sentAt).toEqual([4416, 4496]);
+    } finally {
+      requestFrame.mockRestore();
+    }
+  });
+
+  it('should send a sample the program draws at once although a pane owes a table', () => {
+    const { requestFrame, runFrame } = holdFrames();
+    try {
+      const unit = createTableCadRef({ isCooperative: true });
+      const owe = (hasProgram: boolean): void => {
+        act(() => {
+          unit.showTable({ hasProgram });
+          const { parameterLane } = unit.ref.getSnapshot().context;
+          const { program } = parameterLane;
+          unit.set({
+            // The program came with the drag's own last build.
+            parameterLane: {
+              ...parameterLane,
+              program: program === undefined ? undefined : { ...program, build: '["document","build"]' },
+            },
+            evaluation: { id: 'build', success: true, transient: true },
+            parameterRender: { kind: 'scrub', parameters: {} },
+            shownTables: { pane: runtimeEvaluationIdSchema.parse('earlier') },
+          });
+        });
+      };
+      owe(true);
+      mockGeometryUnits.set('main.ts', unit.ref);
+      render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
+      fireEvent.click(screen.getByTestId('scrub-param-number'));
+      runFrame(1000);
+      expect(unit.scrubs()).toHaveLength(1);
+
+      // The kernel would have to draw this one, so it waits for the table.
+      owe(false);
+      fireEvent.click(screen.getByTestId('scrub-param-number'));
+      runFrame(1016);
+      expect(unit.scrubs()).toHaveLength(1);
     } finally {
       requestFrame.mockRestore();
     }

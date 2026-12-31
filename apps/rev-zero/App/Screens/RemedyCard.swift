@@ -97,7 +97,7 @@ struct RemedyCard: View {
 
     var body: some View {
         let remedy = matter.remedy
-        Notice(dismiss: remedy.isDismissible ? dismiss : nil) {
+        NoticeCard(dismiss: remedy.isDismissible ? dismiss : nil) {
             said
         } below: {
             if let first = remedy.first {

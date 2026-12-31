@@ -12,7 +12,7 @@ struct OtherVersionCard: View {
 
     var body: some View {
         if !isAway {
-            Notice(dismiss: { isAway = true }, dismissal: "Decide later") {
+            NoticeCard(dismiss: { isAway = true }, dismissal: "Decide later") {
                 Text("This was also changed somewhere else.")
                     .styled(.words)
                     .fixedSize(horizontal: false, vertical: true)

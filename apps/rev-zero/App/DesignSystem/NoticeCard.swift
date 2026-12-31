@@ -4,7 +4,7 @@ import SwiftUI
 /// A card over the bar that says something and offers what can be done about it: words, a cross that puts it away, and
 /// buttons. Every such card is this one, so the room inside its edge is the same for all, above the words as beside and
 /// below them (`CARD_PAD` in the core, D790).
-struct Notice<Words: View, Below: View>: View {
+struct NoticeCard<Words: View, Below: View>: View {
     /// `nil` for what cannot be put away.
     var dismiss: (() -> Void)?
     /// What the cross is called for somebody who cannot see it.

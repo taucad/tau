@@ -416,7 +416,7 @@ Names on one arc belong together, so 4 points lie between them (`SESSIONS_BETWEE
 | A mark is level with the first line of its row          | `MarkedRow` places it, however many lines follow                                    |
 | What is at the end of a row is in its middle            | A wheel, a sign and the system's arrow are level there (`MarkedRow`)                |
 | A wheel among words is in the middle of their line      | `Wheel`. The system's own would stand on the line, and too high                     |
-| A card over the bar has one edge                        | 16 inside it all round, 12 from its words to its buttons (`Notice`)                 |
+| A card over the bar has one edge                        | 16 inside it all round, 12 from its words to its buttons (`NoticeCard`)             |
 
 In CI every photographed conversation and every `MarkedRow` is measured on screen, and the job fails when a part stands elsewhere (`App/App/Ruler.swift`).
 

@@ -1,7 +1,5 @@
 //! The assistant's turns: when to go on, check, repair and stop.
 
-use super::part_may_write;
-
 /// What is known about the model the assistant is changing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(not(kani), derive(uniffi::Enum))]
@@ -137,7 +135,7 @@ pub fn names_model_file(path: &[u8]) -> bool {
         }
         last = *byte;
     }
-    last != b'/' && part_may_write(path, |_| false)
+    last != b'/' && super::part_may_write(path, |_| false)
 }
 
 const MAXIMUM_PATH: usize = 120;

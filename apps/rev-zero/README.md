@@ -21,6 +21,8 @@ open RevZero.xcodeproj
 | Prove the rules                   | `cd core/proofs && cargo kani`                                                   |
 | Prove the live scene's core       | `scripts/scene.sh`                                                               |
 | Prove the parts warehouse         | `scripts/warehouse.sh`                                                           |
+| Write the index of the parts      | `scripts/warehouse-index.sh`                                                     |
+| Try the parts in a project        | `cd core && cargo run --release --example warehouse_store -- <empty folder>`     |
 | Check the specifications          | `scripts/specs.sh`, or `scripts/specs.sh fast` for every model in seconds        |
 | Check the house rules             | `scripts/lint.sh`                                                                |
 | Build the core for Xcode (Mac)    | `scripts/build-core.sh`                                                          |

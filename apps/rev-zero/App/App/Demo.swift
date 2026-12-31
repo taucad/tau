@@ -638,8 +638,7 @@ enum Demo {
             case "title-long", "title-long-conversation":
                 if let document = app.document { app.rename(document, to: longName) }
                 if view == "title-long-conversation" { app.panel = .conversation }
-                try await Task.sleep(for: .seconds(2))
-                DemoBar.report()
+                try await DemoBar.reportAtRest(withRight: view == "title-long")
             case "command": try await command(in: app)
             case "settings", "settings-usage", "settings-assistant", "settings-models", "settings-account", "settings-privacy", "settings-about", "settings-notifications", "settings-flags", "settings-signatures", "settings-github", "settings-github-new", "settings-github-models":
                 await app.close()
